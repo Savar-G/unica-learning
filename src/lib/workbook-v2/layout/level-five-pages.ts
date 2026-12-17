@@ -57,8 +57,8 @@ const OPENER_OF = Object.fromEntries(Object.entries(LEVEL_FIVE_OPENERS).map(([id
 /**
  * Preserve the questions selected from the bank and choose their print layout together, in book order. `levelSheets`
  * gives the whole level in order with its stories bound: a story page that opens its topic takes its Solution from there.
- * `problems` names each page that opens its topic with no Solution left to show. Without `levelSheets` the caller adds
- * the Solutions of those pages itself.
+ * `problems` names each page that opens its topic with no Solution left to show. Without `levelSheets` the
+ * book is on the new content rules: a page prints the Solution stored with its sheet, or none.
  */
 export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>, levelSheets?: () => readonly SnapshotSheet[]): { sheets: PlannedSheet[]; problems: string[] } {
   const problems: string[] = [];
@@ -111,7 +111,7 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
         if (id === "book-rewrite-pairs-1x8") return { ...value, template: { ...value.template, leftAnchored: true }, rowFit: "balanced" };
         return id === "fraction-rewrite-singles-2x6" ? { ...value, rowFit: "balanced" } : value;
       }
-      const example = opener && side === "front";
+      const example = levelSheets !== undefined && opener && side === "front";
       const withPanel = example || value.template.sides[side].example !== undefined;
       const guidedOpener = id === "example-book-guided-fractions";
       const onSide = items.filter(item => item.side === side);
@@ -130,10 +130,10 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
       const source = { ...sheet, [side]: presented };
       // A restricted LCM continuation can use every result in its row.
       // Its example still needs a different pair within the same limits.
-      const distinct = workedExample(source, side, onSide);
-      const worked = distinct ?? (lcm ? workedExample(source, side, onSide, { allowSharedAnswer: true }) : null);
+      const worked = workedExample(source, side, onSide) ??
+        (lcm ? workedExample(source, side, onSide, { allowSharedAnswer: true }) : null);
       const authoredExample = worked && compactExample(worked);
-      return authoredExample ? { ...presented, authoredExample: distinct ? authoredExample : { ...authoredExample, allowSharedLcmAnswer: true } } : presented;
+      return authoredExample ? { ...presented, authoredExample } : presented;
     };
     return { ...entry, items, printedFrontPage: physicalPageNumber(2 * i), sheet: { ...sheet, front: face("front"), back: face("back") } };
   });

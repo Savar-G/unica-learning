@@ -161,7 +161,9 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
     const problems: string[] = [];
     const wanted = physicalPageNumber(i);
     if (page.page !== wanted) problems.push(`the physical page number must be ${wanted}`);
-    if (pages[i - 1]?.topicCode !== page.topicCode && !measured.solution) problems.push("the topic opener needs a worked Solution");
+    // On the new content rules a page with no stored Solution prints without a panel. A panel it does print is never empty.
+    const needsSolution = page.sourceLayout ? page.regions.some(region => region.role === "example") : pages[i - 1]?.topicCode !== page.topicCode;
+    if (needsSolution && !measured.solution) problems.push(page.sourceLayout ? "the panel needs a worked Solution" : "the topic opener needs a worked Solution");
     if (templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE) {
       problems.push("fraction practice must use the compact stacked worksheet");
     }

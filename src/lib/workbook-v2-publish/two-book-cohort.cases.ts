@@ -3,7 +3,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contentOf } from "@/lib/workbook-v2/build/freeze-bank";
-import { inventedCohortLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
+import { inventedNewRulesLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
 import { failureLine, PATTERNS, topicStarts, twoBooks, type CohortRow, type Pattern } from "./two-book-cohort.fixtures";
 
 // Workbook 1, marking and Workbook 2 for invented children at every topic start. CI uses an invented level, where every
@@ -12,12 +12,12 @@ import { failureLine, PATTERNS, topicStarts, twoBooks, type CohortRow, type Patt
 //     npx vitest run src/lib/workbook-v2-publish/two-book-cohort- --maxWorkers=1
 // With a bank, a book may also be refused for a listed reason, if nothing was reserved for it.
 const { COHORT_BANK, COHORT_KIDS, COHORT_PATTERNS, COHORT_ONLY } = process.env;
-const snapshot = COHORT_BANK ? contentOf(JSON.parse(readFileSync(COHORT_BANK, "utf8"))) as ReturnType<typeof inventedCohortLevelFive> : inventedCohortLevelFive();
+const snapshot = COHORT_BANK ? contentOf(JSON.parse(readFileSync(COHORT_BANK, "utf8"))) as ReturnType<typeof inventedNewRulesLevelFive> : inventedNewRulesLevelFive();
 const starts = topicStarts(snapshot);
 const patterns = COHORT_PATTERNS ? COHORT_PATTERNS.split(",").filter((p): p is Pattern => (PATTERNS as readonly string[]).includes(p)) : undefined;
 
-/** The refusals a bank may still give: its questions run out, or no question fits the worked Solution or the page. */
-const LISTED = [/no eligible question/, /unused worked Solution/, /denominator floor/, /repeats an exercise/, /no distinct rewrite/];
+/** The refusals a bank may still give: its questions run out, or they do not fit the rules of the page. */
+const LISTED = [/no eligible question/, /denominator floor/, /repeats an exercise/, /no distinct rewrite/];
 
 /**
  * The starts whose Workbook 1 holds every sheet left in the level. With every answer right the queue is then empty, so

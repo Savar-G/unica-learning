@@ -7,12 +7,6 @@ import { roleTextWidth } from "./text-width";
 type BracketDivision = NonNullable<AuthoredExample["bracketDivision"]>;
 const STEP_PITCH = 14;
 
-/** Whether each step stays on its own line in this panel. A step that wraps would print over the first question. */
-export function divisionStepsFit(box: Rect, example: BracketDivision): boolean {
-  const steps = divisionExampleInk(box, example).filter(ink => ink.kind === "flow");
-  return steps.every((ink, index) => ink.rect.y + ink.rect.h <= box.y + box.h && roleTextWidth(example.lines[index], ROLE.exampleStep) <= ink.rect.w - 4);
-}
-
 export function divisionExampleInk(box: Rect, example: BracketDivision): Ink[] {
   const math = ROLE.exampleMaths;
   const words = ROLE.exampleStep;

@@ -22,13 +22,9 @@ const snapshot = {
 
 describe("stories with two quantity boxes", () => {
   it("makes both quantities independently scannable and excludes the working", () => {
-    // Rules for every workbook, every level (2026-12-13) put a Solution on a new opener. This layout has no approved example
-    // sheet, so a new book refuses it as an opener. This check measures the practice layout.
-    const input = { snapshot, book: { bookId: "story-book", childId: "test-child",
+    const result = planBook({ snapshot, book: { bookId: "story-book", childId: "test-child",
       sheets: [{ sheetId: "story-pair", attempt: 1, qr: { front: "front", back: "back" } }],
-    } };
-    expect(planBook(input)).toMatchObject({ ok: false, problems: [expect.stringContaining("cannot provide an unused worked Solution")] });
-    const result = planBook(input, undefined, undefined, { legacyContent: true });
+    } });
     if (!result.ok) throw new Error(result.problems.join("\n"));
     expect(result.items.map(item => item.answer.parts.map(part => part.value))).toEqual([["14", "10"], ["10", "11"]]);
     for (const page of result.pages) {

@@ -6,10 +6,7 @@ import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type SnapshotSheet, type SnapshotSide, type TemplateLibrary } from "../bank/snapshot";
 import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, type BookFinding, type CheckedSheet } from "../checks/book-checks";
 import { contentProblems, contentRulesFor, identityExerciseProblem, linkedRewriteProblems, printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "../checks/content-rules";
-import { requiredSolutions, solutionCoverageProblems } from "../checks/solution-coverage";
-import { presentRequiredSolutions, type SolutionSheet } from "./required-examples";
 import { solutionOverlapProblems } from "../checks/solution-operands";
-import { printedSolutionProblems } from "../checks/solution-rules";
 import { firstBookRepeatHistory, matchesEarlierSheetRepeat, type EarlierSheetRepeat } from "../checks/earlier-sheet-repeats";
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
@@ -32,7 +29,7 @@ import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, historyKey, seenPhrasingIds, type BookHistory } from "./book-history";
 import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
-import { authoredExampleKeys, uniqueWorkedExamples } from "./content-examples";
+import { authoredExampleKeys } from "./content-examples";
 import { heldQuestions, type HeldQuestions } from "./held-questions";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
@@ -142,20 +139,13 @@ function answerFormFindings(sheets: readonly PlannedSheet[], shapes: ShapeLibrar
 }
 
 /** The page models of some sheets with their questions, with every check that needs no drawing. `sides` are the sides to look at. */
-export function planPages(sheets: readonly SolutionSheet[], shapes: ShapeLibrary, sides: readonly Side[] = ["front", "back"]): PagePlan {
+export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary, sides: readonly Side[] = ["front", "back"]): PagePlan {
   const items = sheets.flatMap((s) => s.items);
   const formless = checkAnswerForms(items, shapes);
   if (formless.length > 0) return { ok: false, problems: formless, findings: answerFormFindings(sheets, shapes) };
   const layout = buildPages(sheets);
   if (!layout.ok) return { ok: false, problems: layout.problems, findings: layout.failures.map(({ problem, ...place }) => ({ check: "layout" as const, rule: "fit", ...place, message: withoutPage(problem) })) };
-  const bySheet = new Map(sheets.map(entry => [entry.sheet.id + "/" + entry.attempt, entry]));
-  const pages = layout.pages.filter((page) => sides.includes(page.side)).map(page => {
-    const entry = bySheet.get(page.sheetId + "/" + page.attempt);
-    const solutionPanel = entry?.solutionPanels?.[page.side];
-    const workedSolutionForms = entry?.workedSolutionForms?.[page.side];
-    return solutionPanel || workedSolutionForms ? { ...page, ...(solutionPanel && { solutionPanel }),
-      ...(workedSolutionForms && { workedSolutionForms }) } : page;
-  });
+  const pages = layout.pages.filter((page) => sides.includes(page.side));
   const startsDay = new Map(sheets.map((s) => [`${s.sheet.id}/${s.attempt}`, s.startsDay === true]));
   const logProblems = pages.flatMap((page) => {
     const wanted = page.side === "front" && startsDay.get(`${page.sheetId}/${page.attempt}`) === true;
@@ -279,34 +269,29 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
   if (repeatGrants && grantIndex !== repeatGrants.length) return stop([unmatchedGrants]);
-  const ready = bookKeys ? uniqueWorkedExamples(sheets, bookKeys) : sheets;
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
-  // Under the old rules a page that opens its topic takes its Solution from its own panel. Under the new rules the
-  // required Solutions below already cover each opener.
+  // Under the old rules a page that opens its topic in the book gets a Solution from the level. Under the new rules a page
+  // prints the Solution stored with its sheet, the same for every child, or none.
   const wholeLevel = () => [...bank.snapshot.sheets.values()].map(sheet => sheetLayout(sheet, sourceContent, library))
     .map(sheet => stories && book.stories ? bindSheet(sheet, stories, book.stories) : sheet);
-  const openers = levelFive ? levelFivePages(ready, library, sourceContent ? undefined : wholeLevel) : null;
+  const openers = levelFive ? levelFivePages(sheets, library, sourceContent ? undefined : wholeLevel) : null;
   if (openers?.problems.length) return stop(openers.problems);
   const presented = openers ? openers.sheets
-    : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(ready) : ready;
-  const requirements = bookKeys ? requiredSolutions(sheets, bank.snapshot.level.solutionForms, new Set(book.taughtForms)) : new Map();
-  const solutions = bookKeys ? presentRequiredSolutions(presented, sheets, requirements, bookKeys, library) : { ok: true as const, sheets: presented };
-  if (!solutions.ok) return solutions;
-  const layout = planPages(solutions.sheets, shapes);
+    : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
+  const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
   if (bookKeys) {
-    const problems = [...solutionCoverageProblems(requirements, layout.pages),
-      ...printedSolutionProblems(layout.pages), ...solutionOverlapProblems(solutions.sheets),
-      ...solutions.sheets.flatMap(({ sheet, items }) => linkedRewriteProblems(sheet, items))];
+    const problems = [...solutionOverlapProblems(presented),
+      ...presented.flatMap(({ sheet, items }) => linkedRewriteProblems(sheet, items))];
     if (problems.length) return stop(problems);
   }
-  const items = solutions.sheets.flatMap(entry => entry.items);
+  const items = presented.flatMap(entry => entry.items);
   const presentationProblems = levelFive ? levelFivePageProblems(layout.pages) : [];
   if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
     ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
-    source: { snapshot: bank.snapshot, sheets: solutions.sheets.map(({ sheet, attempt, startsDay }, i) => ({
+    source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({
       sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}),
     })), history,
       ...(sourceContent && { contentRules: WORKBOOK_CONTENT_RULES, ...(held && { held }) }),

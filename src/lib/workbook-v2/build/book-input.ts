@@ -24,7 +24,7 @@ export const LEVEL_5_PAGE_LAYOUT = "level-5-compact" as const;
 export const REFERENCE_PAGE_ALIGNMENT = "reference-alignment" as const;
 export type BookPageLayout = typeof LEVEL_5_PAGE_LAYOUT | typeof REFERENCE_PAGE_ALIGNMENT;
 
-export interface BookRequest { pageLayout?: BookPageLayout; contentRules?: WorkbookContentRules; taughtForms?: readonly string[]; bookId: string; childId: string; sheets: BookSheet[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
+export interface BookRequest { pageLayout?: BookPageLayout; contentRules?: WorkbookContentRules; bookId: string; childId: string; sheets: BookSheet[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
 
 /** The published identity of a plain book request and its snapshot. */
 export const bookInputHash = (snapshot: string, book: unknown): string => sha256(canonicalJson({ snapshot, book }));
@@ -77,13 +77,10 @@ function readStoryChoice(r: FieldReader, fields: Record<string, unknown>, { stor
   return typeof choice.region === "string" && typeof choice.interest === "string" ? { region: choice.region, interest: choice.interest } : null;
 }
 
-const isFormList = (value: unknown): value is string[] => Array.isArray(value) && value.length > 0
-  && value.every((form, i) => typeof form === "string" && /^[a-z0-9.-]{1,100}$/.test(form) && (i === 0 || value[i - 1] < form));
-
 export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest | string[] {
   const r = new FieldReader();
   const place = "The book";
-  const fields = r.object(place, raw, ["bookId", "childId", "sheets"], ["region", "scenario", "history", "dayPlan", "compositionHash", "pageLayout", "contentRules", "taughtForms"]);
+  const fields = r.object(place, raw, ["bookId", "childId", "sheets"], ["region", "scenario", "history", "dayPlan", "compositionHash", "pageLayout", "contentRules"]);
   if (!fields) return r.problems;
   const history = Object.hasOwn(fields, "history") ? readHistory(r, fields.history) : null;
   const stories = readStoryChoice(r, fields, snapshot);
@@ -106,11 +103,8 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
   });
   // Two pages with one QR text would send the scan of one page to the answers of the other.
   r.unique("QR text", sheets.flatMap((s) => [s.qr.front, s.qr.back]), place);
-  const { dayPlan, pageLayout, contentRules, taughtForms } = fields;
+  const { dayPlan, pageLayout, contentRules } = fields;
   if (contentRules !== undefined && contentRules !== WORKBOOK_CONTENT_RULES) r.problem(place, "the book must use supported content rules");
-  if (taughtForms !== undefined && (contentRules !== WORKBOOK_CONTENT_RULES || !isFormList(taughtForms))) {
-    r.problem(place, "taughtForms must be a sorted list of different form names in a book with content rules");
-  }
   const supportedLayout = pageLayout === LEVEL_5_PAGE_LAYOUT || pageLayout === REFERENCE_PAGE_ALIGNMENT;
   if (pageLayout !== undefined && (!supportedLayout || composed)) {
     r.problem(place, "the book must use a supported layout, and composed books keep their approved layout");
@@ -120,6 +114,6 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
     if (problem) r.problem(place, problem);
   }
   return r.problems.length === 0 && isName(bookId) && isName(childId)
-    ? { bookId, childId, sheets, stories, history, ...(contentRules === WORKBOOK_CONTENT_RULES && { contentRules }), ...(isFormList(taughtForms) && { taughtForms }), ...(supportedLayout && { pageLayout }), ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
+    ? { bookId, childId, sheets, stories, history, ...(contentRules === WORKBOOK_CONTENT_RULES && { contentRules }), ...(supportedLayout && { pageLayout }), ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
     : r.problems;
 }

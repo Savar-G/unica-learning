@@ -12,12 +12,6 @@ export interface AuthoredExample {
   bracketDivision?: { dividend: string; divisor: string; result: string; lines: readonly string[] };
   /** A generated bar model keeps its group labels so the Solution can draw the same form as practice. */
   barModel?: { parts: readonly string[]; total: string };
-  /** A second generated equation when two distinct addition forms first share a dense side. */
-  companion?: Pick<AuthoredExample, "equation" | "explanation">;
-  /** A generated method may take two lines in a dense panel. Frozen and issued examples keep their single line. */
-  splitMethod?: true;
-  /** The compact LCM opener exhausted the row's available results. Never read from frozen input. */
-  allowSharedLcmAnswer?: true;
 }
 
 /** The Solution of a story page: the story before its method, and the answer as a sentence after the finished sum. */

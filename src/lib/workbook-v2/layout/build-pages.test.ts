@@ -165,8 +165,8 @@ describe("the two pages of a sheet", () => {
     };
     const book = structuredClone(factsRequest);
     book.sheets[0].attempt = 2;
-    // Rules for every workbook, every level (2026-12-13) need a Solution and a wider fact range than this
-    // historical facts level has. This check reads the footer alone.
+    // Rules for every workbook, every level (2026-12-13) need a wider fact range than this historical facts level has.
+    // This check reads the footer alone.
     const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     expect(texts(one(plan.pages[0], "footer"))).toEqual(["Page 121 · #2"]);
@@ -276,21 +276,6 @@ describe("the note of a side", () => {
     expect(panel.rect.y + panel.rect.h).toBeLessThan(one(practice, "qr").rect.y);
     expect(checkPage(practice, book.items)).toEqual([]);
   });
-});
-
-// D-347 and the Level 4 column opener decision: reserve the approved Solution sheet with six practice stacks.
-it("works a Level 4 column opener on the approved sheet", () => {
-  const input = notePracticeInput();
-  const snapshot = input.snapshot as typeof carrySnapshot;
-  Object.assign(snapshot.level, { name: "4", contentRules: "source-content-v1" });
-  snapshot.topics[0].code = "4-1";
-  const plan = planBook({ ...input, snapshot });
-  if (!plan.ok) throw new Error(plan.problems.join("\n"));
-  const [front, back] = plan.pages;
-  expect(front.template).toBe("example-columns-2x3");
-  expect(regions(front, "slot")).toHaveLength(6);
-  expect(texts(one(front, "example"))[0]).toBe("Solution");
-  expect(regions(back, "example")).toHaveLength(0);
 });
 
 describe("a sheet of 4 digits by 1 digit", () => {
@@ -947,18 +932,20 @@ describe("fraction responses", () => {
     }
   });
 
-  it.each([[4, 4], [5, 8], [6, 6]])("keeps %i opening fraction conversions below the Solution, with %i places available", (items, capacity) => {
+  it.each([4, 5, 6])("keeps %i opening fraction conversions below the stored Solution", (items) => {
     // Rules for every workbook, every level (2026-12-13): the Solution stands above the questions and works another question.
-    const template = `fractions-1x${capacity}`;
+    const template = "example-book-fractions-1x8";
     const limits = { bottom: { min: 13, max: 16 }, whole: { min: 9, max: 12 } };
     const snapshot = {
       ...factsSnapshot, level: { ...factsSnapshot.level, contentRules: "source-content-v1" },
       topics: [{ ...factsSnapshot.topics[0], sheets: ["fraction-conversions"] }],
       sheets: [{
         id: "fraction-conversions", firstPage: 1,
-        front: { instruction: "Write each answer as a mixed number.", template,
+        front: { instruction: "Write each answer as a mixed number.", template, rowOrder: "authored",
+          authoredExample: { equation: "41/17 = 2 7/17", explanation: "Divide 41 by 17. Write the remainder over 17." },
           rows: [{ id: "mixed", shape: "frac.to-mixed", items, limits: { ...limits, wholeAnswer: "never", reduces: "never" } }] },
-        back: { instruction: "Write each answer as an improper fraction.", template,
+        back: { instruction: "Write each answer as an improper fraction.", template, rowOrder: "authored",
+          authoredExample: { equation: "2 7/17 = 41/17", explanation: "Multiply 2 by 17, then add 7. Keep the bottom number." },
           rows: [{ id: "improper", shape: "frac.to-improper", items, limits }] },
       }],
     };

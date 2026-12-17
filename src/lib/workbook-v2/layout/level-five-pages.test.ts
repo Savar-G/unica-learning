@@ -25,8 +25,10 @@ function continuation(template: string, shape: string, frontLimits: unknown, opt
   backLimits?: unknown;
   backTemplate?: string;
   authoredExample?: { equation: string; explanation: string };
+  contentRules?: "source-content-v1";
 } = {}) {
   const { items = 8, backLimits = frontLimits, backTemplate = template, authoredExample } = options;
+  const contentRules = "contentRules" in options ? options.contentRules : "source-content-v1";
   const side = (id: "front" | "back", limits: unknown, template: string) => ({
     template, instruction: "Calculate.", rowOrder: "authored",
     rows: [{ id, shape, limits, items }],
@@ -34,7 +36,7 @@ function continuation(template: string, shape: string, frontLimits: unknown, opt
     ...(id === "front" && authoredExample && { authoredExample }),
   });
   const snapshot = {
-    id: "middle-of-topic", format: 1, level: { id: "five", name: "5", contentRules: "source-content-v1" },
+    id: "middle-of-topic", format: 1, level: { id: "five", name: "5", ...(contentRules && { contentRules }) },
     topics: [{ id: "fractions", code: "5-1", title: "Fractions", sheets: ["practice"] }],
     sheets: [{ id: "practice", firstPage: 1, front: side("front", frontLimits, template), back: side("back", backLimits, backTemplate) }],
   };
@@ -72,9 +74,7 @@ it("starts short and long left-anchored fractions beside their numbers, with one
 
 describe("a continuation that opens the printed book", () => {
   it("adds the panel and balanced rows to an existing LCM worksheet", () => {
-    const plan = continuation("book-lcm-1x8", "lcm.pair", { numbers: { min: 2, max: 12 }, form: "nested" }, {
-      backLimits: { numbers: { min: 13, max: 20 }, form: "any" },
-    });
+    const plan = continuation("book-lcm-1x8", "lcm.pair", { numbers: { min: 2, max: 12 }, form: "nested" }, { contentRules: undefined });
     expect(plan.ok ? [] : plan.problems).toEqual([]);
     if (!plan.ok) return;
     expect(plan.pages.map(page => [page.template, page.rowFit])).toEqual([
@@ -86,7 +86,7 @@ describe("a continuation that opens the printed book", () => {
   it("prints the denominator after the filled numerator in a rewrite Solution", () => {
     const plan = continuation("book-guided-fractions", "frac.rewrite", {
       bottom: { min: 2, max: 9 }, target: { min: 8, max: 30 }, mode: "one",
-    });
+    }, { contentRules: undefined });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const example = plan.pages[0].regions.find(region => region.role === "example");
     expect(example?.ink.filter(mark => mark.kind === "fill" && mark.color === "black")).toHaveLength(2);
@@ -96,7 +96,7 @@ describe("a continuation that opens the printed book", () => {
     const plan = continuation("book-guided-fractions", "frac.add-guided", {
       bottom: { min: 2, max: 12 }, common: { min: 2, max: 24 }, relation: "double",
       regroup: "any", reduction: "any", pairs: "any", result: "any",
-    });
+    }, { contentRules: undefined });
     expect(plan.ok ? [] : plan.problems).toEqual([]);
     if (!plan.ok) return;
     const [page] = plan.pages;
@@ -167,14 +167,6 @@ it("separates simultaneous equations without changing single equations or prose"
   expect(separatedFieldEquations("f(x, y) = x+y")).toBe("f(x, y) = x+y");
   expect(separatedFieldEquations("At x = -2, 7x - 2 = -16")).toBe("At x = -2, 7x - 2 = -16");
   expect(separatedFieldEquations("Find both numbers; check the sum")).toBe("Find both numbers,  check the sum");
-});
-
-it("puts a visible separator between companion Solutions", () => {
-  const ink = exampleInk({ x: 46, y: 20, w: 500, h: 56 }, null, "Solution", {
-    equation: "1 + 2 = 3", explanation: "Add the whole numbers.",
-    companion: { equation: "8 + 19/20 = 8 19/20", explanation: "Add the fraction." },
-  });
-  expect(ink.filter(mark => mark.kind === "text" && mark.text === "·")).toHaveLength(1);
 });
 
 it.skipIf(skipTypstTests())("prints the worked quotient above the dividend's ones and refuses the old alignment", async () => {

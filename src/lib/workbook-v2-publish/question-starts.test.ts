@@ -8,7 +8,7 @@ import { levelFivePageProblems } from "@/lib/workbook-v2/checks/level-five-pages
 import { checkPage } from "@/lib/workbook-v2/checks/page-rules";
 import type { PageModel, Region } from "@/lib/workbook-v2/contract";
 import { openRenderer } from "@/lib/workbook-v2/render/typst";
-import { inventedCohortLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
+import { inventedNewRulesLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
 import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
 import { writeBook } from "./contract-writer";
 import { allocationOf } from "./input";
@@ -33,8 +33,7 @@ const products = (id: string, items: number, min: number, max: number) => ({ id,
 const brackets = (items: number) => ({ id: "brackets", shape: "div.mental-bracket", items, limits: { dividend: { min: 12, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any" } });
 const pairs = (items: number) => ({ id: "pairs", shape: "frac.rewrite", items, limits: { bottom: { min: 2, max: 20 }, target: { min: 2, max: 24 }, mode: "pair", practice: "expand-simplest" } });
 /**
- * The two page types that the invented level does not have, each on the front of the second sheet. The sheet before it
- * practises the same kinds of question first, so this page prints no Solution and has its full rows.
+ * The two page types that the invented level does not have, each on the front of the second sheet, with no Solution.
  */
 const MIXED_SHEETS: Record<string, { front?: object; back?: object }> = {
   "invented-1-3": { front: { template: "division-review-2x3", rows: [brackets(6)] }, back: { template: "book-facts-2x8", rows: [products("lines", 16, 12, 999)] } },
@@ -44,9 +43,17 @@ const MIXED_SHEETS: Record<string, { front?: object; back?: object }> = {
     { id: "multiples", shape: "lcm.pair", items: 2, limits: { numbers: { min: 2, max: 20 }, form: "any", multiple: { min: 2, max: 24 }, pairs: [[3, 7], [8, 12]] } }, pairs(6)] } },
 };
 
+/** The fronts of the first three page types, each with the Solution stored in its sheet. */
+const SOLVED_FRONTS: Record<string, object> = {
+  "invented-8-2": { template: "example-book-fractions-1x8", authoredExample: { equation: "1 1/2 + 2 1/3 = 1 3/6 + 2 2/6 = 3 5/6", explanation: "Rewrite both fractions. Then add." } },
+  "invented-1-2": { template: "example-book-facts-2x8", authoredExample: { equation: "12 × 4 + 3 = 51", explanation: "Multiply first. Then add the ones." } },
+  "invented-5-2": { template: "example-book-lcm-1x8", authoredExample: { equation: "LCM(4, 6) = 12", explanation: "List the multiples of both numbers." } },
+};
+
 function plannedBook(sheetIds: readonly string[], at: number) {
-  const snapshot = inventedCohortLevelFive();
-  for (const sheet of at ? snapshot.sheets.filter(({ id }) => sheetIds.includes(id)) : []) {
+  const snapshot = inventedNewRulesLevelFive();
+  if (!at) Object.assign(snapshot.sheets.find(({ id }) => id === sheetIds[0])!.front, SOLVED_FRONTS[sheetIds[0]]);
+  else for (const sheet of snapshot.sheets.filter(({ id }) => sheetIds.includes(id))) {
     for (const side of ["front", "back"] as const) if (MIXED_SHEETS[sheet.id][side]) Object.assign(sheet[side], { rowOrder: "authored", rowFit: "balanced", ...MIXED_SHEETS[sheet.id][side] });
   }
   const sheets = sheetIds.map((sheetId, i) => ({ sheetId, attempt: 1, day: 1, startsDay: i === 0, reason: "new" as const }));

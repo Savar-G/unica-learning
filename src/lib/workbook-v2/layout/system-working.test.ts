@@ -158,18 +158,6 @@ describe("subtraction and substitution guides", () => {
 });
 
 describe("systems with labelled answer boxes", () => {
-  it("opens on the example sheet, with the givens, the method and every value of another system", () => {
-    // Rules for every workbook, every level (2026-12-13) and Worked introductions.
-    const result = plan();
-    if (!result.ok) throw new Error(result.problems.join("\n"));
-    const [front, back] = result.pages;
-    expect([front.template, back.template]).toEqual([SYSTEM_EXAMPLE, WORKED_SYSTEMS]);
-    const panel = front.regions.find(region => region.role === "example")!.ink.flatMap(mark => mark.kind === "text" ? [mark.text] : []);
-    expect(panel).toContain("x+y+z=9  ·  x-y+z=5  ·  x+y-z=3");
-    expect(panel).toContain("Use the equations to find one letter. Then use its value to find the others in order.");
-    expect(panel.at(-1)).toBe("x = 4  ·  y = 2  ·  z = 3");
-  });
-
   it("marks separate variables and keeps every reach above the working area", () => {
     const result = plan();
     if (!result.ok) throw new Error(result.problems.join("\n"));
@@ -225,13 +213,12 @@ describe("systems with labelled answer boxes", () => {
 
     const renamed = ["2a+b=8", "a-b=1"];
     const front = side("renamed", renamed);
-    // Rules for every workbook, every level (2026-12-13) put a Solution on a new opener, which needs a second system.
-    // This check reads the names of one fixed system, so it plans that system alone under the original rules.
+    // This check reads the names of one fixed system, so the row lists that system alone.
     const sides = { ...snapshot.sheets[0], front: { ...front, rows: front.rows.map(row => ({ ...row, limits: { systems: [renamed] } })) } };
     const proof = planBook({ snapshot: { ...snapshot, sheets: [sides] }, book: {
       bookId: "renamed-system-book", childId: "test-child",
       sheets: [{ sheetId: "systems", attempt: 1, qr: { front: "front", back: "back" } }],
-    } }, undefined, undefined, { legacyContent: true });
+    } });
     if (!proof.ok) throw new Error(proof.problems.join("\n"));
     const [item] = proof.items;
     expect(item.answer.parts.map(part => [part.name, part.value])).toEqual([["a", "3"], ["b", "2"]]);

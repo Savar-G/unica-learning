@@ -4,7 +4,7 @@
 // 09, 2026-12-01); the other layouts keep their own grids inside the same content edges.
 import { systemPlaces, systemTemplate } from "./system-working";
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
-import { WORKING_MATH, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
+import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
@@ -253,7 +253,7 @@ function basePlaces(template: PageTemplate, side: Side, count: number): readonly
     if (isWorkedLinearEquation(template.id) || isWorkedPolynomial(template.id)) return linearWorkingPlaces(side, count, template.id);
     if (isWorkingMath(template.id)) return workingMathPlaces(side, count, template.id === EXAMPLE_WORKING_MATH);
     if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
-    if (template.id === WIDE_FACTS_ID && !template.sides[side].example) return wideFactPlaces(side, count, endBlankPlace);
+    if (template.id === WIDE_FACTS_ID) return wideFactPlaces(side, count, endBlankPlace);
     if (template.fractionLayout) return fractionSidePlaces(side, count, Math.min(...places.map(({ slot }) => slot.y)), Math.max(...places.map(({ slot }) => slot.y + slot.h)));
   }
   const layout = template.endBlankLayout;
@@ -331,7 +331,7 @@ function twoBlanks(id: string): PageTemplate<TokenPlace> {
   return { id, faces: ["equation"], holds: { "places in its line": 7, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
 }
 
-export function fractionSidePlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
+function fractionSidePlaces(side: Side, count: number, top = LINE.top, bottom = LINE.top + LINE.pitch * LINE.rows): TokenPlace[] {
   return fractionPlaces(rect(liveLeft(side), top, LIVE, bottom - top), count, (slot, align) => expressionPlace(slot, EXPRESSION.characters, align));
 }
 
@@ -488,13 +488,6 @@ const baseTemplate = (id: string): PageTemplate => {
   return found;
 };
 
-const LEVEL_3_EXAMPLE_PAIRS = [
-  ["facts-2x10", "example-facts-2x7"], ["facts-2x8", "example-facts-2x6"],
-  ["sums-1x10", "example-sums-1x7"], ["blanks-1x10", "example-blanks-1x7"], ["sequences-2x2", "example-sequences-2x1"],
-  ["remainders-1x10", "example-remainders-1x7"], ["brackets-2x4", "example-brackets-2x3"], ["brackets-1x4", "example-brackets-1x3"],
-  ["figures-1x4", "example-figures-1x3"],
-] as const;
-
 /**
  * The example sheet of each Level 3 layout that opens a topic: the worked example on top, then the questions (product spec
  * 16.3: a worked example in columns and 6 stacks).
@@ -503,22 +496,13 @@ const LEVEL_3_EXAMPLES: readonly PageTemplate[] = [
   // The stacks below a worked example stand in the rows of the approved sheet (Carry-final).
   withExample(stacks("columns-2x4", 3, EXAMPLE_STACK_ROWS), "example-columns-2x3"),
   withExample(stacks("columns-2x4-wide", 5, EXAMPLE_STACK_ROWS), "example-columns-wide-2x3"),
-  ...LEVEL_3_EXAMPLE_PAIRS.map(([base, id]) => withExample(baseTemplate(base), id)),
+  ...([
+    ["facts-2x10", "example-facts-2x7"], ["facts-2x8", "example-facts-2x6"],
+    ["sums-1x10", "example-sums-1x7"], ["blanks-1x10", "example-blanks-1x7"], ["sequences-2x2", "example-sequences-2x1"],
+    ["remainders-1x10", "example-remainders-1x7"], ["brackets-2x4", "example-brackets-2x3"], ["brackets-1x4", "example-brackets-1x3"],
+    ["figures-1x4", "example-figures-1x3"],
+  ] as const).map(([base, id]) => withExample(baseTemplate(base), id)),
 ];
-
-/** The approved example sheet of each Level 3 layout, by the id of the layout it stands for. */
-export const EXAMPLE_SHEET_OF: ReadonlyMap<string, string> = new Map([
-  ["columns-2x4", "example-columns-2x3"], ["columns-2x4-wide", "example-columns-wide-2x3"], ...LEVEL_3_EXAMPLE_PAIRS,
-]);
-
-/**
- * The approved example sheet of a worksheet that keeps its own writing area under each question (D-347 and the workbook
- * rules of 2026-12-13). Its rows never move under a compact panel, so its opener prints on the example sheet when that
- * sheet holds the side.
- */
-export const WORKING_EXAMPLE_SHEET_OF: ReadonlyMap<string, string> = new Map([
-  [WORKED_SYSTEMS, SYSTEM_EXAMPLE], [WORKED_POLYNOMIALS, POLYNOMIAL_EXAMPLE], [WORKING_MATH, EXAMPLE_WORKING_MATH],
-]);
 
 /**
  * The layouts of Level 3 (UNI-249): the fact grid, column arithmetic, chains, missing numbers, division on a line and in a

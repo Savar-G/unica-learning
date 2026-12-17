@@ -128,11 +128,13 @@ describe("compact worksheet equations", () => {
     ]);
   });
 
-  it("refuses the fixed prompts under the source content rules, which need a spare question for the worked Solution", () => {
-    const plan = lcmPlan(FIXED_FRONT, SHORT_BACK, "source-content-v1");
-    expect(plan.ok ? [] : plan.problems).toEqual([
-      "Sheet \"lcm-sheet\", front, cannot provide an unused worked Solution for the topic opener and the first practice with lowest common multiples and the first practice with lcm three.",
-    ]);
+  it("asks the same fixed prompts under the source content rules, with no Solution because the sheet stores none", () => {
+    const plans = [lcmPlan(FIXED_FRONT, SHORT_BACK), lcmPlan(FIXED_FRONT, SHORT_BACK, "source-content-v1")].map(plan => {
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      return plan;
+    });
+    expect(plans[1].items.map(({ face }) => face)).toEqual(plans[0].items.map(({ face }) => face));
+    expect(plans[1].pages.flatMap(({ regions }) => regions).some(({ role }) => role === "example")).toBe(false);
   });
 
   // .design/decisions.md, "Right-side working room on LCM and paired rewrites".

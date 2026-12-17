@@ -1,8 +1,5 @@
 import type { SnapshotSheet } from "../bank/snapshot";
-import { seedFrom } from "../hash";
-import type { PlannedSheet } from "../layout/build-pages";
-import { solutionMethodFor, solutionProblem, solutionResultProblem, statesSolutionMethod } from "../checks/solution-rules";
-import { faceOperandKeys, pageOperands } from "../checks/solution-operands";
+import { solutionProblem } from "../checks/solution-rules";
 import { expressionFace } from "../shapes/fraction";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 
@@ -21,45 +18,4 @@ export function authoredExampleKeys(sheets: readonly SnapshotSheet[]): { keys: S
     }
   }
   return { keys, problems };
-}
-
-/** Present the normal templates with a source-eligible, unused worked question. The frozen rows stay unchanged. */
-export function uniqueWorkedExamples(planned: readonly PlannedSheet[], keys: Set<string>): PlannedSheet[] {
-  return planned.map(entry => {
-    const { sheet } = entry;
-    const side = (key: "front" | "back") => {
-      const own = sheet[key];
-      const [row, ...rest] = own.rows;
-      if (!row || own.authoredExample || !own.template.sides[key].example) return own;
-      const original = row.shape;
-      const practice = pageOperands(entry, key);
-      const chosen = new Map<string, ReturnType<typeof original.generate>>();
-      const shape = {
-        ...original,
-        steps(question: unknown) {
-          const steps = original.steps(question);
-          const method = steps.find(step => statesSolutionMethod(step.text))?.text ?? solutionMethodFor(original.face(question), original.id);
-          return method && !statesSolutionMethod(steps[0]?.text ?? "") ? [{ text: method, marks: [] }, ...steps] : steps;
-        },
-        generate(limits: unknown, seed: string) {
-          const prior = chosen.get(seed);
-          if (prior) return prior;
-          for (let i = 0; i < 120; i++) {
-            const item = original.generate(limits, i === 0 ? seed : seedFrom(seed, i));
-            const face = original.face(item.question);
-            const prompts = printedExerciseKeys(face, original.id, item.question);
-            const final = item.answer.parts.at(-1)?.value ?? "";
-            if (faceOperandKeys(face).some(key => practice.has(key)) || prompts.some(prompt => keys.has(prompt)) || exerciseProblem(sheet, own, original.id, face, item.question)
-              || solutionResultProblem(final, original.id)) continue;
-            for (const prompt of prompts) keys.add(prompt);
-            chosen.set(seed, item);
-            return item;
-          }
-          throw new Error(`Sheet "${sheet.id}" has no unused Solution example.`);
-        },
-      };
-      return { ...own, rows: [{ ...row, shape }, ...rest] };
-    };
-    return { ...entry, sheet: { ...sheet, front: side("front"), back: side("back") } };
-  });
 }

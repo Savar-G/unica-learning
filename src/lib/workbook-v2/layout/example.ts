@@ -304,8 +304,6 @@ function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
  * its question when it has one.
  */
 export const compactCaption = { x: 10, baseline: 13 } as const;
-/** The least room that a dense panel keeps for its title and method. */
-const DENSE_METHOD_WIDTH = 72;
 
 const EQUATION_GAP = 12;
 const EQUATION_SEPARATOR = "·";
@@ -377,40 +375,6 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
   return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
 }
 
-function companionPlaces(box: Rect) {
-  const left = box.x + compactCaption.x;
-  const half = (box.w - 2 * compactCaption.x) / 2;
-  const captionWidth = roleTextWidth("Solution", ROLE.exampleCaption) + 12;
-  const betweenEquations = 2 * EQUATION_GAP + worksheetMathWidth(EQUATION_SEPARATOR);
-  return [
-    { left, equationWidth: half - betweenEquations, captionX: left + captionWidth, captionWidth: half - captionWidth - 8 },
-    { left: left + half, equationWidth: half, captionX: left + half, captionWidth: half },
-  ];
-}
-
-export function companionExamplesFit(box: Rect, examples: readonly AuthoredExample[]): boolean {
-  return examples.every(({ equation, explanation }, index) => {
-    const place = companionPlaces(box)[index];
-    return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= place.equationWidth)
-      && roleTextWidth(explanation, ROLE.exampleStep) <= place.captionWidth;
-  });
-}
-
-/** The method of a dense panel stands under its title. Two short lines leave more room for the worked equation beside them. */
-function denseMethodLines(explanation: string): string[] {
-  const width = (line: string) => roleTextWidth(line, ROLE.exampleStep);
-  const sentences = explanation.split(/(?<=\.) /);
-  const breaks = sentences.slice(1).map((_, index) => [sentences.slice(0, index + 1).join(" "), sentences.slice(index + 1).join(" ")]);
-  const widest = (lines: readonly string[]) => Math.max(...lines.map(width));
-  return width(explanation) + 8 <= DENSE_METHOD_WIDTH || !breaks.length ? [explanation]
-    : breaks.reduce((best, lines) => widest(lines) < widest(best) ? lines : best);
-}
-
-const methodWidth = (lines: readonly string[]) => Math.max(DENSE_METHOD_WIDTH, ...lines.map(line => roleTextWidth(line, ROLE.exampleStep) + 8));
-
-/** The room that a split method takes from its worked equation. */
-export const denseMethodWidth = (explanation: string): number => methodWidth(denseMethodLines(explanation));
-
 /** Whether every line of an authored example ends inside its panel. */
 export function authoredExampleFits(box: Rect, example: AuthoredExample): boolean {
   const room = box.x + box.w - compactCaption.x;
@@ -457,7 +421,7 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   if (example.bracketDivision) return divisionExampleInk(box, example.bracketDivision);
   const left = box.x + compactCaption.x;
   if (isWorkedStory(example)) return workedStoryInk(box, left, example);
-  if (box.h === DENSE_FRACTION_PANEL_HEIGHT && !example.splitMethod && !example.equation.includes("/")) return lowMethodInk(box, left, example);
+  if (box.h === DENSE_FRACTION_PANEL_HEIGHT && !example.equation.includes("/")) return lowMethodInk(box, left, example);
   if (example.barModel) {
     const { parts, total } = example.barModel;
     const frame = { x: left, y: box.y + 17, w: 168, h: PRINT_RULES.textHeight + 2 };
@@ -472,31 +436,13 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
       text(onBaseline(workLeft, box.y + 53, workWidth, 15, size(role)), example.equation, role, "left"),
     ];
   }
-  if (example.companion) {
-    const places = companionPlaces(box);
-    const baseline = box.y + 31.5;
-    const companion = example.companion;
-    const separatorX = places[1].left - EQUATION_GAP - worksheetMathWidth(EQUATION_SEPARATOR);
-    return [
-      worksheetMathText(EQUATION_SEPARATOR, separatorX, baseline + 4),
-      ...places.flatMap(({ left, captionX, captionWidth }, index) => {
-        const { equation, explanation } = index === 0 ? example : companion;
-        const role = ROLE.exampleStep;
-        return [
-          ...authoredEquationInk(equation, left, baseline),
-          text(onBaseline(captionX, box.y + 10.75, captionWidth, 11.5, size(role)), explanation, role, "left"),
-        ];
-      }),
-    ];
-  }
   if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
     const role = ROLE.exampleStep;
-    const lines = example.splitMethod ? denseMethodLines(example.explanation) : [example.explanation];
-    const gap = methodWidth(lines);
+    const width = roleTextWidth(example.explanation, role) + 8;
+    const gap = Math.max(72, width);
     return [
       ...authoredEquationInk(example.equation, left + gap, box.y + 27),
-      ...lines.map((line, index) =>
-        text(onBaseline(left, box.y + (lines.length === 1 ? 37 : 28.5 + 11 * index), gap - 4, lines.length === 1 ? 13 : 11, size(role)), line, role, "left")),
+      text(onBaseline(left, box.y + 37, gap - 4, 13, size(role)), example.explanation, role, "left"),
     ];
   }
   const standard = box.h >= E.h;
@@ -517,7 +463,7 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
 
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
-  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.barModel || authored?.companion
+  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT || authored?.bracketDivision || authored?.barModel
     ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },

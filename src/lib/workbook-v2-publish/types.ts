@@ -61,8 +61,6 @@ export interface PacedPublishRequest extends Omit<PublishRequest, "sheets" | "pa
 /** The book request of the engine, with the ids and QR texts that the allocation made. Plain JSON. */
 export interface BookInputJson {
   contentRules?: WorkbookContentRules;
-  /** Prototype: the forms that the child's issued books already teach. Absent while the switch is off. */
-  taughtForms?: string[];
   pageLayout?: import("../workbook-v2/build/book-input").BookPageLayout;
   bookId: string;
   childId: string;

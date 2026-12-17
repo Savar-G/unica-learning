@@ -23,7 +23,6 @@ import { planPace, preparePace, reservedPace, savedRequest, secondPaceVolume, ty
 import { historyScope, STALE_HISTORY, type IssuedHistory } from "./printed-history";
 import { checksOf } from "./replay";
 import { matchesSavedApproval, parseSavedBook } from "./saved-approved-input";
-import { taughtFormsOf } from "./taught-forms";
 import type { AllocateResult, Allocation, AllocationApprovalBinding, ApprovalBinding, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
@@ -39,11 +38,6 @@ export interface JobDeps {
   uuid: () => string;
   /** A QR token: 24 URL-safe characters. */
   token: () => string;
-  /**
-   * PROTOTYPE switch, off while absent: no production caller gives it. The saved inputs of the child's published books. A form
-   * that one of them teaches with a printed Solution then needs none on the new sheets of the next book (taught-forms.ts).
-   */
-  issuedInputs?: (childId: string, parentId: string) => Promise<Uint8Array[]>;
 }
 
 export type SavedFirstBook = Pick<Allocation, "parentId" | "workbookId" | "inputHash" | "inputPath"> & {
@@ -356,11 +350,7 @@ async function planInput(deps: JobDeps, request: PublishRequest, family: TestFam
     if (Array.isArray(scope)) return { ok: false, problems: scope };
     issued = await deps.store.history(request.childId, family.parentId, scope);
   }
-  // A reserved book keeps the forms it was planned with, so a retry gives the same input.
-  const taughtForms = active ? active.allocation.book.taughtForms
-    : deps.issuedInputs && taughtFormsOf(request.childId, await deps.issuedInputs(request.childId, family.parentId));
   return allocationOf(request, {
-    ...(taughtForms && { taughtForms }),
     workbookId: active?.workbookId ?? deps.uuid(),
     qrTokens: active?.allocation.qrTokens ?? Array.from({ length: request.sheets.length * 2 }, () => deps.token()),
     allocatedAt: active?.allocatedAt ?? deps.now().toISOString(),

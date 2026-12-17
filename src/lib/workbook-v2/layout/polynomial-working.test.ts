@@ -42,13 +42,13 @@ const plan = () => planBook({ snapshot, book: { bookId: "polynomial-book", child
 const practice = <P extends { sheetId: string }>(pages: readonly P[]) => pages.filter(page => page.sheetId === "product-sheet");
 
 describe("long worked polynomial rows", () => {
-  it("works each polynomial form where it first appears, with its method and an intermediate step", () => {
+  it("works each polynomial form on the example sheet that introduces it, with an intermediate step", () => {
     const result = plan();
     if (!result.ok) throw new Error(result.problems.join("\n"));
     const panels = result.pages.map(page => page.regions.find(region => region.role === "example")?.ink
       .flatMap(mark => mark.kind === "text" ? [mark.text] : []).join(" ") ?? "");
-    expect(panels[0]).toMatch(/Multiply every term in one bracket.* = .*x\^2\+\d+x\+\d+x\+/);
-    expect(panels[1]).toMatch(/Divide each term on the top by the bottom.* ÷ \(\dx\) = /);
+    expect(panels[0]).toMatch(/ = .*x\^2\+\d+x\+\d+x\+/);
+    expect(panels[1]).toMatch(/ ÷ \(\dx\) = /);
     expect(panels.slice(2)).toEqual(["", ""]);
   });
 

@@ -166,8 +166,6 @@ export interface AllocationSource {
   previousApproval?: AllocationApprovalBinding;
   priorContentRules?: WorkbookContentRules | null;
   priorPageLayout?: BookPageLayout | null;
-  /** Prototype: forms taught by this child's issued books. */
-  taughtForms?: string[];
 }
 
 /**
@@ -203,8 +201,7 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const contentRules = source.priorContentRules === undefined
     ? contentRulesFor(level)
     : source.priorContentRules ?? undefined;
-  const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules), ...layout,
-    ...(contentRules && source.taughtForms?.length && { taughtForms: source.taughtForms }) };
+  const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules), ...layout };
   const grants = approval?.repeatApproval?.occurrences;
   if (grants && !composition) return { ok: false, problems: ["an earlier-sheet repeat grant needs the exact approved composition"] };
   const plan = planBook({ snapshot: request.snapshot, book }, undefined, undefined,

@@ -1,7 +1,7 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import { answerLine, faceTokenText, tokenText, type BookItem, type Face, type Side } from "../contract";
 import type { PlannedSheet } from "../layout/build-pages";
-import { printedAnswerKey, workedExample } from "../layout/example";
+import { printedAnswerKey } from "../layout/example";
 
 const printedNumbers = /(?:\d+\s+)?\d+\s*[/⁄]\s*\d+|\d+(?:\.\d+)?|\.\d+/g;
 const rewrite = /(\d+\s*\/\s*\d+)\s*=\s*(?:□|\d+)\s*\/\s*(\d+)/g;
@@ -20,7 +20,7 @@ function equationOperands(text: string): string[] {
   return operands(text.split("=", 1)[0]);
 }
 
-export function faceOperandKeys(face: Face): string[] {
+function faceOperandKeys(face: Face): string[] {
   switch (face.kind) {
     case "column": return operands(face.top + " " + face.bottom);
     case "bracket": return operands(face.inside + " " + face.outside);
@@ -34,50 +34,38 @@ export function faceOperandKeys(face: Face): string[] {
 
 const sides: readonly Side[] = ["front", "back"];
 
-export function pageOperands(entry: PlannedSheet, side: Side): ReadonlySet<string> {
-  return new Set(entry.items.filter(item => item.side === side).flatMap(item => faceOperandKeys(item.face)));
-}
+type Asked = Pick<BookItem, "face" | "answer">;
 
-export function authoredAnswerOverlap(example: AuthoredExample, questions: readonly BookItem[]): BookItem | undefined {
-  const final = (equation: string) => printedAnswerKey(equation.split(" · ").at(-1)!.split(" = ").at(-1)!);
-  const answer = final(example.equation);
-  const companion = example.companion && final(example.companion.equation);
-  const lcmException = example.allowSharedLcmAnswer && example.equation.startsWith("LCM(");
-  return questions.find(question => {
-    const key = printedAnswerKey(answerLine(question.answer));
-    return key === companion || (key === answer && !(lcmException && question.shape === "lcm.pair"));
-  });
+function givesAnswer(example: AuthoredExample, question: Asked): boolean {
+  const answer = example.equation.split(" · ").at(-1)!.split(" = ").at(-1)!;
+  return printedAnswerKey(answerLine(question.answer)) === printedAnswerKey(answer);
 }
 
 function authoredOperands(example: AuthoredExample): string[] {
   if (example.storyPrompt) {
     return [...operands(example.storyPrompt.map(tokenText).join(" ")), ...equationOperands(example.equation)];
   }
-  return [example, ...(example.companion ? [example.companion] : [])].flatMap(worked => equationOperands(worked.equation));
+  return equationOperands(example.equation);
 }
 
-const sharingOperands = (keys: readonly string[], questions: readonly BookItem[]): BookItem | undefined =>
+const sharingOperands = <Q extends Asked>(keys: readonly string[], questions: readonly Q[]): Q | undefined =>
   questions.find(item => faceOperandKeys(item.face).some(key => keys.includes(key)));
 
-/** The first question on the page with the numbers of this Solution, whatever its operation. */
-export const authoredOperandOverlap = (example: AuthoredExample, questions: readonly BookItem[]): BookItem | undefined =>
-  sharingOperands(authoredOperands(example), questions);
+/** Whether a question has the numbers of a stored Solution, whatever its operation, or its answer. Its page never asks it. */
+export const sharesWithSolution = (example: AuthoredExample, question: Asked): boolean =>
+  givesAnswer(example, question) || sharingOperands(authoredOperands(example), [question]) !== undefined;
 
-export function solutionOverlapProblem(entry: PlannedSheet, side: Side): string | undefined {
+/** A question beside a stored Solution that has its numbers or its answer. The rows already leave those questions out. */
+function solutionOverlapProblem(entry: PlannedSheet, side: Side): string | undefined {
   const { template, authoredExample } = entry.sheet[side];
-  if (!template.sides[side].example) return undefined;
+  if (!template.sides[side].example || !authoredExample) return undefined;
   const questions = entry.items.filter(item => item.side === side);
-  const worked = authoredExample ? null : workedExample(entry.sheet, side, questions);
-  const exampleKeys = authoredExample ? authoredOperands(authoredExample) : worked ? faceOperandKeys(worked.face) : [];
-  const repeated = sharingOperands(exampleKeys, questions);
+  const repeated = sharingOperands(authoredOperands(authoredExample), questions);
   if (repeated) {
     return `Sheet "${entry.sheet.id}", ${side}, Solution uses the same operands as a question on the page (question ${repeated.number}).`;
   }
-  const shared = authoredExample && authoredAnswerOverlap(authoredExample, questions);
-  if (shared) {
-    return `Sheet "${entry.sheet.id}", ${side}, Solution gives the same printed answer as a question on the page (question ${shared.number}).`;
-  }
-  return undefined;
+  const shared = questions.find(question => givesAnswer(authoredExample, question));
+  return shared && `Sheet "${entry.sheet.id}", ${side}, Solution gives the same printed answer as a question on the page (question ${shared.number}).`;
 }
 
 export function solutionOverlapProblems(entries: readonly PlannedSheet[]): string[] {

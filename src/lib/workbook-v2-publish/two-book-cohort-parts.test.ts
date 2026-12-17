@@ -1,6 +1,7 @@
 import { readdirSync, readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
-import { inventedNewRulesLevelFive, inventedTwoOperationLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
+import { planBook } from "@/lib/workbook-v2/build/build-book";
+import { inventedNewRulesLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
 import { allCases, casesOf, PARTS } from "./two-book-cohort.cases";
 import { topicStarts, twoBooks } from "./two-book-cohort.fixtures";
 
@@ -19,21 +20,15 @@ it("runs every case of the cohort once, in one part file", () => {
   for (const part of parts) expect(readFileSync(`${import.meta.dirname}/two-book-cohort-${part}.test.ts`, "utf8")).toContain(`describePart(${part});`);
 });
 
-it("refuses a book before anything is reserved when no question fits a worked Solution", async () => {
-  const short = inventedNewRulesLevelFive();
-  const { books } = await twoBooks(short, 1, topicStarts(short).find(({ code }) => code === "5-10")!, "right");
-  expect(books).toEqual([expect.objectContaining({ number: 1, outcome: "refused", reserved: 0,
-    detail: expect.stringMatching(/^Sheet "invented-14-1", back, cannot provide an unused worked Solution/) })]);
-});
-
-// A known gap: a page prints one worked Solution, and no single question shows two operations. The cohort's level has no such
-// opening page, so this test keeps the gap in view. It stays until a page can print two Solutions, and then the book publishes.
-it("still refuses a Workbook 2 that opens a topic on a page with two operations, with nothing reserved or saved", async () => {
-  const level = inventedTwoOperationLevelFive();
-  const { books } = await twoBooks(level, 0, topicStarts(level).find(({ code }) => code === "5-16")!, "right");
-  expect(books).toEqual([
-    expect.objectContaining({ number: 1, outcome: "published" }),
-    expect.objectContaining({ number: 2, outcome: "refused", reserved: 0, saved: 0, detail: expect.stringMatching(
-      /"invented-20-7", front, cannot provide an unused worked Solution for the topic opener and the first practice with adding .* and the first practice with subtracting/) }),
-  ]);
+// The sheets stored in the level say which pages print a Solution. A page that opens its topic without one prints no box.
+it("publishes a Workbook 2 that opens a topic on a page with two operations and no stored Solution", async () => {
+  const level = inventedNewRulesLevelFive();
+  const { books, inputs } = await twoBooks(level, 0, topicStarts(level).find(({ code }) => code === "5-16")!, "right");
+  expect(books).toEqual([1, 2].map(number => expect.objectContaining({ number, outcome: "published" })));
+  const plan = planBook(JSON.parse(Buffer.from(inputs[1]).toString("utf8")));
+  if (!plan.ok) throw new Error(plan.problems.join("\n"));
+  const opener = plan.pages.find(({ topicCode }) => topicCode === "5-20")!;
+  expect(opener).toMatchObject({ sheetId: "invented-20-7", side: "front" });
+  expect(new Set(plan.items.filter(({ sheetId, side }) => sheetId === opener.sheetId && side === "front").map(({ shape }) => shape))).toEqual(new Set(["frac.add", "frac.sub"]));
+  expect(opener.regions.some(({ role }) => role === "example")).toBe(false);
 }, 120_000);

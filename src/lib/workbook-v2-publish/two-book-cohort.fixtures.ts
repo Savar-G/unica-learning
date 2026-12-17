@@ -34,8 +34,8 @@ export function topicStarts(snapshot: unknown): { id: string; code: string }[] {
   return order.filter((sheet, i) => i === 0 || order[i - 1].topic.id !== sheet.topic.id).map(sheet => ({ id: sheet.id, code: sheet.topic.code }));
 }
 
-/** Workbook 1 and Workbook 2 of one invented child. `teach` turns on the prototype of taught-forms.ts. */
-export async function twoBooks(snapshot: { level: { id: string; name: string } }, child: number, start: { id: string; code: string }, pattern: Pattern, teach = false): Promise<CohortRow> {
+/** Workbook 1 and Workbook 2 of one invented child. */
+export async function twoBooks(snapshot: { level: { id: string; name: string } }, child: number, start: { id: string; code: string }, pattern: Pattern): Promise<CohortRow> {
   const childId = inventedChild(child), files = memoryFiles(), results = memoryBookStore();
   const store = memoryPublishStore({ ...STORE_OPTIONS, children: [{ id: childId, parentId: PARENT }], numbers: {}, issuedPaceBooks: [] });
   results.tables.children.set(childId, PARENT);
@@ -57,7 +57,7 @@ export async function twoBooks(snapshot: { level: { id: string; name: string } }
 
   for (const number of [1, 2]) {
     const job: MakeBookDeps = {
-      enabled: true, job: { ...deps(store, files, { seed: String.fromCharCode(96 + number) }), ...(teach && { issuedInputs: async () => row.inputs }) },
+      enabled: true, job: deps(store, files, { seed: String.fromCharCode(96 + number) }),
       report: () => {}, notices: { scanCoverage: async () => "noted" },
       source: {
         levels: async () => [{ levelId: snapshot.level.id, startSheetId: start.id, levelTestState: "not-due", pagesRequest: number === 2 && (pattern === "more" || pattern === "fewer") ? pattern : "same" }],

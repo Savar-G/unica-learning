@@ -254,25 +254,6 @@ describe("a good input", () => {
     expect(three.items).toEqual(one.items);
   });
 
-  // Rules for every workbook, every level (2026-12-13): work the first appearance in the same form, with unused operands.
-  // Level 3 keeps the existing publisher's behaviour ("Level 3 publisher scope", 2026-12-14), so this runs on Level 4.
-  it("works the first bar model of a Level 4 bank with four practice questions on that side", () => {
-    const book = { ...inventedBookFixture, sheets: [inventedBookFixture.sheets[1]] };
-    const snapshot = inventedStoryOpener();
-    Object.assign(snapshot, { level: { id: "level-4", name: "4", contentRules: "source-content-v1" } });
-    for (const topic of snapshot.topics) topic.code = topic.code.replace(/^3-/, "4-");
-    const planned = planBook({ snapshot, book });
-    if (!planned.ok) throw new Error(planned.problems.join("\n"));
-    const [front] = planned.pages;
-    expect(front.workedSolutionForms).toContain("figure.bar");
-    expect(front.regions.filter(region => region.role === "slot")).toHaveLength(4);
-    const solution = front.regions.find(region => region.role === "example")!;
-    expect(solution.ink.filter(ink => ink.kind === "outline").length).toBeGreaterThan(2);
-    const figureItems = planned.items.filter(item => item.side === "front");
-    const texts = solution.ink.flatMap(ink => ink.kind === "text" ? [ink.text] : []);
-    for (const item of figureItems) expect(texts).not.toContain(item.answer.parts[0].value);
-  });
-
   it("puts a time log on the front of a figure sheet when it starts a day, and ignores inherited startsDay", () => {
     const book = structuredClone(inventedBookFixture);
     book.sheets[1].startsDay = true;
