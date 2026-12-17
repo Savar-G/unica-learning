@@ -811,7 +811,8 @@ it("asks to hold the phone closer, never says cut off, when a page with a read c
 
 it.each([
   { angleCopy: false, thumbnail: true, cause: "angle", text: refusalCopy("retake").action },
-  { angleCopy: true, thumbnail: true, cause: "angle", text: "lay the page flat and hold your phone directly above it." },
+  { angleCopy: true, thumbnail: true, cause: "angle", text: "We could not line up this page closely enough to check it. Lay the page flat and hold your phone directly above it." },
+  { angleCopy: false, thumbnail: true, cause: "clipped", text: "Take another photo with all four corners in view." },
   { angleCopy: true, thumbnail: true, cause: "unknown", text: refusalCopy("retake").action },
   { angleCopy: false, thumbnail: false, cause: "shadow", text: PHOTO_PROBLEM_TEXT.shadow },
   { angleCopy: false, thumbnail: undefined, cause: "shadow", text: PHOTO_PROBLEM_TEXT.shadow },
@@ -824,9 +825,9 @@ it.each([
   expect(card.textContent?.includes("Your photo")).toBe(thumbnail ?? false);
   expect(card.querySelector('[aria-label="Open your photo of Page 11 · Day 4"]')).not.toBeNull();
   expect(card.textContent).toContain(instruction);
+  expect(card.textContent).not.toContain("To check it");
   if (cause === "angle" && !angleCopy) {
     expect(card.textContent).toContain(refusalCopy("retake").short);
-    expect(card.textContent).not.toContain("To check it");
     expect(card.textContent).not.toContain("hold your phone directly above it");
   }
   expect(card.textContent).toContain("Retake page 11");

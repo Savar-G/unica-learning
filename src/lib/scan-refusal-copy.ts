@@ -4,11 +4,10 @@ import type { RetakeCause } from "@/lib/scan-retake-cause";
 
 /** An existing scan stack instruction shared by the underexposed-photo diagnosis. */
 export const WHOLE_PAGE_GOOD_LIGHT = "Take another photo of the whole page, flat and in good light.";
-const CORNERS_IN_VIEW = "To check it, take another photo with all four corners in view.";
 const LINE_UP = "We could not line up this page closely enough to check it.";
 
 export const REFUSED: Record<ScanRefusal, string> = {
-  "marks-missing": `We could not find the four corner marks on this page. ${CORNERS_IN_VIEW}`,
+  "marks-missing": "We could not find the four corner marks on this page. To check it, take another photo with all four corners in view.",
   "marks-inconsistent": "We could not line up the corner marks on this page. To check it, lay the page flat and take another photo.",
   "page-mismatch": "This photo does not match the printed page in its code. To check it, take another photo of the right page.",
   "orientation-unclear": "We could not tell which way up this page is. To check it, take another photo with the page upright.",
@@ -23,12 +22,12 @@ export const REFUSED: Record<ScanRefusal, string> = {
   failed: "We cannot line up this photo with the printed page.",
 };
 
-/** Reuse the existing refusal and photo-check instructions. Only the angle variation has draft copy. */
+/** Reuse the existing refusal and photo-check instructions. Only the angle and clipped lines are their own copy. */
 export function retakeGuidance(cause: RetakeCause | undefined, angleCopy: boolean): string | undefined {
   switch (cause) {
     case "shadow": return PHOTO_PROBLEM_TEXT.shadow;
-    case "angle": return angleCopy ? `${LINE_UP} To check it, lay the page flat and hold your phone directly above it.` : undefined;
-    case "clipped": return CORNERS_IN_VIEW;
+    case "angle": return angleCopy ? `${LINE_UP} Lay the page flat and hold your phone directly above it.` : undefined;
+    case "clipped": return "Take another photo with all four corners in view.";
     case "dark": return WHOLE_PAGE_GOOD_LIGHT;
     case "blur": return PHOTO_PROBLEM_TEXT.blurry;
     default: return undefined;
