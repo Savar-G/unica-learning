@@ -160,6 +160,44 @@ describe("the cover facts of a stored book", () => {
     expect(rows.map((r) => r.pages)).toEqual(["341–348", "349–356", "357–364", "365–372", "373–380", "381–388", "389–396", "397–400"]);
   });
 
+  it("does not count a saved practice-only sheet as a repeat in storedCoverFacts (UNI-328)", () => {
+    const base = lateRequest([{ sheetId: "topic-20-sheet-3" }, { sheetId: "topic-20-sheet-10" }], [2], 8);
+    const repeatAndPractice: PublishRequest = {
+      ...base,
+      sheets: [
+        { sheetId: "topic-20-sheet-3", attempt: 2, day: 1, startsDay: true, reason: "repeat" },
+        { sheetId: "topic-20-sheet-10", attempt: 2, day: 1, startsDay: false, reason: "practice" },
+      ],
+    };
+    const { raw, book } = stored(repeatAndPractice);
+    const facts = storedCoverFacts(raw, book);
+    if (!facts.ok) throw new Error(facts.reason);
+    expect(facts.facts.days).toHaveLength(1);
+    expect(facts.facts.days[0].sheets).toBe(2);
+    expect(facts.facts.days[0].repeatCount).toBe(1);
+  });
+
+  it("are planned again for an approved book with no composition (no exact faces), as before", () => {
+    const request = fullRequest();
+    const approval = {
+      id: "synthetic-approval", approvedBy: "11111111-1111-4111-8111-111111111111", digest: "d".repeat(64),
+      release: { id: "synthetic-release", name: "synthetic", version: 1, contentHash: "c".repeat(64), manifestHash: "e".repeat(64) },
+      issue: { id: "synthetic-issue", authorizedBy: "22222222-2222-4222-8222-222222222222" },
+    };
+    const made = allocationOf(request, {
+      workbookId: "77777777-7777-4777-8777-777777777777", qrTokens: tokens(request.sheets.length), allocatedAt: "2026-12-01T00:00:00Z",
+      parentId: PARENT, historyVersion: "1", approval,
+    });
+    if (!made.ok) throw new Error(made.problems.join("\n"));
+    const raw = JSON.parse(new TextDecoder().decode(made.input)) as { approval?: { composition?: unknown } };
+    expect(raw.approval).toMatchObject({ id: "synthetic-approval" });
+    expect(raw.approval?.composition).toBeUndefined();
+    const { allocation, inputHash } = made.candidate;
+    const facts = storedCoverFacts(raw, { snapshotId: allocation.snapshotId, snapshotHash: allocation.snapshotHash, inputHash, pagesPerDay: allocation.pagesPerDay });
+    if (!facts.ok) throw new Error(facts.reason);
+    expect(facts.facts.interiorPages).toBe(108);
+  });
+
   it("refuse an input that is not the book's: another hash, another snapshot, or no input at all", () => {
     const { raw, book } = stored();
     expect(storedCoverFacts(raw, { ...book, inputHash: "0".repeat(64) })).toEqual({ ok: false, reason: expect.stringMatching(/not the input the book was made from/) });

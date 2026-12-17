@@ -78,6 +78,9 @@ function makeLimits(
 const SIDES: readonly Side[] = ["front", "back"];
 const keyOf = (rows: Rows): string => rows.join("\n");
 const show = (rows: Rows): string => JSON.stringify(rows);
+/** Explicit coefficients of 1 belong in neither an authored nor a generated algebra prompt. */
+export const hasExplicitUnitCoefficient = (rows: Rows): boolean =>
+  rows.some(row => /(^|[^\d./])[+−-]?1[a-z]/.test(row));
 
 /** All that the checks know about one question. */
 interface Inspected { question: unknown; rows: Rows; printed: Printed; answer: string; steps: string; score: number; needs: Needs; form: string }
@@ -180,6 +183,7 @@ class Harness {
     if (malformed) this.tell("answer-form", `${at}: ${answerJson} is no answer of the kind "${shape.answerKind}": it ${malformed}`);
     const { rows, needs, kind, form } = this.print(question, answer);
     if (!canPrint(rows)) this.tell("printed", `${at}: the fonts cannot print ${show(rows)}`);
+    if (hasExplicitUnitCoefficient(rows)) this.tell("printed", `${at}: omit the explicit unit coefficient in ${show(rows)}`);
     const printed = this.read(rows);
     if (!printed) return this.tell("printed", `${at}: the independent reader finds no question in ${show(rows)}`);
     const read = canonicalJson(printed.answer);
@@ -282,8 +286,9 @@ class Harness {
     if (!isInside(this.reg, worst.printed, limits)) this.tell("worst-case", `worstCase(${json}) is ${show(worst.rows)}, which is outside the limits`);
     const narrow = Object.entries(widths).find(([name, width]) => !(worst.printed.widths[name] >= width));
     if (narrow) this.tell("worst-case", `worstCase(${json}) is ${show(worst.rows)}, with ${narrow[0]} ${worst.printed.widths[narrow[0]]}, and the widest has ${narrow[1]}`);
-    const small = Object.entries(needs).find(([name, need]) => !(worst.needs[name] >= need));
-    if (small) this.tell("worst-case", `worstCase(${json}) needs ${worst.needs[small[0]]} ${small[0]} and the widest question needs ${small[1]}`);
+    const capacity = shape.forms ? maxOf(shape.forms(limits).map(({ question, answer }) => formed(shape.face(question), answer).needs)) : worst.needs;
+    const small = Object.entries(needs).find(([name, need]) => !(capacity[name] >= need));
+    if (small) this.tell("worst-case", `worstCase(${json}) needs ${capacity[small[0]]} ${small[0]} and the widest question needs ${small[1]}`);
   }
 
   /** Limits that the registration names, then limits that fast-check makes inside a time limit. */

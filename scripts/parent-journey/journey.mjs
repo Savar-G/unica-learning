@@ -1,6 +1,7 @@
 // The browser half of the parent-journey pilot. A signed-in parent with a saved Grade 4 child takes the placement test
-// with the pinned mixed answer set, opens the placed report, joins the waitlist once with Start Plan and gets one
-// results email. Answers and expectations come from plan.mjs, expected.json and the seeded bank, never from the screen.
+// from the public start with the pinned mixed answer set. The public start is for a new child (2026-12-12: saved children
+// start from Account), so the report is saved to a new child of the typed name. The parent opens the placed report, joins
+// the waitlist once with Start Plan and gets one results email. Answers and expectations come from plan.mjs, expected.json and the seeded bank, never from the screen.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -97,21 +98,13 @@ async function signIn(page, run) {
 }
 
 /**
- * UNI-411: a signed-in parent with a saved child picks that child and is not asked to type the name again.
- * Until that change is on main the start screen still asks, so the check is recorded as a pending gap. The expectation
- * itself is unchanged: when the name field disappears this throws, so the pending marker must be removed.
+ * The public start asks every parent for the new child's first name, a signed-in parent with saved children too: saved
+ * children start their test from Account, never from here (2026-12-12, which replaced UNI-411's chooser at this start).
  */
-const UNI_411_PENDING = true;
-async function startScreen(page, findings) {
+async function startScreen(page) {
   await page.waitForSelector('[role=radiogroup][aria-label="Current grade"]');
-  const asksName = (await page.$("#pv2-child-name")) !== null;
-  if (UNI_411_PENDING) {
-    if (!asksName) throw Error("UNI-411 is fixed: the start screen no longer asks for the saved child's name. Set UNI_411_PENDING to false.");
-    findings.pending.push("UNI-411: signed-in parent with a saved child is still asked for the child's first name on /start/test");
-    await page.type("#pv2-child-name", PARENT.child);
-  } else {
-    assert.equal(asksName, false, "a signed-in parent with a saved child is not asked for the name again");
-  }
+  assert.ok(await page.$("#pv2-child-name"), "the public start asks for the new child's first name");
+  await page.type("#pv2-child-name", PARENT.child);
   await clickText(page, "button.pv2-grade[role=radio]", String(PARENT.grade));
   await clickText(page, "button[type=submit].pv2-btn", "Continue");
   await clickText(page, "button", "I understand. Start the warm-up");
@@ -158,12 +151,13 @@ async function takeTest(page, seed, current, findings) {
   let checkedEmptyBoxes = false;
   const ledger = [];
   for (let n = 1; n <= 80; n++) {
-    await page.waitForFunction(() => document.querySelector("button.pv2-submit") || document.querySelector("[data-part=parent-details], [data-part=claim-details], .pv2-ask"), { timeout: 15_000 });
+    await page.waitForFunction(() => document.querySelector("button.pv2-submit") || document.querySelector("[data-part=end-celebration]"), { timeout: 15_000 });
     if (!(await page.$("button.pv2-submit"))) break;
     await page.waitForFunction(() => window.__pjQuestion, { timeout: 15_000 });
     const questionId = current.question.id;
     const question = lookup(current.question);
     assert.ok(question, `question ${questionId} ${JSON.stringify(current.question.prompt)} is one seeded question`);
+    assert.ok(!/\bfixture\b/i.test(current.question.prompt), "walkthrough served a placeholder prompt");
     const shown = await readQuestion(page, question.prompt.match(/\d+/g)).catch(() => {
       throw Error(`question ${question.key} did not settle on screen`);
     });
@@ -203,7 +197,12 @@ async function takeTest(page, seed, current, findings) {
 
 /** The parent's steps after the last answer, for a signed-in parent with one saved child. */
 async function finishAsParent(page, findings) {
-  // The report email, country and province, the goal question, the child choice: each answered with the saved facts.
+  // The child's screen is the celebration only. The parent's card opens from its button.
+  await page.waitForSelector("[data-part=end-celebration]", { timeout: 15_000 });
+  assert.equal(await page.$(".pv2-parent-card"), null, "the child's End screen shows no parent card");
+  await clickText(page, "button.pv2-btn", "I'm the parent");
+  // The report email, country and province, the goal question: each answered with the saved facts. The saved child is
+  // never offered here; the report goes to a new child of the typed name.
   const steps = [];
   findings.parentSteps = steps;
   for (let step = 0; step < 12; step++) {
@@ -213,18 +212,19 @@ async function finishAsParent(page, findings) {
     if (steps.at(-1) !== heading) steps.push(heading);
     if (/Where should we send/.test(heading)) {
       assert.equal(await page.$eval('input[type=email]', el => el.value), PARENT.email, "the signed-in parent's email is filled in");
+      // The phone number sits under the email (#1684). The seeded parent has none saved, so the parent types one.
+      const phone = await page.$("input[type=tel]");
+      if (phone && !(await phone.evaluate(el => el.value))) await phone.type(PARENT.phone);
       await clickText(page, "button[type=submit], button.pv2-btn", "Continue");
     } else if (/Where do you live/.test(heading)) {
       await clickText(page, "[aria-label=Country] button", "Canada");
       await page.select("select.pv2-select", PARENT.subdivision);
       await clickText(page, "button.pv2-btn", "Next");
-    } else if (/Which child is this report for/.test(heading)) {
-      await clickText(page, '[role=radiogroup][aria-label="Choose a child"] label', PARENT.child);
-      await clickText(page, "button.pv2-btn", "Continue");
     } else if (/placement report is ready/.test(heading)) {
       await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), clickText(page, "a.pv2-btn", "See the report")]);
     } else if (/Opening the report/.test(heading)) {
-      // The claim is in flight: it opens the report or asks which child.
+      // The claim is in flight: it opens the report.
+      assert.equal(await page.$("[role=radiogroup]"), null, "the save step never lists the saved children");
     } else if (await page.$(".pv2-cards button:not([disabled])")) {
       // The goal question: its first card.
       await page.click(".pv2-cards button");
@@ -297,6 +297,20 @@ async function reportChecks(page, ledger, findings) {
   return attemptId;
 }
 
+async function checkPhoneResultRows(page) {
+  const rows = await page.$$eval(".report-v2-result-table tbody tr", rows => rows.map(row => {
+    const [question, submitted, , answer] = [...row.cells].map(cell => cell.getBoundingClientRect());
+    return {
+      prompt: row.querySelector(".report-v2-result-prompt").textContent,
+      stacked: getComputedStyle(row).display === "grid"
+        && Math.abs(question.width - row.getBoundingClientRect().width) < 1
+        && submitted.top >= question.bottom - 1 && answer.top >= question.bottom - 1,
+    };
+  }));
+  assert.ok(rows.length > 0, "the phone report has Full Results rows");
+  assert.deepEqual(rows.filter(row => !row.stacked).map(row => row.prompt), [], "every phone Full Results question fills its row above the answers");
+}
+
 async function startPlan(page, sql, ids, attemptId, out, visuals) {
   const cta = '[data-report-section="next"]';
   const button = `${cta} button.report-v2-action`;
@@ -304,6 +318,7 @@ async function startPlan(page, sql, ids, attemptId, out, visuals) {
   assert.equal((await textOf(page, button)).replace(/\s+/g, " ").trim(), `Start ${possessive(PARENT.child)} Plan`);
   for (const width of [PHONE_WIDTH, DESKTOP.width]) {
     await page.setViewport({ ...DESKTOP, width });
+    if (width === PHONE_WIDTH) await checkPhoneResultRows(page);
     const section = await page.$(cta);
     await section.scrollIntoView();
     visuals.push(await compareWithBaseline(`start-plan-cta-${width}`, await section.screenshot({ type: "png" }), out));
@@ -317,8 +332,14 @@ async function startPlan(page, sql, ids, attemptId, out, visuals) {
   await page.reload({ waitUntil: "networkidle0" });
   await page.waitForSelector(joined, { visible: true });
   assert.ok(await page.$(`${joined} svg`), "the checkmark stays after reload");
-  const joins = await sql.query("select child_id, v2_attempt_id from waitlist_joins where child_id = $1", [ids.childId]);
-  assert.deepEqual(joins.rows, [{ child_id: ids.childId, v2_attempt_id: attemptId }], "one matching waitlist join");
+  // The public start saved the report to a new child of the typed name, next to the seeded one.
+  const saved = await sql.query("select c.id, c.first_name from assessment_v2_attempts a join children c on c.id = a.child_id where a.id = $1", [attemptId]);
+  assert.equal(saved.rows.length, 1, "the report is saved to a child");
+  const [{ id: childId, first_name: firstName }] = saved.rows;
+  assert.notEqual(childId, ids.childId, "the public start adds a new child, never the saved one");
+  assert.equal(firstName, PARENT.child, "the new child has the typed name");
+  const joins = await sql.query("select child_id, v2_attempt_id from waitlist_joins where parent_id = $1", [ids.parentId]);
+  assert.deepEqual(joins.rows, [{ child_id: childId, v2_attempt_id: attemptId }], "one matching waitlist join");
   const cards = await sql.query("select count(*)::int as n from card_setups where parent_id = $1", [ids.parentId]);
   assert.equal(cards.rows[0].n, 0, "no card setup");
 }
@@ -382,7 +403,7 @@ export async function journey({ run, out, timing }) {
     let started = Date.now();
     await signIn(page, run);
     await page.goto(`${FIXTURE.appOrigin}/start/test`, { waitUntil: "networkidle0" });
-    await startScreen(page, findings);
+    await startScreen(page);
     const ledger = await takeTest(page, seed, current, findings);
     timing("browser-test", Date.now() - started, `${ledger.length} questions`);
     started = Date.now();

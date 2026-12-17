@@ -3,8 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { readScanMarking } from "@/lib/scan-marking-server";
 import { scanView } from "@/lib/scan-photo-server";
-import { checkedReady } from "@/lib/scan-crops";
-import { waitsForTeam } from "@/lib/scan-marking";
+import { currentSheetCheck, waitsForTeam } from "@/lib/scan-marking";
 import { storedPrintContract, storedRegions } from "@/lib/workbook-print-contract";
 import { answerBoxes, normalizedBox, type ScanResultsPageData } from "@/lib/scan-page-results";
 
@@ -27,7 +26,7 @@ export async function readScanResultsPage(db: SupabaseClient<Database>, parent: 
     && book.data.printed_revision === source.data.printed_revision;
   const stored = calibration.data;
   const aligned = !!(samePrint && contract && !calibration.error && stored?.state === "ready"
-    && stored.printed_revision === source.data?.printed_revision && checkedReady(stored.result)
+    && stored.printed_revision === source.data?.printed_revision && currentSheetCheck(stored.result)
     && stored.result?.parts?.includes("straight") && stored.result.straight?.width === image?.width && stored.result.straight?.height === image?.height);
   const photoSize = aligned ? image : photo.width && photo.height ? { width: photo.width, height: photo.height } : null;
   const otherPhotos = otherIds.length ? await db.from("scan_photos").select("id,width,height,state,expires_at,printed_revision")

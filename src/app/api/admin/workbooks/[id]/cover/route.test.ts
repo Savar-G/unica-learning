@@ -46,7 +46,7 @@ vi.mock("@/lib/workbook-v2/render/cover", async (original) => ({
 import { sha256 } from "@/lib/workbook-v2/hash";
 import { allocationOf } from "@/lib/workbook-v2-publish/input";
 import { PARENT, fullRequest } from "@/lib/workbook-v2-publish/publish.fixtures";
-import { nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
+import { nativeApprovedInput, nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
 import { GET } from "./route";
 
 const BOOK = "77777777-7777-4777-8777-777777777777";
@@ -218,5 +218,55 @@ describe("a Level 5 book the native publisher saved, with proof-only sides and s
   it("refuses a native book whose row names another level than its saved input", async () => {
     serveNative(native.saved, { levels: [3], levelName: "3" });
     expect(await reason(await get({ id: NATIVE }))).toMatch(/another level than the book row/);
+  });
+});
+
+describe("an issued Level 5 book the native publisher sealed, with an instruction of two lines and a template only it has", () => {
+  const SEALED = "66666666-6666-4666-8666-666666666666";
+  const sealed = nativeApprovedInput();
+  const sealedPath = `${PARENT}/${SEALED}/input.json`;
+  const sealedPdf = `${PARENT}/${SEALED}/book.pdf`;
+  const serve = (saved: unknown = sealed.saved, change: Partial<WorkbookCoverRow> = {}) => {
+    h.row = {
+      id: SEALED, generator: "v2", number: 1, childName: "Ava", levels: [5], levelName: "5", pdfPath: sealedPdf, pdfSha256: sha256(interior),
+      inputPath: sealedPath, inputHash: sealed.inputHash, snapshotId: sealed.snapshotId, snapshotHash: sealed.snapshotHash, pagesPerDay: sealed.pagesPerDay, ...change,
+    };
+    h.files = new Map([[sealedPath, new TextEncoder().encode(JSON.stringify(saved))], [sealedPdf, interior]]);
+  };
+  const reason = async (res: Response) => { expect(res.status).toBe(409); return ((await res.json()) as { reason: string }).reason; };
+
+  it("gives its cover and its whole book as sealed, with no print rule run again, when its hashes and approval match its row", async () => {
+    serve();
+    const cover = await get({ id: SEALED });
+    expect(cover.status).toBe(200);
+    expect(await widths(cover)).toEqual([100, 101, 102, 103]);
+    expect(h.models[0].front).toMatchObject({ headline: { lead: "Level ", mark: "5" }, book: "Book 1", topic: "Fractions" });
+    expect(h.models[0].plan.rows.map(({ day, pages }) => ({ day, pages }))).toEqual([{ day: "Day 1", pages: "121–124" }, { day: "Day 2", pages: "125–130" }]);
+    const print = await get({ id: SEALED, print: true });
+    expect(print.status).toBe(200);
+    expect(await widths(print)).toEqual([100, 101, 200, 201, 202, 203, 204, 205, 206, 207, 102, 103]);
+  });
+
+  it("refuses to print it when the stored PDF is not the approved file", async () => {
+    serve(sealed.saved, { pdfSha256: "0".repeat(64) });
+    expect(await reason(await get({ id: SEALED, print: true }))).toMatch(/not the approved file/);
+  });
+
+  it("refuses it when the input hash, the snapshot or the approval does not match", async () => {
+    const otherApproval = structuredClone(sealed.saved);
+    (otherApproval.approval.composition as { pairs: unknown[] }).pairs.reverse();
+    const cases: [unknown, Partial<WorkbookCoverRow>, RegExp][] = [
+      [sealed.saved, { inputHash: "0".repeat(64) }, /not the input the book was made from/],
+      [sealed.saved, { snapshotHash: "0".repeat(64) }, /names another snapshot/],
+      [otherApproval, {}, /approval in the saved input of this book does not match/],
+      [withFirstFront(sealed.saved, (front) => ({ ...front, proofNote: "invented" })), {}, /names another snapshot/],
+    ];
+    for (const print of [false, true]) {
+      for (const [saved, change, why] of cases) {
+        serve(saved, change);
+        expect(await reason(await get({ id: SEALED, print }))).toMatch(why);
+      }
+    }
+    expect(h.models).toEqual([]);
   });
 });

@@ -30,6 +30,9 @@ export function worksheetMathWidth(text: string): number {
   return glyphs * 0.6 * size + Math.max(0, glyphs - 1) * tracking;
 }
 
+// The mixed division template preserves the approved fixed-width math cells.
+export const fixedMathWidth = (text: string): number => [...text].length * 0.6 * size;
+
 export const worksheetMathBaseline = ({ y, h }: Rect): number => y + h / 2 + capHalfHeight;
 
 export function worksheetMathText(

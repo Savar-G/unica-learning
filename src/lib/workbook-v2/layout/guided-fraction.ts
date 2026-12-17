@@ -6,6 +6,14 @@ import { roleTextWidth } from "./text-width";
 import { WORKSHEET_MATH_GAP, worksheetAnswerGap, worksheetMathWidth } from "./worksheet-math-ink";
 
 export const GUIDED_FRACTION_TEMPLATE = "guided-fractions-1x6";
+export const LEVEL_FIVE_FRACTIONS = "book-compact-fractions";
+export const LEVEL_FIVE_FRACTION_EXAMPLE = "example-book-compact-fractions";
+export const LEVEL_FIVE_GUIDED_EXAMPLE = "example-book-compact-guided-fractions";
+export const LEVEL_FIVE_DENSE_GUIDED_EXAMPLE = "example-book-compact-dense-guided-fractions";
+export const isCompactBookFraction = (id: string) =>
+  id === LEVEL_FIVE_FRACTIONS || id === LEVEL_FIVE_FRACTION_EXAMPLE || id === LEVEL_FIVE_GUIDED_EXAMPLE || id === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE;
+export const isBookFractionTemplate = (id: string): boolean => id === "book-guided-fractions" || id === "example-book-guided-fractions" || id === "example-book-fractions-1x8" || isCompactBookFraction(id);
+export const isGuidedFractionTemplate = (id: string): boolean => id === GUIDED_FRACTION_TEMPLATE || isBookFractionTemplate(id);
 export const NUMERATOR_RIGHT_REACH = 5;
 export const NUMERATOR_LEFT_REACH = 8;
 
@@ -32,17 +40,21 @@ export function guidedBoxWidth(part: AnswerPart): number {
 
 export interface GuidedFractionPlace {
   guidedFraction: true;
+  bookFraction?: true;
+  leftAnchored?: boolean;
   slot: Rect;
   label: Rect;
   question: Rect;
 }
 
-export function guidedFractionSlots(side: Side, count: number): GuidedFractionPlace[] {
-  const band = rect(contentLeft(side), 103, CONTENT_WIDTH, 593);
+export function guidedFractionSlots(side: Side, count: number, start = 103, bookFraction?: true, leftAnchored = false, end = 696): GuidedFractionPlace[] {
+  const band = rect(contentLeft(side), start, CONTENT_WIDTH, end - start);
   return Array.from({ length: count }, (_, i) => {
     const h = band.h / count, y = band.y + i * h;
     return {
       guidedFraction: true,
+      ...(bookFraction && { bookFraction }),
+      ...(leftAnchored && { leftAnchored }),
       slot: rect(band.x, y, band.w, h),
       label: rect(band.x, y, label.w, textHeight),
       question: rect(band.x + inset, y, band.w - inset, h),
@@ -138,7 +150,7 @@ export function guidedFinalColumn(places: readonly (ItemPlace | undefined)[], it
   let limit = Infinity;
   for (const [i, { face, answer }] of items.entries()) {
     const place = places[i];
-    if (!place || !("guidedFraction" in place) || face.kind !== "equation" || guidedFinalBlank(face, answer) === undefined) continue;
+    if (!place || !("guidedFraction" in place) || place.bookFraction || face.kind !== "equation" || guidedFinalBlank(face, answer) === undefined) continue;
     const area = guidedFractionPlace(place, face, answer)?.cells.at(-1)?.area;
     if (!area) continue;
     const edge = area.answer.x;

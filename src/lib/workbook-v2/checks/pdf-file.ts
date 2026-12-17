@@ -4,6 +4,7 @@
 import { inflateSync } from "node:zlib";
 import type { Rect } from "../contract";
 import { TYPE_ROLES } from "../type-roles";
+import { CffError, openTypeTable, readCff, type CffFont } from "./cff";
 
 /** The font that draws notation. */
 export const MATH_FONT = "STIXTwoMath";
@@ -14,12 +15,22 @@ export const MATH_FONT = "STIXTwoMath";
  */
 export const UNNAMED = "\uFFFD";
 
+/**
+ * Where a glyph of the math font paints on the page: the top, bottom, left and right of its ink, read from the outline of the
+ * glyph in the font program that the PDF embeds. The font-wide FontBBox would be far too large for most glyphs.
+ */
+export interface GlyphPaint { top: number; bottom: number; left: number; right: number }
+
 export type PdfInk =
   /** `radius` is the radius of the round corners of a rectangle, and 0 for square corners. */
   | { kind: "fill"; rect: Rect; grey: number; radius: number }
   /** `dash` is the length of each dash and of each gap of a dashed outline, and empty for a solid one. */
   | { kind: "outline"; rect: Rect; grey: number; width: number; radius: number; dash: readonly number[] }
-  | { kind: "text"; x: number; y: number; w: number; glyphs: number; text: string; size: number; font: string; grey: number }
+  /**
+   * A text of the math font also has, for each of its glyphs in order, where it paints (null for a glyph that paints
+   * nothing) and the print of its outline (cff.ts), which names the glyph of the pinned font that it is.
+   */
+  | { kind: "text"; x: number; y: number; w: number; glyphs: number; text: string; size: number; font: string; grey: number; paint?: readonly (GlyphPaint | null)[]; prints?: readonly string[] }
   /** A straight stroke between two points: the bar of a fraction or the top of a root. */
   | { kind: "line"; from: { x: number; y: number }; to: { x: number; y: number }; grey: number; width: number };
 
@@ -185,7 +196,8 @@ function checkKeys(what: string, dict: Dict, known: readonly string[]): void {
   if (other !== undefined) refuse(`has a ${what} with "${other}", which no page of a book has`);
 }
 
-interface Font { name: string; textOf: ReadonlyMap<number, string>; widthOf(code: number): number }
+/** A font of a page. The math font also has the outlines of its glyphs, from the font program that the PDF embeds. */
+interface Font { name: string; textOf: ReadonlyMap<number, string>; widthOf(code: number): number; outlines: CffFont | null }
 
 function readWidths(list: readonly Value[], fallback: number): (code: number) => number {
   const ranges: { first: number; last: number; width: number }[] = [];
@@ -215,7 +227,37 @@ function readFont(file: PdfFile, given: Value | undefined): Font {
   if (/beginbfrange/.test(text)) refuse(CANNOT_READ);
   const widths = file.dict(own);
   const fallback = widths.get("DW");
-  return { name: isName(base) ? base.name.replace(/^[A-Z]{6}\+/, "") : refuse(CANNOT_READ), textOf, widthOf: readWidths(file.list(widths.get("W")), isNumber(fallback) ? fallback : refuse(CANNOT_READ)) };
+  const name = isName(base) ? base.name.replace(/^[A-Z]{6}\+/, "") : refuse(CANNOT_READ);
+  return { name, textOf, widthOf: readWidths(file.list(widths.get("W")), isNumber(fallback) ? fallback : refuse(CANNOT_READ)), outlines: name.startsWith(MATH_FONT) ? readOutlines(file, font, widths) : null };
+}
+
+/**
+ * The outlines of the math font, from the CFF program that the PDF embeds for it (FontFile3): a bare CFF, as Typst writes
+ * it, or one inside an OpenType file. Each code of its text is a CID (Identity-H). A math font that embeds no outlines, or
+ * other outlines, is refused: the check could not see where its notation paints.
+ */
+function readOutlines(file: PdfFile, font: Dict, own: Dict): CffFont {
+  const encoding = font.get("Encoding");
+  if (!isName(encoding) || encoding.name !== "Identity-H") return refuse("has a math font with an encoding that no book has");
+  const descriptor = own.has("FontDescriptor") ? file.dict(own.get("FontDescriptor")) : refuse("has a math font that it does not embed");
+  if (!descriptor.has("FontFile3")) return refuse("has a math font that it does not embed");
+  const { dict, text } = file.stream(descriptor.get("FontFile3"));
+  const kind = dict.get("Subtype");
+  const bytes = new Uint8Array(Buffer.from(text, "latin1"));
+  if (!isName(kind) || !["CIDFontType0C", "Type1C", "OpenType"].includes(kind.name)) return refuse("has a math font with outlines that no book has");
+  // A glyph's outline is read when the page draws it, so a fault in it is found there too.
+  const outlines = cffRead(() => readCff(kind.name === "OpenType" ? openTypeTable(bytes, "CFF ") ?? refuse("has a math font with no CFF outlines") : bytes));
+  return { ...outlines, glyphOfCode: (code) => cffRead(() => outlines.glyphOfCode(code)) };
+}
+
+/** What a reader of a font program finds, with a fault in it as a fault of the PDF. */
+function cffRead<T>(read: () => T): T {
+  try {
+    return read();
+  } catch (error) {
+    if (error instanceof CffError) return refuse(error.message.replace(/^has a/, "has a math font with a"));
+    throw error;
+  }
 }
 
 /** What q saves and Q gives back: the place, the colours, the line, and the font and its size. A text matrix is not in it. */
@@ -325,6 +367,9 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
     let width = 0;
     let move = 0;
     let glyphs = 0;
+    const [x, y] = point(text.dx, text.dy);
+    const paint: (GlyphPaint | null)[] = [];
+    const prints: string[] = [];
     for (const part of parts) {
       if (isNumber(part)) {
         move -= part;
@@ -341,13 +386,21 @@ function readDrawing(content: string, height: number, fonts: ReadonlyMap<string,
       for (let i = 0; i < part.text.length; i += 2) {
         const code = part.text.charCodeAt(i) * 256 + part.text.charCodeAt(i + 1);
         written += font.textOf.get(code) ?? (font.name.startsWith(MATH_FONT) ? UNNAMED : refuse("has a character that it does not name"));
+        if (font.outlines) {
+          // The outline is in units of the em of its font, with y up from the baseline; the page has y down.
+          const glyph = font.outlines.glyphOfCode(code) ?? refuse("has a glyph that its math font does not draw");
+          const scale = now.size / font.outlines.unitsPerEm;
+          const left = x + (width * now.size) / 1000;
+          const box = glyph.bounds;
+          paint.push(box && { top: y - box.yMax * scale, bottom: y - box.yMin * scale, left: left + box.xMin * scale, right: left + box.xMax * scale });
+          prints.push(glyph.print);
+        }
         width += font.widthOf(code);
       }
     }
     if (move !== 0) return refuse("moves the end of a text");
-    const [x, y] = point(text.dx, text.dy);
     // The space between two tokens of a flow is a text of its own, and draws nothing.
-    if (written.trim() !== "") ink.push({ kind: "text", x, y, w: (width * now.size) / 1000, glyphs, text: written, size: now.size, font: font.name, grey: now.fill });
+    if (written.trim() !== "") ink.push({ kind: "text", x, y, w: (width * now.size) / 1000, glyphs, text: written, size: now.size, font: font.name, grey: now.fill, ...(font.outlines ? { paint, prints } : {}) });
     text.placed = false;
   };
   const TURNED = "turns, tilts or scales what it draws";

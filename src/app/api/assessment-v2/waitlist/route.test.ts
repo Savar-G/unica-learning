@@ -52,6 +52,15 @@ it.each([9, 12])("still accepts Grade %i on the waitlist when Grades 7 and 8 ope
   expect(rpc).toHaveBeenCalledExactlyOnceWith("join_assessment_waitlist", { p_email: email, p_grade: grade });
 });
 
+it("keeps Grade 10 on the waitlist when Grade 9 opens alongside Level 10", async () => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-10");
+  vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", "3-9");
+  expect((await join({ grade: 9, email })).status).toBe(409);
+  expect(rpc).not.toHaveBeenCalled();
+  expect((await join({ grade: 10, email })).status).toBe(200);
+  expect(rpc).toHaveBeenCalledExactlyOnceWith("join_assessment_waitlist", { p_email: email, p_grade: 10 });
+});
+
 it("returns a limit response without echoing the email", async () => {
   rpc.mockResolvedValue({ error: null, data: false });
   const reply = await join({ grade: 7, email });

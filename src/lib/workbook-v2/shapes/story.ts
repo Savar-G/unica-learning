@@ -6,6 +6,7 @@ import { pick, seedFrom } from "../hash";
 import { choosePhrasing, fill, PLACEHOLDER } from "../themes/fill";
 import { eachChoice, rangeCount, rangeValue, widestValues } from "../themes/ranges";
 import { solveStory, type StoryExpr } from "../themes/fraction-story";
+import { rationalSlot } from "../themes/rational-story";
 import type { DefinedQuestion, RegionPack, Scenario, SlotRange } from "../themes/types";
 import { isExactly, isRecord, type Item, type Shape } from "./shape";
 
@@ -35,6 +36,8 @@ export interface StoryQuestion {
   /** The numbers in the order that the phrasing prints them. */
   slots: { name: string; value: number }[];
   solver: StoryExpr;
+  /** Indexes of fixed rational operands in their printed order. */
+  operandOrder?: number[];
   tokens: FlowToken[];
   unit: string;
 }
@@ -44,9 +47,12 @@ const valuesOf = (question: StoryQuestion): Record<string, number> => Object.fro
 function answerOf(question: StoryQuestion): Answer {
   const solved = solveStory(question.solver, valuesOf(question));
   if (!solved.ok) throw new Error(`the question "${question.question}" cannot be solved: ${solved.problem}`);
-  const fractionQuantity = "fractionSum" in question.solver;
-  return { parts: [{ name: "answer", kind: "quantity", value: solved.value, unit: question.unit,
-    ...(fractionQuantity ? { fractionQuantity: true as const } : {}) }] };
+  const solver = question.solver;
+  const format = "rational" in solver ? solver.rational.answer : "fractionSum" in solver ? "fraction" : null;
+  const part = { name: "answer", kind: "quantity" as const, value: solved.value, unit: question.unit };
+  if (format === "fraction") return { parts: [{ ...part, fractionQuantity: true }] };
+  if (format === "decimal") return { parts: [{ ...part, decimalQuantity: true }] };
+  return { parts: [part] };
 }
 
 /** The word problem of a bound question with one phrasing and these numbers. A question that cannot fill is a fault: the snapshot was checked. */
@@ -54,10 +60,13 @@ export function storyItem({ question, scenario, pack }: BoundQuestion, phrasingI
   const filled = fill(question, values, scenario, pack, phrasingIndex);
   if (!filled.ok) throw new Error(`the question "${question.id}" cannot be filled: ${filled.problem}`);
   const phrasing = question.phrasings[phrasingIndex];
-  const order = phrasing.tokens.flatMap(({ text }) => [...text.matchAll(PLACEHOLDER)].map((m) => m[1])).filter((name) => Object.hasOwn(question.slots, name));
+  const placeholders = phrasing.tokens.flatMap(({ text }) => [...text.matchAll(PLACEHOLDER)].map(m => m[1]));
+  const order = placeholders.filter(name => Object.hasOwn(question.slots, name));
+  const operandOrder = "rational" in question.solver ? placeholders.map(rationalSlot).filter(index => index >= 0) : null;
   const story: StoryQuestion = {
     question: question.id, phrasing: phrasing.id, scenario: scenario.id, region: pack.id, difficulty: question.difficulty,
     slots: order.map((name) => ({ name, value: values[name] })), solver: question.solver, tokens: filled.tokens, unit: filled.unit,
+    ...(operandOrder && { operandOrder }),
   };
   return { question: story, answer: answerOf(story) };
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import raw from "../fixtures/snapshot.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
+import { canonicalJson, sha256 } from "../hash";
 import { DIVISION_REVIEW_TEMPLATE } from "../layout/division-continuations";
 import { TEMPLATES, type PageTemplate } from "../layout/templates";
 import { gcd as gcdOf, lcm as lcmOf } from "../shapes/fraction";
@@ -39,6 +40,19 @@ describe("mixed LCM and rewrite sides", () => {
     expect(problemsAfter((s) => useMixedFront(s, [lcm, withThreeDigits]))).toEqual([]);
   });
 
+  it("reads the earlier rewrite layout only for a sealed side, preserving the input hash", () => {
+    const snapshot = copy();
+    useMixedFront(snapshot, [lcm, rewrites]);
+    put(front(snapshot), "template", "book-lcm-rewrite-1x8");
+    expect(validateSnapshot(snapshot)).toMatchObject({ ok: false });
+    put(front(snapshot), "proofOnly", true);
+    const read = validateSnapshot(snapshot, SHAPES, TEMPLATES, { sealedProofSides: true });
+    expect(read).toMatchObject({ ok: true, hash: sha256(canonicalJson(snapshot)) });
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    expect(read.snapshot.sheets.get(snapshot.sheets[0].id)?.front.template).toBe(TEMPLATES.get("fraction-rewrite-review-2-plus-4"));
+    expect(front(snapshot).template).toBe("book-lcm-rewrite-1x8");
+  });
+
   it("refuses a valid single rewrite row in the mixed template", () => {
     const single = { ...rewrites, limits: { bottom: { min: 10, max: 10 }, target: { min: 20, max: 20 }, mode: "one" } };
     expect(problemsAfter((s) => useMixedFront(s, [lcm, single]))).toEqual([
@@ -57,6 +71,51 @@ describe("mixed LCM and rewrite sides", () => {
     expect(problemsAfter((s) => useMixedFront(s, [first, second]))).toEqual([
       'Sheet "column-multiplication-1", front side: the mixed rewrite template needs two LCM questions followed by six paired rewrites.',
     ]);
+  });
+});
+
+describe("mixed division sides", () => {
+  const direction = "Divide. Do the four facts above, and then write the quotient and remainder in each box.";
+  const facts = { id: "division-fact", shape: "div.fact", items: 4,
+    limits: { divisors: [3, 4, 5], quotient: { min: 2, max: 9 }, order: "mixed", form: "line" } };
+  const brackets = { id: "mental-division", shape: "div.mental-bracket", items: 4,
+    limits: { dividend: { min: 24, max: 98 }, divisor: { min: 3, max: 9 }, remainder: "any" } };
+  const mixed = (rows = [facts, brackets]) => ({
+    instruction: direction, template: "book-mixed-division-4-4", rowOrder: "authored", rowFit: "balanced", rows,
+  });
+
+  it("reads a balanced back with four facts, four brackets, and a measured two-line instruction", () => {
+    expect(problemsAfter(s => { Object.assign(back(s), mixed()); })).toEqual([]);
+  });
+
+  it("refuses reversed rows and keeps the ordinary instruction limit", () => {
+    expect(problemsAfter(s => { Object.assign(back(s), mixed([brackets, facts])); }))
+      .toContainEqual(expect.stringContaining("four inline division facts followed by four mental bracket questions"));
+    expect(problemsAfter(s => put(back(s), "instruction", direction)))
+      .toContainEqual(expect.stringContaining("the limit is 80"));
+  });
+});
+
+describe("eight-row paired rewrites", () => {
+  const threeDigitPairs = {
+    id: "rewrite-pairs",
+    shape: "frac.rewrite",
+    items: 8,
+    limits: { bottom: { min: 10, max: 11 }, target: { min: 110, max: 110 }, mode: "pair" },
+  };
+
+  it("admits three-digit numerators in the eight-row front only", () => {
+    for (const [sheetSide, template, expected] of [
+      [front, "book-rewrite-pairs-1x8", []],
+      [back, "book-rewrite-pairs-1x8", [expect.stringContaining("needs 3 characters in an answer")]],
+      [front, "fraction-rewrite-pairs-2x4", [expect.stringContaining("needs 3 characters in an answer")]],
+    ] as const) {
+      expect(problemsAfter((snapshot) => {
+        const sheet = sheetSide(snapshot);
+        put(sheet, "template", template);
+        put(sheet, "rows", [threeDigitPairs]);
+      })).toEqual(expected);
+    }
   });
 });
 

@@ -29,7 +29,9 @@ describe("legacy results email", () => {
     expect(message.text).toContain("Hi Priya,\n\nMaya's math placement report is ready.");
     expect(message.text).toContain(`See Maya's report: ${URL}\n\nThank you,`);
     expect(message.text).toContain("It shows where Maya should start");
-    expect(message.html.match(/href="/g)).toHaveLength(1);
+    expect(message.html.match(/<a href="/g)).toHaveLength(1);
+    // The Outlook for Windows button opens the same link.
+    expect(new Set(message.html.match(/href="[^"]+"/g)).size).toBe(1);
   });
 
   it("links a legacy retake report without promising a starting recommendation", () => {
@@ -41,7 +43,9 @@ describe("legacy results email", () => {
     expect(message.text).toContain(`Maya's math placement report is ready.\n\nSee Maya's report: ${URL}`);
     expect(message.html).toContain("Maya&#39;s math placement report is ready.</p>");
     expect(message.html).not.toContain("should start");
-    expect(message.html.match(/href="/g)).toHaveLength(1);
+    expect(message.html.match(/<a href="/g)).toHaveLength(1);
+    // The Outlook for Windows button opens the same link.
+    expect(new Set(message.html.match(/href="[^"]+"/g)).size).toBe(1);
   });
 });
 

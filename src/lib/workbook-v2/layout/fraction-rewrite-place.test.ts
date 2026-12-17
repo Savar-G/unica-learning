@@ -5,7 +5,7 @@ import { rewritePrintProblems } from "../checks/rewrite-print";
 import { MIXED_REWRITE_TEMPLATE, type Answer, type BookItem, type EquationFace } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
 import { buildPages, itemRegions } from "./build-pages";
-import { placeRewrite, REWRITE_TEMPLATES } from "./fraction-rewrite-place";
+import { placeRewrite, rewriteBox, rewriteTermCount, REWRITE_TEMPLATES } from "./fraction-rewrite-place";
 import { fitProblem, placeProblem, TEMPLATES } from "./templates";
 import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
@@ -16,15 +16,17 @@ const key = (name: string, value: string) => ({ name, value, kind: "whole-number
 describe("numerator-only rewrite worksheets", () => {
   it.each(Object.entries(REWRITE_TEMPLATES))("prints replayable numerator blanks in %s", (id, style) => {
     const template = TEMPLATES.get(id)!;
-    const first = term("1/5", "blank-1", "35");
-    const face: EquationFace = { kind: "equation", tokens: style === "pair" ? [...first, ...term("2/7", "blank-2", "35")] : first };
-    const answer: Answer = { parts: style === "pair" ? [key("blank-1", "7"), key("blank-2", "10")] : [key("blank-1", "7")] };
+    const operands = ["1/5", "2/7", "3/4"].slice(0, rewriteTermCount(style));
+    const target = style === "triple" ? "140" : "35";
+    const values = style === "triple" ? ["28", "40", "105"] : ["7", "10"];
+    const face: EquationFace = { kind: "equation", tokens: operands.flatMap((operand, i) => term(operand, "blank-" + (i + 1), target)) };
+    const answer: Answer = { parts: operands.map((_, i) => key("blank-" + (i + 1), values[i])) };
     expect(fitProblem(template, face, answer)).toBeNull();
     for (const side of ["front", "back"] as const) {
       const regions = itemRegions(template.sides[side].places[0], { id: `sheet/1/${side}/1`, number: 1, face, answer }, (name) => name);
       const boxes = regions.filter(({ role }) => role === "answer");
-      expect(boxes.map(({ rect, part }) => [rect.w, rect.h, part])).toEqual(answer.parts.map(({ name }) => [42, 34, name]));
-      const expected = style === "pair" ? ["1/5=□/35", "2/7=□/35"] : ["1/5=□/35"];
+      expect(boxes.map(({ rect, part }) => [rect.w, rect.h, part])).toEqual(answer.parts.map(({ name }) => [rewriteBox(style).w, rewriteBox(style).h, name]));
+      const expected = operands.map(operand => operand + "=□/" + target);
       expect(questionRows(regions, face)).toEqual(expected);
       const label = regions.find((r) => r.role === "label")!;
       expect(label.ink[0]).toMatchObject({ kind: "text", role: PRINTED_ROLES.tokens });

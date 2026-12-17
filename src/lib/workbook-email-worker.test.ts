@@ -64,7 +64,7 @@ describe("automatic workbook welcomes", () => {
     expect(result).toMatchObject({ checked: 1, sent: 1 });
     expect(f.record).toHaveBeenCalledOnce();
     expect(f.messages).toHaveLength(1);
-    expect(f.messages[0].text).toContain("preparing your first workbook");
+    expect(f.messages[0].text).toContain("first workbook, and we'll email you again when it's on its way.");
     const scan = f.reads.find((r) => r.searchParams.has("workbook_welcome_enabled"));
     expect(scan?.searchParams.get("workbook_welcome_enabled")).toBe("eq.true");
     expect(scan?.searchParams.get("order")).toBe("workbook_email_checked_at.asc.nullsfirst,id.asc");

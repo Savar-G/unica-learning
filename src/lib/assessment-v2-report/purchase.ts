@@ -58,10 +58,10 @@ type PurchaseAttempt = {
   ladderVersions?: AttemptV2Row["ladderVersions"];
 };
 
-/** Clear can join the workbook waitlist after the verified ceiling of a pinned 3–8 attempt. */
-function clearsLevelEight({ result, rules, ladderVersions }: PurchaseAttempt) {
+/** A verified top pass can join the waitlist from Level 8 onward. Earlier Clear reports keep the call step. */
+function clearsPinnedTop({ result, rules, ladderVersions }: PurchaseAttempt) {
   const range = rules?.liveLevels;
-  if (result.status !== "clear" || range?.lower !== 3 || range.upper !== 8 || !ladderVersions) return false;
+  if (result.status !== "clear" || !range || range.upper < 8 || !ladderVersions) return false;
   const levels = ladderVersions.toSorted((a, b) => a.position - b.position);
   return verifiedTopPass({ result, levels, liveLevels: range }) !== null;
 }
@@ -70,7 +70,7 @@ function clearsLevelEight({ result, rules, ladderVersions }: PurchaseAttempt) {
 export function attemptPurchase(attempt: PurchaseAttempt, child: Pick<V2PurchaseInput, "country" | "province">): V2Purchase {
   const status = attempt.result.status !== "clear" && attempt.result.start ? attempt.result.status : "clear";
   if (process.env.REPORT_V2_WORKBOOK_WAITLIST === "on" && !attempt.reportOnly && purchaseCurrency(child)
-    && (status !== "clear" || clearsLevelEight(attempt))) {
+    && (status !== "clear" || clearsPinnedTop(attempt))) {
     return { kind: "waitlist" };
   }
   return v2Purchase({ status, reportOnly: attempt.reportOnly, country: child.country, province: child.province });

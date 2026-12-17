@@ -3,6 +3,7 @@
 import { notFound, redirect } from "next/navigation";
 import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
 import { assessmentV2ServerDeps } from "@/lib/assessment-v2-attempt/server";
+import { assessmentWaitlistPath, gradeIsLive, placementLiveGrades } from "@/lib/assessment-v2-attempt/live-levels";
 import { prepareAttempt } from "@/lib/assessment-v2-attempt/service";
 import { ownedRushedAttempt, readReportRetake } from "@/lib/assessment-v2-report/rush-server";
 import { isUuid } from "@/lib/assessment-store";
@@ -34,6 +35,9 @@ export async function startReportRetake(id: string) {
   if (!state.available || !original) redirect(reportPath(state.latest));
   if (state.openId) redirect(`/start/resume?attempt=${state.openId}`);
   if (assessmentStartsPaused()) redirect(reportPath(state.latest));
+  const grades = placementLiveGrades();
+  if (!grades) throw new Error("The assessment's admission range is invalid.");
+  if (!gradeIsLive(original.grade, grades)) redirect(assessmentWaitlistPath(original.grade));
   const deps = assessmentV2ServerDeps();
   if (!deps) throw new Error("Retaking the test is unavailable.");
   const prepared = await prepareAttempt(original.grade, deps);
