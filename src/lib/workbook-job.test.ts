@@ -429,6 +429,22 @@ describe("the time limit", () => {
     expect(kept).toBeGreaterThan(0);
   });
 
+  it("refuses to render a stored draft when the latest placement is now Level 2", async () => {
+    const s = setup({ ai: null });
+    const id = await started(s);
+    const run = (await s.runs.run(id))!;
+    await s.drafts.save(await buildDraft(s, run.draftKey));
+    expect(await s.runs.claim(id, "previous-lease")).not.toBeNull();
+    expect(await s.runs.yield(id, "previous-lease")).toBe(true);
+    const print = vi.spyOn(s.deps.engine, "print");
+    const reason = "This child was placed in Level 2. Level 2 workbooks aren't ready yet.";
+    s.deps.source.placedLower = async () => reason;
+    expect(await runWorkbookJob(id, s.deps, { resume: true })).toBe("failed");
+    expect(await s.runs.run(id)).toMatchObject({ error: reason, draftId: null });
+    expect(print).not.toHaveBeenCalled();
+    expect(s.runs.revisions).toHaveLength(0);
+  });
+
   it("renders in a fresh call when the pages end too close to the budget", async () => {
     const handed: string[] = [];
     const s = setup({ budgetMs: 170_000, handOff: async (id) => { handed.push(id); } });

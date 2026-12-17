@@ -465,6 +465,8 @@ export async function runWorkbookJob(runId: string, deps: WorkbookJobDeps, o: { 
   try {
     for (;;) {
       try {
+        const lower = await deps.source.placedLower(claimed.childId);
+        if (lower) throw new Refusal(lower);
         let draft = await deps.drafts.draft(claimed.draftKey);
         if (draft) {
           // A call that only renders the stored draft renders it with the templates of the code the run started on.
@@ -725,8 +727,6 @@ async function write(
   await check();
   if (!deps.ai) throw new Refusal("The AI is off: no Claude subscription here and no WORKBOOK_OPENROUTER_API_KEY.");
   if (!deps.solver) throw new Refusal("The solve check is off: no Claude subscription here and no WORKBOOK_OPENROUTER_API_KEY.");
-  const lower = await deps.source.placedLower(run.childId);
-  if (lower) throw new Refusal(lower);
   // The child is read for the name the pages print, and (on the first call only) for the plan.
   const inputs = await deps.source.inputs(run.childId);
   if (!inputs) throw new Refusal("The child is not known.");

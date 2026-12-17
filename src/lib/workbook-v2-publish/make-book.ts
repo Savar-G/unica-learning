@@ -287,9 +287,9 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
     const lower = await deps.source.placedLower(childId);
     let levels = first && !lower ? [] : await deps.source.levels(childId, family.parentId);
     if (!first && levels.length === 0) {
+      if (lower && !lower.live) return outcome(refused("placed-lower", lowerPlacementProblem(lower)));
       const placed = await deps.source.placement(childId, family.parentId);
-      // The placement read comes first, so a start put off until its level is live can still be written.
-      if (lower && (placed.status === "v1" || (placed.status === "none" && !lower.live))) return outcome(refused("placed-lower", lowerPlacementProblem(lower)));
+      if (lower && placed.status === "v1") return outcome(refused("placed-lower", lowerPlacementProblem(lower)));
       if (placed.status === "v1") return outcome(refused("not-enrolled", "The child has no level in the bank."));
       if (placed.status === "none") return outcome(refused("no-start", placed.problem));
       levels = await deps.source.levels(childId, family.parentId);

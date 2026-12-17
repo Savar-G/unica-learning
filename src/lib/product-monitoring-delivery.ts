@@ -16,6 +16,14 @@ export function productAlertText(event: ProductEvent): string {
   const safe = productEvent(event.code, event.attributes);
   if (!safe) return "";
   const a = safe.attributes;
+  if (safe.code === "billing.lower_placement_hold") {
+    const advice = a.reason === "plan_found"
+      ? "Stripe shows a plan for a child placed below Level 3. Deleting the family from admin would not cancel that plan. Check the plan in Stripe."
+      : a.reason === "customer_changed"
+      ? "The card's saved Stripe customer changed. Correct that mapping before pressing Start or Restart again. The hold is still in place."
+      : "The start hold could not be cleared. Press the same Start or Restart button again to retry the Stripe and card checks.";
+    return [advice, a.cardId ? `Card setup: ${a.cardId}.` : "", "https://unicalearning.com/admin/next-steps"].filter(Boolean).join(" ");
+  }
   const counts = ["count", "scored", "pending", "total", "oldestMinutes"].flatMap((key) => typeof a[key] === "number" ? [`${key}=${a[key]}`] : []);
   const link = a.callId ? `https://unicalearning.com/admin/maya/${a.callId}`
     : safe.code.startsWith("scan.") ? "https://unicalearning.com/admin/scans"

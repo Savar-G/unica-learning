@@ -82,7 +82,8 @@ vi.mock("@/lib/assessment-v2-report/rush-server", async (original) => ({
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
-vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
+const emailClick = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: emailClick }));
 const placedLower = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/lower-placement-server", () => ({ placedLower }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
@@ -234,6 +235,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
   placedLower.mockReset().mockResolvedValue(false);
+  emailClick.mockClear();
   checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   reportRushState.mockReset().mockResolvedValue({ state: null, rushed: false });
   loadV2.mockReset();
@@ -321,6 +323,19 @@ describe("a family the switch does not open to", () => {
 
 // UNI-383: placedLower is true for a child since placed below Level 3, and when the newest test cannot be read.
 describe("an older report of a child since placed in Level 2", () => {
+  it("records an email click even when the report cannot offer a plan", async () => {
+    state.adminAvailable = true;
+    placedLower.mockResolvedValue(true);
+    await open({ src: "email" });
+    for (const [callback] of afterResponse.mock.calls) await callback();
+    expect(emailClick).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID);
+    expect(planOffer).not.toHaveBeenCalled();
+    expect(firstPages).not.toHaveBeenCalled();
+    afterResponse.mockClear();
+    await open({ src: "email", card: "cancelled" });
+    expect(afterResponse).not.toHaveBeenCalled();
+  });
+
   it("still opens, and sells nothing", async () => {
     placedLower.mockResolvedValue(true);
     const out = await open();

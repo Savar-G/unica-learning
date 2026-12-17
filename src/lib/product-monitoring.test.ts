@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { productAlertText } from "./product-monitoring-delivery";
 import { monitorProduct, productAfter, productEvent, setProductObserver, type ProductCode } from "./product-monitoring";
 
 beforeEach(() => { vi.clearAllMocks(); setProductObserver(null); });
@@ -45,4 +46,20 @@ it("reports a stopped next v2 book with its step only, never the child, the fami
   }
   monitorProduct("workbook.v2_book_failed", { step: "Alice" });
   expect(observer).toHaveBeenLastCalledWith({ code: "workbook.v2_book_failed", attributes: {} });
+});
+
+it.each([
+  ["retry", "Press the same Start or Restart button again"],
+  ["customer_changed", "Correct that mapping before pressing Start or Restart again"],
+  ["plan_found", "Deleting the family from admin would not cancel that plan"],
+])("tells staff what to check for a %s start-hold alert", (reason, advice) => {
+  const observer = vi.fn();
+  setProductObserver(observer);
+  const cardId = "11111111-1111-4111-8111-111111111111";
+  monitorProduct("billing.lower_placement_hold", { cardId, reason, parentId: "private", name: "Private", email: "parent@example.test" });
+  expect(observer).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { cardId, reason } });
+  const text = productAlertText(observer.mock.calls[0][0]);
+  expect(text).toContain(advice);
+  expect(text).toContain(cardId);
+  expect(text).not.toMatch(/private|example.test/i);
 });

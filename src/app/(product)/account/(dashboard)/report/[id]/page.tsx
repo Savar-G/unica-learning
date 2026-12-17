@@ -75,6 +75,15 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
   const readOnly = <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside /></SupportPage>;
   if (paused) return readOnly;
+  // Back from the payment page without a card: not a new report open.
+  const cancelled = query.card === "cancelled";
+  // The click on the report email's button (D-105), counted after the page is sent. Only for this parent's own report.
+  if (src === "email" && !cancelled) {
+    after(async () => {
+      const admin = adminClient();
+      if (admin) await recordReportEmailClick(admin, parent, id);
+    });
+  }
   const { childId } = report;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   // UNI-383: an older report sells nothing to a child since placed below Level 3, or while that cannot be read.
@@ -91,15 +100,6 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     offersPlan && !view.model.workbookStart ? firstPagesForReport(parent, report.assessmentId) : null,
   ]);
   const firstPages = pages ? { pages } : null;
-  // Back from the payment page without a card: not a new report open.
-  const cancelled = query.card === "cancelled";
-  // The click on the report email's button (D-105), counted after the page is sent. Only for this parent's own report.
-  if (src === "email" && !cancelled) {
-    after(async () => {
-      const admin = adminClient();
-      if (admin) await recordReportEmailClick(admin, parent, id);
-    });
-  }
   const next: ReportNextContext = {
     src,
     asked: step !== null,

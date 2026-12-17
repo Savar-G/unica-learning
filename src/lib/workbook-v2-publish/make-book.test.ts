@@ -281,8 +281,10 @@ describe("refusals before the job", () => {
     it("is refused, not sent to the older run, when it has no start", async () => {
       w.lower = LOWER;
       w.levels = [];
+      w.placement = vi.fn(async () => ({ status: "none" as const, problem: "The start is not live." }));
       const result = await makeBook(setup(), CHILD);
       expect(result).toMatchObject({ status: "refused", reason: "placed-lower" });
+      expect(w.placement).not.toHaveBeenCalled();
       expect(makeBookAnswer(result)).not.toBeNull();
     });
 

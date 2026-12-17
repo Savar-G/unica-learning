@@ -40,6 +40,7 @@ export const PRODUCT_EVENTS = {
   "workbook.v2_book_failed": { failure: true, alert: true },
   // Where Workbook 1 starts could not be written for a finished test (UNI-364): the step only, never the child or the family.
   "workbook.v2_start_failed": { failure: true, alert: true },
+  "billing.lower_placement_hold": { failure: true, alert: true },
   "report_plan_busy": { failure: false, alert: false },
   "report_text_missing": { failure: true, alert: false },
   "report_preview_failed": { failure: true, alert: false },
@@ -84,6 +85,10 @@ export function productEvent(code: ProductCode, input: Record<string, unknown> =
   for (const [key, values] of Object.entries(ENUMS)) {
     const value = input[key];
     if (typeof value === "string" && values.includes(value)) attributes[key] = value;
+  }
+  if (code === "billing.lower_placement_hold") {
+    if (typeof input.cardId === "string" && UUID.test(input.cardId)) attributes.cardId = input.cardId.toLowerCase();
+    if (input.reason === "retry" || input.reason === "customer_changed" || input.reason === "plan_found") attributes.reason = input.reason;
   }
   if (code === "scan.upload_refused") {
     const reason = SCAN_REJECT_REASONS.find((value) => value === input.reason);

@@ -9,7 +9,7 @@ const { parent, child, attempt, state } = vi.hoisted(() => ({
   child: "22222222-2222-4222-8222-222222222222",
   attempt: "33333333-3333-4333-8333-333333333333",
   state: {
-    stored: null as unknown, built: 0, rpcs: [] as string[], current: null as { failed_at: string | null } | null,
+    lower: null as "lower" | "unread" | null, stored: null as unknown, built: 0, rpcs: [] as string[], current: null as { failed_at: string | null } | null,
     admissions: [] as { attempt_id: string }[], failRead: false, enrolment: "none" as "none" | "existing" | "v2-book",
   },
 }));
@@ -46,6 +46,12 @@ const db = {
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-admin", () => ({ adminClient: () => db }));
+vi.mock("@/lib/lower-placement", () => ({
+  lowerPlacement: async () => {
+    if (state.lower === "unread") throw new Error("Placement unreadable");
+    return state.lower === "lower" ? { levelId: "level-2", levelName: "2", live: false } : null;
+  },
+}));
 vi.mock("@/lib/product-monitoring", () => ({ monitorProduct: () => undefined }));
 vi.mock("@/lib/assessment-v2-attempt/report-reliability", () => ({ isClearlyRushed: () => false }));
 vi.mock("@/lib/assessment-v2-attempt/supabase-store", () => ({
@@ -84,11 +90,18 @@ beforeEach(() => {
   vi.stubEnv("REPORT_V2_ENABLED", "on");
   vi.stubEnv("VERCEL_ENV", "");
   vi.stubEnv("NEXT_PUBLIC_SITE_URL", "");
-  Object.assign(state, { stored: null, built: 0, rpcs: [], current: null, admissions: [], failRead: false, enrolment: "none" });
+  Object.assign(state, { lower: null, stored: null, built: 0, rpcs: [], current: null, admissions: [], failRead: false, enrolment: "none" });
 });
 afterEach(() => vi.unstubAllEnvs());
 
 describe("queueWorkbookPreview", () => {
+  it.each(["lower", "unread"] as const)("does not build or queue an older test account preview when placement is %s", async (lower) => {
+    state.lower = lower;
+    await queueWorkbookPreview(parent, attempt);
+    expect(state.built).toBe(0);
+    expect(state.rpcs).toEqual([]);
+  });
+
   it("queues the stored plan when it matches the current inputs", async () => {
     state.stored = plan;
     await queueWorkbookPreview(parent, attempt);
