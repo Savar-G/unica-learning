@@ -167,7 +167,6 @@ export const WORDING = {
   "where.clearLevel": entry("Passed [level].", "where", CLEAR, "v11", "The highest level on this attempt's pinned ladder.", "both"),
   "where.clearLine": entry("[child] passed the highest level checked in this test.", "where", CLEAR, "v11", "Shown after a confirmed pass of the tested ceiling.", "both"),
   "where.clearGap": entry("The report also shows a gap in [W] work.", "where", CLEAR, "new", "The first recorded gap below the tested ceiling.", "email"),
-  "where.higherSoon": entry("Higher levels are coming soon.", "where", CLEAR, "new", "Only for a current result on the current live range.", "both"),
 
   // 2. What the test found
   "found.title": entry("What the test found", "found", REPORT, "v11"),
@@ -342,7 +341,7 @@ export const EMAIL_ORDER = [
   "email.headline", "where.clearLevel",
   "where.behind", "where.at", "where.ahead", "where.aheadMore", "where.aheadCalc",
   "where.floorSchool", "where.floorEarly",
-  "where.clearLine", "where.clearGap", "where.higherSoon",
+  "where.clearLine", "where.clearGap",
   "rushed.body", "rushed.bodyNoRetake",
   "email.strength",
   "found.causeOne", "found.causeTwo", "found.causeChecked", "found.causeNotChecked",

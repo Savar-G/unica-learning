@@ -195,7 +195,7 @@ describe("at-grade report view", () => {
   it("prints the full top result at the bounded ceiling", () => {
     const input = testData();
     input.attempt = {
-      ...input.attempt, liveLevels: { lower: 3, upper: 8 }, higherLevelsComing: true,
+      ...input.attempt, liveLevels: { lower: 3, upper: 8 },
       levels: [...input.attempt.levels, { levelId: "eight", levelName: "8" }],
       result: { ...input.attempt.result, status: "clear", workingLevel: null, start: null, gapTopics: [],
         levels: [{ levelId: "eight", passed: true, by: "probe" }] },
@@ -205,14 +205,14 @@ describe("at-grade report view", () => {
     expect(view.placement).toMatchObject({
       label: "Math placement",
       level: "Passed Level 8.",
-      clearLine: "Sam passed the highest level checked in this test. Higher levels are coming soon.",
+      clearLine: "Sam passed the highest level checked in this test.",
     });
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     expect(html).toContain(">Math placement</h3>");
     expect(html).toContain(">Passed Level\u00a08.</p>");
     expect(html).not.toContain(">Clear<");
     expect(html.replaceAll("&#x27;", "'")).toContain(
-      "Sam passed the highest level checked in this test. Higher levels are coming soon.",
+      "Sam passed the highest level checked in this test.",
     );
     expect(view.next.plan).toBeNull();
   });
@@ -223,7 +223,7 @@ describe("at-grade report view", () => {
     const input = { ...testData(), startPlanHref: null };
     input.planning.enrolment = "none";
     input.attempt = {
-      ...input.attempt, liveLevels: { lower: 3, upper: 8 }, higherLevelsComing: true,
+      ...input.attempt, liveLevels: { lower: 3, upper: 8 },
       levels: [...input.attempt.levels, { levelId: "eight", levelName: "8" }],
       result: { ...input.attempt.result, status: "clear", workingLevel: null, start: null, gapTopics: [],
         levels: [{ levelId: "eight", passed: true, by: "probe" }] },
@@ -233,7 +233,7 @@ describe("at-grade report view", () => {
     expect(view.state).toMatchObject({ status: "clear", clearWaitlist: true });
     expect(view.placement).toMatchObject({
       label: "Math placement", level: "Passed Level 8.", goalLabel: "Goal", goal: "Grade 9", timing: "At their own pace",
-      clearLine: "Sam passed the highest level checked in this test. Higher levels are coming soon.",
+      clearLine: "Sam passed the highest level checked in this test.",
     });
     expect(view.next).toMatchObject({
       heading: "Ready to start Sam's learning program?", startLabel: "Start Sam's Plan", plan: null, clearCall: null,
