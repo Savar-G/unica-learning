@@ -344,7 +344,7 @@ test("curriculum data runs its consuming tests and checks the bundled JSON impor
 });
 
 test("Typst suites outside the engine and cover inputs select the renderer job", () => {
-  for (const file of ["cover/cover-model.ts", "cover/cover-plan.test.ts", "publish/equation-notation.test.ts", "publish/bug-fixture.test.ts"]) {
+  for (const file of ["cover/cover-model.ts", "cover/cover-plan.test.ts", "publish/equation-notation.test.ts", "publish/linear-working.test.ts", "publish/question-starts.test.ts", "publish/bug-fixture.test.ts"]) {
     assert.ok(classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/workbook-v2-" + file] }).runEngine, file);
   }
 });

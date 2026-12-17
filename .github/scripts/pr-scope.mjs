@@ -164,7 +164,7 @@ export function classifyScope({ eventName, changedFiles }) {
   const runAssessmentBars = files.some((f) => ASSESSMENT_BARS_PATTERN.test(f));
   const runEngine = files.some((f) => f.startsWith(ENGINE_PREFIX) || f.startsWith("src/lib/workbook-v2-publish/bug-fixtures/") || WORKBOOK_SCAN_INPUT.test(f)
     || f.startsWith("src/lib/workbook-v2-cover/")
-    || /^src\/lib\/workbook-v2-publish\/(bug-fixture|equation-notation)\.test\.ts$/.test(f)
+    || /^src\/lib\/workbook-v2-publish\/(bug-fixture|equation-notation|linear-working|question-starts)\.test\.ts$/.test(f)
     // The sheet review draws with Typst: its real render test runs only in the engine job (WORKBOOK_V2_REQUIRE_TYPST).
     || /^src\/lib\/workbook-v2-review\/render-cache(?:\.test)?\.ts$/.test(f));
   // JSON under docs can be imported by application code as well as read directly by tests.
