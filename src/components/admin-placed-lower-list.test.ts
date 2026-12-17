@@ -71,6 +71,14 @@ it("counts only real families still waiting, and is never calm when the list cou
   expect(down).not.toContain("Nothing waits for us.");
 });
 
+it("shows a real zero but omits the Needs you count when the placement list could not be read", () => {
+  const count = /id="pl-you">Needs you<\/h2><span class="adm-pl-count">0</;
+  expect(page({ rows: [], unavailable: false })).toMatch(count);
+  const unavailable = page({ rows: [], unavailable: true });
+  expect(unavailable).toContain('id="pl-you">Needs you</h2>');
+  expect(unavailable).not.toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">/);
+});
+
 it("saves the follow-up as a private contact note, once, and keeps the text when a save is not confirmed", async () => {
   const sent: { url: string; body: Record<string, unknown> }[] = [];
   let ok = false;

@@ -172,8 +172,9 @@ function WaitList({ waitlist, tag }: { waitlist: (WaitlistRow & People)[]; tag: 
   </Table>;
 }
 
-function GroupHead({ id, title, count, hint }: { id: string; title: string; count: number | string; hint: string }) {
-  return <div className="adm-pl-group-head"><h2 id={id}>{title}</h2><span className="adm-pl-count">{count}</span><p>{hint}</p></div>;
+function GroupHead({ id, title, count, hint }: { id: string; title: string; count?: number | string; hint: string }) {
+  return <div className="adm-pl-group-head"><h2 id={id}>{title}</h2>
+    {count !== undefined && <span className="adm-pl-count">{count}</span>}<p>{hint}</p></div>;
 }
 
 /**
@@ -202,7 +203,7 @@ export function PlansView({ cards, waitlist, holds, baselines, checkIns = { rows
   const any = needs.size > 0 || holds.rows.length > 0 || baselines.rows.length > 0 || checkIns.rows.length > 0 || placedLower.rows.some((r) => !isFollowedUp(r));
   return <div className="adm-pl">
     <section aria-labelledby="pl-you">
-      <GroupHead id="pl-you" title="Needs you" count={total} hint="Start each free month only after Book 1 has arrived at the family's home." />
+      <GroupHead id="pl-you" title="Needs you" count={placedLower.unavailable ? undefined : total} hint="Start each free month only after Book 1 has arrived at the family's home." />
       {!any && !holds.unavailable && !baselines.unavailable && !checkIns.unavailable && !placedLower.unavailable && <div className="adm-pl-calm">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
         <p><b>Nothing waits for us.</b> A free month to start, a plan start Stripe did not answer, a book on hold, a Book 1 record to save or an email to check shows here.</p>
