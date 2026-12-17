@@ -4,6 +4,8 @@ import { pathToFileURL } from "node:url";
 
 // Check the entry points agents follow even when a documentation-only PR skips npm ci.
 export function checkGuides(root) {
+  const manifest = join(root, "package.json");
+  const scripts = existsSync(manifest) ? JSON.parse(readFileSync(manifest, "utf8")).scripts ?? {} : {};
   const files = ["README.md", "AGENTS.md", ".github/workflows/ci.yml"];
   for (const dir of [".agents/skills", ".claude/skills"]) {
     const skills = join(root, dir);
@@ -19,6 +21,15 @@ export function checkGuides(root) {
     if (seen.has(canonical)) continue;
     seen.add(canonical);
     const text = readFileSync(path, "utf8");
+    if (file.endsWith(".md")) {
+      // Include nested commands such as npm run sandbox -- npm run test:unit.
+      const commands = text.matchAll(/(?:^[ \t]*|`|-- |&& )npm run ([\w:.-]+)/gm);
+      for (const name of new Set(Array.from(commands, match => match[1]))) {
+        if (!Object.hasOwn(scripts, name)) {
+          violations.push({ rule: "missing-script", file, message: file + " references missing npm run " + name });
+        }
+      }
+    }
     const targets = new Set();
     for (const [, target] of text.matchAll(/\]\(([^\s)#?]+)(?:[?#][^)]*)?\)/g)) {
       if (!/^(?:[a-z]+:|\/)/i.test(target)) targets.add(target);
