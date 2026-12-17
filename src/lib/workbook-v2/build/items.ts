@@ -213,6 +213,23 @@ function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?:
   }
 }
 
+/** A row of one sheet of a book. */
+export interface RowPlace { sheet: SnapshotSheet; attempt: number; side: Side; row: SnapshotRow }
+
+/**
+ * Whether a row may ask a question under the content rules of new books: `isUsed` says which printed exercises the book
+ * has already, and `held` keeps some for another row. The plan of a book and its repeat check both decide with this.
+ */
+export function mayAsk({ sheet, attempt, side, row: { id, shape } }: RowPlace, question: unknown, isUsed: (key: string) => boolean, held?: HeldQuestions): boolean {
+  const face = shape.face(question);
+  const prompts = printedExerciseKeys(face, shape.id, question);
+  return new Set(prompts).size === prompts.length && !prompts.some(isUsed)
+    && !isHeldFrom(held, { id: sheet.id, attempt }, side, id, prompts) && !exerciseProblem(sheet, sheet[side], shape.id, face, question);
+}
+
+/** Under those rules, the table selector knows a question by its printed exercise. The authored row and membership checks stay intact. */
+const askedByPrint = (shape: Shape): Shape => ({ ...shape, identity: question => printedExerciseKey(shape.face(question), shape.id, question) });
+
 function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> {
   const rowsOf = (side: Side): SideRow[] => sheet[side].rows.map((row) => ({
     row, items: [], asked: { id: row.id, shape: row.shape, limits: row.limits, items: row.items, seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt) },
@@ -220,7 +237,7 @@ function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> 
   return { front: rowsOf("front"), back: rowsOf("back") };
 }
 
-const isRewrite = (row: SnapshotRow) => row.shape.id === "frac.rewrite" || row.shape.id === "frac.rewrite-three";
+export const isRewrite = (row: SnapshotRow) => row.shape.id === "frac.rewrite" || row.shape.id === "frac.rewrite-three";
 
 const usesTable = (row: SnapshotRow): boolean => Boolean(row.shape.list) || isOrdered(row);
 
@@ -240,18 +257,42 @@ function chooseTableQuestions(rows: Record<Side, SideRow[]>, history: SheetHisto
 
 export interface FixedTableQuestion { side: Side; rowId: string; place: number; question: unknown }
 
-/** The listed or ordered rows under the saved selection rule, before any reordering of equal-difficulty mixed questions. */
+/** Whether a row of a sheet may ask a question, in a book on the content rules of new books. */
+export type RowAllows = (side: Side, row: SnapshotRow, question: unknown) => boolean;
+
+/**
+ * The listed or ordered rows under the saved selection rule, before any reordering of equal-difficulty mixed questions.
+ * With `allows`, each question is known by its printed exercise, and the rewrites are left out: the plan chooses them apart.
+ */
 export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory,
-  fixed: readonly FixedTableQuestion[] = []) {
+  fixed: readonly FixedTableQuestion[] = [], allows?: RowAllows) {
   const rows = askedRows(sheet, seedFrom(childId, sheet.id, attempt));
+  if (allows) for (const side of SIDES) for (const { row, asked } of rows[side]) {
+    asked.allows = question => allows(side, row, question);
+    if (usesTable(row)) asked.shape = askedByPrint(row.shape);
+  }
   if (fixed.length) for (const side of SIDES) for (const { asked } of rows[side]) {
     const own = fixed.filter(question => question.side === side && question.rowId === asked.id);
     if (own.length) asked.fixed = new Map(own.map(({ place, question }) => [place, question]));
   }
-  chooseTableQuestions(rows, history, attempt);
-  return SIDES.flatMap((side) => rows[side].filter(({ row }) => usesTable(row)).map(({ row, items }) => ({
-    side, row, keys: items.map(({ question }) => keyOf(row.shape, question)),
+  chooseTableQuestions(rows, history, attempt, undefined, !!allows);
+  return SIDES.flatMap((side) => rows[side].filter(({ row }) => usesTable(row) && !(allows && isRewrite(row))).map(({ row, asked, items }) => ({
+    side, row, keys: items.map(({ question }) => keyOf(asked.shape, question)),
   })));
+}
+
+/** The key and the history of the questions of one table shape as `listedQuestions` with `allows` knows them. */
+export const printedKey = (shape: Shape, question: unknown): string => historyKey(shape.id, questionKey(askedByPrint(shape), question));
+export function printedHistory(sheet: SnapshotSheet, shapeId: string, attempt: number, history: SheetHistory): SheetHistory {
+  const rows = askedRows(sheet, "");
+  const own = SIDES.map(side => rows[side].filter(({ row }) => row.shape.id === shapeId && usesTable(row)));
+  for (const { row, asked } of own.flat()) asked.shape = askedByPrint(row.shape);
+  const { recency } = seenOf(own, history, attempt);
+  const forms = new Map(own.flat().flatMap(({ row: { shape, limits, items } }) =>
+    (shape.list?.(limits) ?? shape.orderedRuns?.(limits, items)?.flat() ?? []).map(question => [canonicalJson(question), questionKey(askedByPrint(shape), question)] as const)));
+  return { ...history, recency: new Map([...recency].map(([key, rank]) => [historyKey(shapeId, key), rank])),
+    last: history.last && { ...history.last, items: history.last.items.map(item =>
+      item.shape === shapeId ? { ...item, key: forms.get(item.form) ?? item.key } : item) } };
 }
 
 function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take: (shape: Shape, question: unknown) => void) {
@@ -275,20 +316,14 @@ function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take:
 function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false, held?: HeldQuestions): Record<Side, SideRow[]> {
   const rows = askedRows(sheet, seed);
   const local = new Set<string>();
-  const keys = (shape: Shape, question: unknown) => printedExerciseKeys(shape.face(question), shape.id, question);
   const take = bookKeys && ((shape: Shape, question: unknown) => {
-    for (const key of keys(shape, question)) local.add(key);
+    for (const key of printedExerciseKeys(shape.face(question), shape.id, question)) local.add(key);
   });
   if (bookKeys || banIdentities) for (const side of SIDES) for (const { row, asked } of rows[side]) {
-    const { shape } = row;
-    asked.allows = question => {
-      const face = shape.face(question);
-      if (!bookKeys) return !identityExerciseProblem(face, false);
-      const prompts = keys(shape, question);
-      return new Set(prompts).size === prompts.length && prompts.every(key => !local.has(key) && !bookKeys.has(key)) && !isHeldFrom(held, { id: sheet.id, attempt }, side, row.id, prompts) && !exerciseProblem(sheet, sheet[side], shape.id, face, question);
-    };
-    // Only the table selector needs a common identity. Keep the authored row and membership checks intact.
-    if (bookKeys && usesTable(row)) asked.shape = { ...shape, identity: question => printedExerciseKey(shape.face(question), shape.id, question) };
+    asked.allows = bookKeys
+      ? question => mayAsk({ sheet, attempt, side, row }, question, key => local.has(key) || bookKeys.has(key), held)
+      : question => !identityExerciseProblem(row.shape.face(question), false);
+    if (bookKeys && usesTable(row)) asked.shape = askedByPrint(row.shape);
   }
   chooseTableQuestions(rows, history, attempt, take, !!bookKeys);
   if (take) {

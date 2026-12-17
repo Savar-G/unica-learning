@@ -3,9 +3,11 @@
 import type { DayPlan, Volume } from "../assemble/physical-schedule";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
+import type { HeldQuestions } from "../build/held-questions";
 import type { BookItem, PageModel } from "../contract";
 import type { Rendering } from "../renderer";
 import type { ShapeLibrary } from "../shapes";
+import type { WORKBOOK_CONTENT_RULES } from "./content-rules";
 import type { EarlierSheetRepeat } from "./earlier-sheet-repeats";
 
 /** A sheet of the book: the rows that made its questions (word problems bound to the book's theme), its attempt, and whether it starts a day. */
@@ -38,6 +40,10 @@ export interface BookCheckData extends RepeatCheckOptions {
   sheets: readonly CheckedSheet[];
   dayPlan?: DayPlan;
   history: BookHistory | null;
+  /** On a book planned under the content rules of new books. The repeat check then compares only the questions they allow. */
+  contentRules?: typeof WORKBOOK_CONTENT_RULES;
+  /** The questions that the plan kept for one row that had run out. */
+  held?: HeldQuestions;
   items: readonly BookItem[];
   pages: readonly PageModel[];
   drawn: Rendering;

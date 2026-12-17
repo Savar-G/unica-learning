@@ -98,7 +98,7 @@ export interface BookPlan {
   pages: PageModel[];
   notices: string[];
   /** What the three checks of each book read of the input: the snapshot, the sheets in printed order, and the history. */
-  source: { snapshot: Snapshot; sheets: CheckedSheet[]; history: BookHistory | null; dayPlan?: DayPlan };
+  source: { snapshot: Snapshot; sheets: CheckedSheet[]; history: BookHistory | null; dayPlan?: DayPlan } & Pick<BookCheckInput, "contentRules" | "held">;
 }
 
 /** A plan that stops has its problems in plain words and, when its pages were made, the findings that name each place. */
@@ -309,6 +309,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     source: { snapshot: bank.snapshot, sheets: solutions.sheets.map(({ sheet, attempt, startsDay }, i) => ({
       sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}),
     })), history,
+      ...(sourceContent && { contentRules: WORKBOOK_CONTENT_RULES, ...(held && { held }) }),
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }
