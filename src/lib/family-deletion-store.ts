@@ -30,12 +30,13 @@ export async function endCardOperation(db: SupabaseClient<Database>, token: stri
 
 /**
  * A plan start holds the family across its Stripe call (#556). The hold's id is the card setup's id: a request that stopped
- * before it let go leaves the hold, and a later press on the same card setup takes the same hold and ends it. The caller also releases it on every exit; an open start record still blocks deletion. `fenced`: the family asked
- * for deletion, or its delete has read its plans and is about to ask, so no plan may start.
+ * before it let go leaves the hold. A later press can reuse it. An open start record still blocks deletion after the hold
+ * ends. `fenced`: the family asked for deletion, or its delete is checking the plans before it asks.
  */
-export async function holdPlanStart(db: SupabaseClient<Database>, parent: string, card: string): Promise<"held" | "fenced"> {
+export async function holdPlanStart(db: SupabaseClient<Database>, parent: string, card: string): Promise<"held" | "reused" | "fenced"> {
   const { error } = await db.rpc("begin_family_card_operation", { p: parent, token: card });
-  if (!error || error.code === "23505") return "held";
+  if (!error) return "held";
+  if (error.code === "23505") return "reused";
   if (error.code === "55000") return "fenced";
   throw new Error("Card operation unavailable");
 }

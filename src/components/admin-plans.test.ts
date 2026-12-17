@@ -2,6 +2,9 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database";
+import { listNextSteps } from "@/lib/admin-store";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 import { PlansView, type PlanCard } from "@/components/admin-plans";
@@ -110,4 +113,64 @@ it("includes today's personal check-ins in Needs you and does not show a false c
   expect(html).not.toContain("Nothing waits for us");
   expect(html).toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">1</);
   expect(html).toContain("Day 2 check-ins today");
+});
+
+const emptyPage: Parameters<typeof PlansView>[0] = {
+  cards: [], waitlist: [], holds: { rows: [], unavailable: false, more: false }, baselines: none,
+  show: false, isTest, now, cardsMore: false, waitMore: false,
+};
+
+it.each([
+  ["holds", { holds: { rows: [], unavailable: true, more: false } }],
+  ["Book 1 starting records", { baselines: { rows: [], unavailable: true, more: false } }],
+  ["Day 2 check-ins", { checkIns: { rows: [], unavailable: true } }],
+  ["Book 1 delivery", { cards: [card(1, "Delivery", { firstWorkbook: null })] }],
+  ["workbook emails", { cards: [card(1, "Mail", { workbookEmails: undefined })] }],
+] satisfies [string, Partial<Parameters<typeof PlansView>[0]>][])("omits the Needs you total when %s could not be read", (_name, unavailable) => {
+  const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, ...unavailable }));
+  expect(html).toContain('id="pl-you">Needs you</h2>');
+  expect(html).not.toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">/);
+  expect(html).not.toContain("Nothing waits for us.");
+});
+
+it.each([
+  ["child plan", "child_plan_states", "child_id,parent_id,kind"],
+  ["plan start", "plan_starts", "card_setup_id,generation,started_at,state"],
+])("omits the Needs you total when the %s read fails in the loader", async (_name, table, columns) => {
+  const db = createClient<Database>("https://fixture.invalid", "fixture", {
+    auth: { persistSession: false },
+    db: { retry: false },
+    global: { fetch: async (input) => {
+      const url = new URL(input instanceof Request ? input.url : String(input));
+      const name = url.pathname.split("/").at(-1);
+      if (name === table && url.searchParams.get("select") === columns) {
+        return Response.json({ message: "Synthetic read failure" }, { status: 500 });
+      }
+      if (name === "admin_card_setups") return Response.json([card(1, "Waiting")]);
+      return Response.json([]);
+    } },
+  });
+
+  const { cards: listed } = await listNextSteps({ db, userId: pid(400), email: "staff@example.invalid" });
+  expect(listed.rows).toMatchObject([{
+    planKind: table === "child_plan_states" ? undefined : null,
+    stuckPlanStart: table === "plan_starts" ? undefined : null,
+    planStarted: null, workbookEmails: [],
+  }]);
+  const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, cards: listed.rows }));
+  expect(html).toContain('id="pl-you">Needs you</h2>');
+  expect(html).not.toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">/);
+  expect(html).not.toContain("Nothing waits for us.");
+});
+
+it("keeps the total for an unknown plan state after successful reads", () => {
+  const cards = [card(1, "Unknown", { planStarted: null, planKind: "unknown" })];
+  const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, cards }));
+  expect(html).toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">0</);
+});
+
+it("keeps a confirmed zero when all Needs you reads succeeded", () => {
+  const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, cards: [card(1, "Waiting")] }));
+  expect(html).toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">0</);
+  expect(html).toContain("Nothing waits for us.");
 });

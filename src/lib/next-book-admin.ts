@@ -25,12 +25,14 @@ export interface AdminNextBookDeps {
   realFamilies: boolean;
   /** The child's family, or null for an unknown child. */
   family(childId: string): Promise<AdminNextBookFamily | null>;
+  /** Why a child placed below the levels sold gets no next book (lowerPlacementProblem, UNI-383), or null. Throws on a failed read. */
+  placedLower(childId: string): Promise<string | null>;
   now(): number;
 }
 
 export type AdminNextBookAnswer =
   | { ok: true; line: string }
-  | { ok: false; error: "not-found" | "family-deleting" | "test-families-only" | "no-delivered-book" | "planner-not-ready" | "refused" | "unavailable"; line: string };
+  | { ok: false; error: "not-found" | "family-deleting" | "test-families-only" | "no-delivered-book" | "planner-not-ready" | "placed-lower" | "refused" | "unavailable"; line: string };
 
 export const PLANNER_NOT_READY = "The planner is not ready yet.";
 export const TEST_FAMILIES_ONLY = "Only test families can get the next book for now.";
@@ -70,6 +72,8 @@ export async function prepareFromSnapshot(admin: SnapshotActor | null, childId: 
     if (family.deleting) return { ok: false, error: "family-deleting", line: "This family is being deleted." };
     // Before any write: the next book's run does not use the marks yet, so a real family gets nothing.
     if (!family.testFamily && !deps.realFamilies) return { ok: false, error: "test-families-only", line: TEST_FAMILIES_ONLY };
+    const lower = await deps.placedLower(childId);
+    if (lower) return { ok: false, error: "placed-lower", line: lower };
     if (!family.deliveredBook1) return { ok: false, error: "no-delivered-book", line: "Book 1 has not been delivered yet." };
     const outcome = await prepare({ kind: "admin", workbookId: family.deliveredBook1, actor: admin }, deps.now());
     if (outcome.status === "refused" && outcome.reason === "admin-required") return { ok: false, error: "not-found", line: "Not found." };

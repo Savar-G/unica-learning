@@ -51,7 +51,7 @@ export function waitlistEmail({ parentName, childName, curriculum, reportUrl }: 
   const where = curriculum ? `the ${curriculum} curriculum` : `${child}'s curriculum`;
   const outsideBcFollowUp = `We'll email you if we add workbooks for ${where}.`;
   const ready = bc
-    ? `We're building workbooks for the BC curriculum, and we'll email you when ${child}'s are ready to order.`
+    ? `We'll email you when ${child}'s workbooks are ready to order.`
     : `Our workbooks follow the BC curriculum for now. ${outsideBcFollowUp}`;
   return parentReportEmail({
     subject: `You're on the waitlist for ${child}'s workbooks`,

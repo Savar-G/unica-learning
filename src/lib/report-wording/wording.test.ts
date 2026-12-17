@@ -155,7 +155,7 @@ function pageForbidden(state: ReportState): WordingKey[] {
       "reach.workbookStart", "reach.workbookStill", "where.early", "found.causeWorkbookOne", "found.causeWorkbookTwo");
     if (state.status === "clear") keys.push("where.goal", "where.goalTimingPace");
   }
-  if (state.start !== "new") keys.push("reach.workbookStart", "reach.workbookBelow");
+  if (state.start !== "new") keys.push("reach.workbookStart");
   if (state.start !== "written") keys.push("reach.workbookStill");
   if (!has(state)) keys.push("next.dashboard");
   else keys.push(...of("reach."));
@@ -709,7 +709,8 @@ describe("more date forms", () => {
     for (let n = 3; n <= 12; n++) expect(levels).toContain(`level-${n}`);
     for (const level of levels) {
       const before = titles.length;
-      walk(JSON.parse(readFileSync(join(dir, level, "topic-map.json"), "utf8")));
+      // Level 2 has placement questions and no workbook yet, so its titles are in the draft (UNI-383).
+      walk(JSON.parse(readFileSync(join(dir, level, level === "level-2" ? "placement-draft.json" : "topic-map.json"), "utf8")));
       expect(titles.length, level).toBeGreaterThan(before);
     }
     expect(titles.length).toBeGreaterThan(100);

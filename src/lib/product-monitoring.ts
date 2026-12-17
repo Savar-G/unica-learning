@@ -40,6 +40,7 @@ export const PRODUCT_EVENTS = {
   "workbook.v2_book_failed": { failure: true, alert: true },
   // Where Workbook 1 starts could not be written for a finished test (UNI-364): the step only, never the child or the family.
   "workbook.v2_start_failed": { failure: true, alert: true },
+  "billing.lower_placement_hold": { failure: true, alert: true },
   "report_plan_busy": { failure: false, alert: false },
   "report_text_missing": { failure: true, alert: false },
   "report_preview_failed": { failure: true, alert: false },
@@ -51,6 +52,7 @@ export type ProductCode = keyof typeof PRODUCT_EVENTS;
 export interface ProductEvent { code: ProductCode; attributes: Record<string, string | number> }
 export type ProductObserver = (event: ProductEvent) => void | Promise<void>;
 const holder = globalThis as typeof globalThis & { __unicaProductObserver?: ProductObserver };
+const LOWER_PLACEMENT_REASONS = ["retry", "customer_changed", "plan_found", "plan_started", "placement_unread", "restart_refused"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENUMS: Record<string, readonly string[]> = {
   mode: ["text", "voice"], kind: ["chat", "family", "admin_test"],
@@ -84,6 +86,11 @@ export function productEvent(code: ProductCode, input: Record<string, unknown> =
   for (const [key, values] of Object.entries(ENUMS)) {
     const value = input[key];
     if (typeof value === "string" && values.includes(value)) attributes[key] = value;
+  }
+  if (code === "billing.lower_placement_hold") {
+    if (typeof input.cardId === "string" && UUID.test(input.cardId)) attributes.cardId = input.cardId.toLowerCase();
+    const reason = LOWER_PLACEMENT_REASONS.find((value) => value === input.reason);
+    if (reason) attributes.reason = reason;
   }
   if (code === "scan.upload_refused") {
     const reason = SCAN_REJECT_REASONS.find((value) => value === input.reason);

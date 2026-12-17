@@ -270,6 +270,9 @@ export async function runFirstPagesJob(id: string, deps: FirstPagesJobDeps): Pro
   };
   try {
     if (!deps.ai || !deps.solver) return await end("retry", "The AI is off here: no Claude subscription and no WORKBOOK_OPENROUTER_API_KEY.");
+    // UNI-383: a set queued before the newer test is not made.
+    const lower = await deps.source.placedLower(set.childId);
+    if (lower) return await end("unavailable", lower);
     const inputs = await deps.source.inputs(set.childId);
     if (!inputs) return await end("unavailable", "The child is not known.");
     if (inputs.parentId !== set.parentId) return await end("unavailable", "The child belongs to another family.");

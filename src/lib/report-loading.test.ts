@@ -103,7 +103,9 @@ describe("the report view (#161)", () => {
     expect(view.model.level.working).toBe(3);
     const page = renderToStaticMarkup(createElement(ReportCard, { view, readOnly: true }));
     expect(page).toContain(headline);
-    expect(page).toMatch(/Workbook starting point: Level 2, topic 1\.<\/p>\s*<p[^>]*>Level 2 builds the adding and subtracting that Level 3 depends on\./);
+    expect(page).toContain(note);
+    // Decision 2026-12-17: no reason line for a Level 2 start, on any report.
+    expect(page).not.toContain("that Level 3 depends on");
     expect(page).toMatch(/How sure:(?:<[^>]*>|\s)*Early sign/);
     expect(reportAlert({ view, parent, url, flags: [], parentEmail: { sent: true } }).text).toContain(note);
   });

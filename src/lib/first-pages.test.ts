@@ -52,6 +52,7 @@ function setup(o: { inputs?: ChildInputs; itemPolicy?: "approved-v1" | "legacy";
   const source: WorkbookJobDeps["source"] = {
     inputs: async (id) => (inputs[id] ? structuredClone(inputs[id]) : null),
     prepareProfile: async (id) => ({ ok: true, profile: inputs[id]?.profile ?? null }),
+    placedLower: async () => null,
   };
   const deps: FirstPagesJobDeps = {
     store: first.store, runner: "mac", source, files, ai, solver: keySolver(), template: workbookTemplate(), fit: () => fits, engine: fakePrintEngine(),
@@ -80,6 +81,14 @@ function setup(o: { inputs?: ChildInputs; itemPolicy?: "approved-v1" | "legacy";
 const printed = (p: GeneratedPage) => ({ number: p.number, type: p.type, qrToken: p.qrToken, questions: p.questions.map((q) => ({ slot: q.slot, number: q.number, package: q.package, check: q.check })), content: p.content });
 
 describe("first pages", () => {
+  it("makes none for a child placed in Level 2 after the set was queued (UNI-383)", async () => {
+    const s = setup();
+    const set = s.first.queue({ assessmentId: TEST, parentId: PARENT, childId: CHILD });
+    s.deps.source.placedLower = async () => "This child was placed in Level 2. Level 2 workbooks aren't ready yet.";
+    expect(await runFirstPagesJob(set.id, s.deps)).toBe("unavailable");
+    expect(s.ai.requests).toHaveLength(0);
+  });
+
   it("writes only the cover, the first lesson and its two practice pages, prints them, and Workbook 1 keeps them exactly", async () => {
     const s = setup();
     const set = s.first.queue({ assessmentId: TEST, parentId: PARENT, childId: CHILD });

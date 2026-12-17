@@ -44,6 +44,7 @@ function setup(o: { inputs?: ChildInputs; itemPolicy?: "approved-v1" | "legacy";
   const source: WorkbookJobDeps["source"] = {
     inputs: async (id) => (inputs[id] ? structuredClone(inputs[id]) : null),
     prepareProfile: async (id) => ({ ok: true, profile: inputs[id]?.profile ?? null }),
+    placedLower: async () => null,
   };
   const deps: FirstPagesJobDeps = {
     store: first.store, runner: "mac", source, files, ai, solver: keySolver(), template: workbookTemplate(), fit: () => fits, engine: fakePrintEngine(),

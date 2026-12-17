@@ -4,6 +4,7 @@ import "server-only";
 // which turns it on for the v2 group: the test families and the families on the v2 list (UNI-408).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { adminClient } from "@/lib/supabase-admin";
 import type { WorkbookStatus } from "@/lib/workbook-content";
@@ -125,6 +126,7 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       if (error) throw new Error("next v2 book: marks revision read");
       return !data || data.sheet_results_revision >= data.revision;
     },
+    placedLower: (childId) => lowerPlacement(db, childId),
     async placement(childId, parentId) {
       const { data, error } = await db.from("assessment_v2_attempts").select("id, result, start_outcome")
         .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").order("completed_at").limit(ATTEMPTS_MAX);

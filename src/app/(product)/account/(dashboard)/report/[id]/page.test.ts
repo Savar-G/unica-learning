@@ -11,7 +11,7 @@ import { sendV2ResultsEmail } from "@/lib/assessment-v2-report/results-email-ser
 import { planWorkbook1 } from "@/lib/assessment-v2-report/workbook-plan";
 import type { ReportPlanning } from "@/lib/assessment-v2-report/planning";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
-import { factsSnapshotFile } from "@/lib/workbook-v2/testing/sample";
+import { inventedSnapshotFile } from "@/lib/workbook-v2/testing/sample";
 import type { ParentDashboard } from "@/lib/parent-dashboard-server";
 import type { ChildView } from "@/lib/parent-view";
 import * as preview from "@/lib/progress-preview";
@@ -82,7 +82,11 @@ vi.mock("@/lib/assessment-v2-report/rush-server", async (original) => ({
 vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), adminReportReader: () => ({}) }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
-vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
+const emailClick = vi.hoisted(() => vi.fn(async () => undefined));
+vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: emailClick }));
+const lowerPlacementForReport = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/lower-placement-server", () => ({ lowerPlacementForReport }));
+const readV2ReportEnrolment = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => state.previewFlow ? flowDb : state.testAccount || state.adminAvailable || state.checkout ? {
@@ -108,7 +112,7 @@ vi.mock("@/lib/supabase-auth", () => ({
 const flowParent = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const flowRetake = "44444444-4444-4444-8444-444444444444";
 const flow = { seen: false, open: false, newer: false, admissions: new Set<string>() };
-const source = factsSnapshotFile();
+const source = inventedSnapshotFile();
 const sheets = Array.from({ length: 10 }, (_, index) => ({
   ...source.sheets[0], id: `fixture-sheet-${index}`, firstPage: 2 * index + 1,
 }));
@@ -133,6 +137,11 @@ function relation(table: string) {
       if (table !== "assessment_v2_attempts") throw new Error("Unexpected update");
       flow.seen = true;
       return { error: null };
+    },
+    order() { return this; },
+    limit() {
+      if (table !== "assessment_v2_attempts") throw new Error(`Unexpected limited read: ${table}`);
+      return { data: [{ result }], error: null };
     },
     gt() { return { data: [], error: null }; }, // previewRequestable: no admissions in the rolling window
     not() { return this; },
@@ -209,8 +218,10 @@ vi.mock("@/lib/assessment-v2-attempt/service", () => ({
 }));
 vi.mock("@/lib/assessment-v2-report/child-reader", () => ({ supabaseV2ChildReader: () => async () => ({ postal: null }) }));
 vi.mock("@/lib/assessment-v2-report/planning-store", () => ({
+  readV2ReportEnrolment,
   supabaseReportPlanningStore: () => ({
     state: async () => ({ enrolment: "none", committed: null }),
+    interests: async () => [],
     planOnce: async (_input: unknown, build: () => Promise<unknown>) => ({ status: "ready", plan: await build() }),
   }),
 }));
@@ -231,6 +242,9 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
+  lowerPlacementForReport.mockReset().mockResolvedValue("none");
+  readV2ReportEnrolment.mockReset().mockResolvedValue("none");
+  emailClick.mockClear();
   checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   reportRushState.mockReset().mockResolvedValue({ state: null, rushed: false });
   loadV2.mockReset();
@@ -313,6 +327,44 @@ describe("a family the switch does not open to", () => {
     await expect(out).toMatchFileSnapshot("./report-waitlist.golden.html");
     expect(out).toContain("Join the waitlist");
     expect(out).not.toContain("pd-");
+  });
+});
+
+// An unread latest placement cannot open the legacy checkout.
+describe("an older report of a child since placed in Level 2", () => {
+  it("records an email click even when the report cannot offer a plan", async () => {
+    state.adminAvailable = true;
+    lowerPlacementForReport.mockResolvedValue("lower");
+    await open({ src: "email" });
+    for (const [callback] of afterResponse.mock.calls) await callback();
+    expect(emailClick).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID);
+    expect(planOffer).not.toHaveBeenCalled();
+    expect(firstPages).not.toHaveBeenCalled();
+    afterResponse.mockClear();
+    await open({ src: "email", card: "cancelled" });
+    expect(afterResponse).not.toHaveBeenCalled();
+  });
+
+  it("offers the usual waitlist button and confirmation without showing a card or price", async () => {
+    state.adminAvailable = true;
+    state.joined = true;
+    lowerPlacementForReport.mockResolvedValue("lower");
+    const out = await open();
+    expect(out).toContain("Start Leah&#x27;s Plan");
+    expect(out).toContain("You’re on the waitlist.");
+    expect(out).not.toContain("CAD 79.99");
+    expect(planOffer).not.toHaveBeenCalled();
+    expect(firstPages).not.toHaveBeenCalled();
+  });
+
+  it("still opens, and sells nothing", async () => {
+    lowerPlacementForReport.mockResolvedValue("unread");
+    const out = await open();
+    expect(lowerPlacementForReport).toHaveBeenCalledWith(CHILD);
+    expect(out).toContain("Leah");
+    expect(out).not.toContain("CAD 79.99");
+    expect(out).not.toContain("Start Leah&#x27;s plan");
+    expect(planOffer).not.toHaveBeenCalled();
   });
 });
 
@@ -704,7 +756,7 @@ describe("a v2 attempt id", () => {
     expect(output.includes("Join the waitlist")).toBe(!redesigned);
     if (redesigned) {
       expect(output).toContain('data-product="workbook" aria-hidden="true"');
-      expect(output).toContain('<div class="report-v2-sample-title">Adding mixed numbers</div>');
+      expect(output).toContain('<div class="report-v2-sample-title">Multiplying 2 digits</div>');
       expect(output).not.toContain("report-preview-link");
       expect(output).not.toContain("/api/account/report-preview/");
     }

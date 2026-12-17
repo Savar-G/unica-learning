@@ -18,6 +18,8 @@ import { adminClient } from "@/lib/supabase-auth";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import { AdminFirstPages } from "@/components/admin-first-pages";
 import { loadAdminFirstPages } from "@/lib/first-pages-server";
+import { lowerPlacement } from "@/lib/lower-placement";
+import { PlacedLowerNote, type PlacedLowerState } from "@/components/admin-placed-lower";
 import { PrepareFromSnapshot } from "@/components/prepare-from-snapshot";
 import { nextBookButtonState } from "@/lib/next-book-button";
 import { nextBookWiring } from "@/lib/next-book-planner";
@@ -44,7 +46,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const mix = bookMix(learning);
   const shipped = workbooks.filter(w => w.status === "shipped");
   // Every read below needs only the child and its workbooks, so they run at once (2026-11-10: one after another).
-  const [requests, production, tests, instructions, nextBook, scanViews, firstPages, v2] = await Promise.all([
+  const [requests, production, tests, instructions, nextBook, scanViews, firstPages, v2, lower] = await Promise.all([
     adminClient()?.from("workbook_restart_requests").select("generation,requested_at").eq("child_id", c.id).is("run_id", null),
     familyProduction(admin, c.parent_id, now),
     loadTestFamilies(admin),
@@ -65,6 +67,8 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     loadAdminFirstPages(c.id).catch(() => ({ sets: [], newestTest: null })),
     // UNI-408: the family gets v2 workbooks (on the v2 list, or in test_accounts; a team family alone is not v2).
     v2FamilyState(admin, c.parent_id),
+    // UNI-383: the newest placement is below the levels sold. A failed read says so and never breaks this page.
+    placedLower(c.id),
   ]);
   if (requests?.error) throw new Error(`Restart requests: ${requests.error.message}`);
   const scans = new Map<string, ReactNode>(shipped.map((w, i) => [w.id, <AdminScanProgress key={w.id} workbookId={w.id} view={scanViews[i].view} missingDelivery={scanViews[i].missingDelivery} />]));
@@ -81,6 +85,8 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
       <Link className="btn ghost adm-btn" href={adminParentPath(c.parent_id)} prefetch={false}>Open the family</Link>
       <Link className="btn ghost adm-btn" href={adminChildProfilePath(c.id)} prefetch={false}>Open the profile</Link>
     </>}>
+    <PlacedLowerNote lower={lower} />
+
     <ChildHead book={book} childId={c.id} child={c.first_name} runner={runner} now={now} restart={prepareInHead ? restart : null} facts={[
       ["Grade and curriculum", gradeAndPlace(c.grade, c.province)],
       ["Parent", <Link key="parent" href={adminParentPath(c.parent_id)}>{family.parent.name}</Link>],
@@ -130,4 +136,10 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
       <RecordFacts facts={[["Child id", <span key="id" className="adm-mono">{c.id}</span>], ["Parent id", <span key="parent" className="adm-mono">{c.parent_id}</span>]]} />
     </details>
   </AdminFrame>;
+}
+
+async function placedLower(childId: string): Promise<PlacedLowerState> {
+  const db = adminClient();
+  if (!db) return "unread";
+  return lowerPlacement(db, childId).catch(() => "unread" as const);
 }
