@@ -546,7 +546,7 @@ test("wizard preserves spaces, backslashes and apostrophes for Node dotenv reade
   }
 });
 
-test("the pinned Matt Pocock pack requires explicit invocation for every skill", () => {
+test("the pinned Matt Pocock and Tstack packs require explicit invocation for every skill", () => {
   const root = makeTempRepo(CLEAN_FILES);
   try {
     for (const path of ["skills-lock.json", ".agents/skills"]) {
@@ -554,6 +554,11 @@ test("the pinned Matt Pocock pack requires explicit invocation for every skill",
     }
     const violations = () => checkRepo(root, {}).violations.filter(v => v.rule === "no-third-party-skills");
     assert.deepEqual(violations(), []);
+    const config = join(root, ".agents/skills/full-send/agents/openai.yaml");
+    const original = readFileSync(config, "utf8");
+    writeFileSync(config, original.replace("allow_implicit_invocation: false", "allow_implicit_invocation: true"));
+    assert.ok(violations().some(v => v.file === ".agents/skills/full-send"));
+    writeFileSync(config, original);
     const build = join(root, ".agents/skills/tdd/build");
     mkdirSync(build);
     writeFileSync(join(build, "extra.sh"), "exit 0");

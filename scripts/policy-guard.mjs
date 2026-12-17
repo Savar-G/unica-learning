@@ -343,8 +343,8 @@ function checkNoThirdPartySkills(rootDir) {
   const lockPath = join(rootDir, "skills-lock.json");
   if (existsSync(lockPath)) {
     const lock = readFileSync(lockPath, "utf8").replaceAll("\r\n", "\n");
-    // Only the reviewed mattpocock/skills manifest at abeeaf9 is approved.
-    if (createHash("sha256").update(lock).digest("hex") === "fa5bcac8c689d66367da033f502612f2bfd2dda178638b8bff27f084988bce92") {
+    // Pin mattpocock/skills at abeeaf9 and t3dotgg/tstack at b4260d8.
+    if (createHash("sha256").update(lock).digest("hex") === "7404ab9e65cd0c8c4ad416fcf26394f0cf90a781aaf606e76a0f717f7e2380b6") {
       const content = createHash("sha256");
       for (const name of Object.keys(JSON.parse(lock).skills)) {
         const dir = join(rootDir, ".agents/skills", name);
@@ -370,18 +370,18 @@ function checkNoThirdPartySkills(rootDir) {
           });
         }
       }
-      if (content.digest("hex") !== "4d4d43318791f2f98d293bdd8d303ff685f1227c6124b4361a6e71c4d32de6a3") {
+      if (content.digest("hex") !== "2b560acb7b6ed81b29a3ff1028892f2bbb5144abee592164eea9cc6ca1ab1d74") {
         violations.push({
           rule: "no-third-party-skills",
           file: ".agents/skills",
-          message: "The installed Matt Pocock skill files differ from the reviewed Codex version.",
+          message: "The installed third-party skill files differ from the reviewed Codex version.",
         });
       }
     } else {
       violations.push({
         rule: "no-third-party-skills",
         file: "skills-lock.json",
-        message: "Only the reviewed Matt Pocock skill pack is approved.",
+        message: "Only the pinned Matt Pocock and Tstack skill packs are approved.",
       });
     }
   }
