@@ -1,44 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { isWorkedStory, type WorkedStory } from "../bank/authored-example";
+import type { WorkedStory } from "../bank/authored-example";
 import { LEVEL_5_PAGE_LAYOUT } from "../build/book-input";
 import { planBook } from "../build/build-book";
 import { bindSheet } from "../themes/sheets";
-import { evaluateExpression } from "../shapes/rational-expression";
 import type { StoryQuestion } from "../shapes/story";
-import { BARE_SUMS, levelFiveStoriesSnapshot, STORY_THINGS, STORY_TOPIC_CODES, storySheetOf } from "../testing/level-five-repeats";
+import { levelFiveStoriesSnapshot, STORY_THINGS, STORY_TOPIC_CODES, storySheetOf } from "../testing/level-five-repeats";
+import { book, CHILDREN, opened, upTo } from "../testing/worked-story-book";
 import { askedFacts, factsIn } from "./asked-facts";
 import { noHarder, workedStory } from "./worked-story";
 
-type Bank = NonNullable<Parameters<typeof levelFiveStoriesSnapshot>[0]>;
-const CHILDREN = Array.from({ length: 12 }, (_, i) => `made-up-child-${i}`);
-/** A book that opens with the story page of a topic again. The bare sums of the bank, if any, follow in the same topic. */
-function book(code: string, bank: Bank = {}, childId = CHILDREN[0]) {
-  return planBook({ snapshot: levelFiveStoriesSnapshot(bank), book: {
-    bookId: "repeated-stories", childId, region: "CA", pageLayout: LEVEL_5_PAGE_LAYOUT,
-    sheets: [storySheetOf(code), ...(bank.bare ? [BARE_SUMS] : [])].map((sheetId, i) => ({ sheetId, attempt: 2, startsDay: i === 0, qr: { front: `front-${i}`, back: `back-${i}` } })),
-  } });
-}
-/** The topics up to this one. */
-const upTo = (code: string) => STORY_TOPIC_CODES.slice(0, STORY_TOPIC_CODES.indexOf(code) + 1);
-function opened(code: string, bank?: Bank, childId?: string): { solution: WorkedStory; stories: StoryQuestion[]; answers: string[] } {
-  const plan = book(code, bank, childId);
-  if (!plan.ok) throw new Error(plan.problems.join("\n"));
-  const solution = plan.source.sheets[0].sheet.front.authoredExample!;
-  if (!isWorkedStory(solution)) throw new Error("the Solution of a story page is no story");
-  const items = plan.items.filter(({ sheetId }) => sheetId === storySheetOf(code));
-  return { solution, stories: items.map(({ question }) => question as StoryQuestion), answers: items.map(({ answer }) => answer.parts[0].value) };
-}
 describe("the worked story above a repeated story page", () => {
-  it.each(STORY_TOPIC_CODES)("ends the working of topic %s with a new and true answer", (code) => {
-    for (const child of CHILDREN) {
-      const { solution: { equation, result }, answers } = opened(code, {}, child);
-      const terms = equation.split(" = "), values = terms.map(term => evaluateExpression(term)!);
-      for (const { top, bottom } of values) expect(top * values[0].bottom).toBe(values[0].top * bottom);
-      expect(result).toContain(` ${terms.at(-1)} `);
-      for (const answer of answers) { const { top, bottom } = evaluateExpression(answer)!; expect(top * values[0].bottom).not.toBe(values[0].top * bottom); }
-    }
-  });
-
   it("takes the story that shares a total on a page of mixed stories, and none with two steps", () => {
     for (const child of CHILDREN) {
       const { solution, stories } = opened("5-1", {}, child);
@@ -301,17 +272,5 @@ describe("the worked story above a repeated story page", () => {
     expect(book("5-5", { codes: ["5-5"], about: "juice" })).toEqual({ ok: false, problems: [
       `Sheet "${storySheetOf("5-5")}" opens topic 5-5 again, and no approved story in a new situation has the operation and the kind of numbers of its front questions.`,
     ] });
-  });
-
-  // The kind of a sum: its operation, and whole numbers, fractions with equal or different bottoms, or both kinds of number.
-  const kindOf = (line: string) => {
-    const [, left, sign, right] = /^(\S+) ([+×÷]) (\S+)/.exec(line)!, bottoms = [left, right].map(number => number.split("/")[1]);
-    return [sign, bottoms.every(bottom => !bottom) ? "whole" : bottoms.some(bottom => !bottom) ? "fraction and whole" : bottoms[0] === bottoms[1] ? "same bottoms" : "other bottoms"].join(" ");
-  };
-  it.each(STORY_TOPIC_CODES)("works the story of %s with the operation and the kind of numbers of a front question", (code) => {
-    for (const bare of code === "5-3" || code === "5-16" ? [false, true] : [false]) for (const child of CHILDREN) {
-      const { solution, stories } = opened(code, { codes: upTo(code), bare }, child);
-      expect(stories.slice(0, 3).map(sumOf).filter(line => line !== null).map(kindOf)).toContain(kindOf(solution.equation));
-    }
   });
 });
