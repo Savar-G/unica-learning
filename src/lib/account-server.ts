@@ -101,7 +101,7 @@ export const isPhone = (headers: Headers) => userAgent({ headers }).device.type 
  */
 export async function sendWelcome(p: { name: string; email: string; childName: string; childId: string; origin: string; parentId?: string }): Promise<void> {
   const email = welcomeEmail({ parentName: p.name, childName: p.childName, url: `${p.origin}${startPath(p.childId)}` });
-  const outcome = await sendEmail({ sender: { to: "parent", from: "founders" }, to: p.email, replyTo: SUPPORT_EMAIL, ...email, log: { kind: "signup_welcome", parentId: p.parentId ?? null, childId: p.childId } });
+  const outcome = await sendEmail({ sender: { to: "parent", from: "results-founders" }, to: p.email, replyTo: SUPPORT_EMAIL, ...email, log: { kind: "signup_welcome", parentId: p.parentId ?? null, childId: p.childId } });
   if (outcome.status !== "sent") console.error("[account] welcome email failed", outcome.status, outcome.error);
 }
 
@@ -112,8 +112,8 @@ export function linkOrigin(request: Request): string {
 export type SendLinkResult = "sent" | "not_found" | "too_many" | "failed";
 
 /**
- * Emails the parent a one-time sign-in link (24 hours) that opens this child's start screen. `welcome`: the first link
- * of a phone signup, sent as the founders' welcome (D-225); a link asked for again is the team's plain link email.
+ * Emails the parent a one-time sign-in link (24 hours) that opens this child's start screen. `welcome` adds
+ * the phone signup welcome to the first link.
  */
 export async function sendSignInLink(admin: SupabaseClient<Database>, parentId: string, childId: string, origin: string, { welcome = false }: { welcome?: boolean } = {}): Promise<SendLinkResult> {
   const cutoff = signupPauseCutoff();
@@ -154,9 +154,8 @@ export async function sendSignInLink(admin: SupabaseClient<Database>, parentId: 
   const link = { parentName: parent.name, childName: child.first_name, url };
   const email = welcome ? phoneWelcomeEmail(link) : linkEmail(link);
   // The link row is its own guard (the rate limit above), so the email needs no send key.
-  const sender = welcome ? { to: "parent" as const, from: "founders" as const } : { to: "parent" as const };
   // The send log keeps no copy of either: both hold the sign-in link.
-  const outcome = await sendEmail({ sender, to: parent.email, replyTo: SUPPORT_EMAIL, ...email, log: { kind: welcome ? "phone_welcome" : "sign_in_link", parentId } });
+  const outcome = await sendEmail({ sender: { to: "parent", from: "results-founders" }, to: parent.email, replyTo: SUPPORT_EMAIL, ...email, log: { kind: welcome ? "phone_welcome" : "sign_in_link", parentId } });
   if (outcome.status !== "sent") {
     console.error("[account] link email failed", outcome.status, outcome.error);
     return "failed";

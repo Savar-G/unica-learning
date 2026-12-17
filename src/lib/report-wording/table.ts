@@ -36,6 +36,7 @@ export interface ReportState {
   readonly fit: GradeFit | null;
   readonly rush: RushState;
   readonly start: StartState;
+  readonly clearWaitlist?: boolean;
 }
 
 /** Every state a report can be in. Clear has no grade comparison and is never rushed. */
@@ -43,6 +44,7 @@ export const REPORT_STATES: readonly ReportState[] = [
   ...(["placed", "early"] as const).flatMap((status) =>
     GRADE_FITS.flatMap((fit) => RUSH_STATES.flatMap((rush) => START_STATES.map((start) => ({ status, fit, rush, start }))))),
   ...START_STATES.map((start) => ({ status: "clear" as const, fit: null, rush: "none" as const, start })),
+  { status: "clear", fit: null, rush: "none", start: "new", clearWaitlist: true },
 ];
 
 /** The states an email is sent in: once, when the attempt finishes, so never after "See this result anyway". */
@@ -54,6 +56,7 @@ export interface StateRule {
   readonly fit?: readonly GradeFit[];
   readonly rush?: readonly RushState[];
   readonly start?: readonly StartState[];
+  readonly clearWaitlist?: boolean;
 }
 
 /** Words for each part of a state, for the review page. */
@@ -70,6 +73,7 @@ export function stateLabel(state: ReportState): string {
   if (state.fit) parts.push(STATE_PART_LABELS.fit[state.fit]);
   if (state.rush !== "none") parts.push(STATE_PART_LABELS.rush[state.rush]);
   if (state.start !== "new") parts.push(STATE_PART_LABELS.start[state.start]);
+  if (state.clearWaitlist) parts.push("Level 8 workbook waitlist");
   return parts.join(", ");
 }
 
@@ -119,6 +123,10 @@ const ROAD: StateRule = STARTING;
 /** The rushed card. */
 const CARD: StateRule = { status: MEASURED, rush: ["rushed"] };
 const CLEAR: StateRule = { status: ["clear"] };
+const CLEAR_WAITLIST: StateRule = { ...CLEAR, clearWaitlist: true };
+/** The states whose Start Plan joins the workbook waitlist: a Workbook 1 being started, and a verified Level 8 Clear,
+ * which reads like any other report (decision 2026-12-12). */
+const WAITLIST = [STARTING, CLEAR_WAITLIST];
 const RUSHED_RESULT = "[child] answered a lot of questions very quickly, so this result may not show what they really know.";
 
 const entry = <T extends string>(text: T, section: WordingSection, states: StateRule | readonly StateRule[], source: WordingEntry["source"], when?: string, on: WordingEntry["on"] = "page") =>
@@ -150,10 +158,10 @@ export const WORDING = {
   "where.early": entry("Workbook 1 starts with a quick review of the foundations to make sure they're solid.", "where", { ...STARTING, status: ["early"] }, "v11", "Early sign, only when a Workbook 1 is being started.", "both"),
   "where.caution": entry("Taken quickly; this result may be lower than [child]'s real level.", "where", { ...PLACED, rush: ["seenAnyway"] }, "v11"),
   "where.retakeLink": entry("Retake the test", "where", { ...PLACED, rush: ["seenAnyway"] }, "v11", "Only while a retake is available."),
-  "where.goalLabel": entry("Goal", "where", PLACED, "v11"),
-  "where.goal": entry("[G]", "where", PLACED, "v11", "The big goal label: the school grade when behind, else the next grade (Calc 1 after Level 12)."),
+  "where.goalLabel": entry("Goal", "where", [PLACED, CLEAR_WAITLIST], "v11"),
+  "where.goal": entry("[G]", "where", [PLACED, CLEAR_WAITLIST], "v11", "The big goal label: the school grade when behind, else the next grade (Calc 1 after Level 12; Grade 9 after a Level 8 Clear)."),
   "where.goalTimingMonths": entry("In about [months]", "where", STARTING, "spec"),
-  "where.goalTimingPace": entry("At their own pace", "where", PLACED, "new"),
+  "where.goalTimingPace": entry("At their own pace", "where", [PLACED, CLEAR_WAITLIST], "new"),
   "where.floorSchool": entry("[child] is in [S] at school.", "where", { ...PLACED, status: ["placed"] }, "new", "School grade for a measured placement at the first available topic.", "both"),
   "where.floorEarly": entry("The assessment suggests starting with [W] work.", "where", { ...PLACED, status: ["early"] }, "new", "Recommendation when the floor check ended early.", "both"),
   "where.clearLevel": entry("Passed [level].", "where", CLEAR, "v11", "The highest level on this attempt's pinned ladder.", "both"),
@@ -228,32 +236,32 @@ export const WORDING = {
 
   // 4. Next step
   "next.band": entry("Next step", "next", REPORT, "v11"),
-  "next.head": entry("Ready to start [child]'s learning program?", "next", STARTING, "v11"),
-  "next.start": entry("Start [child]'s Plan", "next", STARTING, "spec", "Also the small button in the top bar when the plan is available."),
-  "next.waitlistJoined": entry("You’re on the waitlist.", "next", STARTING, "spec"),
-  "next.waitlistAvailability": entry("We'll email you when [child]'s workbooks are ready to order. You won't pay anything until then.", "next", STARTING, "new"),
-  "next.callAsk": entry("Want to go over the results or ask about the program?", "next", STARTING, "v11", "Page only: the email has its own call line."),
-  "next.callLink": entry("Book a free call with our founders.", "next", STARTING, "v11", "Page only: the email has its own call line."),
+  "next.head": entry("Ready to start [child]'s learning program?", "next", WAITLIST, "v11"),
+  "next.start": entry("Start [child]'s Plan", "next", WAITLIST, "spec", "Also the small button in the top bar when the plan is available."),
+  "next.waitlistJoined": entry("You’re on the waitlist.", "next", WAITLIST, "spec"),
+  "next.waitlistAvailability": entry("We'll email you when [child]'s workbooks are ready to order. You won't pay anything until then.", "next", WAITLIST, "new"),
+  "next.callAsk": entry("Want to go over the results or ask about the program?", "next", WAITLIST, "v11", "Page only: the email has its own call line."),
+  "next.callLink": entry("Book a free call with our founders.", "next", WAITLIST, "v11", "Page only: the email has its own call line."),
   "next.paperScan": entry("Scan or visit [planLink]", "next", STARTING, "v11", "On paper, under the QR code."),
-  "next.clearHead": entry("Book a call with our founders and we'll talk about what's next for [child].", "next", CLEAR, "v11", "Page only: the Clear email's call is its main button."),
-  "next.clearButton": entry("Book a call", "next", CLEAR, "v11", "The main button of the Clear email too.", "both"),
+  "next.clearHead": entry("Book a call with our founders and we'll talk about what's next for [child].", "next", { ...CLEAR, clearWaitlist: false }, "v11", "Page only: the Clear email's call is its main button."),
+  "next.clearButton": entry("Book a call", "next", CLEAR, "v11", "The main button of the Clear email too. A Level 8 Clear page uses the usual call line instead.", "both"),
   "next.dashboard": entry("Continue in [child]'s dashboard", "next", { rush: NOT_CARD, start: ["hasPlan"] }, "spec", "Clear shows it as a link only when a v2 book exists."),
 
   // 5. What's included every month
-  "included.title": entry("What's included every month", "included", STARTING, "v11"),
-  "included.workbooks": entry("Printed workbooks", "included", STARTING, "v11"),
-  "included.workbooksText": entry("A new one every 2 weeks, mailed home.", "included", STARTING, "v11"),
-  "included.workbooksLink": entry("See what [child]'s workbook will look like →", "included", STARTING, "v11", "Only when the Workbook 1 pages are ready."),
-  "included.viewerPage": entry("Example page [i] of [n]", "included", STARTING, "v11"),
-  "included.viewerBack": entry("← Back", "included", STARTING, "v11"),
-  "included.viewerNext": entry("Next →", "included", STARTING, "v11"),
-  "included.viewerClose": entry("Close", "included", STARTING, "v11"),
-  "included.marking": entry("Marking from a photo", "included", STARTING, "v11"),
-  "included.markingText": entry("Snap a photo and every answer gets marked, with a worked solution for any mistake.", "included", STARTING, "v11"),
-  "included.maya": entry("Maya, the AI Teaching Assistant", "included", STARTING, "v11"),
-  "included.mayaText": entry("Talks [child] through the steps by voice, shown on screen.", "included", STARTING, "v11"),
-  "included.dashboard": entry("Your parent dashboard", "included", STARTING, "v11"),
-  "included.dashboardText": entry("See [child]'s progress over time, page by page.", "included", STARTING, "v11"),
+  "included.title": entry("What's included every month", "included", WAITLIST, "v11"),
+  "included.workbooks": entry("Printed workbooks", "included", WAITLIST, "v11"),
+  "included.workbooksText": entry("A new one every 2 weeks, mailed home.", "included", WAITLIST, "v11"),
+  "included.workbooksLink": entry("See what [child]'s workbook will look like →", "included", WAITLIST, "v11", "Only when the Workbook 1 pages are ready."),
+  "included.viewerPage": entry("Example page [i] of [n]", "included", WAITLIST, "v11"),
+  "included.viewerBack": entry("← Back", "included", WAITLIST, "v11"),
+  "included.viewerNext": entry("Next →", "included", WAITLIST, "v11"),
+  "included.viewerClose": entry("Close", "included", WAITLIST, "v11"),
+  "included.marking": entry("Marking from a photo", "included", WAITLIST, "v11"),
+  "included.markingText": entry("Snap a photo and every answer gets marked, with a worked solution for any mistake.", "included", WAITLIST, "v11"),
+  "included.maya": entry("Maya, the AI Teaching Assistant", "included", WAITLIST, "v11"),
+  "included.mayaText": entry("Talks [child] through the steps by voice, shown on screen.", "included", WAITLIST, "v11"),
+  "included.dashboard": entry("Your parent dashboard", "included", WAITLIST, "v11"),
+  "included.dashboardText": entry("See [child]'s progress over time, page by page.", "included", WAITLIST, "v11"),
 
   // 6. [child]'s full results
   "full.title": entry("[child]'s full results", "full", REPORT, "v11"),
@@ -311,7 +319,8 @@ const matches = (rule: StateRule, state: ReportState) =>
   (!rule.status || rule.status.includes(state.status)) &&
   (!rule.fit || (state.fit !== null && rule.fit.includes(state.fit))) &&
   (!rule.rush || rule.rush.includes(state.rush)) &&
-  (!rule.start || rule.start.includes(state.start));
+  (!rule.start || rule.start.includes(state.start)) &&
+  (rule.clearWaitlist === undefined || rule.clearWaitlist === Boolean(state.clearWaitlist));
 
 /** Whether `key` may show in `state` on the page or in the email. */
 export function wordingShows(key: WordingKey, state: ReportState, medium: "page" | "email"): boolean {

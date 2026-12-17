@@ -17,6 +17,22 @@ it.each([
 });
 const at = Date.parse("2026-11-18T04:29:00Z");
 
+it("reuses the day formatter across scans but respects changes to the effective zone", () => {
+  const Native = Intl.DateTimeFormat;
+  const construct = vi.spyOn(Intl, "DateTimeFormat").mockImplementation(function (locale, options) {
+    return new Native(locale, options);
+  });
+  const before = "2026-01-10T07:30:00Z";
+  const after = "2026-12-10T07:30:00Z";
+  expect(localDay(before, PACIFIC_ZONE)).toBe("2026-01-09");
+  expect(localDay(after, PACIFIC_ZONE)).toBe("2026-12-10");
+  construct.mockClear();
+  expect(localDay("2026-12-11T07:30:00Z", PACIFIC_ZONE)).toBe("2026-12-11");
+  expect(construct).not.toHaveBeenCalled();
+  expect(localDay(after, "America/Los_Angeles")).toBe("2026-12-09");
+  expect(localDay(after, PACIFIC_ZONE)).toBe("2026-12-10");
+});
+
 describe("Canadian family clocks", () => {
   it.each([
     ["V3S 1A1", "9:29 p.m."], ["T2P 1J9", "10:29 p.m."],

@@ -61,7 +61,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
       - id: source
         if: github.event_name == 'pull_request'
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
@@ -131,7 +131,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -160,7 +160,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -203,7 +203,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -281,7 +281,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -313,7 +313,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -349,7 +349,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -379,7 +379,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 2
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
         timeout-minutes: 3
@@ -427,7 +427,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -436,6 +436,12 @@ jobs:
           MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: npm run check:guard
         timeout-minutes: 1
+      - name: Changed placement and workbook start coverage
+        if: github.event_name == 'pull_request'
+        env:
+          COVERAGE_BASE: HEAD^1
+        run: npm run check:coverage
+        timeout-minutes: 2
       - name: Fast lint (Oxlint)
         run: npx oxlint src worker/maya-voice/src scripts/workbook-worker.ts scripts/retention-worker.ts
         timeout-minutes: 2
@@ -473,7 +479,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -511,7 +517,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -531,6 +537,83 @@ jobs:
           persist-credentials: false
       - name: Compare two clean staged builds without external access
         run: bash scripts/synthetic.sh --verify-build
+
+  # UNI-412 pilot: one Grade 4 parent journey in Chromium against a production build of this commit, a PostgreSQL 17
+  # service with every migration, PostgREST, and a loopback Auth stand-in and mail sink (scripts/parent-journey/).
+  # Synthetic data only; no hosted service is called. Advisory while its timings are measured: `test` does not need it.
+  parent-journey:
+    name: Parent journey (pilot)
+    needs: [scope]
+    if: needs.scope.outputs.mode == 'full'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 6
+    services:
+      postgres:
+        image: postgres:17.11-bookworm@sha256:839fbb5a4942a7758dd93e18b42ea5649807491a0545b5eeeb8f0b8bb11857a5
+        env:
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 20
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        timeout-minutes: 2
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        timeout-minutes: 2
+        with:
+          node-version: '22.23.2'
+          cache: npm
+      - name: Install dependencies (timed)
+        timeout-minutes: 3
+        run: |
+          start=$(date +%s%3N)
+          npm ci --no-audit --no-fund
+          node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
+          echo "timing install $(( $(date +%s%3N) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Install pinned PostgREST
+        timeout-minutes: 1
+        run: |
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/postgrest.tar.xz" \
+            https://github.com/PostgREST/postgrest/releases/download/v16.7/postgrest-v16.7-linux-static-x86-64.tar.xz
+          echo "c1c292f547fba55bf42f1328124d317f56116242382375ed069eee0d9216805e  $RUNNER_TEMP/postgrest.tar.xz" | sha256sum -c -
+          tar -xJf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP"
+          echo "POSTGREST_BIN=$RUNNER_TEMP/postgrest" >> "$GITHUB_ENV"
+      - name: Production build with fixture settings
+        timeout-minutes: 4
+        run: node scripts/parent-journey/run.mjs build
+      - name: Parent journey in Chromium
+        timeout-minutes: 2
+        env:
+          PARENT_JOURNEY_PGHOST: 127.0.0.1
+        run: node scripts/parent-journey/run.mjs journey
+      - name: Keep failure evidence under 5 MiB
+        if: failure()
+        run: |
+          [ -d .parent-journey ] || exit 0
+          # Logs keep their last 256 KiB; the full-page pictures go first if the rest is still too big.
+          for log in .parent-journey/*.log; do
+            [ -f "$log" ] && tail -c 262144 "$log" > "$log.tail" && mv "$log.tail" "$log"
+          done
+          size=$(du -sb .parent-journey | cut -f1)
+          if [ "$size" -gt 5242880 ]; then rm -f .parent-journey/report.jpg .parent-journey/failure.jpg; fi
+          du -sb .parent-journey
+      - name: Upload failure evidence
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: parent-journey-${{ github.run_attempt }}
+          path: .parent-journey/
+          # The evidence folder starts with a dot, which upload-artifact skips unless told otherwise.
+          include-hidden-files: true
+          retention-days: 3
+          if-no-files-found: ignore
 
   # The required check. Keep this name exactly `test`: Vercel's Deployment Check and branch rules use it.
   test:

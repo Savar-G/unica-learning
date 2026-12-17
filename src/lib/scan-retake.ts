@@ -44,6 +44,7 @@ export async function retakePlacement(
   const preview = await runScanCrops({
     ...store,
     begin: async () => ({ status: "started", previous: null }),
+    releaseTimeout: async () => true,
     frame: () => frame ??= store.frame({ parent, photo: old.id }),
     photoBytes: async () => bytes,
     calibration: async () => calibration,

@@ -49,7 +49,7 @@ interface Pending { questionId: string; values: string[]; timing: AnswerTiming }
 
 /** `account`: a signed-in parent with a confirmed address, where the report goes (UNI-345); null or absent asks for one. */
 export type PlacementTestProps = { phone: boolean; account?: ReportAccount | null } & (
-  { mode: "new"; liveLevels?: PlacementLevelRange | null; waitlistGrade?: number } | { mode: "resume"; opening: ResumeOpening }
+  { mode: "new"; liveGrades?: PlacementLevelRange | null; waitlistGrade?: number } | { mode: "resume"; opening: ResumeOpening }
 );
 
 function browserStorage(kind: "localStorage" | "sessionStorage"): NameStorage | null {
@@ -110,12 +110,14 @@ export function PlacementTestV2(props: PlacementTestProps) {
   const [typedName, setTypedName] = useState("");
   const [nameDone, setNameDone] = useState(false);
   const storedName = useStoredName(opening?.attemptId ?? null);
+  // UNI-411: a signed-in parent's own attempt names its saved child; the report uses that name, so the page never asks.
+  const savedName = opening && opening.kind !== "tab" ? opening.childName?.trim() || null : null;
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, setPending] = useState<Pending | null>(null);
   const [tabKept, setTabKept] = useState(true);
-  const name = nameDone || !opening ? typedName.trim() : storedName;
-  const waitlistGrade = props.mode === "new" && grade !== null && props.liveLevels && !gradeIsLive(grade, props.liveLevels) ? grade : null;
+  const name = nameDone || !opening ? typedName.trim() : savedName ?? storedName;
+  const waitlistGrade = props.mode === "new" && grade !== null && props.liveGrades && !gradeIsLive(grade, props.liveGrades) ? grade : null;
 
   /**
    * The test is finished (UNI-332): its last answer's reply, a read that settled a lost reply, or a reload that opens the
@@ -220,7 +222,7 @@ export function PlacementTestV2(props: PlacementTestProps) {
     if (stage.name === "opening") {
       return error && opening ? <OpenFailedScreen message={error} busy={busy} onRetry={() => void openFromTab(opening.attemptId)} /> : null;
     }
-    if (opening && !nameDone && stage.name !== "end") {
+    if (opening && !savedName && !nameDone && stage.name !== "end") {
       if (storedName === undefined) return null;
       if (storedName === null) {
         const done = () => {

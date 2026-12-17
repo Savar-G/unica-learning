@@ -1,12 +1,17 @@
 // The words of a v2 book's cover (UNI-252), from data the server already has: the child's first name, the book number, the
-// level, and the cover facts of the book. The cover facts are made again from the book's saved input with the code that
-// planned it (planBook, then coverFactsOf), never planned again with new choices. Pure.
+// level, and the cover facts of the book. The cover facts are made again from the book's saved input: the sheets and days
+// as its publisher sealed them (readSealedBook), or for an input with no approval as planBook planned them, then
+// coverFactsOf. Never planned again with new choices. Pure.
 import { WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
+import { physicalPageNumber } from "@/lib/workbook-v2/assemble/physical-schedule";
+import { LEVEL_5_PAGE_LAYOUT } from "@/lib/workbook-v2/build/book-input";
 import { coverFactsOf, type CoverFacts } from "@/lib/workbook-v2/assemble/workbook-plan";
-import { planBook } from "@/lib/workbook-v2/build/build-book";
 import type { CoverModel, CoverPlanRow } from "@/lib/workbook-v2/render/cover";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
-import { readSavedInput } from "@/lib/workbook-v2-publish/replay";
+import type { SealedSheet } from "@/lib/workbook-v2/bank/sealed-snapshot";
+import type { SavedInput } from "@/lib/workbook-v2-publish/input";
+import { planStoredBook, readSavedInput } from "@/lib/workbook-v2-publish/replay";
+import { readSealedBook, SEALED_INPUT_MISMATCH, SEALED_SNAPSHOT_MISMATCH } from "@/lib/workbook-v2-publish/stored-book";
 
 /** The most bullets of the white box: the first topics of the book, in book order. */
 export const MAX_BULLETS = 5;
@@ -39,8 +44,9 @@ export interface CoverInput {
 /**
  * The words under the level on the front cover, by snapshot level name, until a level holds its own title. Level 3 is the
  * title of the approved front cover (FigJam "UNI-178 · 10 Final cover"); its 20 topics are multiplication and division.
+ * Level 5 prints "Fractions" under the book number, not the level again (founder decision, 2026-12-12).
  */
-export const LEVEL_TITLES: Readonly<Record<string, string>> = { "3": "Multiplication and division" };
+export const LEVEL_TITLES: Readonly<Record<string, string>> = { "3": "Multiplication and division", "5": "Fractions" };
 
 /** The steps of "How each day works" and the note of the plan page (FigJam "Plan-final"). */
 const STEPS = [
@@ -141,6 +147,82 @@ export function coverModel(input: CoverInput): CoverModel {
   };
 }
 
+/** The cover of a level test booklet: the child, the level, its questions and one part for each topic, with its pages. */
+export interface TestBookletCoverInput {
+  child: string;
+  levelName: string;
+  levelTitle?: string;
+  /** The questions of the whole booklet. */
+  items: number;
+  /** The item group of each topic in booklet order: its code, title and the page numbers it prints. */
+  groups: readonly { topic: { code: string; title: string }; pages: readonly number[] }[];
+}
+
+/** "How the test works" (UNI-254): one sitting with a start and finish time, no time limit and no score on the page. */
+const TEST_STEPS = [
+  { title: "1. Time log", body: "Write your start & finish time at the top of page 1." },
+  { title: "2. Work in order", body: "Show your work in the space on each page. There is no time limit." },
+  { title: "3. Scan pages", body: "Scan every page in the Unica app when you finish." },
+];
+const TEST_NOTE = { lead: "Note:", body: "Work on your own, without help. Your results come after you scan the pages." };
+
+/**
+ * Every word of the 4 cover pages of a level test booklet (UNI-254): the front cover is titled for the level test, and the
+ * plan page lists one part for each topic, with the pages it prints. The drawing is the cover's (render/cover.ts), so each
+ * text keeps its type role. Throws on input that no booklet has: no name or no part.
+ */
+export function testBookletCoverModel(input: TestBookletCoverInput): CoverModel {
+  const child = coverName(input.child);
+  if (!child) throw new Error("The cover needs the child's first name.");
+  if (input.groups.length === 0 || input.groups.some((g) => g.pages.length === 0)) throw new Error("The cover needs the parts of the test and their pages.");
+  const label = levelLabel(input.levelName);
+  const parts = input.groups.length;
+  return {
+    child,
+    front: {
+      brand: "Unica Learning",
+      headline: headline(input.levelName),
+      book: "Level test",
+      topic: input.levelTitle?.trim() || LEVEL_TITLES[input.levelName] || label,
+      label: `${child}'s level test`,
+      paragraph: `${child} is ready for the ${label} level test. This test checks each of its topics:`,
+      bullets: [`${parts} parts, one for each topic`, `${input.items} questions in all`, "Start and finish time on page 1", "No time limit and no score on the page"],
+    },
+    plan: {
+      title: `${parts}-part level test`,
+      continued: `${parts}-part level test, continued`,
+      head: { day: "Part", topic: "Topic", pages: "Pages" },
+      rows: input.groups.map(({ topic, pages }, i) => ({ day: `${i + 1}`, topic: `${topic.code} · ${topic.title}`, short: `${topic.code} · ${topic.title}`, pages: pageRuns(pages) })),
+      howTitle: "How the test works",
+      steps: TEST_STEPS.map((step) => ({ ...step })),
+      note: { ...TEST_NOTE },
+    },
+  };
+}
+
+type StoredSheets =
+  | { ok: true; snapshot: { level: { name: string }; sheets: ReadonlyMap<string, Pick<SealedSheet, "topic">> }; sheets: readonly { sheet: Pick<SealedSheet, "id" | "firstPage">; attempt: number; startsDay: boolean; practice?: boolean }[] }
+  | { ok: false; reason: string };
+
+/**
+ * The sheets of a stored book in book order, and its snapshot. A saved input with an approval was sealed by its publisher:
+ * it is read as it was made, with no print rule run again, only when its snapshot, input hash and approval match the book
+ * row (readSealedBook). A saved input with no approval, or an approval with no composition (no exact faces), is planned
+ * again with every rule (`planStoredBook`), as before.
+ */
+function storedSheets(saved: SavedInput, book: StoredBook): StoredSheets {
+  // An approval with a composition was checked face by face before allocation; one without (no exact faces) is planned again.
+  if (saved.approval?.composition) {
+    const sealed = readSealedBook(saved, book);
+    return sealed.ok ? { ok: true, snapshot: sealed.book.snapshot, sheets: sealed.book.sheets } : sealed;
+  }
+  const plan = planStoredBook(saved);
+  if (!plan.ok) return { ok: false, reason: `The saved input of this book does not plan a book: ${plan.problems.slice(0, 3).join(" ")}` };
+  if (plan.snapshot.id !== book.snapshotId || plan.snapshot.hash !== book.snapshotHash) return { ok: false, reason: SEALED_SNAPSHOT_MISMATCH };
+  if (plan.inputHash !== book.inputHash) return { ok: false, reason: SEALED_INPUT_MISMATCH };
+  return { ok: true, snapshot: plan.source.snapshot, sheets: plan.source.sheets };
+}
+
 /** What the stored book says made it: `workbooks.bank_snapshot_id`, `bank_snapshot_hash`, `input_hash` and `pages_per_day`. */
 export interface StoredBook { snapshotId: string; snapshotHash: string; inputHash: string; pagesPerDay: number }
 
@@ -154,23 +236,22 @@ export type StoredCoverFacts = { ok: true; facts: CoverFacts; days: CoverDay[]; 
 export function storedCoverFacts(raw: unknown, book: StoredBook): StoredCoverFacts {
   const saved = readSavedInput(raw);
   if (typeof saved === "string") return { ok: false, reason: `The saved input of this book cannot be read: ${saved}.` };
-  const plan = planBook({ snapshot: saved.snapshot, book: saved.book });
-  if (!plan.ok) return { ok: false, reason: `The saved input of this book does not plan a book: ${plan.problems.slice(0, 3).join(" ")}` };
-  if (plan.snapshot.id !== book.snapshotId || plan.snapshot.hash !== book.snapshotHash) return { ok: false, reason: "The saved input of this book names another snapshot than the book row." };
-  if (plan.inputHash !== book.inputHash) return { ok: false, reason: "The saved input of this book is not the input the book was made from (its hash differs)." };
+  const read = storedSheets(saved, book);
+  if (!read.ok) return read;
   let day = 0;
   const printed: number[][] = [];
-  const sheets = plan.source.sheets.map((s, i) => {
+  const sheets = read.sheets.map((s, i) => {
     if (i === 0 || s.startsDay === true) {
       day += 1;
       printed.push([]);
     }
-    printed[day - 1].push(s.sheet.firstPage, s.sheet.firstPage + 1);
-    return { sheetId: s.sheet.id, attempt: s.attempt, day };
+    const first = saved.book.pageLayout === LEVEL_5_PAGE_LAYOUT && !saved.approval ? physicalPageNumber(2 * i) : s.sheet.firstPage;
+    printed[day - 1].push(first, first + 1);
+    return { sheetId: s.sheet.id, attempt: s.attempt, day, ...(s.practice ? { reason: "practice" as const } : {}) };
   });
-  const levelName = plan.source.snapshot.level.name;
+  const levelName = read.snapshot.level.name;
   // Minutes a page are part of the cover facts and are not printed on this cover.
   const minutesPerPage = WORKBOOK_1_PACES.find((pace) => pace.names.includes(levelName))?.config.minutesPerPage ?? 0;
-  const facts = coverFactsOf(sheets, plan.source.snapshot, { pagesPerDay: book.pagesPerDay, minutesPerPage });
+  const facts = coverFactsOf(sheets, read.snapshot, { pagesPerDay: book.pagesPerDay, minutesPerPage });
   return { ok: true, facts, days: facts.days.map((d, i) => ({ day: d.day, topics: d.topics, pages: printed[i] })), levelName };
 }

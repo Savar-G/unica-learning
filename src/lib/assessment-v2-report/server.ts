@@ -142,7 +142,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const view = v2ReportView(reportInput, () => monitorProduct("report_text_missing"), retainedFloor);
   // The existing card step also respects enrolment that happened after this test finished.
   const enrolled = planning?.enrolment === "existing" || planning?.enrolment === "v2-book";
-  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
+  const purchase = attemptPurchase({ ...attempt, result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
   // A missing enrolment read cannot establish that a child needs a workbook.
   const offer = purchase.kind === "waitlist" && planning?.enrolment !== "none" ? { kind: "none", reason: "report-only" } as const : purchase;
   const regionKnown = purchaseCurrency(child) !== null;
@@ -157,8 +157,11 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       const working = pins.find(({ levelId }) => levelId === attempt.result?.workingLevel)?.levelName;
       const stop = planning?.path.stopsAt;
       const missingMeasuredTopics = stop && working && (ladderPosition(stop) ?? Infinity) <= (ladderPosition(working) ?? -Infinity);
+      const measuredGrade = working ? ladderPosition(working) : null;
+      const missingCatchUpTopics = stop && measuredGrade !== null && attempt.grade - measuredGrade > 1
+        && (ladderPosition(stop) ?? Infinity) < attempt.grade;
       const roadPlanning = attempt.result.status !== "clear" && attempt.result.start && planning?.enrolment === "none"
-        && (!planning.path.steps.length || missingMeasuredTopics) ? planning : null;
+        && (!planning.path.steps.length || missingMeasuredTopics || missingCatchUpTopics) ? planning : null;
       const cardSnapshots = (roadPlanning ? pins.map(({ snapshotId }) => snapshotId) : titledSnapshotIds(attempt.result, pins, true))
         .filter((id) => !baselineSnapshots.includes(id));
       const [read, cardTitles] = await Promise.all([
@@ -187,6 +190,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
         startPlanHref: cardPlanning && opensCardPage(offer)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
         callHref: cardPlanning ? safeBookingUrl(BOOKING_URL) : "",
+        clearWaitlist: offer.kind === "waitlist" && attempt.result.status === "clear",
         onMissingTopic: () => monitorProduct("report_text_missing"),
       }) ?? undefined;
     } catch {

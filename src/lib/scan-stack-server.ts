@@ -8,7 +8,7 @@ import type { Database } from "@/lib/database";
 import { readRetakeCause } from "@/lib/scan-retake-cause";
 import { checkedReady, type ScanRefusal } from "@/lib/scan-crops";
 import { dayPages, type DayPage, type PageMarks, type StackPhoto } from "@/lib/scan-stack";
-import { markingPageView } from "@/lib/scan-marking";
+import { currentSheetCheck, markingPageView } from "@/lib/scan-marking";
 import { scanMarkingStore } from "@/lib/scan-marking-store";
 
 // The Scan pages stack's read (round r565): one child's active photos with their check, and the printed pages of the days
@@ -26,13 +26,15 @@ const refusal = (r: unknown): ScanRefusal => (typeof r === "string" && Object.ha
  * A photo's check as the stack shows it. A ready result made before today's sheet check (#456) is not ready: it shows as
  * being checked, and the stack's next check runs the job, which checks it again.
  */
-export function stackCheck(c: { state: string; printed_revision: string; sheetCheck?: unknown } | null, photoRevision: string | null, checks: boolean): StackPhoto["check"] {
+export function stackCheck(c: { state: string; printed_revision: string; sheetCheck?: unknown } | null, photoRevision: string | null, checks: boolean, sent = false): StackPhoto["check"] {
   if (!checks) return "none";
   if (!c || c.state === "running") return "checking";
   // A calibration of another printing does not count for this photo (S2b).
   if (c.printed_revision !== photoRevision) return "unavailable";
   if (c.state !== "ready") return "refused";
-  return checkedReady({ sheetCheck: c.sheetCheck }) ? "ready" : "checking";
+  const version = { sheetCheck: c.sheetCheck };
+  // Sent pages keep their stored preview and marks. Unsent pages recheck under the new version.
+  return (sent ? currentSheetCheck(version) : checkedReady(version)) ? "ready" : "checking";
 }
 
 /** A page's marks summary from its marking view (#915): what the stack's tiles and the day's score line show. */
@@ -92,7 +94,7 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
   const photoCheckRequired = checks && Boolean(photoCheckClient());
   const photos: StackPhoto[] = live.map((p) => {
     const c = calibration.get(p.id);
-    const check = stackCheck(c ?? null, p.printed_revision, checks);
+    const check = stackCheck(c ?? null, p.printed_revision, checks, Boolean(p.sent_at));
     const retakeCause = check === "refused" && c?.reason === "retake"
       ? readRetakeCause(c.retakeCause) : undefined;
     return {

@@ -11,6 +11,8 @@ import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
 import { TEXT_INKS, TYPE_ROLES } from "../type-roles";
 import { EPSILON, inside } from "./rects";
+import type { Segment } from "./cff";
+import { readMathFont } from "../testing/math-table";
 
 const pages = goodPages();
 const [front] = pages;
@@ -232,14 +234,32 @@ function notationPage(notation: Notation, box: Rect, reported = notation) {
   const model: PageModel = { ...front, regions: [{ ...front.regions[0], ink: [{ kind: "math", rect: box, role: NOTATION_ROLE, notation, align: "left" }] }] };
   const line = box.y + box.h - 4;
   const report: DrawnText[] = [{ sheet: 1, x: box.x, y: box.y, text: notationText(reported), font: "STIX Two Math", size: NOTATION_SIZE, weight: 400, tracking: 0, start: { x: box.x, y: line }, end: { x: box.x + box.w, y: line }, natural: { w: box.w, capitals: 0, above: box.h - 4, below: 4 }, flow: null, notation: reported }];
-  /** What the PDF check says when the page draws these commands for the notation. */
-  const check = (...commands: string[]) => {
+  /**
+   * What the PDF check says when the page draws these commands for the notation. Each glyph of the math font is a synthetic
+   * block (fake-cff.ts), or the outline that `outlines` gives for its code.
+   */
+  const checkWith = (outlines: ReadonlyMap<number, readonly Segment[]>, ...commands: string[]) => {
     const page = pdfPageOf({ ...model, regions: [] });
     page.commands.push(...commands);
-    return checkPdf([model], report, pdfFile([page]));
+    return checkPdf([model], report, pdfFile([page], { mathOutlines: outlines }));
   };
-  return { model, check };
+  const check = (...commands: string[]) => checkWith(new Map(), ...commands);
+  /** The same, for the PDF file changed by `edit`. */
+  const checkEdited = (edit: (file: string) => string, ...commands: string[]) => {
+    const page = pdfPageOf({ ...model, regions: [] });
+    page.commands.push(...commands);
+    return checkPdf([model], report, Buffer.from(edit(Buffer.from(pdfFile([page])).toString("latin1")), "latin1"));
+  };
+  return { model, check, checkWith, checkEdited };
 }
+
+/** The pinned math font, whose outlines a test can give to codes of the fake math font. */
+const MATH = readMathFont();
+/** The part of the assembly of a tall sign, from the bottom up, or one of its sizes, as a glyph of the pinned font. */
+const part = (sign: string, k: number) => MATH.vertical(sign)?.parts[k]?.glyph ?? Number.NaN;
+/** Outlines of the pinned font for codes: each code draws the glyph of a character, or a glyph by its number. */
+const outlinesOf = (codes: Readonly<Record<string, string | number>>): Map<number, readonly Segment[]> =>
+  new Map(Object.entries(codes).map(([code, glyph]) => [code.codePointAt(0) ?? -1, MATH.outlines.segments(typeof glyph === "number" ? glyph : MATH.glyphOfChar(glyph) ?? -1) ?? []]));
 type End = readonly [number, number];
 /**
  * The role of the notation of `notationPage`: one of 12 points, so that a mark on its line is 12 points, an exponent 8.4
@@ -408,10 +428,13 @@ describe("the characters of notation in the PDF", () => {
   });
 
   it("takes the pieces of a tall sign, one above the other at one place, as one sign, and two signs side by side as two", () => {
-    const { check } = notationPage({ kind: "abs", body: num("7") }, box);
+    const { checkWith } = notationPage({ kind: "abs", body: num("7") }, box);
+    // Each piece is the bar of the pinned font, 11.1 points of ink at 12 points: Typst repeats it, each 9 points above the
+    // one before it, so that they overlap.
+    const check = (...commands: string[]) => checkWith(outlinesOf({ "|": "|" }), ...commands);
     const bar = (x: number, y: number) => glyph("|", x, y);
     // Typst draws the pieces from the bottom up.
-    expect(check(bar(101, 126), bar(101, 114), glyph("7", 110, 126), bar(119, 126), bar(119, 114))).toEqual([]);
+    expect(check(bar(101, 126), bar(101, 117), glyph("7", 110, 126), bar(119, 126), bar(119, 117))).toEqual([]);
     expect(check(bar(101, 126), bar(105, 126), glyph("7", 110, 126), bar(119, 126))).toEqual(['Page 381: the PDF draws the notation "|7|" as "|", "|", "7" and "|" and it must draw "|", "7" and "|".']);
   });
 
@@ -420,8 +443,14 @@ describe("the characters of notation in the PDF", () => {
   const absolute: Notation = { kind: "abs", body: num("7") };
 
   it("takes pieces with no name above the first piece of a tall sign as that sign", () => {
-    expect(notationPage(absolute, box).check(glyph("|", 101, 126), unnamed(101, 114), unnamed(101, 103), glyph("7", 110, 126), glyph("|", 119, 126), unnamed(119, 114))).toEqual([]);
-    expect(notationPage(root, box).check(glyph("√", 101, 126), unnamed(101, 114), strokeOf([109, 102], [118, 102]), glyph("2", 110, 126))).toEqual([]);
+    // Three bars of the pinned font on each side, 9 points apart, in a box 35 points high.
+    const high: Rect = { x: 100, y: 95, w: 80, h: 35 };
+    const bars = outlinesOf({ "|": "|", "\u4444": "|" });
+    expect(notationPage(absolute, high).checkWith(bars, glyph("|", 101, 126), unnamed(101, 117), unnamed(101, 108), glyph("7", 110, 126), glyph("|", 119, 126), unnamed(119, 117), unnamed(119, 108))).toEqual([]);
+    // A root sign of two pieces: the foot of the pinned font (22.8 points of ink at 12 points), and its top 22 points
+    // above it, where it overlaps the foot, with the bar along the top of its ink.
+    const sign = outlinesOf({ "√": part("√", 0), "\u4444": part("√", 2) });
+    expect(notationPage(root, high).checkWith(sign, glyph("√", 101, 126), unnamed(101, 104), strokeOf([109, 96.8], [118, 96.8]), glyph("2", 110, 126))).toEqual([]);
   });
 
   it.each<[string, Notation, string[]]>([
@@ -502,8 +531,9 @@ describe("the stacked fractions of notation in the PDF", () => {
     const minus: Notation = { kind: "sign", sign: "−" };
     const over: Notation = { kind: "frac", form: "stacked", num: minus, den: num("4") };
     const under: Notation = { kind: "frac", form: "stacked", num: num("3"), den: minus };
-    const minusOver = (y: number) => notationPage(over, box).check(glyph("−", 101, y), glyph("4", 101, 126), strokeOf(...bar));
-    const minusUnder = (y: number) => notationPage(under, box).check(glyph("3", 101, 108), glyph("−", 101, y), strokeOf(...bar));
+    // The − is the one of the pinned font, whose ink is 0.103 to 0.228 of its size above its baseline.
+    const minusOver = (y: number) => notationPage(over, box).checkWith(outlinesOf({ "−": "−" }), glyph("−", 101, y), glyph("4", 101, 126), strokeOf(...bar));
+    const minusUnder = (y: number) => notationPage(under, box).checkWith(outlinesOf({ "−": "−" }), glyph("3", 101, 108), glyph("−", 101, y), strokeOf(...bar));
     expect(minusOver(113.3)).toEqual([]);
     expect(minusOver(113.6)).toEqual(refused(over, `with "−" of the fraction "${notationText(over)}" on the wrong side of its bar`));
     expect(minusUnder(116.9)).toEqual([]);
@@ -518,13 +548,15 @@ describe("the stacked fractions of notation in the PDF", () => {
   });
 
   it("places each piece of a tall sign, not only the first, on its side of the bar", () => {
-    // 1 over |7|, whose tall bars each have a second piece 9 points above the first one, 4.5 points below the paint of
-    // the bar, or 22 points above it, past the bar.
+    // 1 over |7| in a box 50 points high, whose tall bars (the bar of the pinned font, twice) each have a second piece 9
+    // points above the first one, its ink 10 points below the paint of the fraction's bar, or 22 points above it, its ink
+    // over the bar though its baseline is 5.5 points below it.
     const tall: Notation = { kind: "frac", form: "stacked", num: num("1"), den: { kind: "abs", body: num("7") } };
     const unnamed = (x: number, y: number) => glyph("\u4444", x, y);
-    const at = (above: number) => notationPage(tall, box).check(glyph("1", 110, 108), glyph("|", 101, 126), unnamed(101, 126 - above), glyph("7", 110, 126), glyph("|", 119, 126), unnamed(119, 126 - above), strokeOf([101, 112], [127, 112]));
+    const high: Rect = { x: 100, y: 100, w: 80, h: 50 };
+    const at = (above: number) => notationPage(tall, high).checkWith(outlinesOf({ "|": "|", "\u4444": "|" }), glyph("1", 110, 108), glyph("|", 101, 140), unnamed(101, 140 - above), glyph("7", 110, 140), glyph("|", 119, 140), unnamed(119, 140 - above), strokeOf([101, 112], [127, 112]));
     expect(at(9)).toEqual([]);
-    expect(at(22)).toEqual([`Page 381: the PDF draws the notation "${notationText(tall)}" with "|" of the fraction "${notationText(tall)}" on the wrong side of its bar.`]);
+    expect(at(22)).toEqual([`Page 381: the PDF draws the notation "${notationText(tall)}" with "|" of the fraction "${notationText(tall)}" painted over its bar.`]);
   });
 });
 
@@ -624,5 +656,118 @@ describe("the roots and powers of notation in the PDF", () => {
     const drawn = (rise: number) => notationPage(power, box).check(glyph("x", 101, 126), script("2", 110, 126 - rise));
     for (const rise of [6.48, 1.44, 0.4]) expect(drawn(rise)).toEqual([]);
     for (const rise of [0.3, 0, -3]) expect(drawn(rise)).toEqual(refused(power, 'with "2" of the power "x^2" not above the line of its base'));
+  });
+});
+
+describe("the painted extent of notation in the PDF", () => {
+  // The reader reads where each glyph of the math font paints from its outline in the font program of the PDF. These
+  // glyphs have the outlines of the pinned font, at 12 points, in a box at (100, 100, 80 by 30) unless a test says.
+  const num = (text: string): Notation => ({ kind: "num", text });
+  const y: Notation = { kind: "var", name: "y" };
+  const box: Rect = { x: 100, y: 100, w: 80, h: 30 };
+  const refused = (notation: Notation, problem: string) => [`Page 381: the PDF draws the notation "${notationText(notation)}" ${problem}.`];
+  const letters = outlinesOf({ y: "y", "7": "7" });
+
+  it("passes a letter whose ink is inside its box, and refuses one whose ink leaves it though its baseline is inside", () => {
+    // The ink of y goes from 5.676 points above its baseline to 2.82 below it. The box may be one unit of the font (0.012
+    // points) inside the ink, which Typst measures in whole units.
+    const at = (baseline: number) => notationPage(y, box).checkWith(letters, glyph("y", 101, baseline));
+    expect(at(126)).toEqual([]);
+    expect(at(127.19)).toEqual([]);
+    expect(at(105.69)).toEqual([]);
+    expect(at(127.5)).toEqual(refused(y, 'with "y" painted 0.32 points below its box at (100, 100, 80 by 30)'));
+    expect(at(105.4)).toEqual(refused(y, 'with "y" painted 0.28 points above its box at (100, 100, 80 by 30)'));
+  });
+
+  it("refuses a character of notation whose glyph paints nothing", () => {
+    expect(notationPage(num("7"), box).checkWith(outlinesOf({ "7": "7" }), glyph("7", 101, 126))).toEqual([]);
+    expect(notationPage(num("7"), box).checkWith(new Map([["7".charCodeAt(0), []]]), glyph("7", 101, 126))).toEqual(refused(num("7"), 'with "7" that paints nothing'));
+  });
+
+  it("refuses a math font that does not embed its outlines, or embeds outlines of another kind", () => {
+    const { checkEdited } = notationPage(num("7"), box);
+    const seven = glyph("7", 101, 126);
+    expect(checkEdited((file) => file, seven)).toEqual([]);
+    // Each change keeps the length of the file, so that the table of its objects still finds them.
+    expect(checkEdited((file) => file.replace("/FontDescriptor", "/FontDescriptoX"), seven)).toEqual(["The PDF has a math font that it does not embed."]);
+    expect(checkEdited((file) => file.replace("/FontFile3", "/FontFile2"), seven)).toEqual(["The PDF has a math font that it does not embed."]);
+    expect(checkEdited((file) => file.replace("/Subtype/CIDFontType0C", "/Subtype/CIDFontType2C"), seven)).toEqual(["The PDF has a math font with outlines that no book has."]);
+  });
+
+  describe("tall signs", () => {
+    const high: Rect = { x: 100, y: 100, w: 80, h: 60 };
+    const absolute: Notation = { kind: "abs", body: num("7") };
+    const group: Notation = { kind: "group", body: num("7") };
+    // A tall bar as Typst draws it: the bar of the pinned font (11.1 points of ink) repeated from the bottom up, 8.7 points
+    // apart; the first piece names the sign and the others have no name.
+    const bars = outlinesOf({ "|": "|", "䑄": "|" });
+    const tallBar = (x: number, pieces: readonly number[]) => pieces.map((k, i) => glyph(i === 0 ? "|" : "䑄", x, 150 - 8.7 * k));
+    const drawAbsolute = (left: readonly number[], right: readonly number[], bottom = 150) => notationPage(absolute, high).checkWith(bars, ...tallBar(101, left), glyph("7", 110, bottom), ...tallBar(119, right));
+    const five = [0, 1, 2, 3, 4];
+    // A tall bracket of the three parts of the pinned font, from the bottom up, overlapping by 300 units of the font: its
+    // foot, its upright and its top, each 15 points of ink.
+    const parts = outlinesOf({ "(": part("(", 0), "䑄": part("(", 1), "䑅": part("(", 2), ")": part(")", 0), "䑆": part(")", 1), "䑇": part(")", 2) });
+    const bracket = (x: number, codes: readonly string[]) => codes.map((code, i) => glyph(code, x, [150, 138.324, 126.9][i]));
+    const left = ["(", "䑄", "䑅"];
+    const right = [")", "䑆", "䑇"];
+    const drawGroup = (open: readonly string[], close: readonly string[]) => notationPage(group, high).checkWith(parts, ...bracket(101, open), glyph("7", 110, 150), ...bracket(119, close));
+
+    it("passes a tall bar of five pieces and a tall bracket of three parts that overlap", () => {
+      expect(drawAbsolute(five, five)).toEqual([]);
+      expect(drawGroup(left, right)).toEqual([]);
+    });
+
+    it("refuses a tall bar with a piece missing: a gap in it, or a bar shorter than the other one", () => {
+      expect(drawAbsolute([0, 1, 3, 4], five)).toEqual(refused(absolute, 'with a gap between pieces 2 and 3 of "|"'));
+      expect(drawAbsolute([0, 1, 2, 3], five)).toEqual(refused(absolute, 'with "|" and "|" not of one height'));
+      expect(drawAbsolute(five, [0, 1, 2, 3])).toEqual(refused(absolute, 'with "|" and "|" not of one height'));
+    });
+
+    it("refuses a tall bracket with a part missing, a part of the other bracket, or a part alone", () => {
+      expect(drawGroup(["(", "䑄"], right)).toEqual(refused(group, 'with the pieces of "(" not the parts of that sign'));
+      expect(drawGroup(left, [")", "䑆"])).toEqual(refused(group, 'with the pieces of ")" not the parts of that sign'));
+      // Each top in the place of the other: both brackets are still as tall as each other.
+      expect(drawGroup(["(", "䑄", "䑇"], [")", "䑆", "䑅"])).toEqual(refused(group, 'with the pieces of "(" not the parts of that sign'));
+      // The foot of a tall bracket, alone, where a bracket of one glyph is one of its sizes.
+      const feet = outlinesOf({ "(": part("(", 0), ")": part(")", 0) });
+      expect(notationPage(group, high).checkWith(feet, glyph("(", 101, 150), glyph("7", 110, 150), glyph(")", 119, 150))).toEqual(refused(group, 'with the pieces of "(" not the parts of that sign'));
+    });
+
+    it("refuses bars that are shorter than what is between them", () => {
+      // One bar on each side, its ink from 132.8 to 143.9, round a 7 that stands on 141 or on 150.
+      expect(drawAbsolute([1], [1], 141)).toEqual([]);
+      expect(drawAbsolute([1], [1], 150)).toEqual(refused(absolute, 'with "|" and "|" shorter than what is between them'));
+    });
+
+    it("refuses a root sign of pieces that does not reach its bar, or lost its top", () => {
+      // The foot of the root sign of the pinned font (22.8 points of ink) and its top 22 points above it: the top of its
+      // ink is at 96.3, where the bar is.
+      const root: Notation = { kind: "root", radicand: num("2"), index: null };
+      const taller: Rect = { x: 100, y: 85, w: 80, h: 45 };
+      const sign = outlinesOf({ "√": part("√", 0), "䑄": part("√", 2) });
+      const drawRoot = (bar: number, top = true) => notationPage(root, taller).checkWith(sign, glyph("√", 101, 126), ...(top ? [glyph("䑄", 101, 104)] : []), strokeOf([109, bar], [118, bar]), glyph("2", 110, 126));
+      expect(drawRoot(96.8)).toEqual([]);
+      expect(drawRoot(90)).toEqual(refused(root, 'with the sign of the root "√(2)" not reaching from its bar past what is under it'));
+      expect(drawRoot(96.8, false)).toEqual(refused(root, 'with the pieces of "√" not the parts of that sign'));
+    });
+
+    it("refuses an exponent of a tall base that drops part of the way down it, still above the line of its base", () => {
+      // The top of the ink of the tall bracket is at 111.6: Typst sets the baseline of the exponent at most 0.23 of the
+      // size of the base (2.76 points) below it.
+      const power: Notation = { kind: "power", base: group, exponent: num("2") };
+      const drawPower = (baseline: number) => notationPage(power, { x: 100, y: 105, w: 80, h: 55 }).checkWith(parts, ...bracket(101, left), glyph("7", 110, 150), ...bracket(119, right), script("2", 128, baseline));
+      expect(drawPower(113)).toEqual([]);
+      expect(drawPower(114.3)).toEqual([]);
+      expect(drawPower(115)).toEqual(refused(power, `with the exponent of the power "${notationText(power)}" dropped below the top of its base`));
+      expect(drawPower(130)).toEqual(refused(power, `with the exponent of the power "${notationText(power)}" dropped below the top of its base`));
+    });
+  });
+
+  it("refuses a part of a stacked fraction whose ink reaches over its bar though its baseline is on its side", () => {
+    // The tail of y goes 2.82 points below its baseline; the paint of the bar starts at 111.5.
+    const fraction: Notation = { kind: "frac", form: "stacked", num: y, den: num("4") };
+    const drawFraction = (baseline: number) => notationPage(fraction, box).checkWith(letters, glyph("y", 101, baseline), glyph("4", 101, 126), strokeOf([101, 112], [109, 112]));
+    expect(drawFraction(108)).toEqual([]);
+    expect(drawFraction(110)).toEqual(refused(fraction, `with "y" of the fraction "${notationText(fraction)}" painted over its bar`));
   });
 });

@@ -1,11 +1,19 @@
 // Whether a question fits a place of a template: its texts and blanks against the cells and areas of the place.
-import { answerLine, BRACKET_SIGN, DIVISION_REVIEW, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
+import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, isFactoringGuide, FULL_WIDTH_WIDE_ANSWER, answerLine, BRACKET_SIGN, pairedDivisionTemplate, faceTokenText, tokenText, type Answer, type Face, type FaceToken } from "../contract";
 import { divisionContinuationTokensFit } from "./division-continuations";
-import { guidedFractionPlace } from "./guided-fraction";
+import { bookGuidedPlace } from "./book-guided-fraction";
+import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
 import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
 import { unitFits } from "./story-unit";
-import { placeRewrite } from "./fraction-rewrite-place";
+import { placeRewrite, rewriteTerms, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
+import { placeLinearWork } from "./linear-working";
+import { tokenRole } from "../type-roles";
+import { roleTextWidth } from "./text-width";
+import { placeForFace } from "./fraction-places";
+import { storyPairRowsFit } from "./story-pair-working";
+import { systemDrawing, systemLines } from "./system-working";
+import { worksheetMathWidth } from "./worksheet-math-ink";
 import { runCells } from "./text-run";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 
@@ -48,17 +56,20 @@ export function questionText(face: Face, answer: Answer): string {
 }
 
 /** Why a question of this size does not fit a template, or null. */
-function needsProblem(template: PageTemplate, needs: Needs): string | null {
-  const name = Object.keys(needs).find((n) => !(needs[n] <= template.holds[n]));
-  return name === undefined ? null : `needs ${needs[name]} ${name} and the template "${template.id}" has ${template.holds[name]}`;
+function needsProblem(id: string, holds: Needs, needs: Needs): string | null {
+  const name = Object.keys(needs).find((n) => !(needs[n] <= holds[n]));
+  return name === undefined ? null : `needs ${needs[name]} ${name} and the template "${id}" has ${holds[name]}`;
 }
 
 /** Why a question does not fit one place of a template, or null. */
-export function placeProblem(template: PageTemplate, place: ItemPlace, face: Face, answer: Answer): string | null {
+export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face, answer: Answer, number?: number): string | null {
+  const place = placeForFace(base, face);
   if (!template.faces.includes(face.kind)) return `is ${face.kind === "equation" ? "an" : "a"} ${face.kind} question and the template "${template.id}" has no place for one`;
-  const problem = needsProblem(template, needsOf(face, answer, template.holds));
+  const digits = template.id === STACKED_REWRITE_TEMPLATE && "rewrite" in place ? place.maxNumeratorDigits : undefined;
+  const holds = digits === undefined ? template.holds : { ...template.holds, "characters in an answer": digits };
+  const problem = needsProblem(template.id, holds, needsOf(face, answer, holds));
   if (problem) return problem;
-  if (template.id === DIVISION_REVIEW.template && face.kind === "bracket") {
+  if (pairedDivisionTemplate(template.id) && face.kind === "bracket") {
     const [quotient, marker, remainder] = face.above;
     const [q, r] = answer.parts;
     if (!/^[2-9]$/.test(face.outside) || face.above.length !== 3 || !("blank" in quotient) || quotient.blank !== "quotient" ||
@@ -67,18 +78,42 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
       return `needs a one-digit divisor and named quotient and one-digit remainder answers in the template "${template.id}"`;
     }
   }
+  if (template.id === FULL_WIDTH_WIDE_ANSWER && face.kind === "equation" && "forms" in place) {
+    const [prompt, sign, blank] = face.tokens;
+    const room = place.forms[0][0].text;
+    if (face.tokens.length !== 3 || "blank" in prompt || !("text" in sign) || sign.text !== "=" || !("blank" in blank)) {
+      return "needs one expression followed by an equals sign and an answer box";
+    }
+    if ("text" in prompt && room && roleTextWidth(prompt.text, tokenRole(prompt.text)) > room.w) {
+      return "does not fit the space before the equals sign";
+    }
+  }
+  if (isStoryPairTemplate(template.id) && face.kind === "fields" && "fields" in place && !storyPairRowsFit(place, face, template.id)) {
+    return isFactoringGuide(template.id) ? "needs one or two labelled factoring answers" : "needs a story and two distinct quantity labels";
+  }
+  if (face.kind === "fields" && face.systemGuide && !isSystemTemplate(template.id)) return "needs a template that prints the system working guides";
+  if (isSystemTemplate(template.id) && face.kind === "fields" && "fields" in place) {
+    const lines = systemLines(face);
+    if (!lines || lines.some(line => worksheetMathWidth(line) > place.prompt.w) || !systemDrawing(place.slot, face, template.id !== WORKED_SYSTEMS)) {
+      return "needs room for its equations, working and labelled answer boxes";
+    }
+  }
   if ("rewrite" in place) {
-    const largestLabel = template.sides.front.places.length;
+    const largestLabel = isBookFractionTemplate(template.id) && number !== undefined ? number : template.sides.front.places.length;
     return placeRewrite(place, face, answer, largestLabel) ? null : "needs a rewrite with one numerator blank per given denominator";
   }
   if (face.kind === "column" && answer.parts.length !== 1) return `has ${answer.parts.length} answer parts and a stack has one answer area`;
   if (face.kind === "story" && "flow" in place && !unitFits(place, face.unit)) return `has the unit "${face.unit}", which is too wide to stand right of its answer box`;
+  if ("linearWork" in place && place.linearWork) {
+    return placeLinearWork(place, { face, answer, number: number ?? template.sides.front.places.length })
+      ? null : "does not fit the worked linear equation row";
+  }
   if (bookLinePlace(place)) {
     const item = { face, answer, number: template.sides.front.places.length };
     const left = bookEquationRails([place], [item]).get(place.slot.x);
     return left !== undefined && bookEquationOf(place, item, left) ? null : "does not fit the compact equation row";
   }
-  if ("guidedFraction" in place) return face.kind === "equation" && guidedFractionPlace(place, face, answer)
+  if ("guidedFraction" in place) return face.kind === "equation" && (place.bookFraction ? bookGuidedPlace(place, face, answer, undefined, number) : guidedFractionPlace(place, face, answer))
     ? null : "does not fit the guided fraction row";
   if ("forms" in place && place.run) {
     const cells = cellsFor(place, tokensOf(face));
@@ -88,9 +123,16 @@ export function placeProblem(template: PageTemplate, place: ItemPlace, face: Fac
   return hasCells(place, face) && divisionContinuationTokensFit(template.id, face) ? null : `has its blanks where the template "${template.id}" has no answer area`;
 }
 
+/** Each face in a mixed working side uses only places built for that geometry. */
+export function matchesWorkingPlace(place: ItemPlace, face: Face): boolean {
+  if (face.kind === "column") return "topCells" in place;
+  return rewriteTerms(face)?.length === 3 ? "rewrite" in place : "forms" in place;
+}
+
 /** Why a question does not fit some place of a template, on any side, or null. */
 export function fitProblem(template: PageTemplate, face: Face, answer: Answer, places = [...template.sides.front.places, ...template.sides.back.places]): string | null {
-  for (const place of places) {
+  const candidates = template.id === WORKING_MIXED ? places.filter(place => matchesWorkingPlace(place, face)) : places;
+  for (const place of candidates) {
     const problem = placeProblem(template, place, face, answer);
     if (problem) return problem;
   }

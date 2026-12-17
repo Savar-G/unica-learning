@@ -1,6 +1,6 @@
 import fc from "fast-check";
 import { describe, expect, it, vi } from "vitest";
-import { isBookMathLine, type Answer, type Face, type Step } from "../contract";
+import { isBookMathLine, WORKING_MIXED, type Answer, type Face, type Step } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import * as layout from "../layout/build-pages";
 import { columns2x4, TEMPLATES, type PageTemplate } from "../layout/templates";
@@ -11,7 +11,7 @@ import { addItem, addQuestions, addRegistration, addShape, lessRegistration, les
 import { sampleBook } from "./shape-book";
 import { FitChecks, formed } from "./shape-fit";
 import { shapeFingerprint } from "./shape-fingerprints";
-import { CHECKS, checkShape, checkShapes, runChecks, SEEDS, type Check, type HarnessOptions, type ShapeReport } from "./shape-harness";
+import { CHECKS, checkShape, checkShapes, hasExplicitUnitCoefficient, runChecks, SEEDS, type Check, type HarnessOptions, type ShapeReport } from "./shape-harness";
 import { neverLimit, onlyLimit, rangeLimit, registryProblems, step, wholeAnswer, type LargeSpace, type Limits, type Rows, type ShapeRegistration } from "./shape-registration";
 import { readStep } from "./steps-evaluator";
 import { stepProblems } from "./shape-steps";
@@ -56,7 +56,7 @@ const said = (...texts: string[]): Step[] => texts.map((text, i) => step(text, i
 const REAL = new Map([factMulRegistration, skipCountRegistration, missingFactorRegistration, divFactRegistration].map((reg) => [reg.id, reg]));
 const REGISTRATIONS = new Map([addRegistration, lessRegistration, ...REAL.values()].map((reg) => [reg.id, reg]));
 // These seeded fault fixtures keep the stock worksheets, including their blank positions.
-const STOCK_FIXTURE_TEMPLATES = new Map([...TEMPLATES].filter(([id]) => !isBookMathLine(id)));
+const STOCK_FIXTURE_TEMPLATES = new Map([...TEMPLATES].filter(([id]) => !isBookMathLine(id) && id !== WORKING_MIXED));
 
 /** A few seeds are enough for a fault that every run meets. */
 function check({ shape, registration, options, seeds = 32 }: Broken): ShapeReport {
@@ -406,6 +406,15 @@ describe("the harness refuses", () => {
 
   it("has a broken shape for each check", () => {
     expect([...new Set(REFUSED.map(([name]) => name))].sort()).toEqual([...CHECKS].sort());
+  });
+});
+
+describe("unit coefficients in printed prompts", () => {
+  it("rejects written coefficients of one and permits implicit coefficients", () => {
+    expect(hasExplicitUnitCoefficient(["x^2 + 1x", "x^2−1y"])).toBe(true);
+    expect(hasExplicitUnitCoefficient(["x^2+1x"])).toBe(true);
+    expect(hasExplicitUnitCoefficient(["x^2−1y"])).toBe(true);
+    expect(hasExplicitUnitCoefficient(["x^2−x", "11x", "0.1x", "x^2/1x"])).toBe(false);
   });
 });
 

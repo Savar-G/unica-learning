@@ -13,7 +13,7 @@ import type { BankStore, SnapshotMeta } from "@/lib/workbook-v2-bank/types";
 // inside maxDuration. Every step names `copyVersion`, the token of the working copy that the page read its sheets from
 // (copyToken, a hash of every row), and a step refuses (409) when the rows changed since, so the steps of one check all
 // read the same rows. Body { action: "freeze", levelId, copyVersion, version } runs freezeLevel, the freeze of the command
-// line's freezeBank plus bank_freeze_level, which checks every approval again and writes the snapshot in one transaction
+// line's freezeBank plus bank_freeze_level_v2, which checks every approval again and writes the snapshot in one transaction
 // or nothing. It refuses, before it draws, rows with another token than `copyVersion`, so it saves only the copy that was
 // checked. `levelName` is the level name that the admin confirmed, from the same row as the token: the freeze refuses
 // when the level has another name. `version` is the next version that the page showed: the freeze refuses any other, so

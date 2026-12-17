@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { mathToken, notationToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
+import { contentLeft, mathToken, notationToken, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Region, type RegionRole } from "../contract";
 import { divisionBook, exampleSheetBook, factsBook, goodBook, inventedBook, placesBook, shortFactsBook, type GoodBook } from "../testing/sample";
 import { checkPage } from "./page-rules";
+import { pageCoverageProblems } from "./page-coverage";
 import { planBook } from "../build/build-book";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
@@ -34,6 +35,26 @@ it("full-page checks count questions and writing areas rather than headings or e
   const problems = checkPage(page, items.filter(item => leftTop.has(item.id)), true);
   expect(problems).toContain(`Page ${page.page}: the questions leave a large unused side margin.`);
   expect(problems).toContain(`Page ${page.page}: the questions leave a large unused band above or below the work.`);
+});
+
+it("compact stacked fractions can leave the right quarter open while reaching the left and lower quarters", () => {
+  const { pages: [page] } = goodBook();
+  const left = contentLeft(page.side);
+  const slots = page.regions.filter((region) => region.role === "slot").slice(0, 2);
+  const answers = page.regions.filter((region) => region.role === "answer").slice(0, 2).map((region, i) => ({
+    ...region, rect: { x: left + 60, y: 120 + 510 * i, w: 60, h: 34 },
+  }));
+  const compact = { ...page, template: "book-guided-fractions", regions: [...slots, ...answers] };
+  expect(pageCoverageProblems(compact)).toEqual([]);
+  expect(pageCoverageProblems({ ...compact, template: "guided-fractions-1x6" })).toEqual([
+    "the questions leave a large unused side margin",
+  ]);
+  for (const answer of answers) move(answer, 170, 0);
+  move(answers[1], 0, -300);
+  expect(pageCoverageProblems(compact)).toEqual([
+    "the questions leave a large unused side margin",
+    "the questions leave a large unused band above or below the work",
+  ]);
 });
 
 it("rejects a facts page that leaves the other half unused", () => {

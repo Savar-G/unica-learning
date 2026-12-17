@@ -10,6 +10,7 @@ import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import rawSnapshot from "../fixtures/snapshot.json";
+import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { placesForPage, TEMPLATES, type ItemPlace, type PageTemplate } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
@@ -182,6 +183,24 @@ describe("the texts of a row", () => {
     expect(texts.has("4") && texts.has("21")).toBe(false);
   });
 
+  it("measures only legal denominator guides on the registered guided fraction template", () => {
+    const shape = SHAPES.get("frac.add-guided");
+    const template = TEMPLATES.get(GUIDED_FRACTION_TEMPLATE);
+    if (!shape || !template) throw new Error("missing guided fraction shape or template");
+    const limits = shape.readLimits({
+      bottom: { min: 2, max: 4 }, common: { min: 4, max: 4 }, pairs: "any",
+      relation: "multiple", regroup: "any", reduction: "any", result: "any",
+    });
+    if (!limits.ok) throw new Error(limits.problem);
+    const { texts, problems } = rowTexts({ id: "guided", shape, limits: limits.limits, items: 1 }, template);
+    expect(problems).toEqual([]);
+    for (const side of ["front", "back"] as const) {
+      const guides = texts.flatMap(({ side: printed, ink }) => printed === side && ink.kind === "text"
+        && /^\/\d+$/.test(ink.text) ? [ink.text] : []);
+      expect(new Set(guides)).toEqual(new Set(["/4"]));
+    }
+  });
+
   it("have every digit in each place of a stack that a shape with no list can fill, on both sides", () => {
     // The widest question is 5 + 5 with the answer 10: another one may be 12 - 5, with a digit in the tens of its top line.
     const shape: Shape = { ...mul(), worstCase: () => ({ question: null, answer: { parts: [{ name: "answer", kind: "whole-number", value: "10" }] } }), face: () => ({ kind: "column", top: "5", sign: "-", bottom: "5" }) };
@@ -223,6 +242,22 @@ describe("the texts of a row", () => {
     // 92, 94, 96, 98 and a blank for 100: each place may hold three digits, whichever they are.
     expect(texts.has("100")).toBe(false);
     expect([...texts]).toEqual(expect.arrayContaining(["000", "444", "999"]));
+  });
+
+  it("measures the legal quotient digits without copying a wider fragment's digit bound", async () => {
+    const limits = { dividend: { min: 31, max: 39 }, divisor: { min: 9, max: 9 }, remainder: "any" };
+    const snapshot = rowOf("facts-2x10", "div.check", limits);
+    const { report, texts } = await measured(snapshot);
+    expect(report.problems).toEqual([]);
+    expect(texts.has("3")).toBe(true);
+    expect(texts.has("4")).toBe(true);
+    expect(texts.has("999")).toBe(false);
+
+    const overflow = fakeRenderer({ report: ({ texts }) => {
+      for (const text of texts) if (text.text === "4") text.natural.w = 90;
+    } });
+    const checked = await checkBank(snapshot, overflow, { ...FEW, seeds: 1 });
+    expect(checked.problems.some((problem) => problem.includes('the text "4"') && problem.includes("90 points wide"))).toBe(true);
   });
 
   it("that do not fit name every row that prints them", async () => {
