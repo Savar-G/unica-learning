@@ -32,7 +32,7 @@ export interface LowerPlacement {
 const isRow = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A stored result's status and start. Throws on a row it cannot read, so no path sells on a guess. */
-function storedResult(value: unknown): Pick<PlacementResult, "status" | "start"> {
+export function storedResult(value: unknown): Pick<PlacementResult, "status" | "start"> {
   if (isRow(value) && (value.status === "placed" || value.status === "early-sign" || value.status === "clear")) {
     const { status, start } = value;
     // Only a Clear has no start. A start whose level cannot be told is not taken for a higher one.
