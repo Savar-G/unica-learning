@@ -10,9 +10,12 @@ describe("report sample worksheets", () => {
     expect(new Set(levels.flatMap(([, pages]) => pages.map(({ title }) => title))).size).toBe(levels.length * 2);
   });
 
-  it("prints five different questions a page, none of them the worked example", () => {
+  it("fills each page with different questions, none of them the worked example", () => {
     for (const [, pages] of levels) for (const { example, exercises } of pages) {
-      expect(new Set(exercises).size).toBe(5);
+      // A stacked fraction makes a taller row, so five rows fill the page that nine plain ones do.
+      const stacked = exercises.some((exercise) => /\w\/\w/.test(exercise));
+      expect(exercises).toHaveLength(stacked ? 5 : 9);
+      expect(new Set(exercises).size).toBe(exercises.length);
       expect(example).toMatch(/ = \S/);
       expect(exercises).not.toContain(example.split(" = ")[0]);
       // The page adds its own "=" and answer line.
