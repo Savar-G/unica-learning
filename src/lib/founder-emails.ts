@@ -66,9 +66,9 @@ export function waitlistEmail({ parentName, childName, curriculum, reportUrl }: 
 export const ASSESSMENT_WAITLIST_UNSUBSCRIBE_URL = `${SUPPORT_HREF}?subject=Unsubscribe%20from%20the%20assessment%20waitlist`;
 
 export function testOpenEmail({ grade, parentName, url, unsubscribeUrl }: {
-  grade: 7 | 8; parentName: string | null; url: string; unsubscribeUrl: string;
+  grade: 7 | 8 | 9; parentName: string | null; url: string; unsubscribeUrl: string;
 }) {
-  if (grade !== 7 && grade !== 8) throw new Error("The assessment opening email is for Grade 7 or 8.");
+  if (grade !== 7 && grade !== 8 && grade !== 9) throw new Error("The assessment opening email is for Grade 7, 8 or 9.");
   return founderEmail({
     subject: `Grade ${grade} is now open in the Unica test`,
     preview: "Your child can take it at home now.",

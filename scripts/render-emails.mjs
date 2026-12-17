@@ -45,7 +45,7 @@ for (const province of ["BC", "ON"]) {
 samples["founders-welcome"] = api.welcomeEmail({ parentName: common.parentName, childName: common.childName, url: "https://unicalearning.com/account/start/sample" });
 samples["founders-phone-welcome"] = api.phoneWelcomeEmail({ parentName: common.parentName, childName: common.childName, url: "https://unicalearning.com/sign-in/link?t=sample-token" });
 samples["founders-waitlist"] = api.waitlistEmail({ parentName: common.parentName, childName: common.childName, curriculum: "Ontario", reportUrl: "https://unicalearning.com/account/report/sample", bookingUrl: "https://cal.com/unicalearning/15min" });
-for (const grade of [7, 8]) {
+for (const grade of [7, 8, 9]) {
   samples[`test-open-grade-${grade}`] = api.testOpenEmail({
     grade, parentName: "Jordan Example", url: "https://unicalearning.com/start", unsubscribeUrl: api.ASSESSMENT_WAITLIST_UNSUBSCRIBE_URL,
   });

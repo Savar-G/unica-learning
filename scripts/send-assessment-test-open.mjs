@@ -1,18 +1,19 @@
-// Manual launch command. Run with --send --live-grade-8-passed --chief-go only after the production walkthrough and GO.
+// Manual launch command. Run with --send --live-grade-9-passed --chief-go only after the production walkthrough and GO.
 import { mkdtemp, rm } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { build } from "esbuild";
 import pg from "pg";
-import { pendingTestOpenRecipients, testOpenLedger } from "./assessment-test-open-store.mjs";
+import { pendingTestOpenRecipients, TEST_OPEN_GRADES, testOpenLedger } from "./assessment-test-open-store.mjs";
 
 async function main() {
   const args = process.argv.slice(2);
-  const required = ["--send", "--live-grade-8-passed", "--chief-go"];
+  const required = ["--send", "--live-grade-9-passed", "--chief-go"];
   if (args.length !== required.length || !required.every((flag) => args.includes(flag))
-    || process.env.ASSESSMENT_V2_LIVE_LEVELS !== "3-8"
+    || process.env.ASSESSMENT_V2_LIVE_LEVELS !== "3-10"
+    || process.env.ASSESSMENT_V2_LIVE_GRADES !== "3-9"
     || process.env.ASSESSMENT_TEST_OPEN_EMAIL_ENABLED !== "on") {
-    throw new Error("Requires the 3-8 switch, a passing live Grade 8 check, and the chief's GO. Pass --send --live-grade-8-passed --chief-go with the email flag enabled.");
+    throw new Error("Requires the Level 3-10 and Grade 3-9 settings, a passing live Grade 9 check, and the chief's GO. Pass --send --live-grade-9-passed --chief-go with the email flag enabled.");
   }
   if (!process.env.ASSESSMENT_TEST_OPEN_DATABASE_URL) throw new Error("Set ASSESSMENT_TEST_OPEN_DATABASE_URL.");
 
@@ -35,15 +36,16 @@ async function main() {
     const problem = api.emailConfigProblem();
     if (problem) throw new Error(problem);
     const origin = `https://${api.WEBSITE}`;
-    // Cross-check the deployed range with read-only requests. The operator still attests to the full live Grade 8 check.
-    for (const grade of [7, 8, 9]) {
+    // Cross-check the deployed range with read-only requests. The operator still attests to the full live Grade 9 check.
+    const waitlisted = Math.max(...TEST_OPEN_GRADES) + 1;
+    for (const grade of [...TEST_OPEN_GRADES, waitlisted]) {
       const response = await fetch(`${origin}/start/test?waitlist-grade=${grade}`, {
         redirect: "error", cache: "no-store", signal: AbortSignal.timeout(10_000),
       });
       const html = await response.text();
       const start = html.includes('id="pv2-child-name"');
       const waitlist = html.includes('id="pv2-waitlist-email"');
-      if (!response.ok || (grade === 9 ? !waitlist || start : !start || waitlist)) {
+      if (!response.ok || (grade === waitlisted ? !waitlist || start : !start || waitlist)) {
         throw new Error(`Production start page did not confirm the expected Grade ${grade} launch state.`);
       }
     }
