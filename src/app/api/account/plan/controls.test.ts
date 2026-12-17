@@ -54,6 +54,6 @@ it("answers a refused restart as a 409 and tells staff, with no family in the no
   f.restart.mockResolvedValue({ok:false,error:"placed_lower"});
   const response=await restart(request({card,action:"preview"}));
   expect(response.status).toBe(409);expect(await response.json()).toEqual({ok:false,error:"placed_lower"});
-  expect(seen).toEqual([{code:"workbook.v2_book_failed",attributes:{step:"level"}}]);
+  expect(seen).toEqual([{code:"billing.lower_placement_hold",attributes:{reason:"restart_refused",cardId:card}}]);
  }finally{setProductObserver(null);}
 });
