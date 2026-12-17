@@ -156,7 +156,7 @@ export interface EmailKindInfo { kind: EmailKind; label: string; subject: string
  * and workbook-scan-reminder-email.ts.
  */
 const EMAIL_KIND_INFO: { readonly [K in EmailKind]: Omit<EmailKindInfo, "kind"> } = {
-  start: { label: "Start reminder", subject: "{child}'s free math check is ready", to: "Parent", trigger: "Account made, no test started" },
+  start: { label: "Start reminder", subject: "{child}'s free math test is ready", to: "Parent", trigger: "Account made, no test started" },
   start_followup: { label: "Last start reminder", subject: "A quick question about {child}'s math test", to: "Parent", trigger: "Day 3, still no test started" },
   continue: { label: "Continue reminder", subject: "{child}'s math test is saved", to: "Parent", trigger: "Test started, not finished" },
   come_back: { label: "Come back reminder", subject: "{child} can start the math test fresh", to: "Parent", trigger: "Test expired before the end" },

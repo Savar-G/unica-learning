@@ -25,8 +25,12 @@ const common = {
 };
 const samples = {};
 for (const kind of ["continue", "come_back", "start", "start_followup"]) {
-  samples[`reminder-${kind}`] = api.reminderEmail({ ...common, url: common.url.replace("reminder=start", `reminder=${kind}`), kind, answered: 8, resumeUntil: Date.parse("2026-10-19T19:00:00Z") });
+  const reminder = { ...common, url: common.url.replace("reminder=start", `reminder=${kind}`), kind, answered: 8, resumeUntil: Date.parse("2026-10-19T19:00:00Z") };
+  samples[`reminder-${kind}`] = api.reminderEmail(reminder);
+  samples[`reminder-${kind}-no-name`] = api.reminderEmail({ ...reminder, parentName: null });
 }
+samples["reminder-continue-no-answers"] = api.reminderEmail({ ...common, url: common.url.replace("reminder=start", "reminder=continue"), kind: "continue", answered: 0, resumeUntil: Date.parse("2026-10-19T19:00:00Z") });
+samples["reminder-continue-one-answer"] = api.reminderEmail({ ...common, url: common.url.replace("reminder=start", "reminder=continue"), kind: "continue", answered: 1, resumeUntil: Date.parse("2026-10-19T19:00:00Z") });
 samples["sign-in-link"] = api.linkEmail({ ...common, url: "https://unicalearning.com/sign-in/link?t=sample-token" });
 for (const province of ["BC", "ON"]) {
   const { placement } = api.takeTest({ grade: 4, province }, 1, api.knowsUpTo(3));
