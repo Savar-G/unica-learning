@@ -32,6 +32,8 @@ export interface PublishRequest {
   dayPlan?: DayPlan;
   /** Required rounded daily average for an explicit plan. Fixed-pace requests may infer it from the first day. */
   pagesPerDay?: number;
+  /** Set by the publisher when a book takes a queue that has only repeats left, so it ends the level on its last day. */
+  wholeQueue?: true;
   /** The region pack and the interest of the word problems; the snapshot's defaults when absent. */
   region?: string;
   scenario?: string;

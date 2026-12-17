@@ -11,7 +11,7 @@ import { canonicalJson } from "../hash";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { formatFinding } from "../checks/findings";
 import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
-import { dayLengths, endsSnapshot, historyFromBooks, isWholeDay, MAX_SHEETS, nextBookSheets, physicalRequest, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { dayLengths, endsSnapshot, historyFromBooks, isWholeDay, MAX_SHEETS, nextBookSheets, physicalRequest, planNextBook, type BookRequestJson, type NextBookInput, takesWholeQueue } from "./plan-book";
 import { levelOrder, type ChildPosition, type QueueEntry } from "./position";
 
 const bank = validateSnapshot(structuredClone(rawFacts));
@@ -185,6 +185,31 @@ describe("a book that ends its level", () => {
     const book = { ...ends.request, sheets: ends.request.sheets.map((s, i) => ({ ...s, sheetId: early[i].sheetId })) };
     const built = await buildBook({ snapshot: raw, book }, fakeRenderer(), wholeBook(6));
     expect(built).toMatchObject({ status: "failed", findings: [expect.objectContaining({ check: "level", rule: "pages-a-day" })] });
+  });
+
+  /** Every fifth sheet again, from a child who met all the others. */
+  const again = (from: number, to?: number): QueueEntry[] =>
+    lateStartQueue(from, to).filter((_, i) => i % 5 === 2).map(({ sheetId }) => ({ sheetId, attempt: 2, reason: "repeat" }));
+
+  it.each<[string, number, number[]]>([["8 sheets", 17, [4, 4]], ["6 sheets", 18, [4, 2]]])("ends the level with the last repeats, %s on a short last day, and a whole book of it builds", async (_name, from, days) => {
+    const queue = again(from);
+    const outcome = plan(queue, 9, queue.length);
+    if (!outcome.ok) throw new Error(outcome.problems.join("\n"));
+    expect(daysOf(outcome.request)).toEqual(days);
+    expect(outcome.request.sheets.map((s) => s.sheetId)).not.toContain(levelOrder(late.snapshot).at(-1)!.id);
+    const built = await buildBook({ snapshot: raw, book: outcome.request }, fakeRenderer(), wholeBook(9));
+    expect(built.status === "built" ? [] : built.problems).toEqual([]);
+  });
+
+  it("does not end the level with repeats while the queue has another sheet", () => {
+    const repeats = again(17);
+    expect(takesWholeQueue(positionOf(repeats), repeats)).toBe(true);
+    expect(takesWholeQueue(positionOf([...repeats, ...lateStartQueue(20)]), repeats)).toBe(false);
+    expect(takesWholeQueue(positionOf(lateStartQueue(20)), lateStartQueue(20))).toBe(false);
+    // With new sheets left, the same repeats start a book that goes on with them.
+    const onward = plan([...again(1, 4), ...lateStartQueue(5)], 9, 46);
+    if (!onward.ok) throw new Error(onward.problems.join("\n"));
+    expect(onward.request.sheets.slice(7, 10).map((s) => s.attempt)).toEqual([2, 1, 1]);
   });
 
   it("allows a short day only as the last day of an even book that reaches the last sheet of the level", () => {

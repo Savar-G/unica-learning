@@ -1193,6 +1193,42 @@ describe("a paced book through the publish job", () => {
     expect(short.store.tables.allocations).toHaveLength(0);
   });
 
+  describe("a book of the last repeats of a level", () => {
+    const repeats = lateStartQueue(18).filter((_, i) => i % 5 === 2).map(({ sheetId }) => ({ sheetId, attempt: 2, reason: "repeat" as const }));
+    const paced = (pagesPerDay = 9) => pacedRequest({
+      snapshot: lateStartSnapshot(), position: { ...pacedRequest().position, queue: repeats }, levelConfig: { ...levelConfig, pagesPerDay, days: 7 },
+    });
+    const history = (priorPaces: number[]) => async (): Promise<PaceHistory> => ({ priorPaces, readDays: [] });
+
+    it("is published on a short last day, and an interrupted one is published from its reservation", async () => {
+      const { store, files } = memory();
+      const { requestKey, childId } = paced();
+      let interrupts = 2;
+      const stops = { ...store, paceHistory: history([]), publish: async (payload: PublishPayload) => {
+        if (interrupts-- > 0) throw new Error("interrupted");
+        return store.publish(payload);
+      } };
+      await expect(publishV2Book(deps(stops, files), paced())).rejects.toThrow("interrupted");
+      expect(store.tables.allocations.map((a) => a.allocation.days)).toEqual([[1, 1, 1, 1, 2, 2]]);
+      expect(await resumeV2Book(deps(stops, files, { seed: "b" }), { requestKey, childId, secondRequestKey: "no-second-book" }, lateStartSnapshot())).toMatchObject({ status: "published" });
+      expect(await publishV2Book(deps(stops, files, { seed: "c" }), paced())).toMatchObject({ status: "existing" });
+    });
+
+    it("keeps an earlier pace whose days all fit", async () => {
+      const { store, files } = memory();
+      expect(await publishV2Book(deps({ ...store, paceHistory: history([9, 12]) }, files), paced())).toMatchObject({ status: "published" });
+      expect(store.tables.allocations.map((a) => [a.allocation.pagesPerDay, a.allocation.days])).toEqual([[12, [1, 1, 1, 1, 1, 1]]]);
+    });
+
+    it("is refused before anything is reserved when no queue shows that nothing else is left", async () => {
+      const { store, files } = memory();
+      const direct = request({ requestKey: "test-repeats-0001", snapshot: lateStartSnapshot(), pagesPerDay: 9, region: undefined,
+        sheets: repeats.map((s, i) => ({ ...s, day: i < 4 ? 1 : 2, startsDay: i % 4 === 0 })) });
+      expect(await publishV2Book(deps(store, files), direct)).toEqual({ status: "invalid", problems: [expect.stringMatching(/^day 2 has 2 sheets, and at 9 pages a day this day needs 5/)] });
+      expect(store.tables.allocations).toHaveLength(0);
+    });
+  });
+
   it("plans one short book that ends the level when a schedule too long for one book has few sheets left", async () => {
     // 12 pages a day for 10 days asks for 60 sheets, more than one book holds; the 4 sheets left end the level.
     const ending = (secondRequestKey?: string) => pacedRequest({

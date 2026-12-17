@@ -96,8 +96,7 @@ export function checkLevel(input: LevelInput): BookFinding[] {
       tell("pages-a-day", BOOK_PLACE, "the days do not match this volume of the schedule");
     return found;
   }
-  const last = sheets[sheets.length - 1];
-  const ends = endsLevel(last && { sheetId: last.sheet.id, practice: last.practice === true }, snapshot);
+  const ends = endsLevel(sheets.map(({ sheet, attempt, practice }) => ({ sheetId: sheet.id, attempt, practice: practice === true })), snapshot);
   let start = 0;
   lengths.forEach((length, d) => {
     const first = start;

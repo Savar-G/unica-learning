@@ -143,16 +143,34 @@ export function withPractice(position: Pick<ChildPosition, "practice">, chosen: 
   return extra ? [...chosen, extra] : null;
 }
 
-/**
- * Whether a book of these sheets ends its level: its last sheet is the last sheet of the level, or it is the practice-only
- * sheet that only a book that ends its level has (UNI-328). Then the book may end on a short last day.
- */
-export const endsLevel = (last: { sheetId: string; practice: boolean } | undefined, snapshot: Pick<Snapshot, "sheets">): boolean =>
+type Placed = { sheetId: string; attempt: number };
+/** Whether every sheet was printed before. The queue has its repeats first, so a short book of them leaves no new sheet. */
+export const onlyRepeats = (sheets: readonly Pick<Placed, "attempt">[]): boolean => sheets.length > 0 && sheets.every((sheet) => sheet.attempt > 1);
+
+/** Whether the last sheet shows the end of the level: it is the last one of the level, or the practice-only one (UNI-328). */
+const lastSheetEnds = (last: (Placed & { practice: boolean }) | undefined, snapshot: Pick<Snapshot, "sheets">): boolean =>
   last !== undefined && (last.practice || endsSnapshot(last.sheetId, snapshot));
 
 /**
+ * Whether a finished book of these sheets may end its level, and so end on a short last day: its last sheet shows it, or
+ * it has only repeats. A finished book does not hold the queue, so the planner (`takesWholeQueue`) and the publisher
+ * (`PublishRequest.wholeQueue`) compare with the queue before anything is reserved.
+ */
+export const endsLevel = (sheets: readonly (Placed & { practice: boolean })[], snapshot: Pick<Snapshot, "sheets">): boolean =>
+  lastSheetEnds(sheets.at(-1), snapshot) || onlyRepeats(sheets);
+
+/** Whether only repeats were left and the book takes them all. That ends the level too (`nextBookSheets`). */
+export const takesWholeQueue = (position: Pick<ChildPosition, "queue">, chosen: readonly QueueEntry[]): boolean =>
+  onlyRepeats(chosen) && chosen.length === position.queue.length;
+
+const endsQueue = (position: ChildPosition, chosen: readonly QueueEntry[], snapshot: Pick<Snapshot, "sheets">, repeatsEnd: boolean): boolean => {
+  const last = chosen.at(-1);
+  return lastSheetEnds(last && { ...last, practice: last.reason === "practice" }, snapshot) || (repeatsEnd && takesWholeQueue(position, chosen));
+};
+
+/**
  * The first day, from 0, whose number of sheets is wrong at `pagesPerDay` pages a day, or -1 when every day is right: cumulative targets round down to whole sheets, and the last day may have one more only so that the book has an even number of
- * sheets (product spec 7.2). A book that ends its level (`endsSnapshot`) may end on a short last day instead: a child who
+ * sheets (product spec 7.2). A book that ends its level (`endsLevel`) may end on a short last day instead: a child who
  * starts late in a level has fewer sheets left than a full book. `lengths` are the sheets of each day in order. The level
  * check of each book (checks/level-check.ts) and the publish input hold a built book to this rule too.
  */
@@ -202,14 +220,15 @@ type PlanFailure = { ok: false; problems: string[] };
 
 /**
  * The queue prefix and day boundaries before the caller makes QR texts. With the `snapshot`, a book that takes the last sheet
- * of the level may end on a short last day (`endsSnapshot`).
+ * of the level, or the last repeats when no new sheet is left, may end on a short last day. `repeatsEnd` false leaves out
+ * the second case.
  */
-export function planBookDays(position: ChildPosition, input: BookSize, snapshot?: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure {
+export function planBookDays(position: ChildPosition, input: BookSize, snapshot?: Pick<Snapshot, "sheets">, repeatsEnd = true): ({ ok: true } & BookDays) | PlanFailure {
   const size = readBookSize(input);
   if (Array.isArray(size)) return { ok: false, problems: size };
   const sheets = nextBookSheets(position, input);
   if (typeof sheets[0] === "string") return { ok: false, problems: sheets as string[] };
-  return bookDays(position, sheets as QueueEntry[], input.pagesPerDay, size.days, snapshot);
+  return bookDays(position, sheets as QueueEntry[], input.pagesPerDay, size.days, snapshot, repeatsEnd);
 }
 
 /**
@@ -217,26 +236,24 @@ export function planBookDays(position: ChildPosition, input: BookSize, snapshot?
  * end the level and fit one book: every sheet of the queue, on the days of the schedule, its last day short. Null when
  * the queue does not end the level in one book of an even number of sheets: then the schedule needs two books.
  */
-export function planEndingBook(position: ChildPosition, pagesPerDay: number, days: number, snapshot: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure | null {
+export function planEndingBook(position: ChildPosition, pagesPerDay: number, days: number, snapshot: Pick<Snapshot, "sheets">, repeatsEnd = true): ({ ok: true } & BookDays) | PlanFailure | null {
   const problems = positionProblems(position);
   if (problems.length > 0) return { ok: false, problems };
   const { queue } = position;
   if (queue.length === 0 || queue.length > MAX_SHEETS) return null;
   const chosen = queue.length % 2 === 0 ? [...queue] : withPractice(position, queue);
   if (!chosen || chosen.length < 2 || chosen.length > MAX_SHEETS) return null;
-  const last = chosen.at(-1);
-  if (!endsLevel(last && { sheetId: last.sheetId, practice: last.reason === "practice" }, snapshot)) return null;
-  return bookDays(position, chosen, pagesPerDay, days, snapshot);
+  if (!endsQueue(position, chosen, snapshot, repeatsEnd)) return null;
+  return bookDays(position, chosen, pagesPerDay, days, snapshot, repeatsEnd);
 }
 
 /** The days of the chosen sheets at `pagesPerDay` pages a day over `days` days, or the first day that is wrong. */
-function bookDays(position: ChildPosition, chosen: QueueEntry[], pagesPerDay: number, days: number, snapshot?: Pick<Snapshot, "sheets">): ({ ok: true } & BookDays) | PlanFailure {
+function bookDays(position: ChildPosition, chosen: QueueEntry[], pagesPerDay: number, days: number, snapshot: Pick<Snapshot, "sheets"> | undefined, repeatsEnd: boolean): ({ ok: true } & BookDays) | PlanFailure {
   // A short queue can leave fewer sheets than the days ask for: the book must still be whole days of this size, unless it
-  // takes the last sheet of the level, and then its last day may be short.
+  // ends the level, and then its last day may be short.
   const starts = chosen.map((_, i) => startsDay(i, pagesPerDay, days));
   const lengths = dayLengths(starts);
-  const last = chosen.at(-1);
-  const wrong = wrongDay(lengths, pagesPerDay, snapshot !== undefined && endsLevel(last && { sheetId: last.sheetId, practice: last.reason === "practice" }, snapshot));
+  const wrong = wrongDay(lengths, pagesPerDay, snapshot !== undefined && endsQueue(position, chosen, snapshot, repeatsEnd));
   if (wrong >= 0) {
     const perDay = sheetsOfDay(wrong, pagesPerDay);
     return { ok: false, problems: [`Day ${wrong + 1} of the book has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${perDay} ${perDay === 1 ? "sheet" : "sheets"} (the last day may have one more, so that the book has an even number of sheets). The queue has ${position.queue.length} ${position.queue.length === 1 ? "sheet" : "sheets"}.`] };
