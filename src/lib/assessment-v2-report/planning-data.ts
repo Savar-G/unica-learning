@@ -84,7 +84,8 @@ export async function readReportEnrolment(
     return versioned.error?.code === "42703" ? savedCards() : versioned;
   };
   const [books, card, hasPlan] = await Promise.all([
-    db.from("workbooks").select("generator").eq("child_id", childId).eq("parent_id", parentId).order("generator", { ascending: false }).limit(1),
+    // UNI-407: a voided v1 book is history, not enrolment.
+    db.from("workbooks").select("generator").eq("child_id", childId).eq("parent_id", parentId).neq("status", "voided").order("generator", { ascending: false }).limit(1),
     pendingLegacy(),
     readPlanAccess(owner),
   ]);

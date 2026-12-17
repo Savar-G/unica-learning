@@ -2,7 +2,7 @@
 // newest finished test is below the levels sold. The team follows up with these families. Pure: the
 // reads are in admin-placed-lower-server.ts. The rows hold a parent's contact details: never log one or put one in an alert.
 import type { KnownPlan } from "@/lib/parent-plan";
-import { isUuid, type WorkbookStatus } from "@/lib/workbook-content";
+import { isUuid, type OpenWorkbookStatus, type WorkbookStatus } from "@/lib/workbook-content";
 import { stampMicros } from "@/lib/admin-curriculum";
 
 const FOLLOW_UP = "Level follow-up: ";
@@ -51,8 +51,8 @@ export interface PlacedLowerInput {
   parents: readonly { id: string; name: string; email: string; phone?: string | null }[];
   plans: readonly { child_id: string; kind: KnownPlan["kind"] }[];
   cards: readonly { child_id: string }[];
-  books: readonly { id: string; child_id: string; number: number; status: WorkbookStatus }[];
-  runs: readonly { child_id: string; number: number; status: string; draft_id: string | null }[];
+  books: readonly { id: string; child_id: string; number: number; status: WorkbookStatus; voided_at?: string | null }[];
+  runs: readonly { child_id: string; number: number; status: string; draft_id: string | null; created_at?: string }[];
   /** The newer maker's reservations, published or not. A published one has its stored book, under the same id. */
   reservations: readonly { child_id: string; workbook_id: string; workbook_number: number }[];
   /** Joins for the listed children, or null when the read failed. */
@@ -84,17 +84,21 @@ const PLAN_TEXT: Record<KnownPlan["kind"], string | null> = {
   not_started: null, free_month: "Free month", paying: "Paying plan", payment_failed: "Plan with a failed payment",
   paused: "Paused plan", ending: "Plan that is ending", ended: "Ended plan",
 };
-const BOOK_TEXT: Record<WorkbookStatus, string> = { draft: "draft", approved: "approved", printed: "printed", shipped: "shipped" };
+const BOOK_TEXT: Record<OpenWorkbookStatus, string> = { draft: "draft", approved: "approved", printed: "printed", shipped: "shipped" };
 
 /** What the child has, in the order staff ask about it. Empty: the child only took the test, so the report's waitlist serves them. */
 function holdings(childId: string, input: PlacedLowerInput): string[] {
   const mine = <T extends { child_id: string }>(rows: readonly T[]) => rows.filter((row) => row.child_id === childId);
   const books = mine(input.books).sort((a, b) => a.number - b.number);
   const stored = new Set(books.map((book) => book.id));
-  const top = books.at(-1)?.number ?? 0;
+  const top = books.findLast((book) => book.status !== "voided")?.number ?? 0;
+  const voided = books.filter((book) => book.status === "voided");
   // The older maker's drafts are runs until they are approved. A newer stored book replaces an older run.
   const drafts = new Map<number, string>();
   for (const run of mine(input.runs)) {
+    // A void also retires earlier drafts up to that book number. A later replacement still counts.
+    if (run.status === "done" && voided.some((book) => book.number >= run.number &&
+      (!book.voided_at || !run.created_at || stampMicros(run.created_at) < stampMicros(book.voided_at)))) continue;
     if (run.status === "queued" || run.status === "running") drafts.set(run.number, `Book ${run.number} being made`);
     else if (run.status === "done" && run.number > top && !(run.draft_id && stored.has(run.draft_id)) && !drafts.has(run.number)) drafts.set(run.number, `Book ${run.number} draft`);
   }
@@ -103,7 +107,7 @@ function holdings(childId: string, input: PlacedLowerInput): string[] {
   return [
     ...mine(input.plans).flatMap((plan) => PLAN_TEXT[plan.kind] ?? []),
     ...(mine(input.cards).length ? ["Saved card"] : []),
-    ...books.map((book) => `Book ${book.number} ${BOOK_TEXT[book.status]}`),
+    ...books.flatMap((book) => book.status === "voided" ? [] : `Book ${book.number} ${BOOK_TEXT[book.status]}`),
     ...[...drafts].sort(([a], [b]) => a - b).map(([, text]) => text),
     ...reserved.map((one) => `Book ${one.workbook_number} reserved, not published`),
   ];

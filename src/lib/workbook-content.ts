@@ -52,7 +52,11 @@ export interface WorkbookFiles {
   remove(paths: string[]): Promise<void>;
 }
 
-export type WorkbookStatus = "draft" | "approved" | "printed" | "shipped";
+/** UNI-407: "voided" is an unshipped v1 book an admin set aside. It stays as history and holds nothing back. */
+export type WorkbookStatus = "draft" | "approved" | "printed" | "shipped" | "voided";
+
+/** Every status but voided: a book that is still on its way to the family. */
+export type OpenWorkbookStatus = Exclude<WorkbookStatus, "voided">;
 
 /** A file in the workbook bucket: a rendered page (PNG) with its size in pixels. */
 export interface PageImage {
@@ -179,6 +183,8 @@ export interface WorkbookSummary {
   approvedAt: string | null;
   printedAt: string | null;
   shippedAt: string | null;
+  /** UNI-407: when the book was voided (workbooks.voided_at), on a voided book that the reader read it for. */
+  voidedAt?: string | null;
 }
 
 /** A book's levels as the admin pages show them: "U3, U4", or the name of a level with no number, such as "Calc 1". */

@@ -563,7 +563,7 @@ async function withStartChecks(a: AdminSession, cards: CardSetupRow[]): Promise<
   const open = cards.filter((c) => c.planStarted === false && c.card_saved_at && c.stripe_customer_id);
   if (!open.length) return cards;
   const books = await byIds<{ id: string; parent_id: string; child_id: string; number: number; status: string }>(open.map((c) => c.child_id), "first workbooks",
-    (chunk) => a.db.from("workbooks").select("id, parent_id, child_id, number, status").in("child_id", chunk).eq("number", 1)).catch(() => null);
+    (chunk) => a.db.from("workbooks").select("id, parent_id, child_id, number, status").in("child_id", chunk).eq("number", 1).neq("status", "voided")).catch(() => null);
   const receipts = workbookDeliveryStore(a.db);
   type Checks = Pick<CardSetupRow, "firstWorkbook" | "familyWindow">;
   const checks = new Map(await Promise.all(open.map(async (c): Promise<[string, Checks]> => {
@@ -885,11 +885,11 @@ async function runRows(a: AdminSession, runs: WorkbookRun[]): Promise<RunListRow
   });
 }
 
-const BOOK_COLUMNS = "id, parent_id, child_id, number, levels, level_name, generator, status, pdf_path, profile_build, created_at, approved_at, printed_at, shipped_at";
-type BookRow = { id: string; parent_id: string; child_id: string; number: number; levels: number[]; level_name: string | null; generator?: string | null; status: WorkbookSummary["status"]; pdf_path: string | null; profile_build: string | null; created_at: string; approved_at: string | null; printed_at: string | null; shipped_at: string | null };
+const BOOK_COLUMNS = "id, parent_id, child_id, number, levels, level_name, generator, status, pdf_path, profile_build, created_at, approved_at, printed_at, shipped_at, voided_at";
+type BookRow = { id: string; parent_id: string; child_id: string; number: number; levels: number[]; level_name: string | null; generator?: string | null; status: WorkbookSummary["status"]; pdf_path: string | null; profile_build: string | null; created_at: string; approved_at: string | null; printed_at: string | null; shipped_at: string | null; voided_at?: string | null };
 const bookSummary = (w: BookRow): WorkbookSummary => ({
   id: w.id, parentId: w.parent_id, childId: w.child_id, number: w.number, levels: w.levels, ...(w.level_name ? { levelName: w.level_name } : {}),
-  ...(w.generator === "v2" ? { generator: "v2" as const } : {}),
+  ...(w.generator === "v2" ? { generator: "v2" as const } : {}), ...(w.status === "voided" ? { voidedAt: w.voided_at ?? null } : {}),
   status: w.status, pdfPath: w.pdf_path, profileBuild: w.profile_build, createdAt: w.created_at, approvedAt: w.approved_at, printedAt: w.printed_at, shippedAt: w.shipped_at,
 });
 

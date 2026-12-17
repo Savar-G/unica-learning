@@ -35,6 +35,7 @@ const dynamic = {
   "src/lib/scan-send.ts": ["send", ["send_due_scan_photos", "send_scan_photos"]],
   "src/lib/assessment-v2-attempt/cleanup.ts": ["fn", ["count_expired_unclaimed_v2_attempts", "delete_expired_unclaimed_v2_attempts"]],
   "src/lib/family-deletion-store.ts": ["name", []],
+  "src/lib/admin-workbook-controls-server.ts": ["fn", ["admin_void_workbook", "admin_make_bank_level_live", "admin_set_child_start_sheet"]],
 };
 
 export function inspectCallers(file, text, names) {

@@ -506,9 +506,9 @@ export function AdminWorkbookRun({ email, detail, now, only, worker, why, book1 
     text: `${e.actor_email ?? "An admin"} applied ${String(e.detail.comments)} comments on pages ${Array.isArray(e.detail.pages) ? e.detail.pages.join(", ") : ""} · ${when(e.at)} Pacific · Version ${String(e.detail.revision)}`,
   }));
   const active = activeRun(run);
-  // This run's place on Production's track: being made, ready to review, or the stored workbook's status.
-  const stage: Stage | null = active || state === "waiting" || state === "preparing" ? "making"
-    : state === "done" && draft ? detail.approved && detail.approved.status !== "draft" ? workbookStage(detail.approved.status, false) : "review" : null;
+  // This run's place on Production's track: being made, ready to review, or the stored workbook's status (UNI-407: none once voided).
+  const stage: Stage | null = active || state === "waiting" || state === "preparing" ? "making" : state === "done" && draft ? detail.approved?.status === "voided" ? null
+    : detail.approved && detail.approved.status !== "draft" ? workbookStage(detail.approved.status, false) : "review" : null;
   return (
     <AdminFrame email={email} title={`${name}: draft of workbook ${run.number}`}
       lead={draft ? "Check the draft page by page, comment where it needs a change, then approve it for print." : "The draft is made here, page by page. This page shows how far it is."}>

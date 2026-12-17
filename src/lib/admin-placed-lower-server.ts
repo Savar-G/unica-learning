@@ -115,8 +115,8 @@ export async function loadPlacedLower(admin: AdminSession, tests: Pick<TestFamil
     const [plans, cards, books, runs, reservations] = await Promise.all([
       byIds(childIds, (ids, from, to) => db.from("child_plan_states").select("child_id, kind").in("child_id", ids).order("child_id").range(from, to).abortSignal(signal)),
       byIds(childIds, (ids, from, to) => db.rpc("admin_card_setups").select("id, child_id").in("child_id", ids).not("card_saved_at", "is", null).order("id").range(from, to).abortSignal(signal)),
-      byIds(childIds, (ids, from, to) => db.from("workbooks").select("id, child_id, number, status").in("child_id", ids).order("id").range(from, to).abortSignal(signal)),
-      byIds(childIds, (ids, from, to) => db.from("workbook_runs").select("id, child_id, number, status, draft_id").in("child_id", ids).in("status", ["queued", "running", "done"]).order("id").range(from, to).abortSignal(signal)),
+      byIds(childIds, (ids, from, to) => db.from("workbooks").select("id, child_id, number, status, voided_at").in("child_id", ids).order("id").range(from, to).abortSignal(signal)),
+      byIds(childIds, (ids, from, to) => db.from("workbook_runs").select("id, child_id, number, status, draft_id, created_at").in("child_id", ids).in("status", ["queued", "running", "done"]).order("id").range(from, to).abortSignal(signal)),
       byIds(childIds, (ids, from, to) => db.from("workbook_v2_allocations").select("child_id, workbook_id, workbook_number").in("child_id", ids).order("id").range(from, to).abortSignal(signal)),
     ]);
     const input = { tests: lower, plans, cards, books, runs, reservations };

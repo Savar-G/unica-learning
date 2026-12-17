@@ -258,3 +258,85 @@ describe("a book being made", () => {
     expect(makingView({ ...base, status: "queued", step: null, donePages: null, totalPages: null }, undefined, now)).toMatchObject({ waiting: true, percent: null });
   });
 });
+
+describe("a voided book (UNI-407)", () => {
+  it("is left off Production: the child's v2 book 1 is its current book, and a child with only a voided book has none", () => {
+    const f = family();
+    const b = only({ workbooks: [book({ ...f, number: 1, status: "voided" }), book({ ...f, number: 1, status: "draft", generator: "v2", createdAt: days(1) })] });
+    expect(b).toMatchObject({ stage: "review", number: 1 });
+    expect(b.workbook?.generator).toBe("v2");
+    const g = family();
+    expect(buildBooks(input({ workbooks: [book({ ...g, status: "voided" })] }), now)).toEqual([]);
+  });
+
+  // The v1 run that made the book stored its draft under the book's id (workbook_drafts.id = workbooks.id), so the done
+  // run names the voided book: it stays an earlier try and never comes back as a draft to review.
+  it("does not bring back the done run of a voided book as a draft to review", () => {
+    const f = family();
+    const voided = book({ ...f, number: 1, status: "voided" });
+    const made = run({ ...f, number: 1, status: "done", draftId: voided.id });
+    const b = only({ workbooks: [voided], runs: [made], cards: [{ ...f, savedAt: days(5) }] });
+    expect(b).toMatchObject({ stage: "none", number: 1 });
+    expect(b.run).toBeUndefined();
+    expect(b.tries).toEqual([{ runId: made.run.id, number: 1, at: made.run.createdAt, text: "This draft was voided." }]);
+
+    const v2 = book({ ...f, number: 1, status: "draft", generator: "v2", createdAt: days(1) });
+    const next = only({ workbooks: [voided, v2], runs: [made] });
+    expect(next).toMatchObject({ stage: "review", number: 1 });
+    expect(next.run).toBeUndefined();
+    expect(next.workbook?.id).toBe(v2.id);
+  });
+});
+
+// UNI-407 follow-up (Greptile P1 on #1750): the SQL floor of admin_production_books and admin_production_runs is now the
+// highest open book, so a child whose v1 books are all voided gets its older runs back too. A done run that started before
+// a book of its number (or a higher one) was voided is that book's history: it never comes back as a draft to review,
+// whether its draft was the voided book itself or an earlier draft the voided book replaced.
+describe("a voided book's earlier runs (UNI-407 follow-up)", () => {
+  const voidedBook = (f: { parentId: string; childId: string }, number: number, voidedAt = days(1)) =>
+    book({ ...f, number, status: "voided", voidedAt, createdAt: days(10 - number) });
+
+  it("offers the v2 Book 1 for review after v1 Books 1 and 2 are voided, with their runs as earlier tries", () => {
+    const f = family();
+    const one = voidedBook(f, 1), two = voidedBook(f, 2);
+    const v2 = book({ ...f, number: 1, status: "draft", generator: "v2", createdAt: ago(60), approvedAt: null });
+    const runs = [
+      run({ ...f, number: 1, draftId: one.id, createdAt: days(9) }),
+      run({ ...f, number: 2, draftId: id(), createdAt: days(8) }), // an earlier Book 2 draft that the stored Book 2 replaced
+      run({ ...f, number: 2, draftId: two.id, createdAt: days(7) }),
+    ];
+    const b = only({ workbooks: [one, two, v2], runs });
+    expect(b).toMatchObject({ stage: "review", number: 1 });
+    expect(b.run).toBeUndefined();
+    expect(b.workbook?.id).toBe(v2.id);
+    expect(b.tries.map((t) => t.runId).sort()).toEqual(runs.map((r) => r.run.id).sort());
+  });
+
+  it("keeps a child whose books are all voided at No workbook yet: no earlier run comes back for review", () => {
+    const f = family();
+    const one = voidedBook(f, 1), two = voidedBook(f, 2);
+    const replaced = run({ ...f, number: 2, draftId: id(), createdAt: days(8) });
+    const b = only({ workbooks: [one, two], runs: [run({ ...f, number: 1, draftId: one.id, createdAt: days(9) }), replaced, run({ ...f, number: 2, draftId: two.id, createdAt: days(7) })] });
+    expect(b).toMatchObject({ stage: "none", number: 1 });
+    expect(b.run).toBeUndefined();
+    expect(b.tries.find((t) => t.runId === replaced.run.id)?.text).toBe("This draft was voided.");
+  });
+
+  it("keeps the open Book 1 current when only Book 2 is voided", () => {
+    const f = family();
+    const open = book({ ...f, number: 1, status: "approved" });
+    const two = voidedBook(f, 2);
+    const b = only({ workbooks: [open, two], runs: [run({ ...f, number: 2, draftId: id(), createdAt: days(8) }), run({ ...f, number: 2, draftId: two.id, createdAt: days(7) })] });
+    expect(b).toMatchObject({ stage: "approved", number: 1 });
+    expect(b.workbook?.id).toBe(open.id);
+  });
+
+  it("still offers a v1 draft made after the void", () => {
+    const f = family();
+    const one = voidedBook(f, 1, days(2));
+    const fresh = run({ ...f, number: 1, draftId: id(), createdAt: days(1) });
+    const b = only({ workbooks: [one], runs: [run({ ...f, number: 1, draftId: one.id, createdAt: days(9) }), fresh] });
+    expect(b).toMatchObject({ stage: "review", number: 1 });
+    expect(b.run?.run.id).toBe(fresh.run.id);
+  });
+});

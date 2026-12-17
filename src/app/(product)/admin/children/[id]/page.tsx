@@ -27,6 +27,8 @@ import { loadTestFamilies } from "@/lib/admin-test-families-server";
 import { AdminScanProgress } from "@/components/admin-scan-progress";
 import { loadAdminScanProgress } from "@/lib/admin-scan-progress-server";
 import { BookInstructions, loadBookInstructions } from "./book-instructions";
+import { SetStartSheet } from "@/components/admin-workbook-controls";
+import { loadStartSheetForm } from "@/lib/admin-workbook-controls-server";
 
 // One child (D-313, D-315): a head card with the current workbook on Production's stages and its one action, then how
 // the child learns, the workbooks (the current one first) with their scan progress, the tests, and the tools that plan
@@ -36,7 +38,13 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const id = (await params).id;
   // D-200: runs are made on the workbook computer unless WORKBOOK_RUNNER is "server"; its status shows beside the button.
   const runner = workbookRunner();
-  const [record, workbooks, runs, worker] = await Promise.all([getChild(admin, id), getChildWorkbooks(admin, id), getChildRuns(admin, id), runner === "mac" ? getWorkbookWorker(admin) : null]);
+  const [record, workbooks, runs, worker, tests] = await Promise.all([
+    getChild(admin, id),
+    getChildWorkbooks(admin, id),
+    getChildRuns(admin, id),
+    runner === "mac" ? getWorkbookWorker(admin) : null,
+    loadTestFamilies(admin),
+  ]);
   if (!record) notFound();
   const { child: c, family } = record;
   const now = new Date();
@@ -45,17 +53,19 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const learning = fromRow(c);
   const mix = bookMix(learning);
   const shipped = workbooks.filter(w => w.status === "shipped");
-  // Every read below needs only the child and its workbooks, so they run at once (2026-11-10: one after another).
-  const [requests, production, tests, instructions, nextBook, scanViews, firstPages, v2, lower] = await Promise.all([
+  const isTest = tests.isTest(c.parent_id);
+  // The dashboard also tags team families as tests. Only a test_accounts row permits a start sheet.
+  const familyState = v2FamilyState(admin, c.parent_id);
+  const [requests, production, startForm, instructions, nextBook, scanViews, firstPages, v2, lower] = await Promise.all([
     adminClient()?.from("workbook_restart_requests").select("generation,requested_at").eq("child_id", c.id).is("run_id", null),
     familyProduction(admin, c.parent_id, now),
-    loadTestFamilies(admin),
+    familyState.then(({ test }) => test ? loadStartSheetForm(c.id) : null),
     loadBookInstructions(admin, c, workbooks),
     // #476: "Prepare from snapshot" for the child's delivered book 1. With no planner nothing is read for it; a failed read
     // shows a note and never breaks this page.
     nextBookButtonState({
       ready: nextBookWiring() !== null,
-      book1Id: workbooks.find((w) => w.number === 1)?.id ?? null,
+      book1Id: workbooks.find((w) => w.number === 1 && w.status !== "voided")?.id ?? null,
       delivered: async (bookId) => {
         const { data, error } = await admin.db.from("workbook_delivery_receipts").select("workbook_id").eq("workbook_id", bookId).maybeSingle();
         if (error) throw new Error("book 1 delivery read");
@@ -66,13 +76,12 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     // The first pages of Workbook 1 (docs/first-pages.md); a failed read shows none and never breaks this page.
     loadAdminFirstPages(c.id).catch(() => ({ sets: [], newestTest: null })),
     // UNI-408: the family gets v2 workbooks (on the v2 list, or in test_accounts; a team family alone is not v2).
-    v2FamilyState(admin, c.parent_id),
+    familyState,
     // UNI-383: the newest placement is below the levels sold. A failed read says so and never breaks this page.
     placedLower(c.id),
   ]);
   if (requests?.error) throw new Error(`Restart requests: ${requests.error.message}`);
   const scans = new Map<string, ReactNode>(shipped.map((w, i) => [w.id, <AdminScanProgress key={w.id} workbookId={w.id} view={scanViews[i].view} missingDelivery={scanViews[i].missingDelivery} />]));
-  const isTest = tests.isTest(c.parent_id);
   const book = buildBooks({ ...production, tests: { show: true, isTest: () => isTest }, children: [{ id: c.id, parentId: c.parent_id, firstName: c.first_name }], parents: [{ id: family.parent.id, name: family.parent.name }] }, now)
     .find((b) => b.childId === c.id) ?? null;
   // The head card holds the prepare button while the child has no workbook yet; after that it sits with the planning tools.
@@ -122,6 +131,15 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
       <BookInstructions child={c} note={learning?.note ?? ""} data={instructions} />
       <h3>First pages of Workbook 1</h3>
       <AdminFirstPages sets={firstPages.sets} newestTest={workbooks.length === 0 ? firstPages.newestTest : null} child={c.first_name} />
+      {v2.test && <>
+        <h3>Start sheet (test families only)</h3>
+        {startForm === null ? <p className="adm-note">The start sheet could not be read right now. Reload the page in a minute.</p>
+          : startForm.start ? <p className="adm-note">{c.first_name} starts in {startForm.levels.find((l) => l.id === startForm.start?.levelId)?.name ?? startForm.start.levelId}{startForm.start.sheetId ? <>, at sheet <span className="adm-mono">{startForm.start.sheetId}</span></> : null}.</p>
+          : <>
+            <p className="adm-note">Start {c.first_name} at the first sheet of a topic, with no placement test, to try the v2 book. A child with a workbook or a saved card cannot be given one: void its unshipped v1 workbook first.</p>
+            <SetStartSheet childId={c.id} child={c.first_name} levels={startForm.levels} />
+          </>}
+      </>}
       <h3>Make the next workbook</h3>
       {!prepareInHead && restart}
       {!prepareInHead ? <PrepareWorkbook childId={c.id} child={c.first_name} runner={runner} /> : <p className="adm-note">Use the button at the top of the page to prepare the first workbook.</p>}

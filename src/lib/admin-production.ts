@@ -22,11 +22,14 @@
 // Earlier tries: the child's other runs for the current book number or a later one: failed or stopped runs, and
 // finished drafts that were replaced (not stored). Runs of earlier books are that book's history and are not listed.
 //
+// Voided books (UNI-407) are history: never the current book. A done run is never a draft to review when its draft is a
+// voided book, or when it started before a book of its number or a higher one was voided (a draft that book replaced).
+//
 // Numbers: test and team families never count in a stage count or a group count, nor in Done's 30-day cut and its
 // "Show older" count. They show (tagged) only while the "Show test families" switch is on; while it is off, they are
 // left out.
 import type { DraftCounts } from "@/lib/admin-store";
-import type { WorkbookSummary } from "@/lib/workbook-content";
+import type { OpenWorkbookStatus, WorkbookSummary } from "@/lib/workbook-content";
 import { STALE_SECONDS, type WorkbookRun } from "@/lib/workbook-run-record";
 import { plainRunError, runProgress, type RunActivity } from "@/lib/workbook-run-progress";
 
@@ -137,8 +140,9 @@ const sentence = (s: string) => {
 };
 
 /** What an earlier try says, in plain words. */
-function tryText(r: ProductionRun, stored: Set<string>, now: Date): string {
+function tryText(r: ProductionRun, stored: Set<string>, voided: (run: WorkbookRun) => boolean, now: Date): string {
   const run = r.run;
+  if (run.status === "done" && voided(run)) return "This draft was voided.";
   if (run.status === "done") return run.draftId && stored.has(run.draftId) ? "This draft was stored." : "An earlier draft. A newer draft replaced it.";
   if (run.stoppedBy) return `Stopped by ${run.stoppedBy}.`;
   if (run.status === "stale" || (active(run) && now.getTime() - Date.parse(run.heartbeatAt ?? run.createdAt) > STALE_SECONDS * 1000)) {
@@ -148,16 +152,27 @@ function tryText(r: ProductionRun, stored: Set<string>, now: Date): string {
 }
 
 /** How far behind a stored book is: a lower value goes first. */
-const BEHIND: Record<WorkbookSummary["status"], number> = { draft: 0, approved: 1, printed: 2, shipped: 3 };
+const BEHIND: Record<OpenWorkbookStatus, number> = { draft: 0, approved: 1, printed: 2, shipped: 3 };
+
+/** UNI-407: a voided book is history, not a book on its way: Production leaves it out. */
+const open = (w: WorkbookSummary): w is WorkbookSummary & { status: OpenWorkbookStatus } => w.status !== "voided";
 
 /** One current book per child on the journey. Test families are left out unless the switch is on. */
 export function buildBooks(input: ProductionInput, now: Date): Book[] {
   const keep = (parentId: string) => input.tests.show || !input.tests.isTest(parentId);
   const runs = input.runs.filter((r) => keep(r.run.parentId));
-  const books = input.workbooks.filter((w) => keep(w.parentId));
+  const books = input.workbooks.filter(open).filter((w) => keep(w.parentId));
   const cards = input.cards.filter((c) => keep(c.parentId));
   const plans = input.plans.filter((p) => keep(p.parentId) && (STARTED_PLAN_KINDS as readonly string[]).includes(p.kind));
   const stored = new Set(books.map((w) => w.id));
+  // A v1 run stores its draft under the book's id, so a done run names its book: once that book is voided, the run is an
+  // earlier try, never a draft waiting for review.
+  const voidedBooks = input.workbooks.filter((w) => !open(w));
+  const voided = new Set(voidedBooks.map((w) => w.id));
+  // A run that started before a book of its number or a higher one was voided is that book's history too (an earlier draft
+  // the voided book replaced): the SQL floor counts only open books, so these runs are read once every book is voided. A
+  // void with no time on the row hides every earlier run of its number.
+  const voidedOver = (r: WorkbookRun) => voidedBooks.some((w) => w.childId === r.childId && w.number >= r.number && (!w.voidedAt || Date.parse(r.createdAt) < Date.parse(w.voidedAt)));
   const delivered = new Map(input.deliveries.map((d) => [d.workbookId, d.deliveredAt]));
   const childName = new Map((input.children ?? []).map((c) => [c.id, c]));
   const parentName = new Map((input.parents ?? []).map((p) => [p.id, p.name]));
@@ -185,7 +200,7 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
 
     let book: Omit<Book, "tries">;
     const making = newest(mine.filter((r) => active(r.run)), (r) => r.run.createdAt);
-    const waiting = mine.filter((r) => r.run.status === "done" && r.run.number > topNumber && !(r.run.draftId && stored.has(r.run.draftId)));
+    const waiting = mine.filter((r) => r.run.status === "done" && r.run.number > topNumber && !(r.run.draftId && (stored.has(r.run.draftId) || voided.has(r.run.draftId))) && !voidedOver(r.run));
     const draft = [...waiting].sort((a, b) => b.run.number - a.run.number || b.run.createdAt.localeCompare(a.run.createdAt))[0];
     if (making) book = { ...base, number: making.run.number, stage: "making", at: making.run.startedAt ?? making.run.createdAt, run: making };
     else if (draft) book = { ...base, number: draft.run.number, stage: "review", at: draft.run.finishedAt ?? draft.run.createdAt, run: draft };
@@ -207,7 +222,7 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
     const tries = mine
       .filter((r) => r.run.id !== current && r.run.number >= book.number && !active(r.run) && !(fromBook && r.run.draftId === fromBook))
       .sort((a, b) => b.run.createdAt.localeCompare(a.run.createdAt))
-      .map((r): EarlierTry => ({ runId: r.run.id, number: r.run.number, at: r.run.createdAt, text: tryText(r, stored, now) }));
+      .map((r): EarlierTry => ({ runId: r.run.id, number: r.run.number, at: r.run.createdAt, text: tryText(r, stored, (x) => !!(x.draftId && voided.has(x.draftId)) || voidedOver(x), now) }));
     out.push({ ...book, tries });
   }
   return out;

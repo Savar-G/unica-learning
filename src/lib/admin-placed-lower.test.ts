@@ -33,6 +33,16 @@ describe("what a child has", () => {
       has: ["Ended plan", "Saved card", "Book 1 shipped", "Book 2 draft", "Book 3 draft"] });
   });
 
+  it("leaves voided books and earlier drafts out but counts a new replacement", () => {
+    const books = [{ id: "b2", child_id: "leah", number: 2, status: "voided", voided_at: "2026-11-02T00:00:00Z" }] as const;
+    const earlier = { child_id: "leah", number: 1, status: "done", draft_id: "old", created_at: "2026-11-01T00:00:00Z" };
+    const runs = [earlier, { ...earlier, number: 2, draft_id: "b2" }];
+    expect(placedLowerRows(input({ books, runs }))).toEqual([]);
+    const replacement = { ...earlier, draft_id: "new", created_at: "2026-11-03T00:00:00Z" };
+    expect(placedLowerRows(input({ books, runs: [...runs, replacement] }))[0].has).toEqual(["Book 1 draft"]);
+    expect(placedLowerRows(input({ books: [...books, { id: "new", child_id: "leah", number: 1, status: "approved" }], runs }))[0].has).toEqual(["Book 1 approved"]);
+  });
+
   it.each([["queued", "Book 1 being made"], ["running", "Book 1 being made"], ["done", "Book 1 draft"]])("counts a %s run with no stored book", (status, text) => {
     expect(placedLowerRows(input({ runs: [{ child_id: "leah", number: 1, status, draft_id: null }] }))[0].has).toEqual([text]);
   });

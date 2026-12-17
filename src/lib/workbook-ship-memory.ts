@@ -30,7 +30,8 @@ export function memoryShipStore(o: {
 }): WorkbookShipStore & { audit: MemoryShipAudit[]; addRevision(runId: string): Promise<{ status: "added"; revision: number } | { status: "refused"; reason: string }> } {
   const audit: MemoryShipAudit[] = [];
   const statusOf = async (id: string) => (await o.workbooks.workbook(id))?.status ?? null;
-  const order: Record<WorkbookStatus, number> = { draft: 0, approved: 1, printed: 2, shipped: 3 };
+  // UNI-407: a voided book is never behind, as the database finds it.
+  const order: Record<WorkbookStatus, number> = { draft: 0, approved: 1, printed: 2, shipped: 3, voided: 9 };
   /** The child's lowest-numbered book below `number` that is not yet at `to`, as mark_workbook and approve_v2_workbook find it. */
   const behind = async (childId: string, number: number, to: WorkbookStatus, only: (id: string) => boolean = () => true) => (await o.workbooks.childWorkbooks(childId))
     .filter((w) => w.number < number && order[w.status] < order[to] && only(w.id)).sort((a, b) => a.number - b.number)[0] ?? null;

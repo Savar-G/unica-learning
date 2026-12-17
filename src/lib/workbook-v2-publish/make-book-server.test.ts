@@ -7,7 +7,7 @@ import { nextBookKeys } from "./make-book";
 import { fitNotices, nextBookSource, NOTICE_BYTES_MAX, NOTICES_MAX, scanCoverageNotices, v2ClaimReader, workbookStartStore } from "./make-book-server";
 
 // The Supabase side of the next v2 book (UNI-260): the day-7 claim reader and the team notice, over a small fake of the
-// PostgREST calls they make (select with an exact count, eq, in, gt, order, limit, rpc). Like PostgREST, one answer holds
+// PostgREST calls they make (select with an exact count, eq, in, gt, order, limit, range, rpc). Like PostgREST, one answer holds
 // at most 1,000 rows.
 type Row = Record<string, unknown>;
 function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: Row) => { data: unknown; error: unknown } } = {}) {
@@ -25,6 +25,7 @@ function fakeDb(tables: Record<string, Row[]>, o: { rpc?: (name: string, args: R
         rows.sort((a, b) => String(a[col]).localeCompare(String(b[col])) * (opts?.ascending === false ? -1 : 1)); return query;
       },
       limit: (n: number) => { limit = n; return query; },
+      range: (start: number, end: number) => { rows = rows.slice(start, end + 1); return query; },
       maybeSingle: async () => ({ data: rows[0] ?? null, error: null }),
       then: (resolve: (v: unknown) => unknown) => resolve({ data: rows.slice(0, Math.min(limit, 1000)), error: null }),
     };
@@ -145,6 +146,28 @@ describe("the placement read", () => {
     });
     expect(await nextBookSource(db).placement("c1", "p1")).toEqual({ status: "none", problem: "The child's placement test found no start topic." });
   });
+
+  // UNI-407: a v1-child decided while the child's only v1 book was open is decided again once the book is voided, by
+  // assessment_v2_commit_start; an open v1 book left keeps the child on v1 and asks nothing.
+  it("decides a stored v1-child again once the child's only v1 book is voided", async () => {
+    const voided = { id: "w1", child_id: "c1", parent_id: "p1", generator: "v1", status: "voided" };
+    const open = { id: "w2", child_id: "c1", parent_id: "p1", generator: "v1", status: "approved" };
+    const asked: string[] = [];
+    const rpc = (name: string) => {
+      asked.push(name);
+      if (name === "is_v2_family") return { data: true, error: null };
+      if (name === "assessment_v2_commit_start") return { data: { status: "decided", committed: true, outcome: "written", already: false }, error: null };
+      return { data: null, error: { message: "no" } };
+    };
+    const old = { ...attempt("a", "v1-child"), committed_start: false };
+    expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [old], workbooks: [voided], card_setups: [] }, { rpc })).placement("c1", "p1"))
+      .toEqual({ status: "started" });
+    expect(asked).toContain("assessment_v2_commit_start");
+    asked.length = 0;
+    expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [old], workbooks: [voided, open], card_setups: [] }, { rpc })).placement("c1", "p1"))
+      .toEqual({ status: "v1" });
+    expect(asked).toEqual([]);
+  });
 });
 
 // UNI-406: the adapter answers only revision against revision; makeBook then reads the child's v2 books when this is false.
@@ -218,6 +241,20 @@ describe("the workbook start store", () => {
     // Any other decision is final and asks nothing.
     expect(await workbookStartStore(v2(true)).decision("a-missing")).toBeNull();
     expect(asked).toHaveLength(2);
+  });
+
+  // UNI-407: a v1-child of a v2 family's child whose only v1 book was voided is decided again; any open book, no void,
+  // or a family outside the v2 group keeps it.
+  it("gives no stored decision for a v1-child whose only v1 book is voided, in a v2 family", async () => {
+    const old = [{ id: "a-old", committed_start: false, start_outcome: "v1-child", parent_id: "p1", child_id: "c1" }];
+    const book = (id: string, status: string, generator = "v1") => ({ id, child_id: "c1", parent_id: "p1", generator, status });
+    const store = (workbooks: Row[], v2 = true) => workbookStartStore(fakeDb({ assessment_v2_attempts: old, workbooks }, { rpc: () => ({ data: v2, error: null }) }));
+    expect(await store([book("w1", "voided")]).decision("a-old")).toBeNull();
+    const kept = { committed: false, outcome: "v1-child" };
+    expect(await store([book("w1", "voided"), book("w2", "draft")]).decision("a-old")).toEqual(kept);
+    expect(await store([book("w1", "voided"), book("w2", "draft", "v2")]).decision("a-old")).toEqual(kept);
+    expect(await store([]).decision("a-old")).toEqual(kept);
+    expect(await store([book("w1", "voided")], false).decision("a-old")).toEqual(kept);
   });
 
   it.each<[string, Row]>([

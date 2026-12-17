@@ -132,6 +132,9 @@ type NullArgs = KnownArgs<{
   // Optional child creation id, region columns, and interests.
   add_family_child: "p_child_id" | "p_country" | "p_subdivision" | "p_interests";
   record_customer_activity: "p_child" | "p_book" | "p_page" | "p_note";
+  admin_void_workbook: "p_by_email";
+  admin_make_bank_level_live: "p_by_email";
+  admin_set_child_start_sheet: "p_by_email";
   admin_customer_history: "p_parent" | "p_child" | "p_book" | "p_type" | "p_actor" | "p_after_at" | "p_after_key";
   admin_customer_children: "p_parent" | "p_child" | "p_after" | "p_book" | "p_books_before";
   admin_customer_book: "p_parent" | "p_child";

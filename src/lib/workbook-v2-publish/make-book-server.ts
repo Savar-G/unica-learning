@@ -108,8 +108,9 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       return data?.interests ?? [];
     },
     async books(childId, parentId) {
+      // UNI-407: a voided v1 book is history: it holds back no v2 book, so the next book does not read it.
       const { data, error } = await db.from("workbooks").select("id, number, status").eq("child_id", childId).eq("parent_id", parentId)
-        .order("number").limit(1000);
+        .neq("status", "voided").order("number").limit(1000);
       if (error || !data) throw new Error("next v2 book: workbooks read");
       return data.map((b) => ({ workbookId: b.id, number: b.number, status: oneOf(STATUSES, b.status, "workbook status") }));
     },
@@ -137,14 +138,18 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
         return result ? [{ id: a.id, result, outcome }] : [];
       });
       // A child with no v2 start and a v1 book or a saved card stays on v1, whatever its tests said; a v2 book keeps it on v2.
+      // UNI-407: a voided v1 book is not a v1 book, but it lets a v1-child decided while it was open be decided again.
       return placementStart(workbookStartStore(db), attempts, async () => {
-        const [v1Books, v2Books, cards] = await Promise.all([
-          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).neq("generator", "v2").limit(1),
+        const [v1Books, v2Books, voided, cards] = await Promise.all([
+          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).neq("generator", "v2").neq("status", "voided").limit(1),
           db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).eq("generator", "v2").limit(1),
+          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).eq("status", "voided").limit(1),
           db.from("card_setups").select("child_id").eq("child_id", childId).not("card_saved_at", "is", null).limit(1),
         ]);
-        if (v1Books.error || v2Books.error || cards.error || !v1Books.data || !v2Books.data || !cards.data) throw new Error("next v2 book: v1 facts read");
-        return { v1: v1Books.data.length > 0 || cards.data.length > 0, v2: v2Books.data.length > 0 };
+        if (v1Books.error || v2Books.error || voided.error || cards.error || !v1Books.data || !v2Books.data || !voided.data || !cards.data) {
+          throw new Error("next v2 book: v1 facts read");
+        }
+        return { v1: v1Books.data.length > 0 || cards.data.length > 0, v2: v2Books.data.length > 0, voided: voided.data.length > 0 };
       });
     },
   };
@@ -231,6 +236,16 @@ function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | 
   return decision;
 }
 
+/** UNI-407: the child has a voided book and no book that is not voided (assessment_v2_commit_start's own test). */
+async function onlyVoidedBooks(db: SupabaseClient<Database>, childId: string): Promise<boolean> {
+  const [open, voided] = await Promise.all([
+    db.from("workbooks").select("id").eq("child_id", childId).neq("status", "voided").limit(1),
+    db.from("workbooks").select("id").eq("child_id", childId).eq("status", "voided").limit(1),
+  ]);
+  if (open.error || voided.error || !open.data || !voided.data) throw new Error("workbook start: books read");
+  return open.data.length === 0 && voided.data.length > 0;
+}
+
 /**
  * What recordWorkbookStart (UNI-325, UNI-364) reads and its one write. The write is assessment_v2_commit_start (migration
  * 20261205230338_workbook_start_once): under the family write lock, then the attempt's and the child's row locks, it
@@ -240,11 +255,14 @@ function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | 
 export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartStore {
   return {
     async decision(attemptId) {
-      const { data, error } = await db.from("assessment_v2_attempts").select("committed_start, start_outcome, parent_id").eq("id", attemptId).maybeSingle();
+      const { data, error } = await db.from("assessment_v2_attempts").select("committed_start, start_outcome, parent_id, child_id").eq("id", attemptId).maybeSingle();
       if (error) throw new Error("workbook start: decision read");
       const decision = data ? startDecisionOf(data.committed_start, data.start_outcome) : null;
       // UNI-408: a child placed before the family joined the v2 group is decided again (assessment_v2_commit_start does too).
       if (decision?.outcome === "not-test-family" && data?.parent_id && await isV2Family(db, data.parent_id)) return null;
+      // UNI-407: so is a v1-child of a v2 family's child whose books are all voided v1 books now, as the database decides.
+      if (decision?.outcome === "v1-child" && data?.child_id && data.parent_id && await onlyVoidedBooks(db, data.child_id)
+        && await isV2Family(db, data.parent_id)) return null;
       return decision;
     },
     liveSnapshot: (levelId) => liveLevelSnapshot(db, levelId),

@@ -12,6 +12,7 @@ const ACTION: Record<string, string> = {
   "workbook-comments-sent": "Applied review comments",
   "workbook-approved": "Approved for print", "workbook-printed": "Marked printed", "workbook-shipped": "Marked shipped",
   "workbook-delivered": "Confirmed workbook delivered",
+  "workbook-voided": "Voided the workbook", "start-sheet-set": "Set the start sheet without a placement test",
   "workbook-delivery-corrected": "Corrected delivery time",
   "snapshot-retaken": "Updated the plan with new marks",
   "approved-with-new-marks": "Approved for print without the new marks",
@@ -44,6 +45,11 @@ function auditDetail(detail: Record<string, unknown>): string {
     else if (k === "firstShipped" && v === true) lines.push("First shipped workbook");
     else if (k === "newMarkDays" && Array.isArray(v)) lines.push(`New marks on ${v.length === 1 ? "day" : "days"} ${v.join(", ")}`);
     else if (k === "newMarkPages" && typeof v === "number") lines.push(`${v} ${v === 1 ? "page" : "pages"} with new marks`);
+    // UNI-407: a void's reason and the status it left; a start sheet's topic and sheet.
+    else if (k === "reason" && typeof v === "string" && typeof detail.deliveredAt !== "string") lines.push(`Reason: ${v}`);
+    else if (k === "from" && typeof v === "string") lines.push(`Was ${v}`);
+    else if (k === "topicId" && typeof v === "string") lines.push(`Topic ${v}`);
+    else if (k === "sheetId" && typeof v === "string") lines.push(`Sheet ${v}`);
   }
   return lines.join(" · ");
 }

@@ -6,7 +6,7 @@ import { fakeWorkbookItems, workbookFakeAi } from "@/lib/workbook-ai-fake";
 import { isCodeWorded } from "@/lib/workbook-generator-items";
 import { keySolver, toSolve } from "@/lib/workbook-solve-check";
 import { memoryDraftStore } from "@/lib/workbook-draft-memory";
-import { memoryWorkbookReview } from "@/lib/workbook-edit-memory";
+import { memoryWorkbookReview, VOIDED_EDIT_MESSAGE } from "@/lib/workbook-edit-memory";
 import { runWorkbookEdit, type EditJobDeps, type EditSnapshot } from "@/lib/workbook-edit";
 import { workbookEditItem } from "@/lib/workbook-edit-item";
 import { fakeAiClient } from "@/lib/ai-client-fake";
@@ -25,7 +25,7 @@ function repairItem(q: GeneratedQuestion) {
   return item;
 }
 beforeAll(async()=>{ const result=await generateWorkbook(input,gen); if(result.status!=="stored") throw new Error(result.status); original=result.draft; });
-function setup(status:"draft"|"approved"|"printed"|"shipped"="draft", now?: () => number, repairStoredKey = false) {
+function setup(status:"draft"|"approved"|"printed"|"shipped"|"voided"="draft", now?: () => number, repairStoredKey = false) {
   const snapshot:EditSnapshot={draft:structuredClone(original),rendering:{pdfPath:"old.pdf",pages:original.pages.map(p=>({number:p.number,image:{path:`old-${p.number}.png`,width:816,height:1056},questions:[]}))},problems:[],revision:1,input,parentId:PARENT};
   // A manual repair must change something real. These cases start from a persisted wrong key,
   // while the printed question and operation data remain correct. Re-submitting unchanged fields is a separate refusal case.
@@ -95,6 +95,11 @@ describe("workbook comment batches",()=>{
   });
   it("lets a page comment cover the whole page and resets approval",async()=>{const s=setup("approved");s.comment(s.pages[0].number,null);expect(await runWorkbookEdit(s.send(),s.deps)).toBe("done");expect(s.review.status()).toBe("draft");expect(s.review.revisions).toHaveLength(2);});
   for(const status of ["printed","shipped"] as const) it(`refuses comments on ${status} workbooks`,()=>{const s=setup(status);expect(s.comment().status).toBe("refused");expect(s.review.send(1,"mac").status).toBe("refused");});
+  // UNI-407 follow-up (Greptile P2 on #1750): a voided book is locked like a printed one, and voiding it stops its edit.
+  it("refuses comments and sends on a voided workbook",()=>{const s=setup("voided");expect(s.comment()).toEqual({status:"refused",reason:"This workbook was voided. It cannot change."});expect(s.review.send(1,"mac")).toMatchObject({status:"refused",reason:"This workbook was voided. It cannot change."});expect(s.review.batches.size).toBe(0);});
+  it("stops a queued edit when the book is voided: no worker claims it and its comments fail",async()=>{const s=setup("approved");s.comment();const id=s.send();expect(s.review.void()).toEqual({status:"voided",stopped:[id]});expect(await runWorkbookEdit(id,s.deps)).toBe("not-claimed");expect(s.review.batches.get(id)).toMatchObject({status:"failed",error:VOIDED_EDIT_MESSAGE});expect(s.review.comments[0]).toMatchObject({status:"failed",error:VOIDED_EDIT_MESSAGE});expect(s.review.revisions).toHaveLength(1);expect(s.review.status()).toBe("voided");expect(s.review.void().status).toBe("already");});
+  it("stops a running edit when the book is voided mid-render: the late finish is refused and nothing is saved",async()=>{const s=setup();s.comment();const id=s.send();const render=s.renderPage.getMockImplementation()!;s.renderPage.mockImplementationOnce(async(...a)=>{expect(s.review.void().stopped).toEqual([id]);return render(...a);});expect(await runWorkbookEdit(id,s.deps)).not.toBe("done");expect(s.review.snapshot().revision).toBe(1);expect(s.review.revisions).toHaveLength(1);expect(s.review.batches.get(id)).toMatchObject({status:"failed",error:VOIDED_EDIT_MESSAGE});expect(await s.review.store.claim(id,"later","mac")).toBeNull();expect(await s.review.store.release(id,s.review.batches.get(id)!.lease!)).toBe(false);});
+  it("keeps a printed or shipped book unvoidable",()=>{for(const status of ["printed","shipped"] as const){const s=setup(status);expect(s.review.void().status).toBe("refused");expect(s.review.status()).toBe(status);}});
   it("two simultaneous sends accept one and refuse the other with reload",async()=>{const s=setup();s.comment();const results=await Promise.all([Promise.resolve().then(()=>s.review.send(1,"mac")),Promise.resolve().then(()=>s.review.send(1,"mac"))]);expect(results.map(r=>r.status).sort()).toEqual(["queued","refused"]);expect(results.find(r=>r.status==="refused")).toMatchObject({reason:expect.stringMatching(/Reload/)});});
   it("rejects a late render from a replaced lease",async()=>{const s=setup();s.comment();const id=s.send();const claim=await s.review.store.claim(id,"old","mac");expect(claim).toBeTruthy();s.review.batches.get(id)!.lease="new";expect((await s.review.store.finish(id,"old",{draft:original,rendering:s.review.snapshot().rendering!,problems:[]})).status).toBe("refused");expect(s.review.snapshot().revision).toBe(1);});
   it("keeps old content and failed comments when the AI fails",async()=>{const s=setup();s.comment();const before=s.review.snapshot();s.deps.generation={...gen,ai:fakeAiClient({answer:()=>{throw new Error("fake failure");}})};expect(await runWorkbookEdit(s.send(),s.deps)).toBe("failed");expect(s.review.snapshot()).toEqual(before);expect(s.review.comments[0].status).toBe("failed");expect(s.assemble).not.toHaveBeenCalled();});

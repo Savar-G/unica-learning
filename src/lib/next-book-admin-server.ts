@@ -22,7 +22,8 @@ export async function adminNextBookFamily(db: SupabaseClient<Database>, childId:
   const [parent, children, book] = await Promise.all([
     db.from("parents").select("id,time_zone,postal,deletion_requested_at").eq("id", child.parent_id).maybeSingle(),
     db.from("children").select("id,created_at,province,country,subdivision").eq("parent_id", child.parent_id),
-    db.from("workbooks").select("id").eq("child_id", child.id).eq("parent_id", child.parent_id).eq("number", 1).maybeSingle(),
+    // UNI-407: a voided book 1 frees its number, so book 1 is the one that is not voided.
+    db.from("workbooks").select("id").eq("child_id", child.id).eq("parent_id", child.parent_id).eq("number", 1).neq("status", "voided").maybeSingle(),
   ]);
   const p = must(parent, "parent");
   if (!p) return null;

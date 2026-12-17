@@ -18,13 +18,13 @@ const store = vi.hoisted(() => ({
 function client(kind: "session" | "admin") {
   return {
     from: (table: string) => {
-      const filters: [string, unknown][] = [];
+      const filters: ((row: Row) => boolean)[] = [];
       let change: Row | null = null;
       let order: [string, boolean] | null = null;
       let max = Infinity;
       const run = () => {
         const visible = store.tables[table].filter((c) => table !== "children" || kind === "admin" || store.adminSession || c.parent_id === store.parent);
-        let found = visible.filter((row) => filters.every(([k, v]) => row[k] === v));
+        let found = visible.filter((row) => filters.every((matches) => matches(row)));
         if (order) found = [...found].sort((a, b) => ((a[order![0]] as number) - (b[order![0]] as number)) * (order![1] ? 1 : -1));
         found = found.slice(0, max);
         if (!change) return { data: found, error: null };
@@ -35,7 +35,8 @@ function client(kind: "session" | "admin") {
       const query = {
         select: () => query,
         update: (row: Row) => { change = row; return query; },
-        eq: (k: string, v: unknown) => { filters.push([k, v]); return query; },
+        eq: (k: string, v: unknown) => { filters.push((row) => row[k] === v); return query; },
+        neq: (k: string, v: unknown) => { filters.push((row) => row[k] !== v); return query; },
         order: (k: string, o: { ascending: boolean }) => { order = [k, o.ascending]; return query; },
         limit: (n: number) => { max = n; return query; },
         maybeSingle: async () => ({ data: run().data?.[0] ?? null, error: null }),
@@ -89,6 +90,11 @@ describe("saving the pages-a-day choice for the next workbook", () => {
     // A second save replaces the first, and "keep as is" is a saved choice too.
     expect(await (await send(MINE, { choice: "keep", book: 2 })).json()).toEqual({ ok: true, book: 2, pagesPerDay: 8 });
     expect(child(MINE)).toMatchObject({ next_pace_choice: "keep", next_pace_book: 2 });
+  });
+
+  it("ignores a voided v1 book when choosing the next v2 book", async () => {
+    store.tables.workbooks.push({ ...book1, generator: "v1", status: "voided", number: 2 });
+    expect(await (await send(MINE, { choice: "keep", book: 2 })).json()).toEqual({ ok: true, book: 2, pagesPerDay: 8 });
   });
 
   it("is closed until the release switch is exactly on", async () => {

@@ -54,7 +54,7 @@ export function memoryWorkbookStore(o: { children: readonly { id: string; parent
       const book = books.get(id);
       if (!book) throw new Error(`no workbook ${id}`);
       const at = o.now().toISOString();
-      const field = ({ draft: null, approved: "approvedAt", printed: "printedAt", shipped: "shippedAt" } as const)[status];
+      const field = ({ draft: null, approved: "approvedAt", printed: "printedAt", shipped: "shippedAt", voided: null } as const)[status];
       if (status === "draft" && book.summary.status !== "draft") book.print.printedRevision = null;
       book.summary = { ...book.summary, status, ...(field ? { [field]: at } : {}) };
     },
