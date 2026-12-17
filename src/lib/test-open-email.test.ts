@@ -7,7 +7,7 @@ const options = {
   unsubscribeUrl: "mailto:contact@example.invalid",
 };
 
-it.each([7, 8] as const)("renders the approved Grade %i opening email", (grade) => {
+it.each([7, 8, 9] as const)("renders the Grade %i opening email", (grade) => {
   const email = testOpenEmail({ ...options, grade });
   const body = `You asked us to let you know when our test opened for Grade ${grade}. It's open now. Your child can take it at home, and you'll get their report when they finish.`;
   const signOff = "Thank you,\nCedric and Savar\nCo-founders, Unica Learning";
@@ -28,6 +28,6 @@ it("uses the standard unnamed greeting for an email-only waitlist entry", () => 
   expect(testOpenEmail({ ...options, grade: 8, parentName: null }).text).toMatch(/^Hi,\n\nYou asked us /);
 });
 
-it.each([3, 6, 9, 10, 11, 12])("rejects grade %i at runtime", (grade) => {
-  expect(() => testOpenEmail({ ...options, grade: grade as 7 | 8 })).toThrow(/Grade 7 or 8/);
+it.each([3, 6, 10, 11, 12])("rejects grade %i at runtime", (grade) => {
+  expect(() => testOpenEmail({ ...options, grade: grade as 7 | 8 | 9 })).toThrow(/Grade 7, 8 or 9/);
 });
