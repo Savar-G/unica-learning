@@ -918,6 +918,61 @@ describe("buildV2ReportFromStore", () => {
     expect(full.laterGroups.flatMap(({ rows }) => rows.map(({ title }) => title))).toContain("Dividing by any 2-digit number");
   });
 
+  it("names the later grades the test knows when only the start grade has a live workbook, and changes nothing else", async () => {
+    const source = memoryBankStore();
+    const three = withOwnPrompts(levelDraft("later-grade-three", "3", {}), "Road 3");
+    three.topics = (three.topics as Record<string, unknown>[]).map((topic, i) => ({ ...topic, title: grade3Source.topics[i].title }));
+    await importAndFreeze(source, three);
+    const four = withOwnPrompts(levelDraft("later-grade-four", "4", {}), "Road 4");
+    four.topics = (four.topics as Record<string, unknown>[]).map((topic, i) => ({ ...topic, title: grade4Source.topics[i].title }));
+    await importAndFreeze(source, four);
+    const { store, id, childReader, low } = await seeded({ reportOnly: false, pinnedQuestions: true }, source);
+    const row = store.attempts.get(id)!;
+    const topics = grade3Source.topics.map(({ code, title }, i) => ({
+      code, title, sheets: [`grade-3-sheet-${i + 1}`],
+    }));
+    const plan = {
+      snapshotHash: "live-grade-three", start: {
+        code: "3-19", title: topics[18].title, levelId: low.levelId, levelName: "3", index: 19, total: 20,
+      },
+      topics: topics.slice(18), region: null, scenario: null,
+      books: [{ sheets: [{ sheetId: "grade-3-sheet-19", attempt: 1 }], volume: null }],
+    };
+    store.attempts.set(id, {
+      ...row, grade: 3,
+      result: {
+        ...row.result!, start: { levelId: low.levelId, topicId: "3-19" }, workingLevel: low.levelId,
+        gapTopics: [{ levelId: low.levelId, topicId: "3-19", source: "hole" }],
+        topicStates: [
+          { levelId: low.levelId, topicId: "3-18", state: "answered", verdict: true, answers: [true] },
+          { levelId: low.levelId, topicId: "3-19", state: "answered", verdict: false, answers: [false] },
+        ],
+      },
+    });
+    const loaded = await buildV2ReportFromStore({
+      attemptStore: store, bankStore: source, childReader, parentId: PARENT, attemptId: id, card: { src: "account" },
+      planningStore: {
+        readSavedPlan: async () => null,
+        state: async () => ({ enrolment: "none", committed: null }),
+        planOnce: async () => ({ status: "ready", plan }),
+        liveLevels: async () => [{ levelId: low.levelId, levelName: "3", snapshotId: "live", hash: plan.snapshotHash, topics }],
+        snapshot: async () => null, interests: async () => [], report: vi.fn(),
+      },
+    });
+    if (loaded.status !== "found") throw new Error("Expected an owned report");
+    expect(loaded.report.planning?.plan?.start.code).toBe("3-19");
+    const { card, planning, purchase } = loaded.report;
+    // The live workbooks stop at Grade 4. The road still draws it, from the levels this test pinned.
+    expect(planning?.path).toMatchObject({ stopsAt: "4", afterGoal: [] });
+    expect(card?.reach?.continuation).toEqual([
+      { grade: "Grade 4", levelName: "4", relation: "ahead", size: 20, fromTest: true, annotation: "Ahead of school grade" },
+    ]);
+    expect(card?.reach?.heading).toContain("2 topics");
+    expect(card?.reach?.topicGroups.flatMap(({ topics }) => topics.map(({ code }) => code))).toEqual(["3-19", "3-20"]);
+    expect(card?.reach?.nextLevel).toBe("Then on to the next level");
+    expect(purchase.kind).toBe("purchase");
+  });
+
   it("loads a completed attempt this parent claimed, with titles from its pinned snapshots", async () => {
     const { store, id, childReader, reads } = await seeded();
     const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id });

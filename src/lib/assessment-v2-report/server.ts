@@ -200,6 +200,9 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
         curriculumPath: roadPlanning
           ? measuredReportPath(attempt.result, read.ladder, titles, attempt.grade, roadPlanning)
           : undefined,
+        testedGrades: read.ladder.map(({ name, groups }) => ({
+          levelName: name, topics: groups.flatMap(({ topics }) => topics.map(({ id }) => ({ code: id }))),
+        })),
         questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: reportInput.schoolGrade,
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),

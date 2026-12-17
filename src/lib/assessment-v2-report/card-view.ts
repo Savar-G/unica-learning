@@ -9,6 +9,11 @@ import { earlySignLimitNote, liveFloorOf, retainedFloorRecommendation, topPassCo
 import { catchUpRoad } from "./catch-up-road";
 import type { ReportTopic } from "./workbook-plan";
 
+interface TestedGrade {
+  levelName: string;
+  topics: readonly { code: string }[];
+}
+
 interface ReportCardInput {
   attempt: Pick<V2ReportInput, "grade" | "levels" | "liveLevels" | "higherLevelsComing" | "questionLimit" | "topicTitles"> & { result: AttemptV2Result };
   childName: string | null;
@@ -19,6 +24,8 @@ interface ReportCardInput {
   dashboardHref: string;
   planning?: ReportPlanning;
   curriculumPath?: ReportPath;
+  /** The levels this test pinned, lowest first. They only draw later grades on the road, where the path has no topics to read. */
+  testedGrades?: readonly TestedGrade[];
   questions: ReadonlyMap<string, ReportQuestion[]>;
   startPlanHref: string | null;
   callHref: string;
@@ -85,6 +92,15 @@ function roadSteps(steps: ReportPath["steps"]) {
   });
 }
 
+/** Every topic in a whole later grade, or null when some could not be read: the road draws each grade by its topic count. */
+function wholeGradeTopics({ levelName, topics }: TestedGrade): number | null {
+  const complete = topics.every(({ code }, index) => {
+    const parts = topicCodeParts(code);
+    return parts?.levelName === levelName && parts.topic === index + 1;
+  });
+  return complete && topics.length > 0 ? topics.length : null;
+}
+
 /** The redesigned card uses the level the child starts in and the separately resolved Workbook 1 start. */
 export function reportCardView(input: ReportCardInput) {
   const { attempt, planning, questions, startPlanHref, schoolGrade, dateLabel } = input;
@@ -147,7 +163,15 @@ export function reportCardView(input: ReportCardInput) {
   } : null;
   const steps = roadSteps(approvedExampleSteps(measured, path.steps));
   const stepGrades = new Set(steps.map(({ grade }) => grade));
-  const continuation = [...path.towardGoal, ...path.afterGoal].filter(({ label }) => !stepGrades.has(label)).slice(0, 2);
+  // The path ends at the first grade without a live workbook. The road can still name and size the grades the test pinned.
+  const tested = input.testedGrades ?? [];
+  const beyond = path.stopsAt === null ? -1 : tested.findIndex(({ levelName }) => levelName === path.stopsAt);
+  const pinned = beyond < 0 ? [] : tested.slice(beyond).map(({ levelName, topics }) => ({ levelName, topics, label: reportGradeLabel(levelName), fromTest: true }));
+  const laterGrades = [...[...path.towardGoal, ...path.afterGoal].map((row) => ({ ...row, fromTest: false })), ...pinned].filter(({ label }) => !stepGrades.has(label)).slice(0, 2)
+    .map((row) => ({ ...row, size: wholeGradeTopics(row) }));
+  // A grade that cannot be counted cannot be drawn to scale, and nothing can follow it.
+  const unread = laterGrades.findIndex(({ size }) => size === null);
+  const continuation = unread < 0 ? laterGrades : laterGrades.slice(0, unread);
   const firstAhead = continuation.findIndex(({ levelName }) => (ladderPosition(levelName) ?? 0) > grade);
   const roadTopics = new Set(steps.flatMap(({ topics }) => topics.map(({ code }) => code)));
   const otherTowardGoalTopics = path.towardGoal.flatMap(({ topics }) => topics.filter(({ code }) => !roadTopics.has(code)));
@@ -214,11 +238,13 @@ export function reportCardView(input: ReportCardInput) {
       steps,
       startMarker: fill("reach.startsHere", { child }),
       schoolGrade: { grade: reportGradeLabel(String(grade)), label: fill("reach.schoolGrade", { child }) },
-      continuation: continuation.map(({ levelName, label }, index) => {
+      continuation: continuation.map(({ levelName, label, size, fromTest }, index) => {
         const position = ladderPosition(levelName);
         const relation = position === grade ? "school" : position !== null && position > grade ? "ahead" : null;
         return {
-          grade: label, levelName, relation,
+          grade: label, levelName, relation, size: size ?? 0,
+          /** Known only from the test, not from a live workbook. The phone road leaves these out. */
+          fromTest,
           annotation: relation === "school" ? fill("reach.schoolGrade", { child })
             : index === firstAhead ? word("reach.aheadOfSchool") : null,
         };

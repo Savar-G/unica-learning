@@ -17,6 +17,9 @@ function RoadFlag({ end, label }: { end: "start" | "goal"; label: ReactNode }) {
   </span>;
 }
 
+/** Every level has 20 topics. With no later grade to draw, this much width stays empty so the road keeps its scale. */
+const GRADE_TOPICS = 20;
+
 export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView["reach"]>; goal: string | null }) {
   const { steps, continuation, schoolGrade } = reach;
   const grades = steps.reduce<{ grade: string | null; span: number }[]>((bands, { grade }) => {
@@ -25,14 +28,25 @@ export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView[
     else bands.push({ grade, span: 1 });
     return bands;
   }, []);
-  // Short stretches still need room for their labels. Both desktop rows use the same columns.
-  const minWidth = `min(8rem, ${100 / steps.length}%)`;
+  // Desktop draws one topic at the same length everywhere. A grade never gets narrower than its label.
+  const labelWidth = (grade: string | null) => grade === schoolGrade.grade ? 6 : 4.5;
+  const toGoal = steps.reduce((sum, { size }) => sum + size, 0);
+  const later = continuation.length > 0 ? continuation.map(({ size }) => size) : [GRADE_TOPICS];
+  const total = later.reduce((sum, size) => sum + size, toGoal);
   const style = {
-    "--road-widths": steps.map(({ size }) => `minmax(${minWidth}, ${size}fr)`).join(" "),
+    "--road-columns": [
+      `minmax(${grades.reduce((sum, { grade }) => sum + labelWidth(grade), 0)}rem, ${toGoal}fr)`,
+      ...later.map((size) => `minmax(6rem, ${size}fr)`),
+    ].join(" "),
+    "--road-widths": grades.flatMap(({ grade, span }, index) => {
+      const first = grades.slice(0, index).reduce((sum, band) => sum + band.span, 0);
+      return steps.slice(first, first + span).map(({ size }) => `minmax(${labelWidth(grade) / span}rem, ${size}fr)`);
+    }).join(" "),
     "--road-heights": steps.map(({ size }) => `minmax(${20 * size}px,${size}fr)`).join(" "),
   } as CSSProperties;
   const goalLabel = goal ? `${reach.goalMarker}: ${goal}` : reach.goalMarker;
-  return <div className="report-v2-road" data-continuations={continuation.length} style={style}>
+  return <div className="report-v2-road" data-scaled
+    data-short={toGoal / total < 0.3 || undefined} style={style}>
     <div className="report-v2-road-grades">
       {grades.map(({ grade, span }, index) => <p key={index} className="report-v2-road-grade" style={{ gridColumn: `span ${span}` }}>
         {grade && <strong>{grade}</strong>}
@@ -41,6 +55,9 @@ export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView[
     </div>
     <div className="report-v2-road-course">
       <RoadFlag end="start" label={reach.startMarker} />
+      <div className="report-v2-road-rail" aria-hidden="true">
+        {steps.map((_, index) => <span key={index}><span className="report-v2-road-point">{index + 1}</span></span>)}
+      </div>
       <ol className="report-v2-track" role="list">
         {steps.map(({ name, label, grade, topicCount }, index) => <li key={index}>
           <span className="report-v2-road-point" aria-hidden="true">{index + 1}</span>
@@ -58,12 +75,12 @@ export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView[
       </ol>
       <RoadFlag end="goal" label={goalLabel} />
     </div>
-    {continuation.map(({ grade, levelName, relation, annotation }, index) => <div key={grade}
-      className="report-v2-road-continuation" data-relation={relation} data-level={levelName} style={{ gridColumn: index + 2 }}>
+    {continuation.map(({ grade, levelName, relation, annotation, fromTest }, index) => <div key={grade}
+      className="report-v2-road-continuation" data-relation={relation} data-level={levelName} data-from-test={fromTest || undefined} style={{ gridColumn: index + 2 }}>
       <p className="report-v2-road-grade"><strong>{grade}</strong>{annotation && <span>{annotation}</span>}</p>
       <div className="report-v2-road-dashes" aria-hidden="true" />
     </div>)}
-    {continuation.length > 0 && <p className="report-v2-road-after">{reach.afterGoal}</p>}
+    {continuation.length > 0 && <p className="report-v2-road-after" data-from-test={continuation.every(({ fromTest }) => fromTest) || undefined}>{reach.afterGoal}</p>}
   </div>;
 }
 
