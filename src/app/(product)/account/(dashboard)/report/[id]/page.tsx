@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-style";
 import { pageMetadata } from "@/lib/metadata";
-import { placedLower } from "@/lib/lower-placement-server";
+import { lowerPlacementForReport } from "@/lib/lower-placement-server";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
 import { reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
@@ -39,6 +39,9 @@ import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { startPath } from "@/lib/sign-in-link";
 import { parentRetakeState } from "@/lib/test-attempt-server";
 import { ReportNextActions, type NextStepStart } from "@/components/report-next";
+import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
+import { ReportPlanWaitlist } from "@/components/report-plan-waitlist";
+import { fillWording, fixedWording } from "@/lib/report-wording";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({
@@ -86,8 +89,21 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   }
   const { childId } = report;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
-  // UNI-383: an older report sells nothing to a child since placed below Level 3, or while that cannot be read.
-  if (offersPlan && await placedLower(childId)) return readOnly;
+  const lower = offersPlan ? await lowerPlacementForReport(childId) : "none";
+  if (lower === "unread") return readOnly;
+  if (lower === "lower") {
+    const admin = adminClient();
+    const enrolment = admin && await readV2ReportEnrolment(admin, { parentId: parent, childId }).catch(() => null);
+    if (enrolment !== "none") return readOnly;
+    const child = report.view.childName;
+    const nextSlot = <ReportPlanWaitlist
+      state={{ reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) }}
+      id="legacy-report-waitlist" title={null}
+      heading={fillWording("next.head", { child })} label={fillWording("next.start", { child }) ?? "Start Plan"}
+      joinedTitle={fixedWording("next.waitlistJoined")} joinedMessage={fillWording("next.waitlistAvailability", { child })}
+    />;
+    return <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly nextSlot={nextSlot} /></SupportPage>;
+  }
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
 
   // The dashboard (#551, #552), for the families its switch opens to; everyone else gets the page below, as it was.

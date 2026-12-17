@@ -1,5 +1,6 @@
 // One run of the test over a state's inputs: the search procedure, fed one answer at a time.
 import { seededShuffle } from "./rng";
+import { lineRung } from "./rules";
 import { assess, type Assessed } from "./root-cause";
 import { Search, type Asking } from "./steps";
 import type { TopicLine } from "./topic-line";
@@ -28,7 +29,7 @@ export class Run {
     const { ladder, rules, grade } = input;
     this.search = new Search(ladder, rules, line);
     const firstLevel = rules.liveLevels?.lower ?? 1;
-    const startRung = Math.min(ladder.length, Math.max(1, grade - rules.startOffset - firstLevel + 1));
+    const startRung = Math.min(ladder.length, Math.max(lineRung(rules), grade - rules.startOffset - firstLevel + 1));
     this.steps = assess(this.search, line, startRung);
     this.serve(this.steps.next());
   }

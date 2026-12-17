@@ -29,6 +29,9 @@ export interface LowerPlacement {
   live: boolean;
 }
 
+/** The same answer with the test it comes from, which is also the id of that test's report. */
+export interface NewestLower extends LowerPlacement { attemptId: string }
+
 const isRow = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
 /** A stored result's status and start. Throws on a row it cannot read, so no path sells on a guess. */
@@ -50,7 +53,13 @@ function storedResult(value: unknown): Pick<PlacementResult, "status" | "start">
  * it is the newest thing we know about the child. A child with no finished v2 test has none.
  */
 export async function lowerPlacement(db: SupabaseClient<Database>, childId: string, signal?: AbortSignal): Promise<LowerPlacement | null> {
-  const newest = db.from("assessment_v2_attempts").select("result").eq("child_id", childId).eq("status", "completed")
+  const lower = await newestLower(db, childId, signal);
+  return lower && { levelId: lower.levelId, levelName: lower.levelName, live: lower.live };
+}
+
+/** lowerPlacement with the id of the newest test, for an older report that points to it. */
+export async function newestLower(db: SupabaseClient<Database>, childId: string, signal?: AbortSignal): Promise<NewestLower | null> {
+  const newest = db.from("assessment_v2_attempts").select("id, result").eq("child_id", childId).eq("status", "completed")
     .order("completed_at", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).limit(1);
   const { data, error } = await (signal ? newest.abortSignal(signal) : newest);
   if (error || !Array.isArray(data)) throw new Error("lower placement: newest result read");
@@ -60,7 +69,7 @@ export async function lowerPlacement(db: SupabaseClient<Database>, childId: stri
   const level = db.from("bank_levels").select("status").eq("id", start.levelId).limit(1);
   const read = await (signal ? level.abortSignal(signal) : level);
   if (read.error || !Array.isArray(read.data)) throw new Error("lower placement: level read");
-  return { levelId: start.levelId, levelName: topicCodeParts(start.topicId)!.levelName, live: read.data[0]?.status === "live" };
+  return { attemptId: data[0].id, levelId: start.levelId, levelName: topicCodeParts(start.topicId)!.levelName, live: read.data[0]?.status === "live" };
 }
 
 /** Why the older workbook maker refuses this child, for staff. It can never make a book below Level 3. */

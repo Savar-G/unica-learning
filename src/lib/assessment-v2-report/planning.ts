@@ -2,7 +2,7 @@ import type { PlacementResult } from "@/lib/assessment-v2";
 import type { PinnedLevel } from "@/lib/workbook-v2-bank/ladder-reader";
 import { ladderPosition, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
-import { reportGradeLabel, reportPath, type ReportPath } from "./path";
+import { reportGradeLabel, reportPath, startLevelName, type ReportPath } from "./path";
 import { reportTopicLabel } from "./topic-labels";
 import { planWorkbook1, type ReportStart, type ReportTopic, type Workbook1Plan } from "./workbook-plan";
 
@@ -58,7 +58,9 @@ export interface ReportPlanningInput {
 export interface ReportPlanning {
   enrolment: ReportEnrolment | null;
   path: ReportPath;
-  workbook1: (ReportStart & { stillStarts: boolean; foundationGrade: string | null }) | null;
+  workbook1: (ReportStart & { stillStarts: boolean }) | null;
+  /** A saved start exists, but its plan and topic could not be read. */
+  retainedStartUnavailable?: true;
   plan: Workbook1Plan | null;
   /** The preview still needs to match the current render inputs. This checks the live snapshot hash only. */
   liveSnapshotMatches: boolean;
@@ -78,12 +80,26 @@ export function unresolvedFloorStart(
   return !planning?.workbook1 && (mode === "saved-start" || planning?.enrolment === "none") ? floor : null;
 }
 
+/** Workbooks start at this level. */
+const LOWEST_SOLD_LEVEL = 3;
+
+/**
+ * An earlier test's start in another level is not this child's once a newer test starts them below the levels sold
+ * (UNI-383): no book can be made from it, so the report must not name it. Any other saved start stays.
+ */
+function replacedByLowerStart(committed: CommittedStart | null, start: PlacementResult["start"]): boolean {
+  const level = topicCodeParts(start?.topicId)?.levelName;
+  const position = level === undefined ? null : ladderPosition(level);
+  return committed !== null && !committed.fromAttempt && committed.levelId !== start?.levelId
+    && position !== null && position < LOWEST_SOLD_LEVEL;
+}
+
 /** Read saved starts without claiming a plan when the caller selects a read-only mode. */
 export async function buildReportPlanning(
   store: ReportPlanningStore, input: ReportPlanningInput, mode: PlanningMode = "full",
 ): Promise<ReportPlanning> {
   const { result, pins, schoolGrade } = input;
-  const workingLevelName = result.status === "clear" ? null : pins.find(({ levelId }) => result.workingLevel === levelId)?.levelName ?? null;
+  const workingLevelName = result.status === "clear" ? null : startLevelName(result, pins);
   let fallback: ReportStart | null = null;
   let committed: CommittedStart | null = null;
   let committedTopic: ReportStart | null = null;
@@ -95,6 +111,7 @@ export async function buildReportPlanning(
 
   try {
     ({ enrolment, committed } = await store.state(input));
+    if (replacedByLowerStart(committed, attemptStart)) committed = null;
   } catch {
     store.report("report_plan_failed");
   }
@@ -194,14 +211,11 @@ export async function buildReportPlanning(
     schoolGrade, workingLevelName, start, topicsByLevel,
     showProjection: enrolment === "none" && plan !== null,
   });
-  const knownStartLevel = start && topicCodeParts(start.code)?.levelName;
-  const foundationGrade = (committed === null || committed.fromAttempt) && knownStartLevel && workingLevelName
-    && (ladderPosition(knownStartLevel) ?? Infinity) < (ladderPosition(workingLevelName) ?? 0)
-    ? reportGradeLabel(knownStartLevel) : null;
   return {
     enrolment,
     path,
-    workbook1: start && enrolment === "none" ? { ...start, stillStarts, foundationGrade } : null,
+    workbook1: start && enrolment === "none" ? { ...start, stillStarts } : null,
+    ...(enrolment === "none" && stillStarts && !start && { retainedStartUnavailable: true }),
     plan,
     liveSnapshotMatches: levels.some(({ levelId, hash }) => levelId === plan?.start.levelId && hash === plan.snapshotHash),
   };

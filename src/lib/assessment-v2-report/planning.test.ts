@@ -117,21 +117,12 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(deps.report).toHaveBeenCalledExactlyOnceWith("report_start_mismatch");
   });
 
-  it.each([true, false])("shows the below-grade explanation only for this attempt's committed start (%s)", async (fromAttempt) => {
+  it.each([true, false])("reads the goal from the level this test starts the child in, not from the measured one (this attempt's saved start: %s)", async (fromAttempt) => {
     const deps = store();
     deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-2", sheetId: "topic-19-sheet-1", fromAttempt } });
-    const report = await buildReportPlanning(deps, {
-      ...input, result: { ...input.result, workingLevel: "level-3" },
-    });
-    expect(report.workbook1).toMatchObject({ stillStarts: !fromAttempt, foundationGrade: fromAttempt ? "Grade 2" : null });
-  });
-
-  it("shows the below-grade explanation for a new attempt with no saved start", async () => {
-    const deps = store();
-    const report = await buildReportPlanning(deps, {
-      ...input, result: { ...input.result, workingLevel: "level-3", start: topicRef("2", 19) },
-    });
-    expect(report.workbook1).toMatchObject({ stillStarts: false, foundationGrade: "Grade 2" });
+    const report = await buildReportPlanning(deps, { ...input, schoolGrade: 3, result: { ...input.result, workingLevel: "level-3", start: topicRef("2", 19) } });
+    expect(report.workbook1).toMatchObject({ code: "2-19", stillStarts: !fromAttempt });
+    expect(report.path).toMatchObject({ workingGrade: "Grade 2", goal: { levelName: "3" } });
   });
 
   it("falls back to the committed topic after a planner failure, keeping the goal and hiding projections", async () => {
@@ -148,11 +139,30 @@ describe("Workbook 1 plan for a finished report", () => {
 
   it("hides the Workbook 1 line when a saved start cannot be matched to a live topic", async () => {
     const deps = store();
-    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-3", sheetId: "s-3-5", fromAttempt: false } });
+    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-2", sheetId: "s-2-5", fromAttempt: false } });
     deps.liveLevels.mockRejectedValue(new Error("down"));
     const report = await buildReportPlanning(deps, input);
     expect(report.workbook1).toBeNull();
     expect(deps.report).toHaveBeenCalledWith("report_text_missing");
+  });
+
+  // UNI-383: an earlier test saved a Level 3 start, no book was made, and the newest test starts the child in Level 2.
+  it.each([["live", true], ["not live yet", false]])("drops an earlier Level 3 start once a newer test starts the child in Level 2 (Level 2 %s)", async (_case, levelTwoLive) => {
+    const deps = store();
+    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-3", sheetId: "topic-5-sheet-1", fromAttempt: false } });
+    if (!levelTwoLive) deps.liveLevels.mockResolvedValue(levels.filter((name) => name !== "2").map(live));
+    const report = await buildReportPlanning(deps, { ...input, result: { ...input.result, workingLevel: "level-3" } });
+    expect(report.workbook1).toMatchObject({ code: "2-20", levelName: "2", stillStarts: false });
+    expect(deps.report).not.toHaveBeenCalled();
+  });
+
+  it("keeps an earlier start in another level for every start in Level 3 or higher", async () => {
+    const deps = store();
+    deps.state.mockResolvedValue({ enrolment: "none", committed: { levelId: "level-4", sheetId: "topic-5-sheet-1", fromAttempt: false } });
+    const report = await buildReportPlanning(deps, {
+      ...input, result: { ...input.result, workingLevel: "level-3", start: topicRef("3", 5) }, topicTitles: { "3-5": "Pinned topic" },
+    });
+    expect(report.workbook1).toMatchObject({ code: "4-5", levelName: "4", stillStarts: true });
   });
 
   it("uses the pinned attempt topic when no commitment or live snapshot exists, and plans nothing quietly", async () => {
@@ -285,9 +295,9 @@ describe("Workbook 1 plan for a finished report", () => {
     expect(deps.report).not.toHaveBeenCalled();
   });
 
-  it("does not infer W for an old result", async () => {
+  it("uses the actual start to set the goal even if an old result has no measured level", async () => {
     const report = await buildReportPlanning(store(), { ...input, result: { status: "placed", start: input.result.start } });
-    expect(report).toMatchObject({ workbook1: { code: "2-20" }, path: { goal: null, months: null, steps: [] } });
+    expect(report).toMatchObject({ workbook1: { code: "2-20" }, path: { goal: { label: "Grade 3" }, steps: [{ topics: [{ code: "2-20" }] }] } });
   });
 });
 

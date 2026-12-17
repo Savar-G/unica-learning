@@ -33,7 +33,7 @@ import { floorRecommendation, liveFloorOf, retainedFloorRecommendation, v2Report
 import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
 import { reportQuestions } from "./findings";
-import { measuredReportPath } from "./path";
+import { measuredReportPath, startLevelName } from "./path";
 import { readReportRetake } from "./rush-server";
 import { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds, type V2TopicTitleReader } from "./topic-titles";
 export { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds } from "./topic-titles";
@@ -124,7 +124,9 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const baselineSnapshots = titledSnapshotIds(attempt.result, pins);
   const topicTitles = await readTopicTitles(baselineSnapshots);
-  const floor = liveFloorOf(attempt.result.start, attempt.rules.liveLevels);
+  // Level 2 is test-only. Use the assessment snapshot for its start and keep the waitlist available.
+  const firstTopic = liveFloorOf(attempt.result.start, attempt.rules.liveLevels);
+  const floor = attempt.rules.liveLevels?.lower === 2 ? null : firstTopic;
   const mode = reportPlanningMode(floor, attempt.reportOnly, savedStartOnly);
   const planning = planningStore && (mode !== "saved-start" || floor !== null) ? await buildReportPlanning(planningStore, {
     attemptId: attempt.id, parentId, childId: attempt.childId, result: attempt.result, pins, topicTitles,
@@ -132,13 +134,15 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   }, mode) : undefined;
   const workbook = planning?.workbook1;
   const unresolvedFloor = unresolvedFloorStart(floor, planning, attempt.reportOnly, mode);
-  const recommendation = retainedFloorRecommendation(floor, attempt.result, workbook);
+  const recommendation = retainedFloorRecommendation(firstTopic, attempt.result, workbook);
   const retainedFloor = recommendation && workbook ? {
     recommendation,
     workbookStart: fillWording("reach.workbookStill", {
       start: topicNames({ [workbook.code]: workbook.title }, { testData: false }).name(workbook.code),
     }) ?? "Workbook 1 keeps its earlier starting point.",
-  } : unresolvedFloor ? { recommendation: floorRecommendation(unresolvedFloor, attempt.result.status), workbookStart: null } : undefined;
+  } : firstTopic && planning?.retainedStartUnavailable ? {
+    recommendation: floorRecommendation(firstTopic, attempt.result.status), workbookStart: null,
+  } : undefined;
   const reportInput = {
     ...inputOf(stored, attempt.result, attempt.completedAt, child, topicTitles, attempt.reportOnly),
     childName: child.firstName,
@@ -161,9 +165,14 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
     ? undefined : planning;
   if (card && regionKnown) {
     try {
-      const working = pins.find(({ levelId }) => levelId === attempt.result?.workingLevel)?.levelName;
+      const working = startLevelName(attempt.result, pins);
       const stop = planning?.path.stopsAt;
-      const missingMeasuredTopics = stop && working && (ladderPosition(stop) ?? Infinity) <= (ladderPosition(working) ?? -Infinity);
+      // The road's steps use the start. Keep any higher topics the assessment checked under Keep going
+      // when the live workbook catalogue stops before them.
+      const assessed = pins.find(({ levelId }) => levelId === reportInput.result.workingLevel)?.levelName;
+      const continuationLevel = assessed ?? working;
+      const missingMeasuredTopics = stop && continuationLevel
+        && (ladderPosition(stop) ?? Infinity) <= (ladderPosition(continuationLevel) ?? -Infinity);
       const measuredGrade = working ? ladderPosition(working) : null;
       const missingCatchUpTopics = stop && measuredGrade !== null && attempt.grade - measuredGrade > 1
         && (ladderPosition(stop) ?? Infinity) < attempt.grade;

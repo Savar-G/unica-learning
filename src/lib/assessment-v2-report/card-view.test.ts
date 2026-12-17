@@ -8,12 +8,13 @@ import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { describe, expect, it, vi } from "vitest";
 import { reportCardView, schoolGradeLabel } from "./card-view";
 import { reportQuestions, type ReportQuestion } from "./findings";
+import level2 from "../../../docs/workbook-v2-levels/level-2/placement-draft.json";
 import level3 from "../../../docs/workbook-v2-levels/level-3/topic-map.json";
 import level4 from "../../../docs/workbook-v2-levels/level-4/topic-map.json";
 import level5 from "../../../docs/workbook-v2-levels/level-5/topic-map.json";
 import level6 from "../../../docs/workbook-v2-levels/level-6/topic-map.json";
 import level7 from "../../../docs/workbook-v2-levels/level-7/topic-map.json";
-import { reportPath } from "./path";
+import { reportPath, startLevelName } from "./path";
 import { reportTopicLabel } from "./topic-labels";
 import type { ReportPlanning } from "./planning";
 
@@ -42,7 +43,7 @@ function testData(): Parameters<typeof reportCardView>[0] & { planning: ReportPl
       },
     },
     planning: {
-      enrolment: "none", workbook1: { ...start, stillStarts: false, foundationGrade: null }, plan: null, liveSnapshotMatches: false,
+      enrolment: "none", workbook1: { ...start, stillStarts: false }, plan: null, liveSnapshotMatches: false,
       path: {
         workingGrade: "Grade 6", goal: { label: "Grade 7", levelName: "7" }, months: 2, stopsAt: null, stretchTopics: 1,
         steps: [{ name: start.title, topics: [start] }], towardGoal: [{ levelName: "6", label: "Grade 6", topics: [start] }], afterGoal: [],
@@ -73,7 +74,7 @@ function catchUpInput(grade: number, placed: number, first: number) {
   input.attempt.result = { ...input.attempt.result, workingLevel: level, start: { levelId: level, topicId: start.code }, gapTopics: [], topicStates: [] };
   input.childName = placed === 3 ? "Robin" : "Ava";
   input.schoolGrade = `Grade ${grade}`;
-  input.planning.workbook1 = { ...start, stillStarts: false, foundationGrade: null };
+  input.planning.workbook1 = { ...start, stillStarts: false };
   input.planning.path = reportPath({ workingLevelName: level, schoolGrade: grade, start, showProjection: true, topicsByLevel });
   return input;
 }
@@ -133,32 +134,126 @@ describe("catch-up road", () => {
   });
 });
 
+/** A made-up child with Levels 2 to 8: the level the test measured and the topic it starts the child at. */
+function startInput(grade: number, measured: string, code: string) {
+  const input = testData();
+  const topicsByLevel = new Map([["2", level2.topics.map(({ code, title }) => ({ code, title }))], ...[level3, level4, level5, level6, level7].map(
+    ({ unicaLevel, topics }) => [unicaLevel, topics.map(({ code, title }) => ({ code, title: reportTopicLabel(code, title) }))] as const)]);
+  const [levelName, number] = code.split("-");
+  const topics = topicsByLevel.get(levelName) ?? [];
+  const index = Number(number);
+  const start = { ...topics[index - 1], levelId: levelName, levelName, index, total: topics.length };
+  const levels = [...topicsByLevel.keys()].map((name) => ({ levelId: name, levelName: name }));
+  const result = { ...input.attempt.result, workingLevel: measured, start: { levelId: levelName, topicId: code }, gapTopics: [], topicStates: [] };
+  input.childName = "Leah";
+  input.schoolGrade = `Grade ${grade}`;
+  input.attempt = {
+    ...input.attempt, grade, liveLevels: { lower: 2, upper: 8 }, levels, result,
+    topicTitles: Object.fromEntries([...topicsByLevel.values()].flat().map((topic) => [topic.code, topic.title])),
+  };
+  input.planning.workbook1 = { ...start, stillStarts: false };
+  input.planning.path = reportPath({ workingLevelName: startLevelName(result, levels), schoolGrade: grade, start, showProjection: true, topicsByLevel });
+  return input;
+}
+const sectionOf = (html: string, name: string) => html.split(`data-report-section="${name}"`)[1].split("</section>")[0];
+const gap = (topicId: string, weak: string) => ({ levelId: topicId.split("-")[0], topicId, source: "builds-on" as const, explains: { levelId: weak.split("-")[0], topicId: weak } });
+
+// Decision 2026-12-17: one level on the report, the one the child starts in, with nothing extra for Level 2.
+describe("the level the child starts in", () => {
+  it("is the only level on the report, and the goal is the school grade for a child one grade behind", () => {
+    const input = startInput(3, "3", "2-20");
+    const view = reportCardView(input);
+    expect(view?.placement).toMatchObject({ label: "Starts at", level: "Level 2", subline: "Grade 2 work", goal: "Grade 3", timing: "At their own pace" });
+    expect(view?.reach).toMatchObject({
+      heading: "Leah's road to Grade 3: 1 topic.", catchUp: null,
+      start: "Workbook 1 starts with borrowing across a zero, topic 20 of 20 in Grade 2.",
+      continuation: [{ grade: "Grade 3", relation: "school" }, { grade: "Grade 4", relation: "ahead" }],
+    });
+    expect(view?.reach?.steps.map(({ grade, size }) => [grade, size])).toEqual([["Grade 2", 1]]);
+    const where = sectionOf(renderCard(input), "placement").replace(/<[^>]*>/g, " ").replace(/\s+/g, " ");
+    expect(where).toContain("Starts at Level 2 Grade 2 work Goal Grade 3 At their own pace");
+    expect(where).not.toMatch(/(Level|Grade) [4-9]|Level 3|Grade 3 work|builds/);
+  });
+
+  it.each([
+    // school grade, measured, start, level, goal, the road's grades
+    [3, "3", "2-20", "2", "Grade 3", ["Grade 2"]],
+    [3, "2", "2-7", "2", "Grade 3", ["Grade 2"]],
+    [3, "3", "3-9", "3", "Grade 4", ["Grade 3"]],
+    [4, "4", "3-19", "3", "Grade 4", ["Grade 3"]],
+    [4, "4", "4-5", "4", "Grade 5", ["Grade 4"]],
+    [4, "5", "4-18", "4", "Grade 5", ["Grade 4"]],
+    [3, "5", "5-2", "5", "Grade 6", ["Grade 5"]],
+    [6, "6", "5-20", "5", "Grade 6", ["Grade 5"]],
+  ] as const)("sets the level, goal and road: Grade %i, measured Level %s, start %s", (grade, measured, code, level, goal, road) => {
+    const view = reportCardView(startInput(grade, measured, code));
+    expect(view?.placement).toMatchObject({ level: `Level ${level}`, subline: `Grade ${level} work`, goal });
+    expect(view?.reach?.catchUp).toBeNull();
+    expect([...new Set(view?.reach?.steps.map((step) => step.grade))]).toEqual(road);
+  });
+
+  it.each([
+    [5, "3", "2-20", "Grade 5", ["Grade 2", "Grade 3", "Grade 4"], "1 topic · Workbook 1<"],
+    [4, "3", "2-11", "Grade 4", ["Grade 2", "Grade 3"], "10 topics · Workbooks 1 to 3"],
+    [5, "4", "3-20", "Grade 5", ["Grade 3", "Grade 4"], "1 topic · Workbook 1<"],
+  ] as const)("shows one step per grade up to the school grade when the start is more than one grade below: Grade %i, measured Level %s, start %s", (grade, measured, code, goal, grades, first) => {
+    const input = startInput(grade, measured, code);
+    const view = reportCardView(input);
+    expect(view?.placement.goal).toBe(goal);
+    expect(view?.reach?.catchUp?.grades.map(({ label }) => label)).toEqual(grades);
+    expect(renderCard(input)).toContain(first);
+  });
+
+  // Decision 2026-12-12: a report where no workbook can be ordered yet reads like every other report.
+  it.each([["3", "2-20", 3], ["2", "2-1", 3], ["3", "2-20", 5]] as const)("offers the plan in the same words as any other report (measured %s, start %s, Grade %s)", (measured, code, grade) => {
+    const low = startInput(grade, measured, code), usual = startInput(grade, "3", "3-9");
+    expect(reportCardView(low)?.next).toEqual(reportCardView(usual)?.next);
+    expect(reportCardView(low)?.next).toMatchObject({ heading: "Ready to start Leah's learning program?", startLabel: "Start Leah's Plan" });
+    expect(reportCardView(low)?.included).toEqual(reportCardView(usual)?.included);
+    expect(renderCard(low)).toContain("Workbook 1 starts with");
+    expect(renderCard(low)).not.toMatch(/ready yet|waitlist|builds the adding/);
+  });
+});
+
+describe("Likely cause for a Level 2 start", () => {
+  it("names the gap underneath at the top of needs-work, with the Workbook 1 line", () => {
+    const input = startInput(3, "3", "2-18");
+    input.attempt.result.gapTopics = [gap("2-14", "2-18")];
+    const view = reportCardView(input);
+    expect(view?.found).toMatchObject({
+      cause: "Likely cause: subtracting two-digit numbers with borrowing.", causeHasGap: true,
+      causeDetail: "Workbook 1 practises this from the first pages, inside subtracting three-digit numbers, one borrow.",
+    });
+    expect(sectionOf(renderCard(input), "found")).toContain("<strong>Likely cause:</strong>");
+  });
+
+  it("names two gaps the same way", () => {
+    const input = startInput(3, "3", "2-16");
+    input.attempt.result.gapTopics = [gap("2-6", "2-16"), gap("2-14", "2-16")];
+    expect(reportCardView(input)?.found.cause).toMatch(/^Likely causes: adding two-digit numbers with a carry and subtracting two-digit numbers with borrowing\.$/);
+    expect(reportCardView(input)?.found.causeDetail).toContain("Workbook 1 practises these from the first pages");
+  });
+
+  it("is not shown when the test found no gap underneath", () => {
+    expect(renderCard(startInput(3, "3", "2-20"))).not.toContain("Likely cause");
+  });
+});
+
 describe("at-grade report view", () => {
   it.each([
-    { grade: 6, subdivision: "BC", label: "Grade 6" },
-    { grade: 9, subdivision: "QC", label: "Secondary 3" },
-  ])("prints the live floor and the school grade in $subdivision", ({ grade, subdivision, label }) => {
-    const input = testData();
-    input.subdivision = subdivision;
-    input.schoolGrade = schoolGradeLabel(grade, subdivision);
-    input.attempt = {
-      ...input.attempt, grade, liveLevels: { lower: 3, upper: 8 },
-      levels: [{ levelId: "three", levelName: "3" }, ...input.attempt.levels],
-      topicTitles: { ...input.attempt.topicTitles, "3-1": "Whole numbers" },
-      result: { ...input.attempt.result, start: { levelId: "three", topicId: "3-1" }, gapTopics: [] },
-    };
-    input.planning.workbook1 = {
-      code: "3-1", title: "Whole numbers", levelId: "three", levelName: "3",
-      index: 1, total: 20, stillStarts: false, foundationGrade: null,
-    };
+    [2, "placed", null],
+    [2, "early-sign", "Workbook 1 starts with a quick review of the foundations to make sure they're solid."],
+    [3, "placed", null],
+    [3, "early-sign", "Workbook 1 starts with a quick review of the foundations to make sure they're solid."],
+  ] as const)("uses the usual three lines at the first Level %i topic (%s)", (level, status, foundations) => {
+    const input = startInput(5, String(level), `${level}-1`);
+    input.attempt.liveLevels = { lower: level, upper: 8 };
+    input.attempt.result.status = status;
     const view = reportCardView(input);
-    if (!view) throw new Error("Expected the report card");
-    expect(view.placement.level).toBe("Level 3");
-    expect(view.emailComparison).toBe("Grade 3 work, where Sam starts");
-    expect(view.placement.schoolLine).toBe(`Sam is in ${label} at school.`);
-    expect(view.emailPlacementDetails).toContain(`Sam is in ${label} at school.`);
-    expect(view.placement.timing).not.toContain("months");
-    expect(renderToStaticMarkup(createElement(PlacementReportCard, { view }))).toContain("Grade 3 work, where Sam starts");
+    expect(view?.placement).toMatchObject({
+      label: "Starts at", level: `Level ${level}`, subline: `Grade ${level} work`, earlySign: null, foundations,
+    });
+    expect(sectionOf(renderCard(input), "placement")).not.toMatch(/where Leah starts|is in Grade 5 at school|The assessment suggests|question limit/);
   });
 
   it("labels the floor as the test recommendation when Workbook 1 retains a different start", () => {
@@ -436,7 +531,7 @@ describe("at-grade report view", () => {
       { levelId: level, topicId: start.code, title: start.title, right: false, wrote: "3" },
     ];
     input.schoolGrade = `Grade ${grade}`;
-    input.planning.workbook1 = { ...start, stillStarts: false, foundationGrade: null };
+    input.planning.workbook1 = { ...start, stillStarts: false };
     input.attempt = {
       grade, liveLevels: { lower: 3, upper: 8 },
       levels: [lower, level].map((name) => ({ levelId: name, levelName: name })),
@@ -486,14 +581,14 @@ describe("at-grade report view", () => {
       },
     };
     input.schoolGrade = "Grade 12";
-    input.planning.workbook1 = { ...start, stillStarts: false, foundationGrade: "Grade 11" };
+    input.planning.workbook1 = { ...start, stillStarts: false };
     input.planning.path = {
       ...input.planning.path, workingGrade: "Grade 12", goal: { levelName: "Calc 1", label: "Calc 1" },
       steps: [{ name: start.title, topics: [start, later11, later12] }], towardGoal: [],
     };
 
     const view = reportCardView(input);
-    expect(view?.placement.level).toBe("Level 12");
+    expect(view?.placement.level).toBe("Level 11");
     expect(view?.reach?.steps).toEqual([
       { name: start.title, grade: "Grade 11", label: "Grade 11 · 2 topics", size: 2, topicCount: "2 topics", topics: [start, later11] },
       { name: later12.title, grade: "Grade 12", label: "Grade 12 · 1 topic", size: 1, topicCount: "1 topic", topics: [later12] },
@@ -802,7 +897,7 @@ describe("at-grade report view", () => {
     });
     expect(report).toMatchObject({
       schoolGrade: "School grade: Grade 7, British Columbia",
-      placement: { label: "Starts at", level: "Level 6", subline: "Grade 6 work", schoolLine: null, timing: "At their own pace" },
+      placement: { label: "Starts at", level: "Level 6", subline: "Grade 6 work", timing: "At their own pace" },
       reach: null,
     });
   });
@@ -851,7 +946,7 @@ describe("at-grade report view", () => {
     input.planning.workbook1.stillStarts = true;
     expect(reportCardView(input)).toMatchObject({
       placement: { level: "Level 6", foundations: expect.stringContaining("quick review of the foundations") },
-      reach: { start: "Workbook 1 still starts with adding unlike fractions.", below: null },
+      reach: { start: "Workbook 1 still starts with adding unlike fractions." },
     });
   });
 
