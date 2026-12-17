@@ -2,28 +2,48 @@
 // newest finished test is below the levels sold. The team follows up with these families. Pure: the
 // reads are in admin-placed-lower-server.ts. The rows hold a parent's contact details: never log one or put one in an alert.
 import type { KnownPlan } from "@/lib/parent-plan";
-import type { WorkbookStatus } from "@/lib/workbook-content";
+import { isUuid, type WorkbookStatus } from "@/lib/workbook-content";
+import { stampMicros } from "@/lib/admin-curriculum";
 
-/**
- * A follow-up is an ordinary private contact note on the child (customer_activity, kept until the family or child is deleted)
- * that opens with these words, so a note about something else never counts as one.
- */
-export const FOLLOW_UP_PREFIX = "Level follow-up: ";
-/** Notes can't be edited or removed, so a follow-up saved by mistake is undone by a later note that opens with these words. */
-export const REOPEN_PREFIX = "Level follow-up reopened: ";
-/** The longest text staff can add to either note: a contact note holds 2000 characters. */
-export const FOLLOW_UP_MAX = 2000 - REOPEN_PREFIX.length;
-export const followUpNote = (text: string): string => `${FOLLOW_UP_PREFIX}${text.trim()}`;
-export const reopenNote = (text: string): string => `${REOPEN_PREFIX}${text.trim()}`;
+const FOLLOW_UP = "Level follow-up: ";
+const REOPEN = "Level follow-up reopened: ";
+const UUID_EXAMPLE = "00000000-0000-4000-8000-000000000000";
+const resultHeader = (resultId: string) => `[result ${resultId}] `;
+const reopenHeader = (resultId: string, noteId: string, requestId: string) =>
+  `[result ${resultId} reopens ${noteId} request ${requestId}] `;
+
+/** The stored contact note, including its binding, must fit the existing 2,000-character limit. */
+export const FOLLOW_UP_MAX = 2000 - REOPEN.length - reopenHeader(UUID_EXAMPLE, UUID_EXAMPLE, UUID_EXAMPLE).length;
+export const followUpNote = (resultId: string, text: string) => FOLLOW_UP + resultHeader(resultId) + text.trim();
+export const reopenNote = (resultId: string, noteId: string, requestId: string, text: string) =>
+  REOPEN + reopenHeader(resultId, noteId, requestId) + text.trim();
+
+/** Only the server-created header identifies a placement action. Older and free-text notes remain contact history. */
+export function readLevelFollowUp(note: string) {
+  const followUp = /^Level follow-up: \[result ([^ \]]+)\] ([\s\S]+)$/.exec(note);
+  if (followUp && isUuid(followUp[1])) {
+    return { resultId: followUp[1], text: followUp[2], reopens: null, requestId: null };
+  }
+  const reopened = /^Level follow-up reopened: \[result ([^ \]]+) reopens ([^ \]]+) request ([^ \]]+)\] ([\s\S]+)$/.exec(note);
+  return reopened && isUuid(reopened[1]) && isUuid(reopened[2]) && isUuid(reopened[3])
+    ? { resultId: reopened[1], text: reopened[4], reopens: reopened[2], requestId: reopened[3] } : null;
+}
+
+/** The activity page displays the note without storage metadata. */
+export function contactNoteText(note: string): string {
+  const action = readLevelFollowUp(note);
+  return action ? (action.reopens ? REOPEN : FOLLOW_UP) + action.text : note;
+}
 
 export interface LowerTest {
+  resultId: string;
   childId: string;
   parentId: string;
   completedAt: string;
   /** Such as "Level 2" and "2-7", or null when the newest result could not be read. */
   placed: { level: string; topic: string } | null;
 }
-export interface ContactNote { at: string; childId: string | null; by: string | null; note: string }
+export interface ContactNote { id: string; at: string; childId: string | null; by: string | null; note: string }
 
 export interface PlacedLowerInput {
   tests: readonly LowerTest[];
@@ -41,8 +61,9 @@ export interface PlacedLowerInput {
   notes: ReadonlyMap<string, readonly ContactNote[] | null>;
 }
 
-export interface FollowUp { at: string; by: string | null; text: string }
+export interface FollowUp { id: string; at: string; by: string | null; text: string }
 export interface PlacedLowerRow {
+  resultId: string;
   childId: string;
   parentId: string;
   child: string;
@@ -88,7 +109,30 @@ function holdings(childId: string, input: PlacedLowerInput): string[] {
   ];
 }
 
-const newest = <T extends { at: string }>(rows: readonly T[]): T | null => [...rows].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))[0] ?? null;
+const newestFirst = (a: ContactNote, b: ContactNote) => stampMicros(b.at) - stampMicros(a.at) || b.id.localeCompare(a.id);
+const newest = <T extends ContactNote>(rows: readonly T[]): T | null => [...rows].sort(newestFirst)[0] ?? null;
+
+/** The newest follow-up for this result wins. A later note can reverse only the specific action it names. */
+export function levelFollowUpState(
+  test: Pick<LowerTest, "resultId" | "childId" | "completedAt">, notes: readonly ContactNote[] | null | undefined,
+) {
+  const since = (notes ?? []).filter((note) => stampMicros(note.at) >= stampMicros(test.completedAt));
+  const actions = since.flatMap((note) => {
+    const action = note.childId === test.childId ? readLevelFollowUp(note.note) : null;
+    return action?.resultId === test.resultId ? [{ ...note, action }] : [];
+  });
+  const last = newest(actions.filter(({ action }) => !action.reopens));
+  const back = last ? newest(actions.filter(({ action, ...note }) => action.reopens === last.id && newestFirst(note, last) < 0)) : null;
+  const hidden = new Set(actions.filter(({ action }) => action.reopens || !back).map(({ id }) => id));
+  const other = newest(since.filter(({ id }) => !hidden.has(id)));
+  const said = ({ id, at, by, action }: NonNullable<typeof last>): FollowUp => ({ id, at, by, text: action.text });
+  return {
+    followUp: !notes ? "unread" as const : last && !back ? said(last) : null,
+    reopened: back ? said(back) : null,
+    reopenRequest: back?.action.requestId ?? null,
+    otherContact: other && { at: other.at, by: other.by },
+  };
+}
 
 /** The list: families not followed up first, the oldest result first, with a family's children together. */
 export function placedLowerRows(input: PlacedLowerInput): PlacedLowerRow[] {
@@ -98,23 +142,14 @@ export function placedLowerRows(input: PlacedLowerInput): PlacedLowerRow[] {
     if (!has.length) return [];
     const parent = input.parents.find((p) => p.id === test.parentId);
     const join = joins.get(test.childId);
-    const notes = input.notes.get(test.parentId);
-    const since = (notes ?? []).filter((note) => Date.parse(note.at) >= Date.parse(test.completedAt));
-    const opens = (note: ContactNote, words: string) => note.childId === test.childId && note.note.startsWith(words);
-    // The newest of the two kinds decides. A reopened follow-up still shows as a contact: the family may have heard from us.
-    const last = newest(since.filter((note) => opens(note, FOLLOW_UP_PREFIX) || opens(note, REOPEN_PREFIX)));
-    const reopened = last !== null && opens(last, REOPEN_PREFIX);
-    const other = newest(since.filter((note) => !opens(note, REOPEN_PREFIX) && (reopened || !opens(note, FOLLOW_UP_PREFIX))));
-    const said = (note: ContactNote, words: string): FollowUp => ({ at: note.at, by: note.by, text: note.note.slice(words.length) });
+    const { followUp, reopened, otherContact } = levelFollowUpState(test, input.notes.get(test.parentId));
     return [{
-      childId: test.childId, parentId: test.parentId, completedAt: test.completedAt, placed: test.placed, has,
+      resultId: test.resultId, childId: test.childId, parentId: test.parentId, completedAt: test.completedAt, placed: test.placed, has,
       child: input.children.find((c) => c.id === test.childId && c.parent_id === test.parentId)?.first_name ?? "Child",
       parent: parent ? { name: parent.name, email: parent.email, phone: parent.phone ?? null } : null,
       waitlist: join?.parent_id === test.parentId ? { kind: "joined", at: join.created_at }
         : input.waitlistJoins === null ? { kind: "unread" } : { kind: "not-joined" },
-      followUp: !notes ? "unread" : last && !reopened ? said(last, FOLLOW_UP_PREFIX) : null,
-      reopened: last && reopened ? said(last, REOPEN_PREFIX) : null,
-      otherContact: other && { at: other.at, by: other.by },
+      followUp, reopened, otherContact,
     }];
   });
   const oldest = new Map<string, number>();

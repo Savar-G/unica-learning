@@ -5,16 +5,17 @@ import type { Database } from "@/lib/database";
 const fake = vi.hoisted(() => ({ service: null as unknown }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => fake.service }));
-import { followUpNote, isFollowedUp, placedLowerRows, reopenNote, type PlacedLowerInput } from "@/lib/admin-placed-lower";
+import { contactNoteText, followUpNote, isFollowedUp, placedLowerRows, reopenNote, type PlacedLowerInput } from "@/lib/admin-placed-lower";
 import { loadPlacedLower } from "@/lib/admin-placed-lower-server";
 
 // Made-up families only.
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const RESULT = id(101);
 const NOW = Date.parse("2026-12-18T20:00:00Z");
 type Row = Record<string, unknown>;
 
 const input = (over: Partial<PlacedLowerInput> = {}): PlacedLowerInput => ({
-  tests: [{ childId: "leah", parentId: "fam", completedAt: "2026-12-10T00:00:00Z", placed: { level: "Level 2", topic: "2-7" } }],
+  tests: [{ resultId: RESULT, childId: "leah", parentId: "fam", completedAt: "2026-12-10T00:00:00Z", placed: { level: "Level 2", topic: "2-7" } }],
   children: [{ id: "leah", parent_id: "fam", first_name: "Leah" }], parents: [{ id: "fam", name: "Pat", email: "pat@example.invalid", phone: "555-0100" }],
   plans: [], cards: [], books: [], runs: [], reservations: [], waitlistJoins: [], notes: new Map([["fam", []]]), ...over,
 });
@@ -45,33 +46,56 @@ describe("what a child has", () => {
 
 describe("whether staff followed up", () => {
   const cards = [{ child_id: "leah" }, { child_id: "sam" }];
-  const note = (at: string, text: string, childId: string | null = "leah") => ({ at, childId, by: "Staff", note: text });
+  const note = (at: string, text: string, childId: string | null = "leah", noteId = id(Date.parse(at) % 1_000_000_000_000)) =>
+    ({ id: noteId, at, childId, by: "Staff", note: text });
   const status = (notes: ReturnType<typeof note>[] | null) => placedLowerRows(input({ cards, notes: new Map([["fam", notes]]) }))[0];
 
   it("is a follow-up note on this child since this result, the newest one", () => {
-    const row = status([note("2026-12-11T00:00:00Z", followUpNote(" Called Pat. ")), note("2026-12-12T00:00:00Z", followUpNote("Emailed too."))]);
-    expect(row.followUp).toEqual({ at: "2026-12-12T00:00:00Z", by: "Staff", text: "Emailed too." });
+    const row = status([note("2026-12-11T00:00:00Z", followUpNote(RESULT, " Called Pat. ")), note("2026-12-12T00:00:00Z", followUpNote(RESULT, "Emailed too."))]);
+    expect(row.followUp).toMatchObject({ at: "2026-12-12T00:00:00Z", by: "Staff", text: "Emailed too." });
     expect(isFollowedUp(row)).toBe(true);
   });
 
   it("is not a note about something else, a note on a sibling or the family, or a follow-up before this result", () => {
-    for (const other of [note("2026-12-11T00:00:00Z", "Asked for the address."), note("2026-12-11T00:00:00Z", followUpNote("About Sam."), "sam"), note("2026-12-11T00:00:00Z", followUpNote("Both."), null)]) {
+    for (const other of [note("2026-12-11T00:00:00Z", "Asked for the address."), note("2026-12-11T00:00:00Z", followUpNote(RESULT, "About Sam."), "sam"), note("2026-12-11T00:00:00Z", followUpNote(RESULT, "Both."), null)]) {
       const row = status([other]);
       expect(row.followUp).toBeNull();
       // The family was still contacted, so staff see that before they contact them again.
       expect(row.otherContact).toEqual({ at: "2026-12-11T00:00:00Z", by: "Staff" });
     }
-    expect(status([note("2026-12-09T00:00:00Z", followUpNote("An earlier result."))])).toMatchObject({ followUp: null, otherContact: null });
+    expect(status([note("2026-12-09T00:00:00Z", followUpNote(RESULT, "An earlier result."))])).toMatchObject({ followUp: null, otherContact: null });
   });
 
   it("puts a follow-up saved by mistake back in front, with why, until a newer follow-up", () => {
-    const mistake = note("2026-12-11T00:00:00Z", followUpNote("Wrong family.")), back = note("2026-12-12T00:00:00Z", reopenNote(" Meant Sam. "));
+    const mistake = note("2026-12-11T00:00:00Z", followUpNote(RESULT, "Wrong family."));
+    const undo = reopenNote(RESULT, mistake.id, id(900), " Meant Sam. ");
+    const back = note("2026-12-12T00:00:00Z", undo);
     const row = status([back, mistake]);
     expect(row).toMatchObject({ followUp: null, reopened: { at: "2026-12-12T00:00:00Z", by: "Staff", text: "Meant Sam." }, otherContact: { at: "2026-12-11T00:00:00Z" } });
     expect(isFollowedUp(row)).toBe(false);
-    expect(status([note("2026-12-13T00:00:00Z", followUpNote("Called Pat.")), back, mistake])).toMatchObject({ followUp: { text: "Called Pat." }, reopened: null, otherContact: null });
+    expect(status([note("2026-12-13T00:00:00Z", followUpNote(RESULT, "Called Pat.")), back, mistake])).toMatchObject({ followUp: { text: "Called Pat." }, reopened: null, otherContact: null });
     // Reopening a sibling's row changes nothing here.
-    expect(status([note("2026-12-12T00:00:00Z", reopenNote("Sam's."), "sam"), mistake])).toMatchObject({ followUp: { text: "Wrong family." }, reopened: null });
+    expect(status([note("2026-12-12T00:00:00Z", reopenNote(RESULT, mistake.id, id(901), "Sam's."), "sam"), mistake])).toMatchObject({ followUp: { text: "Wrong family." }, reopened: null });
+  });
+
+  it("leaves a late note from an old result and an untagged follow-up in contact history", () => {
+    for (const text of [followUpNote(id(102), "Called about the previous result."), "Level follow-up: Called Pat."]) {
+      const old = note("2026-12-12T00:00:00Z", text);
+      expect(status([old])).toMatchObject({ followUp: null, reopened: null, otherContact: { at: old.at, by: "Staff" } });
+    }
+  });
+
+  it("does not let a later reopen of an older note undo a new follow-up", () => {
+    const first = note("2026-12-11T00:00:00.000001Z", followUpNote(RESULT, "First."), "leah", id(203));
+    const second = note("2026-12-11T00:00:00.000002Z", followUpNote(RESULT, "Second."), "leah", id(202));
+    const stale = note("2026-12-11T00:00:00.000003Z", reopenNote(RESULT, first.id, id(900), "Late reopen."));
+    expect(status([first, stale, second])).toMatchObject({ followUp: { id: second.id, text: "Second." }, reopened: null });
+  });
+
+  it("never displays the binding IDs as contact-note text", () => {
+    expect(contactNoteText(followUpNote(RESULT, "Called Pat."))).toBe("Level follow-up: Called Pat.");
+    expect(contactNoteText(reopenNote(RESULT, id(202), id(900), "Wrong note."))).toBe("Level follow-up reopened: Wrong note.");
+    expect(contactNoteText("Level follow-up: untagged history.")).toBe("Level follow-up: untagged history.");
   });
 
   it("says so when the notes could not be read, and keeps the row in front", () => {
@@ -80,10 +104,10 @@ describe("whether staff followed up", () => {
   });
 
   it("puts families not followed up first, the oldest result first, with siblings together", () => {
-    const test = (childId: string, parentId: string, day: string) => ({ childId, parentId, completedAt: `2026-12-${day}T00:00:00Z`, placed: { level: "Level 2", topic: "2-1" } });
+    const test = (childId: string, parentId: string, day: string) => ({ resultId: childId === "d" ? RESULT : id(Number(day)), childId, parentId, completedAt: `2026-12-${day}T00:00:00Z`, placed: { level: "Level 2", topic: "2-1" } });
     const rows = placedLowerRows(input({
       tests: [test("a", "f1", "12"), test("b", "f2", "11"), test("c", "f1", "09"), test("d", "f3", "01")], cards: ["a", "b", "c", "d"].map((child_id) => ({ child_id })),
-      notes: new Map([["f1", []], ["f2", []], ["f3", [note("2026-12-02T00:00:00Z", followUpNote("Done."), "d")]]]),
+      notes: new Map([["f1", []], ["f2", []], ["f3", [note("2026-12-02T00:00:00Z", followUpNote(RESULT, "Done."), "d")]]]),
     }));
     expect(rows.map((row) => row.childId)).toEqual(["c", "a", "b", "d"]);
   });
@@ -195,10 +219,10 @@ describe("the reads", () => {
   });
 
   it("finds a follow-up past the first page of notes, and one from more than a year ago", async () => {
-    tables.admin_customer_history = [note(300, "2026-12-11T00:00:00Z", followUpNote("Called.")), ...Array.from({ length: 60 }, (_, n) => note(400 + n, "2026-12-12T00:00:00Z", "Another note."))];
+    tables.admin_customer_history = [note(300, "2026-12-11T00:00:00Z", followUpNote(RESULT, "Called.")), ...Array.from({ length: 60 }, (_, n) => note(400 + n, "2026-12-12T00:00:00Z", "Another note."))];
     expect((await load()).rows[0].followUp).toEqual({ at: "2026-12-11T00:00:00Z", by: "Staff", text: "Called." });
     tables.assessment_v2_attempts = [attempt(101, 1, 11, "2-7", "2025-10-01T00:00:00Z")];
-    tables.admin_customer_history = [note(300, "2025-10-02T00:00:00Z", followUpNote("Called."))];
+    tables.admin_customer_history = [note(300, "2025-10-02T00:00:00Z", followUpNote(RESULT, "Called."))];
     expect((await load()).rows[0].followUp).toMatchObject({ text: "Called." });
   });
 

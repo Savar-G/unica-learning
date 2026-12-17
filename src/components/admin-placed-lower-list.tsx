@@ -30,9 +30,9 @@ function Row({ row, isTest }: { row: PlacedLowerRow; isTest: boolean }) {
     {followUp !== null && followUp !== "unread" && <p className="adm-pl-text">Followed up {when(followUp.at)} (Pacific){by(followUp.by)}: {followUp.text}</p>}
     {reopened && <p className="adm-pl-text">Reopened {when(reopened.at)} (Pacific){by(reopened.by)}: {reopened.text}</p>}
     {otherContact && <p className="adm-pl-text">This family has another contact note from {when(otherContact.at)} (Pacific){by(otherContact.by)}. <Link href={`/admin/customer-activity?family=${row.parentId}&type=note&from=${new Date(otherContact.at).toISOString().slice(0, 10)}`} prefetch={false}>Read the notes</Link></p>}
-    {done && <details className="adm-pl-emails adm-pl-fold"><summary>Saved by mistake?</summary>
-      <div className="adm-pl-act"><PlacedLowerFollowUp parentId={row.parentId} childId={row.childId} child={row.child} reopen /></div></details>}
-    {followUp === null && <div className="adm-pl-act"><PlacedLowerFollowUp parentId={row.parentId} childId={row.childId} child={row.child} /></div>}
+    {followUp && followUp !== "unread" && <details className="adm-pl-emails adm-pl-fold"><summary>Saved by mistake?</summary>
+      <div className="adm-pl-act"><PlacedLowerFollowUp key={followUp.id} parentId={row.parentId} childId={row.childId} child={row.child} resultId={row.resultId} reopenId={followUp.id} /></div></details>}
+    {followUp === null && <div className="adm-pl-act"><PlacedLowerFollowUp parentId={row.parentId} childId={row.childId} child={row.child} resultId={row.resultId} /></div>}
   </article>;
 }
 
@@ -41,7 +41,7 @@ export function PlacedLowerList({ load, isTest }: { load: PlacedLowerLoad; isTes
   if (load.unavailable) return <p role="status" className="adm-pl-empty">The families placed below Level 3 could not be read. Reload to try again.</p>;
   if (!load.rows.length) return null;
   const open = load.rows.filter((row) => !isFollowedUp(row)), done = load.rows.filter(isFollowedUp);
-  const cards = (rows: PlacedLowerRow[]) => <div className="adm-pl-cards">{rows.map((row) => <Row key={row.childId} row={row} isTest={isTest(row.parentId)} />)}</div>;
+  const cards = (rows: PlacedLowerRow[]) => <div className="adm-pl-cards">{rows.map((row) => <Row key={row.resultId} row={row} isTest={isTest(row.parentId)} />)}</div>;
   return <section className="adm-pl-need" aria-labelledby="pl-lower">
     <div className="adm-pl-need-head"><h3 id="pl-lower">Placed below Level 3</h3>
       <span className="adm-pl-count">{open.filter((row) => !isTest(row.parentId)).length}</span>
