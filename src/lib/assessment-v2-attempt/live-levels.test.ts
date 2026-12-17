@@ -56,6 +56,28 @@ it.each([
   })).toEqual(expected);
 });
 
+// UNI-383: Level 2 is a level a Grade 3 child can be placed in. Grade 2 itself never opens, whatever the settings say.
+it.each([
+  { levels: "2-8", grades: undefined }, { levels: "2-8", grades: "" }, { levels: "2-8", grades: "off" }, { levels: "2-8", grades: "2-8" },
+  { levels: "2-8", grades: "1-8" }, { levels: "1-8", grades: "1-12" }, { levels: "2-2", grades: "2-2" }, { levels: "2-8", grades: "2" },
+])("never opens a grade below 3 for levels $levels and grades $grades", async ({ levels, grades }) => {
+  const env = { ASSESSMENT_V2_LIVE_LEVELS: levels, ASSESSMENT_V2_LIVE_GRADES: grades };
+  expect(placementLiveGrades(env)?.lower ?? 3).toBe(3);
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", levels);
+  vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", grades);
+  for (const grade of [1, 2]) {
+    const deps = vi.fn();
+    const response = await startAttemptRoute(new Request("https://example.invalid/api/assessment-v2/attempts", { method: "POST", body: JSON.stringify({ grade }) }),
+      async () => ({ open: true, parentId: null }), deps);
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(deps).not.toHaveBeenCalled();
+  }
+});
+
+it("opens Grades 3 to 8 when Level 2 joins the levels and the grades setting is missing", () => {
+  expect(placementLiveGrades({ ASSESSMENT_V2_LIVE_LEVELS: "2-8" })).toEqual({ lower: 3, upper: 8 });
+});
+
 it.each(["3-6", "3-8"])("rejects a grade above %s before reading the bank or writing an attempt", async (range) => {
   vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", range);
   const nextGrade = Number(range.at(-1)) + 1;

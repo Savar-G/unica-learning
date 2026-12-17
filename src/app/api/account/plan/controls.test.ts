@@ -5,6 +5,7 @@ vi.mock("@/lib/supabase-auth",()=>({sessionClient:async()=>({}),parentId:f.paren
 vi.mock("@/lib/parent-dashboard-access",()=>({parentDashboardAccess:f.access,planManagementAccess:f.access}));
 vi.mock("@/lib/plan-controls-server",()=>({livePauses:()=>({store:{context:f.context}}),restartFamilyPlan:f.restart}));
 vi.mock("@/lib/plan-pause",async(original)=>({...await original<typeof import("@/lib/plan-pause")>(),previewPause:f.preview,confirmPause:f.confirm}));
+import {setProductObserver} from "@/lib/product-monitoring";
 import {POST as pause} from "./pause/route";
 import {POST as restart} from "./restart/route";
 const card="11111111-1111-4111-8111-111111111111",token="a".repeat(64);
@@ -45,4 +46,14 @@ it("a restart whose plan state write failed still answers as a started plan",asy
 it("maps another family's row to not found",async()=>{
  f.preview.mockResolvedValue({ok:false,error:"not_found"});f.restart.mockResolvedValue({ok:false,error:"not_found"});
  expect((await pause(request({card,action:"preview",weeks:1}))).status).toBe(404);expect((await restart(request({card,action:"preview"}))).status).toBe(404);
+});
+// UNI-383: the child's latest finished test is Level 2.
+it("answers a refused restart as a 409 and tells staff, with no family in the note",async()=>{
+ const seen:unknown[]=[];setProductObserver(event=>{seen.push(event);});
+ try{
+  f.restart.mockResolvedValue({ok:false,error:"placed_lower"});
+  const response=await restart(request({card,action:"preview"}));
+  expect(response.status).toBe(409);expect(await response.json()).toEqual({ok:false,error:"placed_lower"});
+  expect(seen).toEqual([{code:"workbook.v2_book_failed",attributes:{step:"level"}}]);
+ }finally{setProductObserver(null);}
 });

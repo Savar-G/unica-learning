@@ -60,6 +60,7 @@ function setup(o: {
     source: {
       inputs: async (id) => (id === CHILD ? (o.inputs ?? child()) : null),
       prepareProfile: async () => ({ ok: true, profile: o.inputs?.profile ?? null }),
+      placedLower: async () => null,
     },
     newId, qrToken: () => `token-${String(++tokens).padStart(12, "0")}`, fileKey: () => `k${ids}`,
     now: () => clock.getTime(), concurrency: o.concurrency ?? 4, budgetMs: o.budgetMs ?? 1e9, handOff: o.handOff,
@@ -87,6 +88,21 @@ async function started(s: ReturnType<typeof setup>) {
 }
 
 describe("a run", () => {
+  // UNI-383: queued before the newer test placed the child in Level 2.
+  it("makes no pages for a child placed in Level 2 since, and none when that cannot be read", async () => {
+    const reason = "This child was placed in Level 2. Level 2 workbooks aren't ready yet.";
+    const lower = setup();
+    lower.deps.source.placedLower = async () => reason;
+    const runId = await started(lower);
+    expect(await runWorkbookJob(runId, lower.deps)).toBe("failed");
+    expect(await lower.runs.run(runId)).toMatchObject({ error: reason, draftId: null });
+    expect((lower.ai as ReturnType<typeof fakeAiClient>).requests).toHaveLength(0);
+    const unread = setup();
+    unread.deps.source.placedLower = async () => { throw new Error("down"); };
+    await runWorkbookJob(await started(unread), unread.deps).catch(() => undefined);
+    expect((unread.ai as ReturnType<typeof fakeAiClient>).requests).toHaveLength(0);
+  });
+
   it("preserves a planning capacity failure without retrying into a missing-plan refusal", async () => {
     const state = setup({ itemPolicy: "approved-v1" });
     const reason = "day 5 page 4 (practice): the on-your-own slot runs 25 px past the bottom of the content area";

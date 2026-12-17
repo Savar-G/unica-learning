@@ -1,6 +1,7 @@
 import { legacyReportCardStatus, reportCheckoutBilling } from "@/lib/report-checkout-store";
 import { liveReferralStarts } from "@/lib/referral-server";
 import { adminSession, type CardSetupRow } from "@/lib/admin-store";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { adminClient } from "@/lib/supabase-auth";
 import { isUuid } from "@/lib/assessment-store";
 import { endCardOperation, holdPlanStart } from "@/lib/family-deletion-store";
@@ -42,14 +43,18 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
   try {
     const receipt = await firstDelivery(workbookDeliveryStore(admin.db), await workbookStore(admin.db).childWorkbooks(card.child_id), card.parent_id, card.child_id);
     if (!receipt) return fail("delivery_receipt_required", 409);
+    const service = adminClient();
+    if (!service) return fail("unavailable", 503);
+    // UNI-383: no plan for a child whose newest finished test is below the levels sold. Asked before any call to Stripe.
+    const lower = await lowerPlacement(service, card.child_id).catch(() => "unread" as const);
+    if (lower === "unread") return fail("unavailable", 503);
+    if (lower) return fail("placed_lower", 409);
     const s = stripe();
     if (!s) return fail("unavailable", 503);
     // #556: a family's deletion request reads no plans, so a plan must not start under one. Started first, this hold makes
     // the request wait for a retry that sees the plan. Requested first, the fence refuses the hold, and so does the delete's
     // hold, from before its final plan read. Every exit releases this route hold. An uncertain create keeps its open plan
     // start record, which refuses deletion until recovery or an admin check closes it (#554).
-    const service = adminClient();
-    if (!service) return fail("unavailable", 503);
     const acceptance = await reportCheckoutBilling(service, card.id);
     if (acceptance.status === "refused") return fail("report_acceptance_required", 409);
     if (acceptance.status === "legacy" && !acceptance.explicit) {

@@ -72,7 +72,7 @@ async function jobRun() {
     template, fit: () => fits, engine: fakePrintEngine(), solver: keySolver(),
     source: {
       inputs: async (id) => (id === CHILD ? { parentId: PARENT, name: "Leah", grade: 1, province: "BC", profile: null, workbooks: [] } : null),
-      prepareProfile: async () => ({ ok: true, profile: null }),
+      prepareProfile: async () => ({ ok: true, profile: null }), placedLower: async () => null,
     },
     newId, qrToken: () => `token-${String(++tokens).padStart(12, "0")}`, fileKey: () => `k${ids}`,
     now: () => clock.getTime(), concurrency: 4, budgetMs: 1e9,

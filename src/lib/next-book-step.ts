@@ -128,6 +128,11 @@ export interface NextBookStepDeps {
    * this step skips it. Absent: no child does.
    */
   v2Child?(input: { parentId: string; childId: string }, signal: AbortSignal): Promise<boolean>;
+  /**
+   * The child's newest finished placement is below the levels sold (lowerPlacement, UNI-383). Asked for every child this
+   * step would prepare, whatever the release mode, the v2 switch or `realFamilies` says. A failed read prepares nothing.
+   */
+  placedLower(childId: string, signal: AbortSignal): Promise<boolean>;
   time: { now(): number; endAt: number };
 }
 
@@ -140,11 +145,20 @@ export type NextBookStepResult =
 
 const outcomeKey = (o: PrepareOutcome) => o.status === "refused" ? `refused:${o.reason}` : o.status;
 
-/** May this family's item be prepared now? Checked right before the item's writes. */
-async function released(item: NextBookDueItem, release: NextBookRelease, deps: NextBookStepDeps, signal: AbortSignal): Promise<boolean> {
+/** Does the release let this family's item through? */
+async function admitted(item: NextBookDueItem, release: NextBookRelease, deps: NextBookStepDeps, signal: AbortSignal): Promise<boolean> {
   if (deps.v2Child && await deps.v2Child({ parentId: item.parentId, childId: item.childId }, signal)) return false;
   if (release.testParents.includes(item.parentId) && await deps.testAccount(item.parentId, signal)) return true;
   return release.mode === "families" && deps.realFamilies && await deps.openPlan({ parentId: item.parentId, childId: item.childId }, signal);
+}
+
+/** The outcome key of a child the step left out because it was placed below the levels sold (UNI-383). */
+export const PLACED_LOWER = "refused:placed-lower";
+
+/** May this family's item be prepared now? Checked right before the item's writes. */
+async function released(item: NextBookDueItem, release: NextBookRelease, deps: NextBookStepDeps, signal: AbortSignal): Promise<"yes" | "no" | "placed-lower"> {
+  if (!await admitted(item, release, deps, signal)) return "no";
+  return await deps.placedLower(item.childId, signal) ? "placed-lower" : "yes";
 }
 
 class Deadline extends Error {}
@@ -207,7 +221,12 @@ export async function runNextBookStep(deps: NextBookStepDeps): Promise<NextBookS
         seenBooks.add(item.workbookId);
         result.due++;
         try {
-          if (!await guard(() => released(item, release, deps, signal))) { result.skipped++; continue; }
+          const answer = await guard(() => released(item, release, deps, signal));
+          if (answer !== "yes") {
+            result.skipped++;
+            if (answer === "placed-lower") result.outcomes[PLACED_LOWER] = (result.outcomes[PLACED_LOWER] ?? 0) + 1;
+            continue;
+          }
           const outcome = await guard(() => call(item.trigger, deps.time.now()));
           result.prepared++;
           const key = outcomeKey(outcome);

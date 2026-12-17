@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const f = vi.hoisted(() => ({ session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), customer: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn(), billing: vi.fn() }));
+const f = vi.hoisted(() => ({ session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), customer: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn(), billing: vi.fn(), lower: vi.fn() }));
+vi.mock("@/lib/lower-placement", () => ({ lowerPlacement: f.lower }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: f.session }));
 vi.mock("@/lib/workbook-delivery-store", () => ({ workbookDeliveryStore: () => ({ receipt: f.receipt }) }));
 vi.mock("@/lib/workbook-store", () => ({ workbookStore: () => ({ childWorkbooks: f.books }) }));
@@ -25,6 +26,7 @@ function request(confirmed = true) { return new Request(`https://example.test/ap
 const context = { params: Promise.resolve({ id }) };
 beforeEach(() => {
   vi.resetAllMocks();
+  f.lower.mockResolvedValue(null);
   f.activity.mockResolvedValue({ data: "saved", error: null });
   f.billing.mockResolvedValue({ data: { status: "legacy" }, error: null });
   planStates.value = null;
@@ -99,6 +101,21 @@ it("requires the separate existing billing confirmation even with a receipt", as
 it("passes the existing billing parameters unchanged once workbook 1's receipt exists", async () => {
   expect((await POST(request(), context)).status).toBe(200);
   expect(f.start).toHaveBeenCalledExactlyOnceWith({ customers: { retrieve: f.customer } }, { cardSetup: id, customer: "customer", price: 79.99, deliveryConfirmed: true }, undefined, undefined, { reserve: "referral-reservation-seam" });
+});
+// UNI-383: a saved card, a delivered book and a plan not started; the latest finished test is Level 2.
+it("starts no plan and never calls Stripe for a child placed in Level 2, or when that cannot be read", async () => {
+  f.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
+  const placed = await POST(request(), context);
+  expect(placed.status).toBe(409); expect(await placed.json()).toEqual({ ok: false, error: "placed_lower" });
+  expect(f.lower).toHaveBeenCalledWith(service, "child");
+  f.lower.mockRejectedValue(new Error("down"));
+  const unread = await POST(request(), context);
+  expect(unread.status).toBe(503); expect(await unread.json()).toEqual({ ok: false, error: "unavailable" });
+  for (const call of [f.stripe, f.start, f.hold, f.billing, f.confirm]) expect(call).not.toHaveBeenCalled();
+  // A later finished test at Level 3 or above lifts it.
+  f.lower.mockResolvedValue(null);
+  expect((await POST(request(), context)).status).toBe(200);
+  expect(f.start).toHaveBeenCalledOnce();
 });
 it("refuses a non-admin before any billing or workbook read", async () => {
   f.session.mockResolvedValue(null);

@@ -26,6 +26,7 @@ const ERRORS: Record<StartPlanError, string> = {
   family_unavailable: "This family is being deleted. A plan cannot be started.",
   payment_refused: "Stripe refused the saved card. Ask the parent to update it in the Account tab before trying again.",
   not_ended: "This child's plan is still running. It cannot be restarted yet.",
+  placed_lower: "This child was placed below Level 3, and those workbooks aren't ready yet. No plan was started.",
 };
 
 /**

@@ -14,6 +14,7 @@ import { stripeCards } from "@/lib/stripe-subscriptions";
 
 const h = vi.hoisted(() => ({ rows: null as unknown, client: null as unknown, service: null as unknown, session: null as unknown }));
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/lower-placement", () => ({ lowerPlacement: async () => null }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: async () => h.session }));
 vi.mock("@/lib/card-reconcile-server", async (original) => ({ ...(await original<typeof import("@/lib/card-reconcile-server")>()), liveCardRows: () => h.rows }));
 vi.mock("@/lib/stripe", async (original) => ({ ...(await original<typeof import("@/lib/stripe")>()), stripe: () => h.client }));
