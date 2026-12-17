@@ -144,7 +144,11 @@ describe("no email sender reaches the plan gate", () => {
     const edges = imports("src/lib/monthly-summary-email-store.ts").filter((i) => i.to === "src/lib/parent-dashboard-access.ts");
     expect(edges.map((e) => e.names)).toEqual(["{ dashboardSwitchOpen }"]);
     const source = readFileSync("src/lib/parent-dashboard-access.ts", "utf8");
-    const body = source.slice(source.indexOf("export async function dashboardSwitchOpen"), source.indexOf("/** Server-only gate of the dashboard"));
+    const start = source.indexOf("export async function dashboardSwitchOpen");
+    const end = source.indexOf("export async function parentDashboardAccess");
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const body = source.slice(start, end);
     expect(body).toContain("markedFamily(parent, db, signal)");
     expect(body).not.toMatch(/familyPlanAccess|childPlanAccess|familyHasPlanHistory|parentDashboardAccess/);
   });
