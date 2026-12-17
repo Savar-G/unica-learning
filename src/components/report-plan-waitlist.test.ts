@@ -11,6 +11,7 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("@/lib/track", () => ({ track }));
 
 const request = vi.fn<typeof fetch>();
+const scroll = vi.fn<Element["scrollIntoView"]>();
 let host: HTMLDivElement;
 let root: Root;
 
@@ -20,6 +21,8 @@ beforeEach(() => {
   request.mockReset();
   push.mockReset();
   track.mockReset();
+  scroll.mockReset();
+  vi.spyOn(Element.prototype, "scrollIntoView").mockImplementation(function (this: Element, options) { scroll.call(this, options); });
   host = document.body.appendChild(document.createElement("div"));
   root = createRoot(host);
 });
@@ -27,6 +30,7 @@ beforeEach(() => {
 afterEach(async () => {
   await act(async () => root.unmount());
   host.remove();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
@@ -98,4 +102,63 @@ it("returns an expired session to sign-in with the same report address", async (
   await click();
   expect(push).toHaveBeenCalledExactlyOnceWith("/sign-in?next=" + encodeURIComponent(url));
   expect(status().textContent).toBe("");
+});
+
+it("brings the confirmation into view and focuses it after a join, without scrolling on load", async () => {
+  await render();
+  expect(scroll).not.toHaveBeenCalled();
+  request.mockResolvedValueOnce(Response.json({ ok: true, state: "joined" }));
+  button().focus();
+  await click();
+  expect(scroll).toHaveBeenCalledExactlyOnceWith({ block: "nearest" });
+  expect(scroll.mock.contexts[0]).toBe(status());
+  expect(document.activeElement).toBe(status());
+});
+
+it("does not scroll or move focus when a saved report loads already joined", async () => {
+  await render(true);
+  expect(scroll).not.toHaveBeenCalled();
+  expect(document.activeElement).toBe(document.body);
+  await click();
+  expect(scroll.mock.contexts).toEqual([status()]);
+});
+
+it("brings each failed-join message into view and keeps focus on the button for a retry", async () => {
+  await render();
+  for (const times of [1, 2]) {
+    request.mockResolvedValueOnce(Response.json({ ok: false, error: "store_failed" }, { status: 502 }));
+    await click();
+    expect(scroll).toHaveBeenCalledTimes(times);
+    expect(scroll.mock.contexts[times - 1]).toBe(host.querySelector('[role="alert"]'));
+    expect(document.activeElement).toBe(button());
+  }
+});
+
+it("leaves focus where the parent moved it while the join was sending", async () => {
+  await render();
+  const elsewhere = host.appendChild(document.createElement("input"));
+  const pending = Promise.withResolvers<Response>();
+  request.mockReturnValueOnce(pending.promise);
+  await click();
+  elsewhere.focus();
+  await act(async () => pending.resolve(Response.json({ ok: true, state: "joined" })));
+  expect(document.activeElement).toBe(elsewhere);
+  expect(scroll.mock.contexts).toEqual([status()]);
+});
+
+it.each([
+  ["the report's own header", "support-root", "nav", "sticky", "94px"],
+  ["the dashboard's header on a phone", "pd-main", "pd-top", "sticky", "94px"],
+  ["the dashboard's header on a computer, which scrolls away", "pd-main", "pd-top", "static", "0px"],
+])("keeps the message clear of %s", async (_name, parent, name, position, margin) => {
+  const frame = document.body.appendChild(document.createElement("div"));
+  frame.className = parent;
+  const header = frame.appendChild(document.createElement("header"));
+  header.className = name;
+  header.style.position = position;
+  vi.spyOn(header, "getBoundingClientRect").mockReturnValue(new DOMRect(0, 0, 320, 93.5));
+  await render(true);
+  await click();
+  expect((status() as HTMLElement).style.scrollMarginBlockStart).toBe(margin);
+  frame.remove();
 });
