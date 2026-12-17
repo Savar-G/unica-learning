@@ -342,22 +342,26 @@ export async function joinWaitlist(
   const loaded = await load(admin, parentId, reportId, "waitlist");
   if ("ok" in loaded) return loaded;
   const { report, parent } = loaded;
-  const owner = { parentId, childId: report.child_id };
-  let eligible: Awaited<ReturnType<typeof readWaitlistEligibility>>;
-  try {
-    eligible = await readWaitlistEligibility(admin, owner, await readEnrolment(admin, owner));
-  } catch {
-    console.error("[next-step] waitlist eligibility read failed");
-    return fail("store_failed", 502);
+  let eligibleAttemptId: string | undefined;
+  // A v1 report's stored waitlist action already existed. The new rule applies to v2 reports and card steps diverted to Level 2.
+  if (report.v2 || report.lowerWaitlistAttemptId) {
+    const owner = { parentId, childId: report.child_id };
+    try {
+      const eligibility = await readWaitlistEligibility(admin, owner, await readEnrolment(admin, owner));
+      if (!eligibility) return fail("invalid", 409);
+      eligibleAttemptId = eligibility.attemptId;
+    } catch {
+      console.error("[next-step] waitlist eligibility read failed");
+      return fail("store_failed", 502);
+    }
   }
-  if (!eligible) return fail("invalid", 409);
   const province = report.assessment!.province;
   // Returning children join with the latest test we checked for eligibility. Keep the existing attribution for other joins.
-  const lower = eligible.attemptId ? null : await newestLower(admin, report.child_id).catch(() => {
+  const lower = eligibleAttemptId ? null : await newestLower(admin, report.child_id).catch(() => {
     console.error("[next-step] waitlist newest placement read failed");
     return null;
   });
-  const v2AttemptId = eligible.attemptId ?? lower?.attemptId ?? report.lowerWaitlistAttemptId ?? (report.v2 ? report.id : null);
+  const v2AttemptId = eligibleAttemptId ?? lower?.attemptId ?? report.lowerWaitlistAttemptId ?? (report.v2 ? report.id : null);
   const joinedReport = `${origin}${reportPath(v2AttemptId ?? report.id)}`;
   const { data, error } = await admin.from("waitlist_joins")
     // A v2 report's id is its attempt's. Use the newest lower placement when applicable and keep the first join.

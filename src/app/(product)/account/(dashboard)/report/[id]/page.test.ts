@@ -317,13 +317,24 @@ describe("a family the switch does not open to", () => {
   });
 
   it("gets today's waitlist report, byte for byte", async () => {
-    state.adminAvailable = true;
     state.report = { view: { ...sampleReportView(), id: ID, province: "ON", model: { ...sampleReportView().model, callToAction: "waitlist" } }, childId: CHILD };
     const out = await open();
     await expect(out).toMatchFileSnapshot("./report-waitlist.golden.html");
     expect(out).toContain("Join the waitlist");
     expect(out).not.toContain("pd-");
   });
+});
+
+it.each(["saved card", "ended plan", "failed plan read"])("keeps the stored Ontario waitlist button with a %s", async history => {
+  state.adminAvailable = true;
+  state.saved = history === "saved card";
+  state.report = { view: { ...sampleReportView(), id: ID, province: "ON", model: { ...sampleReportView().model, callToAction: "waitlist" } }, childId: CHILD };
+  readV2ReportEnrolment.mockResolvedValue("v2-book");
+  if (history === "failed plan read") readV2ReportEnrolment.mockRejectedValue(new Error("Synthetic plan read failure"));
+  readWaitlistEligibility.mockResolvedValue(null);
+  expect(await open()).toContain("Join the waitlist");
+  expect(readV2ReportEnrolment).not.toHaveBeenCalled();
+  expect(readWaitlistEligibility).not.toHaveBeenCalled();
 });
 
 // An unread latest placement cannot open the legacy checkout.
@@ -368,7 +379,6 @@ describe("a family the switch opens to", () => {
   });
   const family = (over: Partial<ChildView> = {}) => { state.dashboard = { children: [child(over)], remembered: null, pinSet: true, timeZoneSaved: true }; };
   const waitlist = () => {
-    state.adminAvailable = true;
     state.report = { view: { ...sampleReportView(), id: ID, province: "ON", model: { ...sampleReportView().model, callToAction: "waitlist" } }, childId: CHILD };
     family({ stage: "report_ready_waitlist", opensOn: "report_waitlist" });
   };

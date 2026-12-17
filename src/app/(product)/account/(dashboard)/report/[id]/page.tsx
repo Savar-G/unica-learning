@@ -83,15 +83,13 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   const lower = offersPlan ? await lowerPlacementForReport(childId) : "none";
   if (lower === "unread") return readOnly;
-  if (lower === "lower" || report.view.model.callToAction === "waitlist") {
+  if (lower === "lower") {
     const admin = adminClient();
     if (!admin) return readOnly;
     const owner = { parentId: parent, childId };
     const eligible = await readV2ReportEnrolment(admin, owner)
       .then(enrolment => readWaitlistEligibility(admin, owner, enrolment)).catch(() => null);
     if (!eligible) return readOnly;
-  }
-  if (lower === "lower") {
     const child = report.view.childName;
     const nextSlot = <ReportPlanWaitlist
       state={{ reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) }}

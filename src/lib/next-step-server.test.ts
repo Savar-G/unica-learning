@@ -276,6 +276,22 @@ describe("an older report of a child since placed in Level 2", () => {
   });
 });
 
+it.each(["saved card", "ended plan", "failed plan read"])("keeps a stored Ontario waitlist join with a %s", async history => {
+  v1Report = { ...v1Report, cta: "waitlist", assessment: { province: "ON", grade: 4 } };
+  if (history === "saved card") savedCard = "legacy";
+  if (history === "ended plan") planStates.set("child-1", { kind: "ended" });
+  if (history === "failed plan read") planReadFails = true;
+  const response = await waitlistRoute.POST(new Request("https://unica.test/api/account/waitlist", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ report: REPORT }),
+  }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true, state: "joined" });
+  expect(waitlistRows.get("child-1")).toEqual({ parent_id: PARENT, child_id: "child-1", report_id: REPORT, v2_attempt_id: null, province: "ON" });
+  expect(mutations).toEqual(["/rest/v1/waitlist_joins"]);
+  expect(cardRequests).not.toContain("/rest/v1/child_plan_states");
+  expect(stripeFake.calls).toBe(0);
+});
+
 // UNI-324: the card step of a v2 report. The id is the attempt's; the step opens in every Canadian province for a child
 // with a start topic, never for a "Clear" child, a check-in, or a US family while no USD price exists (R4).
 describe("the card step of a v2 report", () => {
