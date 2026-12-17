@@ -709,7 +709,8 @@ describe("more date forms", () => {
     for (let n = 3; n <= 12; n++) expect(levels).toContain(`level-${n}`);
     for (const level of levels) {
       const before = titles.length;
-      walk(JSON.parse(readFileSync(join(dir, level, "topic-map.json"), "utf8")));
+      // Level 2 has placement questions and no workbook yet, so its titles are in the draft (UNI-383).
+      walk(JSON.parse(readFileSync(join(dir, level, level === "level-2" ? "placement-draft.json" : "topic-map.json"), "utf8")));
       expect(titles.length, level).toBeGreaterThan(before);
     }
     expect(titles.length).toBeGreaterThan(100);
