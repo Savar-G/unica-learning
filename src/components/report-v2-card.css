@@ -460,7 +460,7 @@ button.report-v2-action:disabled { cursor: wait; }
   .support-page.support-wide:has(> article.report-v2-card) { padding-block-start: 18px; }
   .support-root > .nav:has(.report-v2-nav) .in { padding-inline: 16px; flex-wrap: wrap; }
   .report-v2-nav { flex-wrap: wrap; }
-  .report-v2-card { gap: 14px; line-height: 1.45; }
+  .report-v2-card { --report-card-gap: 14px; line-height: 1.45; }
   .report-v2-header { grid-template-columns: minmax(0, 1fr); gap: 10px; }
   .support-page .report-v2-card .report-v2-header h1 { font-size: 30px; }
   .report-v2-header .report-v2-meta { font-size: 13px; justify-items: stretch; }
