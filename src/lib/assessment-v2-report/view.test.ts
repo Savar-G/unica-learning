@@ -1,3 +1,4 @@
+import type { NewestLower } from "@/lib/lower-placement";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fc from "fast-check";
@@ -745,8 +746,8 @@ describe("buildV2ReportFromStore", () => {
     expect(next.call?.href).toBeTruthy();
   });
 
-  it("offers the waitlist on an earlier report once the child's newest test is below Level 3, and fails when that cannot be read (UNI-383)", async () => {
-    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "");
+  it.each(["", "on"])("has no next step on an older report once the child's newest test is below Level 3, or when that cannot be read (UNI-383, waitlist setting %j)", async (waitlist) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", waitlist);
     const source = memoryBankStore();
     await importAndFreeze(source, withOwnPrompts(levelDraft("since-lower", "6", {}), "Since lower"));
     const { store, id, childReader, high } = await seeded({ reportOnly: false, pinnedQuestions: true }, source);
@@ -758,17 +759,34 @@ describe("buildV2ReportFromStore", () => {
       planOnce: async () => { throw new Error("No workbook here"); },
       liveLevels: async () => [], snapshot: async () => null, interests: async () => [], report: vi.fn(),
     };
-    const load = (placedLower: (childId: string) => Promise<boolean>) => buildV2ReportFromStore({
-      attemptStore: store, bankStore: source, childReader, parentId: PARENT, attemptId: id, planningStore, placedLower, card: { src: "account" },
+    const load = (newestLower?: (childId: string) => Promise<NewestLower | null>) => buildV2ReportFromStore({
+      attemptStore: store, bankStore: source, childReader, parentId: PARENT, attemptId: id, planningStore, newestLower, card: { src: "account" },
     });
     const asked: string[] = [];
-    const before = await load(async (childId) => { asked.push(childId); return false; });
-    const after = await load(async () => true);
-    if (before.status !== "found" || after.status !== "found") throw new Error("Expected an owned report");
+    const card = async (newestLower?: (childId: string) => Promise<NewestLower | null>) => {
+      const loaded = await load(newestLower);
+      if (loaded.status !== "found" || !loaded.report.card) throw new Error("Expected an owned report");
+      return { report: loaded.report, card: loaded.report.card };
+    };
+    const lower = { attemptId: "newest", levelId: "level-2", levelName: "2", live: false };
+    const before = await card(async (childId) => { asked.push(childId); return null; });
     expect(asked).toEqual(["child-1"]);
-    expect(before.report.purchase.kind).toBe("purchase");
-    expect(after.report.purchase).toEqual({ kind: "waitlist" });
-    await expect(load(async () => { throw new Error("down"); })).rejects.toThrow("down");
+    expect(before.report.purchase.kind).toBe(waitlist ? "waitlist" : "purchase");
+    expect(before.card).toEqual((await card()).card);
+    // The child's newest report is this one: not older, so nothing changes.
+    expect((await card(async () => ({ ...lower, attemptId: id }))).card).toEqual(before.card);
+
+    const none = { plan: null, call: null, dashboard: null };
+    const older = await card(async () => lower);
+    expect(older.report.purchase).toEqual({ kind: "none", reason: "report-only" });
+    expect(older.card.next).toMatchObject({ ...none, older: { link: { href: "/account/report/newest" } } });
+    const unread = await card(async () => { throw new Error("down"); });
+    expect(unread.report.older).toBe("unread");
+    expect(unread.card.next).toMatchObject({ ...none, older: null });
+    for (const one of [older.card, unread.card]) {
+      expect(one).toMatchObject({ included: null, placement: { level: "Level 6", goal: before.card.placement.goal }, date: before.card.date, found: { strong: before.card.found.strong, work: before.card.found.work }, full: before.card.full });
+      expect(one.reach).toMatchObject({ start: null, below: null, steps: before.card.reach?.steps });
+    }
   });
 
   it("shows parent-facing findings and continues a Grade 3 Workbook 1 start at topic 19 into measured Level 4", async () => {

@@ -1,13 +1,13 @@
 import "server-only";
-import { lowerPlacement } from "@/lib/lower-placement";
+import { newestLower } from "@/lib/lower-placement";
+import { readOlderReport, type OlderReport } from "@/lib/older-report";
 import { adminClient } from "@/lib/supabase-auth";
 
-/** Whether the child's newest finished placement is below the levels sold. True when it cannot be read: nothing is sold then. */
-export async function placedLower(childId: string): Promise<boolean> {
-  const admin = adminClient();
-  if (!admin) return true;
-  return lowerPlacement(admin, childId).then((lower) => lower !== null, (error) => {
-    console.error("[report] newest placement read failed", error instanceof Error ? error.message : String(error));
-    return true;
-  });
+/** Whether a report is older than a newest placement below the levels sold, and which one. "unread" sells nothing. */
+export async function olderReport(childId: string, reportId: string): Promise<OlderReport | null> {
+  return readOlderReport(async () => {
+    const admin = adminClient();
+    if (!admin) throw new Error("no admin client");
+    return newestLower(admin, childId);
+  }, reportId);
 }

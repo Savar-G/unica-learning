@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lowerBookWords, lowerRunWords, lowerWorkbookWords } from "./lower-book";
-import { lowerPlacement, lowerPlacementProblem, lowerStart, otherStartProblem } from "./lower-placement";
+import { lowerPlacement, lowerPlacementProblem, newestLower, lowerStart, otherStartProblem } from "./lower-placement";
 import { FROZEN_LEVELS, lowerTablesClient, testOf, type LowerTables } from "./lower-placement.fixture";
 
 // UNI-383: the one answer to "is this child's latest finished test below the levels sold?", over made-up rows.
@@ -28,6 +28,12 @@ describe("the latest finished test", () => {
     expect(await lowerPlacement(world([lower, before]), CHILD)).toEqual(LEVEL_2);
     expect(await lowerPlacement(world([before, lower]), CHILD)).toEqual(LEVEL_2);
     expect(await lowerPlacement(world([after, before, lower]), CHILD)).toBeNull();
+  });
+
+  it("names the test it comes from for an older report", async () => {
+    const rows = world([testOf(CHILD, "3-4", "2026-11-01"), testOf(CHILD, "2-7", "2026-12-01")]);
+    expect(await newestLower(rows, CHILD)).toEqual({ ...LEVEL_2, attemptId: "attempt-2-7-2026-12-01" });
+    expect(await newestLower(world([testOf(CHILD, "3-4", "2026-12-01")]), CHILD)).toBeNull();
   });
 
   it("is not changed by an open or abandoned test", async () => {

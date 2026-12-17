@@ -83,8 +83,8 @@ vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), 
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
-const placedLower = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/lower-placement-server", () => ({ placedLower }));
+const olderReport = vi.hoisted(() => vi.fn<typeof import("@/lib/lower-placement-server").olderReport>());
+vi.mock("@/lib/lower-placement-server", () => ({ olderReport }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => state.previewFlow ? flowDb : state.testAccount || state.adminAvailable || state.checkout ? {
@@ -233,7 +233,7 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
-  placedLower.mockReset().mockResolvedValue(false);
+  olderReport.mockReset().mockResolvedValue(null);
   checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   reportRushState.mockReset().mockResolvedValue({ state: null, rushed: false });
   loadV2.mockReset();
@@ -319,15 +319,35 @@ describe("a family the switch does not open to", () => {
   });
 });
 
-// UNI-383: placedLower is true for a child since placed below Level 3, and when the newest test cannot be read.
+// UNI-383: a first-version report of a child whose newest test starts below Level 3.
 describe("an older report of a child since placed in Level 2", () => {
-  it("still opens, and sells nothing", async () => {
-    placedLower.mockResolvedValue(true);
+  const NEWEST = "44444444-4444-4444-8444-444444444444";
+  const OLDER = { attemptId: NEWEST, levelId: "level-2", levelName: "2", live: false };
+  const SELLING = /CAD 79\.99|Start Leah&#x27;s plan|workbook.1|waitlist|rpt-book-one|rpt-help/i;
+  beforeEach(() => { state.report = { view: { ...sampleReportWithBook(), id: ID }, childId: CHILD, assessmentId: ID }; });
+
+  it("keeps its date and level, and replaces the next step with the note and a link to the newest report", async () => {
+    const before = await open();
+    expect(before).toContain('id="rpt-book-one"');
+    olderReport.mockResolvedValue(OLDER);
     const out = await open();
-    expect(placedLower).toHaveBeenCalledWith(CHILD);
+    expect(olderReport).toHaveBeenCalledWith(CHILD, ID);
+    expect(out).toContain("This is an older result. Leah&#x27;s newest test starts at Level 2. Level 2 workbooks aren&#x27;t ready yet, so there&#x27;s nothing to order right now.");
+    expect(out).toContain(`<a href="/account/report/${NEWEST}">See Leah&#x27;s newest report</a>`);
+    expect(out).not.toMatch(SELLING);
+    const header = (html: string) => html.match(/<header class="rpt-head">[^]*?<\/header>/)?.[0];
+    expect(header(out)).toBeTruthy();
+    expect(header(out)).toBe(header(before));
+    expect(planOffer).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows no next step and no note when the newest test cannot be read", async () => {
+    olderReport.mockResolvedValue("unread");
+    const out = await open();
     expect(out).toContain("Leah");
-    expect(out).not.toContain("CAD 79.99");
-    expect(out).not.toContain("Start Leah&#x27;s plan");
+    expect(out).not.toMatch(SELLING);
+    expect(out).not.toContain("This is an older result.");
+    expect(out).not.toContain('id="rpt-next"');
     expect(planOffer).not.toHaveBeenCalled();
   });
 });
@@ -663,6 +683,26 @@ describe("a v2 attempt id", () => {
     expect(out).toContain("Sam");
     expect(out).not.toContain('id="rpt-next"');
     expect(loadV2).toHaveBeenCalledWith(expect.anything(), expect.anything(), ID, undefined, { plan: "saved-start" });
+  });
+
+  // UNI-383: the backup report. The results stay; the next step is the note, with the signup pause on or off.
+  it.each([false, true])("replaces the backup report's next step when the child's newest test is in Level 2 (paused: %s)", async (paused) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    if (paused) vi.stubEnv("SIGNUP_PAUSE_FROM", state.createdAt);
+    await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Leah");
+    const loaded = await loadV2.mock.results[0].value;
+    if (loaded.status !== "found") throw new Error("Expected a report");
+    const older = { attemptId: "44444444-4444-4444-8444-444444444444", levelId: "level-2", levelName: "2", live: false };
+    loadV2.mockResolvedValue({ ...loaded, report: { ...loaded.report, purchase: { kind: "none", reason: "report-only" }, older } });
+    const out = await open();
+    expect(out).toContain("This is an older result. Leah&#x27;s newest test starts at Level 2. Level 2 workbooks aren&#x27;t ready yet, so there&#x27;s nothing to order right now.");
+    expect(out).toContain('href="/account/report/44444444-4444-4444-8444-444444444444"');
+    expect(out).toContain("Level 4");
+    expect(out).not.toContain("waitlist");
+    loadV2.mockResolvedValue({ ...loaded, report: { ...loaded.report, purchase: { kind: "none", reason: "report-only" }, older: "unread" } });
+    const unread = await open();
+    expect(unread).not.toContain("This is an older result.");
+    expect(unread).not.toContain('id="rpt-next"');
   });
 
   // UNI-345 (P6): the parent's last step after the test opens the report with ?ready=1, under the banner; the report is unchanged.

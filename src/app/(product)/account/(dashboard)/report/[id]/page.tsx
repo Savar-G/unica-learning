@@ -6,7 +6,9 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-style";
 import { pageMetadata } from "@/lib/metadata";
-import { placedLower } from "@/lib/lower-placement-server";
+import { olderReport } from "@/lib/lower-placement-server";
+import { olderReportNote } from "@/lib/older-report";
+import { OlderReportNote } from "@/components/older-report-note";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
 import { reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
@@ -73,12 +75,11 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   ]);
   const paused = pause !== "open";
   if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
-  const readOnly = <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside /></SupportPage>;
-  if (paused) return readOnly;
   const { childId } = report;
-  const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   // UNI-383: an older report sells nothing to a child since placed below Level 3, or while that cannot be read.
-  if (offersPlan && await placedLower(childId)) return readOnly;
+  const older = await olderReport(childId, id);
+  if (paused || older) return <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside older={older} /></SupportPage>;
+  const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
 
   // The dashboard (#551, #552), for the families its switch opens to; everyone else gets the page below, as it was.
@@ -180,7 +181,9 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
     : candidateCard;
   // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
-  const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
+  const older = v2.status === "found" ? v2.report.older : null;
+  const olderNote = v2.status === "found" ? olderReportNote(older, v2.report.view.childName) : null;
+  const requestPreview = !older && admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
   }
@@ -195,7 +198,8 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
           ? card
             ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlistReport
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={older ? olderNote && <div className="rpt-next"><OlderReportNote note={olderNote} /></div>
+                : ctx.paused ? null : waitlistReport
                 ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
                 : await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}

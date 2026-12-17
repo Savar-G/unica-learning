@@ -211,6 +211,28 @@ describe("the level beside Starts at", () => {
   });
 });
 
+describe("an older report of a child since placed in Level 2", () => {
+  const older = { attemptId: "newest", levelId: "level-2", levelName: "2", live: false };
+
+  it("keeps the catch-up road, without a word about workbooks", () => {
+    const input = lowStartInput("3", "3-9", 5);
+    expect(renderCard(input)).toContain("What Workbook 1 covers");
+    const html = renderCard({ ...input, older });
+    expect(html).toContain("This is an older result.");
+    expect(html).toContain('href="/account/report/newest"');
+    expect(html).toContain("from topic 9 of 20");
+    expect(html).not.toMatch(/Workbooks? \d|Printed workbooks|waitlist|Start Leah/);
+  });
+
+  // A family with a plan or an ended plan sees the same note, not the dashboard step.
+  it("shows the same note to a family that had a plan", () => {
+    const input = lowStartInput("3", "3-9");
+    input.planning.enrolment = "v2-book";
+    expect(reportCardView(input)?.next.dashboard).not.toBeNull();
+    expect(reportCardView({ ...input, older })?.next).toMatchObject({ dashboard: null, plan: null, call: null, older: { text: expect.stringContaining("nothing to order right now") } });
+  });
+});
+
 describe("at-grade report view", () => {
   it.each([
     { grade: 6, subdivision: "BC", label: "Grade 6" },

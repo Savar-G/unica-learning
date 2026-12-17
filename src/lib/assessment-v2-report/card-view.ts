@@ -1,3 +1,4 @@
+import { olderReportNote, type OlderReport } from "@/lib/older-report";
 import type { AttemptV2Result } from "@/lib/assessment-v2-attempt/types";
 import { fillWording as fill, fixedWording as word, topicNames, type ReportState, type TopicName } from "@/lib/report-wording";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
@@ -26,6 +27,8 @@ interface ReportCardInput {
   clearWaitlist?: boolean;
   /** Workbooks of the start's level can be ordered. Level 2 can be placed into before its workbooks are ready. */
   startLevelLive?: boolean;
+  /** The child's newest test is below the levels sold and this is an older report: results only, and a note. */
+  older?: OlderReport | null;
   onMissingTopic?: () => void;
 }
 
@@ -127,7 +130,8 @@ export function reportCardView(input: ReportCardInput) {
   const enrolment = planning?.enrolment;
   // A Clear with the waitlist aims at the next grade, the way every other report shows its goal (decision 2026-12-12).
   const clearWaitlist = clear && input.clearWaitlist === true && measured !== undefined;
-  const starting = clear ? clearWaitlist : enrolment === "none";
+  const older = input.older ?? null;
+  const starting = older ? false : clear ? clearWaitlist : enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
   const nextGrade = clearWaitlist ? String((ladderPosition(measured) ?? Number(measured)) + 1) : null;
   const G = nextGrade ? localizedGrade(nextGrade, input.subdivision)
@@ -255,10 +259,11 @@ export function reportCardView(input: ReportCardInput) {
       afterGoal: difference < 0 && grade < 12
         ? fill("reach.thenBehind", { child, afterS: localizedGrade(String(grade + 1), input.subdivision) })
         : catchUpView ? `Then keep going at ${child}'s own pace.` : fill("reach.then", { child }),
-      start: !start ? null : start.stillStarts ? fill("reach.workbookStill", { start: startName })
+      workbooks: !older,
+      start: !start || older ? null : start.stillStarts ? fill("reach.workbookStill", { start: startName })
         : start.index && start.total ? fill("reach.workbookStart", { start: startName, i: start.index, N: start.total, W: reportGradeLabel(start.levelName) })
         : fill("reach.workbookFallback", { start: startName }),
-      below: start?.foundationGrade ? fill("reach.workbookBelow", { L: start.foundationGrade }) : null,
+      below: start?.foundationGrade && !older ? fill("reach.workbookBelow", { L: start.foundationGrade }) : null,
       topicGroups: catchUpView ? [
         ...catchUpView.grades.map(({ label, topics, firstTopic }) => ({
           label: `${label} · ${fill("reach.topicCount", { topics: topics.length })}`, topics, firstTopic,
@@ -278,9 +283,10 @@ export function reportCardView(input: ReportCardInput) {
       startLabel,
       plan: starting && startLabel && startPlanHref ? { label: startLabel, href: startPlanHref } : null,
       call: starting && callHref ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,
-      clearCall: clear && !clearWaitlist && callHref
+      older: olderReportNote(older, input.childName),
+      clearCall: !older && clear && !clearWaitlist && callHref
         ? { heading: fill("next.clearHead", { child }), label: word("next.clearButton"), href: callHref } : null,
-      dashboard: (clear ? enrolment === "v2-book" : enrolled)
+      dashboard: !older && (clear ? enrolment === "v2-book" : enrolled)
         ? { label: fill("next.dashboard", { child }), href: input.dashboardHref } : null,
     },
     included: starting ? {
