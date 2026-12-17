@@ -9,6 +9,7 @@ import { startPhotoCheck } from "@/lib/scan-photo-check-start";
 import { scanCropStore } from "@/lib/scan-crops-store";
 import { normalizeScanPhoto, readScanBody, type SpreadPage } from "@/lib/scan-photo-image";
 import { discardScanManualReview, offerScanManualReview, offerUnmatchedScan, scanManualReviewEnabled } from "@/lib/scan-manual-review";
+import { readRetakeCause } from "@/lib/scan-retake-cause";
 import { retakeCandidate, retakePlacement } from "@/lib/scan-retake";
 import { SCAN_REJECT_REASONS, type ScanRejectReason } from "@/lib/scan-states";
 import type { Database } from "@/lib/database";
@@ -88,22 +89,23 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
       // Only a page that already has a photo, or is not this child's, lets the other page of a spread take this photo.
       if (!["duplicate", "page"].includes(identified.data)) break;
     }
+    const qrCause = refusal === "qr" && "retakeCause" in normalized ? normalized.retakeCause : undefined;
     if (mine < 0 && refusal === "duplicate" && refusedToken) duplicate = await duplicateOf(admin, parent, refusedToken);
     if (mine < 0 && !bound && scanManualReviewEnabled() && (refusal === "qr" || (refusal === "page" && unmatchedCodes === pages.length))) {
       const kept = await offerUnmatchedScan(admin, parent, id, normalized, refusal, isUuid(replace) ? replace : undefined);
-      if (kept) return scanJson({ error: refusal }, 422);
+      if (kept) return scanJson({ error: refusal, ...retakeDetails(qrCause) }, 422);
     }
-    if (mine < 0) throw new Error(refusal ?? "image");
+    if (mine < 0) throw new Error(refusal ?? "image", { cause: qrCause });
     const page = pages[mine];
     if (replaces) {
       const placement = await retakePlacement(admin, parent, replaces, id, page.bytes);
-      if (placement === "unavailable") {
+      if (placement.status === "unavailable") {
         await rejectPhoto(admin, parent, id, "unavailable");
         return scanJson({ error: "unavailable" }, 503);
       }
-      if (placement === "flat") {
-        if (await offerScanManualReview(admin, parent, id, replaces, page)) return scanJson({ error: "flat" }, 422);
-        throw new Error(placement);
+      if (placement.status === "flat") {
+        if (await offerScanManualReview(admin, parent, id, replaces, page)) return scanJson({ error: "flat", ...retakeDetails(placement.retakeCause) }, 422);
+        throw new Error("flat", { cause: placement.retakeCause });
       }
       const staged = await admin.rpc("stage_scan_retake", { p_parent: parent, p_id: id, p_old: replaces.id });
       if (staged.error || !staged.data) throw new Error("refused");
@@ -144,8 +146,13 @@ export async function PUT(request: Request, { params }: RouteContext<"/api/accou
     await rejectPhoto(admin, parent, id, scanRejectReason(error));
     const code = error instanceof Error && ["qr", "size", "page", "duplicate", "flat"].includes(error.message) ? error.message : "image";
     // A duplicate names its page, and the photo the new one may replace (a ready photo not sent): never a problem (#4).
-    return scanJson(code === "duplicate" && duplicate ? { error: code, ...duplicate } : { error: code }, 422);
+    return scanJson(code === "duplicate" && duplicate ? { error: code, ...duplicate } : { error: code, ...retakeDetails(error instanceof Error ? error.cause : undefined) }, 422);
   }
+}
+
+function retakeDetails(value: unknown) {
+  const retakeCause = readRetakeCause(value);
+  return retakeCause && retakeCause !== "unknown" ? { retakeCause } : {};
 }
 
 function scanRejectReason(error: unknown): ScanRejectReason {
@@ -231,8 +238,8 @@ async function spreadPhoto(admin: SupabaseClient<Database>, parent: string, chil
     } else {
       if (replaces.kind === "unfinished") return fail("duplicate");
       const placement = await retakePlacement(admin, parent, replaces, id, page.bytes);
-      if (placement === "flat" && await offerScanManualReview(admin, parent, id, replaces, page)) return { id, state: "flat" };
-      if (placement !== "accepted") return fail(placement);
+      if (placement.status === "flat" && await offerScanManualReview(admin, parent, id, replaces, page)) return { id, state: "flat" };
+      if (placement.status !== "accepted") return fail(placement.status);
       const staged = await admin.rpc("stage_scan_retake", { p_parent: parent, p_id: id, p_old: replaces.id });
       if (staged.error || !staged.data) return fail("refused");
     }

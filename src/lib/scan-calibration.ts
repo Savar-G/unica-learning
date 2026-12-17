@@ -19,6 +19,7 @@ import { anchoredFit } from "@/lib/scan-anchors";
 import { agreeing, smoothField, type Anchor } from "@/lib/scan-mesh-field";
 import { paperChroma, paperEdges, paperEdgeOutlines } from "@/lib/scan-paper-edges";
 import { noteScanCode, noteScanMarks, type AnswerPlacement, type CalibrationRefusal, type PageFitDetails, type ScanCalibrationDetails } from "@/lib/scan-calibration-details";
+import { diagnoseRetake, diagnoseUnreadablePhoto } from "@/lib/scan-retake-diagnosis";
 import { snapPrint } from "@/lib/scan-answer-snap";
 import type { QuestionPackage } from "@/lib/question-package";
 import { cropRegions } from "@/lib/scan-crop-regions";
@@ -1451,7 +1452,12 @@ function placedByQr(photo: Raster, printed: Raster, printedQr: FoundQr, ink: Pri
   const markless = layout !== null && layout.marks.length === 0;
   const code = photoQr(photo, printedQr.link);
   // (Too small in the photo to read its code, a page with no marks has nothing else that can place it.)
-  if (!code) return markless ? "retake" : null;
+  if (!code) {
+    if (!markless) return null;
+    const otherCode = wholeQrCache.get(photo) || photoQrCache.get(photo)?.found.size;
+    details.retakeCause = otherCode ? "unknown" : diagnoseUnreadablePhoto(photo);
+    return "retake";
+  }
   details.placement = 2;
   noteScanCode(details, code.corners, true);
   // The code is small: its corners say where it is, how large and which way up, and only the print can say more.
@@ -1461,6 +1467,7 @@ function placedByQr(photo: Raster, printed: Raster, printedQr: FoundQr, ink: Pri
   const columns = Math.ceil(width / MESH_STEP) + 1, rows = Math.ceil(height / MESH_STEP) + 1;
   const middle = { x: printedQr.corners.reduce((s, c) => s + c.x, 0) / 4, y: printedQr.corners.reduce((s, c) => s + c.y, 0) / 4 };
   let pairs: { from: Point; to: Point }[] = [];
+  let wholePrintPatches = false;
   for (const [round, reach] of QR_PLACE_ROUNDS.entries()) {
     // A part of the page fits a simpler map than the whole: a projective map only once the print around is all read.
     const fit = (from: Point[], to: Point[]) => round < 2 ? fitLinear(from, to, "similarity") : round < 3 ? fitLinear(from, to, "affine") : fitTransform(from, to);
@@ -1485,6 +1492,10 @@ function placedByQr(photo: Raster, printed: Raster, printedQr: FoundQr, ink: Pri
     const close = pairs.filter((_, k) => errors[k] <= cut);
     if (close.length >= QR_PLACE_MIN_PATCHES) { pairs = close; next = fit(pairs.map((p) => p.from), pairs.map((p) => p.to)) ?? next; }
     t = next;
+    if (reach === Infinity) {
+      const support = boundsOf(close.map(({ from }) => from));
+      wholePrintPatches = close.length >= 20 && support.width > page.width * 0.55 && support.height > page.height * 0.55;
+    }
   }
   // The print first: the page must follow, part by part, before any mark is looked for.
   const first: FitEvidence = {};
@@ -1542,6 +1553,7 @@ function placedByQr(photo: Raster, printed: Raster, printedQr: FoundQr, ink: Pri
         const evidence: FitEvidence = {}, score = pageFit(ink, greySums, photo, next, MIN_PAGE_FIT, evidence, pins, true, pinPrint);
         return { place: (p: Point) => photoPointOf(next, evidence.mesh, p), result: { t: next, sheet: evidence, fit: score } };
       } });
+    let diagnosisMap: Parameters<typeof diagnoseRetake>[2];
     let anchored = confirm((p) => photoPointOf(t, first.mesh, p));
     if (anchored) details.qrSeed = "print-patches";
     if (!anchored) {
@@ -1557,15 +1569,18 @@ function placedByQr(photo: Raster, printed: Raster, printedQr: FoundQr, ink: Pri
         if (!seed) return [];
         const errors = qr.map(({ from, to }) => distance(applyTransform(seed, from), to) / codeWidth);
         if (Math.max(...errors) > 0.45) return [];
-        return [{ score: score - 3 * errors.reduce((sum, e) => sum + e ** 2, 0), outline: outline.map((to, i) => ({ from: corners[i], to })) }];
+        return [{ score: score - 3 * errors.reduce((sum, e) => sum + e ** 2, 0), outline: outline.map((to, i) => ({ from: corners[i], to })), qrError: Math.max(...errors) }];
       }).sort((a, b) => b.score - a.score);
-      const outlines = scored.slice(0, 10).map((item) => item.outline);
-      for (const outline of outlines) {
+      for (const { outline, qrError } of scored.slice(0, 10)) {
         const seed = perspectiveTransform(outline.map((p) => p.from), outline.map((p) => p.to));
         if (!seed) continue;
         const at = (p: Point) => applyTransform(seed, p);
         const edges = [...paperEdges(photo, grey, at, page), ...(photo.channels === 3
           ? paperEdges(photo, color, at, page, { contrast: 2, sampleReach: 8 }) : [])];
+        // Three independently measured sides plus the page's own code can confirm a proposed outline.
+        // An edge clipped by the frame can still contribute all of its visible length.
+        const sides = new Set(edges.map(({ from }) => from.x === 0 ? "left" : from.x === page.width ? "right" : from.y === 0 ? "top" : "bottom"));
+        if (!diagnosisMap && qrError <= 0.15 && sides.size >= 3) diagnosisMap = { corners: outline.map(({ to }) => to), map: seed };
         if (edges.length < 5) continue;
         const pairs = [...outline, ...qr, ...edges];
         const refined = fitTransform(pairs.map((p) => p.from), pairs.map((p) => p.to),
@@ -1578,7 +1593,16 @@ function placedByQr(photo: Raster, printed: Raster, printedQr: FoundQr, ink: Pri
         anchored = null;
       }
     }
-    if (!anchored) return "retake";
+    if (!anchored) {
+      if (!diagnosisMap && wholePrintPatches && firstFit >= MIN_PAGE_FIT) {
+        const corners = [{ x: 0, y: 0 }, { x: page.width, y: 0 }, { x: page.width, y: page.height }, { x: 0, y: page.height }]
+          .map((p) => applyTransform(t, p));
+        const qrError = Math.max(...qr.map(({ from, to }) => distance(applyTransform(t, from), to)));
+        if (qrError <= distance(code.corners[0], code.corners[1]) * 0.15) diagnosisMap = { corners, map: t };
+      }
+      details.retakeCause = diagnoseRetake({ ...photo, grey: photoGrey }, page, diagnosisMap);
+      return "retake";
+    }
     ({ t: placed, sheet, fit } = anchored);
   }
   const edges = markless ? [] : paperEdges(photo, (x, y) => boxMean(greySums, photo.width, photo.height, x - 2, y - 2, x + 2, y + 2), (p) => applyTransform(t, p), page);
