@@ -7,7 +7,7 @@ import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/
 import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
-import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, sheetsOfDay, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
+import { COVER_PAGES, dayLengths, MAX_TOTAL_PAGES, onlyRepeats, sheetsOfDay, wrongDay } from "@/lib/workbook-v2/assemble/plan-book";
 import { formatFinding, itemPlaces } from "@/lib/workbook-v2/checks/findings";
 import { rowMembership } from "@/lib/workbook-v2/checks/membership";
 import { repeatFindings } from "@/lib/workbook-v2/checks/repeat-rule";
@@ -116,13 +116,13 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false, e
 
 /**
  * Whether a request ends its snapshot's level: its last sheet is the last sheet of the last topic, or the practice-only
- * sheet that only a book that ends its level has (UNI-328).
+ * sheet that only a book that ends its level has (UNI-328), or it takes a queue that has only repeats left.
  */
 function endsLevelOf(r: PublishRequest): boolean {
   const topics = isRecord(r.snapshot) && Array.isArray(r.snapshot.topics) ? r.snapshot.topics : [];
   const ids = topics.flatMap((topic: unknown) => (isRecord(topic) && Array.isArray(topic.sheets) ? topic.sheets : []));
   const last = r.sheets[r.sheets.length - 1];
-  return last?.reason === "practice" || (typeof last?.sheetId === "string" && ids[ids.length - 1] === last.sheetId);
+  return last?.reason === "practice" || (r.wholeQueue === true && onlyRepeats(r.sheets)) || (typeof last?.sheetId === "string" && ids[ids.length - 1] === last.sheetId);
 }
 
 /** Only a fixed-pace request may infer its pace from the first day. */
