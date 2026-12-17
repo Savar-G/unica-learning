@@ -138,6 +138,16 @@ const CASES: Case[] = [
     unsubscribe: ["Unsubscribe from reminders", `https://unicalearning.com/unsubscribe?t=${TOKEN}`],
   },
   {
+    name: "E21 scan reminder, never scanned",
+    email: (parentName) => workbookScanReminderEmail({ origin: "https://unicalearning.com", token: TOKEN, parentName, hasScanned: false }),
+    subject: "Ready to scan your first pages?",
+    preview: "Send finished workbook pages from Scan pages.",
+    paragraphs: ["Your workbook arrived a few days ago. Send finished workbook pages from Scan pages in your account, and we'll use them to plan the next workbook. You may be asked to sign in first."],
+    button: ["Scan pages", `${ACCOUNT}/scan`],
+    why: "You receive this reminder because your family has a delivered Unica Learning workbook.",
+    unsubscribe: ["Unsubscribe from reminders", `https://unicalearning.com/unsubscribe?t=${TOKEN}`],
+  },
+  {
     name: "E22 extra help with a sheet",
     email: (parentName) => sheetHelpEmail({ id: "n1", skill: "fractions", child: "Alex", parentName }, "https://unicalearning.com"),
     subject: "Alex could use a hand with fractions",
