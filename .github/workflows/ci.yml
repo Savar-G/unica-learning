@@ -128,6 +128,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: ${{ matrix.shard == 1 && '0' || '1' }}
+          filter: ${{ matrix.shard == 1 && 'blob:none' || '' }}
+      - name: Fetch pinned planner sources together
+        if: matrix.shard == 1
+        run: bash .github/scripts/planner-blobs.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
@@ -157,6 +161,10 @@ jobs:
         with:
           persist-credentials: false
           fetch-depth: ${{ needs.scope.outputs.needs_full_history == 'true' && '0' || '2' }}
+          filter: ${{ needs.scope.outputs.needs_full_history == 'true' && 'blob:none' || '' }}
+      - name: Fetch pinned planner sources together
+        if: needs.scope.outputs.needs_full_history == 'true'
+        run: bash .github/scripts/planner-blobs.sh
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
