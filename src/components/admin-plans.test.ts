@@ -111,3 +111,27 @@ it("includes today's personal check-ins in Needs you and does not show a false c
   expect(html).toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">1</);
   expect(html).toContain("Day 2 check-ins today");
 });
+
+const emptyPage: Parameters<typeof PlansView>[0] = {
+  cards: [], waitlist: [], holds: { rows: [], unavailable: false, more: false }, baselines: none,
+  show: false, isTest, now, cardsMore: false, waitMore: false,
+};
+
+it.each([
+  ["holds", { holds: { rows: [], unavailable: true, more: false } }],
+  ["Book 1 starting records", { baselines: { rows: [], unavailable: true, more: false } }],
+  ["Day 2 check-ins", { checkIns: { rows: [], unavailable: true } }],
+  ["Book 1 delivery", { cards: [card(1, "Delivery", { firstWorkbook: null })] }],
+  ["workbook emails", { cards: [card(1, "Mail", { workbookEmails: undefined })] }],
+] satisfies [string, Partial<Parameters<typeof PlansView>[0]>][])("omits the Needs you total when %s could not be read", (_name, unavailable) => {
+  const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, ...unavailable }));
+  expect(html).toContain('id="pl-you">Needs you</h2>');
+  expect(html).not.toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">/);
+  expect(html).not.toContain("Nothing waits for us.");
+});
+
+it("keeps a confirmed zero when all Needs you reads succeeded", () => {
+  const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, cards: [card(1, "Waiting")] }));
+  expect(html).toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">0</);
+  expect(html).toContain("Nothing waits for us.");
+});

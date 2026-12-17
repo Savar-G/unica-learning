@@ -201,10 +201,14 @@ export function PlansView({ cards, waitlist, holds, baselines, checkIns = { rows
     {groups[k].map((g) => <NeedCard key={g.card.id} c={g.card} reasons={g.reasons} now={now} isTest={tag(g.card.parent_id)} />)}
   </NeedGroup>;
   const any = needs.size > 0 || holds.rows.length > 0 || baselines.rows.length > 0 || checkIns.rows.length > 0 || placedLower.rows.some((r) => !isFollowedUp(r));
+  const cardChecksUnread = cards.some((c) => real(c.parent_id) && (
+    c.workbookEmails === undefined || (c.planStarted === false && c.card_saved_at && c.stripe_customer_id && c.firstWorkbook == null)
+  ));
+  const countUnread = cardChecksUnread || holds.unavailable || baselines.unavailable || checkIns.unavailable || placedLower.unavailable;
   return <div className="adm-pl">
     <section aria-labelledby="pl-you">
-      <GroupHead id="pl-you" title="Needs you" count={placedLower.unavailable ? undefined : total} hint="Start each free month only after Book 1 has arrived at the family's home." />
-      {!any && !holds.unavailable && !baselines.unavailable && !checkIns.unavailable && !placedLower.unavailable && <div className="adm-pl-calm">
+      <GroupHead id="pl-you" title="Needs you" count={countUnread ? undefined : total} hint="Start each free month only after Book 1 has arrived at the family's home." />
+      {!any && !countUnread && <div className="adm-pl-calm">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
         <p><b>Nothing waits for us.</b> A free month to start, a plan start Stripe did not answer, a book on hold, a Book 1 record to save or an email to check shows here.</p>
       </div>}
