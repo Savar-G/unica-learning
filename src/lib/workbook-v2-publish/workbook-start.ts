@@ -190,22 +190,31 @@ export async function placementStart(store: WorkbookStartStore, attempts: readon
 }
 
 async function placementStartOf(store: WorkbookStartStore, attempts: readonly ChildAttempt[], books: () => Promise<ChildBooks>): Promise<PlacementStart> {
+  const found = await prepareTest(attempts, books);
+  return "test" in found ? decideAgain(store, found.test) : found.answer;
+}
+
+/**
+ * The finished test Prepare decides the start from when the child has no start yet, or its answer when it takes none.
+ * The staff line about a start follows the same test, so the choice is made only here. It has no store: it saves no
+ * start and decides no attempt. Oldest first.
+ */
+export async function prepareTest<T extends Pick<ChildAttempt, "outcome">>(attempts: readonly T[], books: () => Promise<ChildBooks>): Promise<{ test: T } | { answer: PlacementStart }> {
   if (attempts.some((a) => a.outcome === "v1-child" || a.outcome === "v1-card")) {
     const now = await books();
-    if (now.v2) return none(NO_START["has-v2-book"]);
+    if (now.v2) return { answer: none(NO_START["has-v2-book"]) };
     // UNI-407: a v1-child decided while the child's v1 books were open, all voided now, is decided again by the same
     // rule (the store says whether the family is in the v2 group); anything else keeps the child on v1.
     const voided = now.voided && !now.v1 ? attempts.find((a) => a.outcome === "v1-child") : undefined;
-    if (!voided) return { status: "v1" };
-    return decideAgain(store, voided);
+    return voided ? { test: voided } : { answer: { status: "v1" } };
   }
   const stale = attempts.find((a) => a.outcome === "not-test-family");
-  if (stale) return decideAgain(store, stale);
-  if (attempts.length === 0) return none("The child has no finished placement test.");
+  if (stale) return { test: stale };
+  if (attempts.length === 0) return { answer: none("The child has no finished placement test.") };
   const decided = attempts.filter((a) => a.outcome !== null);
-  if (decided.some((a) => a.outcome === "written" || a.outcome === "has-start")) return { status: "started" };
+  if (decided.some((a) => a.outcome === "written" || a.outcome === "has-start")) return { answer: { status: "started" } };
   const newest = decided.at(-1)?.outcome;
-  return newest ? fromOutcome(newest) : none("The child's placement start is not written yet.");
+  return { answer: newest ? fromOutcome(newest) : none("The child's placement start is not written yet.") };
 }
 
 const none = (problem: string): PlacementStart => ({ status: "none", problem });
