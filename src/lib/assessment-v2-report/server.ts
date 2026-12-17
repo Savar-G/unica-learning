@@ -25,8 +25,9 @@ import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { ladderPosition } from "@/lib/workbook-v2-bank/level-names";
 import { lowerPlacement } from "@/lib/lower-placement";
+import { readWaitlistEligibility } from "@/lib/report-waitlist-eligibility";
 import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
-import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart, type ReportPlanning, type ReportPlanningStore } from "./planning";
+import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart, type ReportEnrolment, type ReportPlanning, type ReportPlanningStore } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
 import { attemptPurchase, opensCardPage, purchaseCurrency, type V2Purchase } from "./purchase";
 import { floorRecommendation, liveFloorOf, retainedFloorRecommendation, v2ReportView, type V2PreviewInput, type V2ReportView } from "./view";
@@ -54,6 +55,7 @@ export interface V2ReportDeps {
    * v2ReportDeps always gives it; the card routes ask the same again (v2Offer). Absent: only this attempt's own result.
    */
   placedLower?: (childId: string) => Promise<boolean>;
+  waitlistEligible?: (childId: string, enrolment: ReportEnrolment) => Promise<boolean>;
   card?: { src: ReportSrc };
 }
 
@@ -114,7 +116,7 @@ function inputOf({ attempt, answers }: StoredAttempt, result: PlacementResult, c
 }
 
 /** The report, or not_found when this parent may not see one. A failed read throws. */
-export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore, savedStartOnly = false, isLatestResult, placedLower, card }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
+export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore, savedStartOnly = false, isLatestResult, placedLower, waitlistEligible, card }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
   const stored = await attemptStore.readAttempt(attemptId);
   if (!stored) return NOT_FOUND;
   const { attempt, answers } = stored;
@@ -150,12 +152,24 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       && (await isLatestResult?.() ?? false),
   };
   const view = v2ReportView(reportInput, () => monitorProduct("report_text_missing"), retainedFloor);
-  // The existing card step also respects enrolment that happened after this test finished.
-  const enrolled = planning?.enrolment === "existing" || planning?.enrolment === "v2-book";
-  const own = attemptPurchase({ ...attempt, result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
-  const purchase: V2Purchase = own.kind === "purchase" && await placedLower?.(attempt.childId) ? { kind: "waitlist" } : own;
-  // A missing enrolment read cannot establish that a child needs a workbook.
-  const offer = purchase.kind === "waitlist" && planning?.enrolment !== "none" ? { kind: "none", reason: "report-only" } as const : purchase;
+  const enrolment = planning?.enrolment;
+  const enrolled = enrolment === "existing" || enrolment === "v2-book";
+  const own = attemptPurchase({ ...attempt, result: attempt.result }, child);
+  const lower = own.kind === "purchase" && (!enrolled || waitlistEligible)
+    ? await placedLower?.(attempt.childId).catch(error => {
+      if (enrolled) return false;
+      throw error;
+    })
+    : false;
+  const purchase: V2Purchase = lower ? { kind: "waitlist" } : own;
+  // Waitlist eligibility allows a returning child with a confirmed lower placement. Checkout still respects enrolment.
+  const blocked = purchase.kind === "waitlist"
+    ? enrolment == null || !(waitlistEligible ? await waitlistEligible(attempt.childId, enrolment) : enrolment === "none")
+    : enrolled && purchase.kind === "purchase";
+  const offer: V2Purchase = !blocked ? purchase : enrolled
+    ? attemptPurchase({ ...attempt, result: attempt.result, reportOnly: true }, child)
+    : { kind: "none", reason: "report-only" };
+  const waitlist = offer.kind === "waitlist";
   const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
   // A title from the assessment snapshot can name the measured topic. A floor without a live start or a retained
@@ -205,8 +219,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),
         startPlanHref: cardPlanning && opensCardPage(offer)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
-        callHref: cardPlanning ? safeBookingUrl(BOOKING_URL) : "",
-        clearWaitlist: offer.kind === "waitlist" && attempt.result.status === "clear",
+        callHref: cardPlanning || waitlist ? safeBookingUrl(BOOKING_URL) : "",
+        waitlist,
         onMissingTopic: () => monitorProduct("report_text_missing"),
       }) ?? undefined;
     } catch {
@@ -280,6 +294,8 @@ export function v2ReportDeps(
     childReader: supabaseV2ChildReader(admin),
     isLatestResult: async () => (await readReportRetake(admin, parentId, attemptId).catch(() => null))?.latest === attemptId,
     placedLower: async (childId) => await lowerPlacement(admin, childId) !== null,
+    waitlistEligible: async (childId, enrolment) => Boolean(await readWaitlistEligibility(admin, { parentId, childId }, enrolment)
+      .catch(() => null)),
     parentId,
     attemptId,
     card,

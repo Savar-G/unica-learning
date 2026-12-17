@@ -20,6 +20,8 @@ import type { CallNote } from "@/lib/maya-call-note";
 // Three emails only a signed-in parent's own press sends sit behind the gate, and each goes to that parent: the two delete codes
 // (behind planManagementAccess, so a closed family can leave) and "Email me the link" (the route's scanSession reads
 // scanPagesAccess, and the sender itself reads no gate). Opening a plan sends none of them.
+// A waitlist join also requires the signed-in parent's press. The plan read checks eligibility to join before the
+// confirmation is sent for a new row.
 
 /** Every module that holds a gate function, or reads one to decide who gets a page or a chat. */
 const GATE_MODULES = new Set([
@@ -100,6 +102,7 @@ const ALLOWED: Record<string, string[]> = {
   "src/app/api/reminders/route.ts": [MONTHLY],
   "src/app/api/account/family/delete/code/route.ts": ["src/app/api/account/family/delete/code/route.ts -> src/lib/parent-dashboard-access.ts { planManagementAccess }"],
   "src/app/api/account/children/[id]/delete/code/route.ts": ["src/app/api/account/children/[id]/delete/code/route.ts -> src/lib/parent-dashboard-access.ts { planManagementAccess }"],
+  "src/lib/next-step-server.ts": ["src/lib/report-waitlist-eligibility.ts -> src/lib/plan-access.ts { childPlanAccess }"],
 };
 
 /** The marking rule's own edges into the gate, reached only through the plan start email's words. */

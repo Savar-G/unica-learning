@@ -322,7 +322,7 @@ describe("at-grade report view", () => {
       result: { ...input.attempt.result, status: "clear", workingLevel: null, start: null, gapTopics: [],
         levels: [{ levelId: "eight", passed: true, by: "probe" }] },
     };
-    const view = reportCardView({ ...input, clearWaitlist: true });
+    const view = reportCardView({ ...input, waitlist: true });
     if (!view) throw new Error("Expected the report card");
     expect(view.state).toMatchObject({ status: "clear", clearWaitlist: true });
     expect(view.placement).toMatchObject({
@@ -340,7 +340,7 @@ describe("at-grade report view", () => {
     expect(html).toContain(">Grade\u00a09</p>");
     expect(html).not.toMatch(/What’s next|What&#x27;s next|Join the workbook waitlist|Level 9 workbooks/);
     // Quebec names the goal in secondary years, as its other reports do.
-    expect(reportCardView({ ...input, clearWaitlist: true, subdivision: "QC" })?.placement.goal).toBe("Secondary 3");
+    expect(reportCardView({ ...input, waitlist: true, subdivision: "QC" })?.placement.goal).toBe("Secondary 3");
     // Without the waitlist, the same Clear keeps its call-only step and no goal.
     const callOnly = reportCardView(input);
     expect(callOnly?.placement.goal).toBeNull();

@@ -40,6 +40,7 @@ import { startPath } from "@/lib/sign-in-link";
 import { parentRetakeState } from "@/lib/test-attempt-server";
 import { ReportNextActions, type NextStepStart } from "@/components/report-next";
 import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
+import { readWaitlistEligibility } from "@/lib/report-waitlist-eligibility";
 import { ReportPlanWaitlist } from "@/components/report-plan-waitlist";
 import { fillWording, fixedWording } from "@/lib/report-wording";
 import { SupportPage } from "@/components/support-page";
@@ -84,8 +85,11 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   if (lower === "unread") return readOnly;
   if (lower === "lower") {
     const admin = adminClient();
-    const enrolment = admin && await readV2ReportEnrolment(admin, { parentId: parent, childId }).catch(() => null);
-    if (enrolment !== "none") return readOnly;
+    if (!admin) return readOnly;
+    const owner = { parentId: parent, childId };
+    const eligible = await readV2ReportEnrolment(admin, owner)
+      .then(enrolment => readWaitlistEligibility(admin, owner, enrolment)).catch(() => null);
+    if (!eligible) return readOnly;
     const child = report.view.childName;
     const nextSlot = <ReportPlanWaitlist
       state={{ reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) }}

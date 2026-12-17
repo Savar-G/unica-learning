@@ -15,12 +15,15 @@ let registerAnswer: { status: number; body: unknown } | null = null;
 let rpcCalls: string[] = [];
 let checkoutEventKey: string | null;
 let checkoutSetupKey: string | undefined;
-const stripeFake = vi.hoisted(() => ({ client: null as unknown }));
+const stripeFake = vi.hoisted(() => ({ client: null as unknown, calls: 0 }));
 vi.mock("@/lib/stripe", async (original) => {
   const actual = await original<typeof import("@/lib/stripe")>();
   return {
     ...actual,
-    stripe: () => (stripeFake.client ?? actual.stripe()) as ReturnType<typeof actual.stripe>,
+    stripe: () => {
+      stripeFake.calls++;
+      return (stripeFake.client ?? actual.stripe()) as ReturnType<typeof actual.stripe>;
+    },
     reportCardCustomer: (...args: Parameters<typeof actual.reportCardCustomer>) => (stripeFake.client ? Promise.resolve("cus_fake") : actual.reportCardCustomer(...args)),
     reportCardCheckout: (...args: Parameters<typeof actual.reportCardCheckout>) => {
       if (!stripeFake.client) return actual.reportCardCheckout(...args);
@@ -60,6 +63,11 @@ let waitlistFailNext: boolean;
 let newestAttempt: Record<string, unknown> | null;
 const NEWER = "9a1b2c3d-3333-4b2b-9c3d-0000000000ee";
 let existingBook: boolean;
+let savedCard: "legacy" | "v2" | null;
+let levelStatus: string | null;
+let planReadFails: boolean;
+let planStates: Map<string, { kind: string; ends_at?: string | null }>;
+let mutations: string[];
 
 function fakeSupabase() {
   const json = (value: unknown) => new Response(JSON.stringify(value), { status: 200, headers: { "content-type": "application/json" } });
@@ -70,6 +78,7 @@ function fakeSupabase() {
       fetch: async (input, init) => {
         const url = new URL(String(input));
         cardRequests.push(url.pathname);
+        if (init?.method && init.method !== "GET" && init.method !== "HEAD") mutations.push(url.pathname);
         const single = new Headers(init?.headers).get("accept")?.includes("vnd.pgrst.object");
         if (url.pathname.startsWith("/rest/v1/rpc/")) rpcCalls.push(url.pathname.split("/").at(-1)!);
         if (url.pathname.endsWith("/rpc/report_checkout_status") && statusAnswers.length) {
@@ -91,8 +100,17 @@ function fakeSupabase() {
         if (url.pathname.endsWith("/rpc/report_event_key_for")) return json(checkoutEventKey);
         if (url.pathname.startsWith("/rest/v1/rpc/")) return json(null);
         if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
-        if (url.pathname === "/rest/v1/assessment_v2_attempts" && !url.searchParams.has("id")) return json(newestAttempt ? [newestAttempt] : []);
-        if (url.pathname === "/rest/v1/bank_levels") return json([{ status: "draft" }]);
+        if (url.pathname === "/rest/v1/assessment_v2_attempts" && !url.searchParams.has("id")) {
+          const owner = url.searchParams.get("parent_id");
+          return json(newestAttempt && (!owner || owner === `eq.${newestAttempt.parent_id ?? PARENT}`) ? [newestAttempt] : []);
+        }
+        if (url.pathname === "/rest/v1/bank_levels") return json(levelStatus ? [{ status: levelStatus }] : []);
+        if (url.pathname === "/rest/v1/child_plan_states") {
+          if (planReadFails) return Response.json({ message: "Synthetic read failure" }, { status: 500 });
+          const plan = url.searchParams.get("parent_id") === `eq.${PARENT}`
+            ? planStates.get(url.searchParams.get("child_id")?.slice(3) ?? "") : undefined;
+          return json(plan ? [{ ends_at: null, next_charge_at: null, monthly_cents: 5000, ending_free: false, ...plan }] : []);
+        }
         if (url.pathname === "/rest/v1/assessment_v2_attempts") return json(attemptRow && url.searchParams.get("id") === `eq.${attemptRow.id}` ? [attemptRow] : []);
         if (url.pathname === "/rest/v1/children") return json(childRow && url.searchParams.get("parent_id") === `eq.${PARENT}` ? [childRow] : []);
         if (url.pathname === "/rest/v1/parents") return json([{ name: parentName, email: "priya@family.ca", postal: familyPostal, time_zone: null, created_at: parentCreatedAt }]);
@@ -109,7 +127,7 @@ function fakeSupabase() {
           return json([{ id: "join-1" }]);
         }
         if (url.pathname === "/rest/v1/card_setups") {
-          if ((init?.method ?? "GET") === "GET") return json([]);
+          if ((init?.method ?? "GET") === "GET") return json(savedCard && (savedCard === "legacy" || !url.searchParams.has("or")) ? [{ id: "synthetic-saved-card" }] : []);
           cardWrites.push(JSON.parse(String(init?.body)));
           const row = { id: "card-1", plan: "one", stripe_customer_id: null, card_saved_at: null };
           return json(single ? row : [row]);
@@ -144,6 +162,7 @@ beforeEach(() => {
   checkoutEventKey = null;
   checkoutSetupKey = undefined;
   stripeFake.client = null;
+  stripeFake.calls = 0;
   familyPostal = "V6B 1A1";
   parentName = "Priya Shah";
   v1Report = { id: REPORT, child_id: "child-1", assessment_id: "test-1", cta: "card", assessment: { province: "BC", grade: 4 }, child: { first_name: "Asha" } };
@@ -154,6 +173,11 @@ beforeEach(() => {
   waitlistFailNext = false;
   newestAttempt = null;
   existingBook = false;
+  savedCard = null;
+  levelStatus = "draft";
+  planReadFails = false;
+  planStates = new Map();
+  mutations = [];
   currentReport = null;
   cardRequests = [];
   parentCreatedAt = "2026-12-07T20:00:00Z";
@@ -250,6 +274,22 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(await startCard(PARENT, REPORT, "one", "email", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "store_failed", status: 502 });
     expect(cardWrites).toEqual([]);
   });
+});
+
+it.each(["saved card", "ended plan", "failed plan read"])("keeps a stored Ontario waitlist join with a %s", async history => {
+  v1Report = { ...v1Report, cta: "waitlist", assessment: { province: "ON", grade: 4 } };
+  if (history === "saved card") savedCard = "legacy";
+  if (history === "ended plan") planStates.set("child-1", { kind: "ended" });
+  if (history === "failed plan read") planReadFails = true;
+  const response = await waitlistRoute.POST(new Request("https://unica.test/api/account/waitlist", {
+    method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ report: REPORT }),
+  }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ ok: true, state: "joined" });
+  expect(waitlistRows.get("child-1")).toEqual({ parent_id: PARENT, child_id: "child-1", report_id: REPORT, v2_attempt_id: null, province: "ON" });
+  expect(mutations).toEqual(["/rest/v1/waitlist_joins"]);
+  expect(cardRequests).not.toContain("/rest/v1/child_plan_states");
+  expect(stripeFake.calls).toBe(0);
 });
 
 // UNI-324: the card step of a v2 report. The id is the attempt's; the step opens in every Canadian province for a child
@@ -575,6 +615,70 @@ describe("the card step of a v2 report", () => {
     expect({ status: extra.status, body: await extra.json() }).toEqual({ status: 400, body: { ok: false, error: "invalid" } });
     expect(waitlistRows.size).toBe(0);
     expect((await post({ report: ATTEMPT })).status).toBe(200);
+  });
+
+  const newerLowerResult = { id: NEWER, result: { status: "placed", start: { levelId: "level-2", topicId: "2-20" } } };
+
+  it("joins once for the child whose plan ended, through their older report, without starting or changing a plan or card", async () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    v2("placed", BC);
+    newestAttempt = newerLowerResult;
+    planStates.set("child-9", { kind: "ended" });
+    planStates.set("child-sibling", { kind: "paying" });
+    existingBook = true;
+    savedCard = "legacy";
+    expect(await postWaitlist(ATTEMPT)).toMatchObject({ status: 200, body: { state: "joined" } });
+    expect(await postWaitlist(ATTEMPT)).toMatchObject({ status: 200, body: { state: "already" } });
+    expect(afterResponse).toHaveLength(2);
+    v2("placed", BC, { child_id: "child-sibling" });
+    expect((await postWaitlist(ATTEMPT)).status).toBe(409);
+    expect([...waitlistRows.values()]).toEqual([{ parent_id: PARENT, child_id: "child-9", report_id: null, v2_attempt_id: NEWER, province: "BC" }]);
+    expect(mutations).toEqual(["/rest/v1/waitlist_joins", "/rest/v1/waitlist_joins"]);
+    expect(stripeFake.calls).toBe(0);
+    expect(rpcCalls).toEqual([]);
+    expect(cardWrites).toEqual([]);
+  });
+
+  it.each([
+    ["paying", null, 409], ["paused", null, 409], ["payment_failed", null, 409],
+    ["unknown", null, 409], ["ending", null, 409],
+    ["ending", "2099-01-01T00:00:00Z", 409], ["ending", "2020-01-01T00:00:00Z", 200],
+  ] as const)("handles a %s plan ending on %s", async (kind, ends_at, status) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    v2("placed", BC);
+    newestAttempt = newerLowerResult;
+    planStates.set("child-9", { kind, ends_at });
+    expect((await postWaitlist(ATTEMPT)).status).toBe(status);
+    expect(mutations).toEqual(status === 200 ? ["/rest/v1/waitlist_joins"] : []);
+  });
+
+  it.each(["legacy card", "v2 card", "old workbook"])("requires a latest placement without ready workbooks for a child with a %s and no plan", async history => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    v2("placed", BC);
+    savedCard = history === "legacy card" ? "legacy" : history === "v2 card" ? "v2" : null;
+    existingBook = history === "old workbook";
+    newestAttempt = { ...newerLowerResult, result: { status: "placed", start } };
+    expect((await postWaitlist(ATTEMPT)).status).toBe(409);
+    newestAttempt = { ...newerLowerResult, parent_id: "synthetic-other-parent" };
+    expect((await postWaitlist(ATTEMPT)).status).toBe(409);
+    newestAttempt = newerLowerResult;
+    for (const unavailableStatus of ["live", "retired", null]) {
+      levelStatus = unavailableStatus;
+      expect((await postWaitlist(ATTEMPT)).status).toBe(409);
+    }
+    levelStatus = "draft";
+    expect((await postWaitlist(ATTEMPT)).status).toBe(200);
+    expect(mutations).toEqual(["/rest/v1/waitlist_joins"]);
+  });
+
+  it("refuses when the plan read fails", async () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    v2("placed", BC);
+    newestAttempt = newerLowerResult;
+    planReadFails = true;
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect((await postWaitlist(ATTEMPT)).status).toBe(502);
+    expect(mutations).toEqual([]);
   });
 
   it("refuses a waitlist join if the child already has a workbook", async () => {

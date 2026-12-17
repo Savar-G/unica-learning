@@ -11,9 +11,14 @@ import grade3Source from "../../../docs/workbook-v2-levels/level-3/topic-map.jso
 import grade4Source from "../../../docs/workbook-v2-levels/level-4/topic-map.json";
 
 vi.mock("server-only", () => ({}));
+vi.mock("next/navigation", async (original) => ({
+  ...await original<typeof import("next/navigation")>(),
+  useRouter: () => ({ refresh: vi.fn() }),
+}));
 afterEach(() => vi.unstubAllEnvs());
 
 const { V2ReportCard } = await import("@/components/report-v2");
+const { PlacementReportCard } = await import("@/components/report-v2-card");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
 const { buildV2ReportFromStore, buildV2TokenReport, loadV2ReportView, regionLabelOf, supabaseTopicTitles, v2ReportDeps } = await import("./server");
 const { supabaseV2ChildReader } = await import("./child-reader");
@@ -775,6 +780,35 @@ describe("buildV2ReportFromStore", () => {
     expect(before.report.purchase.kind).toBe("purchase");
     expect(after.report.purchase).toEqual({ kind: "waitlist" });
     await expect(load(async () => { throw new Error("down"); })).rejects.toThrow("down");
+
+    const waitlistEligible = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const loadReturning = (placedLower: () => Promise<boolean>) => buildV2ReportFromStore({
+      attemptStore: store, bankStore: source, childReader, parentId: PARENT, attemptId: id,
+      planningStore: { ...planningStore, state: async () => ({ enrolment: "v2-book", committed: null }) },
+      placedLower, waitlistEligible, card: { src: "account" },
+    });
+    const returned = await loadReturning(async () => true);
+    const refused = await loadReturning(async () => true);
+    const cannotBuy = await loadReturning(async () => false);
+    if (returned.status !== "found" || refused.status !== "found" || cannotBuy.status !== "found") throw new Error("Expected an owned report");
+    expect(waitlistEligible.mock.calls).toEqual([["child-1", "v2-book"], ["child-1", "v2-book"]]);
+    expect(returned.report.purchase).toEqual({ kind: "waitlist" });
+    expect(returned.report.card?.next.plan).toBeNull();
+    expect(refused.report.purchase.kind).toBe("none");
+    expect(cannotBuy.report.purchase.kind).toBe("none");
+    const returningCard = returned.report.card;
+    const activeCard = refused.report.card;
+    if (!returningCard || !activeCard) throw new Error("Expected both report cards");
+    expect(returningCard.next.call).toEqual(after.report.card?.next.call);
+    const returning = renderToStaticMarkup(createElement(PlacementReportCard, {
+      view: returningCard,
+      waitlist: { reportId: id, childName: CHILD.firstName!, province: "BC", src: "account", joined: false },
+    }));
+    expect(returning).toContain("Want to go over the results or ask about the program?");
+    expect(returning).toContain(`href="${after.report.card?.next.call?.href}">Book a free call with our founders.</a>`);
+    const active = renderToStaticMarkup(createElement(PlacementReportCard, { view: activeCard }));
+    expect(active).toContain(`Continue in ${CHILD.firstName}&#x27;s dashboard`);
+    expect(active).not.toContain("Book a free call with our founders.");
   });
 
   it("shows parent-facing findings and continues a Grade 3 Workbook 1 start at topic 19 up to Grade 4 for a child measured at Level 4", async () => {

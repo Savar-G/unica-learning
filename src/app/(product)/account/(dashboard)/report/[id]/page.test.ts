@@ -86,6 +86,8 @@ vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undef
 const lowerPlacementForReport = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/lower-placement-server", () => ({ lowerPlacementForReport }));
 const readV2ReportEnrolment = vi.hoisted(() => vi.fn());
+const readWaitlistEligibility = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/report-waitlist-eligibility", () => ({ readWaitlistEligibility }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => state.previewFlow ? flowDb : state.testAccount || state.adminAvailable || state.checkout ? {
@@ -237,6 +239,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 beforeEach(() => {
   lowerPlacementForReport.mockReset().mockResolvedValue("none");
   readV2ReportEnrolment.mockReset().mockResolvedValue("none");
+  readWaitlistEligibility.mockReset().mockResolvedValue({});
   checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   reportRushState.mockReset().mockResolvedValue({ state: null, rushed: false });
   loadV2.mockReset();
@@ -322,6 +325,18 @@ describe("a family the switch does not open to", () => {
   });
 });
 
+it.each(["saved card", "ended plan", "failed plan read"])("keeps the stored Ontario waitlist button with a %s", async history => {
+  state.adminAvailable = true;
+  state.saved = history === "saved card";
+  state.report = { view: { ...sampleReportView(), id: ID, province: "ON", model: { ...sampleReportView().model, callToAction: "waitlist" } }, childId: CHILD };
+  readV2ReportEnrolment.mockResolvedValue("v2-book");
+  if (history === "failed plan read") readV2ReportEnrolment.mockRejectedValue(new Error("Synthetic plan read failure"));
+  readWaitlistEligibility.mockResolvedValue(null);
+  expect(await open()).toContain("Join the waitlist");
+  expect(readV2ReportEnrolment).not.toHaveBeenCalled();
+  expect(readWaitlistEligibility).not.toHaveBeenCalled();
+});
+
 // An unread latest placement cannot open the legacy checkout.
 describe("an older report of a child since placed in Level 2", () => {
   it("offers the usual waitlist button and confirmation without showing a card or price", async () => {
@@ -334,6 +349,16 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(out).not.toContain("CAD 79.99");
     expect(planOffer).not.toHaveBeenCalled();
     expect(firstPages).not.toHaveBeenCalled();
+  });
+
+  it("shows the existing waitlist action for a returning child only when eligible", async () => {
+    state.adminAvailable = true;
+    lowerPlacementForReport.mockResolvedValue("lower");
+    readV2ReportEnrolment.mockResolvedValue("v2-book");
+    readWaitlistEligibility.mockResolvedValueOnce({ attemptId: "synthetic-latest" }).mockResolvedValueOnce(null);
+    expect(await open()).toContain("Start Leah&#x27;s Plan");
+    expect(await open()).not.toContain("Start Leah&#x27;s Plan");
+    expect(readWaitlistEligibility).toHaveBeenCalledWith(expect.anything(), { parentId: expect.any(String), childId: CHILD }, "v2-book");
   });
 
   it("still opens, and sells nothing", async () => {
@@ -628,7 +653,7 @@ describe("a v2 attempt id", () => {
       childName, regionLabel, schoolGrade: "Grade 4", dateLabel: "December 4, 2026",
       startPlanHref: purchase.kind === "purchase" ? `/account/report/${ID}?step=plan#rpt-next` : null,
       callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
-      clearWaitlist: purchase.kind === "waitlist" && status === "clear",
+      waitlist: purchase.kind === "waitlist",
       planning,
       questions: new Map(),
     }) : null;
