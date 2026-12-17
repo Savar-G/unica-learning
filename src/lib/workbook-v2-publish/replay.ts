@@ -1,10 +1,3 @@
-// Replay (UNI-141, architecture 10.3): rebuilds a stored v2 book from its saved input and proves that the PDF and every
-// page image are the same bytes. Before it builds, it compares what made the book: the input hash, the engine version,
-// the renderer version and the hash of each font and of the drawing file. A difference is named and nothing is built,
-// so a changed font or engine never passes as a replay. `firstDifference` names the first cause in causal order (UNI-261):
-// the saved input, its plan, the snapshot, the input hash, the engine, the renderer, the fonts, the build, the page count,
-// any page model, then any page's pixels, and last the PDF, so a later difference that only follows from an earlier one is
-// never reported as the cause.
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BookCheckOptions, type BuildInput } from "@/lib/workbook-v2/build/build-book";
 import { REPEAT_APPROVAL_MISMATCH, validRepeatApproval } from "./approved-request";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
@@ -15,7 +8,6 @@ import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { fontHashes, rendererVersion } from "./contract-writer";
 import type { SavedInput } from "./input";
 
-/** What the stored book says made it, and the SHA-256 of its bytes. */
 export interface ReplayExpected {
   inputHash: string;
   engineVersion: string;
@@ -23,17 +15,13 @@ export interface ReplayExpected {
   fontHashes: Record<string, string>;
   pdfSha256: string;
   pageSha256s: string[];
-  /** The hash of the snapshot the book was made from (`plan.snapshot.hash`), when known: a changed snapshot is then named before the input hash. */
   expectedSnapshotHash?: string;
-  /** The SHA-256 of the canonical JSON of each page model, when known: a changed model is then named before its pixels. */
   pageModelSha256s?: string[];
 }
 
-/** The causes of a replay difference, in the order a replay checks them. */
 export const REPLAY_CAUSES = ["input-format", "plan", "snapshot", "input-hash", "engine", "renderer", "font", "build", "page-count", "page-model", "page-pixels", "pdf"] as const;
 export type ReplayCause = (typeof REPLAY_CAUSES)[number];
 
-/** The first cause of a difference: what changed first, in causal order. `page` is the page in the book, from 1. */
 export interface FirstDifference { kind: ReplayCause; message: string; details?: { expected?: string; actual?: string; page?: number; name?: string } }
 
 export type ReplayResult =
@@ -46,7 +34,6 @@ const isPlainObject = (v: unknown): v is Record<string, unknown> => {
   return proto === Object.prototype || proto === null;
 };
 
-/** What a saved input says its book is for the checks, or undefined when it says nothing (an input saved before it was kept). */
 function readChecks(raw: unknown): BookCheckOptions | undefined | string {
   if (raw === undefined) return undefined;
   if (isPlainObject(raw) && raw.book === "part" && Object.keys(raw).length === 1) return PART_OF_BOOK;
@@ -57,20 +44,11 @@ function readChecks(raw: unknown): BookCheckOptions | undefined | string {
   return 'the checks of the saved input are not { "book": "part" } or { "book": "whole", "pagesPerDay": a whole number }';
 }
 
-/**
- * How a reader of a stored book plans or builds it again: a book the native publisher made may have proof-only sides
- * with sealed recipe IDs (`SnapshotOptions.sealedProofSides`). Replay and the answer history (verify-history.ts) pass it,
- * and the admin cover for a saved input with no approval; planning, composing or publishing a new book never does, so no
- * new book takes such a side. These readers lay out or draw the pages again, so they still need every template and print
- * rule of this code. The admin cover reads a saved input with an approval as it was sealed instead (stored-book.ts).
- */
 export const STORED_BOOK = { sealedProofSides: true } as const;
 
-/** The plan of a stored book from its saved input, with the same snapshot and input hashes as when it was made. */
 export const planStoredBook = (saved: Pick<BuildInput, "snapshot" | "book">) =>
   planBook({ snapshot: saved.snapshot, book: saved.book }, SHAPES, TEMPLATES, STORED_BOOK);
 
-/** The saved input of a book, or why it is not one. An input with no checks is read as before, as a part of a book. */
 export function readSavedInput(raw: unknown): SavedInput | string {
   if (!isPlainObject(raw) || raw.format !== 1 || !isPlainObject(raw.book) || raw.snapshot === undefined) return "the saved input is not a v2 book input of format 1";
   const checks = readChecks(raw.checks);
@@ -82,14 +60,12 @@ export function readSavedInput(raw: unknown): SavedInput | string {
   return { ...(raw as unknown as SavedInput), ...(checks ? { checks } : {}) };
 }
 
-/** What the checks of a saved input's book are: its own, or a part of a book for an input saved before they were kept. */
 export function checksOf(saved: Pick<SavedInput, "checks" | "approval">, checks = saved.checks ?? PART_OF_BOOK): BookCheckOptions {
   return saved.approval?.repeatApproval ? { ...checks, earlierSheetRepeats: saved.approval.repeatApproval.occurrences } : checks;
 }
 
 const isNonEmptyString = (v: unknown): v is string => typeof v === "string" && v !== "";
 
-/** Validates an expected replay record before comparison, returning either the normalized record or a reason it is invalid. */
 export function readReplayExpected(raw: unknown): ReplayExpected | string {
   if (!isPlainObject(raw)) return "the expected replay must be an object";
   if (!isNonEmptyString(raw.inputHash)) return "the expected replay needs a non-empty inputHash";
@@ -123,7 +99,6 @@ export function readReplayExpected(raw: unknown): ReplayExpected | string {
   };
 }
 
-/** Each part of what made the book that this computer does not have, as a cause with words, in causal order. */
 function identityCauses(expected: ReplayExpected, renderer: Renderer, engine: string): FirstDifference[] {
   const causes: FirstDifference[] = [];
   if (expected.engineVersion !== engine) causes.push({ kind: "engine", message: `the engine version differs: the book has ${expected.engineVersion}, this code has ${engine}`, details: { expected: expected.engineVersion, actual: engine } });
@@ -138,13 +113,11 @@ function identityCauses(expected: ReplayExpected, renderer: Renderer, engine: st
   return causes;
 }
 
-/** Each part of what made the book that this computer does not have, in words. */
 export function identityDifferences(expected: ReplayExpected, renderer: Renderer, engine: string = ENGINE_VERSION): string[] {
   return identityCauses(expected, renderer, engine).map((c) => c.message);
 }
 
 const differ = (first: FirstDifference, differences: string[] = [first.message]): ReplayResult => ({ ok: false, differences, firstDifference: first });
-/** The cause that comes first in `REPLAY_CAUSES`; of two of one kind, the one found first (the lower page). */
 const firstOf = (causes: readonly FirstDifference[]): FirstDifference =>
   causes.reduce((first, c) => (REPLAY_CAUSES.indexOf(c.kind) < REPLAY_CAUSES.indexOf(first.kind) ? c : first));
 
@@ -165,12 +138,10 @@ export async function replayBook(raw: unknown, rawExpected: ReplayExpected, rend
   if (causes.length > 0) return differ(firstOf(causes), causes.map((c) => c.message));
 
   const started = clock();
-  // A replay reproduces the book and its findings with the checks that it was built with: a published book is a whole book.
   const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, renderer, checksOf(saved), SHAPES, STORED_BOOK);
   if (built.status === "failed") return differ({ kind: "build", message: "the book does not build again" }, ["the book does not build again:", ...built.problems]);
   const buildMs = Math.round(clock() - started);
   const pdfSha256 = sha256(built.pdf);
-  // `differences` keeps its order (the PDF first); `causes` is in causal order (the PDF last).
   const differences: string[] = [];
   const add = (cause: FirstDifference) => { causes.push(cause); differences.push(cause.message); };
   const pdf: FirstDifference = { kind: "pdf", message: `the PDF differs: the book has ${expected.pdfSha256}, the replay gives ${pdfSha256}`, details: { expected: expected.pdfSha256, actual: pdfSha256 } };

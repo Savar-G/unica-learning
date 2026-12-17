@@ -1,10 +1,7 @@
 import { parseDeliveryEvent, verifySignature } from "@/lib/resend-webhook";
 import { adminClient } from "@/lib/supabase-auth";
 
-// Resend's delivery webhook (D-104): delivered, delayed, bounced, marked as spam, failed and suppressed events, for the
-// admin email view. Set up in the Resend dashboard (Webhooks) with this URL; its signing secret is RESEND_WEBHOOK_SECRET.
-// Resend (through Svix) sends each message again until it gets a 2xx, so a store error answers 500 and the message
-// comes back; a message kept before (same svix-id) is kept once. The answer holds no data.
+// External (Resend / Svix): retries webhook deliveries until a 2xx response is returned, so ignored event types return 2xx while transient errors return 500.
 
 export async function POST(request: Request): Promise<Response> {
   const secret = process.env.RESEND_WEBHOOK_SECRET;
@@ -12,7 +9,7 @@ export async function POST(request: Request): Promise<Response> {
     console.error("[resend-webhook] RESEND_WEBHOOK_SECRET is not set");
     return new Response(null, { status: 503 });
   }
-  // The signature covers the exact bytes, so the body is read as text before anything parses it.
+  // External (Svix / Resend): HMAC signatures cover exact raw bytes, so read the request body as text before JSON parsing.
   const body = await request.text();
   const headers = { id: request.headers.get("svix-id"), timestamp: request.headers.get("svix-timestamp"), signature: request.headers.get("svix-signature") };
   if (!verifySignature(secret, headers, body, Date.now())) return new Response(null, { status: 401 });
@@ -23,7 +20,6 @@ export async function POST(request: Request): Promise<Response> {
   } catch {
     return new Response(null, { status: 400 });
   }
-  // A type the site does not keep (sent, opened, clicked): taken, so Resend does not send it again.
   if (!event) return new Response(null, { status: 204 });
 
   const admin = adminClient();

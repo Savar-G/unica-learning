@@ -1,4 +1,3 @@
-// Disposable Unix-socket PostgreSQL only. No credentials, inference or hosted address.
 const { Client } = require('pg');
 const { readFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');
@@ -32,7 +31,6 @@ const open = async () => { const c = new Client({ host: socket, database, user: 
     const response = () => { const e = envelope(); return { status: 429, body: JSON.stringify(e), envelope: e, openrouter_metadata: e.error.metadata }; };
     const defer = async (c, id, attempt, run = 'run', raw = response(), received = 1000000) => (await c.query('select defer_scan_marking_evaluation($1,$2,$3,$4,$5) v', [hash(run), hash(attempt), id, raw, received])).rows[0].v;
     const test = async (name, fn) => { await reset(); await fn(); passed++; console.log('PASS', name); };
-    // Prior-source falsifier: the old checked RPC refuses the same valid bounded unknown hold.
     if (process.argv.includes('--bootstrap')) {
       await db.query("insert into scan_marking_evaluation_prices(model,endpoint,evidence_hash,maximum_micros,max_pixels,evidence,verified_at,enabled) values($1,$2,$3,6000000,1400000,'FIXTURE',now(),true)", [model, endpoint, evidence]);
       const first = await admit(a, 'prior'); assert(first.id);

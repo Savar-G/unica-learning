@@ -21,9 +21,6 @@ import {
 } from "./listening-test";
 import { FakeTTS } from "./fake-providers";
 
-// The listening-test kit (#533) through its public functions: the sentences are Maya's real lines, the plan hides the
-// vendor, the fake voice runs with no key, a real voice without its key is refused, and choices score against the key.
-
 initializeLogger({ pretty: false, level: "silent" });
 
 const KEYS = {
@@ -75,7 +72,6 @@ describe("the configuration", () => {
       expect(c.ok).toBe(false);
       expect(!c.ok && c.problems.join("; ")).toContain(`needs ${missing}`);
     }
-    // One candidate alone needs only its own keys.
     expect(kitConfig({ ELEVEN_API_KEY: "el", LISTEN_ELEVENLABS_VOICES: "a,b" }, { fake: false, candidates: ["elevenlabs"] })).toMatchObject({ ok: true });
     expect(kitConfig({ LISTEN_ELEVENLABS_VOICES: "a,b" }, { fake: false, candidates: ["elevenlabs"] })).toMatchObject({ ok: false });
   });
@@ -136,10 +132,8 @@ describe("rendering with the fake voice", () => {
     expect(r.samples.length).toBeGreaterThan(0);
     expect(r.matched).toBe(r.expected);
     expect(r.expected).toBe(s04.spoken.split(/\s+/).length);
-    // The written form (digits and signs) matches too, by the worker's normalisation.
     const written = await renderLine(voice, s04.written);
     expect(written.matched).toBe(written.expected);
-    // Word times run on across the sentences of the line.
     expect(r.timed.at(-1)!.endTime!).toBeGreaterThan(r.timed[0].endTime!);
     const file = wav(r.samples, r.sampleRate);
     expect(file.subarray(0, 4).toString()).toBe("RIFF");
@@ -167,7 +161,6 @@ describe("the operator report", () => {
   });
 
   it("counts the words that came back with a start time, and records the first audio, for every voice", async () => {
-    // A voice that returns start times, and one that returns only end times (the board then has no word starts).
     const full = await renderLine(new FakeTTS(5, true), "Was it thirteen or thirty?");
     expect(full.startedWords).toBe(full.timedWords);
     expect(full.startedWords).toBeGreaterThan(0);
@@ -245,12 +238,10 @@ describe("answers and the score", () => {
   });
 
   it("refuses to score unless every listener gave one complete answer set, each row once (R598-2)", () => {
-    // Three listeners with one s01 row each scored and passed a voice before.
     const one = (l: string) => read(`listener,part,sentence,favourite,misread\n${l},voice,s01,${letterOf("voice", "s01", "cartesia/fake-1")},`);
     const partial = score(plan, [...one("Savar"), ...one("Parent"), ...one("Child")], measures(true));
     expect(partial.ok).toBe(false);
     expect(!partial.ok && partial.problems.join("; ")).toMatch(/Savar is missing 20 answers: voice s02.*math s03/);
-    // A math row left out, a row given twice, a voice row with no favourite.
     const full = csvFor("Savar", "cartesia/fake-1").split("\n");
     const others = [...read(csvFor("Parent", "cartesia/fake-1")), ...read(csvFor("Child", "inworld/fake-2"))];
     const withoutMath = score(plan, [...read(full.filter(r => !r.includes(",math,s11,")).join("\n")), ...others], measures(true));

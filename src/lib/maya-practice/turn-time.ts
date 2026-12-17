@@ -1,7 +1,3 @@
-// How long Maya's model and the free-talk review took in a practice run (#532), so two turn models can be compared on
-// time as well as on the report (`--maya-model`, docs/maya-practice.md). The run's own clock is simulated, so its traces
-// hold no real durations; this reads the real clock around each call. It is not part of the run's saved, hashed files
-// and not a gate result. No network or clock of its own: the clock is passed in.
 import type { MayaModel } from "@/lib/maya-model";
 import type { TalkReviewer } from "@/lib/maya-talk-review";
 
@@ -35,7 +31,6 @@ function recorder(id: string, now: () => number) {
   };
 }
 
-/** The same model and review, with the same ids and answers, timed. A failed or abandoned call counts too. */
 export function timedTurns(maya: MayaModel, reviewer: TalkReviewer | null, now: () => number) {
   const m = recorder(maya.id, now);
   const r = reviewer ? recorder(reviewer.id, now) : null;

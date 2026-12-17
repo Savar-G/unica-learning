@@ -64,7 +64,6 @@ describe("the personal cover sentence", () => {
       expect(cover(plan(profile))).toMatchObject({ sentence: expect.not.stringContaining("every part") });
       facts.byFamily[family] = saved;
     }
-    // Dropping a family from the declared round must not make its missing data look complete.
     facts.families = ["add20", "sub20"];
     expect(cover(plan(profile))).toMatchObject({ sentence: expect.not.stringContaining("every part") });
   });

@@ -1,5 +1,3 @@
-// Owns a disposable socket-only PostgreSQL cluster. No hosted URL or credential input.
-// NODE_PATH may point to a temporary installation of the repository's pinned pg@8.16.3.
 const { Client } = require('pg');
 const { mkdtempSync, readFileSync } = require('node:fs');
 const { execFileSync, spawnSync } = require('node:child_process');
@@ -37,7 +35,6 @@ async function main() {
   await admin.query('create database pd542_resolution');
   const db = await open('pd542_resolution'), a = await open('pd542_resolution'), b = await open('pd542_resolution');
   for (const role of ['anon', 'authenticated', 'service_role']) await db.query(`create role ${role}`);
-  // Actual price/spend DDL and every public evaluation RPC. Family tables are not needed.
   for (const name of ['scan_marking_prices', 'scan_marking_spend']) {
     const ddl = sql('20261105_scan_marking.sql').match(new RegExp('create table public\\.' + name + ' \\([\\s\\S]*?\n\\);'));
     assert(ddl); await db.query(ddl[0]);
@@ -93,7 +90,6 @@ async function main() {
   await db.query('rollback');
   console.log('PRIOR_CONTROL unknown remains held and globally blocks; resolution RPC is absent');
 
-  // DDL transaction rollback: no migration history, data or code survives this control.
   await db.query('begin'); await db.query(migration);
   assert.equal(await scalar('select to_regprocedure($1) is not null v', [rpc]), true);
   await db.query('rollback');
@@ -237,7 +233,6 @@ async function main() {
   for (const bound of ['0', '-1', 'null']) await test(`database and resolver refuse invalid reservation ${bound}`, async () => {
     const { id } = await admit('bad');
     await rejectedStatement(`update scan_marking_spend set reserved_micros=${bound}`, [], /constraint/);
-    // Deliberately damaged local legacy fixture. DDL and data both roll back after this case.
     await db.query('alter table scan_marking_spend drop constraint scan_marking_spend_reserved_micros_check');
     await db.query('alter table scan_marking_spend alter column reserved_micros drop not null');
     await db.query(`update scan_marking_spend set reserved_micros=${bound}`);
@@ -284,7 +279,6 @@ async function main() {
     for (const parent of ['scan_marking_evaluation_attempts', 'scan_marking_evaluations', 'scan_marking_spend', 'scan_marking_evaluation_prices']) await rejectedStatement(`delete from ${parent}`, [], /foreign key constraint/);
   });
 
-  // All transactional controls left the candidate database empty.
   assert.equal(await scalar('select count(*)::text v from scan_marking_spend'), '0');
   await seedPrice(147948);
   const first = await admit('race-resolution', { maximum: 147948 });
@@ -298,7 +292,6 @@ async function main() {
   await a.query('begin');
   assert.equal(await resolve(raceLower.id, 'race-lower', evidence(raceLower.id, 'race-lower', 147948), actor, a), true);
   const lowerWaiting = settle(raceLower.id, 1, b);
-  // Prove the second connection is blocked on the shared lock, without a timing sleep.
   const pid = b.processID;
   let blocked = false;
   for (let i = 0; i < 100 && !blocked; i++) blocked = await scalar('select cardinality(pg_blocking_pids($1))>0 v', [pid]);
@@ -314,7 +307,6 @@ async function main() {
   assert.equal(blocked, true); await a.query('commit'); assert.equal(await resolutionWaiting, false);
   console.log('PASS a normal settlement that wins the lock prevents resolution'); passed++;
 
-  // Run inherited SQL suites in independent databases; their reset code predates append-only audit.
   for (const [database, script] of [
     ['pd542_inherited_evaluation', 'scan_marking_evaluation.cjs'],
     ['pd542_inherited_evaluation', 'scan_marking_evaluation_price_refresh.cjs'],

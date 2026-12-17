@@ -1,4 +1,3 @@
-// A story with two or three exact printed addends. Ordinary stories still use the slot solver.
 import { writtenFraction } from "../contract";
 import { isRecord } from "../shapes/shape";
 import { readRationalStory, solveRationalStory, type RationalStory } from "./rational-story";

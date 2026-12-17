@@ -1,13 +1,4 @@
-// Database types (#268): writes src/lib/database.types.ts from the live schema of the Supabase project, schema public.
-// Run it after each migration and commit the file with the migration's PR. The corrections the generated types need
-// (arguments a function takes as null) are in src/lib/database.ts, so this file is only ever replaced whole.
-//
-// Usage: npm run db:types
-// The Supabase CLI needs an access token of an account that can see the project. The script uses, in this order:
-// SUPABASE_ACCESS_TOKEN, the macOS Keychain item "supabase-pagewise" (scripts/supabase-token.mjs), the CLI's own login. The token goes only to this
-// CLI call, so the CLI login (often another account) stays as it is. To store the token once:
-//   security add-generic-password -a "$USER" -s supabase-pagewise -w
-// When the CLI fails it prints its error on stdout, so the output is checked before it replaces the file.
+// External (Supabase CLI): supabase gen types writes errors to stdout instead of stderr on failure, so validate stdout before overwriting database.types.ts.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { KEYCHAIN_ITEM, PROJECT, supabaseToken } from "./supabase-token.mjs";

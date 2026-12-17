@@ -141,12 +141,6 @@ function collected(terms: readonly Monomial[]): string {
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "simplified-expression", value }] });
 const answer = ({ expression }: Question) => key(collected(identityTerms(readIdentity(expression)!)));
 
-/**
- * Evaluate the printed expression exactly at large whole-number inputs. One
- * letter uses exponent positions 0–6 and the other uses multiples of seven.
- * Neither degree can exceed six, and no coefficient reaches half the base.
- * Balanced digits of the result therefore recover the signed coefficients.
- */
 function readAnswer(text: string): Answer | null {
   const letters = [...new Set(text.match(/[a-z]/g))].sort();
   const base = BigInt(4096);
@@ -232,8 +226,6 @@ function specialIdentity(n: number): Identity {
 }
 const specialAnswer = ({ n }: SpecialQuestion) => key(collected(identityTerms(specialIdentity(n))));
 
-// This is an additive shape. Issued questions of poly.expand-identity keep their
-// limits, output and version, including its original coefficient ceiling.
 export const specialProduct: Shape<SpecialLimits, SpecialQuestion> = {
   id: "poly.special-product", version: 1, answerKind: "simplified-expression",
   readLimits: raw => readLimitsThat<SpecialLimits>(readLimitFields(raw, { n: specialBounds }, {}), l => specialList(l).length),

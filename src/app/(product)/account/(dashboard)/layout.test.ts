@@ -25,7 +25,6 @@ const billing = vi.hoisted(() => ({ seams: vi.fn(() => null as unknown) }));
 vi.mock("@/lib/billing-server", () => ({ liveFamilyBilling: billing.seams }));
 vi.mock("@/lib/supabase-auth", () => ({
   parentId: async () => state.parent,
-  // The secret key's reads of the plan gate. The family is not marked; its plan rows are `state.plans`.
   adminClient: () => ({
     from: (table: string) => {
       const rows = () => (table === "child_plan_states" ? state.plans : table === "plan_starts" ? state.starts : table === "children" ? [{ id: "c1", first_name: "Leah", parent_id: "p1" }] : []);
@@ -71,7 +70,6 @@ it("adds nothing around the page for a family the switch does not open to", asyn
 it("shows the child, with no dropdown for one child, and no desk before the first shipped workbook", async () => {
   const out = await render();
   expect(out).toContain("Leah");
-  // The pill is the avatar and the name (#1024); the grade is in the switcher's list.
   expect(out).not.toContain("Grade 3");
   expect(out).not.toContain("<details");
   expect(out).not.toContain("/api/desk/open");

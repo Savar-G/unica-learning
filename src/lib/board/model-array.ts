@@ -1,5 +1,3 @@
-// Arrays: rows of equal items, one item per grid cell. Each item is a named part ("item-2-3" is row 2, column 3), and so
-// is each row and each column, so Maya can point at one row of a multiplication fact.
 import { around, ellipse, fields, int, type ModelKind } from "@/lib/board/model-kind";
 import type { LocalStroke, LocalTarget } from "@/lib/board/representation";
 

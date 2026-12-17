@@ -1,19 +1,6 @@
-// Learning events from assessment answers (#302, spec #295): each answer of a finished test becomes one event, so the
-// learning record holds the assessment's signals before workbooks or calls exist. The key is the answer's id
-// ("assessment-answer:<answer id>"), so a second backfill of the same test adds nothing.
-//
-// The mapping: a right answer is "right"; an empty answer (a skipped or cleared question) is "blank"; any other answer
-// is "wrong", with its coded misconception as the mistake. The assessment gives no hints and has no worked steps, so an
-// event from it has 0 hints and no stuck step (reading the question aloud is not help). The skill is the template's BC
-// standard and its tagged skills. The time is when the server saw the answer (answered_at), else when it was stored
-// (answers before #184). A time spent longer than the record keeps is left out (null). Answers of a template no longer
-// in the bank are skipped and named in the result.
-// Pure TypeScript: no Next.js, React, network, database or clock. The Supabase reader of a test's answers is in
-// src/lib/learning-events-assessment-store.ts.
 import { BANKS, templateSkills } from "@/lib/assessment";
 import { MAX_TIME_MS, type LearningEvents, type NewLearningEvent } from "@/lib/learning-events";
 
-/** An answer of a stored test (public.answers), with the columns the events need. */
 export interface AssessmentAnswer {
   id: string;
   questionId: string;
@@ -26,7 +13,6 @@ export interface AssessmentAnswer {
   createdAt: string;
 }
 
-/** The test and its family. */
 export interface AssessmentOwner {
   assessmentId: string;
   parentId: string;
@@ -41,7 +27,6 @@ export interface BackfillResult {
 
 const TEMPLATES = new Map(Object.values(BANKS).flat().map((t) => [t.id, t]));
 
-/** The event for one answer, or why it has none. */
 export function assessmentAnswerEvent(test: AssessmentOwner, answer: AssessmentAnswer): NewLearningEvent | { skip: string } {
   const template = TEMPLATES.get(answer.templateId);
   if (!template) return { skip: `template ${answer.templateId} is not in the bank` };
@@ -63,7 +48,6 @@ export function assessmentAnswerEvent(test: AssessmentOwner, answer: AssessmentA
   };
 }
 
-/** Appends one event per answer of a finished test. Safe to run again: stored events are found by their key. */
 export async function backfillAssessmentEvents(events: LearningEvents, test: AssessmentOwner, answers: readonly AssessmentAnswer[]): Promise<BackfillResult> {
   const done: BackfillResult = { appended: 0, alreadyStored: 0, skipped: [] };
   for (const answer of answers) {

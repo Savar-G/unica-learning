@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { applyBatch, BOARD_FONTS, boardPaths, createScene, PLACEHOLDER_GLYPHS, svgFontGlyphs, type Scene } from "@/lib/board";
-
-// Maya's stroke fonts (#319): an SVG font's single-line path data becomes ordered pen strokes in the board's unit box.
-// These tests use only the public API of the board core.
+import { applyBatch, BOARD_FONTS, boardPaths, createScene, OWNED_GLYPHS, svgFontGlyphs, type Scene } from "@/lib/board";
 
 describe("a stroke font from SVG path data", () => {
   it("turns a straight glyph into one stroke, written from the top, centred, digits 0.1 to 0.9 high", () => {
@@ -37,7 +34,6 @@ describe("a stroke font from SVG path data", () => {
     const [stroke] = strokes;
     expect(stroke[0]).toEqual([0.1, 0.5]);
     expect(stroke.at(-1)).toEqual([0.9, 0.5]);
-    // The curves pass through their own end points and their middles: (200, 700) and (600, 100) in font units.
     expect(stroke).toContainEqual([0.5, 0.5]);
     expect(stroke).toContainEqual([0.3, 0.2]);
     expect(stroke).toContainEqual([0.7, 0.8]);
@@ -104,7 +100,7 @@ describe("the two fonts Savar chooses from: EMS Tech and Relief SingleLine", () 
       });
 
       it("uses the board's own paths for the minus and the check mark, the same in every font", () => {
-        for (const char of ["−", "-", "✓"]) expect(font.glyphs.strokes(char), char).toEqual(PLACEHOLDER_GLYPHS.strokes(char));
+        for (const char of ["−", "-", "✓"]) expect(font.glyphs.strokes(char), char).toEqual(OWNED_GLYPHS[char]);
       });
 
       it("has letters for notes, and no glyph for a character it does not have", () => {

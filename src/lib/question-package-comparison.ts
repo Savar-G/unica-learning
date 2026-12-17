@@ -1,4 +1,3 @@
-// Closed, Maya-only comparisons. Code computes both sides and the answer from the operands.
 import type { AnswerValue, WorkedStep } from "./question-package";
 import type { KindRules } from "./question-package-math";
 import { fail } from "./question-package-columns";
@@ -15,7 +14,6 @@ export type ComparisonStep =
 const whole = (v: unknown, min = 1, max = 9): v is number => Number.isSafeInteger(v) && Number(v) >= min && Number(v) <= max;
 const pair = (v: unknown): v is [number, number] => Array.isArray(v) && v.length === 2 && v.every(n => whole(n));
 
-/** Exact keys prevent labels, counts or results supplied by a caller from becoming trusted facts. */
 export function comparisonProblem(raw: unknown): string | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return "the comparison is missing";
   const op = raw as Record<string, unknown>;
@@ -44,7 +42,6 @@ export function comparisonSides(op: ComparisonOperation): [number, number] {
   return [...op.operands];
 }
 
-/** The final labels are closed data. They never come from the model. */
 export function comparisonWords(op: ComparisonOperation): [string, string] {
   if (op.context === "same-denominator" || op.context === "equal-pieces") return ["true", "false"];
   if (op.context === "rectangle-areas") return [`${op.operands[0]} by ${op.operands[1]}`, `${op.operands[2]} by ${op.operands[3]}`];

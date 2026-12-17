@@ -9,7 +9,6 @@ import { checkTutorSay } from "../tutor";
 import { describeTutorKind } from "./contract";
 import { placeValueKind as kind } from "./place-value";
 
-// Packages built the way Maya's session adapter builds them, from synthetic stored questions (never a customer's book).
 const teach = (stored: QuestionPackage) => teachingPackage(stored) as OperationPackage;
 const digitAsk = (n0: number, place: Place, variant: "1.1" | "2.1" | "3.1" = "1.1") => teach(storedPlaceValue({ variant, n0, place }));
 const valueAsk = (n0: number, place: Place, variant: "1.2" | "1.3" | "2.2" | "3.2" = "1.2") => teach(storedPlaceValue({ variant, n0, place }));
@@ -94,7 +93,6 @@ describe("place-value kind: Maya's place claims", () => {
       "The ten thousands place is the fifth place from the right.", "The thousands digit is bigger than the ten thousands digit.",
       "8 is bigger than 4.", "8 > 4.", "Count the places from the right: ones, tens, hundreds, thousands, ten thousands.",
       "Which digit is in the ten thousands place of 48,942?", "In 847, the 8 is in the hundreds place.", "Six and four are digits.",
-      // Maya's own sentences from a real-model run (2026-11-15).
       "But its value is how much it is worth: it sits in the ten thousands place, so it is 4 ten thousands, not 4 ones.",
       "It is 4 ten thousands.", "Not 4,000, but you're close: 4,000 is the thousands place, and we need one place further left.",
       "The 4 is worth 4 times 10,000.", "The digit 4 sits in the ten thousands place, so it is worth 4 ten thousands.",
@@ -151,7 +149,6 @@ describe("place-value kind: the board", () => {
     expect(kind.drawings(COMPARE[0]).map((d) => d.id)).not.toContain("answer");
     expect(kind.draw(COMPARE[0], [{ offer: "answer" }], [], () => "n").commands).toEqual([]);
     expect(kind.draw(VALUE[0], [{ offer: "note", place: "4 × 10,000 = 40,000" }], ["chart"], () => "n").commands).toEqual([{ op: "write", id: "n", text: "4 × 10000 = 40000", place: { below: "question" } }]);
-    // A hundred thousands value does not fit the note's equation form, so no note is offered.
     expect(kind.drawings(VALUE[2]).map((d) => d.id)).not.toContain("note");
   });
   it("writes a sum's note only from a true equation", () => {
@@ -161,11 +158,9 @@ describe("place-value kind: the board", () => {
   });
 });
 
-// #1017 (the Sol review of #1011): false claims the reader let through. Each item has the false sentences it must refuse
-// and true controls it must keep, all through Maya's whole-message check.
 describe("place-value kind: #1017 false claims", () => {
   const value = valueAsk(48942, "ten thousands");
-  const compareQ = COMPARE[0]; // 16466: thousands 6, hundreds 4, answer true
+  const compareQ = COMPARE[0];
   const verdict = (pkg: OperationPackage, s: string) => checkTutorSay(s, { stance: "none", claims: (x: string) => kind.claimProblems(pkg, x), ...(pkg.answer.value.type === "number" ? { answer: pkg.answer.value.value } : {}) }).ok;
   const refuses = (pkg: OperationPackage, list: string[]) => { for (const s of list) expect(verdict(pkg, s), s).toBe(false); };
   const keeps = (pkg: OperationPackage, list: string[]) => { for (const s of list) expect(verdict(pkg, s), s).toBe(true); };
@@ -179,14 +174,10 @@ describe("place-value kind: #1017 false claims", () => {
     keeps(value, ["In 847, the 8 is in the hundreds place.", "In 48942, the 8 is in the thousands place, so 48942 has 8 thousands.", "The 4 has a value of 40000."]);
   });
   it("3. a value is read whole: an unread rest after it is refused", () => {
-    // Final check 12: a value that goes on is read only in part: refused, or sent to the math review; never passed by
-    // code alone.
     for (const s of ["The 8 is worth 8000 plus 1.", "The 8 is worth 8000 + 1."]) {
       const r = checkTutorSay(s, { stance: "none", claims: (x: string) => kind.claimProblems(value, x), answer: value.answer.value.type === "number" ? value.answer.value.value : undefined });
       expect(!r.ok || r.math.includes(s), s).toBe(true);
     }
-    // Final check 11: a continuation this reader cannot compute in full is not refused here; it is never passed by code
-    // alone either: the math review reads it.
     for (const s of ["The 4 is worth 40000.5.", "The 8 is worth 8000 tens."]) {
       const r = checkTutorSay(s, { stance: "none", claims: (x: string) => kind.claimProblems(value, x), answer: value.answer.value.type === "number" ? value.answer.value.value : undefined });
       expect(r.ok && r.math.includes(s), s).toBe(r.ok);
@@ -205,7 +196,6 @@ describe("place-value kind: #1017 false claims", () => {
       "So the statement is not false.", "The value of the thousands digit is bigger than the value of the hundreds digit.", "6 is not smaller than 4.",
     ]);
     refuses(value, ["The 8 represents 800.", "The 4 is worth 40000, and the 8 represents 800.", "The statement is true.", "The 8 counts for 800."]);
-    // Final check 12: "for 48942" after the claim is a scope this reader does not read: the review reads it.
     { const s = "The 8 is worth 800 for 48942."; const r = checkTutorSay(s, { stance: "none", claims: (x: string) => kind.claimProblems(value, x), answer: value.answer.value.type === "number" ? value.answer.value.value : undefined }); expect(!r.ok || r.math.includes(s), s).toBe(true); }
     keeps(value, ["The 8 represents 8000.", "The 4 is worth 40000, and the 8 represents 8000."]);
   });

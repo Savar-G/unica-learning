@@ -1,8 +1,3 @@
-// Level 9 placement graph-reading items (bank v2): one shape for each graph topic, 9-11 to 9-17. Each question is a
-// graph in the shared description (graph-spec.ts) and one full-sentence question about it, answered by typing one
-// number or an x and y pair. The graph is drawn on the placement screen; the prompt starts with the graph in words,
-// which is also what a screen reader hears in place of the picture. Every key is a grid intersection or a whole number
-// read between two of them, so a child never estimates.
 import { answerLine, mathToken, wordToken, type Answer, type StoryFace } from "../contract";
 import { PLACEMENT_AXES, describeGraph, graphPrompt, lineY, type GraphSpec } from "../graph-spec";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
@@ -11,18 +6,14 @@ import { smallSpace } from "./small-space";
 type Pair = [number, number];
 interface Reading {
   id: string;
-  /** Raised when the printed words change; 1 when left out. */
   version?: number;
-  /** The Level 9 topic it places. */
   topic: string;
   answerKind: "signed-number" | "solution-pair";
-  /** The two limits, each a range of whole numbers, in question order. */
   limits: readonly [string, Range][];
   graph(a: number, b: number): GraphSpec;
   question: string;
   key(a: number, b: number): number | Pair;
   steps(a: number, b: number): string[];
-  /** The key, found again from the graph alone. */
   read(spec: GraphSpec): number | Pair | null;
 }
 
@@ -106,7 +97,6 @@ const READINGS: readonly Reading[] = [
     steps: (h, s) => [`(${h}) + ${s} = ${h + s}`, `${s} × ${s} + (-4) = ${s * s - 4}`, pair([h + s, s * s - 4])],
     read({ lines: [line, ...rest], parabola }) {
       if (!line || rest.length || !parabola) return null;
-      // a(x − h)² + k = mx + c: the root of greater x.
       const b = -2 * parabola.a * parabola.h - line.slope, c = parabola.a * parabola.h ** 2 + parabola.k - line.intercept;
       const disc = b * b - 4 * parabola.a * c;
       if (disc <= 0) return null;
@@ -122,7 +112,6 @@ export interface GraphReadingQuestion { a: number; b: number }
 const answerOf = (kind: Reading["answerKind"], key: number | Pair): Answer => ({
   parts: [{ name: "answer", kind, value: typeof key === "number" ? String(key) : pair(key) }],
 });
-/** The prompt: the graph in words, then the question, as one paragraph. */
 export function graphReadingPrompt(reading: Pick<Reading, "graph" | "question">, { a, b }: GraphReadingQuestion): string {
   return `${describeGraph(reading.graph(a, b))} ${reading.question}`;
 }
@@ -145,7 +134,6 @@ function shapeOf(reading: Reading): Shape<Limits, GraphReadingQuestion> {
     ...smallSpace({
       list, item: question => ({ question, answer: answer(question) }),
       difficulty: ({ a, b }) => Math.abs(a) + Math.abs(b),
-      // The answer box is what can be too narrow: a prompt of any length flows over the story's lines.
       width: q => answerLine(answer(q)).length,
     }),
     answer,
@@ -166,14 +154,9 @@ function shapeOf(reading: Reading): Shape<Limits, GraphReadingQuestion> {
 
 export const [graphReadSlope, graphReadYIntercept, graphReadXIntercept, graphReadMeet, graphReadVertex, graphReadTurningPoint, graphReadLineParabola] = READINGS.map(shapeOf);
 
-/**
- * The graph-reading items the Level 9 placement draft lists: the topic each places, its shape and its widest
- * limits, and the answer form of the test row. The draft uses narrower limits.
- */
 export const GRAPH_READING_ITEMS: readonly { topic: string; shape: string; form: "number" | "solution_pair"; limits: Limits }[] =
   READINGS.map(r => ({ topic: r.topic, shape: r.id, form: r.answerKind === "signed-number" ? "number" : "solution_pair", limits: Object.fromEntries(r.limits) }));
 
-/** The graph of a graph-reading question: what the screen draws. Null for another shape. */
 export function graphReadingSpec(shape: string, { a, b }: GraphReadingQuestion): GraphSpec | null {
   return READINGS.find(r => r.id === shape)?.graph(a, b) ?? null;
 }

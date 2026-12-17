@@ -1,7 +1,3 @@
-// F1 (practice pass 2026-11-12, PTP4): a question that holds the child's own name ("Leo has 32 beads ...") is read back
-// intact. The trace hides the child's name as {name} for privacy; it must not hide the name inside the question's own
-// words, or the read-back no longer matches its approved line and the output checks fail (unchecked_output,
-// math_not_from_code). A real personalised workbook can use the child's name in a story.
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { PATTERN_FIXTURES } from "@/lib/maya-gate/pattern-cases";
@@ -44,8 +40,6 @@ describe("a question that holds the child's name (F1)", () => {
   });
 });
 
-// Re-review: only a whole question sentence said word for word keeps the name; a name-only clause ("Ana, Ben and Cy",
-// "Mia:") never lets the name through in Maya's other words.
 import { redactTrace } from "@/lib/maya-trace";
 describe("the trace keeps the name only inside a whole question sentence (F1 re-review)", () => {
   const trace = (question: string, say: string[]) => ({ kind: "maya-trace", question: { text: question }, turns: [{ kind: "maya", attempts: [], output: { act: "open", say, board: [] } }] }) as never;

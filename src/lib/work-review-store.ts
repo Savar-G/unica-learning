@@ -4,14 +4,8 @@ import type { Database } from "@/lib/database";
 import type { ReviewStore } from "@/lib/work-review";
 import { WORK_BUCKET } from "@/lib/work-store";
 
-// The AI work review's data in Supabase (#68), read and written with the secret key by the report job (through its
-// store, src/lib/report-job-store.ts): the stored reviews (table work_reviews, migration add_work_reviews) and the
-// drawings in the private bucket. The pieces of shown work come from the report-loading module (src/lib/report-loading.ts,
-// #162). Parents cannot read work_reviews: the report model carries the comments they see.
-
 const COLUMNS = "question_id, error_type, kind, comment, score, confidence, model";
 
-/** The reviews of one test in work_reviews, and its drawings in the private bucket. */
 export function reviewStore(admin: SupabaseClient<Database>, assessment: { id: string; parent_id: string }): ReviewStore {
   return {
     async stored() {
@@ -22,7 +16,6 @@ export function reviewStore(admin: SupabaseClient<Database>, assessment: { id: s
         errorType: r.error_type,
         kind: r.kind,
         comment: r.comment,
-        // numeric comes back as a string.
         score: Number(r.score),
         confidence: r.confidence,
         model: r.model,
@@ -40,7 +33,6 @@ export function reviewStore(admin: SupabaseClient<Database>, assessment: { id: s
         confidence: r.confidence,
         model: r.model,
       }));
-      // A run at the same time may have stored the same question: the first review stays.
       const { error } = await admin.from("work_reviews").upsert(rows, { onConflict: "assessment_id,question_id", ignoreDuplicates: true });
       if (error) throw new Error(`reviews insert: ${error.message}`);
     },

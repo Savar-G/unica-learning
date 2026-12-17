@@ -1,9 +1,7 @@
-// Runs against the checkout fixture's disposable cluster and two independent connections.
 import assert from "node:assert/strict";
 import { pendingTestOpenRecipients, testOpenLedger } from "../../scripts/assessment-test-open-store.mjs";
 
 export default async function checkAssessmentOpeningEmail({ db, migration, race }) {
-  // The compatibility probe installs the current join RPC and fills the waitlist to its hourly limit.
   await db.query("truncate public.assessment_waitlist");
   await db.query(migration("20261213181100_assessment_waitlist_open_email.sql"));
   const { rows: privileges } = await db.query(`select role,

@@ -1,6 +1,5 @@
 import { add, again, compare, matchDistinct, ZERO, type Cost, type Demand } from "./selection-matching";
 
-/** Split rows (or runs) whose eligible question keys do not intersect. */
 export function groupsBySharedKeys<T, K>(values: readonly T[], keysOf: (value: T) => Iterable<K>): T[][] {
   const parents = values.map((_, i) => i);
   const root = (i: number): number => {
@@ -76,11 +75,6 @@ function poolDomains<T extends Run>(rows: readonly Row<T>[]) {
   return [...bySize.values()].flatMap((own) => groupsBySharedKeys(own, (row) => row.runs.map(({ mask }) => mask)));
 }
 
-/**
- * Pool scores add because their keys are disjoint. For each side and length, rows that
- * share run masks can use the union of their domains, priced at the cheapest eligible row.
- * The chosen masks still need a legal assignment to the original rows.
- */
 export function matchPools<T extends Run, F extends Fact>(
   rows: readonly Row<T>[], pools: readonly { keys: readonly bigint[] }[], sideLimit: number, mixed: readonly Demand<F>[],
   used: readonly [bigint, bigint],
@@ -88,7 +82,6 @@ export function matchPools<T extends Run, F extends Fact>(
   if (sideLimit < 0 || pools.some(({ keys }) => keys.length > 6)) return null;
   const groups = poolDomains(rows);
   const dimensions = [...groups.map((own) => own.length), ...mixed.map(({ count }) => count)];
-  // Bound the size of the count table. Larger tables use the general exact search.
   if (dimensions.reduce((size, n) => size * (n + 1), 1) > 8192) return null;
   const runMaps = new Map(rows.map((row) => [row, new Map(row.runs.map((run) => [run.mask, run]))]));
   const domains = groups.map((own) => {
@@ -151,7 +144,6 @@ export function matchPools<T extends Run, F extends Fact>(
       }
       const { side } = domains[i];
       for (const counts of coverage[i]) for (const [mask, part] of counts) {
-        // Coverage already counts repeats inside this domain and against the fixed prefix.
         const repeats = countKeys(mask & masks[side] & ~fixed[side]);
         chosenRuns.push(part.runs);
         fillOrdered(i + 1, withKeys(masks, side, mask), add(cost, add(part.cost, again(repeats, repeats))),
@@ -179,7 +171,7 @@ export function matchPools<T extends Run, F extends Fact>(
   }
 
   const selected = current.get(dimensions.reduce((sum, n, i) => sum + n * stride[i], 0));
-  if (!selected) return { states }; // Even the relaxed domain cannot meet the side-repeat cap.
+  if (!selected) return { states };
   const groupOf = new Map<Row<T>, { options: T[]; offset: number }>();
   let offset = 0;
   groups.forEach((own, i) => {
@@ -197,7 +189,6 @@ export function matchPools<T extends Run, F extends Fact>(
   const links = matchDistinct(demands);
   if (!links) return { bound: selected.cost, states };
 
-  // Assignment keeps every mask, so only the row-specific unchanged-run score can change.
   const priced = selected.runs.flat().reduce((sum, run) => sum + run.cost[3], 0);
   const [side, sheet, seen, unchanged, age] = selected.cost;
   const cost: Cost = [side, sheet, seen, unchanged - priced + links.cost[3], age];

@@ -31,7 +31,6 @@ it("checks the displayed numbered work instruction before every U16 instruction 
   expect(workbookQuality([shown])).toEqual(quality);
   expect(quality.issues.filter(issue => /instruction/.test(issue.reason))).toEqual([]);
   expect(p).toEqual(before);
-  // Every level prints the work line (Savar, 2026-11-09), so a U15 page asks for its work too.
   const legacy = { ...shown, content: { ...shown.content, level: 15 } };
   expect(workbookQuality([legacy]).issues.filter(issue => /work (?:line|instruction)/.test(issue.reason))).toEqual([]);
 });
@@ -56,7 +55,6 @@ it.each([
     place: "word-problems", level, day: 1, seed: Math.floor(seed / 8) + 1, attempt: seed % 8, ordinal: 0 }))
     .find(candidate => candidate?.ref.index === unsafeIndex)!;
   expect(filled).toBeTruthy();
-  // Rebuild a legacy package from the unchanged story factory, before the Mixed set selection guard.
   const built = buildStepItem({ ...filled.ref, kind: "mixed" }, filled.text, {
     id: "legacy-mixed", workbookId: "00000000-0000-4000-8000-0000000000a1", page: 3, question: 1, level, skills: [skill],
   }, "code");
@@ -87,7 +85,6 @@ it.each(["Circle true or false.", "Circle yes or no.", "Circle your answer."])("
 });
 
 it("checks actual progression, repeats, format variety and day time", () => {
-  // (A day fails at 35 minutes, Savar 2026-11-04: 160 questions are well past it.)
   const early = page(3, 1), late = page(4, 8, 160);
   late.questions = Array.from({length: 160}, (_, i) => ({...early.questions[i % 2], number: i + 1}));
   const q = workbookQuality([early, late]);
@@ -198,7 +195,6 @@ it("checks rejected wording in teaching panels as well as in question text",()=>
   expect(workbookQuality([p]).issues.some(i=>i.reason.includes("rejected workbook wording"))).toBe(false);
 });
 
-// #482 review at 2b73e8a, finding 1: a task is its mathematical data, so moving the printed "?" is still a repeat.
 it("rejects the same arithmetic task in another printed form outside warm-up, and keeps warm-up facts", () => {
   const first = page(3, 1, 1), second = page(4, 1, 1);
   const pkg = first.questions[0].package!;
@@ -211,7 +207,6 @@ it("rejects the same arithmetic task in another printed form outside warm-up, an
   expect(workbookQuality([warm(first), warm(second)]).issues.filter(i => i.kind === "repeat")).toEqual([]);
 });
 
-// Finding 2: Cedric's section 9, at least three contexts or formats on a printed page, and no sentence frame twice.
 it("requires three contexts or formats on a printed page and no repeated sentence frame", () => {
   const sequences = (n: number, offset = 0) => Array.from({ length: n }, (_, i) => {
     const p = planItem({ skill: "1.1-count-to-20", slot: `1.${i + 1}`, day: 1, level: 4, ordinal: 3 * i, attempt: offset, range: { min: 1, max: 20, help: "none", pictures: false } })!;
@@ -222,13 +217,11 @@ it("requires three contexts or formats on a printed page and no repeated sentenc
   const p = page(5, 1, onlySequences.length);
   p.questions = p.questions.map((q, i) => ({ ...q, package: onlySequences[i] }));
   expect(workbookQuality([p]).issues).toContainEqual(expect.objectContaining({ page: 5, kind: "variety", reason: expect.stringMatching(/needs at least 3/) }));
-  // A third form (a bare question of the number just after) makes the page pass the rule.
   const after = sequences(4, 2).find(x => /Count on 1|1 after|count 1 more/.test(x.text))!;
   const facts = page(5, 1, 3).questions.map(q => q.package!).find(x => !/after/.test(x.text))!;
   p.questions[0] = { ...p.questions[0], package: after };
   p.questions[1] = { ...p.questions[1], package: facts };
   expect(workbookQuality([p]).issues.filter(i => /needs at least 3/.test(i.reason))).toEqual([]);
-  // The same sentence frame twice on one page: a story about a person, only the name and numbers changed.
   const twice = page(6, 1, 3);
   twice.questions[1] = { ...twice.questions[1], package: { ...after, id: "a1", text: "Mia has 3 shells. She gets 1 more. How many shells does Mia have now?", operation: { kind: "add", operands: [3, 1] } } };
   twice.questions[2] = { ...twice.questions[2], package: { ...after, id: "a2", text: "Ben has 7 shells. He gets 1 more. How many shells does Ben have now?", operation: { kind: "add", operands: [7, 1] } } };
@@ -247,9 +240,7 @@ it("fails a Challenge no harder than that day's practice of its step, by what th
     { ...page(4, 1, 0), type: "challenge", questions: [challenge] },
   ];
   const reasons = (pages: GeneratedPage[]) => workbookQuality(pages).issues.filter(i => i.kind === "challenge").map(i => i.reason);
-  // The step's hard count (write the next four numbers) is harder than its practice.
   expect(reasons(day(question(1, "challenge", "challenge", "challenge", 9)))).toEqual([]);
-  // A true or false (medium) asks less than practice's medium number question: a circled choice, no worked answer.
   const easy = question(1, "challenge", "challenge", "on-your-own", 11);
   expect(easy.itemPlan!.template!.kind).toBe("choice");
   expect(day(easy)[0].questions[1].itemPlan!.template!.difficulty).toBe(easy.itemPlan!.template!.difficulty);
@@ -286,12 +277,9 @@ it("fails a step template page below its adopted count, with the U4 to U9 new id
     p.content = { kind: "day", id: "test", level, day: 1, page: 2, pages: 8, topic: "One more", title: "One more", subtitle: "Write the answer.", grownUp: null, consistentLayout: true, blocks: [] };
     return workbookQuality([p]).issues.find(i => i.reason.includes("practice question"))?.reason ?? null;
   };
-  // Spot the error does not count: 2 practice questions beside it hold U4's floor, not U10's.
   expect(floorIssue(4, ["now-you", "now-you", "spot-the-error"])).toBeNull();
   expect(floorIssue(10, ["now-you", "now-you", "spot-the-error"])).toBe("the page prints 2 practice questions; a new-idea page needs 3");
   expect(floorIssue(4, ["now-you", "spot-the-error"])).toBe("the page prints 1 practice question; a new-idea page needs 2");
-  // The new-idea floor follows Cedric's band table: 2 at U4-U9, 3 at U10-U18, 2 at U19-U30 (new_idea 2-4 items, 6 pages
-  // a day, one column; Savar, 2026-11-03). Not a bug: the confirmed "3 from U10" is the U10-U18 band.
   expect(floorIssue(18, ["now-you", "now-you"])).toBe("the page prints 2 practice questions; a new-idea page needs 3");
   expect(floorIssue(19, ["now-you", "now-you"])).toBeNull();
   expect(floorIssue(30, ["now-you"])).toBe("the page prints 1 practice question; a new-idea page needs 2");
@@ -309,12 +297,10 @@ it("asks a step's only Challenge template once and keeps every card on the day's
   const challenge = (rank: number, index: number, difficulty: string, kind = "story") => ({ skill: rank === 9 ? "5.1-place-value-million" : "4.4-add-within-10000", step: 1, index, rank, difficulty, kind, challengeTemplates: 1 });
   const p = page(10, 1, 3);
   p.type = "challenge";
-  // The day's practice on its hardest step (rank 9), easy.
   const practice = page(4, 1, 1);
   practice.questions = practice.questions.map(q => ({ ...q, itemPlan: { template: challenge(9, 0, "easy", "box") } as unknown as typeof q.itemPlan }));
   const cards = (ts: ReturnType<typeof challenge>[]) => { p.questions = p.questions.map((q, i) => ({ ...q, place: "challenge" as typeof q.place, part: "challenge", itemPlan: { template: ts[i] } as unknown as typeof q.itemPlan })); return workbookQuality([practice, p]).issues.filter(i => i.kind === "challenge").map(i => i.reason); };
   expect(cards([challenge(9, 2, "medium"), challenge(9, 2, "medium"), challenge(9, 2, "medium")]).some(r => r.includes("only Challenge template again"))).toBe(true);
-  // (An earlier step's "hard" card asks less than the day's practice, Codex at 24751f16, B3.)
   expect(cards([challenge(9, 2, "medium"), challenge(5, 4, "hard"), challenge(5, 3, "hard")]).some(r => r.includes("question 2 must use the hardest step"))).toBe(true);
   expect(cards([challenge(9, 2, "medium"), challenge(9, 4, "hard"), challenge(9, 3, "hard")])).toEqual([]);
   expect(cards([challenge(9, 2, "medium"), challenge(5, 1, "easy"), challenge(5, 3, "hard")]).some(r => r.includes("question 2 must use the hardest step"))).toBe(true);
@@ -378,7 +364,6 @@ it("fails a take-away story that keeps its things, a drill on a stories page and
   p.questions[1] = box(p.questions[1], "Missing number: 10000 - ? = 4913", 5087);
   expect(reasons().some(r => r.includes("on the stories page is no story"))).toBe(true);
 
-  // A card frame: twice a book, never on two Challenge days in a row, fresh numbers (Savar, 2026-11-03).
   const card = (n: number, day: number, a: number, b: number) => { const c = page(n, day, 1); c.type = "challenge"; c.questions = [{ ...c.questions[0], place: "challenge" as typeof c.questions[0]["place"], package: { ...c.questions[0].package!, text: `Kai counts ${a} tickets on Monday and ${b} points on Friday. How many is that now?` } }]; return c; };
   const frame = (pages: GeneratedPage[]) => workbookQuality(pages).issues.some(i => i.kind === "repeat" && i.reason.includes("frame"));
   expect(frame([card(10, 1, 4000, 3000), card(30, 4, 4100, 3100)])).toBe(false);

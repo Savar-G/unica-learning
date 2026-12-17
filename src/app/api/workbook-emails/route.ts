@@ -18,5 +18,4 @@ async function run(request: Request) {
   catch { return Response.json({ error: "run_failed" }, { status: 502 }); }
 }
 
-// Each scheduled call checks in with Sentry (src/lib/sentry-cron.ts).
 export const POST = monitored("workbook-emails", run);

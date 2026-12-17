@@ -1,20 +1,9 @@
 "use client";
 
-// Maya's admin voice call (#326): the microphone check, then connect and hang up. The screen joins the call's LiveKit
-// room with a short-lived token from the server (one room, this test family's child only); Maya's voice worker joins
-// it too (worker/maya-voice). Audio goes from this device to LiveKit and back, never through the web server. After
-// each of Maya's turns the worker says so on the "maya.call" data topic, and the screen reads the saved call again
-// (the transcript and the board). With the fake speech-to-text (no account), a box takes what the child "says" as
-// text and sends it to Maya over LiveKit instead of a microphone she could not understand.
-//
-// livekit-client loads only when the admin connects. Labels are plain: no provider errors, no ids.
 import { useEffect, useState, type FormEvent } from "react";
 import type { BoardSnapshot } from "@/lib/board-protocol";
 import type { VoiceTicket } from "@/lib/maya-voice";
 import { clock, useMayaVoiceRoom, useMicCheck, type MayaState, type MicState } from "@/components/maya-voice-room";
-
-// The call itself (joining the room, Maya's board, recovery, the fake speech) is the shared hook in
-// maya-voice-room.ts; this screen holds the admin's words and controls.
 
 const MIC_TEXT: Record<MicState, string> = {
   idle: "Check the microphone before you connect.",
@@ -40,15 +29,11 @@ const MAYA_TEXT: Record<Exclude<MayaState, null>, string> = { listening: "Maya i
 export function VoicePanel({ callId, childName, started, onUpdate, onEnded, onCancel, onBoard, onHearing, busy }: {
   callId: string;
   childName: string | null;
-  /** The call has started (Maya joined once). */
   started: boolean;
-  /** Read the saved call again. */
   onUpdate(): Promise<void>;
   onEnded(): Promise<void>;
-  /** Ends a call that never started (no Maya). */
   onCancel(): void;
   onBoard?(snapshot: BoardSnapshot, restored: boolean): void;
-  /** The child's words Maya is hearing now (null when none), for the transcript's last line. Never saved. */
   onHearing?(words: string | null): void;
   busy: boolean;
 }) {
@@ -71,9 +56,6 @@ export function VoicePanel({ callId, childName, started, onUpdate, onEnded, onCa
   const live = call === "live";
   useEffect(() => { onHearing?.(live ? hearing : null); }, [onHearing, live, hearing]);
   useEffect(() => () => onHearing?.(null), [onHearing]);
-  // The room is joined while the microphone is checked, so Maya speaks at once after Connect (docs/maya-voice.md, "The
-  // child joins the room before the Connect tap"). Only for a call that has not started: a started call may be live in
-  // another tab, which a second join with the same identity would push out of the room.
   useEffect(() => {
     if (started) return;
     void prepare();

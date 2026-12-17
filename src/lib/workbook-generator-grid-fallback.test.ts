@@ -10,7 +10,6 @@ const fullness = { ok: false as const, problems: [{ question: null, kind: "fulln
 
 function input(number: number): GenerateInput {
   const curriculum = curriculumFor("bc")!;
-  // Grade 3, no assessment results, and preceding U10 books. No family data.
   const placed = planNextWorkbook({ curriculum, grade: 3, profile: null, number,
     workbooks: Array.from({ length: number - 1 }, (_, i) => ({ number: i + 1, levels: [10] })) });
   if (!placed.ok) throw new Error(placed.reason);
@@ -48,7 +47,6 @@ it.each([false, true])("keeps unapproved slots missing in final grid checks (spa
   const source = input(2);
   const prepared = await prepareWorkbookCapacity(source, { fits: async () => ({ ok: true }) });
   const challenge = prepared.days[0].pages.find(p => p.type === "challenge")!;
-  // Keep this failure control independent of the curriculum's available Challenge templates.
   challenge.itemContracts = { ...challenge.itemContracts, "1.2": null, "1.3": null };
   challenge.capacityChecked = false;
   const measured: DraftPage[] = [];
@@ -62,7 +60,6 @@ it.each([false, true])("keeps unapproved slots missing in final grid checks (spa
   const page = plan.days[0].pages.find(p => p.type === "challenge")!;
   const missing = Object.values(page.itemContracts!).filter(c => c === null).length;
   expect(missing).toBeGreaterThan(0);
-  // The final empty-cell check must not fill these holes with invented stand-in questions.
   expect(Object.entries(page.itemContracts!).filter(([, contract]) => contract === null).map(([slot]) => slot)).toEqual(["1.2", "1.3"]);
   expect(measured.every(p => p.questions.length === 1)).toBe(true);
   const last = measured.at(-1)!;
@@ -76,7 +73,6 @@ it("keeps a complete fallback grid with room left after spreading its gaps to th
     if (page.content?.kind === "day") gaps.push(page.content.extraGap ?? 0);
     return fullness;
   } });
-  // The space is spread first (up to 48 px); room left is then a warning on the page's own fit, not a failed plan.
   expect(Math.max(...gaps)).toBe(48);
   expect(gaps.every(gap => gap >= 0 && gap <= 48)).toBe(true);
   const page = plan.days[0].pages.find(p => p.type === "remember-these-mixed-set")!;
@@ -98,7 +94,6 @@ it("checks final empty cells using approved questions, not invented stand-ins (#
   const source = input(2);
   const prepared = await prepareWorkbookCapacity(source, { fits: async () => ({ ok: true }) });
   const mixed = prepared.days[0].pages.find(p => p.type === "remember-these-mixed-set")!;
-  // Three planned slots, but only two approved questions: the printed two-column grid is complete.
   mixed.capacity = mixed.capacity!.map(c => c.slot === "mixed-set" ? { ...c, items: 3 } : c);
   mixed.parts = mixed.parts.map(p => p.kind === "mixed-set" ? { ...p, items: 3 } : p);
   mixed.itemContracts!["2.3"] = null;

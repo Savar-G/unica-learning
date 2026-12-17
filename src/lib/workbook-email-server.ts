@@ -15,7 +15,6 @@ import { explanationAvailable } from "@/lib/parent-problem-explanation-ai";
 import { PARENT_NOTICE_SENDER } from "@/lib/parent-notice-email";
 import { planStartEmail, workbookEmail, type WorkbookDelivery, type WorkbookEmailKind, type WorkbookNoticeKind } from "@/lib/workbook-email";
 
-/** The send key of every email in the ledger. */
 interface WorkbookEmailKey {
   cardId: string;
   kind: WorkbookEmailKind;
@@ -27,7 +26,6 @@ export interface WorkbookNotice extends WorkbookEmailKey {
 }
 type Claim = { id: string; token: string };
 
-/** The database claims the exact message and dispatch details before any provider call. */
 export function workbookEmailLedger(db: SupabaseClient<Database>, message: EmailMessage): SendLedger<WorkbookEmailKey, Claim> {
   async function outcome(c: Claim, fields: Database["public"]["Tables"]["workbook_emails"]["Update"]) {
     try {
@@ -54,7 +52,6 @@ export function workbookEmailLedger(db: SupabaseClient<Database>, message: Email
   };
 }
 
-/** Recipients come only from the saved card's family, never from an admin request body. */
 export async function sendWorkbookNotice(db: SupabaseClient<Database>, key: WorkbookNotice, transport?: MailTransport): Promise<DeliveryOutcome> {
   const { data: card, error } = await db.from("card_setups").select("parent_id, child_id, card_saved_at").eq("id", key.cardId).maybeSingle();
   if (error) throw Error("store_failed");
@@ -65,18 +62,14 @@ export async function sendWorkbookNotice(db: SupabaseClient<Database>, key: Work
   ]);
   if (parent.error || child.error || !parent.data || !child.data) throw Error("store_failed");
   const message: EmailMessage = {
-    // The founders send the welcome, ready and dispatch notices (approved format, 2026-12-11). The welcome states the
-    // old free-month terms (OLD_OFFER_TERMS): every card saved so far was saved under that offer.
     sender: PARENT_NOTICE_SENDER, to: parent.data.email, replyTo: SUPPORT_EMAIL,
     ...workbookEmail({ parentName: parent.data.name, childName: child.data.first_name, kind: key.kind, workbookNumber: key.workbookNumber, delivery: key.delivery }),
   };
   return sendEmailOnce(workbookEmailLedger(db, message), key, message, { transport });
 }
 
-/** The plan start email's send key: the start's own record. */
 interface PlanEmailKey { cardId: string; generation: number }
 
-/** The record of one plan start as the send ledger of its email (migration plan_start_holds_deletion). Each generation has its own claim. */
 function planStartEmailLedger(db: SupabaseClient<Database>, message: EmailMessage): ReleasableLedger<PlanEmailKey, PlanEmailKey & { token: string }> {
   async function outcome(c: PlanEmailKey & { token: string }, status: "sent" | "failed" | "unknown", emailId: string | null, error: string | null) {
     try {
@@ -110,14 +103,10 @@ function planStartEmailLedger(db: SupabaseClient<Database>, message: EmailMessag
   };
 }
 
-/** Whether automatic marking is open for this child of this family now. */
 export type MarkingRead = (db: SupabaseClient<Database>, parentId: string, childId: string) => Promise<boolean>;
-/** The product's own rule (Send, marks and "Explain this problem" open on it), for the card's child. */
 const productMarking: MarkingRead = (db, parentId, childId) => markingAccess(db, parentId, process.env, { child: childId });
-/** A marking read gets this long. A late, failed or odd answer is closed: the email then promises no marks. */
 const MARKING_READ_MS = 3000;
 
-/** Fail closed: only an explicit true, in time, opens step 3's marks. It decides only the words; the email goes either way. */
 async function markingOpen(read: MarkingRead, db: SupabaseClient<Database>, parentId: string, childId: string): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
@@ -128,19 +117,12 @@ async function markingOpen(read: MarkingRead, db: SupabaseClient<Database>, pare
   } finally { clearTimeout(timer); }
 }
 
-/**
- * The confirmation when a free month starts: one per plan start, so a retry cannot send a second copy, and a later start of the same
- * saved card has its own. `inTime`: when it answers false, also after the transport's wait, nothing goes and the claim is given back.
- * Step 3's words follow `marking` for the card's child and `explain` (the explanation feature's own availability rule), read
- * before the claim, so the claim stores the words that are sent. A throw from `explain` counts as no explanation.
- */
 export async function sendPlanStartEmail(db: SupabaseClient<Database>, p: { cardId: string; generation: number; price: number; firstChargeAt: string; origin: string }, transport?: MailTransport, inTime: () => boolean = () => true, marking: MarkingRead = productMarking, explain: () => boolean = () => explanationAvailable()): Promise<TimedDeliveryOutcome> {
   const { data: card, error } = await db.from("card_setups").select("parent_id, child_id").eq("id", p.cardId).maybeSingle();
   if (error || !card) throw Error("store_failed");
   const [parent, child, region] = await Promise.all([
     db.from("parents").select("name, email, postal, time_zone").eq("id", card.parent_id).maybeSingle(),
     db.from("children").select("first_name, grade").eq("id", card.child_id).eq("parent_id", card.parent_id).maybeSingle(),
-    // The family's zone comes from its oldest child, as every family time does (src/lib/family-time.ts).
     loadFamilyRegion(db, card.parent_id).catch(() => { throw Error("store_failed"); }),
   ]);
   if (parent.error || child.error || !parent.data || !child.data) throw Error("store_failed");
@@ -164,13 +146,8 @@ export async function sendPlanStartEmail(db: SupabaseClient<Database>, p: { card
   return sendEmailOnceInTime(planStartEmailLedger(db, message), { cardId: p.cardId, generation: p.generation }, message, { transport, inTime });
 }
 
-/** A claim this old stopped with no outcome (the same limit as the dispatch's check of a welcome). The email may have gone. */
 const SENDING_STOPPED_MS = 10 * 60 * 1000;
 
-/**
- * After a busy send of a plan start's email: what that generation's claim says. `pending`: another run is still sending it, or a refused
- * send may be claimed again. `sent` and `unknown` are final. Throws when it cannot read.
- */
 export async function planStartEmailClaim(db: SupabaseClient<Database>, cardId: string, generation: number, now = Date.now()): Promise<"pending" | "sent" | "unknown"> {
   const state = (status: string | null | undefined, claimedAt: string | null | undefined): "pending" | "sent" | "unknown" => {
     if (status === "sent") return "sent";
@@ -185,18 +162,13 @@ export async function planStartEmailClaim(db: SupabaseClient<Database>, cardId: 
     if (data?.email_send_status) return state(data.email_send_status, data.email_claimed_at);
     if (generation > 1) return "pending";
   }
-  // Generation 0 has only the old ledger. Generation 1 also respects a claim sent by an older deployment.
   const { data, error } = await db.from("workbook_emails").select("status, claimed_at").eq("card_setup_id", cardId).eq("kind", "plan_start").eq("workbook_number", 0).maybeSingle();
   if (error) throw Error("store_failed");
   return state(data?.status, data?.claimed_at);
 }
 
-/**
- * Families marked as a test (public.test_accounts) get no automatic welcome (#804): a seeded card on a test family would
- * otherwise send to its made-up address. The row stays queued, untouched. An admin's explicit send (sendWorkbookNotice) is not affected.
- */
 async function testFamilies(db: SupabaseClient<Database>): Promise<string[]> {
-  // Page by page: Supabase returns at most 1,000 rows to one request, and a cut list would email a test family.
+  // External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
   const out: string[] = [];
   for (let from = 0; ; from += TEST_PAGE) {
     const { data, error } = await db.from("test_accounts").select("parent_id").order("parent_id").range(from, from + TEST_PAGE - 1);
@@ -213,19 +185,15 @@ async function isTestFamily(db: SupabaseClient<Database>, parentId: string): Pro
   return !!data;
 }
 
-/** Sends a card's queued welcome, unless its family is a test family; then it claims nothing and returns null. */
 export async function sendQueuedWorkbookWelcome(db: SupabaseClient<Database>, cardId: string, transport?: MailTransport) {
   const { data, error } = await db.from("workbook_emails").select("id, parent_id").eq("card_setup_id", cardId).eq("kind", "welcome")
     .in("status", ["pending", "failed"]).lt("attempts", 3).maybeSingle();
   if (error) throw Error("store_failed");
-  // The card-saved step (next-step-server) calls this directly, without the cron queue's filter, so it checks again here.
   if (!data || await isTestFamily(db, data.parent_id)) return null;
   return sendWorkbookNotice(db, { cardId, kind: "welcome", workbookNumber: 0, delivery: null }, transport);
 }
 
-/** Recovers a closed Checkout tab and pending welcomes. Old signups are excluded until an admin acts explicitly. */
 export async function runWorkbookWelcomes(db: SupabaseClient<Database>, { transport, dry = false, cards: suppliedCards }: { transport?: MailTransport; dry?: boolean; cards?: SavedCards } = {}) {
-  // Test families are left out before the batch limit, so their rows cannot hold up a real family's welcome.
   const tests = await testFamilies(db);
   const eligible = (head = false) => {
     const q = db.from("workbook_emails")
@@ -243,12 +211,10 @@ export async function runWorkbookWelcomes(db: SupabaseClient<Database>, { transp
   if (cards) {
     const scan = db.from("card_setups").select("id, stripe_customer_id, parent:parents!inner(deletion_requested_at)").eq("workbook_welcome_enabled", true)
       .is("card_saved_at", null).not("stripe_customer_id", "is", null).is("parent.deletion_requested_at", null);
-    // Legacy test-family cards stay out of the welcome sweep. V2 sessions have a separate recovery query.
     const candidates = await (tests.length ? scan.not("parent_id", "in", `(${tests.join(",")})`) : scan)
       .order("workbook_email_checked_at", { nullsFirst: true }).order("id").limit(2);
     if (candidates.error) throw Error("store_failed");
     const v2 = await db.rpc("due_report_checkouts", { p_limit: 2 });
-    // V1 recovery and queued welcomes still run during a PostgREST schema-cache delay.
     if (v2.error && v2.error.code !== "PGRST202") throw Error("store_failed");
     const v1 = candidates.data ?? [];
     const [firstV2, ...otherV2] = v2.data ?? [];
@@ -269,7 +235,6 @@ export async function runWorkbookWelcomes(db: SupabaseClient<Database>, { transp
       const result = await sendQueuedWorkbookWelcome(db, row.card_setup_id, transport);
       if (result?.status === "sent") sent++;
     } catch {
-      // A deletion or a transient error for one family must not stop the other notices in this batch.
       console.error("[workbook email] welcome remains queued", row.card_setup_id);
     }
   }

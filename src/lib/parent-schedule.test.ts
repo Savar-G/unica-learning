@@ -72,7 +72,6 @@ it("counts immutable receipts once through later rechecks, expiry and image clea
   const revision = data.books[0].printedRevision!;
   const receipt: ScheduleReceipt = { parentId: "p1", childId: "c1", workbookId: "b1", pageId: "page-b1-3", revision, status: "accepted" };
   data.receipts = [receipt, { ...receipt }, { ...receipt, pageId: "page-b1-5" }];
-  // No photo or calibration read is available. A later recheck cannot remove this fact.
   const store = memoryScheduleStore(data);
   const first = await readSchedule(store, "p1");
   expect(first).toMatchObject({ rows: [{ scan: { kind: "unknown" } }, { scan: { accepted: 1, required: 1 } }] });
@@ -82,9 +81,7 @@ it("counts immutable receipts once through later rechecks, expiry and image clea
     expect(await read(data)).toMatchObject({ rows: [{ scan: { kind: "unknown" } }, { scan: { kind: "unknown" } }] });
   }
   data.receipts = [];
-  // The receipt epoch has no historical backfill. Empty history is unknown, never zero scans.
   expect(await read(data)).toMatchObject({ scansUnknown: false, rows: [{ scan: { kind: "unknown" } }, { scan: { kind: "unknown" } }] });
-  // A failed read is told apart from an empty history: the page must not call every day To scan for it.
   data.fail = "receipts";
   expect(await read(data)).toMatchObject({ kind: "ready", scansUnknown: true, rows: [{ scan: { kind: "unknown" } }, { scan: { kind: "unknown" } }] });
   data.fail = "pages"; expect(await read(data)).toMatchObject({ kind: "unavailable" });
@@ -109,14 +106,11 @@ it.each(["override", "extra", "calculated", "global"])("matches actual page-2 HT
       return [Number(cells[0].textContent!.replace("Day ", "")), cells[1].querySelector("b")!.textContent, cells[1].querySelector(".t2")!.textContent,
         cells[2].firstChild!.textContent, cells[2].querySelector(".plan-time")?.textContent ?? null];
     }));
-  // Page 2 says the same time as the schedule page, in its own words (Savar, 2026-11-09): "About 20 minutes a day, plus
-  // Extra if there's time." for the saved "about 20 minutes, plus Extra if there's time".
   const line = root.querySelector('[data-measure="slot-how-0"]')!.textContent!.toLowerCase();
   expect(line.startsWith("do the days in order, 5 days a week. ")).toBe(true);
   expect(line.slice("do the days in order, 5 days a week. ".length).replace(" minutes a day", " minutes").replace(/\.$/, "")).toBe(projection.dailyTime.toLowerCase());
 });
 
-// #475: marks are read from the effective marking projection, never from receipts. A scan is not a mark.
 function scheduleMark(data: ScheduleMemory, page: number, kind: "right" | "checking" | "unread", over: { workbookId?: string; printedRevision?: string } = {}): NonNullable<ScheduleMemory["marks"]>[number] {
   const row = data.pages.find(p => p.page.number === page)!;
   const identity = { workbookId: over.workbookId ?? row.book, printedRevision: over.printedRevision ?? data.books[0].printedRevision!, pageId: row.page.id, itemId: row.page.questions[0].package.id };
@@ -133,14 +127,12 @@ it("shows marks separately from scans: not marked yet, our team checking, and al
   const data = fixture();
   const revision = data.books[0].printedRevision!;
   data.receipts = [3, 4].map(n => ({ parentId: "p1", childId: "c1", workbookId: "b1", pageId: `page-b1-${n}`, revision, status: "accepted" }));
-  // Scanned, nothing read yet: the scan count is full and no mark is claimed.
   data.marks = [];
   expect(await read(data)).toMatchObject({ rows: [{ day: 2, scan: { accepted: 1, required: 1 }, marks: { kind: "none", total: 1 } }, { day: 1, marks: { kind: "none", total: 1 } }] });
   data.marks = [scheduleMark(data, 4, "unread"), scheduleMark(data, 3, "checking")];
   expect(await read(data)).toMatchObject({ rows: [{ day: 2, marks: { kind: "none", marked: 0, total: 1 } }, { day: 1, marks: { kind: "checking", marked: 0, total: 1 } }] });
   data.marks = [scheduleMark(data, 4, "right"), scheduleMark(data, 3, "right")];
   expect(await read(data)).toMatchObject({ rows: [{ day: 2, marks: { kind: "all", marked: 1, total: 1 } }, { day: 1, marks: { kind: "all", marked: 1, total: 1 } }] });
-  // The extra practice page (5) is not a required page; its mark changes no day.
   data.marks.push(scheduleMark(data, 5, "checking"));
   expect(await read(data)).toMatchObject({ rows: [{ marks: { kind: "all" } }, { marks: { kind: "all" } }] });
 });

@@ -1,7 +1,3 @@
-// The files of golden books. The repository keeps, for each synthetic level, a compact baseline of hashes and model
-// outlines (fixtures/golden/<snapshot id>.json) and one accepted list (fixtures/golden/accepted.json). A full baseline,
-// with every page model and page image, is written by the command to a folder outside every git repository: it gives the
-// exact model paths and the pixel differences. Real levels have only full baselines, outside every repository.
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import type { PageModel } from "../contract";
@@ -13,7 +9,6 @@ export const acceptedFile = (root: string): string => join(root, GOLDEN_DIR, "ac
 export const committedBaselineFile = (root: string, levelId: string): string => join(root, GOLDEN_DIR, `${levelId}.json`);
 
 const readJson = (file: string): unknown => JSON.parse(readFileSync(file, "utf8")) as unknown;
-/** Writes a complete file into a sibling staging folder and renames it into place, so no partial file is left on failure. */
 function writeAtomic(file: string, content: string | Uint8Array): void {
   const parent = dirname(file);
   mkdirSync(parent, { recursive: true });
@@ -27,7 +22,6 @@ function writeAtomic(file: string, content: string | Uint8Array): void {
   }
 }
 const writeJson = (file: string, value: unknown) => writeAtomic(file, `${JSON.stringify(value, null, 2)}\n`);
-/** A folder name for a golden book: "level/strong" becomes "level__strong". */
 const folderOf = (book: string): string => {
   if (!/^[A-Za-z0-9._-]+\/[a-z]+$/.test(book)) throw new Error(`The golden book name ${JSON.stringify(book)} is not a snapshot id and a child.`);
   return book.replace("/", "__");
@@ -50,7 +44,6 @@ export function writeBaselineFile(file: string, renderer: string, builds: readon
   writeJson(file, { format: 1, renderer, books: builds.map(goldenRecord) } satisfies GoldenBaseline);
 }
 
-/** Writes a full baseline: golden.json, and for each book its page models and page images. Never inside a git repository, and never overwrites an existing baseline in place. */
 export function writeFullBaseline(dir: string, renderer: string, builds: readonly GoldenBuild[]): void {
   const safeDir = refuseInsideGit(dir, "the golden baseline folder");
   const manifest = refuseInsideGit(join(safeDir, "golden.json"), "the golden baseline manifest");
@@ -95,7 +88,6 @@ export function writeFullBaseline(dir: string, renderer: string, builds: readonl
   }
 }
 
-/** A full baseline as expected books by name, verified against its manifest and never read from a git repository. */
 export function readFullBaseline(dir: string): { renderer: string; books: Map<string, ExpectedBook> } {
   const safeDir = refuseInsideGit(dir, "the golden baseline folder");
   const manifest = refuseInsideGit(join(safeDir, "golden.json"), "the golden baseline manifest");
@@ -118,7 +110,6 @@ export function readFullBaseline(dir: string): { renderer: string; books: Map<st
   return { renderer: baseline.renderer, books };
 }
 
-/** Writes, for each changed page whose expected image is known, the expected and new images and their difference. Never inside a git repository. */
 export function writeDifferenceImages(dir: string, comparisons: readonly GoldenComparison[], expected: ReadonlyMap<string, ExpectedBook>, builds: readonly GoldenBuild[]): string[] {
   const safeDir = refuseInsideGit(dir, "the golden difference folder");
   const plan: { folder: string; file: string; bytes: Uint8Array }[] = [];

@@ -25,164 +25,91 @@ import { workbookDelivery } from "@/lib/workbook-email";
 import { bookLevelLabel, type CurrentWorkbookView, type ShippedBookView, type ShippedWorkbook, type WorkbookDeliveryView } from "@/lib/parent-workbook-view";
 export type { CurrentWorkbookView, ShippedBookView, ShippedWorkbook, WorkbookDeliveryView } from "@/lib/parent-workbook-view";
 
-// The parent view module (spec #544): the one server module for the dashboard's data. One seam: the reader, which is
-// always one signed-in parent's and sees only that family's rows:
-//   - Supabase (src/lib/parent-view-server.ts);
-//   - in memory (src/lib/parent-view-memory.ts), for tests.
-// The output holds only fields named here, copied one by one. The reader has no read of child_profiles, learning_events
-// or maya_calls, and of learner_profiles only each standard's tally (`skillTests`), because parents get nothing from them
-// directly (#295). The Workbooks read (#558) is `readWorkbooks`; the Overview read (#560) is `readOverview`; the monthly
-// summary's (#562) is `readMonthlySummary`; the Progress read (#561, #1004) is `readProgress`.
-
 export interface ChildRecord {
   id: string;
   firstName: string;
   grade: Grade;
-  /** For the family's time zone only (src/lib/family-time.ts): the v1 province and the UNI-346 region. */
   province: string | null;
   country?: string | null; subdivision?: string | null;
 }
-/** One try at the test. `answeredAll` is needed: a test with every answer in never expires. */
 export type TestRecord = Attempt & { childId: string };
-/** A report, with the curriculum of its test. */
 export interface ReportRecord {
   id: string;
   childId: string;
   assessmentId: string;
   curriculum: CurriculumId;
 }
-/** A confirmed delivery, as first recorded. */
 export interface DeliveryRecord {
   childId: string;
   workbookId: string;
   deliveredAt: string;
 }
-/** A later correction of a delivery time; the highest `auditId` is the current time. */
 export interface DeliveryCorrectionRecord {
   workbookId: string;
   deliveredAt: string;
   auditId: number;
 }
-/** The delivery details of a workbook's dispatch email, unchecked: the module checks them. */
 export interface DispatchRecord {
   childId: string;
   number: number;
   delivery: unknown;
 }
-/** The stored plan state of one child (#548). A child with no row reads as `unknown`. */
 export interface PlanRecord {
   childId: string;
   kind: ParentPlan["kind"];
 }
 
-/** Who reads: the seam. A read error throws. A row the reader may not see is not an error: it is left out. */
-/** What marking stored for one child, read in one consistent moment (the marking revision did not change). */
 export interface OverviewProgress {
-  /** Each eligible original result of a shipped page of its current print revision, as an area answer (D-303). */
   marks: AreaAnswer[];
-  /**
-   * Each marked item's effective original result (`effectiveSkillMarks`), dated by its original event (when its first
-   * result was saved), not by its last change as the profile rebuild dates it.
-   */
   skillMarks: SkillMark[];
-  /**
-   * The same marks with a `blank` flag, for the Needs help rule only (`src/lib/needs-help.ts`): a blank answer is an
-   * unfinished page, not a wrong one. The skill state rule reads `skillMarks`, where a blank is not right.
-   */
   helpMarks: HelpMark[];
 }
 
 export interface ParentViewReader {
-  /** The family's children, oldest first. */
   children(): Promise<ChildRecord[]>;
   tests(): Promise<TestRecord[]>;
   reports(): Promise<ReportRecord[]>;
-  /** The children with a saved card. */
   cardsSaved(): Promise<{ childId: string }[]>;
-  /** The children with a confirmed delivery, one row per delivered workbook. */
   deliveries(): Promise<DeliveryRecord[]>;
   deliveryCorrections(): Promise<DeliveryCorrectionRecord[]>;
   sheetProgress?: (child: string) => Promise<ParentSheetProgress | null>;
   shippedWorkbooks(): Promise<ShippedWorkbook[]>;
-  /** The family's dispatch emails' delivery details (carrier, tracking), one row per numbered workbook. */
   dispatches(): Promise<DispatchRecord[]>;
-  /** Stored weeks that apply to this next workbook, from the private billing ledger. */
   pauseWeeks?(childId: string, number: number): Promise<number>;
   plans(): Promise<PlanRecord[]>;
-  /** Children whose own open plan opens a tab (src/lib/plan-access.ts). */
   switches(): Promise<TabSwitches & { scanPlanChildren?: ReadonlySet<string>; mayaPlanChildren?: ReadonlySet<string> }>;
-  /** The family's saved time zone and postal code, for family time. */
   family(): Promise<{ timeZone: string | null; postal: string | null }>;
-  /** One of the family's finished tests with a report, scored; null for a test the family does not have or with no report. */
   testResult(assessmentId: string): Promise<TestResultRecord | null>;
-  /** The family's scans saved to a page (state `saved`). */
   savedScans(): Promise<SavedScanRecord[]>;
-  /** The pages of one of the family's shipped workbooks, with their day labels. */
   workbookPages(workbookId: string): Promise<WorkbookPageRecord[]>;
-  /** The learning card of each of the family's children. */
   learningCards(): Promise<LearningCardRecord[]>;
-  /** Whether the parent has a PIN; null when it cannot be read. */
   pinSet(): Promise<boolean | null>;
-  /**
-   * How many of the child's Maya chats ended from `from` up to, not including, `to` (epoch ms). A chat counts when the
-   * child sent Maya at least one message; an admin test call never counts. Only a number: never a call's words, notes or
-   * outcome.
-   */
   mayaCalls(childId: string, from: number, to: number): Promise<number>;
-  /** Each finished test's tally of each standard it asked, for one child: what the skill state rule reads, and nothing else. */
   skillTests(childId: string): Promise<SkillTestResult[]>;
-  /** One child's saved page results and recorded skill changes; null for a child that is not the parent's. */
   overviewProgress(childId: string): Promise<OverviewProgress | null>;
-  /** The BC standards of one of the family's shipped workbooks. */
   workbookStandards(workbookId: string): Promise<string[]>;
-  /**
-   * The topic each day of one of the family's shipped workbooks has in its printed plan (the Workbooks tab's day names,
-   * src/lib/parent-schedule.ts); null when the plan cannot be read (not frozen yet, or a failed check). Home says these
-   * topics, so it names a day as the Workbooks tab does.
-   */
   planTopics(childId: string, workbookId: string): Promise<{ day: number; topic: string }[] | null>;
-  /**
-   * Each recorded change of a BC standard's state for one child (public.skill_state_history), by `changed_at`. Parents may
-   * not read the table: the server reads it, filtered on the parent and the child, and only these three fields leave.
-   */
   skillHistory(childId: string): Promise<StateChange[]>;
-  /**
-   * One child's wrong answers with a known cause (`learning_events`: result wrong, `mistake` set) from `since` (epoch ms) on,
-   * for the skill sentences. Parents may not read the table: the server reads it with the secret key, filtered on the parent
-   * and the child, and only the standard, the cause id and the time leave.
-   */
   recentMistakes(childId: string, since: number): Promise<MistakeRecord[]>;
 }
 
-/** One wrong answer of a standard that matched a known wrong answer of its question (a cause id of `MISCONCEPTIONS`). */
 export interface MistakeRecord extends MistakeFact {
   standard: string;
 }
 
-/** A finished test, as the report reads it. */
 export interface TestResultRecord {
-  /** The stored report's level (public.reports.model), before storedLevelCertainty. */
   level: ReportModel["level"];
-  /**
-   * One answer per scored question, tagged with its reported area and grade (testAreaAnswers); null when the stored test
-   * cannot be replayed, the replay does not add up to the stored score, or the stored report does not show that score
-   * (a test scored again after its report was made).
-   */
   answers: AreaAnswer[] | null;
-  /** The stored report has the reliability note (#189): `pace.unreliable`, so the report offers a new test. */
   unreliable: boolean;
 }
 export interface SavedScanRecord {
   workbookId: string;
   pageId: string;
-  /** The photo expires then; an expired photo no longer counts. */
   expiresAt: string;
-  /** When the photo was taken (uploaded). */
   takenAt: string;
 }
 export interface WorkbookPageRecord {
   id: string;
-  /** "Day 1" to "Day 10"; null for a cover or another page with no day. */
   dayLabel: string | null;
 }
 export type LearningCardRecord = { childId: string } & LearningRow;
@@ -190,39 +117,26 @@ export type LearningCardRecord = { childId: string } & LearningRow;
 export interface ChildView extends StageView {
   id: string;
   firstName: string;
-  /** Parents may see this. The child, printed pages and the desk never show it (D-236). */
   schoolGrade: Grade;
-  /** The newest shipped workbook, which opens the desk; null before the first one ships. */
   currentWorkbook: { number: number } | null;
-  /** The child's reports, newest test first. */
   reportIds: string[];
-  /** The tests with a report, newest first: the Assessment tab's list. */
   finishedTests: { reportId: string; finishedAt: number }[];
 }
 
-/** The signed-in parent's children with their stages, oldest first. */
 export async function listChildren(reader: ParentViewReader, now: number): Promise<ChildView[]> {
   return (await readFamily(reader, now)).views;
 }
 
-/** One child of the signed-in parent. Another family's child, and an id that does not exist, read as not found (null). */
 export async function readChild(reader: ParentViewReader, childId: string, now: number): Promise<ChildView | null> {
   return (await listChildren(reader, now)).find((c) => c.id === childId) ?? null;
 }
 
 export interface WorkbooksView {
   child: ChildView;
-  /** Today in family time (YYYY-MM-DD): the book's calendar day is counted from it (src/lib/parent-week.ts). */
   today: string;
-  /** The newest shipped book; null before the first one ships. */
   current: CurrentWorkbookView | null;
   next: NextBook;
-  /** Every shipped book, newest first. */
   books: ShippedBookView[];
-  /**
-   * Page counts for the newest delivered book's cover, using the same saved, unexpired scans that determine
-   * day completion on Home. Null when there is no delivered book or the counts cannot be read.
-   */
   homeScan: { bookId: string; scanned: number; total: number } | null;
 }
 
@@ -232,17 +146,12 @@ function deliveryView(value: unknown): WorkbookDeliveryView | null {
   return d.method === "hand" ? { method: "hand" } : { method: "mail", carrier: d.carrier, trackingNumber: d.trackingNumber, trackingUrl: d.trackingUrl || null };
 }
 
-/**
- * One child's Workbooks tab (#558): the current book, its tracking, the next book's range and the shipped books.
- * Null for a child that is not the parent's, and for a child whose stage has no Workbooks tab.
- */
 export async function readWorkbooks(reader: ParentViewReader, childId: string, now: number): Promise<WorkbooksView | null> {
   const [{ views, children, workbooks, deliveries }, family, corrections, dispatches] = await Promise.all([
     readFamily(reader, now), reader.family(), reader.deliveryCorrections(), reader.dispatches(),
   ]);
   const child = views.find((c) => c.id === childId);
   if (!child || !child.tabs.includes("workbooks")) return null;
-  // The reader gives the children oldest first, so the first one's region is the family's fallback.
   const zone = familyZone({ timeZone: family.timeZone, postal: family.postal, ...childRegionFallback(children[0]) });
   const day = (at: string | null) => (at === null ? null : localDay(at, zone));
   const books = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number);
@@ -267,7 +176,6 @@ export async function readWorkbooks(reader: ParentViewReader, childId: string, n
     id: w.id, number: w.number, levelLabel: bookLevelLabel(w), historyLevelLabel: bookLevelLabel(w, true), shippedOn: day(w.shippedAt),
     deliveredOn: day(confirmedWorkbookDelivery(deliveries, corrections, child.id, w.id, now)),
   }));
-  // The Workbooks cover counts saved, unexpired scans of day-labeled pages in the newest delivered book.
   const home = shown.find((b) => b.deliveredOn !== null);
   let homeScan: WorkbooksView["homeScan"] = null;
   if (home) {
@@ -281,116 +189,68 @@ export async function readWorkbooks(reader: ParentViewReader, childId: string, n
   return { child, today: localDay(now, zone), current, next, books: shown, homeScan };
 }
 
-/** One reported area's bar (D-243). The school grade line is the child's `schoolGrade`. */
 export interface AreaBarView {
   area: ReportedStrand;
-  /** The area's name, as the report names it. */
   name: string;
   level: Level;
   label: AreaLabel;
-  /** Too few answers to be sure: the bar shows lighter and says "Early sign". */
   earlySign: boolean;
 }
 
-/** The Level tile: the working level stored in the latest finished test's result. */
 export interface LevelTileView {
   working: Level;
-  /** An estimated level reads as an Early sign, as on the report. */
   earlySign: boolean;
-  /** The day the test finished, in family time. */
   testedOn: string;
-  /**
-   * The report calls the test unreliable (its reliability note, `pace.unreliable`): no area bars, and one sentence in
-   * their place (D-258, #579). The Level tile stays, as the report keeps the level beside its note.
-   */
   unreliable: boolean;
 }
 
-/** One thing to do, in the spec's order; the Overview shows only the first that applies (D-248). */
 export type ActionItem = "start_test" | "continue_test" | "payment_failed" | "no_pin" | "learning_card_empty";
 
-/** One skill on Home (#1003): its name from the skill map and, for a Mastered skill, when the record says it was mastered. */
 export interface SkillItemView {
   code: string;
   name: string;
-  /** "today", a weekday ("Wednesday") within the last week, else a date ("Nov 3"), in family time; null with no recorded row. */
   masteredOn: string | null;
-  /**
-   * The one plain sentence under the skill (#989, src/lib/skill-sentences.ts), written by code from stored facts; null when
-   * they are not enough. Mastered: "Mastered Thursday". Learning: how it is going. Needs help: what goes wrong, then what we do next.
-   */
   sentence: string | null;
 }
 
-/**
- * The three lists since the child started, from the skill state rule and the dashboard's Needs help rule (`src/lib/needs-help.ts`):
- * Mastered; Learning (working on, not struggling now); Needs help (needs review, or struggling now with a Learning skill).
- */
 export interface HomeSkillsView {
   mastered: SkillItemView[];
   learning: SkillItemView[];
   needsHelp: SkillItemView[];
 }
 
-/** The workbook card on Home. */
 export interface WorkbookCardView {
   levelLabel?: string;
   number: number;
-  /** Days of this book whose every page has a saved, unexpired scan. */
   doneDays: number;
   totalDays: number;
-  /** The scheduled day link and its printed title, when that title is available. */
   today: (BookToday & { title: string | null }) | null;
 }
 
 export interface OverviewView {
   child: ChildView;
-  /** The newest finished test's report is not ready, so no older result shows in its place. */
   resultPreparing: boolean;
-  /** The report is more than an hour late (src/lib/report-late.ts): the report job and its retries have not made it yet. */
   resultLate: boolean;
-  /** Monday to Friday of this week; null until the current book is delivered. */
   week: WeekDay[] | null;
-  /** The newest book with a confirmed delivery; null until one is delivered. */
   workbook: WorkbookCardView | null;
-  /** The number of a newer book that is mailed and not delivered yet ("Workbook 2 is on its way"); null when there is none. */
   onTheWay: number | null;
-  /** The family has no saved scan yet: "Scan the first pages when they're done". Null after the first scan. */
   scanPrompt: { day: number; pages: number } | null;
-  /** Null when the inputs are unavailable, or the Progress tab is off (the skill map is not released yet: #194). */
   skills: HomeSkillsView | null;
-  /** The one sentence about the week under the Workbook card (#990): a bold lead and the rest; null when the facts say nothing yet. */
   weekLine: { lead: string; text: string } | null;
-  /** Up to two plain sentences at the bottom of Home (#990), by a fixed priority; empty when nothing qualifies. */
   highlights: string[];
-  /**
-   * The monthly summary's month (YYYY-MM, family time) that the dashboard offers: the last finished month, from the month
-   * after the child's first confirmed delivery (D-248). Home no longer shows it (#1003); the monthly email agrees with it.
-   */
   summaryMonth: string | null;
 }
 
-/** The newest delivered book's day pages and scans, for one child. */
 interface BookDays {
   levelLabel?: string;
   id: string;
   number: number;
-  /** The family-time day it was delivered. */
   start: string;
-  /** The page ids of each workbook day. */
   pages: Map<number, string[]>;
-  /** The page ids with a saved photo that has not expired. */
   saved: ReadonlySet<string>;
-  /** The days whose every page has a saved photo. */
   doneDays: ReadonlySet<number>;
 }
 
-/**
- * The child's current book as the Home and the Progress tab count it: the newest book with a confirmed delivery (a newer
- * book still in the mail does not hide it), with its day pages. A day
- * is done when every page with that day label has a saved photo that has not expired. Null before delivery.
- * Pages to scan and the Day 7 rule (#475) will count days from the print manifest; until then this counts whole days.
- */
 async function readBookDays(
   reader: ParentViewReader, child: ChildView, now: number, zone: FamilyZone,
   { workbooks, deliveries, corrections, scans }: { workbooks: readonly ShippedWorkbook[]; deliveries: readonly DeliveryRecord[]; corrections: readonly DeliveryCorrectionRecord[]; scans: readonly SavedScanRecord[] },
@@ -411,22 +271,14 @@ async function readBookDays(
   return { id: book.id, levelLabel: bookLevelLabel(book), number: book.number, start: localDay(deliveredAt, zone), pages, saved, doneDays };
 }
 
-// One parent-facing name per standard (src/lib/skill-name.ts): the lists show it with a capital, the Home's sentences say it
-// as it is ("mastered addition and subtraction to 1000"), so a list and a sentence name a skill in the same words.
 const standardPhrase = new Map(BC_SKILL_MAP.standards.map((s) => [s.code, plainSkillName(s.text)]));
 const standardText = new Map([...standardPhrase].map(([code, name]) => [code, capitalName(name)]));
 
-/** "today", a weekday within the last week, else "Nov 3": a day in family time. */
 function dayWords(day: string, today: string): string {
   if (day >= today) return "today";
   return day > addDays(today, -7) ? formatCalendarDate(day, { weekday: "long" }) : formatCalendarDate(day, { month: "short", day: "numeric" });
 }
 
-/**
- * The rule's states and the history rows, for one child, as Home and Progress read them; null when an input cannot be
- * read. A failed history read gives no rows and `historyFailed`: Home then shows no dates, and Progress shows nothing,
- * because an empty history would count every skill mastered as new.
- */
 async function readSkillStates(reader: ParentViewReader, child: ChildView, book: { id: string } | undefined, marks: readonly SkillMark[]): Promise<{ states: StandardSkillState[]; history: StateChange[]; historyFailed: boolean; tests: SkillTestResult[]; workbookStandards: string[] } | null> {
   let historyFailed = false;
   const [workbookStandards, results, history] = await Promise.all([
@@ -443,21 +295,6 @@ async function readSkillStates(reader: ParentViewReader, child: ChildView, book:
   return { states: skillStates({ schoolGrade: child.schoolGrade, workbookStandards, tests, marks }), history, historyFailed, tests, workbookStandards };
 }
 
-/**
- * One child's Home (#560, #1003, spec #544): this week's circles, the current workbook and the skills since the child
- * started. Null for a child that is not the parent's, and for a child whose stage has no Overview. A part with no data is
- * null. Each number comes from stored rows: scans and pages (the card, the circles), the skill state rule (the three
- * counts) and `skill_state_history.changed_at` (the date a skill was mastered). No percent right, no count of wrong
- * answers and nothing from a raw profile, a Maya call, an AI finding or a parent's judgement (D-303).
- *
- * The Today link uses a calendar rule (src/lib/parent-week.ts): Day 1 is the delivery day (or the next Monday-to-Friday
- * day), and each later Monday-to-Friday day is the next. Skills show whether or not the Progress tab is
- * on (Cedric, 2026-11-14); only the tab stays behind PROGRESS_TAB_ENABLED.
- *
- * `weekLine` and `highlights` (#990) are plain sentences written by src/lib/home-highlights.ts from the week's done days,
- * `skill_state_history.changed_at` and the Needs help rule's marks. They hold no percent and no count of wrong answers,
- * and are empty or null when no fact qualifies.
- */
 export async function readOverview(reader: ParentViewReader, childId: string, now: number): Promise<OverviewView | null> {
   const [{ views, children, tests, reports, workbooks, deliveries }, family, scans, corrections] = await Promise.all([
     readFamily(reader, now), reader.family(), reader.savedScans(), reader.deliveryCorrections(),
@@ -480,7 +317,6 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   const week = days ? workbookWeek(today, days.start, days.doneDays, { ended: child.readOnly }) : null;
   let workbook: OverviewView["workbook"] = null;
   let scanPrompt: OverviewView["scanPrompt"] = null;
-  // A newer shipped book than the delivered one is in the mail: it has no confirmed delivery, or `days` would be it.
   const newest = workbooks.filter((w) => w.childId === child.id).sort((a, b) => b.number - a.number)[0];
   const onTheWay = newest && newest.id !== days?.id ? newest.number : null;
   const row = days && bookToday(days.start, today, { ended: child.readOnly });
@@ -496,32 +332,22 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
       totalDays: WORKBOOK_DAYS,
       today: row && { ...row, title: planDayTopic(plan, row.day)?.trim() || null },
     };
-    // The Scan tab covers scanning; only a family with no saved photo at all gets this prompt, and only where the tab is.
     if (row && scans.length === 0 && child.tabs.includes("scan_pages")) {
       scanPrompt = { day: row.day, pages: days.pages.get(row.day)?.length ?? 0 };
     }
   }
 
-  // Home shows the skills whether or not the Progress tab is on (Cedric, 2026-11-14); only the tab stays behind its switch.
   let skills: OverviewView["skills"] = null;
-  // The facts the week line and Highlights read (#990); each stays empty when its input cannot be read.
   let newlyMastered: string[] = [];
   let repeatedMistake: { name: string; days: number } | null = null;
   {
-    // A failed history read leaves the dates out and keeps the counts from the rule.
-    // "Back in the next workbook" only when a next workbook exists, made and in the mail, with questions on the skill: the
-    // newest shipped book is that book exactly when it is newer than the delivered one (`onTheWay`), and `read` holds its
-    // standards. It is a "next" workbook only behind a delivered one: when Book 1 is the book in the mail (`days` is null),
-    // nothing comes before it. A plan that ended has no next workbook.
     const nextStandards: ReadonlySet<string> = read && days !== null && onTheWay !== null && !child.readOnly ? new Set(read.workbookStandards) : new Set();
-    // A failed read of the causes leaves them out and nothing else: a sentence then names no mistake.
     const mistakes = read ? await reader.recentMistakes(child.id, now - (STRUGGLING_WINDOW_DAYS + 1) * 86_400_000).catch((e) => {
       console.error("[parent-view] recent mistakes read failed", e instanceof Error ? e.message : "failed");
       return [] as MistakeRecord[];
     }) : [];
     if (read) skills = homeSkills(read.states, progress!.helpMarks, read.historyFailed ? [] : read.history, { now, zone, mistakes, nextStandards });
     if (read && progress) {
-      // An empty history would call every skill new, so a failed read says nothing about mastery.
       if (!read.historyFailed) {
         const firstTest = tests.filter((t) => t.childId === child.id && t.status === "completed" && t.completedAt !== null).reduce<number | null>((best, t) => (best === null || t.completedAt! < best ? t.completedAt! : best), null);
         newlyMastered = masteredSince({
@@ -536,13 +362,10 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   }
   const monday = weekStartFor(today);
   const childBooks = new Set(workbooks.filter((w) => w.childId === child.id).map((w) => w.id));
-  // The week line judges how scanning is going, so it needs the Scan tab: a family that cannot scan has no days to be on track
-  // for. Before the family's first scan the prompt above already says what to do, so the line says nothing more.
   const scanning = child.tabs.includes("scan_pages") && scanPrompt === null;
   const story = homeStory({
     name: child.firstName,
     week: scanning ? week?.progress ?? null : null,
-    // Every one of this child's books counts: a new book delivered mid-week must not hide the pages scanned earlier in the week.
     scansThisWeek: scans.filter((s) => childBooks.has(s.workbookId) && Date.parse(s.expiresAt) > now && localDay(s.takenAt, zone) >= monday && localDay(s.takenAt, zone) <= today).length,
     openDay: days ? earliestOpenDay(days.start, today, days.pages, days.saved, { ended: child.readOnly }) : null,
     newlyMastered, repeatedMistake,
@@ -553,18 +376,13 @@ export async function readOverview(reader: ParentViewReader, childId: string, no
   return { child, resultPreparing, resultLate: late, week: week?.circles ?? null, workbook, onTheWay, scanPrompt, skills, weekLine: story.line, highlights: story.highlights, summaryMonth };
 }
 
-/** The three lists: every BC standard by its state now. Mastered newest first, the others in the skill map's order. */
 function homeSkills(
   states: readonly StandardSkillState[], marks: readonly HelpMark[], history: readonly StateChange[],
   { now, zone, mistakes, nextStandards }: { now: number; zone: FamilyZone; mistakes: readonly MistakeRecord[]; nextStandards: ReadonlySet<string> },
 ): HomeSkillsView {
   const today = localDay(now, zone);
-  // Needs help is the rule's needs_review plus a Learning skill the child is struggling with now; Learning is what is left.
   const help = needsHelpStandards(states, marks, now, zone);
-  // The child's first batch of rows is the starting state, recorded when the table began or at the first rebuild, so a skill
-  // in it has no date (firstBatchAt).
   const first = firstBatchAt(history);
-  // The row in effect for a standard is its last one; a Mastered skill's date is when a rebuild recorded that row.
   const lastRow = new Map<string, StateChange & { at: number }>();
   for (const row of history) {
     const at = Date.parse(row.changedAt);
@@ -576,7 +394,6 @@ function homeSkills(
   for (const { standard, cause, at } of mistakes) mistakesOf.set(standard, [...(mistakesOf.get(standard) ?? []), { cause, at }]);
   const sentenceOf = (s: StandardSkillState, group: "mastered" | "learning" | "needs_help", masteredOn: string | null): string | null => {
     const marksOfStandard = marksOf.get(s.standard) ?? [];
-    // "Started <day>" is the day of the child's first marked answer on the skill: never when a book or a state row was recorded.
     const startedAt = firstAnswerAt(marksOfStandard);
     return skillSentence({
       standard: s.standard, group, state: s.state, reason: s.reason, evidence: s.evidence, evidenceAt: s.evidenceAt,
@@ -595,18 +412,13 @@ function homeSkills(
   return {
     mastered: states.filter((s) => s.state === "mastered").map((s) => item(s, "mastered")).sort((a, b) => b.at - a.at).map(plain),
     learning: states.filter((s) => s.state === "working_on" && !help.has(s.standard)).map((s) => plain(item(s, "learning"))),
-    // The skill map's order: the rule's needs_review and the struggling Learning skills in one list, as `states` orders them.
     needsHelp: states.filter((s) => help.has(s.standard)).map((s) => plain(item(s, "needs_help"))),
   };
 }
 
-/** The Level tile and the area bars of one finished test with a report, scored by the assessment core. */
 async function testLevel(reader: ParentViewReader, test: TestRecord, schoolGrade: Grade, zone: FamilyZone, marks: readonly AreaAnswer[] = []): Promise<{ level: LevelTileView | null; areas: AreaBarView[] }> {
   const result = await reader.testResult(test.id);
   if (!result || result.level.working === null) return { level: null, areas: [] };
-  // D-258 (#579): a test the report calls unreliable shows no bars. A fall back to the overall level would invent a
-  // weakness (D-108). Only the stored report's note decides: the sentence says the report offers a new test, and a
-  // rescore can change the test's pace flag without changing the report the parent reads.
   const unreliable = result.unreliable;
   const level: LevelTileView = {
     working: result.level.working,
@@ -621,7 +433,6 @@ async function testLevel(reader: ParentViewReader, test: TestRecord, schoolGrade
   return { level, areas };
 }
 
-/** The family-time month of the child's first confirmed delivery, through the reader. */
 async function readFirstDeliveryMonth(reader: ParentViewReader, childId: string, zone: FamilyZone): Promise<string | null> {
   const [deliveries, corrections] = await Promise.all([reader.deliveries(), reader.deliveryCorrections()]);
   return firstDeliveryMonth(deliveries, corrections, childId, zone);
@@ -635,52 +446,31 @@ export interface ParentSheetProgress {
   notices: { id: string; skill: string; child: { first_name: string } }[];
 }
 
-/** The Progress tab (#561, #1004): the tiles, the weekly and monthly line, and the math topics. */
 export interface ProgressView {
   sheets?: ParentSheetProgress;
   child: ChildView;
-  /** Null before the first marked page, and when `unavailable`: the tab then shows no chart and no numbers. */
   progress: ProgressNumbers | null;
-  /**
-   * A read it rests on failed (the marks or the history): the tab says it cannot load, never "starts after the first
-   * marked pages", and never numbers from a partial read.
-   */
   unavailable: boolean;
 }
 
 export interface ProgressNumbers {
-  /** Mastered and Needs help now, and the three periods' gain, Moved up and line (src/lib/progress-series.ts). */
   summary: ProgressSummary;
-  /** Days done this week, of 5: the week's circles that are done. Null until the book is delivered. */
   weekDaysDone: number | null;
-  /** Days of the current workbook with every page scanned; null until it is delivered. */
   bookDaysDone: number | null;
   workbookNumber: number | null;
-  /** The family-time day the child started, as "Nov 7"; null with no finished test. */
   startedOn: string | null;
-  /** The current family-time month's name, "November". */
   monthName: string;
   topics: TopicBarView[];
 }
 
-/** A failed marking read hides the marks and the tile; the log says so, so a lasting fault is seen. */
 const progressReadFailed = (e: unknown, source: "marking" | "sheet progress" = "marking") => {
   console.error(`[parent-view] ${source} read failed`, e instanceof Error ? e.message : "failed");
   return null;
 };
 
-/** Field by field: a tally reaches the rule, and nothing else of the record does. */
 const tallies = (results: readonly SkillTestResult[]): SkillTestResult[] =>
   results.map((r) => ({ standard: r.standard, correct: r.correct, total: r.total, at: r.at, unreliable: r.unreliable }));
 
-/**
- * One child's Progress tab (#561, #1004). Null for a child that is not the parent's, and for a child with no Progress tab:
- * its stage has none, or the switch for #194 is off. The numbers come from the skill state rule (now) and the recorded
- * history (before now, by `changed_at` in family time); the topics from the skill map (src/lib/skill-map-view.ts). Nothing
- * comes from an AI finding. A child with no marked page has no `progress`: there is no learning to chart yet. A failed
- * marking read or a failed history read is `unavailable`, not empty and not partial: the marks and the history are what
- * every number rests on, and a missing history would count each mastered skill as new.
- */
 export async function readProgress(reader: ParentViewReader, childId: string, now: number): Promise<ProgressView | null> {
   const { views, children, tests, reports, workbooks, deliveries } = await readFamily(reader, now);
   const child = views.find((c) => c.id === childId);
@@ -712,7 +502,6 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
   if (!read) throw new Error("progress: skill inputs unavailable");
   if (read.historyFailed) return { child, progress: null, unavailable: true };
   const startDay = first ? localDay(first.completedAt!, zone) : null;
-  // The one Needs help set: the summary's tile and the topic words read the same standards as Home.
   const help = needsHelpStandards(read.states, marking.helpMarks, now, zone);
   const summary = progressSummary({
     now, zone, current: new Map(read.states.map((s) => [s.standard, s.state])), history: read.history, startDay,
@@ -738,34 +527,19 @@ export async function readProgress(reader: ParentViewReader, childId: string, no
   };
 }
 
-/** The monthly summary (#562, D-248): one child's calendar month in family time, for the one-page PDF. */
 export interface MonthlySummaryView {
   firstName: string;
   schoolGrade: Grade;
-  /** YYYY-MM in family time. */
   month: string;
-  /** The day the summary was made, in family time. */
   madeOn: string;
-  /** From the newest test finished by the month's end with its report ready; null with none. */
   level: LevelTileView | null;
-  /** From the same test; empty with no level, a test that cannot be replayed, or a test the report calls unreliable. */
   areas: AreaBarView[];
-  /** The child's workbooks shipped in the month, oldest first, with the day each shipped. */
   mailed: { number: number; shippedOn: string }[];
-  /** Days of work scanned in the month: a day of a shipped workbook whose every page has a saved photo, counted in the month of its last photo. */
   daysScanned: number;
-  /** The child's Maya chats that ended in the month, with at least one message from the child. */
   mayaCalls: number;
-  /** The next book's range today; null when there is no range to show. */
   next: { earliest: string; latest: string } | null;
 }
 
-/**
- * One child's monthly summary (#562). Null for a child that is not the parent's, a stage with no Overview, and a month
- * the Overview does not offer: before the month of the first confirmed delivery, the current month and later. Nothing
- * comes from a transcript, a photo, a raw profile, a learning event or an AI finding; no percent right, no count of
- * wrong answers, no other child. "Skills mastered that month" waits for the skill map (#578, #575).
- */
 export async function readMonthlySummary(reader: ParentViewReader, childId: string, month: string, now: number): Promise<MonthlySummaryView | null> {
   if (!/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
   const [child, children, family] = await Promise.all([readChild(reader, childId, now), reader.children(), reader.family()]);
@@ -780,7 +554,6 @@ export async function readMonthlySummary(reader: ParentViewReader, childId: stri
     reader.mayaCalls(child.id, localDateTime(`${month}-01`, zone), localDateTime(`${addMonths(month, 1)}-01`, zone)),
     readWorkbooks(reader, child.id, now),
   ]);
-  // The newest test that finished by the month's end, as the Overview would have shown it then.
   const latest = tests
     .filter((t) => t.childId === child.id && t.status === "completed" && t.completedAt !== null && localMonth(t.completedAt, zone) <= month)
     .reduce<TestRecord | null>((best, t) => (!best || t.completedAt! > best.completedAt! ? t : best), null);
@@ -795,7 +568,6 @@ export async function readMonthlySummary(reader: ParentViewReader, childId: stri
   let daysScanned = 0;
   const bookIds = new Set(scans.filter((s) => own.some((w) => w.id === s.workbookId)).map((s) => s.workbookId));
   for (const id of bookIds) {
-    // Each page's first saved photo; a day is scanned when its last page got one.
     const firstPhoto = new Map<string, number>();
     for (const s of scans) {
       if (s.workbookId !== id) continue;

@@ -1,4 +1,3 @@
-// Pure report data. Every part of the report uses the level the child starts in (startLevelName).
 import { DEFAULT_DAYS } from "@/lib/workbook-v2/assemble/level-config";
 import { ladderPosition, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { DEFAULT_NEXT_BOOK_POLICY } from "@/lib/workbook-v2-publish/next-book-policy";
@@ -24,15 +23,10 @@ export interface ReportPath {
   steps: { name: string; topics: readonly ReportTopic[] }[];
   towardGoal: PathRow[];
   afterGoal: PathRow[];
-  /** A missing snapshot breaks the path even if a higher level is live. */
   stopsAt: string | null;
   stretchTopics: number | null;
 }
 
-/**
- * The one level a report shows: the level this test starts the child in, never a separate, higher measured level (decision
- * 2026-12-17). A result without a start uses its working level.
- */
 export function startLevelName(
   result: Pick<PlacementResult, "start" | "workingLevel">, levels: readonly { levelId: string; levelName: string }[],
 ): string | null {
@@ -54,7 +48,6 @@ function sheetsPerBook(levelName: string): number | null {
   return pace ? (pace.pagesPerDay * (pace.days ?? DEFAULT_DAYS)) / 2 : null;
 }
 
-/** Time to the start of the goal grade, when all the intervening topics have a known pace. */
 export function goalMonthsOf(path: ReportPath, start: ReportStart | null): number | null {
   if (!path.goal || !start || path.months === null) return null;
   const goal = LEVEL_NAMES.indexOf(path.goal.levelName);
@@ -86,7 +79,6 @@ function levelRows(levelName: string, topicsByLevel: ReadonlyMap<string, readonl
   return { rows, stopsAt: null };
 }
 
-/** The road can use the measured curriculum even when a workbook cannot be planned. */
 export function measuredReportPath(
   result: Pick<PlacementResult, "start" | "workingLevel">,
   ladder: Ladder,
@@ -101,8 +93,6 @@ export function measuredReportPath(
     name,
     groups.flatMap(({ topics }) => topics.flatMap(({ id }) => titles[id] ? [{ code: id, title: titles[id] }] : [])),
   ]));
-  // A real Workbook 1 start can precede the assessment range. Preserve its known topics and fill catalogue gaps
-  // from the curriculum the attempt pinned.
   for (const row of [...workbook.path.towardGoal, ...workbook.path.afterGoal]) topicsByLevel.set(row.levelName, row.topics);
   const workbookStart = workbook.workbook1;
   const startParts = topicCodeParts(workbookStart?.code);
@@ -129,7 +119,6 @@ export function measuredReportPath(
     topicsByLevel,
     showProjection: true,
   });
-  // A saved workbook can identify the beginning without covering the rest of that grade.
   return savedPrefix ? { ...path, months: null, stretchTopics: null } : path;
 }
 
@@ -148,8 +137,6 @@ export function reportPath(input: {
   const begins = LEVEL_NAMES.indexOf(start.levelName);
   if (begins < 0) return empty;
   const { rows, stopsAt } = levelRows(start.levelName, topicsByLevel, start);
-  // A later saved start anchors the projection. For an earlier start, count the
-  // work from that topic through the end of the assessed working level.
   const lastProjectedLevel = LEVEL_NAMES[Math.max(working, begins)];
   const lastProjectedRow = rows.findIndex((row) => row.levelName === lastProjectedLevel);
   const topics = (lastProjectedRow < 0 ? rows : rows.slice(0, lastProjectedRow + 1)).flatMap((row) => row.topics);

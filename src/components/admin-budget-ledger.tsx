@@ -1,8 +1,5 @@
 "use client";
 
-// The budget tracker's list of transactions and everything you do to it (D-333): filters, add, edit, delete, the "split
-// settled" tick, the default USD to CAD rate and category names. It gets the whole ledger from the server page and
-// filters it here (a small team's books); every change goes to /api/admin/budget/* and then asks the page to read again.
 import { useRouter } from "next/navigation";
 import { useMemo, useState, type FormEvent } from "react";
 import { EntryForm } from "@/components/admin-budget-form";
@@ -33,8 +30,6 @@ function shareText(e: BudgetEntry): string {
 
 export function BudgetLedger({ entries, categories, rate, today, cut }: { entries: BudgetEntry[]; categories: BudgetCategory[]; rate: number; today: string; cut: boolean }) {
   const router = useRouter();
-  // A tick shows at once and holds until the page reads again: the ticks belong to one `entries` array, and a new array
-  // (the page's fresh read) drops them, so the list never flickers back to the old value between the save and the read.
   const [ticks, setTicks] = useState<{ base: BudgetEntry[]; byId: Record<string, boolean> }>({ base: entries, byId: {} });
   const byId = useMemo(() => (ticks.base === entries ? ticks.byId : NO_TICKS), [ticks, entries]);
   const shown = useMemo(() => entries.map((e) => (e.id in byId ? { ...e, settled: byId[e.id] } : e)), [entries, byId]);
@@ -46,7 +41,6 @@ export function BudgetLedger({ entries, categories, rate, today, cut }: { entrie
 
   const catName = useMemo(() => new Map(categories.map((c) => [c.id, c.name])), [categories]);
   const months = useMemo(() => [...new Set(shown.map((e) => monthOf(e.date)))].sort().reverse(), [shown]);
-  // A month with no entry left (the last one was deleted or moved) shows as "All" and filters nothing.
   const month = months.includes(filters.month) ? filters.month : "all";
   const rows = shown.filter((e) =>
     (filters.kind === "all" || e.kind === filters.kind) && (filters.category === "all" || e.categoryId === filters.category) &&

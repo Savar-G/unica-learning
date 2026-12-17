@@ -1,12 +1,8 @@
-// Level K (BC Kindergarten) for the grades 1-2 bank: a Kindergarten test (D-156) and the "down" form for a grade 1 child.
-// D-158 added templates so a 24-question Kindergarten test repeats none and siblings share fewer.
-// Standards: curriculum map, section 1 (K1-K11). Province tags: see ./index.ts.
 import { cap, count, draw, GAP, NAMES, orList, row, SHAPES, shapeQuestion, twoNames, wrong, type Shape, type TaggedTemplate } from "../kit";
 
 const ITEMS = ["shells", "apples", "stickers", "blocks", "crayons"] as const;
 
 export const LEVEL_K: readonly TaggedTemplate[] = [
-  // ---------- Number ----------
   {
     id: "k-count-shapes",
     strand: "N", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "number", whiteboard: false, standard: "K1",
@@ -99,14 +95,12 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Ways to split a number to 10 (K3), with the dots to count or draw.
     id: "k-split-number",
     strand: "N", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "number", whiteboard: true, standard: "K3",
     fill(rng) {
       const total = rng.int(6, 10), part = rng.int(1, total - 2);
       return {
         values: { total, part },
-        // The dots show only the part the child has, so counting them never gives the whole.
         prompt: `${part} and how many more make ${total}? ${row(part)}`,
         readAloud: `${part} and how many more make ${total}?`,
         answer: String(total - part),
@@ -115,7 +109,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Part-whole with one part missing. WNCP Kindergarten splits numbers into parts with objects; the story form is grade 1 there.
     id: "k-rest-are",
     strand: "N", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "K3",
     fill(rng) {
@@ -139,7 +132,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     id: "k-in-all",
     strand: "N", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "K3",
     fill(rng) {
-      // Parts of 2 or more, so every noun stays plural.
       const [a, b] = rng.shuffle([2, 3, 4, 5]).slice(0, 2);
       const name = rng.pick(NAMES);
       const [first, second, thing] = rng.pick([
@@ -157,9 +149,7 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
 
-  // More level K number templates (D-158): a Kindergarten test of 24 questions repeats none, and siblings share fewer.
   {
-    // Count one kind among others (K1): a child who counts every shape gives the whole row.
     id: "k-count-one-kind",
     strand: "N", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "number", whiteboard: false, standard: "K1",
     fill(rng) {
@@ -177,7 +167,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Match a set to its numeral (K1): the dots are the question, the numbers are the choices.
     id: "k-numeral-match",
     strand: "N", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "choice", whiteboard: false, standard: "K1",
     fill(rng) {
@@ -192,7 +181,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Compare numbers to 10 (K2), asked for the biggest or the smallest. WNCP and Ontario compare numerals in grade 1.
     id: "k-biggest-number",
     strand: "N", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "K2",
     fill(rng) {
@@ -211,7 +199,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A five-frame (K2): how many boxes are empty. WNCP Kindergarten shows numbers to 5 in frames; Ontario in grade 1.
     id: "k-five-frame",
     strand: "N", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 1 }, format: "number", whiteboard: true, standard: "K2",
     fill(rng) {
@@ -227,7 +214,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A ten-frame read as 5 and some more (K3). WNCP and Ontario use ten-frames from grade 1.
     id: "k-ten-frame-count",
     strand: "N", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: false, standard: "K3",
     fill(rng) {
@@ -243,11 +229,9 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The part that makes 10 (K3), on a ten-frame. WNCP and Ontario use ten-frames from grade 1.
     id: "k-ten-frame-fill",
     strand: "N", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "K3",
     fill(rng) {
-      // Not 5: 5 more would make the dots shown and the answer the same number.
       const dots = rng.pick([4, 6, 7, 8]);
       const cells = Array.from({ length: 10 }, (_, i) => (i < dots ? "●" : "○"));
       const frame = `${cells.slice(0, 5).join(GAP)} | ${cells.slice(5).join(GAP)}`;
@@ -261,7 +245,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Coins by their pictures (K11). WNCP names coins in grade 2; Ontario identifies coins in grade 1.
     id: "k-coin-picture",
     strand: "N", grades: { BC: 0, AB: 2, SK: 2, MB: 2, ON: 1 }, format: "choice", whiteboard: false, standard: "K11",
     fill(rng) {
@@ -280,7 +263,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A pretend purchase in whole dollars to 10 (K11). WNCP adds money amounts in grade 2; Ontario in grade 2.
     id: "k-shop-total",
     strand: "N", grades: { BC: 0, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "K11",
     fill(rng) {
@@ -297,8 +279,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Patterns and algebra ----------
-  // Shape patterns allow the whiteboard: a child can draw the next shape.
   {
     id: "k-pattern-ab",
     strand: "A", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "choice", whiteboard: true, standard: "K4",
@@ -314,7 +294,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     strand: "A", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "choice", whiteboard: true, standard: "K4",
     fill(rng) {
       const [x, y, z] = rng.shuffle([0, 1, 2, 3]);
-      // The core shows at least twice before the gap, so the repeat is there to see.
       const length = rng.int(6, 8);
       const p = shapeQuestion(rng, [x, y, z], length);
       return { values: { x, y, z, length }, ...p };
@@ -326,7 +305,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     fill(rng) {
       const [x, y] = rng.shuffle([0, 1, 2, 3]);
       const core = rng.pick([[x, x, y], [x, y, y]]);
-      // The core shows at least twice before the gap.
       const length = rng.int(6, 8);
       const p = shapeQuestion(rng, core, length);
       return { values: { x, y, length, doubled: core[1] === x ? 1 : 2 }, ...p };
@@ -336,7 +314,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     id: "k-number-pattern",
     strand: "A", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "choice", whiteboard: false, standard: "K4",
     fill(rng) {
-      // The two numbers are not neighbours, so "keeps growing" (the last number plus 1) is never the answer.
       const [x, y] = draw(rng, (r) => r.shuffle([1, 2, 3, 4, 5, 6]).slice(0, 2), ([x, y]) => Math.abs(x - y) > 1);
       const length = rng.int(5, 6);
       const seq = Array.from({ length }, (_, i) => (i % 2 === 0 ? x : y));
@@ -352,7 +329,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Change in quantity (K5). WNCP Kindergarten has no adding or taking away; Ontario's grade 1 starts it.
     id: "k-how-many-more",
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "K5",
     fill(rng) {
@@ -387,7 +363,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Equality as a balance (K6). WNCP and Ontario place the balance in grade 1.
     id: "k-balance-match",
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "K6",
     fill(rng) {
@@ -406,7 +381,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "K6",
     fill(rng) {
       const [left, right] = rng.shuffle([2, 3, 4, 5, 6, 7]).slice(0, 2);
-      // Sides named by colour, not left and right, which many young children still mix up.
       const [a, b] = rng.shuffle(["red", "blue", "green", "yellow"]);
       const down = `The ${left > right ? a : b} side`, up = `The ${left > right ? b : a} side`;
       const even = "Neither side, it balances";
@@ -420,23 +394,19 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
 
-  // More level K pattern and change templates (D-158).
   {
-    // A missing shape inside a repeating pattern (K4). WNCP and Ontario ask for a missing element from grade 1.
     id: "k-pattern-missing",
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: true, standard: "K4",
     fill(rng) {
       const [x, y, z] = rng.shuffle([0, 1, 2, 3]);
       const core = rng.pick([[x, y], [x, y, z], [x, x, y]]);
       const length = core.length * 2 + rng.int(0, 1);
-      // The gap is never the first item, and the core shows whole once before it or after it.
       const gap = rng.int(1, length - 2);
       const p = shapeQuestion(rng, core, length, gap);
       return { values: { x, y, z, size: core.length, doubled: core[1] === x ? 1 : 0, length, gap }, ...p };
     },
   },
   {
-    // The part of a pattern that repeats (K4). WNCP names the core in grade 1; Ontario in grade 1.
     id: "k-pattern-core",
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "K4",
     fill(rng) {
@@ -445,7 +415,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
       const core = three ? [x, y, z] : [x, y];
       const glyphs = (shapes: readonly Shape[]) => shapes.map((s) => s.glyph).join(GAP);
       const shown = [...core, ...core, ...core];
-      // Wrong cores: one shape too few, or one too many (the core and the next shape).
       const short = core.slice(0, -1).length > 1 ? core.slice(0, -1) : [x, x];
       return {
         values: { x: SHAPES.indexOf(x), y: SHAPES.indexOf(y), z: SHAPES.indexOf(z), three: three ? 1 : 0 },
@@ -457,7 +426,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // One more and one less (K5). WNCP and Ontario place the change story in grade 1.
     id: "k-one-more-less",
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "K5",
     fill(rng) {
@@ -475,7 +443,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Two more and two less (K5). WNCP and Ontario place it in grade 1.
     id: "k-two-more-less",
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "K5",
     fill(rng) {
@@ -492,7 +459,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Add or take away to change one amount to another (K5). WNCP and Ontario place it in grade 1.
     id: "k-add-or-take",
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: true, standard: "K5",
     fill(rng) {
@@ -511,7 +477,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Equal or not equal (K6). WNCP and Ontario place equality in grade 1.
     id: "k-equal-groups",
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "K6",
     fill(rng) {
@@ -519,7 +484,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
       const kind = rng.int(0, 2);
       const b = kind === 0 ? a : kind === 1 ? a - rng.int(1, 2) : a + rng.int(1, 2);
       const [first, second] = rng.shuffle(["red", "blue", "green", "yellow"]);
-      // The two groups are spread differently, so a child must count, not look at the length.
       const spread = (n: number) => Array.from({ length: n }, () => "●").join(`${GAP}${GAP}`);
       const equal = "They are equal";
       const firstMore = `The ${first} group has more`, secondMore = `The ${second} group has more`;
@@ -535,7 +499,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Make a balance equal by adding (K6). WNCP and Ontario place the balance in grade 1.
     id: "k-make-balance",
     strand: "A", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "K6",
     fill(rng) {
@@ -551,7 +514,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Shapes, measurement and data ----------
   {
     id: "k-longer-line",
     strand: "MG", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "choice", whiteboard: false, standard: "K7",
@@ -583,7 +545,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
       const i = rng.int(0, pairs.length - 1);
       const [light, heavy] = pairs[i];
       const same = "They weigh the same";
-      // Either object may come first, so the heavy one is not always named second.
       const [first, second] = rng.shuffle([light, heavy]);
       return {
         values: { pair: i, heavyFirst: first === heavy ? 1 : 0 },
@@ -600,7 +561,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     fill(rng) {
       const objects = ["apple", "orange", "book", "shoe", "toy car", "banana"] as const;
       const [down, up] = rng.shuffle(objects);
-      // Either side may be described first, so the heavy object is not always named first.
       const sides = rng.shuffle([`the side with the ${down} goes down`, `the side with the ${up} goes up`]);
       const story = `On a balance, ${sides[0]} and ${sides[1]}.`;
       return {
@@ -613,12 +573,9 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // One attribute of a flat shape (K8: single attributes; math terminology is not expected, so no shape names).
-    // WNCP starts 2D shapes in grade 1 (Kindergarten sorts 3D objects).
     id: "k-shape-attribute",
     strand: "MG", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 0 }, format: "choice", whiteboard: false, standard: "K8",
     fill(rng) {
-      // Glyphs only, so the child looks at the shapes: circle, square, triangle.
       const [circle, square, triangle] = SHAPES.slice(0, 3);
       const shapes = [circle, square, triangle];
       const questions = [
@@ -642,7 +599,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     id: "k-can-roll",
     strand: "MG", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "choice", whiteboard: false, standard: "K8",
     fill(rng) {
-      // "Can roll" or "can stack", never "cannot": young listeners often miss a "not" (#187: the ask varies).
       const rollers = ["A ball", "An orange", "A marble"], flats = ["A box", "A book", "A block"];
       const stack = rng.int(0, 1) === 1;
       const answer = rng.pick(stack ? flats : rollers);
@@ -658,7 +614,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Picture graphs (K9). WNCP starts graphs in grade 2; Ontario in grade 1.
     id: "k-graph-which-more",
     strand: "DP", grades: { BC: 0, AB: 2, SK: 2, MB: 2, ON: 1 }, format: "choice", whiteboard: false, standard: "K9",
     fill(rng) {
@@ -689,14 +644,11 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Likelihood words (K10). WNCP starts likelihood in grade 5; Ontario in grade 1.
-    // AB current K-6 first names likelihood in grade 6 (MAT6-OI8-GQ1-LO1-KO2-SP).
     id: "k-likely-event",
     strand: "DP", grades: { BC: 0, AB: 6, SK: 5, MB: 5, ON: 1 }, format: "choice", whiteboard: false, standard: "K10",
     fill(rng) {
       const likely = ["You will eat lunch today", "You will see the sky today", "You will hear a car today"];
       const unlikely = ["A cow will fly over your house today", "A dinosaur will visit your school today", "A fish will talk to you today"];
-      // Most likely or least likely (K10 comparative language; #187: the ask varies).
       const most = rng.int(0, 1) === 1;
       const answer = rng.pick(most ? likely : unlikely);
       const others = rng.shuffle(most ? unlikely : likely).slice(0, 2);
@@ -704,16 +656,13 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
       return {
         values: { most: most ? 1 : 0, pick: (most ? likely : unlikely).indexOf(answer) },
         prompt: ask,
-        // Each choice is its own sentence, so the three do not run together when spoken.
         readAloud: ask,
         answer,
         wrong: others.map((o) => wrong(o, most ? "chance-reversed" : "likelihood-reversed")),
       };
     },
   },
-  // More level K measurement, shape and data templates (D-158).
   {
-    // Taller and shorter (K7), asked either way, so the answer is not always the child named second.
     id: "k-who-taller",
     strand: "MG", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "choice", whiteboard: false, standard: "K7",
     fill(rng) {
@@ -730,13 +679,11 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Which container holds more, by pouring (K7).
     id: "k-holds-more",
     strand: "MG", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "choice", whiteboard: false, standard: "K7",
     fill(rng) {
       const [x, y] = rng.shuffle(["jug", "bowl", "bottle", "cup", "glass", "mug"]).slice(0, 2);
       const spills = rng.int(0, 1) === 1;
-      // Pour from the full x into the empty y: water spills over y, so x holds more; or y is not full, so y holds more.
       const story = spills
         ? `You fill a ${x} with water and pour it all into an empty ${y}. The water spills over the top of the ${y}.`
         : `You fill a ${x} with water and pour it all into an empty ${y}. The ${y} is not full yet.`;
@@ -750,7 +697,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The word for what is compared: length, mass or capacity (K7).
     id: "k-which-word",
     strand: "MG", grades: { BC: 0, AB: 0, SK: 0, MB: 0, ON: 0 }, format: "choice", whiteboard: false, standard: "K7",
     fill(rng) {
@@ -777,8 +723,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Where an object is: on top of, under, in front of, behind (K8). WNCP has no outcome for position words; Ontario
-    // describes locations in grade 1.
     id: "k-where-is",
     strand: "MG", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "K8",
     fill(rng) {
@@ -801,7 +745,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The same shape when turned (K8). WNCP sorts 2D shapes in any orientation in grade 1; Ontario in grade 1.
     id: "k-same-shape-turned",
     strand: "MG", grades: { BC: 0, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "K8",
     fill(rng) {
@@ -818,7 +761,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A picture graph, asked for the group with fewer (K9). WNCP starts graphs in grade 2; Ontario in grade 1.
     id: "k-graph-fewer",
     strand: "DP", grades: { BC: 0, AB: 2, SK: 2, MB: 2, ON: 1 }, format: "choice", whiteboard: false, standard: "K9",
     fill(rng) {
@@ -834,7 +776,6 @@ export const LEVEL_K: readonly TaggedTemplate[] = [
     },
   },
   {
-    // More likely in a season (K10). AB names likelihood in grade 6, SK and MB in grade 5, Ontario in grade 1.
     id: "k-season-likely",
     strand: "DP", grades: { BC: 0, AB: 6, SK: 5, MB: 5, ON: 1 }, format: "choice", whiteboard: false, standard: "K10",
     fill(rng) {

@@ -1,5 +1,3 @@
-// Run from the repository root against a local test database with all migrations.
-// Install pg outside the repository and set NODE_PATH as in maya_expired_window.cjs.
 const pg=require('pg');
 const esbuild=require(process.cwd()+'/node_modules/esbuild');
 const fs=require('node:fs');
@@ -29,7 +27,6 @@ const p='ff433001-0000-4000-8000-000000000001',child='ff433001-0000-4000-8000-00
     }
    }
   }
-  // An inactive oldest sibling still owns the province fallback.
   await c.query(`update public.parents set postal=null,time_zone=null where id=$1`,[p]);
   await c.query(`update public.children set province='ON',created_at='2020-01-01' where id=$1`,[child]);
   await c.query(`insert into public.children(id,parent_id,first_name,grade,province,created_at) values(gen_random_uuid(),$1,'Sibling',3,'BC','2021-01-01')`,[p]);

@@ -1,7 +1,3 @@
-// The admin Traffic tab (docs/web-analytics.md): visits today, in the past 7 and 30 days and all time, then where they
-// came from and how far they get, for the range picked above. Two counts sit side by side. "Visits" is the cookieless
-// counter: every visit to a public page, with no cookie and no consent (src/lib/site-hits.ts). "Accepted analytics" is
-// PostHog, which sees only visitors who accepted the cookie banner. Server component: no JavaScript; hover shows tips.
 import type { ReactNode } from "react";
 import { Funnel } from "@/components/admin-charts";
 import { BarList, Empty, Pills, SectionHead, Tiles, type Bar } from "@/components/admin-blocks";
@@ -19,7 +15,6 @@ const views = (v: number) => `${n(v)} page ${v === 1 ? "view" : "views"}`;
 const bars = (rows: { label: string; visits: number }[], name: (l: string) => ReactNode = (l) => l): Bar[] =>
   rows.map((r) => ({ key: r.label, label: name(r.label), value: r.visits }));
 
-/** Daily bars: every visit, and beside it the visitors who accepted analytics, when PostHog is connected. */
 function DailyChart({ days, accepted }: { days: HitDay[]; accepted: Map<string, number> | null }) {
   if (days.length < 2) return <Empty>The chart shows once two days have counted visits.</Empty>;
   const w = 720, h = 180, padL = 30, padB = 22, padT = 8;

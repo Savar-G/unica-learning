@@ -11,9 +11,6 @@ import { foldTextEvent, initialTextState, restoreTextCheckpoint, saveTextCheckpo
 import type { TurnBrief } from "@/lib/maya-model";
 import type { OperationPackage } from "@/lib/question-package";
 
-// B1 ("shown means shown"), through the text adapter's public interface: a drawing counts as on the board only when the
-// child's screen says it showed it. A fake model and a passed-in clock; no network.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const T0 = Date.UTC(2026, 10, 15, 16, 0, 0);
 const TRADE = reply("You can't take 8 from 2, so we trade 1 ten for 10 ones. How many ones are there now?", "guide", { draw: [{ offer: "trade", place: "" }] });
@@ -26,7 +23,6 @@ function call(script: unknown[], callId = "fate-1") {
   return { session, briefs: model.briefs as unknown as TutorBrief[] };
 }
 
-/** The trade batch Maya sent in her first teaching turn, and its keys. */
 async function traded(script: unknown[], callId?: string) {
   const c = call(script, callId);
   await c.session.start();
@@ -41,7 +37,6 @@ describe("a drawing counts as drawn only when the child's screen showed it (B1)"
     const { session, briefs } = await traded([TRADE, ASK, ASK]);
     expect(session.session.tutor?.sent?.map((x) => x.keys)).toEqual([["trade:ones"]]);
     await session.child("12?");
-    // Fail closed: no report means not shown.
     expect(briefs[1].drawn).not.toContain("trade:ones");
     expect(briefs[1].sent).toEqual(["trade:ones"]);
     const trace = await session.finish({ reason: "child_stopped" });
@@ -68,7 +63,6 @@ describe("a drawing counts as drawn only when the child's screen showed it (B1)"
 
   for (const fate of ["skipped", "cancelled"] as const) {
     it(`a ${fate} drawing leaves drawn and sent, and Maya can draw it again on a board that matches the screen`, async () => {
-      // The next turn asks for the trade again: the kind offers it again, and the server's board takes it.
       const { session, briefs, batch } = await traded([TRADE, TRADE, ASK]);
       session.boardFates([{ batchId: batch, fate }]);
       expect(session.session.tutor?.drawn).not.toContain("trade:ones");
@@ -80,7 +74,6 @@ describe("a drawing counts as drawn only when the child's screen showed it (B1)"
       expect(redrawn).toBeDefined();
       expect(redrawn!.transactionId).not.toBe(batch);
       expect(session.session.tutor?.drawn).toContain("trade:ones");
-      // A second word for the first batch changes nothing: the first word stands.
       session.boardFates([{ batchId: batch, fate: "shown" }]);
       expect(session.session.tutor?.sent?.map((x) => x.batch)).toEqual([redrawn!.transactionId]);
       const trace = await session.finish({ reason: "child_stopped" });
@@ -104,15 +97,12 @@ describe("a drawing counts as drawn only when the child's screen showed it (B1)"
     const { session, batch } = await traded([TRADE, TRADE], "fate-saved");
     session.boardFates([{ batchId: batch, fate: "skipped" }]);
     const saved = await session.saved() as SavedTextSession & { initial: TextLogInitial; log: TextLogEvent[] };
-    // Resumed from the saved log: the trade is not drawn, and it can be drawn again.
     let now = T0 + 60_000;
     const model = conversationalFake({ answer: (() => TRADE) as unknown as (brief: TurnBrief, n: number) => unknown });
     const resumed = createTextSession({ callId: "fate-saved", package: PKG, model, clock: () => (now += 500), random: 3, reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer(), tutor: true, resume: saved });
     expect(resumed.session.tutor?.drawn).not.toContain("trade:ones");
     const out = await resumed.child("Show me again.");
     expect(out.board.some((b) => b.commands.some((x) => (x as { op?: string }).op === "regroup"))).toBe(true);
-    // The server's board is rebuilt from the fates (B2 review): the skipped trade is off it, so it fits again. A
-    // checkpoint restores the same board.
     let fold = initialTextState(saved.initial);
     for (const e of saved.log) fold = foldTextEvent(fold, e);
     const skipped = fold.board.find((b) => b.transactionId === batch)!;

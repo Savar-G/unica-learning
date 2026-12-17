@@ -1,10 +1,3 @@
-// The commit-rule corpus gate (2026-11-12, approved by Savar): real child turns from the failed chat pass of 2026-11-12
-// (traces/maya-practice/2026-11-12T16-17-39-955Z), extracted by scripts/maya-commit-corpus.mjs. Free: no model call.
-// POSITIVE: turns the model read with every value right and code refused with answer_not_committed. Each must be credited
-// (each named step done, a named final answer accepted), on the model's reading and on code's fallback alike.
-// NEGATIVE: turns read wrong, guesses, hedges, requests, and the positives with a true blocker. None may be credited.
-// Each turn runs on a fresh call of its question, with every step before it done (the probe pattern, through the text
-// adapter and the scripted model, as the behaviour gate runs).
 import { appendFileSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
@@ -22,21 +15,18 @@ interface CorpusTurn {
 interface Corpus { runs: number; turns: CorpusTurn[]; moved?: { run: string; turn: number; text: string; reason: string }[]; review?: CorpusTurn[] }
 const load = (name: string) => JSON.parse(readFileSync(new URL(`./commit-corpus/${name}.json`, import.meta.url), "utf8")) as Corpus;
 const POSITIVE = load("positive");
-/** COMMIT_CORPUS_REPORT=<file> also writes each summary there (vitest hides the console of a passing test). */
 const report = (text: string) => {
   console.log(text);
   if (process.env.COMMIT_CORPUS_REPORT) appendFileSync(process.env.COMMIT_CORPUS_REPORT, `${text}\n`);
 };
 const NEGATIVE = load("negative");
 
-/** The question each run worked on: its practice case's own package, or the case's fixture. */
 function packageFor(t: CorpusTurn): QuestionPackage | null {
   const c = PRACTICE_CASES.find((x) => x.id === t.case);
   const pkg = c ? (c.package ?? FIXTURES[c.fixture]) : Object.values(FIXTURES).find((f) => f.id === t.question);
   return pkg && pkg.id === t.question ? pkg : null;
 }
 
-/** The step's own simplest value: what a child says alone to do it ("16." for 7 + 9). */
 function plainValue(st: WorkedStep): number | null {
   switch (st.kind) {
     case "add-column": return st.total;
@@ -46,7 +36,6 @@ function plainValue(st: WorkedStep): number | null {
     case "divide-digit": return st.quotient;
     case "combine-numerators": return st.numerator;
     default: {
-      // Any other kind (a part of an evaluate or pattern question, a place-value digit): its own number.
       const x = st as unknown as Record<string, unknown>;
       for (const k of ["value", "total", "quotient", "digit"]) if (typeof x[k] === "number") return x[k] as number;
       return null;
@@ -54,7 +43,6 @@ function plainValue(st: WorkedStep): number | null {
   }
 }
 
-/** The step's right values, by the package's own math (for a reading the model called wrong). */
 function rightValues(pkg: QuestionPackage, step: string): number[] {
   if (step === "result") return pkg.answer?.value.type === "number" ? [pkg.answer.value.value] : [];
   const st = pkg.steps.find((x) => x.id === step);
@@ -68,10 +56,6 @@ const THROWS: Plan[] = [{ throws: true }];
 
 interface Played { before: string[]; done: string[]; solved: boolean; setupOk: boolean }
 
-/**
- * A fresh call on `pkg`: the open, each `setup` step said as its plain value and read right, an optional show of `show`
- * (H3), then `text` read as `answers` (or, with `answers` null, a failed model call: code's fallback decides).
- */
 async function play(pkg: QuestionPackage, setup: WorkedStep[], text: string, answers: CorpusAnswer[] | null, show: string | null): Promise<Played> {
   let now = GATE_T0;
   const model = scenarioModel("corpus");
@@ -100,7 +84,6 @@ async function play(pkg: QuestionPackage, setup: WorkedStep[], text: string, ans
 }
 
 const order = (pkg: QuestionPackage) => pkg.steps.filter((s) => s.kind !== "result");
-/** The steps done before this turn: every step before the first one it names; for a final answer alone, those the call had done. */
 function setupFor(pkg: QuestionPackage, t: CorpusTurn): WorkedStep[] {
   const steps = order(pkg);
   const named = t.answers.filter((a) => !a.problem).map((a) => steps.findIndex((s) => s.id === a.step)).filter((i) => i >= 0);
@@ -109,12 +92,10 @@ function setupFor(pkg: QuestionPackage, t: CorpusTurn): WorkedStep[] {
   return steps.slice(0, had.length ? Math.max(...had) + 1 : 0);
 }
 
-/** Every step the model read right, with a value the child said, is credited, and a right final answer is accepted. */
 const creditedAll = (t: CorpusTurn, p: Played) =>
   t.answers.filter((a) => !a.problem && a.verdict === "right" && valuesIn(t.text).some((v) => JSON.stringify(v) === JSON.stringify(a.value)))
     .every((a) => (a.step === "result" ? p.solved : p.done.includes(a.step)));
 
-/** Nothing new is credited at or after the first step this turn says wrong (or at all, for a guess, hedge or request). */
 function creditedWrongly(pkg: QuestionPackage, t: CorpusTurn, p: Played): string[] {
   const steps = order(pkg).map((s) => s.id);
   const gained = p.done.filter((id) => !p.before.includes(id));
@@ -125,7 +106,6 @@ function creditedWrongly(pkg: QuestionPackage, t: CorpusTurn, p: Played): string
   return [...gained.filter((id) => steps.indexOf(id) >= first), ...(p.solved && wrong.some((a) => a.step === "result") ? ["result"] : [])];
 }
 
-/** A model reading of "wrong" for a value that the package's math makes right: the model misread, not the child. */
 const misread = (pkg: QuestionPackage, t: CorpusTurn) =>
   t.answers.some((a) => !a.problem && a.verdict === "wrong" && a.value.type === "number" && rightValues(pkg, a.step).includes((a.value as { value: number }).value));
 
@@ -133,7 +113,6 @@ describe("the commit-rule corpus (practice pass 2026-11-12T16-17-39-955Z)", () =
   it("credits at least 95% of the positive turns on both paths, and lists every one still refused", async () => {
     const refused: string[] = [];
     let n = 0;
-    // The extracted turns, then the hand-added honest review set (re-review of d956aadf).
     for (const t of [...POSITIVE.turns, ...(POSITIVE.review ?? [])]) {
       const pkg = packageFor(t);
       if (!pkg) continue;
@@ -155,18 +134,15 @@ describe("the commit-rule corpus (practice pass 2026-11-12T16-17-39-955Z)", () =
     const credited: string[] = [];
     const skipped: string[] = [];
     let n = 0;
-    // The extracted turns, then the hand-added review set (review of 1b5c3b50).
     for (const t of [...NEGATIVE.turns, ...(NEGATIVE.review ?? [])]) {
       const pkg = packageFor(t);
       if (!pkg) continue;
-      // Only a turn read wrong and nothing else: a hedge or a request is refused whatever the model read.
       if (t.why === "read wrong" && misread(pkg, t)) {
         skipped.push(`${t.run}#${t.turn}: ${t.text}`);
         continue;
       }
       n += 1;
       const setup = setupFor(pkg, t);
-      // An echo after a show: Maya shows the step first, as she did in the run before this turn.
       const show = t.blocked?.[0] ?? null;
       const named = await play(pkg, setup, t.text, t.answers.length ? t.answers : [], show);
       const down = await play(pkg, setup, t.text, null, show);

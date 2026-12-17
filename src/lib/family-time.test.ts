@@ -72,8 +72,6 @@ describe("Canadian family clocks", () => {
     expect(familyTime(at, zoneFor(postal))).toBe(clock);
   });
 
-  // Each split-region row checks both winter before the 2026 changes and November after them.
-  // Expected clocks are literal local readings at 12:00 UTC, not output from the mapping under test.
   it.each([
     ["A0K 1V0", "Cartwright", "8:00 a.m.", "8:00 a.m."],
     ["A0K 1N0", "Black Tickle", "8:00 a.m.", "8:00 a.m."],
@@ -224,7 +222,6 @@ describe("Canadian family clocks", () => {
 
   it("writes a short date and time in the family's zone, in plain words (scan results, #715)", () => {
     const at = "2026-11-07T21:37:13.132333+00:00";
-    // BC keeps UTC-7 after November 1, 2026 (the dated override).
     expect(familyMoment(at, PACIFIC_ZONE)).toBe("Nov 7, 2:37 p.m.");
     expect(familyMoment(at, zoneFor("M5V 2T6"))).toBe("Nov 7, 4:37 p.m.");
     expect(familyMoment("2026-11-08T07:30:00Z", PACIFIC_ZONE)).toBe("Nov 8, 12:30 a.m.");
@@ -318,11 +315,9 @@ describe("one family-zone selection rule", () => {
 
 describe("calendar months in family time (monthly summary, #562)", () => {
   it("puts an instant in the family's local month, with the dated overrides", () => {
-    // 06:30 UTC on November 1 is 23:30 on October 31 in Vancouver (UTC-7 all year from 2026-03-08), and 01:30 in Halifax.
     const at = Date.parse("2026-11-01T06:30:00Z");
     expect(localMonth(at, PACIFIC_ZONE)).toBe("2026-10");
     expect(localMonth(at, "America/Halifax")).toBe("2026-11");
-    // Edmonton is UTC-6 from 2026-11-01T08:00Z: 05:59 UTC on December 1 is still November 30 there.
     expect(localMonth(Date.parse("2026-12-01T05:59:00Z"), "America/Edmonton")).toBe("2026-11");
     expect(localMonth(Date.parse("2026-12-01T06:00:00Z"), "America/Edmonton")).toBe("2026-12");
   });

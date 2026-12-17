@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { BC_SKILL_MAP } from "@/lib/assessment";
 import { SKILL_NAME_FIT, capitalName, fitsInSentence, plainSkillName } from "@/lib/skill-name";
 
-// The parent-facing skill name (#990), through its public interface, on the real BC skill map's texts.
 const text = (code: string) => BC_SKILL_MAP.standards.find((s) => s.code === code)!.text;
 
 describe("the plain skill name", () => {

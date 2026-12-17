@@ -1,14 +1,3 @@
-// The computations behind the question package (#298, #306): for each operation kind, the check of its operands, the
-// value it gives, its worked steps as data, and the words of each step. The package module (question-package.ts)
-// re-exports the public functions; the checker there compares a stored package with what is computed here.
-//
-// The steps are semantic (digits, places, carries, remainders, fraction parts), never text, so a board can lay them
-// out and a later change of wording never makes a stored package invalid. A change to the shape of a step needs a new
-// steps version (STEPS_VERSIONS in question-package.ts), so steps stored under the old shape stay readable.
-//
-// Whole numbers and decimals are worked digit by digit on safe integers; fractions on small safe integers. Nothing
-// here uses floating-point arithmetic on a value: a decimal is read from its written digits.
-// Pure TypeScript: no Next.js, React, network, database or clock.
 import type {
   AnswerValue,
   FractionOperand,
@@ -45,7 +34,6 @@ import { PLACE_VALUE_RULES, readDigitText } from "@/lib/question-package-place-v
 import { partsStepText, withPlaceParts } from "@/lib/question-package-place-parts";
 import { missingStepText } from "@/lib/maya/missing-number-text";
 
-/** A place's unit name, for "carry 1 ten". */
 const UNIT: Record<Place, string> = {
   thousandths: "thousandth", hundredths: "hundredth", tenths: "tenth", ones: "one", tens: "ten", hundreds: "hundred",
   thousands: "thousand", "ten thousands": "ten thousand", "hundred thousands": "hundred thousand", millions: "million",
@@ -60,7 +48,6 @@ const DIVIDE = "÷";
 export const gcd = (a: number, b: number): number => (b === 0 ? Math.abs(a) : gcd(b, a % b));
 export const lcm = (a: number, b: number) => (a / gcd(a, b)) * b;
 
-/** Long division, one digit of the dividend at a time, from the left. */
 function divideDigits(dividend: number, divisor: number): WorkedStep[] {
   const steps: WorkedStep[] = [];
   let remainder = 0;
@@ -70,7 +57,6 @@ function divideDigits(dividend: number, divisor: number): WorkedStep[] {
     const current = remainder * 10 + digit;
     const quotient = Math.floor(current / divisor);
     const product = quotient * divisor;
-    // A 0 on the left of the quotient is not written; the last digit is always written (3 ÷ 5 is 0 R 3).
     const write: number | null = quotient === 0 && !started && i > 0 ? null : quotient;
     started ||= write !== null;
     remainder = current - product;
@@ -79,11 +65,8 @@ function divideDigits(dividend: number, divisor: number): WorkedStep[] {
   return steps;
 }
 
-// ---------- Fractions ----------
-
 const toParts = (numerator: number, denominator: number): FractionParts => ({ numerator, denominator });
 
-/** An operand as a fraction: a mixed number or a whole number becomes an improper fraction. */
 function improper(v: FractionOperand): FractionParts {
   switch (v.type) {
     case "number":
@@ -95,7 +78,6 @@ function improper(v: FractionOperand): FractionParts {
   }
 }
 
-/** The operand as stored, with only its own fields. */
 function cleanOperand(v: FractionOperand): FractionOperand {
   switch (v.type) {
     case "number":
@@ -107,7 +89,6 @@ function cleanOperand(v: FractionOperand): FractionOperand {
   }
 }
 
-/** A fraction in its simplest form: a whole number, a proper fraction, or a mixed number, in lowest terms. */
 function simplest({ numerator, denominator }: FractionParts): AnswerValue {
   const g = gcd(numerator, denominator);
   const n = numerator / g;
@@ -117,7 +98,6 @@ function simplest({ numerator, denominator }: FractionParts): AnswerValue {
   return { type: "fraction", numerator: n, denominator: d };
 }
 
-/** The last steps of a fraction result: simplify, then write an improper fraction as a mixed number. */
 function finish({ numerator, denominator }: FractionParts): WorkedStep[] {
   const steps: WorkedStep[] = [];
   const g = gcd(numerator, denominator);
@@ -132,7 +112,6 @@ function finish({ numerator, denominator }: FractionParts): WorkedStep[] {
   return steps;
 }
 
-/** The unsimplified result of a two-operand fraction operation, and its steps up to it. */
 function fractionWork(op: FractionPairOperation): { steps: WorkedStep[]; value: FractionParts } {
   const steps: WorkedStep[] = [];
   let [x, y] = op.operands.map(improper);
@@ -162,16 +141,11 @@ function fractionWork(op: FractionPairOperation): { steps: WorkedStep[]; value: 
   return { steps, value };
 }
 
-/** Multiply the top and the bottom by the factor that gives the new denominator. */
 const multiplyTo = (from: FractionParts, target: number): WorkedStep => {
   const factor = target / from.denominator;
   return { id: "scale", kind: "scale-fraction", from, by: "multiply", factor, to: toParts(from.numerator * factor, target) };
 };
 
-/**
- * How an equivalent fraction is found: multiply or divide the top and the bottom by one factor. When the new
- * denominator is neither a multiple nor a factor (2/6 = ?/9), simplify first (1/3), then multiply (3/9).
- */
 function scaleSteps(op: EquivalentOperation): WorkedStep[] {
   const from = improper(op.operands[0]);
   const target = op.denominator;
@@ -180,24 +154,19 @@ function scaleSteps(op: EquivalentOperation): WorkedStep[] {
     const factor = from.denominator / target;
     return [{ id: "scale", kind: "scale-fraction", from, by: "divide", factor, to: toParts(from.numerator / factor, target) }];
   }
-  // The operation check admits only a target that gives a whole numerator, so the simplest denominator divides it.
   const common = gcd(from.numerator, from.denominator);
   const simple = toParts(from.numerator / common, from.denominator / common);
   return [{ id: "simplify", kind: "simplify", from, divisor: common, to: simple }, multiplyTo(simple, target)];
 }
 
-/** The equivalent fraction with the new denominator; its numerator is whole (the operation check). */
 function equivalentTo(op: EquivalentOperation): FractionParts {
   const { numerator, denominator } = improper(op.operands[0]);
   return toParts((numerator * op.denominator) / denominator, op.denominator);
 }
 
-// ---------- Operand checks ----------
-
 type Fields = Record<string, unknown>;
 
 const MAX_WHOLE = 9999;
-/** The largest total a missing part is counted on to. */
 const MAX_COUNT_UP = 20;
 const MAX_MULTIPLIER = 999;
 const MAX_DIVISOR = 99;
@@ -215,14 +184,12 @@ const BIG_DECIMAL = beyond(`code checks decimals only up to ${MAX_WHOLE}.999, wi
 const BIG_FRACTION = beyond(`code checks fractions only with denominators up to ${MAX_DENOMINATOR}, numerators up to ${MAX_NUMERATOR} and whole numbers up to ${MAX_FRACTION_WHOLE}`);
 const BELOW_ZERO = fail("the subtraction goes below zero");
 
-/** Two whole numbers, then the limits of the kind. */
 function wholeProblem(op: Fields, max: [number, number], limit: string): OperationProblem | null {
   if (!isTwo(op.operands) || !op.operands.every(isCount)) return NOT_WHOLE;
   const [a, b] = op.operands as [number, number];
   return a <= max[0] && b <= max[1] ? null : beyond(limit);
 }
 
-/** Two numbers from 0, each written with at most 3 decimal places and a whole part to 9999. */
 function decimalProblem(op: Fields): OperationProblem | null {
   if (!isTwo(op.operands) || !op.operands.every((x) => typeof x === "number" && Number.isFinite(x) && x >= 0)) return NOT_DECIMAL;
   const fits = op.operands.every((x) => {
@@ -234,7 +201,6 @@ function decimalProblem(op: Fields): OperationProblem | null {
 
 const decimalOperands = (op: { operands: [number, number] }) => op.operands.map((x) => written(x, MAX_PLACES) as Written) as [Written, Written];
 
-/** A fraction, a mixed number (whole from 1, a proper fraction part) or a whole number. */
 function isFractionOperand(v: unknown): v is FractionOperand {
   if (typeof v !== "object" || v === null) return false;
   const o = v as Fields;
@@ -250,7 +216,6 @@ function isFractionOperand(v: unknown): v is FractionOperand {
   }
 }
 
-/** A fraction operand within what code computes. */
 function fractionFits(v: FractionOperand): boolean {
   switch (v.type) {
     case "number":
@@ -262,56 +227,36 @@ function fractionFits(v: FractionOperand): boolean {
   }
 }
 
-/** Below zero: a fraction subtraction whose second number is bigger than its first. */
 const belowZero = (a: FractionParts, b: FractionParts) => a.numerator * b.denominator < b.numerator * a.denominator;
 
-/** One fraction, within what code computes. */
 function oneFractionProblem(op: Fields): OperationProblem | null {
   if (!isOne(op.operands) || !isFractionOperand(op.operands[0]) || op.operands[0].type !== "fraction") return NOT_ONE_FRACTION;
   return fractionFits(op.operands[0]) ? null : BIG_FRACTION;
 }
 
-// ---------- The operation kinds ----------
-
 export type Of<K extends OperationKind> = Extract<Operation, { kind: K }>;
 type FractionPairOperation = Of<"fraction-add" | "fraction-subtract" | "fraction-multiply" | "fraction-divide">;
 type EquivalentOperation = Of<"fraction-equivalent">;
 
-/**
- * What counts as the answer: exactly the value the operation gives, that value in any simplest form, or the same amount
- * in any unit of its measure (only in the unit the question asks for, when it asks for one).
- */
 export type AnswerRule = "result" | "simplest" | "amount";
-/** Which other forms may be accepted: any form of the same number, only simplest forms, none, or the same amount. */
 export type AcceptedRule = "same-number" | "simplest" | "none" | "amount";
-/** Which forms of the answer's number may still be listed as wrong: none, fractions not simplified, or any other form. */
 export type SameNumberWrongRule = "never" | "unsimplified" | "any";
 
 export interface KindRules<O extends Operation> {
-  /** What is wrong with the operation's operands, or null. The operation has this kind. */
   problem(op: Fields): OperationProblem | null;
-  /** The operation as the child reads it, without the answer: "48 + 37", "Simplify 6/8", "3/4 = ?/12". */
   text(op: O): string;
-  /** The left side of the result, when it is not the text: "6/8" for "Simplify 6/8". */
   statement?(op: O): string;
-  /** The worked steps, without the result step. */
   steps(op: O): WorkedStep[];
-  /** The value the operation gives, in the form its result step shows. */
   result(op: O): AnswerValue;
-  /** The exact number, when the result is not a number or a fraction: 17 ÷ 4 is 17/4. */
   exact?(op: O): AnswerValue;
-  /** The unit the question asks the answer in, for an amount; none means any unit of the measure. */
   unit?(op: O): Unit | null;
-  /** The result step in words, when it is not "<statement> = <value>". */
   say?(op: O, value: AnswerValue): string;
-  /** The top number of the columns as worked, when it is not the first operand (an amount changed to a smaller unit). */
   top?(op: O): { scaled: number; text: string };
   answer: AnswerRule;
   accepted: AcceptedRule;
   sameNumberWrong: SameNumberWrongRule;
 }
 
-/** What code computes for an operation kind, and the rules for its answer forms. */
 export interface Computation<O extends Operation = Operation> extends KindRules<O> {
   statement(op: O): string;
   exact(op: O): AnswerValue;
@@ -461,45 +406,23 @@ function decimalResult(op: { operands: [number, number] }, how: "add" | "subtrac
   return { type: "number", value: fromWritten(how === "add" ? x + y : x - y, places) };
 }
 
-/** The operation kinds code computes. */
-/**
- * The kinds only Maya's session adapter makes (src/lib/maya-teaching): no default check knows them, so a stored package
- * or a generator output that claims one stays "beyond code", as before they existed. Only a caller that passes Maya's
- * limits explicitly (`OperationLimits.placeValue`) has them checked.
- */
 const MAYA_ONLY_KINDS: readonly string[] = ["place-value", "comparison"];
 
-/** The operation kinds every default check computes (never the Maya-only kinds). */
 export const isOperationKind = (kind: unknown): kind is OperationKind => typeof kind === "string" && Object.hasOwn(KINDS, kind) && !MAYA_ONLY_KINDS.includes(kind);
 
-/** The computation of an operation whose kind is known. */
 export function computation(op: Operation): Computation {
   const rules = KINDS[op.kind] as unknown as KindRules<Operation>;
   return { ...rules, statement: rules.statement ?? rules.text, exact: rules.exact ?? rules.result, unit: rules.unit ?? (() => null) };
 }
 
-/**
- * Wider whole-number limits that a caller passes explicitly (Maya's session adapter, src/lib/maya-teaching). With none,
- * every check keeps today's limits. They only let through a whole-number +, −, × or ÷ that today's limits refuse as
- * beyond code: an operation that fails for any other reason fails the same way.
- */
 export interface OperationLimits {
-  /** The largest result of a whole-number +, − or × (and its numbers), and the largest dividend of a ÷. */
   readonly wholeResult: number;
-  /** The largest divisor of a whole-number ÷; none keeps today's 99. */
   readonly divisor?: number;
-  /** Check the place-value kind (B1a), which no default check knows. */
   readonly placeValue?: boolean;
-  /** Closed two-sided comparisons made by Maya's printed-question adapter only. */
   readonly comparison?: boolean;
-  /**
-   * Accept a spot-the-error item whose "Is it right?" its template checks (template-shown, #489) and that shows no stored
-   * error, holding an operation (Maya's spot-the-error path, C2). No default check passes it.
-   */
   readonly templateShown?: boolean;
 }
 
-/** Within the wider limits: the kind's own other rules (a multiplier to 999, a divisor from 1 to 99, no result below zero). */
 const WIDER: Partial<Record<OperationKind, (a: number, b: number, limits: OperationLimits) => boolean>> = {
   add: (a, b, { wholeResult }) => a + b <= wholeResult,
   subtract: (a, b, { wholeResult }) => a <= wholeResult && b <= a,
@@ -507,7 +430,6 @@ const WIDER: Partial<Record<OperationKind, (a: number, b: number, limits: Operat
   divide: (a, b, { wholeResult, divisor }) => a <= wholeResult && b >= 1 && b <= (divisor ?? MAX_DIVISOR),
 };
 
-/** What is wrong with an operation, or null: "failed" for a wrong operation, "unsupported" for one beyond code. */
 export function operationCheck(operation: unknown, limits?: OperationLimits): OperationProblem | null {
   if (typeof operation !== "object" || operation === null || Array.isArray(operation)) return fail("the operation is missing");
   const op = operation as Fields;
@@ -515,32 +437,23 @@ export function operationCheck(operation: unknown, limits?: OperationLimits): Op
   if (!isOperationKind(op.kind) && !mayaOnly) return typeof op.kind === "string" ? beyond(`code cannot check the operation ${op.kind}`) : fail("the operation has no kind");
   const kind = op.kind as OperationKind;
   const problem = KINDS[kind].problem(op);
-  // An evaluation under the wider limits: its every number and worked value a whole number up to wholeResult.
   if (kind === "evaluate" && problem?.status === "unsupported" && limits) return evaluateWithin(op, limits.wholeResult) === null ? null : problem;
   const wider = WIDER[kind];
-  // Only "beyond code" can be widened, and only for two whole numbers (anything else failed before the size check).
   if (problem?.status !== "unsupported" || !limits || !wider || !isTwo(op.operands) || !op.operands.every(isCount)) return problem;
   const [a, b] = op.operands as [number, number];
   return wider(a, b, limits) ? null : problem;
 }
 
-/** What is wrong with an operation, or null. `limits`: only for a caller that passes wider limits explicitly. */
 export const operationProblem = (operation: unknown, limits?: OperationLimits): string | null => operationCheck(operation, limits)?.reason ?? null;
 
-/** The value an operation gives. The operation must be valid (operationProblem). */
 export const operationResult = (operation: Operation): AnswerValue => computation(operation).result(operation);
 
-/** The operation as the child reads it, without the answer: "48 + 37". */
 export const operationText = (operation: Operation): string => computation(operation).text(operation);
 
-/** The worked steps of an operation, then the result. The operation must be valid. */
 export function workedSteps(operation: Operation): WorkedStep[] {
   return [...computation(operation).steps(operation), { id: "result", kind: "result", value: operationResult(operation) }];
 }
 
-// ---------- Words ----------
-
-/** A value as written: "85", "3/4", "1 1/2", "26 R 1". */
 export function valueText(value: AnswerValue): string {
   switch (value.type) {
     case "number":
@@ -561,11 +474,9 @@ export function valueText(value: AnswerValue): string {
 }
 
 const partsText = ({ numerator, denominator }: FractionParts) => `${numerator}/${denominator}`;
-/** "1 one", "3 ones". */
 const count = (n: number, place: Place) => `${n} ${n === 1 ? UNIT[place] : place}`;
 const capital = (s: string) => s[0].toUpperCase() + s.slice(1);
 
-/** A worked step in words, for a board or a voice: "Add the ones: 8 + 7 = 15. Write 5 and carry 1 ten." */
 export function stepText(step: WorkedStep, operation: Operation): string {
   switch (step.kind) {
     case "comparison": return `${step.left} ${step.left > step.right ? ">" : "<"} ${step.right}.`;
@@ -582,7 +493,6 @@ export function stepText(step: WorkedStep, operation: Operation): string {
       const have = top - (lent ? 1 : 0);
       const from = have + (regrouped ? 10 : 0);
       const zero = step.addedZero ? `Write a 0 in the ${place} of ${computation(operation).top?.(operation).text ?? text(operation.operands[0])}.` : "";
-      // A column of 0 that must give 1 to its right first takes 1 from its left: say it in that order.
       const regroup = have < 0
         ? `There were 0 ${place}, so regroup 1 ${UNIT[left(place)]} as 10 ${place}; after the 1 ${UNIT[place]} given to the ${right(place)}, ${from} ${place} are left.`
         : [
@@ -608,14 +518,12 @@ export function stepText(step: WorkedStep, operation: Operation): string {
       return zeros === 0 ? line : `${line} It starts with ${zeros} ${zeros === 1 ? "zero" : "zeros"} because the ${multiplier} is in the ${row}.`;
     }
     case "place-point":
-      // Plain language (D-202): never "in all".
       return `Together, the numbers have ${step.decimals} decimal ${step.decimals === 1 ? "place" : "places"}. So ${step.product} becomes ${step.value}.`;
     case "divide-digit": {
       const { place, digit, current, quotient, write, product, remainder } = step;
       const divisor = operation.operands[1] as number;
       const first = place === placeAt(digitCount(operation.operands[0] as number) - 1);
       const brought = first ? "" : `Bring down ${digit} to make ${current}. `;
-      // Every division is said with its remainder, so each "=" is true: 15 ÷ 6 = 2 R 3, never 15 ÷ 6 = 2.
       const divided = `${current} ${DIVIDE} ${divisor} = ${remainder > 0 ? `${quotient} R ${remainder}` : quotient}`;
       if (write === null) return `${brought}${divided}, so write nothing above the ${place} yet. ${current} is left.`;
       return `${brought}${divided}, because ${quotient} ${TIMES} ${divisor} = ${product} and ${current} ${MINUS} ${product} = ${remainder}. Write ${write}.`;

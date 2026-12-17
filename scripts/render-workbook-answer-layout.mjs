@@ -1,4 +1,3 @@
-// Builds scripts/render-workbook-answer-layout.ts and runs it with the same arguments (#1212). See that file for usage.
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

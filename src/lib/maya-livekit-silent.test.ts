@@ -5,8 +5,6 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { createTextSession } from "@/lib/maya-text";
 import { runTextSession } from "@/lib/maya-text-run";
 
-// D-341, round 3: a silent "thinking" turn leaves the session ready for the next child turn, on both runners.
-
 const SLOW = ["um", "wait", "I'm thinking", "um 2 minus 8", "I can't do 2 minus 8"];
 
 describe.each(["plain", "livekit"] as const)("the slow script on the %s runner", (runner) => {

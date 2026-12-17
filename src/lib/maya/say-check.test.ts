@@ -6,7 +6,6 @@ import {
 
 const keys = (text: string) => sayNumbers(text).map((t) => t.key);
 
-/** 52 - 28 on the ones, nothing credited yet: the question's numbers, the child's 6 and the regroup facts. */
 const rules = (over: Partial<SayRules> = {}): SayRules => ({
   allowed: [...valuesOf("52 - 28 5 2 2 8 50 20"), numberValue(6), numberValue(12)],
   shown: valuesOf("2 is less than 8. So regroup 1 ten as 10 ones. What is 12 - 8?"),
@@ -181,7 +180,6 @@ describe("the opening and spoken signs", () => {
     expect(checkSay("Hi! I'm Maya, your helper.", rules({ wrong: [], noIntro: true }))).toMatchObject({ ok: false, reason: "reintroduces" });
     expect(checkSay("We're doing 52 minus 28 today.", rules({ wrong: [], noIntro: true }))).toMatchObject({ ok: false, reason: "reintroduces" });
     expect(checkSay("I'm an AI helper, not a person.", rules({ wrong: [], noIntro: false })).ok).toBe(true);
-    // Saying what Maya is to answer the child ("I'm an AI, so I have no pet") is no new introduction.
     expect(checkSay("I'm an AI, so I have no pet.", rules({ wrong: [], noIntro: true })).ok).toBe(true);
   });
   it("reads written signs and spoken signs the same way", () => {

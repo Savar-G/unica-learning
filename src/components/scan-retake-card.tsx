@@ -4,7 +4,6 @@ import { retakeLine } from "@/lib/scan-day-strip";
 import { PHOTO_PROBLEM_TEXT, type PhotoProblem } from "@/lib/scan-photo-check-text";
 import { refusalCopy, type StackTile } from "@/lib/scan-stack";
 
-/** A good photo: the whole page fills the frame, its four corners and the small code in view. */
 const GOOD_PHOTO = <svg viewBox="0 0 90 120" role="img" aria-label="A good photo: the whole page fills the photo, with all four corners and the small code in view">
   <rect width="90" height="120" fill="#55555c" /><rect x="6" y="6" width="78" height="108" fill="#fff" />
   <path d="M10 18V10h8M72 10h8v8M10 102v8h8M72 110h8v-8" fill="none" stroke="#111" strokeWidth="2" />

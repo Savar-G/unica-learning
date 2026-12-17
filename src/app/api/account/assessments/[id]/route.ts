@@ -4,8 +4,6 @@ import { refusalResponse, testFail, type StepResult } from "@/lib/test-api";
 import { nextStep } from "@/lib/test-attempt";
 import { attemptStore } from "@/lib/test-attempt-server";
 
-// The next question of the parent's test, without its answer, or "complete". A test that ran out of time answers
-// "expired" (410). The test attempt module (src/lib/test-attempt.ts, #146) reads it; this route only translates.
 export async function GET(_request: Request, ctx: RouteContext<"/api/account/assessments/[id]">) {
   const parent = await parentId(await sessionClient());
   if (!parent) return testFail("signed_out", 401);

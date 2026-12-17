@@ -4,12 +4,6 @@ import type { CallNote } from "@/lib/maya-call-note";
 import type { WeeklyCall, WeeklyChild, WeeklyLogEntry, WeeklyParent, WeeklyStore, DueWeekly } from "@/lib/maya-weekly-email";
 import { MAX_SEND_ATTEMPTS } from "@/lib/reminders";
 
-// The weekly Maya email's store (src/lib/maya-weekly-email.ts, #332) in memory, for tests. It keeps the database's rules
-// (migration add_maya_weekly_email): one maya_weekly row per parent per week, so a second claim is refused; a retry takes a
-// failed row back only once and only before MAX_SEND_ATTEMPTS; refused marks the row failed, unknown keeps it claimed.
-// `unsubscribe(token)` does what the unsubscribe link does (src/lib/reminder-store.ts): the token of a weekly Maya
-// email turns off only that email.
-
 type Row = WeeklyLogEntry & { hash: string | null; emailId: string | null; error: string | null };
 
 export function memoryWeeklyStore(data: { parents: WeeklyParent[]; children: WeeklyChild[]; notes: CallNote[]; calls?: WeeklyCall[] }): WeeklyStore & {

@@ -1,6 +1,3 @@
-// The review of #742 (C3c): the area claim's other product in scope (P1-c), clock and compare examples that give
-// nothing away (P2-a, P2-b), what a clock count credits (P2-c, P3-b), the clocks that stay held (P2-d, P3-a), and a
-// topic claim's own work beside its word after A4's ownWork (fe7a5ff8).
 import { describe, expect, it, vi } from "vitest";
 import { claimView, readClaimWord, sessionClaim } from "@/lib/maya/claim";
 import { clockAnswers } from "@/lib/maya/clock-lines";

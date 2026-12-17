@@ -6,7 +6,6 @@ import { evidenceDelta, preparationState, validatePlannerEvidence } from "./next
 vi.mock("server-only", () => ({}));
 
 describe("next-book snapshot primitives", () => {
-  // Falsifiers: a job can hold past the deadline, a foreign version can be consumed, or an old mark is counted again.
   it("waits for captured jobs and stops waiting at the deadline", () => {
     expect(preparationState(1000, 1000, ["finished"])).toBe("ready");
     expect(preparationState(1000, 1_800_999, ["waiting"])).toBe("waiting");

@@ -25,6 +25,7 @@ export interface WorkbookPreviewRequest {
   cutoff: number;
   scope: "day7" | "later-book" | "backstop";
 }
+export type WorkbookSourceRequest = Omit<WorkbookPreviewRequest, "selection">;
 export type SourceBookRow = Pick<Tables<"workbooks">, "id" | "parent_id" | "child_id" | "number" | "status" | "printed_revision" | "print_manifest" | "profile_build">;
 export type SourcePageRow = Pick<Tables<"workbook_pages">, "id" | "parent_id" | "workbook_id" | "page_number" | "day_label" | "page_type" | "print_contract" | "image_width" | "image_height">;
 export type SourceQuestionRow = Pick<Tables<"workbook_questions">, "id" | "parent_id" | "workbook_id" | "page_id" | "question_number" | "schema_version" | "package" | "teaching" | "regions" | "box_x" | "box_y" | "box_width" | "box_height">;
@@ -45,22 +46,17 @@ export interface FrozenWorkbookSources {
   childId: string;
   markingRevision: number | null;
   books: FrozenSourceBook[];
-  /** Metadata only. Current mutable profiles never supply mastery or planning truth. */
   profileReferences: Pick<Tables<"child_profiles">, "parent_id" | "child_id" | "assessment_id" | "revision" | "schema_version" | "build_token" | "built_at">[];
   assessmentReferences: Pick<Tables<"learner_profiles">, "id" | "parent_id" | "child_id" | "assessment_id" | "schema_version" | "built_at">[];
 }
-/** The Book 1 baseline record, its correction boundary and its complete second-try ledger, frozen in the same read. */
 export interface FrozenBook1Sources {
   version: 1;
   baseline: Book1BaselineRecord & { id: string };
   corrections: Book1CorrectionSources;
 }
-/** Version 2 adds the Book 1 sources (#472). Null keeps the version 1 outcome: unavailable. */
 export type FrozenWorkbookSourcesV2 = Omit<FrozenWorkbookSources, "version"> & { version: 2; book1: FrozenBook1Sources | null };
-/** Internal trusted server port. Never accept a store or frozen sources from an HTTP payload. */
-export interface WorkbookProgressSourceStore { capture(request: WorkbookPreviewRequest): Promise<FrozenWorkbookSources | null> }
-/** A store that also reads the Book 1 baseline sources (#472): it answers version 2. */
-export interface WorkbookProgressSourceStoreV2 { capture(request: WorkbookPreviewRequest): Promise<FrozenWorkbookSources | FrozenWorkbookSourcesV2 | null> }
+export interface WorkbookProgressSourceStore { capture(request: WorkbookSourceRequest): Promise<FrozenWorkbookSources | null> }
+export interface WorkbookProgressSourceStoreV2 { capture(request: WorkbookSourceRequest): Promise<FrozenWorkbookSources | FrozenWorkbookSourcesV2 | null> }
 export interface SourceUnavailable {
   ok: false;
   availability: "unavailable";
@@ -85,16 +81,26 @@ export type SourceLoadRefusal = { ok: false; reason: "invalid-request" | "scope-
 export type SourceLoadResult = SourceLoadRefusal | { ok: true; frozen: FrozenWorkbookSources; outcome: SourceUnavailable };
 export type SourceLoadResultV2 = SourceLoadResult | { ok: true; frozen: FrozenWorkbookSourcesV2; outcome: Book1PreviewOutcome };
 const exact = (v: object, keys: string[]) => isDeepStrictEqual(Object.keys(v).sort(), keys.sort());
+export function workbookSourceRequest(v: unknown): WorkbookSourceRequest | null {
+  try {
+    const r = v as WorkbookSourceRequest;
+    if (!r || !exact(r, ["version", "requestId", "parentId", "childId", "workbookId", "printedRevision", "cutoff", "scope"])
+      || r.version !== 1 || ![r.requestId, r.parentId, r.childId, r.workbookId].every(isUuid) || !isPrintedRevision(r.printedRevision)
+      || !Number.isSafeInteger(r.cutoff) || r.cutoff < 0 || r.cutoff > 8_640_000_000_000_000
+      || !["day7", "later-book", "backstop"].includes(r.scope)) return null;
+    return structuredClone(r);
+  } catch { return null; }
+}
 export function workbookPreviewRequest(v: unknown): WorkbookPreviewRequest | null {
   try {
     const r = v as WorkbookPreviewRequest;
     if (!r || !exact(r, ["version", "requestId", "parentId", "childId", "workbookId", "printedRevision", "selection", "cutoff", "scope"])
-      || r.version !== 1 || ![r.requestId, r.parentId, r.childId, r.workbookId].every(isUuid) || !isPrintedRevision(r.printedRevision)
       || !exact(r.selection, ["unit", "skill", "step"]) || ![r.selection.unit, r.selection.skill].every(s => typeof s === "string" && /^[a-zA-Z0-9_.-]{1,100}$/.test(s))
-      || !Number.isSafeInteger(r.selection.step) || r.selection.step < 1 || r.selection.step > 100
-      || !Number.isSafeInteger(r.cutoff) || r.cutoff < 0 || r.cutoff > 8_640_000_000_000_000
-      || !["day7", "later-book", "backstop"].includes(r.scope)) return null;
-    return structuredClone(r);
+      || !Number.isSafeInteger(r.selection.step) || r.selection.step < 1 || r.selection.step > 100) return null;
+    const { selection, ...base } = r;
+    const checked = workbookSourceRequest(base);
+    if (!checked) return null;
+    return { ...checked, selection: structuredClone(selection) };
   } catch { return null; }
 }
 function requireSource(test: unknown): asserts test { if (!test) throw Error("invalid-source"); }
@@ -105,14 +111,11 @@ const time = (v: string) => {
   requireSource(Number.isSafeInteger(t)); return t;
 };
 
-/** Validate frozen catalogs again on restart. Missing canonical proofs remain unavailable in this version. */
 export function evaluateWorkbookProgressSources(request: WorkbookPreviewRequest, frozen: FrozenWorkbookSources): SourceUnavailable {
   return validateCatalog(request, frozen).outcome;
 }
-/** The frozen catalog, validated: the version 1 outcome and each book's pages as the history reader takes them. */
 export function validateCatalog(request: WorkbookPreviewRequest, frozen: FrozenWorkbookSources | FrozenWorkbookSourcesV2): {
   outcome: SourceUnavailable; pages: Map<string, HistoryBook["pages"][number][]>;
-  /** Printed pages of no day (D-233 extra practice): validated, never in a day's sample, their marks held. */
   undated: Map<string, { pageIds: Set<string>; numbers: Set<number> }>;
 } {
   requireSource(workbookPreviewRequest(request));
@@ -163,7 +166,6 @@ export function validateCatalog(request: WorkbookPreviewRequest, frozen: FrozenW
         questions.push({ number: q.question_number, package: content.package, teaching });
       }
       if (questions.length && contract.day === null && !/^Day \d+$/.test(p.day_label ?? "")) {
-        // A page of no day prints optional practice. Its marks are checked like any other and held from every sample.
         undated.push({ workbookId: w.id, printedRevision: w.printed_revision!, pageId: p.id, number: p.page_number, questions });
       } else if (questions.length) {
         requireSource(contract.day !== null && Number.isSafeInteger(contract.day) && contract.day >= 1 && contract.day <= 10 && p.day_label === `Day ${contract.day}`);
@@ -179,7 +181,6 @@ export function validateCatalog(request: WorkbookPreviewRequest, frozen: FrozenW
     requireSource(undated.every(p => !manifest.days.some(d => d.pages.includes(p.number))));
     requireSource(historySnapshotDay(manifest) && typeof manifest.curriculum.key === "string" && typeof manifest.curriculum.version === "string"
       && manifest.curriculum.version.length > 0 && new Set(manifest.days.map(d => d.day)).size === manifest.days.length);
-    // No currently marked-row filter defines the sample. Every eligible printed item enters, even without a result.
     const days = [...new Set(manifest.days.map(d => d.day))].filter(d => request.scope !== "day7" || w.id !== request.workbookId || d <= manifest.snapshotDay).sort((a, b) => a - b);
     scopes.push({ workbookId: w.id, printedRevision: w.printed_revision!, days });
     for (const p of pages) for (const e of expectedItems(p)) {
@@ -246,7 +247,6 @@ export function validateCatalog(request: WorkbookPreviewRequest, frozen: FrozenW
   requireSource(selectedContext);
   for (const p of frozen.profileReferences) requireSource(owner(p) && Number.isSafeInteger(p.revision) && p.revision > 0);
   for (const p of frozen.assessmentReferences) requireSource(owner(p) && isUuid(p.assessment_id));
-  // Neither these mutable metadata references nor the frame's revision number authenticate historical profile facts.
   sources.push({ reference: "profile-source-metadata", hash: sourceHash([frozen.profileReferences, frozen.assessmentReferences]), version: null });
   return { pages: catalog, undated: undatedPages, outcome: { ok: false, availability: "unavailable", reasons: ["frozen-prior-mastery-unavailable", "frozen-planning-input-unavailable", "issued-decisions-unavailable", "corrections-unavailable"],
     sourceStatus: { catalog: "validated", retainedHistory: "loaded-not-derived", priorMastery: "unavailable", planning: "unavailable", issuedDecisions: "unavailable", corrections: "unavailable", causes: "unavailable" },

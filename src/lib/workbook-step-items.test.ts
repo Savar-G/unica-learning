@@ -59,7 +59,6 @@ describe("step declarations (#597)", () => {
     ["5.8-extend-facts", "subtract", 190, 100, "190 − 100 = ?"],
     ["5.8-extend-facts", "subtract", 150, 100, "150 − 100 = ?"],
   ] as const)("does not infer a step for %s %s(%s,%s)", (skill, kind, a, b, text) => {
-    // A stale caller's old selection settings must not turn generic arithmetic into provenance.
     const legacyPlace = { ...place(16, skill), preserveText: true, stepSelection: { curriculum: BC } };
     const built = buildQuestion(fact(skill, kind, a, b, text), legacyPlace);
     expect(built.check.status, JSON.stringify(built.check)).toBe("checked");
@@ -123,7 +122,6 @@ describe("step template items (#489)", () => {
   it("does not turn decimal naming, comparisons or rounded-up division into a one-operation Mixed set", () => {
     for (const [skill, step] of [["4.2-tenths", 3], ["4.5-divide-1-digit", 5]] as const) {
       expect(BC.skillSteps(skill)?.find(s => s.number === step)).toBeTruthy();
-      // The division step has a q + 1 story, with q derived by division. The operation to choose is not addition.
       for (let seed = 1; seed <= 10; seed++) {
         const filled = item(skill, step, "mixed-set", seed, 0, 16);
         expect(filled).toBeNull();
@@ -165,7 +163,6 @@ describe("step template items (#489)", () => {
     const region = pkg.item!.regions[0];
     const wrongKey = { ...pkg, item: { ...pkg.item!, regions: [region.kind === "box" ? { ...region, answer: { type: "text" as const, value: "999" } } : region.kind === "choice" ? { ...region, answer: region.choices.find((c) => c !== region.answer)! } : region] } };
     expect(checkQuestionPackage(wrongKey).status).toBe("failed");
-    // A number outside its step's range fails, whatever the answer says.
     const check = pkg.item!.checks[0] as Extract<ItemCheck, { kind: "template" | "template-choice" }>;
     const outside = { ...check, source: { ...check.source, slots: check.source.slots.map((s, i) => (i === 0 ? { ...s, value: { int: "999" } } : s)) } };
     expect(checkQuestionPackage({ ...pkg, item: { ...pkg.item!, checks: [outside] } })).toMatchObject({ status: "failed", reason: expect.stringMatching(/outside its step's range/) });
@@ -196,7 +193,6 @@ describe("step template items (#489)", () => {
       expect(choicesFor(`Which is greater${punctuation} 8 × 7 or 6 × 6?`, "8 × 7")).toEqual(["8 × 7", "6 × 6"]);
     }
     expect(choicesFor("True or false: 8 comes after 7.", "True")).toEqual(["True", "false"]);
-    // Letters print as capitals (the U4 review: never "A b").
     expect(choicesFor("Which is right? A: 14  B: 15  C: 13", "A")).toEqual(["A", "B", "C"]);
     expect(choicesFor("What is the name of a shape with 5 straight sides?", "pentagon")).toBeNull();
     expect(stepRank(BC, "1.1-count-to-20", 2)!).toBeGreaterThan(stepRank(BC, "1.1-count-to-20", 1)!);
@@ -216,24 +212,19 @@ describe("step template items (#489)", () => {
   it("prints a count with blanks as a sequence: its numbers in order, a box in each blank", () => {
     expect(sequenceOf("Count on: 8, ?, ?. What are the next two numbers?", "9, 10")).toEqual({ text: "Count on. What are the next two numbers?", terms: [8, null, null], step: 1 });
     expect(sequenceOf("Count on: 3, ?, ?, ?, ?. Write the next four numbers.", "4, 5, 6, 7")?.text).toBe("Count on. Write the next four numbers.");
-    // The answer must fill the blanks by one step.
     expect(sequenceOf("Count on: 8, ?, ?.", "9, 11")).toBeNull();
   });
 
   it("keeps a step's hardest number templates for its Challenge (#482 review at 3134252)", () => {
-    // Count on to 20, step 1: its one hard template ("Write the next four numbers") is the Challenge's.
     const hard = stepOf(BC, "1.1-count-to-20", 1)!.templates!.findIndex((t) => t.difficulty === "hard");
     const challenge = new Set<string>();
     for (let attempt = 0; attempt < 6; attempt++) {
       const c = item("1.1-count-to-20", 1, "challenge", 7, attempt)!;
-      // (Cedric's hard template first; later attempts turn to code's two-step cards, all hard.)
       if (attempt === 0) expect(c.ref.index).toBe(hard);
       expect(c.ref.difficulty).toBe("hard");
-      // (Cedric's one, then code's five two-step cards for U4, Savar 2026-11-03: house-templates.ts.)
       expect(c.ref.challengeTemplates).toBe(6);
       challenge.add(`${c.text} ${c.ref.answer}`);
     }
-    // Later attempts find other tasks, so a page's three Challenge questions differ.
     expect(challenge.size).toBeGreaterThanOrEqual(3);
     for (let seed = 1; seed <= 30; seed++) for (const at of ["now-you", "finish-these", "on-your-own"] as const) expect(item("1.1-count-to-20", 1, at, seed)!.ref.index).not.toBe(hard);
   });
@@ -249,7 +240,6 @@ describe("step template items (#489)", () => {
       expect(it.ref.choices).toContain(it.ref.answer);
       const built = buildStepItem(it.ref, it.text, place(14, it.ref.skill), "code");
       expect(built.check.status, it.text).toBe("checked");
-      // A label that says the other person fails the check.
       const swapped = { ...it.ref, source: { ...it.ref.source, labels: it.ref.source.labels!.map(([k, w]) => [k === "name" ? "friend" : "name", w] as [string, string]) } };
       expect(buildStepItem(swapped, it.text, place(14, it.ref.skill), "code").check.status).toBe("failed");
       seen.add(it.ref.answer);

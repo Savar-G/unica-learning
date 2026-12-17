@@ -8,7 +8,6 @@ import { checkQuestionPackage, operationProblem, workedSteps, type Operation, ty
 import { withWorkbookMayaOperation } from "@/lib/workbook-maya-operation";
 
 const ALL = { CLAIM_TRUE_FALSE, CLAIM_GREATER, CLAIM_DECIMAL, CLAIM_DIVIDE, CLAIM_RIGHT };
-/** A copy with other printed words or numbers; the item, the key and the template source stay as stored. */
 const withText = (pkg: QuestionPackage, text: string): QuestionPackage => ({ ...structuredClone(pkg), text });
 const source = (pkg: QuestionPackage) => {
   const check = pkg.item!.checks[0];
@@ -30,7 +29,6 @@ describe("claim questions: the derived teaching package (A4)", () => {
     const pkg = claimTeaching(raw)!;
     expect(checkQuestionPackage(pkg).status).toBe("checked");
     expect(pkg).toMatchObject({ operationSource: "maya", operation, answer: { value: { type: "number", value } }, steps: workedSteps(pkg.operation!) });
-    // The printed book and the item stay as stored.
     expect({ text: pkg.text, item: pkg.item, templateId: pkg.templateId, ref: pkg.ref, skill: pkg.skill }).toEqual({ text: raw.text, item: raw.item, templateId: raw.templateId, ref: raw.ref, skill: raw.skill });
   });
 
@@ -43,17 +41,13 @@ describe("claim questions: the derived teaching package (A4)", () => {
   });
 
   it("holds a question when the printed claim does not agree with the key (agreement 2)", () => {
-    // 6 × 8 = 49 is false, but the stored key says true.
     expect(readClaim(withText(CLAIM_TRUE_FALSE, "True or false: 6 × 8 = 49."))).toBeNull();
     expect(claimTeaching(withText(CLAIM_TRUE_FALSE, "True or false: 6 × 8 = 49."))).toBeNull();
-    // 4 × 360 is not greater than 1450, but the stored key says yes.
     expect(readClaim(withText(CLAIM_GREATER, "Is 4 × 360 greater than 1450? Circle yes or no."))).toBeNull();
   });
 
   it("holds a question when the template's values are not the printed numbers (agreement 3)", () => {
-    // 7 × 7 = 49 is true, and the key says true, but the template's numbers are 6, 8 and 48.
     expect(readClaim(withText(CLAIM_TRUE_FALSE, "True or false: 7 × 7 = 49."))).toBeNull();
-    // A template whose evaluator gives another result than code's operation: its numbers are not the printed ones.
     const other = structuredClone(CLAIM_DECIMAL);
     source(other).derived[0] = ["sa", "str(A // 100) + '.' + str(A % 100 + 1)"];
     expect(readClaim(other)).toBeNull();
@@ -81,8 +75,6 @@ describe("claim questions: the derived teaching package (A4)", () => {
   });
 
   it("uses only today's limits of the operation kinds", () => {
-    // The generator's default limits are unchanged: a sum past 9999 is still refused (wave brief, hard rule 4), and a claim
-    // whose computed side is past them stays held.
     expect(operationProblem({ kind: "add", operands: [10000, 2000] })).not.toBeNull();
     const big = structuredClone(CLAIM_TRUE_FALSE);
     big.text = "True or false: 10000 + 2000 = 12000.";
@@ -101,10 +93,10 @@ describe("the easier example never gives the answer away (lesson 11, #724's revi
   const mul = (a: number, b: number): Operation => ({ kind: "multiply", operands: [a, b] });
 
   it("knows a giveaway: the question's own number, the result times a power of 10, or the result's first digits", () => {
-    expect(exampleGivesAway(mul(2, 3), mul(20, 3))).toBe(true); // 6 and 60, and the 3
-    expect(exampleGivesAway(mul(2, 3), mul(600, 10))).toBe(true); // 6 and 6000
-    expect(exampleGivesAway(mul(2, 3), mul(850, 8))).toBe(true); // 6800 begins with 6
-    expect(exampleGivesAway(mul(8, 2), mul(850, 8))).toBe(true); // the question's own 8
+    expect(exampleGivesAway(mul(2, 3), mul(20, 3))).toBe(true);
+    expect(exampleGivesAway(mul(2, 3), mul(600, 10))).toBe(true);
+    expect(exampleGivesAway(mul(2, 3), mul(850, 8))).toBe(true);
+    expect(exampleGivesAway(mul(8, 2), mul(850, 8))).toBe(true);
     expect(exampleGivesAway(mul(2, 2), mul(850, 8))).toBe(false);
     expect(exampleGivesAway({ kind: "decimal-add", operands: [1.2, 1.3] }, { kind: "decimal-add", operands: [6.67, 2.55] })).toBe(false);
   });
@@ -115,7 +107,6 @@ describe("the easier example never gives the answer away (lesson 11, #724's revi
       expect(pkg, raw.id).not.toBeNull();
       expect(exampleGivesAway(pkg.easierExample!.operation, pkg.operation!), `${raw.id}: ${pkg.easierExample!.text}`).toBe(false);
     }
-    // The round product: 2 × 3 = 6 would give 60 away, so the example is another fact.
     const round = claimTeaching(CLAIMS.CLAIM_ROUND)!;
     expect(round.easierExample!.operation).not.toEqual(mul(2, 3));
   });
@@ -126,22 +117,19 @@ describe("the easier example never gives the answer away (lesson 11, #724's revi
     expect(claimExample(greater, pkg)).toMatchObject({ value: 9, shown: 7, holds: true, word: "yes" });
     const equal = { relation: "equal", choices: ["true", "false"] } as unknown as Claim;
     const sum = { operation: { kind: "add", operands: [5, 5] }, steps: workedSteps({ kind: "add", operands: [5, 5] }), easierExample: { operation: { kind: "add", operands: [4, 5] } } } as unknown as OperationPackage;
-    // 10 is the sum's result and 1 its tens: the example prints 11.
     expect(claimExample(equal, sum)).toMatchObject({ value: 9, shown: 11, holds: false, word: "false" });
   });
 
   it("never prints or works out the question's answer or a multi-digit step value; a single digit is allowed (lesson 12, #737 review at 6dce58ee)", () => {
-    expect(exampleShowsWork(mul(8, 3), mul(360, 4))).toBe(true); // 24, the tens of 360 × 4
-    expect(exampleShowsWork(mul(6, 7), mul(870, 6))).toBe(true); // 42, the tens of 870 × 6
-    expect(exampleShowsWork(mul(2, 2), mul(870, 6))).toBe(false); // the 2 the tens writes is one digit
-    expect(exampleShowsWork(mul(2, 2), mul(870, 6), 52)).toBe(true); // the claim's printed number: the hundreds' 52
-    expect(exampleShowsWork({ kind: "divide", operands: [32, 2] }, { kind: "divide", operands: [96, 4] })).toBe(true); // 16, the ones' 16
+    expect(exampleShowsWork(mul(8, 3), mul(360, 4))).toBe(true);
+    expect(exampleShowsWork(mul(6, 7), mul(870, 6))).toBe(true);
+    expect(exampleShowsWork(mul(2, 2), mul(870, 6))).toBe(false);
+    expect(exampleShowsWork(mul(2, 2), mul(870, 6), 52)).toBe(true);
+    expect(exampleShowsWork({ kind: "divide", operands: [32, 2] }, { kind: "divide", operands: [96, 4] })).toBe(true);
     expect(exampleShowsWork({ kind: "decimal-add", operands: [1.2, 1.3] }, { kind: "decimal-add", operands: [6.67, 2.55] })).toBe(false);
-    // A stored claim whose easier example works out a step value is held, never taught with it.
     const stored = { ...FIXTURES.CLAIM_GT, easierExample: { text: "8 × 3 = ?", operation: mul(8, 3), answer: { type: "number", value: 24 }, steps: workedSteps(mul(8, 3)) } } as OperationPackage;
     expect(claimSessionPackage(stored)).toEqual({ held: "Maya cannot teach this circle question yet" });
     expect(claimSessionPackage({ ...stored, easierExample: { text: "2 × 3 = ?", operation: mul(2, 3), answer: { type: "number", value: 6 }, steps: workedSteps(mul(2, 3)) } } as OperationPackage)).toHaveProperty("pkg");
-    // Every claim's made example passes it.
     for (const raw of Object.values(CLAIMS)) {
       const made = claimTeaching(raw)!;
       expect(exampleShowsWork(made.easierExample!.operation, made.operation!), `${raw.id}: ${made.easierExample!.text}`).toBe(false);

@@ -12,11 +12,8 @@ import { workbookScanReminderEmail } from "@/lib/workbook-scan-reminder-email";
 
 vi.mock("server-only", () => ({}));
 
-/** What Outlook for Windows (Word) reads: [if mso] blocks opened, [if !mso] blocks dropped. */
 const asOutlook = (html: string) => html.replace(/<!--\[if !mso\]><!-->[\s\S]*?<!--<!\[endif\]-->/g, "").replace(/<!--\[if mso\]>([\s\S]*?)<!\[endif\]-->/g, "$1");
-/** What every other mail app reads: [if mso] blocks are comments, [if !mso] content shows. */
 const asOthers = (html: string) => html.replace(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g, "").replace(/<!--\[if !mso\]><!-->|<!--<!\[endif\]-->/g, "");
-/** A link drawn as a button: a background colour on the link itself. Word shows it as highlighted text. */
 const LINK_BUTTON = /<a\b[^>]*style="[^"]*background[^"]*"/;
 
 describe("the shared email button", () => {
@@ -31,7 +28,6 @@ describe("the shared email button", () => {
   });
 
   it("keeps the #1686 spacing for every app but Outlook for Windows", () => {
-    // Gmail, Apple Mail and Outlook on the web and Mac see exactly the button #1686 approved.
     expect(asOthers(emailButtonHtml("See Asha's report", "https://example.invalid/r"))).toBe(
       '<p style="margin:18px 0;line-height:0"><a href="https://example.invalid/r" style="display:inline-block;background:#2b2622;color:#ffffff;text-decoration:none;padding:14px 22px;border-radius:6px;font-weight:600;font-size:16px;line-height:1.2">See Asha&#39;s report</a></p>',
     );
@@ -47,7 +43,6 @@ describe("the shared email button", () => {
   it("sizes Outlook's button to fit its label", () => {
     const labels = ["Scan pages", "Reset password", "Start a lesson with Maya", "Start your plan today", "Watch the getting-started video"];
     const widths = labels.map(emailButtonWidth);
-    // 16px text measured in Arial Bold, 10% more for Segoe UI Bold, and the 22px side padding.
     expect(widths).toEqual([142, 179, 249, 221, 308]);
     for (const w of widths) expect(w).toBeLessThan(552);
   });
@@ -63,7 +58,6 @@ describe("every email button goes through the shared button", () => {
   it("leaves no hand-made link button in the code or the hosted Auth templates", () => {
     const own = [...sourceFiles("src"), ...sourceFiles("supabase/templates")]
       .filter((f) => f !== join("src", "lib", "email-brand.ts"))
-      // A link button Word can see. The generated Auth templates hide theirs from Word behind a VML button.
       .filter((f) => LINK_BUTTON.test(asOutlook(readFileSync(f, "utf8"))));
     expect(own).toEqual([]);
   });
@@ -85,16 +79,13 @@ describe("every email button goes through the shared button", () => {
     expect(outlook.match(/<v:roundrect\b/g)).toHaveLength(1);
     expect(outlook).toContain(`>${label.replace("'", "&#39;")}</center></v:roundrect>`);
     expect(outlook).toContain("<o:PixelsPerInch>96</o:PixelsPerInch>");
-    // #1686's line-height:0 paragraph hid the button from Word entirely. Word's button never sits in one.
     expect(outlook).not.toMatch(/line-height:0[^>]*>(?:(?!<\/p>)[\s\S])*<v:roundrect/);
-    // Word keeps the wordmark's orange square and the footer's font.
     expect(outlook).toContain('color:#ff6a3d">&#9632;</span>');
     expect(outlook).toMatch(/border-top:1px solid #e4e4e7;padding:24px 0 0;font-family:-apple-system/);
     const others = asOthers(html);
     expect(others).not.toContain("v:roundrect");
     expect(others.match(new RegExp(LINK_BUTTON.source, "g"))).toHaveLength(1);
     expect(others).toContain(`>${label.replace("'", "&#39;")}</a>`);
-    // Both buttons open the same link.
     const vmlHref = outlook.match(/<v:roundrect [^>]*href="([^"]+)"/)?.[1];
     expect(others).toContain(`href="${vmlHref}" style="display:inline-block;background:#2b2622`);
   });

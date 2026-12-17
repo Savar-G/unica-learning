@@ -27,7 +27,6 @@ function displayText<T extends string | null | undefined>(text: T): T | string {
   return typeof text === "string" ? printedText(text) : text;
 }
 
-/** Split the explicit marker used in legacy transcriptions of printed questions. */
 export function splitPrintedWorking(text: string): { question: string; working: string } | null {
   const index = text.search(SOLUTION_MARKER);
   if (index <= 0) return null;
@@ -59,12 +58,10 @@ function canonicalQuestionExpr(expr: Expr | null, working: readonly string[]): E
   return { ...expr, pair: [canonicalExpr(expr.pair[0], working), canonicalExpr(expr.pair[1], working)] };
 }
 
-/** A bare value can name its variable only when the equation identifies one unknown. */
 export function equationUnknown(expr: Expr | null): string | null {
   if (expr?.kind === "word") return equationUnknown(typeof expr.expr === "object" ? expr.expr : null);
   if (expr?.kind !== "notation") return null;
   const math = normalizeNotationText(expr.latex).replace(/(?<![A-Za-z])(?:log|sin|cos|tan|lim)(?![A-Za-z])/g, "");
-  // Indexed symbols need their full identity. Letter counting cannot infer it.
   if (!/^[^=<>≤≥≠;□]+=[^=<>≤≥≠;□]+$/u.test(math) || /[\\_]/.test(math)) return null;
   const letters = new Set(math.match(/\p{L}/gu));
   return letters.size === 1 && !letters.has("π") ? [...letters][0] : null;
@@ -105,7 +102,6 @@ function canonicalAnswers(
   const unknown = equationUnknown(item.expr);
   return item.responses.map((response, index) => {
     if (extraWork[index]) return { ...response, answer: null, answer_source: "unchecked" };
-    // Losing a value into work space does not give it a destination. Only the printed problem and its places do.
     const proved = plan?.kind === "fill" && (misplaced || marked[index]) && response.answer_source !== "printed"
       ? plan.values.get(index) : undefined;
     const candidate = proved ?? response.answer;
@@ -156,7 +152,6 @@ function canonicalSection(section: PageSection, sectionIndex: number, repairedPa
   return { ...section, scaffolds, items };
 }
 
-/** Apply display conventions to a reading before it is written or compared. */
 export function canonicalizeReferenceRecord(record: ReferenceRecord, repairedPaths?: Set<string>): ReferenceRecord {
   if (record.kind !== "page") return record;
   return {

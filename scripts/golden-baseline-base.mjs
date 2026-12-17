@@ -1,12 +1,4 @@
 #!/usr/bin/env node
-/**
- * Compares the committed synthetic golden baselines (`src/lib/workbook-v2/fixtures/golden/*.json`) against the base
- * commit of this branch. A branch cannot silence a golden change by editing or deleting a committed baseline: every
- * page that differs from the base baseline must be accepted in `accepted.json` with the new hashes (by Cedric for any
- * pixel, added, or removed page change; by Savar or Cedric for a model-only change).
- *
- * Mirrors `scripts/shape-fingerprint-base.mjs` and runs in the `scope` job with zero npm dependencies.
- */
 import { execFileSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -15,7 +7,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const GOLDEN_DIR = "src/lib/workbook-v2/fixtures/golden";
 const ACCEPTED_NAME = "accepted.json";
 const APPROVERS = ["cedric", "savar"];
-/** The approver of an entry that records the hashes of a change before the founders look at it. It accepts nothing. */
 const PENDING = "pending";
 const HEX = /^[0-9a-f]{64}$/;
 const NONE = "none";
@@ -50,7 +41,6 @@ function isValidBaseline(raw) {
       && b.pages.every((p) => isObject(p) && typeof p.page === "number" && isHash(p.modelSha256) && isHash(p.imageSha256)));
 }
 
-/** Mirrors `isPending` in src/lib/workbook-v2/testing/golden.ts: a pending entry records hashes and accepts nothing. */
 const isPending = (e) => e.approver === PENDING || (typeof e.reason === "string" && /^PENDING founder review\b/i.test(e.reason.trim()));
 
 const matches = (e, book, page, modelSha256, imageSha256) =>
@@ -64,10 +54,6 @@ function isAccepted(book, page, modelSha256, imageSha256, childVisible, accepted
   );
 }
 
-/**
- * Compares `baseFiles` (`{ [filename]: baseline }`) against `nowFiles` and `acceptedRaw`.
- * Returns a list of human-readable problems (empty when every baseline change is properly accepted).
- */
 export function compareGoldenBaselines(baseFiles, nowFiles, acceptedRaw) {
   const parsedAccepted = readAccepted(acceptedRaw);
   if (!parsedAccepted.ok) return parsedAccepted.problems;
@@ -174,7 +160,6 @@ function tipBefore(root, before) {
   return commitOf(root, before);
 }
 
-/** Checks committed golden baselines against the branch base. */
 export function checkGoldenBase(root, { ci, before = "" }) {
   const isPush = ci && /^[0-9a-f]{40}$/.test(before) && !/^0+$/.test(before);
   const place = isPush ? `the tip before the push (${before.slice(0, 9)})` : ci ? "the first parent of HEAD" : "the merge base with origin/main";

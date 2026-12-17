@@ -23,7 +23,6 @@ function list({ mode, numerator }: Limits): Question[] {
       for (const base of [2, 3, 5, 7]) questions.push({ mode: form, numerator: n, base });
     }
   }
-  // The existing expression answer box holds nine printed characters.
   return questions.filter((question) => rationalized(question).length <= 9);
 }
 function prompt({ mode, numerator: n, base: b }: Question) {
@@ -109,7 +108,6 @@ export const rationalize: Shape<Limits, Question> = {
         numerator > 10
       )
         return null;
-      // A positive radical is uniquely determined by its square in lowest terms.
       let n = mode === "single" || mode === "scaled" ? numerator ** 2 : numerator;
       let d = mode === "scaled" ? 4 * base : base;
       const common = greatestCommonDivisor(n, d);

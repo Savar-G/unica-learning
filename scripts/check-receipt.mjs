@@ -4,8 +4,6 @@ import { join } from "node:path";
 
 const MAX_AGE_MS = 10 * 60_000;
 
-// Only a clean, committed checkout has a stable identity. Store it in this
-// worktree's Git directory, separate from the shared workload limit.
 function identity(root, git) {
   try {
     if (git("status", "--porcelain", "--untracked-files=all", "--ignore-submodules=none")) return null;
@@ -20,14 +18,12 @@ function identity(root, git) {
   }
 }
 
-// Called under the shared lock. A manual check always runs. Only the next
-// pre-push hook can consume its success, for a single ref at that exact HEAD.
 export async function verifiedRun({ root, stdin, run, now = Date.now, env = process.env }) {
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8", stdio: "pipe" }).trim();
   let file, prior;
   try {
     file = join(git("rev-parse", "--absolute-git-dir"), "fast-check.json");
-    try { prior = JSON.parse(readFileSync(file, "utf8")); } catch { /* Missing or invalid. */ }
+    try { prior = JSON.parse(readFileSync(file, "utf8")); } catch { }
     rmSync(file, { force: true });
   } catch {
     return run();
@@ -44,7 +40,7 @@ export async function verifiedRun({ root, stdin, run, now = Date.now, env = proc
   const summary = await run();
   if (summary.ok && before && before.key === identity(root, git)?.key) {
     try { writeFileSync(file, JSON.stringify({ key: before.key, time: now() }), { flag: "wx" }); }
-    catch { /* The hook will run all checks. */ }
+    catch { }
   }
   return summary;
 }

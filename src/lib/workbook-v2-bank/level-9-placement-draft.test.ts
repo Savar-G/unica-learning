@@ -20,8 +20,6 @@ describe("Level 9 placement draft", () => {
     );
     expect(draft.sheets).toEqual([]);
     expect(draft.topics.every((topic) => topic.sheets.length === 0)).toBe(true);
-    // The archived Level 8 test-only snapshot covers these prerequisites. Hosted pins
-    // are checked separately before a freeze.
     expect([...new Set(draft.topics.flatMap((topic) => topic.buildsOn))].sort()).toEqual(
       ["8-10", "8-12", "8-13", "8-14", "8-15", "8-16", "8-17", "8-2", "8-4", "8-7"],
     );
@@ -57,7 +55,6 @@ describe("Level 9 placement draft", () => {
       expect(graphPrompt(question.prompt)).not.toBeNull();
       expect(question.prompt).toMatch(/\?$/);
     }
-    // The test picks at random within a topic, so neither kind of question may crowd out the other.
     const share = graphs.length / questions.flat().length;
     expect(share).toBeGreaterThan(0.35);
     expect(share).toBeLessThan(0.6);
@@ -75,7 +72,6 @@ describe("Level 9 placement draft", () => {
       const { h, k } = graph.spec.parabola;
       expect(graph.description).not.toContain(`(${x}, ${y})`);
       expect(graph.description).not.toContain(`(${h}, ${k})`);
-      // The line runs through the vertex and the answer, its two meeting points with y = (x − h)² − 4.
       const slope = (Number(y) - k) / (Number(x) - h);
       expect(graph.spec).toEqual({ ...graph.spec, lines: [{ slope, intercept: k - slope * h || 0 }], parabola: { a: 1, h, k: -4 }, points: [] });
     }
@@ -131,7 +127,6 @@ describe("Level 9 placement draft", () => {
           const key = { ...question, levelId: draft.level.id, topicId: topic.code };
           expect(question.boxes).toHaveLength(BOX_NAMES[question.form].length);
           expect(markAnswerV2(question.boxes, key), question.prompt).toMatchObject({ ok: true, right: true });
-          // A text question that opened like a graph description would lose its first sentence on screen.
           expect(graphPrompt(question.prompt) !== null, question.prompt).toBe("shape" in row && row.shape.startsWith("graph."));
           const shown = questionPrompt(question.prompt, question.form);
           expect(shown.text).not.toBe("");

@@ -3,9 +3,6 @@ import { checked } from "@/lib/assessment/scripted-child";
 import { createSession, nextQuestion, restoreSession, startAttempt, storedTest, submitAnswer, type Submission } from "@/lib/assessment";
 import { memoryAttemptStore } from "@/lib/test-attempt-memory";
 
-// The answer route takes what the child did before Next (#184) from the request: the answer changes, the read-aloud
-// uses and the time away. It stores them with the answer, with every size bounded, and never refuses an answer for
-// them. The module's store is the in-memory one, as in the other route tests.
 vi.mock("server-only", () => ({}));
 
 let memory: ReturnType<typeof memoryAttemptStore>;
@@ -22,7 +19,6 @@ const TEST = "7e57a000-0000-4000-8000-000000000001";
 const ASHA = { grade: 4, province: "BC" } as const;
 
 beforeEach(() => {
-  // Asha's test (grade 4, seed 7) with 2 answers in: question 3 is a choice question that needs no shown work.
   const test = storedTest(createSession(ASHA, 7));
   let session = restoreSession(test, []);
   const answers: Submission[] = [];
@@ -40,7 +36,6 @@ afterEach(() => {
 });
 
 const third = () => nextQuestion(restoreSession(memory.tests[0].test, memory.tests[0].answers, memory.tests[0].route ?? null))!;
-/** Sends the right answer to question 3 with `events` (left out when undefined). */
 const answer = (events?: unknown) =>
   answerRoute(new Request(`https://unica.test/api/account/assessments/${TEST}/answers`, {
     method: "POST",

@@ -8,7 +8,6 @@ interface Family {
 interface Reward { id: string; parent: string; source: string; kind: "incoming" | "earned"; risk: "clear" | "hold" | "revoke"; order: number; started: boolean; children: Map<string, "unused" | "used">; email: string | null }
 interface Operation extends ReferralReservation { reward: string }
 
-/** One serial command at a time, like the database transaction. Test fixtures use only this public seam. */
 export function memoryReferrals(now: () => number = () => 1_800_000_000_000) {
   const families = new Map<string, Family>(), rewards: Reward[] = [], operations: Operation[] = [];
   const startChoices = new Map<string, string | null>();

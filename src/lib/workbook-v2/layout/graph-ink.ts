@@ -5,7 +5,6 @@ import { PRINTED_ROLES as ROLE, type TypeRoleName } from "../type-roles";
 
 export function graphInk(area: Rect, graph: LineGraph): Ink[] {
   const { x, y, w, h } = gridRect(area);
-  // The grid lines come from the shared graph description, as the placement screen's do.
   const grid = gridOf(lineGraphAxes(graph));
   const cells = grid.x.length - 1;
   const step = w / cells;
@@ -20,7 +19,6 @@ export function graphInk(area: Rect, graph: LineGraph): Ink[] {
     const vw = col === 0 ? AXIS_WIDTH : RULE_WIDTH, hh = row === 0 ? AXIS_WIDTH : RULE_WIDTH;
     rule({ x: vx - vw / 2, y: y - RULE_WIDTH / 2, w: vw, h: h + RULE_WIDTH });
     rule({ x: x - RULE_WIDTH / 2, y: hy - hh / 2, w: w + RULE_WIDTH, h: hh });
-    // The bottom left corner holds the y label of the bottom rule, so the x label of the left rule is left out there.
     if (col % labelEvery === 0 && i > 0) label({ x: vx - 10, y: y + h + 3, w: 20, h: 11 }, String(col), ROLE.graphNumber);
     if (row % labelEvery === 0) label({ x: x - 27, y: hy - 5.5, w: 22, h: 11 }, String(row), ROLE.graphNumber, "right");
   }

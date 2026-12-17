@@ -1,8 +1,5 @@
 "use client";
 
-// One question of the v2 test (UNI-321, design UNI-320 "r4-final", Spotlight): the progress dots, the question, its answer
-// boxes, the answer pad and the keyboard. Keyed by question, so a
-// new question starts with empty boxes. No whiteboard, audio, break, help question or review grid.
 import { Fragment, useCallback, useId, useRef, useState, type CSSProperties, type ReactNode, type Ref } from "react";
 import type { InProgressView } from "@/lib/assessment-v2-attempt/test-client";
 import { boxesProblem } from "@/lib/assessment-v2-attempt/marking";
@@ -17,7 +14,6 @@ import { graphPrompt } from "@/lib/workbook-v2/graph-spec";
 import { hasPlacementMath, PlacementMath } from "@/components/placement-math";
 
 export type { InProgressView };
-/** The time on the question and the time away from the tab, for the team-only flags. */
 export interface AnswerTiming { timeMs: number; awayCount: number; awayMs: number }
 
 const KEY_LABEL: Partial<Record<PadKey, string>> = { "-": "−", del: "⌫" };
@@ -25,17 +21,11 @@ const KEY_ARIA: Partial<Record<PadKey, string>> = { ".": "Decimal point", "-": "
 const KEY_AREA: Partial<Record<PadKey, string>> = { ".": "kdot", "-": "kneg", del: "kdel" };
 const showValue = (value: string) => value.replace("-", "−");
 
-/** Whether a key event comes from a text field (the finish-later email): its keys, arrows included, stay there (D6). */
 export function inTextField(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   return target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 }
 
-/**
- * The physical keyboard while a question is on screen: digits, "." or ",", "-", Backspace and Enter; on a two-box question
- * every arrow key (and "/") switches boxes and never scrolls the page, except while focus is in a text field, where every
- * key keeps its own behaviour (D6). A ref callback owns the listener, so there is no effect.
- */
 export function useAnswerKeys(press: (key: PadKey) => void, submit: () => void, move: ((step: 1 | -1) => void) | null) {
   return useCallback(
     (node: HTMLElement | null) => {
@@ -60,7 +50,6 @@ export function useAnswerKeys(press: (key: PadKey) => void, submit: () => void, 
   );
 }
 
-/** The time since the question showed, and how often and how long the tab was hidden meanwhile. A ref callback owns the listener. */
 function useQuestionClock() {
   const clockRef = useRef({ shownAt: 0, awayCount: 0, awayMs: 0, hiddenAt: null as number | null });
   const ref = useCallback((node: HTMLElement | null) => {
@@ -88,7 +77,6 @@ function useQuestionClock() {
   return [ref, read] as const;
 }
 
-/** 12 dots and "Question N", in one colour (D8). The dots are decoration; the words are the progress. */
 export function Progress({ answered, labelId }: { answered: number; labelId?: string }) {
   const done = doneDots(answered);
   return (
@@ -102,7 +90,6 @@ export function Progress({ answered, labelId }: { answered: number; labelId?: st
 }
 
 function Box({ name, value, active, onPick }: { name: string; value: string; active: boolean; onPick: () => void }) {
-  // The box's font shrinks with its length, so nine digits fit at any width (D14, placement-v2.css).
   const style = { "--pv2-chars": Math.max(1, value.length) } as CSSProperties;
   return (
     <button type="button" data-pv2-box="" className={`pv2-box${active ? " is-on" : ""}`} style={style} aria-label={`${name}${value ? `: ${showValue(value)}` : ", empty"}`} aria-pressed={active} onClick={onPick} onFocus={onPick}>
@@ -128,12 +115,10 @@ function AnswerBoxes({ form, box }: { form: NumericAnswerForm; box: (i: number) 
   return <span className="pv2-one">{box(0)}</span>;
 }
 
-// Use the length to budget for the expression after reserving the live answer's width.
 const inlinePromptStyle = (length: number): CSSProperties => ({
   "--pv2-prompt-length": Math.max(1, length),
 } as CSSProperties);
 
-/** The instruction in small words, then the maths as the largest thing on the screen. One text, read in that order. */
 function StandaloneMathPrompt({ parts, describedBy }: { parts: StandaloneMath; describedBy: string }) {
   const maths = <span className="pv2-maths" style={{ "--pv2-maths-length": parts.length, "--pv2-maths-rows": parts.rows } as CSSProperties}><PlacementMath text={parts.maths} /></span>;
   return (
@@ -168,7 +153,6 @@ function ArithmeticNotation({ math, describedBy }: { math: ArithmeticPrompt; des
   </p>;
 }
 
-/** Which box takes the keys. Visible on the first BOX_HINT_QUESTIONS two-box questions; screen readers always hear it (D7). */
 export function BoxHint({ name, visible, phone }: { name: string; visible: boolean; phone: boolean }) {
   return (
     <p className={visible ? "pv2-hint" : "pv2-sr"} aria-live="polite" data-part="box-hint">
@@ -213,14 +197,9 @@ export interface QuestionScreenProps {
   view: InProgressView;
   phone: boolean;
   saving: boolean;
-  /**
-   * The answer already sent for this question, while its save is pending or after it failed: the boxes show it and the
-   * pad and keyboard change nothing, so a retry sends exactly what the child first submitted (S1). Null while editing.
-   */
   frozen: readonly string[] | null;
   error: string | null;
   onSubmit: (values: string[], timing: AnswerTiming) => void;
-  /** "Email me a link to finish later", under the pad. */
   under?: ReactNode;
 }
 
@@ -243,7 +222,6 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
   const { prompt: stored } = view.question.question;
   const standalone = symbolicMath(stored, form);
   const { text: printed } = questionPrompt(stored, form);
-  // Where the screen adds the instruction, that says the task and the field is only the answer.
   const fieldName = standalone && !stored.startsWith(standalone.instruction) ? "Your answer"
     : form === "complete_factorization" ? "Complete factorization" : "Collected expression";
   const prompt = standalone ? <StandaloneMathPrompt parts={standalone} describedBy={progressId} />
@@ -283,7 +261,6 @@ function SymbolicQuestionScreen({ view, form, saving, frozen, error, onSubmit, u
 function NumericQuestionScreen({ view, form: keyForm, phone, saving, frozen, error, onSubmit, under }: QuestionScreenProps & { form: NumericAnswerForm }) {
   const { lowestTerms, question, presentation } = view.question;
   const story = presentation === "story";
-  // A graph-reading prompt starts with its graph in words: the screen draws the graph and shows only the question.
   const graph = story ? null : graphPrompt(question.prompt);
   const math = story || graph ? null : arithmeticPrompt(question.prompt, keyForm);
   const layout = graph ? { text: graph.question, inline: false } : story ? { text: question.prompt, inline: false } : questionPrompt(question.prompt, keyForm);

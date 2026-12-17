@@ -1,4 +1,3 @@
-// The TypeScript allow-list is authoritative. Generate the additive SQL copy.
 import { buildSync } from 'esbuild';
 import { readFileSync, writeFileSync } from 'node:fs';
 const compiled = buildSync({ entryPoints: ['src/lib/supported-time-zones.ts'], bundle: true, platform: 'node', format: 'esm', write: false });

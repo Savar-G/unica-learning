@@ -1,4 +1,3 @@
-// C2: spot the error in Maya's controller, through createSession, step, fallbacks and the line set. Synthetic numbers only.
 import { describe, expect, it } from "vitest";
 import { createSession, fallbacks, heldReason, learningEvent, step, turnWordLimit, type Session } from "./session";
 import { packageLines } from "./lines";
@@ -24,18 +23,15 @@ const DIGIT = made(spotPlaceValue("2.1", 571324, "hundred thousands", 7));
 const view = (p: QuestionPackage) => spotView(p as OperationPackage);
 const FAMILY = { parentId: "parent-1", childId: "child-1" };
 
-/** A session that has said hello and heard the child's first turn. */
 function opened(p: QuestionPackage, text: string, grade?: number): Session {
   let s = createSession({ callId: "spot", package: p, ...(grade ? { grade } : {}) });
   s = step(s, { type: "start", at: 0 }).session;
-  // At grade 3 the opening is the hello and the question (gate SE06); else the hello and the first ask.
   const parts = grade === 3 ? [{ line: "open.hello" }, { line: "question.problem" }] : [{ line: "open.hello" }, { line: "assess.ask" }];
   const open = step(s, { type: "proposal", at: 1, proposal: { version: PROPOSAL_VERSION, act: "open", parts } });
   expect(open.refusal).toBeNull();
   return step(open.session, { type: "child_turn", at: 2, text }).session;
 }
 
-/** Each child turn answered by code's first fallback, as when the model fails. */
 function fallbackCall(p: QuestionPackage, turns: string[], grade?: number): { acts: string[]; texts: string[]; s: Session } {
   let s = opened(p, turns[0], grade);
   let at = 3;
@@ -59,7 +55,6 @@ function fallbackCall(p: QuestionPackage, turns: string[], grade?: number): { ac
   return { acts, texts, s };
 }
 
-/** Code's fallbacks only (the model down), with the child's next words chosen from the session (null: stop). */
 function drive(p: QuestionPackage, first: string, next: (s: Session) => string | null): { acts: string[]; s: Session } {
   let s = opened(p, first);
   let at = 3;
@@ -84,7 +79,6 @@ describe("spot the error in the controller", () => {
     for (const p of [MUL, MISS, VALUE, DIGIT]) expect(heldReason(p), p.text).toBeNull();
     expect(heldReason(spotMultiplyTens(7, 643, 448))).toMatch(/no operation/);
     const s = createSession({ callId: "spot", package: MUL });
-    // The session's answer is the word to tick, after the compare step.
     expect(s.package?.answer.value).toEqual({ type: "choice", value: "no" });
     expect(s.package?.steps.slice(-2).map((x) => x.kind)).toEqual(["claim-compare", "result"]);
   });
@@ -108,7 +102,6 @@ describe("spot the error in the controller", () => {
   });
 
   it("a wrong word at the top help, with the model down: the easier example, then the honest close and the stuck step (review of #743)", () => {
-    // On the first work step at H3 (the example already shown), and on the word step at H2 after the fix.
     for (const [p, work, first] of [[MUL, "r2-ones", "I'm stuck."], [MISS, "hundreds", "I'm stuck."]] as const) {
       let said = false;
       const { acts, s } = drive(p, first, (x) => (!said && x.ladder.step === work && x.ladder.hint === 3 ? ((said = true), "It's right.") : "I'm stuck."));
@@ -133,7 +126,6 @@ describe("spot the error in the controller", () => {
   });
 
   it("never prints a number of the question as the easier example's answer given (lesson 11, review of #743)", () => {
-    // The R2 shape "20 × ? = 7000": its example "30 × ? = 60" (answer 2) once got the answer given 20, the question's factor.
     const pkg = view(made(spotMissing(20, 350, 35))) as OperationPackage;
     const ex = pkg.easierExample.steps.find((x) => x.kind === "claim-compare");
     expect(ex?.kind).toBe("claim-compare");
@@ -165,7 +157,6 @@ describe("spot the error in the controller", () => {
       expect(t).toMatch(/\b448\b/);
       expect(t).not.toMatch(/\b4480\b/);
     }
-    // No H3 on the compare step: it would show the fix.
     expect(packageLines(view(MUL) as OperationPackage).help("claim").map((o) => o.level)).toEqual([0, 1, 2]);
   });
 
@@ -173,7 +164,6 @@ describe("spot the error in the controller", () => {
     const long = made(asSpot(storedPlaceValue({ variant: "2.2", n0: 785243, place: "hundred thousands", page: 26, question: 12 }), 70000));
     const limit = turnWordLimit({ grade: 3 });
     for (const p of [long, MUL, MISS, VALUE, DIGIT]) {
-      // The opening as the session says it: the hello and the question, or the fixed workbook opening.
       for (const workbook of [false, true]) {
         let s = createSession({ callId: "spot-g3", package: p, grade: 3, ...(workbook ? { confirmWorkbook: true } : {}) });
         s = step(s, { type: "start", at: 0 }).session;
@@ -198,8 +188,6 @@ describe("spot the error in the controller", () => {
       expect(texts[0]).not.toMatch(new RegExp(`\\b${fix}\\b`));
       expect(texts[0]).not.toMatch(/\btick (?:no|yes)\b(?! or)/i);
     }
-    // The compare step is the first step of a "which digit" item. A child stuck from the start sees the easier example
-    // first (#737); the first help line on the compare step, when it comes, says to check the answer given.
     const stuck = fallbackCall(DIGIT, Array.from({ length: 6 }, () => "I'm stuck."), 3);
     const firstGuide = stuck.texts[stuck.acts.indexOf("guide")];
     expect(firstGuide).toMatch(/Then check 7\./);
@@ -208,7 +196,6 @@ describe("spot the error in the controller", () => {
 
   it("keeps the child's full sentences on this question in scope (lesson 1)", () => {
     const cases: [QuestionPackage, string][] = [
-      // ("7 times 40 is 280." is refused on the one-step multiply path itself (A1), with no spot item: reported, not changed here.)
       [MUL, "7 times 640 is 4480."], [MUL, "448 times 10 is 4480."], [MUL, "7 times 4 is 28."], [MUL, "280 plus 4200 is 4480."],
       [MISS, "680 divided by 4 is 170."], [MISS, "4 times 170 is 680."], [MISS, "17 times 10 is 170."],
       [VALUE, "4 times 10000 is 40000."], [VALUE, "4000 times 10 is 40000."],
@@ -224,10 +211,8 @@ describe("the child's words on a spot-the-error question", () => {
     expect(spotWordsAsClaim("So it's right.")).toBe("so it's yes.");
     expect(spotWordsAsClaim("The answer given is wrong.")).toBe("it is no.");
     expect(spotWordsAsClaim("Incorrect!")).toBe("no!");
-    // Naming the fix with "right" is no judgement.
     expect(spotWordsAsClaim("The right answer is 4480.")).toBe("the fix is 4480.");
     expect(spotWordsAsClaim("No, it's wrong, it should be 4480.")).toBe("it's no, it should be 4480.");
-    // A number with its conclusion, as the claim reader's ", so it's no" form.
     expect(spotWordsAsClaim("It's 4480, so it's wrong.")).toBe("4480, so it's no.");
     expect(spotWordsAsClaim("The answer is 4480, so it's not right.")).toBe("4480, so it's no.");
     expect(spotWordsAsClaim("Um, I got 8000, so it's right.")).toBe("8000, so it's yes.");
@@ -245,7 +230,6 @@ describe("the child's words on a spot-the-error question", () => {
     }
     expect(heard("It should be 4480.", { uncertain: true })).toBe(false);
     expect(heard("It should be 4480.", { shown: true })).toBe(false);
-    // A value's digit times its place, on a place-value question.
     const pv = view(VALUE) as OperationPackage;
     expect(spotStepHeard({ pkg: pv, text: "4 times 10000 is 40000.", uncertain: false, value: 40000, resultAsked: null, shown: false })).toBe(true);
   });
@@ -257,7 +241,6 @@ describe("the child's words on a spot-the-error question", () => {
     expect(spotAnswers(pkg, [word], [])).toBeUndefined();
     expect(spotAnswers(pkg, [fix, word], [])).toEqual([fix, word]);
     expect(spotAnswers(pkg, [word], ["claim"])).toEqual([word]);
-    // A wrong word stays a wrong word.
     const yes = { ...word, value: { type: "choice" as const, value: "yes" }, verdict: "wrong" as const };
     expect(spotAnswers(pkg, [yes], [])).toEqual([yes]);
   });

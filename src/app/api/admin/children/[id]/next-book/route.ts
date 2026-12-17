@@ -4,11 +4,6 @@ import { prepareFromSnapshot } from "@/lib/next-book-admin";
 import { adminNextBookDeps } from "@/lib/next-book-admin-server";
 import { adminClient } from "@/lib/supabase-auth";
 
-// #476: "Prepare from snapshot" on the admin child page. Prepares book 2 from the frozen snapshot of the child's delivered
-// book 1 (src/lib/next-book-admin.ts) and answers { ok, line } with one status line in plain words. Re-entrant: press it
-// again while the snapshot waits for the last marks. With no planner wired it writes nothing. Admins only: everyone else
-// gets 404. A family being deleted is refused.
-
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/children/[id]/next-book">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

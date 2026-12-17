@@ -1,6 +1,3 @@
-// Math models on the board (#318): one `model` command with closed kinds, each with bounded fields. The code computes
-// every count, position and named part from the fields; the model never supplies a drawn position. A model is drawn
-// whole when it is made and does not change after; marks, arrows, focus, remove, undo and clear work on its parts.
 import { array, type ArraySpec } from "@/lib/board/model-array";
 import { baseTen, type BaseTenSpec } from "@/lib/board/model-base-ten";
 import { fractionStrip, type FractionStripSpec } from "@/lib/board/model-fraction-strip";
@@ -28,7 +25,6 @@ const KINDS: { [K in ModelSpec["kind"]]: ModelKind<Extract<ModelSpec, { kind: K 
 export const MODEL_KINDS = Object.keys(KINDS) as ModelSpec["kind"][];
 const kindOf = (spec: ModelSpec) => KINDS[spec.kind] as ModelKind<ModelSpec>;
 
-/** The model's fields, or why they are refused. */
 export function parseModel(raw: unknown): ModelSpec | string {
   try {
     if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return "model must be an object.";
@@ -44,7 +40,6 @@ export interface ModelState {
   spec: ModelSpec;
   ink: Ink;
   seq: number;
-  /** The parts whose names the pen could not write, so their labels say so and Maya does not name a letter the child cannot see. */
   unnamed: { piece: string; text: string }[];
 }
 

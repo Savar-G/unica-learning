@@ -1,7 +1,5 @@
 "use client";
 
-// Page-level motion: in-view reveals, the swapping word chip, the pencil thread
-// that connects every section, and capped parallax drift. Renders nothing.
 import { useEffect } from "react";
 
 const NS = "http://www.w3.org/2000/svg";
@@ -11,7 +9,6 @@ export function Motion() {
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const cleanups: (() => void)[] = [];
 
-    // reveals
     const io = new IntersectionObserver(
       (entries) => entries.forEach((e) => {
         if (e.isIntersecting) { e.target.classList.add("is-in"); io.unobserve(e.target); }
@@ -23,7 +20,6 @@ export function Motion() {
     requestAnimationFrame(() => hero?.classList.add("is-in"));
     cleanups.push(() => io.disconnect());
 
-    // pencil thread
     const main = document.getElementById("main");
     let len = 0;
     let firstY = 0;
@@ -37,22 +33,28 @@ export function Motion() {
     tip.setAttribute("class", "tip");
     tip.setAttribute("r", "3.2");
     svg.append(path, tip);
-    main?.prepend(svg);
     cleanups.push(() => svg.remove());
 
     const build = () => {
       len = 0;
-      if (!main || getComputedStyle(svg).display === "none") return;
+      if (!main) return;
+      const elements = Array.from(main.querySelectorAll<HTMLElement>("[data-thread]"));
+      if (elements.length < 2) {
+        svg.remove();
+        knots = [];
+        return;
+      }
+      if (!svg.isConnected) main.prepend(svg);
+      if (getComputedStyle(svg).display === "none") return;
       const mr = main.getBoundingClientRect();
       svg.setAttribute("width", String(mr.width));
       svg.setAttribute("height", String(main.scrollHeight));
       svg.style.height = `${main.scrollHeight}px`;
-      knots = Array.from(main.querySelectorAll<HTMLElement>("[data-thread]"), (element) => {
+      knots = elements.map((element) => {
         const r = element.getBoundingClientRect();
         const top = r.top - mr.top;
         return { element, top, x: r.left + r.width / 2 - mr.left, y: top + r.height / 2 };
       });
-      if (knots.length < 2) return;
       firstY = knots[0].y;
       lastY = knots[knots.length - 1].y;
       const x0 = knots[0].x;
@@ -69,8 +71,6 @@ export function Motion() {
       onScroll();
     };
 
-    // The thread is nearly vertical. Start at the same fraction of its length and correct by the
-    // remaining height. Only tight bends need a binary search to reach subpixel accuracy.
     const pointAtY = (y: number) => {
       if (y >= lastY) return { drawn: len, pt: path.getPointAtLength(len) };
       if (y <= firstY) return { drawn: 0, pt: path.getPointAtLength(0) };
@@ -91,8 +91,6 @@ export function Motion() {
       if (!main || !len) return;
       const mr = main.getBoundingClientRect();
       const vh = window.innerHeight;
-      // The tip follows a line 62% down the viewport. The last knots sit below that line even at the
-      // bottom of the page, so the leftover distance is added over the last part of the scroll.
       const maxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
       const s = Math.min(1, Math.max(0, window.scrollY / maxScroll));
       const atBottom = vh * 0.62 - (mr.top + window.scrollY) + maxScroll;
@@ -106,7 +104,6 @@ export function Motion() {
       });
     };
 
-    // drift
     const drifts = Array.from(document.querySelectorAll<HTMLElement>(".drift, .fl[data-speed]"));
     const drift = () => {
       const vh = window.innerHeight;

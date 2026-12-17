@@ -17,16 +17,12 @@ export interface ExistingMethodRow {
   record: unknown;
   status: string;
   digest: string;
-  // The revision of the row: every update changes it, also when only the approvals change.
   updated_at: string;
 }
 
 export interface TopicMethodStore {
-  // By methodRef.
   findExisting(keys: MethodKey[]): Promise<Map<string, ExistingMethodRow>>;
-  // False when a row of this topic is already there.
   insertRow(row: TopicMethodRow): Promise<boolean>;
-  // Updates only a row that still has this updated_at. False when none matched.
   updateRow(row: TopicMethodRow, updatedAt: string): Promise<boolean>;
 }
 
@@ -35,11 +31,9 @@ export interface ImportMethodsOptions extends Folders {
   dryRun?: boolean;
   replace?: boolean;
   store: TopicMethodStore;
-  // Prints a line at once, before the first write.
   announce: (line: string) => void;
 }
 
-// The only place that makes a table row: its key, status and digest come from the record itself.
 export function methodRowOf(record: TopicMethodRecord): TopicMethodRow {
   const settled = settleStatus(record);
   const { source, level, topic, status } = settled;
@@ -60,7 +54,6 @@ export async function readMethodsFolder(methodsDir: string): Promise<{ records: 
   for (const name of names.sort((a, b) => a.localeCompare(b, undefined, { numeric: true }))) {
     const { record, problems: fileProblems } = await readMethodFile(join(dir, name), name);
     problems.push(...fileProblems);
-    // Two files never hold one topic, because each topic has one file name.
     if (record && methodFileName(record) === name) records.push(record);
     else if (record) problems.push(`${name} is the file name of another record: "${methodRef(record)}"`);
     else if (fileProblems.length === 0) problems.push(`${name} disappeared while the import read the folder`);
@@ -69,7 +62,6 @@ export async function readMethodsFolder(methodsDir: string): Promise<{ records: 
   return { records, problems };
 }
 
-// Every input of the import, checked. The pages are read last, so that the records are checked against the newest ones.
 async function readInputs(opts: ImportMethodsOptions): Promise<{ records: TopicMethodRecord[]; problems: string[] }> {
   const { records, problems } = await readMethodsFolder(opts.methodsDir);
   const loaded = await loadLevelRecords(opts.recordsDir);
@@ -85,11 +77,9 @@ function sameRow(existing: ExistingMethodRow, row: TopicMethodRow): boolean {
   return existing.digest === row.digest && existing.status === row.status && deepEqualJson(existing.record, row.record);
 }
 
-// What the table holds after a write whose result is not known.
 async function reread(store: TopicMethodStore, row: TopicMethodRow, before: ExistingMethodRow | undefined): Promise<string> {
   try {
     const now = (await store.findExisting([row])).get(methodRef(row));
-    // Another run may have written the same row, so it is not counted as a write of this run.
     if (now && sameRow(now, row)) return "the table holds the wanted row, but this run cannot say that it wrote it";
     return now?.updated_at === before?.updated_at ? "the row is not written" : "another run changed the row";
   } catch (err) {

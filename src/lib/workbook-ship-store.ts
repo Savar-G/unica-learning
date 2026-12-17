@@ -9,10 +9,6 @@ import { teachingFrame } from "@/lib/workbook-teaching-frame";
 import { workbookPlanRefusal } from "@/lib/workbook-plan-refusal";
 import { approveV2Workbook } from "@/lib/workbook-v2-family";
 
-// The ship store (#314) in Supabase (migration workbook_ship). Pass a client with the secret key: approve_workbook_draft,
-// mark_workbook and approve_v2_workbook (UNI-408, migration 20261208183257_workbook_v2_families) are service-only. The draft's current revision is its latest; its content is the revision's own
-// (#313 edits), else the draft row's (revision 1). Tests use src/lib/workbook-ship-memory.ts. No Next.js or React.
-
 const answerOf = (data: unknown) => data as { status?: unknown; reason?: unknown; workbookId?: unknown; to?: unknown; at?: unknown; firstShipped?: unknown } | null;
 
 export function workbookShipStore(db: SupabaseClient<Database>): WorkbookShipStore {

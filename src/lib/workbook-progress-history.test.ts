@@ -30,8 +30,6 @@ function assertPlan(r: WorkbookProgressHistoryPreview, count = 123) {
 }
 
 describe("canonical retained history through public reading and preview", () => {
-  // Falsifiers: dropped pages, lost old 56, changed teaching target, missing original event/question avoidance,
-  // post-cutoff judgments, or a partial/failed source presented as complete.
   it("validates frozen rows with the same results as the paged reader", async () => {
     const f = historyFixture(10, 8);
     f.parentChange(0, "wrong");
@@ -146,7 +144,6 @@ describe("canonical retained history through public reading and preview", () => 
     const f = historyFixture(10, 10);
     f.input.snapshot.priorMastery.passedSteps = 0;
     f.planning.passed = { ...f.planning.passed, [f.input.curriculum.skill.id]: 0 };
-    // #472 names this refusal: a printed later step proves no earlier mastery. It was reported as invalid-record before.
     expect(await readWorkbookProgressHistory(f.store, f.input)).toMatchObject({ ok: false, availability: "unavailable", reason: "mastery-gap" });
   });
   it.each((["outside-days", "outside-sample"] as const).flatMap(reason =>

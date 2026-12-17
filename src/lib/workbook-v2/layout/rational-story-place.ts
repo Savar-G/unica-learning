@@ -11,7 +11,6 @@ export const isRationalStoryTemplate = (id: string): id is RationalTemplate => O
 export const rationalStoryAnswerWidth = (id: RationalTemplate) =>
   PRINT_RULES.answer.extra + capacities[id] * PRINT_RULES.answer.perCharacter;
 
-/** Reserve room for the longest mixed-number answer and keep the unit area to its right. */
 export function rationalStoriesTemplate(id: RationalTemplate): PageTemplate<StoryPlace> {
   const width = rationalStoryAnswerWidth(id);
   const base = storiesTemplate(BOOK_FRACTION_STORY_TEMPLATE);

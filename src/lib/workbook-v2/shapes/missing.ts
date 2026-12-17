@@ -1,5 +1,3 @@
-// A number is missing: □ × 7 = 35, 5 × □ = 35 and 3 + □ = 8. One operation makes one shape. `tables` is the set of known
-// numbers. A known factor of 0 is refused, because each number of the blank would be right.
 import type { Step } from "../contract";
 import { timesScore } from "./facts";
 import { readLimitFields, readLimitsThat, wholeNumber, within, type Item, type Range, type Shape } from "./shape";
@@ -16,11 +14,8 @@ interface Operation {
   known: Range;
   missing: Range;
   result: Range;
-  /** The result for a number in the blank. */
   forward(known: number, missing: number): number;
-  /** The number in the blank. */
   inverse(known: number, result: number): number;
-  /** How hard the pair is. A blank in the first place is the harder form of one pair. */
   score(known: number, missing: number): number;
 }
 
@@ -61,7 +56,6 @@ function missingShape({ id, sign, back, known: knowns, missing: missings, result
       width: (q) => Math.max(...[q.known, q.result, inverse(q.known, q.result)].map((n) => String(n).length)),
     }),
     answer,
-    /** Puts one number after the other into the blank, until the line is true: it never takes the inverse. */
     solveAgain(rows) {
       const [row, ...more] = rows;
       const [, first, printedSign, second, total] = /^(□|0|[1-9]\d?)([+×])(□|0|[1-9]\d?)=(0|[1-9]\d{0,2})$/.exec(row ?? "") ?? [];

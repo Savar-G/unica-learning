@@ -13,8 +13,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// `child` chooses the child named by the start screen or test page. With no child picked, ask for the oldest child's
-// missing goal first. When none is needed, continue to the local `next` path (or the parent home).
 export default async function GoalsPage({ searchParams }: PageProps<"/account/goals">) {
   const { child, next: rawNext } = await searchParams;
   const next = goalsNext(rawNext);
@@ -25,7 +23,6 @@ export default async function GoalsPage({ searchParams }: PageProps<"/account/go
   const waiting = await childrenNeedingGoals(db, parent, typeof child === "string" ? child : undefined);
   const kid = waiting[0];
   if (!kid) redirect(next);
-  // After this child: the next child still to answer (several children at once), else `next`.
   const after = typeof child === "string" || waiting.length < 2 ? next : goalsPath(next);
 
   return (

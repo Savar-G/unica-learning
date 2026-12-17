@@ -5,13 +5,6 @@ import { adminClient } from "@/lib/supabase-auth";
 import { approveV2Draft } from "@/lib/workbook-ship";
 import { workbookShipStore } from "@/lib/workbook-ship-store";
 
-// UNI-408: "Approve" on a v2 book's draft. The v2 book job stores a v2 book as a draft with its PDF and no workbook run,
-// so the run page's approval (/api/admin/workbooks/runs/[id]/approve) never reaches it. Moves the draft to approved with
-// the same 'workbook-approved' audit entry; then the book is printed, shipped and delivered as any approved workbook
-// (/api/admin/workbooks/[id]/status, /api/admin/workbooks/[id]/delivery). Refuses anything that is not a v2 draft with
-// its PDF. Answers { ok: true, at } or { ok: false, reason } (409). Admins only: everyone else gets 404.
-// UNI-383: a child placed lower since the draft: { ok: false, confirmLevel: "Level 2" } (409) until the body carries those
-// words as `placedLevel`.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/workbooks/[id]/approve">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

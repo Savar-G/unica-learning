@@ -5,12 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Region } from "@/lib/assessment-v2-attempt/regions";
 import { ChildRegionForm } from "./account-child-region";
 
-// Where one child lives (UNI-346), on the Account tab and the v2 report. Form state follows useFormSave (form-save.tsx):
-// the newest stored region shows until the parent edits it; the whole form is locked while a save is on its way; after a
-// save the form shows the region the route answers it saved; Save always sends; "Saved." from a successful save until
-// the next edit, Save or page data that differs. A new snapshot token marks a server render.
-// The page around the form: a router refresh in a transition suspends it until `land` is called, as a real refresh waits
-// for the server's page. The default refresh lands at once.
 const refresh = vi.hoisted(() => vi.fn());
 let suspendPage: (wait: Promise<void>) => void = () => undefined;
 const registerPage = (suspend: (wait: Promise<void>) => void) => { suspendPage = suspend; };
@@ -29,7 +23,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: () => und
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 let root: Root;
 let host: HTMLElement;
-// Each request waits for its answer: the route's saved region, or a failure.
 const answers: Array<(region: Region | null) => void> = [];
 const fetched = vi.fn<typeof fetch>(() => new Promise((resolve) => {
   answers.push((region) => resolve(new Response(JSON.stringify(region ? { ok: true, region } : { ok: false, error: "store_failed" }), { status: region ? 200 : 502 })));
@@ -59,7 +52,6 @@ async function choose(id: string, value: string) {
 const submit = () => act(async () => { host.querySelector("form")!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })); });
 const status = () => host.querySelector('[role="status"]')!.textContent;
 const sent = (call: number) => JSON.parse(String(fetched.mock.calls[call][1]?.body));
-/** Every select and button of the form sits in its one lock, and the lock is on or off. */
 function locked() {
   const controls = [...host.querySelectorAll("select, button")];
   const lock = host.querySelector<HTMLFieldSetElement>("fieldset")!;
@@ -97,19 +89,16 @@ describe("the region form", () => {
     await choose("subdivision", "ON");
     await submit();
     expect(locked()).toBe(true);
-    // An edit and a second press while the save is on its way change nothing and send nothing.
     await choose("subdivision", "QC");
     await submit();
     expect(fetched).toHaveBeenCalledOnce();
     expect(sent(0)).toEqual(ON);
     expect(shown()).toEqual(ON);
-    // A refresh during the save does not move the form either: it is held until the answer.
     await rerender(form(WA));
     expect(shown()).toEqual(ON);
     await answer(ON);
     expect(locked()).toBe(false);
     expect(refresh).toHaveBeenCalledOnce();
-    // The held refresh is the newest stored region the page knows, and it differs from the saved one.
     expect(shown()).toEqual(WA);
     expect(status()).toBe("");
   });
@@ -131,7 +120,6 @@ describe("the region form", () => {
     await choose("subdivision", "ON");
     await submit();
     await answer(ON);
-    // Another tab stored Quebec, and the page shows it.
     await rerender(form({ country: "CA", subdivision: "QC" }));
     expect(shown()).toEqual({ country: "CA", subdivision: "QC" });
     expect(status()).toBe("");
@@ -164,7 +152,6 @@ describe("the region form", () => {
     await submit();
     await answer(ON);
     expect(refresh).toHaveBeenCalledOnce();
-    // The refresh is on its way: the form shows the saved region, locked, still saving, with no "Saved." yet.
     expect(locked()).toBe(true);
     expect(shown()).toEqual(ON);
     expect(status()).toBe("");
@@ -172,13 +159,11 @@ describe("the region form", () => {
     await submit();
     expect(fetched).toHaveBeenCalledOnce();
     expect(shown()).toEqual(ON);
-    // The refreshed page lands with the saved region: the form opens and says Saved.
     await act(async () => land());
     await rerender(form(ON));
     expect(locked()).toBe(false);
     expect(shown()).toEqual(ON);
     expect(status()).toBe("Saved.");
-    // Going back to the old region now saves it.
     await choose("subdivision", "BC");
     expect(status()).toBe("");
     await submit();
@@ -230,7 +215,6 @@ describe("the region form", () => {
     expect(host.querySelector('[role="alert"]')?.textContent).toContain("We could not save where your child lives.");
     expect(locked()).toBe(false);
     expect(shown()).toEqual({ country: "CA", subdivision: "NS" });
-    // A new choice clears the old failure.
     await choose("subdivision", "ON");
     expect(host.querySelector('[role="alert"]')).toBeNull();
   });

@@ -1,5 +1,3 @@
-// Plain-text summaries for AI assistants and agents: /llms.txt (llmstxt.org) and /pricing.md.
-// Facts come from the same constants as the page, so the files cannot drift from it.
 import { FAQ } from "@/lib/faq";
 import { PARENT_NOT_YOURS, PARENT_NOTE, PARENT_YOURS } from "@/lib/parent";
 import { SITE_URL } from "@/lib/metadata";

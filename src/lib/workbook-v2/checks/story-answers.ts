@@ -1,6 +1,3 @@
-// The second computation of a word problem starts from its page: the numbers and fractions that its text prints, the unit
-// beside its answer area, and its formula worked again by code that shares nothing with themes/solver.ts. A filler that
-// prints another number or fraction, a wrong unit, or a wrong worked step thus disagrees with the page.
 import { answerLine, tokenText, type BookItem, type Ink, type Region } from "../contract";
 import { exactDecimal, simplestOf, valueOf, type Exact } from "../shapes/fraction-read";
 import { isRecord } from "../shapes/shape";
@@ -9,7 +6,6 @@ import { rationalExpression, readRationalStory, type RationalStory } from "../th
 interface EvalValue { n: bigint; d: bigint; text: string }
 const GLYPHS: Readonly<Record<string, string>> = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
 
-/** The value, worked step lines and fractions of a formula with exact BigInt arithmetic, or null for anything invalid. */
 function evaluate(node: unknown, values: ReadonlyMap<string, number>, lines: string[], fractions: string[]): EvalValue | null {
   if (!isRecord(node)) return null;
   if (typeof node.slot === "string") {
@@ -41,7 +37,6 @@ function evaluate(node: unknown, values: ReadonlyMap<string, number>, lines: str
   return { n: value, d: BigInt(1), text: String(value) };
 }
 
-/** The numbers of a story as the item holds them, in the order that its text prints them, or null. */
 function slotsOf(question: unknown): { name: string; value: number }[] | null {
   if (!isRecord(question) || !Array.isArray(question.slots)) return null;
   const slots = question.slots.filter((s): s is { name: string; value: number } => isRecord(s) && typeof s.name === "string" && typeof s.value === "number" && Number.isSafeInteger(s.value) && s.value >= 0);
@@ -138,7 +133,6 @@ function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
   return workedProblem(item, lines);
 }
 
-/** What is wrong with a printed word problem, or null. */
 export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): string | null {
   const question = regions.find((r) => r.role === "question");
   const flow = question && flowOf(question.ink);

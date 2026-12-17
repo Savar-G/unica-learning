@@ -1,13 +1,3 @@
-// UNI-407 review follow-up: 20261217174700_admin_workbook_control_guards on PostgreSQL, after 20261213222847 and
-// 20261213235959. No hosted URL, password or key, and no real family: every row is synthetic. On the schema of
-// supabase/tests/voided_workbook_follow_up.mjs, with the numbering and approval functions from their migrations, it
-//   * reproduces each review finding of #1750 on the two deployed migrations;
-//   * applies the migration twice (it must be safe to apply twice) and checks its one-time repair;
-//   * runs scripts/admin-workbook-controls/guards-hosted.sql and the two earlier hosted probes again after it;
-//   * on a native cluster, runs the two races (leaving the v2 group during a start, and void against a repeated approval)
-//     and the alert count's snapshot in separate sessions of a throwaway database, before and after the migration.
-// Registered in scripts/database-tests.json (first-book fixture). On its own, on in-process PGlite (one session, no races):
-// PGLITE_MODULE=<path to @electric-sql/pglite/dist/index.js> node supabase/tests/admin_workbook_control_guards.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -25,14 +15,12 @@ const PROBES = ["scripts/admin-workbook-controls/guards-hosted.sql", CONTROLS_PR
 const ADMIN = "00000000-0000-4000-8000-000000000201";
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-/** One whole function of a migration, up to the end of its body. */
 function fn(source, name) {
   const body = migration(source).match(new RegExp(`create (?:or replace )?function public\\.${name}\\([\\s\\S]*?\\nend \\$\\$;`))?.[0];
   assert.ok(body, `missing ${name} in ${source}`);
   return body;
 }
 
-/** The deployed state: both migrations, and the functions and columns only this follow-up reads. Needs an open transaction. */
 async function deployed(db) {
   await install(db);
   await db.exec(`
@@ -53,7 +41,6 @@ async function deployed(db) {
 
 const book = (draft, child, number = 1) => JSON.stringify({ id: draft, childId: child, number, levels: [4], pages: [] });
 
-/** The calls the checks make, each answering the function's own result. */
 function calls(db) {
   const one = async (text, args = []) => (await db.query(text, args))[0];
   const call = async (text, args) => (await one(`select ${text} as r`, args)).r;
@@ -68,7 +55,6 @@ function calls(db) {
   };
 }
 
-/** A family with one child per id, each with an approved v1 Book 1 (the workbook's id is its draft's). */
 async function family(db, parent, children, { test = true } = {}) {
   await db.exec(`insert into auth.users(id, email) values ('${parent}', 'p@example.invalid');
     insert into public.parents(id, name) values ('${parent}', 'Synthetic');
@@ -82,7 +68,6 @@ async function family(db, parent, children, { test = true } = {}) {
   }
 }
 
-/** A live level whose topic P-7 starts at ps-7a, and a completed attempt of the child placed there. */
 async function level(db) {
   await db.exec(`insert into public.bank_levels(id, display_name, position, status) values ('guards', 'P', 900, 'draft');
     insert into public.bank_snapshots(id, level_id, version, content_hash) values ('${id(301)}', 'guards', 1, repeat('1', 64));
@@ -93,7 +78,6 @@ async function level(db) {
 const attempt = (db, key, parent, child) => db.exec(`insert into public.assessment_v2_attempts(id, status, completed_at, claimed_at, result, parent_id, child_id)
   values ('${key}', 'completed', now() - interval '1 hour', now() - interval '1 hour', '{"status":"placed","start":{"levelId":"guards","topicId":"P-7"}}', '${parent}', '${child}')`);
 
-/** The single-session checks, on `db`, inside a transaction the caller rolls back. */
 async function check(db) {
   const { one, voidBook, approve, startRun, live, setStart } = calls(db);
   await deployed(db);
@@ -117,12 +101,10 @@ async function check(db) {
     return live(id(301), 1);
   };
 
-  // The findings, on the deployed migrations.
   assert.equal(await nextNumber(), 2, "reproduced: the v1 run after a voided Book 1 is numbered 2");
   assert.equal(await sameNumber(), "a value is already used (workbooks_child_number_open_key)", "reproduced: the reason names the new index");
   assert.equal((await undone(stale)).status, "already", "reproduced: a request for version 1 answers already while version 2 is the newest");
   assert.equal((await setStart(PAST)).status, "already", "reproduced: a start already passed answers already");
-  // A void whose running batch was checkpointed as pending leaves its comment pending, and so it is before the repair.
   const sent = {};
   for (const draft of [B_STOP, B_KEEP]) {
     const save = async (note) => (await one(`select public.save_workbook_comment($1, 1, $2::jsonb, $3, 'a@example.invalid') as r`,
@@ -154,7 +136,6 @@ async function check(db) {
   assert.deepEqual(await comment(sent[B_STOP].comment), { status: "failed", error: "This workbook was voided. The edit stopped." }, "the repair fails the stopped comment");
   assert.equal((await comment(sent[B_STOP].unsent)).status, "pending", "a comment never sent is not repaired");
   assert.equal((await comment(sent[B_KEEP].comment)).status, "pending", "a live book keeps its pending retry");
-  // First approval and reapproval after an edit keep working.
   await db.exec(`update public.workbooks set status = 'draft' where id = '${B_KEEP}'`);
   assert.deepEqual(await approve(B_KEEP, KEEP), { status: "approved", workbookId: B_KEEP });
   assert.equal((await approve(id(999), KEEP)).reason, "the draft is not known");
@@ -171,14 +152,12 @@ async function check(db) {
   }
   assert.deepEqual(await counts(), before, "the probes leave no synthetic row");
 
-  // A migration that finds a deployed rule missing stops.
   await db.exec("savepoint uni407_rule");
   await db.exec("create or replace function public.report_checkout_eligible(p_child uuid) returns boolean language sql as 'select true'");
   await assert.rejects(db.exec(nested(migration(UNDER_TEST), "uni407_guards_rule")), /report_checkout_eligible\(uuid\) does not hold its rule/);
   await db.exec("rollback to savepoint uni407_rule");
 }
 
-/** The two-session checks, in a throwaway database of the same native cluster. */
 async function races(fixture) {
   const name = "uni407_guards";
   const clients = [];
@@ -195,7 +174,6 @@ async function races(fixture) {
     const pid = async (db) => (await db.query("select pg_backend_pid() as p"))[0].p;
     const [pa, pb, pg] = [await pid(a), await pid(b), await pid(gate)];
     const watch = await connect();
-    /** Waits until `waiting` waits for one of `holders`. */
     const blocked = async (waiting, ...holders) => {
       for (const end = Date.now() + 5000; Date.now() < end; await new Promise((done) => setTimeout(done, 10))) {
         if ((await watch.query("select pg_blocking_pids($1) && $2::int[] as r", [waiting, holders]))[0].r) return;
@@ -213,7 +191,6 @@ async function races(fixture) {
     };
     const member = async (parent) => (await watch.query("select public.is_v2_family($1) as r", [parent]))[0].r;
 
-    /** A v2 family's child whose start was decided v1-child and whose book is voided since. */
     const restart = async (n) => {
       const parent = id(n), child = id(n + 1), draft = id(n + 2), key = id(n + 3);
       await family(a, parent, [[child, draft]], { test: false });
@@ -222,7 +199,6 @@ async function races(fixture) {
       assert.equal((await calls(a).voidBook(draft)).status, "voided");
       return { parent, child, key };
     };
-    /** The family leaves while its start waits for the bank lock, after the group was read. */
     const leaveDuringStart = async (n) => {
       const f = await restart(n);
       await gate.exec("begin; select pg_advisory_xact_lock(hashtext('unica.bank_freeze_level'))");
@@ -230,7 +206,6 @@ async function races(fixture) {
       await blocked(pa, pg);
       let left = false;
       const leaving = leave(b, f.parent).then(() => { left = true; });
-      // The old start does not hold the group row, so the family leaves at once; the new one makes it wait.
       await Promise.race([leaving, blocked(pb, pa)]);
       const early = left;
       await gate.exec("commit");
@@ -239,7 +214,6 @@ async function races(fixture) {
       assert.equal(await member(f.parent), false);
       return { early, outcome: answer.outcome };
     };
-    /** The family is leaving, not yet committed, when its start is asked for. */
     const startDuringLeave = async (n) => {
       const f = await restart(n);
       await b.exec("begin");
@@ -252,7 +226,6 @@ async function races(fixture) {
       await start;
       return { waited, outcome: await outcome(f.key) };
     };
-    /** A repeated approval and a void of the same approved book, the approval stopped after its first locks. */
     const approveDuringVoid = async (n) => {
       const parent = id(n), child = id(n + 1), draft = id(n + 2);
       await family(a, parent, [[child, draft]]);
@@ -265,7 +238,6 @@ async function races(fixture) {
       const settled = await Promise.allSettled([approval, voiding]);
       return { codes: settled.map((s) => s.reason?.code ?? null), approval: settled[0].value, voiding: settled[1].value };
     };
-    /** What one start, committed between two counts of the alert in the opening of `probe`, does to the second count. */
     const alertCounts = async (n, open) => {
       const parent = id(n), child = id(n + 1), key = id(n + 3);
       await a.exec(`insert into auth.users(id) values ('${parent}'); insert into public.parents(id) values ('${parent}');
@@ -297,7 +269,6 @@ async function races(fixture) {
     assert.equal(serial.voiding.status, "voided");
     const open = file(CONTROLS_PROBE).match(/^begin\b.*;$/m)?.[0];
     assert.equal(await alertCounts(2400, open), 0, "the controls probe counts in one snapshot");
-    // Each hosted probe as it runs there: its own transaction, on a committed schema.
     for (const probe of PROBES) {
       assert.equal((await a.exec(file(probe))).find((row) => row.status !== undefined)?.status, "passed", probe);
     }
@@ -308,11 +279,9 @@ async function races(fixture) {
   }
 }
 
-/** Every row of a pg answer: one result, or an array of them for a script. */
 const rowsOf = (answer) => [answer].flat().flatMap((r) => r?.rows ?? []);
 const wrap = (client) => ({ query: async (text, args) => rowsOf(await client.query(text, args)), exec: async (text) => rowsOf(await client.query(text)) });
 
-/** Registered test (scripts/database-tests.json): the first-book fixture's database, with its stand-in schemas set aside. */
 export default async function run({ db }) {
   await db.query("begin");
   try {

@@ -1,5 +1,4 @@
 #!/usr/bin/env bash
-# Package the index, never the checkout, credentials, ignored env files or host dependency tree.
 set -euo pipefail
 if [[ $# -eq 0 ]]; then
   echo 'Pass a command, for example npm run sandbox -- npm run test:unit -- src/lib/assessment-v2/' >&2

@@ -1,4 +1,3 @@
-// Answer keys for whole-number workbook questions. Layout decides where each part is written.
 import type { Answer } from "../contract";
 import { wholeNumber, type Item } from "./shape";
 
@@ -11,7 +10,6 @@ export function productAnswer(a: number, b: number): Answer {
   return wholeNumber(a * b);
 }
 
-/** Work from the two operand rows alone, adding copies of each column's digit. */
 export function solveProductRows(rows: readonly string[]): Item<ProductQuestion> | null {
   const [top, low] = rows;
   if (rows.length !== 2 || !/^[1-9]\d{1,3}$/.test(top) || !/^×(?:[2-9]|[1-9]\d)$/.test(low)) return null;
@@ -29,7 +27,6 @@ export function solveProductRows(rows: readonly string[]): Item<ProductQuestion>
   return { question: { a: Number(top), b: times }, answer: wholeNumber(carry > 0 ? String(carry) + written : written) };
 }
 
-/** One answer area is reserved for exact division. A remainder area can also hold zero. */
 export function divisionAnswer(dividend: number, divisor: number, parts: 1 | 2): Answer {
   if (!Number.isInteger(dividend) || dividend < 0 || dividend > 999999 || !Number.isInteger(divisor) || divisor < 2 || divisor > 99 || (parts !== 1 && parts !== 2)) {
     throw new RangeError("Expected a dividend of up to six digits and a divisor from 2 to 99");

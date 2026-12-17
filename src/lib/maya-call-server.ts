@@ -17,26 +17,15 @@ import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { notIn } from "@/lib/admin-test-families";
 import type { CallStatRow } from "@/lib/admin-pages";
 
-// Maya's admin test calls on the server (#323): the call module (src/lib/maya-call.ts) with its seams
-// (src/lib/maya-call-seams.ts, shared with the voice worker). Writes use the secret key; the admin pages read with the
-// admin's own session (row-level security: admins read public.maya_calls). The model: Maya's model through OpenRouter
-// when the server has MAYA_OPENROUTER_API_KEY, else the fake rule player (src/lib/maya-model-fake.ts). A call keeps the
-// model it started with. Free talk is on (D-197), with its review (callReviewer). Voice calls (#326) start here; Maya's
-// voice worker runs them (worker/maya-voice). A flagged call's internal alert (#333) goes to SIGNUP_NOTIFY_EMAIL through
-// Resend, with a link to the admin call page on the request's own site.
-
 export { callModel, callReviewer } from "@/lib/maya-call-seams";
 
-/** The model a new call would use now, for the admin screen. */
 export function nextCallModel(): { id: string; fake: boolean } {
   const model = callModel(null)!;
   return { id: model.id, fake: model.id === FAKE_MODEL_ID };
 }
 
-/** Whether this server can start voice calls: it has its LiveKit project (LIVEKIT_URL, key and secret). */
 export const voiceReady = () => livekitProject(process.env) !== null;
 
-/** The call module with the secret key, or null without it. `origin`: the site the alert's admin link points to (see callSeams). */
 export function serverMayaCalls(origin?: string, scripted = false): MayaCalls | null {
   const db = adminClient();
   if (!db) return null;
@@ -44,7 +33,6 @@ export function serverMayaCalls(origin?: string, scripted = false): MayaCalls | 
   return mayaCalls(scripted ? { ...seams, model: id => id === null || id === FAKE_MODEL_ID ? ruleMayaModel() : null, reviewer: () => null } : seams);
 }
 
-/** The voice facts of a call for its token: its family, mode and status, read with the secret key. */
 export async function voiceCallFacts(id: string) {
   const db = adminClient();
   if (!db || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) return null;
@@ -53,7 +41,6 @@ export async function voiceCallFacts(id: string) {
   return data && { id: data.id, parentId: data.parent_id, childId: data.child_id, kind: data.kind, mode: data.mode, status: data.status };
 }
 
-/** What a new call needs about a test question: the family, the child's first name and the package. */
 export async function testQuestion(assessmentId: string, questionId: string) {
   const db = adminClient();
   if (!db) return null;
@@ -65,7 +52,6 @@ export async function testQuestion(assessmentId: string, questionId: string) {
   return { parentId: data.parent_id, childId: data.child_id, childName: data.children?.first_name ?? null, grade: data.children?.grade, package: found.package };
 }
 
-/** The child's first name for a call's next turn (Maya may say it). */
 export async function childFirstName(childId: string): Promise<string | null> {
   const db = adminClient();
   if (!db) return null;
@@ -73,9 +59,6 @@ export async function childFirstName(childId: string): Promise<string | null> {
   return data?.first_name ?? null;
 }
 
-// ---------- reads for the admin pages, with the admin's session ----------
-
-/** One question Maya can work on: a supported question a test family's child was given in a test. */
 export interface DemoQuestion {
   assessmentId: string;
   questionId: string;
@@ -83,7 +66,6 @@ export interface DemoQuestion {
   text: string;
   answer: string;
   templateId: string;
-  /** The skill the question tests, in plain words; null when the template has no skill tag. */
   skill: string | null;
 }
 
@@ -99,7 +81,6 @@ const must = <T,>(r: { data: unknown; error: { message: string } | null }, what:
   return r.data as T;
 };
 
-/** The test families' children, with the supported questions of each of their tests, newest test first. */
 export async function demoChildren(a: AdminSession): Promise<DemoChild[]> {
   const marked = must<{ parent_id: string }[]>(await a.db.from("test_accounts").select("parent_id"), "test accounts").map((m) => m.parent_id);
   if (marked.length === 0) return [];
@@ -134,7 +115,6 @@ export async function demoChildren(a: AdminSession): Promise<DemoChild[]> {
 
 export interface CallListRow {
   id: string;
-  /** The family the call belongs to. */
   parentId?: string;
   kind?: CallView["kind"];
   createdAt: string;
@@ -148,12 +128,9 @@ export interface CallListRow {
   seconds: number | null;
   learningEvent: boolean;
   mode: "text" | "voice";
-  /** Voice calls: seconds the child and Maya were both connected. */
   connectedSeconds: number | null;
-  /** Signs of mishearing: numbers Maya asked to confirm, and "no, I said" corrections. */
   mishearing: { confirmations: number; corrections: number } | null;
   flag: FlagLevel | null;
-  /** The outcome's own safety, for a call saved before flags existed (R393-L3). */
   safetySeverity: Outcome["safetySeverity"];
   safetyFlag: boolean;
 }
@@ -171,17 +148,12 @@ const callCursor = (value?: string): CallCursor | null => {
     const c = JSON.parse(Buffer.from(value, "base64url").toString("utf8"));
     return Number.isInteger(c.group) && c.group >= 0 && c.group < 4 &&
       typeof c.at === "string" && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/.test(c.at) && Number.isFinite(Date.parse(c.at)) &&
-      // Check the written calendar date separately: offsets can move a valid timestamp to another UTC day.
       new Date(c.at.slice(0, 10)).toISOString().slice(0, 10) === c.at.slice(0, 10) &&
       typeof c.id === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(c.id) &&
       (c.direction === "older" || c.direction === "newer") ? c : null;
   } catch { return null; }
 };
 
-/**
- * Calls by flag level, then newest, with a saved place for each direction. No database offset or total-size cap.
- * `hide`: the parent ids left out (the test families, while the admin's "Show test families" switch is off).
- */
 export async function listCalls(a: AdminSession, limit = 50, token?: string, hide: readonly string[] = [], child?: string): Promise<CallListPage> {
   if (child && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(child)) throw new Error("Invalid child filter");
   const out = notIn(hide);
@@ -208,7 +180,6 @@ export async function listCalls(a: AdminSession, limit = 50, token?: string, hid
     );
     return rows.map((row) => ({ row, group }));
   }));
-  // A live call can move between groups while the reads run. Keep its highest-priority copy only.
   const preferred = new Map<string, (typeof groups)[number][number]>();
   for (const item of groups.flat()) if (!preferred.has(item.row.id)) preferred.set(item.row.id, item);
   const found = (backwards ? groups.toReversed() : groups).flat().filter((item) => preferred.get(item.row.id) === item);
@@ -245,14 +216,8 @@ export async function listCalls(a: AdminSession, limit = 50, token?: string, hid
   return { calls, older, newer };
 }
 
-/** One call for the admin call page, with the child's first name. */
-/** The most calls the summary tiles read for one window; more is said as "or more". */
 export const CALL_STATS_MAX = 5000;
 
-/**
- * The calls since `from`, for the summary tiles of the calls page: one read, without the families in `leaveOut` (the
- * test and team families, never counted), left out in the query so the cap holds real calls only.
- */
 export async function callStats(a: AdminSession, from: Date, leaveOut: readonly string[]): Promise<{ rows: CallStatRow[]; capped: boolean }> {
   const out = notIn(leaveOut);
   const read = a.db.from("maya_calls").select("created_at, parent_id, call_seconds, flag, safety_severity, safety_flag").gte("created_at", from.toISOString());
@@ -267,7 +232,6 @@ export async function readCall(a: AdminSession, id: string): Promise<{ view: Cal
   const alerts = row.flag
     ? must<Database["public"]["Tables"]["maya_call_alerts"]["Row"][]>(await a.db.from("maya_call_alerts").select("*").eq("call_id", row.id).order("created_at"), "maya call alerts").map(alertState)
     : [];
-  // A chat's ink log (#635), read with the admin's own session.
   const ink = row.mode === "text" && row.kind === "chat" ? await readInkLog(a.db, row.id) : [];
   const view = recordView(fromCallRow(row), alerts, ink);
   if (!view) return null;
@@ -275,7 +239,6 @@ export async function readCall(a: AdminSession, id: string): Promise<{ view: Cal
   return { view, childName: child?.first_name ?? null };
 }
 
-/** One keyset page of a child's calls with a trace (`traced`) or without one: the id and the refusal list only. */
 async function refusalPage(a: AdminSession, childId: string, traced: boolean, after: string | null) {
   const withTrace = a.db.from("maya_calls").select("id, refusals:trace->scopeRefusals").eq("child_id", childId).not("trace", "is", null);
   const noTrace = a.db.from("maya_calls").select("id, refusals:live->text->session->scopeRefusals").eq("child_id", childId).is("trace", null);
@@ -286,16 +249,6 @@ async function refusalPage(a: AdminSession, childId: string, traced: boolean, af
   return data;
 }
 
-/**
- * All stored refusals for this child, across calls and chats, as callRefusals counts them: a call with a trace counts the
- * trace's list, a call with none the live session's. Only those JSON paths are read, never the whole trace or live state
- * (each holds the transcript, the board and the saved session). PostgREST stores a JSON null as SQL null, so `trace is
- * null` is exactly a call with no trace. Keyset pages avoid the API row cap. Admin RLS applies.
- *
- * The live read runs first. A call that ends between the two reads is in both, and its trace replaces the live list.
- * The other order drops that call: the traced read misses it while `trace` is null, and the live read misses it once
- * the trace is saved.
- */
 export async function childScopeSummary(a: AdminSession, childId: string) {
   const byId = new Map<string, NonNullable<Awaited<ReturnType<typeof refusalPage>>>[number]>();
   for (const traced of [false, true]) {

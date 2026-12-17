@@ -5,26 +5,15 @@ import type { Database } from "@/lib/database";
 import type { TeamDigestRows } from "@/lib/team-digest";
 import type { TeamDigestStore } from "@/lib/team-digest-send";
 
-// The database side of the team's daily digest (docs/team-digest.md), with the secret key. Each read takes the runner's signal.
-// Reads select only ids, kinds and times: no name, email or message text leaves the database for the email.
-
 const PAGE = 1_000;
-/** Rows per read at most; a read that reaches it is named in `capped`, so the email says its count is a floor. */
 const MAX_ROWS = 10_000;
-/** Ids per `in` filter, so a follow-up read stays inside the address length limit. */
 const CHUNK = 200;
-/** Drafts per approvals read. A draft can hold many approvals, so a small chunk keeps each read far under MAX_ROWS. */
 const APPROVAL_CHUNK = 10;
-/**
- * Clear tests per digest at most (R7), oldest first. A longer queue is named in `capped` and drains over the next digests,
- * as each sent digest marks the ones it listed; the cap keeps one email, and its marking, small.
- */
 export const CLEAR_QUEUE_MAX = 1_000;
 
 interface Page<T> { data: T[] | null; error: { message: string } | null }
 type Ranged<T> = { range(from: number, to: number): { abortSignal(s: AbortSignal): PromiseLike<Page<T>> } };
 
-/** The gap topics of a stored result: each topic code, and the start topic a builds-on gap helps with. Anything else is left out. */
 export function gapsOf(raw: unknown): { topicId: string; explains: string | null }[] {
   if (!Array.isArray(raw)) return [];
   return raw.flatMap((gap) => {
@@ -61,7 +50,6 @@ export function teamDigestStore(db: SupabaseClient<Database>): TeamDigestStore {
         capped.push(what);
         return out;
       }
-      /** A follow-up read by ids, in chunks; each chunk pages as `all` does. */
       async function byIds<T>(what: string, ids: string[], query: (chunk: string[]) => Ranged<T>, size = CHUNK): Promise<T[]> {
         const unique = [...new Set(ids)];
         const out: T[] = [];
@@ -83,9 +71,6 @@ export function teamDigestStore(db: SupabaseClient<Database>): TeamDigestStore {
         all("ad visits", () => db.from("ad_visits").select("id, visit_id, utm_campaign, visited_at").gte("visited_at", from).lt("visited_at", to).order("id")),
         all("ad steps", () => db.from("ad_visit_steps").select("visit_id, step, stepped_at").gte("stepped_at", from).lt("stepped_at", to).order("visit_id").order("step")),
         all("AI usage", () => db.from("ai_usage_events").select("id, feature, provider, cost_usd, calls, created_at").gte("created_at", from).lt("created_at", to).order("id")),
-        // R7: the Clear queue, with no time window: finished, claimed and not told yet, oldest first (the partial index
-        // assessment_v2_attempts_clear_unnotified_idx). Test families' rows are read too; the builder leaves them out of the
-        // email and the run marks them told, so they never fill the read. A row with no child is not read: nothing to list.
         all("Clear tests", () => db.from("assessment_v2_attempts").select("id, parent_id, child_id, completed_at, gaps:result->gapTopics")
           .eq("status", "completed").is("team_notified_at", null).not("parent_id", "is", null).not("child_id", "is", null).eq("result->>status", "clear")
           .order("completed_at").order("id"), CLEAR_QUEUE_MAX),
@@ -93,7 +78,6 @@ export function teamDigestStore(db: SupabaseClient<Database>): TeamDigestStore {
       ]);
       if (scan.error) throw new Error(`team digest scan count: ${scan.error.message}`);
       const waiting = Number(scan.data);
-      // The family of each problem email, from its copy (as /admin/emails links them), so a test family's bounce is left out.
       const eventIds = events.flatMap((e) => (e.email_id ? [e.email_id] : []));
       const drafts = book1.map((b) => b.draft_id);
       const [copies, approvals, baselines] = await Promise.all([
@@ -117,7 +101,6 @@ export function teamDigestStore(db: SupabaseClient<Database>): TeamDigestStore {
         safetyAlerts: alerts.map((a) => ({ callId: a.call_id, parentId: a.parent_id, level: a.level, at: a.created_at })),
         planStates: plans.map((p) => ({ childId: p.child_id, parentId: p.parent_id, kind: p.kind, eventAt: p.event_at })),
         planStarts: starts.map((s) => ({ parentId: s.parent_id, state: s.state, startedAt: s.started_at, finishedAt: s.finished_at })),
-        // A run's time is its end (or its creation when it has none); the builder keeps only those inside each period.
         workbookRuns: runs.map((r) => ({ id: r.id, childId: r.child_id, parentId: r.parent_id, status: r.status, at: r.finished_at ?? r.created_at }))
           .filter((r) => Date.parse(r.at) >= fromMs && Date.parse(r.at) < toMs),
         book1Pending: openBook1.map(({ draftId, childId, parentId, reason, at }) => ({ draftId, childId, parentId, reason, at })),

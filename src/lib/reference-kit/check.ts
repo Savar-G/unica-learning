@@ -37,8 +37,6 @@ type PhotoComparison =
   | { photoCompared: boolean; aiPhotoCompared?: never }
   | { aiPhotoCompared: true; photoCompared?: never };
 
-// No file of a check is read or written through a link: the bytes of the record and the photo that
-// the person compared must be the bytes of this work folder.
 function assertPlainFolders(workDir: string): void {
   for (const name of ["final", "final-view", "photos"]) {
     const path = join(workDir, name);
@@ -53,8 +51,6 @@ function assertPlainFolders(workDir: string): void {
   }
 }
 
-// The photo of a page: the photos manifest names it; an older work folder may name it only in the
-// report. Without either, the photos folder is named.
 function describePagePhoto(workDir: string, page: string): string {
   const photosDir = join(workDir, "photos");
   const listed = readPhotosManifest(photosDir)?.photos.find((p) => p.source_ref === page);
@@ -74,8 +70,6 @@ function describePagePhoto(workDir: string, page: string): string {
   return `the photo of this page in ${photosDir}`;
 }
 
-// The prepared photo that the check ties to the page: the one photo that the photo list names for
-// it, which is also the photo that import sends with the record.
 function readPagePhoto(workDir: string, page: string): { path: string; sha256: string } {
   const photosDir = join(workDir, "photos");
   const manifestPath = join(photosDir, PHOTOS_MANIFEST_FILE);
@@ -109,7 +103,6 @@ export function checkAndMarkPage(opts: {
   workDir: string;
   page: string;
   repoRoot: string;
-  // Test seam: runs after the record and the photo are read and before the last look at them.
   beforeWrite?: () => void;
 } & PhotoComparison): CheckPageResult {
   const page = opts.page.trim();
@@ -194,8 +187,6 @@ export function checkAndMarkPage(opts: {
   }
 
   const { record: recomputed, notes, details } = applyComputedAnswers(check.record);
-  // A check never replaces a stored answer: a person may have corrected the answer and not the
-  // expression. Answers that do not fit the answer places are kept as they are.
   const conflicts = details.filter((d) => d.kind === "answer_differs");
   const emptyAnswers = findEmptyAnswers(aiPhotoCompared ? check.record : recomputed);
   if (conflicts.length > 0 || emptyAnswers.length > 0) {
@@ -237,7 +228,6 @@ export function checkAndMarkPage(opts: {
       `The photo of ${page} changed while the check ran. Compare the record with it again. Nothing was written.`,
     );
   }
-  // A report that compare would refuse stops the check too.
   loadReportSummary(finalDir);
   if (aiPhotoCompared) {
     const digests = readCheckedDigests(finalDir, AI_CHECKED_DIGESTS_FILE);
@@ -253,7 +243,6 @@ export function checkAndMarkPage(opts: {
     };
   }
   const digests = readCheckedDigests(finalDir);
-  // Each destination is looked at before the first write.
   for (const path of [
     recordPath,
     join(workDir, "final-view", `${slug}.md`),
@@ -273,8 +262,6 @@ export function checkAndMarkPage(opts: {
   const viewPath = join(safeViewDir, `${slug}.md`);
   writeSafeOutputFile(viewPath, viewText, repoRoot);
 
-  // The last write makes the check count: the status, or the digests when the page already has the
-  // status (its old digests do not match a record or photo that changed).
   digests.pages.set(page, { record_sha256: sha256Hex(recordOut), photo_sha256: photo.sha256 });
   digests.checkedBefore.delete(page);
   writeCheckedDigests(safeFinalDir, digests, repoRoot);

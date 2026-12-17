@@ -1,4 +1,3 @@
-// C2: the spot-the-error deriver, through the session adapter's public interface. Synthetic numbers only.
 import { describe, expect, it } from "vitest";
 import { heldReason } from "@/lib/maya";
 import { checkQuestionPackage, operationResult, type QuestionPackage } from "@/lib/question-package";
@@ -11,7 +10,6 @@ import { storedPlaceValue } from "./place-value-samples";
 const TEACHING_FIELDS = ["operation", "answer", "steps", "wrongAnswers", "easierExample", "stepsVersion", "operationSource"];
 const made = (stored: QuestionPackage) => teachingPackage(stored) as QuestionPackage;
 const without = (p: QuestionPackage) => Object.fromEntries(Object.entries(p).filter(([k]) => !TEACHING_FIELDS.includes(k)));
-/** A stored spot item with one field of its item changed. */
 const edit = (stored: QuestionPackage, change: (item: NonNullable<QuestionPackage["item"]>) => void): QuestionPackage => {
   const copy = structuredClone(stored);
   change(copy.item!);
@@ -52,19 +50,13 @@ describe("the spot-the-error deriver", () => {
 
   it("holds the question when any agreement fails", () => {
     const held = (p: QuestionPackage) => made(p).operation ?? null;
-    // "Is it right?" keyed the wrong way.
     expect(held(edit(MUL, (i) => { const r = i.regions[0]; if (r.kind === "choice") r.answer = "Yes"; }))).toBeNull();
-    // The fix key is not the template's answer.
     expect(held(edit(MUL, (i) => { const r = i.regions[1]; if (r.kind === "box") r.answer = { type: "number", value: 4481 }; }))).toBeNull();
-    // The answer given is not digits only.
     expect(held(edit(MUL, (i) => { const c = i.checks[0]; if (c.kind === "template-shown") c.shown = "4,480"; }))).toBeNull();
-    // The two checks hold different template sources.
     expect(held(edit(MUL, (i) => { const c = i.checks[1]; if (c.kind === "template") c.source = { ...c.source, answer: "a * b + 1" }; }))).toBeNull();
-    // Another label, another mark, a third region.
     expect(held(edit(MUL, (i) => { i.regions[1].label = "Answer"; }))).toBeNull();
     expect(held(edit(MUL, (i) => { const r = i.regions[0]; if (r.kind === "choice") r.mark = "circle"; }))).toBeNull();
     expect(held(edit(MUL, (i) => { i.regions.push({ id: "extra", kind: "box", label: null, answer: { type: "number", value: 1 } }); }))).toBeNull();
-    // A printed text no closed form reads (the pattern-rule story, C1's path): held.
     expect(held({ ...MUL, text: "The rule is add 640. Start at 7. What is the fourth number?" })).toBeNull();
   });
 
@@ -92,15 +84,10 @@ describe("the easier example's answer given (lessons 11 and 12)", () => {
   });
 
   it("is never the question's result, its answer given, a power-of-10 part of the result or its first digits", () => {
-    // 448 × 10 is the result: refused; 449 is safe.
     expect(spotExampleShown(448, { value: 4480, shown: 44 })).toBe(449);
-    // 80 is the answer given: 9 is the one left.
     expect(spotExampleShown(8, { value: 8000, shown: 80 })).toBe(9);
-    // A number the question prints, here its own factor 20 in "20 × ? = 7000" (R2, d9p2s2.1), is refused; 3 begins 350,
-    // so the answer given is 4.
     expect(spotExampleShown(2, { value: 350, shown: 35, printed: [20, 7000] })).toBe(4);
     expect(spotExampleShown(2, { value: 350, shown: 35 })).toBe(20);
-    // Every candidate refused: null, so the question is held.
     expect(spotExampleShown(4, { value: 40, shown: 5, printed: [6, 7] })).toBeNull();
     for (const [ex, q] of [[384, { value: 4480, shown: 448 }], [3, { value: 170, shown: 17 }], [800, { value: 40000, shown: 4000 }]] as const) {
       const shown = spotExampleShown(ex, q)!;

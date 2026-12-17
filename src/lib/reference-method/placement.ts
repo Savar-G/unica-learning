@@ -13,15 +13,12 @@ import { comparePages, contentsRefOf, isBoundedNumber, MAX_NUMBER, pageRefOf, pa
 import { isOnceRead } from "./trusted";
 import type { MethodKey } from "./types";
 
-// A sheet has a front (a) and a back (b).
 const PAGE_SIDES = ["a", "b"];
 
-// A topic is about ten sheets. A much longer range is a mistake in the contents record.
 const MAX_TOPIC_SHEETS = 500;
 
 export interface EvidenceInput {
   key: MethodKey;
-  // Any order, one record for each source_ref (the loader refuses two). Other levels and sources are ignored.
   records: readonly ReferenceRecord[];
   statusByRef: ReadonlyMap<string, TranscriptStatus>;
   includeMachineRead: boolean;
@@ -39,7 +36,6 @@ export function statusOf(input: EvidenceInput, ref: string): TranscriptStatus {
   return input.statusByRef.get(ref) ?? "machine_read";
 }
 
-// The printed title of a page with its number at the end. Null when it is not known.
 function pageTitle(record: PageRecord): string | null {
   const { title, number } = record.topic;
   if (typeof title !== "string" || isSentinel(title) || isOnceRead(record, "topic.title")) return null;
@@ -74,8 +70,6 @@ function inRange(sheet: number, range: IntRange | NotStated): boolean {
   return range !== NOT_STATED && sheet >= range[0] && sheet <= range[1];
 }
 
-// Decides which records belong to the topic. A printed sheet range decides when there is one, else the
-// printed title. Anything that points at two topics stops, because it would put facts in a wrong topic.
 export function placePages(input: EvidenceInput) {
   const { key } = input;
   const contentsRef = contentsRefOf(key);
@@ -126,7 +120,6 @@ export function placePages(input: EvidenceInput) {
     const ref = record.source_ref;
     const status = statusOf(input, ref);
     const used = status !== "machine_read" || input.includeMachineRead;
-    // An unchecked title decides nothing.
     const title = used ? pageTitle(record) : null;
     const byTitle = chart.filter((t) => title !== null && t.title !== NOT_STATED && sameTopicTitle(title, t.title));
     const byRange = chart.find((t) => inRange(id.sheet, t.sheets));
@@ -134,7 +127,6 @@ export function placePages(input: EvidenceInput) {
     if (byRange && (byRange === own ? byTitle.length > 0 && !ownTitle : ownTitle && byTitle.length === 1)) {
       problems.push(`${ref} prints the title of topic ${byTitle[0].n} but is in the sheet range of topic ${byRange.n}`);
     }
-    // A printed range decides. A topic with a range never holds a page outside it, whatever the title.
     const holders = byRange ? [byRange] : byTitle.filter((t) => t.sheets === NOT_STATED);
     if (holders.length === 0 && ownTitle) {
       problems.push(`${ref} prints the title of topic ${key.topic} but is in no sheet range of the contents record`);
@@ -152,7 +144,6 @@ export function placePages(input: EvidenceInput) {
   if (problems.length > 0) return stop();
 
   const missing: PageId[] | NotStated = own.sheets === NOT_STATED ? NOT_STATED : missingPages(key, own.sheets, pages);
-  // topic: the line of the topic in the contents chart.
   return { ok: true as const, placement: { contents, topic: own, pages, missing, unplaced } };
 }
 

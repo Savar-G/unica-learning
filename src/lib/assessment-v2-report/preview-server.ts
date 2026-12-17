@@ -94,7 +94,6 @@ async function dispatchPreview(origin: string, id: string) {
   if (response.status !== 202) throw new Error("The report preview runner did not accept the job.");
 }
 
-/** Identify the deployment without forwarding a secret to a request-controlled Host header. */
 function previewOrigin() {
   if (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_ENV === "production" ? "https://unicalearning.com" : null);
@@ -104,11 +103,6 @@ const PREVIEW_RETRY_MS = 15 * 60_000;
 const PREVIEW_LIMIT = 3;
 const PREVIEW_WINDOW_MS = 30 * 24 * 60 * 60_000;
 
-/**
- * Whether a report visit should plan and dispatch a preview: not while a failed set waits out its retry delay, and
- * not for an account at the rolling limit (an attempt that already had a preview never counts again). This mirrors
- * queue_report_workbook_preview so a refused request is not made on every page view.
- */
 export async function previewRequestable(db: DB, parentId: string, attemptId: string, now = Date.now()): Promise<boolean> {
   try {
     const current = await db.from("report_workbook_previews").select("failed_at")
@@ -133,9 +127,6 @@ export async function queueWorkbookPreview(parentId: string, attemptId: string) 
     if (!context) return;
     const user = await db.auth.admin.getUserById(parentId);
     if (user.error || !user.data.user?.email_confirmed_at) return;
-    // A valid stored plan always wins: it is the plan the report shows and the parent's start. Plan only when it is
-    // missing or unusable. A newer snapshot leaves the stored plan alone, and no preview is built for a plan the report
-    // does not show.
     const saved = await context.store.planOnce(context.input, async () => context.plan);
     if (saved.status !== "ready" || canonicalJson(saved.plan) !== canonicalJson(context.plan)) return;
     const { data, error } = await db.rpc("queue_report_workbook_preview", {

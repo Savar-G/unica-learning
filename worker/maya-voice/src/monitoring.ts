@@ -1,4 +1,3 @@
-// One job process serves one call. Only fixed product events leave this process.
 import * as Sentry from "@sentry/node";
 import type { LogEnvelope } from "@sentry/core";
 import { DATA_COLLECTION, SENTRY_DSN } from "@/lib/sentry-options";
@@ -15,7 +14,7 @@ function safeRecord(code: unknown, input: Record<string, unknown> = {}) {
   return Object.hasOwn(PRODUCT_EVENTS, code) ? productEvent(code as ProductCode, input) : null;
 }
 
-// Sentry adds scope attributes before beforeSendLog. Only the event itself knows which fields it supplied.
+// External (@sentry/node): merges scope attributes before calling beforeSendLog, so encode event-supplied fields separately.
 const EVENT_ATTRIBUTES = "unica.product_attributes";
 
 function readLogRecord(code: unknown, encoded: unknown) {
@@ -26,7 +25,6 @@ function readLogRecord(code: unknown, encoded: unknown) {
   } catch { return null; }
 }
 
-/** No automatic content collection. Fatal process errors become one fixed diagnostic with no exception content. */
 export function voiceMonitoringOptions(env: Env) {
   return {
     dsn: env.SENTRY_DSN ?? SENTRY_DSN,
@@ -55,12 +53,10 @@ export function voiceMonitoringOptions(env: Env) {
   };
 }
 
-/** Start bounded delivery without making a turn wait for the network. Flush after the call's last write. */
 export function registerVoiceMonitoring(env: Env = process.env, request: typeof fetch = fetch): { flush(): Promise<void> } {
   const options = voiceMonitoringOptions(env);
   if (!options.enabled) return { flush: async () => {} };
   try { Sentry.init(options); } catch { console.error("monitoring.record_failed"); return { flush: async () => {} }; }
-  // Rebuild each outgoing log from the validated event, excluding SDK metadata and scope fields.
   Sentry.getClient()?.on("beforeEnvelope", envelope => {
     for (const item of envelope[1]) {
       if (item[0].type !== "log") continue;
@@ -82,7 +78,6 @@ export function registerVoiceMonitoring(env: Env = process.env, request: typeof 
     Sentry.captureMessage(code, { level: "error", extra: attributes });
   };
   setProductObserver(productDelivery({
-    // The common transport uses its production gate. This host supplies its own explicit deployment environment.
     env: { VERCEL_ENV: env.MAYA_VOICE_MONITORING, SLACK_PRODUCT_ALERTS_WEBHOOK_URL: env.SLACK_PRODUCT_ALERTS_WEBHOOK_URL },
     fetch: request,
     log: event => Sentry.logger.info(event.code, { ...event.attributes, [EVENT_ATTRIBUTES]: JSON.stringify(event.attributes) }),
@@ -96,14 +91,12 @@ export function registerVoiceMonitoring(env: Env = process.env, request: typeof 
   }));
   return {
     async flush() {
-      // No new turn runs during call shutdown. Drain the events before flushing the SDK's own buffers.
       while (pending.size) await Promise.allSettled([...pending]);
       try { await Sentry.flush(2_000); } catch { console.error("monitoring.record_failed"); }
     },
   };
 }
 
-/** Entry failures must report a fixed code. Shutdown waits for the pending delivery work. */
 export async function monitoredVoiceJob(
   ctx: { addShutdownCallback(callback: () => Promise<void>): void },
   work: (monitoring: { flush(): Promise<void> }) => Promise<void>,

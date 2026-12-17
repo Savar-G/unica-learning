@@ -1,4 +1,3 @@
-// Builds scripts/render-workbook-templates.ts and runs it with the same arguments (#310). See that file for usage.
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

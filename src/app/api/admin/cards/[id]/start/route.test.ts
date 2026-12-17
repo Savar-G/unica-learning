@@ -121,7 +121,6 @@ it("passes the existing billing parameters unchanged once workbook 1's receipt e
   expect((await POST(request(), context)).status).toBe(200);
   expect(f.start).toHaveBeenCalledExactlyOnceWith({ customers: { retrieve: f.customer } }, { cardSetup: id, customer: "customer", price: 79.99, deliveryConfirmed: true }, undefined, undefined, { reserve: "referral-reservation-seam" });
 });
-// UNI-383: a saved card, a delivered book and a plan not started; the latest finished test is Level 2.
 it("starts no plan and never calls Stripe for a child placed in Level 2, or when that cannot be read", async () => {
   f.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
   const placed = await POST(request(), context);
@@ -131,7 +130,6 @@ it("starts no plan and never calls Stripe for a child placed in Level 2, or when
   const unread = await POST(request(), context);
   expect(unread.status).toBe(503); expect(await unread.json()).toEqual({ ok: false, error: "unavailable" });
   for (const call of [f.stripe, f.start, f.hold, f.billing, f.confirm]) expect(call).not.toHaveBeenCalled();
-  // A later finished test at Level 3 or above lifts it.
   f.lower.mockResolvedValue(null);
   expect((await POST(request(), context)).status).toBe(200);
   expect(f.start).toHaveBeenCalledOnce();
@@ -249,7 +247,6 @@ it("refuses a non-admin before any billing or workbook read", async () => {
 describe("the start opens access with no webhook", () => {
   const key = { parentId: "parent", childId: "child" };
   const trial = { status: "trialing", cancelAtPeriodEnd: false, trialEnd: 4_000_000_000, periodEnd: 4_000_000_000, cents: 7999, created: 3_900_000_000 };
-  /** The family's Stripe customer has the plan the start just made. No event ever arrives in these tests. */
   const live = (subscriptions = [trial]) => {
     const states = memoryPlanStates({ cards: [{ ...key, customer: "customer", cardSaved: true }], subscriptions: { customer: subscriptions } });
     planStates.value = states;
@@ -292,7 +289,6 @@ describe("the start opens access with no webhook", () => {
     states.fail.save = new Error("Database down");
     expect(await (await POST(request(), context)).json()).toMatchObject({ ok: true, access: "pending" });
     delete states.fail.save;
-    // startPlan (a fake here) closes the start record as started before it answers.
     states.starts.push({ childId: "child", generation: 1, state: "started", finishedAt: Date.now() });
     expect((await access(states)).open).toBe(false);
     expect(await sweepPlanReads(states.reads, states, { now: Date.now, startBy: Date.now() + 60_000 })).toMatchObject({ due: 1, read: 1, changed: 1, failed: 0 });
@@ -382,7 +378,6 @@ it("refuses a pre-acceptance v2 card that the database still sees as legacy", as
 });
 
 it("bills a card the database recorded as v1 without trusting the customer's v2 marker", async () => {
-  // A refused v2 attempt can leave its marker on the shared customer. The recorded version is authoritative.
   f.billing.mockResolvedValueOnce({ data: { status: "legacy", explicit: true }, error: null });
   f.customer.mockResolvedValue({ metadata: { v2_attempt_id: "refused-attempt" } });
   expect((await POST(request(), context)).status).toBe(200);

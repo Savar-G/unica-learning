@@ -25,7 +25,6 @@ export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView[
     else bands.push({ grade, span: 1 });
     return bands;
   }, []);
-  // Short stretches still need room for their labels. Both desktop rows use the same columns.
   const minWidth = `min(8rem, ${100 / steps.length}%)`;
   const style = {
     "--road-widths": steps.map(({ size }) => `minmax(${minWidth}, ${size}fr)`).join(" "),

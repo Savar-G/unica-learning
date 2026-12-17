@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The address on a flyer's QR code: it counts the scan after the response, never delays the redirect, and sends the
-// visitor to the tagged signup. The store is a stub that records each insert; `after` runs its callback at once.
 const inserts: { table: string; row: Record<string, unknown> }[] = [];
 let storeError: string | null = null;
 let noClient = false;

@@ -3,8 +3,6 @@ import { checkedRow, type CheckedTestQuestion, type ShapeTestRow } from "@/lib/w
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { boxesProblem, markAnswerV2 } from "./marking";
 
-// Build a reference table from candidate solutions, without calling the generator's
-// arithmetic or solver. Match by the printed question, independently of row order.
 type Answers = Map<string, number[]>;
 const range = (min: number, max = min) => ({ min, max });
 function checkRow(row: ShapeTestRow, expected: Answers, examples: (q: CheckedTestQuestion, answer: number[]) => void) {
@@ -33,7 +31,6 @@ function checkMark(q: CheckedTestQuestion, boxes: string[], right: boolean) {
 describe("from a printed placement question to credit for the submitted boxes", () => {
   it("checks all 432 single-digit quotient and remainder combinations, including zero", () => {
     for (let d = 2; d <= 9; d++) {
-      // A test row returns at most 30 questions. Keep each slice below the cap.
       for (let first = 0; first < 10; first += 3) {
         const last = Math.min(9, first + 2);
         const expected: Answers = new Map();

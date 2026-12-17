@@ -1,6 +1,3 @@
-// The first pages' store in Supabase (docs/first-pages.md, migration workbook_first_pages). Pass a client with the
-// secret key: the functions hold the rules (one set per test, every write held by the lease, the first value at a key
-// stays, a claim counts an attempt); tests use src/lib/first-pages-memory.ts, which keeps the same rules. No Next.js.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Json, type Tables } from "@/lib/database";
 import type { FirstPagesResult, FirstPagesRow, FirstPagesStatus, FirstPagesStore } from "@/lib/first-pages";
@@ -25,7 +22,6 @@ export const firstPagesFromRow = (r: Row): FirstPagesRow => ({
   decision: r.decision === "keep-plan" || r.decision === "drop" ? r.decision : null,
 });
 
-/** A stored verdict as the generator reads it, or null when it is of another shape. */
 function verdictOf(x: unknown): SolveVerdict | null {
   const v = x as { status?: unknown; reason?: unknown } | null;
   if (v?.status === "agreed") return { status: "agreed" };
@@ -102,36 +98,30 @@ export function firstPagesStore(admin: SupabaseClient<Database>): FirstPagesStor
   };
 }
 
-/** What queuing a test answered. */
 export type QueueAnswer = { status: "queued" | "exists"; id: string } | { status: "refused"; reason: string };
 
-/** Queues the first pages of a finished test after the database's checks (queue_workbook_first_pages). */
 export async function queueFirstPages(admin: SupabaseClient<Database>, assessmentId: string, o: { runner: RunRunner; by: "report" | "admin" }): Promise<QueueAnswer> {
   const answer = must(await admin.rpc("queue_workbook_first_pages", { p_assessment: assessmentId, p_runner: o.runner, p_by: o.by }), "queue") as { status?: string; id?: string; reason?: string } | null;
   if ((answer?.status === "queued" || answer?.status === "exists") && answer.id) return { status: answer.status, id: answer.id };
   return { status: "refused", reason: answer?.reason ?? "the database gave no answer" };
 }
 
-/** The test's set, or null. */
 export async function firstPagesOfTest(admin: SupabaseClient<Database>, assessmentId: string): Promise<FirstPagesRow | null> {
   const row = must(await admin.from("workbook_first_pages").select(COLUMNS).eq("assessment_id", assessmentId).maybeSingle(), "test load");
   return row ? firstPagesFromRow(row) : null;
 }
 
-/** The child's sets, newest first, for the admin. */
 export async function firstPagesOfChild(admin: SupabaseClient<Database>, childId: string): Promise<FirstPagesRow[]> {
   const rows = must(await admin.from("workbook_first_pages").select(COLUMNS).eq("child_id", childId).order("created_at", { ascending: false }).limit(10), "child load") ?? [];
   return rows.map(firstPagesFromRow);
 }
 
-/** The admin's choice after Workbook 1's plan stopped matching (decide_workbook_first_pages). */
 export async function decideFirstPages(admin: SupabaseClient<Database>, id: string, decision: "keep-plan" | "drop", by: { id: string; email: string }): Promise<"decided" | "not_found" | { refused: string }> {
   const answer = must(await admin.rpc("decide_workbook_first_pages", { p_id: id, p_decision: decision, p_by: by.id, p_by_email: by.email }), "decide") as { status?: string; reason?: string } | null;
   if (answer?.status === "decided" || answer?.status === "not_found") return answer.status;
   return { refused: answer?.reason ?? "the database gave no answer" };
 }
 
-/** The Mac's or the server's sets that may be taken now, oldest first: queued, or running with no progress. */
 export async function firstPagesCandidates(admin: SupabaseClient<Database>, runner: RunRunner, staleSeconds: number): Promise<string[]> {
   const rows = must(await admin.from("workbook_first_pages").select("id, status, heartbeat_at, created_at").eq("runner", runner)
     .in("status", ["queued", "running"]).order("created_at").limit(20), "candidates") ?? [];

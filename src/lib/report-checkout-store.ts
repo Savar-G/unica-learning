@@ -23,7 +23,6 @@ export async function reportCheckoutStatus(db: SupabaseClient<Database>, parentI
   return checkoutStatus(data);
 }
 
-/** The database answered and refused: its transaction rolled back, so nothing was registered. A lost connection is not this. */
 export class ReportCheckoutRefused extends Error {}
 
 export async function registerReportCheckout(db: SupabaseClient<Database>, checkout: {
@@ -40,7 +39,6 @@ export async function registerReportCheckout(db: SupabaseClient<Database>, check
   return checkoutStatus(data);
 }
 
-/** An old unversioned save may be a v2 Checkout that was never registered. */
 export async function legacyReportCardStatus(client: Stripe, customerId: string) {
   const customer = await client.customers.retrieve(customerId, {}, CARD_READ);
   if (customer.deleted) return "no_card";
@@ -53,7 +51,6 @@ export async function reportCheckoutBilling(db: SupabaseClient<Database>, cardId
   const { data, error } = await db.rpc("report_checkout_billing", { p_card: cardId });
   if (error) throw new Error(`Report checkout billing: ${error.message}`);
   if (data && typeof data === "object" && !Array.isArray(data)) {
-    // `explicit`: the database recorded this card as a v1 save. Only an unversioned save needs Stripe's own evidence.
     if (data.status === "legacy") {
       const excludedMethods = data.excludedMethods;
       if (excludedMethods !== undefined && (!Array.isArray(excludedMethods) || !excludedMethods.every(method => typeof method === "string"))) {

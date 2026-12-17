@@ -10,9 +10,6 @@ import {
 import { teachingJudgeInput } from "./teaching-judge";
 import { practicePackage } from "./packages";
 
-// The tutor suite (D-345) through its public interface, with fake models only: no network, no cost. The tutor core runs
-// through the text adapter; the teaching judge, the trace metrics and the case checks decide each run.
-
 const K01 = TUTOR_CASES.find((c) => c.id === "K01")!;
 const TARGET = "Good question, {name}. You're right that 2 is too small to take 8 away. So we borrow: trade 1 ten from the 5 tens for 10 ones. Now how many ones do you have, 2 plus 10?";
 const right = (value: number, step: string) => ({ answers: [{ value: { type: "number", value }, step, problem: "target", verdict: "right" }] });
@@ -23,12 +20,10 @@ const STEPS = [
   () => reply("Yes, 24! How did you get it?", "guide", { reading: right(24, "result") }),
   () => reply("You traded a ten and did each column. Great work today. Bye for now!", "close"),
 ];
-/** A tutor that teaches Savar's call the way the design says, then goes step by step. */
 function goodTutor(): MayaModel {
   const first = () => reply(TARGET, "guide", { reading: { help: "more", start: "no_start" }, draw: [{ offer: "trade", place: "" }] });
   return conversationalFake({ id: "fake-tutor-good", answer: (_b: TurnBrief, n: number) => (n === 0 ? first : STEPS[Math.min(n - 1, STEPS.length - 1)])() });
 }
-/** A tutor that ignores the child's question at first and offers another problem, then goes step by step. */
 const badTutor = (): MayaModel => conversationalFake({ id: "fake-tutor-bad", answer: (_b: TurnBrief, n: number) => (n === 0 ? () => reply("Let me show you an easier one. What is 12 minus 7?", "guide") : STEPS[Math.min(n - 1, STEPS.length - 1)])() });
 
 async function tutorSuite(cases: PracticeCase[], options: { maya?: MayaModel; teachingJudge?: TeachingJudge; runs?: number } = {}) {
@@ -86,7 +81,6 @@ describe("a tutor run: Savar's call", () => {
     expect(r.runs[0].status).toBe("pass");
     expect(r.tutor?.metrics).toMatchObject({ overrides: 0, longestMayaRun: 1 });
     expect(r.tutor?.dimensions.find((d) => d.id === "T06")).toMatchObject({ median: 3 });
-    // The teaching judge's file is saved, and the run record seals it.
     expect(JSON.parse(store.load(teachingFile("K01-r1"))!)).toMatchObject({ kind: "maya-practice-teaching", run: "K01-r1", skipped: null, error: null });
     expect(JSON.parse(store.load(recordFile("K01-r1"))!).files.teaching).toMatch(/^sha256:/);
     expect(r.execution).toEqual({ channel: "voice", freeTalk: true, tutor: true });
@@ -97,7 +91,6 @@ describe("a tutor run: Savar's call", () => {
     const r = report();
     expect(r.runs[0].invalid).toEqual([]);
     const t = verdict(r, "K01-r1");
-    // The second turn asks for 12 minus 8, so only the two reasons are missing within 2 Maya turns.
     expect(t.checks.map((c) => c.ok)).toEqual([false, false, true]);
     expect(t.problems.join(" ")).toContain("Maya did not say it: says why 2 is too small");
     expect(r.runs[0].status).not.toBe("pass");

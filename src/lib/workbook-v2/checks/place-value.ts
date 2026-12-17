@@ -1,6 +1,3 @@
-// Each digit of a stack stands in the column of its place, ones under ones, and each digit in a bracket under its place of
-// the answer area above. The places of a stack are those of the question, from its right end, and those of a bracket start
-// at the left end of the area. Where the digits stand is what the typesetter reports.
 import { BRACKET_SIGN, PRINT_RULES, type BookItem, type BracketFace, type ColumnFace, type DrawnText, type PageModel, type Region } from "../contract";
 import { STACK_DIGIT_PITCH } from "../type-roles";
 import { columnTrailingPlaces } from "../layout/decimal-stack-positions";
@@ -11,12 +8,10 @@ import type { PlacedText, PlacedTexts } from "./texts";
 
 const PLACES = ["ones", "tens", "hundreds", "thousands", "ten thousands", "hundred thousands", "millions"];
 const placeName = (place: number): string => `in the ${PLACES[place] ?? `place ${place + 1}`}`;
-/** How far from the middle of its column a digit may stand, as a part of the width of a column. */
 const ROOM = 0.02;
 
 type Tell = (problem: string) => void;
 
-/** The place of a drawn text, counted from the center of the ones, or null between two places. */
 function placeOf({ start, end }: DrawnText, ones: number, width: number): number | null {
   const at = (ones - (start.x + end.x) / 2) / width;
   const place = Math.round(at);
@@ -31,15 +26,10 @@ function checkPlace(drawn: DrawnText, wanted: number, ones: number, pitch: numbe
   if (place !== wanted) tell(`must have "${drawn.text}" of ${name} ${placeName(wanted)}, and it stands ${place === null ? "between two places" : placeName(place)}`);
 }
 
-/** The texts of a line from left to right, the last one in the ones. */
 function checkLine(line: readonly PlacedText[], ones: number, pitch: number, name: string, tell: Tell, trailing = 0): void {
   line.forEach(({ drawn }, i) => checkPlace(drawn, line.length + trailing - 1 - i, ones, pitch, name, tell));
 }
 
-/**
- * The digits of a stack stand in the columns of their places, the ones `STACK.ones` left of the right end of the question,
- * at the pitch of a digit. The sign stands at the left of the lower line, left of every digit (Intro-final).
- */
 function checkStack(face: ColumnFace, texts: readonly PlacedText[], tell: Tell): void {
   const { top, sign, bottom } = face;
   const [topTrailing, bottomTrailing] = columnTrailingPlaces(face);
@@ -55,10 +45,6 @@ function checkStack(face: ColumnFace, texts: readonly PlacedText[], tell: Tell):
   if (!(operator.drawn.end.x <= leftmost + EPSILON)) tell(`must have its sign "${sign}" left of every digit`);
 }
 
-/**
- * The digits inside a bracket stand in the first places of the area above, which begins over the first one. The number
- * outside and the sign stand left of them. The sign is a larger letter, so it has a line of its own.
- */
 function checkBracket(face: BracketFace, texts: readonly PlacedText[], area: Region | undefined, tell: Tell, divisionReview = false): void {
   const inside = texts.slice(texts.length - face.inside.length);
   const [outside, sign] = texts.slice(texts.length - face.inside.length - 2);
@@ -73,7 +59,6 @@ function checkBracket(face: BracketFace, texts: readonly PlacedText[], area: Reg
   if (!(inside[0].drawn.start.y - inside[0].drawn.natural.above >= area.rect.y + area.rect.h)) tell("must have its number inside below its answer area");
 }
 
-/** The answer area of the first blank of a question. */
 const areaOf = (page: PageModel, { id, face }: BookItem): Region | undefined => page.regions.find((r) => r.role === "answer" && r.item === id && r.part === faceBlanks(face)?.[0]);
 
 export function checkPlaces(pages: readonly PageModel[], items: readonly BookItem[], { texts }: PlacedTexts): string[] {

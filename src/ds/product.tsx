@@ -1,7 +1,3 @@
-// Unica Learning design system: drawn product pieces (workbook pages, covers, mailer, phone scan,
-// progress report). These stand in for product photography; they are real HTML, not images.
-// Red marks and handwriting draw in when an ancestor gets the `is-in` class (the site's scroll
-// observer adds it); outside the site they render in their finished state.
 import type { ReactNode } from "react";
 import type { Tone, Vars } from "./basics";
 
@@ -136,17 +132,10 @@ function PageReading() {
 }
 
 export interface WorkbookPageProps {
-  /**
-   * `fractions` = a finished page with pencil answers and red marks (one mistake circled);
-   * `next-book` = the first page of the next book, built from that mistake;
-   * `reading` = a reading comprehension page with a highlighted sentence.
-   */
   variant?: "fractions" | "next-book" | "reading";
-  /** Header label for the fractions page. */
   label?: string;
 }
 
-/** A drawn paper workbook page (aspect 0.76). It scales to its container width. */
 export function WorkbookPage({ variant = "fractions", label = "Book 3 · Page 12" }: WorkbookPageProps) {
   if (variant === "next-book") return <PageNextBook />;
   if (variant === "reading") return <PageReading />;
@@ -156,7 +145,6 @@ export function WorkbookPage({ variant = "fractions", label = "Book 3 · Page 12
 const TONE_BG: Record<Tone, string> = { sun: "var(--sun)", sky: "var(--sky)", tang: "var(--tang)", leaf: "var(--leaf)" };
 
 export interface WorkbookCoverProps {
-  /** Child's first name, written in handwriting under "Made for". */
   name: string;
   book?: string;
   subject?: string;
@@ -164,7 +152,6 @@ export interface WorkbookCoverProps {
   brand?: string;
 }
 
-/** Front cover of a personalized workbook. */
 export function WorkbookCover({ name, book = "Book 1", subject = "Math", color = "sun", brand = "Unica Learning" }: WorkbookCoverProps) {
   const light = color === "sky" || color === "leaf";
   return (
@@ -189,11 +176,9 @@ export function WorkbookCover({ name, book = "Book 1", subject = "Math", color =
 }
 
 export interface CoverStackProps {
-  /** Up to three covers; the last one sits on top. */
   covers?: WorkbookCoverProps[];
 }
 
-/** Three fanned workbook covers that spread apart on hover. */
 export function CoverStack({
   covers = [
     { name: "Arjun", book: "Book 2", subject: "Geometry", color: "sky" },
@@ -215,11 +200,9 @@ export interface MailerProps {
   city?: string;
   book?: number;
   subject?: string;
-  /** Let the page's scroll observer slide the book out; leave false to show it out. */
   animate?: boolean;
 }
 
-/** Kraft mailer with a personalized workbook sliding out of it. Fills its container. */
 export function Mailer({ name = "Maya", city = "Vancouver, BC", book = 4, subject = "Fractions", animate = false }: MailerProps) {
   return (
     <div className={animate ? "parcel" : "parcel is-in"} data-io role="img" aria-label={`A kraft mailer with a workbook made for ${name} sliding out of it`}>
@@ -239,13 +222,10 @@ export function Mailer({ name = "Maya", city = "Vancouver, BC", book = 4, subjec
 }
 
 export interface PhoneScanProps {
-  /** Show the "Page 12 scanned" confirmation chip. */
   done?: boolean;
-  /** Let the page's scroll observer pop the chip in; leave false to show it. */
   animate?: boolean;
 }
 
-/** A phone photographing a finished workbook page. Fills its container. */
 export function PhoneScan({ done = true, animate = false }: PhoneScanProps) {
   return (
     <div className={animate ? "scan" : "scan is-in"} data-io role="img" aria-label="A phone photographs a finished workbook page">
@@ -268,20 +248,16 @@ export function PhoneScan({ done = true, animate = false }: PhoneScanProps) {
 
 export interface ProgressReportProps {
   child?: string;
-  /** Child's age in years. */
   age?: number;
   skill?: string;
   score?: number;
   total?: number;
-  /** The mistake that keeps coming back (shown in red). */
   recurring?: string;
   next?: string;
   updated?: string;
-  /** Let the page's scroll observer fill the score bar; leave false to show it filled. */
   animate?: boolean;
 }
 
-/** The parent's progress report card: score bar, recurring mistake, next book. */
 export function ProgressReport({
   child = "Maya",
   age = 9,

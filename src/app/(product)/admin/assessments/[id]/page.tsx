@@ -19,13 +19,9 @@ import { DELIVERY_WORDS, reportAlertState, reportEmailState } from "@/lib/delive
 
 const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-// One test (D-313, D-315): the header card, the live progress while the test is open, the Result card, the answers and
-// the shown work; then the timeline, skills, break and device, report delivery, quick facts and emails in closed
-// sections, and the ids in Technical details.
 export default async function TestDetailPage({ params }: PageProps<"/admin/assessments/[id]">) {
   const admin = await requireAdmin();
   const id = (await params).id;
-  // #186: the whiteboard strokes, by question id, for the replay.
   const [detail, strokes] = await Promise.all([getTest(admin, id), getStrokes(admin, id)]);
   if (!detail) notFound();
   const { test: t, report, facts, images } = detail;
@@ -81,7 +77,7 @@ export default async function TestDetailPage({ params }: PageProps<"/admin/asses
         <h3>Question {a.number}</h3><p>{a.prompt ?? a.questionId}</p><p>Answer: {a.response || "Skipped"}. Right answer: {a.rightAnswer ?? "-"}.</p>
         <div className="adm-row"><Chip tone={a.correct ? "ok" : "bad"}>{a.correct ? "Right" : "Wrong"}</Chip><span>{a.work.required ? "Work required" : "Optional work"}</span></div>
         {a.work.image && <div className="adm-board">{images[a.work.image] ?
-          // Signed private URLs must not pass through the image optimizer.
+          // External (Next.js Image Optimizer): next/image routes through /_next/image and caches responses, so private signed URLs must use plain <img>.
           // eslint-disable-next-line @next/next/no-img-element
           <a href={images[a.work.image]} target="_blank" rel="noopener noreferrer"><img src={images[a.work.image]} alt={`Drawing for question ${a.number}`} /></a> : <p>The drawing did not load. Reload the page to try again.</p>}</div>}
         {a.questionId in strokes && (strokes[a.questionId]

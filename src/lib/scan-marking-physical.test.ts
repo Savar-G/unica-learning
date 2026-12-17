@@ -21,12 +21,10 @@ afterEach(async () => { for (const p of folders.splice(0)) await rm(p, { recursi
 const temp = async () => { const p = await mkdtemp(resolve(tmpdir(), "robin-phone-proof-")); folders.push(p); return p; };
 const [SONNET, TERRA] = PHYSICAL_MODELS;
 const evidences = () => reviewedPhysicalStates().map(s => s.evidence);
-/** The enabled rows of public.scan_marking_evaluation_prices on 2026-11-07 (evidence_hash, maximum_micros). Fixtures, not code. */
 const LEDGER_ENABLED: Record<string, { hash: string; maximumMicros: number }> = {
   "anthropic/claude-sonnet-5.5": { hash: "caf1ec5580ae81b87df0bcd396c58c594ef3acb67457633c76f05d3352ba6278", maximumMicros: 4_040_960 },
   "openai/gpt-6.1-terra": { hash: "669916576e5f10e6cff3a77539a98f68f35bbf2452276568e2b02bf6c70bc71e", maximumMicros: 2_335_721 },
 };
-/** Refreshes as refresh_scan_marking_evaluation_price does: only from an enabled reviewed row. */
 function ledgerBudget(mem: ReturnType<typeof memoryBudget>, enabled = LEDGER_ENABLED) {
   const refreshed: string[] = [];
   const budget: EvaluationBudget = { ...mem.budget, refresh: async ({ approved }) => {
@@ -48,7 +46,6 @@ function pages(): PhysicalPage[] {
 }
 const mapping = (): PhysicalMapping => ({ version: 1, madeUpRobinOnly: true, photos: [{ file: "iphone.jpg", pdf_page: 2, device: "iphone", clarity: "clear" }, { file: "android.jpg", pdf_page: 2, device: "android", clarity: "unclear" }] });
 function blankTruth(): Record<string, string>[] {
-  // These supplied synthetic test readings are blank. No key or model fills human truth.
   return truthTemplate(mapping(), pages()).map(r => ({ ...r, intended_result: "blank", reading_state: "blank" }));
 }
 let blankJpegPromise: Promise<Buffer> | null = null;
@@ -131,7 +128,6 @@ describe("physical human truth", () => {
     }
     expect(physicalTruth(mapping(), pages(), writeTruthCsv(rows)).get("iphone.jpg")!.find(t => t.format === "two-ways")!.result).toBe("wrong");
   });
-  // #852: a wrong operation ticked makes the item wrong even when the answer box cannot be read.
   it("accepts an unreadable answer under a wrong item only when the reader also reads it wrong", () => {
     const tick = (operation: string) => {
       const rows = blankTruth();
@@ -145,9 +141,7 @@ describe("physical human truth", () => {
     const truth = physicalTruth(mapping(), pages(), writeTruthCsv(tick("\u2212"))).get("iphone.jpg")!.find(t => t.format === "tick-and-number")!;
     expect(truth.result).toBe("wrong");
     expect(truth.readings.find(r => r.regionId === "answer")).toMatchObject({ state: "uncertain", issue: "blurry" });
-    // The right operation with an unreadable answer leaves the item unknown: a "wrong" label there is refused.
     expect(() => physicalTruth(mapping(), pages(), writeTruthCsv(tick("+")))).toThrow("human-truth-reader-conflict");
-    // An unreadable region still never sits under a right item, and still needs its issue.
     const right = tick("\u2212"); for (const r of right.filter(r => r.format === "tick-and-number" && r.photo === "iphone.jpg")) r.intended_result = "right";
     expect(() => physicalTruth(mapping(), pages(), writeTruthCsv(right))).toThrow("uncertain-truth-needs-issue");
     const noIssue = tick("\u2212"); noIssue.find(r => r.format === "tick-and-number" && r.photo === "iphone.jpg" && r.region_id === "answer")!.reading_issue = "";
@@ -184,7 +178,6 @@ describe("physical plans, journals and accounting", () => {
     expect(() => validateComparisonManifest({ ...input.set, version: 1, synthetic: true } as never)).toThrow();
     const initial = physicalReport(input.set, [], evidences(), input.run);
     expect(initial).toMatchObject({ complete: false, passed: false, totalPhotos: 2, counts: { photos: 2, itemLabels: 18, aiMarked: 18, parent: 0 } });
-    // D-267's clear denominator holds only AI-markable items; the one with team items keeps all 9.
     const clear = TWO_WAYS_METHOD_MARKS ? 9 : 8;
     expect(initial.models.map(m => [m.model, m.denominator, m.clearDenominator, m.clearDenominatorWithTeam, m.parentMethods])).toEqual([[SONNET.model, 18, clear, 9, 0], [TERRA.model, 18, clear, 9, 0]]);
   });
@@ -201,7 +194,6 @@ describe("physical plans, journals and accounting", () => {
     const report = physicalReport(input.set, [], evidences(), input.run);
     expect(report).toMatchObject({ passed: false, complete: false, refusedPhotos: 1, totalPhotos: 2 });
     await rm(resolve(input.out, input.set.photos[0].photo.image.path)); await rm(resolve(input.out, `images/${input.set.photos[0].photo.id}-oriented.jpg`));
-    // Reseal a refused set as preparation would do. It still cannot authorize inference.
     await durableJson(resolve(input.out, "set.json"), input.set); await rm(resolve(input.out, "plan.json")); await rm(resolve(input.out, "plan-hash.json"));
     const sealed = await sealPhysicalPlan(input.out, input.set, root, 15_000_000);
     let fetched = 0;
@@ -226,9 +218,6 @@ describe("physical plans, journals and accounting", () => {
       fetch: async (_url, init) => { fetched++; return response(input.set.photos[0].photo, modelOf(init)); } })).rejects.toThrow("fatal");
     expect(fetched).toBe(stage === "reserved" ? 0 : 1); expect([...mem.holds.values()]).toEqual([null]); expect(mem.settles()).toBe(0);
   });
-  // #816: each case gets its own fresh folder (the execution marker makes a folder single-use) and its own test, so
-  // three fixture-and-run cycles of disk work never share one time limit. The clock and the wait are injected, so no
-  // case reads wall time, and none of them may wait.
   describe("stops unknown usage and counts malformed output as a schema failure", () => {
     const stillClock = () => { const waits: number[] = []; return { waits, now: () => 1000, wait: async (ms: number) => { waits.push(ms); } }; };
     it("stops an unknown 503 outcome and keeps its hold", async () => {
@@ -276,7 +265,6 @@ describe("physical plans, journals and accounting", () => {
   it("replays saved HTTP without inference and rejects a copied or edited result", async () => {
     const input = await setAndPlan("local-fake"); await fakePhysicalHttp(input.out, input.set, input.plan, input.run);
     const original = JSON.parse(await readFile(resolve(input.out, "results.json"), "utf8")) as ComparisonResult[];
-    // The fake reads every label; items our team marks are not model unsure under D-267, so it passes.
     expect(physicalReport(input.set, original, evidences(), input.run).passed).toBe(true);
     const refused = structuredClone(input.set); refused.photos[0].status = "refused"; refused.photos[0].reason = "wrong-page-qr";
     expect(physicalReport(refused, original, evidences(), input.run)).toMatchObject({ passed: false, complete: false, refusedPhotos: 1 });
@@ -292,14 +280,12 @@ describe("physical plans, journals and accounting", () => {
 });
 
 describe("Sonnet and Terra side by side", () => {
-  /** Fake readings: Terra reads the decimal item as wrong and is unsure of the whole-number item; Sonnet reads the labels. */
   const terraDiffers = (p: ComparisonPhoto, m: { model: string }) => {
     const out = labelledOutput(p) as { readings: { item: string; region: string; state: string; text: string | null; issue: string | null }[] };
     if (m.model !== TERRA.model) return out;
     const items = expectedItems(p.frame), decimal = `i${items.findIndex(e => p.truth.find(t => t.itemId === e.identity.itemId)!.format === "decimal") + 1}`;
     return { readings: out.readings.map(r => r.item === decimal ? { ...r, state: "written", text: "431", issue: null } : r.item === "i1" ? { ...r, state: "uncertain", text: null, issue: "blurry" } : r) };
   };
-  // Blank truth on the two-ways item: code reads it blank with the method rules on, and our team marks it with them off.
   const twoWaysBlank = TWO_WAYS_METHOD_MARKS ? { blank: 2, unsure: 0, clearUnsure: 0, clearUnsureRate: 0, unsureRate: 0 } : { blank: 0, unsure: 2, clearUnsure: 1, clearUnsureRate: 1, unsureRate: 1 };
   const team = TWO_WAYS_METHOD_MARKS ? 0 : 1;
   async function fakeRun(trackCleanup = true) {
@@ -337,7 +323,6 @@ describe("Sonnet and Terra side by side", () => {
   });
   it("reports wrong marks, wrong marked right, clear unsure, two-ways, cost and latency for each model", () => {
     const { report } = sharedFake, [sonnet, terra] = report.models;
-    // Our team marks the two-ways item while the method rules are off: D-267 leaves it out, so a perfect reader passes.
     expect(sonnet).toMatchObject({ model: SONNET.model, endpoint: "google-vertex/global", wrongMarks: 0, wrongAsRight: 0, clearUnsure: 0, clearUnsureWithTeam: team, passed: true, complete: true,
       twoWays: { items: 2, right: 0, wrong: 0, wrongMarks: 0, wrongAsRight: 0, ...twoWaysBlank } });
     expect(terra).toMatchObject({ model: TERRA.model, endpoint: "azure", wrongMarks: 2, wrongAsRight: 0, clearUnsure: 1, clearUnsureWithTeam: 1 + team, passed: false, complete: true,
@@ -353,14 +338,12 @@ describe("Sonnet and Terra side by side", () => {
     expect(text).toContain("Clear unsure rate");
     expect(text).toContain("Two-ways unsure (clear)");
     expect(text).toContain("D-267 at most 5%");
-    // Both counts, each with its numbers: the D-267 figure on AI-markable items, and the one with team items.
     expect(text).toContain(`1/${9 - team} (${(1 / (9 - team) * 100).toFixed(1)}%; D-267 at most 5%, AI-markable items only)`);
     expect(text).toContain(`${1 + team}/9 (${((1 + team) / 9 * 100).toFixed(1)}%; with ${team} team item${team === 1 ? "" : "s"})`);
     if (!TWO_WAYS_METHOD_MARKS) expect(text).toContain("reads 100% while the method switch is off");
   });
   it("re-scores saved model output through the current method rules on replay, with no new call", async () => {
     const { input } = await fakeRun(), journal = resolve(input.out, "journal");
-    // Saved results from older rules: every item read Right. Replay must use what the current rules make of the raw output.
     const results = JSON.parse(await readFile(resolve(input.out, "results.json"), "utf8")) as ComparisonResult[];
     const older = (r: ComparisonResult) => ({ ...r, observations: r.observations.map(o => ({ ...o, result: "right" as const, state: "scored" as const })) });
     await durableJson(resolve(input.out, "results.json"), results.map(older));
@@ -562,7 +545,6 @@ describe("cost estimate and credit preflight", () => {
 
 describe("fixed 40 set in the same paid step", () => {
   const states = () => evidences().map(evidence => ({ evidence, maximumMicros: reserveMaximum(evidence) }));
-  /** Two photos stand in for the fixed set: the seal and the run do not depend on the count. */
   async function withFixed(maxMicros = 15_000_000) {
     const out = await temp(); await mkdir(resolve(out, "images"));
     await durableJson(resolve(out, "owner.json"), { owner: "local-test-owner" }, true);
@@ -663,7 +645,6 @@ describe("public physical geometry", () => {
   });
 });
 
-// #852: the production route on one phone. Sonnet 5.5 on anthropic, iPhone photos only.
 describe("one phone on the production route", () => {
   const [PRODUCTION] = selectComparisonModels(["anthropic/claude-sonnet-5.5@anthropic"]);
   const iphoneOnly = (): PhysicalMapping => ({ ...mapping(), photos: mapping().photos.filter(p => p.device === "iphone") });
@@ -695,7 +676,6 @@ describe("one phone on the production route", () => {
     expect(state.maximumMicros).toBe(4_040_960);
     expect(reviewedPhysicalSource([PRODUCTION]).snapshotDate).toBe("2026-11-14");
     expect(reviewedPhysicalSource().snapshotDate).toBe("2026-11-06");
-    // A pair with no pinned evidence is refused, and so are two pairs of one model.
     expect(() => reviewedPhysicalStates(selectComparisonModels(["z-ai/glm-5.3-flash"]))).toThrow("reviewed-evidence-changed");
     expect(() => physicalSettings(1_000_000, [PRODUCTION, SONNET])).toThrow("invalid-physical-models");
     expect(physicalSettings(1_000_000, [PRODUCTION], ["iphone"])).toMatchObject({ models: [{ model: PRODUCTION.model, endpoint: "anthropic", providerName: "Anthropic" }], devices: ["iphone"], bothPhones: false, prompt: "whole-page-scalar-readings-v13" });
@@ -717,7 +697,6 @@ describe("one phone on the production route", () => {
     expect(text).toContain("iPhone only: Android not tested. This run cannot meet the two-phone #852 bar.");
     expect(text).toContain("Sonnet 5.5 (anthropic)");
     expect(text).not.toContain("Terra");
-    // Replay checks result identity against the run's own pair, not the model's first pinned pair.
     const replayed = JSON.parse(await readFile(resolve(await replayPhysical(input.out, resolve(await temp(), "replay"), root), "report.json"), "utf8"));
     expect(replayed).toMatchObject({ bothPhones: false, meetsTwoPhoneBar: false, models: [{ model: PRODUCTION.model, endpoint: "anthropic" }] });
   });

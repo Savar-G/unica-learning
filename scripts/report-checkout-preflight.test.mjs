@@ -237,7 +237,6 @@ test("a signed-in card update is neither report evidence nor a blocker, open or 
   const history = await fixture({ customers: [session(), update(), update({ id: "cs_live_Open", status: "open" })], open: [update({ status: "open" })] }).run();
   assert.equal(history.clear, true);
   assert.equal(history.openUnverified, 0);
-  // It cannot stand in for the saved card's report setup.
   const alone = await fixture({ customers: [update()] }).run();
   assert.equal(alone.clear, false);
   assert.equal(alone.stripeUnverified, 1);
@@ -256,7 +255,6 @@ for (const [label, metadata, fields] of [
   });
 }
 
-// The open scan holds a link whose own shape is wrong. A well-formed link is matched to a tracked card afterwards.
 for (const [label, metadata, fields] of [
   ["a mismatched client reference", UPDATE, { client_reference_id: uuid(9) }],
   ["a v2 marker", { ...UPDATE, v2_attempt_id: uuid(6) }, {}],
