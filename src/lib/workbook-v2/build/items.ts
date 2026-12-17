@@ -373,7 +373,8 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
 /**
  * Easy to hard down the side: the difficulty decides the order and questions of two rows may mix. Questions of equal
  * difficulty keep the row order of the bank (the sort is stable). Scores compare only inside one shape, so only rows of
- * one shape in sequence mix. Authored row order keeps each row together, sorting mixed questions within it.
+ * one shape in sequence mix. Authored row order keeps each row together, sorting mixed questions within it. A split
+ * row and its immediately following `-large` half sort together.
  * A row in order keeps its own sequence in either mode. Each item names its row.
  */
 function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null,
@@ -389,7 +390,7 @@ function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastFo
       face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question),
     }));
     const run = runs.at(-1);
-    if (!rowOrder && run && !run.ordered && !ordered && run.items[0].shape === shape.id) run.items.push(...items);
+    if ((!rowOrder || row.id === run?.items[0].rowId + "-large") && run && !run.ordered && !ordered && run.items[0].shape === shape.id) run.items.push(...items);
     else runs.push({ items, ordered });
   }
   const sorted = runs.map(({ items, ordered }) => ({ ordered, items: ordered ? items : items.sort((a, b) => a.difficulty - b.difficulty) }));
