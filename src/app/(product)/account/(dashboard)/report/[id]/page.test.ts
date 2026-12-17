@@ -83,6 +83,8 @@ vi.mock("@/lib/report-loading-server", () => ({ parentReportReader: () => ({}), 
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin@example.test" }) }));
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undefined }));
+const placedLower = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/lower-placement-server", () => ({ placedLower }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => state.previewFlow ? flowDb : state.testAccount || state.adminAvailable || state.checkout ? {
@@ -231,6 +233,7 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
+  placedLower.mockReset().mockResolvedValue(false);
   checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   reportRushState.mockReset().mockResolvedValue({ state: null, rushed: false });
   loadV2.mockReset();
@@ -313,6 +316,19 @@ describe("a family the switch does not open to", () => {
     await expect(out).toMatchFileSnapshot("./report-waitlist.golden.html");
     expect(out).toContain("Join the waitlist");
     expect(out).not.toContain("pd-");
+  });
+});
+
+// UNI-383: placedLower is true for a child since placed below Level 3, and when the newest test cannot be read.
+describe("an older report of a child since placed in Level 2", () => {
+  it("still opens, and sells nothing", async () => {
+    placedLower.mockResolvedValue(true);
+    const out = await open();
+    expect(placedLower).toHaveBeenCalledWith(CHILD);
+    expect(out).toContain("Leah");
+    expect(out).not.toContain("CAD 79.99");
+    expect(out).not.toContain("Start Leah&#x27;s plan");
+    expect(planOffer).not.toHaveBeenCalled();
   });
 });
 

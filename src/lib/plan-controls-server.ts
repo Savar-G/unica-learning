@@ -8,6 +8,7 @@ import { stripePauses } from "@/lib/plan-pause-stripe";
 import type { PauseContext, PauseOperation, PauseQuote, PauseSeams } from "@/lib/plan-pause";
 import type { ParentPlan } from "@/lib/parent-plan";
 import { planPrice } from "@/lib/subscription-plan";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { customerSubscriptions, CARD_READ } from "@/lib/stripe-subscriptions";
 import { planNotOver } from "@/lib/card-reconcile";
 import { applyPlanStart } from "@/lib/plan-state";
@@ -104,6 +105,9 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
   const { data, error } = await db.from("card_setups").select("id,child_id,stripe_customer_id,card_saved_at,price,plan").eq("id", card).eq("parent_id", parent).maybeSingle();
   if (error) throw new Error(`restart owner: ${error.message}`);
   if (!data?.stripe_customer_id || !data.card_saved_at) return { ok: false as const, error: "not_found" };
+  // UNI-383: no restart for a child whose newest finished test is below the levels sold. Asked before any call to Stripe,
+  // and for an unfinished restart too: the webhook or the daily re-read settles one that already landed.
+  if (await lowerPlacement(db, data.child_id)) return { ok: false as const, error: "placed_lower" };
   const context = await planControlContext(db, parent, card);
   if (!context) return { ok: false as const, error: "not_found" };
   const agreed = planPrice(Number(data.price), data.plan), revision = nullable(context.revision) ?? "";

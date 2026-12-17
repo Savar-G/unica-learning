@@ -6,7 +6,7 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-style";
 import { pageMetadata } from "@/lib/metadata";
-import { lowerPlacement } from "@/lib/lower-placement";
+import { placedLower } from "@/lib/lower-placement-server";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
 import { reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
@@ -118,16 +118,6 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
       <ReportCard view={view} next={next} newTest={newTest} firstPages={firstPages} progress={progressPreview(view)} />
     </SupportPage>
   );
-}
-
-/** Whether the child's newest finished placement is below the levels sold. True when it cannot be read: nothing is sold then. */
-async function placedLower(childId: string): Promise<boolean> {
-  const admin = adminClient();
-  if (!admin) return true;
-  return lowerPlacement(admin, childId).then((lower) => lower !== null, (error) => {
-    console.error("[report] newest placement read failed", error instanceof Error ? error.message : String(error));
-    return true;
-  });
 }
 
 /**

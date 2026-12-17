@@ -138,6 +138,37 @@ describe("the release switch", () => {
   });
 });
 
+// UNI-383: whatever lets the child through, one placed below the levels sold gets no book.
+describe("a child placed below the levels sold", () => {
+  it("is left out and counted, with real families off or on, and the next child still gets a book", async () => {
+    for (const realFamilies of [false, true]) {
+      const s = setup({ mode: "families" });
+      const low = s.w.family(1), next = s.w.family(2);
+      for (const f of [low, next]) { s.w.claim(f, T0 - 10 * MIN + f.n); s.testAccounts.add(f.parentId); s.openPlans.add(f.childId); }
+      s.lower.add(low.childId);
+      const r = ran(await s.step({ realFamilies, tests: realFamilies ? "" : `${low.parentId},${next.parentId}` }));
+      expect(r).toMatchObject({ due: 2, prepared: 1, skipped: 1, errors: 0, outcomes: { queued: 1, "refused:placed-lower": 1 } });
+      expect(s.w.chainOf(low)).toBeUndefined();
+      expect(s.w.m.state.runs.map(run => run.childId)).toEqual([next.childId]);
+      // A later finished test at Level 3 or above lifts it.
+      s.lower.delete(low.childId);
+      expect(ran(await s.step({ realFamilies, tests: realFamilies ? "" : `${low.parentId},${next.parentId}` }))).toMatchObject({ prepared: 1 });
+      expect(s.w.chainOf(low)?.runId).toBeTruthy();
+    }
+  });
+
+  it("gets nothing when the newest test cannot be read", async () => {
+    const s = setup({ mode: "families" });
+    const f = s.w.family(1);
+    s.w.claim(f, T0 - 10 * MIN);
+    s.openPlans.add(f.childId);
+    const r = ran(await s.step({ placedLower: async () => { throw new Error("down"); } }));
+    expect(r).toMatchObject({ prepared: 0, errors: 1 });
+    expect(s.w.chainOf(f)).toBeUndefined();
+    expect(s.w.m.state.runs).toEqual([]);
+  });
+});
+
 describe("the step", () => {
   it("with no planner answers planner-not-ready before any read or write", async () => {
     const s = setup({ mode: "families" });

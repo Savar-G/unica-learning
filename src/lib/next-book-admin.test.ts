@@ -61,6 +61,18 @@ describe("Prepare from snapshot", () => {
     expect(await s.press(real, { realFamilies: true })).toEqual({ ok: true, line: "Next book queued." });
   });
 
+  it("refuses a child placed below the levels sold with its reason, and one whose newest test cannot be read, before any write (UNI-383)", async () => {
+    const s = setup();
+    const f = s.w.family(1);
+    s.add(f);
+    s.w.claim(f, T0 - MIN);
+    const line = "This child was placed in Level 2. Level 2 workbooks aren't ready yet.";
+    for (const realFamilies of [false, true]) expect(await s.press(f, { realFamilies, placedLower: async () => line })).toEqual({ ok: false, error: "placed-lower", line });
+    expect(await s.press(f, { placedLower: async () => { throw new Error("down"); } })).toMatchObject({ ok: false, error: "unavailable" });
+    expect(s.w.writes).toEqual([]);
+    expect(s.w.m.state.runs).toEqual([]);
+  });
+
   it("uses the book's claim when there is one", async () => {
     const s = setup();
     const f = s.w.family(1);
