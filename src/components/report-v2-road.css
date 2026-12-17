@@ -154,8 +154,8 @@
   .report-v2-road[data-short] .report-v2-road-flag[data-end="start"] { margin-block-start: 0; }
   .report-v2-road[data-short] .report-v2-road-flag[data-end="start"]::before {
     position: absolute;
-    inset: 36px auto auto 1px;
-    width: 2px;
+    inset: 36px auto auto 1.1px;
+    width: 2.2px;
     height: 36px;
     background: var(--report-ink);
     content: "";
