@@ -782,7 +782,7 @@ describe("buildV2ReportFromStore", () => {
     expect(older.card.next).toMatchObject({ ...none, older: { link: { href: "/account/report/newest" } } });
     const unread = await card(async () => { throw new Error("down"); });
     expect(unread.report.older).toBe("unread");
-    expect(unread.card.next).toMatchObject({ ...none, older: null });
+    expect(unread.card.next).toMatchObject({ ...none, older: { text: "We couldn't load the next step. Please reload the page.", link: null } });
     for (const one of [older.card, unread.card]) {
       expect(one).toMatchObject({ included: null, placement: { level: "Level 6", goal: before.card.placement.goal }, date: before.card.date, found: { strong: before.card.found.strong, work: before.card.found.work }, full: before.card.full });
       expect(one.reach).toMatchObject({ start: null, below: null, steps: before.card.reach?.steps });

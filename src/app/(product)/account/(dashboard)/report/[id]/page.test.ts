@@ -341,13 +341,13 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(planOffer).toHaveBeenCalledTimes(1);
   });
 
-  it("shows no next step and no note when the newest test cannot be read", async () => {
+  it("sells nothing and asks for a reload when the newest test cannot be read", async () => {
     olderReport.mockResolvedValue("unread");
     const out = await open();
     expect(out).toContain("Leah");
     expect(out).not.toMatch(SELLING);
     expect(out).not.toContain("This is an older result.");
-    expect(out).not.toContain('id="rpt-next"');
+    expect(out).toContain("We couldn&#x27;t load the next step. Please reload the page.");
     expect(planOffer).not.toHaveBeenCalled();
   });
 });
@@ -702,7 +702,9 @@ describe("a v2 attempt id", () => {
     loadV2.mockResolvedValue({ ...loaded, report: { ...loaded.report, purchase: { kind: "none", reason: "report-only" }, older: "unread" } });
     const unread = await open();
     expect(unread).not.toContain("This is an older result.");
-    expect(unread).not.toContain('id="rpt-next"');
+    expect(unread).not.toContain("waitlist");
+    // A paused report has no next step, so there is nothing to reload for.
+    expect(unread.includes("We couldn&#x27;t load the next step. Please reload the page.")).toBe(!paused);
   });
 
   // UNI-345 (P6): the parent's last step after the test opens the report with ?ready=1, under the banner; the report is unchanged.

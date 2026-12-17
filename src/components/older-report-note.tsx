@@ -5,6 +5,6 @@ import type { OlderReportNote as Note } from "@/lib/older-report";
 export function OlderReportNote({ note }: { note: Note }) {
   return <>
     <p>{note.text}</p>
-    <p><Link href={note.link.href}>{note.link.label}</Link></p>
+    {note.link && <p><Link href={note.link.href}>{note.link.label}</Link></p>}
   </>;
 }

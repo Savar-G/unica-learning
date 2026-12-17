@@ -78,7 +78,8 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   const { childId } = report;
   // UNI-383: an older report sells nothing to a child since placed below Level 3, or while that cannot be read.
   const older = await olderReport(childId, id);
-  if (paused || older) return <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside older={older} /></SupportPage>;
+  // A paused report has no next step to reload for, so a failed read leaves it as it is.
+  if (paused || older) return <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside older={paused && older === "unread" ? null : older} /></SupportPage>;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
 
@@ -182,7 +183,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     : candidateCard;
   // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
   const older = v2.status === "found" ? v2.report.older : null;
-  const olderNote = v2.status === "found" ? olderReportNote(older, v2.report.view.childName) : null;
+  const olderNote = v2.status === "found" && !(ctx.paused && older === "unread") ? olderReportNote(older, v2.report.view.childName) : null;
   const requestPreview = !older && admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
