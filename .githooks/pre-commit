@@ -1,0 +1,7 @@
+#!/bin/sh
+set -eu
+if [ "$(bun --revision)" != '1.5.0-canary.1+20acd7811' ]; then
+  echo "Install the Bun canary pinned in mise.toml for native lint." >&2
+  exit 1
+fi
+exec hk run pre-commit

@@ -87,6 +87,8 @@ These checks, the push hook and the app and voice test scripts share one queue a
 
 The change check selects up to 12 related app test files. It prioritizes edited tests, recent failures, tests beside edited code and direct imports, using recorded test times to break ties. Known file readers, relevant tooling tests and the affected voice suite run separately. For a specific case, use `npm test -- path/to/example.test.ts`. A manual `npm test` still runs the full app suite.
 
+Install the versions of hk and Bun in [mise.toml](mise.toml) with `mise install` in an activated mise shell. Run `npm run hooks:install` once if you reuse dependencies. The pre-commit hook formats staged JavaScript and TypeScript with Bun, then lints those files with the repository's Oxlint configuration. hk temporarily stashes unstaged changes.
+
 Commit before running the checks to let the next push reuse a successful `check:fast` for up to ten minutes. The hook checks that the commit, clean worktree, base, Node runtime and dependency installation still match. Run `npm run check:fast` to force a fresh check.
 
 For edits to the placement engine, marking, stored placement, test rows, coordinate parsing or workbook starts, GitHub also runs `npm run check:coverage` on pull requests. The focused suites in `scripts/changed-coverage.mjs` must execute statements and functions starting on added or edited lines. Add a test that checks the result, or include its existing suite in the mapping. Executing a line alone cannot establish that the result is correct.

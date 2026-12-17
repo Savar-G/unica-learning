@@ -1,0 +1,29 @@
+amends "hk:/Config.pkl"
+
+hooks {
+  ["pre-commit"] {
+    stash = true
+    fix = true
+    steps {
+      ["format"] {
+        glob = "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}"
+        check = "bun fmt --check {{ files }}"
+        fix = "bun fmt {{ files }}"
+      }
+      ["lint"] {
+        depends = List("format")
+        glob = "**/*.{ts,tsx,js,jsx,mjs,cjs,mts,cts}"
+        check = "bun lint --no-script {{ files }}"
+      }
+    }
+  }
+  ["pre-push"] {
+    steps {
+      ["verify"] {
+        always = true
+        stdin = "{{ hook_stdin }}"
+        check = "node scripts/pre-push-check.mjs --hook"
+      }
+    }
+  }
+}
