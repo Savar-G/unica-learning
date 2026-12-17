@@ -81,7 +81,7 @@ it("answers the database's refusal as 409, an unknown book as 404 and a failure 
   h.answer = { data: null, error: { message: "boom" } };
   res = await voidBook();
   expect(res.status).toBe(503);
-  expect(await res.json()).toEqual({ ok: false, line: "The database is unavailable. Nothing was changed. Try again later." });
+  expect(await res.json()).toEqual({ ok: false, line: "We could not confirm the change. Reload the page to check before trying again." });
   h.answer = { data: { status: "deleted" }, error: null };
   expect((await voidBook()).status).toBe(503);
   h.db = false;

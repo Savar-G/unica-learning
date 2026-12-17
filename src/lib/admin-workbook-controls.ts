@@ -36,7 +36,7 @@ export const VOID_REASON_MAX = 500;
 const LEVEL_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const TOPIC_CODE = /^(?:[1-9][0-9]?|Calc [12])-[1-9][0-9]?$/;
 const ISO_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
-const UNAVAILABLE = "The database is unavailable. Nothing was changed. Try again later.";
+const UNAVAILABLE = "We could not confirm the change. Reload the page to check before trying again.";
 
 type Parsed<T> = ({ ok: true } & T) | { ok: false; line: string };
 

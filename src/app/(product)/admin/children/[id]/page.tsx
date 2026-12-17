@@ -54,10 +54,12 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
   const mix = bookMix(learning);
   const shipped = workbooks.filter(w => w.status === "shipped");
   const isTest = tests.isTest(c.parent_id);
+  // The dashboard also tags team families as tests. Only a test_accounts row permits a start sheet.
+  const familyState = v2FamilyState(admin, c.parent_id);
   const [requests, production, startForm, instructions, nextBook, scanViews, firstPages, v2, lower] = await Promise.all([
     adminClient()?.from("workbook_restart_requests").select("generation,requested_at").eq("child_id", c.id).is("run_id", null),
     familyProduction(admin, c.parent_id, now),
-    isTest ? loadStartSheetForm(c.id) : null,
+    familyState.then(({ test }) => test ? loadStartSheetForm(c.id) : null),
     loadBookInstructions(admin, c, workbooks),
     // #476: "Prepare from snapshot" for the child's delivered book 1. With no planner nothing is read for it; a failed read
     // shows a note and never breaks this page.
@@ -74,7 +76,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
     // The first pages of Workbook 1 (docs/first-pages.md); a failed read shows none and never breaks this page.
     loadAdminFirstPages(c.id).catch(() => ({ sets: [], newestTest: null })),
     // UNI-408: the family gets v2 workbooks (on the v2 list, or in test_accounts; a team family alone is not v2).
-    v2FamilyState(admin, c.parent_id),
+    familyState,
     // UNI-383: the newest placement is below the levels sold. A failed read says so and never breaks this page.
     placedLower(c.id),
   ]);
@@ -129,7 +131,7 @@ export default async function ChildPage({ params }: PageProps<"/admin/children/[
       <BookInstructions child={c} note={learning?.note ?? ""} data={instructions} />
       <h3>First pages of Workbook 1</h3>
       <AdminFirstPages sets={firstPages.sets} newestTest={workbooks.length === 0 ? firstPages.newestTest : null} child={c.first_name} />
-      {isTest && <>
+      {v2.test && <>
         <h3>Start sheet (test families only)</h3>
         {startForm === null ? <p className="adm-note">The start sheet could not be read right now. Reload the page in a minute.</p>
           : startForm.start ? <p className="adm-note">{c.first_name} starts in {startForm.levels.find((l) => l.id === startForm.start?.levelId)?.name ?? startForm.start.levelId}{startForm.start.sheetId ? <>, at sheet <span className="adm-mono">{startForm.start.sheetId}</span></> : null}.</p>
