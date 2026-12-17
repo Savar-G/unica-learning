@@ -37,7 +37,7 @@ describe("a Level 5 sheet that opens its topic", () => {
     const renderer = await openRenderer(testAssets());
     const pages = await fitDrawnWorkbookPages(renderer, first.pages);
     const drawn = await renderer.render(pages);
-    expect(checkLayout({ pages, items: first.items, drawn, wholeBook: false, issuedLayout: first.issuedLayout })).toEqual([]);
+    expect(checkLayout({ pages, items: first.items, drawn, wholeBook: false })).toEqual([]);
   });
 
   const CHILDREN = Array.from({ length: 40 }, (_, i) => `made-up-child-${i}`);

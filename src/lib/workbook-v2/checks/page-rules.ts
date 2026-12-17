@@ -3,7 +3,7 @@ import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 // The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
 // level check proves that each question stands in the place that its planned template gives it.
-import { CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, isExampleTemplate, isBookLcm, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { DIVISION_REVIEW, isExampleTemplate, isBookLcm, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { isRationalStoryTemplate } from "../layout/rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
@@ -288,7 +288,7 @@ function isBelowAnother(page: PageModel, item: BookItem): boolean {
 
 const ITEM_ROLES = ["slot", "label", "question"] as const;
 
-function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: number, rewriteAside?: true, issuedLayout = false): void {
+function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: number, rewriteAside?: true): void {
   const parts = new Map<RegionRole, Region>();
   // A stack and a bracket with lines of work are worked on the page. Other brackets may still sit in a template with a work area; all other faces are worked in the head and have none.
   const workLines = item.face.kind === "bracket" ? item.face.workLines : 0;
@@ -365,11 +365,11 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   if (!question) return;
   if (bookGuided && slot && label) {
     bookGuidedPrint(item, slot, label, question, areas, parts.get("work")?.rect ?? null, tell,
-      finalColumn === undefined ? undefined : { left: finalColumn, rewriteAside }, isCompactBookFraction(page.template), issuedLayout);
+      finalColumn === undefined ? undefined : { left: finalColumn, rewriteAside }, isCompactBookFraction(page.template), page.sourceLayout);
     return;
   }
   if (compactEquation) {
-    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored, issuedLayout);
+    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored, page.sourceLayout);
     return;
   }
   if (isStoryPairTemplate(page.template) && item.face.kind === "fields" && slot && label) {
@@ -539,7 +539,7 @@ export function checkPageFrame(page: PageModel, slotRects: readonly Rect[] = [])
 }
 
 /** The problems of one page, in plain words. `items` may hold the items of other pages too. */
-export function checkPage(page: PageModel, items: readonly BookItem[], requireFullPage = templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE, issuedLayout = false): string[] {
+export function checkPage(page: PageModel, items: readonly BookItem[], requireFullPage = templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE): string[] {
   const problems: string[] = [];
   const tell: Tell = (problem) => {
     const text = `Page ${page.page}: ${problem}.`;
@@ -566,7 +566,7 @@ export function checkPage(page: PageModel, items: readonly BookItem[], requireFu
     region.role === "answer" && region.item && bookAnswers.get(region.item) === region.part ? [region.rect.x] : []) : [];
   if (bookEdges.length && !near(Math.min(...bookEdges), Math.max(...bookEdges))) tell("the final answer boxes must start in one column");
   const finalColumn = guided ? checkGuidedFinalColumn(page, onPage, tell) : bookEdges.length ? Math.max(...bookEdges) : undefined;
-  const rewriteAside = !issuedLayout && isCompactBookFraction(page.template) && hasMixedBookGuides(onPage) ? true : undefined;
-  for (const item of onPage) checkItem(page, item, tell, finalColumn, rewriteAside, issuedLayout);
+  const rewriteAside = page.sourceLayout && isCompactBookFraction(page.template) && hasMixedBookGuides(onPage) ? true : undefined;
+  for (const item of onPage) checkItem(page, item, tell, finalColumn, rewriteAside);
   return problems;
 }

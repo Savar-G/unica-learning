@@ -42,7 +42,7 @@ export interface GuidedFractionPlace {
   guidedFraction: true;
   bookFraction?: true;
   leftAnchored?: boolean;
-  issuedLayout?: true;
+  sourceLayout?: true;
   slot: Rect;
   label: Rect;
   question: Rect;

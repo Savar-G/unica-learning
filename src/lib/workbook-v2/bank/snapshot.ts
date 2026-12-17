@@ -3,7 +3,9 @@ import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 // other module can trust its ids, references, limits and item counts.
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
+import { contentRulesFor } from "../checks/content-rules";
 import { deepFrozen, ownCopy } from "../layout/copies";
+import { sourceLibrary } from "../layout/source-layout";
 import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fraction-slots";
 import { isBookFractionTemplate } from "../layout/guided-fraction";
 import { authoredEquationFits } from "../layout/example";
@@ -541,7 +543,6 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   const place = "The snapshot";
   const plain = plainCopy(place, given);
   if (!plain.ok) return plain;
-  const library = frozenLibrary(templates);
   const r = new FieldReader();
   const fields = r.object(place, plain.value, ["format", "id", "level", "topics", "sheets"], STORY_FIELDS);
   if (!fields) return { ok: false, problems: r.problems };
@@ -549,6 +550,7 @@ export function validateSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES, 
   if (fields.format !== SNAPSHOT_FORMAT) r.problem(place, `format must be ${SNAPSHOT_FORMAT}`);
   const id = r.id(place, fields);
   const level = readLevel(r, fields);
+  const frozen = frozenLibrary(templates), library = contentRulesFor(level) ? sourceLibrary(frozen) : frozen;
   const rawSheets = r.list(place, fields, "sheets", { allowEmpty: allowEmptySheets });
   const topics = level ? r.list(place, fields, "topics").map((t, i) => readTopic(r, t, i, level.name, shapes, allowEmptySheets)).filter((t) => t !== null) : [];
   const sheets = rawSheets.map((s, i) => readSheet(r, s, i, { shapes, templates: library, stories, sealedProofSides })).filter((s) => s !== null);

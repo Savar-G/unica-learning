@@ -79,7 +79,8 @@ describe("the rules of a level version, from a new book to a rebuilt one", () =>
     if (typeof saved === "string") throw new Error(saved);
     expect(saved.book).not.toHaveProperty("contentRules");
     const plan = planBook(saved, undefined, undefined, STORED_BOOK);
-    expect(plan).toMatchObject({ ok: true, issuedLayout: true, inputHash: made.record.inputHash });
+    expect(plan).toMatchObject({ ok: true, inputHash: made.record.inputHash });
+    expect(plan.ok && plan.pages.some(page => page.sourceLayout)).toBe(false);
   });
 
   it("finishes a book of such a version that was reserved before its upload stopped", async () => {

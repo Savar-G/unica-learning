@@ -6,6 +6,7 @@ import { CONTENT_WIDTH, contentLeft, MIXED_REWRITE_TEMPLATE, type Answer, type B
 import { PRINTED_ROLES } from "../type-roles";
 import { buildPages, itemRegions } from "./build-pages";
 import { placeRewrite, rewriteBox, rewriteTermCount, REWRITE_TEMPLATES } from "./fraction-rewrite-place";
+import { sourceTemplate } from "./source-layout";
 import { fitProblem, placeProblem, TEMPLATES } from "./templates";
 import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
@@ -128,7 +129,7 @@ describe("numerator-only rewrite worksheets", () => {
   });
 
   it("reaches the right quarter with the shortest paired rewrite", () => {
-    const template = TEMPLATES.get("book-rewrite-pairs-1x8")!;
+    const template = sourceTemplate(TEMPLATES.get("book-rewrite-pairs-1x8")!);
     const face: EquationFace = { kind: "equation", tokens: [...term("1/2", "blank-1", "6"), ...term("1/3", "blank-2", "6")] };
     const answer = { parts: [key("blank-1", "3"), key("blank-2", "2")] };
     for (const side of ["front", "back"] as const) for (const [index, place] of template.sides[side].places.entries()) {

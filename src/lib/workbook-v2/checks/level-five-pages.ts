@@ -100,9 +100,9 @@ function labelGaps(template: string, labels: readonly Region[], questions: reado
   });
 }
 
-/** `issuedLayout`: a page of a book issued before the source content rules, judged by the positions it was printed with. */
-export function levelFivePageMeasurements(page: PageModel, issuedLayout = false) {
-  const { regions } = page;
+/** A page without `sourceLayout` is judged by the positions of the books issued before the source content rules. */
+export function levelFivePageMeasurements(page: PageModel) {
+  const { regions, sourceLayout = false } = page;
   const template = practiceTemplate(page.template);
   const labels = regions.filter(region => region.role === "label");
   const answers = regions.filter(region => region.role === "answer");
@@ -110,13 +110,13 @@ export function levelFivePageMeasurements(page: PageModel, issuedLayout = false)
   const anchors = labelGaps(template, labels, questions, answers);
   const compactFraction = isCompactBookFraction(template);
   const mixed = compactFraction && anchors.some(row => row.final && row.guided) && anchors.some(row => row.final && !row.guided);
-  const exactStarts = issuedLayout ? compactFraction && anchors.some(({ guided }) => guided) : mixed;
-  const usesRail = (final: boolean) => final && !issuedLayout && (compactFraction && !mixed || isBookMathLine(template) || isMixedBookDivision(template));
+  const exactStarts = sourceLayout ? mixed : compactFraction && anchors.some(({ guided }) => guided);
+  const usesRail = (final: boolean) => final && sourceLayout && (compactFraction && !mixed || isBookMathLine(template) || isMixedBookDivision(template));
   const finalAnswers = answers.filter(region => region.rect.h !== NUMERATOR_BOX.h);
   const questionColumns = columns(labels.map(({ rect }) => rect.x));
   const finalBoxColumns = columns(finalAnswers.map(({ rect }) => rect.x));
   const compact = compactFraction || isBookMathLine(template) || isMixedBookDivision(template) ||
-    !issuedLayout && (template === "fraction-rewrite-singles-2x6" || template === "book-rewrite-pairs-1x8");
+    sourceLayout && (template === "fraction-rewrite-singles-2x6" || template === "book-rewrite-pairs-1x8");
   const gaps = compact ? questions
     .filter(region => region.ink.some(mark => mark.kind === "text" && mark.role === PRINTED_ROLES.tokens && mark.text === "="))
     .map(region => {
@@ -147,10 +147,10 @@ export function levelFivePageMeasurements(page: PageModel, issuedLayout = false)
   };
 }
 
-export function levelFivePageProblems(pages: readonly PageModel[], drawn?: readonly DrawnText[], issuedLayout = false): string[] {
+export function levelFivePageProblems(pages: readonly PageModel[], drawn?: readonly DrawnText[]): string[] {
   const gapSpreads = drawn && drawnRowGapSpreads(pages, placeTexts(pages, drawn));
   return pages.flatMap((page, i) => {
-    const measured = levelFivePageMeasurements(page, issuedLayout);
+    const measured = levelFivePageMeasurements(page);
     const template = practiceTemplate(page.template);
     const problems: string[] = [];
     const wanted = physicalPageNumber(i);
@@ -161,7 +161,7 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
     }
     if (!usesWorksheetType(page)) problems.push("fraction and LCM questions must use the worksheet type");
     if (!lcmBoxesFit(page)) problems.push("each LCM answer must use the 72 by 40 point box");
-    const fitRows = singleColumn(template) || !issuedLayout && (isStory(template) || isBookMathLine(template) || isMixedBookDivision(template));
+    const fitRows = singleColumn(template) || page.sourceLayout && (isStory(template) || isBookMathLine(template) || isMixedBookDivision(template));
     if (fitRows && page.rowFit !== "balanced") problems.push("the rows must use measured equal gaps");
     const spreadPt = gapSpreads?.[i];
     if (page.rowFit && spreadPt !== undefined && spreadPt > ROW_GAP_TOLERANCE) {
@@ -182,7 +182,7 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
     if (measured.hasWideExpressionGap) {
       problems.push(`the expression is too far from its equals sign (${measured.maxExpressionGap?.toFixed(2)} pt on ${page.template})`);
     }
-    if (!(issuedLayout && page.leftAnchored) && measured.maxBoxGap !== null && measured.maxBoxGap > VISIBLE_BOX_GAP + EPSILON) {
+    if ((page.sourceLayout || !page.leftAnchored) && measured.maxBoxGap !== null && measured.maxBoxGap > VISIBLE_BOX_GAP + EPSILON) {
       problems.push(`the equals sign is too far from its answer box (${measured.maxBoxGap.toFixed(2)} pt on ${page.template})`);
     }
     return problems.map(problem => `Page ${page.page}: ${problem}.`);

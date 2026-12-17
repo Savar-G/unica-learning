@@ -96,7 +96,7 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const answerWidth = !working ? area.answer.w : place.leftAnchored ? workingWidth(item) : area.answer.x + area.answer.w - x;
   const number = `(${item.number})`;
   const width = promptWidth(place, words);
-  const issued = place.issuedLayout === true;
+  const issued = !place.sourceLayout;
   const start = place.fixedMathCells || place.leftAnchored && (working || issued)
     ? lineStart(place, item) : x - worksheetAnswerGap(words.at(-1)!) - width;
   const clearance = place.leftAnchored ? worksheetAnswerGap(words.at(-1)!) : 0;

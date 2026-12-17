@@ -25,7 +25,7 @@ function sample(): PageModel {
   ]);
   return {
     id: "example/1/front", sheetId: "example", attempt: 1, side: "front", page: 3, levelName: "5", topicCode: "5-2",
-    topicTitle: "Fractions", instruction: "Add.", template: LEVEL_FIVE_FRACTION_EXAMPLE, rowFit: "balanced",
+    topicTitle: "Fractions", instruction: "Add.", template: LEVEL_FIVE_FRACTION_EXAMPLE, rowFit: "balanced", sourceLayout: true,
     size: PAPER, qr: "example", captures: [],
     regions: [...rows, region("example", left, null, [text("Solution", left, 60, PRINTED_ROLES.exampleCaption), text("1/3 + 1/3 = 2/3", left, 120)])],
   };

@@ -180,6 +180,8 @@ export interface PageModel {
   template: string;
   rowFit?: "balanced";
   leftAnchored?: true;
+  /** A page of a book on the source content rules. A page without it is checked by the positions of the books issued before them. */
+  sourceLayout?: true;
   /** The first row’s measured top below a worked example, saved before moving rows. */
   measuredExampleRowTop?: number;
   solutionPanel?: "fraction" | "dense-fraction";

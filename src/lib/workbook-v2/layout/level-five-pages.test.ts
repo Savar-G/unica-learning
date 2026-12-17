@@ -16,6 +16,7 @@ import { exampleSheetBook, inventedSnapshotFile } from "../testing/sample";
 import { exampleInk, separatedFieldEquations } from "./example";
 import { fractionAdd } from "../shapes/fraction-add";
 import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
+import { sourceTemplate } from "./source-layout";
 import { sidePlaces, TEMPLATES } from "./templates";
 import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
@@ -45,7 +46,7 @@ function continuation(template: string, shape: string, frontLimits: unknown, opt
 }
 
 it("aligns short and long left-anchored fractions to the same answer rail without widening their bars", () => {
-  const template = TEMPLATES.get("book-guided-fractions")!;
+  const template = sourceTemplate(TEMPLATES.get("book-guided-fractions")!);
   const places = sidePlaces(template, "back", 2).places.map(place => ({ ...place, leftAnchored: true as const }));
   const questions: Parameters<typeof fractionAdd.face>[0][] = [
     { operands: [{ whole: 3, top: 0, bottom: 1 }, { whole: 0, top: 10, bottom: 19 }] },

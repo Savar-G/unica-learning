@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
+import { LEVEL_5_PAGE_LAYOUT } from "../build/book-input";
 import { checkCompactEquationPrint } from "../checks/compact-equation-print";
 import { pageCoverageProblems } from "../checks/page-coverage";
 import { checkPage } from "../checks/page-rules";
@@ -12,9 +13,13 @@ import { skipTypstTests, testAssets } from "../testing/typst";
 import { PRINTED_ROLES } from "../type-roles";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 import { withReferenceFactGutter } from "./reference-fact-gutter";
+import { sourceLibrary } from "./source-layout";
 import { fitProblem } from "./template-fit";
 import { LAYOUTS, TEMPLATES } from "./templates";
 import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
+
+/** The templates of a book on the source content rules. */
+const SOURCE_TEMPLATES = sourceLibrary(TEMPLATES);
 
 const item = (text: string, number: number) => {
   const face: EquationFace = { kind: "equation", tokens: [{ text }, { text: "=" }, { blank: "answer" }] };
@@ -94,42 +99,63 @@ describe("compact worksheet equations", () => {
     expect(checkPage(moved, items)).toContain('Page 1: "question-1" enters the reach "reach-1".');
   });
 
-  it("admits full two- and three-number LCM prompts on a one-column sheet", () => {
+  type Row = { id: string; shape: "lcm.pair" | "lcm.three"; items: number; limits: Record<string, unknown> };
+  const lcmPlan = (front: Row[], back: Row[], contentRules?: "source-content-v1") => {
     const side = { template: "book-lcm-1x8", instruction: "Find the least common multiple." };
-    const snapshot = {
-      format: 1, id: "compact-lcm", level: { id: "level-5", name: "5" },
-      topics: [{ id: "lcm-topic", code: "5-1", title: "Least common multiples", sheets: ["lcm-sheet"] }],
-      sheets: [{
-        id: "lcm-sheet", firstPage: 1,
-        front: { ...side, rows: [
-          { id: "pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 10, max: 12 }, form: "shared-factor" } },
-          { id: "triple", shape: "lcm.three", items: 1, limits: { numbers: { min: 10, max: 12 }, multiple: { min: 660, max: 660 }, form: "coprime-third" } },
-        ] },
-        back: { ...side, rows: [
-          { id: "short-pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 4, max: 6 }, form: "shared-factor" } },
-        ] },
-      }],
-    };
-    // This geometry fixture fixes the two prompts, so the worked-example search has no spare draw.
-    const plan = planBook({
-      snapshot, book: { bookId: "lcm-test", childId: "test-child", sheets: [{ sheetId: "lcm-sheet", attempt: 1, qr: { front: "lcm-front", back: "lcm-back" } }] },
-    }, undefined, undefined, { legacyContent: true });
+    return planBook({
+      snapshot: {
+        format: 1, id: "compact-lcm", level: { id: "level-5", name: "5", ...(contentRules && { contentRules }) },
+        topics: [{ id: "lcm-topic", code: "5-1", title: "Least common multiples", sheets: ["lcm-sheet"] }],
+        sheets: [{ id: "lcm-sheet", firstPage: 1, front: { ...side, rows: front }, back: { ...side, rows: back } }],
+      },
+      book: { bookId: "lcm-test", childId: "test-child", ...(contentRules && { pageLayout: LEVEL_5_PAGE_LAYOUT }), sheets: [{ sheetId: "lcm-sheet", attempt: 1, qr: { front: "lcm-front", back: "lcm-back" } }] },
+    }, undefined, undefined, contentRules ? undefined : { legacyContent: true });
+  };
+  const FIXED_FRONT: Row[] = [
+    { id: "pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 10, max: 12 }, form: "shared-factor" } },
+    { id: "triple", shape: "lcm.three", items: 1, limits: { numbers: { min: 10, max: 12 }, multiple: { min: 660, max: 660 }, form: "coprime-third" } },
+  ];
+  const SHORT_BACK: Row[] = [{ id: "short-pair", shape: "lcm.pair", items: 1, limits: { numbers: { min: 4, max: 6 }, form: "shared-factor" } }];
+
+  it("admits full two- and three-number LCM prompts on a one-column sheet", () => {
+    const plan = lcmPlan(FIXED_FRONT, SHORT_BACK);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
-    const front = plan.pages[0];
-    const working = front.regions.filter(region => region.role === "work");
-    expect(working).toHaveLength(2);
-    for (const region of working) {
-      const reach = front.regions.find(other => other.role === "reach" && other.item === region.item)!;
-      expect(region.rect.x).toBeGreaterThan(reach.rect.x + reach.rect.w);
-      expect(region.rect.h).toBe(40);
-    }
-    expect(pageCoverageProblems(front)).not.toContain("the questions leave a large unused side margin");
-    expect(pageCoverageProblems({ ...front, regions: front.regions.filter(region => region.role !== "work") }))
-      .toContain("the questions leave a large unused side margin");
+    // An old-rules book prints no working room.
+    expect(plan.pages[0].regions.filter(region => region.role === "work")).toHaveLength(0);
     expect(plan.items.filter(question => question.side === "front")).toMatchObject([
       { face: { tokens: [{ text: "LCM(10,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "60" }] } },
       { face: { tokens: [{ text: "LCM(10,11,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "660" }] } },
     ]);
+  });
+
+  it("refuses the fixed prompts under the source content rules, which need a spare question for the worked Solution", () => {
+    const plan = lcmPlan(FIXED_FRONT, SHORT_BACK, "source-content-v1");
+    expect(plan.ok ? [] : plan.problems).toEqual([
+      "Sheet \"lcm-sheet\", front, cannot provide an unused worked Solution for the topic opener and the first practice with lowest common multiples and the first practice with lcm three.",
+    ]);
+  });
+
+  // .design/decisions.md, "Right-side working room on LCM and paired rewrites".
+  it("keeps working room beside each LCM answer of a book on the source content rules", () => {
+    const plan = lcmPlan(
+      [{ id: "pair", shape: "lcm.pair", items: 2, limits: { numbers: { min: 4, max: 12 }, form: "shared-factor" } }],
+      [{ id: "back-pair", shape: "lcm.pair", items: 2, limits: { numbers: { min: 4, max: 20 }, form: "shared-factor" } }],
+      "source-content-v1",
+    );
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.pages).toHaveLength(2);
+    for (const page of plan.pages) {
+      const working = page.regions.filter(region => region.role === "work");
+      expect(working).toHaveLength(2);
+      for (const region of working) {
+        const reach = page.regions.find(other => other.role === "reach" && other.item === region.item)!;
+        expect(region.rect.x).toBeGreaterThan(reach.rect.x + reach.rect.w);
+        expect(region.rect.h).toBe(40);
+      }
+      expect(pageCoverageProblems(page)).not.toContain("the questions leave a large unused side margin");
+      expect(pageCoverageProblems({ ...page, regions: page.regions.filter(region => region.role !== "work") }))
+        .toContain("the questions leave a large unused side margin");
+    }
   });
 
   it("retains the two-column prompt limit and the one-column answer limit", () => {
@@ -173,7 +199,7 @@ describe("compact worksheet equations", () => {
   });
 
   it("keeps the label and equals clearance on both widths of anchored working row", () => {
-    const template = TEMPLATES.get(WORKING_MATH)!;
+    const template = SOURCE_TEMPLATES.get(WORKING_MATH)!;
     const places = template.sides.front.places.slice(0, 2).filter(bookLinePlace)
       .map(place => ({ ...place, leftAnchored: true as const }));
     const items = [item("3×8", 1), item("1200÷50", 2)];
@@ -187,14 +213,14 @@ describe("compact worksheet equations", () => {
   });
 
   it("fails a seeded wide equals-to-box gap on an anchored working row", () => {
-    const place = { ...TEMPLATES.get(WORKING_MATH)!.sides.front.places.filter(bookLinePlace)[0], leftAnchored: true as const };
+    const place = { ...SOURCE_TEMPLATES.get(WORKING_MATH)!.sides.front.places.filter(bookLinePlace)[0], leftAnchored: true as const };
     const exercise = item("3×8", 1);
     const row = bookEquationOf(place, exercise, bookEquationRails([place], [exercise]).get(place.slot.x)!)!;
     const label: Region = { id: "label-1", role: "label", item: "one", part: null, rect: row.label.rect, ink: [row.label] };
     const question: Region = { id: "question-1", role: "question", item: "one", part: null, rect: row.question, ink: row.ink };
     const results: string[] = [];
     const check = (x: number) => checkCompactEquationPrint(WORKING_MATH, 1, label, question,
-      { ...row.area.answer, x }, problem => results.push(problem), true);
+      { ...row.area.answer, x }, problem => results.push(problem), true, true);
     check(row.area.answer.x);
     expect(results).toEqual([]);
     check(row.area.answer.x + 146.03);
@@ -202,7 +228,7 @@ describe("compact worksheet equations", () => {
   });
 
   it.each(["front", "back"] as const)("keeps 8.5 points between facts when the %s needs a wider gutter", side => {
-    const template = TEMPLATES.get("book-facts-2x8")!;
+    const template = SOURCE_TEMPLATES.get("book-facts-2x8")!;
     const rows = [item("123÷12+1", 1), item("6×4", 2)];
     const fitted = withReferenceFactGutter(template, side, rows);
     const places = fitted.sides[side].places.filter(bookLinePlace).map(place => ({ ...place, leftAnchored: true as const }));
