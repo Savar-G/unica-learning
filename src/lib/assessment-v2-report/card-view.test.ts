@@ -6,7 +6,7 @@ import { REPORT_OPENERS, REPORT_SECTIONS } from "@/lib/report-reading";
 import { checkedRow } from "@/lib/workbook-v2/bank/test-rows";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { describe, expect, it, vi } from "vitest";
-import { reportCardView, schoolGradeLabel } from "./card-view";
+import { pausedReportCard, reportCardView, schoolGradeLabel } from "./card-view";
 import { reportQuestions, type ReportQuestion } from "./findings";
 import level2 from "../../../docs/workbook-v2-levels/level-2/placement-draft.json";
 import level3 from "../../../docs/workbook-v2-levels/level-3/topic-map.json";
@@ -477,6 +477,46 @@ describe("at-grade report view", () => {
     expect(html.match(/<img[^>]+\/api\/account\/report-preview\/fixture\/[^>]*>/g)?.filter((tag) => tag.includes('loading="lazy"'))).toEqual([]);
     const noCheckout = reportCardView({ ...input, startPlanHref: null });
     expect(renderToStaticMarkup(createElement(PlacementReportCard, { view: noCheckout! }))).not.toContain("report-v2-print-qr");
+  });
+
+  it("puts the parent's current step in the Next step section, in place of the report's own link to it", () => {
+    const view = reportCardView(testData());
+    if (!view) throw new Error("Expected the report card");
+    const step = createElement("p", null, "Choose a plan");
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view, step }));
+    const section = html.match(/<section[^>]+data-report-section="next"[^]*?<\/section>/)?.[0];
+    expect(html.match(/id="rpt-next"/g)).toHaveLength(1);
+    expect(section).toContain('<h2 id="rpt-next">');
+    expect(section).toContain("<p>Choose a plan</p>");
+    expect(section).not.toContain('class="report-v2-action"');
+    expect(section).toContain(view.next.call?.label);
+    // Paper has no working buttons, so it keeps the way back to this step.
+    expect(section).toContain("Scan or visit unicalearning.com/account/report/test?step=plan#rpt-next");
+    expect(html).toContain('data-report-section="included"');
+
+    const noPlan = reportCardView({ ...testData(), startPlanHref: null });
+    expect(renderToStaticMarkup(createElement(PlacementReportCard, { view: noPlan!, step }))).not.toContain("report-v2-print-qr");
+  });
+
+  it.each([
+    ["a starting child", "placed", "none"], ["a child with a plan", "placed", "existing"], ["a Clear", "clear", "v2-book"],
+  ] as const)("shows a paused account the results of %s with no next step, plan contents or call", (_, status, enrolment) => {
+    const input = testData();
+    input.planning.enrolment = enrolment;
+    if (enrolment !== "none") input.planning.workbook1 = null;
+    if (status === "clear") input.attempt.result = { ...input.attempt.result, status, workingLevel: null, start: null };
+    const open = reportCardView(input);
+    if (!open) throw new Error("Expected the report card");
+    const before = renderToStaticMarkup(createElement(PlacementReportCard, { view: open }));
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view: pausedReportCard(open) }));
+    expect(before).toContain('id="rpt-next"');
+    for (const part of ['id="rpt-next"', 'data-report-section="included"', "cal.com", "step=plan", input.dashboardHref]) expect(html).not.toContain(part);
+    expect(html).toContain('id="report-v2-placement"');
+    expect(html).toContain('id="report-v2-full"');
+  });
+
+  it("keeps the school grade when the child's region is not known", () => {
+    expect(reportCardView({ ...testData(), regionLabel: null })?.schoolGrade).toBe("School grade: Grade 6");
   });
 
   it("shows at-own-pace timing under the goal even when the planner has an estimate", () => {

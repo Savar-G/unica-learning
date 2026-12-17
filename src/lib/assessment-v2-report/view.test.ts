@@ -1199,6 +1199,21 @@ describe("buildV2ReportFromStore", () => {
     expect(loaded.report.planning?.plan).toEqual(plan);
   });
 
+  it("builds the main report for an unknown region only when the page asks for it, and offers no plan", async () => {
+    const { store, id, childReader } = await seeded({ reportOnly: false, pinnedQuestions: true, child: { country: null, province: "other" } });
+    const load = async (card: { src: "account"; anyRegion?: boolean }) => {
+      const loaded = await buildV2ReportFromStore({ attemptStore: store, bankStore: bank, childReader, parentId: PARENT, attemptId: id, card });
+      if (loaded.status !== "found") throw new Error(`expected a report, got ${loaded.status}`);
+      return loaded.report;
+    };
+    expect((await load({ src: "account" })).card).toBeUndefined();
+    const report = await load({ src: "account", anyRegion: true });
+    expect(report.regionKnown).toBe(false);
+    expect(report.purchase).toEqual({ kind: "none", reason: "no-region" });
+    expect(report.card?.schoolGrade).toMatch(/^School grade: Grade.\d$/);
+    expect(report.card?.next.plan).toBeNull();
+  });
+
   it.each([
     ["another parent's attempt", { parentId: "parent-2", childId: "child-9" }],
     ["an unclaimed attempt", { parentId: null, childId: null }],

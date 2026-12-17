@@ -122,6 +122,10 @@
 .report-v2-next > .report-v2-action { grid-column: 2; grid-row: 1 / span 2; }
 .report-v2-card .report-v2-next > .report-v2-call { grid-column: 1; margin: 10px 0 0; color: var(--report-muted); }
 .report-v2-next .report-v2-call a { color: var(--report-ink); font-weight: 500; }
+/* The plan choice, region form or retry, inside the report's own coloured section. */
+.report-v2-step .rpt-next { padding: 0; border-radius: 0; background: none; }
+.report-v2-step .rpt-next.is-asked { box-shadow: none; }
+.report-v2-step + .report-v2-call, .report-v2-step + .report-v2-print-only + .report-v2-call { margin-block-start: 16px; color: var(--report-muted); }
 .report-v2-card .report-v2-plan-feedback {
   margin: 0;
   padding: 12px 16px;
