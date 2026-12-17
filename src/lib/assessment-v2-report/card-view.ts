@@ -3,9 +3,9 @@ import { fillWording as fill, fixedWording as word, topicNames, type ReportState
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { reportFindings, type ReportQuestion } from "./findings";
-import { reportGradeLabel, reportPath, type ReportPath } from "./path";
+import { reportGradeLabel, reportPath, startLevelName, type ReportPath } from "./path";
 import type { ReportPlanning } from "./planning";
-import { earlySignLimitNote, floorPlacement, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
+import { earlySignLimitNote, liveFloorOf, retainedFloorRecommendation, topPassCopy, type V2ReportInput } from "./view";
 import { catchUpRoad } from "./catch-up-road";
 import type { ReportTopic } from "./workbook-plan";
 
@@ -85,12 +85,12 @@ function roadSteps(steps: ReportPath["steps"]) {
   });
 }
 
-/** The redesigned card uses the measured level and the separately resolved Workbook 1 start. */
+/** The redesigned card uses the level the child starts in and the separately resolved Workbook 1 start. */
 export function reportCardView(input: ReportCardInput) {
   const { attempt, planning, questions, startPlanHref, schoolGrade, dateLabel } = input;
   const { result, grade, levels, topicTitles } = attempt;
   const clear = result.status === "clear";
-  const measured = (clear ? levels.at(-1) : levels.find(({ levelId }) => levelId === result.workingLevel))?.levelName;
+  const measured = clear ? levels.at(-1)?.levelName : startLevelName(result, levels) ?? undefined;
   if (!measured && !clear) return null;
   const child = input.childName ?? "your child";
   const level = measured ? levelLabel(measured) : "";
@@ -113,10 +113,8 @@ export function reportCardView(input: ReportCardInput) {
   const onMissingTopic = input.onMissingTopic ?? (() => {});
   const start = planning?.workbook1 ?? null;
   const floorRecommendation = retainedFloorRecommendation(floor, result, start);
-  const floorCopy = floor && !floorRecommendation ? floorPlacement(floor, child, schoolGrade, result.status) : null;
   const subline = clear ? null
     : floorRecommendation ? floorRecommendation
-    : floorCopy ? floorCopy.headline
     : level.startsWith("Calc ") ? fill("where.startCalc", { child })
     : fill("where.startWork", { level, W }, { onMissing: onMissingTopic });
   const names = topicNames(topicTitles, { testData: false });
@@ -169,19 +167,18 @@ export function reportCardView(input: ReportCardInput) {
   const topPass = clear ? topPassCopy(attempt, input.childName, onMissingTopic) : null;
   const clearLine = topPass ? [topPass.line, topPass.higherLevels].filter(Boolean).join(" ") || null : null;
   const emailComparison = topPass ? topPass.line
-    : floor ? subline
     : level.startsWith("Calc ") ? fill("where.aheadCalc", { child, level })
     : difference < 0 ? fill("where.behind", { child, level, W, S })
     : difference === 0 ? fill("where.at", { child, level, W, S })
     : difference === 1 ? fill("where.ahead", { child, level, W, S })
     : fill("where.aheadMore", { child, level, W, S, k: difference });
 
-  const placementLevel = topPass?.headline ?? floor ?? fill("where.level", { level });
-  const emailHeadline = clear ? placementLevel : floor ? null : fill("email.headline", { child, level: placementLevel });
+  const placementLevel = topPass?.headline ?? fill("where.level", { level });
+  const emailHeadline = clear ? placementLevel : fill("email.headline", { child, level: placementLevel });
 
   return {
     state, emailHeadline, emailComparison,
-    emailPlacementDetails: topPass ? [topPass.gapLine, topPass.higherLevels] : [floorCopy?.schoolLine ?? null],
+    emailPlacementDetails: topPass ? [topPass.gapLine, topPass.higherLevels] : [],
     title: fill("header.title", { child }),
     help: word("header.topHelp"),
     schoolGrade: input.regionLabel ? fill("header.schoolGrade", { S, region: input.regionLabel }) : null,
@@ -191,7 +188,6 @@ export function reportCardView(input: ReportCardInput) {
       label: clear ? word("where.label") : floorRecommendation ? "Test recommendation" : word("where.startLabel"),
       level: placementLevel,
       subline,
-      schoolLine: floorCopy?.schoolLine ?? null,
       clearLine,
       earlySign: !floor && result.status === "early-sign" ? earlySignLimitNote(attempt.questionLimit) : null,
       foundations: starting && start && result.status === "early-sign" ? word("where.early") : null,
@@ -235,7 +231,6 @@ export function reportCardView(input: ReportCardInput) {
       start: !start ? null : start.stillStarts ? fill("reach.workbookStill", { start: startName })
         : start.index && start.total ? fill("reach.workbookStart", { start: startName, i: start.index, N: start.total, W: reportGradeLabel(start.levelName) })
         : fill("reach.workbookFallback", { start: startName }),
-      below: start?.foundationGrade ? fill("reach.workbookBelow", { L: start.foundationGrade }) : null,
       topicGroups: catchUpView ? [
         ...catchUpView.grades.map(({ label, topics, firstTopic }) => ({
           label: `${label} · ${fill("reach.topicCount", { topics: topics.length })}`, topics, firstTopic,

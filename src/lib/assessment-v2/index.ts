@@ -7,4 +7,5 @@ export {
   factsView, parseFactResponse, parseFactsSession, publicFactsResult, replayFactsSession, scoreFacts, startFacts, submitFact, validateFactsRules,
 } from "./facts";
 export type * from "./facts";
+export { LINE_CROSSINGS } from "./types";
 export type * from "./types";

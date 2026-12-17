@@ -2,12 +2,14 @@ import "server-only";
 import { lowerPlacement } from "@/lib/lower-placement";
 import { adminClient } from "@/lib/supabase-auth";
 
-/** Whether the child's newest finished placement is below the levels sold. True when it cannot be read: nothing is sold then. */
-export async function placedLower(childId: string): Promise<boolean> {
+/** A failed read is distinct from a successful read without a lower result. */
+export async function lowerPlacementForReport(childId: string): Promise<"lower" | "unread" | "none"> {
   const admin = adminClient();
-  if (!admin) return true;
-  return lowerPlacement(admin, childId).then((lower) => lower !== null, (error) => {
-    console.error("[report] newest placement read failed", error instanceof Error ? error.message : String(error));
-    return true;
-  });
+  if (!admin) return "unread";
+  try {
+    return await lowerPlacement(admin, childId) ? "lower" : "none";
+  } catch {
+    console.error("[report] newest placement read failed");
+    return "unread";
+  }
 }

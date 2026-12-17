@@ -84,8 +84,9 @@ vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => ({ email: "admin
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: ReactNode }) => children }));
 const emailClick = vi.hoisted(() => vi.fn(async () => undefined));
 vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: emailClick }));
-const placedLower = vi.hoisted(() => vi.fn());
-vi.mock("@/lib/lower-placement-server", () => ({ placedLower }));
+const lowerPlacementForReport = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/lower-placement-server", () => ({ lowerPlacementForReport }));
+const readV2ReportEnrolment = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => state.previewFlow ? flowDb : state.testAccount || state.adminAvailable || state.checkout ? {
@@ -217,6 +218,7 @@ vi.mock("@/lib/assessment-v2-attempt/service", () => ({
 }));
 vi.mock("@/lib/assessment-v2-report/child-reader", () => ({ supabaseV2ChildReader: () => async () => ({ postal: null }) }));
 vi.mock("@/lib/assessment-v2-report/planning-store", () => ({
+  readV2ReportEnrolment,
   supabaseReportPlanningStore: () => ({
     state: async () => ({ enrolment: "none", committed: null }),
     interests: async () => [],
@@ -240,7 +242,8 @@ const open = async (query: Record<string, string> = {}) =>
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 beforeEach(() => {
-  placedLower.mockReset().mockResolvedValue(false);
+  lowerPlacementForReport.mockReset().mockResolvedValue("none");
+  readV2ReportEnrolment.mockReset().mockResolvedValue("none");
   emailClick.mockClear();
   checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   reportRushState.mockReset().mockResolvedValue({ state: null, rushed: false });
@@ -327,11 +330,11 @@ describe("a family the switch does not open to", () => {
   });
 });
 
-// UNI-383: placedLower is true for a child since placed below Level 3, and when the newest test cannot be read.
+// An unread latest placement cannot open the legacy checkout.
 describe("an older report of a child since placed in Level 2", () => {
   it("records an email click even when the report cannot offer a plan", async () => {
     state.adminAvailable = true;
-    placedLower.mockResolvedValue(true);
+    lowerPlacementForReport.mockResolvedValue("lower");
     await open({ src: "email" });
     for (const [callback] of afterResponse.mock.calls) await callback();
     expect(emailClick).toHaveBeenCalledExactlyOnceWith(expect.anything(), "p1", ID);
@@ -342,10 +345,22 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(afterResponse).not.toHaveBeenCalled();
   });
 
-  it("still opens, and sells nothing", async () => {
-    placedLower.mockResolvedValue(true);
+  it("offers the usual waitlist button and confirmation without showing a card or price", async () => {
+    state.adminAvailable = true;
+    state.joined = true;
+    lowerPlacementForReport.mockResolvedValue("lower");
     const out = await open();
-    expect(placedLower).toHaveBeenCalledWith(CHILD);
+    expect(out).toContain("Start Leah&#x27;s Plan");
+    expect(out).toContain("You’re on the waitlist.");
+    expect(out).not.toContain("CAD 79.99");
+    expect(planOffer).not.toHaveBeenCalled();
+    expect(firstPages).not.toHaveBeenCalled();
+  });
+
+  it("still opens, and sells nothing", async () => {
+    lowerPlacementForReport.mockResolvedValue("unread");
+    const out = await open();
+    expect(lowerPlacementForReport).toHaveBeenCalledWith(CHILD);
     expect(out).toContain("Leah");
     expect(out).not.toContain("CAD 79.99");
     expect(out).not.toContain("Start Leah&#x27;s plan");

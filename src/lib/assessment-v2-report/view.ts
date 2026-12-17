@@ -135,19 +135,9 @@ function levelOf(input: V2ReportInput, levelId: string): string {
   return name ? levelLabel(name) : levelId;
 }
 
+/** The first available topic of a bounded test, when the assessment starts there. */
 export function liveFloorOf(start: TopicRef | null, range?: PlacementLevelRange): string | null {
   return range && start?.topicId === `${range.lower}-1` ? levelLabel(String(range.lower)) : null;
-}
-
-export function floorPlacement(floor: string, child: string, schoolGrade: string, status: PlacementStatus) {
-  const W = floor.replace(/^Level /, "Grade ");
-  if (status === "early-sign") {
-    return { headline: earlyFloorRecommendation(floor), schoolLine: null };
-  }
-  return {
-    headline: `${W} work, where ${child} starts`,
-    schoolLine: fillWording("where.floorSchool", { child, S: schoolGrade })?.replace(/^your child/, "Your child") ?? null,
-  };
 }
 
 export function verifiedTopPass(
@@ -270,12 +260,10 @@ export function v2ReportView(
   if (missingTitle) onMissingTopic?.();
   const placed = level !== null;
   const schoolGrade = input.schoolGrade ?? `Grade ${input.grade}`;
-  const floorCopy = floor && !retainedFloor ? floorPlacement(floor, who, schoolGrade, result.status) : null;
   const topPass = result.status === "clear" ? topPassCopy(input, name, onMissingTopic) : null;
-  const headline = retainedFloor?.recommendation ?? floorCopy?.headline ?? topPass?.headline
+  const headline = retainedFloor?.recommendation ?? topPass?.headline
     ?? `${level} looks like the right place for ${who} to start.`;
   const subline = topPass ? [topPass.line, topPass.higherLevels].filter(Boolean).join(" ")
-    : floorCopy || (floor && result.status === "early-sign") ? floorCopy?.schoolLine ?? ""
     : placed ? comparison(who, level, schoolGrade, verdict, retainedFloor === undefined) : "";
   return {
     attemptId: input.attemptId,
@@ -289,13 +277,12 @@ export function v2ReportView(
     subline,
     ...(topPass?.gapLine && { emailGapLine: topPass.gapLine }),
     workingLevelLabel: level,
-    startTopicLabel: retainedFloor || (floorCopy && result.status === "early-sign") ? null : topic,
-    earlySignNote: placed && result.status === "early-sign"
+    startTopicLabel: retainedFloor ? null : topic,
+    earlySignNote: placed && result.status === "early-sign" && (!floor || retainedFloor)
       ? earlySignLimitNote(limit)
         + (retainedFloor ? "" : ` This starting point is a safe early sign, and it will become clearer as ${who} works through the first pages.`)
       : null,
     whereText: retainedFloor ? retainedFloor.workbookStart
-      : floorCopy && result.status === "early-sign" ? null
       : placed
       ? topic && (result.status === "early-sign"
         ? `${Who} starts at ${level} with ${topic}. It is a safe place to begin before every topic was checked.`
