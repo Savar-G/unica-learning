@@ -225,7 +225,7 @@ jobs:
         run: |
           start_ms=$(node -e 'process.stdout.write(String(Date.now()))')
           set +e
-          npm test -- src/lib/workbook-v2/ --shard="$ENGINE_SHARD"
+          npm test -- src/lib/workbook-v2/ --shard="$ENGINE_SHARD" --exclude='src/lib/workbook-v2/checks/book-checks-speed.test.ts'
           status=$?
           set -e
           end_ms=$(node -e 'process.stdout.write(String(Date.now()))')
@@ -264,6 +264,29 @@ jobs:
         env:
           WORKBOOK_V2_REQUIRE_TYPST: '1'
         run: npx vitest run src/lib/workbook-v2-cover/cover-plan.test.ts
+        timeout-minutes: 4
+
+  engine-speed:
+    name: Workbook engine speed check
+    needs: [scope]
+    if: needs.scope.outputs.run_engine == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af8037
+        timeout-minutes: 4
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        timeout-minutes: 4
+        with:
+          node-version: '22.23.2'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+        timeout-minutes: 5
+      - name: Measure workbook checks without other test workers
+        run: npm test -- src/lib/workbook-v2/checks/book-checks-speed.test.ts --maxWorkers=1
         timeout-minutes: 4
 
   maya-behaviour:
@@ -617,7 +640,7 @@ jobs:
 
   # The required check. Keep this name exactly `test`: Vercel's Deployment Check and branch rules use it.
   test:
-    needs: [scope, staged-build, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, workbook-completed-retry, lint-and-types, voice-worker, assessment-bars]
+    needs: [scope, staged-build, unit, pr-unit, engine, engine-speed, scan-binding-scale, maya-behaviour, family-zones, report-checkout, workbook-completed-retry, lint-and-types, voice-worker, assessment-bars]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -643,6 +666,7 @@ jobs:
           SCAN_BINDING_RESULT: ${{ needs.scan-binding-scale.result }}
           PR_UNIT_RESULT: ${{ needs.pr-unit.result }}
           ENGINE_RESULT: ${{ needs.engine.result }}
+          ENGINE_SPEED_RESULT: ${{ needs.engine-speed.result }}
           MAYA_RESULT: ${{ needs.maya-behaviour.result }}
           ZONES_RESULT: ${{ needs.family-zones.result }}
           RUN_REPORT_CHECKOUT: ${{ needs.scope.outputs.run_report_checkout }}
@@ -653,7 +677,7 @@ jobs:
           BARS_RESULT: ${{ needs.assessment-bars.result }}
         run: |
           echo "scope=$SCOPE_RESULT mode=$MODE ($REASON)"
-          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT report-checkout=$REPORT_CHECKOUT_RESULT workbook-completed-retry=$WORKBOOK_COMPLETED_RETRY_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
+          echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT engine-speed=$ENGINE_SPEED_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT report-checkout=$REPORT_CHECKOUT_RESULT workbook-completed-retry=$WORKBOOK_COMPLETED_RETRY_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
           test "$SCOPE_RESULT" = "success"
           if [[ "$EVENT" == push && "$MODE" != verified ]]; then
             [[ "$MODE" == full && "$RUN_BUILD" == true ]] || exit 1
@@ -698,6 +722,7 @@ jobs:
           check_job "scan-binding-scale" "$([ "$MODE" = "full" ] && echo true || echo false)" "$SCAN_BINDING_RESULT"
           check_job "pr-unit" "$([ "$MODE" = "affected" ] && echo "$RUN_PR_UNIT" || echo false)" "$PR_UNIT_RESULT"
           check_job "engine" "$(flag "$RUN_ENGINE")" "$ENGINE_RESULT"
+          check_job "engine-speed" "$(flag "$RUN_ENGINE")" "$ENGINE_SPEED_RESULT"
           check_job "maya-behaviour" "$(flag "$RUN_MAYA")" "$MAYA_RESULT"
           check_job "family-zones" "$(flag "$RUN_ZONES")" "$ZONES_RESULT"
           check_job "report-checkout" "$(flag "$RUN_REPORT_CHECKOUT")" "$REPORT_CHECKOUT_RESULT"

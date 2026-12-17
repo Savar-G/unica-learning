@@ -10,6 +10,7 @@ import { classifyScope } from "./pr-scope.mjs";
 const ROOT = fileURLToPath(new URL("../..", import.meta.url));
 const WORKFLOW_PATH = path.join(ROOT, ".github/workflows/ci.yml");
 const SUMMARY_SCRIPT = path.join(ROOT, ".github/scripts/engine-summary.mjs");
+const SPEED_TEST = "src/lib/workbook-v2/checks/book-checks-speed.test.ts";
 
 function readWorkflow() {
   return readFileSync(WORKFLOW_PATH, "utf8");
@@ -73,9 +74,10 @@ test("every engine test file is owned by exactly one job in full mode and in aff
   const unitJob = getJobBlock(workflow, "unit");
   const prUnitJob = getJobBlock(workflow, "pr-unit");
   const engineJob = getJobBlock(workflow, "engine");
+  const speedJob = getJobBlock(workflow, "engine-speed");
   const mayaJob = getJobBlock(workflow, "maya-behaviour");
   const scaleJob = getJobBlock(workflow, "scan-binding-scale");
-  assert.ok(unitJob && prUnitJob && engineJob && mayaJob && scaleJob, "all test jobs must exist in ci.yml");
+  assert.ok(unitJob && prUnitJob && engineJob && speedJob && mayaJob && scaleJob, "all test jobs must exist in ci.yml");
 
   const unitTestLine = unitJob.split("\n").find((l) => l.includes("npm test --"));
   const prUnitTestLine = prUnitJob.split("\n").find((l) => l.includes("npm test --"));
@@ -86,26 +88,33 @@ test("every engine test file is owned by exactly one job in full mode and in aff
 
   const unitExcludes = extractExcludes(unitTestLine);
   const prUnitExcludes = extractExcludes(prUnitTestLine);
+  const engineExcludes = extractExcludes(engineTestLine);
+  assert.deepEqual(engineExcludes, [SPEED_TEST]);
+  assert.deepEqual(speedJob.split("\n").filter((line) => line.includes("npm test --")).map((line) => line.trim()), [
+    `run: npm test -- ${SPEED_TEST} --maxWorkers=1`,
+  ]);
+  assert.match(speedJob, /\n {4}if: needs\.scope\.outputs\.run_engine == 'true'\n/);
   // Vitest takes this argument as a part of a path, so it must end at the folder.
-  const engineTarget = engineTestLine.trim().match(/^npm test -- (\S+) --shard="\$ENGINE_SHARD"$/)?.[1];
+  const engineTarget = engineTestLine.trim().match(/^npm test -- (\S+) --shard="\$ENGINE_SHARD"\s/)?.[1];
   assert.equal(engineTarget, "src/lib/workbook-v2/");
-  const inEngineJob = (file) => file.includes(engineTarget);
+  const inEngineJob = (file) => file.includes(engineTarget) && !matchesAny(file, engineExcludes);
 
   const allTests = [...walkTests(path.join(ROOT, "src")), "src/lib/workbook-v2-tools.test.ts", "src/lib/workbook-v2.test.ts"];
   const engineTests = walkTests(path.join(ROOT, "src/lib/workbook-v2"));
   assert.ok(engineTests.length >= 10, `expected engine test files, got ${engineTests.length}`);
 
-  // Full mode: engine runs all engine tests; unit excludes engine, maya-behaviour, and scan-binding-scale.
+  // Full mode: the four engine shards and the speed job own the workbook engine tests.
   for (const file of allTests) {
     const owners = [];
     if (!matchesAny(file, unitExcludes)) owners.push("unit");
     if (inEngineJob(file)) owners.push("engine");
+    if (file === SPEED_TEST) owners.push("engine-speed");
     if (mayaTestLine.includes(file)) owners.push("maya-behaviour");
     // Vitest takes each argument as a part of a path, so a name that is part of another would run that file twice.
     for (const target of scaleFiles) if (file.includes(target)) owners.push("scan-binding-scale");
     assert.equal(owners.length, 1, `full mode: ${file} must have exactly 1 owner, got ${JSON.stringify(owners)}`);
     if (file.startsWith("src/lib/workbook-v2/")) {
-      assert.deepEqual(owners, ["engine"]);
+      assert.deepEqual(owners, [file === SPEED_TEST ? "engine-speed" : "engine"]);
     }
   }
 
@@ -120,8 +129,9 @@ test("every engine test file is owned by exactly one job in full mode and in aff
     for (const file of engineTests) {
       const owners = [];
       if (scope.runEngine && inEngineJob(file)) owners.push("engine");
+      if (scope.runEngine && file === SPEED_TEST) owners.push("engine-speed");
       if (scope.runPrUnit && !matchesAny(file, prUnitExcludes)) owners.push("pr-unit");
-      assert.deepEqual(owners, ["engine"], `affected mode (${changedFiles.join(", ")}): ${file} must run only in engine`);
+      assert.deepEqual(owners, [file === SPEED_TEST ? "engine-speed" : "engine"], `affected mode (${changedFiles.join(", ")}): ${file} must run exactly once`);
     }
   }
 });
@@ -157,8 +167,9 @@ test("the required test job shell fails when engine is required and does not suc
   const testJob = getJobBlock(workflow, "test");
   assert.ok(testJob, "test job must exist");
   assert.match(testJob, /needs: \[[^\]]*\bengine\b[^\]]*\]/, "test job must depend on engine");
+  assert.match(testJob, /needs: \[[^\]]*\bengine-speed\b[^\]]*\]/, "test job must depend on the engine speed check");
   assert.match(testJob, /RUN_ENGINE:\s*\$\{\{\s*needs\.scope\.outputs\.run_engine\s*\}\}/);
-  for (const [name, job] of [["ENGINE", "engine"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["REPORT_CHECKOUT", "report-checkout"], ["WORKBOOK_COMPLETED_RETRY", "workbook-completed-retry"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"], ["BARS", "assessment-bars"]]) {
+  for (const [name, job] of [["ENGINE", "engine"], ["ENGINE_SPEED", "engine-speed"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["REPORT_CHECKOUT", "report-checkout"], ["WORKBOOK_COMPLETED_RETRY", "workbook-completed-retry"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"], ["BARS", "assessment-bars"]]) {
     assert.equal(testJob.split(`\n          ${name}_RESULT: \${{ needs.${job}.result }}\n`).length, 2, `${name}_RESULT is the result of ${job}`);
   }
 
@@ -181,6 +192,7 @@ test("the required test job shell fails when engine is required and does not suc
     SCAN_BINDING_RESULT: "skipped",
     PR_UNIT_RESULT: "success",
     ENGINE_RESULT: "success",
+    ENGINE_SPEED_RESULT: "success",
     MAYA_RESULT: "skipped",
     ZONES_RESULT: "skipped",
     RUN_REPORT_CHECKOUT: "false",
@@ -206,13 +218,15 @@ test("the required test job shell fails when engine is required and does not suc
   for (const bad of ["failure", "cancelled", "skipped"]) {
     const res = runGate({ RUN_ENGINE: "true", ENGINE_RESULT: bad });
     assert.notEqual(res.status, 0, `expected failure when engine is required and result=${bad}`);
+    assert.notEqual(runGate({ ENGINE_SPEED_RESULT: bad }).status, 0, `required engine speed check ${bad}`);
   }
 
   // Non-required engine job: only skipped passes; success, failure, cancelled all fail.
-  assert.equal(runGate({ RUN_ENGINE: "false", ENGINE_RESULT: "skipped" }).status, 0);
+  assert.equal(runGate({ RUN_ENGINE: "false", ENGINE_RESULT: "skipped", ENGINE_SPEED_RESULT: "skipped" }).status, 0);
   for (const bad of ["success", "failure", "cancelled"]) {
-    const res = runGate({ RUN_ENGINE: "false", ENGINE_RESULT: bad });
+    const res = runGate({ RUN_ENGINE: "false", ENGINE_RESULT: bad, ENGINE_SPEED_RESULT: "skipped" });
     assert.notEqual(res.status, 0, `expected failure when engine is not required and result=${bad}`);
+    assert.notEqual(runGate({ RUN_ENGINE: "false", ENGINE_RESULT: "skipped", ENGINE_SPEED_RESULT: bad }).status, 0, `non-required engine speed check ${bad}`);
   }
 
   // Full mode requires engine to succeed too.
@@ -259,7 +273,10 @@ test("the required test job shell fails when engine is required and does not suc
 
   // The flags cannot turn a full run off or a skip run on.
   const jobs = ["ENGINE", "MAYA", "ZONES", "LINT", "VOICE", "BARS"];
-  const all = (result, flagValue) => Object.fromEntries(jobs.flatMap((j) => [[`RUN_${j}`, flagValue], [`${j}_RESULT`, result]]));
+  const all = (result, flagValue) => ({
+    ...Object.fromEntries(jobs.flatMap((j) => [[`RUN_${j}`, flagValue], [`${j}_RESULT`, result]])),
+    ENGINE_SPEED_RESULT: result,
+  });
   const full = { MODE: "full", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true"), REPORT_CHECKOUT_RESULT: "success", WORKBOOK_COMPLETED_RETRY_RESULT: "success" };
   const skip = { MODE: "skip", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", ...all("skipped", "false"), REPORT_CHECKOUT_RESULT: "skipped" };
   assert.equal(runGate(full).status, 0);
@@ -285,6 +302,7 @@ test("the required test job shell fails when engine is required and does not suc
 
   // The scan matrix: required in full mode (one failed or cancelled part makes the job's result not success), never run otherwise.
   for (const bad of ["failure", "cancelled", "skipped"]) assert.notEqual(runGate({ ...full, SCAN_BINDING_RESULT: bad }).status, 0, `full scan matrix ${bad}`);
+  for (const bad of ["failure", "cancelled", "skipped"]) assert.notEqual(runGate({ ...full, ENGINE_SPEED_RESULT: bad }).status, 0, `full engine speed check ${bad}`);
   assert.notEqual(runGate({ SCAN_BINDING_RESULT: "success" }).status, 0);
   assert.notEqual(runGate({ ...skip, SCAN_BINDING_RESULT: "success" }).status, 0);
 
@@ -369,7 +387,7 @@ test("engine summary reports seconds and 15 s budget, and never fails on slow or
         env: { PATH: process.env.PATH, GITHUB_OUTPUT: outFile, ENGINE_SHARD: "1/2", MARKER: marker, NPM_EXIT: String(exitCode) },
         encoding: "utf8",
       });
-      assert.equal(readFileSync(marker, "utf8"), "test -- src/lib/workbook-v2/ --shard=1/2");
+      assert.equal(readFileSync(marker, "utf8"), `test -- src/lib/workbook-v2/ --shard=1/2 --exclude=${SPEED_TEST}`);
       return result;
     };
 

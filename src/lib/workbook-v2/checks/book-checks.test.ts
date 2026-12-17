@@ -1,9 +1,9 @@
 import { beforeAll, describe, expect, it } from "vitest";
-import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book";
+import { COVER_PAGES, MAX_TOTAL_PAGES } from "../assemble/plan-book";
 import { bookCheckInput, buildBook, PART_OF_BOOK, planBook, wholeBook, type BookPlan, type BuildInput } from "../build/build-book";
 import { exampleInk } from "../layout/example";
 import { TEMPLATES } from "../layout/templates";
-import { ANSWER_KINDS, isExampleTemplate, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
+import { isExampleTemplate, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
@@ -15,14 +15,14 @@ import { questionKey, type Shape } from "../shapes/shape";
 import type { SnapshotRow, SnapshotSheet, TemplateLibrary } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
 import { fakeRenderer } from "../testing/fake-renderer";
-import { FULL_SIZE_PAGES_A_DAY, fullSizeCheckInput } from "../testing/full-size-book";
+import { expectWithinBudget, MS_A_PAGE, timed } from "../testing/book-check-budget";
+import { fullSizeCheckInput } from "../testing/full-size-book";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
 import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
 import { exampleSheetInput, shortFactsInput } from "../testing/sample";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { BOOK_CHECK_STEPS, checkBook, checkLayout, checkLevel, formatFinding, type BookCheckInput, type BookFinding } from "./book-checks";
-import { pagesPerDayOf } from "./book-input";
 import { placeProblems } from "./level-check";
 import { attemptOf, NONE } from "./findings";
 import { rowMembership } from "./membership";
@@ -705,54 +705,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
 });
 
 describe("a full-size book of 120 pages", () => {
-  /**
-   * Times each check of the book. The engine has no clock; the test does. The budget is on the processor time of this
-   * process, which other programs on a busy computer do not add to; the time on the clock is printed beside it.
-   */
-  function timed(input: BookCheckInput) {
-    const ms: Record<string, number> = {};
-    const findings: BookFinding[] = [];
-    const cpu = process.cpuUsage();
-    const start = performance.now();
-    for (const [name, step] of Object.entries(BOOK_CHECK_STEPS)) {
-      const at = performance.now();
-      findings.push(...step(input));
-      ms[name] = Math.round(performance.now() - at);
-    }
-    const used = process.cpuUsage(cpu);
-    return { findings, ms, totalMs: Math.round(performance.now() - start), cpuMs: Math.round((used.user + used.system) / 1000) };
-  }
-
-  /**
-   * The processor time one page that the checks read may cost. CI's engine job measured the fake typesetter at 14.2 to
-   * 27.2 ms a page over 20 runs and Typst's page images at 23.5 to 46.1 ms a page over 23 runs, the two failures of
-   * 2026-11-29 and their slow neighbours among them (docs/ci/README.md). Each budget is about twice the slowest of its
-   * own, so a check ten times slower fails and a slow machine does not.
-   */
-  const MS_A_PAGE = { fake: 55, typst: 90 } as const;
-
-  /** Fails with the cost of a page rather than of the book, so the number keeps its meaning if the book grows. */
-  function expectWithinBudget(input: BookCheckInput, cpuMs: number, budget: number) {
-    const aPage = Math.round((cpuMs / input.pages.length) * 10) / 10;
-    expect(aPage, `${cpuMs} ms of processor time, ${aPage} ms a page over ${input.pages.length}`).toBeLessThan(budget);
-  }
-
-  it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 55 ms of processor time a page", async () => {
-    const { input, plan } = await fullSizeCheckInput(fakeRenderer());
-    // "square-and-roots" is in the database check already; its shape (root.square-and-roots, #1407) is not registered yet.
-    expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
-    expect(new Set(plan.items.map((i) => i.answer.parts[0].name))).toEqual(new Set(["answer", "x", "quotient", "blank-1", "thousands", "hundreds", "tens"]));
-    expect(input.pages).toHaveLength(2 * MAX_SHEETS);
-    expect(input.pages.length + COVER_PAGES).toBe(MAX_TOTAL_PAGES);
-    expect(pagesPerDayOf(input)).toBe(FULL_SIZE_PAGES_A_DAY);
-    expect(input.sheets.slice(0, 4).map((s) => s.attempt)).toEqual([2, 2, 2, 1]);
-    expect(input.sheets.filter((s) => s.startsDay)).toHaveLength(19);
-    const { findings, ms, totalMs, cpuMs } = timed(input);
-    expect(findings.map(formatFinding)).toEqual([]);
-    console.info(`120-page book, fake typesetter: ${JSON.stringify({ ...ms, totalMs, cpuMs })} ms`);
-    expectWithinBudget(input, cpuMs, MS_A_PAGE.fake);
-  }, 60_000);
-
   it.skipIf(skipTypstTests())("passes all three checks at under 90 ms of processor time a page with the page images of Typst", async () => {
     const { input } = await fullSizeCheckInput(await openRenderer(testAssets()));
     const { findings, ms, totalMs, cpuMs } = timed(input);
