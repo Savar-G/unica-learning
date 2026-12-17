@@ -357,7 +357,7 @@ describe("workbook content rules", () => {
       front: { ...front, rows: [row("review-later-practice", 4)],
         authoredExample: { ...front.authoredExample, equation: laterExample } },
       back: { ...back, rows: [row("review-later-recall", 7)] } });
-    const snapshot = { format: 1, id: "fraction-book", level: { id: "fraction-level", name },
+    const snapshot = { format: 1, id: "fraction-book", level: { id: "fraction-level", name, contentRules: "source-content-v1" },
       topics: [{ id: "fraction-topic", code: topic, title: "Fraction arithmetic", sheets: sheets.map(sheet => sheet.id) }], sheets };
     const book = { bookId: "book", childId: "sample", sheets: sheets.map(({ id }) => ({
       sheetId: id, attempt: 1, qr: { front: id + "-front", back: id + "-back" },
@@ -625,7 +625,7 @@ describe("workbook content rules", () => {
     const row = { id: "lcm", shape: "lcm.pair", items: 1, limits: { numbers: { min: 5, max: 6 }, form: "any" } };
     const face = { instruction: "Find the lowest common multiple.", template: "book-lcm-1x8", rows: [row] };
     const snapshot = {
-      id: "sample-level", format: 1, level: { id: "fifth", name: "5" },
+      id: "sample-level", format: 1, level: { id: "fifth", name: "5", contentRules: "source-content-v1" },
       topics: [{ id: "multiples", code: "5-5", title: "Lowest common multiples", sheets: ["one"] }],
       sheets: [{ id: "one", firstPage: 81, front: face, back: { ...face, rows: [{ ...row, id: "lcm-back" }] } }],
     };

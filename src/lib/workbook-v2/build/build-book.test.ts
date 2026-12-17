@@ -259,7 +259,7 @@ describe("a good input", () => {
   it("works the first bar model of a Level 4 bank with four practice questions on that side", () => {
     const book = { ...inventedBookFixture, sheets: [inventedBookFixture.sheets[1]] };
     const snapshot = inventedStoryOpener();
-    snapshot.level = { id: "level-4", name: "4" };
+    Object.assign(snapshot, { level: { id: "level-4", name: "4", contentRules: "source-content-v1" } });
     for (const topic of snapshot.topics) topic.code = topic.code.replace(/^3-/, "4-");
     const planned = planBook({ snapshot, book });
     if (!planned.ok) throw new Error(planned.problems.join("\n"));

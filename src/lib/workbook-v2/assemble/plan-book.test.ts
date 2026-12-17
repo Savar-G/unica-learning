@@ -4,7 +4,6 @@ import { validateSnapshot } from "../bank/snapshot";
 import { readBookRequest } from "../build/book-input";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "../build/build-book";
 import { currentFactsSnapshot as rawFacts } from "../testing/current-facts-snapshot";
-import { contentRulesFor } from "../checks/content-rules";
 import rawCarry from "../fixtures/snapshot.json";
 import rawStories from "../fixtures/snapshot-invented-topic.json";
 import storyBook from "../fixtures/book-invented-topic.json";
@@ -36,7 +35,7 @@ describe("the next book", () => {
     const outcome = planNextBook(input({ position: positionOf([repeat, ...newSheets(3)]) }));
     if (!outcome.ok) throw new Error(outcome.problems.join("\n"));
     expect(outcome.request).toEqual({
-      contentRules: contentRulesFor(SNAPSHOT.level.name), bookId: "book-2", childId: "child-1",
+      bookId: "book-2", childId: "child-1",
       sheets: [
         { sheetId: IDS[3], attempt: 2, qr: { front: tokens(8)[0], back: tokens(8)[1] }, startsDay: true },
         { sheetId: IDS[0], attempt: 1, qr: { front: tokens(8)[2], back: tokens(8)[3] } },
@@ -98,7 +97,9 @@ describe("the next book", () => {
     const plain = planNextBook(input());
     const carried = planNextBook(input({ history }));
     if (!plain.ok || !carried.ok) throw new Error("no plan");
-    expect(Object.keys(plain.request)).toEqual(["contentRules", "bookId", "childId", "sheets"]);
+    expect(Object.keys(plain.request)).toEqual(["bookId", "childId", "sheets"]);
+    const marked = planNextBook(input({ snapshot: { ...SNAPSHOT, level: { ...SNAPSHOT.level, contentRules: "source-content-v1" } } }));
+    expect(marked).toMatchObject({ ok: true, request: { contentRules: "source-content-v1" } });
     expect(carried.request.history).toEqual(history);
     const stories = validateSnapshot(structuredClone(rawStories));
     if (!stories.ok) throw new Error("no snapshot");

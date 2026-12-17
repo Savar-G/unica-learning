@@ -23,7 +23,7 @@ const side = (id: string, equations: string[]) => ({
   rows: [{ id, shape: "system.linear", items: 1, limits: { systems: [equations, spareSystems[equations.length]] } }],
 });
 const snapshot = {
-  format: 1, id: "system-practice", level: { id: "practice-level", name: "8" },
+  format: 1, id: "system-practice", level: { id: "practice-level", name: "8", contentRules: "source-content-v1" },
   topics: [{ id: "system-topic", code: "8-8", title: "Three and four unknowns", sheets: ["systems"] }],
   sheets: [{ id: "systems", firstPage: 141, front: side("three", threeEquations), back: side("four", fourEquations) }],
 };

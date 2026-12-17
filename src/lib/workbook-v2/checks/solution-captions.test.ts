@@ -135,7 +135,7 @@ describe("the generated Solutions of a new book", () => {
       for (const [template] of fits) {
         const side = (row: string) => ({ template, instruction: "Write each answer. Reduce to simplest form.", rowOrder: "authored", rows: [{ id: row, shape: id, items: 1, limits }] });
         const plan = planBook({
-          snapshot: { format: 1, id: "invented", level: { id: "l", name: "9" }, topics: [{ id: "t", code: "9-2", title: "T", sheets: ["s"] }], sheets: [{ id: "s", firstPage: 21, front: side("a"), back: side("b") }] },
+          snapshot: { format: 1, id: "invented", level: { id: "l", name: "9", contentRules: "source-content-v1" }, topics: [{ id: "t", code: "9-2", title: "T", sheets: ["s"] }], sheets: [{ id: "s", firstPage: 21, front: side("a"), back: side("b") }] },
           book: { bookId: "b", childId: "c", sheets: [{ sheetId: "s", attempt: 1, qr: { front: "f", back: "b" } }] },
         });
         const example = plan.ok ? plan.source.sheets[0].sheet.front.authoredExample : undefined;

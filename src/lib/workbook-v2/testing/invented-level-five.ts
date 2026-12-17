@@ -86,3 +86,9 @@ export function inventedLevelFive() {
     }))),
   };
 }
+
+/** The same level as a version written for the new content rules. */
+export function inventedNewRulesLevelFive() {
+  const old = inventedLevelFive();
+  return { ...old, level: { ...old.level, contentRules: "source-content-v1" as const } };
+}

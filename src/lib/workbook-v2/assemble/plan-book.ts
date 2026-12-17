@@ -278,7 +278,7 @@ export function physicalRequest(input: NextBookInput, chosen: QueueEntry[], star
     return { ok: false, problems: [`The book has ${chosen.length} sheets, so it needs exactly ${2 * chosen.length} QR texts, and it has ${Array.isArray(tokens) ? tokens.length : 0}.`] };
   }
   if (input.position.childId !== input.childId) return { ok: false, problems: [`The position is of the child "${input.position.childId}", not "${input.childId}".`] };
-  const contentRules = contentRulesFor(input.snapshot.level.name);
+  const contentRules = contentRulesFor(input.snapshot.level);
   const raw: BookRequestJson = {
     ...(contentRules && { contentRules }),
     bookId: input.bookId,

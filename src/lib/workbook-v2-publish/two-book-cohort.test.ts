@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import { contentOf } from "@/lib/workbook-v2/build/freeze-bank";
-import { inventedLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
+import { inventedNewRulesLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
 import { failureLine, PATTERNS, topicStarts, twoBooks, type CohortRow, type Pattern } from "./two-book-cohort.fixtures";
 
 vi.mock("server-only", () => ({}));
@@ -12,7 +12,7 @@ vi.mock("server-only", () => ({}));
 //     npx vitest run src/lib/workbook-v2-publish/two-book-cohort.test.ts --maxWorkers=1
 // With a bank, a book may also be refused for a listed reason, if nothing was reserved for it.
 const { COHORT_BANK, COHORT_KIDS, COHORT_PATTERNS, COHORT_ONLY } = process.env;
-const snapshot = COHORT_BANK ? contentOf(JSON.parse(readFileSync(COHORT_BANK, "utf8"))) as ReturnType<typeof inventedLevelFive> : inventedLevelFive();
+const snapshot = COHORT_BANK ? contentOf(JSON.parse(readFileSync(COHORT_BANK, "utf8"))) as ReturnType<typeof inventedNewRulesLevelFive> : inventedNewRulesLevelFive();
 const starts = topicStarts(snapshot);
 const patterns = COHORT_PATTERNS ? COHORT_PATTERNS.split(",").filter((p): p is Pattern => (PATTERNS as readonly string[]).includes(p)) : undefined;
 

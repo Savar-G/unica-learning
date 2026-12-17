@@ -24,7 +24,7 @@ const introduction = { id: "introduction", firstPage: 259,
     limits: { quotients: ["(6x^3+4x^2)/(2x)", "(8x^3+12x^2)/(4x)"] } }),
 };
 const snapshot = {
-  format: 1, id: "product-practice", level: { id: "practice-level", name: "8" },
+  format: 1, id: "product-practice", level: { id: "practice-level", name: "8", contentRules: "source-content-v1" },
   topics: [{ id: "product-topic", code: "8-14", title: "Multiplication of Polynomials", sheets: ["introduction", "product-sheet"] }],
   sheets: [introduction, { id: "product-sheet", firstPage: 261,
     front: side(

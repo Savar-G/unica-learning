@@ -1,8 +1,9 @@
+import { WORKBOOK_CONTENT_RULES, type WorkbookContentRules } from "../checks/content-rules";
 import { SOLUTION_FORM_HOOKS, type SolutionFormHook } from "../checks/solution-forms";
 import type { FieldReader, Fields } from "./fields";
 
 export interface SnapshotGroup { keyTopic: number }
-export interface SnapshotLevel { id: string; name: string; groups?: readonly SnapshotGroup[]; solutionForms?: readonly SolutionFormHook[]; maxCommonDenominator?: number }
+export interface SnapshotLevel { id: string; name: string; groups?: readonly SnapshotGroup[]; solutionForms?: readonly SolutionFormHook[]; maxCommonDenominator?: number; contentRules?: WorkbookContentRules }
 
 /**
  * The form of a level name: a number from 1 to 99, or a word and a digit, such as "Calc 1". The bank freeze says which
@@ -21,7 +22,7 @@ function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
 }
 
 export function readLevel(r: FieldReader, fields: Fields): SnapshotLevel | null {
-  const level = r.object("The level", fields.level, ["id", "name"], ["groups", "solutionForms", "maxCommonDenominator"]);
+  const level = r.object("The level", fields.level, ["id", "name"], ["groups", "solutionForms", "maxCommonDenominator", "contentRules"]);
   if (!level) return null;
   const id = r.id("The level", level);
   const name = r.text("The level", level, "name", 8);
@@ -36,7 +37,11 @@ export function readLevel(r: FieldReader, fields: Fields): SnapshotLevel | null 
   if (solutionForms) r.unique("worked Solution form", solutionForms);
   const maxCommonDenominator = Object.hasOwn(level, "maxCommonDenominator")
     ? r.count("The level", level, "maxCommonDenominator") : null;
+  // The rules that books of this version follow. A version without the field keeps the old rules (contentRulesFor).
+  const marked = Object.hasOwn(level, "contentRules");
+  if (marked && level.contentRules !== WORKBOOK_CONTENT_RULES) r.problem("The level", `contentRules must be "${WORKBOOK_CONTENT_RULES}"`);
   return id !== null && name !== null && groups !== null
     ? { id, name, ...(groups ? { groups } : {}), ...(solutionForms && { solutionForms }),
-      ...(maxCommonDenominator !== null && { maxCommonDenominator }) } : null;
+      ...(maxCommonDenominator !== null && { maxCommonDenominator }),
+      ...(marked && { contentRules: WORKBOOK_CONTENT_RULES }) } : null;
 }

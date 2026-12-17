@@ -5,13 +5,13 @@ import { requiredSolutions } from "../checks/solution-coverage";
 import { solutionOverlapProblem } from "../checks/solution-operands";
 import type { PlannedSheet } from "../layout/build-pages";
 import { TEMPLATES } from "../layout/templates";
-import { inventedLevelFive } from "../testing/invented-level-five";
+import { inventedNewRulesLevelFive } from "../testing/invented-level-five";
 import { sheetItems } from "./items";
 import { presentRequiredSolutions } from "./required-examples";
 import { firstCandidates, widerCandidates, WIDER_TRIES } from "./wider-solution-search";
 
 const SHEET = "invented-8-5";
-const read = validateSnapshot(inventedLevelFive());
+const read = validateSnapshot(inventedNewRulesLevelFive());
 if (!read.ok) throw new Error(read.problems.join("\n"));
 const stored = read.snapshot.sheets.get(SHEET)!;
 

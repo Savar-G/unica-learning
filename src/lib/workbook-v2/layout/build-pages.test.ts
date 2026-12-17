@@ -160,7 +160,7 @@ describe("the two pages of a sheet", () => {
   it("prints no level in the footer of a Level 5 book, on first and repeat attempts (Intro-final)", () => {
     const snapshot = {
       ...currentFactsSnapshot,
-      level: { ...currentFactsSnapshot.level, name: "5" },
+      level: { ...currentFactsSnapshot.level, name: "5", contentRules: "source-content-v1" },
       topics: currentFactsSnapshot.topics.map(topic => ({ ...topic, code: topic.code.replace(/^2-/, "5-") })),
     };
     const book = structuredClone(factsRequest);
@@ -282,7 +282,7 @@ describe("the note of a side", () => {
 it("works a Level 4 column opener on the approved sheet", () => {
   const input = notePracticeInput();
   const snapshot = input.snapshot as typeof carrySnapshot;
-  snapshot.level.name = "4";
+  Object.assign(snapshot.level, { name: "4", contentRules: "source-content-v1" });
   snapshot.topics[0].code = "4-1";
   const plan = planBook({ ...input, snapshot });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
@@ -952,7 +952,7 @@ describe("fraction responses", () => {
     const template = `fractions-1x${capacity}`;
     const limits = { bottom: { min: 13, max: 16 }, whole: { min: 9, max: 12 } };
     const snapshot = {
-      ...factsSnapshot,
+      ...factsSnapshot, level: { ...factsSnapshot.level, contentRules: "source-content-v1" },
       topics: [{ ...factsSnapshot.topics[0], sheets: ["fraction-conversions"] }],
       sheets: [{
         id: "fraction-conversions", firstPage: 1,

@@ -33,7 +33,7 @@ function continuation(template: string, shape: string, frontLimits: unknown, opt
     ...(id === "front" && authoredExample && { authoredExample }),
   });
   const snapshot = {
-    id: "middle-of-topic", format: 1, level: { id: "five", name: "5" },
+    id: "middle-of-topic", format: 1, level: { id: "five", name: "5", contentRules: "source-content-v1" },
     topics: [{ id: "fractions", code: "5-1", title: "Fractions", sheets: ["practice"] }],
     sheets: [{ id: "practice", firstPage: 1, front: side("front", frontLimits, template), back: side("back", backLimits, backTemplate) }],
   };

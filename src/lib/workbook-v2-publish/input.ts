@@ -194,13 +194,14 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   if (approval && familyRegion !== undefined && request.region !== familyRegion) {
     return { ok: false, problems: ["the approved plan does not match the family's region"] };
   }
-  const levelName = (request.snapshot as { level?: { name?: string } } | null)?.level?.name;
+  const level = (request.snapshot as { level?: { name?: string; contentRules?: unknown } } | null)?.level;
+  const levelName = level?.name;
   const pageLayout = source.priorPageLayout === undefined
     ? approval ? null : levelName === "5" ? LEVEL_5_PAGE_LAYOUT : REFERENCE_PAGE_ALIGNMENT
     : source.priorPageLayout;
   const layout = pageLayout ? { pageLayout } : {};
   const contentRules = source.priorContentRules === undefined
-    ? contentRulesFor(levelName)
+    ? contentRulesFor(level)
     : source.priorContentRules ?? undefined;
   const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules), ...layout,
     ...(contentRules && source.taughtForms?.length && { taughtForms: source.taughtForms }) };

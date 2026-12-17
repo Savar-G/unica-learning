@@ -2,7 +2,7 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import { formsForQuestion } from "@/lib/workbook-v2/checks/solution-forms";
 import { requiredSolutions } from "@/lib/workbook-v2/checks/solution-coverage";
 import { planBook } from "@/lib/workbook-v2/build/build-book";
-import { inventedLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
+import { inventedNewRulesLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
 import { planStoredBook } from "./replay";
 import { taughtFormsOf } from "./taught-forms";
 import { inventedChild, topicStarts, twoBooks, type CohortRow } from "./two-book-cohort.fixtures";
@@ -10,7 +10,7 @@ import { inventedChild, topicStarts, twoBooks, type CohortRow } from "./two-book
 vi.mock("server-only", () => ({}));
 
 // The prototype of taught-forms.ts. Off by default: a book then asks for the same Solutions, and saves the same input, as before.
-const snapshot = inventedLevelFive();
+const snapshot = inventedNewRulesLevelFive();
 const start = topicStarts(snapshot).find(({ code }) => code === "5-13")!;
 const read = (bytes: Uint8Array) => JSON.parse(new TextDecoder().decode(bytes));
 const solutions = (bytes: Uint8Array) => {

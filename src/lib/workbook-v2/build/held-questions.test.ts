@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { printedExerciseKeys } from "../checks/content-rules";
-import { inventedLevelFive } from "../testing/invented-level-five";
+import { inventedNewRulesLevelFive } from "../testing/invented-level-five";
 import { planBook, type BookPlan } from "./build-book";
 import * as held from "./held-questions";
 
@@ -15,7 +15,7 @@ const SHORT = "invented-6-7";
 
 /** Earlier sheets that share 64 sums, and a last sheet whose back row may ask only 32 of them, 8 at a time. */
 function level(earlier = EARLIER) {
-  const snapshot = inventedLevelFive();
+  const snapshot = inventedNewRulesLevelFive();
   const limit = (id: string, side: "front" | "back", limits: Record<string, unknown>) => {
     const own = snapshot.sheets.find(sheet => sheet.id === id)!;
     const [row] = own[side].rows;

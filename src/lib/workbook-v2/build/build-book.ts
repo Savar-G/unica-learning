@@ -207,8 +207,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const exposure = history && bookExposure(history);
   const has = rowMembership();
   const sheets: PlannedSheet[] = [];
-  const scopedRules = contentRulesFor(bank.snapshot.level.name);
-  // Stored replay follows an explicit rule version in the saved request. New books follow the level's scope.
+  const scopedRules = contentRulesFor(bank.snapshot.level);
+  // Stored replay follows an explicit rule version in the saved request. New books follow the version of the level they are made from.
+  if (!sealedProofSides && book.contentRules && !scopedRules) return stop([`The book names content rules that "${bank.snapshot.id}" does not have.`]);
   const sourceContent = sealedProofSides ? book.contentRules === WORKBOOK_CONTENT_RULES
     : scopedRules !== undefined && (book.contentRules === scopedRules || !legacyContent);
   const banIdentities = sourceContent;

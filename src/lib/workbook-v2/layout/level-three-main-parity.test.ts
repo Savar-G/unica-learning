@@ -17,7 +17,7 @@ it("keeps the Level 3 publisher's original facts book", async () => {
     ...bookFacts, pageLayout: REFERENCE_PAGE_ALIGNMENT,
     sheets: bookFacts.sheets.slice(0, 2).map((sheet, i) => ({ ...sheet, startsDay: i === 0 })),
   };
-  expect(contentRulesFor(snapshot.level.name)).toBeUndefined();
+  expect(contentRulesFor(snapshot.level)).toBeUndefined();
   const result = await buildBook({ snapshot, book }, fakeRenderer(), wholeBook(4));
   if (result.status !== "built") throw new Error(result.problems.join("\n"));
   expect(result.record.inputHash).toBe("5b4f32ab82f3623b1a0cebecbdd0843034743038525f207a18dae79ddb1963ff");
