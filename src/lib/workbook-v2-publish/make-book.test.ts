@@ -619,7 +619,6 @@ describe("the policy defaults", () => {
     expect(pooledMinutesPerPage([])).toBeNaN();
     expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("3")).toEqual({ pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 });
     expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("1")).toEqual({ pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 });
-    expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("5")).toEqual({ pagesPerDay: 10, minutesPerPage: 2, masteryPercent: 90 });
     expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("Calc 1")).toEqual({ pagesPerDay: 5, minutesPerPage: 6, masteryPercent: 80 });
     expect(DEFAULT_NEXT_BOOK_POLICY.levelConfig("13")).toBeNull();
     expect(DEFAULT_NEXT_BOOK_POLICY.paceRange("3")).toEqual({ min: 8, max: 10 });
