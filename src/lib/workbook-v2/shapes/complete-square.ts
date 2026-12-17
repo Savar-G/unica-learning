@@ -36,7 +36,8 @@ function prompt(q: Question) {
   const { twiceShift: h, twiceRadius: r } = q;
   if (q.form === "square") return `x^2=${(r / 2) ** 2}, x`;
   if (q.form === "shifted") return `(x${signed(h / 2)})^2=${(r / 2) ** 2}, x`;
-  return `x^2${signed(h)}x=${(r * r - h * h) / 4}, x`;
+  const linear = h === 1 ? "+x" : h === -1 ? "-x" : signed(h) + "x";
+  return `x^2${linear}=${(r * r - h * h) / 4}, x`;
 }
 function key(low: number, high: number): Answer {
   return { parts: [{ name: "answer", kind: "quadratic-solutions", value: `${low}, ${high}` }] };
@@ -47,7 +48,7 @@ function answer({ twiceShift: h, twiceRadius: r }: Question) {
 
 export const completeSquare: Shape<Limits, Question> = {
   id: "quadratic.complete-square",
-  version: 1,
+  version: 2,
   answerKind: "quadratic-solutions",
   readLimits: (raw) =>
     readLimitsThat<Limits>(
@@ -78,10 +79,10 @@ export const completeSquare: Shape<Limits, Question> = {
   solveAgain(rows) {
     const text = expressionOf(rows);
     if (!text) return null;
-    const match = /^(?:x\^2(?:([+-]\d+)x)?|\(x([+-]\d+)\)\^2)=(-?\d+), x$/.exec(text);
+    const match = /^(?:x\^2(?:([+-]\d*)x)?|\(x([+-]\d+)\)\^2)=(-?\d+), x$/.exec(text);
     if (!match) return null;
     const rhs = Number(match[3]),
-      h = match[2] ? 2 * Number(match[2]) : Number(match[1] ?? 0);
+      h = match[2] ? 2 * Number(match[2]) : Number(match[1]?.length === 1 ? match[1] + "1" : match[1] ?? 0);
     const form = match[2] ? "shifted" : !match[1] ? "square" : h % 2 ? "odd" : "even";
     const f = (x: number) => (match[2] ? (x + h / 2) ** 2 : x * x + h * x);
     const roots = Array.from({ length: 19 }, (_, i) => i - 9).filter((x) => f(x) === rhs);
@@ -91,7 +92,7 @@ export const completeSquare: Shape<Limits, Question> = {
       !list({ form, radius: { min: 1, max: 6 } }).some(
         (q) => q.twiceShift === h && q.twiceRadius === question.twiceRadius,
       ) ||
-      prompt(question) !== text
+      prompt(question) !== text.replace(/([+-])1x/, "$1x")
     )
       return null;
     return { question, answer: key(roots[0], roots[1]) };

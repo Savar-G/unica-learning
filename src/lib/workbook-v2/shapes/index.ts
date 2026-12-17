@@ -55,6 +55,7 @@ import { lineTriangleArea } from "./line-triangle-area";
 import { pointSlope, lineIntercept } from "./point-slope";
 import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
+import { graphReadSlope, graphReadYIntercept, graphReadXIntercept, graphReadMeet, graphReadVertex, graphReadTurningPoint, graphReadLineParabola } from "./graph-reading";
 import { parabolaVertex, parabolaFeature } from "./parabola-features";
 import { parabolaCoefficient } from "./parabola-coefficient";
 import { parabolaVertexFormValues } from "./parabola-vertex-form-values";
@@ -202,6 +203,13 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   lineModel,
   verticalLine,
   parabolaGrid,
+  graphReadSlope,
+  graphReadYIntercept,
+  graphReadXIntercept,
+  graphReadMeet,
+  graphReadVertex,
+  graphReadTurningPoint,
+  graphReadLineParabola,
   parabolaVertex,
   parabolaFeature,
   parabolaCoefficient,

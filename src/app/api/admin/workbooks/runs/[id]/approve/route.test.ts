@@ -1,6 +1,8 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+const newest = vi.hoisted(() => ({ lower: vi.fn() }));
+vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: newest.lower }));
 
 // #870 review: the Book 1 baseline capture after an approval never changes the approval's answer. The capture is the
 // real captureBook1AfterApproval; its database is a stand-in that throws, hangs or is missing.
@@ -30,6 +32,7 @@ vi.mock("@/lib/supabase-auth", () => ({
     from: (t: string) => {
       if (t !== "workbook_runs") throw new Error("no such table here");
       return { select: (columns: string) => {
+        if (columns === "child_id") return { eq: () => ({ maybeSingle: async () => ({ data: { child_id: "child-1" }, error: null }) }) };
         if (columns !== "draft_id, snapshot_id") throw new Error("no such read here");
         return ({ eq: () => ({ maybeSingle: async () => ({ data: { draft_id: "draft-2", snapshot_id: h.newMarks || h.checkDown ? "snap-1" : null }, error: null }) }) });
       } };
@@ -65,7 +68,7 @@ const hanging = (() => {
   return { from: () => never, rpc: () => never };
 })();
 
-beforeEach(() => { h.later = []; h.captureDb = null; h.approvals = 0; h.newMarks = false; h.checkDown = false; h.notes = []; });
+beforeEach(() => { newest.lower.mockReset().mockResolvedValue(null); h.later = []; h.captureDb = null; h.approvals = 0; h.newMarks = false; h.checkDown = false; h.notes = []; });
 
 it("answers ok when the capture's client is missing: the capture uses the approval's client", async () => {
   // Wrong if: a missing time-limited client fails the answer or skips the approval.
@@ -121,5 +124,28 @@ it("holds a next-book approval when the check cannot be read, and approves anywa
   // The approval anyway is noted through the service function, with the reason the check could not be read.
   expect(h.notes.map((n) => n.name)).toEqual(["note_workbook_approved_with_new_marks"]);
   expect(h.notes[0].args).toMatchObject({ p_draft: "draft-2", p_detail: { revision: 2, checkUnavailable: true } });
+  error.mockRestore();
+});
+
+// UNI-383: an older draft of a child since placed in Level 2. "Approve anyway" for new marks is not this confirmation.
+it("approves nothing for a child placed lower since, until the placed level is typed, then still asks about new marks", async () => {
+  newest.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
+  h.newMarks = true;
+  for (const extra of [{}, { placedLevel: "Level 3" }, { placedLevel: "" }, { despiteNewMarks: true }]) {
+    const res = await approve(extra);
+    expect(res.status).toBe(409);
+    expect(await res.json()).toEqual({ ok: false, confirmLevel: "Level 2" });
+  }
+  expect(await (await approve({ placedLevel: "Level 2" })).json()).toHaveProperty("askUpdate");
+  expect(h.approvals).toBe(0);
+  expect((await approve({ placedLevel: "Level 2", despiteNewMarks: true })).status).toBe(200);
+  expect(h.approvals).toBe(1);
+});
+
+it("approves nothing when the newest test cannot be read", async () => {
+  newest.lower.mockRejectedValue(new Error("down"));
+  const error = vi.spyOn(console, "error").mockImplementation(() => {});
+  expect((await approve({ placedLevel: "Level 2" })).status).toBe(503);
+  expect(h.approvals).toBe(0);
   error.mockRestore();
 });

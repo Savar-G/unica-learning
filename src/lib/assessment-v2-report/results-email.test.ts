@@ -9,8 +9,8 @@ describe("the results email", () => {
     const message = renderResultsEmail({ parentName, childName: "Sam", reportUrl });
     expect(message.subject).toBe("Sam's math results are ready");
     expect(message.text).toContain(`${greeting}\n\n${words}\n\nSee Sam's report: ${reportUrl}\n\nThank you,\nCedric and Savar\nCo-founders, Unica Learning`);
-    expect(message.html).toMatch(/<a [^>]*>See Sam&#39;s report<\/a><\/p>\s*<\/td><\/tr>\s*<tr><td[^>]*>\s*Thank you,/);
-    expect([...message.html.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([reportUrl]);
+    expect(message.html).toMatch(/<a [^>]*>See Sam&#39;s report<\/a><\/p><!--<!\[endif\]-->\s*<\/td><\/tr>\s*<tr><td[^>]*>\s*Thank you,/);
+    expect([...message.html.matchAll(/href="([^"]+)"/g)].map((match) => match[1])).toEqual([reportUrl, reportUrl]); // Outlook for Windows, then every other app
   });
 
   it("contains user names safely in all formats", () => {

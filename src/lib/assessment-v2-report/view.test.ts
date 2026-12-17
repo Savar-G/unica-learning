@@ -2,7 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import fc from "fast-check";
 import type { Database } from "@/lib/database";
-import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GapTopic, Ladder, LevelEvidenceState, PlacementResult, PlacementStatus, RecordedAnswer, ServedQuestion } from "@/lib/assessment-v2";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result as placementResult, start } from "@/lib/assessment-v2";
@@ -11,6 +11,7 @@ import grade3Source from "../../../docs/workbook-v2-levels/level-3/topic-map.jso
 import grade4Source from "../../../docs/workbook-v2-levels/level-4/topic-map.json";
 
 vi.mock("server-only", () => ({}));
+afterEach(() => vi.unstubAllEnvs());
 
 const { V2ReportCard } = await import("@/components/report-v2");
 const { barPercent, LEVEL_STATE_WORDS, v2ReportView } = await import("./view");
@@ -535,21 +536,35 @@ describe("v2Purchase", () => {
     ));
   });
 
-  it("offers the waitlist only for an eligible Clear on the pinned 3–8 ladder", () => {
+  // UNI-383: with the waitlist setting off, a Level 3 start is sold and a lower one never is.
+  it.each(["", "off", "on"])("never sells to a start below Level 3, with the waitlist setting %j", (setting) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", setting);
+    const bc = { country: "CA", province: "BC" };
+    const of = (status: "placed" | "early-sign", topicId: string) => ({ result: result(status, { start: { levelId: `lvl-${topicId.split("-")[0]}`, topicId } }), rules: { liveLevels: { lower: 2, upper: 8 } }, ladderVersions: [], reportOnly: false });
+    for (const status of ["placed", "early-sign"] as const) {
+      for (const topicId of ["2-1", "2-7", "2-20", "1-4"]) expect(attemptPurchase(of(status, topicId), bc), topicId).toEqual({ kind: "waitlist" });
+      expect(attemptPurchase(of(status, "3-1"), bc).kind).toBe(setting === "on" ? "waitlist" : "purchase");
+    }
+    expect(attemptPurchase({ ...of("placed", "2-7"), reportOnly: true }, bc).kind).toBe("none");
+    expect(opensCardPage(attemptPurchase(of("placed", "2-7"), bc))).toBe(false);
+  });
+
+  it.each([8, 10])("offers the waitlist for an eligible Clear at the pinned Level %i ceiling", (top) => {
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
     const bc = { country: "CA", province: "BC" };
-    const pins = LEVELS.slice(0, 6).map((level, index) => ({
-      ...level, position: index + 3, snapshotId: `snapshot-${level.levelId}`, snapshotName: "fixture", version: 1, contentHash: "fixture",
-    }));
+    const pins = Array.from({ length: top - 2 }, (_, index) => {
+      const position = index + 3;
+      return { position, levelId: `lvl-${position}`, levelName: String(position), snapshotId: `snapshot-${position}`, snapshotName: "fixture", version: 1, contentHash: "fixture" };
+    });
     const ceiling = {
-      result: result("clear", { levels: [{ levelId: "lvl-8", passed: true, by: "probe" }], levelEvidence: [] }),
-      rules: { liveLevels: { lower: 3, upper: 8 } }, ladderVersions: pins, reportOnly: false,
+      result: result("clear", { levels: [{ levelId: `lvl-${top}`, passed: true, by: "probe" }], levelEvidence: [] }),
+      rules: { liveLevels: { lower: 3, upper: top } }, ladderVersions: pins, reportOnly: false,
     };
     const callOnly = { kind: "none", reason: "clear" };
     expect(attemptPurchase(ceiling, bc)).toEqual({ kind: "waitlist" });
     expect(attemptPurchase({ ...ceiling, reportOnly: true }, bc)).toEqual(callOnly);
     expect(attemptPurchase(ceiling, { country: null, province: "other" })).toEqual(callOnly);
-    expect(attemptPurchase({ ...ceiling, ladderVersions: pins.slice(0, 5) }, bc)).toEqual(callOnly);
+    expect(attemptPurchase({ ...ceiling, ladderVersions: pins.slice(0, -1) }, bc)).toEqual(callOnly);
     expect(attemptPurchase({ ...ceiling, result: result("clear", { levels: [], levelEvidence: [] }) }, bc)).toEqual(callOnly);
     expect(attemptPurchase({
       ...ceiling, rules: { liveLevels: { lower: 3, upper: 6 } }, ladderVersions: pins.slice(0, 4),
@@ -557,6 +572,14 @@ describe("v2Purchase", () => {
     }, bc)).toEqual(callOnly);
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "off");
     expect(attemptPurchase(ceiling, bc)).toEqual(callOnly);
+  });
+
+  it.each([9, 10])("offers the waitlist for a Level %i placement", (level) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    expect(attemptPurchase({
+      result: result("placed", { start: ref(String(level), 1) }),
+      reportOnly: false,
+    }, { country: "CA", province: "BC" })).toEqual({ kind: "waitlist" });
   });
 
   it("reads a result with no start topic as Clear, as the report does", () => {
@@ -682,7 +705,10 @@ describe("buildV2ReportFromStore", () => {
     { level: "6", start: 4, sizes: [3, 7, 7] },
     { level: "6", start: 8, sizes: [4, 4, 5] },
     { level: "7", start: 8, sizes: [4, 4, 5] },
+    { level: "9", start: 8, sizes: [4, 4, 5] },
+    { level: "10", start: 8, sizes: [4, 4, 5] },
   ])("shows the measured Level $level road from topic $start without a live book", async ({ level, start, sizes }) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
     const source = memoryBankStore();
     await importAndFreeze(source, withOwnPrompts(levelDraft(`road-${level}`, level, {}), `Road ${level}`));
     const { store, id, childReader, high } = await seeded({ reportOnly: false, pinnedQuestions: true }, source);
@@ -703,6 +729,7 @@ describe("buildV2ReportFromStore", () => {
     });
     if (loaded.status !== "found") throw new Error("Expected an owned report");
     expect(loaded.report.planning?.plan).toBeNull();
+    expect(loaded.report.purchase).toEqual({ kind: "waitlist" });
     const { reach, next } = loaded.report.card!;
     expect(reach?.start).toContain(`topic ${start} of 20 in Grade ${level}.`);
     expect(reach?.steps.map(({ size }) => size)).toEqual(sizes);
@@ -716,6 +743,32 @@ describe("buildV2ReportFromStore", () => {
       label: `Step ${index + 1}: ${name}`, topics,
     })));
     expect(next.call?.href).toBeTruthy();
+  });
+
+  it("offers the waitlist on an earlier report once the child's newest test is below Level 3, and fails when that cannot be read (UNI-383)", async () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "");
+    const source = memoryBankStore();
+    await importAndFreeze(source, withOwnPrompts(levelDraft("since-lower", "6", {}), "Since lower"));
+    const { store, id, childReader, high } = await seeded({ reportOnly: false, pinnedQuestions: true }, source);
+    const row = store.attempts.get(id)!;
+    store.attempts.set(id, { ...row, grade: 6, result: { ...row.result!, start: { levelId: high.levelId, topicId: "6-8" }, workingLevel: high.levelId, gapTopics: [] } });
+    const planningStore: ReportPlanningStore = {
+      readSavedPlan: async () => null, savedPlan: async () => null,
+      state: async () => ({ enrolment: "none", committed: null }),
+      planOnce: async () => { throw new Error("No workbook here"); },
+      liveLevels: async () => [], snapshot: async () => null, interests: async () => [], report: vi.fn(),
+    };
+    const load = (placedLower: (childId: string) => Promise<boolean>) => buildV2ReportFromStore({
+      attemptStore: store, bankStore: source, childReader, parentId: PARENT, attemptId: id, planningStore, placedLower, card: { src: "account" },
+    });
+    const asked: string[] = [];
+    const before = await load(async (childId) => { asked.push(childId); return false; });
+    const after = await load(async () => true);
+    if (before.status !== "found" || after.status !== "found") throw new Error("Expected an owned report");
+    expect(asked).toEqual(["child-1"]);
+    expect(before.report.purchase.kind).toBe("purchase");
+    expect(after.report.purchase).toEqual({ kind: "waitlist" });
+    await expect(load(async () => { throw new Error("down"); })).rejects.toThrow("down");
   });
 
   it("shows parent-facing findings and continues a Grade 3 Workbook 1 start at topic 19 into measured Level 4", async () => {

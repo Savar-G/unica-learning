@@ -6,6 +6,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // the card page cannot open (here: no Stripe key), so Savar gets an alert to email a link by hand. Supabase and Resend
 // are the system boundaries: a fake Supabase answers the reads and writes, and a stubbed network stands in for Resend.
 vi.mock("server-only", () => ({}));
+const newest = vi.hoisted(() => ({ lower: vi.fn() }));
+vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: newest.lower }));
 let db: SupabaseClient;
 /** Overrides for the fake database in the v2 card tests: the status answers in turn (an Error throws as a failed read), and every rpc seen. */
 let statusAnswers: (Record<string, unknown> | Error)[] = [];
@@ -129,6 +131,7 @@ async function chooseThePlan() {
 }
 
 beforeEach(() => {
+  newest.lower.mockReset().mockResolvedValue(null);
   afterResponse = [];
   statusAnswers = [];
   registerAnswer = null;
@@ -222,6 +225,23 @@ describe("the card-link alert to Savar", () => {
   });
 });
 
+// UNI-383: an older report keeps its stored card step, so the newest test is asked before any card write.
+describe("an older report of a child since placed in Level 2", () => {
+  it("opens no card step and writes no card", async () => {
+    newest.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
+    expect(await startCard(PARENT, REPORT, "one", "email", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(newest.lower.mock.calls[0][1]).toBe("child-1");
+    expect(cardWrites).toEqual([]);
+  });
+
+  it("opens no card step when the newest test cannot be read", async () => {
+    newest.lower.mockRejectedValue(new Error("down"));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await startCard(PARENT, REPORT, "one", "email", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "store_failed", status: 502 });
+    expect(cardWrites).toEqual([]);
+  });
+});
+
 // UNI-324: the card step of a v2 report. The id is the attempt's; the step opens in every Canadian province for a child
 // with a start topic, never for a "Clear" child, a check-in, or a US family while no USD price exists (R4).
 describe("the card step of a v2 report", () => {
@@ -261,6 +281,17 @@ describe("the card step of a v2 report", () => {
     v2(status, region, over);
     expect(await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: true, state: "redirect", reportUrl: `/account/report/${ATTEMPT}` });
     expect(await checkReportCard(PARENT, ATTEMPT)).toEqual({ state: "redirect", reportUrl: `/account/report/${ATTEMPT}` });
+    expect(cardWrites).toEqual([]);
+  });
+
+  it("writes no card for a Level 2 start, or for an earlier Level 4 report of a child since placed in Level 2 (UNI-383)", async () => {
+    v2("placed", BC, { result: { status: "placed", start: { levelId: "lvl-2", topicId: "2-7" }, gapTopics: [] } });
+    await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment);
+    expect(cardWrites).toEqual([]);
+    v2("placed", BC);
+    newest.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
+    await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment);
+    expect(newest.lower).toHaveBeenCalled();
     expect(cardWrites).toEqual([]);
   });
 

@@ -4,6 +4,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database";
 import { familyZone, oldestChildRegion } from "./family-time";
+import { lowerPlacement, lowerPlacementProblem } from "./lower-placement";
 import type { AdminNextBookDeps, AdminNextBookFamily } from "./next-book-admin";
 import { NEXT_BOOK_REAL_FAMILIES, nextBookPlanner, nextBookWiring } from "./next-book-planner";
 import { isTestAccount } from "./next-book-step-store";
@@ -44,6 +45,10 @@ export function adminNextBookDeps(db: SupabaseClient<Database>): AdminNextBookDe
       return server ? server.prepare : null;
     },
     family: childId => adminNextBookFamily(db, childId),
+    placedLower: async childId => {
+      const lower = await lowerPlacement(db, childId);
+      return lower && lowerPlacementProblem(lower);
+    },
     now: () => Date.now(),
   };
 }

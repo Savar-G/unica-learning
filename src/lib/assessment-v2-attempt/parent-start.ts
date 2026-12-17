@@ -7,7 +7,7 @@
 // it never changes where Workbook 1 starts.
 import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
-import { assessmentWaitlistMessage, gradeIsLive, placementLiveLevels } from "./live-levels";
+import { assessmentWaitlistMessage, gradeIsLive, placementLiveGrades } from "./live-levels";
 import type { ParentStartV2Store } from "./parent-start-store";
 import type { AttemptStartDeps } from "./start";
 import { isV2Grade, prepareAttempt, readAttempt, refuse, type OnCompleted, type ReportDamagedFacts } from "./service";
@@ -37,8 +37,9 @@ export async function startParentAttemptV2(input: { parentId: string; childId: s
 
   if (assessmentStartsPaused()) return refuse("not_found", "No test was found.");
 
-  const range = placementLiveLevels();
-  if (range && !gradeIsLive(child.grade, range)) return refuse("grade_not_open", assessmentWaitlistMessage(child.grade));
+  const grades = placementLiveGrades();
+  if (!grades) return refuse("bank_unavailable", "The assessment's admission range is invalid.");
+  if (!gradeIsLive(child.grade, grades)) return refuse("grade_not_open", assessmentWaitlistMessage(child.grade));
 
   const prepared = await prepareAttempt(child.grade, input);
   if (!prepared.ok) return prepared;

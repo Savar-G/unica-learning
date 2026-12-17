@@ -10,6 +10,7 @@ const service = {
 };
 const legacyStripe = { customers: { retrieve: async () => ({ metadata: {} }) } };
 vi.mock("server-only", () => ({}));
+vi.mock("@/lib/lower-placement", () => ({ lowerPlacement: async () => null }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: async () => state.admin ? { db: { rpc: () => ({ select: () => ({ eq: () => ({ maybeSingle: state.read }) }) }) } } : null }));
 vi.mock("@/lib/stripe", () => ({ startPlan: state.start, stripe: state.stripe }));
 vi.mock("@/lib/workbook-store", () => ({ workbookStore: () => ({ childWorkbooks: async () => [{ id: "book", childId: "child", parentId: "parent", number: 1, status: "shipped" }] }) }));

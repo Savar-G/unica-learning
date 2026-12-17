@@ -3,7 +3,7 @@
 // The parent verifies their email, supplies any missing details and opens the report after the claim succeeds.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useCallback, useId, useRef, useState } from "react";
+import { useCallback, useId, useRef, useState, type ReactNode } from "react";
 import { GOAL_QUESTIONS, type ChildGoals } from "@/lib/child-goals";
 import { COUNTRY_LABELS, REGION_SUBDIVISIONS } from "@/lib/assessment-v2-attempt/regions";
 import { reportPathOf, reportReadyPath, REQUEST_LIMIT_MS, saveReport, type AttemptRef, type ClaimFields, type ReportAccount } from "@/lib/assessment-v2-attempt/test-client";
@@ -40,6 +40,16 @@ const regionOptions = (country: RegionCountry) =>
   Object.entries(REGION_SUBDIVISIONS[country]).sort(([, a], [, b]) => a.localeCompare(b));
 
 const possessive = (name: string) => `${name}'s`;
+/** The parent's own screen after the child's End screen: one card, whose heading takes the focus. */
+function ParentScreen({ children }: { children: ReactNode }) {
+  return (
+    <>
+      <DeskTop />
+      <main className="pv2-desk-main pv2-end pv2-enter">{children}</main>
+    </>
+  );
+}
+
 /**
  * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
  * so the card waits for it). The region comes before the main goal.
@@ -48,6 +58,8 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const router = useRouter();
   const id = useId();
   const [step, setStep] = useState(0);
+  // The child hands the screen over once. Every later return to the card, such as after an error, stays with the parent.
+  const [handedOver, setHandedOver] = useState(false);
   const [email, setEmail] = useState("");
   const [typedName, setTypedName] = useState("");
   const [country, setCountry] = useState<RegionCountry>("CA");
@@ -75,7 +87,8 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   // Once the account is verified the card stays for what is still missing, so the number field takes the focus as it switches to this ref.
   const focusPhone = useCallback((node: HTMLInputElement | null) => { phoneInput.current = node; node?.focus({ preventScroll: true }); }, []);
   if (!attempt || name === undefined) return <EndScreen name={kept} />;
-  if (!attempt.token) return <EndScreen name={kept}><OwnerCard attemptId={attempt.attemptId} name={kept} /></EndScreen>;
+  if (!handedOver) return <EndScreen name={kept} onParent={() => { window.scrollTo(0, 0); setHandedOver(true); }} />;
+  if (!attempt.token) return <ParentScreen><OwnerCard attemptId={attempt.attemptId} name={kept} /></ParentScreen>;
   /** The parent gave an email here (UNI-332): once per test, never the address. */
   const emailEntered = (src: "code" | "account") => placementFunnel.emailEntered(attempt.attemptId, channelOf(phone), src);
 
@@ -199,10 +212,10 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
 
   if (step === 0) {
     return (
-      <EndScreen name={kept}>
+      <ParentScreen>
         <section className="pv2-parent-card" data-part="parent-details" aria-labelledby={`${id}-send`}>
           <Eyebrow>For parents</Eyebrow>
-          <h2 id={`${id}-send`} className="pv2-parent-h2">Where should we send {kept ? possessive(kept) : "your child's"} placement report?</h2>
+          <h1 id={`${id}-send`} className="pv2-parent-h2" tabIndex={-1} ref={focusOnShow}>Where should we send {kept ? possessive(kept) : "your child's"} placement report?</h1>
           {!kept && (
             <div className="pv2-field">
               <label className="pv2-label" htmlFor={`${id}-name`}>Child&apos;s first name</label>
@@ -254,7 +267,7 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
               intro="Enter your email. We will send you a code. Then answer two questions to see the report." />
           )}
         </section>
-      </EndScreen>
+      </ParentScreen>
     );
   }
 
@@ -317,7 +330,7 @@ function OwnerCard({ attemptId, name }: { attemptId: string; name: string | null
   return (
     <section className="pv2-parent-card" data-part="parent-report">
       <Eyebrow>For parents</Eyebrow>
-      <h2 className="pv2-parent-h2">{name ? possessive(name) : "Your child's"} placement report is ready.</h2>
+      <h1 className="pv2-parent-h2" tabIndex={-1} ref={focusOnShow}>{name ? possessive(name) : "Your child's"} placement report is ready.</h1>
       <Link className="pv2-btn pv2-btn-full" href={reportPathOf(attemptId)}>See the report →</Link>
     </section>
   );

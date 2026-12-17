@@ -156,7 +156,7 @@ export interface EmailKindInfo { kind: EmailKind; label: string; subject: string
  * and workbook-scan-reminder-email.ts.
  */
 const EMAIL_KIND_INFO: { readonly [K in EmailKind]: Omit<EmailKindInfo, "kind"> } = {
-  start: { label: "Start reminder", subject: "{child}'s free math check is ready", to: "Parent", trigger: "Account made, no test started" },
+  start: { label: "Start reminder", subject: "{child}'s free math test is ready", to: "Parent", trigger: "Account made, no test started" },
   start_followup: { label: "Last start reminder", subject: "A quick question about {child}'s math test", to: "Parent", trigger: "Day 3, still no test started" },
   continue: { label: "Continue reminder", subject: "{child}'s math test is saved", to: "Parent", trigger: "Test started, not finished" },
   come_back: { label: "Come back reminder", subject: "{child} can start the math test fresh", to: "Parent", trigger: "Test expired before the end" },
@@ -168,7 +168,7 @@ const EMAIL_KIND_INFO: { readonly [K in EmailKind]: Omit<EmailKindInfo, "kind"> 
   maya_unsubscribe: { label: "Maya unsubscribe", subject: "No email: the parent turned Maya emails off", to: "-", trigger: "Parent clicked unsubscribe in a Maya email" },
   monthly_summary: { label: "Monthly summary email", subject: "{month} summary: {child}", to: "Parent", trigger: "The 1st of the month at 7 a.m. family time, when a summary is offered" },
   monthly_summary_unsubscribe: { label: "Monthly summary unsubscribe", subject: "No email: the parent turned monthly summary emails off", to: "-", trigger: "Parent clicked unsubscribe in a monthly summary email" },
-  scan_inactivity: { label: "Scan reminder", subject: "Ready to scan your next page?", to: "Parent", trigger: "Workbook delivered, then 4 days with no pages scanned" },
+  scan_inactivity: { label: "Scan reminder", subject: "Ready to scan your next page?", to: "Parent", trigger: "Workbook delivered, then 4 days with no pages scanned (\"Ready to scan your first pages?\" if the family has never scanned)" },
   first_pages: { label: "First pages email", subject: "The first pages of {child}'s Workbook 1", to: "Parent", trigger: "Test finished, first pages ready, no card saved (switched off until approved)" },
   signup_welcome: { label: "Welcome email", subject: "Welcome to Unica Learning", to: "Parent", trigger: "Account made on a laptop or tablet" },
   phone_welcome: { label: "Phone welcome with sign-in link", subject: "Welcome to Unica Learning: open this on a laptop or tablet", to: "Parent", trigger: "Account made on a phone (holds a sign-in link: no copy kept)" },

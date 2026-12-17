@@ -3,6 +3,7 @@
 import type { PlacementResult, PlacementRules, PlacementStatus } from "@/lib/assessment-v2";
 import type { AttemptV2Row } from "@/lib/assessment-v2-attempt/types";
 import { LEGACY_PROVINCES } from "@/lib/assessment-v2-attempt/regions";
+import { lowerStart } from "@/lib/lower-placement";
 import { PLANS } from "@/lib/site";
 import { verifiedTopPass } from "./view";
 
@@ -58,19 +59,23 @@ type PurchaseAttempt = {
   ladderVersions?: AttemptV2Row["ladderVersions"];
 };
 
-/** Clear can join the workbook waitlist after the verified ceiling of a pinned 3–8 attempt. */
-function clearsLevelEight({ result, rules, ladderVersions }: PurchaseAttempt) {
+/** A verified top pass can join the waitlist from Level 8 onward. Earlier Clear reports keep the call step. */
+function clearsPinnedTop({ result, rules, ladderVersions }: PurchaseAttempt) {
   const range = rules?.liveLevels;
-  if (result.status !== "clear" || range?.lower !== 3 || range.upper !== 8 || !ladderVersions) return false;
+  if (result.status !== "clear" || !range || range.upper < 8 || !ladderVersions) return false;
   const levels = ladderVersions.toSorted((a, b) => a.position - b.position);
   return verifiedTopPass({ result, levels, liveLevels: range }) !== null;
 }
 
-/** The purchase step of a finished attempt, shared by the report and its action routes. */
+/**
+ * The purchase step of a finished attempt, shared by the report and its action routes. A start below Level 3 is never
+ * sold, with the waitlist setting on or off (UNI-383): there is no workbook of that level yet.
+ */
 export function attemptPurchase(attempt: PurchaseAttempt, child: Pick<V2PurchaseInput, "country" | "province">): V2Purchase {
   const status = attempt.result.status !== "clear" && attempt.result.start ? attempt.result.status : "clear";
-  if (process.env.REPORT_V2_WORKBOOK_WAITLIST === "on" && !attempt.reportOnly && purchaseCurrency(child)
-    && (status !== "clear" || clearsLevelEight(attempt))) {
+  const waitlist = process.env.REPORT_V2_WORKBOOK_WAITLIST === "on" || lowerStart(attempt.result) !== null;
+  if (waitlist && !attempt.reportOnly && purchaseCurrency(child)
+    && (status !== "clear" || clearsPinnedTop(attempt))) {
     return { kind: "waitlist" };
   }
   return v2Purchase({ status, reportOnly: attempt.reportOnly, country: child.country, province: child.province });

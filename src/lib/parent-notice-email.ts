@@ -6,7 +6,7 @@
 // of src/lib/email-brand.ts put above their sign-off. So this format writes its own sign-off and footer rows, with the
 // same words and footer markup as emailEndHtml's compact footer.
 import { BUSINESS_NAME, MAILING_ADDRESS, WEBSITE } from "@/lib/contact";
-import { emailButtonHtml, emailFooterText, emailHeaderHtml, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
+import { emailButtonHtml, emailFooterText, emailHeaderHtml, emailSignatureText, MSO_HEAD, type EmailFooter } from "@/lib/email-brand";
 
 /** Who sends every email in this format: the founders' name on the sender address. */
 export const PARENT_NOTICE_SENDER = { to: "parent", from: "results-founders" } as const;
@@ -46,7 +46,7 @@ export function parentNoticeEmail({ subject, preview, parentName, paragraphs, ac
   const p = (s: string) => `<p style="margin:0 0 16px">${s}</p>`;
   // The shared button (src/lib/email-brand.ts) keeps 18px around it, which looks the same as 14px between paragraphs.
   const html = `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(subject)}</title></head>
+<html lang="en" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:o="urn:schemas-microsoft-com:office:office"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"><title>${esc(subject)}</title>${MSO_HEAD}</head>
 <body style="margin:0;padding:0;background:#ffffff">
 <div style="background:#ffffff;padding:24px 0">
 <span style="display:none;max-height:0;overflow:hidden;mso-hide:all">${esc(preview)}</span>
@@ -60,7 +60,7 @@ ${emailButtonHtml(action.label, action.url)}
 Thank you,<br><strong style="font-weight:600">Cedric and Savar</strong><br><span style="color:${SECONDARY}">Co-founders, ${esc(BUSINESS_NAME)}</span>
 </td></tr>
 <tr><td style="padding:0 24px">
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e4e4e7;padding:24px 0 0;font-size:13px;line-height:1.65;color:${SECONDARY}">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr><td style="border-top:1px solid #e4e4e7;padding:24px 0 0;font-family:${FONT};font-size:13px;line-height:1.65;color:${SECONDARY}">
 ${p(`${esc(BUSINESS_NAME)} · ${esc(MAILING_ADDRESS).replace(/ (\d[A-Z]\d)$/, "&nbsp;$1")} · ${WEBSITE}`)}
 ${p(esc(why))}
 ${unsubscribe ? p(`<a href="${esc(unsubscribe.url)}" style="color:${SECONDARY}">${esc(unsubscribe.label)}</a>`) : ""}

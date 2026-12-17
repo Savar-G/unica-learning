@@ -3,6 +3,7 @@ export { RUN_COLUMNS, runFromRow } from "./workbook-run-record";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isGrade } from "@/lib/assessment";
 import { toJson, type Database } from "@/lib/database";
+import { lowerPlacement, lowerPlacementProblem } from "@/lib/lower-placement";
 import { draftProblem, GENERATED_DRAFT_VERSION } from "@/lib/workbook-generator";
 import { newGate, type ProviderGate, type AiCallRecord, type AiProvider } from "@/lib/ai-fallback";
 import type { AiCallKind } from "@/lib/workbook-ai";
@@ -199,6 +200,10 @@ export function workbookRunStore(admin: SupabaseClient<Database>): WorkbookRunSt
 export function workbookJobSource(admin: SupabaseClient<Database>, prepareProfile: WorkbookJobSource["prepareProfile"]): WorkbookJobSource {
   return {
     prepareProfile,
+    async placedLower(childId) {
+      const lower = await lowerPlacement(admin, childId);
+      return lower && lowerPlacementProblem(lower);
+    },
     firstPages: (childId) => readyFirstPages(admin, childId),
     // #476: a run admitted from a next-book snapshot makes its book from the snapshot's saved plan input.
     nextBookPlan: (snapshotId) => nextBookRunBook(nextBookSnapshotStore(admin), snapshotId, curriculumVersion),

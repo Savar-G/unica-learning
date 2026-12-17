@@ -54,6 +54,16 @@ describe("readTimeLogCapture", () => {
     expect(readTimeLogCapture({ start: "9:05 am", finish: "9:05 am" }, { min: 0, max: 60 }).state).toBe("unclear");
   });
 
+  it.each([":905", ":9.0.5"])("reads %s despite the extra printed punctuation", start => {
+    expect(readTimeLogCapture({ start, finish: "9:23" })).toMatchObject({
+      state: "read", start, startMinutes: 545, endMinutes: 563, minutes: 18,
+    });
+  });
+
+  it.each(["7.45.", "7:45."])("reads %s with a trailing period", start => {
+    expect(readTimeLogCapture({ start, finish: "8:00" })).toMatchObject({ state: "read", minutes: 15 });
+  });
+
   const clock = (minuteOfDay: number, style: "meridiem" | "twelve" | "twentyFour") => {
     const h = Math.floor(minuteOfDay / 60), m = String(minuteOfDay % 60).padStart(2, "0");
     if (style === "twentyFour") return `${h}:${m}`;

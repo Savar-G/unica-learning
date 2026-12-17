@@ -21,6 +21,7 @@ describe("the copy of a reminder", () => {
       to_address: "priya@family.ca", reply_to: "help@unicalearning.com", subject: "A quick question about Maya's math test",
     });
     expect(row.text_body).toContain("Maya hasn't had a chance to take the free math test yet");
+    expect(row.text_body).toContain("Cedric and Savar\nCo-founders, Unica Learning");
     expect(row.html_body).toContain("Start Maya&#39;s test");
     expect(row).not.toHaveProperty("report_id");
   });

@@ -10,7 +10,8 @@ export type Length = readonly [prompt: string, work: readonly string[], answer: 
 export function expanded(x: number, y: number, coefficient: string, twiceCoefficient: number) {
   const linear = -x * twiceCoefficient;
   const constant = semis(2 * y + twiceCoefficient * x ** 2);
-  const polynomial = coefficient + (linear ? signed(linear) + "x" : "") + signed(constant);
+  const linearTerm = linear === 1 ? "+x" : linear === -1 ? "-x" : linear ? signed(linear) + "x" : "";
+  const polynomial = coefficient + linearTerm + signed(constant);
   const substitutions = [
     `${-linear} ÷ (${twiceCoefficient}) = ${x}`,
     `(${semis(twiceCoefficient)}) × (${x}) × (${x}) + (${linear}) × (${x}) + (${constant}) = ${y}`,

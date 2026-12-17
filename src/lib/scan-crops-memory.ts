@@ -12,6 +12,7 @@ export interface MemoryScanPhoto {
   bytes: Uint8Array;
   frame: Omit<ScanFrame, "photo"> & { printedRevision: string | null };
   storedBytes: number;
+  sent?: boolean;
   timeoutRefunds?: number;
 }
 
@@ -56,6 +57,7 @@ export function memoryScanCropStore(o: { now: () => number }) {
       if (!active(p)) return { status: "terminal" };
       const c = calibrations.get(ref.photo);
       if (!c) return store.begin(ref);
+      if (c.state === "ready" && p.sent) return { status: "ready" };
       // Only a ready result of an older sheet check, as reopen_scan_calibration: anything else answers as begin does.
       const version = (c.result as { sheetCheck?: unknown } | null)?.sheetCheck;
       if (c.state !== "ready" || (typeof version === "number" && version >= ref.sheetCheck)) return store.begin(ref);
@@ -79,7 +81,7 @@ export function memoryScanCropStore(o: { now: () => number }) {
     async frame(ref) {
       const p = own(ref);
       if (!p) return null;
-      return { photo: { id: ref.photo, printedRevision: p.frame.printedRevision, active: active(p) }, book: p.frame.book, page: p.frame.page };
+      return { photo: { id: ref.photo, printedRevision: p.frame.printedRevision, active: active(p), sent: p.sent }, book: p.frame.book, page: p.frame.page };
     },
     async calibration(ref) {
       const c = calibrations.get(ref.photo);

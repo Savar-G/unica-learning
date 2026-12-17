@@ -5,9 +5,10 @@ import { photoCheckClient } from "@/lib/scan-photo-check-store";
 import { scanPhotoIsActive } from "@/lib/scan-photo-active";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { readRetakeCause } from "@/lib/scan-retake-cause";
 import { checkedReady, type ScanRefusal } from "@/lib/scan-crops";
 import { dayPages, type DayPage, type PageMarks, type StackPhoto } from "@/lib/scan-stack";
-import { markingPageView } from "@/lib/scan-marking";
+import { currentSheetCheck, markingPageView } from "@/lib/scan-marking";
 import { scanMarkingStore } from "@/lib/scan-marking-store";
 
 // The Scan pages stack's read (round r565): one child's active photos with their check, and the printed pages of the days
@@ -25,13 +26,15 @@ const refusal = (r: unknown): ScanRefusal => (typeof r === "string" && Object.ha
  * A photo's check as the stack shows it. A ready result made before today's sheet check (#456) is not ready: it shows as
  * being checked, and the stack's next check runs the job, which checks it again.
  */
-export function stackCheck(c: { state: string; printed_revision: string; sheetCheck?: unknown } | null, photoRevision: string | null, checks: boolean): StackPhoto["check"] {
+export function stackCheck(c: { state: string; printed_revision: string; sheetCheck?: unknown } | null, photoRevision: string | null, checks: boolean, sent = false): StackPhoto["check"] {
   if (!checks) return "none";
   if (!c || c.state === "running") return "checking";
   // A calibration of another printing does not count for this photo (S2b).
   if (c.printed_revision !== photoRevision) return "unavailable";
   if (c.state !== "ready") return "refused";
-  return checkedReady({ sheetCheck: c.sheetCheck }) ? "ready" : "checking";
+  const version = { sheetCheck: c.sheetCheck };
+  // Sent pages keep their stored preview and marks. Unsent pages recheck under the new version.
+  return (sent ? currentSheetCheck(version) : checkedReady(version)) ? "ready" : "checking";
 }
 
 /** A page's marks summary from its marking view (#915): what the stack's tiles and the day's score line show. */
@@ -64,7 +67,7 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
     db.from("workbooks").select("id,number").eq("parent_id", parent).in("id", books),
     db.from("workbook_pages").select("id,workbook_id,page_number,day_label,page_type").eq("parent_id", parent).in("workbook_id", books),
     checks && live.length
-      ? db.from("scan_calibrations").select("photo_id,state,printed_revision,reason:result->>reason,sheetCheck:result->sheetCheck").eq("parent_id", parent).in("photo_id", live.map((p) => p.id))
+      ? db.from("scan_calibrations").select("photo_id,state,printed_revision,reason:result->>reason,sheetCheck:result->sheetCheck,retakeCause:result->details->>retakeCause").eq("parent_id", parent).in("photo_id", live.map((p) => p.id))
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (workbooks.error || printed.error || calibrations.error) throw new Error("scan_stack_read");
@@ -91,8 +94,11 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
   const photoCheckRequired = checks && Boolean(photoCheckClient());
   const photos: StackPhoto[] = live.map((p) => {
     const c = calibration.get(p.id);
-    const check = stackCheck(c ?? null, p.printed_revision, checks);
+    const check = stackCheck(c ?? null, p.printed_revision, checks, Boolean(p.sent_at));
+    const retakeCause = check === "refused" && c?.reason === "retake"
+      ? readRetakeCause(c.retakeCause) : undefined;
     return {
+      ...(retakeCause ? { retakeCause } : {}),
       id: p.id, pageId: p.page_id!, workbookId: p.workbook_id!, book: number.get(p.workbook_id!) ?? 1, pageNumber: pageNumber.get(p.page_id!) ?? 0,
       state: p.state as StackPhoto["state"], check, reason: check === "refused" ? refusal(c?.reason) : null, sentAt: p.sent_at, createdAt: p.created_at,
       ...(checks ? { photoCheck: photoCheckView(p.photo_check), photoCheckRequired } : {}),

@@ -31,8 +31,13 @@
 .adm-pl-lines { display: grid; gap: var(--s1); margin: 0; padding-left: var(--s4); font-size: 13.5px; }
 .adm-pl-act { display: grid; justify-items: start; gap: var(--s2); padding-top: var(--s3); border-top: 1px solid var(--line-soft); }
 .adm-main .adm-pl-act p { margin: 0; }
+.adm-pl-act .adm-filters { width: 100%; margin: 0; padding: 0; border: 0; background: transparent; }
+.adm-pl-act .adm-filters label { flex: 1 1 100%; }
+.adm-pl-act .adm-filters textarea { width: 100%; padding: 6px 8px; border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; font: 400 14px/1.4 var(--sans); color: var(--ink); resize: vertical; }
 .adm-pl-emails { min-width: 0; font-size: 13.5px; }
 .adm-pl-emails summary { min-height: 40px; display: flex; align-items: center; cursor: pointer; }
+/* A flex summary hides the browser's arrow. These two keep it. */
+.adm-pl-fold > summary { display: list-item; padding-block: 8px; line-height: 24px; }
 .adm-pl-empty { margin: 0; padding: var(--s4); border: 1px dashed var(--line); border-radius: var(--r); color: var(--ink-3); font-size: 13.5px; }
 .adm-pl-calm { display: flex; align-items: flex-start; gap: var(--s3); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
 .adm-pl-calm svg { flex: none; width: 20px; height: 20px; margin-top: 2px; fill: none; stroke: var(--leaf); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }

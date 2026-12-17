@@ -273,7 +273,7 @@ describe("the next-book planner wiring", () => {
 
     // The admin button: the family is a test family when pressed, and is unmarked while the planner runs.
     const admin = world(), a = paused();
-    const press = (planner: NextBookPlanner) => prepareFromSnapshot(ADMIN, CHILD, { planner, realFamilies: false,
+    const press = (planner: NextBookPlanner) => prepareFromSnapshot(ADMIN, CHILD, { planner, realFamilies: false, placedLower: async () => null,
       prepare: p => (trigger, now) => prepareNextBook(trigger, admin.deps(p), now),
       family: async () => ({ parentId: PARENT, deleting: false, testFamily: admin.m.state.testAccounts.has(PARENT), deliveredBook1: bookId,
         zone: "America/Vancouver" }), now: () => CUTOFF });
@@ -294,7 +294,7 @@ describe("the next-book planner wiring", () => {
     step.claim();
     const ran = runNextBookStep({ release: { mode: "test-only", testParents: [PARENT] }, planner: c.planner,
       prepare: p => (trigger, now) => prepareNextBook(trigger, step.deps(p), now), reader: memoryNextBookDue(step.m.state),
-      testAccount: async id => step.m.state.testAccounts.has(id), realFamilies: false, openPlan: async () => false,
+      testAccount: async id => step.m.state.testAccounts.has(id), realFamilies: false, openPlan: async () => false, placedLower: async () => false,
       time: { now: () => CUTOFF, endAt: CUTOFF + 55_000 } });
     await c.started;
     step.m.state.testAccounts.delete(PARENT);
@@ -314,13 +314,13 @@ describe("the next-book planner wiring", () => {
     step.claim();
     const result = await runNextBookStep({ release: { mode: "test-only", testParents: [PARENT] }, planner: s.planner,
       prepare: p => (trigger, now) => prepareNextBook(trigger, step.deps(p), now), reader: memoryNextBookDue(step.m.state),
-      testAccount: async () => true, realFamilies: false, openPlan: async () => false, time: { now: () => CUTOFF, endAt: CUTOFF + 55_000 } });
+      testAccount: async () => true, realFamilies: false, openPlan: async () => false, placedLower: async () => false, time: { now: () => CUTOFF, endAt: CUTOFF + 55_000 } });
     expect(result).toMatchObject({ status: "ran", due: 1, prepared: 1, outcomes: { queued: 1 } });
     expect(s.seen.map(x => x.scope)).toEqual(["day7"]);
 
     const admin = world(), a = recording();
     const answer = await prepareFromSnapshot(ADMIN, CHILD, { planner: a.planner, prepare: p => (trigger, now) => prepareNextBook(trigger, admin.deps(p), now),
-      realFamilies: false, family: async () => ({ parentId: PARENT, deleting: false, testFamily: true, deliveredBook1: bookId, zone: "America/Vancouver" }),
+      realFamilies: false, placedLower: async () => null, family: async () => ({ parentId: PARENT, deleting: false, testFamily: true, deliveredBook1: bookId, zone: "America/Vancouver" }),
       now: () => CUTOFF });
     expect(answer).toEqual({ ok: true, line: "Next book queued." });
     expect(a.seen.map(x => x.scope)).toEqual(["backstop"]);

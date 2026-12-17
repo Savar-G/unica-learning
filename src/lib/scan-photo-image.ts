@@ -1,6 +1,8 @@
 import sharp from "sharp";
 import jsQR from "jsqr";
 import { QR_ZOOM_PASSES } from "@/lib/scan-qr-windows";
+import { diagnoseUnreadablePhoto } from "@/lib/scan-retake-diagnosis";
+import type { RetakeCause } from "@/lib/scan-retake-cause";
 import { outlinePhotoCodes } from "@/lib/scan-qr-outline";
 import type { Raster } from "@/lib/scan-raster";
 import { SCAN_MARKS, type Box, type PagePrintContract } from "@/lib/workbook-print-contract";
@@ -47,8 +49,11 @@ export async function normalizeScanPhoto(input: Uint8Array, limits = { inputByte
     .flatten({ background: "#ffffff" }).jpeg({ quality: 88 }).toBuffer({ resolveWithObject: true });
   if (normalized.data.length > limits.outputBytes) throw new Error("size");
   const first = await pageCode(normalized.data, normalized.info);
-  if (!first && allowUnreadable) return { bytes: normalized.data, width: normalized.info.width, height: normalized.info.height, token: "", spread: null, alternateToken: undefined };
-  if (!first) throw new Error("qr");
+  if (!first || "retakeCause" in first) {
+    const retakeCause = first?.retakeCause;
+    if (allowUnreadable) return { bytes: normalized.data, width: normalized.info.width, height: normalized.info.height, token: "", spread: null, alternateToken: undefined, retakeCause };
+    throw new Error("qr", { cause: retakeCause });
+  }
   const { spread, token, alternateToken } = await spreadPages(normalized.data, normalized.info, first, limits.outputBytes, contractFor);
   return { bytes: normalized.data, token, width: normalized.info.width, height: normalized.info.height, spread, alternateToken };
 }
@@ -116,15 +121,18 @@ function tokenOf(link: string): string | null {
  * Calibration reads the code in place at the same zooms (`qrBound` in scan-calibration.ts), so a photo taken here for its
  * code is not refused there for it; change the two together.
  */
-async function pageCode(jpeg: Buffer, size: { width: number; height: number }): Promise<PageCode | null> {
+async function pageCode(jpeg: Buffer, size: { width: number; height: number }): Promise<PageCode | { retakeCause: RetakeCause } | null> {
   const whole = await sharp(jpeg).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   // A read that is not a page link (a misread, or another code in view) does not end the search: the windows still look.
   const first = readQr(whole.data, whole.info.width, whole.info.height);
+  let sawCode = Boolean(first);
   const wholeCode = first && codeOf(first, 0, 0, 1);
   if (wholeCode) return wholeCode;
   if (Math.floor(size.width / 2) < 16 || Math.floor(size.height / 2) < 16) return null;
   const { data: rgb } = await sharp(jpeg).removeAlpha().raw().toBuffer({ resolveWithObject: true });
-  for (const found of outlinePhotoCodes({ ...size, channels: 3, data: rgb })) {
+  const raster = { ...size, channels: 3 as const, data: rgb };
+  for (const found of outlinePhotoCodes(raster)) {
+    sawCode = true;
     const token = tokenOf(found.link);
     if (!token) continue;
     const [tl, tr, br] = found.corners;
@@ -140,10 +148,11 @@ async function pageCode(jpeg: Buffer, size: { width: number; height: number }): 
     const { data, info } = await sharp(jpeg).extract({ left, top, width, height })
       .resize({ width: width * zoom, height: height * zoom, fit: "fill", kernel: "lanczos3" }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
     const found = read(data, info.width, info.height);
+    sawCode ||= Boolean(found);
     const code = found && codeOf(found, left, top, zoom);
     if (code) return code;
   }
-  return null;
+  return sawCode ? null : { retakeCause: diagnoseUnreadablePhoto(raster) };
 }
 const read = readQr;
 

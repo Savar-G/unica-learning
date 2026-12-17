@@ -143,6 +143,8 @@ const keydown = async (key: string, target: HTMLElement = document.body) => {
   return event;
 };
 const submit = () => button(/Submit/);
+/** The child's End screen to the parent's own. */
+const handOver = () => click("I'm the parent →");
 const prompt = () => host.querySelector(".pv2-question")?.textContent;
 const boxValues = () => [...host.querySelectorAll(".pv2-box")].map((b) => b.textContent);
 const answerCalls = () => calls.filter((c) => c.url === `/api/assessment-v2/attempts/${ID}/answers`);
@@ -196,7 +198,7 @@ afterEach(async () => {
 
 describe("Start and Rules", () => {
   it.each([false, true])("shows the pause on an already open rules screen (phone: %s)", async (phone) => {
-    await render({ mode: "new", phone, liveLevels: { lower: 3, upper: 6 } });
+    await render({ mode: "new", phone, liveGrades: { lower: 3, upper: 6 } });
     await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
     await click("5");
     await click(/^Continue/);
@@ -244,8 +246,9 @@ describe("Start and Rules", () => {
     { upper: 6, grade: 7 }, { upper: 6, grade: 8 }, { upper: 6, grade: 9 },
     { upper: 6, grade: 10 }, { upper: 6, grade: 11 }, { upper: 6, grade: 12 },
     { upper: 8, grade: 9 }, { upper: 8, grade: 12 },
+    { upper: 9, grade: 10 }, { upper: 9, grade: 11 }, { upper: 9, grade: 12 },
   ])("shows the Grade $grade waitlist with the 3–$upper range before asking for a name or creating an attempt", async ({ upper, grade }) => {
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper } });
+    await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper } });
     await click(String(grade));
     await click(/^Continue/);
     expect(host.querySelector("h1")?.textContent).toBe(`The assessment for Grade ${grade} isn't open yet. Join the waitlist and we'll let you know when it opens.`);
@@ -256,8 +259,9 @@ describe("Start and Rules", () => {
 
   it.each([
     { upper: 6, grade: 6 }, { upper: 8, grade: 6 }, { upper: 8, grade: 7 }, { upper: 8, grade: 8 },
+    { upper: 9, grade: 9 },
   ])("opens Grade $grade through the existing rules screen with the 3–$upper range", async ({ upper, grade }) => {
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper } });
+    await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper } });
     await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Sam");
     await click(String(grade));
     await click(/^Continue/);
@@ -267,7 +271,7 @@ describe("Start and Rules", () => {
 
   it("refreshes the grade picker if a grade opens while its waitlist form is displayed", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => json({ ok: false }, 409)));
-    await render({ mode: "new", phone: false, liveLevels: { lower: 3, upper: 6 }, waitlistGrade: 8 });
+    await render({ mode: "new", phone: false, liveGrades: { lower: 3, upper: 6 }, waitlistGrade: 8 });
     await type(host.querySelector<HTMLInputElement>('input[type="email"]')!, "parent@example.invalid");
     await click("Join the waitlist");
     await click(/^Start the assessment/);
@@ -1158,15 +1162,15 @@ describe("the facts warm-up", () => {
 
 describe("a question", () => {
   it.each([
-    ["19-2=□", "number", "19-2=", 0, 1],
+    ["19-2=□", "number", "19 − 2 =", 0, 1],
     ["79×65=□", "number", "79 × 65 =", 0, 1],
     ["□ + 4 = 9", "number", " + 4 = 9", 1, 1],
     ["3×□=12", "number", "3×=12", 1, 1],
     ["2/4=□/8", "number", "2/4=/8", 1, 1],
     ["1/2=3/□", "number", "1/2=3/", 1, 1],
-    ["1/2=□/□", "fraction", "1/2=", 0, 2],
-    ["2/4=□", "fraction", "2/4=", 0, 2],
-    ["32⁄14=□", "mixed_number", "32⁄14=", 0, 3],
+    ["1/2=□/□", "fraction", "12 =", 0, 2],
+    ["2/4=□", "fraction", "24 =", 0, 2],
+    ["32⁄14=□", "mixed_number", "3214 =", 0, 3],
     ["4 < □ < 6", "number", "4 <  < 6", 1, 1],
     ["□/8 + □/8 = 1", "fraction", "/8 + /8 = 1", 2, 2],
     ["81 ÷ 9 = □", "number", "81 ÷ 9 =", 0, 2],
@@ -1175,11 +1179,11 @@ describe("a question", () => {
     ["□R□\n4)458", "quotient_remainder", "4458", 0, 2],
     ["79\n×65", "number", "79×65", 0, 1],
     ["37\n+27", "number", "37\n+27", 0, 1],
-    ["145\n-18", "number", "145\n-18", 0, 1],
-    ["y=2x+1; x+y=10:□", "solution_pair", "y=2x+1; x+y=10:", 0, 2],
-    ["x+y+z=6; x+2y+3z=14; x+3y+7z=28", "solution_triple", "x+y+z=6\nx+2y+3z=14\nx+3y+7z=28", 0, 3],
-    ["4x + 3 + 2x=□", "collected_polynomial", "4x + 3 + 2x=", 0, 1],
-    ["10x − 18=□", "complete_factorization", "10x − 18=", 0, 1],
+    ["145\n-18", "number", "145\n−18", 0, 1],
+    ["y=2x+1; x+y=10:□", "solution_pair", "y = 2x + 1; x + y = 10:", 0, 2],
+    ["x+y+z=6; x+2y+3z=14; x+3y+7z=28", "solution_triple", "x + y + z = 6\nx + 2y + 3z = 14\nx + 3y + 7z = 28", 0, 3],
+    ["4x + 3 + 2x=□", "collected_polynomial", "Simplify.\n4x + 3 + 2x", 0, 1],
+    ["10x − 18=□", "complete_factorization", "Factor completely.\n10x − 18", 0, 1],
     ["What is half of 4?", "number", "What is half of 4?", 0, 1],
   ] as const)("renders the answer controls for %j", async (printed, form, displayed, inline, total) => {
     const view = asking(2, form);
@@ -1190,9 +1194,9 @@ describe("a question", () => {
     expect(question.textContent).toBe(displayed);
     expect(question.classList.contains("pv2-story")).toBe(false);
     expect(question.querySelectorAll(".pv2-box")).toHaveLength(inline);
-    expect(host.querySelectorAll(".pv2-box, input.pv2-input")).toHaveLength(total);
+    expect(host.querySelectorAll(".pv2-box, input.pv2-input, textarea.pv2-input")).toHaveLength(total);
     if (displayed.endsWith("=") && inline === 0) {
-      expect(question.closest(".pv2-inline-equation")?.querySelectorAll(".pv2-box, input.pv2-input")).toHaveLength(total);
+      expect(question.closest(".pv2-inline-equation")?.querySelectorAll(".pv2-box, input.pv2-input, textarea.pv2-input")).toHaveLength(total);
     }
   });
 
@@ -1737,8 +1741,8 @@ describe("the parent after the test (UNI-345)", () => {
     select().dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-  /** A new test to its End screen, then the parent's card. */
-  async function finishTest(account?: { parentId: string; email: string }) {
+  /** A new test to the child's End screen. */
+  async function finishChildTest(account?: { parentId: string; email: string }) {
     if (account) {
       await render({ mode: "new", phone: false, account });
       await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, "Asha");
@@ -1750,6 +1754,11 @@ describe("the parent after the test (UNI-345)", () => {
     answers.push(() => json(finished));
     await press("5");
     await act(async () => submit().click());
+  }
+  /** A new test, handed over from the child's End screen to the parent's. */
+  async function finishTest(account?: { parentId: string; email: string }) {
+    await finishChildTest(account);
+    await handOver();
   }
   const signIn = async () => {
     await type(emailInput(), "Parent@example.com");
@@ -1770,10 +1779,68 @@ describe("the parent after the test (UNI-345)", () => {
   const profile = { firstName: "Asha", createNewChild: true, region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up" } };
   const account = { accountId: ID, accountEmail: "parent@example.com", phone: "+16045550123" };
 
-  it("asks where to send the report and verifies the email code on the End screen card first (P1)", async () => {
-    await finishTest();
-    expect(host.querySelector('[data-part="parent-details"] h2')?.textContent).toBe("Where should we send Asha's placement report?");
+  it("shows the child only the celebration, and the parent's card only after the handoff", async () => {
+    const scroll = vi.spyOn(window, "scrollTo").mockImplementation(() => {});
+    await finishChildTest();
     expect(document.activeElement).toBe(host.querySelector(".pv2-end-title"));
+    expect(host.querySelector("main")?.textContent).toBe("Great job, Asha. You did it!Hand the screen back to your parent now.I'm the parent →");
+    expect(host.querySelector(".pv2-parent-card, input, a[href^='/account']")).toBeNull();
+    await handOver();
+    expect(host.querySelector(".pv2-end-title")).toBeNull();
+    expect(text()).not.toContain("Hand the screen back");
+    expect(host.querySelectorAll("main .pv2-parent-card")).toHaveLength(1);
+    expect(host.querySelectorAll("h1")).toHaveLength(1);
+    expect(document.activeElement).toBe(host.querySelector("h1.pv2-parent-h2"));
+    expect(scroll).toHaveBeenCalledWith(0, 0);
+    scroll.mockRestore();
+  });
+
+  it("shows a signed-in parent's email and phone on the parent screen, not on the child's", async () => {
+    await finishChildTest({ parentId: ID, email: "owner@family.ca" });
+    expect(host.querySelector("input")).toBeNull();
+    expect(text()).not.toContain("owner@family.ca");
+    await handOver();
+    expect(emailInput().value).toBe("owner@family.ca");
+    expect(emailInput().readOnly).toBe(true);
+    expect(phoneInput()).not.toBeNull();
+    expect(document.activeElement).toBe(host.querySelector(".pv2-parent-h2"));
+  });
+
+  it("hands over an unnamed child's screen, with the name asked on the parent's", async () => {
+    await resume({ kind: "end", attemptId: ID, token: TOKEN, finished: FINISHED });
+    expect(host.querySelector(".pv2-end-title")?.textContent).toBe("Great job. You did it!");
+    expect(host.querySelector("input")).toBeNull();
+    await handOver();
+    expect(host.querySelector(".pv2-parent-h2")?.textContent).toBe("Where should we send your child's placement report?");
+    expect(host.querySelector('[data-part="parent-details"] input[type="text"]')).not.toBeNull();
+  });
+
+  it.each(["session_changed", "signed_out", "unconfirmed"])("returns a %s save to the email on the parent screen, never to the child's", async (error) => {
+    await finishTest();
+    await toGoals();
+    claims.push(() => json({ error, message: "Enter a fresh code." }, 401));
+    await goalAnswers();
+    expect(claimCalls()).toHaveLength(1);
+    expect(host.querySelector(".pv2-end-title")).toBeNull();
+    expect(document.activeElement).toBe(host.querySelector(".pv2-parent-h2"));
+    expect(emailInput().readOnly).toBe(false);
+    expect(alertShown()).not.toBeNull();
+  });
+
+  it("keeps Back from the region on the parent screen", async () => {
+    await finishTest();
+    await signIn();
+    await typePhone();
+    await click("Continue →");
+    await click("← Back");
+    expect(host.querySelector(".pv2-end-title")).toBeNull();
+    expect(document.activeElement).toBe(phoneInput());
+  });
+
+  it("asks where to send the report and verifies the email code on the parent screen first (P1)", async () => {
+    await finishTest();
+    expect(host.querySelector('[data-part="parent-details"] h1')?.textContent).toBe("Where should we send Asha's placement report?");
+    expect(document.activeElement).toBe(host.querySelector(".pv2-parent-h2"));
     expect(emailInput().readOnly).toBe(false);
     await type(emailInput(), "Typo@example.com");
     await click(/Email me a code/);
@@ -1787,7 +1854,7 @@ describe("the parent after the test (UNI-345)", () => {
     await signIn();
     expect(auth.verifyOtp).toHaveBeenLastCalledWith({ email: "parent@example.com", token: "123456", type: "email" });
     // The verified card stays for the phone number, which sits directly under the read-only parent email.
-    expect(host.querySelector('[data-part="parent-details"] h2')?.textContent).toBe("Where should we send Asha's placement report?");
+    expect(host.querySelector('[data-part="parent-details"] h1')?.textContent).toBe("Where should we send Asha's placement report?");
     expect(heading()).toBeUndefined();
     expect(document.activeElement).toBe(phoneInput());
     await typePhone();
@@ -2111,7 +2178,8 @@ describe("the parent after the test (UNI-345)", () => {
   it("asks for the child's first name on a new device", async () => {
     window.history.replaceState(null, "", `/start/resume?attempt=${ID}&token=${TOKEN}`);
     await resume({ kind: "end", attemptId: ID, token: TOKEN, finished: FINISHED });
-    expect(host.querySelector('[data-part="parent-details"] h2')?.textContent).toBe("Where should we send your child's placement report?");
+    await handOver();
+    expect(host.querySelector('[data-part="parent-details"] h1')?.textContent).toBe("Where should we send your child's placement report?");
     await signIn();
     expect(heading()).toBeUndefined();
     expect(button("Continue →").disabled).toBe(true);
@@ -2165,10 +2233,14 @@ describe("the parent after the test (UNI-345)", () => {
   it("offers a signed-in parent's own finished attempt only its report, with no email card and no claim", async () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
     await resume({ kind: "end", attemptId: ID, token: null, finished: FINISHED });
+    expect(host.querySelector('[data-part="parent-report"]')).toBeNull();
+    await handOver();
+    expect(host.querySelector(".pv2-end-title")).toBeNull();
     expect(host.querySelector('[data-part="parent-details"]')).toBeNull();
     expect(host.querySelector('input[type="email"]')).toBeNull();
     const card = host.querySelector('[data-part="parent-report"]')!;
-    expect(card.querySelector("h2")?.textContent).toBe("Asha's placement report is ready.");
+    expect(card.querySelector("h1")?.textContent).toBe("Asha's placement report is ready.");
+    expect(document.activeElement).toBe(card.querySelector("h1"));
     expect(card.querySelector("a")?.getAttribute("href")).toBe(`/account/report/${ID}`);
     expect(calls).toHaveLength(0);
   });
@@ -2178,7 +2250,8 @@ describe("the parent after the test (UNI-345)", () => {
     localStorage.setItem(localChildNameKey(ID), "Ced");
     await resume({ kind: "end", attemptId: ID, token: null, finished: FINISHED, childName: "Alex" });
     expect(host.querySelector(".pv2-end-title")?.textContent).toBe("Great job, Alex. You did it!");
-    expect(host.querySelector('[data-part="parent-report"] h2')?.textContent).toBe("Alex's placement report is ready.");
+    await handOver();
+    expect(host.querySelector('[data-part="parent-report"] h1')?.textContent).toBe("Alex's placement report is ready.");
   });
 });
 
@@ -2225,6 +2298,7 @@ describe("the launch funnel (UNI-332)", () => {
       ["placement_questions_asked", { channel, count: 20 }],
       ["placement_early_sign", { channel }],
     ]);
+    await handOver();
     await type(emailInput(), "Parent@example.com");
     await click(/Email me a code/);
     expect(funnel().at(-1)).toEqual(["placement_email_entered", { channel, src: "code" }]);
@@ -2281,12 +2355,14 @@ describe("the launch funnel (UNI-332)", () => {
     await startTest();
     answers.push(() => json(done("placed")));
     await answer();
+    await handOver();
     placementFunnel.reset();
     await act(async () => root.unmount());
     root = createRoot(host);
     await startTest();
     answers.push(() => json(done("placed")));
     await answer();
+    await handOver();
     expect(funnel().filter(([event]) => event === "placement_test_finished")).toHaveLength(1);
     expect(funnel().filter(([event]) => event === "placement_test_started")).toHaveLength(1);
   });
@@ -2361,6 +2437,7 @@ describe("the launch funnel (UNI-332)", () => {
     await startTest();
     answers.push(() => json(done("placed")));
     await answer();
+    await handOver();
     const entered = () => funnel().filter(([event]) => event === "placement_email_entered");
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     auth.signInWithOtp.mockResolvedValueOnce({ error: { status: 500, code: "unexpected_failure" } });
@@ -2389,6 +2466,7 @@ describe("the launch funnel (UNI-332)", () => {
     await click("Continue →");
     answers.push(() => json(done("placed")));
     await answer();
+    await handOver();
     await typePhone();
     await click("Continue →");
     await click(/Back/);
@@ -2401,6 +2479,7 @@ describe("the launch funnel (UNI-332)", () => {
     await startTest();
     answers.push(() => json(done("placed")));
     await answer();
+    await handOver();
     await type(emailInput(), "not-an-email");
     expect(button(/Email me a code/).disabled).toBe(true);
     expect(funnel().filter(([event]) => event === "placement_email_entered")).toEqual([]);

@@ -163,10 +163,14 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 }
 .pv2-parent-form { display: grid; gap: 18px; }
 .pv2-parent-h2 { margin: 0; font: 300 clamp(24px, 2.4vw, 30px)/1.18 var(--sans); letter-spacing: -0.03em; }
+/* The parent screen's heading is an h1. It keeps the size it had as an h2 under the celebration. */
+.pv2-end .pv2-parent-h2 { font-size: clamp(32px, 4.2vw, 56px); line-height: 1.06; }
+/* The email and code form brings its own top margin. In this card the grid gap alone spaces it, as it does the signed-in fields. */
+.pv2-end .pv2-parent-card > .acct-form { margin-top: 0; }
 .pv2-ask-main { max-width: 680px; grid-template-columns: minmax(0, 1fr); }
 .pv2-ask { display: grid; justify-items: center; gap: 18px; text-align: center; }
 .pv2-ask-h { margin: 0; font: 300 clamp(28px, 3vw, 40px)/1.15 var(--sans); letter-spacing: -0.03em; }
-.pv2-root .pv2-ask-h:focus { outline: none; }
+.pv2-root :is(.pv2-ask-h, .pv2-parent-h2):focus { outline: none; }
 .pv2-ask > .pv2-btn { width: min(100%, 300px); }
 .pv2-toggle {
   display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 4px; width: min(100%, 440px); padding: 4px;
@@ -216,6 +220,10 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   text-align: left;
 }
 .pv2-question-note { font-size: 18px; line-height: 1.4; color: var(--ink-2); }
+/* Level 9 graph-reading questions: the question as a sentence, then a static graph, then the answer below it. The graph
+   keeps its own box between the two, so it never covers the prompt or the answer field. */
+.pv2-question.pv2-graph-question { text-align: center; }
+.pv2-graph { flex: none; width: min(100%, 440px, 46dvh); margin: 0; }
 .pv2-answer { display: flex; justify-content: center; max-width: 100%; margin-top: 4px; font: 300 clamp(48px, 6vw, 84px)/1 var(--sans); }
 .pv2-answer-form { display: grid; gap: 12px; width: min(100%, 420px); font: 400 16px/1.3 var(--sans); }
 .pv2-coordinate-fields { display: flex; gap: 10px; min-width: 0; margin: 0; padding: 0; border: 0; }
@@ -268,10 +276,33 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 }
 .pv2-in-place .pv2-box { vertical-align: middle; }
 .pv2-in-place[data-form="fraction"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width)); }
-.pv2-symbolic-form { width: 100%; justify-items: center; }
-.pv2-inline-symbolic { --pv2-answer-width: clamp(105px, 27cqi, 340px); }
-.pv2-inline-symbolic .pv2-field { width: var(--pv2-answer-width); flex: none; }
-.pv2-symbolic-form > .pv2-submit { width: min(100%, 420px); }
+.pv2-expression-input {
+  box-sizing: border-box; field-sizing: content; resize: vertical; overflow-wrap: anywhere;
+}
+/* An equation that does not fit moves to the next line whole: "y = 2x²" at a line end reads as the complete equation.
+   One wider than the screen still wraps inside itself. */
+.pv2-question .placement-expression { display: inline-block; max-width: 100%; white-space: normal; }
+/* An instruction, then its standalone maths: the maths is the largest thing on the screen, the words are small and quiet,
+   and open space sits between them and before the answer. The font shrinks with the widest line
+   (--pv2-maths-length, under half an em a character), so the longest equation stays on one line on a phone, and with a
+   short window, so a stacked fraction leaves room for the answer and the keypad. */
+.pv2-question.pv2-split {
+  display: grid; justify-items: center; gap: clamp(18px, min(2.5vw, 4dvh), 32px); max-width: 100%;
+  margin-block-end: clamp(12px, min(2.2vw, 3dvh), 28px);
+}
+.pv2-instruction { font: 400 clamp(18px, 1.9vw, 24px)/1.35 var(--sans); letter-spacing: -0.01em; color: var(--ink-2); text-wrap: balance; }
+.pv2-maths {
+  max-width: 100%; line-height: 1.25;
+  font-size: clamp(24px, calc(100cqi / (var(--pv2-maths-em, 0.45) * var(--pv2-maths-length))), clamp(42px, min(5.6vw, 7.6dvh, 28dvh / var(--pv2-maths-rows)), 76px));
+}
+.pv2-maths .placement-fraction > span { padding-block: .14em; }
+/* Typed expressions are mostly brackets and letters, up to half an em a character. */
+.pv2-stage:has(.pv2-expression-input) { --pv2-maths-em: 0.5; }
+.pv2-symbolic-math .pv2-question:not(.pv2-split) { max-width: 100%; font-size: clamp(32px, 4vw, 56px); white-space: pre-line; }
+@media (max-width: 699px) {
+  .pv2-inline-readable { flex-wrap: wrap; }
+  .pv2-inline-readable > .pv2-question { font-size: 34px; white-space: normal; }
+}
 .pv2-division-bracket {
   display: grid; grid-template-columns: repeat(4, auto); align-items: start; gap: 8px clamp(6px, 1vw, 12px);
 }
@@ -432,9 +463,9 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-end-card { animation: pv2-in 250ms var(--pv2-ease) both; }
 .pv2-end-card .pv2-check { animation: pv2-pop-in 400ms var(--pv2-spring) 60ms both; }
 .pv2-end-title, .pv2-end-copy { animation: pv2-in 250ms var(--pv2-ease) 120ms both; }
-.pv2-end .pv2-parent-card { animation: pv2-in 250ms var(--pv2-ease) 240ms both; }
+.pv2-end-card .pv2-btn { margin-top: 6px; }
 @media (prefers-reduced-motion: reduce) {
-  .pv2-enter, .pv2-end-card, .pv2-end-card .pv2-check, .pv2-end-title, .pv2-end-copy, .pv2-end .pv2-parent-card { animation: pv2-fade 150ms linear both; }
+  .pv2-enter, .pv2-end-card, .pv2-end-card .pv2-check, .pv2-end-title, .pv2-end-copy { animation: pv2-fade 150ms linear both; }
   .pv2-q-in { animation: pv2-fade 120ms linear both; }
   /* (0,1,1) beats every (0,1,0) button rule above, and no state rule sets transform itself. */
   .pv2-root button { transform: none; }
@@ -454,6 +485,7 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   .pv2-rules-card { padding: 22px 20px; }
   .pv2-rules-row p { font-size: 16.5px; }
   .pv2-end-card { min-height: 0; }
+  .pv2-end-card .pv2-btn { width: 100%; }
   .pv2-end-title { font-size: 34px; }
 
   /* The progress row sits under the logo (D8). */
@@ -469,6 +501,7 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   .pv2-stage { gap: 12px; padding: 8px 16px 12px; }
   .pv2-question { font-size: 34px; }
   .pv2-question-note { font-size: 16px; }
+  .pv2-graph { width: min(100%, 46dvh); }
   .pv2-facts-prompt { font-size: 17px; }
   .pv2-answer { font-size: 44px; }
   .pv2-box { min-width: 72px; height: 62px; --pv2-font: 34px; --pv2-room: calc(100vw - 70px); border-radius: 12px; padding: 0 12px; }
