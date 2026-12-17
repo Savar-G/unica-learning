@@ -420,3 +420,28 @@ test("hosted code changes require full CI even when local selection is small", a
   assert.ok(hosted("docs/facts.md").extraTests.includes("src/lib/facts.test.ts"));
   assert.equal(hostedScope({ eventName: "push", changedFiles: ["README.md"] }).mode, "full");
 });
+
+test("selection cannot hide a real change among docs, including either side of a rename", async (t) => {
+  const { verifySelectionInputs } = await import("./pr-scope.mjs");
+  const { execFileSync } = await import("node:child_process");
+  const { mkdtempSync, rmSync, writeFileSync, renameSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const cwd = mkdtempSync(resolve(tmpdir(), "ci-inputs-"));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.org",
+    "-c", "commit.gpgSign=false", "-c", "core.hooksPath=disabled", ...args], { cwd });
+  git("init", "-q");
+  writeFileSync(resolve(cwd, "calculation.ts"), "export const total = 4;\n");
+  git("add", ".");
+  git("commit", "-qm", "base");
+  renameSync(resolve(cwd, "calculation.ts"), resolve(cwd, "two words.ts"));
+  writeFileSync(resolve(cwd, "README.md"), "Example");
+  git("add", "-A");
+  git("commit", "-qm", "rename and document");
+  const paths = ["two words.ts", "README.md", "calculation.ts"];
+  verifySelectionInputs("HEAD^1", paths, cwd);
+  for (const omit of paths) {
+    assert.throws(() => verifySelectionInputs("HEAD^1", paths.filter(file => file !== omit), cwd), /omitted/);
+  }
+  assert.throws(() => verifySelectionInputs("HEAD^1", [...paths, paths[0]], cwd), /added/);
+});

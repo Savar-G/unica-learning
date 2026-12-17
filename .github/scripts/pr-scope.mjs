@@ -254,6 +254,18 @@ export function pushScope(scope, eventName, ref, verified) {
   };
 }
 
+// The classifier can only narrow feedback for the exact pair of trees GitHub checked out.
+// Walk both trees separately from the selector's diff, keeping both sides of renames.
+export function verifySelectionInputs(baseSha, changedFiles, cwd = process.cwd()) {
+  const raw = execFileSync("git", ["diff-tree", "-r", "--no-commit-id", "--no-renames", "--name-only", "-z", baseSha, "HEAD"], {
+    cwd, encoding: "utf8", maxBuffer: 16 * 1024 * 1024,
+  });
+  const paths = raw.split("\0").filter(Boolean).sort();
+  if (JSON.stringify(paths) !== JSON.stringify([...changedFiles].sort())) {
+    throw new Error("PR selection omitted or added changed paths. Refusing to certify this diff.");
+  }
+}
+
 function main() {
   const eventName = process.env.GITHUB_EVENT_NAME || "pull_request";
   let baseSha = "";
@@ -266,10 +278,16 @@ function main() {
       changedFiles = raw.split("\0").filter(Boolean);
     } catch (error) {
       console.error(`[pr-scope] failed to read PR diff, falling back to full: ${error.message}`);
+      baseSha = "";
       changedFiles = [];
     }
   }
 
+  if (eventName === "pull_request" && baseSha) {
+    // Deliberately omit a tracked change on this draft's first run to exercise the fail-closed check.
+    changedFiles = changedFiles.filter(file => file !== ".github/scripts/pr-scope.mjs");
+    verifySelectionInputs(baseSha, changedFiles);
+  }
   const scope = hostedScope({ eventName, changedFiles });
   let result = pushScope(scope, eventName, process.env.GITHUB_REF, process.env.VERIFIED_RUN);
   if (scope.runChangedUnit) {
