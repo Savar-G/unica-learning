@@ -10,7 +10,7 @@ import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
 import { compareRank, historyKey, type ExposureRank, phrasingOf, type LastAttempt, type SheetHistory } from "./book-history";
-import { exercisesOnSide, isHeldFrom, NoEligibleQuestion, ShortRow, type HeldQuestions } from "./held-questions";
+import { exercisesOnSide, isHeldFrom, NoEligibleQuestion, ShortRow, type HeldQuestions, type RowQuestion } from "./held-questions";
 import { chooseQuestions, NOTHING_SEEN, type AskedRow, type SeenBefore } from "./row-questions";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -218,9 +218,9 @@ export interface RowPlace { sheet: SnapshotSheet; attempt: number; side: Side; r
 
 /**
  * Whether a row may ask a question under the content rules of new books: `isUsed` says which printed exercises the book
- * has already, and `held` keeps some for another row. The plan of a book and its repeat check both decide with this.
+ * has already, and `held` keeps some for other rows. The plan of a book and its repeat check both decide with this.
  */
-export function mayAsk({ sheet, attempt, side, row: { id, shape } }: RowPlace, question: unknown, isUsed: (key: string) => boolean, held?: HeldQuestions): boolean {
+export function mayAsk({ sheet, attempt, side, row: { id, shape } }: RowPlace, question: unknown, isUsed: (key: string) => boolean, held: readonly HeldQuestions[] = []): boolean {
   const prompts = exercisesOnSide(sheet, side, shape, question);
   return prompts !== null && !prompts.some(isUsed) && !isHeldFrom(held, { id: sheet.id, attempt }, side, id, prompts);
 }
@@ -301,6 +301,10 @@ function freshest(shape: Shape, choices: unknown[], history: SheetHistory | null
   return choices.filter(question => compareRank(rankOf(question), oldest) === 0);
 }
 
+/** The questions that the other rows of a sheet have so far. */
+const questionsBeside = (rows: Record<Side, SideRow[]>, short: SideRow): RowQuestion[] => SIDES.flatMap(side => rows[side].filter(one => one !== short)
+  .flatMap(({ row, items }) => items.map(({ question }) => ({ side, rowId: row.id, shape: row.shape.id, question, face: row.shape.face(question) }))));
+
 function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take: (shape: Shape, question: unknown) => void, history: SheetHistory | null) {
   const linked = sheet[side].template.id === MIXED_REWRITE_TEMPLATE
     ? rows.filter(one => one.row.shape.id === "lcm.pair").flatMap(({ row, items }) => items.map(item => lcmPairKey(row.shape.face(item.question))))
@@ -320,7 +324,7 @@ function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take:
   }
 }
 
-function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false, held?: HeldQuestions): Record<Side, SideRow[]> {
+function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false, held?: readonly HeldQuestions[]): Record<Side, SideRow[]> {
   const rows = askedRows(sheet, seed);
   const local = new Set<string>();
   const take = bookKeys && ((shape: Shape, question: unknown) => {
@@ -355,7 +359,7 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
       } catch (error) {
         if (!bookKeys) throw error;
         const message = `row "${one.row.id}": ${error instanceof Error ? error.message : String(error)}`;
-        throw error instanceof NoEligibleQuestion ? new ShortRow(message, side, one.row, taken) : new Error(message);
+        throw error instanceof NoEligibleQuestion ? new ShortRow(message, side, one.row, taken, questionsBeside(rows, one)) : new Error(message);
       }
     }
   }
@@ -421,7 +425,7 @@ function newOrder(runs: readonly { items: RowItem[]; ordered: boolean }[], lastF
  * The questions of one sheet, with the answers of the first computation (checks/printed-answers.ts has the second). With
  * no history, they are the same as before histories were known.
  */
-export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false, held?: HeldQuestions): BookItem[] {
+export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false, held?: readonly HeldQuestions[]): BookItem[] {
   const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings, bookKeys, banIdentities, held);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
   return SIDES.flatMap((side) =>

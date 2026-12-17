@@ -68,7 +68,7 @@ describe("the repeat check of a book on the content rules of new books", () => {
     const sheet = terms("practice", "a + a", "b + b"), items = printed(sheet, [seen]);
     const [unseen] = printed(sheet, [{ expression: "a + a" }]);
     const keys = new Set(printedExerciseKeys(unseen.face, unseen.shape, unseen.question));
-    expect(found([sheet], items, seenBefore(...items), { ...NEW, held: { sheetId: "short", attempt: 1, side: "back", rowId: "row", keys } })).toEqual([]);
+    expect(found([sheet], items, seenBefore(...items), { ...NEW, held: [{ sheetId: "short", attempt: 1, side: "back", rowId: "row", keys, questions: keys }] })).toEqual([]);
   });
 
   it("compares each fraction rewrite with those its row may ask", () => {

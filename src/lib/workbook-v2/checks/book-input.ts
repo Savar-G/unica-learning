@@ -42,8 +42,8 @@ export interface BookCheckData extends RepeatCheckOptions {
   history: BookHistory | null;
   /** On a book planned under the content rules of new books. The repeat check then compares only the questions they allow. */
   contentRules?: typeof WORKBOOK_CONTENT_RULES;
-  /** The questions that the plan kept for one row that had run out. */
-  held?: HeldQuestions;
+  /** The questions that the plan kept for each row that had run out. */
+  held?: readonly HeldQuestions[];
   items: readonly BookItem[];
   pages: readonly PageModel[];
   drawn: Rendering;
