@@ -177,14 +177,14 @@ describe("v2ReportView", () => {
     {
       name: "one hole",
       gaps: [{ ...ref("4", 3), source: "hole" }] as GapTopic[],
-      expected: [{ title: "Place value to 10,000", levelLabel: "Level 4", reason: "A skill earlier in this level to review first." }],
+      expected: [{ title: "Place value to 10,000", levelLabel: "Level 4", reason: "An earlier skill to review first." }],
       note: "One earlier skill to strengthen alongside the starting point.",
     },
     {
       name: "a hole and a builds-on topic",
       gaps: [{ ...ref("4", 3), source: "hole" }, { ...ref("3", 12), source: "builds-on", explains: ref("4", 7) }] as GapTopic[],
       expected: [
-        { title: "Place value to 10,000", levelLabel: "Level 4", reason: "A skill earlier in this level to review first." },
+        { title: "Place value to 10,000", levelLabel: "Level 4", reason: "An earlier skill to review first." },
         { title: "Equal groups", levelLabel: "Level 3", reason: "An earlier skill that helps with Adding fractions." },
       ],
       note: "Two earlier skills to strengthen alongside the starting point.",

@@ -206,7 +206,7 @@ function gapOf(input: V2ReportInput, gap: GapTopic, topicTitle: (topic: TopicRef
   const title = topicTitle(gap);
   if (!title) return null;
   const explains = gap.source === "builds-on" ? topicTitle(gap.explains) : null;
-  const reason = gap.source === "hole" ? "A skill earlier in this level to review first."
+  const reason = gap.source === "hole" ? "An earlier skill to review first."
     : explains ? `An earlier skill that helps with ${explains}.` : null;
   return { title, levelLabel: levelOf(input, gap.levelId), reason };
 }
