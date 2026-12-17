@@ -10,9 +10,10 @@ type Db = SupabaseClient<Database>;
 type StartCard = { id: string; parent: string; child: string; customer: string };
 
 /** Report an unexpected or unreadable placement after a confirmed plan, without delaying its response on a stuck read. */
-export async function auditStartedPlanPlacement(db: Db, child: string): Promise<void> {
+export async function auditStartedPlanPlacement(db: Db, child: string, cardId: string): Promise<void> {
   const controller = new AbortController();
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let reason: "plan_started" | "placement_unread" = "plan_started";
   try {
     const deadline = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
@@ -22,12 +23,13 @@ export async function auditStartedPlanPlacement(db: Db, child: string): Promise<
     });
     if (!await Promise.race([lowerPlacement(db, child, controller.signal), deadline])) return;
   } catch {
+    reason = "placement_unread";
     console.error("[billing] placement of a started plan could not be read");
   } finally {
     clearTimeout(timer);
   }
   // This is the same staff alert used by the card sweep for a recovered plan.
-  monitorProduct("workbook.v2_book_failed", { step: "level" });
+  monitorProduct("billing.lower_placement_hold", { reason, cardId });
 }
 
 /**

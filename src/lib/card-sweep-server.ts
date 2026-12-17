@@ -47,15 +47,16 @@ export function liveCardChecks(origin: string, { canWrite = writeWindow(), signa
    * why. An unreadable placement is reported too, because no later check asks again. Changes nothing, and never throws.
    */
   const tellStaffPlacedLower = async (cardId: string) => {
-    let report = true;
+    let reason: "plan_started" | "placement_unread" = "plan_started";
     try {
       const { data, error } = await db.from("card_setups").select("child_id").eq("id", cardId).maybeSingle();
       if (error || !data) throw new Error("Card setup read failed");
-      report = await lowerPlacement(db, data.child_id, signal) !== null;
+      if (!await lowerPlacement(db, data.child_id, signal)) return;
     } catch (e) {
+      reason = "placement_unread";
       console.error("[billing] placement of a started plan not read", e instanceof Error ? e.message : "failed");
     }
-    if (report) monitorProduct("workbook.v2_book_failed", { step: "level" });
+    monitorProduct("billing.lower_placement_hold", { reason, cardId });
   };
   // The time is asked again right before each request, after the transport's wait. The plan email's own check goes first, so it can
   // tell that the time stopped it.

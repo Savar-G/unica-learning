@@ -52,6 +52,7 @@ export type ProductCode = keyof typeof PRODUCT_EVENTS;
 export interface ProductEvent { code: ProductCode; attributes: Record<string, string | number> }
 export type ProductObserver = (event: ProductEvent) => void | Promise<void>;
 const holder = globalThis as typeof globalThis & { __unicaProductObserver?: ProductObserver };
+const LOWER_PLACEMENT_REASONS = ["retry", "customer_changed", "plan_found", "plan_started", "placement_unread", "restart_refused"] as const;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const ENUMS: Record<string, readonly string[]> = {
   mode: ["text", "voice"], kind: ["chat", "family", "admin_test"],
@@ -88,7 +89,8 @@ export function productEvent(code: ProductCode, input: Record<string, unknown> =
   }
   if (code === "billing.lower_placement_hold") {
     if (typeof input.cardId === "string" && UUID.test(input.cardId)) attributes.cardId = input.cardId.toLowerCase();
-    if (input.reason === "retry" || input.reason === "customer_changed" || input.reason === "plan_found") attributes.reason = input.reason;
+    const reason = LOWER_PLACEMENT_REASONS.find((value) => value === input.reason);
+    if (reason) attributes.reason = reason;
   }
   if (code === "scan.upload_refused") {
     const reason = SCAN_REJECT_REASONS.find((value) => value === input.reason);

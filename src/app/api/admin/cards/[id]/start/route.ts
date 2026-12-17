@@ -88,7 +88,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
       }
       const result = await startPlan(s, { cardSetup: card.id, customer: card.stripe_customer_id, price, deliveryConfirmed: true, ...billingMethod }, undefined, undefined, liveReferralStarts(s));
       if (!result.ok) return Response.json(result, { status: 409 });
-      const placementAudit = auditStartedPlanPlacement(service, card.child_id);
+      const placementAudit = auditStartedPlanPlacement(service, card.child_id, card.id);
       // A separate activity write has at most 300 ms, even if its transport ignores cancellation.
       let activityTimer: ReturnType<typeof setTimeout> | undefined;
       try {

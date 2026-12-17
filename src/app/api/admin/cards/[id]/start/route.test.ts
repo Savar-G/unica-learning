@@ -174,7 +174,7 @@ it.each(["lower", "unread"] as const)("alerts without changing the successful st
     const response = await POST(request(), context);
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(normal);
-    expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "workbook.v2_book_failed", attributes: { step: "level" } });
+    expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { reason: placement === "lower" ? "plan_started" : "placement_unread", cardId: id } });
   } finally { setProductObserver(null); }
 });
 
@@ -200,7 +200,7 @@ it.each(["slow", "stuck"] as const)("runs a %s post-start placement read alongsi
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual(baseline);
     if (kind === "stuck") {
-      expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "workbook.v2_book_failed", attributes: { step: "level" } });
+      expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { reason: "placement_unread", cardId: id } });
     } else expect(alert).not.toHaveBeenCalled();
   } finally {
     setProductObserver(null);

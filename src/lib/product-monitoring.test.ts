@@ -52,6 +52,9 @@ it.each([
   ["retry", "Press the same Start or Restart button again"],
   ["customer_changed", "Correct that mapping before pressing Start or Restart again"],
   ["plan_found", "Deleting the family from admin would not cancel that plan"],
+  ["plan_started", "A plan started for a child placed below Level 3. Check the plan in Stripe."],
+  ["placement_unread", "Placement could not be read after a plan started. Check the child’s newest placement, then check the plan in Stripe."],
+  ["restart_refused", "This attempt sent no plan start to Stripe. If an earlier start is still open, check it in Stripe."],
 ])("tells staff what to check for a %s start-hold alert", (reason, advice) => {
   const observer = vi.fn();
   setProductObserver(observer);

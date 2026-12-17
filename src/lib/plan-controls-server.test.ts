@@ -442,7 +442,7 @@ describe("a child placed in Level 2", () => {
       expect(b.holds.size).toBe(0);
       expect(b.subscriptionReads()).toBe(0);
       expect(b.providerWrites).toHaveLength(0);
-      expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "workbook.v2_book_failed", attributes: { step: "level" } });
+      expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { reason: "restart_refused", cardId: card } });
     } finally { setProductObserver(null); }
   });
 
@@ -492,7 +492,7 @@ describe("a child placed in Level 2", () => {
     };
     return { b, seen, sweep };
   }
-  const staffAlert = { code: "workbook.v2_book_failed", attributes: { step: "level" } };
+  const staffAlert = (reason: "plan_started" | "placement_unread") => ({ code: "billing.lower_placement_hold", attributes: { reason, cardId: card } });
 
   it("refuses a placement that arrives after the first restart check, before any create", async () => {
     const b = fixture();
@@ -531,7 +531,7 @@ describe("a child placed in Level 2", () => {
       b.afterCreate(() => b.tests(status === "lower" ? [lower] : "down"));
       expect(await restartFamilyPlan("parent", card, quote.token)).toEqual({ ok: true, state: "started", price: 79.99, access: "open" });
       expect(b.providerWrites).toHaveLength(1);
-      expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "workbook.v2_book_failed", attributes: { step: "level" } });
+      expect(alert).toHaveBeenCalledExactlyOnceWith(staffAlert(status === "lower" ? "plan_started" : "placement_unread"));
     } finally { setProductObserver(null); }
   });
 
@@ -574,11 +574,11 @@ describe("a child placed in Level 2", () => {
       expect(b.startState()).toBe("started");
       expect(b.rpcs.find(({ name }) => name === "finish_plan_start")!.body).toMatchObject({ p_card: card, p_state: "started", p_subscription: "new" });
       expect(b.planState()).toMatchObject({ kind: "paying" });
-      expect(seen).toEqual([staffAlert]);
+      expect(seen).toEqual([staffAlert("plan_started")]);
 
       // The record is closed, so a later run tells nobody again. No second plan was asked for at any point.
       await sweep();
-      expect(seen).toEqual([staffAlert]);
+      expect(seen).toEqual([staffAlert("plan_started")]);
       expect(b.providerWrites).toHaveLength(1);
     } finally { setProductObserver(null); }
   });
@@ -594,7 +594,7 @@ describe("a child placed in Level 2", () => {
     } finally { setProductObserver(null); }
   });
 
-  it.each<[string, Parameters<ReturnType<typeof fixture>["tests"]>[0], unknown[]]>([["is at Level 3", [finished("3-4", "2026-12-01T00:00:00Z")], []], ["cannot be read", "down", [staffAlert]]])(
+  it.each<[string, Parameters<ReturnType<typeof fixture>["tests"]>[0], unknown[]]>([["is at Level 3", [finished("3-4", "2026-12-01T00:00:00Z")], []], ["cannot be read", "down", [staffAlert("placement_unread")]]])(
     "the sweep records a lost restart's plan when the newest test %s", async (_name, tests, alerts) => {
       const { b, seen, sweep } = await unfinished(tests);
       try {

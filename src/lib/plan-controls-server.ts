@@ -165,7 +165,7 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
     // The plan is running. Open access and check placement independently, with no webhook wait.
     const [access] = await Promise.all([
       openRestartedPlan(db, client, { customer: data.stripe_customer_id, cardSetup: card, generation: result.generation, startedAt }),
-      auditStartedPlanPlacement(db, data.child_id),
+      auditStartedPlanPlacement(db, data.child_id, card),
     ]);
     return { ok: true as const, state: "started" as const, price: result.monthlyPrice ?? price, access };
   } finally {
