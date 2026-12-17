@@ -1,6 +1,7 @@
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { followUpNote, reopenNote } from "@/lib/admin-placed-lower";
 import { childInactivity, customerFilters, loadCustomerActivity, parseCustomerChildren, parseCustomerMetrics } from "@/lib/customer-activity-server";
 vi.mock("server-only", () => ({}));
 const now = Date.parse("2026-11-16T12:00:00Z"), id = "00000000-0000-4000-8000-000000000001";
@@ -30,6 +31,26 @@ it("passes each scope and stable cursor to SQL and preserves independent partial
   expect(data.history).toEqual({ data: [], error: false });
   expect(data.children).toEqual({ data: null, error: true });
   expect(data.metrics).toEqual({ data: null, error: true });
+});
+
+it("keeps follow-up identifiers out of the displayed customer history", async () => {
+  const resultId = "00000000-0000-4000-8000-000000000010";
+  const noteId = "00000000-0000-4000-8000-000000000011";
+  const requestId = "00000000-0000-4000-8000-000000000012";
+  const row = { key: `activity:${id}`, at: "2026-11-16T10:00:00Z", parent_id: id, child_id: id, workbook_id: null,
+    type: "note", actor: "team", actor_name: "Staff", label: "Contact note", href: "/admin", family_name: "Family", child_name: "Child", test: false };
+  const db = createClient<Database>("https://synthetic.supabase.co", "fake", { global: { fetch: async (input) => {
+    const name = String(input).split("/").at(-1);
+    if (name !== "admin_customer_history") return Response.json(name === "admin_customer_children" ? [] : {});
+    return Response.json([
+      { ...row, note: followUpNote(resultId, "Called Pat.") },
+      { ...row, key: `activity:${noteId}`, note: reopenNote(resultId, noteId, requestId, "Wrong note.") },
+    ]);
+  } } });
+  const data = await loadCustomerActivity(
+    { db, userId: id, email: "staff@example.invalid" }, customerFilters({ family: id, type: "note" }, now), false, now,
+  );
+  expect(data.history.data?.map(({ note }) => note)).toEqual(["Level follow-up: Called Pat.", "Level follow-up reopened: Wrong note."]);
 });
 
 it("normalizes the exact All selections submitted by the filter form", () => {

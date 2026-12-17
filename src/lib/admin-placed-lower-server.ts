@@ -1,12 +1,14 @@
 import "server-only";
-import type { PostgrestError } from "@supabase/supabase-js";
+import type { PostgrestError, SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database";
 import type { AdminSession } from "@/lib/admin-store";
 import type { TestFamilies } from "@/lib/admin-test-families";
-import { placedLowerRows, type ContactNote, type LowerTest, type PlacedLowerLoad } from "@/lib/admin-placed-lower";
+import { levelFollowUpState, placedLowerRows, type ContactNote, type LowerTest, type PlacedLowerLoad } from "@/lib/admin-placed-lower";
 import { parseCustomerHistory } from "@/lib/customer-activity-server";
 import { lowerStart, storedResult } from "@/lib/lower-placement";
 import { adminClient } from "@/lib/supabase-auth";
 import { levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
+import { isUuid } from "@/lib/workbook-content";
 
 // The reads behind Plans and delivery > "Placed below Level 3" (src/lib/admin-placed-lower.ts). Only for a signed-in admin.
 // Everything but the test results is read with the admin's own session; the results have no reader but the service role.
@@ -46,7 +48,7 @@ async function lowerTests(hidden: ReadonlySet<string>, signal: AbortSignal): Pro
   return rows.flatMap((row): LowerTest[] => {
     if (!row.child_id || !row.parent_id || !row.completed_at || hidden.has(row.parent_id) || seen.has(row.child_id)) return [];
     seen.add(row.child_id);
-    const base = { childId: row.child_id, parentId: row.parent_id, completedAt: row.completed_at };
+    const base = { resultId: row.id, childId: row.child_id, parentId: row.parent_id, completedAt: row.completed_at };
     try {
       const start = lowerStart(storedResult({ status: row.placed, start: row.start }));
       return start ? [{ ...base, placed: { level: levelLabel(topicCodeParts(start.topicId)!.levelName), topic: start.topicId } }] : [];
@@ -67,7 +69,11 @@ async function familyNotes(admin: AdminSession, parentId: string, since: string,
         }).abortSignal(signal);
         if (error) return null;
         const rows = parseCustomerHistory(data);
-        notes.push(...rows.map((row) => ({ at: row.at, childId: row.child, by: row.actorName, note: row.note ?? "" })));
+        for (const row of rows) {
+          const id = row.key.startsWith("activity:") ? row.key.slice("activity:".length) : null;
+          if (!isUuid(id)) return null;
+          notes.push({ id, at: row.at, childId: row.child, by: row.actorName, note: row.note ?? "" });
+        }
         const last = rows.at(-1);
         if (rows.length < HISTORY_ROWS || !last) break;
         after = { at: last.at, key: last.key };
@@ -75,6 +81,28 @@ async function familyNotes(admin: AdminSession, parentId: string, since: string,
     }
     return notes;
   } catch { return null; }
+}
+
+/** A stale save can keep its contact note against the old result. A reopen must still target the current action. */
+export async function checkLevelFollowUp(
+  admin: AdminSession, db: SupabaseClient<Database>,
+  { parent, child, resultId, reopenId, request }: {
+    parent: string; child: string; resultId: string; reopenId?: string; request: string;
+  },
+): Promise<"ok" | "stale" | "already" | "unread"> {
+  const results = db.from("assessment_v2_attempts").select("id, completed_at")
+    .eq("parent_id", parent).eq("child_id", child).eq("status", "completed").not("completed_at", "is", null);
+  const selected = reopenId ? results.order("completed_at", { ascending: false }).order("id", { ascending: false }) : results.eq("id", resultId);
+  const { data, error } = await selected.limit(1).maybeSingle();
+  if (error) return "unread";
+  if (!data?.completed_at || data.id !== resultId) return "stale";
+  if (!reopenId) return "ok";
+
+  const notes = await familyNotes(admin, parent, data.completed_at, Date.now(), AbortSignal.timeout(5000));
+  if (!notes) return "unread";
+  const status = levelFollowUpState({ resultId, childId: child, completedAt: data.completed_at }, notes);
+  if (status.reopenRequest === request) return "already";
+  return status.followUp && status.followUp !== "unread" && status.followUp.id === reopenId ? "ok" : "stale";
 }
 
 /** Never throws: the page shows that the list could not be read, never an empty list. */
