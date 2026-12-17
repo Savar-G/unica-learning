@@ -5,6 +5,7 @@ import type { AttemptV2Row } from "@/lib/assessment-v2-attempt/types";
 import { attemptPurchase, opensCardPage, type V2Purchase } from "@/lib/assessment-v2-report/purchase";
 import { supabaseV2ChildReader, type V2ReportChild } from "@/lib/assessment-v2-report/child-reader";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
+import { lowerPlacement } from "@/lib/lower-placement";
 import type { CardEvidence } from "@/lib/saved-card";
 
 // Whether a report offers the card step (#66, UNI-324), read with the secret key. The next step's routes ask it before
@@ -23,14 +24,16 @@ export interface V2Offer {
 
 /**
  * The v2 report's offer for this parent's finished, claimed attempt, or null for any other id. A failed read throws.
- * A "Clear" child, a check-in and a US family (no USD price yet) get no card step.
+ * A "Clear" child, a check-in and a US family (no USD price yet) get no card step. An earlier report that would sell asks
+ * the child's newest result too: a child since placed below Level 3 gets the waitlist (UNI-383).
  */
 export async function v2Offer(admin: SupabaseClient<Database>, parentId: string, attemptId: string): Promise<V2Offer | null> {
   const attempt = (await supabaseAssessmentV2Store(admin).readAttempt(attemptId))?.attempt;
   if (!attempt || attempt.parentId !== parentId || !attempt.childId || attempt.status !== "completed" || !attempt.result) return null;
   const child = await supabaseV2ChildReader(admin)(parentId, attempt.childId);
   if (!child) return null;
-  const purchase = attemptPurchase({ ...attempt, result: attempt.result }, child);
+  const own = attemptPurchase({ ...attempt, result: attempt.result }, child);
+  const purchase: V2Purchase = own.kind === "purchase" && await lowerPlacement(admin, attempt.childId) ? { kind: "waitlist" } : own;
   return { attempt: { ...attempt, childId: attempt.childId }, child, purchase, card: opensCardPage(purchase) };
 }
 
@@ -55,7 +58,8 @@ const refused = (detail: string): CardDecision => ({ offered: false, detail, att
 /**
  * The report's purchase decision for a card Stripe saved, as the card row's report reads now. A v2 card (the session
  * names `v2_attempt_id`) asks v2Offer, as the card routes do; a v1 card asks the stored v1 report's call to action. A
- * row with neither is from before reports named one, and is offered as before.
+ * row with neither is from before reports named one, and is offered as before. Neither older card is taken for a child
+ * whose newest v2 result is below Level 3 (UNI-383).
  */
 export function cardDecision(admin: SupabaseClient<Database>): CardDecide {
   return async (evidence) => {
@@ -75,6 +79,7 @@ export function cardDecision(admin: SupabaseClient<Database>): CardDecide {
         region: { country: offer.child.country, province: offer.child.province },
       };
     }
+    if (row.child_id && await lowerPlacement(admin, row.child_id)) return refused("waitlist");
     const reportId = evidence.metadata.report_id || row.report_id;
     if (!reportId) return { offered: true, detail: null, attempt: null, region: null };
     if (!UUID.test(reportId)) return refused("no-report");

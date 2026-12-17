@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-style";
 import { pageMetadata } from "@/lib/metadata";
+import { placedLower } from "@/lib/lower-placement-server";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
 import { reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
@@ -72,13 +73,21 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   ]);
   const paused = pause !== "open";
   if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
-  if (paused) {
-    return <SupportPage label="" title="" wide>
-      <ReportCard view={report.view} readOnly actionBeside />
-    </SupportPage>;
+  const readOnly = <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside /></SupportPage>;
+  if (paused) return readOnly;
+  // Back from the payment page without a card: not a new report open.
+  const cancelled = query.card === "cancelled";
+  // The click on the report email's button (D-105), counted after the page is sent. Only for this parent's own report.
+  if (src === "email" && !cancelled) {
+    after(async () => {
+      const admin = adminClient();
+      if (admin) await recordReportEmailClick(admin, parent, id);
+    });
   }
   const { childId } = report;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
+  // UNI-383: an older report sells nothing to a child since placed below Level 3, or while that cannot be read.
+  if (offersPlan && await placedLower(childId)) return readOnly;
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
 
   // The dashboard (#551, #552), for the families its switch opens to; everyone else gets the page below, as it was.
@@ -91,15 +100,6 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
     offersPlan && !view.model.workbookStart ? firstPagesForReport(parent, report.assessmentId) : null,
   ]);
   const firstPages = pages ? { pages } : null;
-  // Back from the payment page without a card: not a new report open.
-  const cancelled = query.card === "cancelled";
-  // The click on the report email's button (D-105), counted after the page is sent. Only for this parent's own report.
-  if (src === "email" && !cancelled) {
-    after(async () => {
-      const admin = adminClient();
-      if (admin) await recordReportEmailClick(admin, parent, id);
-    });
-  }
   const next: ReportNextContext = {
     src,
     asked: step !== null,

@@ -409,3 +409,25 @@ it("imports no email delivery module, directly or through any module it imports,
   for (const delivery of ["src/lib/email-delivery.ts", "src/lib/email-resend.ts", "src/lib/workbook-email-server.ts"]) expect(files.has(delivery), delivery).toBe(false);
   expect([...files].filter((f) => /\bfetch\(\s*["'`]https:\/\/api\.resend\.com/.test(readFileSync(f, "utf8")))).toEqual([]);
 });
+
+// UNI-383: a child left out because the newest test placed them below Level 3. The same claims come back every 15 minutes.
+describe("the daily note about a child placed below the levels sold", () => {
+  const ran = (outcomes: Record<string, number>) => ({ status: "ran", due: 1, prepared: 0, skipped: 1, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes });
+  async function alerts(at: number, outcomes: Record<string, number>) {
+    vi.useFakeTimers({ toFake: ["Date"], now: at });
+    const seen: unknown[] = [];
+    setProductObserver((event) => { seen.push(event); });
+    h.run.mockResolvedValue(ran(outcomes));
+    h.create.mockReturnValue({ run: h.run });
+    expect((await post()).status).toBe(200);
+    return seen.filter((event) => (event as { code: string }).code === "workbook.v2_book_failed");
+  }
+  const lower = { "refused:placed-lower": 1 };
+  it("goes out once a day, with no child or family in it", async () => {
+    expect(await alerts(Date.UTC(2026, 11, 18, 16, 3), lower)).toEqual([{ code: "workbook.v2_book_failed", attributes: { step: "level" } }]);
+    for (const [hour, minute] of [[15, 59], [16, 15], [16, 45], [17, 0], [4, 3]]) expect(await alerts(Date.UTC(2026, 11, 18, hour, minute), lower), `${hour}:${minute}`).toEqual([]);
+  });
+  it("does not go out when no child was left out for it", async () => {
+    expect(await alerts(Date.UTC(2026, 11, 18, 16, 3), { queued: 1 })).toEqual([]);
+  });
+});

@@ -24,6 +24,7 @@ import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { recordReportCheckoutFailure, reportEventKey } from "@/lib/report-events-server";
 import { v2Offer } from "@/lib/card-offer-server";
+import { lowerPlacement } from "@/lib/lower-placement";
 
 // The report's next step (#66), on the server. The routes pass the signed-in parent from the session cookie, never
 // from the request body, and every read here is filtered by that parent, so a parent can act only on their own report.
@@ -92,6 +93,16 @@ async function load(admin: SupabaseClient<Database>, parentId: string, reportId:
   if (!found?.assessment || !found.child) return fail("not_found", 404);
   // Both routes use the next step offered by this parent's report.
   if (found.cta !== cta) return fail("invalid", 409);
+  // UNI-383: an older report keeps its stored card step, so a child since placed below Level 3 is refused here. A v2
+  // report's offer has asked already (v2Offer).
+  if (cta === "card" && !found.v2) {
+    try {
+      if (await lowerPlacement(admin, found.child_id)) return fail("invalid", 409);
+    } catch (e) {
+      console.error("[next-step] newest placement read failed", e instanceof Error ? e.message : String(e));
+      return fail("store_failed", 502);
+    }
+  }
   return { report: found, parent };
 }
 

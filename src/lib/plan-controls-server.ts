@@ -8,8 +8,10 @@ import { stripePauses } from "@/lib/plan-pause-stripe";
 import type { PauseContext, PauseOperation, PauseQuote, PauseSeams } from "@/lib/plan-pause";
 import type { ParentPlan } from "@/lib/parent-plan";
 import { planPrice } from "@/lib/subscription-plan";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { customerSubscriptions, CARD_READ } from "@/lib/stripe-subscriptions";
 import { planNotOver } from "@/lib/card-reconcile";
+import { auditStartedPlanPlacement, releaseLowerPlacementHold } from "@/lib/plan-start-placement";
 import { applyPlanStart } from "@/lib/plan-state";
 import { stripePlanProvider, supabasePlanStore } from "@/lib/plan-state-server";
 import { endCardOperation, holdPlanStart } from "@/lib/family-deletion-store";
@@ -99,11 +101,19 @@ export async function finishControl(db: SupabaseClient<Database>, id: string, st
 
 /** Server-only terms. The browser sends only the row and the opaque confirmation token. */
 export async function restartFamilyPlan(parent: string, card: string, token?: string) {
-  const db = adminClient(), client = stripe();
-  if (!db || !client) return { ok: false as const, error: "unavailable" };
+  const db = adminClient();
+  if (!db) return { ok: false as const, error: "unavailable" };
   const { data, error } = await db.from("card_setups").select("id,child_id,stripe_customer_id,card_saved_at,price,plan").eq("id", card).eq("parent_id", parent).maybeSingle();
   if (error) throw new Error(`restart owner: ${error.message}`);
   if (!data?.stripe_customer_id || !data.card_saved_at) return { ok: false as const, error: "not_found" };
+  // UNI-383: lower placements may reconcile an existing hold, but never send another start to Stripe.
+  const identity = { id: card, parent, child: data.child_id, customer: data.stripe_customer_id };
+  if (await lowerPlacement(db, data.child_id)) {
+    await releaseLowerPlacementHold(db, stripe, identity);
+    return { ok: false as const, error: "placed_lower" };
+  }
+  const client = stripe();
+  if (!client) return { ok: false as const, error: "unavailable" };
   const context = await planControlContext(db, parent, card);
   if (!context) return { ok: false as const, error: "not_found" };
   const agreed = planPrice(Number(data.price), data.plan), revision = nullable(context.revision) ?? "";
@@ -125,25 +135,41 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
   }
   if (token !== expected) return { ok: false as const, error: "stale" };
   if (context.blocked && !recovering) return { ok: false as const, error: "pending" };
-  // The hold's id is the card setup's id, as in the admin start route, so a later press also clears a hold left by a request that
-  // died before its cleanup. The hold covers the reads before admission. From admission on, the open plan_starts record refuses
-  // the family's deletion until matching-key recovery or a team check closes it, so every exit lets go of the hold.
-  if (await holdPlanStart(db, parent, card) === "fenced") return { ok: false as const, error: "pending" };
+  // The hold covers the reads before admission. From admission on, the open plan record refuses deletion
+  // until matching-key recovery or a team check closes it.
+  const hold = await holdPlanStart(db, parent, card);
+  if (hold === "fenced") return { ok: false as const, error: "pending" };
+  let releaseHold = true;
   try {
     const billing = await reportCheckoutBilling(db, card);
     if (billing.status === "refused" && !recovering) return { ok: false as const, error: "pending" };
     const excludedMethods = billing.status === "legacy" ? billing.excludedMethods : undefined;
     const startedAt = Date.now();
+    const latest = await lowerPlacement(db, data.child_id).catch((error) => {
+      if (hold === "reused") releaseHold = false;
+      throw error;
+    });
+    if (latest) {
+      if (hold === "reused") {
+        releaseHold = false;
+        await releaseLowerPlacementHold(db, () => client, identity);
+      }
+      return { ok: false as const, error: "placed_lower" };
+    }
     const result = await startPlan(client, {
       cardSetup: card, customer: data.stripe_customer_id, price, deliveryConfirmed: false,
       purpose: "restart", restartRevision: revision, excludedMethods, recoverOnly: billing.status === "refused",
       checkLegacyReportSave: billing.status === "legacy" && !billing.explicit,
     }, undefined, rows, liveReferralStarts(client));
-    // Before anything else that can throw: the plan is running, so access reopens now, with no webhook wait.
-    const access = result.ok ? await openRestartedPlan(db, client, { customer: data.stripe_customer_id, cardSetup: card, generation: result.generation, startedAt }) : null;
-    return result.ok ? { ok: true as const, state: "started" as const, price: result.monthlyPrice ?? price, access: access ?? "pending" } : result;
+    if (!result.ok) return result;
+    // The plan is running. Open access and check placement independently, with no webhook wait.
+    const [access] = await Promise.all([
+      openRestartedPlan(db, client, { customer: data.stripe_customer_id, cardSetup: card, generation: result.generation, startedAt }),
+      auditStartedPlanPlacement(db, data.child_id, card),
+    ]);
+    return { ok: true as const, state: "started" as const, price: result.monthlyPrice ?? price, access };
   } finally {
-    await endCardOperation(db, card);
+    if (releaseHold) await endCardOperation(db, card);
   }
 }
 

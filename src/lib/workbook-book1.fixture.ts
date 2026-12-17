@@ -45,7 +45,7 @@ export async function jobBook(grade: 1 | 5 = 1) {
     ai: fakeAiClient({ answer: r => { clock = new Date(clock.getTime() + 1000); return fakeWorkbookItems(r); } }),
     template, fit: () => fits, engine: fakePrintEngine(), solver: keySolver(),
     source: { inputs: async c => (c === CHILD ? { parentId: PARENT, name: "Leah", grade, province: "BC", profile: null, workbooks: [] } : null),
-      prepareProfile: async () => ({ ok: true, profile: null }) },
+      prepareProfile: async () => ({ ok: true, profile: null }), placedLower: async () => null },
     newId, qrToken: () => `token-${String(++tokens).padStart(12, "0")}`, fileKey: () => `k${ids}`, now: () => clock.getTime(), concurrency: 4, budgetMs: 1e9,
   };
   const start = await startWorkbookRun(runs, CHILD, ADMIN);

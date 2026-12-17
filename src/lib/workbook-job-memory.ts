@@ -15,6 +15,7 @@ export function memoryWorkbookJobSource(children: Record<string, ChildInputs>, p
   return {
     inputs: async (childId) => children[childId] ? structuredClone(children[childId]) : null,
     prepareProfile,
+    placedLower: async () => null,
   };
 }
 

@@ -1,6 +1,7 @@
 import { after } from "next/server";
 import { adminSession } from "@/lib/admin-store";
 import { isUuid } from "@/lib/assessment-store";
+import { lowerPlacement, lowerPlacementProblem } from "@/lib/lower-placement";
 import { adminClient } from "@/lib/supabase-auth";
 import { workbookRunner } from "@/lib/workbook-ai";
 import { startWorkbookRun } from "@/lib/workbook-job";
@@ -37,6 +38,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/child
       const answer = makeBookAnswer(await v2.make(id.toLowerCase()));
       if (answer) return Response.json(answer.body, { status: answer.status });
     }
+    // UNI-383: the v1 run makes no book below Level 3, so a child placed lower gets none, with the v2 switch on or off.
+    const lower = await lowerPlacement(db, id.toLowerCase());
+    if (lower) return Response.json({ ok: false, reason: "placed-lower", error: lowerPlacementProblem(lower) }, { status: 409 });
     const start = await startWorkbookRun(workbookRunStore(db), id.toLowerCase(), { id: admin.userId, email: admin.email });
     if (start.status === "refused") return Response.json({ ok: false, error: start.reason }, { status: 409 });
     if (start.status === "busy") return Response.json({ ok: false, error: "busy", runId: start.runId }, { status: 409 });
