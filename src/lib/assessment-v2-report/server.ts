@@ -54,7 +54,8 @@ export interface V2ReportDeps {
    * v2ReportDeps always gives it; the card routes ask the same again (v2Offer). Absent: only this attempt's own result.
    */
   placedLower?: (childId: string) => Promise<boolean>;
-  card?: { src: ReportSrc };
+  /** `anyRegion`: build the card for a child whose region is not known too; its next step then asks for the region. */
+  card?: { src: ReportSrc; anyRegion?: boolean };
 }
 
 /**
@@ -163,7 +164,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const fallbackFloor = floor && workbook && workbook.total === null && !workbook.stillStarts && !planning?.plan;
   const cardPlanning = planning?.enrolment == null || (planning.enrolment === "none" && (unresolvedFloor || fallbackFloor))
     ? undefined : planning;
-  if (card && regionKnown) {
+  if (card && (regionKnown || card.anyRegion)) {
     try {
       const working = startLevelName(attempt.result, pins);
       const stop = planning?.path.stopsAt;

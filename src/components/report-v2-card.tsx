@@ -74,14 +74,18 @@ export function ReportAccountNavigation({ view, dashboard = false }: { view: Rep
   </nav>;
 }
 
-/** `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews). */
-export function PlacementReportCard({ view, notice, previewPages, reading, reportCallHref, waitlist }: {
+/**
+ * `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews).
+ * `step`: what the parent does now (the plan choice, the region form, a retry), in place of the report's own link to it.
+ */
+export function PlacementReportCard({ view, notice, previewPages, reading, reportCallHref, waitlist, step }: {
   view: ReportCardView;
   notice?: ReactNode;
   previewPages?: readonly { href: string; title: string }[] | null;
   reading?: { status: string; reportKey?: string | null };
   reportCallHref?: string;
   waitlist?: ReportPlanWaitlistState & { childName: string };
+  step?: ReactNode;
 }) {
   const { reach, next, included } = view;
   const booking = safeBookingUrl(BOOKING_URL);
@@ -99,7 +103,11 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
     headerActions={<ReportPrintMenu label={fixedWording("header.print")} summary={fixedWording("header.printShort")} full={fixedWording("header.printFull")} />}
     roadLink={reach && <Link href="/curriculum">{reach.curriculum}</Link>}
     afterRoad={<>
-        {waitlistCard || (next.plan || next.call || next.clearCall || next.dashboard) && <ReportCardSection id={next.id} name="next" title={next.title} tone="action">
+        {step ? <ReportCardSection id={next.id} name="next" title={next.title} tone="action">
+          <div className="rpt report-v2-step">{step}</div>
+          {next.plan && <div className="report-v2-print-only"><h3>{next.heading}</h3><ReportPrintQr href={next.plan.href} /></div>}
+          {call}
+        </ReportCardSection> : waitlistCard || (next.plan || next.call || next.clearCall || next.dashboard) && <ReportCardSection id={next.id} name="next" title={next.title} tone="action">
           {next.plan ? <div className="report-v2-next">
             <h3>{next.heading}</h3>
             <Link className="report-v2-action" href={next.plan.href}>{next.plan.label}</Link>

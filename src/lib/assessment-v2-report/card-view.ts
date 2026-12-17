@@ -101,6 +101,11 @@ function wholeGradeTopics({ levelName, topics }: TestedGrade): number | null {
   return complete && topics.length > 0 ? topics.length : null;
 }
 
+/** The report of a paused account: the results only, with no next step, plan contents or call offer. */
+export function pausedReportCard(view: ReportCardView): ReportCardView {
+  return { ...view, next: { ...view.next, plan: null, call: null, clearCall: null, dashboard: null }, included: null };
+}
+
 /** The redesigned card uses the level the child starts in and the separately resolved Workbook 1 start. */
 export function reportCardView(input: ReportCardInput) {
   const { attempt, planning, questions, startPlanHref, schoolGrade, dateLabel } = input;
@@ -205,7 +210,7 @@ export function reportCardView(input: ReportCardInput) {
     emailPlacementDetails: topPass ? [topPass.gapLine, topPass.higherLevels] : [],
     title: fill("header.title", { child }),
     help: word("header.topHelp"),
-    schoolGrade: input.regionLabel ? fill("header.schoolGrade", { S, region: input.regionLabel }) : null,
+    schoolGrade: input.regionLabel ? fill("header.schoolGrade", { S, region: input.regionLabel }) : fill("header.schoolGradeOnly", { S }),
     date: fill("header.resultsFrom", { testDate: dateLabel }),
     placement: {
       title: fill("where.title", { child }),

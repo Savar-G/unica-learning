@@ -136,6 +136,7 @@ export const WORDING = {
   // Header and top bar
   "header.title": entry("[child]'s math report", "header", EVERY, "v11"),
   "header.schoolGrade": entry("School grade: [S], [region]", "header", EVERY, "v11"),
+  "header.schoolGradeOnly": entry("School grade: [S]", "header", EVERY, "spec", "The child's region is not known."),
   "header.resultsFrom": entry("Results from: [testDate]", "header", EVERY, "v11", "The only date on the report."),
   "header.print": entry("Print or save as PDF", "header", REPORT, "v11"),
   "header.printShort": entry("Report", "header", REPORT, "spec"),
