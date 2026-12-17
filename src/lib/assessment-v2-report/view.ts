@@ -238,7 +238,7 @@ function levelFacts(input: V2ReportInput): V2LevelFact[] {
 export function v2ReportView(
   input: V2ReportInput,
   onMissingTopic?: () => void,
-  retainedFloor?: { recommendation: string; workbookStart: string | null },
+  retainedFloor?: { recommendation?: string; workbookStart: string | null },
 ): V2ReportView {
   const { result } = input;
   const name = childNameOf(input.childName);

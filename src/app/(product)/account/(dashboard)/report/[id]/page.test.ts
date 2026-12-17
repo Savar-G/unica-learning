@@ -591,26 +591,27 @@ describe("a v2 attempt id", () => {
 
   // UNI-324: what the parent sees, by region and outcome. The purchase step comes from the same rule the loader and the
   // card routes use (attemptPurchase).
-  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false, withCard = false, query: Record<string, string> = {}, pinnedCeiling?: 6 | 8 | 10) {
+  async function v2Report(status: "placed" | "early-sign" | "clear", region: { country: string | null; province: string | null }, regionLabel: string | null, childName: string | null = "Kai", reportOnly = false, withCard = false, query: Record<string, string> = {}, pinnedCeiling?: 6 | 8 | 10, startTopic: "2-1" | "4-2" = "4-2") {
     const { v2ReportView } = await import("@/lib/assessment-v2-report/view");
     const { attemptPurchase, purchaseCurrency } = await import("@/lib/assessment-v2-report/purchase");
     const { isCurrentPlacementRange } = await import("@/lib/assessment-v2-attempt/live-levels");
     const top = pinnedCeiling ?? 8;
-    const liveLevels = pinnedCeiling ? { lower: 3, upper: pinnedCeiling } : undefined;
+    const startLevel = startTopic[0];
+    const liveLevels = pinnedCeiling ? { lower: startLevel === "2" ? 2 : 3, upper: pinnedCeiling } : undefined;
     const higherLevelsComing = status === "clear" && isCurrentPlacementRange(liveLevels);
     const result = {
-      rulesVersion: "r", status, start: status === "clear" ? null : { levelId: "l4", topicId: "4-2" }, cutStep: status === "early-sign" ? 3 as const : null, rootCauseStatus: "checked" as const,
-      workingLevel: status === "clear" ? null : "l4",
+      rulesVersion: "r", status, start: status === "clear" ? null : { levelId: `l${startLevel}`, topicId: startTopic }, cutStep: status === "early-sign" ? 3 as const : null, rootCauseStatus: "checked" as const,
+      workingLevel: status === "clear" ? null : `l${startLevel}`,
       gapTopics: status === "clear" ? [] : [{ levelId: "l4", topicId: "4-1", source: "hole" as const }],
       levelEvidence: [{ levelId: "l4", state: "not-passed" as const }], topicStates: [],
       levels: status === "clear" ? [{ levelId: `l${top}`, passed: true, by: "probe" as const }] : [], answers: [],
     };
     const levels = status === "clear"
       ? Array.from({ length: top - 2 }, (_, i) => ({ levelId: `l${i + 3}`, levelName: String(i + 3) }))
-      : [{ levelId: "l4", levelName: "4" }];
+      : [{ levelId: `l${startLevel}`, levelName: startLevel }];
     const view = v2ReportView({
       attemptId: ID, childName, grade: 4, regionLabel, completedAt: "2026-12-04T20:00:00.000Z", answeredCount: 20, minutes: 18, reportOnly,
-      result, levels, liveLevels, higherLevelsComing, topicTitles: { "4-2": "Rounding", "4-1": "Place value" },
+      result, levels, liveLevels, higherLevelsComing, topicTitles: { "4-2": "Rounding", "4-1": "Place value", "2-1": "Adding facts to 20" },
     });
     state.report = null;
     const ladderVersions = levels.map((level) => ({
@@ -664,19 +665,23 @@ describe("a v2 attempt id", () => {
     vi.stubEnv("REPORT_V2_ENABLED", "off");
     const output = await v2Report("clear", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, false, {}, 8);
     expect(output).toContain('id="rpt-next"');
-    expect(output).toContain("Join the waitlist");
-    expect(output).not.toMatch(/What’s next|Join the workbook waitlist|Level 9 workbooks/);
+    expect(output).toContain("Start Sam&#x27;s Plan");
+    expect(output).not.toMatch(/What’s next|Join the waitlist|Level 9 workbooks/);
     expect(checkoutRpc).not.toHaveBeenCalled();
   });
 
   it("keeps a newly captured family's saved v2 report readable during the signup pause", async () => {
     vi.stubEnv("SIGNUP_PAUSE_FROM", state.createdAt);
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
     vi.stubEnv("REPORT_V2_ENABLED", "on");
     vi.stubEnv("REPORT_V2_PUBLIC", "on");
     const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam");
     expect(out).toContain("Level 4");
     expect(out).toContain("Sam");
     expect(out).not.toContain('id="rpt-next"');
+    expect(out).not.toContain("Start Sam&#x27;s Plan");
+    expect(out).not.toContain("Join the waitlist");
+    expect(checkoutRpc).not.toHaveBeenCalled();
     expect(loadV2).toHaveBeenCalledWith(expect.anything(), expect.anything(), ID, undefined, { plan: "saved-start" });
   });
 
@@ -973,27 +978,53 @@ describe("a v2 attempt id", () => {
     const query = { src: "email", step: "waitlist" };
     const first = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned, query);
     expect(first).toContain('id="rpt-next"');
-    if (redesigned) {
-      expect(first).toContain('data-report-section="next"');
-      expect(first).toContain('<button type="button" class="report-v2-action">Start Sam&#x27;s Plan</button>');
-      expect(first).not.toContain("Books for the British Columbia curriculum are coming");
-      expect(first).not.toContain("Join the waitlist");
-    } else {
-      expect(first).toContain("Books for the British Columbia curriculum are coming");
-      expect(first).toContain("Join the waitlist");
-    }
+    expect(first).toContain('data-report-section="next"');
+    expect(first).toContain('<button type="button" class="report-v2-action">Start Sam&#x27;s Plan</button>');
+    expect(first).not.toContain("Books for the British Columbia curriculum are coming");
+    expect(first).not.toContain("Join the waitlist");
     expect(planOffer).not.toHaveBeenCalled();
 
     state.joined = true;
     const returned = await open(query);
-    expect(returned).toContain(redesigned ? "You’re on the waitlist." : "You are on the waitlist.");
-    if (redesigned) {
-      const next = returned.match(/<section[^>]*data-report-section="next"[^>]*>.*?<\/section>/)?.[0];
-      expect(next).not.toContain("You’re on the waitlist.");
-      expect(returned).toContain("We&#x27;ll email you when Sam&#x27;s workbooks are ready to order. You won&#x27;t pay anything until then.");
-    }
+    const next = returned.match(/<section[^>]*data-report-section="next"[^>]*>.*?<\/section>/)?.[0];
+    expect(next).not.toContain("You’re on the waitlist.");
+    expect(returned).toContain("You’re on the waitlist.");
+    expect(returned).toContain("We&#x27;ll email you when Sam&#x27;s workbooks are ready to order. You won&#x27;t pay anything until then.");
     expect(returned).not.toContain("Join the waitlist");
     expect(returned).not.toContain("payment page");
+    expect(checkoutRpc).not.toHaveBeenCalled();
+  });
+
+  it.each<{ name: string; publicReport: string; query: Record<string, string> }>([
+    { name: "plan link", publicReport: "on", query: { step: "plan" } },
+    { name: "cancelled card", publicReport: "on", query: { card: "cancelled" } },
+    { name: "public redesign off", publicReport: "off", query: {} },
+    { name: "redesigned card unavailable", publicReport: "on", query: {} },
+  ])("uses the same BC Level 2 waitlist action on the backup for $name", async ({ publicReport, query }) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    vi.stubEnv("REPORT_V2_PUBLIC", publicReport);
+    const out = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, false, query, 6, "2-1");
+    expect(out).toContain("Level 2 looks like the right place for Sam to start.");
+    expect(out).toContain('id="rpt-next"');
+    expect(out).toContain("Ready to start Sam&#x27;s learning program?");
+    expect(out).toContain("Start Sam&#x27;s Plan");
+    expect(out).toContain("Book a free call with our founders.");
+    expect(out).not.toContain("Join the waitlist");
+    expect(out).not.toContain("payment page");
+    expect(checkoutRpc).not.toHaveBeenCalled();
+    expect(planOffer).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ["ON", "Ontario", "Books for the Ontario curriculum are coming"],
+    ["other", "Nova Scotia", "Books for more provinces are coming"],
+  ])("keeps the existing %s waitlist on the backup", async (province, name, title) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    const out = await v2Report("placed", { country: "CA", province }, name, "Sam");
+    expect(out).toContain(title);
+    expect(out).toContain("Join the waitlist");
+    expect(out).not.toContain("Start Sam&#x27;s Plan");
     expect(checkoutRpc).not.toHaveBeenCalled();
   });
 
