@@ -169,6 +169,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const offer: V2Purchase = !blocked ? purchase : enrolled
     ? attemptPurchase({ ...attempt, result: attempt.result, reportOnly: true }, child)
     : { kind: "none", reason: "report-only" };
+  const waitlist = offer.kind === "waitlist";
   const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
   // A title from the assessment snapshot can name the measured topic. A floor without a live start or a retained
@@ -218,8 +219,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),
         startPlanHref: cardPlanning && opensCardPage(offer)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
-        callHref: cardPlanning ? safeBookingUrl(BOOKING_URL) : "",
-        clearWaitlist: offer.kind === "waitlist" && attempt.result.status === "clear",
+        callHref: cardPlanning || waitlist ? safeBookingUrl(BOOKING_URL) : "",
+        waitlist,
         onMissingTopic: () => monitorProduct("report_text_missing"),
       }) ?? undefined;
     } catch {

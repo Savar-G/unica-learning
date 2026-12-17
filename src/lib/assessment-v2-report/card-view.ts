@@ -22,8 +22,8 @@ interface ReportCardInput {
   questions: ReadonlyMap<string, ReportQuestion[]>;
   startPlanHref: string | null;
   callHref: string;
-  /** A verified top-level Clear whose Start Plan joins the workbook waitlist: the card reads like any other report. */
-  clearWaitlist?: boolean;
+  /** Start Plan joins the workbook waitlist. A top-level Clear with this offer reads like any other waitlist card. */
+  waitlist?: boolean;
   onMissingTopic?: () => void;
 }
 
@@ -104,7 +104,7 @@ export function reportCardView(input: ReportCardInput) {
   const goal = path.goal;
   const enrolment = planning?.enrolment;
   // A Clear with the waitlist aims at the next grade, the way every other report shows its goal (decision 2026-12-12).
-  const clearWaitlist = clear && input.clearWaitlist === true && measured !== undefined;
+  const clearWaitlist = clear && input.waitlist === true && measured !== undefined;
   const starting = clear ? clearWaitlist : enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
   const nextGrade = clearWaitlist ? String((ladderPosition(measured) ?? Number(measured)) + 1) : null;
@@ -248,7 +248,8 @@ export function reportCardView(input: ReportCardInput) {
       id: NEXT_STEP_ANCHOR, title: word("next.band"), heading: fill("next.head", { child }),
       startLabel,
       plan: starting && startLabel && startPlanHref ? { label: startLabel, href: startPlanHref } : null,
-      call: starting && callHref ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,
+      call: (starting || (!clear && input.waitlist)) && callHref
+        ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,
       clearCall: clear && !clearWaitlist && callHref
         ? { heading: fill("next.clearHead", { child }), label: word("next.clearButton"), href: callHref } : null,
       dashboard: (clear ? enrolment === "v2-book" : enrolled)

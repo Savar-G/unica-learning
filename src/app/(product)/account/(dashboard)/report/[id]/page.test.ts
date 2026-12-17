@@ -653,7 +653,7 @@ describe("a v2 attempt id", () => {
       childName, regionLabel, schoolGrade: "Grade 4", dateLabel: "December 4, 2026",
       startPlanHref: purchase.kind === "purchase" ? `/account/report/${ID}?step=plan#rpt-next` : null,
       callHref: "https://cal.com/unicalearning/15min", dashboardHref: "/account",
-      clearWaitlist: purchase.kind === "waitlist" && status === "clear",
+      waitlist: purchase.kind === "waitlist",
       planning,
       questions: new Map(),
     }) : null;
