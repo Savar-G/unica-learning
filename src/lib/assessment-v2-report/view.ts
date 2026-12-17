@@ -206,7 +206,7 @@ function gapOf(input: V2ReportInput, gap: GapTopic, topicTitle: (topic: TopicRef
   const title = topicTitle(gap);
   if (!title) return null;
   const explains = gap.source === "builds-on" ? topicTitle(gap.explains) : null;
-  const reason = gap.source === "hole" ? "An earlier skill to review first."
+  const reason = gap.source === "hole" ? "An earlier skill worth practising."
     : explains ? `An earlier skill that helps with ${explains}.` : null;
   return { title, levelLabel: levelOf(input, gap.levelId), reason };
 }
@@ -275,7 +275,7 @@ export function v2ReportView(
     whereText: retainedFloor ? retainedFloor.workbookStart
       : placed
       ? topic && (result.status === "early-sign"
-        ? `${Who} starts at ${level} with ${topic}. It is a safe place to begin before every topic was checked.`
+        ? `${Who} starts at ${level} with ${topic}. It is a safe place to begin.`
         : `${Who} starts at ${level} with ${topic}. It is the first topic the test found that still needs practice.`)
       : topPass?.line ? `${Who} is past the top of this test, so there is no starting topic to show here.` : null,
     gaps,

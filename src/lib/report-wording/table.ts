@@ -262,7 +262,7 @@ export const WORDING = {
   "full.lead": entry("Every question [child] answered, by level and topic.", "full", REPORT, "v11"),
   "full.open": entry("View [child]'s full results", "full", REPORT, "v11"),
   "full.close": entry("Hide full results", "full", REPORT, "v11"),
-  "full.adapts": entry("Each check adapts to [child] and stops once [child]'s answers are consistent.", "full", REPORT, "v11", "v11 had 'his answers'; the report does not know a child's pronouns."),
+  "full.adapts": entry("Each check adapts to [child].", "full", REPORT, "v11", "v11 also said each check stops once the answers are consistent; that is not true when the test ends first."),
   "full.facts": entry("Math facts", "full", REPORT, "v11"),
   "full.level": entry("[level] · [W] work", "full", REPORT, "v11", "Levels 1 to 12."),
   "full.levelCalc": entry("[level] work", "full", REPORT, "new", "Calc 1 and Calc 2, which have no grade."),

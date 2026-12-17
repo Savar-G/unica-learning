@@ -55,6 +55,7 @@ describe("the wording table", () => {
 
   it("returns fixed strings as written", () => {
     expect(fixedWording("found.emptyWork")).toBe("Nothing the test checked needs work.");
+    expect(fillWording("full.adapts", { child: "Sam" })).toBe("Each check adapts to Sam.");
   });
 });
 

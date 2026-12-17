@@ -155,6 +155,7 @@ describe("v2ReportView", () => {
   it("gives an early sign a safe start without saying the test ran out of questions", () => {
     const view = v2ReportView(input({ result: result("early-sign") }));
     expect(view.status).toBe("early-sign");
+    expect(view.whereText).toMatch(/^Kai starts at Level 4 with .+\. It is a safe place to begin\.$/);
     expect(view.headline).toBe("Level 4 looks like the right place for Kai to start.");
     expect(view.earlySignNote).toBe("This starting point is a safe early sign, and it will become clearer as Kai works through the first pages.");
     expect(textsOf(view).join(" ")).not.toMatch(/question limit/);
@@ -177,14 +178,14 @@ describe("v2ReportView", () => {
     {
       name: "one hole",
       gaps: [{ ...ref("4", 3), source: "hole" }] as GapTopic[],
-      expected: [{ title: "Place value to 10,000", levelLabel: "Level 4", reason: "An earlier skill to review first." }],
+      expected: [{ title: "Place value to 10,000", levelLabel: "Level 4", reason: "An earlier skill worth practising." }],
       note: "One earlier skill to strengthen alongside the starting point.",
     },
     {
       name: "a hole and a builds-on topic",
       gaps: [{ ...ref("4", 3), source: "hole" }, { ...ref("3", 12), source: "builds-on", explains: ref("4", 7) }] as GapTopic[],
       expected: [
-        { title: "Place value to 10,000", levelLabel: "Level 4", reason: "An earlier skill to review first." },
+        { title: "Place value to 10,000", levelLabel: "Level 4", reason: "An earlier skill worth practising." },
         { title: "Equal groups", levelLabel: "Level 3", reason: "An earlier skill that helps with Adding fractions." },
       ],
       note: "Two earlier skills to strengthen alongside the starting point.",
@@ -422,7 +423,7 @@ describe("V2ReportCard", () => {
     expect(html).toContain("Math placement report");
     expect(text).toContain(view.headline);
     expect(text).toContain("Where to start");
-    expect(text).toContain("Skills to strengthen first");
+    expect(text).toMatch(/Skills to strengthen(?! first)/);
     expect(text).toContain("What the test checked");
     expect(text).toContain("British Columbia");
     expect(text).not.toMatch(JARGON);

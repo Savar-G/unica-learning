@@ -60,7 +60,7 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
         )}
         <p className="rpt-help-text">{view.whereText}</p>
       </Row>}
-      {(view.gaps.length > 0 || view.gapsNote) && <Row id="rpt-gaps" title="Skills to strengthen first" note={view.gaps.length > 0 ? view.gapsNote ?? undefined : undefined}>
+      {(view.gaps.length > 0 || view.gapsNote) && <Row id="rpt-gaps" title="Skills to strengthen" note={view.gaps.length > 0 ? view.gapsNote ?? undefined : undefined}>
         {view.gaps.length > 0 ? (
           <ul className="rpt-struggles">
             {view.gaps.map((gap) => (
