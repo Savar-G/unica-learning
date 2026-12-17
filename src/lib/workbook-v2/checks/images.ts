@@ -163,11 +163,17 @@ function checkInk(image: PageImage, region: Region, open: boolean, tell: Tell): 
   const slot = tailOf(region.id);
   if (region.role === "answer" && !open && !isDrawn(image, { kind: "outline", rect: region.rect, color: "black", width: PRINT_RULES.answer.outline })) tell(`the image has no outline of ${regionName(region)}`, slot, "drawn-ink");
   for (const ink of region.ink) {
-    // A fill under other ink of its region has those pixels in their grey: a text, the border of an outline (a carry place),
-    // or a fill drawn after it (the rule of a worked pair on the panel of a note).
-    const after = region.ink.indexOf(ink);
-    const over = region.ink.flatMap((other, i) => (other === ink ? [] : isTextLike(other) ? [other.rect] : other.kind === "outline" ? outlineLines(other.rect, other.width) : other.kind === "fill" && i > after ? [other.rect] : []));
-    if (isDrawn(image, ink, over)) continue;
+    // Only fills can have ink on top. For black fills (including every QR square),
+    // no byte is darker than the fill, so overlaps cannot excuse a different pixel.
+    if (ink.kind !== "fill" || INK_GREYS[ink.color] === 0) {
+      if (isDrawn(image, ink)) continue;
+    } else {
+      // A fill under other ink of its region has those pixels in their grey: a text, the border of an outline (a carry place),
+      // or a fill drawn after it (the rule of a worked pair on the panel of a note).
+      const after = region.ink.indexOf(ink);
+      const over = region.ink.flatMap((other, i) => (other === ink ? [] : isTextLike(other) ? [other.rect] : other.kind === "outline" ? outlineLines(other.rect, other.width) : other.kind === "fill" && i > after ? [other.rect] : []));
+      if (isDrawn(image, ink, over)) continue;
+    }
     if (ink.kind === "text") tell(`${regionName(region)} must print "${ink.text}" and the image has no ink there`, slot, "drawn-ink");
     else tell(`the image has no ink for a part of ${regionName(region)}`, slot, "drawn-ink");
   }
