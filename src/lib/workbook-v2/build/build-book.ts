@@ -314,7 +314,8 @@ export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: 
   const { snapshot, sheets, dayPlan } = plan.source;
   return [
     ...pageCountFindings(plan.pages, true),
-    ...(plan.levelFiveLayout ? levelFiveRowCountFindings(plan.pages, sheets) : []),
+    // A book on the old content rules keeps the rows it was made with, so only a book on the new rules must match the print.
+    ...(plan.levelFiveLayout && !plan.issuedLayout ? levelFiveRowCountFindings(plan.pages, sheets) : []),
     ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume }),
   ];
 }
