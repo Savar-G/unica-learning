@@ -60,7 +60,10 @@ export function commandsOf(ink: Ink, height: number): string[] {
   }
   // The role of each line: a token with a role of its own prints in it (the bold "Note:").
   const roles = ink.kind === "flow" ? ink.tokens.flatMap((t) => t.pieces.map(() => t.role ?? ink.role)) : [ink.role];
+  // A minus sign in a flow is notation, so Typst draws it in the math font.
+  const signs = ink.kind === "flow" ? ink.tokens.flatMap((t) => t.pieces.map(() => t.notation?.kind === "sign")) : [];
   return linesOf(ink).map(({ text, start, size }, i) => {
+    if (signs[i]) return mathGlyphOf(text, start.x, start.y, size, height, grey);
     const codes = [...text].map((c) => hex(c.charCodeAt(0))).join("");
     const role = TYPE_ROLES[roles[i] ?? ink.role];
     return `/Span<</MCID 0>>BDC\n${at(start.x, height - start.y)}/c0 cs ${TEXT_INKS[role.ink] / 255} scn\nBT 0 Tr/${fontName(role.font, text.length, size)} ${size} Tf 1 0 0 -1 0 0 Tm[<${codes}>]TJ\nET\nQ\nEMC`;
