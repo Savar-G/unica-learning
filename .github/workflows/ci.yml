@@ -629,6 +629,9 @@ jobs:
   test:
     needs: [scope, staged-build, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, workbook-completed-retry, lint-and-types, voice-worker, assessment-bars, parent-journey]
     if: ${{ always() }}
+    permissions:
+      actions: read
+      contents: read
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:
@@ -722,6 +725,23 @@ jobs:
           check_job "voice-worker" "$(flag "$RUN_VOICE")" "$VOICE_RESULT"
           check_job "assessment-bars" "$(flag "$RUN_BARS")" "$BARS_RESULT"
       # The jobs API records the evaluated step name and conclusion for this exact attempt.
+      # Evaluate after tests and cleanup, including failed jobs. A slow classifier
+      # must never prevent the other jobs from running.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        if: ${{ !cancelled() }}
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts/ci-budgets.mjs
+          sparse-checkout-cone-mode: false
+      - name: Enforce job and phase budgets
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" \
+            | node .github/scripts/ci-budgets.mjs
       - name: Full suite v1 ${{ github.event.pull_request.number }} ${{ needs.scope.outputs.base_sha }} ${{ github.event.pull_request.head.sha }} ${{ needs.scope.outputs.source_tree }}
         if: success() && github.event_name == 'pull_request' && needs.scope.outputs.mode == 'full' && needs.staged-build.result == 'success'
         run: echo "Full PR suite and isolated build passed."
