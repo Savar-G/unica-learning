@@ -1,4 +1,4 @@
-import { WORKBOOK_CONTENT_RULES, type WorkbookContentRules } from "../checks/content-rules";
+import { contentRulesFor, WORKBOOK_CONTENT_RULES, type WorkbookContentRules } from "../checks/content-rules";
 import { SOLUTION_FORM_HOOKS, type SolutionFormHook } from "../checks/solution-forms";
 import type { FieldReader, Fields } from "./fields";
 
@@ -39,7 +39,7 @@ export function readLevel(r: FieldReader, fields: Fields): SnapshotLevel | null 
     ? r.count("The level", level, "maxCommonDenominator") : null;
   // The rules that books of this version follow. A version without the field keeps the old rules (contentRulesFor).
   const marked = Object.hasOwn(level, "contentRules");
-  if (marked && level.contentRules !== WORKBOOK_CONTENT_RULES) r.problem("The level", `contentRules must be "${WORKBOOK_CONTENT_RULES}"`);
+  if (marked && !contentRulesFor(level)) r.problem("The level", `contentRules must be "${WORKBOOK_CONTENT_RULES}"`);
   return id !== null && name !== null && groups !== null
     ? { id, name, ...(groups ? { groups } : {}), ...(solutionForms && { solutionForms }),
       ...(maxCommonDenominator !== null && { maxCommonDenominator }),

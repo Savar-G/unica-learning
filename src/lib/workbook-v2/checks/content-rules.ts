@@ -17,8 +17,8 @@ export type WorkbookContentRules = typeof WORKBOOK_CONTENT_RULES;
  * The content rules of the books made from one version of a level: the ones its snapshot names. A version that names none
  * was written before the rules, so its books keep the old ones. A saved book carries the rules it was made with.
  */
-export const contentRulesFor = (level: { name?: unknown; contentRules?: unknown } | null | undefined): WorkbookContentRules | undefined =>
-  level?.contentRules === WORKBOOK_CONTENT_RULES ? WORKBOOK_CONTENT_RULES : undefined;
+export const contentRulesFor = (version: { name?: unknown; contentRules?: unknown } | null | undefined): WorkbookContentRules | undefined =>
+  version?.contentRules === WORKBOOK_CONTENT_RULES ? WORKBOOK_CONTENT_RULES : undefined;
 
 const operand = /^(?:(\d+) )?(\d+)\/(\d+)$|^(\d+)$/;
 const skillTopics = new Set(["5-4", "5-7", "5-8", "5-9", "5-11", "5-16"]);

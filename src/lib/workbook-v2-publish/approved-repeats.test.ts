@@ -38,7 +38,7 @@ function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "spa
       : listed ? facts : limits }] });
   const sheetIds = ["first", "second"];
   const snapshot = {
-    format: 1, id: "repeat-source", level: { id: "test-level", name: "5" },
+    format: 1, id: "repeat-source", level: { id: "test-level", name: "5", contentRules: "source-content-v1" },
     topics: [{ id: "multiply", code: "5-1", title: "Multiplying", sheets: sheetIds }],
     sheets: sheetIds.map((id, i) => ({ id, firstPage: 2 * i + 1, front: side("front", id), back: side("back", id) })),
   };

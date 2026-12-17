@@ -755,7 +755,7 @@ describe("the v2 book job", () => {
       rows: [{ id, shape: "frac.rewrite", items: 12, limits: { bottom: { min: 2, max: 10 }, target: { min: 4, max: 20 }, mode: "one", practice: "expand-simplest" } }] });
     const sums = (id: string) => ({ template: "fractions-1x8", instruction: "Work out each answer.", rowOrder: "authored",
       rows: [{ id, shape: "frac.add", items: 8, limits: { bottom: { min: 2, max: 11 }, whole: { min: 1, max: 9 }, common: { min: 5, max: 11 }, left: "fraction", right: "fraction", relation: "equal", regroup: "any", reduction: "any", pairs: "any" } }] });
-    const snapshot = { format: 1, id: "invented-rewrites", level: { id: "level-5", name: "5" },
+    const snapshot = { format: 1, id: "invented-rewrites", level: { id: "level-5", name: "5", contentRules: "source-content-v1" },
       topics: [{ id: "sums", code: "5-2", title: "Sums", sheets: ["sums"] }, { id: "rewrites", code: "5-4", title: "Rewrites", sheets: ["rewrites"] }],
       sheets: [{ id: "sums", firstPage: 21, front: sums("a"), back: sums("b") }, { id: "rewrites", firstPage: 61, front: rewrites("a"), back: rewrites("b") }] };
     const book = (attempt: number) => request({ requestKey: `invented-rewrite-${attempt}`, snapshot, region: undefined, pagesPerDay: 4,

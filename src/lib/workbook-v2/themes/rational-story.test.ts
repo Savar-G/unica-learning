@@ -54,7 +54,7 @@ const side = (id: string, listed: readonly { id: string }[]) => ({
   rows: [{ id, shape: "story", items: 3, limits: { questions: listed.map(q => q.id) } }],
 });
 const snapshot = {
-  format: 1, id: "rational-practice", level: { id: "test-level-six", name: "6" },
+  format: 1, id: "rational-practice", level: { id: "test-level-six", name: "6", contentRules: "source-content-v1" },
   topics: [{ id: "rational-topic", code: "6-18", title: "Exact quantities", sheets: ["rational-sheet"] }],
   sheets: [{ id: "rational-sheet", firstPage: 1, front: side("front-stories", [questions[0], questions[1], spare, questions[2]]), back: side("back-stories", backQuestions) }],
   defaultRegion: invented.defaultRegion, regionPacks: invented.regionPacks, questions: [...questions, ...backQuestions, spare],
