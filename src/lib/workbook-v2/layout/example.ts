@@ -1,3 +1,4 @@
+import { expressionTokens } from "../shapes/rational-expression";
 // The working of the worked example on the first page of a topic, as the approved sheet draws it (Carry-final): the method
 // of the side as its caption (or "Solution"), the stack of each shown step with its label above it and an arrow between
 // them, the carry that a stack makes or adds in a small box above its place, and the lines of each step at the right, each
@@ -7,11 +8,12 @@
 import type { AuthoredExample } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
-import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type Ink, type Rect, type Side, type Step } from "../contract";
+import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
 import { roleTextWidth } from "./text-width";
+import { DENSE_FRACTION_PANEL_HEIGHT } from "./variants";
 
 export interface Worked { face: Face; answer: Answer; steps: Step[] }
 
@@ -23,7 +25,7 @@ const EXAMPLE_TRIES = 20;
  * It never shows a question of the page, nor the answer of one (`asked`): the box would give that answer away. The first
  * seed is the one of every earlier book; a later seed is tried only when an earlier question is on the page.
  */
-export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = []): Worked | null {
+export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false } = {}): Worked | null {
   const { exampleSource = { sheetId: sheet.id, side }, rows: [row] } = sheet[side];
   const { sheetId, supplementalFaceId } = exampleSource;
   const seedId = supplementalFaceId === undefined ? sheetId : supplementalPreviewId(sheetId, supplementalFaceId);
@@ -36,7 +38,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
       const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(...seed) : seedFrom(...seed, k));
       const face = row.shape.face(question);
       if (face.kind === "story") return null;
-      if (faces.has(canonicalJson(face)) || answers.has(answerLine(answer))) continue;
+      if (faces.has(canonicalJson(face)) || (!allowSharedAnswer && answers.has(answerLine(answer)))) continue;
       const worked = { face, answer, steps: row.shape.steps(question) };
       // A question whose line is wider than the panel cannot print: try the next seed, as for a question of the page.
       const box = sheet[side].template.sides[side].example;
@@ -83,7 +85,7 @@ function leadOf(step: Step, number: number, named: boolean): string {
   return name ? `${number}. ${name}:` : `${number}.`;
 }
 /** The lines that a step prints: its text, broken where it has a line break. */
-const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) => line.trim()).filter(Boolean);
+const linesOfStep = (step: Step): string[] => step.text.split("\n").map((line) => line.replaceAll("−", "-").trim()).filter(Boolean);
 
 type Shown = { step: Step; number: number };
 
@@ -210,7 +212,44 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
 }
 
 /** The question line of a worked question as `lineInk` prints it. */
-const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1");
+const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
+
+const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
+
+function wrapExampleText(value: string, width: number): string[] {
+  const rows: string[] = [];
+  let line = "";
+  for (const word of value.replaceAll("−", "-").trim().split(/\s+/)) {
+    const joined = line ? `${line} ${word}` : word;
+    if (line && roleTextWidth(joined, ROLE.exampleStep) > width) {
+      rows.push(line);
+      line = word;
+    } else {
+      line = joined;
+    }
+  }
+  if (line) rows.push(line);
+  return rows;
+}
+
+/** A labelled worksheet may need several lines for its givens and its solution. */
+function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: readonly Step[]): Ink[] | null {
+  const left = box.x + E.step.left;
+  const width = box.w - 2 * E.step.left;
+  const capacity = Math.floor((box.h - FIELD_EXAMPLE.first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
+  const prompt = wrapExampleText(face.prompt.replaceAll(";", ", "), width);
+  const result = wrapExampleText(answer.parts.map(({ value }, i) =>
+    `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(", "), width);
+  const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
+  const room = capacity - prompt.length - result.length;
+  if (room < 1 || working.length === 0) return null;
+  const lines = [...prompt, ...firstAndLast(working, room), ...result];
+  if (lines.some(line => roleTextWidth(line, ROLE.exampleStep) > width)) return null;
+  return lines.map((line, i) => text(
+    onBaseline(left, box.y + FIELD_EXAMPLE.first + i * FIELD_EXAMPLE.pitch, width, FIELD_EXAMPLE.pitch, size(ROLE.exampleStep)),
+    line, ROLE.exampleStep, "left",
+  ));
+}
 
 /**
  * Whether a worked question prints in its panel: a column question beside its stacks has no question line, and any other
@@ -218,6 +257,7 @@ const questionLine = (face: Face, answer: Answer) => questionText(face, answer).
  */
 function questionFits(box: Rect, { face, answer, steps }: Worked): boolean {
   if (face.kind === "column" && columnInk(box, face, answer, steps) !== null) return true;
+  if (face.kind === "fields") return fieldExampleInk(box, face, answer, steps) !== null;
   return roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) <= box.w - 2 * E.step.left;
 }
 
@@ -246,7 +286,11 @@ function authoredEquationInk(equation: string, left: number, baseline: number): 
   const ink: Ink[] = [];
   let x = left;
   if (equation.includes("/")) {
-    for (const word of equation.split(" ")) {
+    const terms = equation.replaceAll("−", "-").split(" = ").map(expressionTokens);
+    const words = terms.every(tokens => tokens !== null)
+      ? terms.flatMap((tokens, index) => [...(index ? ["="] : []), ...(tokens ?? [])].flatMap(token => token.split(" ")))
+      : equation.split(" ");
+    for (const word of words) {
       const fraction = /^(\d+)\/(\d+)$/.exec(word);
       if (!fraction) {
         ink.push(worksheetMathText(word === "−" ? "-" : word, x, baseline + 4));
@@ -276,6 +320,15 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
 
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const left = box.x + compactCaption.x;
+  if (box.h === DENSE_FRACTION_PANEL_HEIGHT) {
+    const role = ROLE.exampleStep;
+    const width = roleTextWidth(example.explanation, role) + 8;
+    const gap = Math.max(72, width);
+    return [
+      ...authoredEquationInk(example.equation, left + gap, box.y + 27),
+      text(onBaseline(left, box.y + 37, gap - 4, 13, size(role)), example.explanation, role, "left"),
+    ];
+  }
   const standard = box.h >= E.h;
   const tall = box.h > 60;
   const baseline = box.y + (standard ? 48 : tall ? 35 : 33);
@@ -288,12 +341,16 @@ function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
 
 export function exampleInk(box: Rect, worked: Worked | null, caption: string = E.caption.text, authored?: AuthoredExample): Ink[] {
   const captionPlace = box.h < E.h ? compactCaption : E.caption;
+  const captionWidth = box.h === DENSE_FRACTION_PANEL_HEIGHT
+    ? roleTextWidth(caption, ROLE.exampleCaption) + 1 : box.w - 2 * captionPlace.x;
   const ink: Ink[] = [
     { kind: "outline", rect: box, color: "black", width: E.outline, radius: E.radius },
-    text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, box.w - 2 * captionPlace.x, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
+    text(onBaseline(box.x + captionPlace.x, box.y + captionPlace.baseline, captionWidth, box.h < E.h ? 12 : 16, size(ROLE.exampleCaption)), caption, ROLE.exampleCaption, "left"),
   ];
   if (authored) return [...ink, ...authoredInk(box, authored)];
   if (!worked) return ink;
-  const working = worked.face.kind === "column" ? columnInk(box, worked.face, worked.answer, worked.steps) : null;
+  const { face, answer, steps } = worked;
+  const working = face.kind === "column" ? columnInk(box, face, answer, steps)
+    : face.kind === "fields" ? fieldExampleInk(box, face, answer, steps) : null;
   return [...ink, ...(working ?? lineInk(box, worked))];
 }

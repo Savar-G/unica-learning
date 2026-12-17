@@ -74,7 +74,7 @@ describe("every email button goes through the shared button", () => {
     ["Maya sheet help", sheetHelpEmail({ id: "n1", skill: "Fractions", child: "Sam" }, origin).html, "Start a lesson with Maya"],
     ["scan link", scanLinkEmail({ parentName: "Jordan Example", childName: "Sam", url: `${origin}/account/scan` }).html, "Open Scan pages"],
     ["laptop sign-in link", linkEmail({ parentName: "Jordan Example", childName: "Sam", url: `${origin}/sign-in/link?t=x` }).html, "Sign in and start"],
-    ["scan reminder", workbookScanReminderEmail({ origin, token: "a".repeat(32) }).html, "Scan pages"],
+    ["scan reminder", workbookScanReminderEmail({ origin, token: "a".repeat(32), hasScanned: true }).html, "Scan pages"],
     ["password reset", authEmail("recovery").html, "Reset password"],
     ["waitlist (founders' format)", waitlistEmail({ parentName: "Jordan Example", childName: "Sam", curriculum: "BC", reportUrl: `${origin}/account/report/r1` }).html, "See Sam's report"],
   ];

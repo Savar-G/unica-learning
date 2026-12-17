@@ -12,6 +12,7 @@ import { familyZone, formatInZone } from "@/lib/family-time";
 import { loadFamilyRegion } from "@/lib/family-time-server";
 import { markingAccess } from "@/lib/scan-marking-access";
 import { explanationAvailable } from "@/lib/parent-problem-explanation-ai";
+import { PARENT_NOTICE_SENDER } from "@/lib/parent-notice-email";
 import { planStartEmail, workbookEmail, type WorkbookDelivery, type WorkbookEmailKind, type WorkbookNoticeKind } from "@/lib/workbook-email";
 
 /** The send key of every email in the ledger. */
@@ -64,8 +65,9 @@ export async function sendWorkbookNotice(db: SupabaseClient<Database>, key: Work
   ]);
   if (parent.error || child.error || !parent.data || !child.data) throw Error("store_failed");
   const message: EmailMessage = {
-    // The founders sign the welcome after a saved card (D-225); the team signs the dispatch notices.
-    sender: key.kind === "welcome" ? { to: "parent", from: "founders" } : { to: "parent" }, to: parent.data.email, replyTo: SUPPORT_EMAIL,
+    // The founders send the welcome, ready and dispatch notices (approved format, 2026-12-11). The welcome states the
+    // old free-month terms (OLD_OFFER_TERMS): every card saved so far was saved under that offer.
+    sender: PARENT_NOTICE_SENDER, to: parent.data.email, replyTo: SUPPORT_EMAIL,
     ...workbookEmail({ parentName: parent.data.name, childName: child.data.first_name, kind: key.kind, workbookNumber: key.workbookNumber, delivery: key.delivery }),
   };
   return sendEmailOnce(workbookEmailLedger(db, message), key, message, { transport });

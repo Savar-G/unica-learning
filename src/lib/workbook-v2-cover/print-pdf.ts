@@ -2,6 +2,7 @@
 // every page of the stored interior PDF copied as it is, then the inside back and the back. The interior is the approved
 // file: its bytes must have the SHA-256 that the book row holds, or nothing is made.
 import { PDFDocument } from "pdf-lib";
+import { LEADING_COVER_PAGES } from "@/lib/workbook-v2/assemble/physical-schedule";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import { COVER_PAGE_COUNT } from "@/lib/workbook-v2/render/cover";
 
@@ -17,8 +18,8 @@ export async function printPdf(cover: Uint8Array, interior: Uint8Array, interior
   const pages = COVER_PAGE_COUNT + inner.getPageCount();
   if (pages % PRINT_PAGE_MULTIPLE !== 0) return { ok: false, reason: `The book and its cover have ${pages} pages, which is not a multiple of ${PRINT_PAGE_MULTIPLE}.` };
   const out = await PDFDocument.create({ updateMetadata: false });
-  const [one, two, three, four] = await out.copyPages(front, [0, 1, 2, 3]);
+  const coverPages = await out.copyPages(front, front.getPageIndices());
   const middle = await out.copyPages(inner, inner.getPageIndices());
-  for (const page of [one, two, ...middle, three, four]) out.addPage(page);
+  for (const page of [...coverPages.slice(0, LEADING_COVER_PAGES), ...middle, ...coverPages.slice(LEADING_COVER_PAGES)]) out.addPage(page);
   return { ok: true, pdf: await out.save(), pages };
 }

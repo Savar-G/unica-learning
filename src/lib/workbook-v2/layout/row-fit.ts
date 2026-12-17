@@ -1,10 +1,16 @@
+import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE } from "../contract";
+import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
+import { isRationalStoryTemplate } from "./rational-story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
+import { fitStoryRows } from "./fit-story-rows";
 // Space complete question rows between the heading and footer. Bracket working space is part of the row.
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { bottom } from "../checks/rects";
 import { placeTexts, type PlacedTexts } from "../checks/texts";
 import { RenderError, type Renderer } from "../renderer";
 import { ROWS_BOTTOM } from "./beside-frame";
+import { isStackedRewriteFront, STACKED_REWRITE_LAST_BOX_BOTTOM } from "./fraction-rewrite-place";
 
 export const ROW_FIT = {
   headerGap: 8.5,
@@ -149,11 +155,19 @@ function rowPlan(
   if (rows.length === 0) return { problem: "there is no question row to fit" };
   let exampleRowTop: number | undefined;
   if (page.regions.some((region) => region.role === "example")) {
-    exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : rows[0].bounds.top);
+    const firstBox = page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 143
+      : ["example-book-guided-fractions", LEVEL_FIVE_GUIDED_EXAMPLE].includes(page.template) ? 168
+      : isBookFractionTemplate(page.template) || page.template === "example-book-lcm-1x8" ? 160
+      : page.template === "example-book-facts-2x8" ? 164 : undefined;
+    const answerTops = rows[0].groups.flat().filter(region => region.role === "answer").map(region => region.rect.y);
+    const fittedTop = firstBox === undefined || answerTops.length === 0 ? rows[0].bounds.top
+      : rows[0].bounds.top + firstBox - Math.min(...answerTops);
+    exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : fittedTop);
     if (exampleRowTop === undefined) return { problem: "the first row below the worked example was not measured before fitting" };
   }
   const instructionBottom = extent(measured).bottom;
   let first = exampleRowTop ?? instructionBottom + ROW_FIT.headerGap;
+  const referenceBrackets = page.leftAnchored && page.template === DIVISION_REVIEW.template;
   if (page.template === DIVISION_REVIEW.template) {
     const quotients = rows[0].groups.flat().filter(region => region.role === "reach" && region.part === "quotient");
     // Move the whole row when its full reach extends above the normal painted-ink gap.
@@ -161,32 +175,85 @@ function rowPlan(
       const reachOverhang = rows[0].bounds.top - rect.y;
       first = Math.max(first, instructionBottom + reachOverhang + ROW_FIT.rasterClearance);
     }
+    if (referenceBrackets) first += 10.9; // The 21-point bracket pages in the print reference start 10.9 pt lower.
   }
   const mixed = rows.some((r) => r.bracketDepth !== null) && rows.some((r) => r.bracketDepth === null);
-  const target = rowTargets(rows.map((row) => row.bounds), first, ROW_FIT.bottom, mixed ? ROW_FIT.mixedBracketGap : ROW_FIT.minimumGap);
+  const lastRow = rows[rows.length - 1];
+  const answers = lastRow.groups.flat().filter(region => region.role === "answer");
+  const compactRewrites = page.template === MIXED_REWRITE_TEMPLATE || isStackedRewriteFront(page.template, page.side)
+    || (["book-guided-fractions", LEVEL_FIVE_FRACTIONS].includes(page.template) && answers.every(region => region.rect.h === 34));
+  const workingMath = isWorkingMath(page.template);
+  const compactRows = isBookFractionTemplate(page.template) || (isBookMathLine(page.template) && !workingMath) ||
+    isRationalStoryTemplate(page.template) || page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE ||
+    page.template === "fraction-rewrite-singles-2x6";
+  const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
+    : compactRows ? 699.14 : undefined;
+  let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
+  if (finalOutline !== undefined) {
+    const current = Math.max(...answers.map(region => bottom(region.rect)));
+    if (!Number.isFinite(current)) return { problem: "the final row needs a writing box" };
+    // Align the outline while keeping the text and marking reach attached to its row.
+    last = finalOutline + lastRow.bounds.bottom - current + lastRow.bounds.clearBelow;
+  }
+  const target = rowTargets(rows.map((row) => row.bounds), first, last, mixed ? ROW_FIT.mixedBracketGap : ROW_FIT.minimumGap);
   return "problem" in target ? target : { rows, tops: target.tops, exampleRowTop };
+}
+
+/** Keep two writing lines and shorten the empty question envelope that contains a folded prompt. */
+function reserveWorkingLines(page: PageModel): PageModel {
+  if (!isWorkingMath(page.template)) return page;
+  const work = new Map<string | null, Rect>();
+  const reaches = new Map<string | null, Rect>();
+  for (const { role, item, rect } of page.regions) {
+    if (role === "work") work.set(item, { ...rect, h: Math.min(rect.h, 2 * PRINT_RULES.workLine) });
+    if (role === "reach") reaches.set(item, rect);
+  }
+  const regions = page.regions.map((region) => {
+    const writing = work.get(region.item);
+    if (!writing) return region;
+    if (region.role === "work") return { ...region, rect: writing };
+    const reach = reaches.get(region.item);
+    if (region.role !== "question" || !reach) return region;
+    const end = Math.max(bottom(writing), bottom(reach), ...region.ink.map(({ rect }) => bottom(rect)));
+    return { ...region, rect: { ...region.rect, h: Math.min(region.rect.h, end - region.rect.y) } };
+  });
+  return { ...page, regions };
 }
 
 /** Fit only the authored sides that opt in. The same measured placements feed checks and marking. */
 export async function fitDrawnRows(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
-  const fitted = pages.filter((page) => page.rowFit);
-  if (!fitted.length) return pages;
-  const report = await renderer.report(fitted);
-  const placed = placeTexts(fitted, report.texts);
+  const originals = pages.filter((page) => page.rowFit);
+  if (!originals.length) return pages;
+  const prepared = originals.map(reserveWorkingLines);
+  const report = await renderer.report(prepared);
+  let placed = placeTexts(prepared, report.texts);
+  if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
+  const fitted = fitStoryRows(prepared, placed.flows);
+  if (fitted !== prepared) placed = placeTexts(fitted, (await renderer.report(fitted)).texts);
   if (placed.problems.length) throw new RenderError(placed.problems.join("\n"));
   const printed = paintedRegions(placed);
-  const replacement = new Map(fitted.map((page) => {
+  const replacement = new Map(fitted.map((page, index) => {
     const plan = rowPlan(page, printed);
     if ("problem" in plan) throw new RenderError(`Page ${page.page}: ${plan.problem}.`);
     const moved = plan.rows.flatMap((row, i) => moveRow(row.groups, plan.tops[i] - row.bounds.top).flat());
     const byId = new Map(moved.map((region) => [region.id, region]));
-    return [page, {
+    return [originals[index], {
       ...page,
       ...(plan.exampleRowTop === undefined ? {} : { measuredExampleRowTop: plan.exampleRowTop }),
       regions: page.regions.map((region) => byId.get(region.id) ?? region),
     }];
   }));
   return pages.map((page) => replacement.get(page) ?? page);
+}
+
+/** The spread of the clear vertical gaps between the drawn rows, in points. */
+export function drawnRowGapSpreads(pages: readonly PageModel[], placed: PlacedTexts): number[] {
+  const printed = paintedRegions(placed);
+  return pages.map(page => {
+    const rows = measureRows(page, printed);
+    const gaps = rows.slice(1).map(({ bounds }, i) => bounds.top - rows[i].bounds.bottom);
+    return gaps.length === 0 ? 0 : Math.max(...gaps) - Math.min(...gaps);
+  });
 }
 
 /** Re-measure the finished drawing. A shift of a row with respect to its target fails the production check. */

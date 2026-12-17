@@ -1,4 +1,5 @@
 import { afterAll, describe, expect, inject, it } from "vitest";
+import { TRIPLE_REWRITE_TEMPLATE } from "../layout/fraction-rewrite-place";
 import type { Rect } from "../contract";
 import { TEMPLATES, type PageTemplate, type TokenPlace } from "../layout/templates";
 import { SHAPES } from "../shapes";
@@ -30,6 +31,7 @@ describe("registered shapes", () => {
   const fingerprints = readShapeFingerprints();
   const wide = TEMPLATES.get("expressions-wide-1x10")!;
   const recallTemplate = TEMPLATES.get("facts-2x10-wide-answer")!;
+  const tripleTemplate = TEMPLATES.get(TRIPLE_REWRITE_TEMPLATE)!;
   const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
   const blanks = TEMPLATES.get("blanks-1x10")! as PageTemplate<TokenPlace>;
   // Read two equations in one item before the production pair layout lands.
@@ -54,6 +56,7 @@ describe("registered shapes", () => {
     const report = checkShape(SHAPES.get(id)!, registration, {
       fingerprints,
       ...(id === recallId ? { templates: new Map([[recallTemplate.id, recallTemplate]]) } : {}),
+      ...(id === "frac.rewrite-three" ? { templates: new Map([[tripleTemplate.id, tripleTemplate]]) } : {}),
       diagnosticReadback: id === expansionId ? diagnosticReadback : id === rewriteId ? rewriteReadback : undefined,
     });
     reports.push(report);
@@ -63,6 +66,19 @@ describe("registered shapes", () => {
     if (finite === undefined) expect(report.evidence.spaces).toBeGreaterThanOrEqual(60);
     else expect(report.evidence.spaces).toBe(finite);
     expect(SEEDS).toBe(1000);
+  });
+
+  it.each([
+    ["parabola.vertex", "Vertex of y=x^2/2+x+3/2=□", "Vertex of y=x^2/2+1x+3/2=□"],
+    ["parabola.vertex", "Vertex of y=x^2/2-x+3/2=□", "Vertex of y=x^2/2-1x+3/2=□"],
+    ["eq.quadratic", "x^2-x-42=0, x=□", "x^2-1x-42=0, x=□"],
+    ["quadratic.complete-square", "x^2+x=30, x=□", "x^2+1x=30, x=□"],
+    ["quadratic.factor", "2x^2-x-3=0, x=□", "2x^2-1x-3=0, x=□"],
+  ])("%s reads both spellings of a unit coefficient", (id, current, previous) => {
+    const shape = SHAPES.get(id)!;
+    const read = shape.solveAgain([current]);
+    expect(read).not.toBeNull();
+    expect(shape.solveAgain([previous])).toEqual(read);
   });
 
   afterAll(() => {

@@ -105,3 +105,41 @@ export function proofOnlyWithoutPins(): { format: 1; snapshot: unknown; book: un
   const [first, ...rest] = snapshot.sheets;
   return { format: 1, snapshot: { ...snapshot, sheets: [{ ...first, front: { ...first.front, proofOnly: true } }, ...rest] }, book: structuredClone(bookFacts) };
 }
+
+/** Two invented sentences that the native publisher prints on two lines: longer than the one line of 80 characters a new book has. */
+export const TWO_LINE_INSTRUCTION = "Share each invented number into equal groups. Then write what is left over in the box.";
+/** A template that only the native publisher has: an example template with a reviewed fit. This code has no such template. */
+export const NATIVE_ONLY_TEMPLATE = "example-book-invented-reviewed-2x4";
+
+/**
+ * The saved input of an issued book of the native publisher, in the form it seals: `nativeSavedInput` with the approval it
+ * saves (its composition names the snapshot hash and the sheets in order), the first back with an instruction of two lines
+ * over 80 characters, and the second front on a template that only the native publisher has. The hashes are those its book
+ * row holds. Every name, ID and digest is invented.
+ */
+export function nativeApprovedInput(): NativeSavedInput & { saved: NativeSavedInput["saved"] & { approval: Record<string, unknown> } } {
+  const native = nativeSavedInput();
+  const snapshot = structuredClone(native.saved.snapshot);
+  const [first, second, ...rest] = snapshot.sheets as Record<string, Record<string, unknown>>[];
+  snapshot.sheets = [
+    { ...first, back: { ...first.back, instruction: TWO_LINE_INSTRUCTION } },
+    { ...second, front: { ...second.front, template: NATIVE_ONLY_TEMPLATE } },
+    ...rest,
+  ];
+  const snapshotHash = sha256(canonicalJson(snapshot));
+  const { book } = native.saved;
+  const pins = book.sheets as { sheetId: string; pins: Record<string, unknown> }[];
+  const approval = {
+    id: "invented-approval", approvedBy: "invented-reviewer", digest: sha256("invented-approval-digest"),
+    issue: { id: "invented-issue", authorizedBy: "invented-issuer" },
+    release: { id: "invented-release", name: "invented", version: 1, contentHash: sha256("invented-content"), manifestHash: sha256("invented-manifest") },
+    composition: { snapshotHash, owners: [], pairs: pins.map((s) => ({ id: s.sheetId, front: s.pins.front, back: s.pins.back })) },
+  };
+  return {
+    saved: { ...native.saved, snapshot, approval },
+    snapshotId: native.snapshotId,
+    snapshotHash,
+    inputHash: bookInputHash(snapshotHash, book),
+    pagesPerDay: native.pagesPerDay,
+  };
+}

@@ -38,6 +38,14 @@ function readBranch(raw: string) {
   return root.radicand === 1 ? null : { root, sign: terms[2] };
 }
 
+/** The larger root of a plus/minus key, for a placement question asking for a rounded value. */
+export function largerQuadraticSurdRoot(value: string): number | null {
+  const branch = readBranch(value);
+  if (branch?.sign !== "±") return null;
+  const { center, scale, radicand, denominator } = branch.root;
+  return (center + scale * Math.sqrt(radicand)) / denominator;
+}
+
 /** One compact plus/minus answer or two separately written conjugates, in either order. */
 export function quadraticSurdAnswer(raw: string): { value: string; reduce: boolean } | null {
   if (raw.length > 100 || /\d\s+\d/.test(raw)) return null;

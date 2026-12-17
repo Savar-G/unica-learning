@@ -3,9 +3,9 @@ import { BOOKING_URL, safeBookingUrl, SUPPORT_EMAIL } from "@/lib/contact";
 import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { PLAN_REMINDER_PARENT } from "@/lib/plan-reminder";
 import { cad } from "@/lib/site";
-import { DISPATCH_PREVIEW, GETTING_STARTED_HABITS, NEXT_WORKBOOK, walkthroughUrl } from "@/lib/getting-started";
+import { GETTING_STARTED_HABITS, NEXT_WORKBOOK } from "@/lib/getting-started";
 import { GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL } from "@/lib/getting-started-video";
-import { workbookDelayNotice } from "@/lib/workbook-delay";
+import { parentNoticeEmail, type ParentNoticeEmail } from "@/lib/parent-notice-email";
 
 /** The emails an admin previews and sends from the card's panel. */
 export type WorkbookNoticeKind = "welcome" | "ready" | "dispatch";
@@ -70,42 +70,79 @@ function onboardingParagraph(s: string, video: string, booking = ""): string {
   return paragraphHtml(s);
 }
 
-/** `delay`: the welcome gives the #1247 notice in place of "5 to 7 days" (src/lib/workbook-delay.ts); left out, the switch decides. */
-export function workbookEmail(p: { parentName: string; childName: string; kind: WorkbookNoticeKind; workbookNumber: number; delivery: WorkbookDelivery | null; walkthrough?: string; delay?: boolean }) {
-  const welcome = p.kind === "welcome";
+/**
+ * The billing terms the welcome states (F6, 2026-12-11). `free_month`: a card saved under the old free-month offer, which
+ * those families keep (2026-12-08). `paid`: the approved January card-saved wording, amounts in cents of `currency`;
+ * `stMatthews` adds the verified 50% first-month discount sentence.
+ */
+export type WelcomeTerms =
+  | { kind: "free_month" }
+  | { kind: "paid"; currency: "CAD" | "USD"; firstCents: number; monthlyCents: number; stMatthews?: boolean };
+
+/**
+ * Every card saved so far went through the first-month-free checkout (priceWithOffer, src/lib/site.ts), so the welcome
+ * keeps that promise unless a caller gives the January paid terms. The January paid checkout passes its stored terms.
+ */
+export const OLD_OFFER_TERMS: WelcomeTerms = { kind: "free_month" };
+
+const ACCOUNT_URL = "https://unicalearning.com/account";
+const money = (cents: number, currency: string) => `${currency} ${cad(cents / 100)}`;
+const validCents = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 1_000_000;
+
+function welcomeBilling(terms: WelcomeTerms): string {
+  if (terms.kind === "free_month") return `Nothing was charged when you added your card. ${w.freeMonth}`;
+  if (!validCents(terms.firstCents) || !validCents(terms.monthlyCents) || (terms.currency !== "CAD" && terms.currency !== "USD")) throw Error("Invalid welcome terms");
+  return `Your card is saved. You weren't charged when you added it. Your first payment is ${money(terms.firstCents, terms.currency)}, charged when we confirm your first workbook has arrived. After that, it's ${money(terms.monthlyCents, terms.currency)} a month.${terms.stMatthews ? " Your first payment includes your 50% St. Matthew's discount." : ""}`;
+}
+
+/**
+ * The welcome after a saved card (E16), the ready notice (E17) and the dispatch notice (E18), in the approved one-button
+ * format (2026-12-11). The founders send all three. A mail dispatch with a tracking link has "Track the workbook"; a hand
+ * delivery, or mail without a tracking link, has "Open Scan pages" and keeps the carrier and tracking number as text.
+ */
+export function workbookEmail(p: { parentName: string | null; childName: string; kind: WorkbookNoticeKind; workbookNumber: number; delivery: WorkbookDelivery | null; terms?: WelcomeTerms }): ParentNoticeEmail {
   const ready = p.kind === "ready";
   const delivery = workbookDelivery(p.delivery);
-  const video = p.kind === "dispatch" ? walkthroughUrl(p.walkthrough) : "";
-  if (!welcome && (!Number.isInteger(p.workbookNumber) || p.workbookNumber < 1 || p.workbookNumber > 10000 || (!ready && !delivery))) throw Error("Invalid workbook notice");
-  const subject = welcome ? "Your first workbook with Unica Learning" : `${p.childName}'s workbook is ${ready ? "ready" : "on its way"}`;
-  const paragraphs = welcome ? [
-    `Hi ${p.parentName},`,
-    `Thank you for choosing Unica Learning for ${p.childName}. We are preparing your first workbook.`,
-    workbookDelayNotice(p.delay) ?? "Please allow 5 to 7 days for us to prepare your first workbook.",
-    "We will email you again when it is on its way. If we send it by mail, that email will include tracking details. For local hand delivery, we will contact you to arrange it.",
-    `Nothing was charged when you added your card. ${w.freeMonth} ${w.insideWindow} ${w.afterWindow}`,
-    "You have nothing to do right now.",
-    `If anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
-  ] : ready ? [
-    `Hi ${p.parentName},`,
-    "Your workbook is ready and will be shipped soon. You have nothing to do right now. We will email you again when it is on its way.",
-    `If anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
-  ] : [
-    `Hi ${p.parentName},`,
-    `${p.childName}'s workbook ${p.workbookNumber} is on its way${delivery?.method === "hand" ? " by hand delivery" : ""}.`,
-    ...(video ? [`Watch the 3-minute walkthrough: ${video}`] : []),
-    ...(delivery?.method === "mail" ? [`Carrier: ${delivery.carrier}\nTracking number: ${delivery.trackingNumber}`,
-      ...(delivery.trackingUrl ? [`Track your workbook: ${delivery.trackingUrl}`] : [])] : []),
-    DISPATCH_PREVIEW,
-    `If anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
-  ];
-  const footer = { why: "You received this email about your Unica Learning program." };
-  // The founders sign the welcome (D-225); the team signs the dispatch notices.
-  const signer = welcome ? "founders" as const : "team" as const;
-  const text = [...paragraphs, emailSignatureText(undefined, signer), emailFooterText({ ...footer, signer })].join("\n\n");
-  const body = `<tr><td style="padding:0 24px">${paragraphs.map((s) => `<p style="margin:0 0 16px">${onboardingParagraph(s, video)}</p>`).join("")}${p.kind === "dispatch" && delivery?.method === "mail" && delivery.trackingUrl
-    ? `<p><a href="${esc(delivery.trackingUrl)}" style="color:#0c0c0e">Track your workbook</a></p>` : ""}</td></tr>`;
-  return { subject, text, html: emailDocument({ title: subject, preview: welcome || ready ? "We will email you when your workbook is on its way." : "Your workbook delivery details.", body, footer: { ...footer, signer } }) };
+  const child = p.childName;
+  const why = "You received this email about your Unica Learning program.";
+  if (p.kind === "welcome") {
+    return parentNoticeEmail({
+      subject: "Your first workbook with Unica Learning",
+      preview: `We'll email you when ${child}'s workbook is on its way.`,
+      parentName: p.parentName,
+      paragraphs: [
+        `Thank you for choosing Unica Learning for ${child}. We're preparing ${child}'s first workbook, and we'll email you again when it's on its way.`,
+        welcomeBilling(p.terms ?? OLD_OFFER_TERMS),
+      ],
+      action: { label: "See your plan", url: `${ACCOUNT_URL}/plan` },
+      why,
+    });
+  }
+  if (!Number.isInteger(p.workbookNumber) || p.workbookNumber < 1 || p.workbookNumber > 10000 || (!ready && !delivery)) throw Error("Invalid workbook notice");
+  if (ready) {
+    return parentNoticeEmail({
+      subject: `${child}'s workbook is ready`,
+      preview: "We'll email you when it's on its way.",
+      parentName: p.parentName,
+      paragraphs: [`${child}'s workbook is ready and will ship soon. We'll email you again when it's on its way.`],
+      action: { label: "Open your account", url: ACCOUNT_URL },
+      why,
+    });
+  }
+  const mail = delivery?.method === "mail" ? delivery : null;
+  return parentNoticeEmail({
+    subject: `${child}'s workbook is on its way`,
+    preview: "Your workbook delivery details.",
+    parentName: p.parentName,
+    paragraphs: [
+      mail
+        ? `${child}'s Workbook ${p.workbookNumber} is on its way by ${mail.carrier}. Your tracking number is ${mail.trackingNumber}.`
+        : `${child}'s Workbook ${p.workbookNumber} is on its way by hand delivery.`,
+      `When it arrives, follow the schedule on page 2. Scan ${child}'s finished pages in your account after each day, and we'll use them to plan the next workbook.`,
+    ],
+    action: mail?.trackingUrl ? { label: "Track the workbook", url: mail.trackingUrl } : { label: "Open Scan pages", url: `${ACCOUNT_URL}/scan` },
+    why,
+  });
 }
 
 /**

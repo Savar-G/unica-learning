@@ -2,7 +2,7 @@ import "server-only";
 
 import { isUuid } from "@/lib/workbook-content";
 import { latestReviewOf } from "@/lib/workbook-v2-bank/reviews";
-import { INPUTS_HASH, sheetInputsOf, snapshotSheetInputs } from "@/lib/workbook-v2-bank/sheet-inputs";
+import { acceptedInputsOf, INPUTS_HASH, sheetInputsOf, snapshotSheetInputs } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { hashOf } from "@/lib/workbook-v2-bank/snapshot-items";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
@@ -42,6 +42,10 @@ async function readOwners(bank: BankStore, store: FirstBookDecisionStore, { meta
   const rows = await bank.readLevel(meta.level_id);
   if (rows.level?.id !== meta.level_id || rows.level.status === "retired") return [];
   const latest = latestReviewOf(await bank.readReviews(meta.level_id));
+  // The decision's hash is a hash of the current pages (acceptedInputsOf: a hash recorded before UNI-404 counts while the
+  // rows still give it), and the frozen sheet has the inputs of those pages: the inputs hash covers only what a sheet
+  // draws on, so it is the same in a snapshot that leaves out the items that no sheet draws on (UNI-404).
+  const acceptedOf = acceptedInputsOf(rows);
   const inputsOf = sheetInputsOf(rows);
   const frozenInputsOf = snapshotSheetInputs(snapshot);
   const approvals: SupplementalOwnerApproval[] = [];
@@ -56,11 +60,11 @@ async function readOwners(bank: BankStore, store: FirstBookDecisionStore, { meta
     if (live?.level_id !== levelId || live.revision !== revision) continue;
     const review = latest({ kind: "sheet", key: sheetId, revision });
     if (review?.id !== decisionId || review.level_id !== levelId || review.decision !== "approved"
-      || review.inputs_hash !== inputsHash || inputsOf(sheetId) !== inputsHash) continue;
+      || review.inputs_hash !== inputsHash || !acceptedOf(sheetId).includes(inputsHash)) continue;
     const frozen = snapshot.sheets.find(sheet => isRecord(sheet) && sheet.id === sheetId);
     if (!isRecord(frozen) || !isRecord(frozen.front) || !Array.isArray(frozen.front.supplementalFaces)
       || !frozen.front.supplementalFaces.length || hashOf(frozen) !== frozenSheetHash
-      || frozenInputsOf(sheetId) !== inputsHash) continue;
+      || frozenInputsOf(sheetId) === null || frozenInputsOf(sheetId) !== inputsOf(sheetId)) continue;
     if (await store.canApproveSupplement(approvedBy, levelId, sheetId) !== true) continue;
     approvals.push({ sheetId, revision, decisionId, approvedBy, inputsHash, frozenSheetHash });
   }

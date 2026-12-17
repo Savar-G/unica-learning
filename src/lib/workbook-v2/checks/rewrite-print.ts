@@ -1,9 +1,10 @@
 import { PRINT_RULES, type BookItem, type Ink, type Rect, type Region } from "../contract";
 import {
-  DEFAULT_REWRITE_NUMERATOR_DIGITS, numeratorReach, REWRITE_BOX, REWRITE_EQUALS_OFFSET, REWRITE_GAP,
-  rewriteNumeratorFits, rewriteTerms, type RewriteStyle,
+  DEFAULT_REWRITE_NUMERATOR_DIGITS, numeratorReach, rewriteBox, REWRITE_EQUALS_OFFSET, REWRITE_GAP,
+  rewriteNumeratorFits, rewriteTermCount, rewriteTerms, type RewriteStyle,
 } from "../layout/fraction-rewrite-place";
 import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "../layout/worksheet-math-ink";
+import { REFERENCE_LABEL_GAP, referenceMathTextLeft } from "../layout/reference-label-gap";
 import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { bottom, near, right } from "./rects";
 
@@ -24,7 +25,7 @@ export function readStackedRewrites(ink: readonly Ink[], answers: readonly Rect[
         equals.text !== "=" || !isText(target) ||
         numerator.align !== "center" || denominator.align !== "center" || target.align !== "center" ||
         ![numerator.text, denominator.text].every((x) => /^[1-9]\d?$/.test(x)) ||
-        !/^[1-9]\d{0,2}$/.test(target.text)) return null;
+        !/^[1-9]\d{0,3}$/.test(target.text)) return null;
     const level = bottom(answer);
     const targetTop = bottom(numeratorReach(answer, "stack"));
     if (!near(rule.rect.h, PRINT_RULES.line.height) || !near(middle(rule.rect), level) ||
@@ -51,11 +52,12 @@ function slashRow(ink: readonly Ink[], answer: Rect): string | null {
 
 export function rewritePrintProblems(
   style: RewriteStyle, item: BookItem, label: Region, question: Region, own: readonly Region[],
-  maxNumeratorDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS,
+  maxNumeratorDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS, leftAnchored = false,
 ): string[] {
   const terms = rewriteTerms(item.face);
+  const box = rewriteBox(style);
   const slots = own.filter(({ role }) => role === "answer" || role === "reach");
-  if (!terms || terms.length !== (style === "pair" ? 2 : 1) || slots.length !== 2 * terms.length || item.answer.parts.length !== terms.length) {
+  if (!terms || terms.length !== rewriteTermCount(style) || slots.length !== 2 * terms.length || item.answer.parts.length !== terms.length) {
     return ["needs the numerator boxes and given denominators of the rewrite"];
   }
   const answers: Rect[] = [];
@@ -69,11 +71,11 @@ export function rewritePrintProblems(
     const reach = found.find(({ role }) => role === "reach");
     const [outline] = answer?.ink ?? [];
     if (found.length !== 2 || !answer || !reach || reach.ink.length !== 0 ||
-        !near(answer.rect.w, REWRITE_BOX.w) || !near(answer.rect.h, REWRITE_BOX.h) ||
+        !near(answer.rect.w, box.w) || !near(answer.rect.h, box.h) ||
         !sameRect(reach.rect, numeratorReach(answer.rect, style)) ||
         answer.ink.length !== 1 || outline?.kind !== "outline" || !sameRect(outline.rect, answer.rect) ||
         outline.width !== PRINT_RULES.answer.outline || outline.radius !== PRINT_RULES.answer.radius) {
-      return [`needs a numerator answer area of ${REWRITE_BOX.w} by ${REWRITE_BOX.h} points for "${term.blank}"`];
+      return [`needs a numerator answer area of ${box.w} by ${box.h} points for "${term.blank}"`];
     }
     answers.push(answer.rect);
   }
@@ -83,8 +85,13 @@ export function rewritePrintProblems(
   }
   const name = label.ink[0];
   const firstAxis = style === "slash" ? middle(answers[0]) : bottom(answers[0]);
+  const { stackedRewrite: desired, tolerance } = REFERENCE_LABEL_GAP;
+  const textLeft = Math.min(...question.ink.slice(0, 3).filter(isText).map(referenceMathTextLeft));
+  const anchorMatches = name?.kind === "text" && (leftAnchored
+    ? Math.abs(textLeft - name.rect.x - worksheetMathWidth(name.text) - desired) <= tolerance
+    : near(right(name.rect) + REWRITE_GAP, question.rect.x));
   if (label.ink.length !== 1 || name?.kind !== "text" || name.role !== PRINTED_ROLES.tokens || name.align !== "left" ||
-      !sameRect(name.rect, label.rect) || !near(right(name.rect) + REWRITE_GAP, question.rect.x) || !near(middle(name.rect), firstAxis)) {
+      !sameRect(name.rect, label.rect) || !anchorMatches || !near(middle(name.rect), firstAxis)) {
     return ["needs its question label immediately before the first rewrite line"];
   }
   return [];

@@ -2,7 +2,7 @@
 // and never stores the address (D-348): not on the attempt, not on an answer, and not in the send log, whose rows of
 // this kind keep only the kind, the time, the outcome and Resend's id (SECRET_SEND_KINDS).
 import { SUPPORT_EMAIL } from "@/lib/contact";
-import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { founderEmail } from "@/lib/email-brand";
 import { sendEmail, type EmailMessage, type SendResult } from "@/lib/email-delivery";
 import { EMAIL } from "@/lib/signup";
 import { hasNul } from "./http";
@@ -16,24 +16,18 @@ const EMAIL_MAX = 320;
 /** The page that opens an unfinished test from the link. */
 export const resumeLinkUrl = (origin: string, attemptId: string, token: string): string => `${origin}${resumeLinkPath({ attemptId, token })}`;
 
-const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
-
 /** The email: the link, how long it works, and why a new device asks for the first name again. */
-export function resumeLinkEmail(url: string): { subject: string; text: string; html: string } {
-  const subject = "Finish the math test later";
-  const footer = { why: "You get this email because you asked for a link to finish the math test later. We did not save your email address." };
-  const lasts = `The link works for ${V2_RESUME_HOURS} hours after the last answer. After that, your child can start a new test.`;
-  const device = "If you open it on another device, we will ask for your child's first name again. We do not save it until you make an account.";
-  const ignore = "If you did not ask for this email, you can ignore it.";
-  const lines = ["Hi,", "Your child's math test is saved. Open this link to pick up at the next question:", url, lasts, device, ignore, emailSignatureText(), emailFooterText(footer)];
-  const html = emailDocument({ title: subject, preview: "Pick up the math test at the next question.", footer, body: `<tr><td style="padding:0 24px">
-<p style="margin:0 0 20px">Hi,</p>
-<p>Your child's math test is saved. Open this link to pick up at the next question.</p>
-<p>${emailButtonLinkHtml("Finish the test", url)}</p>
-<p style="font-size:14px;color:#555">${esc(lasts)}<br>${esc(device)}<br>${esc(ignore)}</p>
-</td></tr>` });
-  return { subject, text: lines.join("\n\n"), html };
+export function resumeLinkEmail(url: string) {
+  return founderEmail({
+    subject: "Finish your child's math test",
+    preview: "Pick up the math test at the next question.",
+    paragraphs: [
+      `Your child's math test is saved. The button opens it at the next question. It works for ${V2_RESUME_HOURS} hours after the last answer, and after that your child can start a new test.`,
+      "On another device, we'll ask for your child's first name again, because we don't save it until you make an account. If you didn't ask for this email, you can ignore it.",
+    ],
+    action: { label: "Finish the test", url },
+    why: "You get this email because you asked for a link to finish the math test later. We did not save your email address.",
+  });
 }
 
 /** The address, trimmed, or null when it cannot be an email address. */
@@ -88,7 +82,7 @@ export async function sendResumeLinkEmail(input: ResumeLinkInput): Promise<Attem
   if (claim !== "allowed") return CLAIM_REFUSED[claim]();
   const send = input.send ?? ((message: EmailMessage) => sendEmail(message));
   const result = await send({
-    sender: { to: "parent" }, to: email, replyTo: SUPPORT_EMAIL, ...resumeLinkEmail(resumeLinkUrl(input.origin, attempt.id, input.token)),
+    sender: { to: "parent", from: "results-founders" }, to: email, replyTo: SUPPORT_EMAIL, ...resumeLinkEmail(resumeLinkUrl(input.origin, attempt.id, input.token)),
     log: { kind: "assessment_v2_resume_link", parentId: attempt.parentId ?? null, childId: attempt.childId ?? null },
   });
   if (result.status !== "sent") {

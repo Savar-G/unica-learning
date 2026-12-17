@@ -1,116 +1,51 @@
-// The emails the founders sign at each step with a family (D-225): the welcome after signup (on a phone, the welcome
-// with the laptop sign-in link) and the waitlist. The card-saved welcome is the workbook welcome (workbook-email.ts).
-// Pure: the callers send them with `sender: { to: "parent", from: "founders" }`. Each goes once by its own guard: the
-// family is created once, a child joins the waitlist once.
-import { emailButtonHtml, emailDocument, emailFooterText, emailSignatureText, type EmailFooter } from "@/lib/email-brand";
+// These emails go once when a family is created or a child joins the waitlist.
+import { SUPPORT_HREF } from "@/lib/contact";
+import { founderEmail } from "@/lib/email-brand";
 
-/** The founders' one line on why they built Unica Learning, from the home page's "Our promise". */
-export const FOUNDERS_WHY = "We both grew up on workbooks and tutored other kids, so we built the middle ground: personal, on paper, and affordable.";
-
-const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
-const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
-const firstName = (name: string) => name.trim().split(/\s+/)[0] || name;
-
-type Block =
-  | { p: string }
-  | { list: { lead?: string; text: string }[]; ordered?: boolean }
-  | { button: string; url: string };
-
-export interface FounderEmail {
-  subject: string;
-  text: string;
-  html: string;
-}
-
-function build({ subject, preview, parentName, blocks, footer }: {
-  subject: string; preview: string; parentName: string | null; blocks: Block[]; footer: EmailFooter;
-}): FounderEmail {
-  const greeting = parentName === null ? "Hi," : `Hi ${firstName(parentName)},`;
-  const textBlock = (b: Block) => {
-    if ("p" in b) return b.p;
-    if ("button" in b) return `${b.button}: ${b.url}`;
-    return b.list.map((i, n) => `${b.ordered ? `${n + 1}.` : "-"} ${i.lead ? `${i.lead} ` : ""}${i.text}`).join("\n");
-  };
-  const htmlBlock = (b: Block) => {
-    if ("p" in b) return `<p style="margin:0 0 14px">${esc(b.p)}</p>`;
-    if ("button" in b) return emailButtonHtml(b.button, b.url);
-    const tag = b.ordered ? "ol" : "ul";
-    const items = b.list.map((i) => `<li style="margin:0 0 8px">${i.lead ? `<strong style="font-weight:600">${esc(i.lead)}</strong> ` : ""}${esc(i.text)}</li>`).join("");
-    return `<${tag} style="margin:0 0 14px;padding-left:22px">${items}</${tag}>`;
-  };
-  const text = [greeting, ...blocks.map(textBlock), emailSignatureText(footer.support, footer.signer), emailFooterText(footer)].join("\n\n");
-  const html = emailDocument({
-    title: subject,
-    preview,
-    footer,
-    body: `<tr><td style="padding:0 24px">\n<p style="margin:0 0 14px">${esc(greeting)}</p>\n${blocks.map(htmlBlock).join("\n")}\n</td></tr>`,
-  });
-  return { subject, text, html };
-}
+const SIGNUP_REASON = "You get this email because you made an account for the free math assessment.";
 
 /** Right after signup on a laptop or tablet. A phone signup gets the sign-in link email instead. */
-export function welcomeEmail({ parentName, childName, url }: { parentName: string; childName: string; url: string }): FounderEmail {
-  return build({
+export function welcomeEmail({ parentName, childName, url }: { parentName: string; childName: string; url: string }) {
+  return founderEmail({
     subject: "Welcome to Unica Learning",
-    preview: `What happens next with ${childName}'s free math test.`,
+    preview: `${childName}'s free math test takes about 20 minutes.`,
     parentName,
-    footer: { why: "You get this email because you made an account for the free math assessment.", signer: "founders" },
-    blocks: [
-      { p: `Thanks for signing up. We're Savar and Cedric, the founders of Unica Learning. ${FOUNDERS_WHY}` },
-      { p: "Here's what happens next:" },
-      {
-        ordered: true,
-        list: [
-          { text: `${childName} takes the free math test on a laptop or tablet, alone, in one sitting.` },
-          { text: `You get the report by email within minutes. It shows ${childName}'s math level and the gaps to work on.` },
-        ],
-      },
-      { button: `Start ${childName}'s test`, url },
+    paragraphs: [
+      `Thanks for signing up. ${childName} can take the free math test on a laptop or tablet, alone and in one sitting.`,
+      `It takes about 20 minutes. You'll get ${childName}'s report by email within minutes of finishing.`,
     ],
+    action: { label: `Start ${childName}'s test`, url },
+    why: SIGNUP_REASON,
   });
 }
 
-/**
- * The phone signup's one email (D-225): the founders' welcome and the sign-in link for the laptop or tablet in one, so
- * the parent never gets two emails at once. A link asked for again later is the team's plain link email.
- */
-export function phoneWelcomeEmail({ parentName, childName, url }: { parentName: string; childName: string; url: string }): FounderEmail {
-  return build({
+/** Phone signup gets one email with the welcome and the sign-in link. */
+export function phoneWelcomeEmail({ parentName, childName, url }: { parentName: string; childName: string; url: string }) {
+  return founderEmail({
     subject: "Welcome to Unica Learning: open this on a laptop or tablet",
     preview: `${childName}'s free math test starts on the laptop or tablet ${childName} will use.`,
     parentName,
-    footer: { why: "You get this email because you made an account for the free math assessment.", signer: "founders" },
-    blocks: [
-      { p: `Thanks for signing up. We're Savar and Cedric, the founders of Unica Learning. ${FOUNDERS_WHY}` },
-      { p: `Open this email on the laptop or tablet ${childName} will use. The button signs you in and opens ${childName}'s start screen.` },
-      { button: "Sign in and start", url },
-      { p: "Here's what happens next:" },
-      {
-        ordered: true,
-        list: [
-          { text: `${childName} takes the free math test on that laptop or tablet, alone, in one sitting.` },
-          { text: `You get the report by email within minutes. It shows ${childName}'s math level and the gaps to work on.` },
-        ],
-      },
-      { p: "The link works once and only for 24 hours. If it doesn't work, the page lets you send a new link." },
+    paragraphs: [
+      `Thanks for signing up. Open this email on the laptop or tablet ${childName} will use. The button signs you in and opens ${childName}'s free math test.`,
+      "The link works once, for 24 hours. If it doesn't work, the page lets you send a new one.",
     ],
+    action: { label: "Sign in and start", url },
+    why: SIGNUP_REASON,
   });
 }
 
 /** A result or waitlist email has one action and the short founders' sign-off. */
 export function parentReportEmail({ subject, preview, parentName, message, label, reportUrl, why }: {
   subject: string; preview: string; parentName: string | null; message: string; label: string; reportUrl: string; why: string;
-}): FounderEmail {
-  return build({
-    subject, preview, parentName: parentName?.trim() || null,
-    footer: { why, signer: "results-founders", support: "none" },
-    blocks: [{ p: message }, { button: label, url: reportUrl }],
+}) {
+  return founderEmail({
+    subject, preview, parentName, paragraphs: [message], action: { label, url: reportUrl }, why,
   });
 }
 
 export function waitlistEmail({ parentName, childName, curriculum, reportUrl }: {
   parentName: string | null; childName: string; curriculum: string | null; reportUrl: string;
-}): FounderEmail {
+}) {
   const child = childName.replace(/\s+/g, " ").trim() || "your child";
   const bc = curriculum === "BC";
   const where = curriculum ? `the ${curriculum} curriculum` : `${child}'s curriculum`;
@@ -125,5 +60,24 @@ export function waitlistEmail({ parentName, childName, curriculum, reportUrl }: 
     message: `Thanks for joining the waitlist. ${ready} You won't pay anything until then.`,
     label: `See ${child}'s report`, reportUrl,
     why: `You get this email because you joined the workbook waitlist from ${child}'s report.`,
+  });
+}
+
+export const ASSESSMENT_WAITLIST_UNSUBSCRIBE_URL = `${SUPPORT_HREF}?subject=Unsubscribe%20from%20the%20assessment%20waitlist`;
+
+export function testOpenEmail({ grade, parentName, url, unsubscribeUrl }: {
+  grade: 7 | 8; parentName: string | null; url: string; unsubscribeUrl: string;
+}) {
+  if (grade !== 7 && grade !== 8) throw new Error("The assessment opening email is for Grade 7 or 8.");
+  return founderEmail({
+    subject: `Grade ${grade} is now open in the Unica test`,
+    preview: "Your child can take it at home now.",
+    parentName,
+    paragraphs: [
+      `You asked us to let you know when our test opened for Grade ${grade}. It's open now. Your child can take it at home, and you'll get their report when they finish.`,
+    ],
+    action: { label: "Start the test", url },
+    why: "You get this email because you joined the assessment waitlist.",
+    unsubscribe: { url: unsubscribeUrl, label: "Unsubscribe" },
   });
 }

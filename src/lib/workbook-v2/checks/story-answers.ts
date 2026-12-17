@@ -2,7 +2,9 @@
 // beside its answer area, and its formula worked again by code that shares nothing with themes/solver.ts. A filler that
 // prints another number or fraction, a wrong unit, or a wrong worked step thus disagrees with the page.
 import { answerLine, tokenText, type BookItem, type Ink, type Region } from "../contract";
+import { exactDecimal, simplestOf, valueOf, type Exact } from "../shapes/fraction-read";
 import { isRecord } from "../shapes/shape";
+import { rationalExpression, readRationalStory, type RationalStory } from "../themes/rational-story";
 
 interface EvalValue { n: bigint; d: bigint; text: string }
 const GLYPHS: Readonly<Record<string, string>> = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
@@ -104,7 +106,35 @@ function fractionStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeo
   const lines: string[] = [];
   const value = sumFromPrint(addends, lines);
   const key = item.answer.parts[0];
-  if (value !== key?.value || key.fractionQuantity !== true) return "the exact sum read from the printed story disagrees with the fractional quantity key";
+  if (value !== key?.value || key.fractionQuantity !== true || key.decimalQuantity !== undefined) return "the exact sum read from the printed story disagrees with the fractional quantity key";
+  return workedProblem(item, lines);
+}
+
+function rationalStoryProblem(item: BookItem, flow: NonNullable<ReturnType<typeof flowOf>>, solver: RationalStory): string | null {
+  const { formula, operands, answer } = solver.rational;
+  const order: unknown = isRecord(item.question) ? item.question.operandOrder : undefined;
+  const printed = flow.tokens.filter(t => /[0-9½¼¾]/.test(tokenText(t)));
+  if (!Array.isArray(order) || order.length !== operands.length || new Set(order).size !== operands.length
+    || printed.length !== operands.length || printed.some(t => t.kind !== "math")) return "the rational story operands cannot be read";
+  const read = Array<string>(operands.length);
+  for (const [i, index] of order.entries()) {
+    const text = tokenText(printed[i]);
+    if (!Number.isInteger(index) || index < 0 || index >= operands.length || text !== operands[index]) return "the rational operands printed on the page disagree with the question";
+    read[index] = text;
+  }
+  const expression = rationalExpression(formula, read);
+  if (!expression) return "the rational story formula is malformed";
+  const show = ({ top, bottom }: Exact) => top < BigInt(0) ? "-" + simplestOf({ top: -top, bottom }) : simplestOf({ top, bottom });
+  const lines: string[] = [];
+  const exact = valueOf(expression, false, (left, sign, right, value) => {
+    lines.push(show(left) + " " + sign + " " + show(right) + " = " + show(value));
+  });
+  const simplest = exact && simplestOf(exact);
+  const value = exact && (answer === "decimal" ? exactDecimal(exact) : simplest);
+  const [part] = item.answer.parts;
+  if (value === null || value !== part?.value || (part.fractionQuantity === true) !== (answer === "fraction") ||
+      (part.decimalQuantity === true) !== (answer === "decimal")) return "the exact answer read from the rational story disagrees with the quantity key";
+  if (simplest !== value) lines.push(simplest + " = " + value);
   return workedProblem(item, lines);
 }
 
@@ -118,11 +148,16 @@ export function storyAnswerProblem(item: BookItem, regions: readonly Region[]): 
   const units = textsOf(question.ink).map((t) => t.text);
   if (units.length !== 1 || units[0] !== part?.unit) return `the unit beside the answer area is ${units.map((u) => `"${u}"`).join(", ") || "missing"} and the answer is in ${JSON.stringify(part?.unit)}`;
   const solver = isRecord(item.question) ? item.question.solver : undefined;
+  if (isRecord(solver) && Object.hasOwn(solver, "rational")) {
+    const rational = readRationalStory(solver);
+    return rational && slots.length === 0 ? rationalStoryProblem(item, flow, rational) : "the rational story formula or slots are malformed";
+  }
   if (isRecord(solver) && Object.hasOwn(solver, "fractionSum")) {
     if (Object.keys(solver).length !== 1 || !Array.isArray(solver.fractionSum)) return "the fractional story formula is malformed";
     return slots.length === 0 ? fractionStoryProblem(item, flow, solver.fractionSum) : "a fixed fractional story has unexpected slots";
   }
   if (part?.fractionQuantity !== undefined) return "a whole-number story must not set fractionQuantity";
+  if (part?.decimalQuantity !== undefined) return "a whole-number story must not set decimalQuantity";
   const printed = flow.tokens.map(tokenText).join(" ").match(/\d+/g) ?? [];
   const held = slots.map((s) => String(s.value));
   if (printed.join(", ") !== held.join(", ")) return `the text prints the numbers ${printed.join(", ") || "none"} and the question has ${held.join(", ") || "none"}`;
