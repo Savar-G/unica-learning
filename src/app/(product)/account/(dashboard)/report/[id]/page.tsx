@@ -191,6 +191,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     src: ctx.src,
     joined,
   } : undefined;
+  const backupWaitlist = waitlist?.province === "BC" ? waitlist : undefined;
   const checkoutFailed = checkoutStatus === "failed";
   const card = candidateCard?.next.plan && (checkoutFailed || checkoutStatus?.status !== "eligible")
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
@@ -211,9 +212,10 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
           ? card
             ? <PlacementReportCard view={card} notice={<>{notice}{checkoutFailed && checkoutRetry(id, ctx)}</>} previewPages={preview} reading={{ status: v2.report.view.status }} waitlist={waitlist}
                 reportCallHref={reportKey ? `/r/call?key=${reportKey}` : undefined} />
-            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} next={ctx.paused ? null : waitlistReport
-                ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
-                : await v2CardStep(db, parent, v2.report, ctx)} /></>
+            : <>{notice && <div className="report-v2-card">{notice}</div>}<V2ReportCard view={v2.report.view} waitlist={backupWaitlist}
+                next={ctx.paused || backupWaitlist ? null : waitlistReport
+                  ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
+                  : await v2CardStep(db, parent, v2.report, ctx)} /></>
           : <p role="status">We could not load this report right now. Please try again in a moment.</p>}
     </SupportPage>
   );

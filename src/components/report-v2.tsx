@@ -5,9 +5,13 @@
 // only after a verified top-level Clear from Level 8 onward). A child with no region gets the region form there instead (UNI-346).
 import type { ReactNode } from "react";
 import type { V2LevelFact, V2ReportView } from "@/lib/assessment-v2-report/view";
+import { ReportPlanWaitlist, type ReportPlanWaitlistState } from "@/components/report-plan-waitlist";
+import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
+import { fillWording, fixedWording } from "@/lib/report-wording";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { BRAND } from "@/lib/site";
 import "./report.css";
+import "./report-v2-card.css";
 
 /** The chip colour of each level state, from the report's status tints. */
 const CHIP: Readonly<Record<V2LevelFact["state"], string>> = {
@@ -32,7 +36,22 @@ function Row({ id, title, note, children }: { id: string; title: string; note?: 
   );
 }
 
-export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactNode }) {
+function BackupWaitlist({ state, child }: { state: ReportPlanWaitlistState; child: string }) {
+  const booking = safeBookingUrl(BOOKING_URL);
+  return <ReportPlanWaitlist key={state.reportId} state={state} id={NEXT_STEP_ANCHOR} title={fixedWording("next.band")}
+    heading={fillWording("next.head", { child })} label={fillWording("next.start", { child })
+      ?? fillWording("next.start", { child: "your child" })!}
+    joinedTitle={fixedWording("next.waitlistJoined")}
+    joinedMessage={fillWording("next.waitlistAvailability", { child })}>
+    {booking && <p className="report-v2-call">{fixedWording("next.callAsk")} <a href={booking}>{fixedWording("next.callLink")}</a></p>}
+  </ReportPlanWaitlist>;
+}
+
+export function V2ReportCard({ view, next, waitlist }: {
+  view: V2ReportView;
+  next?: ReactNode;
+  waitlist?: ReportPlanWaitlistState & { childName: string };
+}) {
   return (
     <article className="rpt" aria-labelledby="rpt-title">
       <header className="rpt-head">
@@ -92,7 +111,8 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
           ))}
         </ul>
       </Row>
-      {next && <Row id={NEXT_STEP_ANCHOR} title="Next step">{next}</Row>}
+      {waitlist ? <div className="report-v2-card"><BackupWaitlist state={waitlist} child={waitlist.childName} /></div>
+        : next && <Row id={NEXT_STEP_ANCHOR} title="Next step">{next}</Row>}
       <p className="rpt-meta">{view.factsLine} · {view.dateLabel}</p>
     </article>
   );

@@ -203,6 +203,7 @@ it("renders the actual confirmation, late mailing, paid restart, decline and sca
   expect(text("scan_results", "budget")).toContain("We cannot check more pages right now");
   expect(text("progress", "empty")).toContain("Progress starts after the first marked pages");
   expect(text("report", "unreliable")).toContain("Start a new test");
+  expect(text("report", "waitlist")).toContain("Books for the Ontario curriculum are coming");
   expect(text("report", "waitlist")).toContain("Join the waitlist");
   expect(text("report", "waitlist")).not.toContain("BC topics");
   expect(text("report", "choose")).toContain("Start plan");

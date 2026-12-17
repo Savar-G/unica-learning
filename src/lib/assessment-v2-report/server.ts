@@ -29,7 +29,7 @@ import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from ".
 import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart, type ReportPlanning, type ReportPlanningStore } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
 import { attemptPurchase, opensCardPage, purchaseCurrency, type V2Purchase } from "./purchase";
-import { floorRecommendation, liveFloorOf, retainedFloorRecommendation, v2ReportView, type V2PreviewInput, type V2ReportView } from "./view";
+import { liveFloorOf, retainedFloorRecommendation, v2ReportView, type V2PreviewInput, type V2ReportView } from "./view";
 import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
 import { reportQuestions } from "./findings";
@@ -141,7 +141,7 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       start: topicNames({ [workbook.code]: workbook.title }, { testData: false }).name(workbook.code),
     }) ?? "Workbook 1 keeps its earlier starting point.",
   } : firstTopic && planning?.retainedStartUnavailable ? {
-    recommendation: floorRecommendation(firstTopic, attempt.result.status), workbookStart: null,
+    workbookStart: null,
   } : undefined;
   const reportInput = {
     ...inputOf(stored, attempt.result, attempt.completedAt, child, topicTitles, attempt.reportOnly),
