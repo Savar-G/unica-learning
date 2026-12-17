@@ -11,7 +11,9 @@ import {checkCardRow} from "@/lib/card-reconcile";
 import {supabaseCardRows} from "@/lib/card-reconcile-server";
 import {endStuckPlanStart} from "@/lib/stripe";
 import {adjustedPlan,restartFamilyPlan,supabasePauses} from "@/lib/plan-controls-server";
-import {sweepPlanReads} from "@/lib/card-reconcile";
+import {sweepCards,sweepPlanReads} from "@/lib/card-reconcile";
+import {liveCardChecks} from "@/lib/card-sweep-server";
+import {setProductObserver} from "@/lib/product-monitoring";
 import {stripePlanProvider,supabasePlanReads,supabasePlanStore} from "@/lib/plan-state-server";
 const card="11111111-1111-4111-8111-111111111111";
 function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], explicitLegacy = false } = {}){
@@ -58,12 +60,14 @@ function fixture({ paymentMethods = ["pm"], excludedMethods = [] as string[], ex
    // The rule of due_plan_start_reads for this one family: a started start the ended row does not show yet.
    if(name==='due_plan_start_reads')return Response.json(state==='started'&&planRow&&['ended','not_started'].includes(String(planRow.kind))?[{child_id:'child',parent_id:'parent',customer:'cus',kind:planRow.kind,event_at:planRow.event_at}]:[]);
    if(name==='due_plan_reads')return Response.json([]);
+   if(name==='note_card_checked')return Response.json(null);
    if(name==='note_plan_read_tried'||name==='note_plan_start_read_tried')return Response.json(null);
    throw Error('Unexpected RPC '+name);
   }
   if(name==='plan_starts')return Response.json(firstCharge ? {first_charge_at:firstCharge} : null);
   if(name==='child_plan_states')return Response.json(planRow);
   if(name==='card_setups'&&u.searchParams.get('stripe_customer_id')==='eq.cus')return Response.json({parent_id:'parent',child_id:'child',stripe_customer_id:'cus',card_saved_at:'2026-10-01'});
+  if(name==='card_setups'&&u.searchParams.get('select')==='child_id')return Response.json(u.searchParams.get('id')===`eq.${card}`?{child_id:'child'}:null);
   if(name==='card_setups')return Response.json(u.searchParams.get('parent_id')==='eq.parent'?{id:card,child_id:'child',stripe_customer_id:'cus',card_saved_at:'2026-10-01',price,plan:'one'}:null);
   if(name==='assessment_v2_attempts'){if(attempts==='down')return Response.json({message:'database down'},{status:500});return Response.json(attempts.filter(a=>a.child_id==='child'&&a.status==='completed').sort((a,b)=>a.completed_at<b.completed_at?1:-1).slice(0,1));}
   if(name==='bank_levels')return Response.json([{status:'draft'}]);
@@ -429,4 +433,69 @@ describe("a child placed in Level 2", () => {
     b.tests([lower, finished("3-1", "2026-12-09T00:00:00Z")]);
     expect(await restartFamilyPlan("parent", card)).toMatchObject({ ok: true, state: "preview", price: 79.99 });
   });
+
+  /** A restart whose answer from Stripe was lost, then a newer test, then the plan Stripe did make. `landed: false`: it made none. */
+  async function unfinished(tests: Parameters<ReturnType<typeof fixture>["tests"]>[0], landed = true) {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const b = fixture();
+    const quote = await restartFamilyPlan("parent", card);
+    if (!quote.ok || !("token" in quote)) throw Error("missing quote");
+    b.loseCreate();
+    expect(await restartFamilyPlan("parent", card, quote.token)).toEqual({ ok: false, error: "unconfirmed" });
+    b.tests(tests);
+    if (landed) b.plans.push({ ...b.plans[0], id: "new", status: "active", ended_at: null, default_payment_method: "pm", metadata: { start_key: b.startKey(), start_reason: "paid_restart" } });
+    const seen: unknown[] = [];
+    setProductObserver((event) => { seen.push(event); });
+    /** The card part of the /api/reminders run, with its live seams, two minutes later. */
+    const sweep = async () => {
+      const checks = liveCardChecks("https://synthetic.invalid");
+      if (!checks) throw Error("missing checks");
+      const now = Date.now() + 120_000;
+      return sweepCards(checks, { now: () => now, startBy: now + 60_000 });
+    };
+    return { b, seen, sweep };
+  }
+  const staffAlert = { code: "workbook.v2_book_failed", attributes: { step: "level" } };
+
+  it("an unfinished restart that did reach Stripe is refused to the parent, and the sweep records its plan and tells staff once", async () => {
+    const { b, seen, sweep } = await unfinished([lower]);
+    try {
+      expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "placed_lower" });
+      expect(b.startState()).toBe("open");
+      expect(b.planState()).toMatchObject({ kind: "ended" });
+
+      expect(await sweep()).toMatchObject({ due: 1, checked: 1, plans: 1, failed: 0 });
+      expect(b.startState()).toBe("started");
+      expect(b.rpcs.find(({ name }) => name === "finish_plan_start")!.body).toMatchObject({ p_card: card, p_state: "started", p_subscription: "new" });
+      expect(b.planState()).toMatchObject({ kind: "paying" });
+      expect(seen).toEqual([staffAlert]);
+
+      // The record is closed, so a later run tells nobody again. No second plan was asked for at any point.
+      await sweep();
+      expect(seen).toEqual([staffAlert]);
+      expect(b.providerWrites).toHaveLength(1);
+    } finally { setProductObserver(null); }
+  });
+
+  it("an unfinished restart that never reached Stripe stays open, with no plan and no second charge", async () => {
+    const { b, seen, sweep } = await unfinished([lower], false);
+    try {
+      expect(await sweep()).toMatchObject({ checked: 1, plans: 0, failed: 0 });
+      expect(b.startState()).toBe("open");
+      expect(b.planState()).toMatchObject({ kind: "ended" });
+      expect(b.providerWrites).toHaveLength(1);
+      expect(seen).toEqual([]);
+    } finally { setProductObserver(null); }
+  });
+
+  it.each<[string, Parameters<ReturnType<typeof fixture>["tests"]>[0], unknown[]]>([["is at Level 3", [finished("3-4", "2026-12-01T00:00:00Z")], []], ["cannot be read", "down", [staffAlert]]])(
+    "the sweep records a lost restart's plan when the newest test %s", async (_name, tests, alerts) => {
+      const { b, seen, sweep } = await unfinished(tests);
+      try {
+        expect(await sweep()).toMatchObject({ plans: 1, failed: 0 });
+        expect(b.startState()).toBe("started");
+        expect(b.planState()).toMatchObject({ kind: "paying" });
+        expect(seen).toEqual(alerts);
+      } finally { setProductObserver(null); }
+    });
 });

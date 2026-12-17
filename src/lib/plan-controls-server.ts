@@ -106,7 +106,8 @@ export async function restartFamilyPlan(parent: string, card: string, token?: st
   if (error) throw new Error(`restart owner: ${error.message}`);
   if (!data?.stripe_customer_id || !data.card_saved_at) return { ok: false as const, error: "not_found" };
   // UNI-383: no restart for a child whose newest finished test is below the levels sold. Asked before any call to Stripe,
-  // and for an unfinished restart too: the webhook or the daily re-read settles one that already landed.
+  // and for an unfinished restart too. If that one did reach Stripe, the webhook or the card sweep (card-sweep-server.ts)
+  // finds it by its start key, closes its record, stores the plan and tells staff.
   if (await lowerPlacement(db, data.child_id)) return { ok: false as const, error: "placed_lower" };
   const context = await planControlContext(db, parent, card);
   if (!context) return { ok: false as const, error: "not_found" };
