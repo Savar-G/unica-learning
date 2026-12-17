@@ -46,7 +46,6 @@ import {
   thresholdsLine,
   legacyVerdict,
   workResult,
-  type FactsMeasure,
   type ReportView,
   type StruggleView,
   type TopicResult,
@@ -61,6 +60,7 @@ import {
   resultsCall,
   workingLevelNote,
 } from "@/lib/report-view";
+import { FactsCard } from "@/components/report-facts-card";
 import { ReportFirstPages, type FirstPagesView } from "@/components/report-first-pages";
 import type { ProgressPreview } from "@/lib/progress-preview";
 import "./report.css";
@@ -517,20 +517,6 @@ export function ReportProgress({ preview: p }: { preview: ProgressPreview | null
       </ol>
       <p className="rpt-small">{p.basis}</p>
     </section>
-  );
-}
-
-/** Needs practice in sunflower, like Developing; never the tangerine of Needs attention. */
-const factsChip = (label: string) => `rpt-chip ${label === "Needs practice" ? "is-developing" : "is-secure"}`;
-
-function FactsCard({ title, measure }: { title: string; measure: FactsMeasure }) {
-  return (
-    <div>
-      <p className="rpt-k">{title}</p>
-      <p className="rpt-nf-v">{measure.big}</p>
-      <p className="rpt-nf-d">{measure.detail}</p>
-      <span className={factsChip(measure.label)}>{measure.label}</span>
-    </div>
   );
 }
 
