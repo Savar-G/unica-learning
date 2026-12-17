@@ -15,6 +15,7 @@ import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
 import { isV2Family, v2GroupParentIds } from "@/lib/workbook-v2-family";
 import { childBooks, isRow, oneOf, orderPrepareAttempts, prepareAttempt, PREPARE_ATTEMPT_LIMIT } from "./prepare-reads";
 import { serverDeps } from "./server";
+import { readStartStop } from "./start-guard-server";
 import { placementStart, startDecision, START_OUTCOMES, type LiveSnapshot, type StartDecision, type WorkbookStartStore } from "./workbook-start";
 
 // External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
@@ -106,6 +107,7 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       return !data || data.sheet_results_revision >= data.revision;
     },
     placedLower: (childId) => lowerPlacement(db, childId),
+    startStop: (childId, parentId) => readStartStop(db, (levelId) => liveLevelSnapshot(db, levelId), childId, parentId),
     async placement(childId, parentId) {
       const query = db.from("assessment_v2_attempts").select("id, result, start_outcome")
         .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed");

@@ -7,6 +7,7 @@ import { childPosition } from "@/lib/workbook-v2-results/progress";
 import type { BookStore, LevelTestState, PagesRequest } from "@/lib/workbook-v2-results/types";
 import { companionOf, publishV2Book, resumeV2Book, type JobDeps, type JobResult } from "./job";
 import { DEFAULT_NEXT_BOOK_POLICY, PACE_CHOICE_OF, scenarioFor, type NextBookPolicy } from "./next-book-policy";
+import { TESTS_UNREAD, type StartStop } from "./start-guard";
 import type { Allocation, PacedPublishRequest, V2PublishStore } from "./types";
 import type { PlacementStart } from "./workbook-start";
 
@@ -23,6 +24,7 @@ export interface NextBookSource {
   resultsCurrent(childId: string, parentId: string): Promise<boolean>;
   placement(childId: string, parentId: string): Promise<PlacementStart>;
   placedLower(childId: string): Promise<LowerPlacement | null>;
+  startStop(childId: string, parentId: string): Promise<StartStop | null>;
 }
 
 export type NoticeOutcome = "noted" | "existing";
@@ -43,9 +45,9 @@ export interface MakeBookDeps {
   policy?: Partial<NextBookPolicy>;
 }
 
-export type NextBookRefusal = "invalid-child" | "unknown-child" | "not-test-family" | "not-enrolled" | "no-start" | "newer-book" | "results-behind" | "placed-lower"
+export type NextBookRefusal = "invalid-child" | "unknown-child" | "not-test-family" | "not-enrolled" | "no-start" | "newer-book" | "results-behind" | "placed-lower" | StartStop["reason"] | "tests-unread"
   | "no-level" | "several-levels" | "no-live-snapshot" | "no-pace" | "plan";
-const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "not-test-family", "not-enrolled", "no-start", "newer-book", "results-behind", "placed-lower"];
+const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "not-test-family", "not-enrolled", "no-start", "newer-book", "results-behind", "placed-lower", "newer-start", "newer-clear", "level-not-open"];
 
 export { v2NextBookEnabled } from "./next-book-claims";
 
@@ -211,8 +213,14 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
     setStep("level");
     const lower = await deps.source.placedLower(childId);
     let levels = first && !lower ? [] : await deps.source.levels(childId, family.parentId);
+    if (!first) {
+      const below = levels.length > 0 ? lowerRefusal(lower, levels) : lower && !lower.live ? lowerPlacementProblem(lower) : null;
+      if (below) return outcome(refused("placed-lower", below));
+      const stop = await deps.source.startStop(childId, family.parentId).catch(() => "unread" as const);
+      if (stop === "unread") return outcome(refused("tests-unread", TESTS_UNREAD));
+      if (stop) return outcome(refused(stop.reason, stop.problem));
+    }
     if (!first && levels.length === 0) {
-      if (lower && !lower.live) return outcome(refused("placed-lower", lowerPlacementProblem(lower)));
       const placed = await deps.source.placement(childId, family.parentId);
       if (lower && placed.status === "v1") return outcome(refused("placed-lower", lowerPlacementProblem(lower)));
       if (placed.status === "v1") return outcome(refused("not-enrolled", "The child has no level in the bank."));
@@ -267,12 +275,18 @@ const REFUSAL_TEXT: Readonly<Record<NextBookRefusal, string>> = {
   "newer-book": "A newer workbook of this child is not shipped yet, so no next workbook is made.",
   "results-behind": "This child's sheet results are being rebuilt from new marks. Try again in a few minutes.",
   "placed-lower": "This child was placed below the levels workbooks are ready for.",
+  "newer-start": "This child's newest test starts at another topic. No workbook was made.",
+  "newer-clear": "This child's newest test found no topic to start at. No workbook was made.",
+  "level-not-open": "Workbooks aren't open yet in the level this child's newest test starts in. No workbook was made.",
+  "tests-unread": TESTS_UNREAD,
   "no-level": "This child has no open level in the bank.",
   "several-levels": "This child has more than one open level in the bank.",
   "no-live-snapshot": "This child's level has no live snapshot.",
   "no-pace": "This child's level has no confirmed pace.",
   plan: "The next workbook cannot be planned.",
 };
+
+const SAYS_WHY: readonly NextBookRefusal[] = ["placed-lower", "newer-start", "newer-clear", "level-not-open", "tests-unread"];
 
 export function makeBookAnswer(result: MakeBookResult): { status: number; body: Record<string, unknown> } | null {
   switch (result.status) {
@@ -283,7 +297,7 @@ export function makeBookAnswer(result: MakeBookResult): { status: number; body: 
       if (result.reason === "not-enrolled") return null;
       return { status: 409, body: { ok: false, generator: "v2", reason: result.reason,
         error: result.reason === "no-start" ? [REFUSAL_TEXT[result.reason], ...result.problems].join(" ")
-          : result.reason === "placed-lower" ? result.problems[0] ?? REFUSAL_TEXT[result.reason] : REFUSAL_TEXT[result.reason],
+          : SAYS_WHY.includes(result.reason) ? result.problems[0] ?? REFUSAL_TEXT[result.reason] : REFUSAL_TEXT[result.reason],
         ...(result.reason === "plan" || result.reason === "no-start" ? { problems: result.problems } : {}) } };
     case "failed":
       return { status: 500, body: { ok: false, generator: "v2", error: `The v2 workbook stopped at the ${result.step} step. Try again; a retry makes the same workbook.` } };
