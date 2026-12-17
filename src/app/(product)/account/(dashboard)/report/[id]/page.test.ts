@@ -733,11 +733,12 @@ describe("a v2 attempt id", () => {
     const query = { src: "email", step: "waitlist" };
     const output = await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, redesigned, query);
     expect(loadV2.mock.calls[0]?.[3]).toEqual(redesigned ? { src: "email" } : undefined);
-    expect(output.includes('class="report-v2-card"')).toBe(redesigned);
+    expect(output.includes('<article class="report-v2-card"')).toBe(redesigned);
+    expect(output.includes('<article class="rpt"')).toBe(!redesigned);
     expect(output.includes('<button type="button">Report</button>')).toBe(redesigned);
     expect(output.includes('<button type="button">Report with every topic and full results</button>')).toBe(redesigned);
-    expect(output).toContain(redesigned ? "Start Sam&#x27;s Plan" : "Join the waitlist");
-    expect(output.includes("Join the waitlist")).toBe(!redesigned);
+    expect(output).toContain("Start Sam&#x27;s Plan");
+    expect(output).not.toContain("Join the waitlist");
     if (redesigned) {
       expect(output).toContain('data-product="workbook" aria-hidden="true"');
       expect(output).toContain('<div class="report-v2-sample-title">Adding mixed numbers</div>');
