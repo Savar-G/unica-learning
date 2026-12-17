@@ -92,3 +92,19 @@ export function inventedNewRulesLevelFive() {
   const old = inventedLevelFive();
   return { ...old, level: { ...old.level, contentRules: "source-content-v1" as const } };
 }
+
+/**
+ * The new-rules level with enough questions for every Workbook 1 and 2, made only for the test that publishes them all
+ * (workbook-v2-publish/two-book-cohort.cases.ts). `inventedNewRulesLevelFive` stays short on purpose: it shows a clean refusal.
+ *
+ * Sheets 1 to 3 of topic 14 start at sixths. A full page leaves a low panel for the worked Solution, and of the questions
+ * there only halves with thirds have working short enough for it.
+ */
+export function inventedCohortLevelFive() {
+  const level = inventedNewRulesLevelFive();
+  const roomy = new Set([0, 1, 2].map(place => sheetId(13, place)));
+  for (const sheet of level.sheets) if (roomy.has(sheet.id)) for (const own of [sheet.front, sheet.back]) for (const row of own.rows) {
+    row.limits = { ...row.limits, common: { min: 6, max: 15 } };
+  }
+  return { ...level, id: "invented-cohort-level-five" };
+}
