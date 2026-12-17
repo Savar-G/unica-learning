@@ -1,11 +1,17 @@
 import Link from "next/link";
 import { isFollowedUp, type PlacedLowerLoad, type PlacedLowerRow } from "@/lib/admin-placed-lower";
 import { adminParentPath, when } from "@/lib/admin-view";
+import { addDays } from "@/lib/family-time";
 import { Chip, TestTag } from "@/components/admin";
 import { PlacedLowerFollowUp } from "@/components/admin-placed-lower-follow-up";
 import { childPath } from "@/components/admin-records";
 
 const by = (name: string | null) => (name ? ` by ${name}` : "");
+
+function contactHistoryPath(parentId: string, at: string): string {
+  const from = new Date(at).toISOString().slice(0, 10);
+  return `/admin/customer-activity?family=${parentId}&type=note&from=${from}&to=${addDays(from, 1)}`;
+}
 
 function Row({ row, isTest }: { row: PlacedLowerRow; isTest: boolean }) {
   const done = isFollowedUp(row), { parent, placed, followUp, reopened, otherContact, waitlist } = row;
@@ -29,7 +35,7 @@ function Row({ row, isTest }: { row: PlacedLowerRow; isTest: boolean }) {
     {followUp === "unread" && <p role="status" className="adm-pl-text">The contact notes could not be read. Reload before you contact this family.</p>}
     {followUp !== null && followUp !== "unread" && <p className="adm-pl-text">Followed up {when(followUp.at)} (Pacific){by(followUp.by)}: {followUp.text}</p>}
     {reopened && <p className="adm-pl-text">Reopened {when(reopened.at)} (Pacific){by(reopened.by)}: {reopened.text}</p>}
-    {otherContact && <p className="adm-pl-text">This family has another contact note from {when(otherContact.at)} (Pacific){by(otherContact.by)}. <Link href={`/admin/customer-activity?family=${row.parentId}&type=note&from=${new Date(otherContact.at).toISOString().slice(0, 10)}`} prefetch={false}>Read the notes</Link></p>}
+    {otherContact && <p className="adm-pl-text">This family has another contact note from {when(otherContact.at)} (Pacific){by(otherContact.by)}. <Link href={contactHistoryPath(row.parentId, otherContact.at)} prefetch={false}>Read the notes</Link></p>}
     {followUp && followUp !== "unread" && <details className="adm-pl-emails adm-pl-fold"><summary>Saved by mistake?</summary>
       <div className="adm-pl-act"><PlacedLowerFollowUp key={followUp.id} parentId={row.parentId} childId={row.childId} child={row.child} resultId={row.resultId} reopenId={followUp.id} /></div></details>}
     {followUp === null && <div className="adm-pl-act"><PlacedLowerFollowUp parentId={row.parentId} childId={row.childId} child={row.child} resultId={row.resultId} /></div>}

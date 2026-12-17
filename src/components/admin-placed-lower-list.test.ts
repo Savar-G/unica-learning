@@ -50,11 +50,16 @@ it("shows joined, confirmed absent, and unread waitlist status distinctly", () =
 });
 
 it("warns about another contact and about notes that could not be read", () => {
-  expect(list({ rows: [row({ otherContact: { at: "2026-12-11T20:00:00Z", by: null } })], unavailable: false })).toContain("/admin/customer-activity?family=fam&amp;type=note&amp;from=2026-12-11");
+  expect(list({ rows: [row({ otherContact: { at: "2026-12-11T20:00:00Z", by: null } })], unavailable: false })).toContain("/admin/customer-activity?family=fam&amp;type=note&amp;from=2026-12-11&amp;to=2026-12-12");
   const unread = list({ rows: [row({ followUp: "unread", placed: null })], unavailable: false });
   expect(unread).toContain("Reload before you contact this family");
   expect(unread).toContain("The newest result could not be read");
   expect(unread).not.toContain("<form");
+});
+
+it("bounds contact notes by UTC dates even across a year boundary", () => {
+  const html = list({ rows: [row({ otherContact: { at: "2026-12-30T17:30:00-08:00", by: null } })], unavailable: false });
+  expect(html).toContain("from=2026-12-31&amp;to=2027-01-01");
 });
 
 it("shows why a row was reopened, and asks for the follow-up again", () => {
