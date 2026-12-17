@@ -29,6 +29,10 @@ export function lowerTablesClient(state: LowerTables) {
     const query = {
       select: () => query,
       eq(column: string, value: unknown) { rows = rows.filter((row) => row[column] === value); return query; },
+      not(column: string, _is: "is", value: null) { rows = rows.filter((row) => (row[column] ?? null) !== value); return query; },
+      is(column: string, value: null) { rows = rows.filter((row) => (row[column] ?? null) === value); return query; },
+      gte(column: string, value: string) { rows = rows.filter((row) => String(row[column]) >= value); return query; },
+      range(from: number, to: number) { rows = rows.slice(from, to + 1); return query; },
       order(column: string, o: { ascending?: boolean } = {}) { orders.push({ column, up: o.ascending !== false }); return query; },
       limit(n: number) { most = n; return query; },
       abortSignal: () => query,

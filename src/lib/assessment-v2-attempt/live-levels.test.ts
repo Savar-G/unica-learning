@@ -66,11 +66,14 @@ it.each([
   vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", levels);
   vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", grades);
   for (const grade of [1, 2]) {
-    const deps = vi.fn();
+    const store = memoryAssessmentV2Store();
+    const insertAttempt = vi.spyOn(store, "insertAttempt"), readSnapshots = vi.fn(bank.readSnapshots);
     const response = await startAttemptRoute(new Request("https://example.invalid/api/assessment-v2/attempts", { method: "POST", body: JSON.stringify({ grade }) }),
-      async () => ({ open: true, parentId: null }), deps);
-    expect(response.status).toBeGreaterThanOrEqual(400);
-    expect(deps).not.toHaveBeenCalled();
+      async () => ({ open: true, parentId: null }), () => ({ ...deps, bankStore: { ...bank, readSnapshots }, store }));
+    // Refused for the grade itself, or closed to every grade when the settings leave none.
+    expect(response.status).toBe(placementLiveGrades(env) ? 400 : 503);
+    expect(readSnapshots).not.toHaveBeenCalled();
+    expect(insertAttempt).not.toHaveBeenCalled();
   }
 });
 
