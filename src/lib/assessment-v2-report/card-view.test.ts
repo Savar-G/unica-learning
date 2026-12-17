@@ -209,7 +209,13 @@ describe("the level the child starts in", () => {
     const low = startInput(grade, measured, code), usual = startInput(grade, "3", "3-9");
     expect(reportCardView(low)?.next).toEqual(reportCardView(usual)?.next);
     expect(reportCardView(low)?.next).toMatchObject({ heading: "Ready to start Leah's learning program?", startLabel: "Start Leah's Plan" });
-    expect(reportCardView(low)?.included).toEqual(reportCardView(usual)?.included);
+    const lowIncluded = reportCardView(low)?.included, usualIncluded = reportCardView(usual)?.included;
+    if (!lowIncluded || !usualIncluded) throw new Error("Expected both included sections");
+    const { sampleLevel: lowSample, ...lowCopy } = lowIncluded;
+    const { sampleLevel: usualSample, ...usualCopy } = usualIncluded;
+    expect(lowCopy).toEqual(usualCopy);
+    expect(lowSample).toBe("2");
+    expect(usualSample).toBe("3");
     expect(renderCard(low)).toContain("Workbook 1 starts with");
     expect(renderCard(low)).not.toMatch(/ready yet|waitlist|builds the adding/);
   });
