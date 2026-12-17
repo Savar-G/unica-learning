@@ -295,7 +295,15 @@ export function printedHistory(sheet: SnapshotSheet, shapeId: string, attempt: n
       item.shape === shapeId ? { ...item, key: forms.get(item.form) ?? item.key } : item) } };
 }
 
-function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take: (shape: Shape, question: unknown) => void) {
+/** The choices that the child has not seen, or else those seen longest ago. */
+function freshest(shape: Shape, choices: unknown[], history: SheetHistory | null): unknown[] {
+  if (!history?.recency.size) return choices;
+  const rankOf = (question: unknown): ExposureRank => history.recency.get(keyOf(shape, question)) ?? -1;
+  const oldest = choices.map(rankOf).reduce((a, b) => compareRank(b, a) < 0 ? b : a);
+  return choices.filter(question => compareRank(rankOf(question), oldest) === 0);
+}
+
+function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take: (shape: Shape, question: unknown) => void, history: SheetHistory | null) {
   const linked = sheet[side].template.id === MIXED_REWRITE_TEMPLATE
     ? rows.filter(one => one.row.shape.id === "lcm.pair").flatMap(({ row, items }) => items.map(item => lcmPairKey(row.shape.face(item.question))))
     : [];
@@ -306,7 +314,8 @@ function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take:
       const choices = candidates.filter(question => asked.allows?.(question) &&
         (required === undefined || required === rewritePairKey(row.shape.face(question))));
       if (choices.length === 0) throw new Error(`row "${row.id}" has no distinct ${required ? "rewrite for LCM " + required : "rewrite"}`);
-      const question = choices[pick(asked.seedOf(index, 0), choices.length)];
+      const fresh = freshest(row.shape, choices, history);
+      const question = fresh[pick(asked.seedOf(index, 0), fresh.length)];
       take(row.shape, question);
       items.push({ question, answer: row.shape.answer(question) });
     }
@@ -329,7 +338,7 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
   if (take) {
     const linkedBack = sheet.back.template.id === MIXED_REWRITE_TEMPLATE;
     const rewriteOrder = linkedBack ? [...SIDES].reverse() : SIDES;
-    for (const side of rewriteOrder) chooseRewrites(sheet, side, rows[side], take);
+    for (const side of rewriteOrder) chooseRewrites(sheet, side, rows[side], take, history);
   }
   const sheetUsed = new Set<string>();
   const metOf = new Map<string, Met>();

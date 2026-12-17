@@ -17,7 +17,7 @@ const starts = topicStarts(snapshot);
 const patterns = COHORT_PATTERNS ? COHORT_PATTERNS.split(",").filter((p): p is Pattern => (PATTERNS as readonly string[]).includes(p)) : undefined;
 
 /** The refusals a bank may still give: its questions run out, or no question fits the worked Solution or the page. */
-const LISTED = [/no eligible question/, /unused worked Solution/, /denominator floor/, /repeats an exercise/, /better complete question assignment/, /no distinct rewrite/];
+const LISTED = [/no eligible question/, /unused worked Solution/, /denominator floor/, /repeats an exercise/, /no distinct rewrite/];
 
 type Case = [child: number, start: string, pattern: Pattern];
 const everyStart = (children: number, shown: readonly Pattern[]): Case[] =>

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SnapshotSheet } from "../bank/snapshot";
-import type { BookHistory } from "../build/book-history";
+import { bookExposure, type BookHistory } from "../build/book-history";
 import { planBook } from "../build/build-book";
 import { sheetItems } from "../build/items";
 import { historyFromBooks } from "../assemble/plan-book";
@@ -79,6 +79,22 @@ describe("the repeat check of a book on the content rules of new books", () => {
     const both = rewrites(2, 4, 8), all = printed(both, [rewrite(1, 4, 8), rewrite(3, 4, 8)]);
     expect(found([both], all, seenBefore(...all), NEW)).toEqual([]);
     expect(found([both], all, seenBefore(...all)).length).toBeGreaterThan(0);
+  });
+
+  it("passes the rewrites that the plan chooses: an unseen one first, then the one seen longest ago", () => {
+    const sheet = rewrites(1, 5, 10), rewrite = (top: number) => ({ operands: [{ top, bottom: 5 }], target: 10 });
+    const rankOf = (ranks: Record<number, number>): BookHistory => ({ ...seenBefore(), exposures: Object.entries(ranks).map(([top, rank]) =>
+      ({ ...seenBefore(...printed(sheet, [rewrite(Number(top))])).exposures![0], rank })) });
+    const chosen = (history: BookHistory, child: string) => {
+      const own = { ...history, childId: child };
+      const items = sheetItems(sheet, child, 1, bookExposure(own).forSheet(sheet.id, 1), undefined, new Set());
+      expect(found([sheet], items, own, NEW)).toEqual([]);
+      return items[0].question;
+    };
+    for (const child of ["a", "b", "c", "d", "e", "f"]) {
+      expect(chosen(rankOf({ 1: 1, 2: 2, 4: 3 }), child)).toEqual(rewrite(3));
+      expect(chosen(rankOf({ 1: 4, 2: 1, 3: 3, 4: 2 }), child)).toEqual(rewrite(2));
+    }
   });
 
   it("follows the rules the book was planned on, not its level", () => {
