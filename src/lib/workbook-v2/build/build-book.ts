@@ -30,7 +30,7 @@ import { bookExposure, historyItems, historyKey, seenPhrasingIds, type BookHisto
 import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { authoredExampleKeys } from "./content-examples";
-import { heldQuestions, type HeldQuestions } from "./held-questions";
+import { heldQuestions, isSameRow, MOST_PLANS, type HeldQuestions } from "./held-questions";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
 
@@ -178,8 +178,35 @@ function sheetLayout(sheet: SnapshotSheet, sourceContent: boolean, library: Temp
   return { ...sheet, front: side(sheet.front), back: side(sheet.back) };
 }
 
-export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES,
-  { sealedProofSides = false, legacyContent, approvedEarlierSheetRepeats = [] }: BookPlanOptions = {}, held?: HeldQuestions): BookPlan | Stopped {
+const NEXT_PLANS = ["second", "third", "fourth", "fifth"] as const;
+
+/**
+ * A row of a book on the new rules can run out of questions. The book is then planned again from the start, with questions
+ * kept for that row, and again for the next row that runs out. It stops when a row cannot be helped or after `MOST_PLANS`
+ * plans, with the reason of every plan. Each plan is made the same way each time.
+ */
+export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, options: BookPlanOptions = {}): BookPlan | Stopped {
+  const first = planOnce(input, shapes, templates, options, []);
+  if (first.ok) return first;
+  let { next, ...stopped } = first, held: readonly HeldQuestions[] = [];
+  const problems = [...stopped.problems];
+  for (const order of NEXT_PLANS.slice(0, MOST_PLANS - 1)) {
+    if (!next) break;
+    const kept = next;
+    held = [...held.filter(one => !isSameRow(one, kept)), kept];
+    const plan = planOnce(input, shapes, templates, options, held);
+    if (plan.ok) return plan;
+    problems.push(...plan.problems.map(problem =>
+      `The ${order} plan, with questions kept for ${held.length === 1 ? "that row" : "those rows"}, also stopped: ${problem}`));
+    next = plan.next;
+    stopped = { ok: false, problems };
+  }
+  return stopped;
+}
+
+/** One plan of a book. `next` has the questions to keep for the row that stopped it, when the earlier rows can give them. */
+function planOnce(input: BuildInput, shapes: ShapeLibrary, templates: TemplateLibrary,
+  { sealedProofSides = false, legacyContent, approvedEarlierSheetRepeats = [] }: BookPlanOptions, held: readonly HeldQuestions[]): BookPlan | Stopped & { next?: HeldQuestions } {
   const stop = (problems: string[]) => ({ ok: false as const, problems });
   const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
   if (!bank.ok) return bank;
@@ -227,12 +254,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
       planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined, bookKeys, banIdentities, held);
     } catch (error) {
       if (!banIdentities) throw error;
-      // A row that ran out gets one more plan, with its questions kept from the earlier sheets. If that stops too, both reasons stand.
-      const kept = bookKeys && !held && heldQuestions(error, sheet, s.attempt, sheets, bookKeys);
-      const again = kept && planBook(input, shapes, templates, { sealedProofSides, legacyContent, approvedEarlierSheetRepeats }, kept);
-      if (again && again.ok) return again;
-      return stop([`Sheet "${sheet.id}": ${error instanceof Error ? error.message : String(error)}.`,
-        ...(again ? again.problems.map(problem => `The second plan, with questions kept for that row, also stopped: ${problem}`) : [])]);
+      const next = bookKeys && heldQuestions(error, sheet, s.attempt, sheets, bookKeys, held);
+      return { ...stop([`Sheet "${sheet.id}": ${error instanceof Error ? error.message : String(error)}.`]), ...(next && { next }) };
     }
     const items: BookItem[] = [];
     for (const side of ["front", "back"] as const) {
@@ -295,7 +318,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({
       sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}),
     })), history,
-      ...(sourceContent && { contentRules: WORKBOOK_CONTENT_RULES, ...(held && { held }) }),
+      ...(sourceContent && { contentRules: WORKBOOK_CONTENT_RULES, ...(held.length > 0 && { held }) }),
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }
