@@ -45,7 +45,7 @@ function continuation(template: string, shape: string, frontLimits: unknown, opt
   return planBook({ snapshot, book });
 }
 
-it("aligns short and long left-anchored fractions to the same answer rail without widening their bars", () => {
+it("starts short and long left-anchored fractions beside their numbers, with one answer column after the longest", () => {
   const template = sourceTemplate(TEMPLATES.get("book-guided-fractions")!);
   const places = sidePlaces(template, "back", 2).places.map(place => ({ ...place, leftAnchored: true as const }));
   const questions: Parameters<typeof fractionAdd.face>[0][] = [
@@ -61,11 +61,12 @@ it("aligns short and long left-anchored fractions to the same answer rail withou
     if (face.kind !== "equation") throw new Error("expected a fraction equation");
     const natural = bookGuidedPlace(places[i], face, answer, undefined, number)!;
     const layout = bookGuidedPlace(places[i], face, answer, rail, number)!;
-    const equals = layout.ink.at(-1)!;
     expect(layout.areas[0].answer.x).toBe(rail?.left);
-    expect(layout.areas[0].answer.x - right(equals.rect)).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP, 2);
     expect(layout.label).toEqual(natural.label);
-    expect(layout.ink.map(mark => mark.rect.w)).toEqual(natural.ink.map(mark => mark.rect.w));
+    expect(layout.ink).toEqual(natural.ink);
+    const gap = layout.areas[0].answer.x - right(layout.ink.at(-1)!.rect);
+    if (i === 1) expect(gap).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP, 2);
+    else expect(gap).toBeGreaterThan(WORKSHEET_EQUALS_BOX_GAP + 10);
   }
 });
 

@@ -29,7 +29,7 @@ const spread = (values: readonly number[]) => values.length ? Math.max(...values
 const columns = (values: readonly number[]) => [...new Set(values.map(value => Math.round(value * 100) / 100))].sort((a, b) => a - b);
 
 function itemGaps(ink: Region["ink"], answers: readonly Region[]) {
-  const expression: number[] = [], box: number[] = [];
+  const expression: number[] = [], inline: number[] = [], final: number[] = [];
   const lastEquals = ink.findLastIndex(mark => mark.kind === "text" && mark.text === "=");
   const finalAnswer = answers.find(answer => answer.rect.h !== NUMERATOR_BOX.h);
   for (const [i, mark] of ink.entries()) {
@@ -48,10 +48,11 @@ function itemGaps(ink: Region["ink"], answers: readonly Region[]) {
       rect.x >= right(equals) - EPSILON && y >= rect.y - EPSILON && y <= bottom(rect) + EPSILON);
     const answer = terminal ?? numerator;
     if (answer && (terminal || !nextMark || answer.rect.x <= nextMark.rect.x + EPSILON || nextMark.rect.y >= bottom(answer.rect))) {
-      box.push(answer.rect.x - right(equals) + WORKSHEET_EQUALS_RIGHT_BEARING - PRINT_RULES.answer.outline / 2);
+      const gap = answer.rect.x - right(equals) + WORKSHEET_EQUALS_RIGHT_BEARING - PRINT_RULES.answer.outline / 2;
+      (terminal ? final : inline).push(gap);
     }
   }
-  return { expression, box };
+  return { expression, inline, final };
 }
 
 const singleColumn = (template: string) => isCompactBookFraction(template) ||
@@ -110,8 +111,7 @@ export function levelFivePageMeasurements(page: PageModel) {
   const anchors = labelGaps(template, labels, questions, answers);
   const compactFraction = isCompactBookFraction(template);
   const mixed = compactFraction && anchors.some(row => row.final && row.guided) && anchors.some(row => row.final && !row.guided);
-  const exactStarts = sourceLayout ? mixed : compactFraction && anchors.some(({ guided }) => guided);
-  const usesRail = (final: boolean) => final && sourceLayout && (compactFraction && !mixed || isBookMathLine(template) || isMixedBookDivision(template));
+  const guidedPage = compactFraction && anchors.some(({ guided }) => guided);
   const finalAnswers = answers.filter(region => region.rect.h !== NUMERATOR_BOX.h);
   const questionColumns = columns(labels.map(({ rect }) => rect.x));
   const finalBoxColumns = columns(finalAnswers.map(({ rect }) => rect.x));
@@ -123,10 +123,17 @@ export function levelFivePageMeasurements(page: PageModel) {
       const boxes = answers.filter(answer => answer.item === region.item);
       const gaps = itemGaps(region.ink, boxes);
       const rewriteOnly = boxes.every(answer => answer.rect.h === NUMERATOR_BOX.h);
-      return { ...gaps, limit: rewriteOnly ? REWRITE_EXPRESSION_GAP : EXPRESSION_GAP };
+      return { ...gaps, column: labels.find(label => label.item === region.item)?.rect.x, limit: rewriteOnly ? REWRITE_EXPRESSION_GAP : EXPRESSION_GAP };
     }) : [];
   const equationGaps = gaps.flatMap(gap => gap.expression);
-  const boxGaps = gaps.flatMap(gap => gap.box);
+  const boxGaps = gaps.flatMap(gap => [...gap.inline, ...gap.final]);
+  // Where the questions start beside their numbers, a short one leaves a wider gap before its box. The widest question of each
+  // column still meets the box, and so does every equals sign before an inline numerator box. On a page with guided and
+  // plain rows a longer fraction bar takes up the difference, so each row meets its box.
+  const boxesInColumn = sourceLayout && page.leftAnchored && !mixed;
+  const nearGaps = !boxesInColumn ? boxGaps : [...gaps.flatMap(gap => gap.inline),
+    ...columns(gaps.flatMap(gap => gap.final.length && gap.column !== undefined ? [gap.column] : [])).map(x =>
+      Math.min(...gaps.filter(gap => gap.column !== undefined && near(gap.column, x)).flatMap(gap => gap.final)))];
   const solution = regions.some(region => region.role === "example" &&
     region.ink.some(mark => mark.kind === "text" && mark.role === PRINTED_ROLES.exampleCaption && mark.text === "Solution") &&
     region.ink.some(mark => mark.kind === "text" && mark.role !== PRINTED_ROLES.exampleCaption && mark.text.trim() !== ""));
@@ -134,13 +141,12 @@ export function levelFivePageMeasurements(page: PageModel) {
     page: page.page, template: page.template, alignment: questionColumns.length === 1 ? "one column" : "two columns",
     questionColumns, finalBoxColumns, solution,
     maxLabelGap: anchors.length ? Math.max(...anchors.map(({ gap }) => gap)) : null,
-    hasOffsetExpression: anchors.some(({ gap, expected, final }) => usesRail(final)
-      ? gap < expected - REFERENCE_LABEL_GAP.tolerance : Math.abs(gap - expected) > REFERENCE_LABEL_GAP.tolerance),
-    hasOffsetGuidedRow: exactStarts && anchors.some(({ gap, expected, guideOffset }) => Math.abs(gap - expected) > REFERENCE_LABEL_GAP.tolerance || !near(guideOffset, 0)),
+    hasOffsetExpression: anchors.some(({ gap, expected }) => Math.abs(gap - expected) > REFERENCE_LABEL_GAP.tolerance),
+    hasOffsetGuidedRow: guidedPage && anchors.some(({ gap, expected, guideOffset }) => Math.abs(gap - expected) > REFERENCE_LABEL_GAP.tolerance || !near(guideOffset, 0)),
     firstLabelTop: labels.length ? Math.min(...labels.map(({ rect }) => rect.y)) : null,
     lastBoxBottom: answers.length ? Math.max(...answers.map(({ rect }) => bottom(rect))) : null,
     maxExpressionGap: equationGaps.length ? Math.max(...equationGaps) : null,
-    maxBoxGap: boxGaps.length ? Math.max(...boxGaps) : null,
+    maxBoxGap: nearGaps.length ? Math.max(...nearGaps) : null,
     expressionGapSpread: spread(equationGaps),
     hasWideExpressionGap: gaps.some(({ expression, limit }) => expression.some(gap => gap > limit + EPSILON)),
     boxGapSpread: spread(boxGaps),

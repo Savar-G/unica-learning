@@ -95,6 +95,21 @@ describe("Level 5 print gate", () => {
     ]));
   });
 
+  it("refuses a short question that is pushed right to its box, and a box column away from the widest question", () => {
+    const page = sample();
+    page.leftAnchored = true;
+    const marks = (item: string) => page.regions.find(region => region.role === "question" && region.item === item)!.ink;
+    // Question two is 30 points wider, so the shared box column is 30 points after question one.
+    marks("two").splice(0, 2, text("2", left + 40, 40), text("=", left + 84, 20));
+    for (const box of page.regions.filter(region => region.role === "answer")) box.rect.x += 30;
+    expect(levelFivePageProblems([page])).toEqual([]);
+    for (const mark of marks("one")) mark.rect.x += 30;
+    expect(levelFivePageProblems([page])).toEqual(["Page 3: each expression must match the reference gap after its question number."]);
+    for (const mark of marks("one")) mark.rect.x -= 30;
+    for (const box of page.regions.filter(region => region.role === "answer")) box.rect.x += 5;
+    expect(levelFivePageProblems([page])).toEqual([expect.stringContaining("the equals sign is too far from its answer box (9.00 pt")]);
+  });
+
   it("refuses a compact prompt too close to its label", () => {
     const page = sample();
     page.leftAnchored = true;
@@ -170,13 +185,13 @@ describe("Level 5 print gate", () => {
     const page = sample();
     page.leftAnchored = true;
     const question = page.regions.find(region => region.role === "question" && region.item === "one")!;
-    const answer = page.regions.find(region => region.role === "answer" && region.item === "one")!;
+    const boxes = page.regions.filter(region => region.role === "answer");
     question.ink.push(text("12", left + 78, 73), text("=", left + 155, 20));
-    for (const box of page.regions.filter(region => region.role === "answer")) box.rect.x = left + 175 + WORKSHEET_EQUALS_BOX_GAP;
+    for (const box of boxes) box.rect.x = left + 175 + WORKSHEET_EQUALS_BOX_GAP;
     const other = page.regions.find(region => region.role === "question" && region.item === "two")!;
     other.ink = question.ink.map(mark => ({ ...mark, rect: { ...mark.rect } }));
     expect(levelFivePageProblems([page])).toEqual([]);
-    answer.rect.x += 42;
+    for (const box of boxes) box.rect.x += 42;
     expect(levelFivePageProblems([page])).toContainEqual(expect.stringContaining("46.00 pt"));
   });
 

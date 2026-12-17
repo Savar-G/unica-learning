@@ -97,7 +97,7 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   const number = `(${item.number})`;
   const width = promptWidth(place, words);
   const issued = !place.sourceLayout;
-  const start = place.fixedMathCells || place.leftAnchored && (working || issued)
+  const start = place.fixedMathCells || place.leftAnchored
     ? lineStart(place, item) : x - worksheetAnswerGap(words.at(-1)!) - width;
   const clearance = place.leftAnchored ? worksheetAnswerGap(words.at(-1)!) : 0;
   const endOfInlineAnswer = start + width + clearance;
@@ -120,8 +120,9 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   });
   const y = Math.min(...ink.map(mark => mark.rect.y));
   const end = Math.max(...ink.map(mark => mark.rect.y + mark.rect.h));
+  // A question that starts beside its number keeps the room up to its box, so the two stay one line on the scan.
   const questionWidth = place.fixedMathCells ? answerLeft - WORKSHEET_MATH_GAP - start
-    : issued && place.leftAnchored ? x - worksheetAnswerGap(words.at(-1)!) - start : width;
+    : place.leftAnchored && (issued || !working) ? x - worksheetAnswerGap(words.at(-1)!) - start : width;
   const question: Rect = { x: start, y, w: questionWidth, h: end - y };
   // Listing multiples uses the writing room beside the finished answer. Its
   // boundary follows the reach so answers and written working stay separate.

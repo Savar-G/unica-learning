@@ -19,15 +19,16 @@ export function checkCompactEquationPrint(template: string, number: number, labe
   }
   const working = isWorkingMath(template) || template === WORKING_MIXED;
   const minStart = question.ink[0]?.rect.x ?? Infinity;
-  if (leftAnchored && mark && (working || !sourceLayout ? !matchesEquationLabelGap(mark.rect, minStart)
-    : minStart < right(mark.rect) + REFERENCE_LABEL_GAP.equation - REFERENCE_LABEL_GAP.tolerance)) {
-    tell(`question ${number} must start ${working || !sourceLayout ? "" : "at least "}${REFERENCE_LABEL_GAP.equation} points after its label`);
+  // The box of a short question stands in the answer column, so it may be further from the equals sign.
+  const boxInColumn = leftAnchored && !(working && sourceLayout);
+  if (leftAnchored && mark && !matchesEquationLabelGap(mark.rect, minStart)) {
+    tell(`question ${number} must start ${REFERENCE_LABEL_GAP.equation} points after its label`);
   }
   const axis = answer && answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const folded = working && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
   const legacyMixed = answer && !leftAnchored && template === MIXED_DIVISION_TEMPLATE && near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x);
-  if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !(!sourceLayout && leftAnchored) && !near(right(question.rect), right(last.rect))) ||
-      (!sourceLayout && leftAnchored ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
+  if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !boxInColumn && !near(right(question.rect), right(last.rect))) ||
+      (boxInColumn ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
         : !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x))))) {
     tell(`question ${number} must clear its answer column`);
   }
