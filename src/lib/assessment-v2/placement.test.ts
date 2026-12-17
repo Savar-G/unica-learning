@@ -226,6 +226,18 @@ describe("rules", () => {
   });
 
   it.each([
+    ["null", null],
+    ["an array", [3, "topic-check"]],
+    ["a fractional level", { level: 2.5, crossing: "topic-check" }],
+    ["a missing level", { crossing: "topic-check" }],
+    ["an unknown crossing", { level: 3, crossing: "skip" }],
+    ["a missing crossing", { level: 3 }],
+  ])("refuses a lower line with %s before the first question", (_case, lowerLine) => {
+    const rules = { ...DEFAULT_PLACEMENT_RULES, lowerLine } as PlacementRules;
+    expect(() => begin(3, 7, inventedLadder(), rules)).toThrow("Rule lowerLine needs a level and a known crossing.");
+  });
+
+  it.each([
     ["fastClimbStep", 1],
     ["fastClimbAfterPasses", 0],
     ["probeFailWrong", 1],
@@ -802,6 +814,83 @@ describe("confirm rule", () => {
     expect(timesAsked(asked, "lv5.c3")).toBe(5);
     expect(holesOf(outcome)).toEqual(["lv5.c3"]);
     expect(outcome.start).toEqual({ levelId: "lv6", topicId: "lv6.a1" });
+  });
+});
+
+describe("crossing from Level 3 into Level 2", () => {
+  // The third group ends with a tested topic after its key topic. The boundary checks c3 first; confirmation checks c4.
+  const ladder = groupedLadder().slice(1, 4);
+  const base: PlacementRules = {
+    ...DEFAULT_PLACEMENT_RULES,
+    liveLevels: { lower: 2, upper: 4 },
+    runRootCause: false,
+  };
+  const topicCheck: PlacementRules = {
+    ...base, version: "test-topic-check", lowerLine: { level: 3, crossing: "topic-check" },
+  };
+  const upperStart = { levelId: "lv3", topicId: "lv3.a1" };
+  const lowerStart = { levelId: "lv2", topicId: "lv2.c4" };
+  const oneSlip = withTopics({ "lv2.c4": wrongFor(1) }, knowsUpTo(2));
+
+  it.each([
+    ["four of five correct", wrongFor(1), 5, upperStart],
+    ["a failed check", rightFor(1), 3, lowerStart],
+  ] as const)("starts the Grade 3 test in Level 3 and decides with %s", (_case, lastTopic, count, expected) => {
+    const child = withTopics({ "lv2.c4": lastTopic }, knowsUpTo(2));
+    const { asked, outcome } = takeTest(begin(3, 7, ladder, topicCheck), child);
+    expect(asked[0].levelId).toBe("lv3");
+    expect(timesAsked(asked, "lv2.c4")).toBe(count);
+    expect(outcome).toMatchObject({ start: expected, cutStep: null });
+  });
+
+  it("keeps the Level 3 start if the safety net stops the crossing check", () => {
+    const child = knowsUpTo(2);
+    const { asked } = takeTest(begin(3, 7, ladder, topicCheck), child);
+    const beforeCrossing = asked.findIndex(({ topicId }) => topicId === "lv2.c4");
+    expect(beforeCrossing).toBeGreaterThan(0);
+    const stopped = takeTest(begin(3, 7, ladder, { ...topicCheck, safetyNetQuestions: beforeCrossing }), child);
+    expect(timesAsked(stopped.asked, "lv2.c4")).toBe(0);
+    expect(stopped.outcome).toMatchObject({ start: upperStart, status: "early-sign", cutStep: 3 });
+  });
+
+  it("resumes an older pinned attempt with its streak rule after the topic-check rule is used", () => {
+    // Older Grade 4 attempts started in Level 3 because their stored rules start one level below school grade.
+    const before = begin(4, 7, ladder, base);
+    const first = next(before);
+    if (first === "finished") throw new Error("Expected the first question");
+    expect(first.levelId).toBe("lv3");
+    const saved = JSON.parse(JSON.stringify(answer(before, first, oneSlip(first, [])))) as PlacementState;
+    const current = takeTest(begin(3, 7, ladder, topicCheck), oneSlip);
+    const resumed = takeTest(saved, oneSlip, { roundTrip: true });
+    expect(current.outcome.start).toEqual(upperStart);
+    expect(resumed.outcome).toMatchObject({ rulesVersion: base.version, start: lowerStart });
+  });
+
+  describe("the stored basics rule", () => {
+    const basics: PlacementRules = {
+      ...base, version: "test-basics", lowerLine: { level: 3, crossing: "basics" },
+    };
+    const firstLowerTopic = { levelId: "lv2", topicId: "lv2.a1" };
+    // The child fails the Level 2 probe and the first key-topic check, but answers the first two questions on a3 right.
+    const withBasicsAnswers = (secondKey: TopicAnswers) => withTopics({ "lv2.a3": rightFor(2), "lv2.b3": secondKey }, () => false);
+
+    it.each([
+      ["three of four correct", wrongFor(1), upperStart],
+      ["two of four correct", false, firstLowerTopic],
+    ] as const)("uses first answers and asks only the missing basics question with %s", (_case, secondKey, expected) => {
+      const { asked, outcome } = takeTest(begin(3, 7, ladder, basics), withBasicsAnswers(secondKey));
+      expect(timesAsked(asked, "lv2.b3")).toBe(2);
+      expect(outcome).toMatchObject({ start: expected, cutStep: null });
+    });
+
+    it("keeps the lower start when the safety net stops the missing basics question", () => {
+      const child = withBasicsAnswers(wrongFor(1));
+      const full = takeTest(begin(3, 7, ladder, basics), child);
+      expect(full.asked.at(-1)?.topicId).toBe("lv2.b3");
+      const stopped = takeTest(begin(3, 7, ladder, { ...basics, safetyNetQuestions: full.asked.length - 1 }), child);
+      expect(timesAsked(stopped.asked, "lv2.b3")).toBe(1);
+      expect(stopped.outcome).toMatchObject({ start: firstLowerTopic, status: "early-sign", cutStep: 3 });
+    });
   });
 });
 
