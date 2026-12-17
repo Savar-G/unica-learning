@@ -7,6 +7,10 @@ export interface AuthoredExample {
   explanation: string;
 }
 
+/** The Solution of a story page: the story before its method, and the answer as a sentence after the finished sum. */
+export interface WorkedStory extends AuthoredExample { story: string; result: string }
+export const isWorkedStory = (example: AuthoredExample): example is WorkedStory => "story" in example && "result" in example;
+
 function trueEquation(equation: string): boolean {
   const common = /^LCM\(([1-9]\d{0,2}(?:, [1-9]\d{0,2}){1,2})\) = ([1-9]\d{0,5})$/.exec(equation);
   if (common) return common[1].split(", ").map(Number).reduce(lcm) === Number(common[2]);
