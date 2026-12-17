@@ -305,17 +305,20 @@ function freshest(shape: Shape, choices: unknown[], history: SheetHistory | null
 const questionsBeside = (rows: Record<Side, SideRow[]>, short: SideRow): RowQuestion[] => SIDES.flatMap(side => rows[side].filter(one => one !== short)
   .flatMap(({ row, items }) => items.map(({ question }) => ({ side, rowId: row.id, shape: row.shape.id, question, face: row.shape.face(question) }))));
 
-function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take: (shape: Shape, question: unknown) => void, history: SheetHistory | null) {
+function chooseRewrites(sheet: SnapshotSheet, side: Side, rows: SideRow[], take: (shape: Shape, question: unknown) => void, history: SheetHistory | null, beside: (one: SideRow) => RowQuestion[]) {
   const linked = sheet[side].template.id === MIXED_REWRITE_TEMPLATE
     ? rows.filter(one => one.row.shape.id === "lcm.pair").flatMap(({ row, items }) => items.map(item => lcmPairKey(row.shape.face(item.question))))
     : [];
-  for (const { row, asked, items } of rows.filter(one => isRewrite(one.row))) {
+  for (const one of rows.filter(one => isRewrite(one.row))) {
+    const { row, asked, items } = one;
     const candidates = row.shape.list!(row.limits);
     for (let index = 0; index < row.items; index++) {
       const required = row.shape.id === "frac.rewrite" ? linked.shift() : undefined;
       const choices = candidates.filter(question => asked.allows?.(question) &&
         (required === undefined || required === rewritePairKey(row.shape.face(question))));
-      if (choices.length === 0) throw new Error(`row "${row.id}" has no distinct ${required ? "rewrite for LCM " + required : "rewrite"}`);
+      // A linked rewrite needs the LCM that its own page asks, so questions kept from earlier sheets would not help it.
+      if (choices.length === 0 && required) throw new Error(`row "${row.id}" has no distinct rewrite for LCM ${required}`);
+      if (choices.length === 0) throw new ShortRow(`row "${row.id}" has no distinct rewrite`, side, row, items.map(({ question }) => question), beside(one));
       const fresh = freshest(row.shape, choices, history);
       const question = fresh[pick(asked.seedOf(index, 0), fresh.length)];
       take(row.shape, question);
@@ -340,7 +343,7 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
   if (take) {
     const linkedBack = sheet.back.template.id === MIXED_REWRITE_TEMPLATE;
     const rewriteOrder = linkedBack ? [...SIDES].reverse() : SIDES;
-    for (const side of rewriteOrder) chooseRewrites(sheet, side, rows[side], take, history);
+    for (const side of rewriteOrder) chooseRewrites(sheet, side, rows[side], take, history, one => questionsBeside(rows, one));
   }
   const sheetUsed = new Set<string>();
   const metOf = new Map<string, Met>();

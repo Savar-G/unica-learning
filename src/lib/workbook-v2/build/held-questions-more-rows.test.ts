@@ -127,6 +127,23 @@ describe("a book in which more than one row runs out", () => {
     expect(calls).toBe(held.MOST_PLANS);
   });
 
+  it("keeps questions for a row of rewrites that runs out", () => {
+    // Both sheets ask for 12 rewrites. The second may ask only 14 of those that the first can use, and the first uses some of them.
+    const { snapshot } = level(1), sheetIds = ["invented-4-2", "invented-4-3"];
+    const [earlier, later] = sheetIds.map(id => snapshot.sheets.find(sheet => sheet.id === id)!), [row] = earlier.front.rows;
+    const limits = (bottom: number, target: number) => ({ bottom: { min: 2, max: bottom }, target: { min: 4, max: target }, mode: "one" });
+    later.front = { ...structuredClone(earlier.front), rows: [{ ...row, limits: limits(5, 10) }] };
+    earlier.front.rows = [{ ...row, limits: limits(6, 15) }];
+    for (const child of [0, 1, 2]) {
+      const book = plan(child, { snapshot, sheetIds });
+      if (!book.ok) throw new Error(book.problems.join("\n"));
+      expect(asked.mock.calls.map(([short]) => (short as Error).message)).toEqual([`row "${row.id}" has no distinct rewrite`]);
+      expect(asked.mock.results[0].value).toMatchObject({ sheetId: sheetIds[1], side: "front", rowId: row.id });
+      for (const sheetId of sheetIds) expect(book.items.filter(item => item.sheetId === sheetId && item.side === "front")).toHaveLength(12);
+      expect(new Set(printedKeys(book)).size).toBe(printedKeys(book).length);
+    }
+  }, 60_000);
+
   it("never plans a book on the old rules again", () => {
     for (let child = 0; child < 12; child++) {
       plan(child, level(2, { make: inventedLevelFive, tooMany: true }));
