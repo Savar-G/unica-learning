@@ -51,7 +51,8 @@ export interface PlacementLevelRange {
  * How a start may cross down over the line (UNI-383).
  * streak: the confirm rule, five in a row on the topic below, so one slip can cross it.
  * topic-check: only a failed topic check crosses it; a check the safety net stopped does not.
- * basics: as topic-check, and the child must also miss most of four adding and subtracting questions.
+ * basics: as topic-check. Getting three or more of the four adding and subtracting questions right moves the start
+ * back above the line.
  */
 export const LINE_CROSSINGS = ["streak", "topic-check", "basics"] as const;
 export type LineCrossing = (typeof LINE_CROSSINGS)[number];
