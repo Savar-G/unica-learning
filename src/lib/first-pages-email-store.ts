@@ -10,6 +10,7 @@ import { saveEmailCopy } from "@/lib/email-copies";
 import type { SendLedger } from "@/lib/email-delivery";
 import type { DueFirstPagesEmail, FirstPagesEmailStore } from "@/lib/first-pages-email";
 import type { FirstPagesResult } from "@/lib/first-pages";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { parentUnsubscribed } from "@/lib/reminder-store";
 import { MAX_SEND_ATTEMPTS } from "@/lib/reminders";
 import { checkCard } from "@/lib/saved-card";
@@ -128,8 +129,8 @@ export function firstPagesEmailStore(admin: SupabaseClient<Database>, stripe: St
 
 /**
  * The database's reasons an email may not go now, or null: the set is no longer ready (hidden, kept by a run, another
- * family's), the test finished too long ago, the family or the child is being deleted, the parent unsubscribed, or a
- * card of the family is stored as saved. Throws when a read fails.
+ * family's), the test finished too long ago, the family or the child is being deleted, the parent unsubscribed, a card of
+ * the family is stored as saved, or a newer test placed the child below the levels sold. Throws when a read fails.
  */
 async function databaseBlocked(admin: SupabaseClient<Database>, d: DueFirstPagesEmail): Promise<string | null> {
   const [set, test, parent, removing, cards] = await Promise.all([
@@ -148,5 +149,7 @@ async function databaseBlocked(admin: SupabaseClient<Database>, d: DueFirstPages
   if (!p || p.deletion_requested_at || must(removing, "child deletion load")) return "the family or the child is being deleted";
   if ((must(cards, "card load") ?? []).length) return "the family saved a card";
   if (await parentUnsubscribed(admin, d.parentId)) return "the parent unsubscribed";
+  // UNI-383: the pages are from a Level 3 workbook, which is no longer this child's next book.
+  if (await lowerPlacement(admin, d.childId)) return "the child's newest test placed them below the levels sold";
   return null;
 }

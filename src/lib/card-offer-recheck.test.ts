@@ -13,6 +13,8 @@ import { checkCard, findSavedCard, recordConfirmedCard, recordFoundCards, record
 // answers saved, legacy_unverified.
 
 vi.mock("server-only", () => ({}));
+const newest = vi.hoisted(() => ({ lower: vi.fn() }));
+vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: newest.lower }));
 
 interface Child { country: string | null; province: string | null }
 interface Attempt { id: string; status: "completed"; parentId: string; childId: string; reportOnly: boolean; grade: number; result: { status: "placed" | "clear"; start: { levelId: string; topicId: string } | null } }
@@ -46,6 +48,7 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
 });
 
 function reset() {
+  newest.lower.mockReset().mockResolvedValue(null);
   db.child = { country: "CA", province: "BC" };
   db.attempts = new Map([[ATTEMPT, attempt()]]);
   db.reports = new Map();
@@ -420,4 +423,42 @@ it("keeps the refusal path for an older v1 report that no longer offers the card
   const { store } = savedCards(client, null);
   expect(await store.record(evidence({ metadata: { source: "report", report_id: REPORT } }))).toMatchObject({ state: "refused" });
   expect(db.legacyRegistrations).toEqual([]);
+});
+
+// UNI-383: the child's latest finished test is below the levels sold, so a card saved from an earlier report is refused.
+describe("a child since placed in Level 2", () => {
+  const LOWER = { levelId: "L2", levelName: "2", live: false };
+  const v1 = evidence({ metadata: { ref: CARD, plan: "one", price: "79.99", source: "report", report_id: REPORT } });
+  const unnamed = evidence({ metadata: { ref: CARD, plan: "one", price: "79.99" } });
+
+  it.each([["an earlier v2 report", evidence()], ["an older report", v1], ["a card that names no report", unnamed]])("refuses the card of %s and records nothing", async (_from, saved) => {
+    reset();
+    db.reports.set(REPORT, { child_id: CHILD, cta: "card" });
+    newest.lower.mockResolvedValue(LOWER);
+    const { cards, keepPlan } = seams([saved]);
+    expect(await recordSavedCard(saved, cards)).toEqual({ state: "refused", savedBefore: false, removed: true });
+    expect(db.card.card_saved_at).toBeNull();
+    expect(db.alerts).toMatchObject([{ detail: "waitlist" }]);
+    expect(keepPlan).not.toHaveBeenCalled();
+    expect(newest.lower.mock.calls[0][1]).toBe(CHILD);
+  });
+
+  it.each([["an earlier v2 report", evidence()], ["an older report", v1]])("records nothing for %s when the newest test cannot be read", async (_from, saved) => {
+    reset();
+    db.reports.set(REPORT, { child_id: CHILD, cta: "card" });
+    newest.lower.mockRejectedValue(new Error("down"));
+    const { cards, keepPlan } = seams([saved]);
+    const answer = await recordSavedCard(saved, cards).catch(() => "threw");
+    expect(answer).not.toMatchObject({ state: "saved" });
+    expect(db.card.card_saved_at).toBeNull();
+    expect(keepPlan).not.toHaveBeenCalled();
+  });
+
+  it("refuses the card of the Level 2 result itself", async () => {
+    reset();
+    db.attempts.set(ATTEMPT, attempt({ result: { status: "placed", start: { levelId: "L2", topicId: "2-7" } } }));
+    const { cards } = seams([evidence()]);
+    expect(await recordSavedCard(evidence(), cards)).toMatchObject({ state: "refused" });
+    expect(db.card.card_saved_at).toBeNull();
+  });
 });

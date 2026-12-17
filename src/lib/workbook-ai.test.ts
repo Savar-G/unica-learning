@@ -297,7 +297,7 @@ describe("explicit Codex workbook subscriptions", () => {
       template: workbookTemplate(), fit: () => ({ fits: async () => ({ ok: true }) }), engine: fakePrintEngine(),
       source: {
         inputs: async () => ({ parentId, name: "Synthetic", grade: 3, province: "BC", profile: null, workbooks: [] }),
-        prepareProfile: async () => ({ ok: true, profile: null }),
+        prepareProfile: async () => ({ ok: true, profile: null }), placedLower: async () => null,
       },
       newId: () => crypto.randomUUID(), qrToken: () => "synthetic-token", fileKey: () => "synthetic",
       now: () => now().getTime(), budgetMs: 1, build: "provider-test",

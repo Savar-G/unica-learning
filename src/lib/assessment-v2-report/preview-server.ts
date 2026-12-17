@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isClearlyRushed } from "@/lib/assessment-v2-attempt/report-reliability";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
 import { toJson, type Database } from "@/lib/database";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { adminClient } from "@/lib/supabase-admin";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
@@ -43,6 +44,7 @@ async function currentPreview(db: DB, parentId: string, attemptId: string): Prom
   const result = attempt.result;
   if (attempt.parentId !== parentId || !childId || attempt.status !== "completed" || attempt.reportOnly
     || !result?.start || result.status === "clear") return null;
+  if (await lowerPlacement(db, childId)) return null;
   if (isClearlyRushed(stored)) {
     if (!attempt.rushedSeenAt) return null;
     const retake = await readReportRetake(db, parentId, attemptId);

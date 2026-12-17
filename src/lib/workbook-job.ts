@@ -223,6 +223,11 @@ export interface WorkbookJobSource {
   nextBookPlan?(snapshotId: string): Promise<NextBookRunBook>;
   /** Read only the report recommendation, test duration and device for this plan's assessment. */
   planningMetadata?(assessmentId: string): Promise<Pick<import("./workbook-signals").BookSignalsInput, "report" | "device">>;
+  /**
+   * Why a child placed below the levels sold gets no book (lowerPlacementProblem, UNI-383), or null. Throws on a failed
+   * read. Read at the start of every call that writes the book, so a run queued or stopped before the newer test ends.
+   */
+  placedLower(childId: string): Promise<string | null>;
   /** Null when there is no such child. */
   inputs(childId: string): Promise<ChildInputs | null>;
   /** Refreshes the profiles only before the run has a frame. False refuses a book from incomplete assessment facts. */
@@ -460,6 +465,8 @@ export async function runWorkbookJob(runId: string, deps: WorkbookJobDeps, o: { 
   try {
     for (;;) {
       try {
+        const lower = await deps.source.placedLower(claimed.childId);
+        if (lower) throw new Refusal(lower);
         let draft = await deps.drafts.draft(claimed.draftKey);
         if (draft) {
           // A call that only renders the stored draft renders it with the templates of the code the run started on.
