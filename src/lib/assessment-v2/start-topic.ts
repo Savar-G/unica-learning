@@ -41,8 +41,20 @@ export function* place(search: Search, line: TopicLine, startRung: number): Aski
   if (search.cut !== null && start >= line.end) start = line.below(line.end)!;
   if (search.cut === null) start = yield* confirm(search, line, start, holes);
   if (search.cut === null) start = yield* basics(search, line, start);
+  if (search.cut !== null && search.rules.lowerLine?.crossing === "topic-check") {
+    const aboveRung = lineRung(search.rules);
+    const above = line.first(aboveRung);
+    if (start < above) {
+      const lowerRung = line.rungOf(start);
+      const lowerTopics = line.topics.slice(line.first(lowerRung), line.first(lowerRung + 1));
+      // Quick probe misses do not establish a gap, and a fresh pass replaces the earlier verdict.
+      if (!lowerTopics.some(({ id }) => search.verdictOf(id) === false)) {
+        return { start: above, holes: [], workingRung: aboveRung };
+      }
+    }
+  }
   if (start < line.end) start = line.walkDownUntested(start);
-  // Only the basics crossing can lift the start above the working level it found.
+  // The basics crossing can also lift the start above the working level it found.
   const lifted = search.rules.lowerLine && start < line.end ? Math.max(workingRung, line.rungOf(start)) : workingRung;
   return { start, holes: holes.filter((t) => t < start), workingRung: lifted };
 }

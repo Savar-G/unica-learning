@@ -91,6 +91,7 @@ const wrongFor = (n: number) => (askedBefore: number) => askedBefore >= n;
 
 const holesOf = (outcome: ReturnType<typeof result>) =>
   outcome.gapTopics.filter((gap) => gap.source === "hole").map((gap) => gap.topicId);
+const topicOf = (outcome: ReturnType<typeof result>, topicId: string) => outcome.topicStates.find((t) => t.topicId === topicId);
 const timesAsked = (asked: ServedQuestion[], topicId: string) => asked.filter((q) => q.topicId === topicId).length;
 const mostOnOneTopic = (asked: ServedQuestion[]) => Math.max(0, ...asked.map((q) => timesAsked(asked, q.topicId)));
 
@@ -894,6 +895,121 @@ describe("crossing from Level 3 into Level 2", () => {
   });
 });
 
+describe("the question limit at the Level 3 line", () => {
+  // Level 2 uses the same topic numbers and key positions as its placement bank. Other levels use the grouped fixture.
+  const ladder = groupedLadder().slice(1, 8);
+  ladder[0].groups = [7, 14, 20].map((last, group) => ({
+    id: `lv2.group-${group + 1}`,
+    topics: Array.from({ length: last - group * 7 }, (_, i) => {
+      const n = group * 7 + i + 1;
+      const id = `2-${n}`;
+      return {
+        id, key: n === last, tested: true, buildsOn: [],
+        questions: Array.from({ length: QUESTIONS_PER_TOPIC }, (_, q) => ({ id: `${id}.q${q}`, prompt: `${id} prompt ${q}` })),
+      };
+    }),
+  }));
+  const base: PlacementRules = {
+    ...DEFAULT_PLACEMENT_RULES, liveLevels: { lower: 2, upper: 8 }, runRootCause: false,
+  };
+  const topicCheck: PlacementRules = { ...base, lowerLine: { level: 3, crossing: "topic-check" } };
+  const upperStart = { levelId: "lv3", topicId: "lv3.a1" };
+  const rightIn = (script: string): TopicAnswers => (askedBefore) => script[askedBefore] === "R";
+  const longPass = "RRWRWRR";
+  const longPassAfterMiss = "WRRRWRR";
+  const longFailAfterMiss = "WRRRWRW";
+  // Two correct probe answers and one miss, then four right out of seven in the fresh check. Ten questions per level.
+  const failHigherProbe: Child = (question, asked) =>
+    rungOf(question) > 2 && "RRWRRWRWRW"[asked.filter((q) => q.levelId === question.levelId).length] === "R";
+  const laterKeyStop = withTopics({ "2-7": rightIn(longPassAfterMiss), "2-14": true, "2-20": false }, failHigherProbe);
+
+  function take(grade: number, child: Child, rules = topicCheck) {
+    return takeTest(begin(grade, 7, ladder, rules), child);
+  }
+
+  it("keeps a Grade 8 child at Level 3 when the third Level 2 key check cannot start", () => {
+    const { asked, outcome } = take(8, laterKeyStop);
+    expect(probedRungs(outcome)).toEqual([7, 5, 3, 2]);
+    expect(asked).toHaveLength(41);
+    expect(outcome).toMatchObject({ start: upperStart, workingLevel: "lv3", status: "early-sign", cutStep: 3, gapTopics: [] });
+    expect(topicOf(outcome, "2-20")).toMatchObject({ state: "not-finished", answers: [false], verdict: null });
+    // The failed quick probes remain evidence. They do not turn a topic's missing verdict into a failure.
+    expect(outcome.levelEvidence.slice(0, 2)).toEqual([
+      { levelId: "lv2", state: "not-passed" },
+      { levelId: "lv3", state: "not-passed" },
+    ]);
+  });
+
+  it("keeps a Grade 8 child in Level 2 when a fresh check failed before the limit", () => {
+    // The only probe miss is 2-14. Its seven fresh questions leave no time to start the check on 2-7.
+    const child = withTopics({ "2-7": true, "2-14": rightIn("WRRWRWRW"), "2-20": true }, failHigherProbe);
+    const { asked, outcome } = take(8, child);
+    expect(asked).toHaveLength(40);
+    expect(outcome).toMatchObject({
+      start: { levelId: "lv2", topicId: "2-1" }, workingLevel: "lv2", status: "early-sign", cutStep: 3,
+    });
+    expect(topicOf(outcome, "2-14")?.verdict).toBe(false);
+    expect(topicOf(outcome, "2-7")?.state).toBe("not-finished");
+    expect(outcome.levelEvidence[0]).toEqual({ levelId: "lv2", state: "not-passed" });
+  });
+
+  it("still starts the third Level 2 check after 35 questions in Grade 6's longest path without retesting a failed key", () => {
+    const child = withTopics({
+      "2-7": rightIn(longPassAfterMiss), "2-14": rightIn(longPass), "2-20": rightIn(longPassAfterMiss),
+    }, failHigherProbe);
+    const { asked, outcome } = take(6, child);
+    expect(probedRungs(outcome)).toEqual([5, 3, 2]);
+    expect(asked[35].topicId).toBe("2-20");
+    expect(timesAsked(asked, "2-20")).toBe(7);
+    expect(outcome).toMatchObject({ start: upperStart, workingLevel: "lv3", status: "early-sign", cutStep: 3 });
+    expect(outcome).toEqual(take(6, child, base).outcome);
+  });
+
+  it.each([3, 4, 5, 6])("ignores an earlier failed check that passed on a fresh check in Grade %i", (grade) => {
+    // The hole search first finds a gap at 2-7. Passing the fresh check clears it after the budget is spent.
+    const midway = grade === 6 ? true : rightIn(longPass);
+    const child = withTopics({
+      "2-4": midway, "2-6": midway, "2-7": rightIn(`${longFailAfterMiss}RRR`),
+      "2-14": grade === 6 ? true : rightIn(longPass), "2-20": false,
+    }, failHigherProbe);
+    const { asked, outcome } = take(grade, child);
+    expect(asked).toHaveLength(grade === 6 ? 40 : 42);
+    expect(outcome).toMatchObject({ start: upperStart, workingLevel: "lv3", status: "early-sign", cutStep: 3, gapTopics: [] });
+    expect(topicOf(outcome, "2-7")).toMatchObject({ verdict: true, state: "passed-test-questions" });
+    expect(topicOf(outcome, "2-20")?.state).toBe("not-finished");
+  });
+
+  it("keeps the start above the line when locate cannot start the first key check", () => {
+    const { asked, outcome } = take(8, laterKeyStop, { ...topicCheck, safetyNetQuestions: 33 });
+    expect(asked).toHaveLength(33);
+    expect(outcome).toMatchObject({ start: upperStart, workingLevel: "lv3", status: "early-sign", cutStep: 3, gapTopics: [] });
+    expect(topicOf(outcome, "2-7")).toMatchObject({ state: "not-finished", answers: [false], verdict: null });
+  });
+
+  it("keeps the early sign and the level where the limit stopped the step 2 climb", () => {
+    const rules = { ...topicCheck, safetyNetQuestions: 3 };
+    const { outcome } = take(3, () => true, rules);
+    expect(outcome).toMatchObject({
+      start: { levelId: "lv4", topicId: "lv4.a1" }, workingLevel: "lv4", status: "early-sign", cutStep: 2, gapTopics: [],
+    });
+    expect(outcome.levelEvidence.slice(0, 3)).toEqual([
+      { levelId: "lv2", state: "not-asked" },
+      { levelId: "lv3", state: "checked" },
+      { levelId: "lv4", state: "not-finished" },
+    ]);
+  });
+
+  it.each([undefined, "streak", "basics"] as const)("keeps the stopped start for the saved crossing %s", (crossing) => {
+    const rules: PlacementRules = crossing ? { ...base, lowerLine: { level: 3, crossing } } : base;
+    for (const [safetyNetQuestions, lowerTopic] of [[33, "2-1"], [40, "2-15"]] as const) {
+      const { outcome } = take(8, laterKeyStop, { ...rules, safetyNetQuestions });
+      expect(outcome).toMatchObject({
+        start: { levelId: "lv2", topicId: lowerTopic }, workingLevel: "lv2", status: "early-sign", cutStep: 3, gapTopics: [],
+      });
+    }
+  });
+});
+
 describe("Clear", () => {
   it("needs the top level's last topic right 5 of 5", () => {
     const clear = placeWith(20, knowsUpTo(12));
@@ -1275,7 +1391,6 @@ describe("safety net: stop paths", () => {
 
 describe("result record", () => {
   const stateOf = (outcome: ReturnType<typeof result>, levelId: string) => outcome.levelEvidence.find((l) => l.levelId === levelId)?.state;
-  const topicOf = (outcome: ReturnType<typeof result>, topicId: string) => outcome.topicStates.find((t) => t.topicId === topicId);
 
   it("gives every level one evidence state, lowest first", () => {
     // Probe 5 fails, levels 3 and 4 pass; the confirm rule moves the start down into level 4. lv2.b2 is asked only in step 4.
