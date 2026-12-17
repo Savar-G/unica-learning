@@ -68,6 +68,20 @@ function extractIndentedRunBlock(jobBlock, stepName) {
   return lines.join("\n").trim();
 }
 
+test("only main seeds an exact locked install before tests, keeping script-free installs separate", () => {
+  const workflow = readWorkflow();
+  const action = readFileSync(path.join(ROOT, ".github/actions/dependencies/action.yml"), "utf8");
+  for (const job of ["unit", "pr-unit", "engine", "maya-behaviour", "scan-binding-scale", "family-zones",
+    "lint-and-types", "voice-worker", "assessment-bars", "parent-journey"]) {
+    assert.match(getJobBlock(workflow, job), /package-manager-cache: false\n      - name: Restore dependencies\n        uses: \.\/\.github\/actions\/dependencies\n/);
+  }
+  assert.match(action, /hashFiles\('package-lock.json', 'package.json', '.npmrc', '.github\/actions\/dependencies\/action.yml'\)/);
+  assert.match(action, /if: steps.modules.outputs.cache-hit != 'true'\n      shell: bash\n      run: npm ci --no-audit --no-fund\n/);
+  assert.match(action, /if: github.event_name == 'push' && github.ref == 'refs\/heads\/main' && github.job == 'lint-and-types' && steps.modules.outputs.cache-hit != 'true'\n      uses: actions\/cache\/save@/);
+  assert.doesNotMatch(action, /restore-keys|continue-on-error/);
+  assert.match(getJobBlock(workflow, "report-checkout"), /npm ci --ignore-scripts/);
+});
+
 test("every engine test file is owned by exactly one job in full mode and in affected mode", () => {
   const workflow = readWorkflow();
   const unitJob = getJobBlock(workflow, "unit");
@@ -138,7 +152,7 @@ test("every file of the scan matrix runs on its own runner in full mode and only
   assert.equal((scaleJob.match(/^\s*(?:- )?if:/gm) ?? []).length, 1);
   assert.deepEqual(
     scaleJob.split("\n").map((l) => l.trim().replace(/^- /, "")).filter((l) => /^run:/.test(l)),
-    ["run: npm ci --no-audit --no-fund", "run: npm test -- src/lib/${{ matrix.file }}.test.ts --maxWorkers=1"],
+    ["run: npm test -- src/lib/${{ matrix.file }}.test.ts --maxWorkers=1"],
   );
   for (const weaker of ["continue-on-error", "--retry", "--passWithNoTests", "--testTimeout", "--bail", "exclude:", "|| true"]) {
     assert.equal(scaleJob.includes(weaker), false, `scan-binding-scale must not use ${weaker}`);
@@ -393,7 +407,7 @@ test("every CI job that runs engine tests requires the pinned Typst install, and
   assert.ok(engineJob && unitJob && prUnitJob);
 
   const installIndex = engineJob.indexOf("run: npm run typst:install");
-  assert.ok(installIndex > engineJob.indexOf("npm ci"), "engine must install Typst after npm ci");
+  assert.ok(engineJob.includes("uses: ./.github/actions/dependencies") && installIndex > engineJob.indexOf("uses: ./.github/actions/dependencies"), "engine must install Typst after npm ci");
   assert.ok(installIndex < engineJob.indexOf("npm test -- src/lib/workbook-v2/"), "engine must install Typst before tests");
   const installStep = engineJob.slice(engineJob.indexOf("- name: Install the pinned Typst"), engineJob.indexOf("- name:", installIndex));
   assert.equal(installStep.includes("continue-on-error"), false, "Typst install in engine must be required (no continue-on-error)");
@@ -430,7 +444,7 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
   assert.equal(engineJob.includes("services:"), false, "engine needs no database");
   assert.equal(engineJob.includes("chromium"), false, "engine must not unpack Chromium");
   assert.match(engineJob, /fetch-depth: 1/);
-  assert.match(engineJob, /cache: npm/);
+  assert.ok(engineJob.includes("uses: ./.github/actions/dependencies"));
   assert.match(engineJob, /run: npm run check:guard/);
   assert.match(engineJob, /run: npm run engine:typecheck/);
 
@@ -491,7 +505,7 @@ test("the assessment launch bars run as their own job, on one machine with every
   assert.match(job, /timeout-minutes: 8\n/);
   assert.deepEqual(
     job.split("\n").map((l) => l.trim().replace(/^- /, "")).filter((l) => /^run:/.test(l)),
-    ["run: npm ci --no-audit --no-fund", "run: npm run assessment:bars"],
+    ["run: npm run assessment:bars"],
   );
   for (const weaker of ["continue-on-error", "--children", "--seeds", "--fuzz", "|| true", "matrix:"]) {
     assert.equal(job.includes(weaker), false, `assessment-bars must not use ${weaker}`);

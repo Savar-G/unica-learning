@@ -132,8 +132,9 @@ jobs:
         timeout-minutes: 4
         with:
           node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 5
       # Unpack @sparticuz/chromium once before parallel workers start so concurrent Chromium test files never race
       # on writing /tmp/chromium (spawn ETXTBSY).
@@ -161,8 +162,9 @@ jobs:
         timeout-minutes: 4
         with:
           node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 5
       - name: Unpack Chromium
         run: node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
@@ -204,8 +206,9 @@ jobs:
         timeout-minutes: 4
         with:
           node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 5
       - name: Install the pinned Typst
         run: npm run typst:install
@@ -282,8 +285,9 @@ jobs:
         timeout-minutes: 4
         with:
           node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 5
       # Public ubuntu-24.04 runners have 4 vCPUs; running all three independent files with --maxWorkers=3 gives each
       # file its own CPU core while retaining every behaviour, all three seeds and the same 60 s test timeout.
@@ -314,8 +318,9 @@ jobs:
         timeout-minutes: 4
         with:
           node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 5
       - run: npm test -- src/lib/${{ matrix.file }}.test.ts --maxWorkers=1
         timeout-minutes: 9
@@ -350,8 +355,9 @@ jobs:
         timeout-minutes: 4
         with:
           node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 5
       - run: node scripts/generate-family-zones.mjs --check
         timeout-minutes: 1
@@ -428,8 +434,9 @@ jobs:
         timeout-minutes: 4
         with:
           node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 5
       - name: Architectural guardrails
         env:
@@ -480,8 +487,9 @@ jobs:
         timeout-minutes: 4
         with:
           node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 5
       - name: Architectural guardrails
         run: npm run check:guard
@@ -518,8 +526,9 @@ jobs:
         timeout-minutes: 4
         with:
           node-version: '22.23.2'
-          cache: npm
-      - run: npm ci --no-audit --no-fund
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 5
       - name: Simulate the placement test and check every launch bar
         run: npm run assessment:bars
@@ -569,14 +578,13 @@ jobs:
         timeout-minutes: 2
         with:
           node-version: '22.23.2'
-          cache: npm
-      - name: Install dependencies (timed)
+          package-manager-cache: false
+      - name: Restore dependencies
+        uses: ./.github/actions/dependencies
         timeout-minutes: 3
+      - name: Unpack Chromium
         run: |
-          start=$(date +%s%3N)
-          npm ci --no-audit --no-fund
           node -e 'import("@sparticuz/chromium").then(async (m) => console.log(await m.default.executablePath()))'
-          echo "timing install $(( $(date +%s%3N) - start ))" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Install pinned PostgREST
         timeout-minutes: 1
         run: |
