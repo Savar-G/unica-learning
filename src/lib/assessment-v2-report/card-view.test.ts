@@ -241,6 +241,26 @@ describe("the road to scale", () => {
     expect(html).not.toContain("report-v2-road-continuation");
   });
 
+  it("adds later grades the test pinned, and changes nothing else on the report", () => {
+    const input = startInput(3, "3", "3-11");
+    const only3 = { ...input.planning.path, afterGoal: [], stopsAt: "4" };
+    input.planning.path = only3;
+    const without = reportCardView(input);
+    const grades = [level3, level4, level5, level6].map(({ unicaLevel, topics }) => ({ levelName: unicaLevel, topics }));
+    const within = reportCardView({ ...input, testedGrades: grades });
+    if (!without?.reach || !within?.reach) throw new Error("Expected both roads");
+    expect(without.reach.continuation).toEqual([]);
+    expect(within.reach.continuation.map(({ grade, size }) => [grade, size])).toEqual([["Grade 4", 20], ["Grade 5", 20]]);
+    expect({ ...within, reach: { ...within.reach, continuation: [] } }).toEqual(without);
+    expect(input.planning.path).toBe(only3);
+  });
+
+  it("does not jump over a grade the test did not pin", () => {
+    const input = startInput(3, "3", "3-11");
+    input.planning.path = { ...input.planning.path, afterGoal: [], stopsAt: "4" };
+    expect(reportCardView({ ...input, testedGrades: [level3, level5].map(({ unicaLevel, topics }) => ({ levelName: unicaLevel, topics })) })?.reach?.continuation).toEqual([]);
+  });
+
   it("stops before a later grade whose topics were only partly read", () => {
     const input = startInput(3, "3", "3-9");
     const after = input.planning.path.afterGoal.find(({ levelName }) => levelName === "5");
