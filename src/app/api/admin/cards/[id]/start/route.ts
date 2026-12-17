@@ -88,7 +88,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
       }
       const result = await startPlan(s, { cardSetup: card.id, customer: card.stripe_customer_id, price, deliveryConfirmed: true, ...billingMethod }, undefined, undefined, liveReferralStarts(s));
       if (!result.ok) return Response.json(result, { status: 409 });
-      await auditStartedPlanPlacement(service, card.child_id);
+      const placementAudit = auditStartedPlanPlacement(service, card.child_id);
       // A separate activity write has at most 300 ms, even if its transport ignores cancellation.
       let activityTimer: ReturnType<typeof setTimeout> | undefined;
       try {
@@ -101,7 +101,9 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
       } catch { console.error("[customer-activity] plan confirmation not recorded"); }
       finally { clearTimeout(activityTimer); }
       const access = await openAccess({ customer: card.stripe_customer_id, cardSetup: card.id, generation: result.generation, startedAt });
-      return Response.json({ ...result, access, confirmation: await confirm(card.id, result.generation, result.monthlyPrice ?? price, result.firstChargeAt, new URL(request.url).origin) });
+      const confirmation = await confirm(card.id, result.generation, result.monthlyPrice ?? price, result.firstChargeAt, new URL(request.url).origin);
+      await placementAudit;
+      return Response.json({ ...result, access, confirmation });
     } finally {
       if (releaseHold) await endCardOperation(service, card.id);
     }

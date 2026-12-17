@@ -178,6 +178,36 @@ it.each(["lower", "unread"] as const)("alerts without changing the successful st
   } finally { setProductObserver(null); }
 });
 
+it.each(["slow", "stuck"] as const)("runs a %s post-start placement read alongside the remaining staff work", async (kind) => {
+  const baseline = await (await POST(request(), context)).json();
+  f.confirm.mockClear();
+  vi.useFakeTimers();
+  const alert = vi.fn();
+  setProductObserver(alert);
+  try {
+    f.lower.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        if (kind === "slow") setTimeout(() => resolve(null), 1000);
+      }));
+    const result = POST(request(), context);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.confirm).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(alert).not.toHaveBeenCalled();
+    if (kind === "stuck") await vi.advanceTimersByTimeAsync(2000);
+
+    const response = await result;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(baseline);
+    if (kind === "stuck") {
+      expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "workbook.v2_book_failed", attributes: { step: "level" } });
+    } else expect(alert).not.toHaveBeenCalled();
+  } finally {
+    setProductObserver(null);
+    vi.useRealTimers();
+  }
+});
+
 it.each([
   { scenario: "no matching plan", plans: [], reason: null, release: true },
   { scenario: "matching plan", plans: [{ customer: "customer", metadata: { start_key: "start-key" } }], reason: "plan_found", release: true },

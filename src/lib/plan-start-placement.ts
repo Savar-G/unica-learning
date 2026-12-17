@@ -18,7 +18,7 @@ export async function auditStartedPlanPlacement(db: Db, child: string): Promise<
       timer = setTimeout(() => {
         controller.abort();
         reject(new Error("Placement read timed out"));
-      }, 300);
+      }, 3_000);
     });
     if (!await Promise.race([lowerPlacement(db, child, controller.signal), deadline])) return;
   } catch {

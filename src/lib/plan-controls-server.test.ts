@@ -5,8 +5,10 @@ import type {Database} from "@/lib/database";
 const f=vi.hoisted(()=>({db:null as unknown,client:null as unknown}));
 vi.mock("server-only",()=>({}));
 vi.mock("@/lib/referral-server",()=>({liveReferralStarts:()=>undefined}));
-vi.mock("@/lib/supabase-auth",()=>({adminClient:()=>f.db}));
+vi.mock("@/lib/supabase-auth",()=>({adminClient:()=>f.db, parentId:async()=>"parent", sessionClient:async()=>null}));
+vi.mock("@/lib/parent-dashboard-access",()=>({planManagementAccess:async()=>true}));
 vi.mock("@/lib/stripe",async original=>({...await original<typeof import("@/lib/stripe")>(),stripe:()=>f.client}));
+import { POST as restartRoute } from "@/app/api/account/plan/restart/route";
 import {checkCardRow} from "@/lib/card-reconcile";
 import {supabaseCardRows} from "@/lib/card-reconcile-server";
 import {endStuckPlanStart} from "@/lib/stripe";
@@ -423,6 +425,25 @@ describe("a child placed in Level 2", () => {
     expect(await restartFamilyPlan("parent", card)).toEqual({ ok: false, error: "placed_lower" });
     expect(await restartFamilyPlan("parent", card, "a".repeat(64))).toEqual({ ok: false, error: "placed_lower" });
     untouched(b);
+  });
+
+  it("alerts staff about a blocked parent restart with no leftover hold", async () => {
+    const b = fixture();
+    b.tests([lower]);
+    const alert = vi.fn();
+    setProductObserver(alert);
+    try {
+      const response = await restartRoute(new Request("https://example.test/api/account/plan/restart", {
+        method: "POST", headers: { origin: "https://example.test", "content-type": "application/json" },
+        body: JSON.stringify({ card, action: "confirm", token: "a".repeat(64) }),
+      }));
+      expect(response.status).toBe(409);
+      expect(await response.json()).toEqual({ ok: false, error: "placed_lower" });
+      expect(b.holds.size).toBe(0);
+      expect(b.subscriptionReads()).toBe(0);
+      expect(b.providerWrites).toHaveLength(0);
+      expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "workbook.v2_book_failed", attributes: { step: "level" } });
+    } finally { setProductObserver(null); }
   });
 
   it("is refused on confirm when the newer test finished after the parent saw the price", async () => {
