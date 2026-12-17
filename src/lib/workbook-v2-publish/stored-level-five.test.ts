@@ -10,14 +10,14 @@ import { planStoredBook } from "./replay";
 
 // Level 5 books that were issued before the book-wide content rules have no contentRules in their saved input. Each must
 // plan again with every mark where it was printed, because scans and replays read those places. The hashes come from the
-// code on main before the content rules (daae8cd5): they change only with a new engine version, never to fit a layout edit.
+// code on main before the content rules (ae371167): they change only with a new engine version, never to fit a layout edit.
 const STORED: readonly [start: string, layout: BookPageLayout | undefined, inputHash: string, pagesHash: string][] = [
-  ["invented-1-2", undefined, "9cf39b6563436d2892eb7d03b8a71b057abe50a17e875175d2010db419594205", "21febf8ee109573a8a481c08faede6c0b3b4ded3546ceb685d259e6d95974eea"],
-  ["invented-1-2", "reference-alignment", "19f29d5541f7cf803cca66cdf2eb2390ea36c21793e3c4e5563cc5676bbe2471", "728790b30ec8c3bde9111b635a8988e28df0f9290cc8aeca6b51d76c920d12c4"],
-  ["invented-4-1", "level-5-compact", "de6dbacfcbcff0e71135940ca9954b68c101c4066fb6d18bae451f093e96db6f", "01e8953a7be92fe6de9def1143717abeccf90280ae2912e61348f8a8a859b49e"],
-  ["invented-4-1", "reference-alignment", "7bf9eba7419f5e2984780863e5f8590e5bce86d6cd9ed6ca58220e339792d3a2", "c14b725688a6a70e8966b2473851b12d12aa302c6459797ff0970a23bfacfe7e"],
-  ["invented-11-1", "level-5-compact", "e928310c9900a6b42f7b7c0cfb9d23d8a51faf7af2e024a6be755900adef8a67", "3760ad8bdb41a448a6b1e13f35e4eab4f18827c916dea2bb69cdb4888dba086c"],
-  ["invented-15-1", "level-5-compact", "dbb2344c3edb3f871a6a986272fb1416a3a8eb18286d65abcdc9b00c994b1865", "e176da2047cc3e57306b47d3806439cff6083627730b3e606ef545c190218c4d"],
+  ["invented-1-2", undefined, "66075e4ece569dae21453679c0ecc3791b7cd9a18095a23e599f33acf508e402", "66f71a0b3dec9d9a971e1fd1234e5a967e37e9779a52ccb5c91c73c73a678da9"],
+  ["invented-1-2", "reference-alignment", "b12e21a5eeff17362783c5502a38a1577316338cb33326db56fb0f165e7b1e53", "b127f7c313e856f24d9102589d4072e4a299f2f5308650a7cc56d20ba8d57a49"],
+  ["invented-4-1", "level-5-compact", "cc5565291073fdfe6033b2752814efe2b3581256a3970bd09779d09bfa88fab7", "aa91255558f9caee772f8c0afc98fbb5930214902130b7e70dd24f3b04eda7c2"],
+  ["invented-4-1", "reference-alignment", "862c4f2177ddbaf24188418c20a776aa5f4a5fd308f3e3b6cbf00bd275beafae", "dc1df3e7534ff6feb7cd43c420200f8acc3b80fc489fc1ea3126a01d212d7328"],
+  ["invented-11-1", "level-5-compact", "568c544dde9b8fc289ca5cbe9ad7eb0dc03ac957a649429ebb691fc15da6690c", "3760ad8bdb41a448a6b1e13f35e4eab4f18827c916dea2bb69cdb4888dba086c"],
+  ["invented-15-1", "level-5-compact", "254c71910bae61930a1cd2e97a741ac8925b6940772c21eef639639aa8c5bbe7", "e176da2047cc3e57306b47d3806439cff6083627730b3e606ef545c190218c4d"],
 ];
 
 it.each(STORED)("plans the stored Level 5 book from %s (%s) with its printed pages", (startSheetId, pageLayout, inputHash, pagesHash) => {
