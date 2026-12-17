@@ -146,8 +146,9 @@ describe("new placement on a frozen live range", () => {
       expect(view.headline).toBe("Passed Level 8.");
       expect(view.subline).toBe("Your child passed the highest level checked in this test.");
     } else {
-      expect(view.headline).toBe("Grade 3 work, where your child starts");
+      expect(view.headline).toBe("Level 3 looks like the right place for your child to start.");
       expect(view.startTopicLabel).toBe("Whole numbers");
+      expect(view.whereText).toContain("Your child starts at Level 3 with Whole numbers.");
     }
   });
 
