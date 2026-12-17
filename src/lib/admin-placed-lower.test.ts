@@ -167,7 +167,7 @@ describe("the reads", () => {
   it("lists the child whose newest finished test is in Level 2, and never reads the contact details of anyone else", async () => {
     const { rows, unavailable } = await load();
     expect(unavailable).toBe(false);
-    expect(rows).toEqual([{ childId: id(1), parentId: id(11), child: "Leah", parent: { name: "Pat", email: "pat@example.invalid", phone: null }, completedAt: "2026-12-10T00:00:00Z",
+    expect(rows).toEqual([{ resultId: id(101), childId: id(1), parentId: id(11), child: "Leah", parent: { name: "Pat", email: "pat@example.invalid", phone: null }, completedAt: "2026-12-10T00:00:00Z",
       placed: { level: "Level 2", topic: "2-7" }, has: ["Ended plan", "Saved card"], waitlist: { kind: "not-joined" }, followUp: null, reopened: null, otherContact: null }]);
     expect(calls.filter((call) => call.name === "admin_parents").every((call) => !call.url.search.includes(id(12)))).toBe(true);
   });
@@ -220,7 +220,7 @@ describe("the reads", () => {
 
   it("finds a follow-up past the first page of notes, and one from more than a year ago", async () => {
     tables.admin_customer_history = [note(300, "2026-12-11T00:00:00Z", followUpNote(RESULT, "Called.")), ...Array.from({ length: 60 }, (_, n) => note(400 + n, "2026-12-12T00:00:00Z", "Another note."))];
-    expect((await load()).rows[0].followUp).toEqual({ at: "2026-12-11T00:00:00Z", by: "Staff", text: "Called." });
+    expect((await load()).rows[0].followUp).toEqual({ id: id(300), at: "2026-12-11T00:00:00Z", by: "Staff", text: "Called." });
     tables.assessment_v2_attempts = [attempt(101, 1, 11, "2-7", "2025-10-01T00:00:00Z")];
     tables.admin_customer_history = [note(300, "2025-10-02T00:00:00Z", followUpNote(RESULT, "Called."))];
     expect((await load()).rows[0].followUp).toMatchObject({ text: "Called." });
