@@ -14,7 +14,8 @@
 --     either finish function fails with its 'changed' reason instead of reaching the revision lock. A printed book keeps
 --     its own refusal, and an open book's layout request passes the lock.
 -- One session cannot run two calls at once, so the probe checks what the locks make atomic: the void and its stop commit
--- together, and a worker after it finds its batch stopped.
+-- together, and a worker after it finds its batch stopped. A missing value never passes a check: each required value is
+-- compared with is distinct from, or must be true.
 begin;
 set local statement_timeout = '15s';
 do $$
@@ -100,7 +101,7 @@ begin
   perform set_config('request.jwt.claim.sub', admin::text, true);
   perform set_config('request.jwt.claims', jsonb_build_object('sub', admin, 'role', 'authenticated')::text, true);
   execute 'set local role authenticated';
-  if not public.is_admin() then raise exception 'probe_admin_not_admin'; end if;
+  if public.is_admin() is distinct from true then raise exception 'probe_admin_not_admin'; end if;
   select coalesce(array_agg(id order by id), '{}') into ids from public.admin_production_books() where child_id = c_rep;
   if ids is distinct from (select array_agg(x order by x) from unnest(array[r1, r2, r_new]) x) then raise exception 'replacement_books %', ids; end if;
   select coalesce(array_agg(id order by id), '{}') into ids from public.admin_production_runs() where child_id = c_rep;
@@ -126,10 +127,10 @@ begin
   r := public.send_workbook_comments(w_edit, 1, admin, 'probe@example.invalid', 'mac');
   if r->>'status' is distinct from 'queued' then raise exception 'open_send %', r; end if;
   batch := (r->>'id')::uuid;
-  if not public.claim_workbook_edit(batch, lease, 'mac') then raise exception 'open_claim'; end if;
+  if public.claim_workbook_edit(batch, lease, 'mac') is distinct from true then raise exception 'open_claim'; end if;
   if public.frame_workbook_edit(batch, lease, '{"build":"probe"}') is null then raise exception 'open_frame'; end if;
   r := public.queue_workbook_layout_edit(w_open, 1, '{}', admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' not like 'Review each layout result%' then raise exception 'open_layout %', r; end if;
+  if r->>'status' is distinct from 'refused' or (r->>'reason' like 'Review each layout result%') is not true then raise exception 'open_layout %', r; end if;
   checks := array_append(checks, 'an open book takes comments and edits'::text);
 
   r := public.admin_void_workbook(w_edit, 'Moved to v2', admin, 'probe@example.invalid');
@@ -142,37 +143,37 @@ begin
   checks := array_append(checks, 'the void stops the claimed batch and names it in its audit'::text);
 
   r := public.finish_workbook_edit(batch, lease, '{}', '{}', '[]', null);
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This edit stopped. Reload the page.' then raise exception 'stale_finish %', r; end if;
-  if public.claim_workbook_edit(batch, lease2, 'mac') then raise exception 'stale_claim'; end if;
-  if public.release_workbook_edit(batch, lease) then raise exception 'stale_release'; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This edit stopped. Reload the page.' then raise exception 'stale_finish %', r; end if;
+  if public.claim_workbook_edit(batch, lease2, 'mac') is distinct from false then raise exception 'stale_claim'; end if;
+  if public.release_workbook_edit(batch, lease) is distinct from false then raise exception 'stale_release'; end if;
   if public.frame_workbook_edit(batch, lease, '{"build":"probe"}') is not null then raise exception 'stale_frame'; end if;
-  if public.checkpoint_workbook_edit(batch, lease, 1, '{}') then raise exception 'stale_checkpoint'; end if;
+  if public.checkpoint_workbook_edit(batch, lease, 1, '{}') is distinct from false then raise exception 'stale_checkpoint'; end if;
   r := public.reserve_workbook_edit_call(batch, lease, 1, '1', 'write', repeat('a', 64));
   if r->>'status' is distinct from 'stopped' then raise exception 'stale_reserve %', r; end if;
-  if (select status from public.workbook_edits where id = batch) <> 'failed' or (select max(revision) from public.workbook_draft_revisions where draft_id = w_edit) <> 1
+  if (select status from public.workbook_edits where id = batch) is distinct from 'failed' or (select max(revision) from public.workbook_draft_revisions where draft_id = w_edit) is distinct from 1
     or exists (select 1 from public.workbook_edit_calls where batch_id = batch) then raise exception 'stale_worker_wrote'; end if;
   checks := array_append(checks, 'no worker call goes on with a stopped batch'::text);
 
   r := public.save_workbook_comment(w_edit, 1, jsonb_build_object('page', 1, 'question', 1, 'x', 0.5, 'y', 0.5, 'note', 'Use pears'), admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook was voided. It cannot change.' then raise exception 'voided_save %', r; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook was voided. It cannot change.' then raise exception 'voided_save %', r; end if;
   r := public.save_workbook_comment(w_edit, 1, jsonb_build_object('id', comment_id, 'page', 1, 'question', 1, 'x', 0.5, 'y', 0.5, 'note', 'Use pears'), admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook was voided. It cannot change.' then raise exception 'voided_resave %', r; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook was voided. It cannot change.' then raise exception 'voided_resave %', r; end if;
   r := public.send_workbook_comments(w_edit, 1, admin, 'probe@example.invalid', 'mac');
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook was voided. It cannot change.' then raise exception 'voided_send %', r; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook was voided. It cannot change.' then raise exception 'voided_send %', r; end if;
   r := public.queue_workbook_edit(w_edit, 1, 1, 1, 'edit', 'Use pears', null, admin, 'probe@example.invalid', 'mac');
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook was voided. It cannot change.' then raise exception 'voided_queue %', r; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook was voided. It cannot change.' then raise exception 'voided_queue %', r; end if;
   r := public.queue_workbook_layout_edit(w_edit, 1, '{}', admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook was voided. It cannot change.' then raise exception 'voided_layout %', r; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook was voided. It cannot change.' then raise exception 'voided_layout %', r; end if;
   if (select count(*) from public.workbook_comments where draft_id = w_edit) <> 1 or (select count(*) from public.workbook_edits where draft_id = w_edit) <> 1 then
     raise exception 'voided_refusal_wrote'; end if;
   checks := array_append(checks, 'a voided book refuses every comment and edit'::text);
 
   r := public.save_workbook_comment(w_print, 1, jsonb_build_object('page', 1, 'question', 1, 'x', 0.5, 'y', 0.5, 'note', 'Use apples'), admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook is printed or shipped. It cannot change.' then raise exception 'printed_save %', r; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook is printed or shipped. It cannot change.' then raise exception 'printed_save %', r; end if;
   r := public.queue_workbook_layout_edit(w_print, 1, '{}', admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook is printed or shipped. It cannot change.' then raise exception 'printed_layout %', r; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook is printed or shipped. It cannot change.' then raise exception 'printed_layout %', r; end if;
   r := public.send_workbook_comments(w_print, 1, admin, 'probe@example.invalid', 'mac');
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook changed or is printed. Reload the page.' then raise exception 'printed_send %', r; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook changed or is printed. Reload the page.' then raise exception 'printed_send %', r; end if;
   checks := array_append(checks, 'a printed book keeps its own refusals'::text);
   execute 'reset role';
 
@@ -181,15 +182,15 @@ begin
   insert into public.workbook_edits(draft_id, parent_id, child_id, base_revision, page_number, action, note, actor_id, actor_email, runner, status, lease)
     values (w_edit, p, c_edit, 1, 1, 'redo-page', 'Review comments', admin, 'probe@example.invalid', 'mac', 'running', lease2) returning id into batch2;
   r := public.finish_workbook_question_edit_checked(batch2, lease2, '{}', '{}', '[]', null);
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook changed. Reload the page.' then raise exception 'voided_question_finish %', r; end if;
-  if (select status from public.workbook_edits where id = batch2) <> 'failed' then raise exception 'voided_question_finish_left'; end if;
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook changed. Reload the page.' then raise exception 'voided_question_finish %', r; end if;
+  if (select status from public.workbook_edits where id = batch2) is distinct from 'failed' then raise exception 'voided_question_finish_left'; end if;
   insert into public.workbook_edits(draft_id, parent_id, child_id, base_revision, page_number, action, note, actor_id, actor_email, runner, status, lease, edit_kind)
     values (w_edit, p, c_edit, 1, 1, 'redo-page', 'Reviewed page-layout changes', admin, 'probe@example.invalid', 'mac', 'running', lease3, 'layout') returning id into batch2;
   execute 'set local role service_role';
   r := public.finish_workbook_layout_edit(batch2, lease3, rendering, '[]', null);
   execute 'reset role';
-  if r->>'status' is distinct from 'refused' or r->>'reason' <> 'This workbook changed or is printed. Reload the page.' then raise exception 'voided_layout_finish %', r; end if;
-  if (select status from public.workbook_edits where id = batch2) <> 'failed' or (select max(revision) from public.workbook_draft_revisions where draft_id = w_edit) <> 1 then
+  if r->>'status' is distinct from 'refused' or r->>'reason' is distinct from 'This workbook changed or is printed. Reload the page.' then raise exception 'voided_layout_finish %', r; end if;
+  if (select status from public.workbook_edits where id = batch2) is distinct from 'failed' or (select max(revision) from public.workbook_draft_revisions where draft_id = w_edit) is distinct from 1 then
     raise exception 'voided_layout_finish_wrote'; end if;
   checks := array_append(checks, 'a voided book''s running batch fails at either finish'::text);
 

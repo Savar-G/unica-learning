@@ -8,8 +8,11 @@
 -- checks that a voided book stops counting where an open book blocks: a saved v1-child start decision is decided again
 -- (only for a v2 family whose child has no open book left), report checkout, the rushed retake, the report event's
 -- already-has-plan modifier and the start alert. The start alert's count covers every family, so its check is the
--- change one void makes inside this transaction.
-begin;
+-- change one void makes inside this transaction, and the whole run reads one snapshot (repeatable read): a start another
+-- session commits between the two counts cannot hide the change. A check run of the alert that commits while this runs
+-- fails it with a serialization error: run it again.
+-- A missing value never passes a check: each required value is compared with is distinct from, or must be true.
+begin isolation level repeatable read;
 set local statement_timeout = '15s';
 do $$
 declare
@@ -104,11 +107,11 @@ begin
   r := public.admin_void_workbook(w1, '   ', admin, 'probe@example.invalid');
   if r->>'status' is distinct from 'refused' then raise exception 'void_no_reason %', r; end if;
   r := public.admin_void_workbook(w_printed, 'Moved to v2', admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' not like '%printed%' then raise exception 'void_printed %', r; end if;
+  if r->>'status' is distinct from 'refused' or (r->>'reason' like '%printed%') is not true then raise exception 'void_printed %', r; end if;
   r := public.admin_void_workbook(w_shipped, 'Moved to v2', admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' not like '%shipped%' then raise exception 'void_shipped %', r; end if;
+  if r->>'status' is distinct from 'refused' or (r->>'reason' like '%shipped%') is not true then raise exception 'void_shipped %', r; end if;
   r := public.admin_void_workbook(w_gone, 'Moved to v2', admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' not like '%deleted%' then raise exception 'void_deleting %', r; end if;
+  if r->>'status' is distinct from 'refused' or (r->>'reason' like '%deleted%') is not true then raise exception 'void_deleting %', r; end if;
   r := public.admin_void_workbook(gen_random_uuid(), 'Moved to v2', admin, 'probe@example.invalid');
   if r->>'status' is distinct from 'not-found' then raise exception 'void_unknown %', r; end if;
   r := public.admin_void_workbook(w1, 'Moved to v2', null, 'probe@example.invalid');
@@ -119,7 +122,7 @@ begin
 
   -- A void and its audit entry, once; a retry writes nothing again.
   r := public.admin_void_workbook(w1, ' Moved to v2 ', admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'voided' or (r->>'number')::int <> 1 then raise exception 'void %', r; end if;
+  if r->>'status' is distinct from 'voided' or (r->>'number')::int is distinct from 1 then raise exception 'void %', r; end if;
   if (select (status, voided_by, void_reason) from public.workbooks where id = w1) is distinct from ('voided'::text, admin, 'Moved to v2'::text) then
     raise exception 'void_row';
   end if;
@@ -181,10 +184,10 @@ begin
   execute 'set local role service_role';
   foreach fn in array array[a_old::text, a_keep::text, a_left::text, a_card2::text] loop
     r := public.assessment_v2_commit_start(fn::uuid, 'ps-7a', h1);
-    if r->>'outcome' is distinct from 'v1-child' or (r->>'already')::boolean then raise exception 'v1_child_first %', r; end if;
+    if r->>'outcome' is distinct from 'v1-child' or (r->>'already')::boolean is distinct from false then raise exception 'v1_child_first %', r; end if;
   end loop;
   r := public.assessment_v2_commit_start(a_old, 'ps-7a', h1);
-  if r->>'outcome' is distinct from 'v1-child' or not (r->>'already')::boolean then raise exception 'v1_child_open_retry %', r; end if;
+  if r->>'outcome' is distinct from 'v1-child' or (r->>'already')::boolean is distinct from true then raise exception 'v1_child_open_retry %', r; end if;
   foreach fn in array array[w_old::text, w_keep1::text, w_left::text, w_card2::text] loop
     r := public.admin_void_workbook(fn::uuid, 'Moved to v2', admin, 'probe@example.invalid');
     if r->>'status' is distinct from 'voided' then raise exception 'void_for_restart %', r; end if;
@@ -193,16 +196,16 @@ begin
   delete from public.workbook_v2_families where parent_id = p_left;
   execute 'set local role service_role';
   r := public.assessment_v2_commit_start(a_old, 'ps-7a', h1);
-  if r->>'outcome' is distinct from 'written' or (r->>'already')::boolean or not (r->>'committed')::boolean then raise exception 'v1_child_after_void %', r; end if;
+  if r->>'outcome' is distinct from 'written' or (r->>'already')::boolean is distinct from false or (r->>'committed')::boolean is distinct from true then raise exception 'v1_child_after_void %', r; end if;
   if (select start_sheet_id from public.child_bank_state where child_id = c_old) is distinct from 'ps-7a' then raise exception 'v1_child_after_void_row'; end if;
   r := public.assessment_v2_commit_start(a_old, 'ps-7a', h1);
-  if r->>'outcome' is distinct from 'written' or not (r->>'already')::boolean then raise exception 'v1_child_after_void_retry %', r; end if;
+  if r->>'outcome' is distinct from 'written' or (r->>'already')::boolean is distinct from true then raise exception 'v1_child_after_void_retry %', r; end if;
   r := public.assessment_v2_commit_start(a_keep, 'ps-7a', h1);
-  if r->>'outcome' is distinct from 'v1-child' or not (r->>'already')::boolean then raise exception 'v1_child_open_book_kept %', r; end if;
+  if r->>'outcome' is distinct from 'v1-child' or (r->>'already')::boolean is distinct from true then raise exception 'v1_child_open_book_kept %', r; end if;
   r := public.assessment_v2_commit_start(a_left, 'ps-7a', h1);
-  if r->>'outcome' is distinct from 'v1-child' or not (r->>'already')::boolean then raise exception 'v1_child_left_group_kept %', r; end if;
+  if r->>'outcome' is distinct from 'v1-child' or (r->>'already')::boolean is distinct from true then raise exception 'v1_child_left_group_kept %', r; end if;
   r := public.assessment_v2_commit_start(a_card2, 'ps-7a', h1);
-  if r->>'outcome' is distinct from 'v1-card' or (r->>'committed')::boolean then raise exception 'v1_child_card_kept %', r; end if;
+  if r->>'outcome' is distinct from 'v1-card' or (r->>'committed')::boolean is distinct from false then raise exception 'v1_child_card_kept %', r; end if;
   if exists (select 1 from public.child_bank_state where child_id in (c_keep, c_left, c_card2)) then raise exception 'v1_child_kept_written'; end if;
   checks := array_append(checks, 'a saved v1-child decision is decided again after the void'::text);
 
@@ -211,35 +214,35 @@ begin
   execute 'reset role';
   r := public.assessment_v2_commit_start(a_e, 'ps-7a', h1);
   if r->>'outcome' is distinct from 'v1-child' then raise exception 'eligible_v1_child %', r; end if;
-  if public.report_checkout_eligible(c_elig) then raise exception 'checkout_open_book'; end if;
+  if public.report_checkout_eligible(c_elig) is distinct from false then raise exception 'checkout_open_book'; end if;
   if exists (select 1 from public.assessment_v2_attempts a cross join lateral public.report_checkout_start(a) s
     where a.id = a_e and s.sheet_id = 'ps-7a' and s.snapshot_hash = h1) then raise exception 'checkout_open_book_start'; end if;
-  if (public.report_retake_status(p, a_e)->>'available')::boolean then raise exception 'retake_open_book'; end if;
+  if (public.report_retake_status(p, a_e)->>'available')::boolean is distinct from false then raise exception 'retake_open_book'; end if;
   insert into public.report_event_keys (attempt_id) values (a_e) returning report_key into v_key;
-  if not public.insert_report_event(p, v_key, 'report_viewed', now()) then raise exception 'event_open_book_written'; end if;
-  if not (select 'already-has-plan' = any (modifiers) from public.report_events where report_key = v_key and event = 'report_viewed') then
+  if public.insert_report_event(p, v_key, 'report_viewed', now()) is distinct from true then raise exception 'event_open_book_written'; end if;
+  if (select 'already-has-plan' = any (modifiers) from public.report_events where report_key = v_key and event = 'report_viewed') is distinct from true then
     raise exception 'event_open_book';
   end if;
   alerts_before := (public.claim_workbook_start_alerts(false)->>'count')::integer;
   r := public.admin_void_workbook(w_e, 'Moved to v2', admin, 'probe@example.invalid');
   if r->>'status' is distinct from 'voided' then raise exception 'void_eligible %', r; end if;
-  if not public.report_checkout_eligible(c_elig) then raise exception 'checkout_voided_book'; end if;
+  if public.report_checkout_eligible(c_elig) is distinct from true then raise exception 'checkout_voided_book'; end if;
   if not exists (select 1 from public.assessment_v2_attempts a cross join lateral public.report_checkout_start(a) s
     where a.id = a_e and s.sheet_id = 'ps-7a' and s.snapshot_hash = h1) then raise exception 'checkout_voided_book_start'; end if;
-  if not (public.report_retake_status(p, a_e)->>'available')::boolean then raise exception 'retake_voided_book'; end if;
-  if not public.insert_report_event(p, v_key, 'report_call_clicked', now()) then raise exception 'event_voided_book_written'; end if;
-  if (select 'already-has-plan' = any (modifiers) from public.report_events where report_key = v_key and event = 'report_call_clicked') then
+  if (public.report_retake_status(p, a_e)->>'available')::boolean is distinct from true then raise exception 'retake_voided_book'; end if;
+  if public.insert_report_event(p, v_key, 'report_call_clicked', now()) is distinct from true then raise exception 'event_voided_book_written'; end if;
+  if (select 'already-has-plan' = any (modifiers) from public.report_events where report_key = v_key and event = 'report_call_clicked') is distinct from false then
     raise exception 'event_voided_book';
   end if;
   alerts_after := (public.claim_workbook_start_alerts(false)->>'count')::integer;
-  if alerts_after - alerts_before <> 1 then raise exception 'alert_voided_book % %', alerts_before, alerts_after; end if;
+  if alerts_after - alerts_before is distinct from 1 then raise exception 'alert_voided_book % %', alerts_before, alerts_after; end if;
   execute 'set local role service_role';
   checks := array_append(checks, 'a voided book does not block the report gates or the start alert'::text);
 
   -- 2. Make a level live. A test-only freeze, a stale read, a retired level and an unknown level are refused.
   select * into lvl_row from public.bank_levels where id = lvl_test;
   r := public.admin_make_bank_level_live(lvl_test, lvl_row.updated_at, s2, 1, admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' not like '%placement test only%' then raise exception 'live_test_only %', r; end if;
+  if r->>'status' is distinct from 'refused' or (r->>'reason' like '%placement test only%') is not true then raise exception 'live_test_only %', r; end if;
   execute 'reset role';
   perform set_config('unica.in_bank_freeze_level', '1', true);
   insert into public.bank_snapshots (level_id, version, name, content_hash, manifest_hash, min_engine_version, item_count, frozen_by)
@@ -249,7 +252,7 @@ begin
   perform set_config('unica.in_bank_freeze_level', '', true);
   execute 'set local role service_role';
   r := public.admin_make_bank_level_live(lvl_test, lvl_row.updated_at - interval '1 second', s2, 2, admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' not like '%changed%' then raise exception 'live_stale %', r; end if;
+  if r->>'status' is distinct from 'refused' or (r->>'reason' like '%changed%') is not true then raise exception 'live_stale %', r; end if;
   -- A freeze does not change the level's row: the version the page showed is checked too, under the freeze lock.
   execute 'reset role';
   perform set_config('unica.in_bank_freeze_level', '1', true);
@@ -259,27 +262,27 @@ begin
     (s3, 'topic', 'probe-topic-q', 0, '{"id":"probe-topic-q","code":"Q-1","sheets":["qs-1a"]}', h4), (s3, 'sheet', 'qs-1a', 0, '{"id":"qs-1a"}', h4);
   perform set_config('unica.in_bank_freeze_level', '', true);
   execute 'set local role service_role';
-  if (select updated_at from public.bank_levels where id = lvl_test) <> lvl_row.updated_at then raise exception 'freeze_moved_level'; end if;
+  if (select updated_at from public.bank_levels where id = lvl_test) is distinct from lvl_row.updated_at then raise exception 'freeze_moved_level'; end if;
   r := public.admin_make_bank_level_live(lvl_test, lvl_row.updated_at, s2, 2, admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' not like '%frozen again%' then raise exception 'live_newer_freeze %', r; end if;
+  if r->>'status' is distinct from 'refused' or (r->>'reason' like '%frozen again%') is not true then raise exception 'live_newer_freeze %', r; end if;
   r := public.admin_make_bank_level_live(lvl_test, lvl_row.updated_at, s2, 3, admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' not like '%frozen again%' then raise exception 'live_wrong_snapshot %', r; end if;
+  if r->>'status' is distinct from 'refused' or (r->>'reason' like '%frozen again%') is not true then raise exception 'live_wrong_snapshot %', r; end if;
   r := public.admin_make_bank_level_live(lvl_test, lvl_row.updated_at, null, 3, admin, 'probe@example.invalid');
   if r->>'status' is distinct from 'refused' then raise exception 'live_no_snapshot %', r; end if;
   select * into lvl_row from public.bank_levels where id = lvl_old;
   r := public.admin_make_bank_level_live(lvl_old, lvl_row.updated_at, s1, 1, admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'refused' or r->>'reason' not like '%retired%' then raise exception 'live_retired %', r; end if;
+  if r->>'status' is distinct from 'refused' or (r->>'reason' like '%retired%') is not true then raise exception 'live_retired %', r; end if;
   r := public.admin_make_bank_level_live('probe-uni407-none', now(), s1, 1, admin, 'probe@example.invalid');
   if r->>'status' is distinct from 'not-found' then raise exception 'live_unknown %', r; end if;
   if exists (select 1 from public.bank_level_audit where level_id in (lvl_test, lvl_old)) then raise exception 'live_refusal_audited'; end if;
-  if (select status from public.bank_levels where id = lvl_test) <> 'draft' then raise exception 'live_refusal_changed'; end if;
+  if (select status from public.bank_levels where id = lvl_test) is distinct from 'draft' then raise exception 'live_refusal_changed'; end if;
   checks := array_append(checks, 'live refusals write nothing'::text);
   checks := array_append(checks, 'make live is bound to the frozen version the page read'::text);
 
   select * into lvl_row from public.bank_levels where id = lvl_test;
   r := public.admin_make_bank_level_live(lvl_test, lvl_row.updated_at, s3, 3, admin, 'probe@example.invalid');
-  if r->>'status' is distinct from 'live' or (r->>'snapshotVersion')::int <> 3 then raise exception 'live %', r; end if;
-  if (select status from public.bank_levels where id = lvl_test) <> 'live' then raise exception 'live_row'; end if;
+  if r->>'status' is distinct from 'live' or (r->>'snapshotVersion')::int is distinct from 3 then raise exception 'live %', r; end if;
+  if (select status from public.bank_levels where id = lvl_test) is distinct from 'live' then raise exception 'live_row'; end if;
   if (select count(*) from public.bank_level_audit where level_id = lvl_test and action = 'level-made-live' and actor_id = admin
       and detail->>'snapshotVersion' = '3' and detail->>'snapshotHash' = h4 and detail->>'snapshotId' = s3::text) <> 1 then raise exception 'live_audit'; end if;
   r := public.admin_make_bank_level_live(lvl_test, lvl_row.updated_at, s3, 3, admin, 'probe@example.invalid');

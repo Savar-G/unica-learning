@@ -105,14 +105,19 @@ async function functions(db) {
   `);
 }
 
-/** The checks, on `db`, inside a transaction the caller rolls back. */
-async function check(db) {
-  const one = async (text, args = []) => (await db.query(text, args))[0];
+/** The schema and functions as they were before the follow-up, with 20261213222847 applied. Needs an open transaction. */
+export async function install(db) {
   await db.exec(file("scripts/admin-workbook-controls/fixture.sql"));
   await db.exec(file("scripts/voided-workbook-follow-up/fixture.sql"));
   await priorFunctions(db);
   await functions(db);
   await db.exec(nested(migration(PRIOR), "uni407_prior"));
+}
+
+/** The checks, on `db`, inside a transaction the caller rolls back. */
+async function check(db) {
+  const one = async (text, args = []) => (await db.query(text, args))[0];
+  await install(db);
 
   const P = "00000000-0000-4000-8000-000000000101", ADMIN = "00000000-0000-4000-8000-000000000102";
   const C = "00000000-0000-4000-8000-000000000103", B1 = "00000000-0000-4000-8000-000000000104", B2 = "00000000-0000-4000-8000-000000000105";

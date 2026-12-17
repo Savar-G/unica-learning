@@ -31,13 +31,14 @@ const slice = (text, start, end) => {
 
 /**
  * A script's own transaction as a savepoint, so it runs inside the caller's transaction and never commits it: its one
- * `begin;` line and its one closing `commit;` or `rollback;` line.
+ * `begin;` line (with its isolation level, which a savepoint cannot set) and its one closing `commit;` or `rollback;` line.
  */
-function nested(text, name) {
-  assert.equal(text.match(/^begin;$/gm)?.length, 1, `${name} opens one transaction`);
+export function nested(text, name) {
+  const open = /^begin(?: isolation level repeatable read)?;$/gm;
+  assert.equal(text.match(open)?.length, 1, `${name} opens one transaction`);
   const end = text.match(/^(commit|rollback);$/gm);
   assert.equal(end?.length, 1, `${name} closes one transaction`);
-  return text.replace(/^begin;$/m, `savepoint ${name};`)
+  return text.replace(open, `savepoint ${name};`)
     .replace(/^(commit|rollback);$/m, end[0] === "commit;" ? `release savepoint ${name};` : `rollback to savepoint ${name};`);
 }
 
@@ -82,6 +83,21 @@ async function check(db) {
     assert.ok(answer.checks.split(", ").includes(step), `probe step: ${step}`);
   }
   assert.deepEqual(await counts(), empty, "the probe leaves no synthetic row");
+
+  // A function that leaves out a value the probe requires fails the probe: a missing value never passes a check.
+  for (const [fn, value, missing, step] of [
+    ["assessment_v2_commit_start(uuid,text,text)", "'committed', v_outcome = 'written', ", "", /v1_child_after_void/],
+    ["admin_void_workbook(uuid,text,uuid,text)", "'at', v_at, 'number', w.number", "'at', v_at", /void \{/],
+    ["report_retake_status(uuid,uuid)", "'available'", "'available_now'", /retake_open_book/],
+    ["admin_make_bank_level_live(text,timestamp with time zone,uuid,integer,uuid,text)", ", 'snapshotVersion', v_snapshot.version);", ");", /live \{/],
+  ]) {
+    const body = (await one("select pg_get_functiondef($1::regprocedure) as d", [`public.${fn}`])).d;
+    assert.ok(body.includes(value), `${fn} answers ${value}`);
+    await db.exec("savepoint uni407_missing");
+    await db.exec(body.replaceAll(value, missing));
+    await assert.rejects(db.exec(nested(file(PROBE), "uni407_probe_missing")), step, `the probe passes ${fn} without ${value}`);
+    await db.exec("rollback to savepoint uni407_missing");
+  }
 
   // The v2 allocator numbers the next book over the books that are not voided.
   const P = "00000000-0000-4000-8000-000000000001";

@@ -7,5 +7,6 @@
   "bank_freeze_level_timing.mjs": "first-book",
   "admin_workbook_controls.mjs": "first-book",
   "voided_workbook_follow_up.mjs": "first-book",
+  "admin_workbook_control_guards.mjs": "first-book",
   "assessment_waitlist_open_email.mjs": "checkout"
 }
