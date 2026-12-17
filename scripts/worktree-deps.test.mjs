@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { ensureWorktreeDeps, findDonorWorktree, lockfileHash, withDirLock } from "./worktree-deps.mjs";
 
@@ -20,6 +20,22 @@ function makeWorktree(root, name, lockContent, { withNodeModules = false } = {})
   }
   return dir;
 }
+
+test("the installer launches the platform npm command and reports its exit code", t => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = makeWorktree(root, "fresh checkout", "{}");
+  const windows = process.platform === "win32";
+  writeFileSync(join(root, windows ? "npm.cmd" : "npm"), windows
+    ? "@echo %*\r\n@exit /b 42\r\n"
+    : '#!/bin/sh\necho "$@"\nexit 42\n', { mode: 0o755 });
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("./worktree-deps.mjs", import.meta.url)), "--install"], {
+    cwd, encoding: "utf8", env: { PATH: root + delimiter + process.env.PATH, SystemRoot: process.env.SystemRoot },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout, /ci --no-audit --no-fund/);
+  assert.match(result.stderr, /npm ci failed with exit code 42/);
+});
 
 test("symlinks node_modules from a sibling worktree when package-lock.json SHA-256 matches", () => {
   const root = makeTempDir();

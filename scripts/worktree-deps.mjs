@@ -142,7 +142,13 @@ export function withDirLock(lockDir, fn, { pollMs = 250, timeoutMs = 600_000, st
 }
 
 function defaultInstall(cwd) {
-  const res = spawnSync("npm", ["ci", "--no-audit", "--no-fund"], { cwd, stdio: "inherit" });
+  // Windows ships npm as a command script, which spawnSync cannot execute directly.
+  const args = ["ci", "--no-audit", "--no-fund"];
+  const options = { cwd, stdio: "inherit" };
+  const res = process.platform === "win32"
+    ? spawnSync(process.env.ComSpec || "cmd.exe", ["/d", "/c", "npm", ...args], options)
+    : spawnSync("npm", args, options);
+  if (res.error) throw res.error;
   if (res.status !== 0) {
     throw new Error(`npm ci failed with exit code ${res.status ?? 1}`);
   }

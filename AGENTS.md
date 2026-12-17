@@ -12,10 +12,11 @@ This block is written and re-added by `next dev` — verify at `node_modules/nex
 
 - Work in a worktree on `site/<topic>` from `origin/main`; never merge to `main` unless the user asks.
 - UI and copy changes: follow `DESIGN.md` and `docs/facts.md`.
-- Run `$verify` for non-trivial changes, bug fixes and UI edits. For new user-facing features, redesigns or changes to user flows or behaviour, have `$verify` run `$qa` on desktop and mobile and get explicit human approval of the walkthrough before merging.
-- Local worktrees: cap concurrent local worktree subagents at 3-4, and never run parallel `npm ci` across worktrees (reuse a lockfile-matching `node_modules` via `node scripts/worktree-deps.mjs`).
+- For non-trivial changes, bug fixes and UI edits, follow [verification](.agents/skills/verify/SKILL.md). New user-facing features, redesigns and changes to flows or behaviour require a [desktop and mobile walkthrough](.agents/skills/qa/SKILL.md) and explicit human approval before merging.
+- Cap concurrent local worktree subagents at 3-4. Use `npm run worktree:deps` to reuse matching dependencies or serialize installs. Never run parallel `npm ci` across worktrees.
 - For synthetic tests and agent scripts with external side effects, stage inputs and use `npm run sandbox -- <command>` (Docker, loopback only). See README.md for limits.
-- Before pushing, run `npm run check:fast` and `npm run test:changed`. Keep local tests at two workers or fewer. Leave the full suite and production build to GitHub unless requested. Wait for `test` to pass on the latest commit before merging.
+- Before pushing, run `npm run verify`. Keep local tests at two workers or fewer. Leave the full suite and production build to GitHub unless requested. Wait for `test` to pass on the latest commit before merging.
+- Use the [repository PR template](.github/PULL_REQUEST_TEMPLATE.md) even when a generic skill suggests another format.
 - Code reviews: cap pre-PR reviews at 2 rounds (1 full review + 1 blocker-only verify); merge on zero P0/P1 blockers (`MERGE_SAFE` / `MIGRATION_SAFE`) rather than chasing numeric scores.
 - CodeRabbit reviews PRs automatically. Bot reviews and scores are advisory. Do not wait for Greptile or CodeRabbit before merging.
 - SQL migrations & boundaries: follow `supabase/migrations/LOCK_ORDER.md`, use `@/lib/input-validation` (`isValidEmail`, `findUnknownKeysDeep`), and validate HTTP 200 shapes in browser clients.
