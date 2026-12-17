@@ -18,6 +18,7 @@ function setup(env: { mode?: string; tests?: Family[] | string } = {}) {
   const reader = memoryNextBookDue(w.m.state);
   const testAccounts = new Set<string>();
   const openPlans = new Set<string>();
+  const lower = new Set<string>();
   const calls: NextBookTrigger[] = [];
   const step = (over: Partial<NextBookStepDeps> & { mode?: string; tests?: string } = {}) => runNextBookStep({
     release: nextBookRelease({ NEXT_BOOK_PREPARE_ENABLED: over.mode ?? env.mode ?? "test-only",
@@ -29,10 +30,11 @@ function setup(env: { mode?: string; tests?: Family[] | string } = {}) {
     // The behaviour once the worker reads plan_input; "real families stay out" below covers production's false.
     realFamilies: true,
     openPlan: async ({ childId }) => openPlans.has(childId),
+    placedLower: async childId => lower.has(childId),
     time: { now: () => w.clock.now, endAt: w.clock.now + 55_000 },
     ...over,
   });
-  return { w, reader, testAccounts, openPlans, calls, step };
+  return { w, reader, testAccounts, openPlans, lower, calls, step };
 }
 const ran = (r: NextBookStepResult) => {
   if (r.status !== "ran") throw Error(JSON.stringify(r));

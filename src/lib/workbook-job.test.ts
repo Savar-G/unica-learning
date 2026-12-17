@@ -60,6 +60,7 @@ function setup(o: {
     source: {
       inputs: async (id) => (id === CHILD ? (o.inputs ?? child()) : null),
       prepareProfile: async () => ({ ok: true, profile: o.inputs?.profile ?? null }),
+      placedLower: async () => null,
     },
     newId, qrToken: () => `token-${String(++tokens).padStart(12, "0")}`, fileKey: () => `k${ids}`,
     now: () => clock.getTime(), concurrency: o.concurrency ?? 4, budgetMs: o.budgetMs ?? 1e9, handOff: o.handOff,

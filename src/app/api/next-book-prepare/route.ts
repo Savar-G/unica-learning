@@ -1,7 +1,7 @@
 import { beginWorkbookAlertCheck, monitored } from "@/lib/sentry-cron";
 import { timingSafeEqual } from "node:crypto";
 import { after } from "next/server";
-import { nextBookRelease } from "@/lib/next-book-step";
+import { nextBookRelease, PLACED_LOWER } from "@/lib/next-book-step";
 import { monitorProduct, productAfter, productEvent } from "@/lib/product-monitoring";
 import { productAlertsWebhook } from "@/lib/product-monitoring-delivery";
 import { adminClient } from "@/lib/supabase-auth";
@@ -93,6 +93,9 @@ async function v2Setup(env: { WORKBOOK_V2_NEXT_BOOK?: string }): Promise<V2Setup
   }
 }
 
+/** The run that reports children left out because they were placed below the levels sold: the first from 16:00 UTC. */
+const reportsPlacedLower = (now: number) => { const at = new Date(now); return at.getUTCHours() === 16 && at.getUTCMinutes() < 15; };
+
 /** The v2 phase, after the v1 step: absent from the answer when the switch is off. */
 async function v2Phase(setup: V2Setup, endAt: number): Promise<{ v2?: V2PhaseResult | { status: "failed" } }> {
   if (!setup.on) return {};
@@ -135,6 +138,9 @@ async function run(request: Request) {
     v1 = null;
   }
   const v2 = await v2Phase(setup, endAt);
+  // UNI-383: staff check these children (the child's page says why). Once a day: the same claims come back every run.
+  const left = [v1, v2.v2].some((ran) => ran && "outcomes" in ran && PLACED_LOWER in (ran.outcomes as Record<string, number>));
+  if (left && reportsPlacedLower(startedAt)) monitorProduct("workbook.v2_book_failed", { step: "level" });
   return v1 ? Response.json({ ok: true, ...v1, ...v2 }) : Response.json({ ok: false, error: "run_failed" }, { status: 500 });
 }
 

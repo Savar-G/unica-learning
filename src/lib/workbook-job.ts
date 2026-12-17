@@ -223,6 +223,11 @@ export interface WorkbookJobSource {
   nextBookPlan?(snapshotId: string): Promise<NextBookRunBook>;
   /** Read only the report recommendation, test duration and device for this plan's assessment. */
   planningMetadata?(assessmentId: string): Promise<Pick<import("./workbook-signals").BookSignalsInput, "report" | "device">>;
+  /**
+   * Why a child placed below the levels sold gets no book (lowerPlacementProblem, UNI-383), or null. Throws on a failed
+   * read. Read at the start of every call that writes the book, so a run queued or stopped before the newer test ends.
+   */
+  placedLower(childId: string): Promise<string | null>;
   /** Null when there is no such child. */
   inputs(childId: string): Promise<ChildInputs | null>;
   /** Refreshes the profiles only before the run has a frame. False refuses a book from incomplete assessment facts. */
@@ -720,6 +725,8 @@ async function write(
   await check();
   if (!deps.ai) throw new Refusal("The AI is off: no Claude subscription here and no WORKBOOK_OPENROUTER_API_KEY.");
   if (!deps.solver) throw new Refusal("The solve check is off: no Claude subscription here and no WORKBOOK_OPENROUTER_API_KEY.");
+  const lower = await deps.source.placedLower(run.childId);
+  if (lower) throw new Refusal(lower);
   // The child is read for the name the pages print, and (on the first call only) for the plan.
   const inputs = await deps.source.inputs(run.childId);
   if (!inputs) throw new Refusal("The child is not known.");

@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-style";
 import { pageMetadata } from "@/lib/metadata";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
 import { reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
@@ -72,13 +73,12 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   ]);
   const paused = pause !== "open";
   if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
-  if (paused) {
-    return <SupportPage label="" title="" wide>
-      <ReportCard view={report.view} readOnly actionBeside />
-    </SupportPage>;
-  }
+  const readOnly = <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside /></SupportPage>;
+  if (paused) return readOnly;
   const { childId } = report;
   const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
+  // UNI-383: an older report sells nothing to a child since placed below Level 3, or while that cannot be read.
+  if (offersPlan && await placedLower(childId)) return readOnly;
   const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
 
   // The dashboard (#551, #552), for the families its switch opens to; everyone else gets the page below, as it was.
@@ -118,6 +118,16 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
       <ReportCard view={view} next={next} newTest={newTest} firstPages={firstPages} progress={progressPreview(view)} />
     </SupportPage>
   );
+}
+
+/** Whether the child's newest finished placement is below the levels sold. True when it cannot be read: nothing is sold then. */
+async function placedLower(childId: string): Promise<boolean> {
+  const admin = adminClient();
+  if (!admin) return true;
+  return lowerPlacement(admin, childId).then((lower) => lower !== null, (error) => {
+    console.error("[report] newest placement read failed", error instanceof Error ? error.message : String(error));
+    return true;
+  });
 }
 
 /**

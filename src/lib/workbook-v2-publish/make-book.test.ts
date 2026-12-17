@@ -1,6 +1,7 @@
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
+import type { LowerPlacement } from "@/lib/lower-placement";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { memoryBookStore, type MemoryBookStore } from "@/lib/workbook-v2-results/memory-store";
 import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
@@ -48,6 +49,8 @@ interface World {
   calls: string[];
   /** The child's placement start when it has no level (UNI-408); "v1" keeps the v1 run. */
   placement: () => Promise<PlacementStart>;
+  /** The child's newest placement below Level 3 (UNI-383). */
+  lower: LowerPlacement | null;
 }
 
 let w: World;
@@ -57,7 +60,7 @@ beforeEach(() => {
     store: memoryPublishStore({ ...STORE_OPTIONS, numbers: { [CHILD]: [1] } }), files: memoryFiles(), results: memoryBookStore(),
     books: [{ workbookId: BOOK_1, number: 1, status: "shipped" }], levels: [LEVEL], interests: ["space"],
     snapshot: structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>, frozen: new Map(), reservedHashes: [], current: true, noticed: new Map(), reports: [], calls: [],
-    placement: async () => ({ status: "v1" }),
+    placement: async () => ({ status: "v1" }), lower: null,
   };
 });
 
@@ -81,6 +84,7 @@ function source(): NextBookSource {
     resultsCurrent: async () => seen("resultsCurrent", w.marksRevision === undefined ? w.current
       : (w.results.tables.resultsRevision.get(CHILD) ?? -1) >= w.marksRevision),
     placement: async () => seen("placement", await w.placement()),
+    placedLower: async () => w.lower,
   };
 }
 

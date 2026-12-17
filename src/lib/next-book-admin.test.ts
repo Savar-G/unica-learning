@@ -16,7 +16,7 @@ function setup() {
   const add = (f: Family, over: Partial<AdminNextBookFamily> = {}) =>
     families.set(f.childId, { parentId: f.parentId, deleting: false, testFamily: true, deliveredBook1: f.bookId, zone: "America/Vancouver", ...over });
   const deps = (over: Partial<AdminNextBookDeps> = {}): AdminNextBookDeps => ({
-    planner: w.planner, prepare: w.prepare, realFamilies: false,
+    planner: w.planner, prepare: w.prepare, realFamilies: false, placedLower: async () => null,
     family: async id => { reads.push(id); return families.get(id) ?? null; },
     now: () => w.clock.now, ...over,
   });

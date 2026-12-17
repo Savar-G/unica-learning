@@ -7,6 +7,7 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database";
+import { lowerPlacement } from "./lower-placement";
 import { NEXT_BOOK_REAL_FAMILIES, nextBookPlanner, nextBookWiring } from "./next-book-planner";
 import { nextBookSnapshotServer } from "./next-book-snapshot-server";
 import { nextBookRelease, runNextBookStep, type NextBookStepEnvironment, type NextBookStepResult } from "./next-book-step";
@@ -43,6 +44,7 @@ export function createNextBookStepServer(env: NextBookStepEnvironment,
         reader: { page: input => nextBookDueStore(service(input.signal!)).page(input) },
         testAccount: (parentId, signal) => isTestAccount(service(signal), parentId, signal),
         openPlan: async (input, signal) => (await childPlanAccess(input, { db: service(signal) })).open,
+        placedLower: async (childId, signal) => await lowerPlacement(service(signal), childId, signal) !== null,
         // The next v2 book is only for a child of the v2 group (public.is_v2_family: a test family or one on the v2 list,
         // UNI-408) with a level in the bank; an unseeded child keeps this step. testAccount above stays the v1 rollout check.
         ...(v2NextBookEnabled(env) ? { v2Child: async (input: { parentId: string; childId: string }, signal: AbortSignal) =>

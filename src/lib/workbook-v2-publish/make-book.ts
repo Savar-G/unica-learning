@@ -9,6 +9,7 @@
 // A shipped first volume whose second volume is not published yet keeps its pair's source (bookSource).
 // Only the first try plans: once the keys hold a reservation, a retry publishes that reservation (resumeV2Book) with the
 // snapshot of its saved hash, and new scans, a changed pace request or changed interests cannot change or block the book.
+import { lowerPlacementProblem, otherStartProblem, type LowerPlacement } from "@/lib/lower-placement";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { isUuid, type WorkbookStatus } from "@/lib/workbook-content";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
@@ -49,6 +50,8 @@ export interface NextBookSource {
    * before the family joined the v2 group is decided again; "v1" keeps the child on the v1 run.
    */
   placement(childId: string, parentId: string): Promise<PlacementStart>;
+  /** UNI-383: the child's newest finished placement when it is below the levels sold (lowerPlacement), else null. */
+  placedLower(childId: string): Promise<LowerPlacement | null>;
 }
 
 export type NoticeOutcome = "noted" | "existing";
@@ -72,10 +75,13 @@ export interface MakeBookDeps {
   policy?: Partial<NextBookPolicy>;
 }
 
-export type NextBookRefusal = "invalid-child" | "unknown-child" | "not-test-family" | "not-enrolled" | "no-start" | "newer-book" | "results-behind"
+export type NextBookRefusal = "invalid-child" | "unknown-child" | "not-test-family" | "not-enrolled" | "no-start" | "newer-book" | "results-behind" | "placed-lower"
   | "no-level" | "several-levels" | "no-live-snapshot" | "no-pace" | "plan";
-/** Refusals that say "not now" or "not this family": no fault, so no report to monitoring. */
-const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "not-test-family", "not-enrolled", "no-start", "newer-book", "results-behind"];
+/**
+ * Refusals that say "not now" or "not this family": no fault, so no report to monitoring. "placed-lower" can last for
+ * weeks and is asked again every 15 minutes, so the cron route reports it once a day, and the child's page says it.
+ */
+const QUIET: readonly NextBookRefusal[] = ["invalid-child", "unknown-child", "not-test-family", "not-enrolled", "no-start", "newer-book", "results-behind", "placed-lower"];
 
 export { v2NextBookEnabled } from "./next-book-claims";
 
@@ -188,6 +194,17 @@ async function planRequest(deps: MakeBookDeps, childId: string, parentId: string
   };
 }
 
+/**
+ * UNI-383: why a child placed below the levels sold gets no book, or null. A book may go out only when that level's
+ * workbooks are live and the child has a row in it (open, or passed on the way up). A start saved by an earlier test in
+ * another level is never moved here: staff check it.
+ */
+function lowerRefusal(lower: LowerPlacement | null, levels: readonly ChildLevel[]): string | null {
+  if (!lower) return null;
+  if (!lower.live) return lowerPlacementProblem(lower);
+  return levels.some((level) => level.levelId === lower.levelId) ? null : otherStartProblem(lower);
+}
+
 async function notify(deps: MakeBookDeps, workbookId: string, position: ChildPosition): Promise<"none" | NoticeOutcome | "failed"> {
   if (position.teamNotices.length === 0) return "none";
   try {
@@ -267,14 +284,19 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
     // before the family joined the v2 group is decided again, UNI-408). A child that stays on v1 books is not in the v2
     // program, so callers keep the v1 path; any other child of the v2 group is refused, never given a v1 run.
     setStep("level");
-    let levels = first ? [] : await deps.source.levels(childId, family.parentId);
+    const lower = await deps.source.placedLower(childId);
+    let levels = first && !lower ? [] : await deps.source.levels(childId, family.parentId);
     if (!first && levels.length === 0) {
       const placed = await deps.source.placement(childId, family.parentId);
+      // The placement read comes first, so a start put off until its level is live can still be written.
+      if (lower && (placed.status === "v1" || (placed.status === "none" && !lower.live))) return outcome(refused("placed-lower", lowerPlacementProblem(lower)));
       if (placed.status === "v1") return outcome(refused("not-enrolled", "The child has no level in the bank."));
       if (placed.status === "none") return outcome(refused("no-start", placed.problem));
       levels = await deps.source.levels(childId, family.parentId);
       if (levels.length === 0) return outcome(refused("no-start", "The child has no level in the bank."));
     }
+    const wrongLevel = lowerRefusal(lower, levels);
+    if (!first && wrongLevel) return outcome(refused("placed-lower", wrongLevel));
     setStep("books");
     const ours = new Set([first?.workbookId, second?.workbookId]);
     const newer = books.find((b) => b.number > (source?.number ?? 0) && !ours.has(b.workbookId));
@@ -285,6 +307,8 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
       const reserved = () => deps.source.snapshot(null, first.allocation.snapshotHash);
       const done = await finished(store, first, second);
       if (done) return { status: "existing", requestKey: keys.requestKey, workbookIds: done, notice: await resumedNotice(deps, childId, family.parentId, source, reserved, done[0]), built: false };
+      // A book that is out already is only named again (above). One reserved before the newer test is not published.
+      if (wrongLevel) return outcome(refused("placed-lower", wrongLevel));
       setStep("snapshot");
       const pinned = await reserved();
       if (!pinned.ok) return outcome(failed("snapshot", [pinned.problem]));
@@ -319,6 +343,7 @@ const REFUSAL_TEXT: Readonly<Record<NextBookRefusal, string>> = {
   "no-start": "This family gets v2 workbooks, but this child has no v2 start yet, so no workbook was made.",
   "newer-book": "A newer workbook of this child is not shipped yet, so no next workbook is made.",
   "results-behind": "This child's sheet results are being rebuilt from new marks. Try again in a few minutes.",
+  "placed-lower": "This child was placed below the levels workbooks are ready for.",
   "no-level": "This child has no open level in the bank.",
   "several-levels": "This child has more than one open level in the bank.",
   "no-live-snapshot": "This child's level has no live snapshot.",
@@ -340,7 +365,8 @@ export function makeBookAnswer(result: MakeBookResult): { status: number; body: 
       if (result.reason === "not-enrolled") return null;
       // The Prepare button shows only `error`, so a missing v2 start says why in it.
       return { status: 409, body: { ok: false, generator: "v2", reason: result.reason,
-        error: result.reason === "no-start" ? [REFUSAL_TEXT[result.reason], ...result.problems].join(" ") : REFUSAL_TEXT[result.reason],
+        error: result.reason === "no-start" ? [REFUSAL_TEXT[result.reason], ...result.problems].join(" ")
+          : result.reason === "placed-lower" ? result.problems[0] ?? REFUSAL_TEXT[result.reason] : REFUSAL_TEXT[result.reason],
         ...(result.reason === "plan" || result.reason === "no-start" ? { problems: result.problems } : {}) } };
     case "failed":
       return { status: 500, body: { ok: false, generator: "v2", error: `The v2 workbook stopped at the ${result.step} step. Try again; a retry makes the same workbook.` } };
