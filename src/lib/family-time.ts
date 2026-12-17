@@ -101,9 +101,18 @@ export function partsInZone(at: Instant, zone: FamilyZone, options: FormatOption
   return Object.fromEntries(formatter(ms, zone, options).formatToParts(ms).map((p) => [p.type, p.value]));
 }
 
+// A scan history usually shares one zone. Retain just its formatter, never dates or family data.
+let dayFormatter: { timeZone: string; formatter: Intl.DateTimeFormat } | undefined;
+
 /** YYYY-MM-DD for grouping events by the same local day that the display uses. */
-export const localDay = (at: Instant, zone: FamilyZone): string =>
-  formatInZone(at, zone, { year: "numeric", month: "2-digit", day: "2-digit" });
+export function localDay(at: Instant, zone: FamilyZone): string {
+  const ms = instant(at);
+  const timeZone = effectiveZone(ms, zone);
+  if (dayFormatter?.timeZone !== timeZone) {
+    dayFormatter = { timeZone, formatter: new Intl.DateTimeFormat("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }) };
+  }
+  return dayFormatter.formatter.format(ms);
+}
 
 /** Calendar dates have no instant or zone. Keep article dates and chart labels on that date. */
 export const formatCalendarDate = (day: string, options: FormatOptions): string =>

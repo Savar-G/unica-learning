@@ -13,11 +13,12 @@ function facts(n: number): Record<string, Fact> {
   const expanded = 2 * n + 8;
   const scaled = 3 * square;
   const recast = (n - 1) * (n + 3);
+  const negativeX = (coefficient: number) => coefficient === 1 ? "-x" : `-${coefficient}x`;
   const rearrangedFactor = n === 1 ? "x" : `(x-${n - 1})`;
   return {
     nonmonic: [
-      `2x^2-${odd - 2}x-${odd}=0, x`,
-      `2x^2-${odd - 2}x-${odd} = (x+1)(2x-${odd})`,
+      `2x^2${negativeX(odd - 2)}-${odd}=0, x`,
+      `2x^2${negativeX(odd - 2)}-${odd} = (x+1)(2x-${odd})`,
       `-1, ${odd}/2`,
     ],
     square: [
@@ -25,12 +26,12 @@ function facts(n: number): Record<string, Fact> {
       `x^2+${n + n}x+${square} = (x+${n})(x+${n})`,
       String(-n),
     ],
-    "mixed-signs": [`x^2+x-${cross}=0, x`, `x^2+1x-${cross} = (x+${next})(x-${n})`, `-${next}, ${n}`],
-    "zero-constant": [`x^2-${n}x=0, x`, `x^2-${n}x = x(x-${n})`, `0, ${n}`],
+    "mixed-signs": [`x^2+x-${cross}=0, x`, `x^2+x-${cross} = (x+${next})(x-${n})`, `-${next}, ${n}`],
+    "zero-constant": [`x^2${negativeX(n)}=0, x`, `x^2${negativeX(n)} = x(x-${n})`, `0, ${n}`],
     "move-terms": [`x^2=2x+${shift}, x`, `x^2-2x-${shift} = (x+${n})(x-${n + 2})`, `-${n}, ${n + 2}`],
     expand: [
       `(x+${next})(x-1)=${expanded}, x`,
-      `x^2+${n}x-${3 * (n + 3)} = (x+${n + 3})(x-3)`,
+      `x^2+${n === 1 ? "" : n}x-${3 * (n + 3)} = (x+${n + 3})(x-3)`,
       `-${n + 3}, 3`,
     ],
     "common-factor": [

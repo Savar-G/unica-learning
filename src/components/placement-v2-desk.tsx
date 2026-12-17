@@ -186,6 +186,9 @@ export function RulesScreen({ name, grade, phone, busy, error, onBack, onStart }
   );
 }
 
+/** The button that takes the parent from the child's End screen to their own. */
+export const PARENT_BUTTON = "I'm the parent →";
+
 export function CheckDisc() {
   return (
     <span className="pv2-check" aria-hidden="true">
@@ -196,8 +199,8 @@ export function CheckDisc() {
   );
 }
 
-/** End: a celebration only (D9). The parent's card below it comes through `children` (placement-v2-parent.tsx, UNI-345). */
-export function EndScreen({ name, children }: { name: string | null; children?: ReactNode }) {
+/** End: the child's celebration only (D9). `onParent` opens the parent's own screen; without it there is nothing to hand over to. */
+export function EndScreen({ name, onParent }: { name: string | null; onParent?: () => void }) {
   return (
     <>
       <DeskTop />
@@ -206,8 +209,8 @@ export function EndScreen({ name, children }: { name: string | null; children?: 
           <CheckDisc />
           <h1 className="pv2-end-title" tabIndex={-1} ref={focusOnShow}>{endHeading(name)}</h1>
           <p className="pv2-end-copy">Hand the screen back to your parent now.</p>
+          {onParent && <button type="button" className="pv2-btn" onClick={onParent}>{PARENT_BUTTON}</button>}
         </section>
-        {children}
       </main>
     </>
   );

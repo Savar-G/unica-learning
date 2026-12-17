@@ -278,7 +278,12 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   if (repeatGrants && grantIndex !== repeatGrants.length) return stop([unmatchedGrants]);
   const ready = bookKeys ? uniqueWorkedExamples(sheets, bookKeys) : sheets;
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
-  const presented = levelFive ? levelFivePages(ready, templates)
+  // Under the old rules a page that opens its topic takes its Solution from its own panel. Under the new rules the
+  // required Solutions below already cover each opener.
+  const wholeLevel = () => [...bank.snapshot.sheets.values()].map(sheet => stories && book.stories ? bindSheet(sheet, stories, book.stories) : sheet);
+  const openers = levelFive ? levelFivePages(ready, templates, sourceContent ? undefined : wholeLevel) : null;
+  if (openers?.problems.length) return stop(openers.problems);
+  const presented = openers ? openers.sheets
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(ready) : ready;
   const requirements = bookKeys ? requiredSolutions(sheets, bank.snapshot.level.solutionForms, new Set(book.taughtForms)) : new Map();
   const solutions = bookKeys ? presentRequiredSolutions(presented, sheets, requirements, bookKeys, templates) : { ok: true as const, sheets: presented };

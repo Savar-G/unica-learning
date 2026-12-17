@@ -309,6 +309,29 @@ describe.skipIf(skipTypstTests()).concurrent("notation with the real Typst", () 
     return notations.map((n, i) => ({ ...frame, id: `${frame.id}-${i}`, regions: [...frame.regions, notationSlot(frame, "slot-7", { x: 100, y: 150, w: 420, h: 300 }, n, role)] }));
   };
 
+  it("keeps a minimum ink gap between the sign and bar in printed stacked fractions", async () => {
+    const frac = stacked(num("8"), num("27"));
+    const sign = { kind: "sign", sign: "−" } as const;
+    const power = { kind: "power", base: x, exponent: num("3") } as const;
+    const signed = { kind: "row", items: [sign, frac, power] } as const satisfies Notation;
+    const pages = pagesOf([signed, frac, { kind: "row", items: [num("1"), sign, frac] }]);
+    const { pdf, texts } = await renderer.render(pages);
+    const placed = placeTexts(pages, texts);
+    expect(checkFit(placed)).toEqual([]);
+    expect(checkPdf(pages, placed, pdf)).toEqual([]);
+
+    const read = readPdf(pdf);
+    if (typeof read === "string") throw new Error(read);
+    const first = read[0];
+    const minus = first.ink.find((ink) => ink.kind === "text" && ink.text === "−");
+    const bar = first.ink.find((ink) => ink.kind === "line");
+    if (minus?.kind !== "text" || bar?.kind !== "line") throw new Error("Expected the minus and fraction bar");
+    const squeezed = first.ink.map((ink) => ink === minus ? { ...minus, x: bar.from.x - minus.w } : ink);
+    expect(checkPdfPages([pages[0]], placed, [{ ...first, ink: squeezed }])).toEqual([
+      'Page 381: the PDF draws the notation "− 8⁄27 x^3" with "−" too close to the bar of the fraction "8⁄27".',
+    ]);
+  });
+
   it("draws every sign, letter and function, tall brackets and nested nodes with the characters of their nodes in the PDF", async () => {
     const pages = pagesOf(Object.values(more()));
     const { pdf, texts } = await renderer.render(pages);

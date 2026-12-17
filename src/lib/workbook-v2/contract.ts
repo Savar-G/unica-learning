@@ -391,9 +391,9 @@ export const MIXED_REVIEW_TEMPLATES = {
   "book-mixed-division-10-2": { inline: 10, bracket: 2 },
 } as const;
 export const isMixedReview = (id: string): id is keyof typeof MIXED_REVIEW_TEMPLATES => Object.hasOwn(MIXED_REVIEW_TEMPLATES, id);
-export const isMixedBookDivision = (id: string): boolean => id === MIXED_DIVISION_TEMPLATE || isMixedReview(id);
+export const isMixedBookDivision = (id: string): boolean => id === MIXED_DIVISION_TEMPLATE || isMixedReview(practiceTemplate(id));
 export const MIXED_DIVISION_REACH = { top: 7, bottom: 6.5 } as const;
-export const pairedDivisionTemplate = (id: string): boolean => id === DIVISION_REVIEW.template || isMixedBookDivision(id);
+export const pairedDivisionTemplate = (id: string): boolean => practiceTemplate(id) === DIVISION_REVIEW.template || isMixedBookDivision(id);
 
 export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], label: 6 } as const;
 /** A full-width equation row reserves a separate area for written working. */
@@ -426,6 +426,25 @@ export const FULL_WIDTH_MATH_PROMPT_HEIGHT = Math.ceil(PRINT_RULES.answer.minHei
 
 export const MIXED_REWRITE_TEMPLATE = "fraction-rewrite-review-2-plus-4";
 export const isBookLcm = (id: string): boolean => id === "book-lcm-1x8" || id === "example-book-lcm-1x8";
+/**
+ * A Level 5 practice page that is the first page of its topic in a book prints a Solution panel above the same questions.
+ * Each such page has its own template id, and follows the print rules of the practice page it comes from.
+ */
+export const LEVEL_FIVE_OPENERS = {
+  "example-book-division-review-2x3": { practice: "division-review-2x3", panel: "fact" },
+  "example-book-rewrite-singles-2x6": { practice: "fraction-rewrite-singles-2x6", panel: "fraction" },
+  "example-book-rewrite-pairs-1x8": { practice: "book-rewrite-pairs-1x8", panel: "fraction" },
+  "example-book-mixed-division-6-4": { practice: "book-mixed-division-6-4", panel: "dense-fraction" },
+  "example-book-repeated-stories-1x3": { practice: "book-stories-1x3", panel: "story" },
+  "example-book-repeated-fraction-stories-1x3": { practice: "book-fraction-stories-1x3", panel: "story" },
+} as const;
+/** The opener whose long divisions give up writing space for the Solution. */
+export const MIXED_DIVISION_OPENER = "example-book-mixed-division-6-4" satisfies keyof typeof LEVEL_FIVE_OPENERS;
+export type LevelFiveOpener = keyof typeof LEVEL_FIVE_OPENERS;
+export const isLevelFiveOpener = (id: string): id is LevelFiveOpener => Object.hasOwn(LEVEL_FIVE_OPENERS, id);
+/** The practice page whose print rules a template follows: its own id, except for a page under an added Solution. */
+export const practiceTemplate = (id: string): string => isLevelFiveOpener(id) ? LEVEL_FIVE_OPENERS[id].practice : id;
+
 export const isBookMathLine = (id: string): boolean =>
   id === "book-facts-2x8" || id === "example-book-facts-2x8" || isBookLcm(id)
   || id === MIXED_REWRITE_TEMPLATE || id === "facts-2x10-wide-answer" || isWorkingMath(id);
