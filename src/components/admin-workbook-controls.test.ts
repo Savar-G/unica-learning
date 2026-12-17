@@ -89,6 +89,17 @@ describe("Make this level live", () => {
 });
 
 describe("Void this workbook", () => {
+  it("warns about copies outside the app and lets staff cancel before voiding", async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    await show(createElement(VoidWorkbook, { workbookId: "00000000-0000-4000-8000-0000000000b1", number: 1, child: "Ava" }));
+    await act(async () => button("Void this workbook")!.click());
+    await type(host.querySelector("textarea")!, "Replacing this book");
+    await submit();
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/fulfillment.*downloaded PDFs.*print jobs/i));
+    expect(fetched).not.toHaveBeenCalled();
+  });
+
   it("puts Void and Cancel in the controls row that is 44px tall on a phone", async () => {
     await show(createElement(VoidWorkbook, { workbookId: "00000000-0000-4000-8000-0000000000b1", number: 1, child: "Ava" }));
     expect(button("Void this workbook")!.closest(".adm-ctl-row")).not.toBeNull();

@@ -61,7 +61,7 @@ export function VoidWorkbook({ workbookId, number, child }: { workbookId: string
   </div>;
   return <form className="acct-form" aria-label={`Void workbook ${number}`} onSubmit={(e) => {
     e.preventDefault();
-    if (!window.confirm(`Void ${child}'s workbook ${number}? It stays in the history but can no longer be printed or shipped. This cannot be undone.`)) return;
+    if (!window.confirm(`Void ${child}'s workbook ${number}? Check with fulfillment first. Voiding cannot recall downloaded PDFs or stop print jobs. This cannot be undone.`)) return;
     void run(`/api/admin/workbooks/${workbookId}/void`, { reason }, "This workbook is unavailable or your admin access has ended.");
   }}>
     <div className="fld">
