@@ -1007,7 +1007,7 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
     const result = calibratePhoto({ photo, printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
     expect(result).toMatchObject({ status: "refused", reason: "retake", details: { retakeCause: "unknown" } });
     if (result.status !== "refused") throw new Error("Expected a refused photo");
-    expect(retakeGuidance(result.details.retakeCause, true)).toBeUndefined();
+    expect(retakeGuidance(result.details.retakeCause)).toBeUndefined();
   }, 40_000);
 
   it.each(["dark", "blur"] as const)("keeps the %s diagnosis if the unreadable code fails at intake", async (cause) => {

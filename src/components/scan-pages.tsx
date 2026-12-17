@@ -17,7 +17,7 @@ import { scanEventTicket } from "@/lib/scan-track";
 import { nextUploads, REQUEST_TIMEOUT_MS, roomWait, UPLOAD_TIMEOUT_MS, waitsForRoom } from "@/lib/scan-upload-queue";
 import { workbooksPath } from "@/lib/parent-shell";
 import { ScanManualReview } from "@/components/scan-manual-review";
-import { ScanRetakeCard, type ScanRetakeOptions } from "@/components/scan-retake-card";
+import { ScanRetakeCard } from "@/components/scan-retake-card";
 import { Sheet } from "@/components/scan-sheet";
 import { ScanPreview } from "@/components/scan-preview";
 import "./scan-pages.css";
@@ -156,7 +156,7 @@ function sentWords(sent: number, started: number) {
   return `${pages} sent for marking. Marks show here when they are ready.`;
 }
 
-export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "phone", focus = null, initial, undoMs = UNDO_MS, duplicateMs = DUPLICATE_NOTE_MS, captureRenewMs = CAPTURE_RENEW_MS, now = Date.now, timeZone = PACIFIC_ZONE, allPages = [], angleRetakeCopy = false, retakeThumbnail = false }: {
+export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "phone", focus = null, initial, undoMs = UNDO_MS, duplicateMs = DUPLICATE_NOTE_MS, captureRenewMs = CAPTURE_RENEW_MS, now = Date.now, timeZone = PACIFIC_ZONE, allPages = [] }: {
   childrenList: { id: string; first_name: string }[];
   /** Optional server presentation state; the controller still reloads the signed-in family on mount. */
   initial?: { listing: ScanListing | null; loadFailed?: boolean };
@@ -178,7 +178,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
    * there. Any other child gets no link and no history here (2026-11-14), so the link never opens a page that is not found.
    */
   allPages?: readonly string[];
-} & ScanRetakeOptions) {
+}) {
   const [child, setChild] = useState(focus?.childId ?? childrenList[0]?.id ?? "");
   useEffect(() => { if (child) recordActivity("scanner_opened", "scanner", child); }, [child]);
   const [listing, setListing] = useState<ScanListing | null>(initial?.listing ?? null);
@@ -1067,7 +1067,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const problemTiles = tiles.filter((t) => t.status === "ready" && t.photoId && problems[t.photoId]);
   const fixes = [...stack.addingTiles.filter((t) => t.retake).reverse(), ...stack.refused, ...problemTiles];
   const fix = fixes.length ? fixes[retakeAt % fixes.length] : null;
-  const tipFor = (t: StackTile) => t.status === "refused" ? retakeGuidance(readRetakeCause(t.retakeCause), angleRetakeCopy) : undefined;
+  const tipFor = (t: StackTile) => t.status === "refused" ? retakeGuidance(readRetakeCause(t.retakeCause)) : undefined;
   const fixTip = fix ? tipFor(fix) : undefined;
   // A page held for Undo, or kept back by it, has no Send of its own on the phone until Undo kept it.
   // Any ready page not waiting out its Undo after it was held once (undone, kept back, or a send that failed) can be sent by hand.
@@ -1130,7 +1130,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       {openTile.status === "sent" && (marking && openTile.photoId ? <Link className="btn ghost" href={`/account/scan/results/${openTile.photoId}`}>View page results</Link> : <p>Marking is not ready yet. The page waits here.</p>)}
       {openTile.status === "ready" && openTile.photoId && manual.includes(openTile.photoId) && !problems[openTile.photoId] && <button type="button" className="btn" disabled={sending} onClick={() => { const id = openTile.photoId!; setSheet(null); void send([id]); }}>Send for marking</button>}
     </>}
-    {checks && openTile.photoId && openTile.status === "ready" && <ScanPreview angleRetakeCopy={angleRetakeCopy} key={openTile.photoId} photo={openTile.photoId} child={name}
+    {checks && openTile.photoId && openTile.status === "ready" && <ScanPreview key={openTile.photoId} photo={openTile.photoId} child={name}
       onRetake={phone ? () => open(retakeInput(openTile), retakeKey(openTile)) : undefined}
       onSendAnyway={sending ? undefined : () => { const id = openTile.photoId!; setSheet(null); setProblems((p) => { const { [id]: _gone, ...rest } = p; void _gone; return rest; }); void send([id]); }}
       onProblem={onCheckProblem} />}
@@ -1309,7 +1309,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     {noBook && <p className="scan-empty">No workbook to scan yet. Pages show here when {name}&apos;s first workbook arrives.</p>}
     <ScanManualReview offers={listing?.reviewOffers ?? []} refresh={load} getViewVersion={() => epoch.current} />
     {loadFailed && <p role="alert" className="acct-alert">We could not refresh the photos. <button type="button" className="scan-link" onClick={() => void load().catch(() => {})}>Retry</button></p>}
-    {fix && <ScanRetakeCard tile={fix} thumb={retakeThumbnail ? thumbOf(fix) : undefined} showThumbnail={retakeThumbnail}
+    {fix && <ScanRetakeCard tile={fix} thumb={thumbOf(fix)}
       remaining={fixes.filter((t) => t.status !== "checking").length} next={fixes.length > 1 ? { position: (retakeAt % fixes.length) + 1, total: fixes.length, onClick: () => setRetakeAt((n) => n + 1) } : undefined}
       onOpen={(event) => setSheet({ kind: "tile", key: fix.key, opener: event.currentTarget })} guidance={fixTip}
       problem={fix.photoId ? problems[fix.photoId] : undefined}>

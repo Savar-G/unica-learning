@@ -25,9 +25,8 @@ const listed = (numbers: number[]) => (numbers.length < 2 ? `${numbers[0]}` : `$
  * The photo check (#855): while it is pending, the view asks again every second for at most 6 s. A problem shows one
  * sentence with "Take again" (main) and "Send anyway" (second); nothing is blocked. A later result is not shown.
  */
-export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem, angleRetakeCopy = false }: {
+export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }: {
   photo: string; child?: string;
-  angleRetakeCopy?: boolean;
   /** Take the photo again. Without it, the problem tells the parent to use the phone. */
   onRetake?: () => void;
   /** Send this photo for marking as it is. */
@@ -125,7 +124,7 @@ export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem, a
     return <section className="scan-preview" aria-label="How we read this page">{heading}<p role="status" className="small">Lining up the page...</p></section>;
   }
   if (preview.status === "refused" || preview.status === "unavailable") {
-    const text = preview.status === "refused" ? `${retakeGuidance(readRetakeCause(preview.retakeCause), angleRetakeCopy) ?? REFUSED[preview.reason]} Your photo is still here.` : UNAVAILABLE[preview.reason];
+    const text = preview.status === "refused" ? `${retakeGuidance(readRetakeCause(preview.retakeCause)) ?? REFUSED[preview.reason]} Your photo is still here.` : UNAVAILABLE[preview.reason];
     return <section className="scan-preview" aria-label="How we read this page">{heading}<p role="status" className="acct-alert">{text}</p>
       {preview.status === "refused" && preview.reason === "check-timeout" && <button type="button" className="btn ghost" disabled={!canRetry} onClick={() => { setCanRetry(false); setPreview(null); setAttempt((n) => n + 1); }}>Try again</button>}
     </section>;

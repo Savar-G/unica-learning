@@ -23,10 +23,10 @@ export const REFUSED: Record<ScanRefusal, string> = {
 };
 
 /** Reuse the existing refusal and photo-check instructions. Only the angle and clipped lines are their own copy. */
-export function retakeGuidance(cause: RetakeCause | undefined, angleCopy: boolean): string | undefined {
+export function retakeGuidance(cause: RetakeCause | undefined): string | undefined {
   switch (cause) {
     case "shadow": return PHOTO_PROBLEM_TEXT.shadow;
-    case "angle": return angleCopy ? `${LINE_UP} Lay the page flat and hold your phone directly above it.` : undefined;
+    case "angle": return `${LINE_UP} Lay the page flat and hold your phone directly above it.`;
     case "clipped": return "Take another photo with all four corners in view.";
     case "dark": return WHOLE_PAGE_GOOD_LIGHT;
     case "blur": return PHOTO_PROBLEM_TEXT.blurry;
