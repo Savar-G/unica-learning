@@ -1,5 +1,5 @@
 // Plans and delivery > "Placed below Level 3" (UNI-383): families with a plan, a saved card, a book or a draft whose child's
-// newest finished test is below the levels sold. They can't join the report's waitlist, so the team contacts them. Pure: the
+// newest finished test is below the levels sold. The team follows up with these families. Pure: the
 // reads are in admin-placed-lower-server.ts. The rows hold a parent's contact details: never log one or put one in an alert.
 import type { KnownPlan } from "@/lib/parent-plan";
 import type { WorkbookStatus } from "@/lib/workbook-content";
@@ -35,6 +35,8 @@ export interface PlacedLowerInput {
   runs: readonly { child_id: string; number: number; status: string; draft_id: string | null }[];
   /** The newer maker's reservations, published or not. A published one has its stored book, under the same id. */
   reservations: readonly { child_id: string; workbook_id: string; workbook_number: number }[];
+  /** Joins for the listed children, or null when the read failed. */
+  waitlistJoins: readonly { child_id: string; parent_id: string; created_at: string }[] | null;
   /** Each family's contact notes since its oldest listed result, or null when they could not be read. */
   notes: ReadonlyMap<string, readonly ContactNote[] | null>;
 }
@@ -48,6 +50,7 @@ export interface PlacedLowerRow {
   completedAt: string;
   placed: LowerTest["placed"];
   has: string[];
+  waitlist: { kind: "joined"; at: string } | { kind: "not-joined" | "unread" };
   /** The newest follow-up since this result; null when there is none or staff reopened it; "unread" when the notes could not be read. */
   followUp: FollowUp | null | "unread";
   /** The note that reopened the row, while no newer follow-up stands. */
@@ -89,10 +92,12 @@ const newest = <T extends { at: string }>(rows: readonly T[]): T | null => [...r
 
 /** The list: families not followed up first, the oldest result first, with a family's children together. */
 export function placedLowerRows(input: PlacedLowerInput): PlacedLowerRow[] {
+  const joins = new Map(input.waitlistJoins?.map((join) => [join.child_id, join]));
   const rows = input.tests.flatMap((test): PlacedLowerRow[] => {
     const has = holdings(test.childId, input);
     if (!has.length) return [];
     const parent = input.parents.find((p) => p.id === test.parentId);
+    const join = joins.get(test.childId);
     const notes = input.notes.get(test.parentId);
     const since = (notes ?? []).filter((note) => Date.parse(note.at) >= Date.parse(test.completedAt));
     const opens = (note: ContactNote, words: string) => note.childId === test.childId && note.note.startsWith(words);
@@ -105,6 +110,8 @@ export function placedLowerRows(input: PlacedLowerInput): PlacedLowerRow[] {
       childId: test.childId, parentId: test.parentId, completedAt: test.completedAt, placed: test.placed, has,
       child: input.children.find((c) => c.id === test.childId && c.parent_id === test.parentId)?.first_name ?? "Child",
       parent: parent ? { name: parent.name, email: parent.email, phone: parent.phone ?? null } : null,
+      waitlist: join?.parent_id === test.parentId ? { kind: "joined", at: join.created_at }
+        : input.waitlistJoins === null ? { kind: "unread" } : { kind: "not-joined" },
       followUp: !notes ? "unread" : last && !reopened ? said(last, FOLLOW_UP_PREFIX) : null,
       reopened: last && reopened ? said(last, REOPEN_PREFIX) : null,
       otherContact: other && { at: other.at, by: other.by },

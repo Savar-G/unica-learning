@@ -14,7 +14,7 @@ import type { PlacedLowerLoad, PlacedLowerRow } from "@/lib/admin-placed-lower";
 
 // Made-up families only.
 const row = (over: Partial<PlacedLowerRow> = {}): PlacedLowerRow => ({ childId: "leah", parentId: "fam", child: "Leah", parent: { name: "Pat", email: "pat@example.invalid", phone: "555-0100" },
-  completedAt: "2026-12-10T20:00:00Z", placed: { level: "Level 2", topic: "2-7" }, has: ["Ended plan", "Saved card"], followUp: null, reopened: null, otherContact: null, ...over });
+  completedAt: "2026-12-10T20:00:00Z", placed: { level: "Level 2", topic: "2-7" }, has: ["Ended plan", "Saved card"], waitlist: { kind: "not-joined" }, followUp: null, reopened: null, otherContact: null, ...over });
 const done = row({ childId: "sam", child: "Sam", followUp: { at: "2026-12-11T20:00:00Z", by: "Staff", text: "Called Pat." } });
 const list = (load: PlacedLowerLoad) => renderToStaticMarkup(createElement(PlacedLowerList, { load, isTest: (id) => id === "test" })).replaceAll("<!-- -->", "");
 const page = (load: PlacedLowerLoad) => renderToStaticMarkup(createElement(PlansView, { cards: [], waitlist: [], holds: { rows: [], unavailable: false, more: false },
@@ -34,6 +34,17 @@ it("shows the child, the parent's contact, the result and its date, what they ha
   // Both folds keep the browser's arrow, and the box inside has the same style as the other note box.
   expect(html.match(/<details class="adm-pl-emails adm-pl-fold"><summary>/g)).toHaveLength(2);
   expect(html).toMatch(/Saved by mistake\?<\/summary><div class="adm-pl-act"><form/);
+});
+
+it("shows joined, confirmed absent, and unread waitlist status distinctly", () => {
+  const one = (waitlist: PlacedLowerRow["waitlist"]) => list({ rows: [row({ waitlist })], unavailable: false });
+  const joined = one({ kind: "joined", at: "2026-12-11T20:00:00Z" });
+  expect(joined).toContain("Joined the waitlist: 2026-12-11");
+  expect(joined).not.toContain("Not joined");
+  expect(one({ kind: "not-joined" })).toContain("Waitlist: Not joined");
+  const unread = one({ kind: "unread" });
+  expect(unread).toContain("The waitlist status could not be checked.");
+  expect(unread).not.toContain("Not joined");
 });
 
 it("warns about another contact and about notes that could not be read", () => {

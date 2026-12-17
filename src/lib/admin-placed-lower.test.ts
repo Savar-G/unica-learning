@@ -16,7 +16,7 @@ type Row = Record<string, unknown>;
 const input = (over: Partial<PlacedLowerInput> = {}): PlacedLowerInput => ({
   tests: [{ childId: "leah", parentId: "fam", completedAt: "2026-12-10T00:00:00Z", placed: { level: "Level 2", topic: "2-7" } }],
   children: [{ id: "leah", parent_id: "fam", first_name: "Leah" }], parents: [{ id: "fam", name: "Pat", email: "pat@example.invalid", phone: "555-0100" }],
-  plans: [], cards: [], books: [], runs: [], reservations: [], notes: new Map([["fam", []]]), ...over,
+  plans: [], cards: [], books: [], runs: [], reservations: [], waitlistJoins: [], notes: new Map([["fam", []]]), ...over,
 });
 
 describe("what a child has", () => {
@@ -144,8 +144,24 @@ describe("the reads", () => {
     const { rows, unavailable } = await load();
     expect(unavailable).toBe(false);
     expect(rows).toEqual([{ childId: id(1), parentId: id(11), child: "Leah", parent: { name: "Pat", email: "pat@example.invalid", phone: null }, completedAt: "2026-12-10T00:00:00Z",
-      placed: { level: "Level 2", topic: "2-7" }, has: ["Ended plan", "Saved card"], followUp: null, reopened: null, otherContact: null }]);
+      placed: { level: "Level 2", topic: "2-7" }, has: ["Ended plan", "Saved card"], waitlist: { kind: "not-joined" }, followUp: null, reopened: null, otherContact: null }]);
     expect(calls.filter((call) => call.name === "admin_parents").every((call) => !call.url.search.includes(id(12)))).toBe(true);
+  });
+
+  it("shows the recorded join date and only looks up children in the list", async () => {
+    const at = "2026-12-11T20:00:00Z";
+    tables.admin_waitlist_joins = [
+      { id: id(801), child_id: id(1), parent_id: id(11), created_at: at },
+      { id: id(802), child_id: id(2), parent_id: id(11), created_at: at },
+    ];
+    expect((await load()).rows).toMatchObject([{ childId: id(1), waitlist: { kind: "joined", at } }]);
+    expect(calls.filter(({ name }) => name === "admin_waitlist_joins").map(({ url }) => url.searchParams.get("child_id")))
+      .toEqual([`in.(${id(1)})`]);
+  });
+
+  it("keeps the staff row when the waitlist read fails and marks the join status unread", async () => {
+    down = ["admin_waitlist_joins"];
+    expect(await load()).toMatchObject({ unavailable: false, rows: [{ childId: id(1), waitlist: { kind: "unread" } }] });
   });
 
   it("goes by the newest finished test in both directions, and skips an open one", async () => {

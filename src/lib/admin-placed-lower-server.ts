@@ -93,18 +93,21 @@ export async function loadPlacedLower(admin: AdminSession, tests: Pick<TestFamil
     ]);
     const input = { tests: lower, plans, cards, books, runs, reservations };
     // Names, contact details and notes are read only for the children the list will show.
-    const shown = placedLowerRows({ ...input, children: [], parents: [], notes: new Map() });
+    const shown = placedLowerRows({ ...input, children: [], parents: [], waitlistJoins: null, notes: new Map() });
     if (!shown.length) return { rows: [], unavailable: false };
     const parentIds = [...new Set(shown.map((row) => row.parentId))];
-    const [children, parents, notes] = await Promise.all([
-      byIds(shown.map((row) => row.childId), (ids, from, to) => db.rpc("admin_children").select("id, parent_id, first_name").in("id", ids).order("id").range(from, to).abortSignal(signal)),
+    const shownChildIds = shown.map((row) => row.childId);
+    const [children, parents, waitlistJoins, notes] = await Promise.all([
+      byIds(shownChildIds, (ids, from, to) => db.rpc("admin_children").select("id, parent_id, first_name").in("id", ids).order("id").range(from, to).abortSignal(signal)),
       byIds(parentIds, (ids, from, to) => db.rpc("admin_parents").select("id, name, email, phone").in("id", ids).order("id").range(from, to).abortSignal(signal)),
+      byIds(shownChildIds, (ids, from, to) => db.rpc("admin_waitlist_joins").select("child_id, parent_id, created_at")
+        .in("child_id", ids).order("id").range(from, to).abortSignal(signal)).catch(() => null),
       Promise.all(parentIds.map(async (id) => {
         const since = shown.filter((row) => row.parentId === id).map((row) => row.completedAt).sort((a, b) => Date.parse(a) - Date.parse(b))[0];
         return [id, await familyNotes(admin, id, since, now, signal)] as const;
       })),
     ]);
-    return { rows: placedLowerRows({ ...input, children, parents, notes: new Map(notes) }), unavailable: false };
+    return { rows: placedLowerRows({ ...input, children, parents, waitlistJoins, notes: new Map(notes) }), unavailable: false };
   } catch {
     console.error("[admin] placed below Level 3: the list could not be read");
     return { rows: [], unavailable: true };

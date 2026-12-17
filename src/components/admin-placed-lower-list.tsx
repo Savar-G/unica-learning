@@ -8,7 +8,7 @@ import { childPath } from "@/components/admin-records";
 const by = (name: string | null) => (name ? ` by ${name}` : "");
 
 function Row({ row, isTest }: { row: PlacedLowerRow; isTest: boolean }) {
-  const done = isFollowedUp(row), { parent, placed, followUp, reopened, otherContact } = row;
+  const done = isFollowedUp(row), { parent, placed, followUp, reopened, otherContact, waitlist } = row;
   return <article className={`adm-pl-card${done ? "" : " is-you"}${isTest ? " is-test" : ""}`} aria-label={`${row.child}: ${done ? "followed up" : "not followed up"}`}>
     <div className="adm-pl-top">
       <span className="adm-pl-who">
@@ -20,6 +20,8 @@ function Row({ row, isTest }: { row: PlacedLowerRow; isTest: boolean }) {
     <ul className="adm-pl-lines">
       <li>{placed ? <>{placed.level} result, starts at {placed.topic}</> : "The newest result could not be read"}: {when(row.completedAt)} (Pacific)</li>
       <li>Has: {row.has.join(", ")}</li>
+      <li>{waitlist.kind === "joined" ? <>Joined the waitlist: {when(waitlist.at)} (Pacific)</>
+        : waitlist.kind === "not-joined" ? "Waitlist: Not joined" : "The waitlist status could not be checked."}</li>
       {parent
         ? <li>Contact: <a href={`mailto:${parent.email}`}>{parent.email}</a>{parent.phone && <>, <a href={`tel:${parent.phone}`}>{parent.phone}</a></>}</li>
         : <li>Contact details could not be found. Open the family.</li>}
@@ -43,7 +45,7 @@ export function PlacedLowerList({ load, isTest }: { load: PlacedLowerLoad; isTes
   return <section className="adm-pl-need" aria-labelledby="pl-lower">
     <div className="adm-pl-need-head"><h3 id="pl-lower">Placed below Level 3</h3>
       <span className="adm-pl-count">{open.filter((row) => !isTest(row.parentId)).length}</span>
-      <p>These children have a plan, a saved card, a book or a draft, but their newest test is below Level 3 and those workbooks aren&apos;t ready. Contact each family, then save what you told them. These families aren&apos;t offered the waitlist.</p>
+      <p>These children have a plan, a saved card, a book or a draft, but their newest test is below Level 3 and those workbooks aren&apos;t ready. Contact each family, then save what you told them. Check the waitlist status when you follow up.</p>
     </div>
     {open.length > 0 ? cards(open) : <p className="adm-pl-empty">Every family here has been followed up.</p>}
     {done.length > 0 && <details className="adm-pl-emails adm-pl-fold"><summary>Followed up ({done.filter((row) => !isTest(row.parentId)).length})</summary>{cards(done)}</details>}
