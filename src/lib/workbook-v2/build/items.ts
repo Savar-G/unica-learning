@@ -2,8 +2,7 @@
 // history of the child, a question that the child has not seen comes first, then one seen longest ago; a question of the
 // last attempt prints in its swapped form when its limits allow it, and a side does not print in the order of last time.
 import { MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
-import { exerciseProblem, identityExerciseProblem, lcmPairKey, printedExerciseKey, printedExerciseKeys, rewritePairKey } from "../checks/content-rules";
-import { sharesWithSolution } from "../checks/solution-operands";
+import { identityExerciseProblem, lcmPairKey, printedExerciseKey, printedExerciseKeys, rewritePairKey } from "../checks/content-rules";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
@@ -11,7 +10,7 @@ import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
 import { compareRank, historyKey, type ExposureRank, phrasingOf, type LastAttempt, type SheetHistory } from "./book-history";
-import { isHeldFrom, NoEligibleQuestion, ShortRow, type HeldQuestions } from "./held-questions";
+import { exercisesOnSide, isHeldFrom, NoEligibleQuestion, ShortRow, type HeldQuestions } from "./held-questions";
 import { chooseQuestions, NOTHING_SEEN, type AskedRow, type SeenBefore } from "./row-questions";
 
 const SIDES: readonly Side[] = ["front", "back"];
@@ -222,11 +221,8 @@ export interface RowPlace { sheet: SnapshotSheet; attempt: number; side: Side; r
  * has already, and `held` keeps some for another row. The plan of a book and its repeat check both decide with this.
  */
 export function mayAsk({ sheet, attempt, side, row: { id, shape } }: RowPlace, question: unknown, isUsed: (key: string) => boolean, held?: HeldQuestions): boolean {
-  const own = sheet[side], face = shape.face(question);
-  const prompts = printedExerciseKeys(face, shape.id, question);
-  return new Set(prompts).size === prompts.length && !prompts.some(isUsed)
-    && !isHeldFrom(held, { id: sheet.id, attempt }, side, id, prompts) && !exerciseProblem(sheet, own, shape.id, face, question)
-    && !(own.authoredExample && sharesWithSolution(own.authoredExample, { face, answer: shape.answer(question) }));
+  const prompts = exercisesOnSide(sheet, side, shape, question);
+  return prompts !== null && !prompts.some(isUsed) && !isHeldFrom(held, { id: sheet.id, attempt }, side, id, prompts);
 }
 
 /** Under those rules, the table selector knows a question by its printed exercise. The authored row and membership checks stay intact. */

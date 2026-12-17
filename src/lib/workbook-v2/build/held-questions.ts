@@ -2,7 +2,9 @@
 // with the questions that the short row needs kept for it. A book that plans the first time never comes here.
 import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
 import { exerciseDenominator, exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
+import { sharesWithSolution } from "../checks/solution-operands";
 import type { BookItem, Side } from "../contract";
+import type { Shape } from "../shapes";
 
 /** Every allowed question of an indexed row is in the book or on the sheet already. */
 export class NoEligibleQuestion extends Error {}
@@ -19,6 +21,16 @@ export interface HeldQuestions { sheetId: string; attempt: number; side: Side; r
 export const isHeldFrom = (held: HeldQuestions | undefined, sheet: { id: string; attempt: number }, side: Side, rowId: string, keys: readonly string[]): boolean =>
   held !== undefined && !(held.sheetId === sheet.id && held.attempt === sheet.attempt && held.side === side && held.rowId === rowId) && keys.some(key => held.keys.has(key));
 
+/**
+ * The printed exercises of a question that a row may ask on its side, or null when the content rules or the Solution stored
+ * with the side leave it out. The rows and the questions kept for them both decide with this.
+ */
+export function exercisesOnSide(sheet: SnapshotSheet, side: Side, shape: Shape, question: unknown): string[] | null {
+  const own = sheet[side], face = shape.face(question), keys = printedExerciseKeys(face, shape.id, question);
+  if (new Set(keys).size !== keys.length || exerciseProblem(sheet, own, shape.id, face, question)) return null;
+  return own.authoredExample && sharesWithSolution(own.authoredExample, { face, answer: shape.answer(question) }) ? null : keys;
+}
+
 interface Planned { sheet: SnapshotSheet; items: readonly BookItem[]; pins?: unknown }
 interface Candidate { keys: string[]; hardness: number }
 
@@ -28,9 +40,8 @@ function candidatesOf(sheet: SnapshotSheet, side: Side, { shape, limits }: Snaps
   const questions = space ? Array.from({ length: space.count }, (_, i) => space.at(i, "held").question) : shape.list?.(limits) ?? [];
   const found = new Map<string, Candidate>();
   for (const question of questions) {
-    const face = shape.face(question), keys = printedExerciseKeys(face, shape.id, question);
-    if (new Set(keys).size !== keys.length || found.has(keys.join("\n")) || exerciseProblem(sheet, sheet[side], shape.id, face, question)) continue;
-    found.set(keys.join("\n"), { keys, hardness: exerciseDenominator(face) });
+    const keys = exercisesOnSide(sheet, side, shape, question);
+    if (keys && !found.has(keys.join("\n"))) found.set(keys.join("\n"), { keys, hardness: exerciseDenominator(shape.face(question)) });
   }
   return [...found.values()];
 }

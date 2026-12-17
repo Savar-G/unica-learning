@@ -1,5 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { printedExerciseKeys } from "../checks/content-rules";
+import { sharesWithSolution } from "../checks/solution-operands";
+import { SHAPES } from "../shapes";
 import { inventedNewRulesLevelFive } from "../testing/invented-level-five";
 import { planBook, type BookPlan } from "./build-book";
 import * as held from "./held-questions";
@@ -26,9 +28,9 @@ function level(earlier = EARLIER, short: readonly ("front" | "back")[] = ["back"
   return snapshot;
 }
 
-const plan = (child: number, earlier = EARLIER, short?: readonly ("front" | "back")[]) => {
+const plan = (child: number, earlier = EARLIER, short?: readonly ("front" | "back")[], snapshot = level(earlier, short)) => {
   asked.mockClear();
-  return planBook({ snapshot: level(earlier, short), book: {
+  return planBook({ snapshot, book: {
     bookId: "book", childId: `child-${child}`, contentRules: "source-content-v1", pageLayout: "level-5-compact",
     sheets: [...earlier, SHORT].map((sheetId, i) => ({ sheetId, attempt: 1, qr: { front: `front-${i}`, back: `back-${i}` } })),
   } });
@@ -67,6 +69,22 @@ describe("the questions kept for a row that ran out", () => {
       `Sheet "${SHORT}": row "${first}-1": no eligible question in the indexed row.`,
       `The second plan, with questions kept for that row, also stopped: Sheet "${SHORT}": row "${second}-1": no eligible question in the indexed row.`,
     ] });
+  });
+
+  it.each([1, 2, 5, 6])("keeps no question that shares numbers with the Solution stored beside the short row, so the book of child %i is made", child => {
+    const authoredExample = { equation: "1 1/8 + 5/6 = 1 3/24 + 20/24 = 1 23/24", explanation: "Rewrite both fractions over 24. Then add." };
+    const snapshot = level(), { back } = snapshot.sheets.find(({ id }) => id === SHORT)!;
+    Object.assign(back, { template: "example-book-fractions-1x8", authoredExample });
+    const shape = SHAPES.get("frac.add")!, space = shape.space!(back.rows[0].limits)!;
+    const shared = Array.from({ length: space.count }, (_, i) => space.at(i, "any").question)
+      .filter(question => sharesWithSolution(authoredExample, { face: shape.face(question), answer: shape.answer(question) }))
+      .flatMap(question => printedExerciseKeys(shape.face(question), shape.id, question));
+    expect(shared).not.toEqual([]);
+    const book = planned(plan(child, EARLIER, undefined, snapshot));
+    expect(asked).toHaveBeenCalledTimes(1);
+    const { keys } = asked.mock.results[0].value as held.HeldQuestions;
+    expect(shared.filter(key => keys.has(key))).toEqual([]);
+    expect(book.items.filter(({ sheetId, side }) => sheetId === SHORT && side === "back")).toHaveLength(8);
   });
 
   it("keeps the first reason when the earlier sheets have nothing to give", () => {
