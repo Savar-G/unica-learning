@@ -152,7 +152,11 @@ it.each([
   });
 
   const { cards: listed } = await listNextSteps({ db, userId: pid(400), email: "staff@example.invalid" });
-  expect(listed.rows).toMatchObject([{ planChecksUnread: true, planStarted: null, workbookEmails: [], stuckPlanStart: null }]);
+  expect(listed.rows).toMatchObject([{
+    planKind: table === "child_plan_states" ? undefined : null,
+    stuckPlanStart: table === "plan_starts" ? undefined : null,
+    planStarted: null, workbookEmails: [],
+  }]);
   const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, cards: listed.rows }));
   expect(html).toContain('id="pl-you">Needs you</h2>');
   expect(html).not.toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">/);
@@ -160,7 +164,7 @@ it.each([
 });
 
 it("keeps the total for an unknown plan state after successful reads", () => {
-  const cards = [card(1, "Unknown", { planStarted: null, planChecksUnread: false })];
+  const cards = [card(1, "Unknown", { planStarted: null, planKind: "unknown" })];
   const html = renderToStaticMarkup(createElement(PlansView, { ...emptyPage, cards }));
   expect(html).toMatch(/id="pl-you">Needs you<\/h2><span class="adm-pl-count">0</);
 });
