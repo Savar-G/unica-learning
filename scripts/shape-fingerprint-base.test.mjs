@@ -173,8 +173,8 @@ test("a base with no file has nothing to keep", () => {
 test("the job of CI that always runs has the parent and runs the check, with the tip before only on a push", () => {
   const ci = readFileSync(new URL("../.github/workflows/ci.yml", import.meta.url), "utf8");
   const scope = ci.slice(ci.indexOf("\n  scope:"), ci.indexOf("\n  unit:"));
-  assert.match(scope, /fetch-depth: 2\n/);
-  assert.match(scope, /EVENT_BEFORE: \$\{\{ github\.event_name == 'push' && github\.event\.before \|\| '' \}\}\n {8}run: node scripts\/shape-fingerprint-base\.mjs\n/);
+  assert.ok(scope.includes("fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '2' }}"));
+  assert.match(scope, /EVENT_BEFORE: \$\{\{ github\.event\.merge_group\.base_sha \|\| github\.event_name == 'push' && github\.event\.before \|\| '' \}\}\n {8}run: node scripts\/shape-fingerprint-base\.mjs\n/);
 });
 
 test("two branches that each add a shape merge cleanly with the committed .gitattributes and per-shape fingerprint folder", () => {

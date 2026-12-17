@@ -165,9 +165,11 @@ test("the required test job shell fails when engine is required and does not suc
   const script = extractIndentedRunBlock(testJob, "Required CI jobs passed");
   const baseEnv = {
     PATH: process.env.PATH,
+    GITHUB_RUN_ATTEMPT: "1",
     SCOPE_RESULT: "success",
     RUN_BUILD: "false",
     BUILD_RESULT: "skipped",
+    JOURNEY_RESULT: "skipped",
     MODE: "affected",
     REASON: "scoped-pr",
     RUN_PR_UNIT: "true",
@@ -218,6 +220,7 @@ test("the required test job shell fails when engine is required and does not suc
   // Full mode requires engine to succeed too.
   assert.equal(runGate({
     MODE: "full",
+    JOURNEY_RESULT: "success",
     RUN_PR_UNIT: "false",
     RUN_ENGINE: "true",
     RUN_MAYA: "true",
@@ -238,6 +241,7 @@ test("the required test job shell fails when engine is required and does not suc
   }).status, 0);
   assert.notEqual(runGate({
     MODE: "full",
+    JOURNEY_RESULT: "success",
     RUN_PR_UNIT: "false",
     RUN_ENGINE: "true",
     RUN_MAYA: "true",
@@ -260,9 +264,16 @@ test("the required test job shell fails when engine is required and does not suc
   // The flags cannot turn a full run off or a skip run on.
   const jobs = ["ENGINE", "MAYA", "ZONES", "LINT", "VOICE", "BARS"];
   const all = (result, flagValue) => Object.fromEntries(jobs.flatMap((j) => [[`RUN_${j}`, flagValue], [`${j}_RESULT`, result]]));
-  const full = { MODE: "full", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true"), REPORT_CHECKOUT_RESULT: "success", WORKBOOK_COMPLETED_RETRY_RESULT: "success" };
+  const full = { MODE: "full", JOURNEY_RESULT: "success", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true"), REPORT_CHECKOUT_RESULT: "success", WORKBOOK_COMPLETED_RETRY_RESULT: "success" };
   const skip = { MODE: "skip", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", ...all("skipped", "false"), REPORT_CHECKOUT_RESULT: "skipped" };
   assert.equal(runGate(full).status, 0);
+  assert.match(workflow, /merge_group:\n    types: \[checks_requested\]/);
+  const queued = { ...full, EVENT: "merge_group", RUN_BUILD: "true", BUILD_RESULT: "success" };
+  assert.equal(runGate(queued).status, 0);
+  for (const invalid of [{...skip}, {MODE: "affected"}, {RUN_BUILD: "false", BUILD_RESULT: "skipped"},
+    { UNIT_RESULT: "skipped" }, { JOURNEY_RESULT: "failure" }, { GITHUB_RUN_ATTEMPT: "2" }]) {
+    assert.notEqual(runGate({ ...queued, ...invalid }).status, 0);
+  }
   assert.equal(runGate(skip).status, 0);
   const verified = { ...skip, MODE: "verified", VERIFIED_RUN: "123", EVENT: "push", REF: "refs/heads/main",
     RUN_LINT: "true", LINT_RESULT: "success" };
@@ -441,8 +452,8 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
 
 test("migration checks cover the whole push and compare PR merges with their first parent", () => {
   const lint = getJobBlock(readWorkflow(), "lint-and-types");
-  assert.ok(lint.includes("fetch-depth: ${{ github.event_name == 'push' && github.event.commits[1].id && '0' || '2' }}"));
-  assert.ok(lint.includes("MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}"));
+  assert.ok(lint.includes("fetch-depth: ${{ (github.event_name == 'merge_group' || (github.event_name == 'push' && github.event.commits[1].id)) && '0' || '2' }}"));
+  assert.ok(lint.includes("MIGRATION_BASE: ${{ github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || 'HEAD^1' }}"));
 });
 
 test("engine CI job runs guardrails, engine typecheck, and workbook-v2 tests", () => {
@@ -500,15 +511,14 @@ test("the assessment launch bars run as their own job, on one machine with every
   assert.equal(pkg.scripts["assessment:bars"], "node scripts/assessment-bars.mjs");
 });
 
-test("the parent-journey pilot is advisory, full-run only, and keeps small failure-only evidence for three days", () => {
+test("the parent-journey pilot is required, full-run only, and keeps small failure-only evidence for three days", () => {
   const workflow = readWorkflow();
   const job = getJobBlock(workflow, "parent-journey");
   assert.ok(job, "parent-journey job must exist");
   assert.match(job, /if: needs\.scope\.outputs\.mode == 'full'\n/);
   assert.match(job, /timeout-minutes: 6\n/);
   assert.match(job, /runs-on: ubuntu-24\.04\n/);
-  // The pilot is measured before it can block a merge: the required aggregate does not wait for it.
-  assert.doesNotMatch(getJobBlock(workflow, "test"), /parent-journey/);
+  assert.match(getJobBlock(workflow, "test"), /needs: \[[^\]]*parent-journey\]/);
   const upload = job.slice(job.indexOf("- name: Upload failure evidence"));
   assert.match(upload, /if: failure\(\)\n/);
   assert.match(upload, /retention-days: 3\n/);
@@ -520,5 +530,5 @@ test("the parent-journey pilot is advisory, full-run only, and keeps small failu
   assert.match(job, /run: node scripts\/parent-journey\/run\.mjs journey\n/);
   // The pinned PostgREST is checked against its published digest before it runs.
   assert.match(job, /sha256sum -c -/);
-  for (const weaker of ["continue-on-error", "|| true", "--retry=", "retry:"]) assert.equal(job.includes(weaker), false, `parent-journey must not use ${weaker}`);
+  for (const weaker of ["continue-on-error", "|| true", "--retry", "retry:"]) assert.equal(job.includes(weaker), false, `parent-journey must not use ${weaker}`);
 });

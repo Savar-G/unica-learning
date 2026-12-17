@@ -12,6 +12,8 @@ name: CI
 
 on:
   pull_request:
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
   workflow_dispatch:
@@ -21,7 +23,7 @@ permissions:
 
 # A pull request keeps only its newest run. Each main commit gets its own run: a queued main run must never be dropped.
 concurrency:
-  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
+  group: ci-${{ github.event_name == 'pull_request' && github.ref || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
@@ -58,10 +60,18 @@ jobs:
           persist-credentials: false
           # Depth 2 fetches the commit and its parents: on pull_request HEAD^1 is the base and HEAD^2 the PR head, on a
           # push HEAD^1 is the commit before.
-          fetch-depth: 2
+          fetch-depth: ${{ github.event_name == 'merge_group' && '0' || '2' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: '22.23.2'
+      - name: Verify the queued commit and base
+        if: github.event_name == 'merge_group'
+        env:
+          BASE: ${{ github.event.merge_group.base_sha }}
+          HEAD: ${{ github.event.merge_group.head_sha }}
+        run: |
+          [[ "$BASE" =~ ^[0-9a-f]{40}$ && "$HEAD" == "$(git rev-parse HEAD)" && "$BASE" != "$HEAD" ]]
+          git merge-base --is-ancestor "$BASE" "$HEAD"
       - id: source
         if: github.event_name == 'pull_request'
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
@@ -99,14 +109,14 @@ jobs:
           echo "$out"
           echo "$out" >> "$GITHUB_OUTPUT"
       # This job always runs and has the base, which the engine tests do not. A pull request's sync event also sets
-      # event.before (the PR's previous head), so only a push passes it; a PR compares with HEAD^1, main.
+      # event.before (the PR's previous head), so use the queue base for groups, the previous tip for pushes and HEAD^1 for PRs.
       - name: Stored shape fingerprints are unchanged
         env:
-          EVENT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          EVENT_BEFORE: ${{ github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || '' }}
         run: node scripts/shape-fingerprint-base.mjs
       - name: Golden baselines match base or accepted changes
         env:
-          EVENT_BEFORE: ${{ github.event_name == 'push' && github.event.before || '' }}
+          EVENT_BEFORE: ${{ github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || '' }}
         run: node scripts/golden-baseline-base.mjs
 
   # Full 8-shard unit suite for code PRs, main pushes and manual runs.
@@ -423,7 +433,7 @@ jobs:
         with:
           persist-credentials: false
           # The tip before a multi-commit push can be older than the first parent.
-          fetch-depth: ${{ github.event_name == 'push' && github.event.commits[1].id && '0' || '2' }}
+          fetch-depth: ${{ (github.event_name == 'merge_group' || (github.event_name == 'push' && github.event.commits[1].id)) && '0' || '2' }}
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
@@ -433,13 +443,13 @@ jobs:
         timeout-minutes: 5
       - name: Architectural guardrails
         env:
-          MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}
+          MIGRATION_BASE: ${{ github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || 'HEAD^1' }}
         run: npm run check:guard
         timeout-minutes: 1
       - name: Changed placement and workbook start coverage
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
-          COVERAGE_BASE: HEAD^1
+          COVERAGE_BASE: ${{ github.event.merge_group.base_sha || 'HEAD^1' }}
         run: npm run check:coverage
         timeout-minutes: 2
       - name: Fast lint (Oxlint)
@@ -540,7 +550,7 @@ jobs:
 
   # UNI-412 pilot: one Grade 4 parent journey in Chromium against a production build of this commit, a PostgreSQL 17
   # service with every migration, PostgREST, and a loopback Auth stand-in and mail sink (scripts/parent-journey/).
-  # Synthetic data only; no hosted service is called. Advisory while its timings are measured: `test` does not need it.
+  # Synthetic data only; no hosted service is called. The required check verifies its result on every full run.
   parent-journey:
     name: Parent journey (pilot)
     needs: [scope]
@@ -580,7 +590,7 @@ jobs:
       - name: Install pinned PostgREST
         timeout-minutes: 1
         run: |
-          curl -fsSL --retry 3 -o "$RUNNER_TEMP/postgrest.tar.xz" \
+          curl -fsSL -o "$RUNNER_TEMP/postgrest.tar.xz" \
             https://github.com/PostgREST/postgrest/releases/download/v16.7/postgrest-v16.7-linux-static-x86-64.tar.xz
           echo "c1c292f547fba55bf42f1328124d317f56116242382375ed069eee0d9216805e  $RUNNER_TEMP/postgrest.tar.xz" | sha256sum -c -
           tar -xJf "$RUNNER_TEMP/postgrest.tar.xz" -C "$RUNNER_TEMP"
@@ -617,7 +627,7 @@ jobs:
 
   # The required check. Keep this name exactly `test`: Vercel's Deployment Check and branch rules use it.
   test:
-    needs: [scope, staged-build, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, workbook-completed-retry, lint-and-types, voice-worker, assessment-bars]
+    needs: [scope, staged-build, unit, pr-unit, engine, scan-binding-scale, maya-behaviour, family-zones, report-checkout, workbook-completed-retry, lint-and-types, voice-worker, assessment-bars, parent-journey]
     if: ${{ always() }}
     runs-on: ubuntu-24.04
     timeout-minutes: 3
@@ -627,6 +637,7 @@ jobs:
           RUN_BUILD: ${{ needs.scope.outputs.run_staged_build }}
           BUILD_RESULT: ${{ needs.staged-build.result }}
           SCOPE_RESULT: ${{ needs.scope.result }}
+          JOURNEY_RESULT: ${{ needs.parent-journey.result }}
           MODE: ${{ needs.scope.outputs.mode }}
           EVENT: ${{ github.event_name }}
           REF: ${{ github.ref }}
@@ -655,7 +666,11 @@ jobs:
           echo "scope=$SCOPE_RESULT mode=$MODE ($REASON)"
           echo "unit=$UNIT_RESULT pr-unit=$PR_UNIT_RESULT engine=$ENGINE_RESULT scan-binding=$SCAN_BINDING_RESULT maya=$MAYA_RESULT zones=$ZONES_RESULT report-checkout=$REPORT_CHECKOUT_RESULT workbook-completed-retry=$WORKBOOK_COMPLETED_RETRY_RESULT lint=$LINT_RESULT voice=$VOICE_RESULT bars=$BARS_RESULT"
           test "$SCOPE_RESULT" = "success"
-          if [[ "$EVENT" == push && "$MODE" != verified ]]; then
+          if [[ "$GITHUB_RUN_ATTEMPT" != 1 ]]; then
+            echo "A rerun cannot certify this commit. Fix the original failure and push a new commit." >&2
+            exit 1
+          fi
+          if [[ "$EVENT" == merge_group || "$EVENT" == workflow_dispatch || ( "$EVENT" == push && "$MODE" != verified ) ]]; then
             [[ "$MODE" == full && "$RUN_BUILD" == true ]] || exit 1
           fi
           case "$MODE" in
@@ -695,6 +710,7 @@ jobs:
           flag() { case "$MODE" in full) echo true ;; skip) echo false ;; *) echo "$1" ;; esac; }
           check_job "staged-build" "$RUN_BUILD" "$BUILD_RESULT"
           check_job "unit" "$([ "$MODE" = "full" ] && echo true || echo false)" "$UNIT_RESULT"
+          check_job "parent-journey" "$([ "$MODE" = "full" ] && echo true || echo false)" "$JOURNEY_RESULT"
           check_job "scan-binding-scale" "$([ "$MODE" = "full" ] && echo true || echo false)" "$SCAN_BINDING_RESULT"
           check_job "pr-unit" "$([ "$MODE" = "affected" ] && echo "$RUN_PR_UNIT" || echo false)" "$PR_UNIT_RESULT"
           check_job "engine" "$(flag "$RUN_ENGINE")" "$ENGINE_RESULT"

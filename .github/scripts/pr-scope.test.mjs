@@ -30,7 +30,7 @@ test("workbook shape registration uses sharded CI while an isolated shape stays 
 });
 
 test("push to main and workflow_dispatch always run full suite including engine", () => {
-  for (const eventName of ["push", "workflow_dispatch"]) {
+  for (const eventName of ["push", "workflow_dispatch", "merge_group"]) {
     const scope = classifyScope({ eventName, changedFiles: ["docs/ci/README.md"] });
     assert.equal(scope.mode, "full");
     assert.equal(scope.runEngine, true);

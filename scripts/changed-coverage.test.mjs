@@ -42,5 +42,5 @@ test("reports unexecuted statements and functions even when another statement on
 test("the required PR lint job measures the merged checkout against its first parent", () => {
   const workflow = readFileSync(".github/workflows/ci.yml", "utf8");
   const lint = workflow.split("\n  lint-and-types:")[1].split("\n  voice-worker:")[0];
-  assert.match(lint, /if: github.event_name == 'pull_request'\s+env:\s+COVERAGE_BASE: HEAD\^1\s+run: npm run check:coverage/);
+  assert.match(lint, /if: github.event_name == 'pull_request' \|\| github.event_name == 'merge_group'\s+env:\s+COVERAGE_BASE: \$\{\{ github.event.merge_group.base_sha \|\| 'HEAD\^1' \}\}\s+run: npm run check:coverage/);
 });
