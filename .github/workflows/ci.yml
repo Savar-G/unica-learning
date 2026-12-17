@@ -160,6 +160,12 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
+      - name: Install the pinned Typst for worked equations
+        if: matrix.shard == 2
+        run: |
+          npm run typst:install
+          echo "WORKBOOK_V2_REQUIRE_TYPST=1" >> "$GITHUB_ENV"
+        timeout-minutes: 2
       # Unpack @sparticuz/chromium once before parallel workers start so concurrent Chromium test files never race
       # on writing /tmp/chromium (spawn ETXTBSY).
       - name: Unpack Chromium

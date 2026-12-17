@@ -10,6 +10,8 @@ export const DEFAULT_WEIGHT_MS = 2000;
  */
 export const PINNED_SHARD_FILES = Object.freeze({
   "src/lib/workbook-book1-recovery.test.ts": 1,
+  // All cases in this file need the pinned renderer installed on unit shard 2.
+  "src/lib/workbook-v2-publish/linear-working.test.ts": 2,
 });
 
 export function loadTimings(timingsPath) {

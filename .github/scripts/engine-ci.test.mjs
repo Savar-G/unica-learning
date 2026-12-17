@@ -385,7 +385,7 @@ test("engine summary reports seconds and 15 s budget, and never fails on slow or
   }
 });
 
-test("every CI job that runs engine tests requires the pinned Typst install, and unit/pr-unit do not", () => {
+test("engine and the worked-equations unit shard require pinned Typst before testing", async () => {
   const workflow = readWorkflow();
   const engineJob = getJobBlock(workflow, "engine");
   const unitJob = getJobBlock(workflow, "unit");
@@ -398,7 +398,13 @@ test("every CI job that runs engine tests requires the pinned Typst install, and
   const installStep = engineJob.slice(engineJob.indexOf("- name: Install the pinned Typst"), engineJob.indexOf("- name:", installIndex));
   assert.equal(installStep.includes("continue-on-error"), false, "Typst install in engine must be required (no continue-on-error)");
 
-  assert.equal(unitJob.includes("typst:install"), false, "unit must not install Typst");
+  const { PINNED_SHARD_FILES } = await import("./unit-shards.mjs");
+  const owner = PINNED_SHARD_FILES["src/lib/workbook-v2-publish/linear-working.test.ts"];
+  assert.equal(owner, 2);
+  const install = unitJob.slice(unitJob.indexOf("- name: Install the pinned Typst"), unitJob.indexOf("npm test --"));
+  assert.ok(install.includes(`if: matrix.shard == ${owner}\n`));
+  assert.match(install, /npm run typst:install\s+echo "WORKBOOK_V2_REQUIRE_TYPST=1" >> "\$GITHUB_ENV"/);
+  assert.doesNotMatch(install, /continue-on-error/);
   assert.equal(prUnitJob.includes("typst:install"), false, "pr-unit must not install Typst");
 });
 
