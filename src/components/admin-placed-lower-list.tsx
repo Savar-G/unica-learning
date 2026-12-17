@@ -28,7 +28,8 @@ function Row({ row, isTest }: { row: PlacedLowerRow; isTest: boolean }) {
     {followUp !== null && followUp !== "unread" && <p className="adm-pl-text">Followed up {when(followUp.at)} (Pacific){by(followUp.by)}: {followUp.text}</p>}
     {reopened && <p className="adm-pl-text">Reopened {when(reopened.at)} (Pacific){by(reopened.by)}: {reopened.text}</p>}
     {otherContact && <p className="adm-pl-text">This family has another contact note from {when(otherContact.at)} (Pacific){by(otherContact.by)}. <Link href={`/admin/customer-activity?family=${row.parentId}&type=note&from=${new Date(otherContact.at).toISOString().slice(0, 10)}`} prefetch={false}>Read the notes</Link></p>}
-    {done && <details className="adm-pl-emails"><summary>Saved by mistake?</summary><PlacedLowerFollowUp parentId={row.parentId} childId={row.childId} child={row.child} reopen /></details>}
+    {done && <details className="adm-pl-emails adm-pl-fold"><summary>Saved by mistake?</summary>
+      <div className="adm-pl-act"><PlacedLowerFollowUp parentId={row.parentId} childId={row.childId} child={row.child} reopen /></div></details>}
     {followUp === null && <div className="adm-pl-act"><PlacedLowerFollowUp parentId={row.parentId} childId={row.childId} child={row.child} /></div>}
   </article>;
 }
@@ -45,6 +46,6 @@ export function PlacedLowerList({ load, isTest }: { load: PlacedLowerLoad; isTes
       <p>These children have a plan, a saved card, a book or a draft, but their newest test is below Level 3 and those workbooks aren&apos;t ready. Contact each family, then save what you told them. These families aren&apos;t offered the waitlist.</p>
     </div>
     {open.length > 0 ? cards(open) : <p className="adm-pl-empty">Every family here has been followed up.</p>}
-    {done.length > 0 && <details className="adm-pl-emails"><summary>Followed up ({done.filter((row) => !isTest(row.parentId)).length})</summary>{cards(done)}</details>}
+    {done.length > 0 && <details className="adm-pl-emails adm-pl-fold"><summary>Followed up ({done.filter((row) => !isTest(row.parentId)).length})</summary>{cards(done)}</details>}
   </section>;
 }

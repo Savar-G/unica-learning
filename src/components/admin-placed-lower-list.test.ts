@@ -31,6 +31,9 @@ it("shows the child, the parent's contact, the result and its date, what they ha
   expect(html.split("Save follow-up").length - 1).toBe(1);
   expect(html.split("Saved by mistake?").length - 1).toBe(1);
   expect(html.indexOf("Saved by mistake?")).toBeGreaterThan(html.indexOf("Followed up (1)"));
+  // Both folds keep the browser's arrow, and the box inside has the same style as the other note box.
+  expect(html.match(/<details class="adm-pl-emails adm-pl-fold"><summary>/g)).toHaveLength(2);
+  expect(html).toMatch(/Saved by mistake\?<\/summary><div class="adm-pl-act"><form/);
 });
 
 it("warns about another contact and about notes that could not be read", () => {
