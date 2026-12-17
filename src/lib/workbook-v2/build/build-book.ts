@@ -227,11 +227,12 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
       planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined, bookKeys, banIdentities, held);
     } catch (error) {
       if (!banIdentities) throw error;
-      // A row that ran out gets one more plan, with its questions kept from the earlier sheets. If that stops too, this reason stands.
+      // A row that ran out gets one more plan, with its questions kept from the earlier sheets. If that stops too, both reasons stand.
       const kept = bookKeys && !held && heldQuestions(error, sheet, s.attempt, sheets, bookKeys);
       const again = kept && planBook(input, shapes, templates, { sealedProofSides, legacyContent, approvedEarlierSheetRepeats }, kept);
       if (again && again.ok) return again;
-      return stop([`Sheet "${sheet.id}": ${error instanceof Error ? error.message : String(error)}.`]);
+      return stop([`Sheet "${sheet.id}": ${error instanceof Error ? error.message : String(error)}.`,
+        ...(again ? again.problems.map(problem => `The second plan, with questions kept for that row, also stopped: ${problem}`) : [])]);
     }
     const items: BookItem[] = [];
     for (const side of ["front", "back"] as const) {
