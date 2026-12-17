@@ -84,7 +84,7 @@ function signedMethod(expression: string): string | undefined {
   const start = fractions && /[+-]/.test(parts[2]) ? "Use a common bottom number. " : "";
   if (parts[2] === "×" || parts[2] === "÷") {
     const operation = parts[2] === "×" ? "Multiply" : "Divide";
-    if (!negatives) return undefined;
+    if (!negatives) return text.includes("/") ? undefined : `${operation} the numbers. Numbers with the same sign give a positive answer.`;
     return `${operation} the numbers. ${negatives === 2 ? "Two minus signs give a positive answer." : "One minus sign gives a negative answer."}`;
   }
   if (parts[2] === "-") {

@@ -89,6 +89,7 @@ describe("the method line of a generated Solution", () => {
     ["int.signed", "12 - (-18)", "Change subtraction to adding the opposite number."],
     ["int.signed", "156 ÷ (-12)", "Divide the numbers. One minus sign gives a negative answer."],
     ["int.signed", "(-18) × (-16)", "Multiply the numbers. Two minus signs give a positive answer."],
+    ["int.expression", "4 ÷ 2", "Divide the numbers. Numbers with the same sign give a positive answer."],
     ["int.expression", "3 - 5", "Subtract the smaller number from the larger. Write a minus sign."],
     ["int.expression", "-(3)^2 + 3", "Calculate the power first. Keep the minus sign in front of it. Then add."],
     ["int.expression", "(-3/5) + 1/5", "Subtract without the signs. Use the sign of the number farther from zero."],
