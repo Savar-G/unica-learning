@@ -57,6 +57,8 @@ export class Search {
   private readonly verdicts = new Map<string, boolean>();
   /** Topic id to the first answer ever given on it. */
   private readonly firsts = new Map<string, boolean>();
+  /** Topic id to every answer given on it, in order. */
+  private readonly all = new Map<string, boolean[]>();
   /** Topics with at least one wrong answer, in any step. */
   private readonly missed = new Set<string>();
   readonly outcomes: LevelOutcome[] = [];
@@ -91,6 +93,11 @@ export class Search {
     return this.counted.get(topicId) ?? [];
   }
 
+  /** Every answer given on the topic, in order, fresh checks included. */
+  allAnswersOn(topicId: string): readonly boolean[] {
+    return this.all.get(topicId) ?? [];
+  }
+
   firstAnswerOn(topicId: string): boolean | undefined {
     return this.firsts.get(topicId);
   }
@@ -115,6 +122,7 @@ export class Search {
     const right = yield topicId;
     this.asked.push({ topicId, step: this.step, inProbe: this.probing });
     if (!this.firsts.has(topicId)) this.firsts.set(topicId, right);
+    this.all.set(topicId, [...this.allAnswersOn(topicId), right]);
     if (!right) this.missed.add(topicId);
     const answers = this.counted.get(topicId) ?? [];
     answers.push(right);

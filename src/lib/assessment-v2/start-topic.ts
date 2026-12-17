@@ -1,6 +1,7 @@
 // Step 3 of UNI-305: the start topic inside the working level, made exact by the hole rule, the boundary check and the
 // confirm rule. Topics are line numbers on a TopicLine; `line.end` (past the top) is the start of a Clear. When the
 // safety net stops step 2 or 3, the first stop decides the start and no other check of those steps runs.
+import { lineRung } from "./rules";
 import type { Asking, Search } from "./steps";
 import type { TopicLine } from "./topic-line";
 
@@ -39,8 +40,11 @@ export function* place(search: Search, line: TopicLine, startRung: number): Aski
   // Stopped before a Clear is confirmed: the last tested topic of the top level, never a Clear.
   if (search.cut !== null && start >= line.end) start = line.below(line.end)!;
   if (search.cut === null) start = yield* confirm(search, line, start, holes);
+  if (search.cut === null) start = yield* basics(search, line, start);
   if (start < line.end) start = line.walkDownUntested(start);
-  return { start, holes: holes.filter((t) => t < start), workingRung };
+  // Only the basics crossing can lift the start above the working level it found.
+  const lifted = search.rules.lowerLine && start < line.end ? Math.max(workingRung, line.rungOf(start)) : workingRung;
+  return { start, holes: holes.filter((t) => t < start), workingRung: lifted };
 }
 
 const check = (search: Search, line: TopicLine, at: number, fresh = false) => search.check(line.id(at), fresh);
@@ -116,12 +120,19 @@ function* boundary(search: Search, line: TopicLine, rung: number, start: number,
  * safety net stops its check or its extra questions, the start moves down to it too.
  */
 function* confirm(search: Search, line: TopicLine, start: number, holes: number[]): Asking<number> {
-  const { confirmStreak, maxConfirmSteps } = search.rules;
+  const { confirmStreak, maxConfirmSteps, lowerLine } = search.rules;
+  const above = line.first(lineRung(search.rules));
   let at = start;
   for (let step = 0; step < maxConfirmSteps; step++) {
     const below = line.below(at);
     if (below === undefined || holes.includes(below)) break;
     const topicId = line.id(below);
+    if (lowerLine && lowerLine.crossing !== "streak" && at >= above && below < above) {
+      // Over the line only a failed check moves the start, never a broken streak or a check that was stopped.
+      if ((yield* search.check(topicId)) !== false) break;
+      at = below;
+      continue;
+    }
     if (search.verdictOf(topicId) === undefined && (yield* search.check(topicId)) === null) return below;
     const answers = () => search.answersOn(topicId);
     const more = () => answers().length < confirmStreak && answers().every(Boolean);
@@ -134,4 +145,26 @@ function* confirm(search: Search, line: TopicLine, start: number, holes: number[
     at = below;
   }
   return at;
+}
+
+/** The adding and subtracting questions of the basics rule: two on each of the first two key topics below the line. */
+const BASICS = { topics: 2, questionsEach: 2, most: 3 } as const;
+
+/**
+ * The "basics" crossing: a start below the line goes back to the first topic above it when the child has most of the
+ * adding and subtracting right (3 of 4). The first answers given on the two topics count; only missing ones are asked.
+ */
+function* basics(search: Search, line: TopicLine, start: number): Asking<number> {
+  const rung = lineRung(search.rules);
+  const above = line.first(rung);
+  if (search.rules.lowerLine?.crossing !== "basics" || rung === 1 || start >= above) return start;
+  let right = 0;
+  for (const topicId of line.keyIds(rung - 1).slice(0, BASICS.topics)) {
+    while (search.allAnswersOn(topicId).length < BASICS.questionsEach) {
+      if (search.over()) return start;
+      yield* search.ask(topicId);
+    }
+    right += search.allAnswersOn(topicId).slice(0, BASICS.questionsEach).filter(Boolean).length;
+  }
+  return right >= BASICS.most ? above : start;
 }
