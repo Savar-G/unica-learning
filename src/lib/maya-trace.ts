@@ -1,4 +1,5 @@
 import { SCOPE_REASONS } from "@/lib/maya/scope";
+import { exchangeChildWords, exchangeFacts, exchangePromptWords, exchangeWords, readExchangeTarget, regroupingWords, type CheckedExchangeLesson } from "@/lib/maya/checked-exchange";
 // Maya's trace format (#322, spec #297): one versioned record of one Maya session, written by every session (the text
 // adapter now, the voice agent #326, the test bench #323 and the admin demo #324 later). It records the model and
 // prompt version, the question package hash, every turn with each proposal, its refusal and repair and the final
@@ -8,6 +9,8 @@ import { SCOPE_REASONS } from "@/lib/maya/scope";
 // Plain JSON. Pure TypeScript except `packageHash`, which uses node:crypto (server and scripts only).
 import { createHash } from "node:crypto";
 import { ACK_PHRASES } from "@/lib/maya-voice-ack";
+import { configuredSecrets, questionPhrases, redactText } from "@/lib/maya-trace-redact";
+export { configuredSecrets, redactText } from "@/lib/maya-trace-redact";
 import { ACTS, READ_REASONS, sentencesOf, SAFETY_GUIDANCE, ASSISTANCE, heldSentences, INTERRUPTS, MAIN_STATES, NEVER_SAY_IDS, PATIENT_LINES, PHRASES, type Act, type Outcome, type RefusalCode, type SessionState, type BoardRead, type TalkCheck } from "@/lib/maya";
 
 /** Why a proposal was refused: the session's refusal, or "board_refused" when the board core refused a batch the session built. */
@@ -263,7 +266,7 @@ export interface TraceBoardBatch {
    * a proposal from before B2).
    */
   sentence?: number;
-  /** Version 15 (B2): the batches of the same turn this one builds on; it is off the board when one of them is. */
+  /** Version 15 (B2): the earlier batches this one builds on; it is off the board when one of them is. */
   after?: string[];
 }
 
@@ -282,6 +285,7 @@ export function boardFateCounts(board: readonly TraceBoardBatch[]): TraceBoardFa
 }
 
 export interface MayaTrace {
+  checkedExchange?: CheckedExchangeLesson;
   /** C2: committed preparation decisions. No hypothetical child text is stored. */
   preparations?: import("@/lib/maya-prepared").PrepareRecord[];
   kind: typeof TRACE_KIND;
@@ -530,6 +534,24 @@ function checkOrder(attempts: Record<string, unknown>[], path: string) {
   if (attempts[1]?.source === "repair") need(attempts[0].refusal !== null, `${path}[1]`, "a repair only after a refusal, not after a model error");
 }
 
+function checkedExchangeOutput(proposal: unknown, output: unknown): boolean {
+  if (!isObject(proposal) || proposal.checkedExchange !== 1 || typeof proposal.value !== "number" ||
+    typeof proposal.example !== "boolean" || typeof proposal.show !== "boolean" || !isObject(output)) return false;
+  const facts = exchangeFacts(proposal.value, proposal.example);
+  if (!facts || !Array.isArray(output.say) || output.say.length !== 1 || !Array.isArray(output.board)) return false;
+  // #1144: a declined offer and a finished related question close the call; the related question's start shows it.
+  const step = isObject(proposal.instruction) ? proposal.instruction.step : undefined;
+  if (output.act !== (step === "decline" || step === "transfer_correct" ? "close" : "guide")) return false;
+  if (proposal.instruction !== undefined) {
+    const words = regroupingWords(facts, proposal.instruction, proposal.show);
+    return !!words && output.say[0] === words.join(" ") &&
+      output.board.length === Number(proposal.show || readExchangeTarget(proposal.childAction) !== null);
+  }
+  if (proposal.prompt === true) return output.say[0] === exchangePromptWords(facts, proposal.show).join(" ") && output.board.length === Number(proposal.show);
+  if (readExchangeTarget(proposal.childAction)) return !proposal.show && output.say[0] === exchangeChildWords(facts).join(" ") && output.board.length === 1;
+  return output.say[0] === exchangeWords(facts, proposal.show).join(" ") && output.board.length === (proposal.show ? 2 : 1);
+}
+
 function checkTurn(t: unknown, path: string, version: number): Record<string, unknown> {
   need(isObject(t), path, "a turn");
   const x = t as Record<string, unknown>;
@@ -582,7 +604,10 @@ function checkTurn(t: unknown, path: string, version: number): Record<string, un
         // D-341, round 2: code's patient line for a child who is thinking, with the name as a redacted trace writes it.
         const patient = o?.act === "wait" && Array.isArray(o?.say) && o.say.length === 1 && Array.isArray(o?.board) && o.board.length === 0 &&
           PATIENT_LINES.some((line) => [line, line.replace(/,? ?\{name\}/g, "")].includes((o.say as unknown[])[0] as string));
-        need(attempts.length === 1 && attempts[0].proposal === null && attempts[0].refusal === null && attempts[0].error === undefined && Array.isArray(o?.say) && o.say.length === 1 && (opening || patient || (exact.includes(o.say[0] as string) && Array.isArray(o?.board) && o.board.length === 0)), path, "controller output is exact safety guidance, the exact held lines, the code opening or a patient line only");
+        const fixed = attempts[0].proposal === null && Array.isArray(o?.say) && o.say.length === 1 &&
+          (opening || patient || (exact.includes(o.say[0] as string) && Array.isArray(o?.board) && o.board.length === 0));
+        need(attempts.length === 1 && attempts[0].refusal === null && attempts[0].error === undefined &&
+          (fixed || checkedExchangeOutput(attempts[0].proposal, o)), path, "controller output is exact safety guidance, the exact held lines, the code opening, a patient line or a checked exchange");
       }
       // A chat's close after the safety guidance is code's own: no model is asked for it (#589).
       // D-341, round 3: also a plain stop, closed in code's approved words with no model call.
@@ -591,7 +616,7 @@ function checkTurn(t: unknown, path: string, version: number): Record<string, un
         const o = x.output as { act?: unknown; say?: unknown } | null;
         // Exactly one guidance message (review of #1033).
         const guidance = o?.act === "safety" && Array.isArray(o.say) && o.say.length === 1 && (Object.values(SAFETY_GUIDANCE) as unknown[]).includes(o.say[0]);
-        need(o?.act === "close" || guidance, `${path}.attempts`, "a fallback with no model attempt is only a close (after safety guidance, or a plain stop) or code's exact safety guidance");
+        need(o?.act === "close" || guidance, `${path}.attempts`, "a fallback with no model attempt is a code-written close or safety guidance");
       }
       attempts.forEach((a, i) => checkAttempt(a, `${path}.attempts[${i}]`));
       checkOrder(attempts, `${path}.attempts`);
@@ -620,6 +645,11 @@ function checkOutcome(o: unknown, path: string) {
   const x = o as Record<string, unknown>;
   need(oneOf(REASONS, x.reason), `${path}.reason`, "a reason");
   need(oneOf(ASSISTANCE, x.assistance), `${path}.assistance`, "an assistance level");
+  need(x.helpUnconfirmed === undefined || (x.helpUnconfirmed === true && (x.assistance === "independent" || x.assistance === "hint")),
+    `${path}.helpUnconfirmed`, "true when no help, or only a hint, is confirmed");
+  const t = x.transfer;
+  need(t === undefined || (isObject(t) && oneOf(["right", "unfinished"], t.result) &&
+    oneOf(["independent", "hinted", "demonstrated", "uncertain"], t.assistance)), `${path}.transfer`, "a related question result");
   need(oneOf(PAPER, x.paperStatus), `${path}.paperStatus`, "a paper status");
   need(oneOf(UNDERSTANDING, x.understanding), `${path}.understanding`, "an understanding");
   need(x.highestHint === null || oneOf([0, 1, 2, 3, 4], x.highestHint), `${path}.highestHint`, "0 to 4 or null");
@@ -805,63 +835,6 @@ export function checkTrace(raw: unknown): { ok: true; trace: MayaTrace } | { ok:
 
 // ---------- Keeping the child's data out ----------
 
-/**
- * Secrets that can turn up in an error message, in any shape: provider keys (sk-..., sk_..., rk_..., pk_..., whsec_...),
- * bearer tokens and Authorization headers, key and token parameters, JWTs, and any long run of base64 or hex.
- */
-const SECRETS: [RegExp, string][] = [
-  [/(authorization\s*[:=]\s*)(?:(?:bearer|basic|token)\s+)?[^\s,;"']+/gi, "$1[secret]"],
-  [/\bbearer\s+[^\s,;"']+/gi, "Bearer [secret]"],
-  [/\b((?:x-)?api[_-]?key|apikey|access[_-]?token|refresh[_-]?token|token|key|secret)(\s*[=:]\s*)["']?[^\s&"',;]+/gi, "$1$2[secret]"],
-  [/\b(?:sk|rk|pk)[-_][A-Za-z0-9_-]{6,}/g, "[secret]"],
-  [/\bwhsec_[A-Za-z0-9+/=_-]{6,}/g, "[secret]"],
-  [/\b[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}/g, "[secret]"],
-  [/[A-Za-z0-9+/_-]{32,}={0,2}/g, "[secret]"],
-];
-const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Environment variables whose values are secrets: redacted wherever they appear, whatever their shape. */
-const SECRET_ENV = ["MAYA_OPENROUTER_API_KEY", "WORKBOOK_OPENROUTER_API_KEY", "ASSESSMENT_OPENROUTER_API_KEY", "PROFILE_OPENROUTER_API_KEY", "SCAN_MARKING_OPENROUTER_API_KEY", "PARENT_EXPLANATION_API_KEY", "DECISIONS_OPENROUTER_API_KEY", "OPENROUTER_BILLING_API_KEY", "OPENROUTER_API_KEY", "ANTHROPIC_API_KEY", "SUPABASE_SECRET_KEY", "STRIPE_SECRET_KEY", "RESEND_API_KEY", "CRON_SECRET", "LIVEKIT_API_SECRET", "LIVEKIT_API_KEY"];
-
-/** The configured secret values now (from the environment), longest first. */
-export function configuredSecrets(env: Record<string, string | undefined> = process.env): string[] {
-  return SECRET_ENV.map((k) => env[k]?.trim() ?? "").filter((v) => v.length >= 6).sort((a, b) => b.length - a.length);
-}
-
-/**
- * Text with the child's name as {name} and every secret as [secret]: the configured secret values first (whatever
- * their shape), then the secret patterns. Redact before cutting text short, so a cut never leaves part of a key.
- */
-export function redactText(text: string, childName: string | null = null, secrets: readonly string[] = configuredSecrets(), keep: readonly string[] = []): string {
-  let out = secrets.reduce((t, v) => t.split(v).join("[secret]"), text);
-  out = SECRETS.reduce((t, [re, to]) => t.replace(re, to), out);
-  const name = childName?.trim();
-  if (!name) return out;
-  // The question's own words keep a name they hold (F1, practice PTP4: "Leo has 32 beads ..." read back to a child named
-  // Leo). The question is printed in the workbook and stored in the trace as it is, so this hides nothing more.
-  const kept: string[] = [];
-  for (const phrase of keep) {
-    if (!phrase) continue;
-    out = out.split(phrase).join(`\u0000${kept.length}\u0000`);
-    kept.push(phrase);
-  }
-  out = out.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, "giu"), "{name}");
-  return out.replace(/\u0000(\d+)\u0000/g, (_, i: string) => kept[Number(i)]);
-}
-
-/** The sentences of the question's own text that hold the child's name: what Maya reads back keeps them (redactText). */
-function questionPhrases(trace: MayaTrace, childName: string | null): string[] {
-  const name = childName?.trim();
-  const text = (trace as { question?: { text?: string } | null }).question?.text ?? "";
-  if (!name || !text) return [];
-  const holds = new RegExp(`(?<![\\p{L}\\p{N}])${escape(name)}(?![\\p{L}\\p{N}])`, "iu");
-  // Whole sentences only, with or without their end mark, longest first: a name-only clause ("Ana, Ben and Cy", "Mia:")
-  // would let the name through in Maya's other words ("Hi Ana!"), so it is never kept on its own (re-review).
-  const sentences = text.split(/(?<=[.?!])\s+/).map((x) => x.trim()).filter(Boolean);
-  const pieces = sentences.flatMap((x) => [x, x.replace(/[.?!]+$/, "")]).filter((x) => x.replace(holds, "").replace(/[^\p{L}\p{N}]+/gu, "").length > 0);
-  return [...new Set(pieces.filter((x) => holds.test(x)))].sort((a, b) => b.length - a.length);
-}
-
 const redactDeep = (x: unknown, name: string | null): unknown =>
   typeof x === "string" ? redactText(x, name) : Array.isArray(x) ? x.map((v) => redactDeep(v, name)) : isObject(x) ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, redactDeep(v, name)])) : x;
 
@@ -881,19 +854,22 @@ export function redactTrace(trace: MayaTrace, childName: string | null): MayaTra
         return { ...t, detail: redactText(t.detail, childName) };
       case "technical":
         return { ...t, detail: redactText(t.detail, childName) };
-      case "maya":
+      case "maya": {
+        const last = t.attempts.at(-1);
+        const fixedExchange = (last?.source === "controller" || last?.source === "fallback") && checkedExchangeOutput(last.proposal, t.output);
         return {
           ...t,
           attempts: t.attempts.map((a) => ({
             ...a,
-            proposal: redactDeep(a.proposal, childName),
+            proposal: a === last && fixedExchange ? a.proposal : redactDeep(a.proposal, childName),
             refusal: a.refusal ? { ...a.refusal, reason: redactText(a.refusal.reason, childName) } : null,
             ...(a.talk ? { talk: a.talk.map((x) => redactDeep(x, childName) as TraceTalk) } : {}),
             ...(a.math ? { math: a.math.map((x) => ({ ...x, sentence: redactText(x.sentence, childName), reason: redactText(x.reason, childName) })) } : {}),
             // Errors are codes and fixed wording: nothing to redact.
           })),
-          output: t.output ? { ...t.output, say: t.output.say.map((x) => redactText(x, childName, configuredSecrets(), keep)) } : null,
+          output: t.output ? { ...t.output, say: t.output.say.map((x) => redactText(x, fixedExchange ? null : childName, configuredSecrets(), keep)) } : null,
         };
+      }
       default:
         return t;
     }
