@@ -252,6 +252,10 @@ describe("the road to scale", () => {
     expect(without.reach.continuation).toEqual([]);
     expect(within.reach.continuation.map(({ grade, size }) => [grade, size])).toEqual([["Grade 4", 20], ["Grade 5", 20]]);
     expect({ ...within, reach: { ...within.reach, continuation: [] } }).toEqual(without);
+    // The phone road stays as it is: its styles hide what only the test knows.
+    const html = renderToStaticMarkup(createElement(PlacementReportCard, { view: within }));
+    expect(html.match(/report-v2-road-(continuation|after)"[^>]*data-from-test="true"/g)).toHaveLength(3);
+    expect(renderCard(startInput(3, "3", "3-11"))).not.toContain("data-from-test");
     expect(input.planning.path).toBe(only3);
   });
 
@@ -759,8 +763,8 @@ describe("at-grade report view", () => {
     ];
     const view = reportCardView(input);
     expect(view?.reach?.continuation).toEqual([
-      { grade: "Grade 7", levelName: "7", relation: "school", size: 1, annotation: "Sam's school grade" },
-      { grade: "Grade 8", levelName: "8", relation: "ahead", size: 1, annotation: "Ahead of school grade" },
+      { grade: "Grade 7", levelName: "7", relation: "school", size: 1, fromTest: false, annotation: "Sam's school grade" },
+      { grade: "Grade 8", levelName: "8", relation: "ahead", size: 1, fromTest: false, annotation: "Ahead of school grade" },
     ]);
     if (!view) throw new Error("Expected the report card");
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
@@ -769,8 +773,8 @@ describe("at-grade report view", () => {
     expect(html).toContain('<strong>Grade 8</strong><span>Ahead of school grade</span>');
     input.attempt.grade = 6;
     expect(reportCardView(input)?.reach?.continuation).toMatchObject([
-      { grade: "Grade 7", levelName: "7", relation: "ahead", size: 1, annotation: "Ahead of school grade" },
-      { grade: "Grade 8", levelName: "8", relation: "ahead", size: 1, annotation: null },
+      { grade: "Grade 7", levelName: "7", relation: "ahead", size: 1, fromTest: false, annotation: "Ahead of school grade" },
+      { grade: "Grade 8", levelName: "8", relation: "ahead", size: 1, fromTest: false, annotation: null },
     ]);
   });
 

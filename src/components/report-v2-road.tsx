@@ -75,12 +75,12 @@ export function ReportRoad({ reach, goal }: { reach: NonNullable<ReportCardView[
       </ol>
       <RoadFlag end="goal" label={goalLabel} />
     </div>
-    {continuation.map(({ grade, levelName, relation, annotation }, index) => <div key={grade}
-      className="report-v2-road-continuation" data-relation={relation} data-level={levelName} style={{ gridColumn: index + 2 }}>
+    {continuation.map(({ grade, levelName, relation, annotation, fromTest }, index) => <div key={grade}
+      className="report-v2-road-continuation" data-relation={relation} data-level={levelName} data-from-test={fromTest || undefined} style={{ gridColumn: index + 2 }}>
       <p className="report-v2-road-grade"><strong>{grade}</strong>{annotation && <span>{annotation}</span>}</p>
       <div className="report-v2-road-dashes" aria-hidden="true" />
     </div>)}
-    {continuation.length > 0 && <p className="report-v2-road-after">{reach.afterGoal}</p>}
+    {continuation.length > 0 && <p className="report-v2-road-after" data-from-test={continuation.every(({ fromTest }) => fromTest) || undefined}>{reach.afterGoal}</p>}
   </div>;
 }
 

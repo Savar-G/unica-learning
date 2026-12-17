@@ -174,7 +174,7 @@
 
 @media screen and (max-width: 42rem) {
   .report-v2-road:is([data-scaled]) { display: block; margin-top: 10px; }
-  .report-v2-road-rail { display: none; }
+  .report-v2-road-rail, .report-v2-road :is(.report-v2-road-continuation, .report-v2-road-after)[data-from-test] { display: none; }
   .report-v2-road-grades { display: block; }
   .report-v2-road-grades .report-v2-road-grade:not(:first-child) { display: none; }
   .report-v2-road-course { padding: 0; }

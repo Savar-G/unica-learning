@@ -965,7 +965,7 @@ describe("buildV2ReportFromStore", () => {
     // The live workbooks stop at Grade 4. The road still draws it, from the levels this test pinned.
     expect(planning?.path).toMatchObject({ stopsAt: "4", afterGoal: [] });
     expect(card?.reach?.continuation).toEqual([
-      { grade: "Grade 4", levelName: "4", relation: "ahead", size: 20, annotation: "Ahead of school grade" },
+      { grade: "Grade 4", levelName: "4", relation: "ahead", size: 20, fromTest: true, annotation: "Ahead of school grade" },
     ]);
     expect(card?.reach?.heading).toContain("2 topics");
     expect(card?.reach?.topicGroups.flatMap(({ topics }) => topics.map(({ code }) => code))).toEqual(["3-19", "3-20"]);

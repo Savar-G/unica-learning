@@ -166,8 +166,8 @@ export function reportCardView(input: ReportCardInput) {
   // The path ends at the first grade without a live workbook. The road can still name and size the grades the test pinned.
   const tested = input.testedGrades ?? [];
   const beyond = path.stopsAt === null ? -1 : tested.findIndex(({ levelName }) => levelName === path.stopsAt);
-  const pinned = beyond < 0 ? [] : tested.slice(beyond).map(({ levelName, topics }) => ({ levelName, topics, label: reportGradeLabel(levelName) }));
-  const laterGrades = [...path.towardGoal, ...path.afterGoal, ...pinned].filter(({ label }) => !stepGrades.has(label)).slice(0, 2)
+  const pinned = beyond < 0 ? [] : tested.slice(beyond).map(({ levelName, topics }) => ({ levelName, topics, label: reportGradeLabel(levelName), fromTest: true }));
+  const laterGrades = [...[...path.towardGoal, ...path.afterGoal].map((row) => ({ ...row, fromTest: false })), ...pinned].filter(({ label }) => !stepGrades.has(label)).slice(0, 2)
     .map((row) => ({ ...row, size: wholeGradeTopics(row) }));
   // A grade that cannot be counted cannot be drawn to scale, and nothing can follow it.
   const unread = laterGrades.findIndex(({ size }) => size === null);
@@ -238,11 +238,13 @@ export function reportCardView(input: ReportCardInput) {
       steps,
       startMarker: fill("reach.startsHere", { child }),
       schoolGrade: { grade: reportGradeLabel(String(grade)), label: fill("reach.schoolGrade", { child }) },
-      continuation: continuation.map(({ levelName, label, size }, index) => {
+      continuation: continuation.map(({ levelName, label, size, fromTest }, index) => {
         const position = ladderPosition(levelName);
         const relation = position === grade ? "school" : position !== null && position > grade ? "ahead" : null;
         return {
           grade: label, levelName, relation, size: size ?? 0,
+          /** Known only from the test, not from a live workbook. The phone road leaves these out. */
+          fromTest,
           annotation: relation === "school" ? fill("reach.schoolGrade", { child })
             : index === firstAhead ? word("reach.aheadOfSchool") : null,
         };
