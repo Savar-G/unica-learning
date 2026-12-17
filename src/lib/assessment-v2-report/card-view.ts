@@ -261,6 +261,8 @@ export function reportCardView(input: ReportCardInput) {
     },
     included: starting ? {
       title: word("included.title"),
+      // The sample pages follow where the workbooks start: a Clear's next level, Workbook 1's level, or the measured level.
+      sampleLevel: nextGrade ?? start?.levelName ?? measured ?? "",
       previewLabel: fill("included.workbooksLink", { child }),
       close: word("included.viewerClose"),
       previous: word("included.viewerBack"),

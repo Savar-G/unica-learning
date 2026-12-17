@@ -17,11 +17,13 @@ vi.mock("@/lib/scan-photo-browser", () => ({
   PHOTO_ENCODING: { maxSide: 2800, qualities: [0.9] }, SMALLER_ENCODING: { maxSide: 2000, qualities: [0.75] },
 }));
 import { CAPTURE_CLASS, CAPTURE_ENTRY, PICK_RETURN_MS, ScanPages } from "./scan-pages";
+import type { RetakeCause } from "@/lib/scan-retake-cause";
+import { PHOTO_PROBLEM_TEXT } from "@/lib/scan-photo-check-text";
 import { refusalCopy } from "@/lib/scan-stack";
 
 // A fake server: Day 4 has pages p10 to p13. A photo named "p11.jpg" shows page p11; "junk.jpg" has no page code;
 // "two-p12.jpg" shows two sheets, which the check refuses.
-type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; sentAt: string | null; createdAt: string; marks?: unknown };
+type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; retakeCause?: RetakeCause; sentAt: string | null; createdAt: string; marks?: unknown };
 const PAGES = [10, 11, 12, 13].map((n, i) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: "Day 4", pageOfDay: i + 1, pagesInDay: 4 }));
 // Earlier days of the same book, before Day 4, for the strip's ‹ and › (2026-11-14). Empty unless a test sets them.
 let earlierPages: typeof PAGES = [];
@@ -805,6 +807,43 @@ it("asks to hold the phone closer, never says cut off, when a page with a read c
   await render();
   expect(text()).toContain("Hold the phone closer so the page fills the photo, and tilt it away from the light.");
   expect(text()).not.toMatch(/cut off/i);
+});
+
+it.each([
+  { cause: "angle", text: "We could not line up this page closely enough to check it. Lay the page flat and hold your phone directly above it." },
+  { cause: "clipped", text: "Take another photo with all four corners in view." },
+  { cause: "shadow", text: PHOTO_PROBLEM_TEXT.shadow },
+  { cause: "dark", text: "Take another photo of the whole page, flat and in good light." },
+  { cause: "blur", text: PHOTO_PROBLEM_TEXT.blurry },
+  { cause: "unknown", text: refusalCopy("retake").action },
+] as const)("shows the parent's own photo beside the good one, with the tip for what is wrong (%j)", async ({ cause, text: instruction }) => {
+  seed("bad", "p11", { check: "refused", reason: "retake", retakeCause: cause });
+  await render();
+  const card = host.querySelector(".scan-need")!;
+  expect(card.textContent).toContain("1 page needs another photo");
+  expect(card.textContent).toContain("Your photo");
+  expect(card.textContent).toContain("Like this");
+  expect(card.querySelector('[aria-label="Open your photo of Page 11 · Day 4"]')).not.toBeNull();
+  expect(card.textContent).toContain(instruction);
+  expect(card.textContent).not.toContain("To check it");
+  expect(card.textContent).toContain("Retake page 11");
+});
+
+it("returns focus to the photo details opener on Escape", async () => {
+  seed("bad", "p11", { check: "refused", reason: "retake" });
+  await render();
+  const opener = button("Open your photo of Page 11 · Day 4")!;
+  opener.focus();
+  await act(async () => opener.click());
+  const dialog = host.querySelector<HTMLDialogElement>("dialog.scan-sheet")!;
+  const close = dialog.querySelector<HTMLButtonElement>(".scan-sheet-x")!;
+  close.focus();
+  expect(document.activeElement).toBe(close);
+
+  // Escape on a native dialog triggers cancel. The browser delivers that event after the key press.
+  await act(async () => dialog.dispatchEvent(new Event("cancel", { cancelable: true })));
+  expect(host.querySelector("dialog.scan-sheet")).toBeNull();
+  expect(document.activeElement).toBe(opener);
 });
 
 it("puts the page that needs another photo above the day, and the dock's main button retakes it (F5)", async () => {

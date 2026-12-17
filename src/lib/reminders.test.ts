@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordAnswer, startAttempt } from "@/lib/assessment";
 import type { EmailMessage, MailTransport } from "@/lib/email-delivery";
 import { memoryLedger, memoryTransport } from "@/lib/email-delivery-memory";
-import { resendTransport } from "@/lib/email-resend";
+import { resendFrom, resendTransport } from "@/lib/email-resend";
 import { reminderMessage, type LoadedState } from "@/lib/reminder-store";
 import {
   dueReminders,
@@ -362,6 +362,22 @@ describe("the reminder job", () => {
   afterEach(() => {
     error.mockRestore();
     vi.unstubAllEnvs();
+  });
+
+  it("sends all four reminders from Cedric and Savar, with the founders' name on the From line", () => {
+    vi.stubEnv("EMAIL_FROM", "Unica Learning <contact@unicalearning.com>");
+    const dueFor = (kind: ReminderKind): DueReminder => ({ kind, parentId: "p1", childId: "c1", assessmentId: kind === "continue" || kind === "come_back" ? "a1" : null, dueAt: T0, retry: null });
+    for (const kind of ["start", "start_followup", "continue", "come_back"] as const) {
+      const m = reminderMessage(dueFor(kind), "tok", maya, ORIGIN)!;
+      expect(m.sender).toEqual({ to: "parent", from: "results-founders" });
+      expect(resendFrom(m)).toBe('"Cedric and Savar, co-founders of Unica Learning" <contact@unicalearning.com>');
+      expect(m.text).toContain("Thank you,\nCedric and Savar\nCo-founders, Unica Learning");
+    }
+  });
+  it("greets with \"Hi,\" when the parent's name is blank", () => {
+    const blank: LoadedState = { ...maya, parents: [{ ...maya.parents[0], name: " " }] };
+    const m = reminderMessage({ kind: "continue", parentId: "p1", childId: "c1", assessmentId: "a1", dueAt: T0, retry: null }, "tok", blank, ORIGIN)!;
+    expect(m.text).toMatch(/^Hi,\n\nMaya answered 12 questions on the free math test/);
   });
 
   it("sends each due reminder once when two runs overlap", async () => {

@@ -27,6 +27,14 @@ function sharpenQr(r: Raster): Raster {
   return { ...r, data: sharpened };
 }
 
+const paperOutlines = new WeakMap<Raster, Point[][]>();
+
+export function photoPaperOutlines(photo: Raster, grey: Uint8Array) {
+  const outline = paperOutlines.get(photo) ?? isolatedPaperOutlines(photo, grey);
+  paperOutlines.set(photo, outline);
+  return outline;
+}
+
 /**
  * Read actual QR pixels in the footer of an isolated sheet. Physical edges supply a search window only.
  * The decoder supplies the token and all four code corners, mapped back to the unchanged photo.
@@ -36,7 +44,7 @@ export function* outlinePhotoCodes(photo: Raster): Generator<FoundQr> {
   const flat = { ...photo, channels: 1 as const, data: grey };
   const page = SCAN_LAYOUTS[3].front.paper;
   const paper = [{ x: 0, y: 0 }, { x: page.w, y: 0 }, { x: page.w, y: page.h }, { x: 0, y: page.h }];
-  for (const outline of isolatedPaperOutlines(photo, grey)) for (let turn = 0; turn < 4; turn++) {
+  for (const outline of photoPaperOutlines(photo, grey)) for (let turn = 0; turn < 4; turn++) {
     const at = perspectiveTransform(paper, outline.map((_, i) => outline[(turn + i) % 4]));
     if (!at) continue;
     for (const side of ["front", "back"] as const) {

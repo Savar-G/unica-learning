@@ -244,6 +244,7 @@
 .scan-pair-ph { display: block; width: 100%; aspect-ratio: 3 / 4; padding: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 6px; background: #b9ad99; cursor: pointer; }
 span.scan-pair-ph { cursor: default; }
 .scan-pair-ph img, .scan-pair-ph svg { display: block; width: 100%; height: 100%; object-fit: cover; }
+.scan-pair-source img { object-fit: contain; }
 .scan-pair-ph:focus-visible { outline: 2px solid var(--ink); outline-offset: 3px; }
 
 /* Today's pages and their marks */

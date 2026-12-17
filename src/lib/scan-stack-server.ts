@@ -5,6 +5,7 @@ import { photoCheckClient } from "@/lib/scan-photo-check-store";
 import { scanPhotoIsActive } from "@/lib/scan-photo-active";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { readRetakeCause } from "@/lib/scan-retake-cause";
 import { checkedReady, type ScanRefusal } from "@/lib/scan-crops";
 import { dayPages, type DayPage, type PageMarks, type StackPhoto } from "@/lib/scan-stack";
 import { currentSheetCheck, markingPageView } from "@/lib/scan-marking";
@@ -66,7 +67,7 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
     db.from("workbooks").select("id,number").eq("parent_id", parent).in("id", books),
     db.from("workbook_pages").select("id,workbook_id,page_number,day_label,page_type").eq("parent_id", parent).in("workbook_id", books),
     checks && live.length
-      ? db.from("scan_calibrations").select("photo_id,state,printed_revision,reason:result->>reason,sheetCheck:result->sheetCheck").eq("parent_id", parent).in("photo_id", live.map((p) => p.id))
+      ? db.from("scan_calibrations").select("photo_id,state,printed_revision,reason:result->>reason,sheetCheck:result->sheetCheck,retakeCause:result->details->>retakeCause").eq("parent_id", parent).in("photo_id", live.map((p) => p.id))
       : Promise.resolve({ data: [], error: null }),
   ]);
   if (workbooks.error || printed.error || calibrations.error) throw new Error("scan_stack_read");
@@ -94,7 +95,10 @@ export async function readScanStack(db: SupabaseClient<Database>, parent: string
   const photos: StackPhoto[] = live.map((p) => {
     const c = calibration.get(p.id);
     const check = stackCheck(c ?? null, p.printed_revision, checks, Boolean(p.sent_at));
+    const retakeCause = check === "refused" && c?.reason === "retake"
+      ? readRetakeCause(c.retakeCause) : undefined;
     return {
+      ...(retakeCause ? { retakeCause } : {}),
       id: p.id, pageId: p.page_id!, workbookId: p.workbook_id!, book: number.get(p.workbook_id!) ?? 1, pageNumber: pageNumber.get(p.page_id!) ?? 0,
       state: p.state as StackPhoto["state"], check, reason: check === "refused" ? refusal(c?.reason) : null, sentAt: p.sent_at, createdAt: p.created_at,
       ...(checks ? { photoCheck: photoCheckView(p.photo_check), photoCheckRequired } : {}),

@@ -1,6 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { PlacementReportCard } from "@/components/report-v2-card";
+import { REPORT_SAMPLE_WORKSHEETS } from "@/lib/report-sample-worksheets";
 import { REPORT_OPENERS, REPORT_SECTIONS } from "@/lib/report-reading";
 import { checkedRow } from "@/lib/workbook-v2/bank/test-rows";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
@@ -240,6 +241,8 @@ describe("at-grade report view", () => {
     });
     expect(view.reach).toBeNull();
     expect(view.included?.items).toHaveLength(4);
+    // A child who passed Level 8 is shown what comes next, not what they have just passed.
+    expect(view.included?.sampleLevel).toBe("9");
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     expect(html).toContain('data-goal="true"');
     expect(html).toContain(">Grade\u00a09</p>");
@@ -274,6 +277,22 @@ describe("at-grade report view", () => {
     expect(view?.reach?.start).toBe("Workbook 1 starts with adding unlike fractions, topic 4 of 20 in Grade 6.");
     expect(view?.next.plan?.href).toBe("/account/report/test?step=plan#rpt-next");
     expect(view?.included?.items).toHaveLength(4);
+  });
+
+  it("shows sample pages from the level the workbooks start in, not the measured or school grade (UNI-428)", () => {
+    const titles = (html: string) => [...html.matchAll(/report-v2-sample-title">([^<]+)</g)].map(([, title]) => title);
+    const at = (levelName: string) => {
+      const input = testData();
+      input.planning.workbook1 = { ...input.planning.workbook1!, levelName };
+      return titles(renderCard(input));
+    };
+    for (const [level, pages] of Object.entries(REPORT_SAMPLE_WORKSHEETS)) expect(at(level)).toEqual(pages.map(({ title }) => title));
+    // Placed in Level 6 with Workbook 1 starting lower: the pages follow the workbook.
+    expect(at("4")).toEqual(["Long division", "Multiplying 2 digits"]);
+    // No Workbook 1 to name yet: the measured level.
+    const unplanned = testData();
+    unplanned.planning.workbook1 = null;
+    expect(titles(renderCard(unplanned))).toEqual(["Adding decimals", "Order of operations"]);
   });
 
   it("offers both print choices and uses an authenticated report return link on paper", () => {

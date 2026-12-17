@@ -1,3 +1,4 @@
+import type { RetakeCause } from "@/lib/scan-retake-cause";
 import { SCAN_MARKS, type Box, type Point, type ScanMark } from "@/lib/workbook-print-contract";
 
 /** Why we could not map this photo to its print.
@@ -45,6 +46,7 @@ export interface ScanCalibrationDetails {
   /** The score is an upper bound when the comparison stopped before examining all visible cells. */
   pageFit?: PageFitDetails & { placement: 1 | 2 };
   covered?: CoveredRegionDetails[];
+  retakeCause?: RetakeCause;
 }
 
 export function noteScanMarks(details: ScanCalibrationDetails, hidden: readonly ScanMark[], missing: readonly ScanMark[]) {

@@ -6,6 +6,8 @@
 // (D-270); every other page stays in the stack. Pages group by day, in page order, and a page of a day with no photo is
 // named ("No photo yet: page 2"). The reasons are the ones the server already returns: the upload's refusals and the
 // calibration's refusals (S2b). No new reason is made up here.
+import { WHOLE_PAGE_GOOD_LIGHT } from "@/lib/scan-refusal-copy";
+import type { RetakeCause } from "@/lib/scan-retake-cause";
 import type { PhotoCheckView } from "@/lib/scan-photo-check-text";
 import type { ScanRefusal } from "@/lib/scan-crops";
 
@@ -28,6 +30,7 @@ export interface StackPhoto {
   state: "pending" | "saved";
   check: CheckState;
   reason: ScanRefusal | null;
+  retakeCause?: RetakeCause;
   sentAt: string | null;
   createdAt: string;
   /** A sent page's marks so far (#915 scan flow), null until marking has read it. */
@@ -59,6 +62,7 @@ export interface StackUpload {
   /** Admission id while the upload is in flight; a poll can see it before PUT answers. */
   reservation?: string;
   reason?: UploadRefusal;
+  retakeCause?: RetakeCause;
   /** The server had no room for it for a while (#915): it keeps its place and asks again. */
   held?: boolean;
   /** A duplicate's page, as the server names it (#4): "Page 27 is already scanned". */
@@ -132,6 +136,7 @@ export interface StackTile {
   status: TileStatus;
   /** The short reason under a refused or uncheckable tile. */
   reason: string | null;
+  retakeCause?: RetakeCause;
   refusal: StackReason | null;
   /**
    * `room`: a photo the server had no room for yet (#915): the tile still says only "Loading…", its sheet says why.
@@ -217,8 +222,8 @@ const REFUSALS: Record<StackReason, { short: string | null; title: string; actio
   "another-page": { short: "Another page", title: "Part of this photo looks like a different page.", action: "Take a photo of this page on its own, flat, with nothing on top of it." },
   faint: { short: "Hard to read", title: "Part of the page is too bright, faint or covered to read.", action: "Use even light without the flash, and keep fingers and objects off the page. Then take another photo." },
   "check-timeout": { short: "Not checked yet", title: "We couldn't check this page right now.", action: "Try again in a minute." },
-  "printed-page-changed": { short: "Cannot check", title: "We cannot line up this photo with the printed page.", action: "Take another photo of the whole page, flat and in good light." },
-  failed: { short: "Cannot check", title: "We cannot line up this photo with the printed page.", action: "Take another photo of the whole page, flat and in good light." },
+  "printed-page-changed": { short: "Cannot check", title: "We cannot line up this photo with the printed page.", action: WHOLE_PAGE_GOOD_LIGHT },
+  failed: { short: "Cannot check", title: "We cannot line up this photo with the printed page.", action: WHOLE_PAGE_GOOD_LIGHT },
   qr: UNKNOWN_PAGE,
   page: { short: "Cannot add", title: "We cannot add this page to your scans.", action: "Take a photo of a page from a workbook you scan here." },
   flat: { short: "Pages not flat", title: "The pages are not flat in this photo.", action: "Lay the book flat so both pages are flat, or take one page at a time. Then take another photo." },
@@ -314,7 +319,7 @@ export function buildStack(o: { photos: readonly StackPhoto[]; uploads: readonly
     if (photo.check === "refused") {
       const reason = photo.reason ?? "failed";
       const label = unknownPage(reason) ? "Unknown page" : fullLabel(photo);
-      return { ...base, label, title: unknownPage(reason) ? label : base.title, status: "refused", reason: refusalCopy(reason).short, refusal: reason };
+      return { ...base, label, title: unknownPage(reason) ? label : base.title, status: "refused", reason: refusalCopy(reason).short, refusal: reason, ...(reason === "retake" && photo.retakeCause ? { retakeCause: photo.retakeCause } : {}) };
     }
     if (photo.check === "unavailable") return { ...base, status: "unavailable", reason: "Cannot be checked" };
     return { ...base, status: photo.check === "ready" ? "ready" : "checking" };
@@ -332,7 +337,7 @@ export function buildStack(o: { photos: readonly StackPhoto[]; uploads: readonly
     const label = `Page ${target.pageNumber}`;
     return { key: u.key, photoId: actual?.checkFailed ? actual.id : null, uploadKey: u.key, pageId: target.pageId, retake: true,
       label, title: `${label}${target.day ? ` · ${target.day}` : ""}`, status: failed ? "refused" : "checking",
-      reason: refusal ? refusalCopy(refusal).short : `Checking page ${target.pageNumber}…`, refusal };
+      reason: refusal ? refusalCopy(refusal).short : `Checking page ${target.pageNumber}…`, refusal, ...(failed && u.retakeCause ? { retakeCause: u.retakeCause } : {}) };
   };
   const ordered = [...visiblePhotos].sort((a, b) => a.book - b.book || a.pageNumber - b.pageNumber);
   const tiles = ordered.map((photo) => ({ photo, tile: tileOf(photo) }));
@@ -345,7 +350,7 @@ export function buildStack(o: { photos: readonly StackPhoto[]; uploads: readonly
   });
   const refusedUploads: StackTile[] = activeUploads.filter((u) => !u.target && u.status === "refused" && !waitsForConnection(u) && !isDuplicate(u)).map((u) => {
     const reason = u.reason ?? "unavailable";
-    return { key: u.key, photoId: null, uploadKey: u.key, label: "Unknown page", title: "Unknown page", status: "refused", reason: refusalCopy(reason).short, refusal: reason };
+    return { key: u.key, photoId: null, uploadKey: u.key, label: "Unknown page", title: "Unknown page", status: "refused", reason: refusalCopy(reason).short, refusal: reason, ...(u.retakeCause ? { retakeCause: u.retakeCause } : {}) };
   });
   const addingTiles: StackTile[] = activeUploads.filter((u) => !u.target && (u.status !== "refused" || waitsForConnection(u)))
     .map((u): StackTile => waitsForConnection(u)
