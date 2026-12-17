@@ -11,7 +11,7 @@ import { sendV2ResultsEmail } from "@/lib/assessment-v2-report/results-email-ser
 import { planWorkbook1 } from "@/lib/assessment-v2-report/workbook-plan";
 import type { ReportPlanning } from "@/lib/assessment-v2-report/planning";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
-import { factsSnapshotFile } from "@/lib/workbook-v2/testing/sample";
+import { inventedSnapshotFile } from "@/lib/workbook-v2/testing/sample";
 import type { ParentDashboard } from "@/lib/parent-dashboard-server";
 import type { ChildView } from "@/lib/parent-view";
 import * as preview from "@/lib/progress-preview";
@@ -111,7 +111,7 @@ vi.mock("@/lib/supabase-auth", () => ({
 const flowParent = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const flowRetake = "44444444-4444-4444-8444-444444444444";
 const flow = { seen: false, open: false, newer: false, admissions: new Set<string>() };
-const source = factsSnapshotFile();
+const source = inventedSnapshotFile();
 const sheets = Array.from({ length: 10 }, (_, index) => ({
   ...source.sheets[0], id: `fixture-sheet-${index}`, firstPage: 2 * index + 1,
 }));
@@ -136,6 +136,11 @@ function relation(table: string) {
       if (table !== "assessment_v2_attempts") throw new Error("Unexpected update");
       flow.seen = true;
       return { error: null };
+    },
+    order() { return this; },
+    limit() {
+      if (table !== "assessment_v2_attempts") throw new Error(`Unexpected limited read: ${table}`);
+      return { data: [{ result }], error: null };
     },
     gt() { return { data: [], error: null }; }, // previewRequestable: no admissions in the rolling window
     not() { return this; },
@@ -214,6 +219,7 @@ vi.mock("@/lib/assessment-v2-report/child-reader", () => ({ supabaseV2ChildReade
 vi.mock("@/lib/assessment-v2-report/planning-store", () => ({
   supabaseReportPlanningStore: () => ({
     state: async () => ({ enrolment: "none", committed: null }),
+    interests: async () => [],
     planOnce: async (_input: unknown, build: () => Promise<unknown>) => ({ status: "ready", plan: await build() }),
   }),
 }));
