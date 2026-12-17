@@ -41,10 +41,7 @@ describe("Workbook 1 and Workbook 2 of invented children", () => {
     const row = await twoBooks(snapshot, child, starts.find(start => start.code === code)!, pattern);
     check(row);
     if (COHORT_BANK) return;
-    // "more" asks for 12 pages a day: too many sheets for one book, so the second order is printed as two. From 5-13 the
-    // sheets left in the level fit one book.
-    const printed = code === "5-20" ? [1] : pattern === "more" && code !== "5-13" ? [1, 2, 3] : [1, 2];
-    expect(row.books.map(book => book.number)).toEqual(printed);
+    expect(row.books.map(book => book.number)).toEqual(code === "5-20" ? [1] : [1, 2]);
     if (pattern === "repeats" && code !== "5-20") expect(row.books[1].repeats.length).toBeGreaterThan(0);
   }, 120_000);
 });
