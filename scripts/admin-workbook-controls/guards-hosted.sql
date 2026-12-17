@@ -1,4 +1,4 @@
--- Hosted assertions for the UNI-407 review follow-up (migration 20261217174142_admin_workbook_control_guards). Every
+-- Hosted assertions for the UNI-407 review follow-up (migration 20261217174700_admin_workbook_control_guards). Every
 -- synthetic family, child, draft, workbook, run, edit, level and snapshot rolls back. Run it after the migration through
 -- the Management API query endpoint (or psql); it answers one row of named checks or an error.
 -- supabase/tests/admin_workbook_control_guards.mjs runs the same file over a minimal schema with the production function

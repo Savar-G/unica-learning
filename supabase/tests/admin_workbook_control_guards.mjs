@@ -1,4 +1,4 @@
-// UNI-407 review follow-up: 20261217174142_admin_workbook_control_guards on PostgreSQL, after 20261213222847 and
+// UNI-407 review follow-up: 20261217174700_admin_workbook_control_guards on PostgreSQL, after 20261213222847 and
 // 20261213235959. No hosted URL, password or key, and no real family: every row is synthetic. On the schema of
 // supabase/tests/voided_workbook_follow_up.mjs, with the numbering and approval functions from their migrations, it
 //   * reproduces each review finding of #1750 on the two deployed migrations;
@@ -19,7 +19,7 @@ const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const file = (path) => readFileSync(resolve(ROOT, path), "utf8");
 const migration = (name) => file(`supabase/migrations/${name}`);
 const DEPLOYED = "20261213235959_voided_workbook_follow_up.sql";
-const UNDER_TEST = "20261217174142_admin_workbook_control_guards.sql";
+const UNDER_TEST = "20261217174700_admin_workbook_control_guards.sql";
 const CONTROLS_PROBE = "scripts/admin-workbook-controls/hosted.sql";
 const PROBES = ["scripts/admin-workbook-controls/guards-hosted.sql", CONTROLS_PROBE, "scripts/voided-workbook-follow-up/hosted.sql"];
 const ADMIN = "00000000-0000-4000-8000-000000000201";
