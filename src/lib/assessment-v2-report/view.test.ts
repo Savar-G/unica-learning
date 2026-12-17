@@ -775,6 +775,22 @@ describe("buildV2ReportFromStore", () => {
     expect(before.report.purchase.kind).toBe("purchase");
     expect(after.report.purchase).toEqual({ kind: "waitlist" });
     await expect(load(async () => { throw new Error("down"); })).rejects.toThrow("down");
+
+    const waitlistEligible = vi.fn().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    const loadReturning = (placedLower: () => Promise<boolean>) => buildV2ReportFromStore({
+      attemptStore: store, bankStore: source, childReader, parentId: PARENT, attemptId: id,
+      planningStore: { ...planningStore, state: async () => ({ enrolment: "v2-book", committed: null }) },
+      placedLower, waitlistEligible, card: { src: "account" },
+    });
+    const returned = await loadReturning(async () => true);
+    const refused = await loadReturning(async () => true);
+    const cannotBuy = await loadReturning(async () => false);
+    if (returned.status !== "found" || refused.status !== "found" || cannotBuy.status !== "found") throw new Error("Expected an owned report");
+    expect(waitlistEligible.mock.calls).toEqual([["child-1", "v2-book"], ["child-1", "v2-book"]]);
+    expect(returned.report.purchase).toEqual({ kind: "waitlist" });
+    expect(returned.report.card?.next.plan).toBeNull();
+    expect(refused.report.purchase.kind).toBe("none");
+    expect(cannotBuy.report.purchase.kind).toBe("none");
   });
 
   it("shows parent-facing findings and continues a Grade 3 Workbook 1 start at topic 19 up to Grade 4 for a child measured at Level 4", async () => {

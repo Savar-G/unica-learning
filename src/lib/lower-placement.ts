@@ -53,13 +53,17 @@ function storedResult(value: unknown): Pick<PlacementResult, "status" | "start">
  * it is the newest thing we know about the child. A child with no finished v2 test has none.
  */
 export async function lowerPlacement(db: SupabaseClient<Database>, childId: string, signal?: AbortSignal): Promise<LowerPlacement | null> {
-  const lower = await newestLower(db, childId, signal);
+  const lower = await newestLower(db, childId, { signal });
   return lower && { levelId: lower.levelId, levelName: lower.levelName, live: lower.live };
 }
 
 /** lowerPlacement with the id of the newest test, for an older report that points to it. */
-export async function newestLower(db: SupabaseClient<Database>, childId: string, signal?: AbortSignal): Promise<NewestLower | null> {
-  const newest = db.from("assessment_v2_attempts").select("id, result").eq("child_id", childId).eq("status", "completed")
+export async function newestLower(
+  db: SupabaseClient<Database>, childId: string,
+  { signal, parentId, requireDraft = false }: { signal?: AbortSignal; parentId?: string; requireDraft?: boolean } = {},
+): Promise<NewestLower | null> {
+  const attempts = db.from("assessment_v2_attempts").select("id, result").eq("child_id", childId).eq("status", "completed");
+  const newest = (parentId ? attempts.eq("parent_id", parentId) : attempts)
     .order("completed_at", { ascending: false, nullsFirst: false }).order("id", { ascending: false }).limit(1);
   const { data, error } = await (signal ? newest.abortSignal(signal) : newest);
   if (error || !Array.isArray(data)) throw new Error("lower placement: newest result read");
@@ -69,6 +73,7 @@ export async function newestLower(db: SupabaseClient<Database>, childId: string,
   const level = db.from("bank_levels").select("status").eq("id", start.levelId).limit(1);
   const read = await (signal ? level.abortSignal(signal) : level);
   if (read.error || !Array.isArray(read.data)) throw new Error("lower placement: level read");
+  if (requireDraft && read.data[0]?.status !== "draft") return null;
   return { attemptId: data[0].id, levelId: start.levelId, levelName: topicCodeParts(start.topicId)!.levelName, live: read.data[0]?.status === "live" };
 }
 

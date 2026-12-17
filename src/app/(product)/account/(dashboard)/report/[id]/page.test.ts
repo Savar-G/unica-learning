@@ -86,6 +86,8 @@ vi.mock("@/lib/email-clicks", () => ({ recordReportEmailClick: async () => undef
 const lowerPlacementForReport = vi.hoisted(() => vi.fn());
 vi.mock("@/lib/lower-placement-server", () => ({ lowerPlacementForReport }));
 const readV2ReportEnrolment = vi.hoisted(() => vi.fn());
+const readWaitlistEligibility = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/report-waitlist-eligibility", () => ({ readWaitlistEligibility }));
 vi.mock("@/lib/test-attempt-server", () => ({ parentRetakeState: async () => state.retake }));
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => state.previewFlow ? flowDb : state.testAccount || state.adminAvailable || state.checkout ? {
@@ -237,6 +239,7 @@ afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 beforeEach(() => {
   lowerPlacementForReport.mockReset().mockResolvedValue("none");
   readV2ReportEnrolment.mockReset().mockResolvedValue("none");
+  readWaitlistEligibility.mockReset().mockResolvedValue({});
   checkoutRpc.mockReset().mockImplementation(async () => ({ data: state.checkout, error: null }));
   reportRushState.mockReset().mockResolvedValue({ state: null, rushed: false });
   loadV2.mockReset();
@@ -314,6 +317,7 @@ describe("a family the switch does not open to", () => {
   });
 
   it("gets today's waitlist report, byte for byte", async () => {
+    state.adminAvailable = true;
     state.report = { view: { ...sampleReportView(), id: ID, province: "ON", model: { ...sampleReportView().model, callToAction: "waitlist" } }, childId: CHILD };
     const out = await open();
     await expect(out).toMatchFileSnapshot("./report-waitlist.golden.html");
@@ -336,6 +340,16 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(firstPages).not.toHaveBeenCalled();
   });
 
+  it("shows the existing waitlist action for a returning child only when eligible", async () => {
+    state.adminAvailable = true;
+    lowerPlacementForReport.mockResolvedValue("lower");
+    readV2ReportEnrolment.mockResolvedValue("v2-book");
+    readWaitlistEligibility.mockResolvedValueOnce({ attemptId: "synthetic-latest" }).mockResolvedValueOnce(null);
+    expect(await open()).toContain("Start Leah&#x27;s Plan");
+    expect(await open()).not.toContain("Start Leah&#x27;s Plan");
+    expect(readWaitlistEligibility).toHaveBeenCalledWith(expect.anything(), { parentId: expect.any(String), childId: CHILD }, "v2-book");
+  });
+
   it("still opens, and sells nothing", async () => {
     lowerPlacementForReport.mockResolvedValue("unread");
     const out = await open();
@@ -354,6 +368,7 @@ describe("a family the switch opens to", () => {
   });
   const family = (over: Partial<ChildView> = {}) => { state.dashboard = { children: [child(over)], remembered: null, pinSet: true, timeZoneSaved: true }; };
   const waitlist = () => {
+    state.adminAvailable = true;
     state.report = { view: { ...sampleReportView(), id: ID, province: "ON", model: { ...sampleReportView().model, callToAction: "waitlist" } }, childId: CHILD };
     family({ stage: "report_ready_waitlist", opensOn: "report_waitlist" });
   };
