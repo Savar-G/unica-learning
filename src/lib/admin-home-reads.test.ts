@@ -157,7 +157,7 @@ describe("what Home shows from the reads", () => {
   it("warns beside both Prepare buttons when the test behind the child's start found no limit (UNI-383)", async () => {
     const t = { ...tables(), workbooks: [], workbook_delivery_receipts: [] };
     const home = async (result: object) => {
-      const { admin, count } = server({ ...t, child_bank_state: [{ child_id: never.child_id, level_id: "level" }],
+      const { admin, count } = server({ ...t, child_bank_state: [{ child_id: never.child_id, parent_id: never.parent_id, level_id: "level" }],
         assessment_v2_attempts: [{ id: id(1), child_id: never.child_id, parent_id: never.parent_id, status: "completed", result, committed_start: true, start_outcome: "written" }] });
       vi.spyOn(auth, "adminClient").mockReturnValue(admin.db);
       const extras = await readHomeExtras(admin, off, now);

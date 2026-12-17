@@ -40,15 +40,17 @@ describe("foundNoLimit", () => {
   });
 });
 
-interface Kid { tests?: { id?: string; at: string; result: object; outcome?: string | null }[]; start?: boolean; books?: { generator: string; status: string }[]; card?: boolean }
+interface Kid { reserved?: boolean; tests?: { id?: string; parent?: string; at: string; result: object; outcome?: string | null }[]; start?: boolean; books?: { generator: string; status: string }[]; card?: boolean }
 /** The service database with these children; `down` names a table whose read fails. It refuses every write. */
 function database(kids: Record<string, Kid>, down = "") {
   const asked: string[] = [];
   const own = Object.entries(kids);
   const tables: Record<string, Record<string, unknown>[]> = {
-    child_bank_state: own.flatMap(([child_id, k]) => (k.start ? [{ child_id }] : [])),
-    assessment_v2_attempts: own.flatMap(([child_id, k]) => (k.tests ?? []).map(({ id, at, result, outcome = null }) => ({
-      id: id ?? `${child_id}-${at}`, child_id, parent_id: FAMILY, status: "completed", completed_at: at, result, start_outcome: outcome, committed_start: outcome && outcome === "written" }))),
+    children: own.map(([id]) => ({ id, parent_id: FAMILY })),
+    workbook_v2_allocations: own.flatMap(([child_id, k]) => (k.reserved ? [{ child_id }] : [])),
+    child_bank_state: own.flatMap(([child_id, k]) => (k.start ? [{ child_id, parent_id: FAMILY }] : [])),
+    assessment_v2_attempts: own.flatMap(([child_id, k]) => (k.tests ?? []).map(({ id, at, result, outcome = null, parent = FAMILY }) => ({
+      id: id ?? `${child_id}-${at}`, child_id, parent_id: parent, status: "completed", completed_at: at, result, start_outcome: outcome, committed_start: outcome && outcome === "written" }))),
     workbooks: own.flatMap(([child_id, k]) => (k.books ?? []).map((book) => ({ id: "w", child_id, parent_id: FAMILY, ...book }))),
     card_setups: own.flatMap(([child_id, k]) => (k.card ? [{ child_id, card_saved_at: "2026-12-01" }] : [])),
   };
@@ -75,7 +77,7 @@ describe("which test the line follows", () => {
   it("a saved start: the test that set it, so a retake neither clears nor raises the line", async () => {
     database({ [KID]: { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }, { at: NEW, result: PLACED, outcome: "has-start" }] },
       [OTHER]: { start: true, tests: [{ at: OLD, result: PLACED, outcome: "written" }, { at: NEW, result: CHILD_380, outcome: "has-start" }] } });
-    expect([...await startChecks([KID, OTHER, KID])].sort()).toEqual([[KID, "check"], [OTHER, null]]);
+    expect([...await startChecks([KID, OTHER, KID])]).toEqual([[KID, "check"]]);
   });
   it("a saved start that no test set: nothing", async () => {
     database({ [KID]: { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "has-start" }] }, [OTHER]: { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] } });
@@ -113,14 +115,31 @@ describe("which test the line follows", () => {
       database({ [KID]: { start: true, tests: [{ at: OLD, result, outcome: "written" }] } }); expect(await startCheck(KID)).toBeNull();
     }
   });
-  it("reads many children in two requests", async () => {
+  it("goes once the first workbook is reserved", async () => {
+    for (const kid of [{ start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] }, { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] }]) {
+      database({ [KID]: kid }); expect(await startCheck(KID)).toBe("check");
+      database({ [KID]: { ...kid, reserved: true } }); expect(await startCheck(KID)).toBeNull();
+    }
+  });
+  it("reads only the tests under the child's current parent, as Prepare does", async () => {
+    database({ [KID]: { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family", parent: "another-parent" }, { at: NEW, result: PLACED, outcome: "not-test-family" }] } });
+    expect(await startCheck(KID)).toBeNull();
+    database({ [KID]: { tests: [{ at: OLD, result: PLACED, outcome: "not-test-family", parent: "another-parent" }, { at: NEW, result: CHILD_380, outcome: "not-test-family" }] } });
+    expect(await startCheck(KID)).toBe("check");
+  });
+  it("one child whose test cannot be read never marks another", async () => {
+    const good = { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] }, fine = { tests: [{ at: OLD, result: PLACED, outcome: "not-test-family" }] };
+    database({ bad: { tests: [{ at: OLD, result: CHILD_380, outcome: "an outcome this code does not know" }] }, [KID]: good, [OTHER]: fine });
+    expect([...await startChecks(["bad", KID, OTHER])].sort()).toEqual([[KID, "check"], ["bad", "unread"]]);
+  });
+  it("reads many children in four requests", async () => {
     const asked = database(Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`kid-${i}`, { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] }])));
     expect((await startChecks(Array.from({ length: 60 }, (_, i) => `kid-${i}`))).size).toBe(60);
-    expect(asked).toEqual(["child_bank_state", "assessment_v2_attempts"]);
+    expect(asked.sort()).toEqual(["assessment_v2_attempts", "child_bank_state", "children", "workbook_v2_allocations"]);
   });
   it("says so when a read fails or the test is damaged, and never throws", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    for (const table of ["child_bank_state", "assessment_v2_attempts"]) { database({ [KID]: {} }, table); expect(await startCheck(KID), table).toBe("unread"); }
+    for (const table of ["children", "child_bank_state", "assessment_v2_attempts", "workbook_v2_allocations"]) { database({ [KID]: {} }, table); expect(await startCheck(KID), table).toBe("unread"); }
     expect(log.mock.calls.flat().join(" ")).not.toContain(KID);
     for (const broken of [{ status: "early-sign" }, { ...CHILD_380, topicStates: undefined }, { ...CHILD_380, topicStates: [null] }, { ...CHILD_380, topicStates: [{ topicId: "?", verdict: false }] }, {}]) {
       database({ [KID]: { start: true, tests: [{ at: OLD, result: broken, outcome: "written" }] } }); expect(await startCheck(KID), JSON.stringify(broken)).toBe("unread");

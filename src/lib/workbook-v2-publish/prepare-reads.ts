@@ -41,3 +41,22 @@ export async function childBooks(db: SupabaseClient<Database>, childId: string, 
   }
   return { v1: v1Books.data.length > 0 || cards.data.length > 0, v2: v2Books.data.length > 0, voided: voided.data.length > 0 };
 }
+
+const PAGE = 500;
+
+/** Every row of a query, in pages under PostgREST's 1,000-row cap. A failed read throws. */
+export async function allRows<T>(page: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }>): Promise<T[]> {
+  const rows: T[] = [];
+  for (let from = 0; ; from += PAGE) {
+    const { data, error } = await page(from, from + PAGE - 1);
+    if (error || !data) throw new Error("prepare: read");
+    rows.push(...data);
+    if (data.length < PAGE) return rows;
+  }
+}
+
+/** Which of these children have a v2 workbook reserved or made. Their start is settled: a check of it comes too late. */
+export async function childrenWithReservedBook(db: SupabaseClient<Database>, childIds: readonly string[]): Promise<Set<string>> {
+  const rows = await allRows((from, to) => db.from("workbook_v2_allocations").select("child_id").in("child_id", childIds).order("id").range(from, to));
+  return new Set(rows.map((row) => row.child_id));
+}
