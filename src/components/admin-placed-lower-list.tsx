@@ -8,7 +8,7 @@ import { childPath } from "@/components/admin-records";
 const by = (name: string | null) => (name ? ` by ${name}` : "");
 
 function Row({ row, isTest }: { row: PlacedLowerRow; isTest: boolean }) {
-  const done = isFollowedUp(row), { parent, placed, followUp, otherContact } = row;
+  const done = isFollowedUp(row), { parent, placed, followUp, reopened, otherContact } = row;
   return <article className={`adm-pl-card${done ? "" : " is-you"}${isTest ? " is-test" : ""}`} aria-label={`${row.child}: ${done ? "followed up" : "not followed up"}`}>
     <div className="adm-pl-top">
       <span className="adm-pl-who">
@@ -26,7 +26,9 @@ function Row({ row, isTest }: { row: PlacedLowerRow; isTest: boolean }) {
     </ul>
     {followUp === "unread" && <p role="status" className="adm-pl-text">The contact notes could not be read. Reload before you contact this family.</p>}
     {followUp !== null && followUp !== "unread" && <p className="adm-pl-text">Followed up {when(followUp.at)} (Pacific){by(followUp.by)}: {followUp.text}</p>}
+    {reopened && <p className="adm-pl-text">Reopened {when(reopened.at)} (Pacific){by(reopened.by)}: {reopened.text}</p>}
     {otherContact && <p className="adm-pl-text">This family has another contact note from {when(otherContact.at)} (Pacific){by(otherContact.by)}. <Link href={`/admin/customer-activity?family=${row.parentId}&type=note&from=${new Date(otherContact.at).toISOString().slice(0, 10)}`} prefetch={false}>Read the notes</Link></p>}
+    {done && <details className="adm-pl-emails"><summary>Saved by mistake?</summary><PlacedLowerFollowUp parentId={row.parentId} childId={row.childId} child={row.child} reopen /></details>}
     {followUp === null && <div className="adm-pl-act"><PlacedLowerFollowUp parentId={row.parentId} childId={row.childId} child={row.child} /></div>}
   </article>;
 }

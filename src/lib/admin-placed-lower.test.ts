@@ -5,7 +5,7 @@ import type { Database } from "@/lib/database";
 const fake = vi.hoisted(() => ({ service: null as unknown }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => fake.service }));
-import { followUpNote, isFollowedUp, placedLowerRows, type PlacedLowerInput } from "@/lib/admin-placed-lower";
+import { followUpNote, isFollowedUp, placedLowerRows, reopenNote, type PlacedLowerInput } from "@/lib/admin-placed-lower";
 import { loadPlacedLower } from "@/lib/admin-placed-lower-server";
 
 // Made-up families only.
@@ -16,7 +16,7 @@ type Row = Record<string, unknown>;
 const input = (over: Partial<PlacedLowerInput> = {}): PlacedLowerInput => ({
   tests: [{ childId: "leah", parentId: "fam", completedAt: "2026-12-10T00:00:00Z", placed: { level: "Level 2", topic: "2-7" } }],
   children: [{ id: "leah", parent_id: "fam", first_name: "Leah" }], parents: [{ id: "fam", name: "Pat", email: "pat@example.invalid", phone: "555-0100" }],
-  plans: [], cards: [], books: [], runs: [], notes: new Map([["fam", []]]), ...over,
+  plans: [], cards: [], books: [], runs: [], reservations: [], notes: new Map([["fam", []]]), ...over,
 });
 
 describe("what a child has", () => {
@@ -34,6 +34,12 @@ describe("what a child has", () => {
 
   it.each([["queued", "Book 1 being made"], ["running", "Book 1 being made"], ["done", "Book 1 draft"]])("counts a %s run with no stored book", (status, text) => {
     expect(placedLowerRows(input({ runs: [{ child_id: "leah", number: 1, status, draft_id: null }] }))[0].has).toEqual([text]);
+  });
+
+  it("counts a book the newer maker reserved, once: as reserved until it is stored, then by its status", () => {
+    const reservations = [{ child_id: "leah", workbook_id: "v2", workbook_number: 2 }, { child_id: "other", workbook_id: "v9", workbook_number: 9 }];
+    expect(placedLowerRows(input({ reservations }))[0].has).toEqual(["Book 2 reserved, not published"]);
+    expect(placedLowerRows(input({ reservations, books: [{ id: "v2", child_id: "leah", number: 2, status: "draft" }] }))[0].has).toEqual(["Book 2 draft"]);
   });
 });
 
@@ -56,6 +62,16 @@ describe("whether staff followed up", () => {
       expect(row.otherContact).toEqual({ at: "2026-12-11T00:00:00Z", by: "Staff" });
     }
     expect(status([note("2026-12-09T00:00:00Z", followUpNote("An earlier result."))])).toMatchObject({ followUp: null, otherContact: null });
+  });
+
+  it("puts a follow-up saved by mistake back in front, with why, until a newer follow-up", () => {
+    const mistake = note("2026-12-11T00:00:00Z", followUpNote("Wrong family.")), back = note("2026-12-12T00:00:00Z", reopenNote(" Meant Sam. "));
+    const row = status([back, mistake]);
+    expect(row).toMatchObject({ followUp: null, reopened: { at: "2026-12-12T00:00:00Z", by: "Staff", text: "Meant Sam." }, otherContact: { at: "2026-12-11T00:00:00Z" } });
+    expect(isFollowedUp(row)).toBe(false);
+    expect(status([note("2026-12-13T00:00:00Z", followUpNote("Called Pat.")), back, mistake])).toMatchObject({ followUp: { text: "Called Pat." }, reopened: null, otherContact: null });
+    // Reopening a sibling's row changes nothing here.
+    expect(status([note("2026-12-12T00:00:00Z", reopenNote("Sam's."), "sam"), mistake])).toMatchObject({ followUp: { text: "Wrong family." }, reopened: null });
   });
 
   it("says so when the notes could not be read, and keeps the row in front", () => {
@@ -118,7 +134,7 @@ describe("the reads", () => {
       admin_children: [{ id: id(1), parent_id: id(11), first_name: "Leah" }, { id: id(2), parent_id: id(12), first_name: "Sam" }],
       admin_parents: [{ id: id(11), name: "Pat", email: "pat@example.invalid", phone: null }, { id: id(12), name: "Alex", email: "alex@example.invalid", phone: null }],
       admin_card_setups: [{ id: id(201), child_id: id(1), card_saved_at: "2026-11-01T00:00:00Z" }, { id: id(202), child_id: id(2), card_saved_at: "2026-11-01T00:00:00Z" }],
-      child_plan_states: [{ child_id: id(1), kind: "ended" }], workbooks: [], workbook_runs: [], admin_customer_history: [],
+      child_plan_states: [{ child_id: id(1), kind: "ended" }], workbooks: [], workbook_runs: [], workbook_v2_allocations: [], admin_customer_history: [],
     };
     fake.service = client();
   });
@@ -128,7 +144,7 @@ describe("the reads", () => {
     const { rows, unavailable } = await load();
     expect(unavailable).toBe(false);
     expect(rows).toEqual([{ childId: id(1), parentId: id(11), child: "Leah", parent: { name: "Pat", email: "pat@example.invalid", phone: null }, completedAt: "2026-12-10T00:00:00Z",
-      placed: { level: "Level 2", topic: "2-7" }, has: ["Ended plan", "Saved card"], followUp: null, otherContact: null }]);
+      placed: { level: "Level 2", topic: "2-7" }, has: ["Ended plan", "Saved card"], followUp: null, reopened: null, otherContact: null }]);
     expect(calls.filter((call) => call.name === "admin_parents").every((call) => !call.url.search.includes(id(12)))).toBe(true);
   });
 
@@ -149,6 +165,19 @@ describe("the reads", () => {
     expect((await load()).rows).toEqual([]);
   });
 
+  it("lists a child whose only holding is a book the newer maker reserved but hasn't published", async () => {
+    tables.admin_card_setups = []; tables.child_plan_states = [];
+    tables.workbook_v2_allocations = [{ id: id(501), child_id: id(1), workbook_id: id(601), workbook_number: 1 }];
+    expect((await load()).rows).toMatchObject([{ childId: id(1), has: ["Book 1 reserved, not published"] }]);
+  });
+
+  it("lists a child whose only holding is a published book waiting for staff approval", async () => {
+    tables.admin_card_setups = []; tables.child_plan_states = [];
+    tables.workbook_v2_allocations = [{ id: id(501), child_id: id(1), workbook_id: id(601), workbook_number: 1 }];
+    tables.workbooks = [{ id: id(601), child_id: id(1), number: 1, status: "draft" }];
+    expect((await load()).rows).toMatchObject([{ childId: id(1), has: ["Book 1 draft"] }]);
+  });
+
   it("finds a follow-up past the first page of notes, and one from more than a year ago", async () => {
     tables.admin_customer_history = [note(300, "2026-12-11T00:00:00Z", followUpNote("Called.")), ...Array.from({ length: 60 }, (_, n) => note(400 + n, "2026-12-12T00:00:00Z", "Another note."))];
     expect((await load()).rows[0].followUp).toEqual({ at: "2026-12-11T00:00:00Z", by: "Staff", text: "Called." });
@@ -162,7 +191,7 @@ describe("the reads", () => {
     expect(await load()).toMatchObject({ unavailable: false, rows: [{ followUp: "unread" }] });
   });
 
-  it.each(["assessment_v2_attempts", "child_plan_states", "admin_card_setups", "workbooks", "workbook_runs", "admin_children", "admin_parents"])(
+  it.each(["assessment_v2_attempts", "child_plan_states", "admin_card_setups", "workbooks", "workbook_runs", "workbook_v2_allocations", "admin_children", "admin_parents"])(
     "says the list is unavailable when %s cannot be read, and logs nothing about a family", async (table) => {
       down = [table];
       expect(await load()).toEqual({ rows: [], unavailable: true });

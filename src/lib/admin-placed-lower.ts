@@ -9,9 +9,12 @@ import type { WorkbookStatus } from "@/lib/workbook-content";
  * that opens with these words, so a note about something else never counts as one.
  */
 export const FOLLOW_UP_PREFIX = "Level follow-up: ";
-/** The longest text staff can add: a contact note holds 2000 characters. */
-export const FOLLOW_UP_MAX = 2000 - FOLLOW_UP_PREFIX.length;
+/** Notes can't be edited or removed, so a follow-up saved by mistake is undone by a later note that opens with these words. */
+export const REOPEN_PREFIX = "Level follow-up reopened: ";
+/** The longest text staff can add to either note: a contact note holds 2000 characters. */
+export const FOLLOW_UP_MAX = 2000 - REOPEN_PREFIX.length;
 export const followUpNote = (text: string): string => `${FOLLOW_UP_PREFIX}${text.trim()}`;
+export const reopenNote = (text: string): string => `${REOPEN_PREFIX}${text.trim()}`;
 
 export interface LowerTest {
   childId: string;
@@ -30,6 +33,8 @@ export interface PlacedLowerInput {
   cards: readonly { child_id: string }[];
   books: readonly { id: string; child_id: string; number: number; status: WorkbookStatus }[];
   runs: readonly { child_id: string; number: number; status: string; draft_id: string | null }[];
+  /** The newer maker's reservations, published or not. A published one has its stored book, under the same id. */
+  reservations: readonly { child_id: string; workbook_id: string; workbook_number: number }[];
   /** Each family's contact notes since its oldest listed result, or null when they could not be read. */
   notes: ReadonlyMap<string, readonly ContactNote[] | null>;
 }
@@ -43,9 +48,11 @@ export interface PlacedLowerRow {
   completedAt: string;
   placed: LowerTest["placed"];
   has: string[];
-  /** The newest follow-up since this result; null when there is none; "unread" when the notes could not be read. */
+  /** The newest follow-up since this result; null when there is none or staff reopened it; "unread" when the notes could not be read. */
   followUp: FollowUp | null | "unread";
-  /** The family's newest other contact note since this result, such as a follow-up about a sibling. */
+  /** The note that reopened the row, while no newer follow-up stands. */
+  reopened: FollowUp | null;
+  /** The family's newest other contact note since this result, such as a follow-up about a sibling or the one that was reopened. */
   otherContact: { at: string; by: string | null } | null;
 }
 
@@ -67,11 +74,14 @@ function holdings(childId: string, input: PlacedLowerInput): string[] {
     if (run.status === "queued" || run.status === "running") drafts.set(run.number, `Book ${run.number} being made`);
     else if (run.status === "done" && run.number > top && !(run.draft_id && stored.has(run.draft_id)) && !drafts.has(run.number)) drafts.set(run.number, `Book ${run.number} draft`);
   }
+  // The newer maker reserves a book before it is stored; once stored, it is a draft until staff approve it.
+  const reserved = mine(input.reservations).filter((one) => !stored.has(one.workbook_id)).sort((a, b) => a.workbook_number - b.workbook_number);
   return [
     ...mine(input.plans).flatMap((plan) => PLAN_TEXT[plan.kind] ?? []),
     ...(mine(input.cards).length ? ["Saved card"] : []),
     ...books.map((book) => `Book ${book.number} ${BOOK_TEXT[book.status]}`),
     ...[...drafts].sort(([a], [b]) => a - b).map(([, text]) => text),
+    ...reserved.map((one) => `Book ${one.workbook_number} reserved, not published`),
   ];
 }
 
@@ -85,13 +95,18 @@ export function placedLowerRows(input: PlacedLowerInput): PlacedLowerRow[] {
     const parent = input.parents.find((p) => p.id === test.parentId);
     const notes = input.notes.get(test.parentId);
     const since = (notes ?? []).filter((note) => Date.parse(note.at) >= Date.parse(test.completedAt));
-    const isMine = (note: ContactNote) => note.childId === test.childId && note.note.startsWith(FOLLOW_UP_PREFIX);
-    const mine = newest(since.filter(isMine)), other = newest(since.filter((note) => !isMine(note)));
+    const opens = (note: ContactNote, words: string) => note.childId === test.childId && note.note.startsWith(words);
+    // The newest of the two kinds decides. A reopened follow-up still shows as a contact: the family may have heard from us.
+    const last = newest(since.filter((note) => opens(note, FOLLOW_UP_PREFIX) || opens(note, REOPEN_PREFIX)));
+    const reopened = last !== null && opens(last, REOPEN_PREFIX);
+    const other = newest(since.filter((note) => !opens(note, REOPEN_PREFIX) && (reopened || !opens(note, FOLLOW_UP_PREFIX))));
+    const said = (note: ContactNote, words: string): FollowUp => ({ at: note.at, by: note.by, text: note.note.slice(words.length) });
     return [{
       childId: test.childId, parentId: test.parentId, completedAt: test.completedAt, placed: test.placed, has,
       child: input.children.find((c) => c.id === test.childId && c.parent_id === test.parentId)?.first_name ?? "Child",
       parent: parent ? { name: parent.name, email: parent.email, phone: parent.phone ?? null } : null,
-      followUp: !notes ? "unread" : mine ? { at: mine.at, by: mine.by, text: mine.note.slice(FOLLOW_UP_PREFIX.length) } : null,
+      followUp: !notes ? "unread" : last && !reopened ? said(last, FOLLOW_UP_PREFIX) : null,
+      reopened: last && reopened ? said(last, REOPEN_PREFIX) : null,
       otherContact: other && { at: other.at, by: other.by },
     }];
   });

@@ -14,7 +14,7 @@ import type { PlacedLowerLoad, PlacedLowerRow } from "@/lib/admin-placed-lower";
 
 // Made-up families only.
 const row = (over: Partial<PlacedLowerRow> = {}): PlacedLowerRow => ({ childId: "leah", parentId: "fam", child: "Leah", parent: { name: "Pat", email: "pat@example.invalid", phone: "555-0100" },
-  completedAt: "2026-12-10T20:00:00Z", placed: { level: "Level 2", topic: "2-7" }, has: ["Ended plan", "Saved card"], followUp: null, otherContact: null, ...over });
+  completedAt: "2026-12-10T20:00:00Z", placed: { level: "Level 2", topic: "2-7" }, has: ["Ended plan", "Saved card"], followUp: null, reopened: null, otherContact: null, ...over });
 const done = row({ childId: "sam", child: "Sam", followUp: { at: "2026-12-11T20:00:00Z", by: "Staff", text: "Called Pat." } });
 const list = (load: PlacedLowerLoad) => renderToStaticMarkup(createElement(PlacedLowerList, { load, isTest: (id) => id === "test" })).replaceAll("<!-- -->", "");
 const page = (load: PlacedLowerLoad) => renderToStaticMarkup(createElement(PlansView, { cards: [], waitlist: [], holds: { rows: [], unavailable: false, more: false },
@@ -27,8 +27,10 @@ it("shows the child, the parent's contact, the result and its date, what they ha
   const html = list({ rows: [row(), done], unavailable: false });
   for (const text of ["/admin/children/leah", "/admin/parents/fam", "mailto:pat@example.invalid", "tel:555-0100", "Level 2 result, starts at 2-7", "2026-12-10", "Has: Ended plan, Saved card",
     "Not followed up", "Save follow-up", "Followed up (1)", "by Staff: Called Pat."]) expect(html).toContain(text);
-  // One form: a family already followed up is not asked about again.
-  expect(html.split("<form").length - 1).toBe(1);
+  // A family already followed up is not asked about again: its one form only undoes a mistake.
+  expect(html.split("Save follow-up").length - 1).toBe(1);
+  expect(html.split("Saved by mistake?").length - 1).toBe(1);
+  expect(html.indexOf("Saved by mistake?")).toBeGreaterThan(html.indexOf("Followed up (1)"));
 });
 
 it("warns about another contact and about notes that could not be read", () => {
@@ -37,6 +39,13 @@ it("warns about another contact and about notes that could not be read", () => {
   expect(unread).toContain("Reload before you contact this family");
   expect(unread).toContain("The newest result could not be read");
   expect(unread).not.toContain("<form");
+});
+
+it("shows why a row was reopened, and asks for the follow-up again", () => {
+  const html = list({ rows: [row({ reopened: { at: "2026-12-12T20:00:00Z", by: "Staff", text: "Meant Sam." } })], unavailable: false });
+  expect(html).toContain("by Staff: Meant Sam.");
+  expect(html).toContain("Save follow-up");
+  expect(html).not.toContain("Saved by mistake?");
 });
 
 it("counts only real families still waiting, and is never calm when the list could not be read", () => {
@@ -70,5 +79,14 @@ it("saves the follow-up as a private contact note, once, and keeps the text when
   expect(router.refresh).toHaveBeenCalledOnce();
   expect(sent.map(({ url }) => url)).toEqual(["/api/admin/customer-activity", "/api/admin/customer-activity"]);
   expect(sent[1].body).toEqual({ parent: "fam", child: "leah", note: "Level follow-up: Called Pat.", request: sent[0].body.request });
+  // The same form, as "Saved by mistake?", saves the note that puts the row back.
+  await act(async () => root.render(createElement(PlacedLowerFollowUp, { key: "back", parentId: "fam", childId: "leah", child: "Leah", reopen: true })));
+  const reason = host.querySelector("textarea")!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(reason, "Meant Sam.");
+    reason.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await save();
+  expect(sent[2].body).toMatchObject({ parent: "fam", child: "leah", note: "Level follow-up reopened: Meant Sam." });
   await act(async () => root.unmount());
 });
