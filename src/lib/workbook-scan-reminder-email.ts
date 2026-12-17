@@ -10,6 +10,11 @@ export function scanReminderOpener(hasScanned: boolean): string {
   return hasScanned ? "It's been a few days since your last scan." : "Your workbook arrived a few days ago.";
 }
 
+/** The subject follows the same split as the opener: "next page" only makes sense to a family that has sent one. */
+export function scanReminderSubject(hasScanned: boolean): string {
+  return hasScanned ? "Ready to scan your next page?" : "Ready to scan your first pages?";
+}
+
 export function workbookScanReminderEmail(input: { origin: string; token: string; parentName?: string | null; hasScanned: boolean }) {
   const origin = new URL(input.origin);
   const local = ["localhost", "127.0.0.1", "[::1]"].includes(origin.hostname);
@@ -20,7 +25,7 @@ export function workbookScanReminderEmail(input: { origin: string; token: string
   const unsubscribe = new URL(`/unsubscribe?t=${input.token}`, origin).href;
   const oneClick = new URL(`/api/unsubscribe?t=${input.token}`, origin).href;
   const email = parentNoticeEmail({
-    subject: "Ready to scan your next page?",
+    subject: scanReminderSubject(input.hasScanned),
     preview: "Send finished workbook pages from Scan pages.",
     parentName: input.parentName,
     paragraphs: [`${scanReminderOpener(input.hasScanned)} Send finished workbook pages from Scan pages in your account, and we'll use them to plan the next workbook. You may be asked to sign in first.`],
