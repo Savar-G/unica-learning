@@ -29,7 +29,7 @@ import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from ".
 import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart, type ReportPlanning, type ReportPlanningStore } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
 import { attemptPurchase, opensCardPage, purchaseCurrency, type V2Purchase } from "./purchase";
-import { liveFloorOf, retainedFloorRecommendation, v2ReportView, type V2PreviewInput, type V2ReportView } from "./view";
+import { floorRecommendation, liveFloorOf, retainedFloorRecommendation, v2ReportView, type V2PreviewInput, type V2ReportView } from "./view";
 import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
 import { reportQuestions } from "./findings";
@@ -125,8 +125,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const baselineSnapshots = titledSnapshotIds(attempt.result, pins);
   const topicTitles = await readTopicTitles(baselineSnapshots);
   // Level 2 is test-only. Use the assessment snapshot for its start and keep the waitlist available.
-  const floor = attempt.rules.liveLevels && attempt.rules.liveLevels.lower > 2
-    ? liveFloorOf(attempt.result.start, attempt.rules.liveLevels) : null;
+  const firstTopic = liveFloorOf(attempt.result.start, attempt.rules.liveLevels);
+  const floor = attempt.rules.liveLevels?.lower === 2 ? null : firstTopic;
   const mode = reportPlanningMode(floor, attempt.reportOnly, savedStartOnly);
   const planning = planningStore && (mode !== "saved-start" || floor !== null) ? await buildReportPlanning(planningStore, {
     attemptId: attempt.id, parentId, childId: attempt.childId, result: attempt.result, pins, topicTitles,
@@ -134,12 +134,14 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   }, mode) : undefined;
   const workbook = planning?.workbook1;
   const unresolvedFloor = unresolvedFloorStart(floor, planning, attempt.reportOnly, mode);
-  const recommendation = retainedFloorRecommendation(floor, attempt.result, workbook);
+  const recommendation = retainedFloorRecommendation(firstTopic, attempt.result, workbook);
   const retainedFloor = recommendation && workbook ? {
     recommendation,
     workbookStart: fillWording("reach.workbookStill", {
       start: topicNames({ [workbook.code]: workbook.title }, { testData: false }).name(workbook.code),
     }) ?? "Workbook 1 keeps its earlier starting point.",
+  } : firstTopic && planning?.retainedStartUnavailable ? {
+    recommendation: floorRecommendation(firstTopic, attempt.result.status), workbookStart: null,
   } : undefined;
   const reportInput = {
     ...inputOf(stored, attempt.result, attempt.completedAt, child, topicTitles, attempt.reportOnly),

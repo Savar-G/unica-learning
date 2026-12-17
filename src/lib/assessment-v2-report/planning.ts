@@ -59,6 +59,8 @@ export interface ReportPlanning {
   enrolment: ReportEnrolment | null;
   path: ReportPath;
   workbook1: (ReportStart & { stillStarts: boolean }) | null;
+  /** A saved start exists, but its plan and topic could not be read. */
+  retainedStartUnavailable?: true;
   plan: Workbook1Plan | null;
   /** The preview still needs to match the current render inputs. This checks the live snapshot hash only. */
   liveSnapshotMatches: boolean;
@@ -213,6 +215,7 @@ export async function buildReportPlanning(
     enrolment,
     path,
     workbook1: start && enrolment === "none" ? { ...start, stillStarts } : null,
+    ...(enrolment === "none" && stillStarts && !start && { retainedStartUnavailable: true }),
     plan,
     liveSnapshotMatches: levels.some(({ levelId, hash }) => levelId === plan?.start.levelId && hash === plan.snapshotHash),
   };

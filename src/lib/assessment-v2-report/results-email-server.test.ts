@@ -299,8 +299,8 @@ describe("results email admission and recovery", () => {
     for (const plan of [undefined, "saved-start"] as const) {
       const report = await loadV2ReportView(f.db, owner.parentId, owner.attemptId, undefined, { plan });
       expect(report).toMatchObject({ status: "found", report: {
-        planning: { workbook1: null, plan: null },
-        view: { headline: "Level 3 looks like the right place for Sam to start.", whereText: expect.stringContaining("Add and subtract warm-up") },
+        planning: { workbook1: null, plan: null, retainedStartUnavailable: true },
+        view: { headline: "The test recommends Level 3, Topic 1, the first available topic.", whereText: null },
       } });
     }
   });
