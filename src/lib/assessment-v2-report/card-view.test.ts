@@ -187,13 +187,22 @@ describe("the level beside Starts at", () => {
     expect(reportCardView(lowStartInput("2", "2-7"))?.placement).toMatchObject({ level: "Level 2", subline: "Grade 2 work", startReason: null, goal: "Grade 3" });
   });
 
-  it("stays the measured level when an earlier test's start is kept", () => {
+  it("stays Level 2 when an earlier test's Level 2 start is kept", () => {
     const input = lowStartInput("3", "2-20");
     if (!input.planning.workbook1) throw new Error("Expected a workbook start");
-    Object.assign(input.planning.workbook1, { code: "3-4", title: "Times tables 6 and 7", levelId: "3", levelName: "3", index: 4, stillStarts: true, foundationGrade: null });
+    Object.assign(input.planning.workbook1, { code: "2-4", title: level2.topics[3].title, index: 4, stillStarts: true, foundationGrade: null });
     const view = reportCardView(input);
-    expect(view?.placement).toMatchObject({ level: "Level 3", subline: "Grade 3 work", startReason: null });
+    expect(view?.placement).toMatchObject({ level: "Level 2", subline: "Grade 2 work", startReason: LEVEL_TWO_REASON });
     expect(view?.reach?.start).toContain("Workbook 1 still starts with");
+  });
+
+  it("says in the waitlist that Level 2 workbooks aren't ready, until they can be ordered", () => {
+    const waiting = "Level 2 workbooks aren't ready yet. You can join the waitlist now, and you won't pay anything until they're ready to order.";
+    const input = lowStartInput("3", "2-20");
+    expect(reportCardView(input)?.next.notReady).toBe(waiting);
+    expect(reportCardView({ ...input, startLevelLive: true })?.next.notReady).toBeNull();
+    expect(reportCardView(lowStartInput("2", "2-1"))?.next.notReady).toBe(waiting);
+    expect(reportCardView(lowStartInput("3", "3-9"))?.next.notReady).toBeNull();
   });
 
   // Every other report stays as it was: a start in Level 3 or higher never changes the measured level beside "Starts at".

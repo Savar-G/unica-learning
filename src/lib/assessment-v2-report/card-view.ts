@@ -24,6 +24,8 @@ interface ReportCardInput {
   callHref: string;
   /** A verified top-level Clear whose Start Plan joins the workbook waitlist: the card reads like any other report. */
   clearWaitlist?: boolean;
+  /** Workbooks of the start's level can be ordered. Level 2 can be placed into before its workbooks are ready. */
+  startLevelLive?: boolean;
   onMissingTopic?: () => void;
 }
 
@@ -91,10 +93,10 @@ function roadSteps(steps: ReportPath["steps"]) {
  */
 const STARTS_AT_NAMES_START_BELOW = 3;
 
-/** The level beside "Starts at". A start written by an earlier test is named on the road, so the measured level stays. */
-function startsAtLevel(measured: string | undefined, start: string | undefined, stillStarts: boolean): string | undefined {
+/** The level beside "Starts at". */
+function startsAtLevel(measured: string | undefined, start: string | undefined): string | undefined {
   const position = start === undefined ? null : ladderPosition(start);
-  return measured !== undefined && !stillStarts && position !== null && position < STARTS_AT_NAMES_START_BELOW ? start : measured;
+  return measured !== undefined && position !== null && position < STARTS_AT_NAMES_START_BELOW ? start : measured;
 }
 
 /** The redesigned card uses the start or measured level (startsAtLevel) and the separately resolved Workbook 1 start. */
@@ -105,8 +107,9 @@ export function reportCardView(input: ReportCardInput) {
   const measured = (clear ? levels.at(-1) : levels.find(({ levelId }) => levelId === result.workingLevel))?.levelName;
   if (!measured && !clear) return null;
   const child = input.childName ?? "your child";
+  const startLevelName = levels.find(({ levelId }) => levelId === result.start?.levelId)?.levelName;
   const shown = clear ? measured
-    : startsAtLevel(measured, levels.find(({ levelId }) => levelId === result.start?.levelId)?.levelName, planning?.workbook1?.stillStarts === true);
+    : startsAtLevel(measured, startLevelName);
   const level = shown ? levelLabel(shown) : "";
   const floor = clear ? null : liveFloorOf(result.start, attempt.liveLevels);
   const W = shown ? reportGradeLabel(shown) : "";
@@ -115,6 +118,8 @@ export function reportCardView(input: ReportCardInput) {
   const shownDifference = shown ? (ladderPosition(shown) ?? grade) - grade : 0;
   // Level 2 beside a measured Level 3 or higher: the approved reason (decision 2026-11-29).
   const levelTwoReason = shown === "2" && measured !== undefined && (ladderPosition(measured) ?? 0) >= 3;
+  // The waitlist under "Workbook 1 starts with ..." must not read as if a Level 2 book can be ordered.
+  const levelTwoNotReady = !clear && startLevelName === "2" && input.startLevelLive !== true;
   const path = input.curriculumPath ?? planning?.path ?? reportPath({
     workingLevelName: measured ?? null, schoolGrade: grade, start: null, showProjection: false, topicsByLevel: new Map(),
   });
@@ -269,6 +274,7 @@ export function reportCardView(input: ReportCardInput) {
     } : null,
     next: {
       id: NEXT_STEP_ANCHOR, title: word("next.band"), heading: fill("next.head", { child }),
+      notReady: levelTwoNotReady ? word("next.levelTwoNotReady") : null,
       startLabel,
       plan: starting && startLabel && startPlanHref ? { label: startLabel, href: startPlanHref } : null,
       call: starting && callHref ? { ask: word("next.callAsk"), label: word("next.callLink"), href: callHref } : null,

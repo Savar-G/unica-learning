@@ -78,6 +78,20 @@ export function unresolvedFloorStart(
   return !planning?.workbook1 && (mode === "saved-start" || planning?.enrolment === "none") ? floor : null;
 }
 
+/** Workbooks start at this level. */
+const LOWEST_SOLD_LEVEL = 3;
+
+/**
+ * An earlier test's start in another level is not this child's once a newer test starts them below the levels sold
+ * (UNI-383): no book can be made from it, so the report must not name it. Any other saved start stays.
+ */
+function replacedByLowerStart(committed: CommittedStart | null, start: PlacementResult["start"]): boolean {
+  const level = topicCodeParts(start?.topicId)?.levelName;
+  const position = level === undefined ? null : ladderPosition(level);
+  return committed !== null && !committed.fromAttempt && committed.levelId !== start?.levelId
+    && position !== null && position < LOWEST_SOLD_LEVEL;
+}
+
 /** Read saved starts without claiming a plan when the caller selects a read-only mode. */
 export async function buildReportPlanning(
   store: ReportPlanningStore, input: ReportPlanningInput, mode: PlanningMode = "full",
@@ -95,6 +109,7 @@ export async function buildReportPlanning(
 
   try {
     ({ enrolment, committed } = await store.state(input));
+    if (replacedByLowerStart(committed, attemptStart)) committed = null;
   } catch {
     store.report("report_plan_failed");
   }

@@ -30,10 +30,10 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-async function render(joined = false) {
+async function render(joined = false, notReady: string | null = null) {
   await act(async () => root.render(createElement(ReportPlanWaitlist, {
     state: { reportId: "11111111-1111-4111-8111-111111111111", province: "BC", src: "email", joined },
-    id: "rpt-next", title: "Next step", heading: "Ready to start Sam’s learning program?",
+    id: "rpt-next", title: "Next step", heading: "Ready to start Sam’s learning program?", notReady,
     label: "Start Sam’s Plan", joinedTitle: "You’re on the waitlist.",
     joinedMessage: "We’ll email you when workbooks are available for Sam.",
   })));
@@ -98,4 +98,11 @@ it("returns an expired session to sign-in with the same report address", async (
   await click();
   expect(push).toHaveBeenCalledExactlyOnceWith("/sign-in?next=" + encodeURIComponent(url));
   expect(status().textContent).toBe("");
+});
+
+it("says the workbooks aren't ready above the button, and nothing extra for other children", async () => {
+  await render(false, "Level 2 workbooks aren't ready yet.");
+  expect(button().previousElementSibling?.textContent).toBe("Level 2 workbooks aren't ready yet.");
+  await render();
+  expect(host.querySelector(".report-v2-not-ready")).toBeNull();
 });
