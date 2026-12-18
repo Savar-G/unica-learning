@@ -161,6 +161,10 @@ export function visibleQuestionKeys(face: Face, shape: string, question: unknown
 }
 
 export function visibleSolutionKeys(written: string, shape: string): string[] {
+  const substitution = /^x = ([0-9 /]+)\. ([^=]+?) = /.exec(written);
+  if (substitution && shape === "eq.fraction-inverse") {
+    return visibleQuestionKeys(expressionFace(`x = ${substitution[1]}. Work out ${substitution[2]}`), shape, {});
+  }
   const rewrite = /^(\d+\/\d+) = \d+\/(\d+)$/.exec(written);
   if (rewrite && shape.startsWith("frac.rewrite")) return [`${rewrite[1]}=□/${rewrite[2]}`];
   return visibleQuestionKeys(expressionFace(written.split("=")[0].trim()), shape, {});

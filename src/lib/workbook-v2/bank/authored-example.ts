@@ -18,7 +18,9 @@ function trueEquation(equation: string): boolean {
   const common = /^LCM\(([1-9]\d{0,2}(?:, ?[1-9]\d{0,2}){1,2})\) = ([1-9]\d{0,5})$/.exec(equation);
   if (common) return common[1].split(",").map(Number).reduce(lcm) === Number(common[2]);
 
-  const terms = equation.replaceAll("−", "-").split(" = ");
+  const substitution = /^x = ([0-9 /]+)\. ([^=]+) = (.*)$/.exec(equation);
+  const written = substitution ? `${substitution[2].replace(/\bx\b/g, `(${substitution[1]})`)} = ${substitution[3]}` : equation;
+  const terms = written.replaceAll("−", "-").split(" = ");
   if (terms.length < 2 || terms.length > 6) return false;
   const [first, ...rest] = terms.map((term, index) => evaluateExpression(index === 0 || index === terms.length - 1 ? term
     : term.replace(/\b(\d+) (\d+)\/(\d+)\b/g, (written, whole, top, bottom) =>
