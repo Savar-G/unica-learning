@@ -127,7 +127,6 @@ describe("a stored workbook question", () => {
     answer: null, operation: null, steps: [], skill: { standard: "3.5", skills: [] }, level: 5, difficulty: 2, wrongAnswers: [], easierExample: null,
   });
 
-  /** A scripted text session on the stored v2 sum 5⁄14 + 1⁄2 = 6⁄7: Maya's replies, one list per child turn. */
   async function v2Session(turns: string[]) {
     const f = await mayaWorkbookFixture(v2Package);
     const selected = await selectWorkbookQuestion({ childId: f.ids.child, workbookId: f.ids.workbook, reference: "page 4 number 1" }, f.reader);
@@ -148,7 +147,6 @@ describe("a stored workbook question", () => {
     return { opening, replies, outcome: call.view.outcome?.reason };
   }
 
-  // A v2 book takes fraction answers only in lowest terms: 12/14 is the right amount, not yet the answer.
   const SAYS_ANSWER = /6\/7/;
   const WRITE_UNSIMPLIFIED = /write (?:it as )?12\/14|12\/14 on your paper/i;
 
@@ -157,7 +155,6 @@ describe("a stored workbook question", () => {
     const { opening, replies, outcome } = await v2Session(turns);
     expect(opening).toMatch(/^Hi, I'm Maya, an AI helper\. Let's do page 4, number 1: 5[/⁄]14 \+ 1[/⁄]2\b/);
     const at12 = turns.indexOf("12/14");
-    // Until the child says 6/7, Maya never says it; 12/14 is answered with simplest form, never "write 12/14".
     expect([opening, ...replies.slice(0, turns.indexOf("6/7"))].join(" ")).not.toMatch(SAYS_ANSWER);
     expect(replies[at12]).toMatch(/simplest form/);
     expect(replies.join(" ")).not.toMatch(WRITE_UNSIMPLIFIED);
