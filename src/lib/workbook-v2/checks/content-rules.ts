@@ -4,6 +4,8 @@ import { canonicalJson } from "../hash";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { expressionFace, gcd, lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
+import type { StoryQuestion } from "../shapes/story";
+import { hasStoryMultiplicationOrDivision } from "../themes/fraction-story";
 import { commonDenominator, commonDenominatorLimit, commonDenominatorProblem } from "./common-denominator";
 import { solutionResultProblem } from "./solution-rules";
 import { fractionalStoryExpression, storyExerciseKey } from "./story-exercise-key";
@@ -308,9 +310,29 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   return null;
 }
 
+const PRODUCT_QUOTIENT_SHAPES = new Set(["frac.mul", "frac.div", "frac.mul-div-review"]);
+const MAX_PRODUCT_QUOTIENT_DENOMINATOR = 60;
+
+function productQuotientAnswerProblem(item: BookItem): string | null {
+  if (item.shape === "story") {
+    const solver = (item.question as Partial<StoryQuestion> | null | undefined)?.solver;
+    if (!solver || !hasStoryMultiplicationOrDivision(solver)) return null;
+  } else if (!PRODUCT_QUOTIENT_SHAPES.has(item.shape)) return null;
+  const answer = valueOf(item.answer.parts[0]?.value ?? "");
+  return answer && answer.bottom > MAX_PRODUCT_QUOTIENT_DENOMINATOR
+    ? `has a simplified answer denominator of ${answer.bottom}, above the Level 5 multiplication and division limit of ${MAX_PRODUCT_QUOTIENT_DENOMINATOR}`
+    : null;
+}
+
+interface ContentProblemOptions {
+  allowsEarlierRepeat?: (item: BookItem, key: string) => boolean;
+  preserveAnswerDenominators?: boolean;
+}
+
 export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[], seen: ReadonlySet<string>,
-  allowsEarlierRepeat: (item: BookItem, key: string) => boolean = () => false): string[] {
+  { allowsEarlierRepeat = () => false, preserveAnswerDenominators = false }: ContentProblemOptions = {}): string[] {
   const own = new Set<string>();
+  const checkAnswerDenominators = !preserveAnswerDenominators && sheet.topic.code.startsWith("5-");
   const findings = items.flatMap(item => {
     const keys = printedExerciseKeys(item.face, item.shape, item.question);
     const repeated = new Set<string>();
@@ -327,6 +349,7 @@ export function contentProblems(sheet: SnapshotSheet, items: readonly BookItem[]
       exerciseProblem(sheet, sheet[item.side], item.shape, item.face, item.question),
       ...repeatProblems,
       answerProblem ? "has an answer outside simplest form" : null,
+      checkAnswerDenominators ? productQuotientAnswerProblem(item) : null,
     ];
     return problems.flatMap(problem => problem ? [`Sheet "${sheet.id}", ${item.side}, question ${item.number} ${problem}.`] : []);
   });

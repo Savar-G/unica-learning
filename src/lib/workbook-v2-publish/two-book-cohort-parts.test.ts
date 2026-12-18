@@ -4,7 +4,7 @@ import { planBook } from "@/lib/workbook-v2/build/build-book";
 import { exerciseDenominator } from "@/lib/workbook-v2/checks/content-rules";
 import { inventedLevelFiveCohort, inventedNewRulesLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
 import { allCases, casesOf, PARTS } from "./two-book-cohort.cases";
-import { twoBooks } from "./two-book-cohort.fixtures";
+import { topicStarts, twoBooks } from "./two-book-cohort.fixtures";
 
 vi.mock("server-only", () => ({}));
 
@@ -50,7 +50,7 @@ it("refuses a below-floor Workbook 1 before reserving or saving it", async () =>
 
 // The sheets stored in the level say which pages print a Solution. A page that opens its topic without one prints no box.
 it("publishes a Workbook 2 that opens a topic on a page with two operations and no stored Solution", async () => {
-  const level = inventedNewRulesLevelFive();
+  const level = inventedLevelFiveCohort();
   const { books, inputs } = await twoBooks(level, 0, { id: "invented-15-7", code: "5-15" }, "right");
   expect(books).toEqual([1, 2].map(number => expect.objectContaining({ number, outcome: "published" })));
   const plan = planBook(JSON.parse(Buffer.from(inputs[1]).toString("utf8")));

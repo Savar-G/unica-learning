@@ -4,6 +4,7 @@ import { FieldReader } from "../bank/fields";
 import { validateSnapshot } from "../bank/snapshot";
 import { planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
+import { freezeContent } from "../build/freeze-bank";
 import { storyAnswerProblem } from "../checks/story-answers";
 import { tokenText } from "../contract";
 import invented from "../fixtures/snapshot-invented-topic.json";
@@ -12,6 +13,7 @@ import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { readStoryBank } from "./bank";
 import { fill } from "./fill";
+import { hasStoryMultiplicationOrDivision } from "./fraction-story";
 
 const phrasing = (id: string, text: string) => ({
   id,
@@ -66,6 +68,59 @@ const practice = {
   bookId: "rational-book", childId: "test-child",
   sheets: [{ sheetId: "rational-sheet", attempt: 1, qr: { front: "front", back: "back" } }],
 };
+
+describe("Level 5 story answer denominator", () => {
+  it.each([
+    ["a ÷ b", ["1/12", "5 1/12"], "fraction", "1/61", 61],
+    ["a ÷ b", ["1/12", "5"], "fraction", "1/60", null],
+    ["a × b", ["1/12", "1/12"], "fraction", "1/144", 144],
+    ["a × b", ["0.1", "0.1"], "decimal", "0.01", 100],
+    ["a × b", ["0.1", "0.2"], "decimal", "0.02", null],
+    ["a + (b ÷ c)", ["0.01", "0.04", "2"], "decimal", "0.03", 100],
+    ["a + b", ["0.01", "0.02"], "decimal", "0.03", null],
+    ["a - b", ["0.04", "0.01"], "decimal", "0.03", null],
+  ])("checks the final answer of %s with operands %j", (formula, operands, answer, expected, over) => {
+    const question = {
+      ...questions[0],
+      id: "story-denominator",
+      solver: { rational: { formula, operands, answer } },
+      phrasings: ["start", "share"].map(id => phrasing(id, `Use the amounts ${operands.map((_, i) => `[${"abcd"[i]}]`).join(" and ")} to find the result.`)),
+    };
+    const fixedSide = (rowId: string, questionId: string) => ({
+      ...side(rowId, [{ id: questionId }]),
+      rows: [{ id: rowId, shape: "story", items: 1, limits: { questions: [questionId] } }],
+      setQuestions: [{ rowId, question: { question: questionId, phrasing: "start", slots: [] } }],
+    });
+    const draft = {
+      ...snapshot,
+      level: { ...snapshot.level, id: "test-level-five", name: "5" },
+      topics: snapshot.topics.map(topic => ({ ...topic, code: "5-18" })),
+      sheets: snapshot.sheets.map(sheet => ({ ...sheet, front: fixedSide("front-story", question.id), back: fixedSide("back-story", backQuestions[0].id) })),
+      questions: [question, backQuestions[0]],
+    };
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (over !== null) {
+      const problem = expect.stringContaining(`has a simplified answer denominator of ${over}, above the Level 5 multiplication and division limit of 60`);
+      expect(plan).toMatchObject({ ok: false, problems: [problem] });
+      expect(freezeContent(draft).problems).toEqual([problem]);
+      const replay = planBook({ snapshot: draft, book: { ...practice, contentRules: "source-content-v1" } }, undefined, undefined, { sealedProofSides: true });
+      if (!replay.ok) throw new Error(replay.problems.join("\n"));
+      expect(replay.items[0].answer.parts[0].value).toBe(expected);
+    } else {
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      expect(plan.items[0].answer.parts[0].value).toBe(expected);
+      expect(freezeContent(draft).problems).toEqual([]);
+    }
+  });
+
+  it("walks nested operations in the typed slot solver", () => {
+    const left = { slot: "total" };
+    const right = { slot: "each" };
+    expect(hasStoryMultiplicationOrDivision({ op: "+", left, right: { op: "-", left, right } })).toBe(false);
+    expect(hasStoryMultiplicationOrDivision({ op: "+", left, right: { op: "×", left, right } })).toBe(true);
+    expect(hasStoryMultiplicationOrDivision({ op: "-", left: { op: "÷", left, right }, right })).toBe(true);
+  });
+});
 
 describe("fixed rational stories", () => {
   it.each([

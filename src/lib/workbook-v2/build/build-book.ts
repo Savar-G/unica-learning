@@ -138,6 +138,8 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
 
 export interface BookPlanOptions extends Pick<SnapshotOptions, "sealedProofSides"> {
   legacyContent?: true;
+  preserveAnswerDenominators?: true;
+  /** Verified exact grants supplied by the trusted publisher or reconstructed from a bound saved input. */
   approvedEarlierSheetRepeats?: readonly EarlierSheetRepeat[];
 }
 
@@ -148,7 +150,8 @@ function sheetLayout(sheet: SnapshotSheet, sourceContent: boolean, library: Temp
 }
 
 export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES,
-  { sealedProofSides = false, legacyContent, approvedEarlierSheetRepeats = [] }: BookPlanOptions = {}, held?: HeldQuestions): BookPlan | Stopped {
+  options: BookPlanOptions = {}, held?: HeldQuestions): BookPlan | Stopped {
+  const { sealedProofSides = false, legacyContent, preserveAnswerDenominators, approvedEarlierSheetRepeats = [] } = options;
   const stop = (problems: string[]) => ({ ok: false as const, problems });
   const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
   if (!bank.ok) return bank;
@@ -197,7 +200,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     } catch (error) {
       if (!banIdentities) throw error;
       const kept = bookKeys && !held && heldQuestions(error, sheet, s.attempt, sheets, bookKeys);
-      const again = kept && planBook(input, shapes, templates, { sealedProofSides, legacyContent, approvedEarlierSheetRepeats }, kept);
+      const again = kept && planBook(input, shapes, templates, options, kept);
       if (again && again.ok) return again;
       return stop([`Sheet "${sheet.id}": ${error instanceof Error ? error.message : String(error)}.`,
         ...(again ? again.problems.map(problem => `The second plan, with questions kept for that row, also stopped: ${problem}`) : [])]);
@@ -227,7 +230,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
         }
         return true;
       };
-      const problems = contentProblems(sheet, items, bookKeys, allowsEarlierRepeat);
+      const problems = contentProblems(sheet, items, bookKeys, {
+        allowsEarlierRepeat, preserveAnswerDenominators: sealedProofSides || preserveAnswerDenominators,
+      });
       if (problems.length) return stop(problems);
       for (const item of items) for (const key of printedExerciseKeys(item.face, item.shape, item.question)) {
         bookKeys.add(key);

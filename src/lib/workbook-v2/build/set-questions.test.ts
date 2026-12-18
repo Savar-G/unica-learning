@@ -145,9 +145,9 @@ describe("the set questions of a page", () => {
       const raw = withSets({
         ...level,
         topics: [{ ...topic, sheets: [id] }],
-        sheets: [{ ...source, id, front: { ...source.front, rows } }],
+        sheets: [{ ...source, id }],
       } as unknown as Raw, [id]);
-      raw.sheets[0].front.setQuestions = setQuestions;
+      raw.sheets[0].front = { ...raw.sheets[0].front, rows, setQuestions };
       const plan = planned(inOrder(raw), { ...bookOf([id]), pageLayout: "level-5-compact" });
       const front = plan.pages.find(({ side }) => side === "front")!;
       const itemsById = new Map(plan.items.map(item => [item.id, item]));

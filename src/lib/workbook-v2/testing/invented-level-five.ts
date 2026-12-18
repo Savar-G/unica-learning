@@ -85,6 +85,16 @@ export function inventedNewRulesLevelFive() {
   return { ...old, level: { ...old.level, contentRules: "source-content-v1" as const } };
 }
 
+function capCohortAnswer(row: ReturnType<typeof side>["rows"][number]) {
+  const { shape, limits } = row;
+  const product = shape === "frac.mul" && limits.right === "fraction";
+  const quotient = shape === "frac.div" && limits.right === "fraction";
+  if (!product && !quotient) return row;
+  const { min, max } = limits.bottom as { min: number; max: number };
+  if (max <= (product ? 7 : 8)) return row;
+  return { ...row, limits: { ...limits, bottom: span([min, Math.min(max, 11)]), cancel: product ? "some" : "only" } };
+}
+
 const cohortLateCommon: Readonly<Record<string, number>> = { "5-6": 30, "5-10": 28 };
 
 export function inventedLevelFiveCohort() {
@@ -95,12 +105,13 @@ export function inventedLevelFiveCohort() {
   }));
   return {
     ...fixture,
-    id: "invented-level-five-cohort-v2",
+    id: "invented-level-five-cohort-v3",
     sheets: fixture.sheets.map(sheet => {
       const common = commonBySheet.get(sheet.id);
-      if (common === undefined) return sheet;
       const updatePractice = (side: typeof sheet.front) => {
-        const [upper, ...lower] = side.rows;
+        const rows = side.rows.map(capCohortAnswer);
+        if (common === undefined) return { ...side, rows };
+        const [upper, ...lower] = rows;
         return { ...side, rows: [{ ...upper, limits: { ...upper.limits, common: span([common, common]) } }, ...lower] };
       };
       return { ...sheet, front: updatePractice(sheet.front), back: updatePractice(sheet.back) };
