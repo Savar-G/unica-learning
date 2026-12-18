@@ -15,11 +15,9 @@ export interface ReportPlanWaitlistState {
   joined: boolean;
 }
 
-/** The height of the tallest match that stays on screen while the page scrolls. A hidden one has none. */
 const pinnedHeight = (selector: string) => Math.max(0, ...[...document.querySelectorAll(selector)].map((element) =>
   ["sticky", "fixed"].includes(getComputedStyle(element).position) ? Math.ceil(element.getBoundingClientRect().height) : 0));
 
-/** Scrolls only when part of the message is hidden by the header, the dashboard's bottom bar or the open cookie panel (--ck-space). */
 function reveal(message: HTMLElement | null) {
   if (!message) return;
   message.style.scrollMarginBlockStart = `${pinnedHeight(".pd-top, .support-root > .nav")}px`;
@@ -40,6 +38,7 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
   const router = useRouter();
   const [result, setResult] = useState<"idle" | "joining" | "joined" | "error">("idle");
   const sending = useRef(false);
+  const focusMoved = useRef(false);
   const button = useRef<HTMLButtonElement>(null);
   const confirmation = useRef<HTMLDivElement>(null);
   const failure = useRef<HTMLParagraphElement>(null);
@@ -47,10 +46,8 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
   const busy = result === "joining";
 
   function showOutcome(outcome: "joined" | "error") {
-    // Draw the message first, so it can be measured.
     flushSync(() => setResult(outcome));
-    // The button is disabled while joining, which drops its focus. Leave focus alone if the parent has moved it since.
-    if (document.activeElement === document.body || document.activeElement === button.current) {
+    if (!focusMoved.current && (document.activeElement === document.body || document.activeElement === button.current)) {
       (outcome === "joined" ? confirmation : button).current?.focus({ preventScroll: true });
     }
     reveal((outcome === "joined" ? confirmation : failure).current);
@@ -64,6 +61,9 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
     }
     if (sending.current) return;
     sending.current = true;
+    focusMoved.current = false;
+    const noteFocus = (event: FocusEvent) => { if (event.target !== button.current) focusMoved.current = true; };
+    document.addEventListener("focusin", noteFocus);
     setResult("joining");
     try {
       const outcome = await joinReportWaitlist(state.reportId, state.src, state.province);
@@ -74,6 +74,7 @@ export function ReportPlanWaitlist({ state, id, title, heading, label, joinedTit
       }
       showOutcome(outcome === "error" ? "error" : "joined");
     } finally {
+      document.removeEventListener("focusin", noteFocus);
       sending.current = false;
     }
   }

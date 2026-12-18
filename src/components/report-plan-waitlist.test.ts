@@ -146,6 +146,34 @@ it("leaves focus where the parent moved it while the join was sending", async ()
   expect(scroll.mock.contexts).toEqual([status()]);
 });
 
+it("leaves focus alone when the parent's choice is removed while the join was sending", async () => {
+  await render();
+  const choice = document.body.appendChild(document.createElement("button"));
+  const pending = Promise.withResolvers<Response>();
+  request.mockReturnValueOnce(pending.promise);
+  await click();
+  choice.focus();
+  choice.remove();
+  expect(document.activeElement).toBe(document.body);
+  await act(async () => pending.resolve(Response.json({ ok: true, state: "joined" })));
+  expect(document.activeElement).toBe(document.body);
+});
+
+it("moves focus after a retry when the parent left it alone that time", async () => {
+  await render();
+  const choice = document.body.appendChild(document.createElement("button"));
+  const first = Promise.withResolvers<Response>();
+  request.mockReturnValueOnce(first.promise);
+  await click();
+  choice.focus();
+  choice.remove();
+  await act(async () => first.resolve(Response.json({ ok: false, error: "store_failed" }, { status: 502 })));
+  expect(document.activeElement).toBe(document.body);
+  request.mockResolvedValueOnce(Response.json({ ok: true, state: "joined" }));
+  await click();
+  expect(document.activeElement).toBe(status());
+});
+
 it.each([
   ["the report's own header", "support-root", "nav", "sticky", "94px"],
   ["the dashboard's header on a phone", "pd-main", "pd-top", "sticky", "94px"],
