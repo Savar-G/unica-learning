@@ -200,7 +200,5 @@ export function copiedPackage(item: BookItem, ref: WorkbookQuestionRef, level: n
     answer: null, operation: null, steps: [], skill: { standard: standardOf(item.shape), skills: [] },
     level, difficulty: 2, wrongAnswers: [], easierExample: null,
   };
-  // A sum or difference of two proper fractions, whatever shape printed it, is checked from its printed prompt and
-  // stored answer: the same rule storedContent applies on read to books published before this, so both give one package.
   return upgradedFractionPackage(stored) ?? stored;
 }

@@ -14,7 +14,6 @@ export const WORKBOOK_FIXTURE_IDS = {
   workbook: "33333333-3333-4333-8333-333333333333", sibling: "44444444-4444-4444-8444-444444444444",
 };
 
-/** `packageOf` replaces the stored package of page 4's numbers 1 and 3 (the sample sum 27 + 39 by default). */
 export async function mayaWorkbookFixture(packageOf?: (ref: { source: "workbook"; workbookId: string; page: number; question: number }) => unknown) {
   const ids = WORKBOOK_FIXTURE_IDS;
   let now = Date.UTC(2026, 10, 2, 16);

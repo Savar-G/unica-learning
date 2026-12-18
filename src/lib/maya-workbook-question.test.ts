@@ -119,7 +119,6 @@ describe("a stored workbook question", () => {
     expect(rebuild).toHaveBeenCalledWith(f.ids.child, expect.objectContaining({ factsOnly: true }));
   });
 
-  // A Level 5 book published before v2 fraction sums were checked (fraction-copy.ts): read as checked, no write.
   const v2Package = (ref: { source: "workbook"; workbookId: string; page: number; question: number }) => ({
     id: `v2:item-${ref.question}`, ref, templateId: null, textSource: "code",
     text: ref.question === 1 ? "5⁄14 + 1⁄2 = □" : "7 12⁄17 + 9 14⁄17 = □",
@@ -139,7 +138,6 @@ describe("a stored workbook question", () => {
     for (const text of ["I don't know how to start.", "Okay.", "14", "Can you help me?", "7/14", "12/14", "6/7", "I wrote it.", "Okay."]) {
       if (call.view.status === "ended") break;
       f.advance();
-      // Until the child says the sum, Maya never says it in any form.
       if (text === "12/14") expect(said.join(" ")).not.toMatch(/12\/14|6\/7/);
       call = await f.calls.input(call.view.id, call.view.revision, { type: "child", text }, "Iris");
       if (!call.ok) throw Error(call.error);
