@@ -21,12 +21,13 @@ const MAX_GAP_BESIDE_ANSWER = 24;
 const size = (n: number) => Math.round(n * 100) / 100;
 type Tell = (problem: string) => void;
 
-function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, leftClear: number, rightClear: number, topClear: number, pairedDivision: boolean, bottomClear: number, guidedNumerator: boolean, bookGuided: boolean): void {
+function checkArea(answer: Region, reach: Region, part: AnswerPart, open: boolean, tell: Tell, leftClear: number, rightClear: number, topClear: number, pairedDivision: boolean, bottomClear: number, guidedNumerator: boolean, bookGuided: boolean, stackedWorking: boolean): void {
   const { rect } = answer;
   const dimensions = bookGuided ? (guidedNumerator ? NUMERATOR_BOX : FRACTION_BOX)
     : pairedDivision ? (part.name === "quotient" ? DIVISION_REVIEW.quotient : DIVISION_REVIEW.remainder) : null;
-  const needed = dimensions?.w ?? Math.max(guidedNumerator ? 0 : ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra);
-  const height = dimensions?.h ?? ANSWER.minHeight;
+  const stackedFraction = stackedWorking && (part.kind === "fraction" || part.kind === "improper-fraction");
+  const needed = dimensions?.w ?? (stackedFraction ? FRACTION_BOX.w : Math.max(guidedNumerator ? 0 : ANSWER.minWidth, part.value.length * ANSWER.perCharacter + ANSWER.extra));
+  const height = dimensions?.h ?? (stackedWorking ? FRACTION_BOX.h : ANSWER.minHeight);
   if (dimensions ? !near(rect.w, needed) || !near(rect.h, height) : rect.w < needed - EPSILON || rect.h < height - EPSILON) {
     tell(`${regionName(answer)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${size(needed)} by ${height}`);
   }
@@ -125,7 +126,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
       bookGuided ? fractionClear.left : leftClear,
       bookGuided ? fractionClear.right : compactLine ? 4 : rightClear,
       bookGuided ? fractionClear.top : compactLine ? 3.5 : topClear,
-      pairedDivision, bookGuided ? fractionClear.bottom : (compactLine || compactStory ? 3.5 : mixedDivision ? MIXED_DIVISION_REACH.bottom : CLEAR.bottom), guidedNumerator, bookGuided);
+      pairedDivision, bookGuided ? fractionClear.bottom : (compactLine || compactStory ? 3.5 : mixedDivision ? MIXED_DIVISION_REACH.bottom : CLEAR.bottom), guidedNumerator, bookGuided, page.stackedWorking === true && compactLine);
     if (question && item.face.kind === "column") checkBelow(answer, question, tell);
     else if (question) checkInLine(answer, question, !compactLine && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token), tell);
     if (item.face.kind === "bracket" && areas.length === 1 && item.face.inside.length * PRINT_RULES.cell.w > answer.rect.w + EPSILON) tell(`${regionName(answer)} is not directly above the number in its bracket`);

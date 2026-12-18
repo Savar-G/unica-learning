@@ -139,7 +139,7 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
     const dayStart = allocation.days.findIndex((d) => d === day) * 2;
     const printContract: PagePrintContract = {
       version: PRINT_CONTRACT_VERSION, workbookId, page: number, label: model.id, day, pageOfDay: i - dayStart + 1,
-      layout: { version: SCAN_LAYOUT_VERSION, side: model.side },
+      layout: { version: SCAN_LAYOUT_VERSION, side: model.side, ...(model.stackedWorking && { anchorSearch: "compact-work" as const }) },
       captures: model.captures.map((capture) => printedCapture(capture, model.size, size)),
       coordinates: {
         units: "image-px", origin: "top-left", x: "right", y: "down", orientation: "portrait", image: size,

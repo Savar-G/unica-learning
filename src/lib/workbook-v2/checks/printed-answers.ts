@@ -67,7 +67,9 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   const mathLabel = regions.some(region => region.role === "label" &&
     region.ink.some(mark => mark.kind === "text" && mark.role === FRACTION_GLYPH_ROLE));
   if (face.kind === "equation" && mathLabel && ink.some(mark => mark.kind === "fill")) {
-    const rows = readStackedFractionLine(ink, blanks) ?? [];
+    const working = template !== undefined && (isWorkingMath(template) || template === WORKING_MIXED);
+    const rows = readStackedFractionLine(ink, blanks, working) ?? [];
+    if (working) return rows;
     return face.tokens.some(token => "notation" in token)
       ? rows.map(row => row.replaceAll("/", "⁄").replace(/[+−-]/g, sign => sign === "+" ? " + " : " − "))
       : rows;
