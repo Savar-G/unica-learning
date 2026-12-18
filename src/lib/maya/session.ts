@@ -3626,7 +3626,7 @@ export function turnFacts(s: Session): TurnFact[] {
       facts.push({ text: `${vt} is the right final answer.`, numbers: [sv] });
       continue;
     }
-    if (isEqualForm(pkg, v)) {
+    if (isEqualForm(pkg, v) && readAnswer(s.turn.text, readOptionsFor(pkg)).sure && !hedgedTurn(s)) {
       const form = simplestWords(pkg);
       facts.push({ text: `${vt} is the right amount for the whole question, but not in ${form} yet: tell the child warmly that ${vt} is the right amount, then ask them to write it in ${form}. Do not say the answer in ${form}.`, numbers: [sv] });
       continue;

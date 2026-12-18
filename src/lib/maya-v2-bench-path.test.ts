@@ -64,4 +64,10 @@ describe("Level 5 v2 fraction sums on the admin bench path (stored package as pr
     expect(replies[3]).not.toMatch(/Tell me what you're thinking/);
     expect(replies[4]).toMatch(/3\/4/);
   });
+
+  it.each(["Maybe 12/14?", "I think 12/14."])("does not credit a hedged %j as the right amount before the child commits", async (said) => {
+    const { replies } = await benchSession(storedV2("5⁄14 + 1⁄2 = □", 6, 7), [said]);
+    expect(replies[0]).not.toMatch(RIGHT_AMOUNT);
+    expect(replies[0]).not.toMatch(/6\/7/);
+  });
 });
