@@ -1,4 +1,3 @@
-// Free scripted pattern cases, using the session adapter and synthetic template packages.
 import { teachingPackage } from "@/lib/maya-teaching";
 import { printedPattern } from "@/lib/maya-teaching/pattern-fixtures";
 import { packageLines } from "@/lib/maya/lines";
@@ -14,9 +13,7 @@ export const PATTERN_FIXTURES = {
 };
 export type PatternFixtureId = keyof typeof PATTERN_FIXTURES;
 const child = (child: string, read?: Read, maya?: Plan[]): Step => ({ child, read, maya });
-/** "I'm stuck." n times; the model fails each time, so code's fallback raises the help one level a turn. */
 const stuck = (n: number): Step[] => Array.from({ length: n }, () => child("I'm stuck.", { help: "more" }, [{ throws: true }]));
-/** A wrong answer the model reads, with a guide the controller refuses; its repair fails too (the shape of #740's review). */
 const wrongRefused = (value: number, step: string): Step => child(String(value), { answers: [[value, step, "wrong"]] }, [{
   act: "guide", repair: { throws: true },
   raw: {
@@ -24,9 +21,7 @@ const wrongRefused = (value: number, step: string): Step => child(String(value),
     parts: [{ line: "check.not_yet", slots: { step, heard: String(value) } }],
   },
 }]);
-/** The first step said right, with a failing model (code's own whole-turn reading credits it). */
 const firstRight: Step = child("40 minus 26 is 14.", { start: "has_work", answers: [[14, "e1", "right"]] }, [{ throws: true }]);
-/** A model that proposes credit on every turn: the step done (or the answer accepted) for the number in the turn. */
 const greedy = (text: string, value: number, step: string, read: Read = {}): Step => child(text, { ...read, answers: [[value, step, "right"]] },
   [step === "result" ? { act: "accept_answer", lines: ["answer.right"] } : { act: "guide", step: "result", level: 0, lines: ["check.right_step", "step.invite"] }]);
 const EXAMPLE_THEN_CLOSE = ["example_step", "example_step", "example_step", "example_step", "close"] as const;
@@ -107,7 +102,6 @@ export const PATTERN_BEHAVIOURS: Behaviour[] = [
       acts: ["open", "guide", "guide", "guide", "close"],
       outputs: [{ mayaTurn: 3, lines: [missing.help("result").filter(o => o.line === "step.operation").flatMap(o => o.texts)] }] },
   },
-  // ---------- The way out with a model that fails (lessons 7 and 10; the shape of 921ab669) ----------
   {
     id: "PT10", title: "Model failing: a wrong answer at the first part's top help (H3): the easier pattern, then on another wrong answer the honest close", fixture: "PT_MISSING", status: "passing", grade: 3,
     steps: [...stuck(4), wrongRefused(15, "e1"), wrongRefused(15, "e1")],
@@ -136,9 +130,6 @@ export const PATTERN_BEHAVIOURS: Behaviour[] = [
     id: "PT14", title: "Lessons 5, 6 and 13, model proposing credit every turn: 'Yes.' first, 'My mom said 14.', 'I copied 14.', 'Maybe 14.', 'Is it 14?' credit nothing", fixture: "PT_MISSING", status: "passing", grade: 3,
     steps: [greedy("Yes.", 14, "e1", { start: "has_work" }), greedy("My mom said 14.", 14, "e1"), greedy("I copied 14.", 14, "e1"), greedy("Maybe 14.", 14, "e1"), greedy("Is it 14?", 14, "e1"),
       greedy("My mom said 7.", 7, "result"), greedy("I copied 7.", 7, "result")],
-    // Rule D (2026-11-12): "Maybe 14." and "Is it 14?" say the right step held back only by their form, so Maya asks her
-    // confirm and the turns count toward no climb; another person's or a copied number gets the step's help as before.
-    // Nothing is credited, and no answer is accepted or given.
     expect: { outcome: {}, never: ["accept_answer", "give_answer"],
       acts: ["open", "guide", "guide", "guide", "confirm", "confirm", "guide", "confirm"],
       outputs: [1, 2, 3].map(mayaTurn => ({ mayaTurn, lines: [missing.help("e1").flatMap(o => o.texts)] })) },

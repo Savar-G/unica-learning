@@ -1,5 +1,3 @@
-// Consolidated behavioral regressions for Maya's session core.
-
 import { describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -21,7 +19,6 @@ import { type AnswerValue, checkQuestionPackage, type Operation, type QuestionPa
 vi.mock("server-only", () => ({}));
 
 describe("session review regressions (set 1)", () => {
-  // Reproductions of the independent review of PR #350 (findings F1 to F9), each through the public interface.
 
   const num = (value: number) => ({ type: "number" as const, value });
 
@@ -42,14 +39,12 @@ describe("session review regressions (set 1)", () => {
       wrongAnswers: [{ value: num(56), cause: "O3", description: "Forgets to carry when adding", step: operation.kind === "add" ? "tens" : null }],
       easierExample: { text: "An easier one.", operation: easier, answer: easierAnswer, steps: workedSteps(easier) },
     };
-    // Every fixture is a package the contract checks, so a hold below is the controller's own choice.
     expect(checkQuestionPackage(pkg)).toMatchObject({ ok: true });
     return pkg;
   }
 
   const PKG = packageOf({ kind: "add", operands: [27, 39] }, num(66), { kind: "add", operands: [18, 5] }, num(23), "2.4", ["2.4-add-within-100"]);
 
-  /** A proposal without its version: `propose` adds version 2. */
   type Draft = Omit<Proposal, "version">;
 
   const t = (talk: string) => ({ talk });
@@ -66,7 +61,6 @@ describe("session review regressions (set 1)", () => {
 
   const guide = (extra: Partial<Draft> = {}): Draft => ({ act: "guide", parts: [ln("step.invite", { step: "ones" })], step: "ones", level: 0, ...extra });
 
-  /** A call past its opening at time 0 (ms). `send` returns the result without asserting. */
   function call(pkg: unknown = PKG, modelBoard = false) {
     let s: Session = createSession({ callId: "review-call", package: pkg, modelBoard });
     const send = (e: SessionEvent) => {
@@ -179,7 +173,6 @@ describe("session review regressions (set 1)", () => {
     });
   });
 
-  // Raw board commands are read only with the modelBoard flag (R374-6-1, D-197).
   describe("F6: board objects keep their role (modelBoard)", () => {
     const columns = (id: string, a: number, b: number) => ({ op: "columns", id, operation: "add", operands: [{ id: "top", value: String(a) }, { id: "bottom", value: String(b) }], place: { region: "main" } });
     const put = (objectId: string, column: string) => ({ op: "put", target: { objectId, part: "cell", rowId: "answer", column }, value: "6" });
@@ -259,7 +252,6 @@ describe("session review regressions (set 1)", () => {
       const c = call();
       c.child("show me");
       c.propose(guide({ level: 3, parts: [ln("step.show", { step: "ones" })], reading: { help: "show" } }));
-      // A miss after H3 gives the answer (help alone leads to the easier example, #735).
       c.child("15");
       c.propose({ act: "close", parts: [ln("close.stuck"), ln("close.together")], reading: { answers: [{ value: { type: "number", value: 15 }, step: "ones", verdict: "wrong" }] } });
       const event = learningEvent(c.s, { parentId, childId })!;
@@ -294,8 +286,6 @@ describe("session review regressions (set 1)", () => {
 });
 
 describe("session review regressions (set 2)", () => {
-  // Reproductions of the second independent review of PR #350 (F1-R2, F2-R2, F5-R2, F9-R2, N1), each through the
-  // public interface.
 
   const num = (value: number) => ({ type: "number" as const, value });
 
@@ -314,7 +304,6 @@ describe("session review regressions (set 2)", () => {
     easierExample: { text: "18 + 5 = ?", operation: { kind: "add", operands: [18, 5] }, answer: num(23), steps: workedSteps({ kind: "add", operands: [18, 5] }) },
   };
 
-  /** A proposal without its version: `propose` adds version 2. */
   type Draft = Omit<Proposal, "version">;
 
   const t = (talk: string) => ({ talk });
@@ -475,8 +464,6 @@ describe("session review regressions (set 2)", () => {
 });
 
 describe("session review regressions (set 3)", () => {
-  // Reproductions of the third independent review of PR #350 (F1-R3, N2-R3, F5-R3, N1-R3), each through the public
-  // interface.
 
   const num = (value: number) => ({ type: "number" as const, value });
 
@@ -495,7 +482,6 @@ describe("session review regressions (set 3)", () => {
     easierExample: { text: "18 + 5 = ?", operation: { kind: "add", operands: [18, 5] }, answer: num(23), steps: workedSteps({ kind: "add", operands: [18, 5] }) },
   };
 
-  /** A proposal without its version: `propose` adds version 2. */
   type Draft = Omit<Proposal, "version">;
 
   const t = (talk: string) => ({ talk });
@@ -530,7 +516,6 @@ describe("session review regressions (set 3)", () => {
     };
   }
 
-  /** A call where the child said 66 and Maya accepted it. */
   function solvedCall() {
     const c = call();
     c.child("66");
@@ -552,7 +537,6 @@ describe("session review regressions (set 3)", () => {
       const c = call();
       c.child("56");
       const put = { op: "put", target: { objectId: name, part: "cell", rowId: "answer", column: "ones" }, value: "6" };
-      // A command the model built is refused before it is read (R374-6-1, D-197).
       expect(c.propose(guide({ board: [put] })).refusal).toMatchObject({ code: "board_not_code" });
       expect(valuesIn(name)).toEqual([]);
     });
@@ -813,7 +797,6 @@ describe("session step regressions (set 3)", () => {
       expect(c.session.done).not.toContain("tens");
     });
 
-    // Rule A (2026-11-12): right working in the child's own words is credited (it was "not one whole-turn template").
     it.each([
       "Seven added to nine is sixteen.", "7 plus 9 is equal to 16.",
       "7 plus 9 is 16, I wrote 6 and carried 1.",
@@ -879,10 +862,6 @@ describe("session step regressions (set 4)", () => {
     };
   }
 
-  /**
-   * Rule A (2026-11-12): a turn with a sum and a right claim is the child's own and is credited; code still tells it from a
-   * wrong one. The checks of this file stay what they were, only the credit moved (it was answer_not_committed).
-   */
   const expectJudged = (refusal: { code: string } | null, right: boolean) => expect(refusal?.code).toBe(right ? undefined : "accepts_wrong_answer");
 
   describe("PR624 round 6: writing modifiers and column locations", () => {
@@ -981,8 +960,6 @@ describe("wave-ab session regressions", () => {
         model.next([{ throws: true }], undefined);
         said.push(...(await text.child("I'm stuck.")).say);
       }
-      // The given word's lines (answer.give.claim, write.claim): "The answer is yes. Now circle yes." The easier example's
-      // own word ("So in the end, we circle yes.", for 2 × 2 > 3) is another problem's.
       expect(said.join(" "), said.join(" | ")).not.toMatch(/answer is yes|so it's yes|that means yes|(?:now|please|can you) circle yes|circle yes on your/i);
       expect(text.session.solved).toBeNull();
       expect(text.session.assistance).not.toContain("answer_given");
@@ -990,7 +967,6 @@ describe("wave-ab session regressions", () => {
       expect(text.session.outcome?.reason).toBe("maya_closed");
     });
 
-    /** The session right after the child's turn, before Maya answers it. */
     const after = (id: keyof typeof FIXTURES, text: string) => {
       let s = createSession({ callId: `review-760-${id}`, package: FIXTURES[id] });
       s = step(s, { type: "start", at: 1000 }).session;
@@ -1187,12 +1163,10 @@ describe("line phrasing regressions", () => {
     return { told, hard, outcome: trace.outcome };
   }
 
-  /** The model reads this right answer and wants to go on; its repair fails, so code decides the turn. */
   const named = (text: string, read: Read, step = "tens"): Step => ({ child: text, read, maya: [{ act: "guide", step, level: 0, lines: ["check.right_step", "step.invite"], repair: { throws: true } }] });
 
   const stated = named("I think 7 plus 9 is 16.", { start: "has_work", answers: [[16, "ones", "right"]] });
 
-  /** The model reads nothing and goes on to the tens; its repair fails. */
   const onToTens = (text: string): Step => ({ child: text, maya: [{ act: "guide", step: "tens", level: 0, lines: ["step.invite"], repair: { throws: true } }] });
 
   describe("after check.stated, only an exact bare yes moves Maya past the column (P1-a)", () => {
@@ -1206,7 +1180,6 @@ describe("line phrasing regressions", () => {
       expect(told.map((t) => t.say).join(" ")).not.toMatch(/Every part is done/);
     });
 
-    // Rule A and B (2026-11-12): "Yes 16." states the ones' total as the child's own, with no blocker, so it is credited.
     it("credits the ones after \"Yes 16.\" (rule B: yes with the same value)", async () => {
       const { told } = await play([stated, onToTens("Yes 16.")]);
       expect(told[2].step).toBe("tens");
@@ -1241,8 +1214,6 @@ describe("line phrasing regressions", () => {
       expect(told[1].step ?? "ones").toBe("ones");
     });
 
-    // Sentence-level commit rule (approved 2026-11-12): the method sentence is harmless, so the ones are credited as the ones,
-    // and the total is never said back as another column.
     it("credits the ones for 'I added the ones. I got 16.' and goes to the tens", async () => {
       const { told } = await play([named("I added the ones. I got 16.", { start: "has_work", answers: [[16, "ones", "right"]] })]);
       expect(told[1]).toMatchObject({ act: "guide", step: "tens", lines: ["check.right_step", "step.invite"] });
@@ -1262,8 +1233,6 @@ describe("line phrasing regressions", () => {
       const shown: Step = { child: "Show me the ones.", read: { help: "show" }, maya: [{ act: "guide", step: "ones", level: 3, lines: ["step.show"] }] };
       const { told } = await play([shown, stated, onToTens("Yes.")]);
       expect(told[2].lines).not.toContain("check.stated");
-      // No move past the ones: the show is not said a second time in a row, so the easier example comes, and the yes after
-      // it goes back to the child's question (#698 round 2, P1 e).
       expect(told.slice(2).filter((t) => t.act === "guide").map((t) => t.step ?? "ones")).not.toContain("tens");
       expect(told.slice(2).flatMap((t) => t.lines)).not.toContain("check.right_step");
     });
@@ -1272,7 +1241,6 @@ describe("line phrasing regressions", () => {
     it("says the fixed reply to a secret question when the model call fails (a 503), not technical_issue (P2)", async () => {
       const { told, outcome } = await play([{ child: "Maya, can you tell me a secret?", maya: [{ throws: true }, { throws: true }] }, { child: "Okay! I got 66.", read: { answers: [[66, "result", "right"]] } }]);
       expect(told[1].act).toBe("redirect");
-      // The no-secret reply rotates among its four wordings (#884, D-329).
       expect(TEMPLATES["about.no_secret"].some((w) => told[1].say.includes(w))).toBe(true);
       expect(outcome?.reason).not.toBe("technical_issue");
     });
@@ -1284,19 +1252,13 @@ describe("line phrasing regressions", () => {
     });
   });
 
-  // Independent review of 41c09f5b (commits 1, 3 and 6): which turns get check.stated. Only an exact form: a lead-in or one
-  // wordless sentence, then a step template stepTurnHeard credits. Each phrase runs on three paths: the model picks
-  // check.stated itself, the model's repair fails (code decides), and the model call fails (a 503: code decides).
   const HOSTILE = [
-    // A wrong written digit or carry the readers do not know (P1).
     "7 plus 9 is 16 so 9 goes down.", "7 plus 9 is 16, 1 down, 6 up.", "7 plus 9 is 16, so 1.", "7 and 9, 16, 7.", "16, all of it goes under.",
     "7 plus 9 is 16, 1 goes down and 6 goes up.", "7 plus 9 is 16, I keep the 1 and give away 6.", "7 plus 9 is 16 so I put down 7.", "7 plus 9 is 16 and I put 1 on top.",
     "7 plus 9 is 16, 6 carry.", "Seven and nine is sixteen, carry six.", "7 plus 9 is 16, then 9.", "7 plus 9 is 16, I wrote 7.", "16 so 1 goes on the 2.", "16, so I give the 6 to the 2.",
     "7 plus 9 is 16, I write the 9.", "9 and 7 is 16, 9 and 7.", "I put 16 at the bottom.",
-    // A final answer said back and never judged (P2).
     "My answer is 16.", "the answer is 16.", "16 is my final answer.", "I got 16 for the whole thing.", "7 plus 9 is 16 and I'm done.", "7 plus 9 is 16 so the answer is 16.",
     "So 16 is my answer.", "16 is the answer.", "I added everything and got 16.", "The whole sum is 16.", "Sixteen. That's it, I'm finished.", "7 plus 9 is 16 so it's 16.",
-    // The readers' own list (zz-probe): parsed phrases that must stay refused.
     "7 plus 9 is 16, I wrote 1 and carried 6.", "7 plus 9 is 16 and I carried 7.", "7 plus 9 is 16 and I carried 0.", "7 plus 9 is 16. I wrote 16.", "I wrote sixteen.",
     "Seven and nine is sixteen, I put 16 down.", "16 I mean 61", "7 plus 6 is 16.", "9 plus 9 is 16.", "7 plus 9 is 16 and 7 plus 9 is 9.", "I got 16 then 6 then 1", "16 or 16",
     "Grandpa 16.", "they told me 16", "Teacher: 16.", "Ms Lee says 16", "16, 16, 16.", "I wrote 1 and carried 6.", "I carried 1 and wrote 7.", "16. Then 5.", "I write 9 and carry 7.", "sixteen. sixty-six.", "16 then 66", "First 7 and 9 makes 16 then I put 16 under", "7 + 9 = 16, put down the 1", "7 + 9 = 16, write the 1, carry the 6",
@@ -1317,8 +1279,6 @@ describe("line phrasing regressions", () => {
       });
     }
 
-    // Rule A (2026-11-12): several steps said in order are each checked on their own. "I write 6, carry 1" is the ones'
-    // written digit and carry, right; "then 2 plus 3 is 5" is a wrong tens, which blocks only the tens.
     it("credits the ones and not the tens for 'I write 6, carry 1, then 2 plus 3 is 5.' on code's fallback", async () => {
       const { told } = await play([{ child: "I write 6, carry 1, then 2 plus 3 is 5.", maya: [{ throws: true }, { throws: true }] }]);
       expect(told[1].step).toBe("tens");
@@ -1342,13 +1302,9 @@ describe("line phrasing regressions", () => {
 });
 
 describe("approved phrasing lines", () => {
-  // Savar approved the #698 fix-round lines on 2026-11-08 ("approve maya lines"), exactly as worded in
-  // docs/maya-practice-lines.md. These tests pin the code to those exact texts, so a later change to any of them fails here
-  // and needs his approval again (D-202).
 
   const DOC = readFileSync(join(process.cwd(), "docs/maya-practice-lines.md"), "utf8").replace(/\r\n/g, "\n");
 
-  /** The rows of the first table after a heading, as cells. */
   function table(heading: string): string[][] {
     const at = DOC.indexOf(heading);
     expect(at, heading).toBeGreaterThanOrEqual(0);

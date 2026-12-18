@@ -1,6 +1,3 @@
-// What the harness (testing/shape-harness.ts) does not say of add.column and sub.column: their counts against every
-// question of 1 to 3 digits and against parts of the 4-digit ones, the question at each place of the order, how hard whole
-// kinds are, and how long a book takes.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
@@ -53,7 +50,6 @@ const rowsOf = (sign: Sign, { a, b }: ColumnQuestion): Rows => [String(a), `${si
 const textOf = ({ a, b }: ColumnQuestion) => `${a} ${b}`;
 const digitsOf = (n: number) => (n < 10 ? 1 : n < 100 ? 2 : n < 1000 ? 3 : 4);
 
-/** Every question inside some limits, by the facts of the registration. */
 function listOf({ sign, registration, features }: Subject, limits: Limits): ColumnQuestion[] {
   const { a, b } = limits as unknown as ColumnRules;
   const all: ColumnQuestion[] = [];
@@ -65,7 +61,6 @@ function listOf({ sign, registration, features }: Subject, limits: Limits): Colu
   return all;
 }
 
-/** The questions with each set of features, for numbers of 1 to 3 digits: one example and how many there are. */
 function tally(sign: Sign): Map<number, { n: number; example: ColumnQuestion }> {
   const found = new Map<number, { n: number; example: ColumnQuestion }>();
   for (let a = 1; a <= 999; a++) {
@@ -174,7 +169,6 @@ describe("the difficulty", () => {
     fc.assert(fc.property(number(one), number(other), (a, b) => { expect(addColumn.difficulty({ a, b })).toBe(addColumn.difficulty({ a: b, b: a })); }), { numRuns: 40 });
   });
 
-  // Each range holds all questions of its kind, so this says it of any limits inside them.
   it.each<[string, Subject, Limits[]]>([
     ["add.column", add, [1, 2, 3, 4].flatMap((digits) => [0, 1, 2, 3].slice(0, digits).flatMap((carries) =>
       (["never", "only"] as const).slice(0, carries > 1 ? 2 : 1).map((carryChain): Limits => ({ ...ADD_WIDE, aDigits: r(digits, digits), carries: r(carries, carries), carryChain }))))],

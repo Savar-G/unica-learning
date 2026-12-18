@@ -1,10 +1,3 @@
-// The test attempt module's store (src/lib/test-attempt.ts) in memory, for tests. It keeps the database's guards: one
-// open test per child (the unique index assessments_one_open_per_child), updates that change a test only while it is
-// still open (guarded updates), and reads that return only the given parent's rows. Every operation yields first, so
-// two calls started together interleave as two requests would; the check and the write after it happen together, as
-// in one database statement. Answers (#147): one answer per place in a test (the unique index on assessment_id and
-// position), and the drawings bucket as a map by path. Finish (#150): a test is completed only while it is in progress.
-// Strokes (#186): the stroke files of the same bucket, as their own map by path, so a test can check them apart.
 import { RESUME_HOURS, type Attempt, type HelpAnswer, type Placement, type Route, type Stage3Route, type StoredTest, type Submission } from "@/lib/assessment";
 import type { FactsTest } from "@/lib/assessment";
 import { StoreError, type AttemptChild, type AttemptStore, type NewAnswer } from "@/lib/test-attempt";
@@ -14,13 +7,7 @@ import type { ContextStore } from "@/lib/test-attempt";
 import type { TestDevice } from "@/lib/test-context";
 import { strokesPath, workPath } from "@/lib/work-payload";
 
-/** A row of public.answers. A test can give only what the module reads back (a Submission); the module stores all of it. */
 export type MemoryAnswer = Submission & Partial<NewAnswer>;
-/**
- * A stored test: one row of public.assessments with its answers, in their places. `route`: none until stage 1 is locked
- * (#253: the stage 1 lock record).
- * `placement` and `help` (the answer to "Did anyone help?"): none until the test is finished.
- */
 export type MemoryTest = Attempt & {
   parentId: string;
   childId: string;
@@ -28,15 +15,10 @@ export type MemoryTest = Attempt & {
   test: StoredTest;
   answers: MemoryAnswer[];
   route?: Route | null;
-  /** D-282: none until stage 2 is locked (the stage 2 lock record). */
   stage3Route?: Stage3Route | null;
   placement?: Placement | null;
   help?: HelpAnswer | null;
 } & MemoryContext;
-/**
- * The test context of a stored test (#185): its device, and its halfway break (when it was shown, when it ended,
- * whether the child skipped it, and its length as the browser measured it). None until the screen sends them.
- */
 export interface MemoryContext {
   device?: TestDevice | null;
   breakStartedAt?: number | null;
@@ -44,9 +26,7 @@ export interface MemoryContext {
   breakSkipped?: boolean | null;
   breakMs?: number | null;
 }
-/** A row of public.children. */
 export type MemoryChild = AttemptChild & { parentId: string };
-/** A test's facts section: one row of public.assessment_facts with its rows of public.fact_answers (`position` is 0-based). */
 export interface MemoryFacts {
   assessmentId: string;
   startedAt: number;
@@ -54,24 +34,16 @@ export interface MemoryFacts {
   answers: NewFactAnswer[];
 }
 
-/** When the server first served the question at a place in a test (#184): one row of public.question_shows. */
 export type MemoryShown = QuestionShown & { assessmentId: string };
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** True when the stored answers are `answers`: the question, response and time at each place. */
 const sameAnswers = (stored: readonly Submission[], answers: readonly Submission[]) =>
   stored.length === answers.length && stored.every((a, i) => a.questionId === answers[i].questionId && a.response === answers[i].response && a.timeMs === answers[i].timeMs);
 
-/** The attempt columns of a stored test, as the database returns them: never `answeredAll`. */
 const attemptOf = ({ id, status, startedAt, lastAnswerAt, resumeUntil, completedAt }: MemoryTest): Attempt =>
   ({ id, status, startedAt, lastAnswerAt, resumeUntil, completedAt });
 
-/**
- * A store over `children` and `tests`. The returned arrays are the store's rows, so a test can check what it holds.
- * A new test gets the id "a<n>", counting on from the tests given. `drawings` is the drawings bucket, by path;
- * `strokes` the stroke files in it (#186), by path.
- */
 export function memoryAttemptStore({ children: kids = [], tests: initial = [] }: { children?: MemoryChild[]; tests?: MemoryTest[] } = {}) {
   const children = kids.map((c) => ({ ...c }));
   const tests = initial.map((t) => ({ ...t, answers: [...t.answers] }));
@@ -79,17 +51,12 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
   const drawings = new Map<string, Uint8Array>();
   let drawn = 0;
   const strokes = new Map<string, string>();
-  /** Set an operation's error to make every call of it throw, as a database error would. */
   const fail: Partial<Record<keyof AttemptStore, Error>> = {};
   const begin = async (operation: keyof AttemptStore) => {
     await tick();
     if (fail[operation]) throw fail[operation];
   };
 
-  /**
-   * The facts sections (#148), returned too, so a test can check them. They keep the database's guards: one section per
-   * test (the primary key of public.assessment_facts), and one answer per position (unique in public.fact_answers).
-   */
   const facts: MemoryFacts[] = [];
   const factsOps: FactsStore = {
     async factsOwner(parent, id) {
@@ -106,7 +73,7 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
     },
     async insertFacts(id, { startedAt, test }) {
       await begin("insertFacts");
-      if (!tests.some((t) => t.id === id)) throw new Error("assessment_facts: no such test"); // the foreign key
+      if (!tests.some((t) => t.id === id)) throw new Error("assessment_facts: no such test");
       if (facts.some((f) => f.assessmentId === id)) return "taken";
       facts.push({ assessmentId: id, startedAt, test, answers: [] });
       return "stored";
@@ -114,22 +81,18 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
     async insertFactAnswer(id, answer) {
       await begin("insertFactAnswer");
       const row = facts.find((f) => f.assessmentId === id);
-      if (!row) throw new Error("fact_answers: the test has no facts section"); // the foreign key
+      if (!row) throw new Error("fact_answers: the test has no facts section");
       if (row.answers.some((a) => a.position === answer.position)) return "taken";
       row.answers.push({ ...answer });
       return "stored";
     },
   };
 
-  /**
-   * The serve times (#184), returned too, so a test can check them: rows of public.question_shows. They keep the
-   * database's guard: one row per place in a test (the primary key), so a later serve changes nothing.
-   */
   const shows: MemoryShown[] = [];
   const showsOps: ShownStore = {
     async recordShown(id, shown) {
       await begin("recordShown");
-      if (!tests.some((t) => t.id === id)) throw new Error("question_shows: no such test"); // the foreign key
+      if (!tests.some((t) => t.id === id)) throw new Error("question_shows: no such test");
       if (shows.some((s) => s.assessmentId === id && s.position === shown.position)) return;
       shows.push({ assessmentId: id, ...shown });
     },
@@ -140,7 +103,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
     },
   };
 
-  /** The test context (#185): device/shown require an open test; an end also takes a completed test before its deadline. */
   const openTest = (id: string) => tests.find((t) => t.id === id && t.status === "in_progress");
   const contextOps: ContextStore = {
     async recordDevice(id, device) {
@@ -157,7 +119,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
       await begin("endBreak");
       const row = tests.find((t) => t.id === id && (t.status === "in_progress" || t.status === "completed") && t.resumeUntil >= at);
       if (!row || row.breakEndedAt != null) return;
-      // The end reached the store first: its start is the browser's length before it.
       Object.assign(row, { breakStartedAt: row.breakStartedAt ?? at - lengthMs, breakEndedAt: at, breakSkipped: skipped, breakMs: lengthMs });
     },
   };
@@ -175,7 +136,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
       await begin("attempts");
       return tests
         .filter((t) => t.parentId === parent && (childId === undefined || t.childId === childId))
-        // #189: a completed test whose stored placement may not be reliable (the database reads placement->pace->unreliable).
         .map((t) => ({ ...attemptOf(t), childId: t.childId, seed: t.seed, ...(t.status === "completed" && t.placement?.pace?.unreliable ? { unreliable: true } : {}) }));
     },
     async load(parent, id) {
@@ -183,7 +143,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
       const row = tests.find((t) => t.id === id && t.parentId === parent);
       if (!row) return null;
       const answers = row.answers.map(({ questionId, response, timeMs }) => ({ questionId, response, timeMs }));
-      // Stored as JSON, as in the database: a later write to the row does not change what was read.
       return {
         attempt: attemptOf(row),
         test: structuredClone(row.test),
@@ -240,7 +199,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
       await begin("insertAnswer");
       const row = tests.find((t) => t.id === id);
       if (!row) throw new StoreError("answer save failed", "no such test");
-      // One answer per place (the unique index on assessment_id and position).
       if (answer.position < row.answers.length) return "taken";
       row.answers.push({ ...answer });
       return "stored";
@@ -257,7 +215,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
         return { position, workPath, workText, strokesPath, strokes: (strokesPath && strokes.get(strokesPath)) ?? null };
       });
     },
-    // #249: the guards of the change, checked together with the write, as in the database function change_answer.
     async changeAnswer(id, { position, answeredAt, events, work, ...marked }, unansweredFrom) {
       await begin("changeAnswer");
       const row = tests.find((t) => t.id === id);
@@ -266,15 +223,12 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
         const locked = row.test.adaptive.blocks.slice(0, row.test.adaptive.locked).reduce((n,b) => n + b.questions.length, 0);
         if (position < locked) return "closed";
       }
-      // #253: a stage 1 answer changes only while stage 1 is not locked (no route stored).
       if (position < row.test.stage1.length && row.route != null) return "closed";
-      // D-282: a stage 2 answer changes only while stage 2 is not locked (no third stage record stored).
       if (row.stage3Route != null && position < row.test.stage1.length + row.test.stage2[row.route!].length) return "closed";
       const old = row.answers[position];
       if (row.answers.length > unansweredFrom || !old || old.questionId !== marked.questionId) return "closed";
       const timeline = { shownAt: old.timeline?.shownAt ?? null, answeredAt, events: structuredClone(events) };
       const { strokesPath: oldStrokes, ...kept } = old;
-      // #252: keepDrawing changes only the typed working; the drawing and strokes stay as the row has them now.
       const drawing = work && !work.keepDrawing;
       row.answers[position] = {
         ...(drawing ? kept : old),
@@ -285,7 +239,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
       };
       return { workPath: old.workPath ?? null, strokesPath: oldStrokes ?? null };
     },
-    // #253: the stage 1 lock, with its guards checked together with the write, as in the database function lock_stage1.
     async lockStage1(id, { route, answers }) {
       await begin("lockStage1");
       const row = tests.find((t) => t.id === id && t.status === "in_progress");
@@ -297,7 +250,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
       row.route = route;
       return route;
     },
-    // D-282: the stage 2 lock, with its guards checked together with the write, as in the database function lock_stage2.
     async lockStage2(id, { stage3Route, answers, resumeUntil }) {
       await begin("lockStage2");
       const row = tests.find((t) => t.id === id && t.status === "in_progress");
@@ -313,9 +265,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
       await begin("lockBlock");
       const row = tests.find(t => t.id === id && t.status === "in_progress");
       if (!row?.test.adaptive) return "closed";
-      // As lock_assessment_block (20261105_assessment_blocks.sql): the lock count first, then a complete test is closed,
-      // then the answers, then the new block must lock exactly one more block of the same pool; the deadline and the last
-      // answer time only move forward.
       if (row.test.adaptive.locked !== expected) return "changed";
       if (row.test.adaptive.complete) return "closed";
       if (!sameAnswers(row.answers, answers)) return "changed";
@@ -331,7 +280,6 @@ export function memoryAttemptStore({ children: kids = [], tests: initial = [] }:
       await begin("complete");
       const row = tests.find((t) => t.id === id && t.status === "in_progress");
       if (!row) return "done";
-      // #249: the answers scored are still the stored ones (as the database function complete_test checks under its lock).
       if (!sameAnswers(row.answers, answers)) return "changed";
       Object.assign(row, { status: "completed", completedAt: at, route: placement.route, placement, help });
       return "done";

@@ -1,12 +1,9 @@
-// The facts of sub.column. The shape works on the digits of the paper; this file takes each borrow from the last digits of
-// both numbers: a place gives a ten when the digits below it are less than the same digits of the lower number.
 import type { Step } from "../../contract";
 import { absentMeet, endsOf, inside, meets, zeroAt, zerosMeet, type SumRules } from "../column-facts";
 import { neverLimit, oftenWide, onlyLimit, rangeLimit, step, wholeAnswer, type LimitRule, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
 const digitAt = (n: number, place: number) => Math.floor(n / 10 ** place) % 10;
 
-/** `gives` says of each place whether it gives a ten, and `crossed` whether it is a 0 that gets one first. */
 interface Facts { columns: number; gives: readonly boolean[]; crossed: readonly boolean[]; borrows: number; left: number }
 
 function factsOf(a: number, b: number): Facts {
@@ -20,11 +17,9 @@ function factsOf(a: number, b: number): Facts {
 
 const NAMES = [["one", "ones"], ["ten", "tens"], ["hundred", "hundreds"], ["thousand", "thousands"]];
 
-/** The steps: what each place shows when a step reads it follows from its printed digit and from who borrows. */
 function readSteps(a: number, b: number, { columns, gives, crossed, left }: Facts): Step[] {
   const answer = String(left);
   const lowDigits = String(b).length;
-  /** What a place shows after it gave a ten, and before it gets one for its own column. */
   const after = (place: number) => (crossed[place] ? 9 : digitAt(a, place) - (gives[place] ? 1 : 0));
   const lines: Step[] = [];
   for (let place = 0; place < columns; place++) {
@@ -50,7 +45,6 @@ function readSteps(a: number, b: number, { columns, gives, crossed, left }: Fact
   return [...lines, step(answer)];
 }
 
-/** One feature for each limit. */
 export function subColumnFeatures(a: number, b: number): Printed["features"] {
   const { columns, gives, crossed, borrows, left } = factsOf(a, b);
   return {
@@ -104,10 +98,8 @@ const digits = (a: number, b: number) => ({ aDigits: r(a, a), bDigits: r(b, b) }
 const [ONE, TWO, THREE, FOUR]: Limits[] = [1, 2, 3, 4].map((n) => ({ ...WIDE, ...digits(n, n) }));
 const NO_BORROW = { borrows: r(0, 0), borrowFromTens: r(0, 0), borrowFromHundreds: r(0, 0), borrowFromThousands: r(0, 0) };
 const SIX: Limits = { ...TWO, a: r(52, 53), b: r(17, 19) };
-/** The questions with one lower number, by their top numbers. */
 const less = (b: number, tops: string): Rows[] => tops.split(" ").map((top) => [top, `-${b}`]);
 const q = (text: string): Rows => text.split(" ");
-/** 1 digit by 1 digit, 2 digits by 1 digit, and 2 digits by 2 digits for the tops 45 and 50. */
 const LISTED: Rows[] = Array.from({ length: 99 }, (_, i) => i + 1).flatMap((a) =>
   Array.from({ length: a }, (_, i) => i + 1).filter((b) => b < 10 || a === 45 || a === 50).map((b): Rows => [String(a), `-${b}`]));
 

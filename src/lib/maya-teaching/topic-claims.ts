@@ -1,37 +1,18 @@
-// The "other-topic" questions Maya cannot teach yet (Maya coverage, Wave C): true/false claims, word answers that
-// compare two amounts, and clock times. Each is read here with the three agreements of the Wave A brief (rule 3), so
-// the teaching path that lands later (A4's claim path, A2's evaluate steps, a time path) starts from checked data:
-// 1. the printed text, by a closed form for its template;
-// 2. code's own computation from the printed numbers, which equals the stored answer key (the circled word or the box);
-// 3. the template is exactly this one (its answer, check and derived expressions, as stored), and its slot and derived
-//    values are the printed numbers.
-// A reading gives the work code does (`work`: an operation of a kind the question package computes, or none for a
-// same-denominator compare, where only the numerators are compared), the two amounts compared, and the answer. Nothing
-// here makes a package or changes one. Pure TypeScript.
 import { operationProblem, operationResult, sameValue, type Operation, type QuestionPackage } from "@/lib/question-package";
 import { templateAnswer, templateAnswerValue, templateNumbers, type TemplateSource } from "@/lib/question-package-template";
 
-/** How a topic question's answer comes from code's work. */
 export type TopicReading =
-  /** "True or false: 5/6 > 3/6.": the same denominator, so the numerators decide. No operation. */
   | { topic: "same-denominator"; claim: { left: number; right: number; denominator: number; relation: ">" }; answer: "true" | "false" }
-  /** A claimed amount checked against code's work: "2 intervals above 90 is 94" (90 + 2 × 2 = 94). */
   | { topic: "scale" | "money" | "minute-hand"; work: Operation; claimed: number; answer: "true" | "false" }
-  /** Red against the other colours together: 1 red against blue and green, 5 + 5. */
   | { topic: "marbles"; left: number; work: Operation; relation: ">"; answer: "true" | "false" }
-  /** One area more than another: 5 by 3 squares (5 × 3) against 4 by 2 squares (4 × 2). */
   | { topic: "area"; work: [Operation, Operation]; relation: ">"; answer: "true" | "false" }
-  /** Which of two areas is bigger, as the printed words: "7 by 6" (7 × 6 against 5 × 6). */
   | { topic: "area-compare"; work: [Operation, Operation]; words: [string, string]; answer: string }
-  /** Which of two outcomes of a 1 to 6 die is more likely, by code's count of each: "even" (3 numbers against 1). */
   | { topic: "die-compare"; counts: [number, number]; words: [string, string]; answer: string }
-  /** A clock time: "What time is 50 minutes after 6:13?" is 6:13 + 50 min (time-add). */
   | { topic: "time"; work: Operation; answer: string };
 
 type Numbers = Record<string, number>;
 interface Stored { source: TemplateSource; key: string; values: Numbers }
 
-/** The single template check of the item and its stored key (a circled word or a box answer), or null. */
 function stored(pkg: QuestionPackage, format: string, kind: "template" | "template-choice"): Stored | null {
   const item = pkg.item;
   if (!item || !item.scorable || item.format !== format || item.error !== null || item.checks.length !== 1) return null;
@@ -50,11 +31,9 @@ function stored(pkg: QuestionPackage, format: string, kind: "template" | "templa
   return { source: check.source, key: answer.answer, values };
 }
 
-/** The template's answer, check and derived expressions are exactly these. */
 const sameSource = (s: TemplateSource, t: { answer: string; check: string | null; derived: string[][] }) =>
   s.answer === t.answer && s.check === t.check && JSON.stringify(s.derived) === JSON.stringify(t.derived);
 
-/** The numbers of a die that the question does not number: 1 to 6. */
 const DIE = [1, 2, 3, 4, 5, 6];
 const word = (b: boolean): "true" | "false" => (b ? "true" : "false");
 const n = "([1-9]\\d{0,3}|0)";
@@ -64,7 +43,6 @@ const resultOf = (op: Operation) => {
   return v.type === "number" ? v.value : null;
 };
 
-/** One topic: its template id, closed form, exact template, and how code reads it. */
 interface Topic {
   templates: string[];
   format: string;
@@ -74,7 +52,6 @@ interface Topic {
   read: (m: string[], v: Numbers) => TopicReading | null;
 }
 
-/** The derived sides of the two area templates (3.9-area-square-units #4.1 and #4.3). */
 const AREA_DERIVED = [["a", "2 + a0 % 7"], ["b", "2 + b0 % min(7, 50 // a - 1)"], ["c", "2 + c0 % 7"], ["d", "2 + d0 % min(7, 50 // c - 1)"]];
 
 const TOPICS: Topic[] = [
@@ -167,7 +144,6 @@ const TOPICS: Topic[] = [
   },
 ];
 
-/** The clock forms (4.12-read-analog#3.2 and #3.5): "What time is 40 minutes after 9:00?". */
 const TIME_FORM = /^What time is ([1-5]?\d) minutes after (1[0-2]|[1-9]):([0-5]\d)\?$/;
 const TIME_SOURCES: Record<string, { answer: string; check: string | null; derived: string[][]; read: (v: Numbers) => [number, number, number] | null }> = {
   "4.12-read-analog#3.2:bare": {
@@ -191,18 +167,12 @@ function readTime(pkg: QuestionPackage): TopicReading | null {
   if (!slots || slots[0] !== hour || slots[1] !== minute || slots[2] !== minutes) return null;
   const work: Operation = { kind: "time-add", operands: [{ type: "time", hours: hour, minutes: minute, period: null }, { type: "quantity", value: minutes, unit: "min" }] };
   if (!valid(work)) return null;
-  // The book prints a time with no a.m. or p.m.; the package's clock with no period is the 24-hour clock ("09:40"), so
-  // code writes the result as the book does: the hour from 1 to 12, then the minutes.
   const end = operationResult(work);
   if (end.type !== "time") return null;
   const got = `${((end.hours + 11) % 12) + 1}:${String(end.minutes).padStart(2, "0")}`;
   return got === s.key ? { topic: "time", work, answer: got } : null;
 }
 
-/**
- * The checked reading of an "other-topic" question that has no teaching path yet, or null when the printed text, code's
- * work and the template do not all agree.
- */
 export function readTopicQuestion(pkg: QuestionPackage): TopicReading | null {
   if (pkg.operation !== null) return null;
   if (pkg.templateId && Object.hasOwn(TIME_SOURCES, pkg.templateId)) return readTime(pkg);

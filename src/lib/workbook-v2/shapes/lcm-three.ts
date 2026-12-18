@@ -46,7 +46,6 @@ function solveAgain(rows: readonly string[]) {
   const [a, b, c] = printed.slice(1).map(Number);
   const q = { a, b, c };
   if (a >= b || b >= c || !within(a, bounds.numbers) || !within(c, bounds.numbers) || !formOf(q)) return null;
-  // The largest input must divide the answer. Check its multiples in ascending order.
   for (let n = c; n <= bounds.multiple.max; n += c) {
     if (n % a === 0 && n % b === 0) return { question: q, answer: wholeNumber(n) };
   }

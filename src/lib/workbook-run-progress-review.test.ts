@@ -58,7 +58,6 @@ it("the public admin lists load the stored resume and writing boundaries", async
     const table = url.pathname.split("/").at(-1);
     let rows: unknown[] = [];
     if (table === "workbook_runs") rows = [{ id: r.id, parent_id: r.parentId, child_id: r.childId, status: "running", step: "write", created_at: r.createdAt, started_at: r.startedAt, heartbeat_at: r.heartbeatAt, attempts: 1, max_attempts: 2, resumes: 1, done_pages: 63, total_pages: 80, errors: [], runner: "mac", draft_id: null }];
-    // admin_run_activity: the plan's time, the newest run-resumed audit time and the page times, per run.
     if (table === "admin_run_activity") {
       const ids = (JSON.parse(String(init?.body)) as { p_runs: string[] }).p_runs;
       asked.push(ids);
@@ -72,7 +71,6 @@ it("the public admin lists load the stored resume and writing boundaries", async
     expect(rows[0].activity).toMatchObject({ resumedAt: ago(125), writingStartedAt: ago(700) });
     expect(runProgress(rows[0].run, rows[0].activity, now).timeLeft).toBe("Working out the time left.");
   }
-  // One activity request per list, for the running run only.
   expect(asked).toEqual([[r.id], [r.id]]);
   expect(requested.filter((u) => /workbook_(audit|run_pages|run_frames|run_calls|run_solves)$/.test(u.pathname))).toHaveLength(0);
 });

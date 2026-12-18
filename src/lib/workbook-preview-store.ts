@@ -4,7 +4,6 @@ import type { Database } from "./database";
 import type { WorkbookPreviewRequest } from "./workbook-progress-source";
 import { replayWorkbookPreviewAny, type WorkbookPreviewRecord, type WorkbookPreviewRepository } from "./workbook-preview-record";
 
-/** Dedicated SQL transport contract, bound to the generated schema below. */
 export interface WorkbookPreviewSql {
   command(args: { p_action: "read" | "save"; p_actor: string; p_parent: string; p_child: string; p_book: string;
     p_revision: string; p_request: string; p_payload: string | null; p_hash: string | null }): Promise<unknown>;

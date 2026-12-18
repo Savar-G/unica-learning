@@ -1,5 +1,3 @@
-// The admin export's reads (#200) from tables in memory: for the export's tests and the local demo. The same rules as
-// the Supabase reader in src/lib/admin-store.ts: id order, only the asked-for columns, and pages no longer than asked.
 import type { ExportReader, ExportRow, PagedTable, TestTable } from "@/lib/admin-export";
 
 export type ExportData = { testFamilies: string[] } & Record<PagedTable | TestTable, ExportRow[]>;

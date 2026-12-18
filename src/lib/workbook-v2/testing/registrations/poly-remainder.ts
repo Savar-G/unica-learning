@@ -39,7 +39,6 @@ function read(printed: readonly string[]) {
       p < 1 || p > 5 || Math.abs(q) > 6 || q === 0 ||
       (p !== 1 && Number.isInteger(x)) || rows([a, b, c, d], p, q)[0] !== printed[0]) return null;
 
-  // Direct substitution at the zero is integral for these scalings. Round floating-point noise.
   const value = String(Math.round(a * x ** 3 + b * x ** 2 + c * x + d));
   const root = p === 1 ? String(-q) : `${-q}/${p}`;
   const r = `(${root})`;

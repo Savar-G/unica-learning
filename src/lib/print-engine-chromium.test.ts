@@ -12,11 +12,6 @@ import { sampleDraft } from "@/lib/workbook-sample";
 import { fixedTemplate } from "@/lib/workbook-template-fixed";
 import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 
-// The renderer with real Chromium (#309): the sample book prints to the expected pages, each page image carries a QR
-// code that reads back as the page's desk link, every question box lies inside its page image, and overflowing content
-// fails the render. Runs where a Chromium is found (src/lib/print-engine-chromium.ts); skipped elsewhere. Set
-// RENDER_OUT=<folder> to write the PDF and page images there, to look at them.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const WORKBOOK = "55555555-5555-4555-8555-555555555555";
@@ -60,7 +55,6 @@ describe("starting Chromium on a busy machine", () => {
     const mac = browserStartPlan({});
     expect(mac.timeoutMs).toBe(120_000);
     expect(mac.waitsMs).toHaveLength(3);
-    // A function can begin printing with 150 s left, so its one start must fit in that.
     expect(server.timeoutMs).toBeLessThan(150_000);
   });
 });
@@ -75,7 +69,6 @@ const render = async (book: WorkbookDraft, change?: (page: number, html: string)
   return renderWorkbook({ draft: book, parentId: PARENT, template: changed, engine: sharedEngine });
 };
 
-/** The text of the QR code in a PNG, or null. */
 async function readQr(png: Uint8Array): Promise<string | null> {
   const { data, info } = await sharp(png).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   return jsQR(new Uint8ClampedArray(data), info.width, info.height)?.data ?? null;
@@ -160,8 +153,6 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
   }, 60_000);
 
   it("fails a question whose text and numbers are hidden while its box shows, and a page number that leaves no ink", async () => {
-    // Page 1: a transparent page number. Page 2: every operand hidden inside visible question boxes. Page 3: the
-    // operands white on white, so only the page image shows they are missing.
     const style: Record<number, string> = {
       1: `[data-sheet="0"] [data-measure="page-number"]{color:transparent}`,
       2: `[data-sheet="1"] .sum>div:not(.rule){visibility:hidden}`,
@@ -175,7 +166,6 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
     });
   }, 60_000);
 
-  // Page 2's operands made unreadable in ways a box check misses: each must fail every question on the page.
   const unreadable: [string, string][] = [
     ["too small", `.sum{font-size:3px}`],
     ["shrunk", `.sum>div:not(.rule){transform:scale(.06)}`],
@@ -193,9 +183,6 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
   }, 60_000);
 
   it("fails an operand covered by another line of the same question, which brings its own ink to the same place", async () => {
-    // Page 2: each question's second line (sign and operand) moved up onto the first, on an opaque white background.
-    // The first operand passes every CSS, size and clipping check and its rect changes when all glyphs go, by the
-    // second line's ink; only its own glyphs show it is covered.
     const css = `[data-sheet="1"] .sum>div:nth-child(2){position:relative;top:-60px;background:#fff}`;
     const result = await render(draft(), (page, html) => (page === 2 ? `<style>${css}</style>${html}` : html));
     expect(result).toEqual({
@@ -232,8 +219,6 @@ describe.skipIf(!chromium)("renderWorkbook with Chromium", () => {
   }, 60_000);
 });
 
-// The monthly summary (#562) with real Chromium: one page, at the page image's size, and a summary too long for one page
-// fails instead of being cut off.
 describe.skipIf(!chromium)("the monthly summary with Chromium", () => {
   const view: MonthlySummaryView = {
     firstName: "Leah", schoolGrade: 3, month: "2026-10", madeOn: "2026-11-05",
@@ -261,8 +246,6 @@ describe.skipIf(!chromium)("the monthly summary with Chromium", () => {
     }
   }, 60_000);
 
-  // The most a real summary holds: the longest name a child may have (60 characters, public.children), an Early sign
-  // level, all four areas with Early sign, and more workbooks mailed in one month than a family gets.
   const most = (firstName: string): MonthlySummaryView => ({
     ...view,
     firstName,
@@ -281,8 +264,6 @@ describe.skipIf(!chromium)("the monthly summary with Chromium", () => {
     expect(out.status).toBe("rendered");
   }, 60_000);
 
-  // The print engine leaves scripts and networking on for its other callers, so the summary must never put the name in
-  // as markup: a crafted name prints as text and asks for nothing.
   it("prints a crafted name as text: it runs no script and loads nothing", async () => {
     const asked: string[] = [];
     const server = createServer((req, res) => { asked.push(req.url ?? ""); res.end("x"); });
@@ -328,5 +309,35 @@ describe("a stop while Chromium starts", () => {
   it("starts as before with no signal", async () => {
     const browser = { close: async () => undefined };
     await expect(stoppableStart(async () => browser)).resolves.toBe(browser);
+  });
+
+  it("skips Chromium discovery only in non-production Vitest when SKIP_CHROMIUM_TESTS=1", async () => {
+    const prevSkip = process.env.SKIP_CHROMIUM_TESTS;
+    const prevPath = process.env.CHROMIUM_PATH;
+    const prevVitest = process.env.VITEST;
+    const prevNodeEnv = process.env.NODE_ENV;
+    try {
+      process.env.SKIP_CHROMIUM_TESTS = "1";
+      process.env.CHROMIUM_PATH = "/nonexistent/chrome";
+      process.env.VITEST = "true";
+      (process.env as Record<string, string | undefined>).NODE_ENV = "test";
+      await expect(findChromium()).resolves.toBeNull();
+
+      process.env.VITEST = "false";
+      await expect(findChromium()).resolves.toEqual({ executablePath: "/nonexistent/chrome", args: [] });
+
+      process.env.VITEST = "true";
+      (process.env as Record<string, string | undefined>).NODE_ENV = "production";
+      await expect(findChromium()).resolves.toEqual({ executablePath: "/nonexistent/chrome", args: [] });
+    } finally {
+      if (prevSkip === undefined) delete process.env.SKIP_CHROMIUM_TESTS;
+      else process.env.SKIP_CHROMIUM_TESTS = prevSkip;
+      if (prevPath === undefined) delete process.env.CHROMIUM_PATH;
+      else process.env.CHROMIUM_PATH = prevPath;
+      if (prevVitest === undefined) delete process.env.VITEST;
+      else process.env.VITEST = prevVitest;
+      if (prevNodeEnv === undefined) delete (process.env as Record<string, string | undefined>).NODE_ENV;
+      else (process.env as Record<string, string | undefined>).NODE_ENV = prevNodeEnv;
+    }
   });
 });

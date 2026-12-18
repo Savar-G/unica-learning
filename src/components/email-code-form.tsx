@@ -7,7 +7,6 @@ import { isValidEmail } from "@/lib/input-validation";
 import { browserClient } from "@/lib/supabase-browser";
 import { track } from "@/lib/track";
 
-/** Whether "Email me a code" may send to this trimmed, lowercased address. */
 export const isSendableEmail = (email: string) => isValidEmail(email);
 
 export type CodeNote = null | "sent_again" | "wait" | "bad" | "expired" | "too_many" | "check_failed" | "send_failed";
@@ -17,8 +16,7 @@ export function codeNoteText(note: Exclude<CodeNote, null>): ReactNode {
     case "sent_again":
       return "We sent a new code. Use the code in the newest email.";
     case "wait":
-      // Supabase gives the same answer for its one-email-a-minute rule and for the project's hourly email limit, so
-      // this text does not say that a code was sent.
+      // External (Supabase Auth): returns the same error for its 1/minute per-address cooldown and project-wide hourly email limit.
       return "We cannot send a new code right now. If an email from us already has a code, enter it here. If not, wait a few minutes, then send a new code.";
     case "bad":
       return "Enter the code from the email. It has only numbers.";
@@ -53,15 +51,11 @@ interface EmailCodeProps {
   intro?: string;
   before?: ReactNode;
   onPassword?: () => void;
-  /** False where the screen's heading keeps focus (the placement End screen, D12). */
   focusOnShow?: boolean;
-  /** "Email me a code" stays disabled until the email is valid (the placement parent steps, P2). */
   requireValidEmail?: boolean;
-  /** The server sent a code to the email, first or again (the placement funnel, UNI-332). Never given the address. */
   onCodeRequested?: () => void;
 }
 
-/** Shared by normal sign-in and report save. The code is verified on the device that requested it. */
 export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = false, intro, before, onPassword, focusOnShow = true, requireValidEmail = false, onCodeRequested }: EmailCodeProps) {
   const instanceId = useId();
   const id = allowNewAccount ? instanceId : "s";
@@ -98,7 +92,6 @@ export function EmailCodeForm({ email, onEmail, onVerified, allowNewAccount = fa
     const sent = await sendEmailCode(cleanEmail, allowNewAccount).catch(() => "failed" as const);
     setBusy(false);
     track(sent === "failed" ? "sign_in_code_failed" : "sign_in_code_sent", sent === "failed" ? { code: "send" } : { status: sent === "sent" && again ? "again" : sent });
-    // Only a code the server sent counts (UNI-332): a failed or refused request is no email entered, so a retry can still count.
     if (sent === "sent") onCodeRequested?.();
     if (sent === "failed") setNote("send_failed");
     else {

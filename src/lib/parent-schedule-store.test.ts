@@ -79,7 +79,6 @@ it("reads every immutable receipt with exact family, child, book and revision sc
 });
 
 it.each([500, 73])("reads all 501 effective marks with a server cap of %i", async cap => {
-  // Wrong if (review 9): the read takes every book's marks of the child, or stops after one page of rows.
   const identity = (i: number, workbookId = "b1", printedRevision = "r1") => ({ workbookId, printedRevision, pageId: "page1", itemId: `q${i}` });
   const row = (id: string, i: number, over: Record<string, unknown> = {}) => {
     const ident = identity(i, (over.workbook_id as string) ?? "b1", (over.printed_revision as string) ?? "r1");

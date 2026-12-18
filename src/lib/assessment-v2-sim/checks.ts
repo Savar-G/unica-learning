@@ -1,5 +1,3 @@
-// The fixed answer sequences of UNI-305, pinned on the invented ladder, and the random-child rule check (the prototype's
-// fuzz) on any simulation ladder, on the real engine.
 import { result as resultOf, type PlacementResult, type PlacementState } from "@/lib/assessment-v2";
 import { Random } from "./child";
 import { LEVELS, MOST_ON_KEY, MOST_ON_OTHER } from "./ladder";
@@ -11,17 +9,13 @@ const T = true;
 export interface FixedSequence {
   name: string;
   grade: number;
-  /** The answers on a topic by how many questions it had before; a topic with no script is answered right. */
   script: (topicId: string) => readonly boolean[] | undefined;
   expect: {
     status: PlacementResult["status"];
     cutStep: PlacementResult["cutStep"];
-    /** The start topic id; null for a Clear. */
     start: string | null;
     questions?: number;
-    /** The levels probed, in order. */
     probes?: string[];
-    /** Gap topics as "<topic id> <source>". */
     gaps?: string[];
     levelStates?: Record<string, string>;
   };
@@ -30,17 +24,14 @@ export interface FixedSequence {
 const keySix = (answers: boolean[]) => (id: string) => (id.endsWith(".t6") ? answers : undefined);
 const climbKnownKey: Record<string, boolean[]> = { "L11.t19": [F, F, F, F, F, F, F, F], "L11.t13": [T, F, T, T, T, T, T, T] };
 
-/** The three sequences UNI-305 pins the safety net with, and their expected results. */
 export const FIXED_SEQUENCES: readonly FixedSequence[] = [
   {
-    // Going down always finishes, then the net stops step 3 at once.
     name: "descent",
     grade: 12,
     script: keySix([F, T, T, F, T, F, T, F]),
     expect: { status: "early-sign", cutStep: 3, start: "L1.t0", questions: 60, probes: ["L11", "L9", "L5", "L3", "L2", "L1"] },
   },
   {
-    // The net stops a two-level jump at question 40; the start is topic 1 of the skipped level.
     name: "climb",
     grade: 3,
     script: keySix([F, T, T, F, T, T, T, T]),
@@ -50,7 +41,6 @@ export const FIXED_SEQUENCES: readonly FixedSequence[] = [
     },
   },
   {
-    // The net stops the re-climb; the start is topic 1 of the next level, and the hole stays.
     name: "climb-known-key",
     grade: 12,
     script: (id) => climbKnownKey[id] ?? (id.startsWith("L11.") ? [T, F, T, F, T, T, T, T] : undefined),
@@ -58,17 +48,12 @@ export const FIXED_SEQUENCES: readonly FixedSequence[] = [
   },
 ];
 
-/**
- * One line for each way a sequence's result differs from what is expected. The sequences name invented topics, so they
- * run only on the invented ladder (inventedSetup).
- */
 export function fixedSequenceFailures(setup: Setup, sequences: readonly FixedSequence[] = FIXED_SEQUENCES): string[] {
   if (setup.sim.realLevels.length > 0) throw new Error("The fixed answer sequences are pinned on the invented ladder: run them on inventedSetup().");
   const out: string[] = [];
   for (const { name, grade, script, expect } of sequences) {
     let taken: Taken;
     try {
-      // A scripted topic is wrong past the end of its script.
       taken = takeTest(setup, grade, 7, (t, before) => {
         const answers = script(setup.sim.topicId(t));
         return answers ? (answers[before] ?? false) : true;
@@ -99,7 +84,6 @@ export function fixedSequenceFailures(setup: Setup, sequences: readonly FixedSeq
   return out;
 }
 
-/** The rules every test keeps, whatever the child answers. */
 export function testProblems(taken: Taken, setup: Setup): string[] {
   const out: string[] = [];
   const { result, asked } = taken;
@@ -123,14 +107,8 @@ export function testProblems(taken: Taken, setup: Setup): string[] {
   return out;
 }
 
-/** Every this many random children, the result is checked again from the state read back from JSON. */
 const REPLAY_EVERY = 10;
 
-/**
- * Random children on every grade from Kindergarten past the top: each topic has its own right chance, so the answers
- * are uneven. One line for each broken rule, and for each child whose result differs when its answers are replayed
- * from JSON (the engine keeps no hidden state).
- */
 export function fuzzFailures(setup: Setup, runs: number, seed: number): string[] {
   const out: string[] = [];
   for (let run = 0; run < runs; run++) {

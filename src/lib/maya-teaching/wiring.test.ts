@@ -7,9 +7,6 @@ import { eachHasStory, subtractFromTenThousand } from "./samples";
 
 vi.mock("server-only", () => ({}));
 
-// Every path that starts a session on a workbook question teaches from the adapter's package: the call start (chat,
-// voice and admin calls all go through it), workbook selection and the desk's held list. The stored package stays.
-
 describe("the adapter in front of every session", () => {
   it("starts a call on a stored one-step question with no operation, and keeps the stored package as it was", async () => {
     const f = await mayaWorkbookFixture();
@@ -31,7 +28,6 @@ describe("the adapter in front of every session", () => {
     const f = await mayaWorkbookFixture();
     const stored = eachHasStory("crate", 284, "apples", "Nora", 7);
     const forged = { ...stored, operationSource: "maya-teaching", operation: { kind: "add", operands: [1, 1] } };
-    // The forged teaching data is dropped and made again from the printed question: the call teaches 284 × 7.
     const r = await f.calls.start({ kind: "admin_test", parentId: f.ids.parent, childId: f.ids.child, childName: "Iris", startedBy: "test", package: forged });
     expect(r.ok).toBe(true);
     if (r.ok) expect((await f.store.get(r.view.id))?.live?.package.operation).toEqual({ kind: "multiply", operands: [284, 7] });

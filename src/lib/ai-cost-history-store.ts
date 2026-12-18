@@ -3,7 +3,6 @@ import type { AdminSession } from "@/lib/admin-store";
 import { SUPABASE_PUBLISHABLE_KEY } from "@/lib/supabase-public";
 import { HISTORY_DATABASE, HISTORY_UUID, parseHistoryView, type HistoryView } from "./ai-cost-history";
 
-/** The route calls this independent reader only for Records, after requireAdmin. */
 export async function readAiCostHistory(admin: AdminSession, selected: string | string[] | undefined): Promise<HistoryView> {
   if (selected !== undefined && (typeof selected !== "string" || !HISTORY_UUID.test(selected))) throw new Error("Historical export selection unavailable");
   const { data, error } = await admin.db.auth.getSession();

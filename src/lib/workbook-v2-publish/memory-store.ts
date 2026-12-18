@@ -1,28 +1,21 @@
-// The v2 publish store and file store in memory, for tests. They keep the rules of allocate_v2_workbook and
-// publish_v2_workbook (migration 20261127023500_workbook_v2_publish): test families only, one allocation for a request
-// key or an input hash, the next workbook number of the child, a whole book or nothing, and the same input hash again
-// writes nothing. allocatePair keeps the rules of allocate_v2_workbook_pair: both volumes of a split book or neither.
-// publish-store.test.ts runs the same tests on this store and on the Supabase store.
 import { canonicalJson } from "@/lib/workbook-v2/hash";
+import { APPROVAL_MISMATCH, FIRST_BOOK_ONLY } from "./approved-request";
 import { payloadProblem } from "./contract-writer";
 import { historyFold, issuedVersion, STALE_HISTORY } from "./printed-history";
 import type { Allocation, AllocatePairResult, AllocateResult, AllocationCandidate, FamilyCheck, PublishPayload, PublishResult, PublishedRef, ReadPracticeDay, StoredV2Book, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface MemoryTables {
   allocations: Allocation[];
-  /** Each published book with every row of its payload. */
   books: { parentId: string; payload: PublishPayload }[];
 }
 
 export interface MemoryStoreOptions {
   children: { id: string; parentId: string }[];
   testParents: string[];
-  /** Workbook numbers the child has already (v1 books). */
   numbers?: Record<string, number[]>;
   issuedPaceBooks?: { childId: string; parentId: string; number: number; pagesPerDay: number | null; readDays: ReadPracticeDay[] }[];
 }
 
-/** The pair allocator's refusal when the second request key or input already has a book. */
 export const PAIR_KEY_TAKEN = "the second request key was used for another book";
 const withoutStatus = (a: Allocation): Allocation => ({
   parentId: a.parentId, childId: a.childId, workbookId: a.workbookId, workbookNumber: a.workbookNumber, requestKey: a.requestKey,
@@ -31,13 +24,12 @@ const withoutStatus = (a: Allocation): Allocation => ({
 
 const attemptKey = ({ sheetId, attempt }: { sheetId: string; attempt: number }) => JSON.stringify([sheetId, attempt]);
 
-/** PostgreSQL stores ISO timestamps to microsecond precision. */
+// External (PostgreSQL / JS Date): PostgreSQL timestamptz preserves microseconds whereas JS Date truncates to milliseconds.
 function sameAllocatedAt(a: string, b: string): boolean {
   const subMillisecond = (iso: string) => (/:\d{2}\.\d{3}(\d{1,3})/.exec(iso)?.[1] ?? "").padEnd(3, "0");
   return Date.parse(a) === Date.parse(b) && subMillisecond(a) === subMillisecond(b);
 }
 
-/** The fields that allocate_v2_workbook pins during stale replacement. */
 function sameReservation(previous: Allocation, next: AllocationCandidate): boolean {
   const { allocation: old } = previous;
   const { allocation: candidate } = next;
@@ -60,7 +52,6 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
     .filter(({ payload, parentId: owner }) => owner === parentId && payload.workbook.childId === childId)
     .map(({ payload }) => ({ workbookId: payload.workbook.id, number: payload.workbook.number, printedRevision: payload.workbook.printedRevision, answers: payload.itemAnswers }))
     .sort((a, b) => a.number - b.number);
-  // Synchronous, so that a pair cannot interleave with another caller.
   const allocateNow = (c: AllocationCandidate): AllocateResult => {
     const parentId = parentOf(c.childId);
     if (!parentId) return { status: "refused", reason: "the child is not known" };
@@ -71,6 +62,10 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
     if (found && (found.childId !== c.childId || found.parentId !== parentId)) return { status: "refused", reason: "the request key belongs to another child" };
     const replaces = found && c.allocation.historyVersion === current && found.allocation.historyVersion !== current
       && found.requestKey === c.requestKey && found.workbookId === c.workbookId && !byHash(found.inputHash);
+    if (found && (found.allocation.approval || c.allocation.approval)
+      && (replaces || canonicalJson(found.allocation.approval) !== canonicalJson(c.allocation.approval))) {
+      return { status: "refused", reason: APPROVAL_MISMATCH };
+    }
     if (replaces && !sameReservation(found, c)) return { status: "refused", reason: "the request key was used for another book" };
     if (found && !replaces) return { status: "existing", ...structuredClone(found) };
     if (c.allocation.historyVersion !== undefined && c.allocation.historyVersion !== current) return { status: "refused", reason: STALE_HISTORY };
@@ -90,8 +85,8 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
     const used = [...(o.numbers?.[c.childId] ?? []), ...books.map((book) => book.number), ...childAllocations.map((a) => a.workbookNumber),
       ...(o.issuedPaceBooks ?? []).filter((book) => book.childId === c.childId && book.parentId === parentId).map((book) => book.number)];
     const allocation: Allocation = { ...structuredClone(c), parentId, workbookNumber: found?.workbookNumber ?? Math.max(0, ...used) + 1 };
+    if (c.allocation.approval && allocation.workbookNumber !== 1) return { status: "refused", reason: FIRST_BOOK_ONLY };
     if (replaces) {
-      // Older compact writers omit the pace identity. Only the reservation can supply it.
       if (found.allocation.paceRequestHash !== undefined) allocation.allocation.paceRequestHash = found.allocation.paceRequestHash;
       tables.allocations[tables.allocations.indexOf(found)] = allocation;
     } else tables.allocations.push(allocation);
@@ -112,6 +107,16 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
     },
     async historyVersion(childId, parentId) {
       return issuedVersion(issued(childId, parentId));
+    },
+    async confirmApproved({ workbook: w, confirmApproved: expected }) {
+      const a = tables.allocations.find(a => a.workbookId === w.id && a.childId === w.childId && a.parentId === expected.parentId
+        && a.requestKey === expected.requestKey && a.workbookNumber === w.number && a.inputHash === w.inputHash && a.inputPath === w.inputPath);
+      if (!a?.allocation.approval || a.allocation.inputDigest !== expected.inputDigest
+        || a.allocation.snapshotId !== w.bankSnapshotId || a.allocation.snapshotHash !== w.bankSnapshotHash) {
+        return { status: "refused", reason: "the book does not match its allocation" };
+      }
+      const book = byHash(w.inputHash);
+      return book ? { status: "existing", ...ref(book) } : { status: "refused", reason: "the approved book is not published" };
     },
     async paceHistory(childId, parentId) {
       const books = (o.issuedPaceBooks ?? []).filter((book) => book.childId === childId && book.parentId === parentId)
@@ -197,7 +202,6 @@ export function memoryPublishStore(o: MemoryStoreOptions): V2PublishStore & { ta
   };
 }
 
-/** The workbook bucket in memory: a path is written once. */
 export function memoryFiles(): V2Storage & { files: Map<string, V2File> } {
   const files = new Map<string, V2File>();
   return {

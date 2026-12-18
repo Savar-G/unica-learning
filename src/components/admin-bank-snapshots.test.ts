@@ -5,9 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SnapshotMeta } from "@/lib/workbook-v2-bank/types";
 import { AdminBankSnapshots } from "./admin-bank-snapshots";
 
-// Workbooks > Bank check (UNI-270): the compare form always names the versions of the result, and an address that cannot
-// compare shows why at any number of frozen versions.
-
 const snap = (version: number): SnapshotMeta => ({ id: `snap-${version}`, level_id: "lv-3", version, name: "3", content_hash: `c${version}`,
   manifest_hash: `m${version}`, min_engine_version: "1", item_count: 10, frozen_by: "admin", frozen_at: "2026-12-01T18:00:00Z" });
 const view = (from: number, to: number) => ({ from: snap(from), to: snap(to), changes: [] });

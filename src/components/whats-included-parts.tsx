@@ -1,6 +1,3 @@
-// Server-safe pieces of the What's included page (D-179): Leah's Day 1 pages with her pencil answers and the app's
-// marks, the Workbook 04 cover, and the Unica square mark. Positions are in the 541 x 700 page image's pixels
-// (Figma 228:128, Leah's sample workbook), scaled to the width asked for.
 /* eslint-disable @next/next/no-img-element -- fixed-size product mockups; next/image wrappers would break the absolute layout */
 import type { CSSProperties, ReactNode } from "react";
 import "./whats-included-parts.css";
@@ -8,7 +5,6 @@ import "./whats-included-parts.css";
 export const ASSETS = "/whats-included";
 const PAGE_W = 541;
 
-// Day 1, page 1 (warm-up): answer box centres, Leah's answers by column, and her two slips (column-row: what she wrote).
 const COLS = [153, 316, 480];
 const ROWS = [182, 229, 275, 321, 368, 414, 461, 507, 553, 599];
 const ANSWERS = [[13, 16, 12, 15, 13, 12, 18, 14, 13, 11], [8, 9, 5, 13, 6, 8, 9, 7, 18, 9], [13, 9, 14, 8, 19, 9, 14, 7, 14, 6]];
@@ -16,7 +12,6 @@ const WRONG: Record<string, number> = { "1-3": 7, "1-8": 12 };
 
 type Pen = { x: number; y: number; text: string; size: number; rot?: number };
 const NAME_DATE: Pen[] = [{ x: 96, y: 30, text: "Leah", size: 25, rot: -2 }, { x: 438, y: 32, text: "Oct 27", size: 20, rot: -1 }];
-// Day 1, page 2: the fix for Sam's trade, and what Sam forgot.
 const PAGE2_PEN: Pen[] = [
   ...NAME_DATE,
   { x: 278, y: 414, text: "3", size: 26, rot: -3 },
@@ -32,7 +27,6 @@ function PenText({ pens, s }: { pens: Pen[]; s: number }) {
   ));
 }
 
-/** Day 1, page 1 with Leah's answers; with `marks`, the app's ticks, crosses and score in red. */
 export function MarkedPage({ width, marks = false, name = false, className = "" }: { width: number; marks?: boolean; name?: boolean; className?: string }) {
   const s = width / PAGE_W;
   const cells: ReactNode[] = [];
@@ -55,7 +49,7 @@ export function MarkedPage({ width, marks = false, name = false, className = "" 
   }));
   return (
     <div className={`wi-mp ${className}`.trim()} style={{ width }}>
-      <img src={`${ASSETS}/wb/leah-03-d1p1.jpg`} alt="" />
+      <img src={`${ASSETS}/wb/leah-03-d1p1.jpg`} alt="" loading="lazy" style={{ aspectRatio: "880 / 1139" }} />
       {cells}
       {name && <PenText pens={NAME_DATE} s={s} />}
       {marks && (
@@ -68,7 +62,6 @@ export function MarkedPage({ width, marks = false, name = false, className = "" 
   );
 }
 
-/** Day 1, page 2 with Leah's answers. */
 export function PageTwo({ width, className = "" }: { width: number; className?: string }) {
   return (
     <div className={`wi-mp ${className}`.trim()} style={{ width }}>
@@ -78,7 +71,6 @@ export function PageTwo({ width, className = "" }: { width: number; className?: 
   );
 }
 
-/** The Unica mark: a 3 x 3 grid with four colour squares. */
 export function Mark({ className = "" }: { className?: string }) {
   return <div className={`wi-mk ${className}`.trim()} aria-hidden="true">{Array.from({ length: 9 }, (_, i) => <i key={i} />)}</div>;
 }
@@ -86,8 +78,6 @@ export function Mark({ className = "" }: { className?: string }) {
 export type Change = { tag: "more" | "new" | "less" | "rev"; label: string; text: string; from: number[] };
 export const TAG_LABEL: Record<Change["tag"], string> = { more: "More", new: "New", less: "Less", rev: "Review" };
 
-/** The next workbook's cover, in the Figma cover style. D-340: the title says "Subtracting 3-digit numbers", not "borrowing",
- *  which a parent did not know. With `changes`, the box lists each change and its sources. */
 export function NextCover({ changes, zoom = 1, style }: { changes?: Change[]; zoom?: number; style?: CSSProperties }) {
   return (
     <div className="wi-cv" style={{ zoom, ...style }}>

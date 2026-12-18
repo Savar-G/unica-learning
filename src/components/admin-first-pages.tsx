@@ -1,8 +1,5 @@
 "use client";
 
-// The first pages of Workbook 1 on the admin child page (docs/first-pages.md): each set's state, what it took, its four
-// pages, and the two actions a team member may need: make the first pages of the newest finished test (one test, for a
-// check before the switches go on), and the choice after Workbook 1's plan stopped matching the pages.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
@@ -15,7 +12,6 @@ export interface AdminFirstPagesSet {
   createdAt: string;
   readyAt: string | null;
   keptBy: string | null;
-  /** The run that keeps them is waiting, working or done: the choices are closed (as decide_workbook_first_pages). */
   keptActive: boolean;
   decision: "keep-plan" | "drop" | null;
   counts: { dayPages: number; writerCalls: number; solveChecks: number; usd: number | null } | null;

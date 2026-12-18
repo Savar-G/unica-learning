@@ -1,6 +1,7 @@
-// Every check of a drawing, for a book and for the bank. A drawing that fails is never repaired: the list says what is wrong.
 import type { BookItem, PageModel } from "../contract";
 import type { Rendering } from "../renderer";
+import { drawnRowProblems } from "../layout/row-fit";
+import { checkPage } from "./page-rules";
 import { checkFit } from "./fit";
 import { checkImages } from "./images";
 import { checkPdf } from "./pdf";
@@ -9,7 +10,6 @@ import { checkPositions } from "./positions";
 import { checkRendering } from "./rendering";
 import { placeTexts } from "./texts";
 
-/** What is wrong with the drawing of some pages, in plain words. */
 export function checkDrawing(pages: readonly PageModel[], items: readonly BookItem[], drawn: Rendering): string[] {
   const missing = checkRendering(pages, drawn);
   if (missing.length > 0) return missing;
@@ -18,6 +18,8 @@ export function checkDrawing(pages: readonly PageModel[], items: readonly BookIt
     ...checkPositions(pages, drawn.positions),
     ...placed.problems,
     ...checkFit(placed),
+    ...drawnRowProblems(pages, placed).map(({ page, problem }) => `Page ${page.page}: ${problem}.`),
+    ...pages.filter((page) => page.rowFit).flatMap((page) => checkPage(page, items, false)),
     ...checkPlaces(pages, items, placed),
     ...checkImages(pages, drawn.images),
     ...checkPdf(pages, placed, drawn.pdf),

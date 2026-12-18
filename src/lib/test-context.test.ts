@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { deviceOf, readDevice, type DeviceSignals, type TestDevice } from "@/lib/test-context";
 
-// The device of a test (#185): what the screen works out from the browser, and what the server accepts.
 const UA = {
   ipadOs: "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15",
   iphone: "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1",
@@ -41,7 +40,6 @@ describe("the device the screen reports", () => {
       { deviceClass: "desktop", input: null, screenWidth: 1, screenHeight: 1, browser: "other" }],
   ])("%s", (_, given, device) => {
     expect(deviceOf(signals(given))).toEqual(device);
-    // Whatever the screen works out, the server takes.
     expect(readDevice(device)).toEqual(device);
   });
 });

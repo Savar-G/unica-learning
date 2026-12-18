@@ -1,6 +1,3 @@
-// The reference panel beside a sheet in review (UNI-271): the pages the sheet's basis cites, each with its photo (a
-// five-minute link made on the server), its record as the readable view and its computed features, beside our rows'
-// features. Advice only: it never blocks a decision or a freeze.
 import Image from "next/image";
 import type { ReferencePanel } from "@/lib/workbook-v2-review/reference-panel";
 import "./admin-sheet-reference.css";

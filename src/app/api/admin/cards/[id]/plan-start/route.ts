@@ -2,10 +2,7 @@ import { adminSession, type CardSetupRow } from "@/lib/admin-store";
 import { isUuid } from "@/lib/assessment-store";
 import { endStuckPlanStart, stripe } from "@/lib/stripe";
 
-// #554: an admin closes a plan start that Stripe never answered, after their own check in Stripe. The one thing that closes an open
-// record with no plan found. It reads Stripe's whole list first. Answers { ok: true } or { ok: false, error }.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards/[id]/plan-start">) {
-  // Checks Auth and live admin membership for every request.
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
   if (request.headers.get("origin") !== new URL(request.url).origin) return new Response("Forbidden", { status: 403 });

@@ -1,9 +1,3 @@
-// #472 The pinned original planner, for recoverBook1PlanningInput (src/lib/workbook-book1-recovery.ts). It builds the
-// public placement entry of one exact commit from Git objects (every src/ and data/ file the bundle reads comes from
-// `git show <pin>:<path>`, never the working tree) with esbuild's async build, and records each planWorkbook input the
-// pinned planNextWorkbook makes. A local controller tool: it needs the repository's Git objects and esbuild, so it never
-// runs in a Vercel function. Packages from node_modules are today's, not the pin's: the planner imports none that decide
-// a plan, and the recovery's plan comparison would refuse one that did.
 import "server-only";
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -28,7 +22,6 @@ interface PinnedExports {
   __calls: PlanInput[];
 }
 
-/** Loads the planner of commit `pin` from the repository at `root`. Throws when the commit or a file is not there. */
 export async function loadPinnedPlanningEngine(pin: string, root = process.cwd()): Promise<PinnedPlanningEngine & { files: Record<string, string> }> {
   if (!/^[0-9a-f]{40}$/.test(pin)) throw Error("pin-invalid");
   const git = async (...args: string[]) => (await run("git", args, { cwd: root, encoding: "utf8", maxBuffer: 64 * 1024 * 1024 })).stdout;
@@ -36,6 +29,15 @@ export async function loadPinnedPlanningEngine(pin: string, root = process.cwd()
   if (commit !== pin) throw Error("pin-not-a-commit");
   const tree = (await git("rev-parse", `${pin}^{tree}`)).trim();
   const placementBlob = (await git("rev-parse", `${pin}:src/lib/workbook-placement.ts`)).trim();
+  const pinnedFiles = new Set((await git("ls-tree", "-r", "--name-only", pin, "src", "data")).split(/\r?\n/).filter(Boolean));
+  const resolvePinned = (basePosix: string): string | null => {
+    const clean = path.posix.normalize(basePosix);
+    if (!clean.startsWith("src/") && !clean.startsWith("data/")) return null;
+    for (const cand of [clean, `${clean}.ts`, `${clean}.tsx`, `${clean}.json`, `${clean}/index.ts`, `${clean}/index.tsx`]) {
+      if (pinnedFiles.has(cand)) return path.join(root, ...cand.split("/"));
+    }
+    return null;
+  };
   const { build } = await import("esbuild");
   const files: Record<string, string> = {};
   const result = await build({
@@ -43,16 +45,21 @@ export async function loadPinnedPlanningEngine(pin: string, root = process.cwd()
     tsconfig: path.join(root, "tsconfig.json"),
     plugins: [{ name: "pinned-git-source", setup(b) {
       b.onResolve({ filter: /^server-only$/ }, () => ({ path: "server-only", namespace: "pinned-empty" }));
+      b.onResolve({ filter: /^(@\/|\.\.?\/)/ }, args => {
+        const target = args.path.startsWith("@/")
+          ? `src/${args.path.slice(2)}`
+          : path.posix.join(path.relative(root, args.resolveDir).split(path.sep).join("/"), args.path);
+        const resolved = resolvePinned(target);
+        return resolved ? { path: resolved } : undefined;
+      });
       b.onLoad({ filter: /.*/, namespace: "pinned-empty" }, () => ({ contents: "", loader: "js" }));
       b.onLoad({ filter: /\.(?:tsx?|json)$/ }, async args => {
         const relative = path.relative(root, args.path).split(path.sep).join("/");
         if (!relative.startsWith("src/") && !relative.startsWith("data/")) return undefined;
         let text = await git("show", `${pin}:${relative}`);
-        // The Git blob id of exactly what was read: proof that the bundle is the pin's source, not the working tree.
         files[relative] = createHash("sha1").update(`blob ${Buffer.byteLength(text, "utf8")}\0`).update(text, "utf8").digest("hex");
         if (relative === PLANNER) {
           if (text.split(KEY).length !== 2) throw Error("planner-interception-shape");
-          // The public planWorkbook, wrapped: each input is copied before the original planner reads it.
           text = text.replace(KEY, "function originalPlanWorkbook(")
             + "\nexport const __calls: PlanInput[] = [];\nexport function planWorkbook(input: PlanInput) { __calls.push(structuredClone(input)); return originalPlanWorkbook(input); }\n";
         }

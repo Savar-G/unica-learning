@@ -12,10 +12,6 @@ import { notFound } from "next/navigation";
 export const metadata = pageMetadata({ path: "/admin/bank/sheets", title: "Admin: sheet review", description: "Admin area.", index: false });
 export const maxDuration = 60;
 
-// Workbooks > Sheet review (UNI-268, PS 12.1 and 12.2): one sheet of the bank's working copy. Both pages of 3 seeds are
-// drawn by the book renderer and cached by input hash (src/lib/workbook-v2-review/); the reviewer comments, resolves
-// comments, and approves, asks for changes on or rejects the exact revision shown. The bank tables are service-role
-// only, so they are read with the secret key after the admin check.
 export default async function SheetReviewPage({ params }: PageProps<"/admin/bank/sheets/[sheetId]">) {
   const admin = await requireAdmin();
   const { sheetId } = await params;
@@ -30,7 +26,7 @@ export default async function SheetReviewPage({ params }: PageProps<"/admin/bank
   return (
     <AdminFrame email={admin.email} title={title} lead={lead} wide actions={loaded?.status === "ok" ? <StateChip state={loaded.view.state} /> : undefined}>
       {loaded?.status === "ok"
-        ? <><SheetReview view={loaded.view} seeds={loaded.seeds} drawn={loaded.drawn} /><SheetReferencePanel panel={loaded.reference} /></>
+        ? <><SheetReview view={loaded.view} edit={loaded.edit} seeds={loaded.seeds} drawn={loaded.drawn} /><SheetReferencePanel panel={loaded.reference} /></>
         : <p className="adm-empty" role="status">The bank could not be loaded right now. Reload the page in a minute.</p>}
     </AdminFrame>
   );

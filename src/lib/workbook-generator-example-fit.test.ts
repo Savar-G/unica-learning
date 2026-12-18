@@ -7,14 +7,9 @@ import type { DraftPage } from "./workbook-render";
 import { planNextWorkbook } from "./workbook-placement";
 import { keySolver } from "./workbook-solve-check";
 
-// #746: planning measured a worked example the AI writer builds itself (no code contract) with no example at all, so
-// the writer's longer example (the #744 review: U10 book 3, p80 printed 4 method lines in a room measured for 2)
-// overflowed its page at the final fit check. Planning must measure such a panel at least as tall as it prints.
-
 const PANELS = new Set(["worked-example", "watch-one", "reminder"]);
 const PLANNING_TOKEN = "token-000000000001";
 
-/** Each panel block's printed lines (its lines and every method's lines), by block index. */
 function panelLines(page: Pick<DraftPage, "content">): Map<number, number> {
   const out = new Map<number, number>();
   if (page.content?.kind !== "day") return out;
@@ -34,7 +29,6 @@ it.each([2, 3])("U10 book %i: no writer-built worked example prints taller than 
   if (!placed.ok) throw new Error(placed.reason);
   const measured = new Map<number, Map<number, number>>();
   const fit: FitCheck = { fits: async (page) => {
-    // Planning measures its pages with the fixed budget token; the written page has its own.
     if (page.qrToken === PLANNING_TOKEN) {
       const seen = measured.get(page.number) ?? new Map<number, number>();
       for (const [i, n] of panelLines(page)) seen.set(i, Math.max(seen.get(i) ?? 0, n));
@@ -55,7 +49,6 @@ it.each([2, 3])("U10 book %i: no writer-built worked example prints taller than 
   if (generated.status !== "stored") return;
   const taller = generated.draft.pages.flatMap((p) => [...panelLines(p)].flatMap(([i, printed]) => {
     const planned = measured.get(p.number)?.get(i);
-    // (A panel planning never measured fails too: its room was never kept.)
     return planned === undefined || printed > planned ? [{ page: p.number, block: i, printed, planned: planned ?? null }] : [];
   }));
   expect(taller).toEqual([]);
@@ -85,7 +78,6 @@ it.each(["fits", "fullness", "overflow"] as const)("rechecks a shorter writer-bu
   expect(generated.status).toBe("stored");
   if (generated.status !== "stored") return;
   const page = generated.draft.pages.find(p => p.day === 8 && p.type === "practice")!;
-  // #1248: room left is a warning on the page; overflow still fails.
   expect(page.fit.status).toBe(outcome === "overflow" ? "failed" : "fits");
   if (outcome === "fullness") expect(page.fit).toMatchObject({ warnings: [{ kind: "fullness" }] });
   expect(finalChecks.length).toBeGreaterThan(1);

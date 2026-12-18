@@ -1,9 +1,3 @@
-// Gives a test family the demo child of Maya's admin test calls (#323): see src/lib/maya-demo-child.ts for what it
-// makes and the rule that it changes only the child it made (its marker row in public.maya_demo_children).
-//
-// Usage: npm run maya:demo-child -- --parent <test family's parent id>
-// The secret key comes from SUPABASE_SECRET_KEY, else from the Supabase Management API with the token in
-// SUPABASE_ACCESS_TOKEN or the macOS Keychain item "supabase-pagewise".
 import { execFileSync } from "node:child_process";
 import { randomInt } from "node:crypto";
 import { parseArgs } from "node:util";

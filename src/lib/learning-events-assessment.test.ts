@@ -3,9 +3,6 @@ import { learningEvents } from "@/lib/learning-events";
 import { backfillAssessmentEvents, type AssessmentAnswer } from "@/lib/learning-events-assessment";
 import { memoryLearningEventStore } from "@/lib/learning-events-memory";
 
-// Events from assessment answers (#302): a finished test's answers become learning events before workbooks or calls
-// exist, read back by child and time; a second backfill of the same test adds none.
-
 const TEST = { assessmentId: "00000000-0000-4000-8000-0000000000e1", parentId: "00000000-0000-4000-8000-0000000000a1", childId: "00000000-0000-4000-8000-0000000000c1" };
 const FAMILIES = { children: [{ id: TEST.childId, parentId: TEST.parentId }], tests: [{ id: TEST.assessmentId, childId: TEST.childId }] };
 const DAY = { from: "2026-10-29T00:00:00.000Z", to: "2026-10-30T00:00:00.000Z" };
@@ -55,7 +52,6 @@ describe("events from assessment answers", () => {
     });
     expect(await events.read(TEST.childId, DAY)).toEqual([
       { ...base("s1-1", "00000000-0000-4000-8000-000000000101"), skill: { standard: "2.4", skills: ["2.4-add-within-100"] }, result: "right", mistake: null, timeMs: 21_000, occurredAt: "2026-10-29T15:00:21.000Z" },
-      // No answered-at time (an answer stored before #184): the time the answer was stored.
       { ...base("s1-2", "00000000-0000-4000-8000-000000000102"), skill: { standard: "2.4", skills: ["2.4-subtract-within-100"] }, result: "wrong", mistake: "O1", timeMs: 30_000, occurredAt: "2026-10-29T15:01:00.000Z" },
       { ...base("s1-3", "00000000-0000-4000-8000-000000000103"), skill: { standard: "2.4", skills: ["2.4-add-within-100"] }, result: "blank", mistake: null, timeMs: 5_000, occurredAt: "2026-10-29T15:02:00.000Z" },
     ]);

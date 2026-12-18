@@ -1,13 +1,3 @@
-// UNI-331 (A26): writes src/lib/assessment-v2-sim/real-ladder.json, the public structure of the frozen ladder that
-// `npm run assessment:bars` simulates on. It reads the latest snapshot of every frozen level that is not retired, as the
-// placement test does, and keeps only each level's name, snapshot hash, groups and topics' codes, tested flags and
-// builds-on links (extractLadderStructure). The manifest's strict check refuses any other field, so no title, question,
-// answer, sheet or note reaches the repo. The file is written the same way every time: keys sorted, LF line ends.
-// Read only: it never writes to the bank.
-//
-// Run: npm run assessment:bars:export [-- --check] [-- --out=<path>]
-//   SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) and SUPABASE_SECRET_KEY come from the environment, else from .env.local.
-//   --check writes nothing and exits 1 when the committed file differs from the bank.
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createClient } from "@supabase/supabase-js";

@@ -5,9 +5,6 @@ import { bookSignals } from "./workbook-signals";
 import { legacyCases, progressFixture, syntheticMiss } from "./workbook-progress-plan.fixture";
 import { previewNextWorkbookPlan, type WorkbookPlanPreviewInput } from "./workbook-progress-plan";
 
-// Exact public inputs and outputs captured before the optional planner edit, at 051215df.
-// The 20-case artifact SHA256 is fe1476705042bf2a2e1571bcd4448bcb913d110ce6b308c1be6ffdf8ef287a0a.
-// Keep these fixed hashes available to shallow CI checkouts without Git history.
 const LEGACY_EXPECTED: Record<string, { input: string; result: string }> = {
   "U4-steps-plain": {
     "input": "556245540a8bf5e7c40b1a2a49cbe570b6548e4fc6516ed6404c9190bee30e2d",
@@ -97,7 +94,6 @@ function preview(f: WorkbookPlanPreviewInput) {
   const r = previewNextWorkbookPlan(f);
   expect(r.ok, JSON.stringify(r)).toBe(true);
   if (!r.ok) throw new Error(r.reason);
-  // Replaying the public planner must produce the complete same plan, not only the metadata.
   expect(planWorkbook(r.planningInput)).toEqual({ ok: true, plan: r.plan });
   return r;
 }
@@ -403,7 +399,6 @@ describe("bounded refusal and input ownership", () => {
   it("returns an explicit refusal when a selected target cannot be scheduled", () => {
     const f = progressFixture(80, 100, 2, 4, "1.1-read-write-20");
     expect(previewNextWorkbookPlan(f)).toEqual({ ok: false, version: 1, reason: "unsupported-plan-policy", policy: "target-not-scheduled" });
-    // The same target fits once its required skill has an explicit proven prefix.
     f.planning.passed = { ...f.planning.passed, "1.1-count-to-20": 4 };
     const r = preview(f);
     assertHeld(r.plan, f.curriculum.skill.id, 2);

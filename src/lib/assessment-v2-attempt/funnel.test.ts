@@ -6,11 +6,8 @@ import {
   type FunnelMarks, type PlacementFunnelEvent,
 } from "./funnel";
 
-// The launch funnel (UNI-332): six events, each once per test, each with its own few fields, never a parent detail and
-// never a child's grade. All values are invented.
 const ATTEMPT = "11111111-2222-4333-8444-555555555555";
 const ALL = Object.values(PLACEMENT_FUNNEL_EVENTS);
-/** Everything a caller might wrongly pass along: parent details, child details and ids. */
 const LEAKY = {
   email: "parent@example.com", parentId: "p-1", parent_id: "p-1", parentName: "Pat Example", name: "Sam", firstName: "Sam", childName: "Sam",
   childId: "c-1", phone: "604-555-0100", postal: "V5K 0A1", postalCode: "V5K 0A1", province: "BC", country: "CA", subdivision: "BC", region: "BC",
@@ -35,7 +32,6 @@ function funnel(marks: FunnelMarks | null = memoryMarks()) {
   return { track, funnel: createPlacementFunnel({ track, marks: () => marks }) };
 }
 
-/** Every key and string value a sent event carried. */
 const carried = (calls: [string, Record<string, unknown>][]) => calls.flatMap(([, props]) => Object.entries(props));
 
 describe("the funnel's six events", () => {
@@ -43,7 +39,6 @@ describe("the funnel's six events", () => {
     expect(ALL).toEqual([
       "placement_test_started", "placement_test_finished", "placement_questions_asked", "placement_early_sign", "placement_email_entered", "placement_test_flagged",
     ]);
-    // Never the v1 test's events, so the two funnels never mix.
     for (const event of ["test_start", "test_finish", "test_pace", "report_open"]) expect(isPlacementFunnelEvent(event)).toBe(false);
   });
 

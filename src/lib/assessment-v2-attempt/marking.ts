@@ -1,10 +1,8 @@
 import { MAX_ANSWER_DIGITS } from "@/lib/workbook-v2/bank/answer-limits";
 import { pairCoordinate } from "@/lib/workbook-v2/bank/pair-response";
-// Marks the boxes a child wrote against a question's answer key (UNI-316). Exact: numbers compare as scaled BigInt
-// decimals and fractions by cross-multiplication, so no floating-point drift. A box that is not a number of the form
-// (empty, letters, a zero denominator, a negative remainder, the wrong count of boxes) is refused, not marked wrong.
+// External (IEEE 754): compare decimals and fractions as exact BigInt rationals to avoid floating-point precision drift.
 import type { QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
-import { isCollectedPolynomialKey, isCompleteFactorizationKey, matchesCollectedPolynomial, matchesCompleteFactorization, polynomialResponse } from "@/lib/workbook-v2/placement-polynomial";
+import { isCollectedPolynomialKey, isCompleteFactorizationKey, matchesCollectedPolynomial, matchesCompleteFactorization, matchesFactoredResponse, polynomialResponse } from "@/lib/workbook-v2/placement-polynomial";
 
 type Marked = { ok: true; right: boolean; normalized: string[] };
 type FractionMark = Marked & { valueRight: boolean; formRight: boolean };
@@ -22,7 +20,6 @@ const TEN = BigInt(10);
 
 interface Decimal { digits: bigint; scale: number }
 
-/** A decimal as an integer and a power of ten, or null when the text is not a decimal number. */
 function decimalOf(text: string): Decimal | null {
   const match = DECIMAL.exec(text.trim());
   if (!match) return null;
@@ -35,7 +32,6 @@ function decimalOf(text: string): Decimal | null {
 const pow10 = (n: number): bigint => TEN ** BigInt(n);
 const sameDecimal = (a: Decimal, b: Decimal): boolean => a.digits * pow10(b.scale) === b.digits * pow10(a.scale);
 
-/** The shortest text of a decimal: no sign on zero, no leading zeros, no trailing fraction zeros. */
 function decimalText({ digits, scale }: Decimal): string {
   const negative = digits < ZERO;
   let text = (negative ? -digits : digits).toString().padStart(scale + 1, "0");
@@ -55,7 +51,6 @@ export function gcd(a: bigint, b: bigint): bigint {
 const boxesError = (count: number, got: number) => ({ ok: false as const, error: `This answer needs ${count} box${count === 1 ? "" : "es"}, not ${got}.` });
 
 type AnswerForm = QuestionAnswer["form"];
-/** The child's boxes read as their form's numbers, or why the form cannot mark them. Needs no answer key. */
 interface MixedNumber { whole: bigint; top: bigint; bottom: bigint }
 type ReadBoxes = { ok: true; coordinates: string[] } | { ok: true; number: Decimal } | { ok: true; whole: [bigint, bigint] } | { ok: true; mixed: MixedNumber } | Refusal;
 
@@ -85,17 +80,14 @@ function readBoxes(form: Exclude<AnswerForm, "collected_polynomial" | "complete_
     return { ok: false, error: form === "solution_pair" ? "Enter both x and y as exact numbers." : "Enter x, y and z as exact numbers." };
   }
   if (boxes.length !== 2) return boxesError(2, boxes.length);
-  const [first, second] = boxes.map(integerOf);
+  const first = integerOf(boxes[0]);
+  const second = form === "quotient_remainder" && boxes[1].trim() === "" ? ZERO : integerOf(boxes[1]);
   if (first === null || second === null) return { ok: false, error: "Write a whole number in each box." };
   if (form === "fraction" && second === ZERO) return { ok: false, error: "The bottom number cannot be 0." };
   if (form === "quotient_remainder" && second < ZERO) return { ok: false, error: "The remainder cannot be negative." };
   return { ok: true, whole: [first, second] };
 }
 
-/**
- * Why the form cannot mark these boxes, or null when it can. The child's screen enables Submit only on null, so the pad
- * and the marking accept exactly the same answers (UNI-321 D13).
- */
 export function boxesProblem(form: AnswerForm, boxes: readonly string[]): string | null {
   if (form === "collected_polynomial") {
     return polynomialResponse(boxes) === null ? "Write one expression." : null;
@@ -118,7 +110,9 @@ export function markAnswerV2(submittedBoxes: readonly string[], expected: Questi
     if (expected.boxes.length !== 1 || !isCollectedPolynomialKey(expected.boxes[0])) {
       return { ok: false, error: "The question's answer is not a collected polynomial." };
     }
-    return { ok: true, right: matchesCollectedPolynomial(value, expected.boxes[0]), normalized: [value] };
+    const key = expected.boxes[0];
+    const right = matchesCollectedPolynomial(value, key) || (expected.allowFactoredPolynomial === true && matchesFactoredResponse(value, key));
+    return { ok: true, right, normalized: [value] };
   }
   if (expected.form === "complete_factorization") {
     const value = polynomialResponse(submittedBoxes);

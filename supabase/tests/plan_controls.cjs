@@ -1,4 +1,3 @@
-// Disposable local PostgreSQL only. No hosted URL, password or provider key.
 const {Client}=require('pg');
 const {readFileSync}=require('node:fs');
 const {randomUUID}=require('node:crypto');

@@ -4,7 +4,6 @@ import { useState } from "react";
 import type { ReviewComment } from "@/lib/workbook-edit";
 import type { LayoutResolution } from "@/lib/workbook-layout-edit";
 
-/** Review results are explicit. A partial result never closes its comment. */
 export function WorkbookLayoutReview({ comments, pages, busy, apply }: {
   comments: ReviewComment[]; pages: number[]; busy: boolean; apply(body: object): Promise<boolean>;
 }) {

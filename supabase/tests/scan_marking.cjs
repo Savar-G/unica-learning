@@ -1,4 +1,3 @@
-// Synthetic, disposable Unix-socket PostgreSQL tests. Never accepts a URL, password or hosted connection.
 const { Client } = require('pg');
 const { readFileSync } = require('node:fs');
 const { randomUUID, createHash } = require('node:crypto');
@@ -36,6 +35,7 @@ const copy = v => JSON.parse(JSON.stringify(v));
   await db.query(sql('20261106_scan_marking_sheet_check.sql'));
   await db.query(sql('20261106_scan_recheck_admission.sql'));
   await db.query(sql('20261108021747_scan_marking_queue.sql'));
+  await db.query(sql('20261213071408_release_scan_calibration_timeout.sql'));
  }
  let passed=0,failures=0;
  async function test(name,run){try{await run();passed++;console.log('PASS',name);}catch(e){failures++;console.log('FAIL',name,e.stack);}}
@@ -151,19 +151,16 @@ const copy = v => JSON.parse(JSON.stringify(v));
  });
  await test('recovery queue gives the oldest sent photo first, restarts after the end, and locks its cursor (#726)',async()=>{
   const fs=[await fixture(),await fixture(),await fixture()];
-  // Sent long before every other fixture, newest id first, so sent_at (not id) sets the order.
   const sorted=[...fs].sort((a,b)=>b.photo.localeCompare(a.photo));
   for(const [n,f] of sorted.entries()) await db.query("update scan_photos set sent_at=timestamptz '2000-01-01'+make_interval(secs=>$2) where id=$1",[f.photo,n]);
   const next=async(c=db)=>(await c.query('select recover_scan_marking_oldest(1) v')).rows[0].v;
   await db.query('update scan_marking_queue_cursor set after_sent_at=null,after_id=null');
   for(const f of sorted){const got=await next();assert.equal(got.length,1);assert.equal(got[0].photo,f.photo);assert.deepEqual(Object.keys(got[0]).sort(),['child','parent','photo']);}
-  // The end of the list: [] and the cursor goes back to the start, so the next call has the oldest again.
   await db.query("update scan_marking_queue_cursor set (after_sent_at,after_id)=(select sent_at,id from scan_photos where sent_at is not null order by sent_at desc,id desc limit 1)");
   assert.deepEqual(await next(),[]);
   assert.deepEqual((await db.query('select after_sent_at,after_id from scan_marking_queue_cursor')).rows[0],{after_sent_at:null,after_id:null});
   assert.equal((await next())[0].photo,sorted[0].photo);
   await db.query('update scan_marking_queue_cursor set (after_sent_at,after_id)=(select sent_at,id from scan_photos where id=$1)',[sorted[0].photo]);
-  // Two runs at once: the second call waits on the cursor lock, then gets the next photo, never the same one.
   const a=await open(),b=await open();
   try{
    await a.query('begin');const first=(await a.query('select recover_scan_marking_oldest(1) v')).rows[0].v;
@@ -237,6 +234,84 @@ const copy = v => JSON.parse(JSON.stringify(v));
   assert.deepEqual(started,{status:'started',previous:old});
   const held=(await db.query('select begin_scan_calibration($1,$2,$3) v',[f.p,f.photo,randomUUID()])).rows[0].v;
   assert.equal(held.status,'busy');assert.equal((await db.query('select lease_token from scan_calibrations where photo_id=$1',[f.photo])).rows[0].lease_token,next);
+ });
+ await test('calibration timeouts release the family slot and refund only the timed-out attempt', async () => {
+  const f = await fixture();
+  const begin = async token => (await db.query('select begin_scan_calibration($1,$2,$3) v', [f.p, f.photo, token])).rows[0].v;
+  const release = async token => (await db.query('select release_scan_calibration_timeout($1,$2,$3) v', [f.p, f.photo, token])).rows[0].v;
+  const attempts = async () => (await db.query('select attempts from scan_calibrations where photo_id=$1', [f.photo])).rows[0]?.attempts ?? 0;
+  const expire = () => db.query("update scan_calibrations set lease_until=clock_timestamp()-interval '1 second' where photo_id=$1", [f.photo]);
+  await db.query('delete from scan_calibrations where photo_id=$1', [f.photo]);
+  const first = randomUUID();
+  assert.equal((await begin(first)).status, 'started');
+  assert.equal(await release(first), true);
+  assert.equal(await release(first), false);
+  assert.equal(await attempts(), 0);
+
+  assert.equal((await begin(randomUUID())).status, 'started');
+  await expire();
+  for (let i = 0; i < 2; i++) {
+   const token = randomUUID();
+   assert.equal((await begin(token)).status, 'started');
+   assert.equal(await attempts(), 2);
+   assert.equal(await release(token), true);
+   assert.equal(await release(token), false);
+   assert.equal(await attempts(), 1);
+   assert.equal((await db.query('select scan_active_jobs($1)::int v', [f.p])).rows[0].v, 0);
+  }
+  for (let i = 0; i < 4; i++) {
+   assert.equal((await begin(randomUUID())).status, 'started');
+   await expire();
+  }
+  assert.equal((await begin(randomUUID())).status, 'refused');
+  assert.equal(await attempts(), 5);
+ });
+ await test('a photo that always times out gets three refunds and then reaches the five-attempt limit', async () => {
+  const f = await fixture();
+  const begin = async token => (await db.query('select begin_scan_calibration($1,$2,$3) v', [f.p, f.photo, token])).rows[0].v;
+  await db.query('delete from scan_calibrations where photo_id=$1', [f.photo]);
+  for (let attempt = 1; attempt <= 8; attempt++) {
+   const token = randomUUID();
+   assert.equal((await begin(token)).status, 'started');
+   const released = (await db.query('select release_scan_calibration_timeout($1,$2,$3) v', [f.p, f.photo, token])).rows[0].v;
+   assert.equal(released, attempt <= 3);
+   if (released) {
+    assert.equal((await db.query('select 1 from scan_calibrations where photo_id=$1', [f.photo])).rowCount, 0);
+   } else {
+    assert.equal((await begin(randomUUID())).status, 'busy');
+    await db.query("update scan_calibrations set lease_until=clock_timestamp()-interval '1 second' where photo_id=$1", [f.photo]);
+   }
+  }
+  assert.equal((await begin(randomUUID())).status, 'refused');
+  const calibration = (await db.query('select attempts, result from scan_calibrations where photo_id=$1', [f.photo])).rows[0];
+  assert.deepEqual(calibration, { attempts: 5, result: { reason: 'failed' } });
+  assert.equal((await db.query('select timeout_refunds from scan_photos where id=$1', [f.photo])).rows[0].timeout_refunds, 3);
+ });
+ await test('calibration timeout release rejects finished, expired, stale and foreign leases', async () => {
+  const f = await fixture(), other = await fixture();
+  const release = async (parent, token) =>
+   (await db.query('select release_scan_calibration_timeout($1,$2,$3) v', [parent, f.photo, token])).rows[0].v;
+  assert.equal(await release(f.p, f.cal), false);
+  await db.query("update scan_calibrations set state='running',result=null,lease_until=clock_timestamp()-interval '1 second' where photo_id=$1", [f.photo]);
+  assert.equal(await release(f.p, f.cal), false);
+  const next = randomUUID();
+  assert.equal((await db.query('select begin_scan_calibration($1,$2,$3) v', [f.p, f.photo, next])).rows[0].v.status, 'started');
+  assert.equal(await release(f.p, f.cal), false);
+  assert.equal(await release(other.p, next), false);
+  assert.equal(await release(f.p, other.cal), false);
+  assert.equal(await release(f.p, null), false);
+
+  for (const role of ['anon', 'authenticated']) {
+   await db.query('set role ' + role);
+   try { await assert.rejects(() => release(f.p, next), e => e.code === '42501'); }
+   finally { await db.query('reset role'); }
+  }
+  const row = (await db.query('select attempts, lease_token from scan_calibrations where photo_id=$1', [f.photo])).rows[0];
+  assert.deepEqual(row, { attempts: 2, lease_token: next });
+  await db.query('set role service_role');
+  try { assert.equal(await release(f.p, next), true); }
+  finally { await db.query('reset role'); }
+  assert.equal((await db.query("select finish_scan_calibration($1,$2,$3,'refused','{}',0) v", [f.p, f.photo, next])).rows[0].v, 'stale');
  });
  for(const terminal of ['deleted','expired']) await test(`unpublished intent recovers after concurrent profile save and ${terminal} image`,async()=>{
   const f=await fixture(),a=await open(),b=await open();await claim(f);await extraction(f);await apply(f);
@@ -389,6 +464,57 @@ const copy = v => JSON.parse(JSON.stringify(v));
   assert.equal(after[1].observation.certainty, 'not-read');
   assert.deepEqual(after[2].observation, final);
   assert.equal(after[2].owner_photo, null);
+ });
+ await test('unbilled OpenRouter 402s release their hold and stop admission without exhausting marking attempts', async () => {
+  const generationCheck = sql('20261107015353_scan_marking_evaluation_clean429.sql')
+    .match(/create function public\.scan_marking_evaluation_has_generation\(p jsonb\)[\s\S]*?end \$\$;/);
+  assert(generationCheck);
+  await db.query(generationCheck[0]);
+  for (const name of [
+    '20261114023202_scan_marking_clean_failures.sql',
+    '20261114051938_scan_marking_escalation.sql',
+    '20261114200240_scan_marking_no_blank_reread.sql',
+    '20261124013816_scan_claim_retake_holds.sql',
+    '20261213184100_scan_marking_credit_backoff.sql',
+  ]) await db.query(sql(name));
+  await budget();
+  await price();
+  const first = await fixture(), second = await fixture();
+  const command = (action, f, token, data = {}) => db.query(
+    'select public.scan_marking_automatic_command($1,$2,$3,$4,$5) v', [action, f?.p ?? null, f?.photo ?? null, token, data],
+  ).then(r => r.rows[0].v);
+  const credit = { failure: 'credit-limit', status: 402, retryAfterMs: 123000,
+    body: JSON.stringify({ error: { code: 402, message: 'In-flight limit', metadata: {
+      limit_source: 'openrouter_in_flight_budget', reason: 'in_flight_budget_exhausted',
+    } } }) };
+  const sonnet = { model: 'anthropic/claude-sonnet-5.5' };
+  const take = f => command('claim', f, f.token, { hash: f.hash, items: [{ expected: f.expected, observation: f.observation }] });
+  assert.equal((await take(first)).items.length, 1);
+  assert.equal((await take(second)).items.length, 1);
+  for (let attempt = 1; attempt <= 9; attempt++) {
+    const { dispatch } = await command('admit', first, first.token, sonnet);
+    assert(dispatch);
+    assert.equal(await command('settle', null, dispatch, credit), 'clean');
+    const record = (await db.query('select charged_micros, settled_at, credit_retry_at from scan_marking_spend where id=$1', [dispatch])).rows[0];
+    assert.equal(record.charged_micros, '0');
+    assert(record.credit_retry_at.getTime() - record.settled_at.getTime() >= 123000);
+    assert.equal(await command('settle', null, dispatch, credit), 'clean');
+    assert.equal(await command('admit', second, second.token, sonnet), 'budget');
+    await db.query("update scan_marking_spend set credit_retry_at=now()-interval '1 second' where id=$1", [dispatch]);
+  }
+  assert.equal((await db.query('select dispatches,deferrals from scan_marking_jobs where photo_id=$1', [first.photo])).rows[0].deferrals, 0);
+  const [mark] = (await db.query('select observation from public.scan_marking_items where page_id=$1', [first.page])).rows;
+  const before = mark.observation;
+  assert.equal(before.state, 'pending');
+  assert.equal(before.issue ?? null, null);
+
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    const { dispatch } = await command('admit', first, first.token, sonnet);
+    assert(dispatch);
+    assert.equal(await command('settle', null, dispatch, { ...credit, body: '{"error":{"code":402,"message":"unknown"}}' }), true);
+    assert.equal((await db.query('select charged_micros from scan_marking_spend where id=$1', [dispatch])).rows[0].charged_micros, null);
+  }
+  assert.equal(await command('admit', first, first.token, sonnet), 'attempts');
  });
  console.log(JSON.stringify({passed,failures,limits:{perTenMinutes:40,perDay:60,concurrentUploads:2,activeJobs:1,queuedJobs:8,inputBytes:20971520,decodedPixels:48000000,familyBytes:2147483648},proof:'local synthetic SQL, not hosted Storage API'}));await db.end();process.exitCode=failures?1:0;
 })().catch(e=>{console.error(e);process.exitCode=1});

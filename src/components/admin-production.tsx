@@ -1,12 +1,8 @@
-// Workbooks > Production (D-313, D-315): the stage tracker, which filters the page, then each child's current book in
-// four groups (Needs you, In progress, Out the door, Done). The stages come from src/lib/admin-production.ts. Each card
-// has one action, at the place where that action is done; "Prepare workbook" is the child page's own control. A server
-// component; the refresh while a book is being made and the prepare button are the only client parts.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { WorkerStatus } from "@/lib/admin-store";
 import {
-  NEEDS_YOU, STAGE_TEXT, checkLines, faceColor, groupBooks, makingView, shortWhen, stageCounts, type Book, type Stage,
+  NEEDS_YOU, STAGE_TEXT, V2_DRAFT_LINE, checkLines, faceColor, groupBooks, isV2Draft, makingView, shortWhen, stageCounts, type Book, type Stage,
 } from "@/lib/admin-production";
 import { ADMIN_WORKBOOKS_PATH, adminParentPath, adminWorkbookPath, adminWorkbookRunPath } from "@/lib/admin-view";
 import { Chip, TestTag, type Tone } from "@/components/admin";
@@ -16,7 +12,6 @@ import { waitingLine } from "@/components/admin-workbook-runs";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import "./admin-production.css";
 
-/** How often the page reads again while a book is being made. Light: only the current runs' checks are read. */
 const REFRESH_SECONDS = 15;
 
 const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
@@ -46,7 +41,6 @@ function Checks({ book }: { book: Book }) {
   </ul>;
 }
 
-/** What the card says about where the book is. */
 function Detail({ book, now, worker }: { book: Book; now: Date; worker?: WorkerStatus | null }): ReactNode {
   const w = book.workbook;
   switch (book.stage) {
@@ -66,7 +60,7 @@ function Detail({ book, now, worker }: { book: Book; now: Date; worker?: WorkerS
       </div>;
     }
     case "review": {
-      if (!book.run) return <p className="adm-pd-text">Taken back to draft for changes.</p>;
+      if (!book.run) return <p className="adm-pd-text">{isV2Draft(book) ? V2_DRAFT_LINE : "Taken back to draft for changes."}</p>;
       const c = book.run.counts;
       return <p className="adm-pd-text">{c ? `${pl(c.pages, "page", "pages")}, ${pl(c.questions, "question", "questions")}.` : "The draft is ready."}</p>;
     }
@@ -77,7 +71,6 @@ function Detail({ book, now, worker }: { book: Book; now: Date; worker?: WorkerS
   }
 }
 
-/** The card's one action, at the place where it is done. Home's production panel shows the same action. */
 export function BookAction({ book, runner }: { book: Book; runner: "mac" | "server" }): ReactNode {
   const go = (href: string, text: string, primary: boolean) => <Link className={`btn adm-btn${primary ? "" : " ghost"}`} href={href} prefetch={false}>{text}</Link>;
   const w = book.workbook;
@@ -85,7 +78,9 @@ export function BookAction({ book, runner }: { book: Book; runner: "mac" | "serv
     case "none": return <PrepareWorkbook childId={book.childId} child={book.child} runner={runner} label="Prepare workbook" />;
     case "making": return go(adminWorkbookRunPath(book.run!.run.id), "Open run", false);
     case "review": return book.run ? go(adminWorkbookRunPath(book.run.run.id), "Review draft", true)
-      : book.draftRunId ? go(adminWorkbookRunPath(book.draftRunId), "Review draft", true) : w ? go(adminWorkbookPath(w.id), "Open workbook", true) : null;
+      : book.draftRunId ? go(adminWorkbookRunPath(book.draftRunId), "Review draft", true)
+      : w && isV2Draft(book) ? go(`${adminWorkbookPath(w.id)}#print-and-ship`, "Review v2 book", true)
+      : w ? go(adminWorkbookPath(w.id), "Open workbook", true) : null;
     case "approved": return w ? go(`${adminWorkbookPath(w.id)}#print-and-ship`, "Mark printed", false) : null;
     case "printed": return w ? go(`${adminWorkbookPath(w.id)}#print-and-ship`, "Mark shipped", false) : null;
     case "shipped": return w ? go(`${adminWorkbookPath(w.id)}#workbook-delivery`, "Confirm delivery", false) : null;
@@ -119,7 +114,6 @@ function BookCard({ book, now, worker, runner }: { book: Book; now: Date; worker
   </article>;
 }
 
-/** The stage tracker: each stage with its count and faces; each one a link that shows only its books. */
 function Tracker({ books, stage }: { books: Book[]; stage: Stage | null }) {
   const total = stageCounts(books).reduce((n, s) => n + s.count, 0);
   return <section className="adm-pd-lead" aria-labelledby="pd-stages">
@@ -132,10 +126,6 @@ function Tracker({ books, stage }: { books: Book[]; stage: Stage | null }) {
   </section>;
 }
 
-/**
- * The tracker's stages, each a link to Production showing only that stage. Vertical in a narrow box, a row of seven
- * in a wide one. Home shows it too, in its production panel. `stage`: the stage the page shows now.
- */
 export function StageTrack({ books, stage = null }: { books: readonly Book[]; stage?: Stage | null }) {
   const stages = stageCounts(books);
   return <ol className="adm-pd-stages">
@@ -154,10 +144,6 @@ export function StageTrack({ books, stage = null }: { books: readonly Book[]; st
   </ol>;
 }
 
-/**
- * The Production board. `stage`: show only this stage (?stage=). `showOlder`: Done shows every delivered book
- * (?older=1). `runner`: where a prepared workbook is made, for the prepare button's words.
- */
 export function ProductionBoard({ books, now, stage = null, showOlder = false, worker, runner, incomplete = false }: {
   books: Book[]; now: Date; stage?: Stage | null; showOlder?: boolean; worker?: WorkerStatus | null; runner: "mac" | "server"; incomplete?: boolean;
 }) {

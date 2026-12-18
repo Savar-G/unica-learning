@@ -4,13 +4,12 @@ const ID = "00000000-0000-4000-8000-000000000001";
 const LEASE = "00000000-0000-4000-8000-000000000002";
 const f = vi.hoisted(() => ({
   marked: true, photo: true, downloads: [] as string[], calibration: null as null | { state: string; lease_token: string; result: { parts: string[]; sheetCheck?: number } | null },
-  run: 0, read: 0, signedOutDuringRead: false, active: true,
+  run: 0, read: 0, signedOutDuringRead: false, active: true, sentAt: null as string | null,
   photoChild: null as string | null, plan: { open: true, reason: "open" } as { open: boolean; reason: string }, asked: [] as unknown[],
 }));
 const ai = vi.hoisted(() => vi.fn(() => { throw new Error("S2b must not dispatch AI"); }));
 vi.mock("@/lib/ai-client", () => ({ aiClient: ai }));
 vi.mock("@/lib/scan-pages-access", () => ({ markedFamily: async () => f.marked }));
-// The real admission rule, with the plan gate answered by the test (the dashboard's gate is not on main yet).
 vi.mock("@/lib/scan-marking-access", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/scan-marking-access")>();
   const gate = async (input: { parentId: string; childId: string }) => { f.asked.push(input); return f.plan as never; };
@@ -26,7 +25,7 @@ vi.mock("@/lib/scan-photo-server", () => ({
   SCAN_HEADERS: { "Cache-Control": "private, no-store, max-age=0" }, SCAN_BUCKET: "scan-photos",
   scanJson: (data: unknown, status = 200) => Response.json(data, { status }),
   scanSession: async () => {
-    const row = () => (f.photo ? { id: ID, parent_id: "family", state: "saved", created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86400000).toISOString() } : null);
+    const row = () => (f.photo ? { id: ID, parent_id: "family", state: "saved", sent_at: f.sentAt, created_at: new Date().toISOString(), expires_at: new Date(Date.now() + 86400000).toISOString() } : null);
     const one = (data: unknown) => ({ eq: () => ({ eq: () => ({ maybeSingle: async () => ({ data }) }), maybeSingle: async () => ({ data }) }) });
     return {
       parent: "family", active: async () => f.active,
@@ -47,13 +46,12 @@ const part = (name: string) => PART(new Request(`${url}/${name}`), { params: Pro
 const post = (origin = "https://unicalearning.com") => POST(new Request(url, { method: "POST", headers: { Origin: origin } }), { params });
 
 beforeEach(() => {
-  Object.assign(f, { photoChild: null, plan: { open: true, reason: "open" }, asked: [], marked: true, photo: true, downloads: [], run: 0, read: 0, signedOutDuringRead: false, active: true, calibration: { state: "ready", lease_token: LEASE, result: { parts: ["straight", "crop-3"], sheetCheck: 1 } } });
+  Object.assign(f, { photoChild: null, plan: { open: true, reason: "open" }, asked: [], marked: true, photo: true, downloads: [], run: 0, read: 0, signedOutDuringRead: false, active: true, sentAt: null, calibration: { state: "ready", lease_token: LEASE, result: { parts: ["straight", "crop-3"], sheetCheck: 2 } } });
   ai.mockClear();
 });
 
 describe("the preview route", () => {
   it("is for test families and admins only, whatever the Scan pages switch says", async () => {
-    // Disproved if an ordinary family reaches the job or a file when SCAN_PAGES_ENABLED is on.
     vi.stubEnv("SCAN_PAGES_ENABLED", "on");
     f.marked = false;
     expect((await GET(new Request(url), { params })).status).toBe(404);
@@ -94,8 +92,15 @@ describe("a crop's image route", () => {
     expect(f.downloads).toEqual([`family/${ID}/${LEASE}-crop-3.jpg`]);
   });
 
+  it("rechecks unsent version-one crops while keeping earlier sent results available", async () => {
+    f.calibration!.result!.sheetCheck = 1;
+    expect((await part("straight")).status).toBe(404);
+    expect(f.downloads).toEqual([]);
+    f.sentAt = "2026-12-11T12:00:00Z";
+    expect((await part("straight")).status).toBe(200);
+  });
+
   it("reads no Storage for a part the calibration does not hold, a malformed name, or a running calibration", async () => {
-    // Disproved if a browser can choose a path. Each name here must stop before Storage.
     for (const name of ["crop-9", "photo", "photo.jpg", "../photo.jpg", `${LEASE}-crop-3`, "crop-3.jpg"]) expect((await part(name)).status, name).toBe(404);
     f.calibration = { state: "running", lease_token: LEASE, result: null };
     expect((await part("crop-3")).status).toBe(404);
@@ -105,7 +110,6 @@ describe("a crop's image route", () => {
   });
 
   it("serves no part of a ready result made before the sheet check (#456)", async () => {
-    // Disproved if crops a photo had before the sheet check, which may hold another sheet's answers, can still be read.
     f.calibration = { state: "ready", lease_token: LEASE, result: { parts: ["straight", "crop-3"] } };
     expect((await part("crop-3")).status).toBe(404);
     f.calibration = { state: "ready", lease_token: LEASE, result: { parts: ["straight", "crop-3"], sheetCheck: 0 } };

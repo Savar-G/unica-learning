@@ -1,4 +1,3 @@
-// Workbook 1 before purchase. Keep the same position, pace and story inputs as the publisher.
 import type { TopicRef } from "@/lib/assessment-v2";
 import { readLevelConfig } from "@/lib/workbook-v2/assemble/level-config";
 import { MAX_SHEETS, planBookDays, planBookVolumes, type BookSheetJson } from "@/lib/workbook-v2/assemble/plan-book";
@@ -12,7 +11,6 @@ export type ReportTopic = Pick<CoverTopic, "code" | "title">;
 export interface ReportStart extends ReportTopic {
   levelId: string;
   levelName: string;
-  /** One-based topic position in this level's snapshot, when available. */
   index: number | null;
   total: number | null;
 }
@@ -42,7 +40,6 @@ export function snapshotStart(snapshot: Snapshot, start: { sheetId: string } | T
   };
 }
 
-/** The preview job can reconstruct the request with these same placeholder ids and QR texts. */
 export const previewBookId = (volume: number): string => `report-preview-book-${volume}`;
 export const previewQrText = (page: number): string => `report-preview/${page + 1}`;
 

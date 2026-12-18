@@ -14,12 +14,9 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// The parent's 4-digit PIN (#300): the child's desk asks for it before the child can leave. The row is read on the server
-// only (no parent can read it with their own session), so the page asks the PIN module whether one is set.
 export default async function Pin({ searchParams }: PageProps<"/account/pin">) {
   const id = await parentId(await sessionClient());
   if (!id) redirect("/sign-in");
-  // When the read fails, the page must not offer a first PIN: a parent who has one would see no current-PIN field.
   let isSet: boolean | null = null;
   try {
     isSet = (await serverPins()?.isSet(id)) ?? null;

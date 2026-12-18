@@ -3,8 +3,6 @@ import { checked } from "@/lib/assessment/scripted-child";
 import { createSession, nextQuestion, restoreSession, startAttempt, storedTest, submitAnswer, type Submission } from "@/lib/assessment";
 import { memoryAttemptStore, type MemoryTest } from "@/lib/test-attempt-memory";
 
-// The "Done checking" route (#253) only translates: the section goes to the test attempt module, and each result maps
-// to a status code and JSON, as the other test routes do. The module's store is the in-memory one.
 vi.mock("server-only", () => ({}));
 
 let signedIn: string | null;
@@ -26,7 +24,6 @@ const CHILD = "c41d0000-0000-4000-8000-000000000001";
 const TEST = "7e57a000-0000-4000-8000-000000000001";
 const ASHA = { grade: 4, province: "BC" } as const;
 
-/** Asha's open test (seed 7) with every stage 1 answer in, right: on the stage 1 grid. */
 function onStage1Grid(): MemoryTest {
   const test = storedTest(createSession(ASHA, 7));
   let session = restoreSession(test, []);

@@ -6,7 +6,6 @@ import { finishTest, nextStep, startStates, startTest } from "@/lib/test-attempt
 const T0 = Date.UTC(2026, 10, 12), HOUR = 3_600_000;
 const child = { id: "child-1", parentId: "parent-1", grade: 4, province: "BC" } as const;
 
-/** A real completed block test: rushed shape errors leave too little evidence, or careful answers allow scoring. */
 function family(scorable = false) {
   const created = createAdaptiveSession(child, 1);
   let session: Session = { ...created, adaptive: { ...created.adaptive!, version: 1 } };
@@ -26,7 +25,7 @@ function family(scorable = false) {
 it("lets a family start again immediately when a terminal block test cannot produce a report (#769)", async () => {
   const memory = family(), at = T0 + HOUR;
   const saved = structuredClone(memory.tests[0].answers);
-  expect((await startStates(memory.store, child.parentId, at)).get(child.id)).toEqual({ kind: "expired", attemptId: "a1" });
+  expect((await startStates(memory.store, child.parentId, at))!.get(child.id)).toEqual({ kind: "expired", attemptId: "a1" });
   expect(await startTest(memory.store, child.parentId, child.id, at, { restart: false, newSeed: () => 2 })).toEqual({ ok: false, error: "expired" });
   expect(await startTest(memory.store, child.parentId, child.id, at, { restart: true, newSeed: () => 2 }))
     .toEqual({ ok: true, id: "a2", resumed: false });
@@ -48,7 +47,7 @@ it.each(["read", "finish"])("expires an unscorable test on %s without making a r
 
 it("preserves a scorable adaptive test whose scoring request is retried after 24 hours", async () => {
   const memory = family(true), at = T0 + 72 * HOUR;
-  expect((await startStates(memory.store, child.parentId, at)).get(child.id)).toEqual({ kind: "finish", attemptId: "a1" });
+  expect((await startStates(memory.store, child.parentId, at))!.get(child.id)).toEqual({ kind: "finish", attemptId: "a1" });
   expect(await nextStep(memory.store, child.parentId, "a1", at)).toMatchObject({ ok: true, step: { status: "complete", sufficientEvidence: true } });
   expect(await startTest(memory.store, child.parentId, child.id, at, { restart: true, newSeed: () => 2 }))
     .toEqual({ ok: true, id: "a1", resumed: true });
@@ -63,7 +62,7 @@ it("keeps an unfinished adaptive test open even though it has not collected enou
     childId: child.id, seed: 1, test: storedTest(session), route: session.route, answers: [] }] });
   await memory.store.expire("a1", T0 + HOUR);
   expect(memory.tests[0].status).toBe("in_progress");
-  expect((await startStates(memory.store, child.parentId, T0 + HOUR)).get(child.id)).toMatchObject({ kind: "resume", attemptId: "a1" });
+  expect((await startStates(memory.store, child.parentId, T0 + HOUR))!.get(child.id)).toMatchObject({ kind: "resume", attemptId: "a1" });
 });
 
 it("shares one new test across two concurrent restart requests", async () => {

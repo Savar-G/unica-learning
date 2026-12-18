@@ -1,10 +1,12 @@
-// A story with two or three exact printed addends. Ordinary stories still use the slot solver.
 import { writtenFraction } from "../contract";
 import { isRecord } from "../shapes/shape";
+import { readRationalStory, solveRationalStory, type RationalStory } from "./rational-story";
 import { readExpr as readWholeStory, solve, type Expr } from "./solver";
 
 export interface FractionStory { fractionSum: readonly string[] }
-export type StoryExpr = Expr | FractionStory;
+export type FixedStory = FractionStory | RationalStory;
+export type StoryExpr = Expr | FixedStory;
+export const isFixedStory = (expr: StoryExpr): expr is FixedStory => "fractionSum" in expr || "rational" in expr;
 type StorySolution = { ok: true; value: string; lines: string[] } | { ok: false; problem: string };
 
 export function isStoryAddend(text: unknown): text is string {
@@ -16,6 +18,10 @@ export function isStoryAddend(text: unknown): text is string {
 }
 
 export function readStoryExpr(raw: unknown, slots: readonly string[]): { ok: true; expr: StoryExpr } | { ok: false; problem: string } {
+  if (isRecord(raw) && Object.hasOwn(raw, "rational")) {
+    const expr = slots.length === 0 ? readRationalStory(raw) : null;
+    return expr ? { ok: true, expr } : { ok: false, problem: "a fixed rational story needs a formula, ordered exact operands, an answer format and no variable slots" };
+  }
   if (!isRecord(raw) || !Object.hasOwn(raw, "fractionSum")) return readWholeStory(raw, slots);
   const addends = raw.fractionSum;
   if (Object.keys(raw).length !== 1 || slots.length !== 0 || !Array.isArray(addends)
@@ -45,6 +51,10 @@ function mixedAt(n: bigint, d: bigint): string {
 }
 
 export function solveStory(expr: StoryExpr, values: Readonly<Record<string, number>>): StorySolution {
+  if ("rational" in expr) {
+    const result = solveRationalStory(expr);
+    return result ? { ok: true, ...result } : { ok: false, problem: "the formula must give an exact nonnegative answer in the chosen format" };
+  }
   if (!("fractionSum" in expr)) {
     const result = solve(expr, values);
     return result.ok ? { ...result, value: String(result.value) } : result;

@@ -5,7 +5,6 @@ import { loadSheetReview } from "./load";
 import { citedRefs, MOST_CITES, pageFeatures, referencePanel, type ReferenceReader, type ReferenceRecordRow } from "./reference-panel";
 import { reviewWorld, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
 
-// The reference panel beside a sheet (UNI-271). Every record here is invented ("synth:Z:..."), never a real page.
 
 const page = (ref: string): PageRecord => ({
   kind: "page", source_ref: ref, topic: { title: "Invented adding", number: 1 },

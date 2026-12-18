@@ -19,7 +19,6 @@ export interface ScheduleReceipt {
   revision: string; status: string;
 }
 
-/** One read seam. Implementations must scope every service read to this parent and child. No writes. */
 export interface ScheduleStore {
   children(parent: string): Promise<ScheduleChild[]>;
   books(parent: string, child: string): Promise<ScheduleBook[]>;
@@ -27,26 +26,18 @@ export interface ScheduleStore {
   revision(parent: string, child: string, book: string, revision: number): Promise<ScheduleRevision | null>;
   pages(parent: string, child: string, book: string): Promise<SchedulePage[]>;
   receipts(parent: string, child: string, book: string, revision: string): Promise<ScheduleReceipt[]>;
-  /** The child's effective marks of this book and printed revision (the same projection as page results). Read-only. */
   marks(parent: string, child: string, book: string, revision: string): Promise<EffectiveMark[]>;
 }
-/** `missing`: printed page numbers of the day with no recorded scan. */
 export type ScheduleScanState = { kind: "known"; accepted: number; required: number; missing: number[] } | { kind: "unknown" };
-/**
- * Marks of the day's required pages, apart from scans (#475). A page counts as marked only when every question on it has
- * a finished mark. "checking": our team is checking an answer the AI was unsure of (D-303). "unknown": the read failed.
- */
 export type ScheduleMarkState =
   | { kind: "all" | "checking" | "none" | "some"; marked: number; total: number }
   | { kind: "unknown" };
-/** `requiredPages`: the printed page numbers the day requires, from the frozen manifest, in order. */
 export interface ScheduleRow extends SavedScheduleRow { requiredPages: number[]; scan: ScheduleScanState; marks: ScheduleMarkState }
 export type ScheduleView =
   | { kind: "not-found" }
   | { kind: "waiting"; child: ScheduleChild | null }
   | { kind: "unavailable"; child: ScheduleChild | null }
   | { kind: "ready"; child: ScheduleChild; book: { id: string; number: number }; rows: ScheduleRow[]; dailyTime: string; minutes: { min: number; max: number };
-    /** The scan records could not be read (#1031): every row's `scan` is "unknown" for that reason, not because nothing was scanned. */
     scansUnknown: boolean };
 
 type PrintedScheduleStore = Pick<ScheduleStore, "children" | "books" | "approvals" | "revision" | "pages">;
@@ -58,7 +49,6 @@ type PrintedSchedule = Exclude<ScheduleView, { kind: "ready" }> | {
 
 const eligible = (b: ScheduleBook) => b.status === "printed" || b.status === "shipped";
 
-/** Plain email URLs use the owned remembered child, then the oldest owned child. Explicit foreign ids never fall back. */
 async function readPrintedSchedule(store: PrintedScheduleStore, parent: string, request: ScheduleRequest, shippedOnly = false): Promise<PrintedSchedule> {
   let child: ScheduleChild | null = null;
   try {
@@ -95,7 +85,6 @@ async function readPrintedSchedule(store: PrintedScheduleStore, parent: string, 
     }
     const saved = savedScheduleV1(draft);
     if (!saved) return { kind: "unavailable", child };
-    // The frozen manifest owns required-page semantics. Extra practice is not inferred from a range.
     if (book.manifest.days.length !== saved.rows.length || saved.rows.some(r => {
       const required = book.manifest!.days.find(d => d.day === r.day)?.pages;
       return !required?.length || required.some(n => n < r.pages[0] || n > r.pages[1]);
@@ -104,13 +93,11 @@ async function readPrintedSchedule(store: PrintedScheduleStore, parent: string, 
   } catch { return { kind: "unavailable", child }; }
 }
 
-/** Home reads only the owned, shipped book's validated frozen plan, without scan receipts or marks. */
 export async function readScheduleTopics(store: PrintedScheduleStore, parent: string, child: string, book: string): Promise<{ day: number; topic: string }[] | null> {
   const plan = await readPrintedSchedule(store, parent, { child, book }, true);
   return plan.kind === "ready" ? plan.saved.rows.map(({ day, topic }) => ({ day, topic })) : null;
 }
 
-/** The Workbooks tab adds scan and marking progress to the same validated frozen plan. */
 export async function readSchedule(store: ScheduleStore, parent: string, request: ScheduleRequest = {}): Promise<ScheduleView> {
   const plan = await readPrintedSchedule(store, parent, request);
   if (plan.kind !== "ready") return plan;
@@ -120,7 +107,6 @@ export async function readSchedule(store: ScheduleStore, parent: string, request
     try { receipts = await store.receipts(parent, child.id, book.id, book.printedRevision); } catch { receipts = null; }
     let marks: EffectiveMark[] | null;
     try { marks = await store.marks(parent, child.id, book.id, book.printedRevision); } catch { marks = null; }
-    // Grouped once by page: each required page then reads only its own marks.
     const byPage = new Map<string, EffectiveMark[]>();
     for (const m of marks ?? []) {
       const id = m.expected.identity;
@@ -133,7 +119,6 @@ export async function readSchedule(store: ScheduleStore, parent: string, request
       const own = byPage.get(page.id) ?? [];
       const items = new Set(own.map(m => m.expected.identity.itemId));
       if (own.some(waitsForTeam)) return "checking";
-      // Every printed question needs its own finished mark. A page with fewer marks than questions is not marked.
       return page.questions.length > 0 && page.questions.every(q => items.has(q.package.id))
         && pageCompletion(own.map(m => m.expected), own.map(m => m.observation)).status === "complete" ? "marked" : "waiting";
     };
@@ -142,18 +127,15 @@ export async function readSchedule(store: ScheduleStore, parent: string, request
       const accepted = new Set<number>();
       for (const s of receipts ?? []) {
         const page = pages.find(p => p.id === s.pageId);
-        // Immutable accepted facts survive calibration rechecks and image cleanup.
         if (s.parentId === parent && s.childId === child!.id && s.workbookId === book.id && s.revision === book.printedRevision
           && s.status === "accepted" && page && required.includes(page.number)) accepted.add(page.number);
       }
-      // Receipts have no historical backfill. Absence cannot prove that a page was never scanned.
       const scan: ScheduleScanState = accepted.size ? { kind: "known", accepted: accepted.size, required: required.length, missing: required.filter(n => !accepted.has(n)).sort((a, b) => a - b) } : { kind: "unknown" };
       const states = required.map(pageMark), marked = states.filter(s => s === "marked").length;
       const state: ScheduleMarkState = marks === null ? { kind: "unknown" } : { total: required.length, marked,
         kind: states.includes("checking") ? "checking" : marked === required.length ? "all" : marked > 0 ? "some" : "none" };
       return { ...r, requiredPages: [...required].sort((a, b) => a - b), scan, marks: state };
     });
-    // Only the safe projection leaves this module. No draft, PDF path, questions or contracts.
     return { kind: "ready", child, book: { id: book.id, number: book.number }, rows, dailyTime: saved.dailyTime, minutes: saved.minutes, scansUnknown: receipts === null };
   } catch { return { kind: "unavailable", child }; }
 }

@@ -3,7 +3,7 @@ import { COVER_PAGES, MAX_SHEETS, MAX_TOTAL_PAGES } from "../assemble/plan-book"
 import { bookCheckInput, buildBook, PART_OF_BOOK, planBook, wholeBook, type BookPlan, type BuildInput } from "../build/build-book";
 import { exampleInk } from "../layout/example";
 import { TEMPLATES } from "../layout/templates";
-import { ANSWER_KINDS, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
+import { ANSWER_KINDS, isExampleTemplate, tokenText, wordToken, type BookItem, type FlowToken, type PageModel, type Rect, type Region } from "../contract";
 import inventedBookFixture from "../fixtures/book-invented-topic.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
@@ -32,7 +32,6 @@ import { itemRowHash, snapshotRowHashes, sourceKey } from "./source-check";
 const PAGES_A_DAY = 4;
 const TITLES = { source: "Source", layout: "Layout", level: "Level" } as const;
 
-/** A golden Book 2 of the facts level, planned and drawn: the weak child repeats a sheet with the history of Book 1. */
 async function goldenBook(child: "weak" | "strong"): Promise<BookCheckInput> {
   const plan = planBook(goldenInput(SYNTHETIC_LEVELS[0], child));
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
@@ -43,10 +42,6 @@ let weak: BookCheckInput;
 let strong: BookCheckInput;
 beforeAll(async () => { [weak, strong] = await Promise.all([goldenBook("weak"), goldenBook("strong")]); });
 
-/**
- * The finding of a check and rule, with the place that the test expects. Each one names its check, sheet, page and slot,
- * on the finding and in its plain words.
- */
 function named(findings: readonly BookFinding[], check: BookFinding["check"], rule: string, where: Partial<Pick<BookFinding, "sheet" | "page" | "slot">> = {}): BookFinding {
   const found = findings.find((f) => f.check === check && f.rule === rule && Object.entries(where).every(([k, v]) => f[k as keyof BookFinding] === v));
   if (!found) throw new Error(`No ${check} finding "${rule}" at ${JSON.stringify(where)} in:\n${findings.map(formatFinding).join("\n")}`);
@@ -105,7 +100,6 @@ describe("the source check", () => {
     const at = weak.items.findIndex((i) => isMixed(weak, i));
     const item = weak.items[at];
     const row = rowOf(weak, item);
-    // A question of the same shape just past the row's limits (the build of 44 × 2 in a row up to 43, UNI-259 review).
     const forms = new Set((row.shape.list?.(row.limits) ?? []).map((q) => JSON.stringify(q)));
     const question = item.question as { a: number; b: number };
     const outside = Array.from({ length: 30 }, (_, k) => ({ ...question, b: question.b + k + 1 })).find((q) => !forms.has(JSON.stringify(q)));
@@ -142,7 +136,6 @@ describe("the source check", () => {
   });
 
   it("stops a word problem whose page asks another question than the frozen phrasing filled for its question and numbers", async () => {
-    // The sheet of word problems alone: the ribbon problem asks how long the ribbon is now, and the key is the length left.
     const book = { ...structuredClone(inventedBookFixture), childId: "story-child", sheets: [structuredClone(inventedBookFixture.sheets[2])] };
     const plan = planBook({ snapshot: inventedSnapshotFixture, book });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
@@ -153,7 +146,6 @@ describe("the source check", () => {
       const at = tokens.findLastIndex((t) => tokenText(t) === "How");
       return [...tokens.slice(0, at), ...["How", "much", "was", "cut", "off?"].map(wordToken)];
     };
-    // The same numbers and unit, so the second computation of the answer still agrees: only the question changed.
     const pages = input.pages.map((page) => ({
       ...page,
       regions: page.regions.map((r) => (r.item === item.id && r.role === "question" ? { ...r, ink: r.ink.map((i) => (i.kind === "flow" ? { ...i, tokens: asks(i.tokens) } : i)) } : r)),
@@ -203,7 +195,6 @@ describe("the source check", () => {
     if (!history) throw new Error("no history");
     const front = items.filter((i) => i.side === "front");
     const pair = front.findIndex((i, n) => n > 0 && isMixed(weak, i) && front[n - 1].rowId === i.rowId && JSON.stringify(front[n - 1].question) !== JSON.stringify(i.question));
-    // Two questions of one row with one difficulty can change places, so the build would have changed the order.
     const bad = withItems(weak, (all) => { const at = all.findIndex((i) => i.id === front[pair].id); all[at].difficulty = all[at - 1].difficulty; });
     const forms = front.map((i) => ({ shape: i.shape, key: questionKey(rowOf(weak, i).shape, i.question), side: i.side, rowId: i.rowId, form: JSON.stringify(i.question) }));
     const lastAttempts = history.lastAttempts.map((a) => (a.sheetId === checked.sheet.id ? { ...a, items: [...forms, ...a.items.filter((i) => i.side === "back")] } : a));
@@ -219,7 +210,6 @@ describe("the source check", () => {
   });
 });
 
-/** The drawing of the book with one page image changed. */
 const withImage = (input: BookCheckInput, page: number, change: (canvas: ReturnType<typeof drawPage>, model: PageModel) => void): BookCheckInput => {
   const canvas = drawPage(input.pages[page]);
   change(canvas, input.pages[page]);
@@ -314,7 +304,6 @@ describe("the level check", () => {
   it("stops pages a day that differ from the number set for the book, and a day that starts in the wrong place", () => {
     const finding = named(checkLevel({ ...weak, ...wholeBook(8) }), "level", "pages-a-day", { sheet: weak.sheets[0].sheet.id, page: weak.pages[0].page, slot: "time-log" });
     expect(finding.message).toBe("day 1 has 4 pages, and this book has 8 pages a day");
-    // 2 pages a day of 1 day is 1 sheet, and the book takes 1 more so that it has an even number: 4 pages on its last day.
     expect(checkLevel({ ...weak, ...wholeBook(2) })).toEqual([]);
     const split = weak.sheets.map((s) => ({ ...s, startsDay: true }));
     named(checkLevel({ ...weak, sheets: split }), "level", "pages-a-day", { sheet: weak.sheets[1].sheet.id, page: weak.pages[2].page });
@@ -323,7 +312,6 @@ describe("the level check", () => {
   });
 
   it("passes a short last day only in a book that ends its level, and holds every other book to whole days", () => {
-    // 8 pages a day from topic 19 of the late-start level: 4 days of 4 sheets and a last day of 4, or of 2 when it is short.
     const planOf = (queue: readonly { sheetId: string }[], lengths: readonly number[]) => {
       const starts = lengths.flatMap((n) => Array.from({ length: n }, (_, i) => i === 0));
       const sheets = queue.slice(0, starts.length).map(({ sheetId }, i) => ({ sheetId, attempt: 1, qr: { front: `https://unicalearning.com/tutor/p/f${i}`, back: `https://unicalearning.com/tutor/p/b${i}` }, ...(starts[i] ? { startsDay: true } : {}) }));
@@ -337,7 +325,6 @@ describe("the level check", () => {
     const notEnd = planOf(toEnd, short);
     const finding = named(checkLevel({ ...notEnd, ...wholeBook(8) }), "level", "pages-a-day", { sheet: toEnd[16].sheetId, slot: "time-log" });
     expect(finding.message).toBe("day 5 has 4 pages, and this book has 8 pages a day");
-    // A book that ends its level still has whole days before its last day, and no last day longer than one extra sheet.
     named(checkLevel({ ...planOf(toEnd.slice(2), [4, 2, 4, 4, 4]), ...wholeBook(8) }), "level", "pages-a-day", { sheet: toEnd[6].sheetId });
     named(checkLevel({ ...planOf(toEnd.slice(2), [4, 4, 4, 6]), ...wholeBook(8) }), "level", "pages-a-day", { sheet: toEnd[14].sheetId });
   });
@@ -350,7 +337,6 @@ describe("the level check", () => {
   });
 });
 
-/** A sheet of one row on its front, for the repeat rule on its own. */
 function oneRowSheet(shapeId: string, rawLimits: unknown, items: number): { sheet: SnapshotSheet; row: SnapshotRow } {
   const shape = SHAPES.get(shapeId)!;
   const read = shape.readLimits(rawLimits);
@@ -369,7 +355,6 @@ const repeats = (sheet: SnapshotSheet, attempt: number, items: BookItem[], histo
   repeatFindings({ sheets: [{ sheet, attempt, startsDay: true }], items, history }, placeOfItem, rowMembership());
 
 describe("the repeat rule on a large space and on a row in order", () => {
-  // 2 to 4 digits by 1 digit: 79,920 questions, more than the check reads whole.
   const wide = oneRowSheet("mul.column", {
     digits: { min: 2, max: 4 }, a: { min: 10, max: 9999 }, b: { min: 2, max: 9 }, carries: { min: 0, max: 3 }, carryIntoTens: { min: 0, max: 8 },
     carryIntoHundreds: { min: 0, max: 8 }, carryIntoThousands: { min: 0, max: 8 }, product: { min: 10, max: 99_999 }, zeroInProduct: "allowed", wholeTens: "allowed",
@@ -389,7 +374,6 @@ describe("the repeat rule on a large space and on a row in order", () => {
     expect(repeats(wide.sheet, 2, items, seenIn(wide.row, [{ a: 99, b: 9 }]))).toEqual([]);
   });
 
-  // The tables of 5 and of 6 in order: each table is one run of 9.
   const ordered = oneRowSheet("fact.mul", { tables: [5, 6], second: { min: 1, max: 9 }, result: { min: 0, max: 100 }, order: "up" }, 9);
   const [fives, sixes] = ordered.row.shape.orderedRuns!(ordered.row.limits, 9)!;
 
@@ -405,7 +389,6 @@ describe("the repeat rule on a large space and on a row in order", () => {
   });
 
   it("stops a repeat of a row in order whose run has more seen questions than another legal run", () => {
-    // Both tables were seen in part: 3 questions of the 5s and 1 of the 6s. The 6s are the better choice.
     const history = seenIn(ordered.row, [...fives.slice(0, 3), sixes[0]]);
     expect(repeats(ordered.sheet, 2, printed(ordered.row, 2, fives), history)).toEqual([expect.objectContaining({ rule: "unseen-first", slot: "slot-1" })]);
     expect(repeats(ordered.sheet, 2, printed(ordered.row, 2, sixes), history)).toEqual([]);
@@ -423,7 +406,6 @@ describe("the repeat rule on a large space and on a row in order", () => {
   });
 
   it("stops a sheet whose rows in order print one table on both sides while another table is free", () => {
-    // The same row of the 5s and 6s on the front and on the back: the back must print the other table.
     const both: SnapshotSheet = { ...ordered.sheet, back: { ...ordered.sheet.back, rows: [ordered.row] } };
     const onBack = (questions: unknown[]) => printed(ordered.row, 1, questions).map((item, i) => ({ ...item, id: `sheet-1/1/back/${i + 10}`, side: "back" as const, number: i + 10 }));
     const same = [...printed(ordered.row, 1, fives), ...onBack(fives)];
@@ -433,7 +415,6 @@ describe("the repeat rule on a large space and on a row in order", () => {
     expect(repeats(both, 1, [...printed(ordered.row, 1, fives), ...onBack(sixes)], null)).toEqual([]);
   });
 
-  /** A sheet of the given rows, and the items that print the given questions of each row, numbered down each side. */
   const rowOf = (id: string, rawLimits: unknown, items: number): SnapshotRow => ({ ...oneRowSheet("fact.mul", rawLimits, items).row, id });
   const facts = (tables: number[], order: string, second = { min: 1, max: 9 }) => ({ tables, second, result: { min: 0, max: 100 }, order });
   const sheetOf = (front: SnapshotRow[], back: SnapshotRow[]): SnapshotSheet => {
@@ -446,7 +427,6 @@ describe("the repeat rule on a large space and on a row in order", () => {
   const tableOf = (a: number, from: number, to: number) => Array.from({ length: to - from + 1 }, (_, i) => ({ a, b: from + i }));
 
   it("stops a row in order that shares questions with a later row in order while its other table is free", () => {
-    // The first row may print the 3s or the 5s, the two after it only the 3s: the first row must print the 5s.
     const [flexible, threesA, threesB] = [rowOf("flexible", facts([3, 5], "up"), 6), rowOf("threes-a", facts([3], "up"), 6), rowOf("threes-b", facts([3], "up"), 6)];
     const sheet = sheetOf([flexible, threesA, threesB], []);
     const tampered = itemsOf(1, { front: [[flexible, tableOf(3, 1, 6)], [threesA, tableOf(3, 4, 9)], [threesB, tableOf(3, 1, 6)]], back: [] });
@@ -462,8 +442,6 @@ describe("the repeat rule on a large space and on a row in order", () => {
   });
 
   it("passes a run in order whose better run would repeat a question that another row of the sheet prints, and stops it when that row does not", () => {
-    // The front may print the 3s or the 5s and the back prints the 5s. On a repeat the 3s are all seen and were the last
-    // run, but the 5s would repeat the questions of the back: the 3s stay. With a back of the 4s, the 5s beat the 3s.
     const front = rowOf("threes-or-fives", facts([3, 5], "up"), 9);
     const [fivesBack, foursBack] = [rowOf("fives-back", facts([5], "down"), 7), rowOf("fours-back", facts([4], "down"), 7)];
     const threes = tableOf(3, 1, 9);
@@ -479,8 +457,6 @@ describe("the repeat rule on a large space and on a row in order", () => {
   });
 
   it("passes a back row in order that shares the front's questions when its other table would repeat a question of its own side", () => {
-    // The back row may print the 8s or the 9s; a mixed row of the back prints three 9s, and the front prints the 8s. The
-    // 9s would repeat the mixed row's questions on the back, so the 8s stay. With no 9s on the back, the 9s beat the 8s.
     const [frontEights, back, mixedNines, mixedSevens] = [rowOf("eights", facts([8], "up"), 9), rowOf("eights-or-nines", facts([8, 9], "up"), 9), rowOf("nines", facts([9], "mixed"), 3), rowOf("sevens", facts([7], "mixed"), 3)];
     const eights = tableOf(8, 1, 9);
     const sheetWith = (mixed: SnapshotRow, questions: unknown[]) => repeats(sheetOf([frontEights], [back, mixed]), 1, itemsOf(1, { front: [[frontEights, eights]], back: [[back, eights], [mixed, questions]] }), null);
@@ -503,7 +479,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
       return plan;
     };
-    // The plan has the open example sheet; the pages print the boxed fact grid, with no worked example and two answer boxes.
     const planned = planOf("example-facts-2x7-open");
     const emitted = planOf("facts-2x10");
     expect(checkBook(bookCheckInput(planned, await fakeRenderer().render(planned.pages), PART_OF_BOOK))).toEqual([]);
@@ -531,7 +506,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
     it("stops an example sheet of stacks drawn with the wider answer boxes of another template under its own id", async () => {
       const planned = plannedOf(exampleSheetInput("example-columns-2x3"));
       expect(await checked(planned)).toEqual([]);
-      // The stacks of example-columns-wide-2x3 have wider answer boxes in the same slots; the page keeps the planned id.
       const wide = plannedOf(exampleSheetInput("example-columns-wide-2x3"));
       const pages = wide.pages.map((page) => ({ ...page, template: planned.pages.find((p) => p.id === page.id)?.template ?? page.template }));
       const [front] = pages;
@@ -540,7 +514,7 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       expect(places(findings)).toEqual(numbers.map((n) => ["level", "page-template", front.page, `slot-${n}`]));
       const [answer] = front.regions.filter((r) => r.role === "answer");
       expect(answer.rect.w).toBeCloseTo(115.4125, 4);
-      expect(findings[0].message).toMatch(/^question \d+ has "answer-\d+" at \([\d.]+, [\d.]+, 115\.41\d* by [\d.]+\), and its place on the template "example-columns-2x3" puts it at \([\d.]+, [\d.]+, 80\.2075 by [\d.]+\)$/);
+      expect(findings[0].message).toMatch(/^question \d+ has "question-\d+" at \([\d.]+, [\d.]+, 115\.41\d* by [\d.]+\), and its place on the template "example-columns-2x3" puts it at \([\d.]+, [\d.]+, 80\.2075 by [\d.]+\)$/);
     });
 
     it.each(["front", "back"] as const)("stops two facts of example-facts-2x7-open read out of order on the %s: question 1 on the right, question 2 on the left", async (side) => {
@@ -556,7 +530,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
     it.each(["facts-2x10", "facts-2x10-open", "example-facts-2x7", "example-facts-2x7-open"].flatMap((t) => [[t, 0], [t, 1]] as const))("stops a page of %s (side %i) with its two facts in one wide column", (template, index) => {
       const planned = plannedOf(shortFactsInput(template));
       const page = structuredClone(planned.pages[index]);
-      // Each fact has its label at the left edge of the left column and its answer area in the right column, one below the other.
       const [first, second] = page.regions.filter((r) => r.role === "slot");
       const [left, across, dy, shift] = [first.rect.x, second.rect.x + second.rect.w - first.rect.x, first.rect.y + first.rect.h - second.rect.y, second.rect.x - first.rect.x];
       page.regions = page.regions.map((r) => {
@@ -581,14 +554,11 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const library: TemplateLibrary = new Map([...TEMPLATES, ["facts-2x10", { ...base, sides: { front: side("front"), back: side("back") } }]]);
       const supplied = plannedOf(input, library);
       expect(await checked(supplied)).toEqual([]);
-      // The plan reads a frozen copy of the supplied template: a later change to the library or to the plan's template
-      // cannot make the template agree with a page, and the caller's own objects stay as they were.
       const read = supplied.source.sheets[0].sheet.front.template;
       expect(read).not.toBe(library.get("facts-2x10"));
       expect(read).toEqual(library.get("facts-2x10"));
       expect(() => { read.sides.front.places[10].slot.x -= 4; }).toThrow(TypeError);
       expect(Object.isFrozen(library.get("facts-2x10")!.sides.front.places[10].slot)).toBe(false);
-      // The pages of the built-in grid do not stand where the supplied plan puts them: the right column is 4 points off.
       const builtIn = plannedOf(input);
       const findings = await checked(supplied, builtIn.pages);
       expect(places(findings)).toEqual(builtIn.pages.flatMap((p) => Array.from({ length: 10 }, (_, i) => ["level", "page-template", p.page, `slot-${i + 11}`])));
@@ -601,15 +571,10 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       expect([panelOf(front).rect.y, panelOf(back).rect.y]).toEqual([96, 96]);
       const low = { ...front, regions: front.regions.map((r) => (r.role === "example" ? moveRegion(r, 0, 60) : r)) };
       const findings = await checked(planned, [low, back]);
-      // Moved down, the box also stands over the first questions, which the rules of a page find too.
       expect(places(findings)).toEqual([["layout", "page-rule", front.page, "example"], ["level", "page-template", front.page, "example"]]);
       expect(findings[1].message).toMatch(/^the example panel is at \([\d.]+, 156, [\d.]+ by [\d.]+\), and the template "example-facts-2x7-open" puts it at \([\d.]+, 96, [\d.]+ by [\d.]+\)$/);
     });
 
-    /**
-     * A typesetter that changes rectangles of the pages in place before it draws them, as a careless step after planning
-     * would: each rectangle object once, wherever the page holds it (a region and its ink may hold the same one).
-     */
     const changingInPlace = (pick: (pages: readonly PageModel[]) => Region[], change: (rect: Rect) => void): Renderer => {
       const fake = fakeRenderer();
       return { ...fake, render: (pages) => {
@@ -626,10 +591,8 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       const input = shortFactsInput("example-facts-2x7-open");
       const [front] = plannedOf(input).pages;
       const built = await builtPlaces(input, changingInPlace((pages) => pages[0].regions.filter((r) => r.role === "example"), (rect) => { rect.y += 60; }));
-      // Moved down, the box also stands over the first questions, which the rules of a page find too.
       expect(built.places).toEqual([["layout", "page-rule", front.page, "example"], ["level", "page-template", front.page, "example"]]);
       expect(built.findings[1].message).toMatch(/^the example panel is at \([\d.]+, 156, [\d.]+ by [\d.]+\), and the template "example-facts-2x7-open" puts it at \([\d.]+, 96, [\d.]+ by [\d.]+\)$/);
-      // The template, and the boxed sheet that it comes from, keep their panel.
       for (const id of ["example-facts-2x7-open", "example-facts-2x7"]) expect(TEMPLATES.get(id)!.sides.front.example!.y, id).toBe(96);
     });
 
@@ -645,14 +608,28 @@ describe("the order of the pages and the place of a typesetter's page", () => {
       if (roles[0] === "slot") expect(pick([front])[0].rect.h).toBe(130);
       const built = await builtPlaces(input, changingInPlace(pick, change));
       expect(built.places).toContainEqual(["level", "page-template", front.page, `slot-${number}`]);
-      // A wider reach also enters the work area beside it, which the rules of a page find too.
       expect(built.places.filter(([check]) => check !== "level")).toEqual(roles[0] === "slot" ? [] : [["layout", "page-rule", front.page, `work-${number}`]]);
+    });
+
+    it("prints working and labelled answers for a multi-equation example", () => {
+      const box = TEMPLATES.get("example-worked-polynomials-1x3")!.sides.front.example!;
+      const ink = exampleInk(box, {
+        face: { kind: "fields", prompt: "x+2y+3z=21;2x+3y+3z=31;4x+y+3z=43",
+          rows: ["x", "y", "z"].map(variable => ({ label: variable + "=", blank: variable })) },
+        answer: { parts: [{ name: "x", kind: "fraction", value: "8" }, { name: "y", kind: "fraction", value: "2" },
+          { name: "z", kind: "fraction", value: "3" }] },
+        steps: [{ text: "Subtract the first equation from the other two.", marks: [] }, { text: "8, 2, 3", marks: [] }],
+      });
+      expect(ink.flatMap(mark => mark.kind === "text" ? [mark.text] : [])).toEqual([
+        "Solution", "x+2y+3z=21, 2x+3y+3z=31, 4x+y+3z=43",
+        "Subtract the first equation from the other two.", "x = 8, y = 2, z = 3",
+      ]);
     });
 
     it("finds the worked example of each side of every example template only in its planned place", () => {
       const [page] = plannedOf(shortFactsInput("facts-2x10")).pages;
       const examples = [...TEMPLATES.values()].filter((t) => t.sides.front.example);
-      expect(examples).toHaveLength(22);
+      expect(examples.map(({ id }) => id)).toEqual([...TEMPLATES.keys()].filter(isExampleTemplate));
       for (const template of examples) {
         for (const side of ["front", "back"] as const) {
           const rect = template.sides[side].example!;
@@ -666,7 +643,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
           expect(problems([panel, panel]), label).toEqual(["example"]);
         }
       }
-      // A template with no worked example has no panel.
       const plain = TEMPLATES.get("facts-2x10")!;
       const rect = TEMPLATES.get("example-facts-2x7")!.sides.front.example!;
       expect(placeProblems(page, plain, []).length).toBe(0);
@@ -689,10 +665,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
 });
 
 describe("a full-size book of 120 pages", () => {
-  /**
-   * Times each check of the book. The engine has no clock; the test does. The budget is on the processor time of this
-   * process, which other programs on a busy computer do not add to; the time on the clock is printed beside it.
-   */
   function timed(input: BookCheckInput) {
     const ms: Record<string, number> = {};
     const findings: BookFinding[] = [];
@@ -707,15 +679,8 @@ describe("a full-size book of 120 pages", () => {
     return { findings, ms, totalMs: Math.round(performance.now() - start), cpuMs: Math.round((used.user + used.system) / 1000) };
   }
 
-  /**
-   * The processor time one page that the checks read may cost. CI's engine job measured the fake typesetter at 14.2 to
-   * 27.2 ms a page over 20 runs and Typst's page images at 23.5 to 46.1 ms a page over 23 runs, the two failures of
-   * 2026-11-29 and their slow neighbours among them (docs/ci/README.md). Each budget is about twice the slowest of its
-   * own, so a check ten times slower fails and a slow machine does not.
-   */
   const MS_A_PAGE = { fake: 55, typst: 90 } as const;
 
-  /** Fails with the cost of a page rather than of the book, so the number keeps its meaning if the book grows. */
   function expectWithinBudget(input: BookCheckInput, cpuMs: number, budget: number) {
     const aPage = Math.round((cpuMs / input.pages.length) * 10) / 10;
     expect(aPage, `${cpuMs} ms of processor time, ${aPage} ms a page over ${input.pages.length}`).toBeLessThan(budget);
@@ -723,7 +688,6 @@ describe("a full-size book of 120 pages", () => {
 
   it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 55 ms of processor time a page", async () => {
     const { input, plan } = await fullSizeCheckInput(fakeRenderer());
-    // "square-and-roots" is in the database check already; its shape (root.square-and-roots, #1407) is not registered yet.
     expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
     expect(new Set(plan.items.map((i) => i.answer.parts[0].name))).toEqual(new Set(["answer", "x", "quotient", "blank-1", "thousands", "hundreds", "tens"]));
     expect(input.pages).toHaveLength(2 * MAX_SHEETS);
@@ -747,7 +711,6 @@ describe("a full-size book of 120 pages", () => {
 });
 
 describe("the level check of a note", () => {
-  // Six stacks in three rows with a note after row 2: the side gives the note its place.
   const plan = () => {
     const snapshot = structuredClone(carrySnapshot);
     for (const row of snapshot.sheets[0].front.rows) row.items = 3;
@@ -767,7 +730,6 @@ describe("the level check of a note", () => {
   it("refuses a panel on a side with no note, a panel moved from its place and a note with no room", () => {
     const { page, template, items } = plan();
     expect(placeProblems(page, template, items, null).map((p) => p.message)).toContain("the note prints 1 times, and the side has 0");
-    // The note after row 1 instead: the side puts the panel higher, and the questions below it lower.
     expect(placeProblems(page, template, items, { ...NOTE, afterRow: 1 }).map((p) => p.message).join("\n")).toMatch(/the note is at .*, and its side puts it at|the note has no room/);
     const moved = { ...page, regions: page.regions.map((r) => (r.role === "note" ? { ...r, rect: { ...r.rect, y: r.rect.y + 5 } } : r)) };
     expect(placeProblems(moved, template, items, NOTE).map((p) => p.message).join("\n")).toMatch(/the note is at .*, and its side puts it at/);
@@ -775,7 +737,6 @@ describe("the level check of a note", () => {
     expect(placeProblems({ ...page, template: full.id }, full, Array.from({ length: 16 }, () => items[0]), NOTE)).toEqual([{ slot: "note", message: expect.stringMatching(/^the note has no room: /) }]);
   });
 
-  // The words after "Note:" are the planned words of the side, every one of them, and the lead is "Note:".
   it("refuses a panel whose words are not the planned words of its side", () => {
     const { page, template, items } = plan();
     const withWords = (change: (tokens: FlowToken[]) => FlowToken[]) => ({

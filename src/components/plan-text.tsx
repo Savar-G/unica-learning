@@ -11,11 +11,6 @@ const Email = () => <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>;
 export const planDay = (at: string | null, zone: FamilyZone) => (at ? formatInZone(at, zone, { year: "numeric", month: "long", day: "numeric" }) : null);
 const money = (monthly: number | null) => (monthly === null ? "the monthly price" : `CAD ${cad(monthly)}`);
 
-/**
- * One child's plan in words. `cardUpdate` says where a parent can update the card: "here" on the Account tab, beside the
- * button; "link" on a page that links to it. Left out, a parent emails us, as a family the dashboard does not open to does.
- * `reasonInNote`: the closed plan note on this page already says that this card's payment failed (noteGivesCardReason).
- */
 export function PlanText({ plan, zone, cardUpdate, reasonInNote = false }: { plan: ParentPlan; zone: FamilyZone; cardUpdate?: "here" | "link"; reasonInNote?: boolean }) {
   switch (plan.kind) {
     case "not_started": return <p>Your card is saved, and nothing has been charged. {w.arrival} To stop before then, email <Email />.</p>;

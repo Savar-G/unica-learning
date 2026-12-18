@@ -8,7 +8,6 @@ import { boardPlayback } from "@/lib/maya-call";
 import { reviewFixture } from "@/lib/maya-call-review-fixture";
 import type { CallListRow } from "@/lib/maya-call-server";
 
-// The admin Maya calls list (#333), through the component's public interface.
 const row = (over: Partial<CallListRow>): CallListRow => ({
   id: "c1", createdAt: "2026-10-31T12:00:00Z", childId: "k1", childName: "Iris", questionText: "68 – 19 = ?", status: "ended",
   model: { id: "fake", fake: true }, outcome: "safety", assistance: null, seconds: 12, learningEvent: true,

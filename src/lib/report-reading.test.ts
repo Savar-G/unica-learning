@@ -108,7 +108,6 @@ describe("sectionQualifies", () => {
     expect(sectionQualifies({ top: 780, bottom: 1380 }, viewport)).toBe(false);
     expect(sectionQualifies({ top: 700, bottom: 1300 }, viewport)).toBe(true);
     expect(sectionQualifies({ top: 400, bottom: 1000 }, viewport)).toBe(true);
-    // Twelve screens tall: a tenth is never visible at once, a screen of it is.
     expect(sectionQualifies({ top: -2000, bottom: -2000 + 12 * viewport }, viewport)).toBe(true);
     expect(sectionQualifies({ top: 790, bottom: 790 + 12 * viewport }, viewport)).toBe(false);
   });

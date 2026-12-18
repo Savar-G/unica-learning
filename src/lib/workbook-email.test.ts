@@ -1,6 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { planStartEmail, shownWorkbookEmailStatus, workbookDelivery, workbookEmail } from "@/lib/workbook-email";
-import { WORKBOOK_DELAY_NOTICE, WORKBOOK_DELAY_ON } from "@/lib/workbook-delay";
 
 afterEach(() => vi.unstubAllEnvs());
 
@@ -30,72 +29,33 @@ describe("workbook delivery details", () => {
 });
 
 describe("workbook emails", () => {
-  const contact = "If anything does not work, or if you have feedback, email contact@unicalearning.com or use https://unicalearning.com/account/feedback.";
-  it.each(["ready", "hand", "courier"] as const)("keeps the %s delivery details and the onboarding preview before the signature", (kind) => {
-    const input = { parentName: "Sam", childName: "Alex", workbookNumber: 1 };
-    const email = workbookEmail({ ...input, kind: kind === "ready" ? "ready" : "dispatch", delivery: kind === "courier" ? { method: "mail", carrier: "Canada Post", trackingNumber: "1234 5678 9012", trackingUrl: "" } : kind === "hand" ? { method: "hand" } : null });
-    const content = kind === "ready" ? ["Hi Sam,", "Your workbook is ready and will be shipped soon. You have nothing to do right now. We will email you again when it is on its way.", contact]
-      : ["Hi Sam,", `Alex's workbook 1 is on its way${kind === "hand" ? " by hand delivery" : ""}.`, ...(kind === "courier" ? ["Carrier: Canada Post\nTracking number: 1234 5678 9012"] : []), "When the workbook arrives, follow the schedule on page 2. Let your child try the day's pages, then scan the finished pages at https://unicalearning.com/account/scan. We use those scans to plan the next workbook.", contact];
-    expect(email.subject).toBe(`Alex's workbook is ${kind === "ready" ? "ready" : "on its way"}`);
-    expect(email.text.split("\n\nThank you,")[0]).toBe(content.join("\n\n"));
-    const plainHtml = email.html.replace(/<br>/g, "\n").replace(/<[^>]*>/g, "").replace(/&#39;/g, "'");
-    for (const paragraph of content) expect(plainHtml).toContain(paragraph);
-    expect(email.html).toContain('href="https://unicalearning.com/account/feedback"');
-    if (kind === "courier") expect(email.html).not.toContain("Track your workbook");
-  });
   it("previews a numbered ready notice without tracking or a dispatch claim", () => {
     const email = workbookEmail({ ...parent, workbookNumber: 2, kind: "ready", delivery: null });
-    for (const format of [email.text, email.html]) {
-      expect(format).toContain("Your workbook is ready and will be shipped soon.");
-      expect(format).toContain("We will email you again when it is on its way.");
-      expect(format).not.toContain("Tracking number:");
-    }
+    for (const format of [email.text, email.html]) expect(format).not.toContain("tracking number");
     expect(() => workbookEmail({ ...parent, workbookNumber: 0, kind: "ready", delivery: null })).toThrow();
   });
-  it("sets expectations after card confirmation without claiming dispatch", () => {
+  it("the welcome makes no delivery estimate and no dispatch claim, and gives no old notices", () => {
     const message = workbookEmail({ ...parent, kind: "welcome", delivery: null });
-    expect(message.text).toContain("We are preparing your first workbook.");
-    expect(message.text).toContain("when it is on its way");
-    expect(message.text).toContain("local hand delivery");
-    expect(message.text).toContain("Nothing was charged");
-    expect(message.text).toContain("Your family gets one free month. It starts when your first workbook arrives.");
-    expect(message.text).not.toContain("Tracking number:");
-    expect(message.text).toContain("You have nothing to do right now.\n\n" + contact);
-    expect(message.html).toContain('href="https://unicalearning.com/account/feedback"');
+    for (const old of ["5 to 7 days", "2 to 3 weeks", "local hand delivery", "tracking", "You have nothing to do right now", "feedback"]) expect(message.text).not.toContain(old);
   });
-  it("while workbooks are rebuilt, the welcome gives the approved wait in place of 5 to 7 days (#1247)", () => {
-    const on = workbookEmail({ ...parent, kind: "welcome", delivery: null, delay: true });
-    expect(on.text).toContain(`We are preparing your first workbook.\n\n${WORKBOOK_DELAY_NOTICE}\n\nWe will email you again`);
-    expect(on.html.replace(/&#39;/g, "'")).toContain(WORKBOOK_DELAY_NOTICE);
-    for (const format of [on.text, on.html]) expect(format).not.toContain("5 to 7 days");
-    const off = workbookEmail({ ...parent, kind: "welcome", delivery: null, delay: false });
-    expect(off.text).toContain("Please allow 5 to 7 days for us to prepare your first workbook.");
-    expect(off.text).not.toContain("2 to 3 weeks");
-    expect(workbookEmail({ ...parent, kind: "welcome", delivery: null }).text).toBe((WORKBOOK_DELAY_ON ? on : off).text);
-    for (const kind of ["ready", "dispatch"] as const) {
-      expect(workbookEmail({ ...parent, workbookNumber: 1, kind, delivery: { method: "hand" }, delay: true }).text).not.toContain("2 to 3 weeks");
+  it("the founders sign every notice", () => {
+    for (const kind of ["welcome", "ready", "dispatch"] as const) {
+      const email = workbookEmail({ ...parent, kind, delivery: kind === "dispatch" ? { method: "hand" } : null });
+      expect(email.text).toContain("Thank you,\nCedric and Savar\nCo-founders, Unica Learning");
+      expect(email.text).not.toContain("The Unica Learning team");
     }
   });
-  it("the founders sign the welcome; the team signs dispatch notices (D-225)", () => {
-    const welcome = workbookEmail({ ...parent, kind: "welcome", delivery: null });
-    expect(welcome.text).toContain("Thank you,\nSavar & Cedric\nCo-founders, Unica Learning");
-    expect(welcome.html).toContain("Savar &amp; Cedric");
-    const dispatch = workbookEmail({ ...parent, kind: "dispatch", delivery: { method: "hand" } });
-    expect(dispatch.text).toContain("The Unica Learning team");
-    expect(dispatch.text).not.toContain("Co-founders");
-  });
-  it("includes mail tracking in text and HTML", () => {
+  it("keeps the carrier and tracking number as text and links the tracking page from the button", () => {
     const message = workbookEmail({ ...parent, kind: "dispatch", delivery: mail });
-    expect(message.text).toContain("Asha's workbook 1 is on its way.");
-    expect(message.text).toContain("Carrier: Canada Post");
-    expect(message.text).toContain("Tracking number: ABC123");
-    expect(message.html).toContain("Tracking number: ABC123");
+    expect(message.text).toContain("Asha's Workbook 1 is on its way by Canada Post. Your tracking number is ABC123.");
+    expect(message.text).toContain("Track the workbook: https://example.com/track?code=ABC123&lang=en");
     expect(message.html).toContain('href="https://example.com/track?code=ABC123&amp;lang=en"');
+    expect(message.text).not.toContain("https://unicalearning.com/account/scan");
   });
   it("describes hand delivery without inventing tracking or an arrival time", () => {
     const message = workbookEmail({ ...parent, kind: "dispatch", delivery: { method: "hand" } });
     expect(message.text).toContain("on its way by hand delivery");
-    expect(message.text).not.toContain("Tracking");
+    expect(message.text).not.toContain("tracking");
     expect(message.text).not.toContain("arrived");
   });
   it("escapes family names and tracking text in HTML", () => {
@@ -207,7 +167,6 @@ To cancel, sign in and open https://unicalearning.com/account/plan, then press "
     }
     const htmlText = closed.html.replace(/<br>/g, "\n").replace(/<[^>]*>/g, "").replace(/&#39;/g, "'");
     expect(htmlText).toContain(later);
-    // Only step 3 differs: the steps before and after it, the plan terms and the footer are the same words.
     const lines = (t: string) => t.split("\n").filter((l) => !l.startsWith("3. "));
     expect(lines(closed.text)).toEqual(lines(open.text));
     expect(open.text).not.toContain("Marks come later");
@@ -241,20 +200,13 @@ describe("the plan start email's reminder words (PR #803 review)", () => {
 
 describe("onboarding instructions (#970)", () => {
   const input = { parentName: "Sam", childName: "Alex", grade: 3, price: 59.99, firstCharge: "December 15, 2026", marking: true, explain: true };
-  const dispatch = () => workbookEmail({ ...parent, kind: "dispatch", delivery: { method: "hand" } });
-  it.each([undefined, "", "  ", "javascript:alert(1)", "http://video.invalid", "https://user:pass@video.invalid", "not a URL"])("omits an unconfigured or unsafe dispatch video %s", (url) => {
-    vi.stubEnv("ONBOARDING_WALKTHROUGH_URL", url);
-    const email = dispatch();
-    expect(email.text).not.toContain("3-minute walkthrough");
-    expect(email.html).not.toContain("3-minute walkthrough");
-  });
-  it("links the configured dispatch video near the top in text and HTML, but not in welcome or ready notices", () => {
-    vi.stubEnv("ONBOARDING_WALKTHROUGH_URL", "https://video.invalid/watch?a=1&b=2");
-    const email = dispatch();
-    expect(email.text).toContain("Watch the 3-minute walkthrough: https://video.invalid/watch?a=1&b=2");
-    expect(email.html).toContain('href="https://video.invalid/watch?a=1&amp;b=2"');
-    expect(email.text.indexOf("walkthrough")).toBeLessThan(email.text.indexOf("scan"));
-    for (const kind of ["welcome", "ready"] as const) expect(workbookEmail({ ...parent, kind, delivery: null }).text).not.toContain("walkthrough");
+  it("no notice links a walkthrough video, even when one is configured: the dispatch email has one action", () => {
+    vi.stubEnv("ONBOARDING_WALKTHROUGH_URL", "https://video.invalid/watch");
+    for (const kind of ["welcome", "ready", "dispatch"] as const) {
+      const email = workbookEmail({ ...parent, kind, delivery: kind === "dispatch" ? { method: "hand" } : null });
+      expect(email.text).not.toContain("walkthrough");
+      expect(email.html).not.toContain("video.invalid");
+    }
   });
   it("includes the next-book explanation, shared habits, help call and referral disclosures", async () => {
     const { GETTING_STARTED_HABITS } = await import("@/lib/getting-started");

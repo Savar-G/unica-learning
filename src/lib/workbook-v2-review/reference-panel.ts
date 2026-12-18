@@ -1,15 +1,9 @@
-// The reference panel beside a sheet in review (UNI-271, AS 9.5, AS 11.2, PS 4.4 and PS 12.2): the reference pages the
-// sheet cites, each with its photo (a short-lived link the server makes, admins only), its record as the readable view
-// and its computed features, beside our rows' features. It is advice: nothing here refuses a freeze, and no engine or
-// freeze module imports it (reference-isolation.test.ts). A sheet cites pages in its `basis`, outside `content`: each
-// side's note (and the sheet's or a row's) may hold `cites`, a list of source refs such as "kumon:C:51a" (AS 9.2).
 import { computeItemFeatures, type ItemFeatures } from "@/lib/reference-record/compute";
 import { renderRecordToMarkdown } from "@/lib/reference-record/render-markdown";
 import { isSourceRef, validateReferenceRecord } from "@/lib/reference-record/validate";
 import type { PageRecord } from "@/lib/reference-record/types";
 import type { JsonObject, SheetBasis, SheetRow } from "@/lib/workbook-v2-bank/types";
 
-/** The most pages one sheet's panel reads: a side cites a handful, so more is a mistake in the basis. */
 export const MOST_CITES = 12;
 
 export interface ReferenceRecordRow {
@@ -20,11 +14,8 @@ export interface ReferenceRecordRow {
   transcript_status: string;
 }
 
-/** What the panel reads, passed in so the page and the tests run the same code. */
 export interface ReferenceReader {
-  /** The rows of these source refs (any order; a ref with no row is left out). */
   readRecords(sourceRefs: readonly string[]): Promise<ReferenceRecordRow[]>;
-  /** A short-lived link to a photo in the private bucket, or null when the bucket is not set up here. */
   photoLink(path: string): string | null;
 }
 
@@ -32,15 +23,11 @@ export type CiteWhere = "sheet" | "front" | "back" | `row ${string}`;
 
 export interface CitedPage {
   sourceRef: string;
-  /** Where the basis cites it: the sheet, a side or a row. */
   where: CiteWhere[];
-  /** False when the bank has no record of this page. */
   found: boolean;
   status: string | null;
   photo: string | null;
-  /** Why there is no photo link: the record names no photo, or this server has no photo store keys. */
   noPhoto: "no-path" | "no-store" | null;
-  /** The record as its readable view, or null when it could not be read. */
   markdown: string | null;
   features: string[];
   problem: string | null;
@@ -49,18 +36,15 @@ export interface CitedPage {
 export interface OurSide { side: "front" | "back"; rows: { id: string; shape: string; items: number | null; limits: string }[] }
 
 export interface ReferencePanel {
-  /** Refs in the basis that are not source refs, shown so a typo is seen. */
   unreadable: string[];
   pages: CitedPage[];
   ours: OurSide[];
-  /** Too many cites: only the first MOST_CITES were read. */
   cut: boolean;
 }
 
 const isObject = (value: unknown): value is JsonObject => typeof value === "object" && value !== null && !Array.isArray(value);
 const citesOf = (note: JsonObject | undefined): unknown[] => (isObject(note) && Array.isArray(note.cites) ? note.cites : []);
 
-/** The refs a sheet's basis cites, in order (sheet, front, back, then rows), each with where it is cited. */
 export function citedRefs(basis: SheetBasis | null | undefined): { refs: { ref: string; where: CiteWhere[] }[]; unreadable: string[] } {
   const found = new Map<string, CiteWhere[]>();
   const unreadable: string[] = [];
@@ -89,7 +73,6 @@ const range = (values: number[]): string => {
 };
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** The computed features of a page, as short lines: items, kinds, operations, operand digits, carries and borrows. */
 export function pageFeatures(page: PageRecord): string[] {
   const all: ItemFeatures[] = page.sections.flatMap((section) => section.items.map((item) => computeItemFeatures(item)));
   const flat = all.flatMap((f) => (f.linked_parts ? [f, ...f.linked_parts] : [f]));
@@ -118,7 +101,6 @@ const limitText = (value: unknown): string => {
   }).join("; ");
 };
 
-/** Our rows' features, side by side with the pages': each row's shape, item count and limits. */
 export function ourFeatures(sheet: Pick<SheetRow, "content">): OurSide[] {
   return (["front", "back"] as const).flatMap((side) => {
     const raw = sheet.content[side];
@@ -129,7 +111,6 @@ export function ourFeatures(sheet: Pick<SheetRow, "content">): OurSide[] {
   });
 }
 
-/** The panel of one sheet. Reads only the pages it cites; a read that fails shows as a problem, never as a refusal. */
 export async function referencePanel(sheet: Pick<SheetRow, "content" | "basis">, reader: ReferenceReader): Promise<ReferencePanel> {
   const { refs, unreadable } = citedRefs(sheet.basis);
   const asked = refs.slice(0, MOST_CITES);
@@ -142,7 +123,6 @@ export async function referencePanel(sheet: Pick<SheetRow, "content" | "basis">,
     const seen = { sourceRef: ref, where, found: true, status: row.transcript_status, photo, noPhoto: photo ? null : row.path ? "no-store" as const : "no-path" as const };
     const read = validateReferenceRecord(row.transcript);
     if (!read.ok) return { ...seen, markdown: null, features: [], problem: "The record could not be read." };
-    // One record that the views cannot handle shows as that page's problem; the other pages still show.
     try {
       return {
         ...seen, markdown: renderRecordToMarkdown(read.record),

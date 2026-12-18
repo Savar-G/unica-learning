@@ -11,11 +11,6 @@ import type { SheetReviewDeps } from "./load";
 import type { ReferenceReader } from "./reference-panel";
 import { supabaseRenderCache } from "./render-cache";
 
-// The seams of the sheet review on the server (UNI-268): Supabase with the secret key (every bank table and the render
-// bucket are service-role only, read after the admin check), and the pinned Typst of the book job (the staged linux
-// program in a Vercel function, the installed one on a laptop).
-
-/** The seams, or null when the secret key is not set. */
 export function sheetReviewDeps(): SheetReviewDeps | null {
   const db = adminClient();
   if (!db) return null;
@@ -29,11 +24,6 @@ export function sheetReviewDeps(): SheetReviewDeps | null {
   };
 }
 
-/**
- * The reference panel's reads (UNI-271): the cited rows of bank_reference_images (service-role only, read after the
- * admin check) and a five-minute link to each photo in the private R2 bucket. No R2 keys here: no photo links, and the
- * panel says so.
- */
 function referenceReader(db: NonNullable<ReturnType<typeof adminClient>>): ReferenceReader {
   const r2 = readR2Config(process.env);
   return {
@@ -46,7 +36,6 @@ function referenceReader(db: NonNullable<ReturnType<typeof adminClient>>): Refer
   };
 }
 
-/** The name a review or comment is recorded under: the admin's admin_users name, else the email. */
 export async function reviewerName(userId: string, email: string): Promise<string> {
   const db = adminClient();
   const { data, error } = db ? await db.from("admin_users").select("name").eq("user_id", userId).limit(1) : { data: null, error: null };

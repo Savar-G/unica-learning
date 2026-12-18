@@ -7,7 +7,6 @@ import { planNotOver } from "@/lib/card-reconcile";
 const id = (value: string | { id: string } | null) => typeof value === "string" ? value : value?.id ?? null;
 const iso = (seconds: number) => new Date(seconds * 1000).toISOString();
 
-/** No mode migration, collection pause, future anchor preview API or new trial for a paid plan. */
 function supported(s: Stripe.Subscription): PausePlan | null {
   const item = s.items.data[0];
   if (s.cancel_at_period_end || s.cancel_at || s.schedule || s.pause_collection || s.collection_method !== "charge_automatically" || s.items.data.length !== 1
@@ -18,7 +17,6 @@ function supported(s: Stripe.Subscription): PausePlan | null {
   return null;
 }
 
-/** The resolver verifies current ownership for every read and write. Provider ids never come from the browser. */
 export function stripePauses(s: Stripe, customerOf: (parent: string, card: string) => Promise<string | null>): PauseProvider {
   async function current(parent: string, card: string) {
     const customer = await customerOf(parent, card);
@@ -37,7 +35,6 @@ export function stripePauses(s: Stripe, customerOf: (parent: string, card: strin
       const schedule = await s.subscriptionSchedules.retrieve(scheduleId, {}, CARD_READ);
       if (scheduleMatches(schedule, operation)) return true;
     }
-    // A schedule can finish and detach before the parent checks the lost response.
     let after: string | undefined;
     for (let page = 0; page < 10; page++) {
       const schedules = await s.subscriptionSchedules.list({ customer: id(plan.customer)!, limit: 100, starting_after: after }, CARD_READ);
@@ -56,7 +53,6 @@ export function stripePauses(s: Stripe, customerOf: (parent: string, card: strin
       const plan = await current(parent, card), q = operation.quote;
       const before = plan && supported(plan);
       if (!before || before.id !== q.subscription || before.kind !== q.kind || before.chargeAt !== q.previousCharge) return "refused";
-      // No command has started yet. A stale renewal cannot create an immediate or past-dated pause.
       if (Date.parse(q.previousCharge) <= Date.now()) return "refused";
       const options = { ...CARD_WRITE, idempotencyKey: `plan-pause-${operation.id}` };
       try {

@@ -1,4 +1,3 @@
-// Pure, opt-in public preview for #472. This module does not issue or save a workbook.
 import { BC_SKILL_MAP } from "./assessment";
 import type { CurriculumSkill } from "./workbook-curriculum/types";
 import { planWorkbook, type PlanInput, type ProgressPlanInput, type WorkbookPlan } from "./workbook-plan";
@@ -9,10 +8,8 @@ export const WORKBOOK_PLAN_PREVIEW_VERSION = 1;
 export interface WorkbookPlanPreviewInput {
   version: 1;
   snapshot: ProgressSnapshot;
-  /** The approved frozen skill, including its level and teaching delivery, from the named curriculum version. */
   curriculum: ProgressCurriculum & { skill: CurriculumSkill };
   history: ProgressHistory;
-  /** Ordinary validated planning input, with the prior (not newly computed) passed prefix. */
   planning: Omit<PlanInput, "progress" | "previewDecisions">;
 }
 export type PlanPreviewRefusal = Extract<WorkbookProgressResult, { ok: false }>["reason"]
@@ -26,7 +23,6 @@ export type WorkbookPlanPreviewResult = { ok: false; version: 1; reason: PlanPre
   inputVersions: { snapshot: 1; history: 1; progress: 1; planning: 1 };
   snapshot: Pick<ProgressSnapshot, "id" | "cutoff" | "curriculum" | "scope" | "priorMastery">;
   decision: WorkbookProgressDecision;
-  /** Exact input consumed by the public planner, for later explicit snapshot storage. */
   planningInput: PlanInput;
   plan: WorkbookPlan;
   evidence: {
@@ -45,7 +41,6 @@ type PreparedPreview = Extract<WorkbookPlanPreviewResult, { ok: false }> | {
   ok: true; decision: WorkbookProgressDecision; planningInput: PlanInput;
 };
 
-/** Validate one skill and prepare its input without invoking the planner. */
 function preparePreview(input: WorkbookPlanPreviewInput): PreparedPreview {
   const refuse = (reason: PlanPreviewRefusal, policy?: UnsupportedPlanPolicy): PreparedPreview =>
     ({ ok: false, version: 1, reason, ...(policy ? { policy } : {}) });
@@ -67,7 +62,6 @@ function preparePreview(input: WorkbookPlanPreviewInput): PreparedPreview {
       || !Number.isInteger(p.grade) || p.grade < 1 || p.grade > 9
       || (p.personal?.hasAssessment && p.personal.grade !== p.grade)) return refuse("planning-scope-mismatch");
     if ((p.passed[skill.id] ?? 0) !== s.priorMastery.passedSteps) return refuse("planning-mastery-mismatch");
-    // These are saved, caller-validated schedules. No new review calculator runs here.
     if (!sameReviews(s.reviews, p.reviews) || !sameReviews(s.missedReviews, p.missedReviews)) return refuse("planning-review-mismatch");
     if ((p.progression ?? "steps") !== "steps") return refuse("unsupported-plan-policy", "unit-progression");
     if (skill.delivery !== "new-step") return refuse("unsupported-plan-policy", "non-teaching-skill");
@@ -80,8 +74,6 @@ function preparePreview(input: WorkbookPlanPreviewInput): PreparedPreview {
       const item = originals.get(miss.event);
       if (item && !sameQuestion(miss.question, item.question)) return refuse("planning-miss-mismatch");
     }
-    // Replace only represented selected-skill originals. Keep other skills and selected-skill work outside this sample.
-    // With no required sample, the core's deferred originals remain held and every prior miss stays intact.
     const misses = [...p.misses.filter(m => m.skill !== skill.id || !originals.has(m.event)), ...d.misses];
     const { version, snapshotId, cutoff, curriculum, selection, target, status, action, reason, passed,
       representation, parentFollowUp, focusedPractice, repeatIncrement } = d;
@@ -93,7 +85,6 @@ function preparePreview(input: WorkbookPlanPreviewInput): PreparedPreview {
   } catch { return refuse("invalid-contract"); }
 }
 
-/** Frozen inputs only. No clock, environment, store, network, model or renderer is read. */
 export function previewNextWorkbookPlan(input: WorkbookPlanPreviewInput): WorkbookPlanPreviewResult {
   const prepared = preparePreview(input);
   if (!prepared.ok) return prepared;
@@ -118,7 +109,6 @@ export type MultiSkillPreviewResult = WorkbookPlanPreviewResult | {
   consumedVersions: WorkbookProgressDecision["consumed"];
 };
 
-/** Compose validated skill evidence from one frozen snapshot, then run one planner pass. */
 export function previewMultipleWorkbookSkills(inputs: readonly WorkbookPlanPreviewInput[]): MultiSkillPreviewResult {
   const fail = (): MultiSkillPreviewResult => ({ ok: false, version: 1, reason: "invalid-contract" });
   try {

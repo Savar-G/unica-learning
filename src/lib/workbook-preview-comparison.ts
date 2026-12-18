@@ -11,7 +11,6 @@ export interface ComparablePreview {
   plan: WorkbookPlan;
 }
 
-/** Compare saved evidence, not inferred causes. Return null when the two plans are not comparable. */
 export function compareWorkbookPreviews(earlier: ComparablePreview, later: ComparablePreview) {
   if (earlier.childId !== later.childId || earlier.workbookId !== later.workbookId || earlier.cutoff > later.cutoff
     || JSON.stringify(earlier.selection) !== JSON.stringify(later.selection)) return null;

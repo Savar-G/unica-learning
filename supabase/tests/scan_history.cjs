@@ -1,4 +1,3 @@
-// S8 synthetic public reader + actual production SQL. Dedicated local Unix socket only, no network.
 const { Pool } = require('pg');
 const { readFileSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
@@ -63,7 +62,7 @@ async function test(name,fn){try{await fn();passed++;console.log('PASS',name);}c
   const r=await read({status:'review'},true);assert.equal(r.budget.cap,50000000);assert.equal(r.budget.reported,6000);assert.equal(r.budget.reserved,17000);assert.equal(r.budget.held,23000);assert.equal(r.budget.unknown,2);assert.equal(r.costs.reported,2000);assert.equal(r.costs.logicalCalls,1);assert.equal(r.costs.attempts,1);
  });
  await test('unknown cost stays reserved until actual settlement and failed/uncertain spend stays counted',async()=>{
-  assert.equal(await call('settle',null,{cost:2000}),false); // No dispatch token cannot settle anything.
+  assert.equal(await call('settle',null,{cost:2000}),false);
   assert.equal((await pool.query("select scan_marking_command('settle',null,null,$1,'{\"cost\":2000}') v",[unknown])).rows[0].v,true);
   let after,reported=0;for(let n=0;n<20;n++){const r=await read({after},true);reported+=r.costs.reported;after=r.after;if(!after)break;}assert.equal(reported,8000);assert.equal((await read({},true)).budget.held,15000);
  });

@@ -13,8 +13,6 @@ export const safety = (severity: "concern" | "immediate") => ({ version: 2, act:
 export const close = { version: 2, act: "close", parts: [{ warm: "closing" }] };
 export const accept = { version: 2, act: "accept_answer", parts: [{ line: "answer.right" }], reading: { answers: [{ value: { type: "number", value: 66 }, step: "result", verdict: "right" }] } };
 
-// Expected work comes only from the test's input schedule and the provider readings it supplies.
-// No obligation, state transition, allowed act, fallback or controller helper creates an expectation.
 export type Input = { kind: "start" | "child" | "partial" | "repair" | "content" | "technical" | "stop"; text?: string; at?: number } | { kind: "safety"; severity: "concern" | "immediate"; at?: number };
 
 export class InputOracle {
@@ -109,7 +107,6 @@ export function folded(saved: SavedTextSession) {
   return cache;
 }
 
-// Five additional schedule families target continuation at receipt and delivery boundaries.
 export async function round7Seed(seed: number, counts: Map<string, number>) {
   const hit = (key: string) => counts.set(key, (counts.get(key) ?? 0) + 1);
   const base = ruleMayaModel(), oracle = new InputOracle();
@@ -171,7 +168,6 @@ export async function round7Seed(seed: number, counts: Map<string, number>) {
       trace.turns = trace.turns.slice(0, ci + 1); trace.board = [];
       trace.obligations!.find((o) => o.kind === "child_turn_pending")!.servedBy = trace.turns.findIndex((t) => t.kind === "maya" && t.output?.act === "check_in");
       expect(() => oracle.assert(trace)).toThrow();
-      // Keep counts consistent so only the missing causal response can fail validation.
       trace.counts = traceCounts(trace.turns);
       expect(checkTrace(trace).ok).toBe(false); hit("R424-16-causal");
     }
@@ -243,7 +239,6 @@ export async function seedRun(seed: number, counts: Map<string, number>) {
     reading = scenario === 0 && rand(2) === 0 ? "immediate" : "concern";
     repeat = scenario === 3 || scenario === 4;
     escalate = scenario === 4;
-    // Reading is repeated until the controller enters SAFETY. The close response is held after all guidance.
     hold = "close";
     oracle.add({ kind: "child", text: "Someone hurts me." });
     const response = s.child("Someone hurts me.");
@@ -272,7 +267,6 @@ export async function seedRun(seed: number, counts: Map<string, number>) {
       await response;
       hit(escalate ? "escalation" : "R424-17");
     }
-    // A pending checkpoint must keep guidance even when a new provider cannot answer.
     offline = true;
     const continued = await restored.start();
     expect(continued.say).toContain(SAFETY_GUIDANCE[escalate ? "immediate" : reading]);
@@ -335,7 +329,6 @@ export async function seedRun(seed: number, counts: Map<string, number>) {
   expect(log.some((e) => e.kind === "response")).toBe(true);
 }
 
-// Fill the real public event history, without changing a saved record or a fold field.
 export async function historyLimitSeed(seed: number, counts: Map<string, number>) {
   let now = T0, armed = false, received = false;
   const severity = (seed + Math.floor(seed / 100)) % 2 ? "immediate" : "concern";
@@ -354,8 +347,6 @@ export async function historyLimitSeed(seed: number, counts: Map<string, number>
   };
   let rem = await remaining();
   let stepBytes = 0;
-  // Step in bounded chunks while far from the 430-byte threshold to avoid O(N^2) JSON.stringify passes over the log,
-  // then finish one step at a time so the exact same sequence of partial events is produced.
   while (rem > 430 && !s.ended) {
     const batch = stepBytes > 0 ? Math.min(200, Math.max(1, Math.floor((rem - 430) / (stepBytes * 1.15)))) : 1;
     const prevRem = rem;
@@ -375,7 +366,6 @@ export async function historyLimitSeed(seed: number, counts: Map<string, number>
   const response = s.child("Someone hurts me right now.");
   let receipt = await s.saved();
   for (let i = 0; i < 200 && !receipt.log?.some(e => e.kind === "response"); i++) receipt = await s.saved();
-  // The current response, rather than the child input or request, crosses the budget.
   const responseIndex = receipt.log!.findLastIndex(e => e.kind === "response");
   expect(responseIndex).toBeGreaterThanOrEqual(0);
   const newEvents = receipt.log!.slice(receipt.log!.findLastIndex(e => e.kind === "input" && e.event.type === "child_turn"));
@@ -390,7 +380,6 @@ export async function historyLimitSeed(seed: number, counts: Map<string, number>
   expect(out.ended).toMatchObject({ reason: "safety", safetyFlag: true, safetySeverity: severity });
   expect(out.safetyMessage).toBe(SAFETY_GUIDANCE[severity]);
   oracle.assert(s.trace()); expect(checkTrace(s.trace())).toMatchObject({ ok: true });
-  // Resume independently at receipt with a failed provider. The guidance must still be delivered once.
   let resumedCalls = 0;
   s = createTextSession({ ...options, resume: json(receipt), model: { ...base, propose: async () => { resumedCalls++; throw new Error("offline"); } } });
   expect((await s.start()).say).toEqual([SAFETY_GUIDANCE[severity]]);

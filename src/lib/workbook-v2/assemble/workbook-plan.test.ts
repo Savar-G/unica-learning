@@ -15,10 +15,6 @@ import { COVER_PAGES, historyFromBooks, MAX_SHEETS, MAX_TOTAL_PAGES, nextBookShe
 import { position, type ChildPosition, type IssuedSheet, type QueueEntry, type ScanReceipt, type SheetResultRecord } from "./position";
 import { coverFactsOf, planWorkbook, workbookSheets, type WorkbookPlan } from "./workbook-plan";
 
-/**
- * An invented Level 3 bank shaped like product spec 16.5: topics 3-7 to 3-16, 10 sheets each, every sheet a copy of the
- * facts sheet. The sheet "3-9-4" is sheet 4 of topic 3-9.
- */
 const TOPICS = [7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20].map((n) => `3-${n}`);
 const FACTS_SHEET = rawFacts.sheets[0];
 const RAW_LEVEL_3 = {
@@ -32,7 +28,6 @@ const LEVEL_3: Snapshot = bank.snapshot;
 const ITEMS_PER_SHEET = FACTS_SHEET.front.rows.reduce((n, r) => n + r.items, 0) + FACTS_SHEET.back.rows.reduce((n, r) => n + r.items, 0);
 const SYNTHETIC_ITEMS = Array.from({ length: ITEMS_PER_SHEET }, (_, i) => ({ id: `item-${i + 1}` }));
 
-/** Computes a real `SheetResultRecord` through `sheetResult()` so fixtures always match the production mastery thresholds. */
 function scoredResult(
   bookId: string,
   sheetId: string,
@@ -51,7 +46,6 @@ function scoredResult(
   return { bookId, sheetId, attempt, result: scored.result, itemsScored: scored.itemsScored, mistakes: scored.mistakes };
 }
 
-/** The sheets from one topic and sheet to another, both included, in the order of the level: `range("3-7", 9, "3-11", 8)`. */
 const ORDER = [...LEVEL_3.sheets.keys()];
 const range = (fromTopic: string, fromSheet: number, toTopic: string, toSheet: number) => ORDER.slice(ORDER.indexOf(`${fromTopic}-${fromSheet}`), ORDER.indexOf(`${toTopic}-${toSheet}`) + 1);
 const paceOf = (name: string): LevelConfig => {
@@ -70,7 +64,6 @@ function placed(childId: string, history: History, startSheetId?: string, snapsh
   return outcome;
 }
 type Planned = Extract<WorkbookPlan, { ok: true }>;
-/** The plan of a book for a position, with exactly the QR texts that it needs. */
 function planned(where: ChildPosition, levelConfig: LevelConfig, bookId: string, options: { snapshot?: Snapshot; history?: BookHistory } = {}): Planned {
   const snapshot = options.snapshot ?? LEVEL_3;
   const pace = readLevelConfig(levelConfig);
@@ -84,7 +77,6 @@ function planned(where: ChildPosition, levelConfig: LevelConfig, bookId: string,
   if (!outcome.ok) throw new Error(outcome.problems.join("\n"));
   return outcome;
 }
-/** The plan of a child's next book from its history. */
 const nextBook = (
   childId: string,
   history: History,
@@ -94,7 +86,6 @@ const nextBook = (
   options: { snapshot?: Snapshot; bookHistory?: BookHistory } = {},
 ): Planned => planned(placed(childId, history, startSheetId, options.snapshot), levelConfig, bookId, { snapshot: options.snapshot, history: options.bookHistory });
 
-/** Adds a printed book to a history: its sheets, the scans of some of its days, and scored results for some of its sheets. */
 function printed(
   history: History,
   plan: Planned,
@@ -118,7 +109,6 @@ const failing = (...ids: string[]) => (sheetId: string) => (ids.includes(sheetId
 const DAYS_1_TO_7 = [1, 2, 3, 4, 5, 6, 7];
 const ALL_DAYS = Array.from({ length: DEFAULT_DAYS }, (_, i) => i + 1);
 
-/** Each day of a plan as text: `3-9-4#2` for a repeat, `3-12-1` for a first attempt. */
 const daysOf = (plan: Planned) => plan.coverFacts.days.map((d) => d.sheetIds.map((id) => {
   const attempt = plan.sheets.find((s) => s.sheetId === id)?.attempt ?? 0;
   return attempt > 1 ? `${id}#${attempt}` : id;
@@ -184,7 +174,6 @@ describe("W1-1: a level config is data", () => {
     const bigintPlan = planNextBook({ bookId: "book-1", childId: "child-1", snapshot: LEVEL_3, position: placed("child-1", empty()), pagesPerDay: 2, days: BigInt(1) as unknown as number, qrTokens: tokens(4, "b") });
     expect(bigintPlan).toEqual({ ok: false, problems: [expect.stringMatching(/not 1n/)] });
 
-    // A template whose front QR box enters the spine zone must be rejected by planNextBook and planWorkbook, matching planBook.
     const orig = TEMPLATES.get("facts-2x10")!;
     const brokenTemplate = structuredClone(orig);
     brokenTemplate.sides.front.frame.qr.x = 0;
@@ -196,7 +185,6 @@ describe("W1-1: a level config is data", () => {
     expect(brokenPlan.ok).toBe(false);
     if (!brokenPlan.ok) expect(brokenPlan.problems.join("\n")).toMatch(/"qr" enters the spine zone/);
 
-    // A template whose question place overlaps the footer must also be rejected before returning a request.
     const slotTemplate = structuredClone(orig);
     slotTemplate.sides.front.places[0].slot.y = slotTemplate.sides.front.frame.footer.y - 4;
     const slotTemplates = new Map([...TEMPLATES, ["facts-2x10", slotTemplate]]);
@@ -293,7 +281,6 @@ describe("W1-3: 4 cover pages and 2 a sheet, a multiple of 4, at most 120 pages"
 });
 
 describe("W1-3b: a child who starts late ends the level on a short last day", () => {
-  // From topic 3-18, 30 sheets are left in the level; from 3-19, 20. The paces of the pages a day are data, not a level.
   it.each<[number, string, number[]]>([
     [10, "3-18-1", [5, 5, 5, 5, 5, 5]],
     [8, "3-18-1", [4, 4, 4, 4, 4, 4, 4, 2]],
@@ -322,7 +309,6 @@ describe("W1-4: the cover facts of each day", () => {
   });
 });
 
-/** Child A of product spec 16.5: Book 3 from 3-7 sheet 9 at 8 pages a day, marked to day 7 with two fails. */
 const CHILD_A_PACE: LevelConfig = { pagesPerDay: 8, minutesPerPage: 2, masteryPercent: 90 };
 function childABook3() {
   const book3 = nextBook("child-a", empty(), CHILD_A_PACE, "book-3", "3-7-9");
@@ -363,12 +349,10 @@ describe("W1-5: the sample book of product spec 16.5", () => {
     const { history } = childABook3();
     const book4 = nextBook("child-a", history, CHILD_A_PACE, "book-4", "3-7-9");
     const late = scoredResult("book-3", "3-11-7", 1, "repeat", CHILD_A_PACE.masteryPercent);
-    // Isolated late fail: every scanned sheet of Book 4 is mastered, so 3-11-7#2 opens Book 5 on its own.
     const isolatedLate = printed({ ...history, results: [...history.results, late] }, book4, 4, DAYS_1_TO_7, allMastered, CHILD_A_PACE.masteryPercent);
     const book5Isolated = nextBook("child-a", isolatedLate, CHILD_A_PACE, "book-5", "3-7-9");
     expect(daysOf(book5Isolated)[0]).toEqual(["3-11-7#2", "3-15-7", "3-15-8", "3-15-9"]);
 
-    // Weaker child: 3-10-3 fails a second time in Book 4 alongside the late fail on 3-11-7.
     const weaker = printed({ ...history, results: [...history.results, late] }, book4, 4, DAYS_1_TO_7, failing("3-10-3"), CHILD_A_PACE.masteryPercent);
     const book5Weaker = nextBook("child-a", weaker, CHILD_A_PACE, "book-5", "3-7-9");
     expect(daysOf(book5Weaker)[0]).toEqual(["3-10-3#3", "3-11-7#2", "3-15-7", "3-15-8"]);
@@ -399,7 +383,6 @@ describe("W1-6: the scenarios of product spec 2.3", () => {
 
   it("S4: with only Days 1 and 2 scanned, repeats both explicit unknown and unmarked sheets one time with a team notice, and never a second time", () => {
     const book1 = nextBook("child-1", empty(), LEVEL_3_PACE, "book-1");
-    // Day 1-2 scanned (10 of 50 sheets = 20% < 50%): first sheet of Day 2 has an explicit "unknown" result (<80% marked), Days 3-10 are unmarked.
     const explicitUnknown = book1.sheets[5].sheetId;
     const history = printed(empty(), book1, 1, [1, 2], (sheetId) => (sheetId === explicitUnknown ? "unknown" : "mastered"), LEVEL_3_PACE.masteryPercent);
     expect(history.results.find((r) => r.sheetId === explicitUnknown)?.result).toBe("unknown");
@@ -411,7 +394,6 @@ describe("W1-6: the scenarios of product spec 2.3", () => {
     expect(book2.sheets.slice(1, 41).map((s) => `${s.sheetId}#${s.attempt} ${s.reason}`)).toEqual(range("3-8", 1, "3-11", 10).map((id) => `${id}#2 unscanned`));
     expect(book2.sheets.slice(41).map((s) => `${s.sheetId}#${s.attempt}`)).toEqual(range("3-12", 1, "3-12", 9).map((id) => `${id}#1`));
 
-    // Book 2 also has only Days 1 and 2 scanned, with explicit unknown on attempt 2 of `explicitUnknown`: never repeats a second time.
     const again = printed(history, book2, 2, [1, 2], (sheetId) => (sheetId === explicitUnknown ? "unknown" : "mastered"), LEVEL_3_PACE.masteryPercent);
     const book3 = nextBook("child-1", again, LEVEL_3_PACE, "book-3");
     expect(book3.sheets.some((s) => s.attempt > 2)).toBe(false);
@@ -435,7 +417,6 @@ describe("W1-6: the scenarios of product spec 2.3", () => {
       const built = planBook({ snapshot: RAW_LEVEL_3, book: plan.request });
       if (!built.ok) throw new Error(built.problems.join("\n"));
       if (n === 4) {
-        // Stripping Maya nudges and team notices from the position yields the exact same printable request and cover facts.
         const pos = placed("child-1", history, "3-10-1");
         const quiet = planWorkbook({
           bookId: `book-${n}`, childId: "child-1", snapshot: LEVEL_3,
@@ -480,7 +461,6 @@ describe("UNI-225: a parent asks for more or fewer pages a day in the next book"
   const RANGE: PaceRange = { min: 6, max: 10 };
   const BASE: LevelConfig = { pagesPerDay: 8, minutesPerPage: 2, masteryPercent: 90 };
 
-  /** Book 2 of an invented child whose Book 1 ran at 8 pages a day, with the parent's choice. */
   function bookTwo(choice: PaceChoice | null, range: PaceRange = RANGE, base: LevelConfig = BASE): { plan: Planned; book1: Planned } {
     const book1 = nextBook("child-9", empty(), base, "book-1");
     const where = placed("child-9", printed(empty(), book1, 1, ALL_DAYS, allMastered, base.masteryPercent));
@@ -506,7 +486,6 @@ describe("UNI-225: a parent asks for more or fewer pages a day in the next book"
 
   it("keep as is plans the same book as no choice at all", () => {
     const { plan: none } = bookTwo(null), { plan: keep } = bookTwo("keep");
-    // The QR texts differ only because each helper names them its own way.
     expect([keep.sheets, keep.coverFacts]).toEqual([none.sheets, none.coverFacts]);
   });
 

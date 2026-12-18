@@ -8,7 +8,7 @@ import type { AnonymousTestCopy, AttemptStatus, FactsTest, HelpAnswer, Placement
 import type { KnownPlan } from "@/lib/parent-plan";
 import type { LogKind, LogStatus } from "@/lib/reminders";
 import type { SendKind, SendOutcome } from "@/lib/email-send-kinds";
-import type { PlanId } from "@/lib/site";
+import type { SavedPlanId } from "@/lib/site";
 import type { SheetHelpEmailState } from "@/lib/sheet-help-state";
 import type { ScanCalibrationResult } from "@/lib/scan-crops";
 import type { ScanBlockedReason, ScanCalibrationState, ScanJobState, ScanPhotoState, ScanRejectReason } from "@/lib/scan-states";
@@ -39,13 +39,7 @@ import type { CurriculumFounder, CurriculumSheetStatus, CurriculumSignoffScope }
 
 export type { Json };
 
-// The schema types every Supabase client uses: the generated types (src/lib/database.types.ts, `npm run db:types`)
-// with two corrections, both checked against the generated types, so a name that is not there fails the build.
-
-// 1. What a column holds where the schema says less: a check constraint limits a text column to a few values, and a
-// jsonb column holds the type the site writes to it. Each entry keeps the column's null; a column that is not jsonb
-// can only narrow. Reads, inserts and updates of these columns take these types.
-// The Supabase CLI (2.118+) types a NOT NULL json or jsonb column as NonNullable<Json>; reads and writes keep it Json.
+// External (Supabase CLI 2.118+): types NOT NULL json/jsonb columns as NonNullable<Json>, requiring override back to Json.
 type JsonColumns<T> = { [C in keyof T]: NonNullable<Json> extends T[C] ? T[C] | null : T[C] };
 type GenTbls = Generated["public"]["Tables"];
 type Tbls = { [N in keyof GenTbls]: { [P in keyof GenTbls[N]]: P extends "Row" | "Insert" | "Update" ? JsonColumns<GenTbls[N][P]> : GenTbls[N][P] } };
@@ -63,7 +57,7 @@ type ColumnTypes = KnownColumns<{
   bank_curriculum_signoffs: { scope: CurriculumSignoffScope; founder: CurriculumFounder };
   bank_curriculum_missing_sheets: { status: CurriculumSheetStatus };
   bank_region_packs: { status: BankItemStatus; units: JsonObject; coins: JsonObject; spelling: JsonObject; grade_names: JsonObject | null; basis: JsonObject | null };
-  card_setups: { plan: PlanId };
+  card_setups: { plan: SavedPlanId };
   child_plan_states: { kind: KnownPlan["kind"] };
   children: { province: Province; math_help: MathHelp | null };
   email_log: { kind: LogKind; status: LogStatus | null };
@@ -119,34 +113,28 @@ type DbTables = {
     : Tbls[N];
 };
 
-// 2. The generator types every function argument as not null, because Postgres cannot mark one NOT NULL. NullArgs
-// lists the arguments a call sends as null; each function's SQL reads null there as "none".
+// External (PostgreSQL / Supabase CLI): PostgreSQL cannot mark function parameters NOT NULL, so generated RPC args are non-nullable.
 type Fns = Generated["public"]["Functions"];
 type KnownArgs<T extends { [F in keyof T]: F extends keyof Fns ? keyof Fns[F]["Args"] : never }> = T;
 type AnswerNulls = "p_misconception" | "p_read_aloud_count" | "p_read_aloud_at_ms" | "p_away_count" | "p_away_ms" | "p_work_text";
 type NullArgs = KnownArgs<{
-  // A null user id resolves the Auth recipient of an open report link without claiming it.
   assessment_v2_claim_by_link: "p_user_id";
-  // Existing-family saves omit parent setup fields; one of existing child id or first name is sent.
-  assessment_v2_save_report: "p_email" | "p_parent_name" | "p_finish_claim" | "p_existing_child_id" | "p_first_name";
-  // Optional child creation id, region columns, and interests.
+  assessment_v2_save_report: "p_email" | "p_parent_name" | "p_finish_claim" | "p_existing_child_id" | "p_first_name" | "p_feeling" | "p_help";
   add_family_child: "p_child_id" | "p_country" | "p_subdivision" | "p_interests";
   record_customer_activity: "p_child" | "p_book" | "p_page" | "p_note";
+  admin_void_workbook: "p_by_email";
+  admin_make_bank_level_live: "p_by_email";
+  admin_set_child_start_sheet: "p_by_email";
   admin_customer_history: "p_parent" | "p_child" | "p_book" | "p_type" | "p_actor" | "p_after_at" | "p_after_key";
   admin_customer_children: "p_parent" | "p_child" | "p_after" | "p_book" | "p_books_before";
   admin_customer_book: "p_parent" | "p_child";
-  // Saved-preview reads send no new payload or hash.
   workbook_preview_command: "p_payload" | "p_hash";
-  // A Book 1 baseline read sends no payload or hash.
   workbook_book1_baseline_command: "p_payload" | "p_hash";
-  // A first recovery page has no cursor; delivery-only inactivity has no receipt.
   list_workbook_scan_recovery_books: "p_after";
   propose_workbook_scan_inactivity: "p_activity";
   finish_workbook_scan_reminder: "p_email_id";
   submit_feedback: "p_child";
-  // The recovery run asks for every family's due sends.
   due_scan_sends: "p_parent";
-  // A Day 7 or backstop claim has no admin, and the admin action has no claim; automatic admission has no actor.
   claim_next_book_snapshot: "p_trigger" | "p_book" | "p_actor" | "p_email";
   admit_next_book_run: "p_by" | "p_email";
   retake_next_book_snapshot: "p_email";
@@ -154,19 +142,15 @@ type NullArgs = KnownArgs<{
   parent_explanation_command: "p_parent" | "p_photo" | "p_token";
   save_marked_child_profile: "p_assessment" | "p_expected";
   queue_workbook_edit: "p_question" | "p_item";
-  // A plan start on a child with no card update has no session.
   finish_card_lock: "p_session";
   settle_card_update: "p_session";
-  // A refused start has no plan, and a plan with no trial has no first charge.
   finish_plan_start: "p_subscription" | "p_first_charge";
   note_plan_start_alert: "p_email_id" | "p_error";
   note_plan_start_email_send: "p_email_id" | "p_error";
   finish_workbook_edit: "p_content" | "p_rendering" | "p_error";
   finish_workbook_layout_edit: "p_rendering" | "p_results" | "p_error";
   admin_template_stats_v2: "school_grade" | "curriculum";
-  // All time on the Traffic tab sends no day count. Omitting it would use the function's 7-day default.
   admin_site_traffic: "p_days";
-  // An idle worker has no run; a worker outside git has no build.
   beat_workbook_worker: "p_build" | "p_run" | "p_note";
   save_child_profile_and_skill_changes: "p_assessment" | "p_expected";
   save_child_profile_and_skill_changes_from_tests: "p_assessment" | "p_expected";
@@ -176,35 +160,30 @@ type NullArgs = KnownArgs<{
   claim_family_retention: "subscription_ended_at";
   complete_test: "p_help";
   create_family: "p_postal";
-  // Paging: null asks for the first page.
   family_retention_candidates: "after_id";
-  // A parent's demo minutes have no child (#330).
   grant_maya_minutes: "p_child";
   reserve_maya_spend: "p_parent" | "p_child" | "p_call" | "p_week" | "p_week_cap";
   maya_spend_used: "p_child" | "p_week";
   settle_maya_spend: "p_cost";
   settle_maya_spend_month: "p_cost";
   maya_minutes_used: "p_child";
-  // A draft none of whose pages rendered has no rendering.
   finish_workbook_run: "p_rendering";
   save_workbook_run_draft: "p_profile_build";
   pending_family_payment_operations: "after_id";
   record_reminder_click: "p_assessment";
-  // A plan with no charge or end date; a row filled from Stripe has no event.
   save_child_plan_state: "p_next_charge_at" | "p_ends_at" | "p_monthly_cents" | "p_event_at" | "p_event_id";
   save_family_payment_progress: "head_id" | "after_id";
-  // UNI-284: a founder's first sign-off of a row (or of a level's topics) expects no stored time.
   save_curriculum_signoffs: "p_expected_updated_at";
-  // A v2 claim names one of the parent's children or a new child's first name, never both.
   assessment_v2_claim_attempt: "p_existing_child_id" | "p_first_name";
   assessment_v2_commit_start: "p_start_sheet" | "p_snapshot_hash";
-  // UNI-360: a card record names its plan, price, SetupIntent, refusal detail, v2 attempt and region only when it has them.
   record_report_card_v1: "p_plan" | "p_price" | "p_setup_intent" | "p_detail" | "p_attempt" | "p_report_only" | "p_country" | "p_province";
+  admin_assessment_v2_attempts: "p_from" | "p_to";
+  admin_assessment_v2_waitlist: "p_from" | "p_to";
 }>;
 type WithNullArgs<Fn, K> = Fn extends unknown
   ? { [P in keyof Fn]: P extends "Args" ? { [A in keyof Fn[P]]: A extends K ? Fn[P][A] | null : Fn[P][A] } : Fn[P] }
   : never;
-// Postgres does not expose nullable result columns for table-returning functions.
+// External (PostgreSQL / Supabase CLI): PostgreSQL does not expose column nullability for RETURNS TABLE functions.
 type NullableResultColumns = {
   scan_review_offers: "page_number";
   scan_manual_review_queue: "page_number" | "book_number";
@@ -212,7 +191,8 @@ type NullableResultColumns = {
   place_review_on_page: "old_photo_id";
 };
 type NullableScalarResult = "dismiss_scan_manual_review" | "queue_report_workbook_preview"
-  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for" | "start_report_retake" | "claim_report_v2_results_email";
+  | "claim_report_workbook_preview" | "read_report_workbook_preview_page" | "report_event_key_for" | "start_report_retake" | "claim_report_v2_results_email"
+  | "save_child_profile_and_skill_changes_from_tests" | "save_marked_child_profile";
 type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
   ? Fns[F]["Returns"] | null
   : F extends keyof NullableResultColumns
@@ -220,19 +200,22 @@ type RpcReturns<F extends keyof Fns> = F extends NullableScalarResult
       ? { [K in keyof Row]: K extends NullableResultColumns[F] ? Row[K] | null : Row[K] }[]
       : never
     : Fns[F]["Returns"];
+type WithNullReturns<F extends keyof Fns, Fn> = F extends keyof NullableResultColumns | NullableScalarResult
+  ? Omit<Fn, "Returns"> & { Returns: RpcReturns<F> }
+  : Fn;
 type Functions = {
-  [F in keyof Fns]: F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]>
-    : F extends keyof NullableResultColumns | NullableScalarResult
-      ? Omit<Fns[F], "Returns"> & { Returns: RpcReturns<F> }
-      : Fns[F]
+  [F in keyof Fns]: WithNullReturns<F, F extends keyof NullArgs ? WithNullArgs<Fns[F], NullArgs[F]> : Fns[F]>
 } & {
+  report_checkout_billing: { Args: { p_card: string }; Returns: Json };
+  card_update_issued_at: { Args: { p_parent: string; p_card: string }; Returns: string | null };
+  due_report_checkouts: { Args: { p_limit: number }; Returns: { id: string; stripe_customer_id: string }[] };
   assessment_v2_report_email: { Args: { p_attempt_id: string; p_parent_id: string }; Returns: string | null };
   assessment_v2_hold_report_email: { Args: { p_attempt_id: string; p_parent_id: string; p_child_id: string }; Returns: string | null };
   assessment_v2_save_report: {
     Args: {
       p_attempt_id: string; p_parent_id: string; p_now: string; p_max_children: number;
       p_existing_child_id: string | null; p_first_name: string | null;
-      p_province: string; p_country: string; p_subdivision: string; p_goal: string; p_feeling: string; p_help: string;
+      p_province: string; p_country: string; p_subdivision: string; p_goal: string; p_feeling: string | null; p_help: string | null;
       p_email: string | null; p_parent_name: string | null; p_create_new_child: boolean; p_finish_claim: string | null;
     };
     Returns: Json;
@@ -255,14 +238,15 @@ export type Tables<T extends TableName> = DbTables[T]["Row"];
 export type TablesInsert<T extends TableName> = DbTables[T]["Insert"];
 export type TablesUpdate<T extends TableName> = DbTables[T]["Update"];
 
-// Interfaces have no index signature, so TypeScript does not accept one as Json. This checks the shape instead:
-// only strings, numbers, booleans, null, arrays and plain objects of them.
+// External (TypeScript): interfaces lack implicit index signatures so they are not directly assignable to recursive Json; check JSON structure via JsonShape<T>.
+type JsonField<T> = undefined extends T ? JsonShape<Exclude<T, undefined>> | undefined : JsonShape<T>;
 type JsonShape<T> = T extends string | number | boolean | null ? T
+  : [T] extends [Json] ? T
   : T extends (...args: never[]) => unknown ? never
-  : T extends object ? { [K in keyof T]: JsonShape<T[K]> }
+  : T extends readonly unknown[] ? { [K in keyof T]: JsonShape<T[K]> }
+  : T extends object ? { [K in keyof T]: JsonField<T[K]> }
   : never;
 
-/** A value for a json or jsonb argument, or a jsonb column that ColumnTypes does not type. */
 export function toJson<T>(value: T & JsonShape<T>): Json {
   return value as Json;
 }

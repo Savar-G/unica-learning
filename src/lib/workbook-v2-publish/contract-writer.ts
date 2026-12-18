@@ -1,8 +1,3 @@
-// The contract writer (UNI-141, architecture 10.5): turns a built v2 book into the rows that today's readers accept. Each
-// page gets its print contract (the four points of its scan layout in image pixels at 150 dpi), each question its box, its printed regions and a
-// copied question package, and each printed question its item answer row, the one authority for its answer. The
-// workbook's printed revision joins all of it, as for a v1 book. workbookProblem (the v1 store's check) checks the result,
-// with a larger cap on questions: the store pages its reads (src/lib/workbook-store.ts).
 import type { Json } from "@/lib/database.types";
 import { QUESTION_PACKAGE_VERSION } from "@/lib/question-package";
 import { workbookProblem, type WorkbookInput } from "@/lib/workbook-content";
@@ -28,14 +23,11 @@ import { answerKindOf, copiedPackage, promptOf } from "./package-copy";
 import type { Allocation, PayloadItemAnswer, PayloadPage, PayloadQuestion, PublishPayload, V2File } from "./types";
 import { DRAWING_REGION, LINE_GRAPH_TEMPLATE, gridRect, lineGraphOf } from "@/lib/workbook-v2/line-graph";
 
-/** Image pixels a point. */
 export const SCALE = IMAGE_PIXELS_PER_INCH / 72;
-/** The size of every page image: the paper at 150 dpi. */
 export const IMAGE = { width: Math.round(PAPER.w * SCALE), height: Math.round(PAPER.h * SCALE) } as const;
 
 const milli = (n: number) => Math.round(n * 1000) / 1000;
 
-/** The width and height that a PNG says in its header. */
 export function pngSize(bytes: Uint8Array): { width: number; height: number } | null {
   const signature = [137, 80, 78, 71, 13, 10, 26, 10];
   if (bytes.length < 24 || !signature.every((b, i) => bytes[i] === b)) return null;
@@ -43,7 +35,6 @@ export function pngSize(bytes: Uint8Array): { width: number; height: number } | 
   return { width: view.getUint32(16), height: view.getUint32(20) };
 }
 
-/** A question's box: the whole pixels that hold its slot, inside the image. */
 export function boxOf(r: Rect) {
   const x = Math.max(0, Math.floor(r.x * SCALE));
   const y = Math.max(0, Math.floor(r.y * SCALE));
@@ -52,10 +43,6 @@ export function boxOf(r: Rect) {
   return { x, y, width: right - x, height: bottom - y };
 }
 
-/**
- * The four points of a page's contract, in image pixels. Layout 3 prints no marks (FigJam section 09): its points are the
- * corners of its content box, where a calibration says the page stands. The scanner looks for no L shape there.
- */
 function scanMarks(model: PageModel): PagePrintContract["marks"]["points"] {
   const point = (x: number, y: number) => ({ x: milli(x * SCALE), y: milli(y * SCALE) });
   const { content: c } = SCAN_LAYOUTS[SCAN_LAYOUT_VERSION][model.side];
@@ -63,7 +50,6 @@ function scanMarks(model: PageModel): PagePrintContract["marks"]["points"] {
   return { tl: point(c.x, c.y), tr: point(c.x + c.w, c.y), br: point(c.x + c.w, c.y + c.h), bl: point(c.x, c.y + c.h) };
 }
 
-/** The answer areas of a question, named by part, in image pixels. */
 function printedRegions(model: PageModel, item: BookItem, image: { width: number; height: number }): PrintedRegion[] {
   const boxes: PrintedRegion[] = item.answer.parts.map((part) => {
     const regions = model.regions.filter((r) => r.item === item.id && r.part === part.name);
@@ -86,7 +72,6 @@ const storyIds = (question: unknown) => {
   return { questionId: text(q.question), phrasingId: text(q.phrasing), scenarioId: text(q.scenario) };
 };
 
-/** The answer as one text, with no unit: "32", or "9 R1" for a quotient and a remainder, or "4, 3, 0, 7" for places. */
 export const answerValueOf = storedAnswerValue;
 
 export function itemAnswer(item: BookItem, page: number, attempt: number, snapshotId: string, engine: string): PayloadItemAnswer {
@@ -102,7 +87,6 @@ export function itemAnswer(item: BookItem, page: number, attempt: number, snapsh
   };
 }
 
-/** The shape, location and approved story used for a question in the printed artifact. */
 function answerMembership({ pageNumber, itemId, questionNumber, snapshotId, sheetId, rowId, attempt, questionId, phrasingId, scenarioId, engineVersion, shape, shapeVersion, params }: Pick<PayloadItemAnswer, "pageNumber" | "itemId" | "questionNumber" | "snapshotId" | "sheetId" | "rowId" | "attempt" | "questionId" | "phrasingId" | "scenarioId" | "engineVersion" | "shape" | "shapeVersion" | "params">) {
   return { pageNumber, itemId, questionNumber, snapshotId, sheetId, rowId, attempt, questionId, phrasingId, scenarioId, engineVersion, shape, shapeVersion, params };
 }
@@ -113,12 +97,9 @@ export const answerFingerprint = (items: readonly AnswerMembership[]): string =>
 
 export interface WrittenBook { payload: PublishPayload; files: V2File[] }
 
-/** The renderer version a v2 book records: the pinned Typst version, the same on every computer. */
 export const rendererVersion = (identity: Pick<BuiltBook["record"], "typst">) => `typst@${identity.typst}`;
-/** The hashes of the files that Typst draws with: each font, and the drawing file. */
 export const fontHashes = (identity: Pick<BuiltBook["record"], "fonts" | "template">): Record<string, string> => ({ ...identity.fonts, "page.typ": identity.template });
 
-/** The rows and files of a built book under its allocation. Throws when the book and the allocation do not fit. */
 export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
   const { allocation, parentId, workbookId } = a;
   const folder = `${parentId}/${workbookId}`;
@@ -126,7 +107,6 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
   const pdfSha256 = sha256(built.pdf);
   const pdfPath = `${folder}/${pdfSha256}.pdf`;
   const files: V2File[] = [{ path: pdfPath, contentType: "application/pdf", bytes: built.pdf }];
-  // A question package keeps the level's place in the ladder: a numbered level's number, 13 for Calc 1 and 14 for Calc 2.
   const levelName = allocationLevelName(allocation);
   const level = levelName === null ? null : ladderPosition(levelName);
   if (levelName === null || level === null) throw new Error("the allocation names no level");
@@ -180,7 +160,6 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
   if (itemAnswers.length !== built.items.length) throw new Error("a question of the book is on no page");
 
   const days = [...new Set(allocation.days)];
-  // The next book is planned on Day 7, or on the last day of a book shorter than 7 days (UNI-327).
   const manifest: ScanManifest = {
     version: SCAN_MANIFEST_VERSION, curriculum: { key: "workbook-v2", version: built.record.snapshot.id }, testWorkbook: false, snapshotDay: snapshotDayOf(days),
     days: days.map((day) => ({ day, pages: pages.filter((p) => p.printContract.day === day && questions.some((q) => q.pageNumber === p.number)).map((p) => p.number) })),
@@ -209,7 +188,6 @@ export function writeBook(built: BuiltBook, a: Allocation): WrittenBook {
   return { payload, files };
 }
 
-/** What the v1 store's check and v2 relational rules say of the book payload, or null. */
 export function payloadProblem(p: PublishPayload, parentId: string, allocation?: Pick<Allocation["allocation"], "maxItems" | "itemCount">): string | null {
   if (!p.workbook.inputPath.startsWith(`${parentId}/${p.workbook.id}/`)) return "the input file is not in the workbook's folder";
   if (!Array.isArray(p.pages) || !Array.isArray(p.questions) || !Array.isArray(p.itemAnswers) || !Array.isArray(p.sheets) || !Array.isArray(p.timeLogs)) {
@@ -245,14 +223,10 @@ export function payloadProblem(p: PublishPayload, parentId: string, allocation?:
     || [...firstByDay.values()].some((first) => !first.startsDay || !p.timeLogs.some((t) => t.day === first.day && t.firstSheetId === first.sheetId && t.pageNumber === first.frontPageNumber))) {
     return "the time logs do not match the first sheet of each day";
   }
-  // One level: the number of a numbered level, or no number for Calc 1 and Calc 2. The shared check sees the ladder place
-  // that the question packages carry, which for a numbered level is its number.
-  // A payload saved before level names (a legacy fixture) has only its one number.
   const levelName = allocationLevelName({ levels: p.workbook.levels, ...(typeof p.workbook.levelName === "string" && { levelName: p.workbook.levelName }) });
   const place = levelName === null ? null : ladderPosition(levelName);
   const number = levelName === null ? null : levelNumber(levelName);
   if (levelName === null || place === null || p.workbook.levels.length !== (number === null ? 0 : 1) || (number !== null && p.workbook.levels[0] !== number)) return "a v2 book needs one level";
-  // Every question package carries the ladder place of the book's level, so Calc 1 questions cannot pass as Calc 2.
   if (p.questions.some((q) => q.package.level !== place)) return "a question package is not of the book's level";
   const input: WorkbookInput = {
     id: p.workbook.id, childId: p.workbook.childId, number: p.workbook.number, levels: [place], pdfPath: p.workbook.pdfPath, profileBuild: null,

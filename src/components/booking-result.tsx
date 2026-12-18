@@ -6,7 +6,6 @@ import { resultCopy, type CardResult } from "@/lib/booking-result";
 import { track } from "@/lib/track";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 
-/** path "report": the parent chose a plan on the child's report (#66), so the assessment is done and they have an account. */
 export function BookingResult({ card, confirmationRef, path = "signup" }: { card: CardResult; confirmationRef: string | null; path?: "report" | "signup" }) {
   const fromReport = path === "report" && card !== null;
   const reported = useRef(false);

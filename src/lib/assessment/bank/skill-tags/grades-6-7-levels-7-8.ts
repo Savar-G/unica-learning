@@ -1,9 +1,6 @@
-// Skill tags, grades 6-7 bank, levels 7 and 8 (#193): the BC skill map skills each template tests, main skill first.
-// AI draft from each template's generator and prompts, for review (#194). A tag with a skill from another standard has a note.
 import type { SkillTag } from "../kit";
 
 export const TAGS_GRADES_6_7_LEVELS_7_8: Readonly<Record<string, SkillTag>> = {
-  // Level 7
   "g67-7-greatest-integer": ["7.2-compare-integers"],
   "g67-7-order-integers": ["7.2-compare-integers"],
   "g67-7-add-integers": ["7.2-add-integers"],
@@ -62,7 +59,6 @@ export const TAGS_GRADES_6_7_LEVELS_7_8: Readonly<Record<string, SkillTag>> = {
   "g67-7-count-outcomes": ["8.13-sample-space"],
   "g67-7-experimental": ["7.12-experimental-two-events"],
   "g67-7-dice-sum": ["8.13-sample-space", "8.13-theoretical-two-events"],
-  // Level 8
   "g67-8-square": ["8.1-squares-cubes"],
   "g67-8-perfect-square": ["8.1-identify-perfect"],
   "g67-8-square-root": ["8.2-square-root"],
@@ -94,7 +90,6 @@ export const TAGS_GRADES_6_7_LEVELS_7_8: Readonly<Record<string, SkillTag>> = {
   "g67-8-median": ["8.12-median"],
   "g67-8-mode": ["8.12-mode"],
   "g67-8-independent-probability": ["8.13-theoretical-two-events"],
-  // Level 8, D-158 additions
   "g67-8-cube": ["8.1-squares-cubes"],
   "g67-8-perfect-cube": ["8.1-identify-perfect"],
   "g67-8-prime-factors": ["8.1-prime-factorization"],

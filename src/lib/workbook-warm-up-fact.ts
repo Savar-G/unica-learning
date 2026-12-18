@@ -1,10 +1,7 @@
-// A warm-up fact as the writer's item shape (G1, item 4; #1213): code's operation, operands, text, an easier fact and
-// one careless wrong answer. Pure TypeScript: no Next.js, React, network, database, clock or Math.random.
 import type { AiItem } from "@/lib/workbook-generator-items";
 import { itemNumber } from "@/lib/workbook-item-plan";
 import type { WarmUpFact } from "@/lib/workbook-personal-items";
 
-/** A code fact as the writer's item shape (G1, item 4): code's operation, operands, text and one careless wrong answer. */
 export function factItem(id: string, f: WarmUpFact): AiItem {
   const [a, b] = f.operands;
   const right = f.kind === "add" ? a + b : f.kind === "subtract" ? a - b : f.kind === "multiply" ? a * b : a / b;

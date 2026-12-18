@@ -16,8 +16,6 @@ function contextOf(...args: Parameters<typeof evidenceFor>): SummaryContext {
 
 let ctx: SummaryContext;
 beforeEach(() => {
-  // 11a: an example with no carry, questions with and without a carry. 11b: a carry only, no method.
-  // 12a: machine_read, so withheld. 12b: no photo.
   ctx = contextOf(
     [
       makePage("11a", { examples: [makeExample(add(45, 3))], items: [makeItem(1, add(23, 4)), makeItem(2, add(28, 4))] }),

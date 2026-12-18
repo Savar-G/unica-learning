@@ -13,7 +13,6 @@ describe("figures the screen draws (#79)", () => {
       for (const bar of bars) {
         expect(q.prompt.toLowerCase()).toContain(bar.label.toLowerCase());
         expect(bar.value).toBeGreaterThan(0);
-        // The prompt no longer says how far each bar goes: reading the graph is the skill (3.12).
         expect(q.prompt).not.toMatch(new RegExp(`\\b${bar.value}\\b`));
       }
     }

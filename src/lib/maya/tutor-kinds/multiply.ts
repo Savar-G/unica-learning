@@ -1,10 +1,3 @@
-// The multiplication and division kind of the tutor core (D-345, Phase 2, family F2): facts (3 × 2), times 10 and
-// multiples of ten (6 × 440 by partial products and their sum), word problems with both numbers in the text, division
-// by a digit or a 2-digit number, and missing factors (2 × ? = 1340 by the inverse, 80 × ? = 11200 by dropping zeros,
-// 244 × ? = 1464 by trying factors). No claim-compare or comparison step: true/false and spot-the-error are F4.
-//
-// Every fact comes from the package's own worked steps, and `fits` computes those steps again from the operation (and
-// the printed missing number), so a stored package that differs keeps the controller (fail closed).
 import { workedSteps, type MissingNumberStep, type OperationPackage, type WorkedStep } from "@/lib/question-package";
 import { missingWork, readPrinted } from "../missing-number";
 import { sayNumbers } from "../say-check";
@@ -29,7 +22,6 @@ const placeIndex = (p: string) => (PLACES as readonly string[]).indexOf(p);
 const stepsOf = (pkg: OperationPackage) => pkg.steps as AnyStep[];
 const answerOf = (pkg: OperationPackage) => (pkg.answer.value.type === "number" ? pkg.answer.value.value : null);
 const operandsOf = (pkg: OperationPackage) => pkg.operation.operands as [number, number];
-/** Plain data equal at every depth, whatever the key order (a stored package keeps its own key order). */
 function same(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null || Array.isArray(a) !== Array.isArray(b)) return false;
@@ -39,34 +31,20 @@ function same(a: unknown, b: unknown): boolean {
 }
 const isWhole = (n: unknown): n is number => Number.isSafeInteger(n) && (n as number) >= 0;
 
-/** The whole numbers a text holds as digits ("1,340" is 1340), never parts of a bigger number. */
 function textNumbers(text: string): number[] {
   return [...text.replace(/(\d),(?=\d{3}\b)/g, "$1").matchAll(/(?<![\d.])\d+(?![\d.])/g)].map((m) => Number(m[0]));
 }
 
-/** "6 × 440 = ?" or "440 × 6 = ?"; "1340 ÷ 2 = ?". */
 function printedOperation(text: string): { sign: "×" | "÷"; a: number; b: number } | null {
   const m = /^\s*(\d{1,7})\s*([×x÷])\s*(\d{1,7})\s*=\s*\?\s*$/i.exec(text);
   return m ? { sign: m[2] === "÷" ? "÷" : "×", a: Number(m[1]), b: Number(m[3]) } : null;
 }
 
-/** Words of a story that shares, splits or measures out: a division, never a product. */
 const DIVISION_STORY = /\b(?:cut|cuts|piece|pieces|share|shares|shared|sharing|split|splits|equally|equal groups|divide|divides|divided|left over|leftover|each (?:get|gets|receive|receives)|how many (?:groups|teams|bags|boxes|rows|packs|jars|bins|pieces|times))\b/i;
-/** Words of a story that puts equal groups together: a product. */
 const PRODUCT_STORY = /\b(?:each|every|per|in all|altogether|groups? of|rows? of|packs? of|boxes? of|bags? of|sets? of|jars? of|times as many)\b|\bcan \d+ [a-z]+ (?:carry|hold)\b/i;
 
-/**
- * Words of a story with another step than the product (pre-launch review B, F13: "10 counters are removed"): something
- * taken away, added or compared, or a number said in words. Such a story is not one product, so it does not fit.
- */
 const OTHER_STEP = /\b(?:removes?|removed|takes? away|took away|taken|left|leftover|remains?|remaining|gives?|gave|given|away|sells?|sold|spends?|spent|eats?|ate|eaten|loses?|lost|breaks?|broke|broken|uses?|used|more|fewer|less|plus|minus|adds?|added|extra|another|then|half|halves|double|twice|triple|dozens?|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|[a-z]+teen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundreds?|thousands?)\b/i;
 
-/**
- * A word problem the kind can match to its operation: both numbers stand in the text and no other number does, it is
- * not about dice or chance, and its words are a product's (equal groups put together, and nothing shared, cut, split,
- * taken away or added). The kind reads no division story: one fits only as a printed division or a printed missing
- * factor (fail closed).
- */
 function story(pkg: OperationPackage): boolean {
   if (pkg.operation.kind !== "multiply") return false;
   const [a, b] = operandsOf(pkg);
@@ -74,12 +52,10 @@ function story(pkg: OperationPackage): boolean {
   if (/\b(?:die|dice|roll|rolls|spinner|likely|chance)\b/i.test(pkg.text)) return false;
   if (/[=?]\s*$/.test(pkg.text.trim()) && /[×x÷+\-−]\s*\d|\d\s*[×x÷+\-−]/.test(pkg.text)) return false;
   if (!/[a-z]{3,}/i.test(pkg.text) || !nums.includes(a) || !nums.includes(b)) return false;
-  // Every clause of the story is part of the one product: no third number and no step of another operation (F13).
   if (!nums.every((n) => n === a || n === b) || /\d\.\d/.test(pkg.text) || OTHER_STEP.test(pkg.text)) return false;
   return PRODUCT_STORY.test(pkg.text) && !DIVISION_STORY.test(pkg.text) && asksProduct(pkg.text, a, b);
 }
 
-/** The closed question forms of a product story; a printed number in a form must be one of the two factors. */
 const PRODUCT_ASKS = [
   new RegExp(String.raw`^how many ${THING} (?:are there )?(?:in all|altogether|in total)$`),
   new RegExp(String.raw`^how many ${THING} is that(?: in all)?$`),
@@ -87,11 +63,6 @@ const PRODUCT_ASKS = [
   new RegExp(String.raw`^how many ${THING} can (\d+) ${THING} (?:carry|hold)$`),
 ];
 
-/**
- * Pre-launch check 2: a product story's final question asks for the product, in a closed form, about the things the
- * groups hold (counted after a printed number, and not a group itself). "How many counters are in each box?" asks for
- * a factor, and "How many boxes in all?" counts the groups: both keep the controller.
- */
 function asksProduct(text: string, a: number, b: number): boolean {
   const q = finalQuestion(text);
   if (q === null) return false;
@@ -99,13 +70,11 @@ function asksProduct(text: string, a: number, b: number): boolean {
     const m = re.exec(q);
     if (!m) continue;
     const n = m[2] === undefined ? null : Number(m[2]);
-    // "in 5 bins", "can 140 buses carry": the number counts groups.
     return countedInText(text, m[1]) && !isGroup(m[1]) && (n === null || ((n === a || n === b) && isGroup(m[3])));
   }
   return false;
 }
 
-/** What the question is: a product, a division, or a missing factor and how it is found. */
 type Shape =
   | { kind: "multiply"; a: number; b: number }
   | { kind: "divide"; a: number; b: number; frame: FrameStep | null; zeros: ZerosStep | null; printed: { known: number; total: number; unknownFirst: boolean } | null }
@@ -132,7 +101,6 @@ function shapeOf(pkg: OperationPackage): Shape | null {
   const miss = readPrinted(pkg.text);
   const work = miss && miss.sign === "×" ? missingWork(miss) : null;
   if (steps[0]?.kind === "missing-frame") {
-    // A framed missing factor: the steps code computes from the printed equation, exactly.
     if (!work || work.answer !== answer || !same(steps, work.steps) || !same(op, work.operation)) return null;
     const frame = steps[0] as FrameStep;
     const trial = steps.find((s): s is TryStep => s.kind === "try-factor");
@@ -141,7 +109,6 @@ function shapeOf(pkg: OperationPackage): Shape | null {
   }
   if (!steps.every((s) => s.kind === "divide-digit" || s.kind === "result")) return null;
   if (!same(steps, workedSteps(op))) return null;
-  // A missing factor printed as "2 × ? = 1340" and worked as 1340 ÷ 2; a printed division; or a word problem.
   if (miss) return miss.sign === "×" && miss.total === a && miss.known === b ? { kind: "divide", a, b, frame: null, zeros: null, printed: miss } : null;
   const printed = printedOperation(pkg.text);
   if (printed) return printed.sign === "÷" && printed.a === a && printed.b === b ? { kind: "divide", a, b, frame: null, zeros: null, printed: null } : null;
@@ -151,18 +118,14 @@ function shapeOf(pkg: OperationPackage): Shape | null {
 const fits = (pkg: OperationPackage) => shapeOf(pkg) !== null;
 const shape = (pkg: OperationPackage) => shapeOf(pkg)!;
 
-// ---------- Steps ----------
-
 const mulSteps = (pkg: OperationPackage) => stepsOf(pkg).filter((s): s is MulStep => s.kind === "multiply-digit");
 const partials = (pkg: OperationPackage) => stepsOf(pkg).filter((s): s is PartialStep => s.kind === "partial-product");
 const sums = (pkg: OperationPackage) => stepsOf(pkg).filter((s): s is AddStep => s.kind === "add-column");
-/** The division steps from the first quotient digit written (a 0 on the left of the quotient is not a board step). */
 const divSteps = (pkg: OperationPackage) => {
   const all = stepsOf(pkg).filter((s): s is DivStep => s.kind === "divide-digit");
   const first = all.findIndex((s) => s.write !== null);
   return first < 0 ? all : all.slice(first);
 };
-/** The divisor the long division works with (after any zeros were dropped). */
 const divisorOf = (pkg: OperationPackage) => operandsOf(pkg)[1];
 
 const mulEq = (st: MulStep) => `${st.top} × ${st.multiplier}${st.carryIn > 0 ? ` + ${st.carryIn}` : ""} = ${st.total}`;
@@ -215,12 +178,9 @@ function steps(pkg: OperationPackage): TutorStepFact[] {
   return facts;
 }
 
-// ---------- Numbers ----------
-
 function workValues(pkg: OperationPackage): number[] {
   const sh = shape(pkg);
   const out: number[] = [];
-  // Every try's product is true work (244 × 7 = 1708 is right, and too big); a tried factor other than the answer is not.
   if (sh.kind === "try") out.push(sh.trial.value, sh.trial.total, sh.frame.known, sh.frame.total, ...sh.trial.tries.map((x) => x.product));
   if (sh.kind === "divide") {
     if (sh.zeros) out.push(sh.zeros.toFrom, sh.zeros.toBy, sh.zeros.from, sh.zeros.by);
@@ -228,8 +188,6 @@ function workValues(pkg: OperationPackage): number[] {
     for (const st of divSteps(pkg)) out.push(st.current, st.quotient, st.product, st.remainder, st.digit, ...(st.write === null ? [] : [st.write]));
   }
   for (const st of stepsOf(pkg)) {
-    // A carry is a value of the work only when it happens: 3 × 2 has no carry, so 0 is not one of its values (F10). A 0
-    // that is a result (the 0 written for 5 × 2 = 10, or 0 × 2 = 0) is.
     if (st.kind === "multiply-digit") out.push(st.total, ...(st.carryIn > 0 ? [st.carryIn] : []), ...(st.carryOut > 0 ? [st.carryOut] : []), ...(st.write === null ? [] : [st.write]));
     if (st.kind === "partial-product") out.push(st.value);
     if (st.kind === "add-column") out.push(st.total, st.write, ...(st.carryOut > 0 ? [st.carryOut] : []));
@@ -237,7 +195,6 @@ function workValues(pkg: OperationPackage): number[] {
   return [...new Set(out)];
 }
 
-/** Named likely mistakes of this question: value and what it shows. */
 function mistakes(pkg: OperationPackage): [number, string][] {
   const sh = shape(pkg);
   const answer = answerOf(pkg)!;
@@ -254,7 +211,6 @@ function mistakes(pkg: OperationPackage): [number, string][] {
       out.push([a * (b + 1), `a likely mistake: one group too many (${a} × ${b + 1})`], [a * (b - 1), `a likely mistake: one group too few (${a} × ${b - 1})`]);
       out.push([b * (a + 1), `a likely mistake: one group too many (${b} × ${a + 1})`], [b * (a - 1), `a likely mistake: one group too few (${b} × ${a - 1})`]);
     }
-    // A carry forgotten: each multiply digit written with no carry added in, and the last carry not written.
     const rows = new Map<string, MulStep[]>();
     for (const st of mulSteps(pkg)) rows.set(st.row, [...(rows.get(st.row) ?? []), st]);
     if (partials(pkg).length === 0) {
@@ -263,7 +219,6 @@ function mistakes(pkg: OperationPackage): [number, string][] {
       const noLast = mulSteps(pkg).filter((st) => st.top !== null).reduce((t, st) => t + (st.total % 10) * 10 ** placeIndex(st.place), 0);
       if (mulSteps(pkg).some((st) => st.top === null)) out.push([noLast, "a likely mistake: the last carry not written"]);
     }
-    // A partial product in the wrong place: a row written without its zeros, then added.
     for (const p of partials(pkg)) {
       if (p.zeros > 0) out.push([answer - p.value + p.value / 10 ** p.zeros, `a likely mistake: the ${p.row} row put in the wrong place (without its ${p.zeros === 1 ? "zero" : "zeros"})`]);
       if (p.zeros > 0) out.push([p.value / 10 ** p.zeros, `a likely mistake: the ${p.row} row without its ${p.zeros === 1 ? "zero" : "zeros"}`]);
@@ -275,7 +230,6 @@ function mistakes(pkg: OperationPackage): [number, string][] {
     const by = sh.printed?.known ?? b;
     out.push([from * by, `a likely mistake: multiplied ${from} by ${by} instead of dividing`]);
     if (from > by) out.push([from - by, `a likely mistake: took ${by} away from ${from} instead of dividing`]);
-    // A 0 left out of the quotient (670 read as 67), or an extra one.
     const q = String(answer);
     for (let i = 0; i < q.length; i++) if (q[i] === "0" && q.length > 1) out.push([Number(q.slice(0, i) + q.slice(i + 1)), "a likely mistake: a 0 left out of the quotient"]);
     out.push([answer * 10, "a likely mistake: one zero too many in the quotient"]);
@@ -397,8 +351,6 @@ function notes(pkg: OperationPackage): string[] {
   return [`${sh.frame.known} × ? = ${sh.frame.total}: the missing factor is found by trying numbers and multiplying each one out; ${sh.trial.factor} is about ${sh.trial.round}, so ${sh.trial.total} ÷ ${sh.trial.round} gives a near guess.`];
 }
 
-// ---------- Board ----------
-
 const DRAW_MULTIPLY = [
   { id: "digit", does: "writes the answer digit in the place given (\"place\": \"ones\", \"tens\", ...), with every work row it needs first" },
   { id: "note", does: "writes one true equation of numbers below the question (\"place\": \"6 × 4 = 24\")" },
@@ -434,7 +386,6 @@ function drawingExamples(pkg: OperationPackage) {
 }
 
 const DIVISION_ID = "tutor-division";
-/** A board column name the core lets through as an id: one word only. */
 const oneWord = (place: string) => !/\s/.test(place);
 
 function draw(pkg: OperationPackage, requests: readonly { offer: string; place?: string }[], drawn: readonly string[], noteId: (i: number) => string): { commands: TutorCommand[]; keys: string[] } {
@@ -449,7 +400,6 @@ function draw(pkg: OperationPackage, requests: readonly { offer: string; place?:
   if (sh.kind === "multiply") {
     const multiRow = String(sh.b).length > 1;
     const answer = String(answerOf(pkg));
-    // The board's work rows: p0 is the ones digit of the bottom number (a row of 0s when it is 0), p1 the tens...
     const rowValues = multiRow ? [...String(sh.b)].reverse().map((d, i) => (sh.a * Number(d) === 0 ? "0".repeat(i + 1) : String(sh.a * Number(d)) + "0".repeat(i))) : [];
     const putRow = (i: number) => {
       if (has(`row:${i}`)) return;
@@ -488,7 +438,6 @@ function draw(pkg: OperationPackage, requests: readonly { offer: string; place?:
       else if (d.offer === "step") {
         const n = dsteps.findIndex((_, k) => !has(`step:${k + 1}`));
         if (n < 0 || !oneWord(dsteps[n].place)) continue;
-        // Steps in order: every earlier step must be on the board first (the board refuses a step out of order).
         layout();
         const st = dsteps[n];
         if (n > 0) commands.push({ op: "put", target: target(`bring${n + 1}`), value: String(st.digit) });
@@ -512,12 +461,6 @@ function draw(pkg: OperationPackage, requests: readonly { offer: string; place?:
   return { commands, keys };
 }
 
-// ---------- Claims ----------
-
-/**
- * The sentence with every whole number as digits ("sixty-seven" is 67), lower case. A number that is not whole (a
- * fraction or a decimal) becomes "#", so no claim form below reads it as a number (and its claim is refused).
- */
 function digitsOf(sentence: string): string {
   let text = sentence.replace(/[−–]/g, "-").replace(/(\d),(?=\d{3}\b)/g, "$1");
   for (const t of [...sayNumbers(text)].sort((x, y) => y.at - x.at)) {
@@ -527,10 +470,6 @@ function digitsOf(sentence: string): string {
   return text.toLowerCase();
 }
 
-/**
- * Every match of `form` in `text`, the places `cue` is found that no match covers, and whether the matches cover every
- * one (fail closed).
- */
 function readAll(text: string, cue: RegExp, form: RegExp): { matches: RegExpMatchArray[]; unread: number[]; whole: boolean } {
   const matches = [...text.matchAll(form)];
   const cues = [...text.matchAll(cue)].map((m) => m.index!);
@@ -540,14 +479,7 @@ function readAll(text: string, cue: RegExp, form: RegExp): { matches: RegExpMatc
 
 const REL = String.raw`\s+(?:is|are|makes|make|equals|=|gives)\s+`;
 
-/**
- * The F2 claim forms the core does not read: which number is missing ("the missing number is 670"), halves and doubles
- * ("half of 1340 is 670"), and "2 goes into 13 6 times" (with its remainder, when it says one). Number words are read
- * as numbers. Every place a claim word stands must be read whole by one of these forms, or the sentence is refused
- * (fail closed): "the missing number is sixty-seven" is read and refused; "2 goes into it a few times" is refused.
- */
 function claimProblems(pkg: OperationPackage, sentence: string): string[] {
-  // Final check 12: every refusal passes the one full-read guard (tutor-math.ts guardedProblems).
   return guardedProblems(claimReads(pkg, sentence));
 }
 
@@ -556,64 +488,45 @@ function claimReads(pkg: OperationPackage, sentence: string): (string | KindRead
   const answer = answerOf(pkg);
   const text = digitsOf(sentence);
 
-  // The missing number: "the missing number is 670", "670 is the missing number". A question ("What is the missing
-  // number?") claims nothing; any other statement of it must be one of these forms.
   const missingCue = /\bmissing (?:number|factor)\b/g;
   const missing = readAll(text, missingCue, /\b(?:the )?missing (?:number|factor)\s+(?:is|=|equals|must be|has to be)\s+(\d+)\b(?!\s*(?:[×x*÷/+\-]|times|divided|plus|minus))|\b(\d+)\s+is (?:the )?missing (?:number|factor)\b/g);
   for (const m of missing.matches) {
     const n = Number(m[1] ?? m[2]);
     if (n !== answer) problems.push({ problem: `it says ${n} is the missing number, but it is ${answer}`, text, at: m.index!, end: m.index! + m[0].length });
   }
-  // Only a clause that asks claims nothing: "The missing number is definitely 671, shall we write it?" states it first
-  // (pre-launch review B, F11). Final check 12: a form this reader does not match is not proof that the sentence is
-  // false: the cue alone is the span, so a number or an operator after it ("is 671 minus 1") leaves it to the review.
   for (const at of missing.unread) {
     if (clauseAt(text, at).asks) continue;
     const cue = /missing (?:number|factor)/.exec(text.slice(at))!;
     problems.push({ problem: "it names the missing number in a form code cannot read", text, at, end: at + cue[0].length });
   }
 
-  // Halves and doubles: "half of 1340 is 670", "double 670 is 1340", "twice 20 is 40", "670 is half of 1340".
   const halfCue = /\b(?:half|halves|double|doubles|twice)\b/g;
   const halves = readAll(text, halfCue, new RegExp(String.raw`\b(half|double|twice) of (\d+)${REL}(\d+)\b|\b(double|twice) (\d+)${REL}(\d+)\b|\b(\d+)${REL}(half|double|twice) (?:of )?(\d+)\b`, "g"));
   for (const m of halves.matches) {
     const [kind, x, z] = m[1] ? [m[1], Number(m[2]), Number(m[3])] : m[4] ? [m[4], Number(m[5]), Number(m[6])] : [m[8], Number(m[9]), Number(m[7])];
-    // Final check 12: the one shared evaluator, exact both ways: half of x is z when 2 × z is x ("half of 13 is 13" is
-    // false, with no fraction to compute); double x is z when 2 × x is z.
     const holds = kind === "half" ? exactValue([z, 2], ["*"]) === x : exactValue([x, 2], ["*"]) === z;
     const want = kind === "half" ? (x % 2 === 0 ? String(x / 2) : `${x} halves`) : String(exactValue([x, 2], ["*"]));
     if (!holds) problems.push({ problem: `it says ${kind} of ${x} is ${z}, but it is ${want}`, text, at: m.index!, end: m.index! + m[0].length });
   }
   if (!halves.whole && /\b(?:half|halves|double|doubles|twice)\b\s*(?:of\s+)?[\d#]|[\d#]\s*(?:is|are)\s+(?:half|double|twice)\b/.test(text)) problems.push("it says half or double in a form code cannot read");
 
-  // "2 goes into 13 6 times", each one in the sentence, with any remainder it states ("with a remainder of 1",
-  // "with 1 left over", "and 1 left over", "remainder 1", "R 1").
   const goesCue = /\bgo(?:es)? into\b/g;
   const goes = readAll(text, goesCue, /\b(\d+) go(?:es)? into (\d+),? (\d+) times?\b(?:,?\s*(?:with (?:a remainder of |remainder )?(\d+)(?: left(?: over)?)?|and (\d+) (?:is |are )?left(?: over)?|(?:and )?(?:a )?remainder (?:of )?(\d+)|r (\d+)))?/g);
   for (const m of goes.matches) {
     const [d, n, q] = [Number(m[1]), Number(m[2]), Number(m[3])];
     const r = m[4] ?? m[5] ?? m[6] ?? m[7];
-    // What the sentence says after this claim, up to its end or the next "goes into".
     const after = text.slice(m.index! + m[0].length).split(/[.;!?]|\bgo(?:es)? into\b/)[0];
     if (d === 0 || Math.floor(n / d) !== q) problems.push({ problem: `it says ${d} goes into ${n} ${q} times, but it is ${d === 0 ? "no" : Math.floor(n / d)} times`, text, at: m.index!, end: m.index! + m[0].length });
     else if (r !== undefined && Number(r) !== n % d) problems.push(`it says ${d} goes into ${n} with ${r} left, but ${n % d} is left`);
-    // A remainder said in a form not read above ("and 2 left over" as "and there are 2 left over", "so the remainder
-    // is 2", "with 2 more") is refused: the whole remainder clause is read or refused (pre-launch review B, F07).
     else if (r === undefined && (/^\s*,?\s*with\b/.test(after) || /\b(?:left|leftover|over|remainders?|r|rest|leaving|spare)\b/.test(after))) problems.push("it says a remainder in a form code cannot read");
   }
   if (!goes.whole) problems.push("it says \"goes into\" in a form code cannot read");
 
-  // "? = 670" or "the ? is 670": the ? is the missing number.
   for (const m of text.matchAll(/\?\s*(?:=|is)\s*(\d+)\b/g)) if (Number(m[1]) !== answer) problems.push({ problem: `it says the ? is ${m[1]}, but it is ${answer}`, text, at: m.index!, end: m.index! + m[0].length });
 
   return problems;
 }
 
-/**
- * B2: what each drawing needs on the board first. A product: each row needs the row before it; each answer digit needs
- * every row and the digit on its right (the carry comes from it). A division: each step needs the layout and the step
- * before it. A try is a note of its own.
- */
 function boardNeeds(pkg: OperationPackage): Record<string, string[]> {
   const sh = shape(pkg);
   const needs: Record<string, string[]> = {};
@@ -622,7 +535,6 @@ function boardNeeds(pkg: OperationPackage): Record<string, string[]> {
     const rows = String(sh.b).length > 1 ? [...String(sh.b)].map((_, i) => `row:${i}`) : [];
     rows.forEach((r, i) => { needs[r] = i > 0 ? [rows[i - 1]] : []; });
     for (let i = 0; i < answer.length && i < PLACES.length; i++) needs[`digit:${PLACES[i]}`] = [...rows, ...(i > 0 ? [`digit:${PLACES[i - 1]}`] : [])];
-    // A step's equation note needs exactly what that step's digit needs (single-row steps: the digit on its right).
     if (rows.length === 0) for (const st of steps(pkg)) {
       const m = st.place ? /(\d+(?: [×+] \d+)+) = (\d+)/.exec(st.work) : null;
       const text = m ? noteFromEquation(`${m[1]} = ${m[2]}`) : null;

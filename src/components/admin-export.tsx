@@ -1,6 +1,3 @@
-// The admin export page (#200): one CSV and one JSON file per dataset of the raw test data. A server component with no
-// JavaScript: each file is a plain download link. The "Show test families" switch (D-313) decides whether the files hold
-// the test families.
 import Link from "next/link";
 import { Fragment } from "react";
 import { Table } from "@/components/admin";
@@ -31,7 +28,6 @@ export function ExportView({ withTests, demo }: { withTests: boolean; demo: bool
             </td>
           </tr>
         ))}
-        {/* #201, D-119: the copies kept when a family is deleted. Their own table and route: no ids, so they join to nothing. */}
         <tr>
           <td className="adm-nowrap">Copies without names<span className="adm-sub adm-mono">anonymous_tests</span></td>
           <td>A question shown in a test copied before its family was deleted (CSV), or a whole copy (JSON). No names or ids: it joins to no other file.</td>

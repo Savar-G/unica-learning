@@ -13,10 +13,6 @@ import { stripeCards } from "@/lib/stripe-subscriptions";
 
 vi.mock("server-only", () => ({}));
 
-// Review round 3 of PR #593. A client timeout leaves a Stripe request's outcome unknown, and the request can land later. The first
-// two groups are the review's two reproductions through the real Stripe SDK: a request that is lost, and that lands when the test
-// says so. The store is the memory store, with the rules of the database functions.
-
 const SENT = { status: "sent", emailId: "email-1" } as const;
 const child: MemoryBillingChild = { parentId: "p1", childId: "c1", firstName: "Leah", card: { id: "card-1", customer: "cus_1", saved: true } };
 const session = (id: string, created: number, method: string) => ({
@@ -29,12 +25,7 @@ const NOW = 5_000_000_000;
 
 type StripeWrite = { kind: "customer" | "subscription"; card: string; subscription?: string } | { kind: "create"; card: string; key: string };
 
-/**
- * One customer behind the real SDK. A write that `lose` matches has no answer: the SDK throws, and the write stays out there until
- * `land()`. Each subscription change that lands raises an event, as Stripe does; a write to the Customer raises none we listen to.
- * The same key always answers the same subscription, as Stripe's idempotency does, until `forgetKeys()`.
- */
-function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, refuse }: { customerDefault?: string; plans?: string[]; lose?: (write: StripeWrite) => boolean; refuse?: (write: StripeWrite) => boolean } = {}) {
+function stripeFake({ customerDefault = "pm_old", newestMethod, plans = [] as string[], lose, refuse, decline }: { customerDefault?: string | null; newestMethod?: string | null; plans?: string[]; lose?: (write: StripeWrite) => boolean; refuse?: (write: StripeWrite) => boolean; decline?: (write: StripeWrite) => boolean } = {}) {
   const state = { customerDefault, plans: Object.fromEntries(plans.map((id) => [id, { default: "pm_old", status: "active", startKey: null as string | null }])) };
   const events: { type: string; customer: string }[] = [];
   const log: StripeWrite[] = [];
@@ -60,7 +51,10 @@ function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, 
     if (url.pathname === "/v1/prices") return Response.json({data:[{id:"price_7999",active:true,currency:"cad",product:"unica_math",unit_amount:7999,recurring:{interval:"month",interval_count:1,usage_type:"licensed"}}],has_more:false});
     if (url.pathname.startsWith("/v1/products/")) return json({ id: "unica_math" });
     if (method === "GET" && url.pathname === "/v1/subscriptions") return json({ object: "list", has_more: false, data: Object.keys(state.plans).map(planBody) });
-    if (method === "GET" && url.pathname.startsWith("/v1/customers/")) return json({ id, invoice_settings: { default_payment_method: url.search.includes("expand") ? { id: state.customerDefault, type: "card" } : state.customerDefault } });
+    if (method === "GET" && url.pathname === "/v1/payment_methods") {
+      return json({ object: "list", has_more: false, data: [newestMethod ?? state.customerDefault, "pm_allowed"].filter(id => id !== null).map(id => ({ id, type: "card" })) });
+    }
+    if (method === "GET" && url.pathname.startsWith("/v1/customers/")) return json({ id, invoice_settings: { default_payment_method: state.customerDefault && url.search.includes("expand") ? { id: state.customerDefault, type: "card" } : state.customerDefault } });
     if (method !== "POST") throw new Error(`Unexpected ${method} ${url.pathname}`);
     let write: StripeWrite;
     let land: () => Response;
@@ -83,6 +77,7 @@ function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, 
       };
     } else throw new Error(`Unexpected POST ${url.pathname}`);
     log.push(write);
+    if (decline?.(write)) return json({ error: { type: "card_error", code: "card_declined", message: "Synthetic decline" } }, 402);
     if (refuse?.(write)) return json({ error: { type: "invalid_request_error", message: "Synthetic refusal" } }, 400);
     if (lose?.(write)) {
       out.push(() => { land(); });
@@ -94,7 +89,6 @@ function stripeFake({ customerDefault = "pm_old", plans = [] as string[], lose, 
     client, state, events, log,
     writes: () => log.filter((w) => w.kind !== "create").length,
     creates: () => log.filter((w) => w.kind === "create"),
-    /** Every write still out there lands now, in order. */
     land: () => { for (const write of out.splice(0)) write(); },
     forgetKeys: () => byKey.clear(),
   };
@@ -111,7 +105,6 @@ function family({ stripe = stripeFake(), children = [child] }: { stripe?: Return
     alertTeam: async (_row, start) => { alerts.push(start.generation); return SENT; },
   };
   const updates: CardUpdates = { store: b.store, provider: stripeBillingProvider(stripe.client) };
-  /** Stripe delivers every event raised so far, including those that a delivery raises. */
   const deliver = async () => {
     let delivered = 0;
     while (stripe.events.length > 0) {
@@ -138,7 +131,6 @@ beforeEach(() => {
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks(); });
 
 describe("an older card's write lands late (the review's first case)", () => {
-  /** A's Customer write is lost. B then finishes, and answers updated. Then A's write lands. */
   const customerLandsLate = async () => {
     const f = family({ stripe: stripeFake({ plans: ["sub_1"], lose: (w) => w.kind === "customer" && w.card === "pm_a" }) });
     expect(await finishCardUpdate("p1", "cs_test_a", f.updates)).toBe("unconfirmed");
@@ -175,7 +167,6 @@ describe("an older card's write lands late (the review's first case)", () => {
     expect(f.stripe.state.customerDefault).toBe("pm_b");
   });
 
-  /** A's plan write is lost, then B finishes, then A's write lands, so the plan would charge the older card. */
   const planLandsLate = async () => {
     const f = family({ stripe: stripeFake({ plans: ["sub_1"], lose: (w) => w.kind === "subscription" && w.card === "pm_a" }) });
     expect(await finishCardUpdate("p1", "cs_test_a", f.updates)).toBe("unconfirmed");
@@ -189,7 +180,6 @@ describe("an older card's write lands late (the review's first case)", () => {
   it("is corrected by the webhook when the plan's write lands late, and the correction's own event changes nothing", async () => {
     const f = await planLandsLate();
     const before = f.stripe.writes();
-    // The late write's event, then the correction's event.
     expect(await f.deliver()).toBe(2);
     expect(f.stripe.state.plans.sub_1.default).toBe("pm_b");
     expect(f.stripe.state.customerDefault).toBe("pm_b");
@@ -218,7 +208,6 @@ describe("an older card's write lands late (the review's first case)", () => {
 });
 
 describe("a plan creation lands late (the review's second case)", () => {
-  /** The creation is lost, with the old card. B then updates the card, and answers updated. Then the creation lands. */
   const creationLandsLate = async () => {
     const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" }) });
     expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
@@ -236,7 +225,6 @@ describe("a plan creation lands late (the review's second case)", () => {
   it("is resolved by the webhook: the plan moves to the newest card, the record ends and the parent hears once", async () => {
     const f = await creationLandsLate();
     later(PLAN_ANSWER_MS + 1);
-    // The creation's event, then the correction's event.
     expect(await f.deliver()).toBe(2);
     expect(plans(f).map((p) => p.default)).toEqual(["pm_b"]);
     expect(row(f)).toMatchObject({ needsRepair: false });
@@ -298,7 +286,6 @@ describe("a plan creation lands late (the review's second case)", () => {
     expect(await f.sweep()).toMatchObject({ plans: 1, failed: 1, emails: 0 });
     expect(record(f)).toMatchObject({ state: "started", email: "pending" });
     f.seams.announcePlan = async (_row, start) => { f.announced.push(start.subscription!); return SENT; };
-    // The record closed just now, and a start's own route may be sending, so the next sweep waits.
     expect(await f.sweep()).toMatchObject({ plans: 0, failed: 0, emails: 0 });
     expect(f.announced).toEqual([]);
     later(PLAN_ANSWER_MS + 1);
@@ -307,7 +294,7 @@ describe("a plan creation lands late (the review's second case)", () => {
     expect(f.announced).toEqual(["sub_made_1"]);
   });
 
-  it("before 24 hours: a sweep that finds nothing keeps the record, and a retry sends the same key and the same card", async () => {
+  it("before 24 hours: a sweep that finds nothing keeps the record, and a retry after a card change creates nothing on the old card", async () => {
     let lost = true;
     const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" && lost }) });
     expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
@@ -315,18 +302,27 @@ describe("a plan creation lands late (the review's second case)", () => {
     later(PLAN_RETRY_MS - 1000);
     expect(await f.sweep()).toMatchObject({ plans: 0, failed: 0 });
     expect(record(f)).toMatchObject({ key: first, state: "open" });
-    // The parent changes the card meanwhile. The retry still sends the first card, as Stripe refuses a key with other fields, and the plan is then corrected.
     expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
     lost = false;
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toHaveLength(1);
+    expect(record(f)).toMatchObject({ key: first, state: "open" });
+    f.stripe.land();
     expect((await f.start()).ok).toBe(true);
-    const creates = f.stripe.creates();
-    expect(creates).toHaveLength(2);
-    expect(creates[1]).toEqual(creates[0]);
-    expect(creates[0]).toMatchObject({ card: "pm_old" });
+    expect(f.stripe.creates()).toHaveLength(1);
     expect(plans(f).map((p) => p.default)).toEqual(["pm_b"]);
     expect(record(f)).toMatchObject({ key: first, state: "started" });
     expect(await f.start()).toEqual({ ok: false, error: "already" });
-    expect(f.stripe.creates()).toHaveLength(2);
+  });
+
+  it("an open immediate start with no acceptance does not charge a card a later update replaced", async () => {
+    const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" }) });
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    record(f)!.trialEnd = null;
+    expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
+    expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toHaveLength(1);
+    expect(record(f)).toMatchObject({ state: "open", card: "pm_old" });
   });
 
   it("before 24 hours: a retry after the creation landed answers that plan's start and creates nothing, so the route can send the email", async () => {
@@ -422,7 +418,6 @@ describe("a plan creation lands late (the review's second case)", () => {
 });
 
 describe("two presses, and a record that stays", () => {
-  /** Press B reads its list, then waits before admission until the test lets it go. */
   const delayedPress = (f: ReturnType<typeof family>) => {
     let reached!: () => void;
     let go!: () => void;
@@ -528,7 +523,6 @@ describe("a creation that may land after 24 hours", () => {
     expect(record(f)?.state).toBe("open");
     expect(await f.start()).toEqual({ ok: false, error: "needs_team" });
     expect(f.stripe.creates()).toHaveLength(1);
-    // No time closes it. It stays due, and the sweep goes on looking.
     later(30 * PLAN_KEY_MS);
     expect((await f.sweep()).due).toBe(1);
     expect(await f.start()).toEqual({ ok: false, error: "needs_team" });
@@ -573,7 +567,6 @@ describe("a creation that may land after 24 hours", () => {
     expect(record(f)).toMatchObject({ generation: 1, state: "team_ended" });
     expect(f.b.endedBy.get("card-1:1")).toBe("admin-1");
     expect(await end(f)).toEqual({ ok: false, error: "changed" });
-    // A closed record stays as it is, and asks for no alert.
     await f.b.store.finishPlanStart("card-1", 1, { state: "refused" });
     expect(record(f)?.state).toBe("team_ended");
     expect(await f.sweep()).toMatchObject({ needsTeam: 0 });
@@ -640,7 +633,6 @@ describe("a creation that may land after 24 hours", () => {
 });
 
 describe("the confirmation email's own state", () => {
-  /** A late creation closed by the sweep, with the email sent through the delivery module and the live Resend adapter over `answer`. */
   const landed = async (answer: () => Response | Promise<Response>) => {
     const f = family({ stripe: stripeFake({ lose: (w) => w.kind === "create" }) });
     expect(await finishCardUpdate("p1", "cs_test_a", f.updates)).toBe("updated");
@@ -671,7 +663,6 @@ describe("the confirmation email's own state", () => {
     const { f, requests } = await landed(() => status === 429 ? new Response("rate limited", { status: 429 }) : Response.json({ id: "email-1" }));
     expect(await f.sweep()).toMatchObject({ plans: 1, emails: 0, failed: 1 });
     expect(record(f)).toMatchObject({ state: "started", email: "pending" });
-    // Past its card's 7 days, the pending email alone keeps it due.
     later(CARD_WATCH_MS + 1);
     await f.b.store.settleCard("card-1", "cs_test_a", true);
     status = 200;
@@ -787,7 +778,6 @@ describe("a plan start with the row", () => {
     expect((await f.start()).ok).toBe(true);
     delete f.b.fail.settle;
     delete f.b.fail.finish;
-    // The record stayed open, so the sweep finds the plan and closes it.
     expect(record(f)?.state).toBe("open");
     dropEvents(f);
     later(PLAN_ANSWER_MS + 1);
@@ -852,7 +842,6 @@ describe("the sweep", () => {
   it("clears the flag only after a read confirms the state", async () => {
     const f = family();
     await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_1", created: 1, paymentMethod: "pm_b" });
-    // A stray write lands between the sweep's write and its read.
     const real = f.seams.stripe.setCustomerCard;
     f.seams.stripe = { ...f.seams.stripe, setCustomerCard: async (customer, card) => { await real(customer, card); f.stripe.state.customerDefault = "pm_stray"; } };
     expect(await f.sweep()).toMatchObject({ corrected: 1, failed: 0 });
@@ -861,7 +850,6 @@ describe("the sweep", () => {
     expect(await f.sweep()).toMatchObject({ corrected: 1 });
     expect(f.stripe.state.customerDefault).toBe("pm_b");
     expect(row(f).needsRepair).toBe(false);
-    // A read with nothing to write clears it too.
     await f.b.store.settleCard("card-1", "cs_1", false);
     expect(await f.sweep()).toMatchObject({ corrected: 0 });
     expect(row(f).needsRepair).toBe(false);
@@ -950,4 +938,125 @@ describe("the memory store and the provider's rules", () => {
     expect(b.subscriptions[0].defaultCard).toBe("pm_good");
     expect(b.updates.get("c1")).toMatchObject({ sessionId: "cs_2", needsRepair: false });
   });
+});
+
+
+describe("initial billing for an accepted report", () => {
+  const terms = {
+    cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true,
+    acceptance: { id: "acceptance", paymentMethod: "pm_winner" },
+  };
+
+  it("waits for a fresh billing decision when admission refuses a superseded report card", async () => {
+    const f = family();
+    const rows = { ...f.b.store, admitPlanStart: async () => { throw new Error("plan start admission: report_checkout_payment_method_changed"); } };
+    expect(await startPlan(f.stripe.client, terms, undefined, rows)).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toEqual([]);
+  });
+
+  it("recovers a lost subscription response by its generation key and keeps the accepted card", async () => {
+    const f = family({ stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
+    const start = () => startPlan(f.stripe.client, terms, undefined, f.b.store);
+    expect(await start()).toEqual({ ok: false, error: "unconfirmed" });
+    expect(record(f)).toMatchObject({ state: "open", card: "pm_winner" });
+    f.stripe.land();
+    expect(await start()).toMatchObject({ ok: true, subscription: "sub_made_1" });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
+  });
+
+  it("does not charge a superseded card when a later update changed the method of an open immediate-charge start", async () => {
+    const f = family({ stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
+    const start = (accepted: string) => startPlan(f.stripe.client, { ...terms, acceptance: { ...terms.acceptance, paymentMethod: accepted } }, undefined, f.b.store);
+    expect(await start("pm_winner")).toEqual({ ok: false, error: "unconfirmed" });
+    record(f)!.trialEnd = null;
+    const open = { ...record(f)! };
+    expect(await start("pm_b")).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
+    expect(record(f)).toMatchObject({ state: "open", key: open.key, card: "pm_winner", generation: 1 });
+    f.stripe.land();
+    expect(await start("pm_b")).toMatchObject({ ok: true, subscription: "sub_made_1" });
+    expect(f.stripe.creates()).toHaveLength(1);
+  });
+
+  it("does not start a trial on a superseded card when a later update changed the accepted method", async () => {
+    const f = family({ stripe: stripeFake({ lose: (write) => write.kind === "create" }) });
+    const start = (accepted: string) => startPlan(f.stripe.client, { ...terms, acceptance: { ...terms.acceptance, paymentMethod: accepted } }, undefined, f.b.store);
+    expect(await start("pm_winner")).toEqual({ ok: false, error: "unconfirmed" });
+    expect(record(f)?.trialEnd).toBeTruthy();
+    expect(await start("pm_b")).toEqual({ ok: false, error: "unconfirmed" });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
+    expect(record(f)).toMatchObject({ state: "open", card: "pm_winner", generation: 1 });
+  });
+
+  it("closes the generation when Stripe rejects the accepted card request with a 400", async () => {
+    let refused = true;
+    const f = family({ stripe: stripeFake({ refuse: (write) => write.kind === "create" && refused }) });
+    const start = () => startPlan(f.stripe.client, terms, undefined, f.b.store);
+    await expect(start()).rejects.toThrow("Synthetic refusal");
+    expect(record(f)).toMatchObject({ state: "refused", generation: 1 });
+    refused = false;
+    expect(await start()).toMatchObject({ ok: true, generation: 2 });
+  });
+
+  it("uses a signed-in card update and a new generation after a card decline", async () => {
+    const f = family({ stripe: stripeFake({ decline: (write) => write.kind === "create" && write.card === "pm_winner" }) });
+    const start = () => startPlan(f.stripe.client, terms, undefined, f.b.store);
+    expect(await start()).toEqual({ ok: false, error: "payment_refused" });
+    expect(record(f)).toMatchObject({ state: "refused", generation: 1 });
+    expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
+    const later = { ...terms, acceptance: { ...terms.acceptance, paymentMethod: "pm_b" } };
+    expect(await startPlan(f.stripe.client, later, undefined, f.b.store)).toMatchObject({ ok: true, generation: 2 });
+    expect(f.stripe.creates()).toEqual([
+      { kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" },
+      { kind: "create", card: "pm_b", key: "report-plan-acceptance-2" },
+    ]);
+  });
+
+  it("leaves the subscription on the accepted card after the start's fix-up, the webhook and the sweep", async () => {
+    const f = family();
+    await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_test_old", created: 1, paymentMethod: "pm_old" });
+    await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_report", created: 2, paymentMethod: "pm_winner" });
+    expect(await startPlan(f.stripe.client, terms, undefined, f.b.store)).toMatchObject({ ok: true, generation: 1 });
+    const defaults = () => ({ customer: f.stripe.state.customerDefault, plans: Object.values(f.stripe.state.plans).map((plan) => plan.default) });
+    expect(defaults()).toEqual({ customer: "pm_winner", plans: ["pm_winner"] });
+    await f.deliver();
+    expect(defaults()).toEqual({ customer: "pm_winner", plans: ["pm_winner"] });
+    later(8 * 24 * 3_600_000);
+    await f.sweep();
+    expect(defaults()).toEqual({ customer: "pm_winner", plans: ["pm_winner"] });
+    expect(await finishCardUpdate("p1", "cs_test_b", f.updates)).toBe("updated");
+    await f.deliver();
+    expect(defaults()).toEqual({ customer: "pm_b", plans: ["pm_b"] });
+  });
+
+  it("charges the accepted card, not a saved card from before the acceptance", async () => {
+    const f = family();
+    await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_test_old", created: 1, paymentMethod: "pm_old" });
+    expect(await startPlan(f.stripe.client, terms, undefined, f.b.store)).toMatchObject({ ok: true, generation: 1 });
+    expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_winner", key: "report-plan-acceptance-1" }]);
+  });
+});
+
+
+it.each(["pm_excluded", null])("skips an excluded report card even when Stripe lists it first (default %s)", async (customerDefault) => {
+  const f = family({ stripe: stripeFake({ customerDefault, newestMethod: "pm_excluded" }) });
+  const result = await startPlan(f.stripe.client, {
+    cardSetup: "card-1", customer: "cus_1", price: 79.99, deliveryConfirmed: true, excludedMethods: ["pm_excluded"],
+  }, undefined, f.b.store);
+  expect(result).toMatchObject({ ok: true });
+  expect(f.stripe.creates()).toEqual([expect.objectContaining({ card: "pm_allowed" })]);
+});
+
+
+it("recovers a legacy charge by its key without resending a superseded method", async () => {
+  const f = family({ stripe: stripeFake({ lose: write => write.kind === "create" }) });
+  expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+  const opened = { ...record(f)! };
+  expect(opened).toMatchObject({ state: "open", card: "pm_old", generation: 1 });
+  await f.b.store.recordCard("card-1", { parentId: "p1", session: "cs_newer", created: 201, paymentMethod: "pm_b" });
+  expect(await f.start()).toEqual({ ok: false, error: "unconfirmed" });
+  expect(f.stripe.creates()).toEqual([{ kind: "create", card: "pm_old", key: opened.key }]);
+  f.stripe.land();
+  expect(await f.start()).toMatchObject({ ok: true, subscription: "sub_made_1" });
+  expect(f.stripe.creates()).toHaveLength(1);
 });

@@ -1,4 +1,3 @@
-// Admin call replay (#334). The board history from #320 owns the playback rules.
 import { replayOf } from "@/lib/board-history";
 import { fitView, SVG_UNITS } from "@/lib/board-svg";
 import type { CallView } from "@/lib/maya-call";

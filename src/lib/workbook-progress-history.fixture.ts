@@ -1,4 +1,3 @@
-// Synthetic retained records only. No customer, credential, network or image fixture.
 import type { Database, Json } from "./database";
 import { expectedItems, firstObservation, type Observation } from "./scan-observation";
 import type { QuestionPackage } from "./question-package";
@@ -58,7 +57,6 @@ export function historyFixture(total = 123, right = 100) {
       evidence_at: firstTime, event_id: event.id, original_event: json({ key: event.idempotency_key, parentId: parent, childId: child, source: "marking",
         question: pkg.ref, skill: pkg.skill, result, occurredAt: firstTime }), model: "synthetic-reader", prompt: "synthetic-prompt" });
   }
-  /** A person's mark: the parent's correction, or our team's mark of an unsure item (actor admin, #715). */
   function parentChange(n: number, result: "right" | "wrong" | "blank", changedAt = "2026-02-01T12:00:00.000Z", actor: "parent" | "admin" = "parent") {
     const row = marks[n], previous = structuredClone(row), o = row.observation as unknown as Observation;
     const next: Observation = { ...o, state: "parent-checked", method: "parent", actor, result, resultVersion: row.result_version + 1 };

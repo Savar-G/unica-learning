@@ -1,5 +1,3 @@
-// Reads which characters a font file holds (the format 4 table of its character map), for tests. A character that the
-// table sends to glyph 0, the empty box, is not one of them.
 export function characterCodes(font: Buffer): Set<number> {
   const tables = font.readUInt16BE(4);
   let cmap = -1;

@@ -3,7 +3,6 @@ import { buildStack, checkLine, costShare, featureGroupOf, groupFeatures, keyMon
 import { PACIFIC_ZONE, localDateTime, localDay } from "@/lib/family-time";
 import { OPENROUTER_CHECK_MS, openRouterKeys, openRouterMonthCheck } from "@/lib/admin-ai-usage-store";
 
-// 2026-11-12, midday in Vancouver.
 const NOW = Date.parse("2026-11-12T20:00:00Z");
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
@@ -14,7 +13,6 @@ describe("period", () => {
     expect(p.days).toHaveLength(7);
     expect(p.days[0]).toBe("2026-11-06");
     expect(p.days.at(-1)).toBe("2026-11-12");
-    // The period runs from the first Vancouver midnight to the one after today, by the site's zone rules.
     expect(localDay(p.from.getTime(), PACIFIC_ZONE)).toBe("2026-11-06");
     expect(localDay(p.from.getTime() - 1, PACIFIC_ZONE)).toBe("2026-11-05");
     expect(localDay(p.to.getTime(), PACIFIC_ZONE)).toBe("2026-11-13");
@@ -26,7 +24,6 @@ describe("period", () => {
     expect(p.days).toHaveLength(12);
   });
   it("takes a Vancouver evening as the same day, not the next UTC day", () => {
-    // 03:00 UTC on the 13th is the evening of the 12th in Vancouver.
     expect(periodFor("30d", Date.parse("2026-11-13T03:00:00Z")).days.at(-1)).toBe("2026-11-12");
   });
   it("reads a range, and falls back to 30 days", () => {
@@ -121,7 +118,6 @@ describe("numbers", () => {
     expect(usd(0)).toBe("USD 0.00");
   });
   it("compares cost with the plan price for the same days, in CAD", () => {
-    // USD 4 at 1.40 = CAD 5.60; a CAD 79.99 plan for 30.44 days is CAD 79.99.
     expect(costShare(4, 1.4, 7999, 30.44)).toBe(7);
     expect(costShare(4, 1.4, null, 30)).toBeNull();
     expect(costShare(4, 1.4, 0, 30)).toBeNull();

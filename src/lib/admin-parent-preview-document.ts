@@ -6,7 +6,6 @@ const TAGS = new Set("div span p h1 h2 h3 h4 h5 h6 main header footer aside nav 
 const ATTRS = new Set("id class data-look data-label role style title lang dir hidden open datetime scope colspan rowspan width height viewbox fill stroke stroke-width stroke-dasharray stroke-dashoffset stroke-linecap stroke-linejoin d x y x1 y1 x2 y2 cx cy r rx ry points transform xmlns value placeholder checked selected type readonly".split(" "));
 const CONTROLS = new Set(["button", "input", "select", "textarea", "fieldset"]);
 
-/** Parse and allow-list static React output. Never trust a future component to stay free of active HTML. */
 export function readOnlyPreviewMarkup(markup: string): string {
   const tree = parseFragment(markup);
   const visit = (nodes: Node[]): Node[] => nodes.flatMap(node => {
@@ -22,7 +21,6 @@ export function readOnlyPreviewMarkup(markup: string): string {
     if (element.tagName === "a") { attr("role", "link"); attr("aria-disabled", "true"); attr("tabindex", "0"); }
     if (CONTROLS.has(element.tagName)) { attr("disabled", ""); attr("aria-disabled", "true"); }
     if (element.tagName === "button") attr("type", "button");
-    // Only text and code-owned static pictures are needed. No sample ID can become an image request.
     if (element.tagName === "img") { attr("alt", ""); if (staticImage) attr("src", "/desk/maya.webp"); }
     element.childNodes = visit(element.childNodes);
     return [element];
@@ -34,7 +32,6 @@ export function readOnlyPreviewMarkup(markup: string): string {
 export interface PreviewStyles { links: string[]; inline: string[]; origin: string; className?: string }
 const escapeAttribute = (value: string) => value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;");
 
-/** No scripts, forms, network APIs, frame children, or navigation URLs enter the frame document. */
 export function parentPreviewDocument(markup: string, styles: PreviewStyles): string {
   const origin = new URL(styles.origin).origin;
   const links = styles.links.flatMap(href => {

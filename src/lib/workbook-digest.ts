@@ -1,8 +1,3 @@
-// A short fingerprint of JSON data (#312, R379-8-2): a workbook run stores the fingerprints of what it was planned from
-// (the curriculum, the book's page plan), and a resumed job call that finds one changed refuses to go on. It tells
-// whether data changed; it is not for security. Two 53-bit hashes (cyrb53) of the JSON text with different seeds.
-// Pure TypeScript.
-
 function cyrb53(text: string, seed: number): number {
   let h1 = 0xdeadbeef ^ seed;
   let h2 = 0x41c6ce57 ^ seed;
@@ -16,16 +11,12 @@ function cyrb53(text: string, seed: number): number {
   return 4294967296 * (2097151 & h2) + (h1 >>> 0);
 }
 
-/** The fingerprint of a JSON value: 28 hex characters. The same value (with its keys in the same order) gives the same. */
 export function digestOf(value: unknown): string {
   const text = JSON.stringify(value) ?? "undefined";
   return [cyrb53(text, 0), cyrb53(text, 1)].map((h) => h.toString(16).padStart(14, "0")).join("");
 }
 
-/**
- * A JSON value in one form whatever its key order: keys sorted, undefined members left out. A value read back from a
- * jsonb column (Postgres orders keys by length, then bytes) gives the same text as the value that was stored.
- */
+// External (PostgreSQL jsonb): reorders object keys by length then bytewise, so canonicalize before hashing.
 export function canonical(value: unknown): unknown {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === "object") {

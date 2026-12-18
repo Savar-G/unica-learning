@@ -1,34 +1,18 @@
-// The in-memory transport for the board batch protocol (#328): the test double of the LiveKit RPC transport (#329).
-// Every request and answer goes through JSON, as on the wire, and an answer over LiveKit's 15 KiB is lost, as there.
-// Tests can hold requests in flight, lose an answer after the receiver acted on the request, delay a request past its
-// timeout and deliver it later, or cut the line.
 import type { BoardReceiver, BoardRequest, BoardResponse, BoardTransport } from "@/lib/board-protocol";
 
 export interface MemoryTransport extends BoardTransport {
-  /** Later requests wait in flight until `flush`. */
   hold(): void;
-  /** Delivers the held requests in order and stops holding. */
   flush(): void;
-  /** The receiver handles the next request (of this type, when given), then its answer is lost, as in a timeout. */
   loseNextAnswer(type?: BoardRequest["type"]): void;
-  /**
-   * The next request (of this type, when given) times out before it reaches the receiver: the call fails. The request
-   * is not gone: `deliverDelayed` delivers it later, as a late copy on the wire.
-   */
   delayNext(type?: BoardRequest["type"]): void;
-  /** Delivers the delayed requests to the receiver, in order, and returns its answers (nobody waits for them). */
   deliverDelayed(): BoardResponse[];
-  /** From now on every call fails without reaching the receiver. */
   cut(): void;
-  /** Every request the receiver handled, in order. */
   readonly delivered: BoardRequest[];
-  /** The most requests that were in flight at once. */
   readonly maxInFlight: number;
-  /** The largest answer in UTF-8 bytes. */
   readonly largestAnswerBytes: number;
 }
 
-/** LiveKit's limit on an RPC answer. */
+// External (LiveKit RPC): enforces a 15 KiB UTF-8 maximum payload size on RPC requests and responses.
 const LIVEKIT_ANSWER_BYTES = 15 * 1024;
 
 export function createMemoryTransport(receiver: Pick<BoardReceiver, "handle">, options: { maxAnswerBytes?: number } = {}): MemoryTransport {

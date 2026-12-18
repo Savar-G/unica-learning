@@ -35,7 +35,6 @@ it("a closed family with a plan gets its card, its invoices and the deletes, wit
   f.manage = true; f.closed = { reason: "payment_failed", child: "Leah" };
   const out = await page();
   for (const text of ["Your plan is closed, on account", "Update card and invoices", "Child details and delete", "Delete this family", "/account/plan"]) expect(out).toContain(text);
-  // The section streams, so it gets the page's own read for the note, with no read of its own.
   expect(out).toContain("note: payment_failed");
 });
 

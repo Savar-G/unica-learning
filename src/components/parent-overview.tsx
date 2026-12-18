@@ -7,24 +7,12 @@ import type { WeekDayState } from "@/lib/parent-week";
 import "./parent-option-a.css";
 import "./parent-overview.css";
 
-// The dashboard Home (#1003, #1005, Option A v9): the child's name above (the page title), this week's Monday-to-Friday
-// circles, the workbook card, and the skills since the child started. Nothing else: no level tile, area bars, Maya tile,
-// action card, monthly PDF row or goal sentence; no percent right or count of wrong answers; no count beside a heading.
-// The copy names the child and never says she or her. A part with no data does not appear. The sentence under each
-// skill (#989) comes later, and the rows leave room for it.
-//
-// Two lines of plain text written by code (#990, src/lib/home-highlights.ts): "On track this week." under the workbook
-// card, and Highlights at the bottom, one white card of one or two sentences each with a blue dot. No icons, pills or
-// extra sections; with nothing to say, neither appears.
-
 const SR: Record<WeekDayState, string> = { done: "done", today: "today, not done yet", today_done: "today, done", open: "coming up" };
 
-/** One plain line for a newer book that is mailed and not delivered yet. */
 export function OnTheWay({ number }: { number: number }) {
   return <p className="po-way">Workbook {number} is on its way</p>;
 }
 
-/** Whether the Home has a part to show; with none, Parent home keeps its old rows so the page is never just a name. */
 export const homeHasParts = ({ week, workbook, scanPrompt, skills, highlights }: OverviewView): boolean => !!(week || workbook || scanPrompt || skills || highlights.length);
 
 export function ParentOverview({ overview }: { overview: OverviewView }) {

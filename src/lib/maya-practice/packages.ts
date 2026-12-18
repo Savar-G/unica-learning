@@ -4,7 +4,6 @@ import { packageHash } from "@/lib/maya-trace";
 import { checkQuestionPackage, type QuestionPackage } from "@/lib/question-package";
 import type { PracticeCase } from "./cases";
 
-/** Resolve the package without changing the shared fixtures. Refuse incomplete generated provenance. */
 export function practicePackage(c: PracticeCase): QuestionPackage {
   if (!c.package && !c.generated) return FIXTURES[c.fixture];
   const pkg = c.package, g = c.generated;

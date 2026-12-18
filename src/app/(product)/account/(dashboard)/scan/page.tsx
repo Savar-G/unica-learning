@@ -21,14 +21,8 @@ import "@/components/scan-tab.css";
 
 export const metadata = pageMetadata({ path: "/account/scan", title: "Scan pages", description: "Save a finished workbook page.", index: false });
 
-// The Scan pages tab (#564, spec #544, D-246; the stack from round r565, D-269 to D-276). A phone or tablet gets the
-// stack and its photo buttons (src/components/scan-pages.tsx). Any other device, or one the server cannot tell (iPadOS
-// Safari reports a Mac), gets "Please take a picture with your phone", a QR code of this page's address, "Email me the
-// link", a way to continue on this device, and beside them the pages from the phone, live, with Send (D-273). scanSession
-// is the gate, as before. A signed-out visitor signs in first and comes back here, so the QR code works on a phone that
-// is not signed in. `?w=<workbook>&p=<page>` comes from a page's own QR code (the r565 build note): it names that page.
+// External (iPadOS Safari / Next.js): iPadOS Safari sends a desktop macOS User-Agent so Next.js userAgent() returns undefined instead of tablet.
 
-/** The address's origin: the public site in production, so a forged Host header cannot change the QR code there. */
 function origin(h: Headers): string {
   if (process.env.VERCEL_ENV === "production") return SITE_URL;
   const proto = h.get("x-forwarded-proto") ?? (process.env.NODE_ENV === "production" ? "https" : "http");
@@ -37,7 +31,6 @@ function origin(h: Headers): string {
 
 type Db = Awaited<ReturnType<typeof scanSession>>["db"];
 
-/** The page a QR code opened, read with the parent's own session (row-level security finds only the family's books). */
 async function focusedPage(db: Db, workbook: unknown, page: unknown): Promise<{ childId: string; label: string; workbookId: string; page: number } | null> {
   const number = typeof page === "string" && /^[0-9]{1,4}$/.test(page) ? Number(page) : null;
   if (!isUuid(workbook) || number === null) return null;
@@ -60,21 +53,15 @@ export default async function ScanPage({ searchParams }: PageProps<"/account/sca
     parentDashboard(),
     headers(),
     searchParams,
-    // The day's score only groups pages by the family's day: a failed read of the zone falls back to Pacific, never stops the page.
     loadFamilyZone(db, parent).catch(() => PACIFIC_ZONE),
   ]);
-  // A plan opens only its own child (src/lib/plan-access.ts), so a sibling is not offered here.
   const family = kids.data ?? [];
   const opens = await Promise.all(family.map((k) => childOpen(k.id)));
   const list = family.filter((_, i) => opens[i]);
   const found = query.w || query.p ? await focusedPage(db, query.w, query.p).catch(() => null) : null;
   const focus = list.some((k) => k.id === found?.childId) ? found : null;
-  // The page's child when a QR code opened it, else the child in view in the dashboard (the last child viewed), else the oldest.
   const inView = list.find((k) => k.id === focus?.childId) ?? pickChild(list, null, dashboard?.remembered ?? null);
   const ordered = inView ? [inView, ...list.filter((k) => k.id !== inView.id)] : list;
-  // "See all pages" opens the child's Workbooks page history only where that page shows it, by the page's own read. A
-  // child without it (a failed read too) gets no link and no history here (2026-11-14): the strip's ‹ steps back instead.
-  // A child whose stage has no Workbooks tab (no saved card and no confirmed delivery, src/lib/child-stage.ts) has none.
   const allPages = (await Promise.all(ordered.map(async (k) =>
     workbooksHistoryShown(await workbooksPage(db, parent, admin, k.id, { dashboard: Boolean(dashboard) }).catch(() => null)) ? k.id : null))).filter((id): id is string => id !== null);
   const screen = scanScreen(userAgent({ headers: h }).device.type, query[CONTINUE_HERE] === "1");

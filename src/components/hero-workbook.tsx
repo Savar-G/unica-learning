@@ -1,8 +1,3 @@
-// Home hero visual (D-214, prototype r30 B; panel from prototype r31 A, D-215): a sample workbook cover, made for one
-// child, on top of a workbook page, inside a grainy colour panel that runs off the page edge.
-// The cover follows the real sample cover (public/whats-included/wb/leah-01-cover.jpg), rebuilt in HTML at 880 px wide
-// so it stays sharp at any size. D-340: its title is the real Level U14 cover title, "Multiplying and dividing" (src/lib/workbook-cover-titles.ts), a term every parent knows; a parent
-// on the 2026-11-11 call did not know "borrowing".
 import Image from "next/image";
 
 const NAME = "Leah";

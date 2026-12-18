@@ -1,5 +1,3 @@
-// Run against a disposable database with the workbook migrations installed and TCP disabled.
-// node supabase/tests/workbook_v2_storage_concurrency.mjs /absolute/pg/socket/directory 55449
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { isAbsolute } from "node:path";
@@ -74,7 +72,6 @@ async function waitsForLock(client) {
   throw new Error("the second pair call did not wait for the first");
 }
 
-// Two pair calls race for the same sheets. The winner reserves both volumes; the loser reserves nothing.
 async function checkPairRace(parentId, childId, isolation, sameKeys = false) {
   const { rows: [{ version }] } = await pool.query("select public.workbook_v2_history_version($1,$2) as version", [childId, parentId]);
   const tag = "race-" + randomUUID().slice(0, 8);

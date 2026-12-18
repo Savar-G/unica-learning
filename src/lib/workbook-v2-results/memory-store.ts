@@ -1,5 +1,3 @@
-// The BookStore in memory: the same rules as the tables and write_child_sheet_results of migrations
-// 20261127205443_child_sheet_results and child_sheet_results_hardening, for tests and for the fake PostgREST.
 import { SHEET_RESULTS } from "@/lib/workbook-v2/results/sheet-results";
 import { firstIssuedAttempts, sheetAttemptKey } from "./issuance";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookItemRow, type BookRow, type BookStore, type ChildBankState, type IssuedSheetRow, type ReceiptRow, type SheetResultWrite, type StoredSheetResult } from "./types";
@@ -9,9 +7,7 @@ const LEVEL_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const intIn = (n: unknown, min: number, max: number): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= min && n <= max;
 
 export interface MemoryBookTables {
-  /** child id -> parent id. */
   children: Map<string, string>;
-  /** Books by child id. */
   books: Map<string, BookRow[]>;
   sheets: Map<string, IssuedSheetRow[]>;
   items: Map<string, BookItemRow[]>;
@@ -72,7 +68,6 @@ export function memoryBookStore(): MemoryBookStore {
       const issued = tables.sheets.get(childId) ?? [];
       const firstWorkbook = new Map(firstIssuedAttempts(issued, childBooks).map((row) => [sheetAttemptKey(row), row.workbookId]));
       const stored = copy(tables.results.get(childId));
-      // Validate the entire batch against the books and their first issuances before mutating anything.
       for (const row of rows) {
         const problem = rowProblem(row, childBooks, firstWorkbook);
         if (problem) return { status: "refused", reason: `the results do not pass the database check (${problem})` };
@@ -109,6 +104,27 @@ export function memoryBookStore(): MemoryBookStore {
       if (!(LEVEL_TEST_STATES as readonly string[]).includes(state.levelTestState)) throw new Error("child bank state: invalid level_test_state");
       if (!(PAGES_REQUESTS as readonly string[]).includes(state.pagesRequest)) throw new Error("child bank state: invalid pages_request");
       tables.states.set(`${state.childId} ${state.levelId}`, structuredClone(state));
+    },
+    async applyLevelTestState({ childId, levelId, outcome, nextLevel }) {
+      if (!tables.children.has(childId)) return "missing";
+      const key = `${childId} ${levelId}`;
+      const current = tables.states.get(key);
+      if (!current) return "missing";
+      if (outcome === "fail") {
+        if (current.levelTestState === "passed") return "already-passed";
+        tables.states.set(key, { ...current, levelTestState: "failed" });
+        return "applied";
+      }
+      tables.states.set(key, { ...current, levelTestState: "passed" });
+      if (nextLevel && nextLevel.levelId !== levelId) {
+        if (!LEVEL_ID.test(nextLevel.levelId)) throw new Error("child bank state: invalid level_id");
+        if (nextLevel.startSheetId.length < 1 || nextLevel.startSheetId.length > 120) throw new Error("child bank state: invalid start_sheet_id");
+        const nextKey = `${childId} ${nextLevel.levelId}`;
+        if (!tables.states.has(nextKey)) {
+          tables.states.set(nextKey, { childId, levelId: nextLevel.levelId, startSheetId: nextLevel.startSheetId, levelTestState: "not-due", pagesRequest: current.pagesRequest });
+        }
+      }
+      return "applied";
     },
   };
 }

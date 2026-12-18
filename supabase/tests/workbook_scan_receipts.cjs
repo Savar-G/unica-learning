@@ -1,4 +1,3 @@
-// Actual PostgreSQL sessions, actual migration/functions. No hosted connection or environment URL is accepted.
 const { Client } = require('pg');
 const { readFileSync, mkdtempSync, rmSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
@@ -34,7 +33,6 @@ async function close(c) { await c.end(); clients.delete(c); }
 const rpc = async (c, name, args) => (await c.query(`select public.${name}(${args.map((_, i) => '$' + (i + 1)).join(',')}) value`, args)).rows[0].value;
 const outcome = p => p.then(value => ({ value }), error => ({ error }));
 const revision = '0123456789abcdef0123456789ab';
-// Import the real clock functions and writer version. Do not copy their rules into this fixture.
 const { buildSync } = require('esbuild'); const { Module } = require('node:module');
 const output = buildSync({ stdin: { contents: 'export { CALIBRATION_VERSION } from "./src/lib/scan-calibration"; export { deliveryDeadlines } from "./src/lib/workbook-delivery"; export { localDateTime } from "./src/lib/family-time";', resolveDir: root },
   bundle: true, platform: 'node', format: 'cjs', write: false, tsconfig: path.join(root, 'tsconfig.json') }).outputFiles[0].text;
@@ -115,7 +113,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
   }
   async function photo(f, n = 2, c = service, { readyFirst = false, ready = true, save = true, source = true, derived = true, result = {}, metadata = { size: 100, mimetype: 'image/jpeg' } } = {}) {
     const x = { ...f, page: f.pages[n - 1], photo: randomUUID(), cal: randomUUID(), token: randomUUID(), n };
-    // Synthetic reserved/identified row. The save and calibration finish calls below are production RPCs.
     await db.query(`insert into scan_photos(id,parent_id,child_id,page_id,workbook_id,printed_revision,state,reserved_bytes,width,height)
       values($1,$2,$3,$4,$5,$6,'processing',10000,1000,1400)`, [x.photo, f.p, f.c, x.page, f.w, revision]);
     if (source) await db.query("insert into storage.objects(bucket_id,name,metadata) values('scan-photos',$1,$2)", [f.p + '/' + x.photo + '/photo.jpg', metadata]);
@@ -337,8 +334,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     ];
     for (const [deliveredAt, zone, fixedExpected] of cases) for (const override of [false, true]) {
       const f = await book();
-      // Delivery RPCs retain their own unchanged validation. Read their local wall value for admission only.
-      // This does not compute the deadline. The service computes that from the actual family-time export.
       const local = (await db.query(`select to_char($1::timestamptz at time zone
         (case when $3 then public._maya_zone_at($2,$1) else $2 end),'YYYY-MM-DD"T"HH24:MI') value`, [deliveredAt, zone, override])).rows[0].value;
       assert.equal((await confirm(f, deliveredAt, admin, zone, override, local, false)).status, 'confirmed');
@@ -392,7 +387,7 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
       const first = await claims(f); assert.equal(first.length, accepted ? 1 : 0);
       if (accepted) { assert.equal(first[0].reason, 'delivery_backstop'); assert.equal(first[0].effective_at.toISOString(), expected); }
       else assert.equal((await db.query('select count(*)::int n from workbook_scan_backstop_holds where workbook_id=$1', [f.w])).rows[0].n, 1);
-      for (let n = 0; n < 2; n++) await materialize(f); // Simulate a lost response and process restart.
+      for (let n = 0; n < 2; n++) await materialize(f);
       assert.deepEqual(await claims(f), first); assert.deepEqual(await clockRequest(f), request);
     }
   });
@@ -444,7 +439,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
         if (!correctionFirst) assert.equal(captured[0].delivery_audit_id, original.delivery_audit_id);
         assert.equal((await record(service)).status, 'stale-delivery');
         assert.deepEqual(await claims(f), captured);
-        // Repeat the correction RPC after materialization. Its audit, clock and claim remain unchanged.
         assert.equal((await correct(admin)).status, 'corrected'); assert.deepEqual(await clockRequest(f), current);
       } finally { await a.query('rollback'); if (pending) await pending; await close(a); await close(b); }
     }
@@ -471,7 +465,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     }
   });
   await test('bounded recovery lists current missing calendars without stale, frozen or deleted-child starvation', async () => {
-    // Resolve earlier test requests first so this group's bounded set has exact identities.
     const earlier = await rpc(service, 'list_workbook_scan_clock_requests', [100]);
     for (const request of earlier) await rpc(service, 'record_workbook_scan_delivery_calendar', calendarArgs({ ...request, delivered_at: new Date(request.delivered_at) }));
     assert.deepEqual(await rpc(service, 'list_workbook_scan_clock_requests', [100]), []);
@@ -546,7 +539,7 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
       if (state === 'parent-pending') {
         const m = (await marking('effective', retake, { child: f.c }))[0];
         assert.equal((await marking('change', retake, { itemId: 'item1', version: m.result_version, result: 'right' })).status, 'saved');
-        assert.equal((await events(f)).length, 1); // Explicit parent resolution of the retained retake reading.
+        assert.equal((await events(f)).length, 1);
       }
     }
   });
@@ -582,7 +575,7 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     assert.equal((await marking('change', retake, { itemId: 'item1', version: current.result_version, result: 'wrong' })).status, 'saved');
     await applyMark(retake, i.observation);
     assert.equal((await marking('effective', retake, { child: f.c }))[0].observation.result, 'wrong');
-    assert.equal((await events(f)).length, 0); // That parent change retained the earlier photo, not new retake evidence.
+    assert.equal((await events(f)).length, 0);
   });
   await test('two sessions race parent correction and resolving publication through production version locks', async () => {
     for (const parentFirst of [false, true]) {
@@ -667,7 +660,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
   });
   await test('Day7 versus backstop and duplicate callbacks arbitrate the same unique claim in both orders', async () => {
     for (const backstopFirst of [false, true]) {
-      // The private clock is controlled only by the fixture owner. Public callers cannot set time.
       const f = await book(); await photo(f, 1); const x = await photo(f, 2, service, { save: false }); await photo(f, 3);
       await confirm(f); const a = await open(), b = await open('service_role'); let pending;
       const deadline = '2026-11-22T12:00:00Z';
@@ -700,7 +692,7 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
         pending = outcome(correctionFirst ? save(b) : correct(b)); await blocked(b, a);
         await a.query('commit'); const result = await pending; assert.ifError(result.error);
         const [claim] = await claims(f); assert.equal((await claims(f)).length, 1);
-        assert.equal(claim.reason, 'day7_scanned'); // Correction has no calendar yet; Day 7 must still claim immediately.
+        assert.equal(claim.reason, 'day7_scanned');
         assert.equal(claim.delivery_correction_id, correctionFirst ? request : null);
         if (!correctionFirst) assert.equal(Number(claim.delivery_audit_id), original.audit_id);
       } finally { await a.query('rollback'); if (pending) await pending; await close(a); await close(b); }
@@ -711,7 +703,7 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
       const f = await book(), x = await photo(f), i = await claimMark(x);
       await applyMark(x, i.observation, { state: 'pending', result: null }); await terminate(x);
       const retake = await photo(f); await claimMark(retake); await applyMark(retake, i.observation);
-      await confirm(f, '2026-01-01T12:00:00Z'); // Partial scans claim the backstop.
+      await confirm(f, '2026-01-01T12:00:00Z');
       const held = await book({ parent: f.p, child: f.c, number: 2 }); await confirm(held, '2026-01-01T12:00:00Z');
       assert.equal((await events(f)).length, 1); assert.equal((await claims(f)).length, 1);
       assert.equal((await db.query('select count(*)::integer n from workbook_scan_backstop_holds where child_id=$1', [f.c])).rows[0].n, 1);

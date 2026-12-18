@@ -1,4 +1,3 @@
-// B1b: the whole-turn readers of the bigger and place-worth steps. Synthetic numbers only.
 import { describe, expect, it } from "vitest";
 import type { WorkedStep } from "@/lib/question-package";
 import { biggerTemplate, partsStepHeard, worthTemplate } from "./place-value-parts-turns";

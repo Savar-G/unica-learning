@@ -181,8 +181,6 @@ describe("formatCompareReportMarkdown", () => {
     expect(md).toContain("Photo digest mismatch");
     expect(md).toContain("Exact match across both readers.");
 
-    // A record that a person edited is kept: no final_path/insert_before is given, wording does not
-    // claim reader A's words are kept, and machine_read keeps "find the place in that record".
     const editedPage = {
       ...report.pages[1],
       edited_by_person: true,
@@ -220,7 +218,6 @@ describe("formatCompareReportMarkdown", () => {
     );
     expect(editedMd).not.toContain("must be added first");
 
-    // A human_checked page keeps wording neutral and omits review instructions and locations.
     const checkedMd = formatCompareReportMarkdown({
       ...report,
       pages: [{ ...editedPage, edited_by_person: undefined, status: "human_checked" as const }],
@@ -242,7 +239,6 @@ describe("formatCompareReportMarkdown", () => {
     expect(checkedMd).not.toContain("belongs in the final");
     expect(checkedMd).not.toContain("look at the photo");
 
-    // A double_read page with only wording differences lists them and does not say "Exact match".
     const wordingOnly = formatCompareReportMarkdown({
       ...report,
       pages: [
@@ -386,12 +382,10 @@ describe("formatCompareReportMarkdown", () => {
     expect(md).toContain("| sample:M:2a | 02.jpg | agreement_accepted | 90% (18/20) | accepted by the 90% rule | 2 | 0 | 0 | 0 | 0 | no |");
     expect(md).toContain("| sample:M:3a | 03.jpg | machine_read | 89% (89/100) | sent to a person (below 90% agreement) | 11 | 0 | 0 | 0 | 0 | no |");
     expect(md).toContain("| sample:M:4a | 04.jpg | machine_read | 95% (19/20) | sent to a person (stored answer conflicts with computed answer) | 1 | 0 | 0 | 0 | 0 | no |");
-    // Differences are still listed on accepted pages
     expect(md).toContain("### sample:M:2a (agreement_accepted)");
     expect(md).toContain("- Result: accepted by the 90% rule");
     expect(md).toContain("- Agreement: 90% (18/20 compared fields)");
     expect(md).toContain('`topic.title` (value): a="Adding" | b="Addition"');
-    // End-of-run list in report and console helper
     expect(md).toContain("## Pages sent to a person");
     expect(md).toContain("- sample:M:3a: 89% agreement, 11 differences");
     expect(md).toContain("- sample:M:4a: 95% agreement, 1 difference (stored answer conflicts with computed answer)");
@@ -409,7 +403,6 @@ describe("formatCompareReportMarkdown", () => {
     expect(formatPagesSentToPerson(emptyReport)).toBe("Pages sent to a person: none.");
     expect(formatCompareReportMarkdown(emptyReport)).toContain("## Pages sent to a person\n\nNo pages sent to a person.");
 
-    // Prose on accepted and double_read pages is informational and never tells a person they must act.
     const proseReport = formatCompareReportMarkdown({
       ...emptyReport,
       pages: [
@@ -555,7 +548,6 @@ describe("formatCompareReportMarkdown", () => {
       "sample:M:5b: 95% agreement, 1 difference (readers disagree on an expression)",
     );
 
-    // Does not print "Exact match" when expression_disagreements is present even with empty diff lists.
     const onlyExprList = formatCompareReportMarkdown({
       ...report,
       pages: [{ ...report.pages[0], differences: [] }],
@@ -750,8 +742,6 @@ describe("formatCompareReportMarkdown", () => {
       { status: "human_checked", edited: true },
     ];
 
-    // A page whose check does not count now: its kept record is the one that a person checked. The
-    // instruction to check it again stands only on machine_read.
     for (const status of ["machine_read", "agreement_accepted", "double_read", "human_checked"] as const) {
       const reason = "photo changed after the check" as const;
       const kept = { ...validKeptChecked[2], source_ref: "sample:M:6a", check_problems: [reason] };
@@ -796,7 +786,6 @@ describe("formatCompareReportMarkdown", () => {
         ]),
       );
 
-      // Factual content is printed on every status, including valid kept human_checked entries.
       expect(md, label).toContain("## Kept: checked by a person");
       expect(md, label).toContain("sample:M:1a: kept human_checked record (matches current readings)");
       expect(md, label).toContain("sample:M:2a: kept human_checked record; current readings differ");
@@ -855,8 +844,6 @@ describe("formatCompareReportMarkdown", () => {
       }
     }
 
-    // Documented exemption: an invalid kept human_checked file on disk cannot be read as a record,
-    // so only that invalid kept entry asks the person to correct it and run reference:check.
     const invalidKeptMd = formatCompareReportMarkdown(
       makeReport(
         [
@@ -884,7 +871,6 @@ describe("formatCompareReportMarkdown", () => {
     const invalidLine =
       "- sample:M:6a: kept as it is, but the file is not a valid record now. Correct it, then run reference:check for this page.";
     expect(invalidKeptMd).toContain(invalidLine);
-    // Remove only the single documented exemption line; the rest of the report must contain no instruction.
     const withoutExemption = invalidKeptMd.replace(invalidLine, "");
     for (const phrase of REVIEW_INSTRUCTION_PHRASES) {
       expect(withoutExemption, `outside exemption must not contain "${phrase}"`).not.toContain(phrase);

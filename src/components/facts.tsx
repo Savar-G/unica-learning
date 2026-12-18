@@ -1,9 +1,5 @@
 "use client";
 
-// The timed facts section (#70), in the split desk (D-088, #79): a start screen; then the fact large in the left pane
-// with a draining bar and the time, a big number pad in the right pane; it ends with "Time is up!" and the count of
-// facts done. The server times the section: the browser gets the
-// time left and the facts still to come, shows them without a wait, and sends each answer in order behind the child.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Button } from "@/ds";
 import type { FactOp, FactsStep, PublicFact } from "@/lib/assessment";
@@ -13,7 +9,6 @@ import { track } from "@/lib/track";
 import "./test-base.css";
 import "./facts.css";
 
-/** How the section ended: the time ran out, or the child answered every fact. */
 type FactsEnd = "time_up" | "all_answered";
 
 type View =
@@ -21,13 +16,11 @@ type View =
   | { name: "ready"; seconds: number }
   | { name: "running"; seconds: number; facts: PublicFact[]; deadline: number }
   | { name: "saving"; reason: FactsEnd }
-  /** answered is null when the count could not be read; the child still carries on. */
   | { name: "done"; reason: FactsEnd; answered: number | null };
 
 const OP: Record<FactOp, string> = { "+": "+", "-": "−", "×": "×", "÷": "÷" };
 const SAY: Record<FactOp, string> = { "+": "plus", "-": "minus", "×": "times", "÷": "divided by" };
 
-/** The longest the screen waits for one request, as on the test screen (test.tsx): a server that hangs must not hold the child. */
 const REQUEST_LIMIT_MS = 45_000;
 
 async function call(url: string, init?: RequestInit): Promise<FactsStepResult> {
@@ -46,16 +39,12 @@ async function call(url: string, init?: RequestInit): Promise<FactsStepResult> {
 const post = (body: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(body) });
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** `problem`: the test's error line, shown in the left pane. */
 export function FactsSection({ testId, onDone, onError, problem }: { testId: string; onDone: () => void; onError: (e: TestError | null) => void; problem?: ReactNode }) {
   const [view, setView] = useState<View>({ name: "loading", failed: false });
   const base = `/api/account/assessments/${testId}/facts`;
-  // Answers wait here and go to the server one at a time, in order, so the server's times follow the child's pace.
-  // Each one carries the browser's time on its fact (#185): the wait in this queue is not the child's (#122).
   const queue = useRef<{ factId: string; response: string; timeMs: number }[]>([]);
   const sending = useRef<Promise<void> | null>(null);
   const tracked = useRef(false);
-  // The parent passes new callbacks on each render; keep the latest here so a re-render never reloads the section.
   const props = useRef({ onDone, onError });
   useEffect(() => {
     props.current = { onDone, onError };
@@ -87,11 +76,9 @@ export function FactsSection({ testId, onDone, onError, problem }: { testId: str
           continue;
         }
         if (res.error === "conflict") {
-          // The server is ahead (a retry it already stored) or the time is up: keep only answers it still waits for.
           const next = res.step?.status === "running" ? res.step.facts[0]?.id : undefined;
           const at = next ? queue.current.findIndex((a) => a.factId === next) : -1;
           queue.current = at >= 0 ? queue.current.slice(at) : [];
-          // The same answer refused again and again: stop, like any other failure, instead of looping.
           if (at !== 0) continue;
         }
         if (++failures > 3) {
@@ -109,7 +96,6 @@ export function FactsSection({ testId, onDone, onError, problem }: { testId: str
 
   const showStep = useCallback((step: FactsStep) => {
     if (step.status === "ready") setView({ name: "ready", seconds: step.seconds });
-    // Done before this screen opened (a resumed test): nothing to show, carry on with the test.
     else if (step.status === "done") props.current.onDone();
     else setView({ name: "running", seconds: step.seconds, facts: step.facts, deadline: performance.now() + step.remainingMs });
   }, []);
@@ -178,7 +164,6 @@ export function FactsSection({ testId, onDone, onError, problem }: { testId: str
   );
 }
 
-/** A screen heading that takes focus when it appears, so a screen reader starts there. */
 function Heading({ children }: { children: ReactNode }) {
   const ref = useRef<HTMLHeadingElement>(null);
   useEffect(() => ref.current?.focus(), []);
@@ -207,7 +192,6 @@ function Running({ facts, seconds, deadline, onAnswer, onEnd, problem }: {
   facts: PublicFact[];
   seconds: number;
   deadline: number;
-  /** `timeMs`: the browser's time on the fact, from when it appeared to Enter (#185). */
   onAnswer: (factId: string, response: string, timeMs: number) => void;
   onEnd: (reason: FactsEnd) => void;
   problem: ReactNode;
@@ -217,9 +201,7 @@ function Running({ facts, seconds, deadline, onAnswer, onEnd, problem }: {
   const [left, setLeft] = useState(() => Math.max(0, deadline - performance.now()));
   const over = useRef(false);
   const fact = facts[index];
-  // Start unmounts the Start button: move focus to the fact, not the page body.
   const factRef = useRef<HTMLParagraphElement>(null);
-  // When the fact on screen appeared: the first when the section shows, each next one at the Enter before it.
   const shownAt = useRef<number | null>(null);
   useEffect(() => {
     shownAt.current = performance.now();
@@ -232,7 +214,6 @@ function Running({ facts, seconds, deadline, onAnswer, onEnd, problem }: {
     onEnd(reason);
   }, [onEnd]);
 
-  // The time shown counts down from what the server sent. The server still decides: a late answer is not stored.
   useEffect(() => {
     const tick = () => {
       const ms = Math.max(0, deadline - performance.now());
@@ -253,7 +234,6 @@ function Running({ facts, seconds, deadline, onAnswer, onEnd, problem }: {
     if (over.current || !fact) return;
     const now = performance.now();
     onAnswer(fact.id, entry, Math.round(now - (shownAt.current ?? now)));
-    // The next fact appears with this Enter.
     shownAt.current = now;
     setEntry("");
     if (index + 1 >= facts.length) end("all_answered");
@@ -265,7 +245,6 @@ function Running({ facts, seconds, deadline, onAnswer, onEnd, problem }: {
     enterRef.current = enter;
   });
 
-  // The physical keyboard works the pad too: digits, Backspace, and Enter (also on a focused pad key).
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;

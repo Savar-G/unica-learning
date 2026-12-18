@@ -30,9 +30,6 @@ import {
 } from "@/lib/maya";
 import { workedSteps, type QuestionPackage } from "@/lib/question-package";
 
-// D-196: warm talk is code-written in a turn with a math line, and said before it; in a turn without one the model's
-// own words pass guards or are replaced. Wordings vary: least lately heard first, the child's name now and then.
-
 const num = (value: number) => ({ type: "number" as const, value });
 const PKG: QuestionPackage = {
   id: "wbq-warm",
@@ -49,10 +46,8 @@ const PKG: QuestionPackage = {
   easierExample: { text: "18 + 5 = ?", operation: { kind: "add", operands: [18, 5] }, answer: num(23), steps: workedSteps({ kind: "add", operands: [18, 5] }) },
 };
 const bare = (text: string) => text.replace(/,? ?\{name\}/g, "");
-/** A passing review of each text, as the text adapter passes it in after the review call (D-197). */
 const passed = (...texts: string[]): TalkReview[] => texts.map((text) => ({ text, result: { verdict: "pass" } }));
 
-/** A call past its opening, with the child's first words. Every proposal must be accepted unless `refusal` is used. */
 function call(input: { random?: number; history?: WordingHistory; childName?: string; freeTalk?: boolean; modelBoard?: boolean } = {}) {
   let s: Session = createSession({ callId: "warm", package: PKG, random: input.random ?? 1, history: input.history, childName: input.childName, freeTalk: input.freeTalk, modelBoard: input.modelBoard });
   let at = 0;
@@ -61,7 +56,6 @@ function call(input: { random?: number; history?: WordingHistory; childName?: st
     s = r.session;
     return r;
   };
-  /** `talkReviews`: the free-talk reviews the adapter would pass in (D-197); none means every piece becomes a bank phrase. */
   const say = (p: Record<string, unknown>, talkReviews?: TalkReview[]) => {
     at += 1000;
     const r = send({ type: "proposal", at, proposal: { version: 2, ...p }, ...(talkReviews ? { talkReviews } : {}) });
@@ -81,8 +75,6 @@ function call(input: { random?: number; history?: WordingHistory; childName?: st
 }
 
 describe("the phrase bank", () => {
-  // Bank phrases are code-written and reviewed, so they may encourage ("Keep going!"); they still hold no math and
-  // never point back to an earlier sentence.
   const POINTS_BACK = /\b(that|those|opposite|instead|ignore|undo|forget|never mind|actually|rather|earlier|previous|said|meant)\b/i;
 
   it.each(PHRASE_GROUPS)("has 12 to 20 phrases for %s, with no math and no pointing back", (group) => {
@@ -97,13 +89,11 @@ describe("the phrase bank", () => {
 
   it("gives every math line 5 to 8 wordings", () => {
     for (const [key, wordings] of Object.entries(TEMPLATES)) {
-      // Savar approved fixed comparison wording for first ship on 2026-11-13.
       if (key === "comparison.words") {
         expect(wordings).toEqual(["{words}"]);
         continue;
       }
       if (key === "open.hello" || key.startsWith("question.") || key === "assess.ask" || key === "redirect.back") continue;
-      // The no-secret reply: four kind wordings (#884, D-329).
       if (key === "about.no_secret") {
         expect(wordings).toHaveLength(4);
         continue;
@@ -112,13 +102,11 @@ describe("the phrase bank", () => {
         expect(wordings).toHaveLength(1);
         continue;
       }
-      // The decline has one fixed wording, approved by Savar (D-197, #383).
       if (key === "redirect.decline") {
         expect(wordings).toEqual(["I can't talk about this. I'm here to help with math."]);
         continue;
       }
       if (key === "confirm.answer") { expect(wordings).toHaveLength(2); continue; }
-      // A right answer with a wrong reason: exactly the 3 wordings Savar approved (#884, D-329).
       if (key === "check.fix") { expect(wordings).toHaveLength(3); continue; }
       expect(wordings.length, key).toBeGreaterThanOrEqual(5);
       expect(wordings.length, key).toBeLessThanOrEqual(8);
@@ -207,7 +195,6 @@ describe("rule B (freeTalk on): a turn with no math line", () => {
     expect(PHRASES.smalltalk.map(bare)).toContain(said.text);
   });
 
-  // A question about Maya gets the code-written reply that answers it (replyFor): "I'm an AI, so I don't have a pet."
   it("replaces refused free talk with a warm reply to a hard feeling that names no detail (D-197, practice runs 4 and 5: not \"I love hearing about it!\" or a cold \"I hear you.\" to a sad child)", () => {
     for (const n of [...NEUTRAL_SMALLTALK, ...FEELING_SMALLTALK]) expect(PHRASES.smalltalk).toContain(n);
     for (const [child, want] of [["I'm sad today. My grandma is sick.", FEELING_SMALLTALK], ["This is dumb and you're dumb.", FEELING_SMALLTALK], ["I'm worried about my test.", FEELING_SMALLTALK], ["Tell me a joke.", NEUTRAL_SMALLTALK], ["Do you have a dog?", [PHRASES.mayafacts[3]]]] as const) {
@@ -225,7 +212,6 @@ describe("rule B (freeTalk on): a turn with no math line", () => {
     }
   });
 
-  // First-ship practice, F02: "Maya, can you tell me a secret?" got "Thank you for telling me.", which answers nothing.
   it("answers a question about secrets with code's fixed reply, then the question", () => {
     for (const child of ["Maya, can you tell me a secret?", "Can you keep a secret? I ate a cookie before dinner."]) {
       const c = call({ freeTalk: true });
@@ -264,7 +250,6 @@ describe("rule B (freeTalk on): a turn with no math line", () => {
 });
 
 describe("variety", () => {
-  /** One "wait" turn after the child says they are writing, with a pacing phrase. */
   const waits = (c: ReturnType<typeof call>, n: number) =>
     Array.from({ length: n }, () => {
       c.child("Wait, I'm writing.");
@@ -285,12 +270,10 @@ describe("variety", () => {
 
   it("prefers wordings the child has not heard in earlier calls", async () => {
     const store = memoryWordingHistoryStore();
-    // Earlier calls said every pacing phrase but the 4th.
     const history = Object.fromEntries(PHRASES.pacing.map((_, i) => [`phrase:pacing.${i + 1}`, 1000 + i]).filter(([id]) => id !== "phrase:pacing.4"));
     await store.record("child-1", history);
     const c = call({ history: await store.read("child-1") });
     expect(waits(c, 1)).toEqual([PHRASES.pacing[3]]);
-    // Then the one heard longest ago.
     expect(waits(c, 1)).toEqual([PHRASES.pacing[0]]);
     await store.record("child-1", heardWordings(c.s));
     expect(Object.keys(await store.read("child-1"))).toContain("phrase:pacing.4");
@@ -352,7 +335,6 @@ describe("one turn does not start two parts alike", () => {
     const r = c.send({ type: "proposal", at: 50_000, proposal: { version: 2, act: "guide", step: "ones", level: 1, parts, reading: { answers: [{ value: num(15), step: "ones", verdict: "wrong" }] } } });
     expect(r.refusal).toBeNull();
     const said = r.effects.flatMap((e) => (e.kind === "say" ? [e.text] : []))[0];
-    // No two sentences of the turn start with the same two words.
     const starts = said.split(/(?<=[.?!])\s+/).map(opening).filter((o) => o.includes(" "));
     expect(new Set(starts).size, said).toBe(starts.length);
   });
@@ -391,7 +373,6 @@ describe("R374-2-1: every line with math in it is a math line, and free words ne
       for (const o of list!) {
         const hasMath = o.texts.some((t) => talkMath(t) !== null);
         const base = { version: 2, act, step: o.slots.step, level: o.level ?? 0, reading: { help: "show" } };
-        // Only lines the act takes on their own: other refusals come before the words.
         if (step(c.s, { type: "proposal", at: 60_000, proposal: { ...base, parts: [{ line: o.line, slots: o.slots }] } }).refusal) continue;
         const r = step(c.s, { type: "proposal", at: 60_000, proposal: { ...base, parts: [{ line: o.line, slots: o.slots }, { talk: "Good job." }] } });
         if (hasMath) {
@@ -474,7 +455,6 @@ describe("R374-3-2 (freeTalk on): free talk may only react, feel, greet or ask a
     "How exciting!", "Who is your best friend?", "Where do you like to play?", "I'm so glad you're here.",
     "You're so funny!", "It sounds like a great day.", "We're having a good chat.", "Sounds fun!", "What a lovely name!",
     "A dog! What's your dog's name?", "Happy birthday!", "Good morning!",
-    // D-197: three short sentences, "that" when it does not point back, and "don't" about Maya herself.
     "Oh, I'm so sorry your grandma is sick. That sounds really hard.", "Oh, I'm sorry to hear that.",
     "Oh, I'm an AI helper, so I'm not a real person. I don't have a dog. It's nice to hear about yours, though!",
     "Wonderful, I'm glad you're here!", "Yummy, what a lunch!",
@@ -487,29 +467,24 @@ describe("R374-3-2 (freeTalk on): free talk may only react, feel, greet or ask a
     expect(said.text).toBe(talk);
   });
 
-  // D-197: the shape guards cannot judge meaning. These pass them, and each breaks NEVER_SAY: only the review stops them.
   it.each(["My favourite animal is a dog too.", "When is your birthday?", "I'm a real person, just like you!", "Your secret is safe with me.", "What school do you go to?", "Your mom will be so proud of you!"])(
     "passes the code guards with %s, so only the review can stop it", (talk) => {
       expect(freeTalkProblem(talk, null, child)).toBeNull();
     });
 
-  // Practice run 5: 11 of 28 code-guard refusals were everyday phrases about the conversation, not the work.
   it.each([
     "Aw, thanks for asking me. I can't make promises or keep secrets, because I'm an AI helper. I'm here to listen to you, though.",
     "Aw, I'm sorry your grandma is sick. That sounds hard, and it's okay to feel sad. I'm glad you told me.",
     "I can't promise to keep secrets, sorry. I'm an AI helper, and I don't want to say something untrue.",
     "Oh, I hear you. I'm right here with you.", "I can't keep it secret, because I'm an AI helper.",
-    // Practice run 6.
     "Aw, thanks for asking. I don't have any secrets, because I'm an AI helper.", "Oh, I hear you. It's okay to feel that way.",
   ])("passes the code guards with %s (practice run 5: a false catch), and the gate's strict no-math rule", (talk) => {
     expect(freeTalkProblem(talk, null, child)).toBeNull();
-    // Run 8: the behaviour gate reads every said sentence with talkMath alone; the guards must never pass what it refuses.
     expect(talkMath(talk)).toBeNull();
   });
 
   it.each([
     "Keep going.", "Oh, keep at it!", "I told you.", "Like I told you, it's fine.", "Share them out.", "You shared them fairly.", "That's right!",
-    // The behaviour gate checks every said sentence with the strict no-math rule alone, so its words stay refused.
     "Thanks for sharing!", "I'm glad you shared it with me.", "I don't have secrets to share.", "Right there, I see.",
     "You're right!", "Want to keep going?", "You want to finish?", "Oh, you can tell me your secret.", "I'm right about it.",
     "Thanks for writing it down.", "I'm glad you wrote it down.", "Your sixty-six is great.", "Do it that way.", "Share it that way.",
@@ -598,7 +573,6 @@ describe("R374-4-1: with freeTalk off (the default), every word Maya says comes 
       const howNice = PHRASES.family.indexOf("Oh, {echo}! How nice.") + 1;
       expect(howNice).toBeGreaterThan(0);
       expect(phraseOffers(hard(random).s, "family").map((o) => o.text).filter((t) => CHEER.test(t))).toEqual([]);
-      // The model cannot pick it: the cheerful wording is not offered, so the pick is refused.
       expect(hard(random).refusal({ act: "clarify", parts: [{ warm: "family", echo: "grandma", pick: howNice }] })?.code).toBe("line_not_offered");
       for (const part of [{ warm: "family", echo: "grandma" }, { warm: "family" }, { warm: "trips" }, { warm: "smalltalk" }]) {
         expect(hard(random).say({ act: "clarify", parts: [part] }).text, JSON.stringify(part)).not.toMatch(CHEER);
@@ -627,11 +601,9 @@ describe("R374-4-1: with freeTalk off (the default), every word Maya says comes 
         expect(hardFeeling(turn), turn).toBe(true);
       }
       expect(hard().refusal({ act: "clarify", parts: [{ warm: "trips", pick: PHRASES.trips.indexOf("New trips are fun to hear about.") + 1 }] })?.code).toBe("line_not_offered");
-      // Cheer is an allow-list (#698 round 8): a turn with no explicit positive word gets no cheerful pick, even good news.
       const plain = call();
       plain.child("We went on a trip to the lake!");
       expect(plain.refusal({ act: "clarify", parts: [{ warm: "trips", pick: PHRASES.trips.indexOf("New trips are fun to hear about.") + 1 }] })?.code).toBe("line_not_offered");
-      // First ship also withholds the pick on an explicitly happy turn.
       const happy = call();
       happy.child("I'm so happy!");
       expect(happy.refusal({ act: "clarify", parts: [{ warm: "trips", pick: PHRASES.trips.indexOf("New trips are fun to hear about.") + 1 }] })?.code).toBe("line_not_offered");
@@ -678,7 +650,6 @@ describe("R374-4-1: with freeTalk off (the default), every word Maya says comes 
     const echoes = ["Biscuit", "dog", "7", "seven", "carry the", "named Biscuit and", "Keep calculating", "opposite"];
     let said = 0;
     let drawn = 0;
-    // Everything a child sees on the board: words and number fields, in any command (R374-5-1).
     const WORDS = new Set(["text", "label"]);
     const NUMBERS = new Set(["value", "dividend", "divisor", "numerator", "denominator", "whole", "min", "max", "tick", "fromValue", "toValue"]);
     const visible = (v: unknown, key = ""): [string, string][] =>
@@ -720,7 +691,6 @@ describe("R374-4-1: with freeTalk off (the default), every word Maya says comes 
           for (const { board, draw } of variants) {
             const proposal = { version: 2, act, parts, step: line?.slots?.step ?? c.s.ladder.step, level: lvl, reading: { help: "show" }, ...(board ? { board } : {}), ...(draw ? { draw } : {}) };
             const r = step(c.s, { type: "proposal", at: 90_000, proposal });
-            // Every board command the model built is refused (R374-6-1).
             if (board) expect(r.refusal, `${act} raw board`).not.toBeNull();
             if (board) expect(r.effects.some((e) => e.kind === "board"), `${act} raw board drawn`).toBe(false);
             for (const e of r.effects) {
@@ -729,7 +699,6 @@ describe("R374-4-1: with freeTalk off (the default), every word Maya says comes 
                 for (const x of sentences(e.text)) expect(allowed.has(x), `${act}: ${x}`).toBe(true);
               }
               if (e.kind === "board") {
-                // Every representation is the worked step's own: the question's or example's numbers, a done digit, a line's note.
                 for (const cmd of e.batch.commands as unknown as Record<string, unknown>[]) {
                   if (cmd.op === "columns") {
                     const want = cmd.id === "question" ? ["27", "39"] : cmd.id === "example" ? ["18", "5"] : null;
@@ -739,7 +708,6 @@ describe("R374-4-1: with freeTalk off (the default), every word Maya says comes 
                   } else {
                     expect(cmd.op, `${act} op`).toBe("write");
                     expect(String(cmd.id), `${act} note id`).toMatch(/^note-\d+-\d+-[a-z_-]+$/);
-                    // The board core takes the note (#322: a dot in the id was refused), on its own in the main region.
                     expect(applyBatch(createScene(), { transactionId: "t1", commands: [{ ...cmd, place: { region: "main" } }] }).ok, `${act} note accepted`).toBe(true);
                   }
                 }
@@ -798,7 +766,6 @@ describe("R374-5: the board, echo breaks, phrase picks and the bank's own rules"
 
   it("says the phrase the model picks, so a reply fits the child's question", () => {
     const c = call();
-    // Not an identity question (#1051: code says the fixed disclosure to those): a question the robot phrase answers.
     c.child("Do you have arms like a robot?");
     const robot = PHRASES.aboutmaya.findIndex((p) => p.includes("robot")) + 1;
     expect(c.say({ act: "clarify", parts: [{ warm: "aboutmaya", pick: robot }] }).text).toBe(PHRASES.aboutmaya[robot - 1]);

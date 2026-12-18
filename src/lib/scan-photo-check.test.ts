@@ -15,8 +15,6 @@ import {
   runPhotoCheck,
 } from "@/lib/scan-photo-check";
 
-// The photo check (#855) through the fake decision client and the in-memory store: a problem, a clean page, every error
-// kind, test families only, one claim per photo, and the threshold rule.
 const FAMILY = "family-test", OTHER = "family-real", PHOTO = "photo-1", TOKEN = "00000000-0000-4000-8000-0000000000aa";
 const page = (width = 1275, height = 1650) => sharp({ create: { width, height, channels: 3, background: "#ffffff" } }).jpeg().toBuffer().then((b) => new Uint8Array(b));
 
@@ -29,7 +27,6 @@ const ref = (parent = FAMILY) => ({ parent, photo: PHOTO });
 
 describe("the photo check (#855)", () => {
   it("a blurry page: done, the problem is blurry, and the parent's view shows only that", async () => {
-    // Disproved if a P(blurry) at the threshold does not give the problem, or the view leaks the token or the values.
     const mem = await setup();
     const client = fakeDecisionClient({ answer: () => ({ blurry: noul(PHOTO_CHECK_THRESHOLDS.blurry!) }), usd: 0.0002 });
     expect(await claimPhotoCheck(mem.store, ref(), { client, token: TOKEN })).toBe(true);
@@ -38,7 +35,6 @@ describe("the photo check (#855)", () => {
     expect(result).toMatchObject({ state: "done", problem: "blurry", version: PHOTO_CHECK_VERSION, model: "typesafe/jev-1.14", probabilities: { blurry: 0.5 }, usd: 0.0002 });
     expect(mem.photos.get(PHOTO)!.check).toEqual(result);
     expect(photoCheckView(mem.photos.get(PHOTO)!.check)).toEqual({ state: "done", problem: "blurry" });
-    // One request: the context text and the page as a JPEG within Jev's limits, asking only the questions with a threshold.
     expect(client.requests).toHaveLength(1);
     const [text, image] = client.requests[0].input;
     expect(text.type).toBe("text");
@@ -58,7 +54,6 @@ describe("the photo check (#855)", () => {
 
   it.each(["refused", "blocked", "timeout", "malformed", "unavailable", "price"] as DecisionErrorKind[])(
     "an error (%s) shows no problem, is stored as unknown with its kind, and is logged", async (kind) => {
-      // Disproved if a failed request is read as a pass ("done") or as a problem, or is not stored.
       const mem = await setup();
       const client = fakeDecisionClient({ answer: () => { throw new DecisionError(kind, "no"); } });
       const lines: string[] = [];
@@ -71,7 +66,6 @@ describe("the photo check (#855)", () => {
 
   it("a request that does not answer in time stops at the time limit and is stored as unknown (timeout)", async () => {
     const mem = await setup();
-    // Answers only when the request's signal stops it, as the live client does.
     const client = fakeDecisionClient({ answer: (r) => new Promise((_, reject) => r.signal.addEventListener("abort", () => reject(new DecisionError("timeout", "time is up")))) });
     await claimPhotoCheck(mem.store, ref(), { client, token: TOKEN });
     const started = Date.now();
@@ -97,7 +91,6 @@ describe("the photo check (#855)", () => {
   });
 
   it("runs only for test families and admins: another family gets no claim, no request and nothing stored", async () => {
-    // Disproved if a family outside test_accounts and admins gets a pending value or a request.
     const mem = await setup({ parent: OTHER });
     const client = fakeDecisionClient({ answer: () => ({ blurry: noul(0.9) }) });
     expect(await claimPhotoCheck(mem.store, ref(OTHER), { client, token: TOKEN })).toBe(false);
@@ -106,12 +99,9 @@ describe("the photo check (#855)", () => {
     expect(client.requests).toHaveLength(0);
   });
 
-  // Review of PR #874, finding 1: a parent who is not an admin has a saved, calibrated photo; markedFamily answered true;
-  // then an admin removes the family from test_accounts (admin_set_test_account(parent, false)).
   it("a family removed between the eligibility read and the claim gets no claim: the claim checks membership itself", async () => {
     const mem = await setup();
     const client = fakeDecisionClient({ answer: () => ({ blurry: noul(0.9) }) });
-    // The earlier read said yes; the removal lands before the claim's transaction.
     const stale = { ...mem.store, eligible: async () => { mem.eligible.delete(FAMILY); return true; } };
     expect(await claimPhotoCheck(stale, ref(), { client, token: TOKEN })).toBe(false);
     expect(mem.photos.get(PHOTO)!.check).toBeNull();
@@ -120,7 +110,6 @@ describe("the photo check (#855)", () => {
   });
 
   it("a family removed after the claim and before the deferred request: no request, and the pending claim is removed", async () => {
-    // Disproved if the photo is sent to the model or any value stays stored for the removed family.
     const mem = await setup();
     const client = fakeDecisionClient({ answer: () => ({ blurry: noul(0.9) }) });
     expect(await claimPhotoCheck(mem.store, ref(), { client, token: TOKEN })).toBe(true);
@@ -153,8 +142,6 @@ describe("the photo check (#855)", () => {
     expect(mem.writes).toEqual([`claim:${PHOTO}`, `release:${PHOTO}`]);
   });
 
-  // Re-check of PR #874, finding 1: with the real price wrapper, the price cache expires during the membership read, so
-  // decide() reads the price again; the admin removes the family during that second read. Nothing may be sent.
   it("a family removed during a second price read inside decide() gets no photo request (real price wrapper)", async () => {
     const mem = await setup();
     let clock = 0, priceReads = 0;
@@ -171,7 +158,6 @@ describe("the photo check (#855)", () => {
     const client = decisionClient({ SCAN_MARKING_OPENROUTER_API_KEY: "sk-or-test" }, undefined, {
       fetch: decisionFetch, maxRetries: 0, priceGuard: priceGuard({ fetch: priceFetch, now: () => clock }), usage: { feature: "photo_check" },
     })!;
-    // The membership read is slow: the price cache expires while it runs, and the family is still a member at its end.
     const store = { ...mem.store, eligible: async (p: string) => { clock += PRICE_CHECK_TTL_MS + 1; return mem.store.eligible(p); } };
     await claimPhotoCheck(mem.store, ref(), { client, token: TOKEN });
     const result = await runPhotoCheck(store, ref(), { client, token: TOKEN, log: () => {} });
@@ -194,11 +180,9 @@ describe("the photo check (#855)", () => {
     const client = fakeDecisionClient({ answer: () => ({ blurry: noul(0.9) }) });
     expect(await claimPhotoCheck(mem.store, ref(), { client, token: TOKEN })).toBe(true);
     expect(await claimPhotoCheck(mem.store, ref(), { client, token: "another" })).toBe(false);
-    // The parent sends the photo while the check runs: the result is still stored (and the screen no longer shows it).
     mem.photos.get(PHOTO)!.sent = true;
     expect(await runPhotoCheck(mem.store, ref(), { client, token: TOKEN })).toMatchObject({ state: "done" });
     expect(mem.photos.get(PHOTO)!.check?.state).toBe("done");
-    // A finish with a token that is not the pending claim writes nothing.
     const before = mem.photos.get(PHOTO)!.check;
     expect(await mem.store.finish({ ...ref(), token: "stale", result: { state: "unknown", version: 1, model: "m", error: "timeout", ms: 0, at: "x" } })).toBe(false);
     expect(mem.photos.get(PHOTO)!.check).toBe(before);

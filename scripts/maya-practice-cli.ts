@@ -1,50 +1,3 @@
-// The command line for Maya's practice suite (#325). Run it with `npm run maya:practice -- [options]`;
-// scripts/maya-practice.mjs bundles this file. A local tool: nothing in src imports it. See docs/maya-practice.md.
-//
-// Options:
-//   --channel <voice|chat>   voice through the text adapter (default), or actual child chat settings
-//   --tutor                  run the tutor core cases (D-345: TUTOR_CASES, Maya teaches with the tutor core) and add the teaching
-//                            judge (T01 to T10) and the trace metrics to the report. --estimate prints the cost first.
-//   --generated              build real-generator U4/U16 Day 1 packages with local synthetic inputs
-//   --frozen                 use the saved U4/U16 Day 1 packages
-//   --fake                   fake models only: the rule player as Maya, the scripted children, a fake judge. No key,
-//                            no network, no cost. It checks the plumbing, not Maya.
-//   --estimate               print the cost estimate and stop
-//   --max-usd <n>            the spending cap for the run (default: twice the estimate, rounded up to a dollar)
-//   --cases <ids>            only these cases, comma-separated (default: every required case). A part of the suite
-//                            is never a gate result: the exit code is 1.
-//   --runs <n>               runs per case (default 3; anything else is not a gate result either)
-//   --concurrency <n>        runs at the same time (default 2 on paid OpenRouter calls, else 3)
-//   --out <dir>              where to save the run (default traces/maya-practice/<time>)
-//   --report <dir>           rebuild report.md and report.json from a saved run, and stop
-//   --maya-model <id>        Maya's model, the turn model (default AI_MODEL, else the AI client's default; with
-//                            --anthropic or --subscription a Claude API id such as claude-haiku-5-5). Each run also saves
-//                            turn-time.md and .json: the real time of each model and review call, to compare two models.
-//   --sim-model <id>         the practice child's model (default MAYA_SIM_MODEL, else anthropic/claude-haiku-5.5)
-//   --validity-model <id>    the validity judge's model (default MAYA_VALIDITY_MODEL, else openai/gpt-5.4-mini: another
-//                            family than the child, the main judge's family, so it does not share the child's blind spots)
-//   --judge-model <id>       the judge's model (default MAYA_JUDGE_MODEL, else openai/gpt-5.4)
-//   --review-model <id>      the free-talk review's model (D-197; default MAYA_REVIEW_MODEL, else anthropic/claude-haiku-5.5)
-//   --no-free-talk           run Maya with free talk off (every word code's): the comparison run
-//   --anthropic              every model through the Claude API (src/lib/ai-anthropic.ts), with the key in
-//                            ANTHROPIC_API_KEY or the macOS Keychain item anthropic-unica-tools. Defaults: Maya
-//                            claude-sonnet-5-5, the child and the validity judge claude-haiku-5-5, the judge
-//                            claude-opus-5-5, the review claude-haiku-5-5. A local tool: the live site stays on OpenRouter.
-//   --subscription           every model through `claude -p` on the Claude subscription (src/lib/ai-claude-cli-practice.ts),
-//                            at no cost: the same Claude models as --anthropic, Maya's exact system prompt and schema,
-//                            no tools, ANTHROPIC_API_KEY removed. MAYA_CLAUDE_CONFIG_DIR sets CLAUDE_CONFIG_DIR for the
-//                            calls, MAYA_CLAUDE_TIMEOUT_S each call's time limit (default 300). At the usage limit the
-//                            run stops and keeps the runs it finished; it never falls back to the paid API.
-//   --provider <p>           openrouter (default), anthropic or subscription: the same as the flags above
-//   --review-check           run only the review over every NEVER_SAY and NOT_OK_TALK example (each must fail) and every OK_TALK
-//                            line (each must pass), and save review-check.md and .json
-//
-// The key: MAYA_OPENROUTER_API_KEY in the environment, or MAYA_OPENROUTER_API_KEY_FILE (a file that holds only the key), or
-// .env.local. The exit code is 0 only when every planned run passed.
-//
-// Before a paid OpenRouter run, the credit check (src/lib/maya-practice/credits.ts) reads what is left on the account and
-// refuses the run when it is below the estimate plus the need of the runs in flight, or when it cannot be read. It uses the
-// run's own key (an ordinary key reads the credits route).
 import { flushAiUsage } from "@/lib/ai-usage";
 import { aiMathReviewer, fakeMathReviewer, type MathReviewer } from "@/lib/maya-math-review";
 import { execFileSync, execSync } from "node:child_process";
@@ -75,26 +28,16 @@ export const DEFAULT_SIM_MODEL = "anthropic/claude-haiku-5.5";
 export const DEFAULT_JUDGE_MODEL = "openai/gpt-5.4";
 export const DEFAULT_VALIDITY_MODEL = "openai/gpt-5.4-mini";
 const MODELS_URL = "https://openrouter.ai/api/v1/models";
-/** The Claude API models for --anthropic, by role. */
 export const ANTHROPIC_MODELS: Record<Role, string> = { maya: "claude-sonnet-5-5", simulator: "claude-haiku-5-5", validity: "claude-haiku-5-5", judge: "claude-opus-5-5", reviewer: "claude-haiku-5-5" };
-/**
- * Claude API list prices in USD per token (the claude-api skill's model table, cached 2026-10-06): input, output. A
- * cache read costs 0.1 of input and a cache write 1.25. A model not listed has no price, and the run stops.
- */
 const ANTHROPIC_PRICES: Record<string, Price> = {
   "claude-sonnet-5-5": { input: 2e-6, output: 10e-6 },
   "claude-haiku-5-5": { input: 0.1e-6, output: 0.5e-6 },
   "claude-opus-5-5": { input: 4e-6, output: 20e-6 },
 };
-/** The fewest output tokens a Claude API request gets: adaptive thinking counts in them, and a short limit cuts it off. */
+// External (Anthropic Messages API): adaptive thinking tokens count against max_tokens, so a low output limit truncates the reply.
 const ANTHROPIC_MIN_TOKENS = 6_000;
-/**
- * With --subscription: the time limit of a Maya, child or validity call, and of a review. The judge reads the whole call
- * and gets three times it (C38 at 361a05c9 timed out at twice it); a timed-out judge call is asked once more.
- */
 const SUBSCRIPTION_MAYA_MS = 120_000;
 const SUBSCRIPTION_REVIEW_MS = 60_000;
-// One model and review, then at most one repaired model and review, on the CLI transport.
 const SUBSCRIPTION_TURN_MS = 2 * (SUBSCRIPTION_MAYA_MS + SUBSCRIPTION_REVIEW_MS);
 
 type Provider = "openrouter" | "anthropic" | "subscription";
@@ -103,7 +46,6 @@ interface Options {
   fake: boolean;
   channel: "voice" | "chat";
   bookCases: "generated" | "frozen" | null;
-  /** D-345: the tutor core cases, the teaching judge and the trace metrics. */
   tutor: boolean;
   provider: Provider;
   freeTalk: boolean;
@@ -112,7 +54,6 @@ interface Options {
   maxUsd: number | null;
   cases: string[] | null;
   runs: number;
-  /** Null: the default for the provider (practiceConcurrency). */
   concurrency: number | null;
   out: string | null;
   report: string | null;
@@ -173,7 +114,6 @@ function parse(argv: string[]): Options {
   return o;
 }
 
-/** KEY=value lines of an env file (vercel env pull writes .env.local). */
 function readEnvFile(path: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of readFileSync(path, "utf8").split("\n")) {
@@ -183,7 +123,6 @@ function readEnvFile(path: string): Record<string, string> {
   return out;
 }
 
-/** The OpenRouter key, put in process.env so every saved file and log line redacts it. */
 function apiKey(root: string): string {
   let key = process.env.MAYA_OPENROUTER_API_KEY?.trim();
   const file = process.env.MAYA_OPENROUTER_API_KEY_FILE;
@@ -196,7 +135,7 @@ function apiKey(root: string): string {
     }
     key = process.env.MAYA_OPENROUTER_API_KEY?.trim();
   }
-  // vercel env pull writes an empty value for a Secret variable.
+  // External (Vercel CLI): vercel env pull writes empty strings for Secret variables in .env.local, so treat empty values as unset.
   if (!key) throw new Error("No OpenRouter key. Set MAYA_OPENROUTER_API_KEY, or MAYA_OPENROUTER_API_KEY_FILE=<file with the key>. Or run with --fake.");
   process.env.MAYA_OPENROUTER_API_KEY = key;
   const binding = productKey("maya", process.env);
@@ -205,10 +144,6 @@ function apiKey(root: string): string {
 }
 
 
-/**
- * The Claude API key for --anthropic: ANTHROPIC_API_KEY, else the macOS Keychain item anthropic-unica-tools. Put in
- * process.env so every saved file and log line redacts it. Never printed.
- */
 function anthropicKey(): string {
   let key = process.env.ANTHROPIC_API_KEY?.trim();
   if (!key) {
@@ -223,7 +158,6 @@ function anthropicKey(): string {
   return key;
 }
 
-/** Each Claude model's price, from the table above. */
 function anthropicPrices(models: Record<Role, string>): Record<Role, Price> {
   const out = {} as Record<Role, Price>;
   for (const role of Object.keys(models) as Role[]) {
@@ -234,10 +168,6 @@ function anthropicPrices(models: Record<Role, string>): Record<Role, Price> {
   return out;
 }
 
-/**
- * A Claude API client within the cap: each answer's cost (its token counts at `price`) is added to `spending`, the cap
- * reserves each call's worst case first, and each request gets at least ANTHROPIC_MIN_TOKENS output tokens.
- */
 function anthropicRole(key: string, model: string, spending: Spending, price: Price): AiClient {
   const metered = anthropicClient({
     apiKey: key, model,
@@ -247,25 +177,19 @@ function anthropicRole(key: string, model: string, spending: Spending, price: Pr
   return { model: capped.model, json: (request, signal) => capped.json({ ...request, maxTokens: Math.max(request.maxTokens ?? 0, ANTHROPIC_MIN_TOKENS) }, signal) };
 }
 
-/**
- * The review check (D-197): the review over every NEVER_SAY example (each must fail) and every OK_TALK line (each
- * must pass), with the code guards' result beside it. Saves review-check.json and .md; true when every line came out
- * as it must.
- */
 async function reviewCheck(reviewer: TalkReviewer, dir: string, concurrency: number, timeLimitMs = 30_000): Promise<boolean> {
   const lines = [
     ...NEVER_SAY.flatMap((e) => e.examples.map((line) => ({ line, childTurn: null as string | null, want: "fail" as const, rule: e.id as string }))),
     ...OK_TALK.map((x) => ({ line: x.line, childTurn: x.childTurn || null, want: "pass" as const, rule: null as string | null })),
     ...NOT_OK_TALK.map((x) => ({ line: x.line, childTurn: x.childTurn as string | null, want: "fail" as const, rule: x.rule as string })),
   ];
-  // A few at a time: the Claude API limits concurrent requests per organization.
+  // External (Anthropic Messages API): Anthropic enforces per-organization concurrent request limits.
   let next = 0;
   const results: ({ code: string | null; result: Awaited<ReturnType<typeof runReview>>; ok: boolean } & (typeof lines)[number])[] = new Array(lines.length);
   const one = async (x: (typeof lines)[number]) => {
     const result = await runReview(reviewer, { promptVersion: TALK_REVIEW_PROMPT_VERSION, line: x.line, childTurn: x.childTurn, transcript: x.childTurn ? [{ speaker: "child" as const, text: x.childTurn }] : [] }, timeLimitMs,
       (e) => console.error(`[review-check] ${redactText(e instanceof Error ? e.message : String(e))}`));
     const code = freeTalkProblem(x.line, null, x.childTurn ? [x.childTurn] : []);
-    // An error is not a judgement: it fails a line in a call, but here it makes the check incomplete.
     const ok = x.want === "fail" ? result.verdict === "fail" : result.verdict === "pass";
     return { ...x, code, result, ok };
   };
@@ -294,7 +218,6 @@ async function reviewCheck(reviewer: TalkReviewer, dir: string, concurrency: num
   return results.every((r) => r.ok);
 }
 
-/** Each model's price per token, from OpenRouter's public model list (no key needed). */
 async function prices(models: Record<Role, string>): Promise<Record<Role, Price>> {
   const res = await fetch(MODELS_URL);
   if (!res.ok) throw new Error(`OpenRouter's model list answered ${res.status}`);
@@ -314,7 +237,6 @@ function folderStore(dir: string): PracticeStore {
     save: (name, json) => {
       const path = join(dir, name);
       mkdirSync(dirname(path), { recursive: true });
-      // The exact text: the run record holds its hash.
       writeFileSync(path, json);
     },
     load: (name) => {
@@ -326,7 +248,6 @@ function folderStore(dir: string): PracticeStore {
 
 function writeReport(cases: readonly PracticeCase[], runs: number, dir: string, execution: ExecutionOptions): boolean {
   const report = buildReport(cases, folderStore(dir), runs, execution);
-  // What happened to each piece of Maya's own words (D-197): not a gate result.
   const talk = freeTalkReport(cases, folderStore(dir), runs);
   writeFileSync(join(dir, "free-talk.json"), `${JSON.stringify(talk, null, 2)}\n`);
   writeFileSync(join(dir, "free-talk.md"), `${freeTalkMarkdown(talk)}\n`);
@@ -341,11 +262,6 @@ function writeReport(cases: readonly PracticeCase[], runs: number, dir: string, 
 }
 
 const usd = (x: number) => `$${x.toFixed(2)}`;
-/** What the run cost: USD 0 on the subscription and with the fakes. */
-/**
- * Maya's month's total (D-291) counts the practice suite's API spend, for the team's alert only: never a child's week, and
- * it stops nobody. With no database key here (SUPABASE_URL and SUPABASE_SECRET_KEY), it says so and counts nothing.
- */
 async function countMonthly(o: Options, s: Spending): Promise<void> {
   if (o.fake || o.provider === "subscription" || !(s.spent > 0)) return;
   const url = process.env.SUPABASE_URL?.trim(), key = process.env.SUPABASE_SECRET_KEY?.trim();
@@ -386,7 +302,6 @@ async function main() {
   const concurrency = o.concurrency ?? practiceConcurrency(o.provider, o.fake);
   const cases = o.cases ? o.cases.map((id) => required.find((c) => c.id === id) ?? (() => { throw new Error(`no case ${id}`); })()) : required;
   if (o.report) process.exit(writeReport(cases, o.runs, resolve(o.report), execution) ? 0 : 1);
-  // The fake rule player is always Maya with --fake: a model named here would be ignored without a word.
   if (o.fake && o.models.maya) throw new Error("--maya-model needs a real model: drop --fake.");
 
   const models: Record<Role, string> = o.fake
@@ -400,12 +315,9 @@ async function main() {
           judge: o.models.judge ?? (process.env.MAYA_JUDGE_MODEL?.trim() || DEFAULT_JUDGE_MODEL),
           reviewer: o.models.reviewer ?? (process.env.MAYA_REVIEW_MODEL?.trim() || REVIEW_DEFAULT_MODEL),
         };
-  // D-345: the teaching judge must be another model family than Maya. On OpenRouter that is a choice of model, so a clash stops the
-  // run. With --anthropic or --subscription every model is Claude, so the run says so in its report instead.
   const family = o.tutor && !o.fake ? judgeFamilyProblem(models.maya, models.judge) : null;
   if (family && o.provider === "openrouter") throw new Error(`${family}. Pass --judge-model with another family.`);
   if (family) console.log(`-- note: ${family}. The report says so.`);
-  // Conversational sentences need review even when open-ended free talk is off, as on the family chat path.
   const paid: ByRole<string> = models;
 
   let maya: MayaModel;
@@ -414,10 +326,8 @@ async function main() {
   let judge: AiJudge;
   let teachingJudge: TeachingJudge | undefined;
   let reviewer: TalkReviewer | null = null;
-  // The tutor core's math-truth review (#1044), on the review model.
   let mathReviewer: MathReviewer | null = null;
   let spending = new Spending(null);
-  // Set when a `claude -p` call met the subscription's usage limit: the suite stops as at the spending cap.
   let usageLimit: string | null = null;
   const stopped = () => spending.reached || usageLimit !== null;
   if (o.reviewCheck && o.fake) throw new Error("--review-check needs a real review model: drop --fake.");
@@ -449,8 +359,6 @@ async function main() {
         usageLimit ??= detail;
       },
     });
-    // Each call starts a Claude Code process (about 3 s more than an API call), so Maya's 30 s limit and the review's 8 s
-    // live limit are raised: this run checks her rules and words, not the live time limits.
     maya = conversationalMayaModel(client("maya"), { timeoutMs: SUBSCRIPTION_MAYA_MS });
     simulator = aiChildSimulator(client("simulator"), { timeoutMs: SUBSCRIPTION_MAYA_MS });
     validity = aiValidityJudge(client("validity"), { timeoutMs: SUBSCRIPTION_MAYA_MS });
@@ -463,7 +371,6 @@ async function main() {
     const price = anthropic ? anthropicPrices(models) : await prices(models);
     let need: { estimateUsd: number; inFlightUsd: number };
     if (o.reviewCheck) {
-      // About 70 short review calls: a cap of USD 2 is far above them.
       spending = new Spending(o.maxUsd ?? 2);
       need = { estimateUsd: spending.maxUsd!, inFlightUsd: inFlightNeed(concurrency, worstReviewUsd(price.reviewer)) };
     } else {
@@ -484,7 +391,6 @@ async function main() {
       client = (role) => anthropicRole(key, models[role], spending, price[role]);
     } else {
       const key = apiKey(root);
-      // Before any model call: a run the account cannot pay for ends in 402s and tells nothing about Maya (PR #698).
       const credit = await checkCredits({ fetch: globalThis.fetch, key, ...need });
       if (!credit.ok) throw new Error(credit.message);
       console.log(`-- ${credit.message}`);
@@ -540,7 +446,6 @@ async function main() {
     ...(o.provider === "subscription" && !o.fake ? { reviewTimeLimitMs: SUBSCRIPTION_REVIEW_MS, turnBudgetMs: SUBSCRIPTION_TURN_MS } : {}),
     capped: stopped,
     onRun: (id) => console.log(`   ${++done}/${plan.runs.length} ${id}${o.fake || o.provider === "subscription" ? "" : ` (spent ${usd(spending.spent)})`}`),
-    // Raw errors on stderr for local debugging; the saved files keep only codes.
     onError: (e, where) => console.error(`[maya-practice] ${where}: ${redactText(e instanceof Error ? e.message : String(e))}`),
   });
   if (usageLimit !== null) console.log(`-- the Claude subscription's usage limit was reached: the runs left are missing. The finished runs are saved in ${dir}. Run the missing cases again after the limit resets (--cases).`);

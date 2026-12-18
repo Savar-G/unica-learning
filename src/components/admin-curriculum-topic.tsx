@@ -1,7 +1,4 @@
 "use client";
-// One topic on the Curriculum page (UNI-284): its card, and the small client parts of its detail (the founders' marks,
-// the opening sheet's toggle, the ladder's "Show all"). Each saves through the page's one save controller. The detail
-// itself renders on the server (admin-curriculum-detail.tsx), only for the topic in ?topic=.
 import Link from "next/link";
 import { useState } from "react";
 import {
@@ -17,7 +14,6 @@ function topicApproval(topic: TopicMarksProps["topic"], level: string, founder: 
   return { action: "toggle-topic" as const, level, topic: topic.number, approved, founder, expectedUpdatedAt: topic.stamps[founder] };
 }
 
-/** Both founders' marks on a topic: the signed-in founder's is a button. */
 export function TopicMarks({ topic, level, you }: TopicMarksProps) {
   const { save, waiting } = useCurriculumSave();
   return <div className="adm-cu-marks">
@@ -46,14 +42,12 @@ export function TopicReviewNav({ topic, level, you, navigation }: TopicMarksProp
   </div>;
 }
 
-/** A missing opening sheet's "Mark sent", in a topic's detail. Any admin. */
 export function OpenerSent({ sheet, code, level }: { sheet: string; code: string; level: string }) {
   const { save, waiting } = useCurriculumSave();
   return <SheetToggle sheet={sheet} code={code} sent={false} label="Mark sent" disabled={waiting}
     onToggle={(sent) => save(`sheet:${sheet}`, { action: "toggle-missing-sheet", level, sheetCode: sheet, sent })} />;
 }
 
-/** "Inspect" opens the topic in the address (?topic=), keeping the stage; "Close" takes it out. */
 export function TopicCard({ topic, open, stage, level, you }: { topic: TopicSummary; open: boolean; stage: CurriculumStage; level: string; you: CurriculumFounder | null }) {
   const chip = topicChip(topic);
   return <article className={`adm-cu-topic${topic.opener?.status === "needed" ? " is-you" : ""}${open ? " is-open" : ""}`} aria-label={`Topic ${topic.code}: ${topic.title}`}>
@@ -74,10 +68,8 @@ export function TopicCard({ topic, open, stage, level, you }: { topic: TopicSumm
 
 const ROLE_TONE: Record<LadderRole, string> = { example: "is-info", word: "is-warn", practice: "is-muted" };
 const BASIS: Record<LadderKind, string> = { observed: "From a photo", interpolated: "Between photos", own: "Unica's own" };
-/** Sides shown before "Show all 20 sides". */
 export const LADDER_FIRST = 8;
 
-/** The open topic's 20-side ladder, the first sides until "Show all". */
 export function Ladder({ topic, ladder }: { topic: number; ladder: readonly LadderSide[] }) {
   const [all, setAll] = useState(false);
   const rows = all ? ladder : ladder.slice(0, LADDER_FIRST);

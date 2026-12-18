@@ -4,16 +4,10 @@ import { attachWorkbookMayaOperations, withWorkbookMayaOperation } from "@/lib/w
 import type { GeneratedWorkbook } from "@/lib/workbook-generator";
 import { addsThousandChain, bareSum, boxesThenSells, eachHasStory, putsInEachStory, storedQuestion, subtractFromTenThousand, thousandsSum } from "./samples";
 
-// Wave A must not change the generator. Maya's wider limits and closed forms are passed only by her session adapter,
-// so every default check, and the #525 teaching data the generator attaches, stay exactly as before. The snapshot of
-// this file was written with the base versions of question-package.ts, question-package-math.ts and
-// workbook-maya-operation.ts (6de7e777), before this change.
-
 const template = (id: string, text: string, expression: string, slots: [string, number][], key: number, format: "show-work" | "write-number" = "show-work") =>
   storedQuestion({ id, text, templateId: "4.4-subtract-within-10000#5.3:story", skill: "4.4-subtract-within-10000", level: 16, format, key,
     source: { answer: expression, check: null, values: null, derived: [], slots: slots.map(([name, value]) => ({ name, value: { int: String(value) }, domain: { min: 0, max: 999_999 } })) } });
 
-/** A fixed set: the book's shapes above today's limits, and #525 shapes within them. */
 const FIXED: QuestionPackage[] = [
   subtractFromTenThousand("Leo", "stickers", [3, 6, 1, 4]),
   subtractFromTenThousand("Ivy", "points", [0, 4, 0, 8], "tick-and-number"),
@@ -38,7 +32,6 @@ describe("the generator is unchanged by Maya's adapter", () => {
     expect(operationProblem({ kind: "add", operands: [10000, 2000] })).toBe("code checks additions only of whole numbers up to 9999");
     expect(operationProblem({ kind: "subtract", operands: [10000, 3615] })).toBe("code checks subtractions only of whole numbers up to 9999");
     expect(operationProblem({ kind: "divide", operands: [1464, 244] })).toBe("code checks divisions only up to 9999 ÷ 99");
-    // The bare sum's #525 operation is found, then refused for its size: the stored package keeps no operation.
     const bare = thousandsSum(18300, 2100);
     expect(withWorkbookMayaOperation(bare)).toBe(bare);
   });

@@ -1,7 +1,3 @@
-// Runs a Maya text session from the command line (#322): bundles scripts/maya-text-cli.ts with esbuild (the "@" alias
-// maps to src, as in vitest) and runs it. LiveKit stays outside the bundle: it loads a native module.
-// Usage: npm run maya:text -- --question add-27-39 [--model fake|openrouter] [--script file] [--runner livekit|plain]
-// See scripts/maya-text-cli.ts for every option.
 import { randomUUID } from "node:crypto";
 process.env.AI_USAGE_CONTEXT = "test";
 process.env.AI_USAGE_RUN_ID = randomUUID();
@@ -11,13 +7,13 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { build } from "esbuild";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
-// Inside node_modules, so the bundle finds LiveKit and the other packages it leaves outside.
+// External (LiveKit / Node ESM): LiveKit loads a native binary addon that esbuild cannot bundle, so the externalized bundle must live inside node_modules/ for ESM resolution.
 const outdir = join(root, "node_modules/.cache/maya-text");
 mkdirSync(outdir, { recursive: true });
 await build({
   entryPoints: { cli: join(root, "scripts/maya-text-cli.ts") },
   outdir, bundle: true, format: "esm", platform: "node", target: "node22", outExtension: { ".js": ".mjs" },
-  // server-only: the CLI builds the math review as the site does (callMathReviewer in src/lib/maya-call-seams.ts).
+  // External (Next.js server-only): throws outside React Server Components; alias to its empty module in Node CLI bundles.
   alias: { "@": join(root, "src"), "server-only": join(root, "node_modules/server-only/empty.js") }, external: ["@livekit/*"], logLevel: "warning",
 });
 process.env.MAYA_ROOT ??= root;

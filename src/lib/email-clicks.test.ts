@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { recordReminderClick, recordReportEmailClick } from "@/lib/email-clicks";
 import { reminderLinks } from "@/lib/reminder-store";
 
-// Our own click tracking (D-105): the links name their email, and the recorder hands the click to the database.
 vi.mock("server-only", () => ({}));
 
 function fakeAdmin(error: string | null = null) {

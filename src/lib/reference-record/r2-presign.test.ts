@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PHOTO_LINK_SECONDS, presignR2Get, type R2Config } from "./r2";
 
-// The short-lived photo links of the reference panel (UNI-271). Invented keys and paths only.
 
 const config: R2Config = { accountId: "acct", accessKeyId: "INVENTEDKEY", secretAccessKey: "invented-secret", bucket: "curriculum-reference", endpoint: "https://acct.r2.cloudflarestorage.com" };
 const now = new Date(Date.UTC(2026, 11, 8, 9, 30, 0));

@@ -16,11 +16,6 @@ import { checked, beforeThirdStage } from "@/lib/assessment/scripted-child";
 import { answerQuestion, changeAnswer, doneChecking, finishTest, nextStep, startStates, StoreError, type ChangeInput } from "@/lib/test-attempt";
 import { memoryAttemptStore, type MemoryTest } from "@/lib/test-attempt-memory";
 
-// "Check your answers" and the locks (#249, #253) through the test attempt module, against the in-memory store with the
-// clock passed in. Stage 1 waits on its grid after its last answer; "Done checking" locks it: the stored route is the
-// lock record, set from the final stage 1 answers. Stage 2 waits on its grid after its last answer; "Done checking"
-// writes nothing and leads to "Did anyone help?"; stage 2 locks with the finish (D-145: no extra round is offered).
-// Asha, grade 4 in BC: stage 1 has 18 questions; seed 7 gives 42 questions when every answer is right.
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -34,10 +29,8 @@ const STAGE1 = 18;
 type Script = (q: Question, index: number) => boolean;
 const allRight: Script = () => true;
 
-/** A wrong answer the module takes for the question: another choice, or a number. */
 const wrongTo = (q: Question) => (q.format === "choice" ? q.choices!.find((c) => c !== q.answer)! : "9999");
 
-/** The answers a scripted child gives to the first `count` questions (stage 1 locked at once), 20 seconds each. */
 function answersOf(test: StoredTest, count: number, script: Script): Submission[] {
   let session = restoreSession(test, []);
   const answers: Submission[] = [];
@@ -49,7 +42,6 @@ function answersOf(test: StoredTest, count: number, script: Script): Submission[
   return answers;
 }
 
-/** Asha's open test, started at T0, with the first `answered` answers in, the last one at T0 + 1 hour. `route`: the stored route. */
 function openTest(answered: number, { seed = 7, script = allRight, route }: { seed?: number; script?: Script; route?: Route } = {}): MemoryTest {
   const test = beforeThirdStage(storedTest(createSession(ASHA, seed)));
   const at = answered ? { lastAnswerAt: T0 + HOUR, resumeUntil: T0 + HOUR + DAY } : {};
@@ -58,12 +50,9 @@ function openTest(answered: number, { seed = 7, script = allRight, route }: { se
 
 const family = (test: MemoryTest) => memoryAttemptStore({ children: [{ id: C1, parentId: P1, ...ASHA }], tests: [test] });
 
-/** The questions of the stored test on `route` (stage 1 alone when none). */
 const onRoute = (row: MemoryTest, route: Route | null = null) => [...row.test.stage1, ...(route ? row.test.stage2[route] : [])];
-/** The question the child answers next, with the stored route. */
 const current = (row: MemoryTest) => nextQuestion(restoreSession(row.test, row.answers, row.route ?? null))!;
 
-/** A revisit of the question at `position` (of `questions`) that sends `response`, with an unchanged board. */
 const revisit = (q: Question, response: string): ChangeInput =>
   ({ questionId: q.id, response, timeMs: 4 * SECOND, work: { png: null, text: "" }, workChanged: false });
 
@@ -77,7 +66,6 @@ describe("the stage 1 grid", () => {
     const result = await answerQuestion(memory.store, P1, "a1", { questionId: last.id, response: last.answer, timeMs: 20_000, work: { png: null, text: "" } }, T0 + 2 * HOUR);
     expect(result).toMatchObject({ ok: true, step: { status: "check", section: "stage1", numbers: Array.from({ length: STAGE1 }, (_, i) => i + 1), breakAfter: STAGE1 } });
     if (!result.ok || result.step.status !== "check") throw new Error("expected the grid");
-    // Each tile opens at once: the step brings every stage 1 question with the child's response, never the right answer.
     expect(result.step.answered?.map((a) => a.number)).toEqual(result.step.numbers);
     expect(JSON.stringify(result.step)).not.toMatch(/"answer"|"wrong"|misconception/);
     expect(memory.tests[0].route ?? null).toBeNull();
@@ -96,7 +84,6 @@ describe("the stage 1 grid", () => {
 describe("Done checking on stage 1", () => {
   it("stores the route from the final stage 1 answers and opens the break: the first question after halfway", async () => {
     const memory = family(openTest(STAGE1));
-    // Every answer right would go up. On the grid the child changes every stage 1 answer to a wrong one.
     for (const [i, q] of onRoute(memory.tests[0]).entries()) {
       expect(await changeAnswer(memory.store, P1, "a1", revisit(q, wrongTo(q)), T0 + 2 * HOUR + i * SECOND)).toMatchObject({ ok: true });
     }
@@ -130,7 +117,6 @@ describe("Done checking on stage 1", () => {
     const memory = family(openTest(STAGE1));
     memory.fail.lockStage1 = new StoreError("route save failed", "timeout");
     expect(await doneChecking(memory.store, P1, "a1", "stage1", T0 + 2 * HOUR)).toEqual({ ok: false, error: "store_failed" });
-    // The press keeps its 24 hours: the server cannot tell a failed write from a stored lock whose answer was lost.
     expect(memory.tests[0]).toMatchObject({ resumeUntil: T0 + 2 * HOUR + DAY });
     expect(memory.tests[0].route ?? null).toBeNull();
     expect(await nextStep(memory.store, P1, "a1", T0 + 2 * HOUR)).toMatchObject({ ok: true, step: { status: "check", section: "stage1" } });
@@ -147,7 +133,6 @@ describe("Done checking on stage 1", () => {
     expect(memory.tests[0].route).toBe("up");
   });
 
-  /** The family's store, where the first stage 1 lock is stored and then its answer is lost (the call throws after the write). */
   const lostAnswer = (memory: ReturnType<typeof family>) => {
     let lost = false;
     const store = { ...memory.store };
@@ -164,7 +149,6 @@ describe("Done checking on stage 1", () => {
     logs();
     const memory = family(openTest(STAGE1));
     const store = lostAnswer(memory);
-    // 20 hours after the last answer: without a new window the test would close 5 hours later.
     const pressed = T0 + 20 * HOUR;
     expect(await doneChecking(store, P1, "a1", "stage1", pressed)).toEqual({ ok: false, error: "store_failed" });
     expect(memory.tests[0].route).toBe("up");
@@ -198,7 +182,6 @@ describe("Done checking on stage 1", () => {
   });
 
   it("a change and Done checking at once: the stored route is the route of the final stage 1 answers", async () => {
-    // 15 of 18 right goes up (80% or more); one more wrong answer, 14 of 18, stays on grade.
     const script: Script = (_, i) => i >= 3;
     for (const changeFirst of [true, false]) {
       const memory = family(openTest(STAGE1, { script }));
@@ -211,7 +194,6 @@ describe("Done checking on stage 1", () => {
       expect(locked).toMatchObject({ ok: true });
       const final = memory.tests[0].answers[10].response === wrongTo(q);
       expect(memory.tests[0].route).toBe(final ? "stay" : "up");
-      // The changed answer is either stored before the lock, or refused after it.
       expect(changed.ok).toBe(final);
     }
   });
@@ -238,7 +220,6 @@ describe("the stage 2 grid and Done checking", () => {
     const before = structuredClone(memory.tests[0]);
     expect(await doneChecking(memory.store, P1, "a1", "stage2", T0 + 3 * HOUR)).toEqual({ ok: true, step: { status: "complete", total: 42 } });
     expect(memory.tests[0]).toEqual(before);
-    // Nothing locks it until the finish: a resume shows the grid again, and a change is still taken.
     expect(await nextStep(memory.store, P1, "a1", T0 + 4 * HOUR)).toMatchObject({ ok: true, step: { status: "check", section: "stage2" } });
     const q = onRoute(memory.tests[0], "up")[30];
     expect(await changeAnswer(memory.store, P1, "a1", revisit(q, wrongTo(q)), T0 + 4 * HOUR)).toMatchObject({ ok: true });
@@ -246,7 +227,6 @@ describe("the stage 2 grid and Done checking", () => {
   });
 
   it("with an area that is an early sign: the same, with no extra round offered and nothing written (D-145)", async () => {
-    // Seed 1, first answer wrong: an area is an early sign, which offered the removed extra round (#190).
     const row = openTest(42, { seed: 1, script: (_, i) => i !== 0 });
     const memory = family(row);
     expect(await nextStep(memory.store, P1, "a1", T0 + 2 * HOUR)).toMatchObject({ ok: true, step: { status: "check", section: "stage2" } });
@@ -254,7 +234,6 @@ describe("the stage 2 grid and Done checking", () => {
     const result = await doneChecking(memory.store, P1, "a1", "stage2", T0 + 3 * HOUR);
     expect(result).toEqual({ ok: true, step: { status: "complete", total: 42 } });
     expect(memory.tests[0]).toEqual(before);
-    // A retry after a lost response gets the same; stage 2 still takes a change until the finish.
     expect(await doneChecking(memory.store, P1, "a1", "stage2", T0 + 4 * HOUR)).toEqual(result);
     const q = onRoute(memory.tests[0], restoreSession(row.test, row.answers, row.route ?? null).route)[30];
     expect(await changeAnswer(memory.store, P1, "a1", revisit(q, wrongTo(q)), T0 + 4 * HOUR)).toMatchObject({ ok: true });
@@ -294,15 +273,14 @@ describe("the start screen on a resume (#253)", () => {
   it("says whether the test is past the break: stage 1 locked", async () => {
     for (const [row, afterBreak] of [[openTest(5), false], [openTest(STAGE1), false], [openTest(STAGE1, { route: "up" }), true], [openTest(20), true]] as const) {
       const memory = family(row);
-      expect((await startStates(memory.store, P1, T0 + 2 * HOUR)).get(C1)).toMatchObject({ kind: "resume", afterBreak });
+      expect((await startStates(memory.store, P1, T0 + 2 * HOUR))!.get(C1)).toMatchObject({ kind: "resume", afterBreak });
     }
   });
 
   it("says when the next step is the part 2 grid, also after Done checking: stage 2 locks only with the finish", async () => {
-    // Seed 1, first answer wrong: an area is an early sign; D-145: no extra round comes between the grid and the finish.
     const memory = family(openTest(42, { seed: 1, script: (_, i) => i !== 0 }));
-    expect((await startStates(memory.store, P1, T0 + 2 * HOUR)).get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
+    expect((await startStates(memory.store, P1, T0 + 2 * HOUR))!.get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
     await doneChecking(memory.store, P1, "a1", "stage2", T0 + 2 * HOUR);
-    expect((await startStates(memory.store, P1, T0 + 3 * HOUR)).get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
+    expect((await startStates(memory.store, P1, T0 + 3 * HOUR))!.get(C1)).toEqual({ kind: "finish", attemptId: "a1", checkGrid: true });
   });
 });

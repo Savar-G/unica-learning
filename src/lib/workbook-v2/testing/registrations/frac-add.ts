@@ -59,7 +59,6 @@ const textOf = ({ whole, top, bottom }: NumberPart) => !top ? String(whole) : `$
 const promptWidth = ({ whole, top, bottom }: NumberPart) =>
   (whole ? String(whole).length + 1 : 0) + (top ? String(bottom).length + 1 : 0);
 
-/** Derive the common denominator by looking for the first shared multiple. */
 function features(a: NumberPart, b: NumberPart) {
   const d = a.bottom, e = b.bottom;
   let common = Math.max(d, e);

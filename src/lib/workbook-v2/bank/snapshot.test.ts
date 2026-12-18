@@ -1,28 +1,121 @@
 import { describe, expect, it } from "vitest";
 import raw from "../fixtures/snapshot.json";
 import inventedSnapshot from "../fixtures/snapshot-invented-topic.json";
+import { canonicalJson, sha256 } from "../hash";
+import { DIVISION_REVIEW_TEMPLATE } from "../layout/division-continuations";
 import { TEMPLATES, type PageTemplate } from "../layout/templates";
 import { gcd as gcdOf, lcm as lcmOf } from "../shapes/fraction";
 import { wholeNumber } from "../shapes/shape";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
-import { validateSnapshot } from "./snapshot";
+import { validateSnapshot, type SnapshotOptions } from "./snapshot";
 import { TEST_FORMS } from "./test-rows";
 
 type Raw = typeof raw;
 const copy = (): Raw => structuredClone(raw);
-/** The problems of the good snapshot after one change. */
-function problemsAfter(change: (s: Raw) => unknown): string[] {
+function problemsAfter(change: (s: Raw) => unknown, options: SnapshotOptions = {}): string[] {
   const s = copy();
   const replaced = change(s);
-  const result = validateSnapshot(replaced !== undefined && replaced !== null && typeof replaced === "object" && "format" in replaced ? replaced : s);
+  const result = validateSnapshot(replaced !== undefined && replaced !== null && typeof replaced === "object" && "format" in replaced ? replaced : s, SHAPES, TEMPLATES, options);
   return result.ok ? [] : result.problems;
 }
-/** Breaks the types on purpose: a bank file is text that a person wrote. */
 const put = (target: object, key: string, value: unknown) => { Reflect.set(target, key, value); };
 const drop = (target: object, key: string) => { Reflect.deleteProperty(target, key); };
 
 const front = (s: Raw) => s.sheets[0].front;
 const back = (s: Raw) => s.sheets[0].back;
+
+describe("mixed LCM and rewrite sides", () => {
+  const lcm = { id: "lcm-review", shape: "lcm.pair", items: 2, limits: { numbers: { min: 3, max: 7 }, form: "any" } };
+  const rewrites = { id: "rewrite-review", shape: "frac.rewrite", items: 6, limits: { bottom: { min: 3, max: 7 }, target: { min: 6, max: 35 }, mode: "pair" } };
+  const useMixedFront = (snapshot: Raw, rows: readonly unknown[]) => {
+    put(front(snapshot), "template", "fraction-rewrite-review-2-plus-4");
+    put(front(snapshot), "rowOrder", "authored");
+    put(front(snapshot), "rows", rows);
+  };
+
+  it("accepts the authored two LCM and six paired rewrite rows", () => {
+    const withThreeDigits = { ...rewrites, limits: { bottom: { min: 10, max: 11 }, target: { min: 110, max: 110 }, mode: "pair" } };
+    expect(problemsAfter((s) => useMixedFront(s, [lcm, withThreeDigits]))).toEqual([]);
+  });
+
+  it("reads the earlier rewrite layout only for a sealed side, preserving the input hash", () => {
+    const snapshot = copy();
+    useMixedFront(snapshot, [lcm, rewrites]);
+    put(front(snapshot), "template", "book-lcm-rewrite-1x8");
+    expect(validateSnapshot(snapshot)).toMatchObject({ ok: false });
+    put(front(snapshot), "proofOnly", true);
+    const read = validateSnapshot(snapshot, SHAPES, TEMPLATES, { sealedProofSides: true });
+    expect(read).toMatchObject({ ok: true, hash: sha256(canonicalJson(snapshot)) });
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    expect(read.snapshot.sheets.get(snapshot.sheets[0].id)?.front.template).toBe(TEMPLATES.get("fraction-rewrite-review-2-plus-4"));
+    expect(front(snapshot).template).toBe("book-lcm-rewrite-1x8");
+  });
+
+  it("refuses a valid single rewrite row in the mixed template", () => {
+    const single = { ...rewrites, limits: { bottom: { min: 10, max: 10 }, target: { min: 20, max: 20 }, mode: "one" } };
+    expect(problemsAfter((s) => useMixedFront(s, [lcm, single]))).toEqual([
+      expect.stringContaining("needs a rewrite with one numerator blank per given denominator"),
+    ]);
+    expect(problemsAfter((s) => {
+      put(front(s), "template", "fraction-rewrite-stacked-1x6");
+      put(front(s), "rows", [single]);
+    })).toEqual([]);
+  });
+
+  it.each([
+    [rewrites, lcm],
+    [lcm, { ...rewrites, items: 5 }],
+  ])("refuses a mixed side whose rows do not match its places", (first, second) => {
+    expect(problemsAfter((s) => useMixedFront(s, [first, second]))).toEqual([
+      'Sheet "column-multiplication-1", front side: the mixed rewrite template needs two LCM questions followed by six paired rewrites.',
+    ]);
+  });
+});
+
+describe("mixed division sides", () => {
+  const direction = "Divide. Do the four facts above, and then write the quotient and remainder in each box.";
+  const facts = { id: "division-fact", shape: "div.fact", items: 4,
+    limits: { divisors: [3, 4, 5], quotient: { min: 2, max: 9 }, order: "mixed", form: "line" } };
+  const brackets = { id: "mental-division", shape: "div.mental-bracket", items: 4,
+    limits: { dividend: { min: 24, max: 98 }, divisor: { min: 3, max: 9 }, remainder: "any" } };
+  const mixed = (rows = [facts, brackets]) => ({
+    instruction: direction, template: "book-mixed-division-4-4", rowOrder: "authored", rowFit: "balanced", rows,
+  });
+
+  it("reads a balanced back with four facts, four brackets, and a measured two-line instruction", () => {
+    expect(problemsAfter(s => { Object.assign(back(s), mixed()); })).toEqual([]);
+  });
+
+  it("refuses reversed rows and keeps the ordinary instruction limit", () => {
+    expect(problemsAfter(s => { Object.assign(back(s), mixed([brackets, facts])); }))
+      .toContainEqual(expect.stringContaining("four inline division facts followed by four mental bracket questions"));
+    expect(problemsAfter(s => put(back(s), "instruction", direction)))
+      .toContainEqual(expect.stringContaining("the limit is 80"));
+  });
+});
+
+describe("eight-row paired rewrites", () => {
+  const threeDigitPairs = {
+    id: "rewrite-pairs",
+    shape: "frac.rewrite",
+    items: 8,
+    limits: { bottom: { min: 10, max: 11 }, target: { min: 110, max: 110 }, mode: "pair" },
+  };
+
+  it("admits three-digit numerators in the eight-row front only", () => {
+    for (const [sheetSide, template, expected] of [
+      [front, "book-rewrite-pairs-1x8", []],
+      [back, "book-rewrite-pairs-1x8", [expect.stringContaining("needs 3 characters in an answer")]],
+      [front, "fraction-rewrite-pairs-2x4", [expect.stringContaining("needs 3 characters in an answer")]],
+    ] as const) {
+      expect(problemsAfter((snapshot) => {
+        const sheet = sheetSide(snapshot);
+        put(sheet, "template", template);
+        put(sheet, "rows", [threeDigitPairs]);
+      })).toEqual(expected);
+    }
+  });
+});
 
 describe("a good snapshot", () => {
   it("is accepted with its topics, sheets and rows", () => {
@@ -89,6 +182,27 @@ describe("a good snapshot", () => {
     expect(hashOf(turned)).toBe(hashOf(copy()));
     expect(hashOf(copy())).toMatch(/^[0-9a-f]{64}$/);
     expect(hashOf(changed)).not.toBe(hashOf(copy()));
+  });
+});
+
+describe("the two-fact, four-bracket review", () => {
+  const facts = { id: "division-facts", shape: "div.fact", items: 2, limits: {
+    divisors: [7, 8, 9], quotient: { min: 2, max: 9 }, order: "mixed", form: "line",
+  } };
+  const brackets = { id: "division-brackets", shape: "div.mental-bracket", items: 4, limits: {
+    dividend: { min: 12, max: 99 }, divisor: { min: 2, max: 9 }, remainder: "some",
+  } };
+  const putReview = (rows: readonly unknown[]) => (s: Raw) => put(s.sheets[0], "back", {
+    instruction: "Divide. For (3)–(6), write the quotient above the number and the remainder in the R box.",
+    template: DIVISION_REVIEW_TEMPLATE, rows,
+  });
+
+  it("admits the full review with the bracket row after the facts", () => {
+    expect(problemsAfter(putReview([facts, brackets]))).toEqual([]);
+    expect(problemsAfter(putReview([brackets, facts]))).toEqual(expect.arrayContaining([
+      expect.stringContaining('row "division-brackets"'),
+      expect.stringContaining('row "division-facts"'),
+    ]));
   });
 });
 
@@ -267,6 +381,14 @@ describe("the questions of a side fit its template", () => {
     expect(problemsAfter((s) => { put(front(s).rows[0], "items", first); put(front(s).rows[1], "items", second); })).toEqual(problems);
   });
 
+  it("skips the fit of a proof-only side, whose exact pins are fitted on the page, and of no other side", () => {
+    const overfull = (s: Raw) => { put(front(s).rows[0], "items", 8); put(front(s).rows[1], "items", 1); };
+    const sealed = { sealedProofSides: true };
+    expect(problemsAfter((s) => { overfull(s); put(front(s), "proofOnly", true); }, sealed)).toEqual([]);
+    expect(problemsAfter((s) => { overfull(s); put(front(s), "proofOnly", true); put(back(s), "rows", front(s).rows.map((row) => ({ ...row, id: `${row.id}-back` }))); }, sealed))
+      .toEqual(['Sheet "column-multiplication-1", back side: 9 questions do not fit the template "columns-2x4", which has 8 places.']);
+  });
+
   const base = TEMPLATES.get("columns-2x4");
   if (!base) throw new Error("no template");
   const shorter = (side: "front" | "back"): PageTemplate =>
@@ -308,7 +430,6 @@ describe("the questions of a side fit its template", () => {
     ])("%s", (_name, template, shape, limits, problem) => {
       const result = withRow(template, shape, limits);
       const text = result.ok ? "" : result.problems.join("\n");
-      // The back of the snapshot still has its stacks, so a fit problem of this row is the only one there can be.
       if (problem === null) return expect(text).toBe("");
       expect(text).toMatch(problem);
       expect(text.startsWith(AT)).toBe(true);
@@ -345,7 +466,6 @@ describe("the word problems of a snapshot", () => {
     if (!found) throw new Error(`no question ${id}`);
     return found as Question;
   };
-  /** The ids of the questions of the story row of a side. */
   const rowQuestions = (s: Stories, side: "front" | "back") => (s.sheets[2][side].rows[0].limits as unknown as { questions: string[] }).questions;
   const storyProblems = (change: (s: Stories) => unknown): string => {
     const s = stories();
@@ -374,7 +494,6 @@ describe("the word problems of a snapshot", () => {
     expect(storyProblems((t) => { (question(t, "muffin-boxes").phrasings[0].tokens as unknown[]).push({ math: { kind: "latex", source: "\\frac{1}{2}" } }); })).toMatch(/token \d+: notation: "latex" is not a kind of notation\./);
   });
 
-  // The plain text of notation has brackets of its own (∫[[a],[b]] x dx): its placeholders and digits are read from its numbers.
   const integral = (lower: string, upper: string) => ({ math: { kind: "integral", lower: { kind: "num", text: lower }, upper: { kind: "num", text: upper }, body: { kind: "var", name: "x" }, variable: { kind: "var", name: "x" } } });
   const slotsAsBounds = (lower: string, upper: string, ...drop: string[]) => (s: Stories) => {
     const tokens = question(s, "muffin-boxes").phrasings[0].tokens as Record<string, unknown>[];
@@ -397,7 +516,6 @@ describe("the word problems of a snapshot", () => {
   });
 
   it.each<[string, (s: Stories) => unknown, RegExp]>([
-    // Q1: the defined questions.
     ["one phrasing", (s) => { question(s, "muffin-boxes").phrasings.pop(); }, /^Question "muffin-boxes": a question needs at least 2 phrasings, and it has 1\.$/m],
     ["an empty token", (s) => { question(s, "muffin-boxes").phrasings[0].tokens[0] = { word: "" }; }, /^Question "muffin-boxes", phrasing "packs", token 1: the token "" must not be empty or have a space at its ends\.$/m],
     ["no token", (s) => { question(s, "muffin-boxes").phrasings[0].tokens = []; }, /^Question "muffin-boxes", phrasing "packs": tokens must have at least 1 entry\.$/m],
@@ -416,7 +534,6 @@ describe("the word problems of a snapshot", () => {
     ["a story row in a snapshot with no word problems", (s) => { for (const name of ["questions", "scenarios", "regionPacks", "defaultRegion"]) Reflect.deleteProperty(s, name); }, /^Sheet "story-problems-1", front side, row "one-step": a story row needs the questions, scenarios and region packs of its snapshot\.$/m],
     ["word problems with a part missing", (s) => { Reflect.deleteProperty(s, "scenarios"); }, /^The snapshot: scenarios is missing: word problems need defaultRegion, regionPacks, scenarios, questions\.$/m],
     ["a scenario word with a digit", (s) => { s.scenarios[0].place = "bakery 2"; }, /^Scenario "bakery-boxes": place has a digit, and only a slot prints a number\.$/m],
-    // A2: the formula is worked for every choice of numbers.
     ["a half of a number that can be odd", (s) => { question(s, "half-of-them").slots.count = { min: 4, max: 40 }; }, /^Question "half-of-them", solver: with count 5: ½ × 5 is not a whole number\.$/m],
     ["a difference that can be below zero", (s) => { question(s, "ribbon-cut").slots.cut = { min: 26, max: 30 }; }, /^Question "ribbon-cut", solver: with cut 26, length 25: 25 - 26 is less than zero\.$/m],
     ["an answer that can be 1, beside a plural unit", (s) => { question(s, "ribbon-cut").slots.cut = { min: 5, max: 24 }; }, /^Question "ribbon-cut", solver: with cut 24, length 25 the answer is 1, and the unit beside the answer area is plural\.$/m],
@@ -446,13 +563,11 @@ describe("the word problems of a snapshot", () => {
       s.scenarios.find((x) => x.id === "bakery-boxes")!.quantityLimits = { groups: { min: 2, max: 100 }, each: { min: 2, max: 100 }, taken: { min: 2, max: 2 } };
       s.scenarios.find((x) => x.id === "station-crates")!.quantityLimits = { groups: { min: 2, max: 100 }, each: { min: 2, max: 100 }, taken: { min: 0, max: 2 } };
     }, /needs 5 characters in an answer and the template "stories-1x3" has 4/],
-    // T1: the scenarios.
     ["no default scenario of a kind that a question uses", (s) => { s.scenarios[0].interest = "farm"; }, /^Question "muffin-boxes": no scenario of the kind "groups" has the interest "default"\.$/m],
     ["two scenarios of one interest and kind", (s) => { s.scenarios[1].interest = "default"; }, /^The pair of interest and kind of a scenario "default, groups" is used more than once\.$/m],
     ["limits of a scenario that leave no number of a slot", (s) => { s.scenarios[1].quantityLimits.groups = { min: 10, max: 12 }; }, /^Question "muffin-boxes": the slot "groups" and the limits of the scenario "station-crates" have no number in common\.$/m],
     ["a scenario with no limit for a slot", (s) => { Reflect.deleteProperty(s.scenarios[4].quantityLimits, "cut"); }, /^Question "ribbon-cut": the scenario "craft-ribbon" sets no limit for the slot "cut"\.$/m],
     ["a limit of a slot that no question has", (s) => { Object.assign(s.scenarios[4].quantityLimits, { width: { min: 1, max: 9 } }); }, /^Scenario "craft-ribbon": no question of the kind "measure" has the slot "width"\.$/m],
-    // T2: the region packs.
     ["a default region that is no pack", (s) => { s.defaultRegion = "UK"; }, /^The snapshot: defaultRegion must be the id of a region pack, and it is "UK"\.$/m],
     ["a question of a region that has no pack", (s) => { question(s, "toonie-savings").regions = ["CA", "UK"]; }, /^Question "toonie-savings": there is no region pack "UK"\.$/m],
     ["a row with too few questions for a region", (s) => { rowQuestions(s, "back").splice(3, 1); }, /^Sheet "story-problems-1", back side, row "two-steps": the row asks for 3 different questions and the region "US" has 2 of them\.$/m],
@@ -465,7 +580,6 @@ describe("the word problems of a snapshot", () => {
       Object.assign(q, { solver: { op: "÷", left: { op: "+", left: { slot: "count" }, right: { number: 1 } }, right: { number: 2 } } });
     }, /Question "half-of-them", solver: with count 6: 7 ÷ 2 is not a whole number/],
     ["a pack with another rounding", (s) => { s.regionPacks[0].coins.rounding = "nearest-dime"; }, /Region pack "CA", coins: rounding must be "none" or "nearest-5-cents"/],
-    // T3: every placeholder fills with every scenario and region pack that a question can meet.
     ["a word that another theme of the kind does not have", (s) => {
       Object.assign(s.scenarios[0], { words: { worker: { one: "baker", many: "bakers" } } });
       question(s, "muffin-boxes").phrasings[0].tokens.push({ word: "[Words.worker]" });
@@ -528,5 +642,63 @@ describe("a back that recaps reducing sums before shared-factor practice", () =>
       expect(gcdOf(left.bottom, right.bottom)).toBeGreaterThan(1);
       expect(top > bottom || (top % bottom !== 0 && gcdOf(top, bottom) > 1)).toBe(true);
     }
+  });
+});
+
+describe("a side the native publisher sealed from a reviewed proof", () => {
+  const recipe = "0123456789abcdef".repeat(4);
+  const place = 'Sheet "column-multiplication-1", front side';
+  const SEALED = { sealedProofSides: true };
+  const reasons = (change: (side: Raw["sheets"][number]["front"]) => void, options: SnapshotOptions = SEALED) => problemsAfter((s) => change(front(s)), options);
+
+  it("is refused as an unknown field by every reader that does not read a stored book, so no bank, draft or new book takes it", () => {
+    expect(reasons((side) => put(side, "proofOnly", true), {})).toEqual([`${place}: unknown field "proofOnly".`]);
+    expect(reasons((side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe); }, {}))
+      .toEqual([`${place}: unknown field "proofOnly".`, `${place}: unknown field "presentationRecipeId".`]);
+    expect(problemsAfter((s) => { put(front(s).rows[0], "items", 8); put(front(s).rows[1], "items", 1); put(front(s), "proofOnly", true); }))
+      .toEqual([`${place}: unknown field "proofOnly".`]);
+  });
+
+  it("is the only new field a stored book's reader takes: any other unknown field is still refused", () => {
+    expect(reasons((side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe); put(side, "proofNote", "x"); }))
+      .toEqual([`${place}: unknown field "proofNote".`]);
+    expect(reasons((side) => put(side, "recipeId", recipe))).toEqual([`${place}: unknown field "recipeId".`]);
+  });
+
+  it("is proof-only, and may name the SHA-256 of its sealed presentation recipe", () => {
+    expect(reasons((side) => put(side, "proofOnly", true))).toEqual([]);
+    expect(reasons((side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe); })).toEqual([]);
+    const s = copy();
+    put(front(s), "proofOnly", true);
+    put(front(s), "presentationRecipeId", recipe);
+    const read = validateSnapshot(s, SHAPES, TEMPLATES, SEALED);
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    expect(read.snapshot.sheets.get("column-multiplication-1")?.front.proofOnly).toBe(true);
+    expect(read.snapshot.sheets.get("column-multiplication-1")?.back.proofOnly).toBeUndefined();
+  });
+
+  it("keeps every sealed field in the snapshot hash", () => {
+    const hashOf = (id: string) => {
+      const s = copy();
+      put(front(s), "proofOnly", true);
+      put(front(s), "presentationRecipeId", id);
+      const read = validateSnapshot(s, SHAPES, TEMPLATES, SEALED);
+      if (!read.ok) throw new Error(read.problems.join("\n"));
+      return read.hash;
+    };
+    expect(hashOf(recipe)).not.toBe(hashOf("f".repeat(64)));
+    expect(hashOf(recipe)).not.toBe((validateSnapshot(copy()) as { hash: string }).hash);
+  });
+
+  it.each<[string, (side: Raw["sheets"][number]["front"]) => void, string]>([
+    ["proofOnly false", (side) => put(side, "proofOnly", false), `${place}: proofOnly must be true.`],
+    ["proofOnly as text", (side) => put(side, "proofOnly", "true"), `${place}: proofOnly must be true.`],
+    ["a recipe ID without proofOnly", (side) => put(side, "presentationRecipeId", recipe), `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+    ["a recipe ID with proofOnly false", (side) => { put(side, "proofOnly", false); put(side, "presentationRecipeId", recipe); }, `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+    ["an upper-case recipe ID", (side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe.toUpperCase()); }, `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+    ["a short recipe ID", (side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", recipe.slice(1)); }, `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+    ["a recipe ID that is not text", (side) => { put(side, "proofOnly", true); put(side, "presentationRecipeId", null); }, `${place}: a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side.`],
+  ])("refuses %s", (_, change, problem) => {
+    expect(reasons(change)).toContain(problem);
   });
 });

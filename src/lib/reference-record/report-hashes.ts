@@ -4,21 +4,16 @@ import { isPlainObject, readJsonNote } from "./read-file";
 import { isSourceRef } from "./validate";
 
 export interface ReportDigests {
-  // The hash of the final record as the last compare wrote it.
   record: string | null;
-  // The hash of the photo that the readers read.
   photo: string | null;
-  // The hash of the photo that supplied the final text.
   finalPhoto: string | null;
 }
 
 export interface ReportSummary {
   digests: Map<string, ReportDigests>;
-  // Pages that the report remembers as checked by a person (kept_human_checked or check_problems).
   checkedRefs: Set<string>;
 }
 
-// Two rows of one page may repeat a digest, but never give two different ones.
 function mergeDigest(
   value: unknown,
   earlier: string | null | undefined,
@@ -69,9 +64,6 @@ function parseReportSummary(report: unknown): ReportSummary {
   return { digests, checkedRefs };
 }
 
-// The digests and checked pages that the report of the last compare gives. A malformed report is an
-// error: without its hashes, compare would write over a record that a person changed, and import
-// would send it under a machine status or miss a checked page whose digest file is missing.
 export function loadReportSummary(finalDir: string): ReportSummary {
   return (
     readJsonNote(join(finalDir, "report.json"), parseReportSummary) ?? {
@@ -81,9 +73,6 @@ export function loadReportSummary(finalDir: string): ReportSummary {
   );
 }
 
-// Import: a page with a machine status must be the file that the last compare wrote, and the photo
-// that would be sent with it must be the one that the readers read. The digests of now are those of
-// the bytes that the import read and would send. A human_checked page follows its own digests.
 export function checkMachineDigests(args: {
   statusByRef: ReadonlyMap<string, string>;
   recordSha256ByRef: ReadonlyMap<string, string>;

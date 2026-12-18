@@ -4,7 +4,6 @@ import { ACTOR, BASELINE, CHILD, PARENT, baselineOf, id, jobBook } from "./workb
 import { book1BaselineRepository, book1SourceReader, captureBook1Baseline, secondTryLedger, type Book1BaselineSql, type Book1CaptureDeps } from "./workbook-book1-store";
 import type { Book1BaselineRecord } from "./workbook-book1-baseline";
 
-// The capture order and the SQL transport contract, with an in-memory stand-in for the three service functions.
 let made: Awaited<ReturnType<typeof jobBook>>;
 beforeAll(async () => { made = await jobBook(); }, 120_000);
 
@@ -15,7 +14,6 @@ function memorySql() {
     async command(a) {
       calls.push({ fn: "command", args: a });
       const scope = JSON.stringify([a.p_parent, a.p_child, a.p_run, a.p_draft]);
-      // As the SQL does: a read finds a row by its request id only, within the same scope.
       const byId = rows.get(a.p_request);
       const found = byId && byId.scope === scope ? [a.p_request, byId] as const : undefined;
       if (a.p_action === "read") return found ? { status: "found", id: found[0], payload: found[1].payload, hash: found[1].hash, boundary_at: "2026-11-08T00:00:00.000Z",

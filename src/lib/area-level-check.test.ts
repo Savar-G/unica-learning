@@ -7,7 +7,6 @@ const at = (area: ReportedStrand, level: Level, right: number, total: number): A
 
 const strand = (s: ReportedStrand, status: StrandResult["status"], correct: number, total: number): StrandResult => ({ strand: s, status, correct, total });
 
-// A placement holding only what the check reads, with levels and areas counted from the answers it is given.
 function placement(grade: Level, workingLevel: Level, answers: AreaAnswer[], strands: StrandResult[]): Placement {
   const levels = [...new Set(answers.map((a) => a.level))].sort((a, b) => a - b).map((level) => {
     const here = answers.filter((a) => a.level === level);
@@ -31,14 +30,12 @@ describe("the area level check", () => {
   });
 
   it("marks Building up beside a Secure report as a possible invented weakness", () => {
-    // 3 of 3 is too few, so the bar falls back to a low overall level while the report says Secure.
     const answers = at("number", 3, 3, 3);
     const r = checkAreaLevels([test("a", 3, 2, answers, [strand("number", "secure", 3, 3)])]);
     expect(r.disagreements).toEqual([{ id: "a", group: "real", area: "number", kind: "invented-weakness", label: "building-up", status: "secure", basis: "overall", certainty: "early-sign", gradesFromSchool: -1, unreliable: false, correct: 3, total: 3 }]);
   });
 
   it("marks a bar at or above the grade beside a weaker report as overstated", () => {
-    // A hole at the school grade with a clear grade above: the report counts only the school grade and below.
     const hole = [...at("number", 3, 1, 5), ...at("number", 4, 5, 5)];
     const atGrade = [...at("algebra", 3, 3, 4), ...at("algebra", 2, 0, 4)];
     const r = checkAreaLevels([test("a", 3, 3, [...hole, ...atGrade], [strand("number", "needs-attention", 1, 5), strand("algebra", "needs-attention", 3, 8)])]);

@@ -4,7 +4,6 @@ vi.mock("server-only", () => ({}));
 import { listCalls, type CallListPage } from "@/lib/maya-call-server";
 import type { Database } from "@/lib/database";
 
-// A small PostgREST reader: execute the request's filters, order and limit against rows in memory.
 type Row = Record<string, string | number | boolean | null>;
 function terms(text: string): string[] {
   let depth = 0, start = 0;
@@ -99,7 +98,6 @@ it("R442-3: reaches every call across flag levels and date ties beyond 1,000 row
   const rows = Array.from({ length: 1055 }, (_, i) => row(uuid(i), {
     flag: flags[i % 4], created_at: `2026-11-0${1 + i % 3}T16:00:00.000Z`,
   }));
-  // The old severity fields still belong to the same flag levels.
   rows[5] = { ...rows[5], flag: null, safety_severity: "immediate" };
   rows[6] = { ...rows[6], flag: null, safety_flag: true };
   const rank = (r: Row) => r.flag ? flags.indexOf(String(r.flag)) : r.safety_severity === "immediate" ? 0 : r.safety_flag ? 1 : 3;

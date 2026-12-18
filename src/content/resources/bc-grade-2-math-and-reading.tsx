@@ -1,4 +1,3 @@
-// Resource article: /resources/bc-grade-2-math-and-reading
 import Link from "next/link";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";

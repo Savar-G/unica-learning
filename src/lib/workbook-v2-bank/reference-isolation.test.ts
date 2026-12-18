@@ -2,12 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// AS 9.5 and AS 11.2 (UNI-271): the engine and the freeze never read reference data. Reference photos and their records
-// are advice for the admin tool's reference panel only; a book is made from the bank's `content`, never from them. This
-// guard fails when a module of the engine, the bank (its freeze, import and stores), the bank check, the book job or their
-// scripts names the reference table or bucket, or imports the reference records, the kit, or the sheet review modules
-// that read them (its loader, its server seams and the panel). The one allowed import is the reference kit's path
-// guard, which the bank import command uses to check where it writes files; it reads no reference data.
 
 const ROOTS = [
   "src/lib/workbook-v2", "src/lib/workbook-v2-bank", "src/lib/workbook-v2-publish", "src/lib/workbook-v2-results",
@@ -21,7 +15,6 @@ const IMPORT = /(?:from\s+|import\s*\(\s*|require\s*\(\s*)["']([^"']+)["']/g;
 const isReferenceImport = (spec: string): boolean =>
   !ALLOWED_IMPORTS.has(spec) && (/(^|\/)reference-(record|kit|level-prep|method)(\/|$)/.test(spec) || /workbook-v2-review\/(load|server|reference-panel)$/.test(spec));
 
-/** The lines of one source that read reference data, as "line: text". */
 function referenceReads(source: string): string[] {
   const hits: string[] = [];
   source.split("\n").forEach((line, i) => {

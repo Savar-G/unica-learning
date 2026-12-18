@@ -6,10 +6,6 @@ import { RECOVERY_AFTER_AI_MS, RECOVERY_DB_LIMIT_MS, RECOVERY_MAX_PHOTOS, RECOVE
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 
-// #726: one recovery run drains several waiting photos. The list is a fake of `recover_scan_marking_oldest`: the same
-// keyset cursor over (sent_at, id), shared by every run, which answers [] at the end of the list and goes back to the
-// start. `mark` is a fake of `processScanMarking` that keeps the rules of the claim in `scan_marking_command`: one lease
-// per photo, the family's one processing slot, and one budget charge per claim.
 type Photo = { id: string; parent: string; sentAt: number; finished: boolean };
 const list = { photos: [] as Photo[], cursor: null as { sentAt: number; id: string } | null, calls: 0, failNext: false };
 const claims = { leased: new Set<string>(), slots: new Set<string>(), sendHolds: new Set<string>(), charges: 0, marked: new Map<string, number>(),
@@ -37,7 +33,6 @@ const db = createClient<Database>("https://marking-recovery.example.test", "synt
 const open: ChildPlanAccess = async () => ({ open: true, reason: "open" });
 const env = { SCAN_MARKING_ENABLED: "families" };
 const tick = () => new Promise<void>((r) => setTimeout(r, 1));
-/** The claim, the AI call and the commit of one photo, by the claim's rules. */
 const mark = async (_db: unknown, parent: string, photo: string) => {
   const p = list.photos.find((x) => x.id === photo)!;
   const answer = (a: string) => { claims.answers.set(photo, [...(claims.answers.get(photo) ?? []), a]); return a as "finished"; };
@@ -64,7 +59,6 @@ beforeEach(() => {
 
 it("marks several waiting photos in one run, the oldest sent first", async () => {
   photos(6);
-  // Sent in another order than the ids: the run follows sent_at.
   list.photos[0].sentAt = 2000;
   const run = await recoverScanMarking(db, env, open, deps());
   expect(run).toEqual({ status: "processed", results: Array(6).fill("finished") });
@@ -74,7 +68,7 @@ it("marks several waiting photos in one run, the oldest sent first", async () =>
 
 it("skips a busy photo without losing it, and a later run marks it", async () => {
   photos(3, (i) => (i === 1 ? "family-busy" : `family-${i}`));
-  claims.sendHolds.add("family-busy"); // Send holds this family's one slot.
+  claims.sendHolds.add("family-busy");
   const first = await recoverScanMarking(db, env, open, deps());
   expect(first.results).toEqual(["finished", "busy", "finished"]);
   expect(list.photos[1].finished).toBe(false);
@@ -90,7 +84,6 @@ it("a failed or refused photo does not end the run", async () => {
   const refusing = vi.fn(async (...args: Parameters<typeof mark>) => args[2] === "photo-01" ? "off" as const : mark(...args));
   const run = await recoverScanMarking(db, env, open, { ...deps(), mark: refusing as never });
   expect(run.results).toEqual(["error", "off", "finished"]);
-  // Both stay in the list for a later run.
   expect(list.photos.map((p) => p.finished)).toEqual([false, false, true]);
 });
 
@@ -98,11 +91,9 @@ it("two runs at once never mark or charge a photo twice", async () => {
   photos(8, (i) => `family-${i % 3}`);
   const [a, b] = await Promise.all([recoverScanMarking(db, env, open, deps()), recoverScanMarking(db, env, open, deps())]);
   const finished = [...a.results!, ...b.results!].filter((r) => r === "finished").length;
-  // Both runs worked: the cursor gave them different photos.
   expect(a.results!.length).toBeGreaterThan(0); expect(b.results!.length).toBeGreaterThan(0);
   expect([...claims.marked.values()].every((n) => n === 1)).toBe(true);
   expect(claims.charges).toBe(finished);
-  // A photo one run found busy (the other run held its family's slot) stays waiting; the next run marks it.
   await recoverScanMarking(db, env, open, deps());
   expect(list.photos.every((p) => p.finished)).toBe(true);
   expect([...claims.marked.values()]).toEqual(Array(8).fill(1));
@@ -111,7 +102,6 @@ it("two runs at once never mark or charge a photo twice", async () => {
 
 it("restarts the list once when it ends, so the restart does not waste the run", async () => {
   photos(4);
-  // A run before this one ended in the middle of the list (or at its end).
   list.cursor = { sentAt: 1002, id: "photo-02" };
   const run = await recoverScanMarking(db, env, open, deps());
   expect(run.results).toEqual(["finished", "finished", "finished", "finished"]);
@@ -129,7 +119,6 @@ it("restarts only once, and stops when the list wraps to a photo it already had"
   claims.sendHolds.add("family-0"); claims.sendHolds.add("family-1");
   const run = await recoverScanMarking(db, env, open, deps());
   expect(run.results).toEqual(["busy", "busy"]);
-  // photo-00, photo-01, the end, then photo-00 again: stop.
   expect(list.calls).toBe(4);
   list.photos = []; list.calls = 0;
   expect((await recoverScanMarking(db, env, open, deps())).results).toEqual([]);
@@ -140,7 +129,6 @@ it("starts a new photo only inside the time budget", async () => {
   photos(10);
   clock.perPhoto = 15_000;
   const run = await recoverScanMarking(db, env, open, deps());
-  // Starts at 0, 15 and 30 s; at 45 s no photo starts.
   expect(run.results).toEqual(["finished", "finished", "finished"]);
   expect(clock.t).toBe(45_000);
   expect(list.calls).toBe(3);
@@ -183,13 +171,12 @@ it("gives each model call only the time left before the database deadline, from 
   };
   await recoverScanMarking(db, env, open, { ...deps(), startedAt: -1_000, mark: timed as never });
   const end = RECOVERY_DB_LIMIT_MS - RECOVERY_AFTER_AI_MS - 1_000;
-  // Photos start at 0, 13 and 26 s after the clock's zero; the request started 1 s before.
   expect(left).toEqual([end, end - 13_000, end - 26_000]);
 });
 
 it("rebuilds each child's profile once, after the run's photos (P3-2)", async () => {
   photos(5, (i) => `family-${i % 2}`);
-  claims.sendHolds.add("family-1"); // Busy photos still name their child.
+  claims.sendHolds.add("family-1");
   const order: string[] = [];
   const childOf = (photo: string) => `child-of-${list.photos.find((p) => p.id === photo)!.parent}`;
   const deferring = async (...args: [unknown, string, string, unknown, unknown, ProcessMarkingOptions?]) => {
@@ -201,7 +188,6 @@ it("rebuilds each child's profile once, after the run's photos (P3-2)", async ()
   const run = await recoverScanMarking(db, env, open, { ...deps(), mark: deferring as never, rebuild });
   expect(run.results).toEqual(["finished", "busy", "finished", "busy", "finished"]);
   expect(rebuild.mock.calls.map((c) => c[0]).sort()).toEqual(["child-of-family-0", "child-of-family-1"]);
-  // After every photo; a failed rebuild does not change the photos' results.
   expect(order.slice(-2).every((o) => o.startsWith("rebuild:"))).toBe(true);
 });
 
@@ -213,7 +199,6 @@ it("starts no end-of-run rebuild in the last 5 s before the database deadline, a
     args[5]!.deferRebuild!(`child-of-${args[1]}`);
     return r;
   };
-  // Photos start at 0, 13 and 26 s; the list then ends at 39 s; each rebuild then takes 64 s: at 39, 103, then 167 s.
   const rebuilt: number[] = [];
   const rebuild = vi.fn(async () => { rebuilt.push(clock.t); clock.t += 64_000; });
   const info = vi.spyOn(console, "info").mockImplementation(() => {});
@@ -225,12 +210,10 @@ it("starts no end-of-run rebuild in the last 5 s before the database deadline, a
   info.mockRestore();
 });
 
-// #706: with no marking client (no key, or an unpinned model), every admitted photo is claimed and paused as "off". The
-// run stops at the first such photo instead of pausing up to RECOVERY_MAX_PHOTOS; a closed-plan "off" keeps the run going.
 it("stops at the first admitted photo with no marking client, and goes on past a closed plan", async () => {
   photos(5);
   const noClient = async (_db: unknown, _parent: string, photo: string, _env: unknown, _plan: unknown, options: ProcessMarkingOptions) => {
-    if (photo === "photo-00") return "off"; // a closed plan: no claim, no client question
+    if (photo === "photo-00") return "off";
     options.onNoClient?.();
     return "off";
   };
@@ -238,12 +221,11 @@ it("stops at the first admitted photo with no marking client, and goes on past a
   expect(run).toEqual({ status: "processed", results: ["off", "off"] });
 });
 
-// A confirmed rate limit stops recovery before the next photo, even if the time-only photo finishes.
 it.each(["pending", "finished"] as const)("stops after a rate-limited photo returns %s", async (status) => {
   photos(5);
   const log = vi.spyOn(console, "info").mockImplementation(() => {});
   const limited = async (_db: unknown, _parent: string, photo: string, _env: unknown, _plan: unknown, options: ProcessMarkingOptions) => {
-    if (photo === "photo-00") return "pending"; // A different failure leaves recovery free to continue.
+    if (photo === "photo-00") return "pending";
     options.onRateLimit?.(60_000);
     return status;
   };

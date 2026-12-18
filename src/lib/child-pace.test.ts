@@ -38,7 +38,6 @@ describe("the pages-a-day choice a parent sees", () => {
   });
 
   it("flags a day that more pages would take over 25 minutes", () => {
-    // Level 10 estimates 4 minutes a page: 6 pages is 24 minutes, 8 pages would be 32, but the level stops at 6.
     expect(paceChoiceState(inputs({ levelName: "10", lastPagesPerDay: 4 }))!.options.more).toMatchObject({ pagesPerDay: 6, overLimit: false });
     expect(paceChoiceState(inputs({ levelName: "9", lastPagesPerDay: 6 }))!.options.more).toMatchObject({ pagesPerDay: 8, minutesPerDay: 24, overLimit: false });
   });

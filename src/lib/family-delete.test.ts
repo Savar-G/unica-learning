@@ -223,7 +223,6 @@ describe("stopping the plans, then queueing", () => {
 });
 
 describe("no plan starts between the final plan read and the request (review of PR #602)", () => {
-  /** The store, with the admin's start route run at one step of the delete. */
   function startAt(h: ReturnType<typeof harness>, step: "hold" | "request") {
     const store = memoryDeleteStore(h.family);
     const start = memoryPlanStart(h.family);

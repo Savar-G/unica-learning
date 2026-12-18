@@ -80,7 +80,6 @@ describe("a page checked by a person", () => {
   const check = (ref = REF) =>
     checkAndMarkPage({ workDir: work, page: ref, repoRoot: repo, photoCompared: true });
 
-  // Both readers give each of these photos the same page id (reader b also by its own readB id).
   function setReadings(
     readings: Array<{ photo: string; name?: string; ref: string; title?: string; titleB?: string }>,
   ): void {
@@ -111,7 +110,6 @@ describe("a page checked by a person", () => {
     }
   }
 
-  // Page 3a is corrected by a person and checked against photo "p1"; page 4a is not checked.
   function setUpChecked(): Buffer {
     addPreparedPhoto(work, "p1");
     addPreparedPhoto(work, "p2");
@@ -128,7 +126,6 @@ describe("a page checked by a person", () => {
     return page;
   }
 
-  // The page is machine_read in every output, and its reason is in the list of pages for a person.
   function expectSentToPerson(report: ReturnType<typeof compare>, reasons: string[], ref = REF): void {
     expect(statusMap()[ref]).toBe("machine_read");
     expectSameCounts(report);
@@ -148,7 +145,6 @@ describe("a page checked by a person", () => {
     expect(report.kept_human_checked.find((k) => k.source_ref === ref)?.check_problems).toEqual(reasons);
   }
 
-  // The summary counts of a run, the list of pages for a person and status.json say the same.
   function expectSameCounts(report: ReturnType<typeof compare>): void {
     const counts = countPageStatuses(report);
     const statuses = Object.values(statusMap());
@@ -179,7 +175,6 @@ describe("a page checked by a person", () => {
     }
     expect(reportMd()).not.toContain("reference:check");
 
-    // A page with no reading in this run keeps its check too: its photo is still in the photo list.
     setReadings([{ photo: "p2", ref: "sample:M:4a" }]);
     for (let round = 1; round <= 2; round += 1) {
       const report = compare();
@@ -231,7 +226,6 @@ describe("a page checked by a person", () => {
           const path = join(photosDir(), "photos-manifest.json");
           const { sha256 } = fakePhoto("p1");
           writeFileSync(path, readFileSync(path, "utf8").replace(sha256, `${sha256.slice(0, 12)}${"0".repeat(52)}`));
-          // With no reading, the photo list alone names the photo of the page.
           setReadings([{ photo: "p2", ref: "sample:M:4a" }]);
         },
         reasons: [PHOTO_MISMATCH],
@@ -312,15 +306,12 @@ describe("a page checked by a person", () => {
       compare();
       row.change();
       const before = recordBytes();
-      // Also on later runs, when status.json does not say human_checked any more.
       for (let round = 1; round <= 3; round += 1) {
         const report = compare();
         expect(recordBytes().equals(before), `${row.name}, round ${round}`).toBe(true);
         expectSentToPerson(report, row.reasons);
-        // The photo of another page is not touched, and the page id is in the photo list once at most.
         expect(digestFile().pages.map((p) => p.source_ref), row.name).toEqual([REF]);
       }
-      // The loss of one saved file does not lose the record of the person.
       for (const name of ["status.json", "report.json", CHECKED_DIGESTS_FILE]) {
         rmSync(finalPath(name));
         expect(pageStatusAfterCompare(), `${row.name}, without ${name}`).not.toBe("human_checked");
@@ -344,7 +335,6 @@ describe("a page checked by a person", () => {
       { name: "both runs lost", runs: ["a", "b"], photo: "p1", reasons: [] },
       { name: "run of reader a lost", runs: ["a"], photo: "p1", reasons: [] },
       { name: "run of reader b lost", runs: ["b"], photo: "p1", reasons: [] },
-      // Reader b's photo does not name the photo of reader a's text.
       { name: "run of reader a lost, reader b read a new photo", runs: ["a"], photo: "p9", reasons: [] },
       { name: "new photo", runs: [], photo: "p9", reasons: [PHOTO_CHANGED] },
       { name: "new photo, run of reader b lost", runs: ["b"], photo: "p9", reasons: [PHOTO_CHANGED] },
@@ -401,7 +391,6 @@ describe("a page checked by a person", () => {
       expect(readFileSync(finalPath("status.json"), "utf8"), row.name).toBe(status);
     }
 
-    // After the person let go of the record, the page with the other id gets a record of its own.
     rmSync(work, { recursive: true });
     mkdirSync(work);
     setUpChecked();
@@ -420,7 +409,6 @@ describe("a page checked by a person", () => {
     const before = setUpChecked();
     const alias = finalPath("sample-m-3a.json");
     renameSync(recordPath(), alias);
-    // On a disk that sees two files here, the record file of the page is gone: the person let it go.
     if (!existsSync(recordPath())) return;
     for (let round = 1; round <= 2; round += 1) {
       compare();
@@ -475,7 +463,6 @@ describe("a page checked by a person", () => {
       rmSync(work, { recursive: true });
       mkdirSync(work);
       const before = setUpChecked();
-      // A folder of an older kit has the status and no digests.
       rmSync(finalPath(CHECKED_DIGESTS_FILE));
       rmSync(finalPath("report.json"));
       if (!inBatch) setReadings([{ photo: "p2", ref: "sample:M:4a" }]);
@@ -483,7 +470,6 @@ describe("a page checked by a person", () => {
         const report = compare();
         expectSentToPerson(report, [BEFORE_DIGESTS]);
         expect(recordBytes().equals(before)).toBe(true);
-        // Compare saves no digest for it.
         expect(digestFile()).toEqual({ version: 1, pages: [], checked_before: [REF] });
       }
       rmSync(finalPath("report.json"));
@@ -614,20 +600,16 @@ describe("a page checked by a person", () => {
     expect(page.photo_sha256).toBeNull();
     expect(page.final_photo_sha256).toBe(fakePhoto("p1").sha256);
 
-    // Reader A's photo supplied the final text: accepted on import.
     await expectImported("machine_read", "Adding Numbers", "p1", "reader A photo");
 
-    // Reader B's photo did not supply the final text: refused on import.
     rmSync(join(work, "photos"), { recursive: true });
     addPreparedPhoto(work, "p9", REF);
     await expectRefused("another photo", "reader B photo");
 
-    // Reader B only: final_photo_sha256 is reader B's photo.
     rmSync(join(work, "reader-a"), { recursive: true });
     const reportB = compare();
     expect(pageOf(reportB).final_photo_sha256).toBe(fakePhoto("p9").sha256);
 
-    // Edited or checked record keeps its own text, so final_photo_sha256 is null.
     rmSync(work, { recursive: true });
     mkdirSync(work);
     setUpChecked();
@@ -635,7 +617,6 @@ describe("a page checked by a person", () => {
     expect(pageOf(checkedReport).photo_sha256).toBe(fakePhoto("p1").sha256);
     expect(pageOf(checkedReport).final_photo_sha256).toBeNull();
 
-    // Person-edited (unchecked) record also has final_photo_sha256: null.
     const ref4 = "sample:M:4a";
     writeFileSync(recordPath(ref4), JSON.stringify(makePage(ref4, "Edited by hand")));
     const editedReport = compare();
@@ -680,7 +661,6 @@ describe("a page checked by a person", () => {
         expect(statusMap()[REF], name).toBe("machine_read");
         await expectRefused(`a person checked this page before.*${row.cause}`, name);
 
-        // Even if checked-pages.digests is lost (copied folder), report.json still refuses the lapsed check.
         const savedDigests = readFileSync(finalPath(CHECKED_DIGESTS_FILE));
         rmSync(finalPath(CHECKED_DIGESTS_FILE));
         await expectRefused(`a person checked this page before.*${BEFORE_DIGESTS}`, `${name} (digests removed)`);

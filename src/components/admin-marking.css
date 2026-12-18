@@ -1,6 +1,3 @@
-/* Workbooks > Marking (D-315), in the look of Production (admin-production.css): the waiting answers as cards, the
-   pages per book as bars, then the table; one marked page as the photo beside the answers to mark. The admin's spacing
-   scale (4 8 12 16 24 32 48) and 8 px corners. One column on a phone; the tables scroll inside their own box. */
 .adm-mk + .adm-mk, .adm-mk-page + .adm-mk { margin-top: var(--s6); }
 .adm-mk-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
 [data-look="warm"] .adm-main .adm-mk-head h2 { margin: 0; font: 400 20px/1.2 var(--sans); letter-spacing: -0.02em; }
@@ -12,7 +9,6 @@
 .adm-mk-why { font-size: 13px; color: var(--ink-3); }
 .adm-main .adm-mk q, .adm-main .adm-mk-page q { quotes: "\201C" "\201D"; font-family: var(--mono); font-size: 13px; }
 
-/* the waiting count */
 .adm-mk-sum { display: flex; align-items: center; gap: var(--s4); margin-bottom: var(--s4); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
 .adm-mk-sum strong { font: 300 40px/1 var(--sans); letter-spacing: -0.03em; color: #b23d14; font-variant-numeric: tabular-nums; }
 .adm-mk-sum > span { display: grid; gap: 2px; }
@@ -23,7 +19,6 @@
 .adm-main .adm-mk-calm p { margin: 0; color: var(--ink-2); }
 .adm-mk-calm b { color: var(--ink); font-weight: 500; }
 
-/* the waiting cards */
 .adm-mk-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s4); }
 .adm-mk-card { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s4); border: 1px solid color-mix(in srgb, var(--accent) 45%, var(--line)); border-radius: var(--r); background: #fff; box-shadow: inset 3px 0 0 var(--accent); }
 .adm-mk-card.is-test { border-style: dashed; background: var(--soft); }
@@ -37,13 +32,11 @@
 .adm-mk-act { display: grid; justify-items: start; gap: var(--s2); margin-top: auto; padding-top: var(--s3); border-top: 1px solid var(--line-soft); }
 .adm-main .adm-mk-act p { margin: 0; }
 
-/* the mark buttons (AdminTeamMark): three plain buttons and the answer */
 .adm-mk .adm-row[role="group"] button, .adm-mk-page .adm-row[role="group"] button { min-width: 72px; min-height: 40px; padding: 0 var(--s4); border: 1px solid #d4d4d8; border-radius: 6px; background: #fff; color: var(--ink); font: 500 14px/1 var(--sans); cursor: pointer; }
 .adm-mk .adm-row[role="group"] button:hover:not(:disabled), .adm-mk-page .adm-row[role="group"] button:hover:not(:disabled) { border-color: var(--ink); }
 .adm-mk .adm-row[role="group"] button:disabled, .adm-mk-page .adm-row[role="group"] button:disabled { opacity: 0.5; cursor: default; }
 .adm-mk .adm-row[role="group"] [role="status"], .adm-mk-page .adm-row[role="group"] [role="status"] { flex-basis: 100%; font-size: 13.5px; color: var(--ink-2); }
 
-/* the scanned pages */
 .adm-mk-filters { align-items: end; }
 .adm-mk-ids { align-self: center; font-size: 14px; }
 .adm-mk-ids summary { min-height: 36px; display: flex; align-items: center; color: var(--ink-2); cursor: pointer; }
@@ -70,7 +63,6 @@
 .adm-mk-bar .is-none, .adm-mk-sw.is-none { background: color-mix(in srgb, var(--ink) 14%, #fff); }
 .adm-main .adm-mk-more { margin: var(--s3) 0 0; font-size: 14px; }
 
-/* ---------- one marked page ---------- */
 .adm-mk-page { display: grid; grid-template-columns: minmax(0, 3fr) minmax(320px, 2fr); align-items: start; gap: var(--s5); }
 .adm-mk-photo { position: sticky; top: calc(var(--adm-top) + var(--s4)); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
 .adm-mk-photo .scan-preview-layout { display: block; }

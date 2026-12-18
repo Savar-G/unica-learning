@@ -1,4 +1,3 @@
-// Public domain functions with the actual command SQL. No service or provider connection.
 import assert from 'node:assert/strict';
 import { createRequire, Module } from 'node:module';
 import { referralSqlFixture } from './referral-sql-fixture.mjs';

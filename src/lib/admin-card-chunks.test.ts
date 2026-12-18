@@ -1,5 +1,3 @@
-// The plans page's card records (withWorkbookEmails through listNextSteps): with 500 cards listed, every read sends at most 100
-// ids, and each card still gets its own emails, price, start and plan state.
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";

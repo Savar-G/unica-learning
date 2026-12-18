@@ -1,7 +1,6 @@
 import type { ReviewComment, WorkbookEdit } from "@/lib/workbook-edit";
 import { NEEDS_A_LOOK, plainReason } from "@/lib/workbook-reason";
 
-/** Report the latest question batch and layout comments saved for review. */
 export function workbookEditMessage(batch: WorkbookEdit | null | undefined, comments: ReviewComment[], revision: number): string | null {
   const layouts = comments.filter(c => (c.status === "pending" || c.status === "failed") && c.route === "layout" && c.revision === revision).length;
   const parts: string[] = [];

@@ -47,6 +47,7 @@ import {
   assertValidSourceKey,
   isReaderFamily,
   readPhoto,
+  readingDigest,
   type PhotoRunEntry,
   type ReaderFamily,
   type ReaderMeta,
@@ -108,8 +109,6 @@ interface SlotOutcome {
   label: string;
 }
 
-// The line of a photo that is not read because of a check. It is made from the report of the run:
-// a photo that is read later can take the page id, so only compare knows if the check counts.
 type KeptPhotoLine = (report: CompareWorkReport) => string;
 
 interface RunContext {
@@ -164,8 +163,6 @@ function validateExtractOptions(opts: ExtractFolderOptions): {
   return { readerA, readerB };
 }
 
-// Prepares every photo of the folder to learn its digest (the photos folder is the truth, also
-// with --limit). Only the selected photos (the first selectedCount) are written to photos/.
 async function scanPhotoFolder(opts: {
   photosDir: string;
   names: string[];
@@ -219,8 +216,6 @@ function withPhotoName(
   return entry ? { ...entry, photo, original_name: originalName } : undefined;
 }
 
-// Decides the run.json entry of one reader after its read. A failed read never replaces an older
-// valid reading; any other new result replaces the reader's old files of this digest.
 function settleSlot(opts: {
   ctx: RunContext;
   category: ShelterCategory;
@@ -228,6 +223,7 @@ function settleSlot(opts: {
   result: ReadPhotoResult | null;
   old: PhotoRunEntry | undefined;
   oldValid: boolean;
+  digest: string;
   photo: ReadyPhoto;
 }): SlotOutcome {
   const { ctx, category, result, photo } = opts;
@@ -247,6 +243,7 @@ function settleSlot(opts: {
     existingEntries: category === "slotA" ? ctx.entriesA : ctx.entriesB,
     repoRoot: ctx.repoRoot,
   });
+  entry.reading_sha256 = opts.digest;
   const written = entry.record_file ?? entry.invalid_file;
   opts.shelter.markReplaced(category, written ? [join(slotDir, written)] : []);
   return { entry, label: entry.status };
@@ -263,9 +260,6 @@ function readerCall(ctx: RunContext, family: ReaderFamily, model: string | undef
   });
 }
 
-// Reads one photo. A reader with a valid reading for this digest is not run again unless --force.
-// The photo of a check whose record is there is never read again, also with --force. While any reader
-// runs, the page's old files wait in a private shelter folder; the record of a checked page stays.
 async function readOnePhoto(
   ctx: RunContext,
   photo: ReadyPhoto,
@@ -312,8 +306,6 @@ async function readOnePhoto(
     keepAsIs();
     return `${prefix} kept: multiple checked pages share this photo (${savedCheckRefs.join(", ")})${forceNote}`;
   }
-  // The photo of a saved check, or each photo of a checked page with no saved digest. Another photo
-  // that gives the id of a checked page is read like each other photo.
   const keptRefs = keptCheckedRefs(finalDir, checked);
   const checkedRef =
     savedCheckRefs[0] ?? refs.find((ref) => keptRefs.has(ref) && !checked.digests.pages.has(ref));
@@ -326,8 +318,10 @@ async function readOnePhoto(
     return keptPhotoLine(checkedRef);
   }
 
-  const validA = isValidReading(ctx.slotDirA, oldA);
-  const validB = isValidReading(ctx.slotDirB, oldB);
+  const digestA = readingDigest(sha256, ctx.opts.source, ctx.readerA, ctx.opts.modelA);
+  const digestB = readingDigest(sha256, ctx.opts.source, ctx.readerB, ctx.opts.modelB);
+  const validA = oldA?.reading_sha256 === digestA && isValidReading(ctx.slotDirA, oldA);
+  const validB = oldB?.reading_sha256 === digestB && isValidReading(ctx.slotDirB, oldB);
   const runA = force || !validA;
   const runB = force || !validB;
   if (!runA && !runB) {
@@ -358,10 +352,8 @@ async function readOnePhoto(
   });
   let outcomeA: SlotOutcome;
   let outcomeB: SlotOutcome;
-  // Ctrl-C or a stop signal while a reader runs: put the old files of this page back, then stop.
   const onSignal = (signal: NodeJS.Signals): void => {
     try {
-      // First stop the readers, then put the files back: a reader must not see a restored record.
       killActiveReaders();
       shelter.close();
     } finally {
@@ -371,14 +363,13 @@ async function readOnePhoto(
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
   try {
-    // Isolation rule: the readers run at the same time; results are written only after both finish.
     const [resA, resB] = await Promise.all([
       runA ? readerCall(ctx, ctx.readerA, ctx.opts.modelA, bytes) : Promise.resolve(null),
       runB ? readerCall(ctx, ctx.readerB, ctx.opts.modelB, bytes) : Promise.resolve(null),
     ]);
     const common = { ctx, shelter, photo };
-    outcomeA = settleSlot({ ...common, category: "slotA", result: resA, old: oldA, oldValid: validA });
-    outcomeB = settleSlot({ ...common, category: "slotB", result: resB, old: oldB, oldValid: validB });
+    outcomeA = settleSlot({ ...common, category: "slotA", result: resA, old: oldA, oldValid: validA, digest: digestA });
+    outcomeB = settleSlot({ ...common, category: "slotB", result: resB, old: oldB, oldValid: validB, digest: digestB });
     shelter.markCommitted();
   } finally {
     process.off("SIGINT", onSignal);
@@ -407,6 +398,38 @@ function writeRunState(ctx: RunContext, metaA: ReaderMeta, metaB: ReaderMeta): v
   );
 }
 
+function checkRetainedReadings(ctx: RunContext, scanned: ScannedPhoto[], selectedCount: number): Set<string> {
+  const present = new Set<string>();
+  const skipped = new Map<string, "too_small" | "limited">();
+  for (const [i, photo] of scanned.entries()) {
+    if (photo.kind === "unreadable" || photo.kind === "duplicate") continue;
+    present.add(photo.sha256);
+    if (photo.kind === "too_small") skipped.set(photo.sha256, "too_small");
+    else if (i >= selectedCount) skipped.set(photo.sha256, "limited");
+  }
+  if (present.size && !skipped.size) return present;
+  const kept = keptCheckedRefs(ctx.finalDir, ctx.checked);
+  function check(entries: PhotoRunEntry[], family: ReaderFamily, model?: string) {
+    for (const entry of entries) {
+      const sha = entry.photo_sha256;
+      if (!sha || entry.status !== "ok" || (present.size && !skipped.has(sha))) continue;
+      if (checkedRefsForPhoto(ctx.finalDir, ctx.checked, sha).length) continue;
+      const refs = refsForDigest(sha, ctx.manifest, ctx.entriesA, ctx.entriesB);
+      if (refs.some(ref => kept.has(ref) && !ctx.checked.digests.pages.has(ref))) continue;
+      if (entry.reading_sha256 !== readingDigest(sha, ctx.opts.source, family, model)) {
+        if (!present.size) throw new Error("Saved readings need a refresh. Check the photos folder and restore the original photos.");
+        if (skipped.get(sha) === "too_small") {
+          throw new Error("A small photo needs a new reading. Run with --allow-small and without --limit to refresh it.");
+        }
+        throw new Error("A page outside --limit needs a new reading. Run without --limit to refresh the affected pages.");
+      }
+    }
+  }
+  check(ctx.entriesA, ctx.readerA, ctx.opts.modelA);
+  check(ctx.entriesB, ctx.readerB, ctx.opts.modelB);
+  return present;
+}
+
 export async function extractFolder(opts: ExtractFolderOptions): Promise<ExtractFolderResult> {
   const { readerA, readerB } = validateExtractOptions(opts);
   const repoRoot = resolve(opts.repoRoot);
@@ -425,7 +448,6 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
 
   const workDir = prepareSafeOutputDir(opts.outDir, repoRoot);
   const finalDir = join(workDir, "final");
-  // Every note is read before the first write, so that a damaged one changes nothing.
   const notes = {
     manifest: readPhotosManifest(join(workDir, "photos")) ?? createEmptyManifest(),
     entriesA: loadRunEntries(join(workDir, "reader-a"), readerA),
@@ -448,7 +470,6 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
     slotDirB,
     ...notes,
   };
-  // A work folder belongs to one source key. Old readings under another key would stay as they are.
   const foreign = [...ctx.entriesA, ...ctx.entriesB].find(
     (e) => typeof e.source_ref === "string" && !e.source_ref.startsWith(`${opts.source}:`),
   );
@@ -457,11 +478,6 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
       `The work folder holds readings with the source key "${foreign.source_ref.split(":")[0]}", not "${opts.source}". Use the same --source or a new --out folder.`,
     );
   }
-  const metaA: ReaderMeta = { family: readerA, model: opts.modelA ?? "default" };
-  const metaB: ReaderMeta = { family: readerB, model: opts.modelB ?? "default" };
-  writeSafeOutputFile(join(slotDirA, "reader.json"), `${JSON.stringify(metaA, null, 2)}\n`, repoRoot);
-  writeSafeOutputFile(join(slotDirB, "reader.json"), `${JSON.stringify(metaB, null, 2)}\n`, repoRoot);
-
   const scanned = await scanPhotoFolder({
     photosDir,
     names: allPhotoNames,
@@ -471,8 +487,12 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
     repoRoot,
   });
 
-  // An empty or unreadable photos folder (a wrong --photos path) never deletes earlier work.
-  const presentDigests = new Set(scanned.flatMap((p) => ("sha256" in p ? [p.sha256] : [])));
+  const presentDigests = checkRetainedReadings(ctx, scanned, selectedCount);
+  const metaA: ReaderMeta = { family: readerA, model: opts.modelA ?? "default" };
+  const metaB: ReaderMeta = { family: readerB, model: opts.modelB ?? "default" };
+  writeSafeOutputFile(join(slotDirA, "reader.json"), `${JSON.stringify(metaA, null, 2)}\n`, repoRoot);
+  writeSafeOutputFile(join(slotDirB, "reader.json"), `${JSON.stringify(metaB, null, 2)}\n`, repoRoot);
+
   let removedPhotos: RemovedPhotoReport[] = [];
   if (presentDigests.size > 0) {
     ctx.checked = loadCheckedPages(finalDir);

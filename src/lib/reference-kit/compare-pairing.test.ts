@@ -35,7 +35,6 @@ describe("pickPageWinners", () => {
 
   it("does not count two readings of two different photos as agreement: the first photo by name wins", () => {
     const first = pair("01", "sample:M:1a", "sample:M:2a");
-    // Reader a read photo 02 and reader b read photo 03; both said 1a. They were paired by page id only.
     const crossed = pair("02", "sample:M:1a", "sample:M:1a", true);
     const { winners, conflicts } = pickPageWinners([crossed, first]);
     expect(winners).toEqual([first]);

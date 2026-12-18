@@ -60,7 +60,6 @@ describe.each(["chat", "admin_test"] as const)("%s public session scope", kind =
     expect(Object.keys(r.view.scopeRefusals![0]).sort()).toEqual(["at", "reason"]);
     expect(store.rows()[0].live?.text.session.done).toEqual([]);
     expect(scopeSummary(store.rows().map(callRefusals)).count).toBe(1);
-    // The next request reconstructs the controller from its saved log.
     r = ok(await calls.input(r.view.id, r.view.revision, { type: "child", text: "66" }, "Leah"));
     r = ok(await calls.input(r.view.id, r.view.revision, { type: "end" }, "Leah"));
     const row = store.rows()[0];
