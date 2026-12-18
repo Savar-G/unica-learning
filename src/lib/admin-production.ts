@@ -1,33 +1,3 @@
-// The Production page's stage model (D-313, D-315): for each child on the workbook journey, the one CURRENT book and
-// its stage, and that child's earlier tries. Pure: no network, database or clock (pass `now`). The page and the
-// sidebar's Production badge both use buildBooks, so the badge counts exactly what the page shows as "Needs you".
-//
-// Who is on the journey: every child with a stored workbook, a workbook run, a saved card (card_setups.card_saved_at)
-// or a plan that started (child_plan_states: free month, paying, payment failed, paused or ending).
-//
-// The rules, in order (the first that holds is the child's stage):
-// 1. making (Being made): the child has an active run (queued or running; the database keeps one per child). Its book
-//    number is the run's. A running run with no signal for 6 minutes is still this stage, with a warning.
-// 2. review (Ready to review): a finished run's draft for a book after the child's highest stored book, not yet stored
-//    as a workbook (approval stores it with the draft's id). With two such drafts, the highest book number, then the
-//    newest run, is the current one; the other is an earlier try. A draft in an old format is still this stage: its
-//    run page says to prepare a new one.
-// 3. The child's current stored book, by its status: draft (taken back for changes, or a v2 book waiting for approval)
-//    is review; approved, printed and shipped are their own stages; shipped with a delivery receipt is delivered. The
-//    current stored book is the highest (ties: the newest), unless a v2 book not shipped yet is further behind (draft,
-//    then approved, then printed; the lowest number first): then that v2 book is, so a split book's volume 1 is never
-//    hidden behind its volume 2 (UNI-408). v1 books keep the highest.
-// 4. none (No workbook yet): no stored book, no active run, no draft waiting. Book 1.
-//
-// Earlier tries: the child's other runs for the current book number or a later one: failed or stopped runs, and
-// finished drafts that were replaced (not stored). Runs of earlier books are that book's history and are not listed.
-//
-// Voided books (UNI-407) are history: never the current book. A done run is never a draft to review when its draft is a
-// voided book, or when it started before a book of its number or a higher one was voided (a draft that book replaced).
-//
-// Numbers: test and team families never count in a stage count or a group count, nor in Done's 30-day cut and its
-// "Show older" count. They show (tagged) only while the "Show test families" switch is on; while it is off, they are
-// left out.
 import type { DraftCounts } from "@/lib/admin-store";
 import type { OpenWorkbookStatus, WorkbookSummary } from "@/lib/workbook-content";
 import { STALE_SECONDS, type WorkbookRun } from "@/lib/workbook-run-record";
@@ -40,15 +10,12 @@ export const STAGE_TEXT: Record<Stage, string> = {
   none: "No workbook yet", making: "Being made", review: "Ready to review", approved: "Approved", printed: "Printed", shipped: "Shipped", delivered: "Delivered",
 };
 
-/** The stages that wait for the team. */
 export const NEEDS_YOU: readonly Stage[] = ["none", "review"];
 
 export const isStage = (s: unknown): s is Stage => typeof s === "string" && (STAGES as readonly string[]).includes(s);
 
-/** A plan that started: the child is a customer or was one a moment ago. */
 export const STARTED_PLAN_KINDS = ["free_month", "paying", "payment_failed", "paused", "ending"] as const;
 
-/** A run with what the list knows about its draft. The badge passes only the run. */
 export interface ProductionRun {
   run: WorkbookRun;
   counts?: DraftCounts | null;
@@ -60,13 +27,9 @@ export interface ProductionRun {
 export interface ProductionInput {
   runs: readonly ProductionRun[];
   workbooks: readonly WorkbookSummary[];
-  /** Delivery receipts: the workbook and when it was delivered. */
   deliveries: readonly { workbookId: string; deliveredAt: string }[];
-  /** Saved cards only (card_saved_at set). */
   cards: readonly { childId: string; parentId: string; savedAt: string }[];
-  /** Plan states of any kind; only a started plan counts. */
   plans: readonly { childId: string; parentId: string; kind: string; updatedAt?: string | null }[];
-  /** Names, when the page knows them. */
   children?: readonly { id: string; parentId: string; firstName: string }[];
   parents?: readonly { id: string; name: string }[];
   tests: { show: boolean; isTest: (parentId: string) => boolean };
@@ -87,13 +50,9 @@ export interface Book {
   test: boolean;
   number: number;
   stage: Stage;
-  /** When the book reached its stage (the time the groups sort by), or null when not known. */
   at: string | null;
-  /** The current run: the active run (making), or the run whose draft waits (review). */
   run?: ProductionRun;
-  /** The stored workbook, from approved on (and a stored book back in draft). */
   workbook?: WorkbookSummary;
-  /** For a stored book back in draft: the run that made it, for its review page. */
   draftRunId?: string | null;
   deliveredAt?: string | null;
   cardSavedAt?: string | null;
@@ -105,7 +64,6 @@ const active = (r: WorkbookRun) => r.status === "queued" || r.status === "runnin
 const newest = <T,>(xs: T[], at: (x: T) => string) => [...xs].sort((a, b) => at(b).localeCompare(at(a)))[0];
 const earliest = (xs: (string | null | undefined)[]) => xs.filter((x): x is string => !!x).sort()[0] ?? null;
 
-/** Why a try stopped, in short plain words: never a hash, a fingerprint or a stack. */
 export function plainTryReason(error: string | null | undefined): string {
   const text = (error ?? "").trim();
   if (!text) return "It stopped before it finished.";
@@ -132,14 +90,12 @@ export function plainTryReason(error: string | null | undefined): string {
 }
 
 const firstLine = (s: string) => s.split("\n")[0].trim();
-/** Leaves out anything that looks like a hash or an id: long runs of hex, and brackets that hold them. */
 const scrub = (s: string) => s.replace(/\s*\([^)]*\b[0-9a-f]{8,}\b[^)]*\)/gi, "").replace(/\b[0-9a-f]{12,}\b/gi, "").replace(/\s{2,}/g, " ").trim();
 const sentence = (s: string) => {
   const t = s.replace(/[.:\s]+$/, "");
   return t ? `${t.charAt(0).toUpperCase()}${t.slice(1)}.` : "It stopped before it finished.";
 };
 
-/** What an earlier try says, in plain words. */
 function tryText(r: ProductionRun, stored: Set<string>, voided: (run: WorkbookRun) => boolean, now: Date): string {
   const run = r.run;
   if (run.status === "done" && voided(run)) return "This draft was voided.";
@@ -151,13 +107,10 @@ function tryText(r: ProductionRun, stored: Set<string>, voided: (run: WorkbookRu
   return plainTryReason(run.error);
 }
 
-/** How far behind a stored book is: a lower value goes first. */
 const BEHIND: Record<OpenWorkbookStatus, number> = { draft: 0, approved: 1, printed: 2, shipped: 3 };
 
-/** UNI-407: a voided book is history, not a book on its way: Production leaves it out. */
 const open = (w: WorkbookSummary): w is WorkbookSummary & { status: OpenWorkbookStatus } => w.status !== "voided";
 
-/** One current book per child on the journey. Test families are left out unless the switch is on. */
 export function buildBooks(input: ProductionInput, now: Date): Book[] {
   const keep = (parentId: string) => input.tests.show || !input.tests.isTest(parentId);
   const runs = input.runs.filter((r) => keep(r.run.parentId));
@@ -165,13 +118,8 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   const cards = input.cards.filter((c) => keep(c.parentId));
   const plans = input.plans.filter((p) => keep(p.parentId) && (STARTED_PLAN_KINDS as readonly string[]).includes(p.kind));
   const stored = new Set(books.map((w) => w.id));
-  // A v1 run stores its draft under the book's id, so a done run names its book: once that book is voided, the run is an
-  // earlier try, never a draft waiting for review.
   const voidedBooks = input.workbooks.filter((w) => !open(w));
   const voided = new Set(voidedBooks.map((w) => w.id));
-  // A run that started before a book of its number or a higher one was voided is that book's history too (an earlier draft
-  // the voided book replaced): the SQL floor counts only open books, so these runs are read once every book is voided. A
-  // void with no time on the row hides every earlier run of its number.
   const voidedOver = (r: WorkbookRun) => voidedBooks.some((w) => w.childId === r.childId && w.number >= r.number && (!w.voidedAt || Date.parse(r.createdAt) < Date.parse(w.voidedAt)));
   const delivered = new Map(input.deliveries.map((d) => [d.workbookId, d.deliveredAt]));
   const childName = new Map((input.children ?? []).map((c) => [c.id, c]));
@@ -228,14 +176,9 @@ export function buildBooks(input: ProductionInput, now: Date): Book[] {
   return out;
 }
 
-/**
- * UNI-408: the book is a v2 book's draft. The v2 book job stores it as a draft with its PDF and no run, so it is approved
- * on its own workbook page, not on a run page, and it was never "taken back to draft".
- */
 export const isV2Draft = (book: Pick<Book, "stage" | "run" | "workbook">): boolean => book.stage === "review" && !book.run && book.workbook?.generator === "v2";
 export const V2_DRAFT_LINE = "The v2 book is ready: check its PDF and approve it for print.";
 
-/** The stage tracker: each stage's count of real families' books, its first faces, and whether it needs the team. */
 export function stageCounts(books: readonly Book[]): { stage: Stage; count: number; faces: Book[]; needsYou: boolean }[] {
   return STAGES.map((stage) => {
     const here = books.filter((b) => b.stage === stage && !b.test);
@@ -243,7 +186,6 @@ export function stageCounts(books: readonly Book[]): { stage: Stage; count: numb
   });
 }
 
-/** How many real books wait for the team: the sidebar badge. */
 export const needsYouCount = (books: readonly Book[]) => books.filter((b) => !b.test && NEEDS_YOU.includes(b.stage)).length;
 
 export const GROUPS = [
@@ -253,7 +195,6 @@ export const GROUPS = [
   { key: "done", title: "Done", hint: "At the family's home.", stages: ["delivered"] },
 ] as const satisfies readonly { key: string; title: string; hint: string; stages: readonly Stage[] }[];
 
-/** Done shows the last 30 days when it holds more than this many books. */
 export const DONE_SHORT = 12;
 export const DONE_DAYS = 30;
 
@@ -261,20 +202,12 @@ export interface Group {
   key: (typeof GROUPS)[number]["key"];
   title: string;
   hint: string;
-  /** Real families' books in the group (test families never count). */
   count: number;
   books: Book[];
-  /** Done only: real families' books older than 30 days that are not shown (test books never count). */
   older: number;
-  /** Done only: test families' books older than 30 days that are not shown (the switch is on). */
   olderTests: number;
 }
 
-/**
- * The page's groups, in order. Needs you: drafts to review first, then children with no workbook, the longest
- * waiting first. The other groups: the newest first. Test families after the real ones. `stage`: show only this
- * stage. `showOlder`: Done shows every delivered book.
- */
 export function groupBooks(books: readonly Book[], now: Date, o: { stage?: Stage | null; showOlder?: boolean } = {}): Group[] {
   const time = (b: Book) => b.at ?? "";
   return GROUPS.map((g) => {
@@ -285,8 +218,6 @@ export function groupBooks(books: readonly Book[], now: Date, o: { stage?: Stage
     let shown = all.filter((b) => !o.stage || b.stage === o.stage).sort(order);
     let older = 0;
     let olderTests = 0;
-    // Only real books decide whether Done is cut, and only they are counted: showing test families never hides a
-    // real book that shows with the switch off.
     const real = all.filter((b) => !b.test).length;
     if (g.key === "done" && !o.showOlder && real > DONE_SHORT) {
       const since = now.getTime() - DONE_DAYS * 86_400_000;
@@ -299,7 +230,6 @@ export function groupBooks(books: readonly Book[], now: Date, o: { stage?: Stage
   });
 }
 
-/** A draft's check results as plain lines: what needs the team (warn) and what passed (ok). */
 export function checkLines(counts: DraftCounts | null | undefined, notRendered: number | null | undefined, oldFormat = false): { tone: "ok" | "warn"; text: string }[] {
   if (oldFormat) return [{ tone: "warn", text: "Made in an old format. Prepare a new draft to review it." }];
   if (!counts) return [];
@@ -314,7 +244,6 @@ export function checkLines(counts: DraftCounts | null | undefined, notRendered: 
   return out;
 }
 
-/** A book being made: how far, since when, and the time left only when the run's own pace gives one. */
 export function makingView(run: WorkbookRun, activity: RunActivity | undefined, now: Date): {
   waiting: boolean; percent: number | null; line: string; timeLeft: string | null; warn: string | null;
 } {
@@ -336,7 +265,6 @@ export function makingView(run: WorkbookRun, activity: RunActivity | undefined, 
 const ZONE = "America/Vancouver";
 const dayKey = (d: Date) => new Intl.DateTimeFormat("en-CA", { timeZone: ZONE, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
 
-/** "Today, 4:10 pm", "Yesterday, 4:10 pm", "Nov 5, 4:10 pm" or "Nov 5, 2025", Pacific time; "" for none. */
 export function shortWhen(iso: string | null | undefined, now: Date): string {
   if (!iso) return "";
   const d = new Date(iso);
@@ -350,7 +278,6 @@ export function shortWhen(iso: string | null | undefined, now: Date): string {
   return sameYear ? `${date}, ${time}` : date;
 }
 
-/** A soft colour for a family's avatar, the same on every visit. Test families are grey. */
 const FACES = ["#ffd9b8", "#c9dbff", "#c8f0dc", "#ffe9a8", "#f3d1ff", "#d6f5ff", "#ffd2c4", "#e4ddff"];
 export function faceColor(parentId: string, test: boolean): string {
   if (test) return "#eeeeee";

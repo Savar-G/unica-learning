@@ -6,7 +6,6 @@ import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { createTextSession } from "@/lib/maya-text";
 import { checkTrace } from "@/lib/maya-trace";
 
-// The final Sol check of #1044 (2026-11-15): each case reached the child on f471900d2.
 const SUB = SAMPLE_PACKAGES["subtract-52-28"];
 const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
 

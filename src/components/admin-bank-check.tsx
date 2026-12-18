@@ -1,16 +1,10 @@
 "use client";
 
-// Workbooks > Bank check (UNI-270): runs the bank check on the whole level, a topic or a sheet, one request for each step
-// (the level step, then each topic), and lists every problem in plain words with the capacity of each sheet. Every step
-// names the version of the working copy that the page read; when the level changes between steps, the check stops. A
-// report shows only while the page shows the copy that it checked. When the form closes (another level, or another
-// page), the running check is aborted, so it sends no more steps.
 import { useCallback, useRef, useState } from "react";
 import type { CheckChoice } from "@/lib/admin-bank-check";
 import type { SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
 
 interface StepAnswer { ok?: boolean; error?: string; problems?: string[]; capacity?: SheetCapacity[]; drawnSheets?: number }
-/** `copy` is the working copy that the check read: the page shows the report only beside that copy. */
 interface Result { copy: string; problems: string[]; capacity: SheetCapacity[]; drawn: number; stopped: string | null }
 
 const attempts = (n: number) => `${n} ${n === 1 ? "attempt" : "attempts"}`;
@@ -37,12 +31,8 @@ export function AdminBankCheck({ levelId, copyVersion, choices }: { levelId: str
   const [progress, setProgress] = useState("");
   const [checked, setChecked] = useState<Result | null>(null);
   const live = useRef<AbortController | null>(null);
-  // A ref cleanup runs when the form leaves the page; the callback is stable, so a rerender never aborts the check.
   const abortOnClose = useCallback(() => () => live.current?.abort(), []);
-  // After a refresh loads another working copy, a report of the old copy never shows beside the new copy's freeze.
   const result = checked?.copy === copyVersion ? checked : null;
-  // After a refresh removes the picked sheet or topic, the pick falls back to the first choice (the whole level), so the
-  // selector and the button always name the same choice.
   const picked = choices.some((c) => c.value === value) ? value : (choices[0]?.value ?? "");
   const run = async () => {
     const choice = choices.find((c) => c.value === picked);

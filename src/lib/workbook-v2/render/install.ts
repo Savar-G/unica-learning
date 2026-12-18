@@ -1,4 +1,3 @@
-// Puts the pinned Typst on a computer, once. Not part of a build or a test: `npm run typst:install` calls it.
 import { execFile } from "node:child_process";
 import { access, chmod, constants, mkdir, mkdtemp, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -10,7 +9,6 @@ import { typstProgram } from "./typst";
 
 const run = promisify(execFile);
 
-/** Every account may run the program and only its owner may change it. */
 const MODE = 0o755;
 
 export interface InstallInput {
@@ -20,7 +18,6 @@ export interface InstallInput {
   download: (url: string) => Promise<Uint8Array>;
 }
 
-/** The path of the installed program. A program with the pinned hash stays and may run; nothing unchecked ever takes its place. */
 export async function installTypst({ home, target, pins, download }: InstallInput): Promise<string> {
   const pin = pins.targets[target];
   if (!pin) throw new RenderError(`The workbook engine has no pinned Typst for ${target}.`);
@@ -36,7 +33,6 @@ export async function installTypst({ home, target, pins, download }: InstallInpu
   if (sha256(archive) !== pin.archiveSha256) throw new RenderError(`The archive ${url} is not the pinned file.`);
   const place = dirname(program);
   await mkdir(dirname(place), { recursive: true });
-  // Beside the final place, so that the last step is one rename on one disk.
   const work = await mkdtemp(`${place}-`);
   try {
     await writeFile(join(work, "typst.tar.xz"), archive);

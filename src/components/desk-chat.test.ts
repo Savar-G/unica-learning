@@ -177,7 +177,6 @@ it("shows only the approved Maya line at the cap", async () => {
 describe("#534: the board in a chat", () => {
   const OUTBOX = `unica-chat-ink:${id}`;
   const accepted = (c: Change) => { if (!c.ok) throw Error(c.reason); return c.history; };
-  /** A line of the child's at `x`, after the board's last event. */
   const drawn = (h: Change | BoardHistory, x: number) => {
     const from = "ok" in h ? accepted(h) : h;
     const at = from.events.length * 1000 + 1000;
@@ -216,12 +215,10 @@ describe("#534: the board in a chat", () => {
     const one = drawn(takePen(createHistory(), 100), 0.4);
     await act(async () => state.saveBoard(id, one));
     await advance(2000);
-    // A second line later: only the new event goes.
     await act(async () => state.saveBoard(id, drawn(one, 0.6)));
     expect(await send("end")).toBe(true);
     expect(urls).toEqual(["/api/desk/chat", "/api/desk/chat/board", "/api/desk/chat/board", "/api/desk/chat"]);
     expect(bodies.map((b) => [b.from, b.events.length])).toEqual([[1, 2], [3, 1]]);
-    // The call holds it all: nothing waits on the device.
     expect(localStorage.getItem(OUTBOX)).toBeNull();
   });
 
@@ -270,14 +267,12 @@ describe("#534: the board in a chat", () => {
     expect(ended).toBe(true);
     expect(requests.at(-1)?.type).toBe("end");
     expect(localStorage.getItem(OUTBOX)).not.toBeNull();
-    // The next time the desk opens, the ink goes to the call, and the device forgets it.
     boardStatus = 200;
     expect(await reopen(boards)).toBeGreaterThanOrEqual(0);
     expect(JSON.parse(boards.at(-1)!)).toEqual(JSON.parse(boards[0]));
     expect(localStorage.getItem(OUTBOX)).toBeNull();
   });
 
-  /** A chat whose last ink cannot reach the call: it ends, and the ink waits on the device. */
   async function endWithInkLeft(boards: string[], status: () => number) {
     vi.stubGlobal("fetch", async (url: string, options: RequestInit = {}) => {
       if (url.startsWith("/api/desk/chat/board")) {
@@ -292,7 +287,6 @@ describe("#534: the board in a chat", () => {
     await act(async () => { void state.act("end"); await vi.advanceTimersByTimeAsync(60_000); });
     expect(localStorage.getItem(OUTBOX)).not.toBeNull();
   }
-  /** The desk closes (it tries waiting ink once more as it goes) and opens again; the requests of the new desk. */
   const reopen = async (boards: string[]) => {
     await act(async () => root.unmount());
     await advance(100);
@@ -345,19 +339,16 @@ describe("#534: the board in a chat", () => {
     localStorage.clear();
     let saved = accepted(mayaWrites(createHistory(), work, 0));
     saved = drawn(accepted(takePen(saved, 1000)), 0.1);
-    // The board on screen starts from the call's log.
     const boards: BoardHistory[] = [];
     await act(async () => root.render(createElement(ChatBoard, { chat: { ...view(1), batches: [work] }, still: true, restore: inkLog(saved), onBoard: (h: BoardHistory) => boards.push(h) })));
     await advance(5000);
     expect(childStrokes(boards.at(-1)!)).toHaveLength(1);
     expect(inkLog(boards.at(-1)!).slice(0, inkLog(saved).length)).toEqual(inkLog(saved));
-    // While the call has not answered, the board says so and takes no line.
     await act(async () => root.render(createElement(ChatBoard, { chat: { ...view(1), batches: [work] }, still: true, restore: "loading" })));
     expect(host.textContent).toContain("Getting our board back");
     expect(host.querySelector("svg.child-ink")).toBeNull();
     await act(async () => root.unmount());
     root = createRoot(host);
-    // The desk asks the call for this chat's log when it picks the chat up again.
     const gets: string[] = [];
     vi.stubGlobal("fetch", async (url: string, options: RequestInit = {}) => {
       if (url.startsWith("/api/desk/chat/board?")) { gets.push(url); return Response.json({ events: inkLog(saved) }); }
@@ -373,7 +364,6 @@ describe("#534: the board in a chat", () => {
 
 describe("#635: the child's ink in a chat never leaves the device until the call holds it", () => {
   const accepted = (c: Change) => { if (!c.ok) throw Error(c.reason); return c.history; };
-  /** A chat's board with one line of the child's at a place no other test uses. */
   const withLine = () => {
     let h = accepted(takePen(createHistory(), 100));
     h = accepted(drawStroke(h, { erase: false, w: 5, boardWidth: 800, page: 1, pts: [[0.123, 0.7, 200], [0.2, 0.75, 300]] }));
@@ -388,14 +378,12 @@ describe("#635: the child's ink in a chat never leaves the device until the call
 
   it("R635-1: a save still on its way when the chat ends keeps the board on the device", async () => {
     localStorage.clear();
-    // The board's request answers only after 3 s, and then with a server error.
     stub((options) => new Promise((resolve, reject) => {
       const timer = setTimeout(() => resolve(Response.json({ error: "unavailable" }, { status: 503 })), 3000);
       options.signal?.addEventListener("abort", () => { clearTimeout(timer); reject(new DOMException("too long", "AbortError")); });
     }));
     await render(); await send("start");
     await act(async () => state.saveBoard(id, withLine()));
-    // The save 1.5 s after the change is on its way when the child ends the chat.
     await advance(1600);
     await act(async () => { void state.act("end"); await vi.advanceTimersByTimeAsync(60_000); });
     expect(requests.at(-1)?.type).toBe("end");
@@ -420,14 +408,12 @@ describe("#639: ink stays on the device until the call holds it", () => {
     const at = from.events.length * 1000 + 1000;
     return accepted(drawStroke(from, { erase: false, w: 5, boardWidth: 800, page: 1, pts: [[x, 0.7, at], [x + 0.05, 0.75, at + 100]] }));
   };
-  /** The pen, then two lines: three events. */
   const threeEvents = () => line(line(accepted(takePen(createHistory(), 100)), 0.1), 0.2);
   const local: DraftStore = {
     read: (k) => localStorage.getItem(k), write: (k, v) => (localStorage.setItem(k, v), true),
     remove: (k) => localStorage.removeItem(k), keys: () => Object.keys(localStorage),
   };
   let boards: BoardHistory[];
-  /** The desk's wiring: a chat picked up again, its board started from the call's answer, each change sent back. */
   function Desk() {
     const chat = useDeskChat(reply(1).usage, { book, page: 1, question: 1 }, CHILD);
     useLayoutEffect(() => { state = chat; }, [chat]);
@@ -436,7 +422,6 @@ describe("#639: ink stays on the device until the call holds it", () => {
       onBoard: (h: BoardHistory) => { boards.push(h); chat.saveBoard(chat.chat!.id, h); },
     }) : null;
   }
-  /** The call: GET answers what it holds, POST answers from `post`. */
   const theCall = (held: () => unknown[], post: (body: { from: number; events: unknown[] }, raw: string) => Response | Promise<Response>) =>
     vi.stubGlobal("fetch", async (url: string, options: RequestInit = {}) => {
       if (url.startsWith("/api/desk/chat/board?")) return Response.json({ events: held() });
@@ -517,7 +502,6 @@ describe("#639: ink stays on the device until the call holds it", () => {
     const sizes: number[] = [];
     theCall(() => [], (body, raw) => {
       sizes.push(new TextEncoder().encode(raw).length);
-      // As the route and the database do: too big is refused, one append a second.
       if (raw.length > 1_000_200) return Response.json({ error: "invalid" }, { status: 400 });
       if (waiting) return Response.json({ error: "busy", held }, { status: 429 });
       waiting = true;
@@ -557,7 +541,6 @@ describe("#639: ink stays on the device until the call holds it", () => {
     for (const keepDraft of [true, false]) {
       localStorage.clear(); sessionStorage.clear();
       const whole = threeEvents();
-      // A third line whose time overlaps the line before it, as a board that fell behind sends it.
       const late = inkLog(line(accepted(takePen(createHistory(), 100)), 0.9))[1];
       const server: unknown[] = [...inkLog(whole), late];
       theCall(() => server, (body) => {
@@ -606,12 +589,10 @@ describe("#639: ink stays on the device until the call holds it", () => {
     await act(async () => { void state.act("end").then((ok) => { ended = ok; }); await vi.advanceTimersByTimeAsync(500); });
     expect(ended).toBe(true);
     expect(localStorage.getItem(OUTBOX)).toBeNull();
-    // One at a time, so a desk with much old ink makes one request at once.
     await advance(60_000);
     expect(most).toBe(1);
     expect(started).toHaveLength(8);
     expect(oldLeft()).toBe(0);
-    // The next desk load asks about none of them.
     await act(async () => root.unmount());
     await advance(100);
     root = createRoot(host);
@@ -684,13 +665,11 @@ describe("#639: ink stays on the device until the call holds it", () => {
       const left = JSON.stringify({ acked: 0, events: log, child: SIBLING });
       localStorage.setItem(OUTBOX, left);
       const posts: { id: string; from: number }[] = [];
-      // This child's desk would be told not_found, as the route answers for another child's chat.
       ask(posts, () => Response.json({ error: "not_found", held: 0 }, { status: 404 }));
       await render(1, CHILD); await advance(60_000);
       expect(posts).toEqual([]);
       expect(localStorage.getItem(OUTBOX)).toBe(left);
       await next();
-      // And it goes nowhere as this desk's page goes away.
       await render(1, CHILD); await advance(100);
       await act(async () => { window.dispatchEvent(new Event("pagehide")); await vi.advanceTimersByTimeAsync(0); });
       expect(posts).toEqual([]);
@@ -749,7 +728,6 @@ describe("#639: ink stays on the device until the call holds it", () => {
 
   describe("#652: a send of one child's desk never goes on under another's", () => {
     const box = () => JSON.parse(localStorage.getItem(OUTBOX) ?? "null") as { acked: number; events: unknown[]; child?: string } | null;
-    /** This child's desk with ink the call has not taken: its send was told "busy" and waits to try again. */
     async function waitingSend(posts: unknown[], answerNow: { fn: () => Response }) {
       localStorage.clear();
       theCall(() => [], (body) => { posts.push(body); return answerNow.fn(); });
@@ -760,7 +738,6 @@ describe("#639: ink stays on the device until the call holds it", () => {
       expect(box()?.child).toBe(CHILD);
     }
     const busy = () => Response.json({ error: "busy", held: 0 }, { status: 429 });
-    // Under a sibling's desk the call is not this desk's: before #652 the route answered not_found for that too.
     const sibling = () => Response.json({ error: "not_found", held: 0 }, { status: 404 });
 
     it("stops when the desk closes, so a later answer under a sibling's desk never removes this child's ink", async () => {

@@ -22,7 +22,6 @@ import {
 } from "./printed-line";
 import { answerValues, completeAnswer } from "./unproved-answers";
 
-// The whole chain with its blanks filled in, or the values themselves.
 function filledValues(expr: Expr | null, values: readonly string[]): readonly string[] {
   if (expr?.kind === "word") return typeof expr.expr === "string" ? values : filledValues(expr.expr, values);
   if (expr?.kind !== "chain") return values;
@@ -30,8 +29,6 @@ function filledValues(expr: Expr | null, values: readonly string[]): readonly st
   return expr.terms.map((term) => (term === null ? values[next++] : String(term)));
 }
 
-// One number must be one of the answers (never a printed term); a list must be all the answers in
-// order or the whole chain.
 function listFits(list: readonly string[], values: readonly string[], filled: readonly string[]): boolean {
   if (list.length === 1) return values.some((v) => sameValue(v, list[0]));
   return [values, filled].some((all) => all.length === list.length && all.every((v, i) => sameValue(v, list[i])));
@@ -45,8 +42,6 @@ function multiVerdict(text: string, expr: Expr | null, computed: ComputedMultiAn
   return lists.some((list) => listFits(list, values, filled)) ? "match" : "differs";
 }
 
-// One number against one computed answer. A division with remainder may print its quotient alone;
-// a decimal there is a result that code does not compute.
 function numberVerdict(value: string, computed: ComputedSingleAnswer): LineVerdict {
   if (sameValue(value, computed.value)) return "match";
   if ((computed.remainder ?? 0) === 0) return "differs";
@@ -56,7 +51,6 @@ function numberVerdict(value: string, computed: ComputedSingleAnswer): LineVerdi
 
 interface StepText {
   text: string;
-  // The numbers that the step prints as answers: see stepNumbers; also the result of an equation.
   numbers: string[];
   isRemainder: boolean;
   line: PrintedLine | null;
@@ -75,15 +69,12 @@ function allOf(numbers: readonly string[], verdictOf: (value: string) => LineVer
   return verdicts.length > 0 && verdicts.every((v) => v === "match") ? "match" : "unknown";
 }
 
-// The value of the left side of an equation whose own two sides are not equal (a division with
-// remainder may print its quotient alone).
 function falseLeftSide(step: StepText): string | null {
   if (!step.line || wrongResult(step.line) === null) return null;
   const left = computeExprAnswer(exprOfLine(step.line));
   return left?.kind === "single" && numberVerdict(step.numbers[0], left) === "differs" ? left.value : null;
 }
 
-// What a part that code cannot compute says about a step: its shown answer is all that is known.
 function shownVerdict(step: StepText, part: ExamplePart): LineVerdict {
   if (!isConcreteAnswer(part.shown_answer)) return part.expr === null ? "differs" : "unknown";
   const shown: string[] = normalizeAnswerCompare(plainMinus(part.shown_answer)).match(/-?\d+(?:\.\d+)?(?: R\d+)?/g) ?? [];
@@ -107,7 +98,6 @@ function answerVerdict(step: StepText, part: ExamplePart): LineVerdict {
   return allOf(step.numbers, (value) => multiVerdict(value, part.expr, computed));
 }
 
-// A step of kind "answer" or "remainder" must print an answer (or remainder) of one of the parts.
 function stepConflict(step: ExampleStep, parts: readonly ExamplePart[], path: string): AnswerNote[] {
   if (!isConcreteAnswer(step.printed) || (step.shows !== "answer" && step.shows !== "remainder")) return [];
   const read = readStep(step.printed);
@@ -143,8 +133,6 @@ function shownConflict(part: ExamplePart, path: string): AnswerNote[] {
   return [{ kind: "answer_differs", path, message: `${path}: shown "${shown}", computed "${values}"` }];
 }
 
-// The parts of an example. The one part of an example that stores its question as notation or not
-// at all takes the expression of the one setup line, when that has one exact answer.
 function partsWithLineExpr(example: Example, steps: readonly ExampleStep[]): ExamplePart[] {
   const [part] = example.parts;
   const stored = part?.expr ?? null;
@@ -169,9 +157,6 @@ function exampleConflicts(example: Example, path: string): AnswerNote[] {
   ];
 }
 
-// Worked examples whose shown answers, answer steps or remainder steps conflict with the answers
-// that code computes from the expressions. Never changes the record; used by compare (not by
-// reference:check, where a person decides).
 export function findExampleAnswerConflicts(
   record: ReferenceRecord | null | undefined,
 ): AnswerNote[] {
@@ -179,8 +164,6 @@ export function findExampleAnswerConflicts(
   return record.examples.flatMap((example, ei) => exampleConflicts(example, `examples[${ei}]`));
 }
 
-// The same finder on the final record and on the reading of each reader. Reader a is not listed
-// again when the final record is reader a's fresh record.
 export function collectRecordFindings(
   find: (record: ReferenceRecord | null | undefined) => readonly AnswerNote[],
   finalRecord: ReferenceRecord | null | undefined,

@@ -18,18 +18,13 @@ import {
 import { demoAnswers } from "@/lib/admin-templates-demo";
 import { duration, levelText } from "@/lib/admin-view";
 
-/** Sample questions drawn from the template, with fixed seeds, so the page shows the same ones each time. */
 const SAMPLE_SEEDS = [1, 2, 3];
 
-// One question template (#199; restyled for D-313, D-315): its BC standard, its numbers across children as tiles, every
-// wrong answer chosen as a ranked bar list, and sample questions as cards with their coded wrong answers. The template's
-// own facts sit in a closed section. Admins only; ?demo=1 in local development as the table.
 export default async function TemplatePage({ params, searchParams }: PageProps<"/admin/templates/[id]">) {
   const id = decodeURIComponent((await params).id);
   const query = await searchParams;
   const demo = query.demo === "1" && process.env.NODE_ENV === "development";
   const admin = demo ? null : await requireAdmin();
-  // The "Show test families" switch (D-313) decides whether test families count here.
   const filters = { ...parseTemplateFilters(query), withTests: await showTestFamilies() };
   const stats = admin ? await templateStats(admin, filters, id) : countAnswers(demoAnswers(), filters).filter((s) => s.template_id === id);
   const bands = Object.entries(BANKS).filter(([, bank]) => bank.some((t) => t.id === id)).map(([band]) => band);

@@ -1,17 +1,3 @@
-// UNI-407 follow-up: 20261213235959_voided_workbook_follow_up on PostgreSQL 17, after 20261213222847_admin_workbook_controls.
-// No hosted URL, password or key, and no real family: every row is synthetic. It builds the minimal schema of
-// scripts/admin-workbook-controls/fixture.sql and scripts/voided-workbook-follow-up/fixture.sql, adds the functions the
-// follow-up patches or calls with their bodies from their migrations, applies 20261213222847, then
-//   * reproduces the two review findings of #1750 on that schema: admin_production_books does not read the v2 Book 1 that
-//     replaces voided v1 Books 1 and 2 (P1), and a voided book still takes a comment and an edit (P2);
-//   * applies the follow-up twice (it must be safe to apply twice): the edit left queued on the book voided before it is
-//     stopped once, and each gate is patched once;
-//   * runs scripts/voided-workbook-follow-up/hosted.sql, the rolled-back probe the coordinator also runs on the hosted
-//     database, checks that every step passed and that no synthetic row is left;
-//   * checks the v2 Book 1 case, which the hosted probe leaves out (a hosted v2 row needs a frozen bank snapshot).
-// Registered in scripts/database-tests.json (first-book fixture): it runs in one transaction that it rolls back, in place
-// of the fixture's stand-in schemas, so nothing is left for the next test. On its own, on in-process PGlite:
-// PGLITE_MODULE=<path to @electric-sql/pglite/dist/index.js> node supabase/tests/voided_workbook_follow_up.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -24,7 +10,6 @@ const PRIOR = "20261213222847_admin_workbook_controls.sql";
 const UNDER_TEST = "20261213235959_voided_workbook_follow_up.sql";
 const PROBE = "scripts/voided-workbook-follow-up/hosted.sql";
 
-/** The text from `start` (included) up to `end` (excluded, or the end of the file). */
 const slice = (text, start, end) => {
   const from = text.indexOf(start);
   assert.ok(from >= 0, `missing ${start}`);
@@ -33,7 +18,6 @@ const slice = (text, start, end) => {
   return text.slice(from, to);
 };
 
-/** A script's own transaction as a savepoint, so it runs inside the caller's transaction and never commits it. */
 function nested(text, name) {
   assert.equal(text.match(/^begin;$/gm)?.length, 1, `${name} opens one transaction`);
   const end = text.match(/^(commit|rollback);$/gm);
@@ -42,7 +26,6 @@ function nested(text, name) {
     .replace(/^(commit|rollback);$/m, end[0] === "commit;" ? `release savepoint ${name};` : `rollback to savepoint ${name};`);
 }
 
-/** The functions 20261213222847 patches, from their migrations, as supabase/tests/admin_workbook_controls.mjs loads them. */
 async function priorFunctions(db) {
   await db.exec(slice(migration("20261208183257_workbook_v2_families.sql"), "create or replace function public.is_v2_family", "-- The family admin page"));
   await db.exec(slice(migration("20261202090000_workbook_v2_issued_history.sql"), "create or replace function public.workbook_v2_history_version", "-- Keep the installed item count"));
@@ -56,7 +39,6 @@ async function priorFunctions(db) {
   await db.exec(slice(migration("20261212185933_workbook_start_alerts.sql"), "create function public.claim_workbook_start_alerts", "revoke all on function public.claim_workbook_start_alerts"));
 }
 
-/** The functions the follow-up patches or the probe calls, as their newest migrations wrote them, with their grants. */
 async function functions(db) {
   const routing = migration("20261107042155_workbook_comment_routing.sql");
   const ledger = migration("20261102_workbook_edit_call_ledger.sql");
@@ -82,8 +64,6 @@ async function functions(db) {
     slice(migration("20261107042201_workbook_layout_review.sql"), "create function public.claim_workbook_layout_edit", "revoke all on function public.claim_workbook_layout_edit"),
   ];
   for (const part of parts) await db.exec(part);
-  // The hosted grants: the admin reads to signed-in users, the edit and worker calls to the service role only, and the
-  // checked question finish to no client.
   await db.exec(`
     grant all on public.workbook_edit_calls to service_role; grant select on public.workbook_edit_calls to authenticated;
     revoke execute on function public.is_admin(), public.admin_production_runs(), public.admin_production_books() from public, anon;
@@ -105,7 +85,6 @@ async function functions(db) {
   `);
 }
 
-/** The schema and functions as they were before the follow-up, with 20261213222847 applied. Needs an open transaction. */
 export async function install(db) {
   await db.exec(file("scripts/admin-workbook-controls/fixture.sql"));
   await db.exec(file("scripts/voided-workbook-follow-up/fixture.sql"));
@@ -114,7 +93,6 @@ export async function install(db) {
   await db.exec(nested(migration(PRIOR), "uni407_prior"));
 }
 
-/** The checks, on `db`, inside a transaction the caller rolls back. */
 async function check(db) {
   const one = async (text, args = []) => (await db.query(text, args))[0];
   await install(db);
@@ -136,7 +114,6 @@ async function check(db) {
       values ('${WE}', 1, '${P}', '${CE}', 'generated', null, '{"pages":[]}');
   `);
   for (const id of [B1, B2, WE]) assert.equal((await one(`select public.admin_void_workbook($1, 'Moved to v2', $2, 'a@example.invalid') as r`, [id, ADMIN])).r.status, "voided");
-  // The v2 Book 1 that replaces the voided v1 Books 1 and 2.
   await db.exec(`insert into public.workbooks(id, parent_id, child_id, number, levels, status, generator) values ('${V2}', '${P}', '${C}', 1, '{4}', 'draft', 'v2')`);
   const asAdmin = async (text) => {
     await db.exec(`savepoint uni407_admin; select set_config('request.jwt.claim.sub', '${ADMIN}', true); set local role authenticated;`);
@@ -144,9 +121,7 @@ async function check(db) {
   };
   const books = () => asAdmin(`select id from public.admin_production_books() where child_id = '${C}'`);
 
-  // The findings, before the follow-up. P1: the floor is the voided Book 2, so the v2 Book 1 is not read.
   assert.deepEqual(await books(), [B2], "P1 reproduced: only the voided Book 2 is read, not the v2 Book 1");
-  // P2: the voided book still takes a comment and an edit, and the edit stays queued for a worker.
   const comment = (await one(`select public.save_workbook_comment($1, 1, $2::jsonb, $3, 'a@example.invalid') as r`,
     [WE, JSON.stringify({ page: 1, question: 1, x: 0.5, y: 0.5, note: "Use apples" }), ADMIN])).r;
   assert.equal(comment.status, "saved", "P2 reproduced: a voided book takes a comment");
@@ -161,7 +136,6 @@ async function check(db) {
     const body = (await one(`select pg_get_functiondef($1::regprocedure) as d`, [fn])).d;
     assert.equal(body.split(text).length, 2, `${fn} is patched once after two applies`);
   }
-  // The edit queued on the book voided before the follow-up is stopped once, with its sent comment.
   assert.deepEqual(await one(`select status, error from public.workbook_edits where id = $1`, [sent.id]),
     { status: "failed", error: "This workbook was voided. The edit stopped." });
   assert.equal((await one(`select status from public.workbook_comments where id = $1`, [comment.id])).status, "failed");
@@ -183,15 +157,12 @@ async function check(db) {
   }
   assert.deepEqual(await counts(), before, "the probe leaves no synthetic row");
 
-  // P1 fixed: the v2 Book 1 is read with the voided books.
   assert.deepEqual(await books(), [B1, B2, V2].sort(), "the v2 Book 1 is read beside the voided v1 Books 1 and 2");
   console.log("voided_workbook_follow_up: passed", answer.checks);
 }
 
-/** Every row of a pg answer: one result, or an array of them for a script. */
 const rowsOf = (answer) => [answer].flat().flatMap((r) => r?.rows ?? []);
 
-/** Registered test (scripts/database-tests.json): the first-book fixture's database, with its stand-in schemas set aside. */
 export default async function run({ db }) {
   await db.query("begin");
   try {

@@ -52,7 +52,6 @@ function result(status: PlacementStatus, over: Partial<PlacementResult> = {}): P
   };
 }
 
-/** Stored answers: for each level name, `correct` right answers then wrong ones up to `asked`. */
 function answersIn(levels: Record<string, readonly [correct: number, asked: number]>): RecordedAnswer[] {
   return Object.entries(levels).flatMap(([name, [correct, asked]]) =>
     Array.from({ length: asked }, (_, i) => ({ levelId: `lvl-${name}`, topicId: `${name}-1`, questionId: `${name}-q${i}`, right: i < correct })),
@@ -68,7 +67,6 @@ function input(over: Partial<V2ReportInput> = {}): V2ReportInput {
 }
 
 const JARGON = /not-assessed|not-asked|not-reached|not-finished|not-passed|passed-test-questions|builds-on|cutStep|rootCause|\bhole\b|lvl-|v2-test|Pagewise|undefined|null|NaN/;
-/** Every string a parent can read in the view. */
 const textsOf = (view: V2ReportView): string[] => [
   view.headline, view.subline, view.whereText, view.gapsNote, view.factsLine, view.dateLabel, view.regionLabel ?? "",
   view.workingLevelLabel ?? "", view.startTopicLabel ?? "", view.earlySignNote ?? "", view.reportOnlyNote ?? "",
@@ -80,7 +78,6 @@ const visibleText = (html: string) => html.replace(/<[^>]+>/g, " ").replace(/&#x
 function expectPlain(texts: readonly string[]) {
   for (const text of texts) {
     expect(text).not.toMatch(JARGON);
-    // A space after every full stop and colon (numbers such as "10,000" have no stop).
     expect(text).not.toMatch(/[.:][A-Za-z]/);
   }
 }
@@ -331,7 +328,6 @@ describe("the level bars (P8, P9)", () => {
       result: result("placed", {
         start: ref("6", 1),
         levelEvidence: evidence(evidenceOf),
-        // Level 5 was passed by a jump: no answers, so no bar.
         answers: answersIn({ "3": [5, 5], "4": [4, 5], "6": [2, 5], "7": [0, 3], "8": [1, 1], "9": [1, 2] }),
       }),
     }));
@@ -451,7 +447,6 @@ describe("regionLabelOf", () => {
     [{ province: "BC", country: "CA", subdivision: "TX" }, "British Columbia"],
     [{ province: "other", country: "US", subdivision: null }, "United States"],
     [{ province: "other", country: "CA", subdivision: null }, "Canada"],
-    // No country and no named province: the country is not known, so no region is named (the report asks for it).
     [{ province: "other", country: null, subdivision: null }, null],
     [{ province: null, country: null, subdivision: null }, null],
     [{ province: "other", country: null, subdivision: "BC" }, null],
@@ -468,7 +463,6 @@ describe("regionLabelOf", () => {
   });
 });
 
-/** An invented 12-level ladder with the report's level names: six topics a level, key topics 1, 4 and 6. */
 function engineLadder(): Ladder {
   return LEVELS.map(({ levelId, levelName }) => ({
     id: levelId,
@@ -488,7 +482,6 @@ const levelLabelOf = (levelId: string) => {
   return name.startsWith("Calc") ? name : `Level ${name}`;
 };
 
-/** Runs the real engine with a scripted child; the result and every answer. */
 function engineRun(grade: number, child: (question: ServedQuestion, index: number) => boolean) {
   let state = start({ grade, ladder: engineLadder(), rules: DEFAULT_PLACEMENT_RULES, seed: 7 });
   const asked: { question: ServedQuestion; right: boolean }[] = [];
@@ -501,7 +494,6 @@ function engineRun(grade: number, child: (question: ServedQuestion, index: numbe
   return { outcome: placementResult(state), asked };
 }
 
-/** R6 and R4: every country x v1 province pair, with the purchase step the report and the card routes must agree on. */
 const CAD_STEP = { kind: "purchase", currency: "CAD", monthly: 79.99 } as const;
 const REGION_GRID = (["CA", "US", null] as const).flatMap((country) => (["BC", "AB", "SK", "MB", "ON", "other", null] as const).map((province) => [
   country, province,
@@ -523,8 +515,6 @@ describe("v2Purchase", () => {
     expect(PLAN_PRICES.CAD).toBe(79.99);
   });
 
-  // R1: 3 regions x 2 outcomes. With a USD price every region reaches the step, so the region never closes it; with the
-  // real prices only the missing USD price stops a US family.
   it.each(regions.flatMap(([place, region]) => (["placed", "early-sign"] as const).map((status) => [place, status, region] as const)))("opens the step in %s for a %s child", (_place, status, region) => {
     const currency = region.country === "US" ? "USD" : "CAD";
     expect(v2Purchase({ status, reportOnly: false, ...region }, WITH_USD)).toEqual({ kind: "purchase", currency, monthly: WITH_USD[currency] });
@@ -537,7 +527,6 @@ describe("v2Purchase", () => {
     expect(opensCardPage({ kind: "none", reason: "clear" })).toBe(false);
   });
 
-  // R2: a Clear child never gets a card checkout, in any region, whatever the prices and the other inputs.
   it("never opens checkout for a Clear child", () => {
     fc.assert(fc.property(
       fc.constantFrom("CA", "US", null, "MX"), fc.constantFrom("BC", "ON", "other", null), fc.boolean(), fc.option(fc.double({ min: 1, max: 500, noNaN: true }), { nil: null }),
@@ -547,7 +536,6 @@ describe("v2Purchase", () => {
     ));
   });
 
-  // UNI-383: with the waitlist setting off, a Level 3 start is sold and a lower one never is.
   it.each(["", "off", "on"])("never sells to a start below Level 3, with the waitlist setting %j", (setting) => {
     vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", setting);
     const bc = { country: "CA", province: "BC" };
@@ -607,8 +595,6 @@ describe("v2Purchase", () => {
     if (!currency) expect(v2Purchase({ status: "placed", reportOnly: false, ...child }, WITH_USD)).toEqual({ kind: "none", reason: "no-region" });
   });
 
-  // R6: CAD needs positive evidence. The Add child form saves a v1 province and no country, so (null, "other") may be a
-  // US family: no region, no step. The reviewer's case is the row (null, "other").
   it.each(REGION_GRID)("decides the step of a child in country %s, province %s: %j", (country, province, purchase) => {
     for (const status of ["placed", "early-sign"] as const) expect(v2Purchase({ status, reportOnly: false, country, province })).toEqual(purchase);
   });
@@ -616,8 +602,6 @@ describe("v2Purchase", () => {
 
 describe("the report of a real engine run", () => {
   it("calls a level mastered after a 4-of-5 check 'passed the checks', never 'all right'", () => {
-    // Knows up to Level 7, but misses the first question of each Level 7 topic: the probe fails, then every key topic
-    // passes its check, one of them 4 of 5.
     const seen = new Map<string, number>();
     const { outcome, asked } = engineRun(5, (q) => {
       const before = seen.get(q.topicId) ?? 0;
@@ -634,7 +618,6 @@ describe("the report of a real engine run", () => {
       label: "Level 7", state: "mastered", badge: "Mastered", text: "Passed the checks for this level's key topics.",
       bar: { correct: sevens.filter((a) => a.right).length, asked: sevens.length, percent: (sevens.filter((a) => a.right).length / sevens.length) * 100, tone: "passed", caption: `${sevens.filter((a) => a.right).length} of ${sevens.length} correct` },
     });
-    // Every bar matches the answers the run gave in its level.
     for (const fact of view.levelFacts.filter((f) => f.bar)) {
       const mine = asked.filter((a) => levelLabelOf(a.question.levelId) === fact.label);
       expect([fact.bar!.correct, fact.bar!.asked]).toEqual([mine.filter((a) => a.right).length, mine.length]);
@@ -1017,7 +1000,6 @@ describe("buildV2ReportFromStore", () => {
     expect(summary.report.view.headline).toBe("Level 3 looks like the right place for Leah to start.");
   });
 
-  // UNI-324 R1, R2, R4: the purchase step of each region and outcome, as the report page and the card routes read it.
   it.each([
     ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "placed", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
     ["British Columbia", { country: "CA", subdivision: "BC", province: "BC" }, "early-sign", { kind: "purchase", currency: "CAD", monthly: 79.99 }],
@@ -1099,8 +1081,6 @@ describe("buildV2ReportFromStore", () => {
     expect(problems.includes("report_plan_failed")).toBe(failed);
   });
 
-  // UNI-346: whether the region is known does not depend on the result: a Clear child and a check-in with no region still
-  // get the region form, though their purchase step is "clear" or "report-only".
   it.each([
     [{ country: null, province: null }, false], [{ country: null, province: "other" }, false],
     [{ country: null, province: "ON" }, true], [{ country: "CA", province: "other" }, true], [{ country: "US", province: "other" }, true],
@@ -1292,7 +1272,6 @@ describe("supabaseTopicTitles", () => {
 });
 
 describe("supabaseV2ChildReader", () => {
-  /** A secret-key client: the children read gets `child` (an empty list for none), the parents read one family row. */
   const clientWith = (child: Record<string, unknown> | null) => createClient<import("@/lib/database").Database>("https://fixture.invalid", "synthetic-key", {
     auth: { persistSession: false },
     global: { fetch: async (url) => Response.json(String(url).includes("/children") ? (child ? [child] : []) : [{ postal: "V5K 0A1", time_zone: null }]) },
@@ -1317,7 +1296,6 @@ describe("supabaseV2ChildReader", () => {
 
 describe("loadV2ReportView", () => {
   const ATTEMPT = "33333333-3333-4333-8333-333333333333";
-  /** A secret-key client whose every read gets `reply`. */
   const clientAnswering = (reply: () => Response) => createClient<import("@/lib/database").Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async () => reply() } });
 
   it.each([

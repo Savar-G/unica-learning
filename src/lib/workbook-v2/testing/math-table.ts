@@ -1,6 +1,3 @@
-// Reads what the PDF check takes from the pinned STIX Two Math file: the glyph of a character (cmap), the sizes and pieces
-// that Typst may draw a tall sign with (the vertical constructions of the MATH table), and the constants of its scripts. The
-// check itself keeps only the result (checks/math-glyphs.ts), and a test reads it again from the file so that it cannot drift.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { openTypeTable, readCff, type CffFont } from "../checks/cff";
@@ -11,7 +8,6 @@ const u16 = (d: Uint8Array, at: number) => (at + 1 < d.length ? d[at] * 256 + d[
 const i16 = (d: Uint8Array, at: number) => { const v = u16(d, at); return v >= 0x8000 ? v - 0x10000 : v; };
 const u32 = (d: Uint8Array, at: number) => u16(d, at) * 65536 + u16(d, at + 2);
 
-/** The glyph of a character, from the Unicode subtable of format 4 or 12 of a cmap. */
 function glyphOfChar(cmap: Uint8Array, char: number): number | null {
   const tables = u16(cmap, 2);
   for (let i = 0; i < tables; i++) {
@@ -43,7 +39,6 @@ function glyphOfChar(cmap: Uint8Array, char: number): number | null {
   return null;
 }
 
-/** The index of a glyph in a Coverage table, or -1. */
 function coverageIndex(table: Uint8Array, at: number, glyph: number): number {
   const format = u16(table, at);
   const count = u16(table, at + 2);
@@ -62,11 +57,8 @@ export interface Construction { variants: { glyph: number; advance: number }[]; 
 export interface MathFont {
   outlines: CffFont;
   glyphOfChar(char: string): number | null;
-  /** The sizes of a character that Typst may draw, from the smallest, and the pieces that it builds a taller one from, from the bottom up. */
   vertical(char: string): Construction | null;
-  /** Whether a glyph is in the ExtendedShapeCoverage of the MathGlyphInfo table: Typst does not take it as text-like. */
   extendedShape(glyph: number): boolean;
-  /** SuperscriptBaselineDropMax and AxisHeight of the MathConstants table, in units of the font. */
   constants: { superscriptBaselineDropMax: number; axisHeight: number; minConnectorOverlap: number };
 }
 

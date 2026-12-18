@@ -18,10 +18,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// The new placement test (Assessment v2, UNI-321): a child starts with a first name and a grade, no account needed.
-// Behind ASSESSMENT_V2_ENABLED: a closed switch (test families and admins only unless `on`) shows no page at all.
-// During a signup pause, /start keeps the account-first form. Only a page that renders
-// counts as /start opening (StartTestVisit): the referral code and the ad test's first step.
 export default async function PlacementTestPage({ searchParams }: PageProps<"/start/test">) {
   const query = await searchParams;
   if (assessmentStartsPaused()) {

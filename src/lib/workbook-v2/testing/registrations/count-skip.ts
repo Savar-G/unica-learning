@@ -1,5 +1,3 @@
-// The facts of count.skip. The shape counts lines in runs and adds one step at a time; this file looks at every line and
-// every set of blanks (as the bits of a number), and multiplies.
 import type { Step } from "../../contract";
 import { choiceLimit, neverLimit, oftenWide, rangeLimit, step, type LargeSpace, type LimitRule, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
@@ -7,14 +5,12 @@ const r = (min: number, max: number) => ({ min, max });
 interface Ranges { [name: string]: { min: number; max: number } }
 const inRange = (n: number, range: { min: number; max: number }) => n >= range.min && n <= range.max;
 
-/** The steps from easy to hard. */
 const EASY_FIRST = "2 10 5 3 4 6 7 8 9".split(" ").map(Number);
 
 interface Line { start: number; by: number; terms: number }
 const LINES: readonly Line[] = [5, 6, 7, 8, 9, 10].flatMap((terms) => Array.from({ length: 21 * 101 }, (_, i) => ({ start: i % 101, by: Math.floor(i / 101) - 10, terms })))
   .filter(({ start, by, terms }) => Math.abs(by) >= 2 && start + (terms - 1) * by >= 0);
 
-/** Sets of blanks: bit 0 is the first term. */
 interface Blanks { bits: number; many: number; first: number; last: number }
 const placesOf = (bits: number, terms: number): number[] => Array.from({ length: terms }, (_, i) => i + 1).filter((place) => Math.floor(bits / 2 ** (place - 1)) % 2 === 1);
 const hasNeighbours = (bits: number, terms: number): boolean => bits.toString(2).padStart(terms, "0").includes("00");
@@ -67,7 +63,6 @@ function endsOf(limits: Limits): Ends {
 
 const space: LargeSpace = {
   count: (limits) => endsOf(limits).count, easiest: (limits) => endsOf(limits).easiest, hardest: (limits) => endsOf(limits).hardest, widest: (limits) => endsOf(limits).widest,
-  // Every line of 5 terms with a start up to 20, with one blank after the first two terms.
   listed: LINES.filter((l) => l.terms === 5 && l.start <= 20).flatMap((l) => [4, 8, 16].map((bits) => rowsOf(l, bits))),
 };
 
@@ -83,7 +78,6 @@ function read(rows: Rows): Printed | null {
   if (Math.abs(by) < 2 || Math.abs(by) > 10 || line.start > 100 || places.length < 1 || places.length > 5 || values.some((v, i) => v < 0 || (printed[i] !== null && printed[i] !== v))) return null;
   const answers = places.map((place) => String(values[place - 1]));
   const size = Math.abs(by);
-  // A blank with no printed term in front of it is worked back from the term after it, the last one of them first.
   const lead = places.filter((place, i) => place === i + 1);
   const sentence = (from: number, to: number): Step => step(`${from} ${to > from ? "+" : "-"} ${size} = ${to}`);
   return {
@@ -95,14 +89,12 @@ function read(rows: Rows): Printed | null {
 }
 
 const range = (min: number, max: number) => oftenWide(rangeLimit(min, max), r(min, max));
-/** Every blank stands in the range. */
 const placesLimit: LimitRule = { ...range(1, 10), allows: (feature, limit) => Array.isArray(feature) && feature.every((place: number) => inRange(place, limit as { min: number; max: number })) };
 
 const WIDE: Limits = { step: r(2, 10), direction: "either", start: r(0, 100), offStep: "allowed", terms: r(5, 10), blanks: r(1, 5), places: r(1, 10) };
 const PLAIN: Limits = { ...WIDE, offStep: "never", direction: "up", places: r(3, 10) };
 const ONE_LINE: Limits = { ...PLAIN, step: r(5, 5), start: r(10, 10), terms: r(5, 5) };
 const q = (text: string): Rows => text.split(" ");
-/** One question for each text between bars. */
 const each = (texts: string): Rows[] => texts.split(" | ").map(q);
 
 export const skipCountRegistration: ShapeRegistration = {

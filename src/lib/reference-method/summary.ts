@@ -8,7 +8,6 @@ const MAX_TEXT = 600;
 export interface SummaryContext {
   key: MethodKey;
   evidence: TopicEvidence;
-  // The trusted view of each page that gives facts (evidence.ts).
   views: ReadonlyMap<string, Record<string, unknown>>;
 }
 
@@ -32,7 +31,6 @@ function checkText(sentence: MethodSentence, ctx: SummaryContext, fail: Fail): v
   }
 }
 
-// Only a worked example of the same step is a method (evidence.ts).
 function checkSteps(sentence: MethodSentence, ctx: SummaryContext, fail: Fail): void {
   for (const id of sentence.steps ?? []) {
     const step = ctx.evidence.steps.find((s) => s.id === id);

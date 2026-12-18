@@ -8,13 +8,11 @@ import { newToken } from "@/lib/sign-in-link";
 
 vi.mock("server-only", () => ({}));
 
-// The weekly Maya email (#332) through its public run and store interfaces.
 const ORIGIN = "https://unicalearning.com";
 const priya: WeeklyParent = { id: "p1", name: "Priya Shah", email: "priya@family.ca", postal: "V3S 1A1" };
 const leah: WeeklyChild = { id: "c1", parentId: "p1", firstName: "Leah" };
 const sam: WeeklyChild = { id: "c2", parentId: "p1", firstName: "Sam" };
 
-/** 2026-11-02 at hh:mm in Vancouver (permanent PDT, UTC-7). */
 const pdt = (day: number, hh: number, mm = 0) => Date.UTC(2026, 10, day, hh + 7, mm);
 
 let n = 0;
@@ -81,14 +79,11 @@ describe("one email per parent per week", () => {
     expect(m.text).toContain("Maya: Hi Leah, I'm Maya, an AI teaching assistant.");
     expect(m.text).toContain("Leah: I don't get the tens <b>");
     expect(m.text).not.toContain("{child}");
-    // HTML: the child's words are escaped.
     expect(m.html).toContain("I don&#39;t get the tens &lt;b&gt;");
     expect(m.html).not.toContain("<b>");
-    // One claim row for (parent, week start), sent, and a copy kept.
     expect(store.rows()).toMatchObject([{ kind: "maya_weekly", parentId: "p1", weekStart: "2026-11-02", status: "sent", attempts: 1 }]);
     expect(store.copies).toHaveLength(1);
     expect(store.copies[0].copy.outcome).toBe("sent");
-    // A later run sends nothing more for that week.
     expect(await run(pdt(9, 9))).toMatchObject({ due: 0, sent: 0 });
     expect(mail.delivered).toHaveLength(1);
   });
@@ -279,7 +274,6 @@ describe("no-call weeks", () => {
   it("send nothing", async () => {
     const { store, mail, run } = setup([note({ endedAt: pdt(2, 15) })]);
     await run(pdt(9, 7));
-    // The next two weeks have no calls.
     expect(await run(pdt(16, 8))).toMatchObject({ due: 0, sent: 0 });
     expect(await run(pdt(23, 8))).toMatchObject({ due: 0, sent: 0 });
     expect(mail.delivered).toHaveLength(1);
@@ -308,7 +302,6 @@ describe("unsubscribe", () => {
     expect(m.text).toContain(`Turn off these Maya emails: ${ORIGIN}/unsubscribe?t=${token}`);
     expect(m.html).toContain(`${ORIGIN}/unsubscribe?t=${token}`);
     expect(m.headers).toEqual({ "List-Unsubscribe": `<${ORIGIN}/api/unsubscribe?t=${token}>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
-    // CASL footer: business name, mailing address, website, why.
     expect(m.text).toContain("16557 87A Ave");
     expect(m.text).toContain("unicalearning.com");
     expect(m.text).toContain("You get one Maya email each week when your family has calls with Maya.");

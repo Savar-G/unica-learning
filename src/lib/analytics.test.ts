@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createAnalytics, FUNNEL_EVENT_PROPS, funnelPage, sanitizeProps, scrubEvent, type Client } from "@/lib/analytics";
 
-// PostHog is the system boundary: a fake client records what reaches it.
 function withConsent() {
   const calls: unknown[][] = [];
   const client: Client = {
@@ -41,7 +40,6 @@ describe("events sent as the page goes away (#72)", () => {
 });
 
 describe("the admin area sends nothing (#77)", () => {
-  // The visitor accepted analytics; `path` is the page they are on.
   function onPage(start: string) {
     const page = { path: start };
     const calls: unknown[][] = [];
@@ -114,7 +112,6 @@ describe("the admin area sends nothing (#77)", () => {
   });
 });
 
-// R349-3: a page's QR code (/tutor/p/<token>) never reaches PostHog with its token, in any URL or path field.
 describe("QR tokens in analytics", () => {
   it("are hidden in the current URL, the path, the previous page and the referrer", () => {
     const event = scrubEvent({
@@ -154,7 +151,6 @@ describe("the launch funnel's events in PostHog's last gate (UNI-332)", () => {
   const EMAIL = "parent@example.com";
   const TOKEN = "t".repeat(43);
 
-  /** The real before_send of a page on `path`, with consent. */
   async function beforeSendOn(path: string) {
     let config: { before_send?: (event: unknown) => unknown } = {};
     const client: Client = {
@@ -173,7 +169,6 @@ describe("the launch funnel's events in PostHog's last gate (UNI-332)", () => {
     return (event: unknown) => config.before_send!(event) as { event: string; properties: Record<string, unknown>; $set?: unknown; $set_once?: unknown } | null;
   }
 
-  /** An event as posthog-js builds it before before_send: the SDK's page, campaign, referrer and device fields too. */
   const sdkEvent = (event: string, own: Record<string, unknown>, page = `https://unicalearning.com/account/report/${ATTEMPT}?utm_source=${EMAIL}`) => ({
     uuid: "0193a1b2-c3d4-7e5f-8a9b-0c1d2e3f4a5b",
     event,
@@ -200,7 +195,6 @@ describe("the launch funnel's events in PostHog's last gate (UNI-332)", () => {
     $host: "unicalearning.com",
   };
 
-  /** No email, attempt id, token, query string or grade survives anywhere in what reaches PostHog. */
   function expectNothingPrivate(sent: unknown) {
     const text = JSON.stringify(sent);
     for (const secret of [EMAIL, "%40", ATTEMPT, TOKEN, "utm_", "?", "#", "grade", "Asha", "L5", "mail.example.com", "Mozilla", "Vancouver"]) {

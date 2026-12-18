@@ -1,7 +1,3 @@
-// Coordinate grids: a bounded range of whole-number x and y values, one cell per unit, numbered along the bottom and
-// left edges, with the axes where the range holds zero. Points are named by one capital letter and given as
-// mathematical values, never positions: the code maps them through the grid. Parts: "point-A", "x-axis", "y-axis",
-// "origin".
 import { glyphStrokes, missingGlyphs, refuse, type LocalStroke, type LocalTarget } from "@/lib/board/representation";
 import { around, ellipse, fields, int, invalid, list, serpentine, type ModelKind } from "@/lib/board/model-kind";
 import type { Point } from "@/lib/board/glyphs";
@@ -18,7 +14,6 @@ export interface CoordinateGridSpec {
 
 export const GRID_LIMITS = { value: 10, xSpan: 16, ySpan: 10, points: 8 } as const;
 
-/** Cells kept left of the grid for the y numbers, and around it for the x numbers and point names. */
 const LEFT = 2;
 const TOP = 1;
 const RIGHT = 1;
@@ -30,7 +25,6 @@ const gx = (spec: CoordinateGridSpec, x: number) => LEFT + (x - spec.xMin);
 const gy = (spec: CoordinateGridSpec, y: number) => TOP + (spec.yMax - y);
 const at = (spec: CoordinateGridSpec, x: number, y: number): Point => [gx(spec, x), gy(spec, y)];
 const hasZero = (min: number, max: number) => min <= 0 && max >= 0;
-/** The grid's edges in cells, and which axes the range holds. */
 const frame = (spec: CoordinateGridSpec) => ({
   left: gx(spec, spec.xMin),
   right: gx(spec, spec.xMax),
@@ -42,7 +36,6 @@ const frame = (spec: CoordinateGridSpec) => ({
 const size = (spec: CoordinateGridSpec) => ({ w: Math.ceil(LEFT + spec.xMax - spec.xMin + RIGHT), h: Math.ceil(TOP + spec.yMax - spec.yMin + BOTTOM) });
 const numeral = (n: number) => (n < 0 ? `−${-n}` : String(n));
 
-/** The values numbered along an axis: every one, or every second one on a long axis. */
 function numbered(min: number, max: number): number[] {
   const step = max - min > 10 ? 2 : 1;
   const out: number[] = [];
@@ -66,7 +59,6 @@ export const coordinateGrid: ModelKind<CoordinateGridSpec> = {
       names.add(name);
       return { name, x: int(p.x, `point ${name} x`, xMin, xMax), y: int(p.y, `point ${name} y`, yMin, yMax) };
     });
-    // Each name is written in the same spot beside its point, so two points in one place would write over each other.
     for (const [i, p] of points.entries()) {
       const same = points.slice(0, i).find((q) => q.x === p.x && q.y === p.y);
       if (same) invalid(`Points ${same.name} and ${p.name} are both at (${p.x}, ${p.y}).`);
@@ -128,7 +120,6 @@ export const coordinateGrid: ModelKind<CoordinateGridSpec> = {
     for (const p of spec.points) {
       const [x, y] = at(spec, p.x, p.y);
       out.push({ ...base, key: `point-${p.name}`, target: piece(`point-${p.name}`), kind: "circle", layer: "math", width: 0.1, pts: ellipse(x, y, 0.1, 0.1, 10) });
-      // A point's name needs a letter: the placeholder pen has none, so names appear with the real stroke font.
       if (missingGlyphs(glyphs, p.name).length === 0)
         out.push(...glyphStrokes(glyphs, p.name, { x: x + 0.15, y: y - 0.75, w: 0.5, h: 0.6 }, { ...base, target: piece(`point-${p.name}`), layer: "math", width: 0.05 }, `point-${p.name}/name`));
     }

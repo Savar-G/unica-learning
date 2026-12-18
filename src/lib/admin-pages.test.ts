@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { barPercent, callFlagged, callSummary, emailBars, flyerMetrics, reviewSummary, type CallStatRow } from "@/lib/admin-pages";
 import type { FlyerRow } from "@/lib/flyers";
 
-// The summary strips of the remaining admin pages, through the module's public interface.
-
 describe("barPercent", () => {
   it("is a share of the longest bar, with a sliver for any value above 0", () => {
     expect(barPercent(5, 10)).toBe(50);

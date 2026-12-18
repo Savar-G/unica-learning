@@ -1,15 +1,10 @@
-// Seeded random numbers: the same seed and label always give the same sequence.
-// Never use Math.random in the assessment core.
-
 export interface Rng {
-  /** Whole number from min to max, both included. */
   int(min: number, max: number): number;
   pick<T>(items: readonly T[]): T;
   shuffle<T>(items: readonly T[]): T[];
 }
 
-// FNV-1a: turns the seed and a label into a 32-bit start state.
-function hash(text: string): number {
+function fnv1aHash(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
     h ^= text.charCodeAt(i);
@@ -18,8 +13,7 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-// mulberry32
-function generator(state: number): () => number {
+function mulberry32(state: number): () => number {
   let a = state;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -29,9 +23,8 @@ function generator(state: number): () => number {
   };
 }
 
-/** One independent stream per (seed, label), so a change in one part of the test does not shift the others. */
 export function rngFor(seed: number, label: string): Rng {
-  const next = generator(hash(`${seed}:${label}`));
+  const next = mulberry32(fnv1aHash(`${seed}:${label}`));
   const int = (min: number, max: number) => min + Math.floor(next() * (max - min + 1));
   return {
     int,

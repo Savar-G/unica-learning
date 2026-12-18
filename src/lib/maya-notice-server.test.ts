@@ -7,9 +7,6 @@ const state = vi.hoisted(() => ({ agreed: false, client: null as unknown }));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => state.client }));
 import { mayaNoticeDue } from "@/lib/maya-notice-server";
 
-// #529 with #530: a marked test family has chat open, and chat serves Grade 3 and up. A family with only younger children
-// cannot chat, so the notice does not ask it yet. An agreed family is never asked.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const db = (test = true) => createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input) => {
   const table = new URL(String(input)).pathname.split("/").pop();

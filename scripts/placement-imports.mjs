@@ -7,7 +7,6 @@ const extensions = [".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"
 const v1 = "src/lib/assessment/";
 const v2 = "src/lib/assessment-v2/";
 
-// Search from the protected entry points only. Keep one shortest path per rule.
 function shortest(starts, edges, blocked) {
   const paths = starts.map(file => [file]);
   const seen = new Set(starts);
@@ -53,8 +52,6 @@ export function checkPlacementImports(root, files, read = file => readFileSync(j
   const session = shortest(readers, edges, (_, to) => to === v1 + "session.ts" || to === v1 + "adaptive.ts");
   if (session) violations.push({ rule: "assessment-read-boundary", file: session[0],
     message: session.join(" -> ") + ". Import question helpers from assessment/question-template." });
-  // Only the pure placement engine is isolated here. Attempt routing still supports open v1 sessions.
-  // The two existing facts helpers are the only approved entry points into v1.
   const outsideV1 = file => file.startsWith(v1) ? [] : edges(file);
   const path = shortest([...known].filter(f => f.startsWith(v2)), outsideV1, (from, to) =>
     to.startsWith(v1) && !(from === v2 + "facts.ts" && [v1 + "constants.ts", v1 + "facts.ts"].includes(to)));

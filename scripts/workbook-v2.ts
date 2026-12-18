@@ -1,4 +1,3 @@
-// npm run workbook:v2 - builds one book offline from a bank snapshot file (docs/workbook-v2-engine.md).
 import { mkdir, mkdtemp, readdir, readFile, realpath, rename, rm, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { dirname, join, resolve } from "node:path";
@@ -35,14 +34,12 @@ async function readJson(file: string): Promise<unknown> {
   }
 }
 
-/** What the system says about a place that cannot become the folder of a book. Any other error stays as it is. */
 function placeError(error: unknown, folder: string): unknown {
   const code = error instanceof Error && "code" in error ? error.code : null;
   if (code === "ENOTEMPTY" || code === "EEXIST") return new Error(`The folder ${folder} is not empty.`);
   return code === "ENOTDIR" ? new Error(`${folder} is not a folder.`) : error;
 }
 
-/** An older page in the folder could be taken for a page of this book. This look saves the work of a build; `publish` decides. */
 async function checkEmpty(folder: string): Promise<void> {
   const files = await readdir(folder).catch((error: NodeJS.ErrnoException) => {
     if (error.code === "ENOENT") return [];
@@ -63,10 +60,6 @@ function filesOf(book: BuiltBook): [string, string | Uint8Array][] {
   ];
 }
 
-/**
- * Writes the whole book beside the folder, on the same disk, and gives it the name of the folder in one step. The system
- * refuses that step when the folder holds something, so of two processes one wins and a reader never sees a part.
- */
 async function publish(out: string, book: BuiltBook, inputs: [string, string][]): Promise<void> {
   const folder = await realpath(out).catch(() => resolve(out));
   await mkdir(dirname(folder), { recursive: true });
@@ -96,7 +89,6 @@ const sourceFiles: [string, string][] = facePlan ? [
 ] : [];
 await checkEmpty(args.out);
 const renderer = await openRenderer(projectAssets(process.cwd(), homedir(), process.platform, process.arch));
-// A book from the command line is any input for a person to look at; it is not published, so it is checked as a part of a book.
 const result = await buildBook(input, renderer, PART_OF_BOOK);
 if (result.status === "failed") throw new Error(result.problems.join("\n"));
 await publish(args.out, result, sourceFiles);

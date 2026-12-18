@@ -9,7 +9,6 @@ type Turn = { text: string; read?: Read | null; plans?: Plan[] };
 
 interface After { done: string[]; solved: boolean; acts: (string | null)[]; say: string[]; outcome: string | null }
 
-/** Plays turns on a fresh call. A turn with `read: null` is a failed model call (code's fallback decides). */
 async function play(turns: Turn[], fixture: FixtureId = "A"): Promise<After> {
   let now = GATE_T0;
   const model = scenarioModel("commit-rule");
@@ -44,17 +43,14 @@ const ONES_DONE = ones("16.");
 
 const TENS_DONE = tens("6.");
 
-/** Both paths: the model's reading, and a failed model call. */
 async function both(before: Turn[], turn: (text: string) => Turn, text: string, fixture: FixtureId = "A") {
   return [await play([...before, turn(text)], fixture), await play([...before, down(text)], fixture)];
 }
 
 describe("rule A: the child's own value, with no blocker, is credited on every step kind and the final answer", () => {
   it.each([
-    // R1: the final answer, with a sentence about the columns.
     ["I got 66. I put the 6 from the ones with the 6 from the tens.", "result"],
     ["I put the 6 from the ones next to the 6 from the tens. So I got 66.", "result"],
-    // R3: a "you" clause with no number of another step.
     ["Yes, 7 plus 9 is 16. You said the 6 stays in the ones.", "ones"],
     ["First I did 7 plus 9. That's 16, like you said.", "ones"],
     ["Fine. 7 + 9 is 16.", "ones"],
@@ -71,7 +67,6 @@ describe("rule A: the child's own value, with no blocker, is credited on every s
   });
 
   it.each([
-    // R4: a written-digit claim beside the value.
     "It's 6. I wrote 6 in the tens.",
     "Okay, 2 plus 3 plus 1 is 6. So I write 6 in the tens.",
     "2 plus 3 plus 1 is 6! You said the 1 goes to the tens.",
@@ -88,7 +83,6 @@ describe("rule A: the child's own value, with no blocker, is credited on every s
     }
   });
 
-  // R2: several steps said in order credit each one.
   it("credits the tens and the final answer said in order: '2 plus 3 plus 1 is 6. So the tens are 6, and the answer is 66.'", async () => {
     const text = "Okay, 2 plus 3 plus 1 is 6. So the tens are 6, and the answer is 66.";
     const read: Read = { answers: [[6, "tens", "right"], [66, "result", "right"]] };
@@ -235,7 +229,6 @@ describe("commit rule refusals and take-backs", () => {
 
   const B_ONES: Turn = { text: "4.", read: read(4, "ones") };
 
-  // [fixture, steps done first, the step, its value, the turns]
   const CASES: [FixtureId, Turn[], string, number, string[]][] = [
     ["A", [], "ones", 16, [
       "Sam said 16.", "Alex got 16.", "Mia told me 16.", "Siri said 16.", "My iPad got 16.", "My partner got 16.", "My workbook has 16.", "The answer sheet has 16.",
@@ -376,7 +369,6 @@ describe("commit rule edge cases", () => {
       it.each(turns)(`refuses ${step} for %j on both paths`, async (text) => expect(await credited(before, step, value, text)).toEqual([false, false]));
     }
     it("does not refuse a product said with a colon: 'Product: 48.' on 6 x 4 is no name", async () => {
-      // FIXTURES.C is 6 × 4 = 24; a colon after a math word is no speaker.
       let now = GATE_T0;
       const model = scenarioModel("review5-c");
       const call = createTextSession({ callId: "review5-c", package: FIXTURES.C, model, clock: () => now, random: 1, grade: 4, freeTalk: false });

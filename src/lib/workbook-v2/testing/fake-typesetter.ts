@@ -1,16 +1,13 @@
-// What a typesetter reports that draws exactly the model, for tests that need no Typst. Each text is a bar of one size.
 import type { DrawnText, Ink, PageModel, Position, Rect } from "../contract";
 import { roleStyle } from "../type-roles";
 import { notationText } from "../notation";
 
-/** The width and the height of each bar. */
 export const BAR = 8;
 const GAP = 4;
 const NATURAL = { w: BAR, capitals: BAR, above: BAR, below: 0 };
 
 type Line = Omit<DrawnText, "sheet">;
 
-/** Fixed-size glyphs and a stroke for the simple fractions used by the full-book fixture. */
 export function fractionDrawing({ notation, rect, align, role }: Extract<Ink, { kind: "math" }>) {
   if (notation.kind !== "mixed" && !(notation.kind === "frac" && notation.form === "stacked")) return null;
   const { num, den } = notation;
@@ -33,12 +30,10 @@ export function fractionDrawing({ notation, rect, align, role }: Extract<Ink, { 
   return { glyphs, bar, report };
 }
 
-/** The lines of an ink: one for a text, and one for each piece of a flow. */
 export function linesOf(ink: Ink): Line[] {
   if (ink.kind !== "text" && ink.kind !== "flow") return [];
   const { rect } = ink;
   const { leading } = roleStyle(ink.role);
-  // A token with a role of its own (the bold "Note:") prints in that role, as the real program does.
   const line = (text: string, x: number, y: number, corner: { x: number; y: number }, role = ink.role): Line => {
     const { family: font, size, weight, tracking } = roleStyle(role);
     return { ...corner, text, font, size, weight, tracking, start: { x, y }, end: { x: x + BAR, y }, natural: { ...NATURAL }, flow: ink.kind === "flow" ? { space: GAP, rise: BAR, fall: 0 } : null };
@@ -56,7 +51,6 @@ export function linesOf(ink: Ink): Line[] {
     return one;
   }));
   if (!ink.middle || lines.length === 0) return lines;
-  // A flow with `middle`: the block of its lines, from the top of the first to the baseline of the last, in the middle.
   const down = (rect.h - (at.y - rect.y)) / 2;
   return lines.map((l) => ({ ...l, y: l.y + down, start: { ...l.start, y: l.start.y + down }, end: { ...l.end, y: l.end.y + down } }));
 }

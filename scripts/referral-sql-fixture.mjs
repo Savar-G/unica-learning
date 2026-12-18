@@ -1,4 +1,3 @@
-// Synthetic base tables and fences. This fixture does not replace hosted verification.
 import { readFile } from "node:fs/promises";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";

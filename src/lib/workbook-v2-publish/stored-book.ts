@@ -1,8 +1,3 @@
-// A book that was already issued, read from its saved input as it was sealed. The publisher ran every rule of a new book
-// (print rules, templates, fit) when it made the book; a later reader checks that the bytes are still those of the book
-// row and of its approval, and then trusts them, so that a book made by another publisher (the native one, with templates
-// and reviewed fits that this code does not have) is read as it was printed. It never plans, lays out or draws a page.
-// A new book never comes here: planning, composing and publishing read every snapshot with `validateSnapshot` and `planBook`.
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { readSealedSnapshot, type SealedSheet, type SealedSnapshot } from "@/lib/workbook-v2/bank/sealed-snapshot";
 import { FieldReader } from "@/lib/workbook-v2/bank/fields";
@@ -11,10 +6,8 @@ import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import { isRecord } from "@/lib/workbook-v2/shapes/shape";
 import type { SavedInput } from "./input";
 
-/** What the book row says made the book: `workbooks.bank_snapshot_id`, `bank_snapshot_hash` and `input_hash`. */
 export interface StoredBookRow { snapshotId: string; snapshotHash: string; inputHash: string }
 
-/** A sheet of a sealed book, in book order: `startsDay` says that it is the first of a day. */
 export interface SealedBookSheet { sheet: SealedSheet; attempt: number; startsDay: boolean; practice?: true }
 export interface SealedBook { snapshot: SealedSnapshot; snapshotHash: string; inputHash: string; sheets: SealedBookSheet[] }
 
@@ -28,11 +21,6 @@ export const SEALED_APPROVAL_MISMATCH = "The approval in the saved input of this
 
 const isText = (value: unknown): value is string => typeof value === "string" && value !== "";
 
-/**
- * The approval of a saved input binds its book: it names who approved and issued it, and its composition names the
- * snapshot hash and the sheets of the book in order, as the publisher checked them before it allocated the book
- * (allocationOf in input.ts).
- */
 function approvalMatches(approval: unknown, snapshotHash: string, sheetIds: readonly unknown[]): boolean {
   if (!isRecord(approval) || !isText(approval.id) || !isText(approval.approvedBy) || !isText(approval.digest)) return false;
   if (!isRecord(approval.issue) || !isText(approval.issue.id) || !isText(approval.issue.authorizedBy) || !isRecord(approval.release)) return false;
@@ -41,7 +29,6 @@ function approvalMatches(approval: unknown, snapshotHash: string, sheetIds: read
   return composition.pairs.length === sheetIds.length && composition.pairs.every((pair, i) => isRecord(pair) && isText(pair.id) && pair.id === sheetIds[i]);
 }
 
-/** The sheets of the book request in order, each in the sealed snapshot, with the fields a book request may have. */
 function readSheets(raw: unknown, snapshot: SealedSnapshot): { ok: true; sheets: SealedBookSheet[] } | { ok: false; problems: string[] } {
   const r = new FieldReader();
   const place = "The book";
@@ -70,13 +57,6 @@ function readSheets(raw: unknown, snapshot: SealedSnapshot): { ok: true; sheets:
   return r.problems.length > 0 ? { ok: false, problems: r.problems } : { ok: true, sheets };
 }
 
-/**
- * The sealed book of a saved input with an approval, or why it is refused. It trusts the saved input only when all of
- * these match: the snapshot ID and hash of the book row, the input hash of the book row, and the approval in the saved
- * input (its snapshot hash and its sheets in order). Then it reads the snapshot and the book as they were written, with no
- * print rule run again (`readSealedSnapshot`); any field that a snapshot or book request may not have is still refused.
- * A caller that prints the book still checks the SHA-256 of its PDF against the book row (workbook-v2-cover/print-pdf.ts).
- */
 export function readSealedBook(saved: SavedInput, row: StoredBookRow): SealedBookRead {
   if (!saved.approval) return refused("The saved input of this book has no approval, so it is not read as a sealed book.");
   const snapshotCopy = plainCopy("The snapshot", saved.snapshot);

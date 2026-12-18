@@ -17,6 +17,7 @@
     "test:changed": "node scripts/change-plan.mjs --run",
     "design:type-table": "node scripts/workbook-type-guard.mjs --write",
     "check:fast": "node scripts/pre-push-check.mjs",
+    "verify": "npm run check:fast && npm run test:changed && npm run check:coverage",
     "worktree:deps": "node scripts/worktree-deps.mjs --install",
     "hooks:install": "git config core.hooksPath .githooks",
     "prepare": "node -e \"if(!process.env.CI&&!process.env.VERCEL){try{const fs=require('node:fs'),cp=require('node:child_process');if(fs.existsSync('.git'))cp.execFileSync('git',['config','core.hooksPath','.githooks'])}catch{}}\"",

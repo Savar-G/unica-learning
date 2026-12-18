@@ -135,7 +135,6 @@ describe("catch-up road", () => {
   });
 });
 
-/** A made-up child with Levels 2 to 8: the level the test measured and the topic it starts the child at. */
 function startInput(grade: number, measured: string, code: string) {
   const input = testData();
   const topicsByLevel = new Map([["2", level2.topics.map(({ code, title }) => ({ code, title }))], ...[level3, level4, level5, level6, level7].map(
@@ -159,7 +158,6 @@ function startInput(grade: number, measured: string, code: string) {
 const sectionOf = (html: string, name: string) => html.split(`data-report-section="${name}"`)[1].split("</section>")[0];
 const gap = (topicId: string, weak: string) => ({ levelId: topicId.split("-")[0], topicId, source: "builds-on" as const, explains: { levelId: weak.split("-")[0], topicId: weak } });
 
-// Decision 2026-12-17: one level on the report, the one the child starts in, with nothing extra for Level 2.
 describe("the level the child starts in", () => {
   it("is the only level on the report, and the goal is the school grade for a child one grade behind", () => {
     const input = startInput(3, "3", "2-20");
@@ -177,7 +175,6 @@ describe("the level the child starts in", () => {
   });
 
   it.each([
-    // school grade, measured, start, level, goal, the road's grades
     [3, "3", "2-20", "2", "Grade 3", ["Grade 2"]],
     [3, "2", "2-7", "2", "Grade 3", ["Grade 2"]],
     [3, "3", "3-9", "3", "Grade 4", ["Grade 3"]],
@@ -205,7 +202,6 @@ describe("the level the child starts in", () => {
     expect(renderCard(input)).toContain(first);
   });
 
-  // Decision 2026-12-12: a report where no workbook can be ordered yet reads like every other report.
   it.each([["3", "2-20", 3], ["2", "2-1", 3], ["3", "2-20", 5]] as const)("offers the plan in the same words as any other report (measured %s, start %s, Grade %s)", (measured, code, grade) => {
     const low = startInput(grade, measured, code), usual = startInput(grade, "3", "3-9");
     expect(reportCardView(low)?.next).toEqual(reportCardView(usual)?.next);
@@ -290,7 +286,6 @@ describe("gaps the result does not link to a weak topic", () => {
   });
 });
 
-// Every parent sentence that says what is in Workbook 1 must be one the plan can back: the topic it starts with.
 describe("what the report says is in Workbook 1", () => {
   const strings = (value: unknown): string[] => typeof value === "string" ? [value]
     : value && typeof value === "object" ? Object.values(value).flatMap(strings) : [];
@@ -392,9 +387,7 @@ describe("at-grade report view", () => {
     expect(view.next.plan).toBeNull();
   });
 
-  // Decision 2026-12-12: a Level 8 Clear whose Start Plan joins the waitlist reads like any other report.
   it("gives a Level 8 Clear on the waitlist a Grade 9 goal and the usual next step", () => {
-    // The loader gives the waitlist no checkout link: the waitlist card's button joins it in one click.
     const input = { ...testData(), startPlanHref: null };
     input.planning.enrolment = "none";
     input.attempt = {
@@ -416,15 +409,12 @@ describe("at-grade report view", () => {
     });
     expect(view.reach).toBeNull();
     expect(view.included?.items).toHaveLength(4);
-    // A child who passed Level 8 is shown what comes next, not what they have just passed.
     expect(view.included?.sampleLevel).toBe("9");
     const html = renderToStaticMarkup(createElement(PlacementReportCard, { view }));
     expect(html).toContain('data-goal="true"');
     expect(html).toContain(">Grade\u00a09</p>");
     expect(html).not.toMatch(/What’s next|What&#x27;s next|Join the workbook waitlist|Level 9 workbooks/);
-    // Quebec names the goal in secondary years, as its other reports do.
     expect(reportCardView({ ...input, clearWaitlist: true, subdivision: "QC" })?.placement.goal).toBe("Secondary 3");
-    // Without the waitlist, the same Clear keeps its call-only step and no goal.
     const callOnly = reportCardView(input);
     expect(callOnly?.placement.goal).toBeNull();
     expect(callOnly?.next).toMatchObject({ startLabel: null, call: null, clearCall: { label: "Book a call" } });
@@ -462,9 +452,7 @@ describe("at-grade report view", () => {
       return titles(renderCard(input));
     };
     for (const [level, pages] of Object.entries(REPORT_SAMPLE_WORKSHEETS)) expect(at(level)).toEqual(pages.map(({ title }) => title));
-    // Placed in Level 6 with Workbook 1 starting lower: the pages follow the workbook.
     expect(at("4")).toEqual(["Long division", "Multiplying 2 digits"]);
-    // No Workbook 1 to name yet: the measured level.
     const unplanned = testData();
     unplanned.planning.workbook1 = null;
     expect(titles(renderCard(unplanned))).toEqual(["Adding decimals", "Order of operations"]);
@@ -487,7 +475,6 @@ describe("at-grade report view", () => {
     expect(html).toMatch(/data-report-print-expand="true"/);
     expect(html.indexOf('id="report-v2-print-topics"')).toBeLessThan(html.indexOf('id="report-v2-full"'));
     expect(html.match(/<img[^>]+\/api\/account\/report-preview\/fixture\//g)).toHaveLength(3);
-    // Paper prints before a lazy image would load, so the print-only previews are eager.
     expect(html.match(/<img[^>]+\/api\/account\/report-preview\/fixture\/[^>]*>/g)?.filter((tag) => tag.includes('loading="lazy"'))).toEqual([]);
     const noCheckout = reportCardView({ ...input, startPlanHref: null });
     expect(renderToStaticMarkup(createElement(PlacementReportCard, { view: noCheckout! }))).not.toContain("report-v2-print-qr");

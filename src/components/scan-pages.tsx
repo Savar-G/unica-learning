@@ -22,51 +22,25 @@ import { Sheet } from "@/components/scan-sheet";
 import { ScanPreview } from "@/components/scan-preview";
 import "./scan-pages.css";
 
-// Scan pages (spec #368, round r565 picked, D-269 to D-276; the screen from round r915-scan-flow, #915): tips on the first
-// visit, the day as a strip of page tiles, a keep-shooting capture screen on the phone's own camera input, pages that pass
-// sent for marking on their own after a short Undo, and the marks at the end. The engine below is the shared stack on the
-// phone's own file input. The live camera comes later, after the real-phone test. Each photo uploads and saves as soon as it is taken or
-// chosen, with no confirm per page (D-269). A batch chosen from the phone's photos goes up in any order, 2 at a time
-// (D-271, #915, src/lib/scan-upload-queue.ts); a photo the server has no room for keeps its place and waits.
-// Checks and Send are for test families and admins only until marking ships (D-252): the list route says which.
-// Images arrive only through the checked image route, live as object URLs and are revoked when they go away.
-
 type Mode = "phone" | "desktop";
-/**
- * `reservation`: the photo id asked for at admission. It stays with the queued photo, so a lost answer takes no second upload slot.
- * `source`: the input the photo came from (#6): a camera shot is never in the phone's photos, so its retake opens the camera.
- * `replaceOf`: "Use this new photo instead" (#4): the page's ready photo this one replaces on the server.
- * `smaller`: the upload timed out once, so it is sent encoded smaller (#5).
- */
 type Local = StackUpload & { file: File; source?: "camera" | "library"; replaceOf?: string; smaller?: boolean };
 
 export type ScanListing = { marking?: boolean; checks: boolean; photos: StackPhoto[]; pages: DayPage[]; reviewOffers?: import("@/lib/scan-manual-review-copy").ScanReviewOffer[] };
 
 const UPLOAD_REFUSALS: readonly string[] = ["qr", "page", "duplicate", "flat", "image", "size", "frequency", "daily", "quota"];
 const uploadRefusal = (code: string): UploadRefusal => (UPLOAD_REFUSALS.includes(code) ? code as UploadRefusal : "unavailable");
-/** What the server says of a photo id that can no longer take an upload: the lease ended or the photo went. A new id is needed. */
 const ENDED: readonly string[] = ["expired", "rejected", "deleted", "refused"];
-/** Why a photo could not be sent at all: the capture tray says so on its thumbnail at once. Other refusals wait for Done. */
 const SENDING_PROBLEMS: readonly string[] = ["unavailable", "size", "image", "frequency", "daily", "quota"];
-/** Refusals that are not about the photo itself (#5): the photo is kept, with Try again. */
 const NOT_THE_PHOTO: readonly string[] = ["unavailable", "frequency", "quota"];
-/** How long "Page 27 is already scanned" shows before it clears itself (#4). */
 export const DUPLICATE_NOTE_MS = 20_000;
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-/** How long a photo waits before its check is asked again; a busy check (still running, #915) is asked again sooner. */
 const CHECK_ASK_MS = 6000, BUSY_ASK_MS = 1500, QUICK_BUSY_ASKS = 8;
-/** The stack is read this often while a page is being checked, so a finished check shows within about 2 s (#915). */
 const CHECKING_POLL_MS = 2000;
 const BLUR_WAIT_MS = 70_000;
 
-/** A refused request: its code, and the rest of the server's answer (a duplicate names its page, #4). */
 class ApiError extends Error {
   constructor(code: string, readonly data: Record<string, unknown> = {}) { super(code); }
 }
-/**
- * Every request has a time limit, so one hung upload cannot hold its slot (#915). A request past it is a lost answer:
- * "timeout", so an upload can try again smaller (#5); any other lost answer is "unavailable".
- */
 async function api(path: string, init?: RequestInit, timeout = REQUEST_TIMEOUT_MS) {
   let response: Response;
   const signal = typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function" ? AbortSignal.timeout(timeout) : undefined;
@@ -75,14 +49,10 @@ async function api(path: string, init?: RequestInit, timeout = REQUEST_TIMEOUT_M
   if (!response.ok) throw new ApiError(data.error ?? "unavailable", data && typeof data === "object" ? data : {});
   return data;
 }
-/** The Undo's hold on the server (#3), in whole seconds within the route's bounds. */
 const holdSeconds = (ms: number) => Math.min(600, Math.max(1, Math.ceil(ms / 1000)));
-/** While the capture screen is open, the server holds the pages this long, so none sends while the parent takes photos. */
 const CAPTURE_HOLD_SECONDS = 600;
-/** The capture hold is written again this often while the screen stays open: 4.5 minutes, well inside its 10. */
 export const CAPTURE_RENEW_MS = 270_000;
 const codeOf = (error: unknown) => (error instanceof Error ? error.message : "unavailable");
-/** Notes in this browser that the parent is scanning, so a page's QR code opens Scan pages for that page (src/lib/scan-tab.ts). */
 function noteScanning() {
   try { document.cookie = `${SCANNING_COOKIE}=1; Max-Age=${SCANNING_SECONDS}; Path=/; SameSite=Lax${location.protocol === "https:" ? "; Secure" : ""}`; } catch {}
 }
@@ -93,9 +63,7 @@ const ICONS = {
   corners: <svg viewBox="0 0 48 48" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true"><path d="M12 15V9h6M30 9h6v6M12 33v6h6M30 39h6v-6" /><rect x="17" y="15" width="14" height="18" fill="#fff" strokeWidth="1.2" /></svg>,
   camera: <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true"><path d="M4 8.5A2.5 2.5 0 0 1 6.5 6h1.8l1.4-2h4.6l1.4 2h1.8A2.5 2.5 0 0 1 20 8.5v8A2.5 2.5 0 0 1 17.5 19h-11A2.5 2.5 0 0 1 4 16.5z" /><circle cx="12" cy="12.5" r="3.5" /></svg>,
   check: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M5 13l4.5 4.5L19 7" /></svg>,
-  // The fifth tip's tick (#1005 round): brand green on a green wash, drawn in the icon so it needs no colour rule.
   anyOrder: <svg viewBox="0 0 48 48" fill="none" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="24" cy="24" r="14" fill="#e7f6ee" stroke="#16A06A" /><path d="M17.5 24.5l4.5 4.5 9-10" stroke="#16A06A" /></svg>,
-  // A page held here, not sent yet (the Undo's wait, or kept back): a clock, never the sent arrow.
   clock: <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></svg>,
 };
 
@@ -119,36 +87,27 @@ function Tile({ tile, thumb, onOpen, reason = tile.reason }: { tile: StackTile; 
   </li>;
 }
 
-/** The class on <html> while the capture screen is open: the account's header, title and tab bar hide, and the screen fills the viewport. */
 export const CAPTURE_CLASS = "scan-capturing";
-/**
- * Where the browser has no `cancel` event on a file input: after the phone's camera or photos close, how long a chosen
- * file has to arrive before the pick counts as cancelled. A later file still arrives, and opens the capture screen again.
- */
+// External (Older mobile browsers / Safari): lack the file-input cancel event and fire window.focus before change when returning from the picker.
 export const PICK_RETURN_MS = 1200;
-/** The flag on the history entry the capture screen pushes, so Back closes it instead of leaving Scan pages. */
 export const CAPTURE_ENTRY = "unicaScanCapture";
 const ownEntry = () => { try { return Boolean((history.state as Record<string, unknown> | null)?.[CAPTURE_ENTRY]); } catch { return false; } };
-/** Where a parent reads every saved page result: the Page history on the child's Workbooks page. */
 export const allPagesPath = (child: string) => `${workbooksPath(child)}#page-history`;
 
-/** How long a page that passed waits on the phone, with Undo, before it is sent for marking (#915). The photo is already saved; marking is held back. */
 export const UNDO_MS = 10_000;
 
 const flagStore = (key: string) => ({
   subscribe: (notify: () => void) => { window.addEventListener("storage", notify); return () => window.removeEventListener("storage", notify); },
   read: () => { try { return localStorage.getItem(key) === "seen"; } catch { return false; } },
-  write: () => { try { localStorage.setItem(key, "seen"); window.dispatchEvent(new Event("storage")); } catch { /* blocked storage: this visit remembers */ } },
+  write: () => { try { localStorage.setItem(key, "seen"); window.dispatchEvent(new Event("storage")); } catch { } },
 });
 
-/** The glyph and the short word of each strip state: never colour alone. */
 const STRIP_FACE: Record<StripState, { glyph: ReactNode; word: string }> = {
   marked: { glyph: ICONS.check, word: "Marked" }, marking: { glyph: "⋯", word: "Marking" }, sent: { glyph: "↑", word: "Sent" },
   ready: { glyph: ICONS.clock, word: "Ready" }, checking: { glyph: <span className="scan-spin" />, word: "Checking" }, saved: { glyph: "•", word: "Saved" },
   retake: { glyph: "!", word: "Retake" }, todo: { glyph: null, word: "To scan" },
 };
 
-/** The Send result. `started`: how many sent pages the server started to mark now; the cron marks the others. */
 function sentWords(sent: number, started: number) {
   const pages = sent === 1 ? "1 page" : `${sent} pages`;
   if (sent === 0) return "0 pages sent for marking.";
@@ -158,25 +117,16 @@ function sentWords(sent: number, started: number) {
 
 export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "phone", focus = null, initial, undoMs = UNDO_MS, duplicateMs = DUPLICATE_NOTE_MS, captureRenewMs = CAPTURE_RENEW_MS, now = Date.now, timeZone = PACIFIC_ZONE, allPages = [] }: {
   childrenList: { id: string; first_name: string }[];
-  /** Optional server presentation state; the controller still reloads the signed-in family on mount. */
   initial?: { listing: ScanListing | null; loadFailed?: boolean };
   parent: string;
   noticeAcknowledged: boolean;
   mode?: Mode;
-  /** The page a QR code opened (D-276 build note): its child and its name, "Page 17 · Day 4". */
   focus?: { childId: string; label: string } | null;
-  /** How long the Undo holds a page (#915); tests pass a short one. */
   undoMs?: number;
-  /** How long "Page 27 is already scanned" shows (#4); tests pass a short one. */
   duplicateMs?: number;
-  /** How often the capture screen renews the server's hold; tests pass a short one. */
   captureRenewMs?: number;
   now?: () => number;
   timeZone?: FamilyZone;
-  /**
-   * Children whose Workbooks page shows their Page history (src/lib/workbooks-page-server.ts): "See all pages" links
-   * there. Any other child gets no link and no history here (2026-11-14), so the link never opens a page that is not found.
-   */
   allPages?: readonly string[];
 }) {
   const [child, setChild] = useState(focus?.childId ?? childrenList[0]?.id ?? "");
@@ -185,13 +135,11 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const [uploads, setUploads] = useState<Local[]>([]);
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
   const [unavailable, setUnavailable] = useState<Set<string>>(() => new Set());
-  // Second pages of two-page photos the server could not keep (#965): named once, until the parent photographs them.
   const [unkept, setUnkept] = useState<number[]>([]);
   const [sheet, setSheet] = useState<{ kind: "add" } | { kind: "notice"; then: "camera" | "library" | null } | { kind: "tile"; key: string; opener: HTMLButtonElement } | null>(null);
   const [acknowledged, setAcknowledged] = useState(noticeAcknowledged);
   const [message, setMessage] = useState<{ text: string; failed: boolean } | null>(null);
   const [sending, setSending] = useState(false);
-  // The photo check's problem on the open photo (#855): it changes the sheet's heading.
   const [checkProblem, setCheckProblem] = useState<{ photo: string; problem: string } | null>(null);
   const onCheckProblem = useCallback((photo: string, problem: string | null) => {
     setCheckProblem((held) => (problem ? (held?.photo === photo && held.problem === problem ? held : { photo, problem }) : held?.photo === photo ? null : held));
@@ -204,65 +152,49 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const listFlight = useRef<{ version: number; again: boolean; promise: Promise<ScanListing | null> } | null>(null);
   const sessionCurrent = useRef(true);
   const uploadsRef = useRef<Local[]>([]);
-  /** The uploads in flight (at most UPLOAD_SLOTS), and the waits for room that Send or a delete cuts short. */
   const running = useRef(new Set<string>());
   const naps = useRef(new Set<() => void>());
   const pumpRef = useRef<() => void>(() => {});
   const checking = useRef(false);
   const asked = useRef(new Map<string, number>());
-  // Quick asks per photo while its upload-time check runs (#915); after them, the usual wait between asks.
   const busyAsked = useRef(new Map<string, number>());
   const savedAsked = useRef(new Set<string>());
   const fetching = useRef(new Set<string>());
   const urls = useRef(new Map<string, string>());
   const replacing = useRef<string | null>(null);
   const name = childrenList.find((c) => c.id === child)?.first_name ?? "your child";
-  // #915: the first-visit tips, remembered per parent in this browser.
   const tipsFlag = useMemo(() => flagStore(`unica.scan-tips.v1:${parent}`), [parent]);
   const tipsSeen = useSyncExternalStore(tipsFlag.subscribe, tipsFlag.read, () => true);
   const [tipsDone, setTipsDone] = useState(false);
-  // The capture screen (#915): open while the parent keeps taking photos; the shots are this session's local photos.
   const [capturing, setCapturing] = useState(false);
   const [shots, setShots] = useState<string[]>([]);
-  // The capture tray's live line: "Photo 3 added", or why a photo could not be sent.
   const [announce, setAnnounce] = useState("");
   const [landed, setLanded] = useState<Record<string, string>>({});
-  // A pick from the capture screen that ends with no photo (#915): with no shot yet, the capture screen closes.
   const capturingRef = useRef(false);
   const shotsRef = useRef<string[]>([]);
   const pickWatch = useRef<(() => void) | null>(null);
-  // The open pick started on the capture screen: a file that arrives after the screen closed opens it again.
   const pickFromCapture = useRef(false);
-  // The history entry the capture screen pushed and still owns (Back closes the screen), and the control that opened it.
   const entry = useRef(false);
   const opener = useRef("dock");
   const closeButton = useRef<HTMLButtonElement>(null);
-  /** Pages a code filed with a sibling's book (#915): "Page 12 went to Aisha's pages." */
   const [elsewhere, setElsewhere] = useState<{ page: number | null; child: string }[]>([]);
   const filedOf = useRef(new Map<string, { child_id?: string; child?: string; page?: number }>());
-  // Auto-send with Undo (#915): the pages held on the phone, the ones already held once, the ones Undo kept back.
   const [batch, setBatch] = useState<string[]>([]);
   const held = useRef(new Set<string>());
-  // When each held page's own Undo wait began (#3): each page sends its own wait after it was held, not after the newest.
   const heldAt = useRef(new Map<string, number>());
-  // Pages a code filed with a sibling (#1): sent with this scan's pages, after their own check.
   const [siblingPages, setSiblingPages] = useState<string[]>([]);
   const siblingIds = useRef(new Set<string>());
-  // The first list read of a visit asks the server to send pages whose Undo passed while nobody was here (#3).
   const dueAsked = useRef(false);
-  // The full photo of the open sheet (#9): the stack keeps small thumbnails only.
   const [fullImage, setFullImage] = useState<{ id: string; url: string } | null>(null);
-  // Undo sticks (#915): the pages a parent kept back stay kept back on this phone, across a child switch and a later visit.
   const undoneKey = `unica.scan-undone.v1:${parent}`;
   const [undone, setUndone] = useState<Set<string>>(() => {
     try { return new Set(JSON.parse(localStorage.getItem(undoneKey) ?? "[]") as string[]); } catch { return new Set(); }
   });
   const keepUndone = (ids: string[]) => setUndone((u) => {
     const next = new Set([...u, ...ids]);
-    try { localStorage.setItem(undoneKey, JSON.stringify([...next].slice(-200))); } catch { /* blocked storage: this visit remembers */ }
+    try { localStorage.setItem(undoneKey, JSON.stringify([...next].slice(-200))); } catch { }
     return next;
   });
-  /** How many times a page waited for its photo check (#855) before its send; a page still checking waits again. */
   const waits = useRef(new Map<string, number>());
   const [problems, setProblems] = useState<Record<string, PhotoProblem>>({});
   const [tried, setTried] = useState<Set<string>>(() => new Set());
@@ -283,9 +215,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const url = urls.current.get(key);
     if (url) { URL.revokeObjectURL(url); urls.current.delete(key); }
   }, []);
-  /** Ends every wait for room now: the photo asks the server again at once. */
   const wakeAll = useCallback(() => { for (const wake of [...naps.current]) wake(); }, []);
-  /** A wait that `wakeAll` can cut short. */
   const nap = (ms: number) => new Promise<void>((resolve) => {
     const done = () => { clearTimeout(timer); naps.current.delete(done); resolve(); };
     const timer = setTimeout(done, ms);
@@ -299,7 +229,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     urls.current.clear(); fetching.current.clear(); asked.current.clear(); savedAsked.current.clear();
     running.current.clear(); wakeAll(); checking.current = false; replacing.current = null;
     setThumbs({}); setUnavailable(new Set()); putUploads([]); setListing(null); setSheet(null); setSending(false); setMessage(null); setLoadFailed(false);
-    // A page held for Undo is not sent: it stays ready, and is held again on the next visit.
     held.current.clear(); heldAt.current.clear(); siblingIds.current.clear(); setSiblingPages([]); dueAsked.current = false; filedOf.current.clear(); setBatch([]); setProblems({}); setTried(new Set()); setShots([]); setAnnounce(""); setLanded({}); setElsewhere([]); setCapturing(false); setRetakeAt(0);
   }, [putUploads, wakeAll]);
 
@@ -307,7 +236,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const version = epoch.current;
     if (!sessionCurrent.current) return Promise.resolve(null);
     if (listFlight.current?.version === version) {
-      // A save during an older read needs one more snapshot, with no overlapping list requests.
       listFlight.current.again = true;
       return listFlight.current.promise;
     }
@@ -322,7 +250,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
           dueAsked.current = true;
           data = await api(`/api/account/scans?child=${child}${due ? "&due=1" : ""}`);
           if (version !== epoch.current || !sessionCurrent.current) return null;
-          // Install the real photo and let go of its placeholder in the same render, only after its verdict.
           const checkedPhotos = data.photos.map((p) => unavailable.has(p.id) && p.check === "checking" ? { ...p, check: "unavailable" as const } : p);
           const resolved = uploadsRef.current.filter((u) => replacementVerdict(u, checkedPhotos, data.checks));
           for (const u of resolved) {
@@ -361,7 +288,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     return flight.promise;
   }, [child, dropUrl, putUploads, unavailable]);
 
-  // Account changes and leaving the page clear every image.
   useEffect(() => {
     const { data } = browserClient().auth.onAuthStateChange((_event, session) => {
       if (session?.user.id !== parent) { sessionCurrent.current = false; clearAll(); setMessage({ text: "Your account changed. Sign in again to view photos.", failed: true }); }
@@ -379,7 +305,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   useEffect(() => { if (mode === "phone") noteScanning(); }, [mode]);
   useEffect(() => { const current = epoch.current; scanEventTicket(() => sessionCurrent.current && epoch.current === current)("scan_entry", "opened"); }, []);
 
-  // A photo saves when it arrives (D-269). One left pending by a closed tab or an older screen saves on the next visit.
   useEffect(() => {
     if (mode !== "phone" || !listing) return;
     const version = epoch.current;
@@ -390,14 +315,12 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       let saved = false;
       for (const p of pending) {
         if (version !== epoch.current || !sessionCurrent.current) return;
-        // A failed save is asked again on the next refresh (live while a photo is pending), not at once.
         try { await api(`/api/account/scans/${p.id}`, { method: "POST" }); saved = true; } catch { if (version === epoch.current) savedAsked.current.delete(p.id); }
       }
       if (saved && version === epoch.current) await load().catch(() => {});
     })();
   }, [listing, load, mode]);
 
-  // A photo the list shows reached the server after all, whatever answers were lost: drop its refused entry.
   useEffect(() => {
     if (!listing) return;
     const here = new Set(listing.photos.map((p) => p.id));
@@ -409,7 +332,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     putUploads(uploadsRef.current.filter((u) => !found.includes(u)));
   }, [listing, dropUrl, putUploads]);
 
-  // Thumbnails, two at a time, through the checked image route.
   useEffect(() => {
     if (!listing) return;
     const version = epoch.current;
@@ -421,7 +343,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         const response = await fetch(`/api/account/scans/${p.id}/image`, { cache: "no-store" });
         if (!response.ok) return;
         const blob = await response.blob();
-        // A small thumbnail, not the full photo (#9): 30 full photos do not fit a phone's memory.
+        // External (Mobile browsers): decoding 30 full-resolution camera photos simultaneously exceeds mobile RAM limits, so downscale to thumbnails.
         const small = await scanThumbnail(blob);
         if (version === epoch.current) keepUrl(p.id, URL.createObjectURL(small ?? blob));
       } catch {} finally { fetching.current.delete(p.id); }
@@ -429,7 +351,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     void (async () => { for (let i = 0; i < wanted.length; i += 2) { if (version !== epoch.current) return; await Promise.all(wanted.slice(i, i + 2).map(one)); } })();
   }, [listing, keepUrl]);
 
-  // Checks (test families and admins): one photo at a time, the oldest first. A busy check is asked again later.
   const runChecks = useCallback(async () => {
     if (checking.current || !listing?.checks || !navigator.onLine || document.visibilityState !== "visible") return;
     checking.current = true;
@@ -448,7 +369,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         if (status === "refused" && answer.preview.reason === "check-timeout") { setFailedChecks((s) => new Set(s).add(next.id)); return; }
         if (status === "unavailable") setUnavailable((s) => new Set(s).add(next.id));
         if (status === "ready" || status === "refused") { await load().catch(() => {}); return; }
-        // Busy: the check started at upload (#915) is still running. Ask again soon, not after the usual wait.
         if (status === "busy") {
           const n = (busyAsked.current.get(next.id) ?? 0) + 1;
           busyAsked.current.set(next.id, n);
@@ -477,7 +397,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       void load().catch(() => {});
     };
     const timer = live ? setInterval(refresh, CHECKING_POLL_MS) : undefined;
-    // Return from the camera or another tab: refresh even when fast polling had stopped.
     const seen = () => { if (navigator.onLine && document.visibilityState === "visible") { progress.current.at = Date.now(); void load().catch(() => {}); } };
     document.addEventListener("visibilitychange", seen);
     window.addEventListener("online", seen);
@@ -490,9 +409,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     try { blob = await prepareScanPhoto(u.file, u.smaller ? SMALLER_ENCODING : PHOTO_ENCODING); }
     catch (error) { const code = codeOf(error); return code === "size" ? "size" : code === "unavailable" ? "unavailable" : "image"; }
     if (version !== epoch.current || !sessionCurrent.current) return "unavailable";
-    // One body for every try of this photo: a timed-out upload swaps in a smaller encoding for the next try (#5).
     const body = { blob, smaller: Boolean(u.smaller), file: u.file };
-    // The same id again after a lost answer: the server answers with that photo's state and takes no second slot.
     let id = u.reservation ?? crypto.randomUUID();
     for (let fresh = false; ; fresh = true) {
       patchUpload(u.key, { reservation: id });
@@ -504,15 +421,10 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     }
     if (version !== epoch.current || !sessionCurrent.current) return "unavailable";
     savedAsked.current.add(id);
-    // A failed save is asked again when the list next shows this photo as pending.
     await api(`/api/account/scans/${id}`, { method: "POST" }).catch(() => { if (version === epoch.current) savedAsked.current.delete(id); });
     return { id, thumb: body.blob };
   }
 
-  /**
-   * A `busy` answer: the photo keeps its place and asks again, for as long as it is on the screen (#915). After a short
-   * wait it shows as waiting for room. False when the photo went (deleted, account or child changed): stop asking.
-   */
   async function waitForRoom(key: string, code: string, tries: number, version: number) {
     const step = roomWait(code, tries);
     const here = () => version === epoch.current && sessionCurrent.current && uploadsRef.current.some((x) => x.key === key);
@@ -545,21 +457,15 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         const second = data.spread as { state?: string; page?: number } | undefined;
         if (second?.page && version === epoch.current && !["saved", "duplicate"].includes(second.state ?? "")) setUnkept((pages) => pages.includes(second.page!) ? pages : [...pages, second.page!].sort((a, b) => a - b));
         if (state === "pending" || state === "saved") { if (data.photo) filedOf.current.set(id, data.photo); return "sent"; }
-        // The upload never reached us (#5): the photo is still only reserved, so it is sent again. Still being saved, or
-        // any other answer: a lost answer, never "We cannot open this photo".
         throw new Error(state === "reserved" ? "reserved" : ENDED.includes(state) ? state : "uncertain");
       } catch (error) {
         const code = codeOf(error);
-        // The reservation keeps its lease while it waits; a lease that ends answers `expired`, and the photo takes a new id.
         if (waitsForRoom(code)) { if (await waitForRoom(key, code, busy++, version)) { attempt--; continue; } return "unavailable"; }
-        // A slow connection (#5): after one timeout, the photo goes smaller, about 2000 px at quality 0.75.
         if (code === "timeout" && !body.smaller) {
-          try { body.blob = await prepareScanPhoto(body.file, SMALLER_ENCODING); body.smaller = true; patchUpload(key, { smaller: true }); } catch { /* the same photo again */ }
+          try { body.blob = await prepareScanPhoto(body.file, SMALLER_ENCODING); body.smaller = true; patchUpload(key, { smaller: true }); } catch { }
         }
         if (code === "reserved" && attempt < 5) { admission = { state: "reserved" }; await wait(1000); continue; }
-        // A lost answer: the photo may still be saving. Ask about the same photo, never send it twice.
         if ((code === "uncertain" || code === "unavailable" || code === "timeout") && attempt < 5) { admission = { state: "check" }; await wait(2000); continue; }
-        // A page that already has a photo (#4): its page number, and the photo this one may replace.
         if (code === "duplicate" && error instanceof ApiError) {
           const page = error.data.page, replaceable = error.data.replaceable;
           patchUpload(key, { page: typeof page === "number" ? page : undefined, replaceable: typeof replaceable === "string" ? replaceable : undefined });
@@ -572,10 +478,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     }
   }
 
-  /**
-   * A photo the parent gives up on may hold an upload slot from a lost answer: ask the server to let it go. The photo may
-   * have reached the server after all, so the server decides and keeps it. Only "Delete this photo" deletes.
-   */
   function release(u: Local | undefined) {
     if (u?.reservation) void api(`/api/account/scans/${u.reservation}/release`, { method: "POST" }).catch(() => {});
   }
@@ -586,7 +488,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     return uploadsRef.current.filter((upload) => !superseded.includes(upload));
   }
 
-  /** One photo, start to end. Its slot frees when it ends, and the next waiting photo starts. */
   async function runUpload(next: Local, version: number) {
     try {
       patchUpload(next.key, { status: "uploading" });
@@ -594,7 +495,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       const result = await uploadOne(next, version);
       if (version !== epoch.current || !sessionCurrent.current) return;
       emit("scan_upload_outcome", typeof result === "string" ? result === "unavailable" ? "failed" : "refused" : "saved");
-      // The capture tray says only that a photo went up, or why it could not; a page's verdict waits for Done.
       const n = shotsRef.current.indexOf(next.key) + 1;
       if (n > 0 && capturingRef.current) setAnnounce(typeof result === "string" && SENDING_PROBLEMS.includes(result) ? `Photo ${n}: ${refusalCopy(result).title}` : `Photo ${n} added`);
       if (typeof result === "string") {
@@ -605,7 +505,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         }
       }
       else {
-        // The photo keeps the small thumbnail it had while sending (#9); with none yet, one is made from the sent photo.
         const local = urls.current.get(next.key);
         if (local) { urls.current.delete(next.key); keepUrl(result.id, local); }
         else void scanThumbnail(result.thumb).then((small) => { if (version === epoch.current) keepUrl(result.id, URL.createObjectURL(small ?? result.thumb)); });
@@ -613,7 +512,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
         const filed = filedOf.current.get(result.id);
         if (filed?.child_id && filed.child_id !== child) {
           setElsewhere((e) => [...e, { page: filed.page ?? null, child: filed.child ?? "another child" }]);
-          // A sibling's page goes for marking with this scan's pages (#1), after its own check.
           siblingIds.current.add(result.id);
           setSiblingPages((list) => (list.includes(result.id) ? list : [...list, result.id]));
         }
@@ -626,7 +524,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     }
   }
 
-  // The queue: up to UPLOAD_SLOTS photos in flight, the others waiting their turn in the order they were added.
   const pump = useCallback(() => {
     if (!sessionCurrent.current) return;
     const version = epoch.current;
@@ -636,7 +533,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       running.current.add(key);
       void runUpload(next, version);
     }
-    // runUpload reads `child` from this render; the queue restarts on a child change (clearAll).
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [child, load, keepUrl, patchUpload, putUploads]);
   useEffect(() => { pumpRef.current = pump; }, [pump]);
@@ -650,14 +546,12 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const oldPhoto = listing?.photos.find((p) => p.id === replaces);
     const oldPage = listing?.pages.find((p) => p.id === oldPhoto?.pageId);
     const target = oldLocal?.target ?? (oldPhoto ? { photoId: oldPhoto.id, pageId: oldPhoto.pageId, workbookId: oldPhoto.workbookId, pageNumber: oldPhoto.pageNumber, day: oldPage?.day ?? null } : undefined);
-    // Retire a local attempt here. The server swaps saved photos after accepting the replacement.
     if (replaces) list = retireUploads(replaces);
     const added: Local[] = [...files].map((file, i) => ({
       key: `local:${crypto.randomUUID()}`, file, status: "waiting" as const, source,
       target: i === 0 ? target : undefined,
       replaceOf: i === 0 ? target?.photoId ?? undefined : undefined,
     }));
-    // Small thumbnails, made one at a time (#9): a full-size image per photo runs a phone out of memory by about 30.
     const version = epoch.current;
     void (async () => {
       for (const u of added) {
@@ -668,10 +562,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     })();
     putUploads([...list, ...added]);
     if (target) setRetakeAt(0);
-    // A slow pick (a large photo, or one from iCloud) can arrive after its capture screen closed as cancelled: open it again,
-    // so the parent sees the photo checked there and nothing sends while it is still arriving.
     if (phone && pickFromCapture.current && !capturingRef.current) { pushEntry(); capturingRef.current = true; setCapturing(true); }
-    // A retake takes the place of the photo it replaces on the capture screen.
     setShots((s) => [...s.filter((k) => !replaces || (k !== replaces && landed[k] !== replaces)), ...added.map((u) => u.key)]);
     if (!tipsSeen) { tipsFlag.write(); setTipsDone(true); }
     noteScanning();
@@ -679,7 +570,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     pump();
   }
 
-  /** Opens the phone's camera or its photos, inside the tap (Safari needs the user's tap). The notice comes first, once. */
+  // External (iOS Safari): blocks opening file/camera inputs unless triggered synchronously inside a user tap gesture.
   function open(which: "camera" | "library", replaces: string | null = null) {
     if (!acknowledged) { setSheet({ kind: "notice", then: which }); replacing.current = replaces; return; }
     if (!sessionCurrent.current) return;
@@ -693,10 +584,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     pick(which);
   }
 
-  /**
-   * Opens the input and watches for a return with no file. Where the input has a `cancel` event, it alone says so: a slow
-   * file is never taken for a cancel. Elsewhere, focus or the page showing again with no file after PICK_RETURN_MS.
-   */
   function pick(which: "camera" | "library") {
     const input = (which === "camera" ? camera : library).current;
     if (!input) return;
@@ -730,11 +617,9 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const checks = Boolean(listing?.checks);
   const marking = Boolean(listing?.marking);
   const stack = useMemo(() => buildStack({ photos, uploads, pages: listing?.pages ?? [], checks, offline: !online }), [photos, uploads, listing, checks, online]);
-  // A page named as not kept stops being named once a photo of it is in the stack.
   const unkeptNote = spreadNote(unkept.filter((n) => !photos.some((p) => listing?.pages.find((d) => d.id === p.pageId)?.pageNumber === n)));
   const tiles = useMemo(() => [...stack.refused, ...stack.addingTiles, ...stack.days.flatMap((d) => d.tiles), ...stack.sent], [stack]);
   const openTile = sheet?.kind === "tile" ? tiles.find((t) => t.key === sheet.key) ?? null : null;
-  // The open sheet shows the full photo (#9), read when it opens and let go when it closes; the stack keeps thumbnails.
   const openPhoto = openTile?.photoId ?? null;
   useEffect(() => {
     if (!openPhoto) return;
@@ -751,8 +636,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const thumbOf = (t: StackTile) => thumbs[t.photoId ?? t.uploadKey ?? ""];
   const phone = mode === "phone";
   const strip = useMemo(() => dayStrip({ photos, pages: listing?.pages ?? [], tiles, marking }), [photos, listing, tiles, marking]);
-  // The strip's ‹ and › (2026-11-14): how many days back from the current day the parent stepped. It belongs to one
-  // child's current day, so a new current day or another child starts on the current day again.
   const stripAt = `${child}|${strip?.workbookId ?? ""}|${strip?.day ?? ""}`;
   const [dayBack, setDayBack] = useState({ at: stripAt, n: 0 });
   const back = dayBack.at === stripAt ? dayBack.n : 0;
@@ -769,30 +652,21 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       if (version !== epoch.current) return;
       const n = (data.sent as string[]).filter((id) => ids.includes(id)).length;
       setMessage({ text: sentWords(n, typeof data.marking === "number" ? data.marking : 0), failed: false });
-      // Sent pages may free room: photos waiting for it ask again now.
       wakeAll();
       await load().catch(() => {});
     } catch { if (version === epoch.current) setMessage({ text: "We could not send the pages. Try again.", failed: true }); }
     finally { if (version === epoch.current) setSending(false); }
   }
 
-  // Auto-send (#915): on the phone, with checks, every page that passes is held here for the Undo, then sent. Each page is
-  // held once per visit; Undo keeps it here, ready, to send from its sheet. Each page waits its own Undo time from when it
-  // was held (#3), so a page held first is not kept waiting by every newer one. Saved photos are not submitted for marking
-  // until their wait ends. The hold is also written on the server (#3): a parent who leaves during the Undo still has the
-  // pages sent, on the next visit or by the recovery run, and Undo lets them go there too.
-  // A page a code filed with a sibling (#1) is held with them: it is not in this child's stack, so its own check decides.
   const auto = phone && checks;
   const holdOnServer = useCallback((ids: string[], seconds: number) => {
     if (!ids.length) return;
     void api("/api/account/scans/hold", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, seconds }) }).catch(() => {});
   }, []);
-  /** Lets go of a hold with no Undo mark: the phone dropped the page or swapped its photo. */
   const releaseHolds = useCallback((ids: string[]) => {
     if (!ids.length) return;
     void api("/api/account/scans/hold", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ids, release: true }) }).catch(() => {});
   }, []);
-  /** Undo on the server, tried three times; the ids it covers (unsent), or null when every try failed. */
   const unholdOnServer = useCallback(async (ids: string[]): Promise<string[] | null> => {
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
@@ -802,8 +676,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     }
     return null;
   }, []);
-  // An Undo whose request never arrived is written again on a later visit: the pages kept back on this phone that the
-  // list shows unsent are let go once per visit (idempotent on the server).
   const undoneSynced = useRef(new Set<string>());
   useEffect(() => {
     if (!listing) return;
@@ -821,8 +693,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     setBatch((b) => [...b, ...fresh.filter((id) => !b.includes(id))]);
     holdOnServer(fresh, holdSeconds(undoMs));
   }, [auto, capturing, stack.readyIds, siblingPages, undone, undoMs, holdOnServer]);
-  // While the capture screen is open nothing sends (#915): the server holds the pages for longer, and when the screen
-  // closes each page waits its Undo time again from then.
   const batchRef = useRef<string[]>([]);
   useEffect(() => { batchRef.current = batch; });
   const wasCapturing = useRef(false);
@@ -836,7 +706,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     for (const id of ids) heldAt.current.set(id, at);
     holdOnServer(ids, holdSeconds(undoMs));
   }, [capturing, undoMs, holdOnServer]);
-  // The capture hold is renewed while the screen stays open, well before it runs out (review of #981).
   useEffect(() => {
     if (!capturing) return;
     const timer = setInterval(() => holdOnServer(batchRef.current, CAPTURE_HOLD_SECONDS), captureRenewMs);
@@ -846,8 +715,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   commitRef.current = async (ids: string[]) => {
     const version = epoch.current;
     setBatch((b) => b.filter((id) => !ids.includes(id)));
-    // The photo check (#855) has the last word: a page it found a problem on is kept back for "Take again" or "Send anyway".
-    // A sibling's page is not in this stack, so its page check is asked to run (it runs once; a later ask gets its result).
     const looked = await Promise.all(ids.map(async (id) => {
       const sibling = siblingIds.current.has(id);
       const answer: { preview?: { status?: string }; photoCheck?: PhotoCheckView } | null = await api(`/api/account/scans/${id}/preview`,
@@ -862,17 +729,13 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     };
     for (const { id, answer, sibling } of looked) {
       if (!answer || answer.preview?.status !== "ready") {
-        // A sibling's page still being checked waits again; after two waits, the server's hold sends it once it passes.
         if (sibling && answer && ["busy", "not-started"].includes(answer.preview?.status ?? "") && waitAgain(id)) continue;
-        // A sibling's page leaves this screen's batch for good (its own screen shows it), so it is not held again.
-        // The phone dropped the page, so the server's hold goes too (it may be held again once it passes).
         releaseHolds([id]);
         if (sibling) { siblingIds.current.delete(id); setSiblingPages((list) => list.filter((x) => x !== id)); continue; }
         held.current.delete(id); continue;
       }
       const check = answer.photoCheck;
       if (check?.state === "done" && check.problem) kept[id] = check.problem;
-      // A pending check is never implicit permission to send. After two waits, leave the page for an explicit send.
       else if (check?.state === "pending") waitAgain(id);
       else ok.push(id);
     }
@@ -883,13 +746,11 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       setBatch((b) => [...b, ...again.filter((id) => !b.includes(id))]);
       holdOnServer(again, holdSeconds(undoMs));
     }
-    // A page whose send did not happen (another send running, or a failed one) is offered to send by hand.
     setTried((t) => new Set([...t, ...ids.filter((id) => !again.includes(id))]));
     if (ok.length) await send(ok);
   };
   useEffect(() => {
     if (!batch.length || capturing) return;
-    // The next page whose own wait ends; every page whose wait has ended by then goes with it.
     const dueOf = (id: string) => (heldAt.current.get(id) ?? Date.now()) + undoMs;
     const next = Math.min(...batch.map(dueOf));
     const timer = setTimeout(() => {
@@ -899,9 +760,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     }, Math.max(0, next - Date.now()));
     return () => clearTimeout(timer);
   }, [batch, capturing, undoMs]);
-  // Leaving the page clears the phone's hold (clearAll); the server's hold still sends the pages when their wait ends.
-  // Undo is written on the server, tried again after a failure (it is idempotent, and wins over a hold that arrives after
-  // it). A page the server says was already sent (the recovery run, or another phone) is named, never "Not sent".
   async function undo() {
     const ids = batch, version = epoch.current;
     for (const id of ids) undoneSynced.current.add(id);
@@ -923,8 +781,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     setMessage({ text: kept ? `${named} ${notSent(kept)}` : named, failed: false });
   }
 
-  // Photos still queued on this phone (#3): a camera shot is not in the phone's photos, so leaving now would lose it.
-  // The browser asks before the page closes while any photo is waiting or sending.
+  // External (Mobile browsers): <input type='file' capture> photos are not saved to the camera roll, so warn via beforeunload while uploads remain queued.
   const queued = uploads.some((u) => u.status === "waiting" || u.status === "uploading");
   useEffect(() => {
     if (!queued) return;
@@ -933,8 +790,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     return () => window.removeEventListener("beforeunload", ask);
   }, [queued]);
 
-  // Duplicates (#4) are information, not a problem: "Page 27 is already scanned" clears itself after a while, outside the
-  // capture screen. One that offers "Use this new photo instead" clears the same way, keeping the first photo.
   const duplicateTimers = useRef(new Map<string, ReturnType<typeof setTimeout>>());
   useEffect(() => {
     if (capturing) return;
@@ -951,7 +806,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     }
   }, [uploads, capturing, dropUrl, putUploads, duplicateMs]);
   useEffect(() => () => { for (const t of duplicateTimers.current.values()) clearTimeout(t); duplicateTimers.current.clear(); }, []);
-  /** "Use this new photo instead" (#4): the new photo goes up again and replaces the page's ready photo, not sent yet. */
   function takeInstead(key: string) {
     const u = uploadsRef.current.find((x) => x.key === key);
     if (!u?.replaceable) return;
@@ -959,16 +813,13 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     const timer = duplicateTimers.current.get(key);
     if (timer) { clearTimeout(timer); duplicateTimers.current.delete(key); }
     setBatch((b) => b.filter((id) => id !== old));
-    // The old photo leaves the Undo: its server hold goes, so the server never sends it while the swap runs.
     releaseHolds([old]);
     putUploads(retireUploads(old, key));
     patchUpload(key, { status: "waiting", reason: undefined, replaceOf: old, replaceable: undefined, page: undefined, reservation: undefined });
     pump();
   }
-  /** The input a retake opens (#6): a saved page and a camera shot open the camera, a photo chosen from the phone's photos opens them again. */
   const retakeInput = (t: StackTile): "camera" | "library" => (t.uploadKey && uploads.find((u) => u.key === t.uploadKey)?.source !== "camera" ? "library" : "camera");
 
-  // Offline: say so, and send the photos that failed for it when the phone is back online.
   useEffect(() => {
     const update = () => {
       const on = navigator.onLine !== false;
@@ -991,7 +842,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     if (t.uploadKey) {
       dropUrl(t.uploadKey);
       const reservation = uploadsRef.current.find((u) => u.key === t.uploadKey)?.reservation;
-      // The parent asked for this delete, so it may remove a photo that reached the server after a lost answer.
       if (reservation) void api(`/api/account/scans/${reservation}`, { method: "DELETE" }).then(() => load()).catch(() => {});
       putUploads(uploadsRef.current.filter((u) => u.key !== t.uploadKey));
       return;
@@ -1008,12 +858,10 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     } catch { if (version === epoch.current && sessionCurrent.current) setMessage({ text: "We could not delete this photo. Try again.", failed: true }); }
   }
 
-  /** Pushes the capture screen's own history entry (same address), so Back closes the screen and the photos keep sending. */
   function pushEntry() {
     if (entry.current) return;
     try { history.pushState({ ...((history.state as Record<string, unknown> | null) ?? {}), [CAPTURE_ENTRY]: true }, ""); entry.current = true; } catch {}
   }
-  /** "Scan pages": the capture screen, and the camera in the same tap. `from`: the control that opened it, for focus on close. */
   function scan(which: "camera" | "library" = "camera", from = "dock") {
     opener.current = from;
     setShots([]); setAnnounce(""); setCapturing(true);
@@ -1030,8 +878,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   }
   const doneRef = useRef(done);
   useEffect(() => { doneRef.current = done; });
-  // Back while capturing closes the capture screen (#915). Any other close (Done, ✕, a cancelled first pick) takes back
-  // the entry it pushed, only while that entry is still the current one, so no close ever goes back twice.
   useEffect(() => {
     if (!(phone && capturing)) {
       if (entry.current) { entry.current = false; if (ownEntry()) history.back(); }
@@ -1041,16 +887,13 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     window.addEventListener("popstate", pop);
     return () => window.removeEventListener("popstate", pop);
   }, [phone, capturing]);
-  // The capture screen shows only when the photos loaded; the load-error view keeps the account's frame.
   const captureShown = phone && capturing && !(loadFailed && !listing);
-  // The capture screen is full screen (#915): the account's frame hides only while it is shown.
   useEffect(() => {
     if (!captureShown) return;
     const html = document.documentElement;
     html.classList.add(CAPTURE_CLASS);
     return () => html.classList.remove(CAPTURE_CLASS);
   }, [captureShown]);
-  // Focus goes to the screen's ✕ when it opens, and back to the control that opened it when it closes.
   const wasShown = useRef(false);
   useEffect(() => {
     if (captureShown) { wasShown.current = true; closeButton.current?.focus(); return; }
@@ -1063,25 +906,16 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const retakeKey = (t: StackTile) => t.photoId ?? t.uploadKey;
   const note = waitingNote(stack);
   const room = roomNote(stack);
-  // Pages that need another photo, and pages the photo check kept back, stepped through one at a time.
   const problemTiles = tiles.filter((t) => t.status === "ready" && t.photoId && problems[t.photoId]);
   const fixes = [...stack.addingTiles.filter((t) => t.retake).reverse(), ...stack.refused, ...problemTiles];
   const fix = fixes.length ? fixes[retakeAt % fixes.length] : null;
   const tipFor = (t: StackTile) => t.status === "refused" ? retakeGuidance(readRetakeCause(t.retakeCause)) : undefined;
   const fixTip = fix ? tipFor(fix) : undefined;
-  // A page held for Undo, or kept back by it, has no Send of its own on the phone until Undo kept it.
-  // Any ready page not waiting out its Undo after it was held once (undone, kept back, or a send that failed) can be sent by hand.
   const manual = stack.readyIds.filter((id) => !auto || (!batch.includes(id) && (undone.has(id) || Boolean(problems[id]) || tried.has(id))));
-  // The dock's Send leaves out pages the photo check flagged: those go only by their own "Send anyway".
   const plain = manual.filter((id) => !problems[id]);
 
-  /** "Retake page 19": the page a retake is for, by its printed number. */
   const retakeWords = (t: StackTile) => `Retake ${t.label.split(" · ")[0].toLowerCase()}`;
-  // While a page with a known code waits for its retake, the dock's main button retakes it (F5), so the new photo replaces
-  // the old one. Other pages still go in with Scan pages beside it.
   const dockRetake = phone && fix?.photoId && fix.status !== "checking" ? fix : null;
-  /** What a page that needs another photo offers. A photo that never reached us is chosen again (or tried again); a saved one is retaken. */
-  // A refusal not about the photo itself (#5) keeps the photo and offers Try again; a limit says to wait first.
   const retryCheck = (id: string) => {
     blurSince.current.delete(id);
     asked.current.delete(id); busyAsked.current.delete(id);
@@ -1099,7 +933,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     if (t.uploadKey && NOT_THE_PHOTO.includes(t.refusal ?? "")) return <button type="button" className={className} onClick={() => { patchUpload(t.uploadKey!, { status: "waiting", reason: undefined }); pump(); }}>{t.retake ? "Retry" : "Try again"}</button>;
     if (t.refusal === "frequency" || t.refusal === "daily" || t.refusal === "quota" || t.refusal === "duplicate") return null;
     if (!phone) return null;
-    // A camera shot is never in the phone's photos (#6): its retake opens the camera.
     const input = retakeInput(t);
     return <button type="button" className={className} onClick={() => open(input, retakeKey(t))}>{t.uploadKey ? input === "camera" ? "Retake" : "Choose another photo" : retake}</button>;
   };
@@ -1157,10 +990,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     <li>{ICONS.light}<span><b>Good light, no flash</b>Keep your hand&apos;s shadow off the page. If you see a shiny patch, tilt the book or step to the side.</span></li>
     <li>{ICONS.corners}<span><b>Fill the photo with the page</b>Hold the phone close, with the corners and the small code in view.</span></li>
     <li>{ICONS.camera}<span><b>Snap all your pages, then tap Done</b>Already took photos? Pick them from the photo button in the camera.</span></li>
-    {/* Only a family with the photo checks is told about retakes; without them the photos are kept for marking later. */}
     <li>{ICONS.anyOrder}<span><b>Any order is fine</b>{checks ? <>We&apos;ll tell you if a page needs a retake.</> : <>We keep the photos to mark {name}&apos;s work later.</>}</span></li>
-    {/* The code on each page files it with its own child (#915), so siblings' pages go in one scan with no switch. The list
-        holds only children whose plan opens scanning, so every child named here can take their pages. */}
     {siblings && <li>{ICONS.check}<span><b>Scanning for {siblings}?</b>Snap any page. Each one goes to the right child.</span></li>}
   </ul>;
   const tipsSheet = sheet?.kind === "add" && <Sheet label="How to scan" onClose={() => setSheet(null)}>
@@ -1170,8 +1000,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     <button type="button" className="btn" data-first-focus onClick={() => setSheet(null)}>Close</button>
   </Sheet>;
 
-  // Which child's pages the screen shows (F4): a small switch, only on the home screen. Taking photos needs no choice, since
-  // each page's code files it with its own child, so the tips and the camera screens have none.
   const childPicker = childrenList.length > 1 && !capturing && <label className="scan-child"><span>Showing:</span>
     <span className="scan-child-pick">
       <select value={child} disabled={uploads.some((u) => u.status !== "refused" || u.reason === "unavailable") || sending || batch.length > 0} onChange={(e) => { uploadsRef.current.forEach(release); clearAll(); setMessage(null); setChild(e.target.value); }}>
@@ -1190,8 +1018,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
   const offline = !online && <p role="alert" className="scan-offline">You are offline. Keep this page open: your photos send when you are back online.</p>;
   const focusLine = phone && focus && focus.childId === child && <p className="scan-focus">Take a photo of {focus.label}.</p>;
   const elsewhereNote = elsewhere.length > 0 && <p className="scan-spread-note" role="status">{elsewhere.map((e) => `${e.page ? `Page ${e.page}` : "A page"} went to ${e.child}'s pages.`).join(" ")}</p>;
-  // Duplicates (#4): information that clears itself. A ready photo not sent yet can be swapped for the new one; once that
-  // photo is sent, it cannot.
   const duplicatesNote = stack.duplicates.length > 0 && <div className="scan-dup" role="status">
     {stack.duplicates.map((t) => {
       const swap = t.replaceable && !photos.some((p) => p.id === t.replaceable && p.sentAt) ? t.replaceable : null;
@@ -1208,11 +1034,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       <button type="button" className="btn ghost" onClick={() => void load().catch(() => setLoadFailed(true))}>Try again</button></div>;
   }
 
-  // Step 3: the capture screen, a calm tray (meeting of 2026-11-14, Cedric and Savar). The phone's own camera opens for each
-  // photo (one tap each, as browsers ask). Between photos the tray shows only the photos taken, each sending or sent: no
-  // page verdict and no retake while the parent takes pages. Each page is checked on the server as it arrives, so after
-  // Done home shows the pages that need another photo at the top, mostly with no wait. A photo that could not be sent
-  // (offline, too large, cannot open, a limit) says so on its thumbnail at once, as that cannot wait for Done.
   if (captureShown) {
     type Shot = { key: string; n: number; state: "busy" | "added" | "stuck"; thumb?: string; note?: string; tile?: StackTile };
     const shotOf = (key: string, n: number): Shot => {
@@ -1225,7 +1046,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
       return { key, n, state: "added", thumb: (id && thumbs[id]) || thumbs[key] };
     };
     const list = shots.map((k, i) => shotOf(k, i + 1));
-    // The day's pages that have a photo, out of the day's pages: "Day 4 · 3 of 8".
     const head = strip ? `${strip.day} · ${strip.tiles.filter((t) => t.state !== "todo").length} of ${strip.tiles.length}` : list.length === 1 ? "1 photo" : `${list.length} photos`;
     const shotLabel = (s: Shot) => `Photo ${s.n}, ${s.state === "busy" ? "sending" : s.state === "added" ? "added" : (s.note ?? "not sent").toLowerCase()}`;
     return <div className="scan-pages is-capture">
@@ -1298,7 +1118,6 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
     </button>
   </li>;
   const line = scoreLine(name, today);
-  // The child's Workbooks page shows the history: link there. Else nothing here (2026-11-14): the strip steps back.
   const historyThere = allPages.includes(child);
 
   return <div className={`scan-pages is-stack${phone ? "" : " is-desktop"}`}>
@@ -1353,10 +1172,7 @@ export function ScanPages({ childrenList, parent, noticeAcknowledged, mode = "ph
 
     {stack.addingTiles.length > 0 && group("new", "New photos", stack.addingTiles, undefined, addingCount(stack))}
     {others.map((d) => group(d.key, d.label, d.tiles, undefined, d.tiles.length === 1 ? "1 photo" : `${d.tiles.length} photos`))}
-    {/* No "Sent earlier" list (2026-11-14): the strip's ‹ and › reach the earlier days' pages. */}
 
-    {/* No page history on this screen (2026-11-14): the strip's ‹ steps back through earlier days. "See all pages" only
-        where the child's Workbooks page shows its history; else nothing more. */}
     {marking && child && historyThere && <p className="small scan-all"><Link className="scan-link" href={allPagesPath(child)}>See all pages</Link></p>}
 
     {listing && !noBook && (phone || (checks && plain.length > 0)) && <div className="scan-dock">

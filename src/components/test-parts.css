@@ -1,8 +1,3 @@
-/* Progress and halfway break (#69), in the split-desk look (D-088, #79). Loads after test-base.css,
-   which holds the tokens. Every tap target is 44 px or more; with reduced motion nothing moves. */
-
-/* ---------- progress ---------- */
-/* In the top bar: the segments in the middle column, "n of N" in the right one (DESIGN.md, assessment test item 1). */
 .test-progress { display: contents; }
 .test-progress-bar { width: 100%; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .test-progress-seg { flex: 1; display: flex; gap: 3px; min-width: 0; }
@@ -14,7 +9,6 @@
 .test-progress-ring.is-done { border-color: var(--leaf); background: var(--g4); }
 .test-progress-count { justify-self: end; font: 500 14px/1 var(--mono); color: var(--ink-2); white-space: nowrap; }
 
-/* ---------- halfway break ---------- */
 .test-break .test-pane-r { display: grid; place-items: center; }
 .test-breath { position: relative; z-index: 1; display: grid; place-items: center; width: 240px; height: 240px; border-radius: 50%; background: rgba(255, 255, 255, 0.55); animation: test-breath 10s ease-in-out infinite; }
 .test-breath span { grid-area: 1 / 1; font: 400 22px/1.2 var(--sans); color: var(--ink); text-align: center; }
@@ -26,7 +20,6 @@
 @keyframes test-breath-out { 0%, 45% { opacity: 0; } 50%, 95% { opacity: 1; } 100% { opacity: 0; } }
 
 @media (max-width: 900px), (orientation: portrait) {
-  /* Room for the breathing circle. Three classes, so it wins over the colour-field rule in test-base.css by weight, not by order. */
   .test-root .test-split.test-break { --test-low: 260px; }
   .test-breath { width: 200px; height: 200px; }
 }

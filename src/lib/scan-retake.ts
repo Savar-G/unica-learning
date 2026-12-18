@@ -33,7 +33,6 @@ export async function retakeCandidate(
   return { id: old.id, child: old.child_id, page: page.data.id, kind: check.data.state };
 }
 
-/** Run the placement check against the old photo's print, with only the new bytes and no durable crop writes. */
 export async function retakePlacement(
   db: ScanDb, parent: string, old: { id: string; child: string }, photo: string, bytes: Uint8Array,
 ): Promise<{ status: "accepted" | "unavailable" } | { status: "flat"; retakeCause?: RetakeCause }> {

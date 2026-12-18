@@ -1,7 +1,5 @@
 import { evaluate, same } from "./fraction-facts";
 
-// Each permitted side is a polynomial of degree at most two. Equality at
-// three distinct inputs proves that all three coefficients agree.
 function substitute(side: string, x: number) {
   const collected = /^(?:\d*x\^2(?:\+\d+x)?(?:\+\d+)?|\d+x)$/;
   const terms = /^\d+x (?:×|\+) \d+x$/;
@@ -24,7 +22,6 @@ export function polynomialStepProblem(text: string) {
   return null;
 }
 
-/** The power rule for one written term, including the zero from a constant. */
 export function derivativeTermStepProblem(text: string) {
   const found = /^d\/dx\((-?)([1-9])?(x(?:\^([2-6]))?)?\) = (.+)$/.exec(text);
   if (!found || (!found[2] && !found[3])) return { unread: text };
@@ -36,7 +33,6 @@ export function derivativeTermStepProblem(text: string) {
   return actual === expected ? null : { wrong: text };
 }
 
-/** Factorization must preserve the coefficients of the expanded quadratic. */
 export function factoringStepProblem(text: string) {
   const [left, right, ...more] = text.split(" = ");
   const expanded = /^(?:[1-9]\d*)?x\^2(?:[+-](?:[1-9]\d*)?x)?(?:[+-][1-9]\d*)?$/;
@@ -53,8 +49,6 @@ export function factoringStepProblem(text: string) {
   return null;
 }
 
-/** Check the distributive steps at five values of each letter. Degree four is
- * the most each letter can have, so agreement on this grid proves equality. */
 export function productStepProblem(text: string) {
   const sides = text.split(" = ");
   const letters = [...new Set(text.match(/[a-z]/g))];
@@ -72,8 +66,6 @@ export function productStepProblem(text: string) {
   return null;
 }
 
-/** A square or product in these identities has degree at most six in each
- * letter. Checking the two sides at seven inputs per letter proves equality. */
 export function identityStepProblem(text: string) {
   const sides = text.split(" = ");
   const letters = [...new Set(text.match(/[a-z]/g))];
@@ -91,8 +83,6 @@ export function identityStepProblem(text: string) {
   return null;
 }
 
-/** Bound the degree before sampling. Products add degrees and sums take the
- * maximum. Cancellation can lower the exact degree, but cannot raise it. */
 function hasCubicDegreeBound(expression: string): boolean {
   const groups: { degree: number; term: number }[] = [];
   let group = { degree: 0, term: 0 };
@@ -115,7 +105,6 @@ function hasCubicDegreeBound(expression: string): boolean {
   return groups.length === 0 && Math.max(group.degree, group.term) <= 3;
 }
 
-/** The common bracket and the remainder together have degree at most three. */
 export function commonBracketStepProblem(text: string) {
   const sides = text.split(" = ");
   if (sides.length !== 2 || !/^[0-9x()^+\- =]+$/.test(text)) return { unread: text };
@@ -132,8 +121,6 @@ export function commonBracketStepProblem(text: string) {
   return null;
 }
 
-/** Check factoring a quadratic in a linear bracket at three values of each
- * letter. Its degree in any letter is at most two. */
 export function substitutionFactoringStepProblem(text: string) {
   const sides = text.split(" = ");
   const letters = [...new Set(text.match(/[a-z]/g))].sort();
@@ -148,8 +135,6 @@ export function substitutionFactoringStepProblem(text: string) {
   return null;
 }
 
-/** A quadratic may have one common letter in front. Values at four inputs
- * per letter distinguish the resulting polynomials of degree at most three. */
 export function integerFactorStepProblem(text: string) {
   const sides = text.split(" = ");
   const letters = [...new Set(text.match(/[a-z]/g))].sort();
@@ -167,8 +152,6 @@ export function integerFactorStepProblem(text: string) {
   return null;
 }
 
-/** Both sides are signed monomials after division. Evaluating at 1 gives
- * the coefficient. Tripling each letter separately determines its power. */
 export function quotientStepProblem(text: string) {
   const [left, right, extra] = text.split(" = ");
   if (!left || !right || extra !== undefined) return { unread: text };
@@ -191,8 +174,6 @@ export function quotientStepProblem(text: string) {
   return null;
 }
 
-/** In products of monomials, testing all letters at one gives the coefficient;
- * doubling one at a time verifies the power of each letter. */
 export function monomialStepProblem(text: string) {
   const sides = text.split(" = ");
   const letters = [...new Set(text.match(/[a-z]/g))].sort();
@@ -207,8 +188,6 @@ export function monomialStepProblem(text: string) {
   return null;
 }
 
-/** Comparing a monomial quotient at one and at separate powers of two
- * checks its coefficient and which side of the division each letter stays. */
 export function monomialDivisionStepProblem(text: string) {
   const sides = text.split(" = ");
   const letters = [...new Set(text.match(/[a-z]/g))].sort();
@@ -224,8 +203,6 @@ export function monomialDivisionStepProblem(text: string) {
   return null;
 }
 
-/** The coefficient is the value at all ones. Setting each letter to two
- * in turn checks the exponent of that letter on both sides. */
 export function monomialPowerStepProblem(text: string) {
   const [left, right, ...extra] = text.split(" = ");
   const monomial = String.raw`-?(?:[1-9]\d*(?:\/[1-9]\d*)?)?(?:[a-z](?:\^[1-9]\d?)?){1,3}`;
@@ -248,8 +225,6 @@ export function monomialPowerStepProblem(text: string) {
   return null;
 }
 
-/** A symbolic solution must preserve the original equation when substituted
- * for x. Each side is affine, so the origin and each unit input suffice. */
 export function literalEquationStepProblem(text: string) {
   const match = /^([\dabcx+\-/()]+)=([abc]|\d+), x = ([\dabc+\-/()]+)$/.exec(text);
   if (!match) return { unread: text };
@@ -268,9 +243,6 @@ export function literalEquationStepProblem(text: string) {
   return null;
 }
 
-/** Two expanded polynomials agree if their coefficients agree. Substituting
- * large, separate powers of a single base puts every coefficient in a
- * distinct digit, with room for the full signed difference. */
 export function distributeMonomialStepProblem(text: string) {
   const [left, right, ...extra] = text.split(" = ");
   const factor = String.raw`[1-9]?(?:[a-z](?:\^[2-4])?){1,2}`;
@@ -290,7 +262,6 @@ export function distributeMonomialStepProblem(text: string) {
   return same(a, b) ? null : { wrong: text };
 }
 
-/** Equality of two polynomials of degree at most eight at nine points. */
 export function monomialFactorStepProblem(text: string) {
   const [left, right, ...more] = text.split(" = ");
   const term = String.raw`(?:\d*x(?:\^[2-8])?|\d+)`;

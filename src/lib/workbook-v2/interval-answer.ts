@@ -1,4 +1,3 @@
-// Read the solution to a pair of integer-bound linear inequalities.
 interface Bound {
   value: number;
   inclusive: boolean;

@@ -1,4 +1,3 @@
-// Builds scripts/area-level-check.ts and runs it (#549). See that file for what it reads and prints.
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

@@ -7,7 +7,6 @@ import type { FrozenSourceBook, WorkbookProgressSourceStore, WorkbookProgressSou
 
 const BATCH = 100;
 type Reply<T> = { data: T[] | null; count: number | null; error: unknown };
-/** Exact remaining counts and an empty tail prove completion even below the requested API page size. */
 async function all<T, K extends string | number>(load: (after: K | null) => PromiseLike<Reply<T>>, key: (r: T) => K, budget: { rows: number; requests: number }): Promise<T[]> {
   let after: K | null = null, remaining: number | null = null;
   const rows: T[] = [];
@@ -29,10 +28,6 @@ async function all<T, K extends string | number>(load: (after: K | null) => Prom
 }
 function one<T>(r: { data: T; error: unknown }): T { if (r.error) throw Error("source-read"); return r.data; }
 
-/**
- * Existing schema only. Session authorization belongs to workbook-preview-server, never this service adapter. With a
- * Book 1 reader (#472, bound by root after its migration), the capture is version 2 and holds the baseline sources.
- */
 export function workbookProgressSourceStore(db: SupabaseClient<Database>): WorkbookProgressSourceStore;
 export function workbookProgressSourceStore(db: SupabaseClient<Database>, book1: Book1SourceReader): WorkbookProgressSourceStoreV2;
 export function workbookProgressSourceStore(db: SupabaseClient<Database>, book1?: Book1SourceReader): WorkbookProgressSourceStoreV2 {

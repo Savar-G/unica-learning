@@ -2,10 +2,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 
 type Row = Record<string, unknown>;
-/** Made-up rows by table. A table named in `fail` answers with a database error. */
 export interface LowerTables { tables: Record<string, Row[]>; fail?: string[]; reads?: string[] }
 
-/** The reads lower-placement and lower-book make, over made-up rows, with the filters, order and limit applied. */
 export function lowerTablesClient(state: LowerTables) {
   return { from(table: string) {
     state.reads?.push(table);
@@ -43,7 +41,6 @@ export function lowerTablesClient(state: LowerTables) {
   } } as unknown as SupabaseClient<Database>;
 }
 
-/** One test of a child: finished at `at` with a start such as "2-7", or with another status and no result. */
 export const testOf = (childId: string, start: string | null, at: string | null, over: Row = {}): Row => ({
   id: `attempt-${start}-${at}`, child_id: childId, status: "completed", completed_at: at,
   result: { status: start ? "placed" : "clear", start: start ? { levelId: `level-${start.split("-")[0]}`, topicId: start } : null }, ...over,

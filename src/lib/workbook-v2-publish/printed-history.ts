@@ -69,7 +69,6 @@ export function historyScope(request: PublishRequest, region: string | undefined
   };
 }
 
-/** Fold only verified rows. Each fact keeps its latest book rank. A repeat keeps its closest lower issued attempt. */
 export function historyFold(childId: string, scope?: HistoryScope) {
   const exposures = new Map<string, RankedHistoryItem>();
   const phrasings = new Map<string, SeenPhrasing>();

@@ -6,11 +6,9 @@ import type { ApprovedBookSource } from "./approved-request";
 export type CheckedRelease = Pick<Extract<SnapshotRead, { ok: true }>, "meta" | "snapshot">;
 
 interface ApprovedBookDecisions extends Pick<ApprovedBookSource, "approval" | "issue"> {
-  /** Reads current decisions by authenticated owners that were bound to this stored release. */
   owners(release: CheckedRelease): Promise<readonly SupplementalOwnerApproval[] | null>;
 }
 
-/** Read the actual stored items and verify both release hashes before consulting its owner decisions. */
 export function approvedBookSource(bank: BankStore, decisions: ApprovedBookDecisions): ApprovedBookSource {
   return {
     approval: id => decisions.approval(id),

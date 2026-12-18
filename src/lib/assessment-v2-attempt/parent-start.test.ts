@@ -24,14 +24,12 @@ type StoredAttemptV2 = import("./types").StoredAttemptV2;
 const HOUR = 3_600_000;
 const T0 = Date.parse("2026-12-04T17:00:00.000Z");
 
-/** One store under test, with the family rows it reads and a way to list and reopen its attempts. */
 interface Family {
   store: ParentStartV2Store;
   addChild(parentId: string, grade: number): string;
   addWorkbook(parentId: string, childId: string, generator: string): void;
   addBankState(parentId: string, childId: string): void;
   attemptIds(): string[];
-  /** Puts a completed attempt back in progress, as if its finish had never been stored. */
   reopen(id: string): void;
 }
 
@@ -99,7 +97,6 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
   let store: ParentStartV2Store;
   let clock: number;
   let parent: string;
-  // The start of Workbook 1 (UNI-364) is decided once the test finishes: the rushed hook sees each finished attempt first.
   let settled: StoredAttemptV2[];
   const onCompleted = vi.fn();
   const startStore = { decision: async () => null, liveSnapshot: async () => ({ ok: false as const, problem: "unused" }), commit: async () => ({ status: "not-ready" as const }) };
@@ -208,7 +205,6 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect((await readAttemptRoute(noHeaders, id, gateFor(other), deps)).status).toBe(404);
     expect(await (await readAttemptRoute(noHeaders, id, gateFor(parent), deps)).json()).toEqual(view);
 
-    // An open attempt whose engine already finished is completed by the next start, not replaced.
     family.reopen(id);
     const again = await start(childId);
     expect(again).toMatchObject({ ok: true, resumed: true, attemptId: id, status: "completed", childId, reportOnly: false });
@@ -233,7 +229,6 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect((await store.readAttempt(started.attemptId))!.attempt.reportOnly).toBe(reportOnly);
   });
 
-  // D11: the parent-start response has an attempt id and no token. The page the child opens is /start/resume?attempt=<id>.
   it("opens the parent's attempt on the resume page with the session alone, answers it, and opens the next question on a reload", async () => {
     const childId = family.addChild(parent, 5);
     const other = randomUUID();
@@ -243,7 +238,6 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     const address = new URLSearchParams({ attempt: started.attemptId });
     const opened = await resumePageState(address, gateFor(parent), deps);
     expect(opened).toEqual({ kind: "test", attemptId: started.attemptId, token: null, view: expect.objectContaining({ status: "in_progress", answeredCount: 0, question: started.question }) });
-    // The browser sends no token for this attempt (test-client: no Authorization header when the token is null).
     const ladder = await pinned(started.attemptId);
     const questionId = started.question.question.id;
     const post = (body: unknown) => new Request("https://x.invalid/", { method: "POST", body: JSON.stringify(body) });
@@ -252,8 +246,6 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     const reloaded = await resumePageState(address, gateFor(parent), deps);
     expect(reloaded).toMatchObject({ kind: "test", token: null, view: { answeredCount: 1 } });
     if (reloaded?.kind === "test") expect(reloaded.view.question.question.id).not.toBe(questionId);
-    // Another parent's session, or none, with no token: the page asks the tab for its token, and this tab has none, so the
-    // child sees the missing-link notice (placement-v2.test.ts); the attempt's routes refuse that session.
     for (const who of [other, null]) {
       expect(await resumePageState(address, gateFor(who), deps)).toEqual({ kind: "tab", attemptId: started.attemptId });
       expect((await readAttemptRoute(new Request("https://x.invalid/"), started.attemptId, gateFor(who), deps)).status).toBe(404);
@@ -261,8 +253,6 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect((await store.readAttempt(started.attemptId))!.answers).toHaveLength(1);
   });
 
-  // UNI-411: a test started from Account is the saved child's, so the resume page carries that child's name and the test
-  // never asks for it. Only the owner's session reads it; a resume link (token) or another session gets no name.
   it("gives the owner's resume page the saved child's name, and no one else", async () => {
     const childId = family.addChild(parent, 5);
     const gateFor = (who: string | null) => async () => ({ open: true, parentId: who });
@@ -277,7 +267,6 @@ describe.each(CASES)("signed-in parent start over $name", ({ make }) => {
     expect(await resumePageState(address, gateFor(parent), deps, childName)).toMatchObject({ kind: "test", token: null, childName: "Alex" });
     expect(asked).toEqual([[parent, started.attemptId]]);
     expect(await resumePageState(address, gateFor(randomUUID()), deps, childName)).toEqual({ kind: "tab", attemptId: started.attemptId });
-    // A name lookup that fails or finds nothing leaves the page as before: this device asks for the name.
     expect(await resumePageState(address, gateFor(parent), deps, async () => null)).not.toHaveProperty("childName");
     expect(await resumePageState(address, gateFor(parent), deps, async () => { throw new Error("down"); })).not.toHaveProperty("childName");
   });

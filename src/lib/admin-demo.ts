@@ -1,6 +1,3 @@
-// Made-up families for the admin dashboard in local development only (?demo=1, D-099), so the layout can be checked
-// with more than a handful of rows and without an admin sign-in. Seeded, so every reload shows the same numbers. No
-// real person is in here, and nothing here reads the database.
 import { bandFor, type Grade, type Province } from "@/lib/assessment";
 import { progressSnapshot, type ProgressInput, type ProgressSnapshot } from "@/lib/admin-progress";
 import { sendEmailId, workbookEmailId, type DashboardRows, type EmailCopyView, type EmailEvent, type Family, type RawCard, type RawDelivery, type RawChild, type RawEmail, type RawParent, type RawReport, type RawSend, type RawSubscription, type RawTest, type RawWaitlist, type RawWorkbookEmail } from "@/lib/admin-dashboard";
@@ -11,7 +8,6 @@ const FIRST = ["Priya", "Daniel", "Mei", "Omar", "Sarah", "Arjun", "Lina", "Jaso
 const LAST = ["Sandhu", "Chen", "Patel", "Nguyen", "Smith", "Gill", "Kim", "Singh", "Brown", "Ali", "Wong", "Dhillon", "Garcia", "Lee", "Martin"];
 const KIDS = ["Ava", "Leo", "Zara", "Noah", "Isha", "Ethan", "Mila", "Aarav", "Sofia", "Kabir", "Emma", "Liam", "Anaya", "Lucas", "Ria", "Owen"];
 
-// mulberry32: a small seeded generator
 function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -31,7 +27,6 @@ export function demoRows(now: Date): DashboardRows {
   const sends: RawSend[] = [];
   const workbookEmails: RawWorkbookEmail[] = [];
   const out: DashboardRows = { parents: [], children: [], tests: [], reports: [], cards: [], waitlist: [], emails: [], deliveries: [], subscriptions: [], testIds: [], stripeNote: null, stripeMode: "test", sends, workbookEmails };
-  // Delivery events (D-104) draw from their own sequence, so the rest of the demo stays the same.
   const rd = rng(7);
   const rs = rng(11);
   const deliver = (to: Pick<RawDelivery, "email_log_id" | "report_id" | "report_email" | "email_ref">, sentMs: number) => {
@@ -45,7 +40,6 @@ export function demoRows(now: Date): DashboardRows {
   const id = (p: string) => `${p}-${(++n).toString().padStart(4, "0")}`;
 
   for (let i = 0; i < 72; i++) {
-    // more signups in recent days
     const daysAgo = Math.floor(Math.pow(r(), 1.4) * 35);
     const created = now.getTime() - daysAgo * 24 * H - r() * 20 * H;
     const pid = id("demo-parent");
@@ -61,7 +55,6 @@ export function demoRows(now: Date): DashboardRows {
       out.children.push(c);
     }
     const kid = kids[0];
-    // The send log and the workbook emails (every email the site sends) draw from their own sequence too.
     const logSend = (kind: RawSend["kind"], atMs: number, subject: string | null, child: string | null = kid.id) => {
       if (atMs > now.getTime()) return;
       const refused = rs() < 0.03;
@@ -74,13 +67,11 @@ export function demoRows(now: Date): DashboardRows {
     const email = (kind: RawEmail["kind"], atMs: number, assessment: string | null, fail = r() < 0.05): void => {
       if (atMs > now.getTime()) return;
       const row: RawEmail = { id: id("demo-email"), created_at: iso(atMs), parent_id: pid, child_id: kid.id, assessment_id: assessment, kind, status: kind === "unsubscribe" ? null : fail ? "failed" : "sent", attempts: fail ? 3 : 1, sent_at: fail || kind === "unsubscribe" ? null : iso(atMs + 60_000), error: fail ? "Resend: rate limit (429)" : null, clicks: 0, first_clicked_at: null };
-      // About a third of parents click a reminder (D-105); some come back to it later.
       if (row.status === "sent" && kind !== "unsubscribe" && rd() < 0.35) Object.assign(row, { clicks: rd() < 0.7 ? 1 : 2, first_clicked_at: iso(atMs + (0.2 + rd() * 6) * H) });
       out.emails.push(row);
       if (row.status === "sent") deliver({ email_log_id: row.id, report_id: null, report_email: null }, atMs + 60_000);
     };
 
-    // the funnel
     if (r() > 0.76) {
       email("start", created + 26 * H, null);
       if (r() < 0.5) email("start_followup", created + 72 * H, null);
@@ -145,7 +136,6 @@ export function demoRows(now: Date): DashboardRows {
       if (sub.status === "canceled") sub.endedAt = iso(payMs + 5 * 24 * H);
     }
   }
-  // The team emails about no family: the daily digest, and a contact form message now and then.
   for (let d = 13; d >= 0; d--) {
     const atMs = now.getTime() - d * 24 * H - 5 * H;
     const day = new Date(atMs).toISOString().slice(0, 10);
@@ -154,15 +144,10 @@ export function demoRows(now: Date): DashboardRows {
     deliver({ email_log_id: null, report_id: null, report_email: null, email_ref: sendEmailId(row.id) }, atMs);
     if (rs() < 0.3) sends.push({ id: id("demo-send"), created_at: iso(atMs + 2 * H), kind: "contact_message", parent_id: null, child_id: null, outcome: "sent", email_id: null, error: null, subject: null });
   }
-  // two made-up test families, so the "hidden" note and its toggle show
   out.testIds = out.parents.slice(0, 2).map((p) => p.id);
   return out;
 }
 
-/**
- * A made-up copy of a demo reminder (D-103), built with the real reminder template, so the email view has something to
- * show in local development. Null for the report emails: the demo has no reports to build them from.
- */
 export function demoEmailCopy(e: EmailEvent, f: Family | undefined): EmailCopyView | null {
   if (!f || (e.kind !== "start" && e.kind !== "start_followup" && e.kind !== "continue" && e.kind !== "come_back")) return null;
   const child = e.childName ?? f.children[0]?.name ?? "Maya";
@@ -173,10 +158,6 @@ export function demoEmailCopy(e: EmailEvent, f: Family | undefined): EmailCopyVi
   return { outcome: e.status === "failed" ? "refused" : "sent", from: "\"Cedric and Savar, co-founders of Unica Learning\" <contact@unicalearning.com>", to: f.email, replyTo: SUPPORT_EMAIL, subject: mail.subject, text: mail.text, html: mail.html, keptAt: e.at, events: e.delivery ? [e.delivery] : [] };
 }
 
-/**
- * Made-up live progress for the demo's open tests (admin-progress.ts): the grade band's lengths, and the child on a
- * question served a few minutes ago, so the table cell and the panel show in local development.
- */
 export function demoProgress(rows: DashboardRows, now: Date): ProgressSnapshot {
   const r = rng(11);
   const inputs = new Map<string, ProgressInput>();

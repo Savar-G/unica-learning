@@ -4,7 +4,6 @@ import { applyTransform, perspectiveTransform, toGrey, warpBox, type Raster } fr
 import { SCAN_LAYOUTS } from "@/lib/workbook-v2/contract";
 import type { Point } from "@/lib/workbook-print-contract";
 
-/** A read code: its link, its corners (top left, top right, bottom right, bottom left) and how many modules it is across. */
 export interface FoundQr { link: string; corners: Point[]; modules: number; rectified?: true }
 
 export function readQr(r: Raster, inversionAttempts: "dontInvert" | "attemptBoth" = "dontInvert"): FoundQr | null {
@@ -15,7 +14,6 @@ export function readQr(r: Raster, inversionAttempts: "dontInvert" | "attemptBoth
   return found && { link: found.data, corners: [found.location.topLeftCorner, found.location.topRightCorner, found.location.bottomRightCorner, found.location.bottomLeftCorner], modules: 17 + 4 * found.version };
 }
 
-/** Recover soft module edges using a bounded unsharp mask on the rectified pixels. */
 function sharpenQr(r: Raster): Raster {
   const { width, height, data } = r;
   const sharpened = data.slice();
@@ -35,10 +33,6 @@ export function photoPaperOutlines(photo: Raster, grey: Uint8Array) {
   return outline;
 }
 
-/**
- * Read actual QR pixels in the footer of an isolated sheet. Physical edges supply a search window only.
- * The decoder supplies the token and all four code corners, mapped back to the unchanged photo.
- */
 export function* outlinePhotoCodes(photo: Raster): Generator<FoundQr> {
   const grey = toGrey(photo);
   const flat = { ...photo, channels: 1 as const, data: grey };
@@ -57,7 +51,6 @@ export function* outlinePhotoCodes(photo: Raster): Generator<FoundQr> {
       if (!read) continue;
       const corners = read.corners.map((p) => applyTransform(at,
         { x: box.x + p.x * box.width / width, y: box.y + p.y * box.height / height }));
-      // Rectification corrects shape, but each module still needs two native samples on the shortest side.
       const enoughPixels = corners.every((p, i) => {
         const next = corners[(i + 1) % 4];
         return Math.hypot(p.x - next.x, p.y - next.y) >= 2 * read.modules;

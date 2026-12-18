@@ -28,9 +28,6 @@ function coefficientsOf(ink: string): number[] | null {
     ? [...coefficients, -origin] : null;
 }
 
-/** Read the visible equations as exact arithmetic, independently of the
- * parser used to build their keys. Evaluation at zero and the unit vectors
- * recovers the coefficients of the printed affine expressions. */
 export function printedThreeEquations(equations: readonly string[]): number[][] | null {
   if (equations.length !== 3) return null;
   const rows = equations.map(coefficientsOf);

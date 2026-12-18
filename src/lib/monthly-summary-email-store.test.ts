@@ -11,27 +11,22 @@ import { hashToken, newToken } from "@/lib/sign-in-link";
 
 vi.mock("server-only", () => ({}));
 
-// The monthly summary email's Supabase store (#563). The fake keeps the tables in memory, applies the filters and answers
-// at most 1,000 rows per request, as PostgREST does. Writes follow the unique indexes of the migration.
 const MAX_ROWS = 1000;
 type Row = Record<string, unknown>;
 const ORIGIN = "https://unicalearning.com";
-const NOV_1 = Date.UTC(2026, 10, 1, 15); // 8 a.m. in Vancouver.
+const NOV_1 = Date.UTC(2026, 10, 1, 15);
 
-/** Answers only when the request's own signal aborts; with no signal, never. */
 const untilAborted = (signal?: AbortSignal | null) => new Promise<never>((_resolve, reject) => signal?.addEventListener("abort", () => reject(signal.reason)));
 
 function fakeDb(tables: Record<string, Row[]>, opts: { failTable?: string; hang?: { table: string; method?: string; when: "before" | "after" } } = {}) {
   const reads: string[] = [];
   let hang = opts.hang;
   const fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
-    // As the real fetch: an aborted signal fails the request at once.
     init?.signal?.throwIfAborted();
     const url = new URL(String(input));
     const table = url.pathname.split("/").pop()!;
     reads.push(table);
     if (opts.failTable === table) return Response.json({ message: "unavailable" }, { status: 400 });
-    // One request hangs, before or after its write: the release that follows goes through.
     const hit = hang?.table === table && (hang.method ?? "GET") === (init?.method ?? "GET") ? hang : null;
     if (hit) hang = undefined;
     if (hit?.when === "before") await untilAborted(init?.signal);
@@ -142,7 +137,6 @@ describe("the monthly email release switch", () => {
     reads.length = 0;
     expect(await store.ledger.claim(due, { unsubscribe_hash: "new-hash" })).toBeNull();
     const mail = memoryTransport();
-    // A caller can hold the old candidate state, but the real ledger must still refuse its claim.
     expect(await runMonthlyEmails({ ...store, load: async () => state }, NOV_1, { origin: ORIGIN, newToken, transport: mail.transport })).toMatchObject({ due: 1, busy: 1, sent: 0 });
     expect(dueMonthlyEmails(await store.load(NOV_1), NOV_1)).toEqual([]);
     expect(reads).toEqual([]);
@@ -390,7 +384,6 @@ describe("the send ledger in public.email_log", () => {
     expect(await store.ledger.claim(retry, { unsubscribe_hash: "c".repeat(64) })).toBe(tables.email_log[0].id);
     expect(tables.email_log[0]).toMatchObject({ status: "claimed", attempts: 2, unsubscribe_hash: "c".repeat(64), copy_child_ids: ["c2"] });
     expect(before).not.toBe("c".repeat(64));
-    // The row moved on, so the same retry cannot take it twice.
     expect(await store.ledger.claim(retry, { unsubscribe_hash: "d".repeat(64) })).toBeNull();
   });
 });

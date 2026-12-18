@@ -1,7 +1,6 @@
 import type { BoardHistory, HistoryEvent } from "@/lib/board-history";
 import { restoreScene, type BoardSnapshot } from "@/lib/board-protocol";
 
-/** A voice replay contains receiver observations. Accepted controller plans stay in the teaching trace. */
 export function voiceBoardHistory(snapshot: BoardSnapshot, start: number, receivedAt: number, previous?: BoardHistory | null): BoardHistory {
   const events = snapshot.events.map((e, i) => ({ ...structuredClone(e), at: e.at ?? previous?.delivery?.events[i]?.at ?? receivedAt }));
   const prior = previous?.delivery?.events ?? [];

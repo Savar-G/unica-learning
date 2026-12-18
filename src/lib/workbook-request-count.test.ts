@@ -28,7 +28,6 @@ describe("R404-8 dispatched API request counts", () => {
       const stop = !rejected && dispatched === 1 && calls.some((c) => c.outcome === "started");
       if (stop) rejected = true;
       if (stop && phase === "before commit") throw new Error("save failed before retry dispatch");
-      // The production RPC preserves the highest count on an uncertain replay.
       for (const c of calls) rows.set(c.id!, { ...c, requests: Math.max(rows.get(c.id!)?.requests ?? 0, c.requests ?? 1) });
       if (stop) throw new Error("save response lost before retry dispatch");
     });

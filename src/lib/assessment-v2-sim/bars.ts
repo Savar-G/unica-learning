@@ -1,7 +1,3 @@
-// The launch bars of UNI-305 and the report every run prints. A run fails when any cell (band, child type, seed) misses
-// a bar, a fixed answer sequence gives another result, or the random-child rule check finds a broken rule. Each failure
-// names the band, the child type, the levels its children's frontiers are on (and which of them have real structure),
-// the seed and the measure. The report says which levels run on real structure and which are still invented.
 import type { ChildType } from "./child";
 import { BANDS, CHILD_TYPES, levelsOf } from "./child";
 import { fixedSequenceFailures, fuzzFailures, FIXED_SEQUENCES } from "./checks";
@@ -12,20 +8,15 @@ const ON_TRACK: readonly ChildType[] = ["on-track", "on-track-mid", "on-track-la
 const byType = <T>(of: (type: ChildType) => T) => Object.fromEntries(CHILD_TYPES.map((type) => [type, of(type)])) as Record<ChildType, T>;
 
 export const LAUNCH_BARS = {
-  /** At least this share starts at most 1 topic above the true start. */
   within1: 0.9,
-  /** At most this share starts 3 or more topics above it. */
   high3: 0.06,
-  /** At least this share starts no more than 3 topics below it. */
   low3: byType((type) => (type === "ahead-1-3" ? 0.86 : type === "slip-prone" ? 0.83 : 0.89)),
   medianQuestions: byType((type) => (ON_TRACK.includes(type) ? 33 : 38)),
   p95Questions: 44,
   earlySign: 0.25,
-  /** At most this share of children 1 to 3 topics short of the top reads "clear". */
   clearInError: 0.1,
 };
 
-/** The six limits UNI-305 states with the bars. Every run prints them. */
 export const STATED_LIMITS: readonly string[] = [
   "A smooth frontier. If a child's accuracy falls slowly, the test starts too high.",
   "Gaps below the frontier. The test sees a gap only at a key topic or at a builds-on topic of the start. A level skipped by a 2-level jump is not asked at all.",
@@ -35,7 +26,6 @@ export const STATED_LIMITS: readonly string[] = [
   'Test rows show less than the sheets ask. The report says "passed the test questions", not "mastered", for a topic the child only met in the test.',
 ];
 
-/** The q-quantile of the values counted in `counts` (`counts[n]` values equal n), with numpy's linear interpolation. */
 export function percentile(counts: readonly number[], q: number): number {
   const total = counts.reduce((sum, n) => sum + n, 0);
   const at = q * (total - 1);
@@ -56,17 +46,12 @@ export const median = (counts: readonly number[]) => percentile(counts, 0.5);
 const share = (n: number, cell: Cell) => n / cell.children;
 const percent = (x: number) => `${(x * 100).toFixed(1)}%`;
 const bar = (x: number) => `${Math.round(x * 100)}%`;
-/** The levels (from 1) a cell's children have their frontier on: Level 12 for the Clear-in-error check. */
 export function cellLevels(cell: Cell): [number, number] {
   return cell.kind === CLEAR_IN_ERROR ? [LEVELS, LEVELS] : levelsOf(cell.kind, cell.band);
 }
 
 const span = ([low, high]: readonly [number, number]) => (low === high ? `Level ${low}` : `Levels ${low}-${high}`);
 
-/**
- * "band G3-7 (Grades 3-7), child type behind-1, Levels 2-6 (real structure: 3, 4), seed 1": the band, the child type,
- * the levels and the seed of a cell. `realLevels` names the levels of the ladder with real structure.
- */
 export function cellName(cell: Cell, realLevels: readonly string[] = []): string {
   const [low, high] = cellLevels(cell);
   const real = realLevels.filter((name) => Number(name) >= low && Number(name) <= high);
@@ -76,7 +61,6 @@ export function cellName(cell: Cell, realLevels: readonly string[] = []): string
   return `band ${cell.band} (${band}), child type ${cell.kind}, ${levels}, seed ${cell.seed}`;
 }
 
-/** Every bar the cell misses, one line each: the cell's name, then the measure, its value and its bar. */
 export function cellFailures(stats: CellStats, realLevels: readonly string[] = []): string[] {
   const { cell } = stats;
   const out: string[] = [];
@@ -107,11 +91,9 @@ export function cellFailures(stats: CellStats, realLevels: readonly string[] = [
 
 export interface BarsRun {
   children: number;
-  /** How each level of the simulation ladder is built. */
   sources: readonly SimLevelSource[];
   seeds: readonly number[];
   stats: CellStats[];
-  /** Failures of the fixed answer sequences and of the random-child rule check. */
   fixed: string[];
   fuzz: string[];
   fuzzRuns: number;
@@ -119,7 +101,6 @@ export interface BarsRun {
 
 const pad = (text: string | number, width: number) => String(text).padStart(width);
 
-/** One row per band and type: across its seeds, the lowest share for a "more is better" bar and the highest for the rest. */
 function tableRows(stats: CellStats[], realLevels: readonly string[]): string[] {
   const rows = [`${"band".padEnd(6)} ${"type".padEnd(15)} ${pad("<=+1", 6)} ${pad(">=+3", 6)} ${pad(">=-3", 6)} ${pad("median", 6)} ${pad("p95", 5)} ${pad("early", 6)} ${pad("clear", 6)} ${pad("key", 4)} ${pad("other", 5)}`];
   for (const band of KEY_BANDS) {
@@ -140,7 +121,6 @@ function tableRows(stats: CellStats[], realLevels: readonly string[]): string[] 
   return rows;
 }
 
-/** Level names as runs: "3-6, 9". */
 function runsOf(names: readonly string[]): string {
   const numbers = names.map(Number);
   const runs: string[] = [];
@@ -153,7 +133,6 @@ function runsOf(names: readonly string[]): string {
   return runs.join(", ");
 }
 
-/** Which levels run on real structure and which on invented, and how each level is built. */
 export function ladderLines(sources: readonly SimLevelSource[]): string[] {
   const real = sources.filter((s) => s.real).map((s) => s.name);
   const invented = sources.filter((s) => !s.real).map((s) => s.name);
@@ -166,7 +145,6 @@ export function ladderLines(sources: readonly SimLevelSource[]): string[] {
   return [head, `  level  ${"source".padEnd(8)} topics  ${"key".padEnd(9)} tested links dropped  snapshot`, ...rows];
 }
 
-/** The printed report and every failure. The six stated limits are always printed. */
 export function barsReport(run: BarsRun): { lines: string[]; failures: string[] } {
   const realLevels = run.sources.filter((s) => s.real).map((s) => s.name);
   const failures = [...run.stats.flatMap((s) => cellFailures(s, realLevels)), ...run.fixed, ...run.fuzz];
@@ -201,10 +179,6 @@ export interface BarsOptions {
 
 const isCount = (n: number) => Number.isSafeInteger(n) && n >= 1;
 
-/**
- * The command-line options of `npm run assessment:bars` (`--name=value`), each a whole number of 1 or more, or every
- * problem. Zero children or workers would simulate nothing and still print PASS.
- */
 export function barsOptions(argv: readonly string[], cores: number): BarsOptions | string[] {
   const option = (name: string, fallback: string) => {
     const prefix = `--${name}=`;
@@ -226,11 +200,6 @@ export function barsOptions(argv: readonly string[], cores: number): BarsOptions
   return problems.length > 0 ? problems : { children, seeds, workers, fuzzRuns };
 }
 
-/**
- * Simulates the cells (in worker threads in the CLI, in process in tests) on `ladder` (the launch ladder unless given;
- * `simulate` must use the same one), runs the fixed sequences on the invented ladder and the rule check on `ladder`, and
- * reports.
- */
 export async function runBars(options: {
   children: number;
   seeds: readonly number[];

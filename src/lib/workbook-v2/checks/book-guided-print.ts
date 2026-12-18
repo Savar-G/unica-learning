@@ -14,7 +14,6 @@ function sameInk(actual: readonly Ink[], expected: readonly Ink[]): boolean {
   });
 }
 
-/** Verify the crop and the named answers of each row, including shorter numerator boxes. */
 export function bookGuidedPrint(item: BookItem, slot: Region, label: Region, question: Region, areas: ReadonlyMap<string, Area>, work: Rect | null, tell: (message: string) => void, finalColumn?: GuidedFinalRail, leftAnchored = false) {
   const geometry = item.face.kind === "equation"
     ? bookGuidedPlace({ guidedFraction: true, bookFraction: true, leftAnchored, slot: slot.rect, label: label.rect, question: question.rect }, item.face, item.answer, finalColumn, item.number, fractionBaseline(label.rect) - 4)

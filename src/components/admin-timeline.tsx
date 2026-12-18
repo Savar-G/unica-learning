@@ -1,7 +1,3 @@
-// The answer timeline in the admin view of one test (#184): each question as the child saw it (the words, the figure,
-// the choices in their order, the template and the BC standard) beside what happened on it (the server's serve and
-// arrival times, the thinking time the browser measured, the answer changes, the read-aloud uses and the time away from
-// the tab). Answers stored before #184 say "Not recorded". The figures are the test screen's own (test-figures.tsx).
 import { duration, levelText, whenExact, type AnswerLine, type ShownLine } from "@/lib/admin-view";
 import { Chip } from "@/components/admin";
 import { RecordFacts } from "@/components/admin-records";
@@ -30,13 +26,11 @@ function awayText({ away }: AnswerLine["timeline"]): string {
   return `${times(away.count)}, ${duration(away.ms)} in total`;
 }
 
-/** The counts for the answers table: "-" when the answer has no timeline. */
 export const changeCount = (line: AnswerLine) => (line.timeline.changes === null ? "-" : String(line.timeline.changes.length));
 export const readAloudCount = (line: AnswerLine) => (line.timeline.readAloud === null ? "-" : String(line.timeline.readAloud.count));
 export const awayCount = (line: AnswerLine) =>
   line.timeline.away === null ? "-" : line.timeline.away.count === 0 ? "0" : `${line.timeline.away.count} · ${duration(line.timeline.away.ms)}`;
 
-/** Each question as the child saw it, with what happened on it. */
 export function QuestionTimeline({ lines }: { lines: AnswerLine[] }) {
   if (lines.length === 0) return <p className="adm-empty">No answers yet.</p>;
   return <ol className="adm-work adm-timeline">{lines.map((a) => {
@@ -70,7 +64,6 @@ export function QuestionTimeline({ lines }: { lines: AnswerLine[] }) {
   })}</ol>;
 }
 
-/** The questions the server served that have no answer yet: where the child stopped. */
 export function ShownWithoutAnswer({ lines }: { lines: ShownLine[] }) {
   if (lines.length === 0) return null;
   return <p className="adm-note">Shown with no answer: {lines.map((s) => `question ${s.number} at ${whenExact(s.shownAt)} (Pacific)${s.prompt ? `, "${s.prompt}"` : ""}`).join("; ")}.</p>;

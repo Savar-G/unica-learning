@@ -1,4 +1,3 @@
-// One family's whole story in a side panel (?family=<id>) on the dashboard and activity pages (D-099).
 import Link from "next/link";
 import { gradeLabel } from "@/lib/assessment/grades";
 import { DELIVERY_WORDS } from "@/lib/delivery-state";
@@ -12,7 +11,6 @@ import type { ProgressSnapshot } from "@/lib/admin-progress";
 export function FamilyDrawer({ ctx, d, id, progress }: { ctx: Ctx; d: Dashboard; id: string; progress: ProgressSnapshot }) {
   const f = d.families.find((x) => x.id === id);
   const close = href(ctx, { family: null });
-  // A test family opened here (from its own page) while "Show test families" is off: say why it is not shown.
   if (!f) return d.tests.ids.includes(id) ? (
     <>
       <Link href={close} className="dash-scrim" aria-label="Close family" />

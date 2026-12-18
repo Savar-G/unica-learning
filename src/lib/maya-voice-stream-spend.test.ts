@@ -7,11 +7,6 @@ import { spendConfig, type SpendLedger } from "@/lib/maya-spend";
 import { meteredAi } from "@/lib/maya-spend-ai";
 import { createTextSession } from "@/lib/maya-text";
 
-// A voice turn streams Maya's reply (D-341): her first sentence reaches the voice before the reply is in. The cost of
-// that streamed request still settles in the spending ledger (D-290): OpenRouter sends it in the stream's last event,
-// and the metered client reads it from a copy of the stream (src/lib/maya-spend-ai.ts).
-
-/** A ledger that records each reservation and how it was settled. */
 function recordingLedger() {
   const reserved: string[] = [];
   const settled: { id: string; usd: number | null }[] = [];
@@ -28,7 +23,6 @@ function recordingLedger() {
   return { ledger, reserved, settled };
 }
 
-/** OpenRouter's server-sent events for one reply, a few characters at a time, with the cost in the last event. */
 function streamedFetch(say: string, cost: number) {
   let calls = 0;
   const fetch = (async (_url: unknown, init?: RequestInit) => {
@@ -49,7 +43,6 @@ function streamedFetch(say: string, cost: number) {
 describe("a streamed Maya turn and its cost (D-341, D-290)", () => {
   it("streams the first sentence to the voice and settles the request with the cost OpenRouter reported", async () => {
     const t = recordingLedger();
-    // Round 4: both sentences are math-only by the closed vocabulary, so they stream with no review.
     const net = streamedFetch("Let's look at the ones. What can you do in the ones?", 0.0042);
     let n = 0;
     const client = meteredAi((hooks) => openRouterClient({ apiKey: "k", model: "anthropic/claude-sonnet-5.5", ...hooks, maxRetries: 0 }), {
@@ -65,12 +58,10 @@ describe("a streamed Maya turn and its cost (D-341, D-290)", () => {
     parts.length = 0;
     const out = await session.child("I got 56.");
     expect(net.calls()).toBe(1);
-    // The first sentence was streamed while the reply came in (its attempt says when), and the turn holds it.
     expect(parts[0]).toBe("Let's look at the ones.");
     const attempt = session.trace().turns.at(-1)!;
     expect(attempt.kind === "maya" && attempt.attempts[0].firstSayMs).not.toBeUndefined();
     expect(out.say.join(" ")).toBe("Let's look at the ones. What can you do in the ones?");
-    // One reservation for the one request, settled with the stream's own cost once the stream ended.
     await new Promise((r) => setTimeout(r, 20));
     expect(t.reserved).toEqual(["r1"]);
     expect(t.settled).toEqual([{ id: "r1", usd: 0.0042 }]);

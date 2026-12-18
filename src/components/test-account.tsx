@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-/** Marks a family as a test, so the dashboard leaves it out of its numbers (D-099). An admin's own family is always left out. */
 export function TestAccount({ parentId, marked, admin }: { parentId: string; marked: boolean; admin: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

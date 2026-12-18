@@ -1,6 +1,3 @@
-// "Email me a link to finish later" (UNI-317). The visitor gives an email address; the server sends the resume link once
-// and never stores the address (D-348): not on the attempt, not on an answer, and not in the send log, whose rows of
-// this kind keep only the kind, the time, the outcome and Resend's id (SECRET_SEND_KINDS).
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { founderEmail } from "@/lib/email-brand";
 import { sendEmail, type EmailMessage, type SendResult } from "@/lib/email-delivery";
@@ -10,13 +7,10 @@ import { authorized, current, isError, refuse } from "./service";
 import { resumeLinkPath } from "./test-client";
 import { V2_GLOBAL_RESUME_EMAIL_MAX, V2_GLOBAL_RESUME_WINDOW_MINUTES, V2_MAX_RESUME_EMAILS, V2_RESUME_HOURS, type AssessmentV2Store, type AttemptV2Error, type AttemptV2Outcome, type ResumeEmailClaim, type ResumeEmailLimits } from "./types";
 
-/** The longest address an email column holds anywhere on the site. */
 const EMAIL_MAX = 320;
 
-/** The page that opens an unfinished test from the link. */
 export const resumeLinkUrl = (origin: string, attemptId: string, token: string): string => `${origin}${resumeLinkPath({ attemptId, token })}`;
 
-/** The email: the link, how long it works, and why a new device asks for the first name again. */
 export function resumeLinkEmail(url: string) {
   return founderEmail({
     subject: "Finish your child's math test",
@@ -30,7 +24,6 @@ export function resumeLinkEmail(url: string) {
   });
 }
 
-/** The address, trimmed, or null when it cannot be an email address. */
 export function resumeEmailAddress(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const email = value.trim();
@@ -39,7 +32,6 @@ export function resumeEmailAddress(value: unknown): string | null {
 
 const DEFAULT_LIMITS: ResumeEmailLimits = { maxSends: V2_MAX_RESUME_EMAILS, globalMax: V2_GLOBAL_RESUME_EMAIL_MAX, windowMinutes: V2_GLOBAL_RESUME_WINDOW_MINUTES };
 
-/** The answer to each refusal of the atomic send claim. */
 const CLAIM_REFUSED: Record<Exclude<ResumeEmailClaim, "allowed">, () => AttemptV2Error> = {
   rate_limited: () => refuse("rate_limited", "We cannot send another link right now. Use a link we already sent, or try again in a few minutes."),
   expired: () => refuse("expired", "This test has expired. Start a new one."),
@@ -49,24 +41,15 @@ const CLAIM_REFUSED: Record<Exclude<ResumeEmailClaim, "allowed">, () => AttemptV
 
 export interface ResumeLinkInput {
   attemptId: string;
-  /** The attempt token: it goes into the link, so only the token authorizes (not a signed-in owner). */
   token: string | null | undefined;
   email: unknown;
   origin: string;
   store: AssessmentV2Store;
   now: () => number;
-  /** The send limits; V2_MAX_RESUME_EMAILS an attempt and V2_GLOBAL_RESUME_EMAIL_MAX across attempts by default. */
   limits?: ResumeEmailLimits;
-  /** The delivery seam; the Resend delivery module by default. */
   send?: (message: EmailMessage) => Promise<SendResult>;
 }
 
-/**
- * Sends the resume link of an open attempt once, at most V2_MAX_RESUME_EMAILS times an attempt and
- * V2_GLOBAL_RESUME_EMAIL_MAX times across all attempts in V2_GLOBAL_RESUME_WINDOW_MINUTES (so new attempts cannot be
- * used to send more): each send is counted by one atomic claim before it goes, so requests at once cannot pass either
- * limit. Never stores the address.
- */
 export async function sendResumeLinkEmail(input: ResumeLinkInput): Promise<AttemptV2Outcome<{ resumeUntil: string }>> {
   const email = resumeEmailAddress(input.email);
   if (!email) return refuse("bad_request", "Enter an email address.");
@@ -86,7 +69,6 @@ export async function sendResumeLinkEmail(input: ResumeLinkInput): Promise<Attem
     log: { kind: "assessment_v2_resume_link", parentId: attempt.parentId ?? null, childId: attempt.childId ?? null },
   });
   if (result.status !== "sent") {
-    // Only the outcome: the transport's error text can echo the address or the link with its token.
     console.error("[assessment-v2] resume link email failed:", result.status);
     return refuse("email_failed", "The email could not be sent. Try again in a minute.");
   }

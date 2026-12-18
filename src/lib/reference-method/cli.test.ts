@@ -54,7 +54,6 @@ const records = (): string[] => ["--records", join(root, "final")];
 const methods = (): string[] => ["--methods", join(root, "methods")];
 const topic = (): string[] => ["--source", "demo", "--level", "z", "--topic", "1"];
 
-// What show prints in its last line.
 async function shownDigest(): Promise<string> {
   out.length = 0;
   await run("show", ...records(), ...methods(), ...topic());

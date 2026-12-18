@@ -56,7 +56,6 @@ it.each([
   })).toEqual(expected);
 });
 
-// UNI-383: Level 2 is a level a Grade 3 child can be placed in. Grade 2 itself never opens, whatever the settings say.
 it.each([
   { levels: "2-8", grades: undefined }, { levels: "2-8", grades: "" }, { levels: "2-8", grades: "off" }, { levels: "2-8", grades: "2-8" },
   { levels: "2-8", grades: "1-8" }, { levels: "1-8", grades: "1-12" }, { levels: "2-2", grades: "2-2" }, { levels: "2-8", grades: "2" },
@@ -70,7 +69,6 @@ it.each([
     const insertAttempt = vi.spyOn(store, "insertAttempt"), readSnapshots = vi.fn(bank.readSnapshots);
     const response = await startAttemptRoute(new Request("https://example.invalid/api/assessment-v2/attempts", { method: "POST", body: JSON.stringify({ grade }) }),
       async () => ({ open: true, parentId: null }), () => ({ ...deps, bankStore: { ...bank, readSnapshots }, store }));
-    // Refused for the grade itself, or closed to every grade when the settings leave none.
     expect(response.status).toBe(placementLiveGrades(env) ? 400 : 503);
     expect(readSnapshots).not.toHaveBeenCalled();
     expect(insertAttempt).not.toHaveBeenCalled();
@@ -245,7 +243,6 @@ describe("new placement on a frozen live range", () => {
     const nextAtBoundary = normal.asked.indexOf("2-20", firstAtBoundary + 1);
     expect(nextAtBoundary).toBeGreaterThan(firstAtBoundary);
 
-    // Make the normal stop reachable on this short synthetic ladder. The start route still saves the rules.
     const safetyNetQuestions = DEFAULT_PLACEMENT_RULES.safetyNetQuestions;
     DEFAULT_PLACEMENT_RULES.safetyNetQuestions = nextAtBoundary;
     try {

@@ -2,9 +2,7 @@ import { setProductObserver } from "@/lib/product-monitoring";
 import { beforeEach, afterEach, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 const f = vi.hoisted(() => ({ start: "started", identify: "identified" as string | string[], normalize: true, uploads: 0, calls: [] as string[], spread: false, unsplit: false, admit: "reserved" as string | string[], tokens: [] as string[], saved: [] as string[], refuse: "qr", storageFails: 0, recover: "pending", filed: "child" as string | string[], candidateChild: {} as Record<string, string>, closed: [] as string[],
-  // F5: the page's photo a new photo of it may replace, and that photo's stored check; the photos deleted.
   held: null as null | { id: string; printed_revision: string; sent_at: string | null }, keep: false, calibration: null as null | { state: string; printed_revision: string }, deleted: [] as string[],
-  // The held photo's marking job (scan edge sweep, 2026-11-14).
   job: null as null | { state: string; blocked_reason: string | null }, swap: "pending" as string, cleaned: [] as string[] }));
 const rejection = vi.hoisted(() => ({
   write: vi.fn<(args: { p_parent: string; p_id: string; p_reason: string }) =>
@@ -17,7 +15,6 @@ const rejection = vi.hoisted(() => ({
 const ai = vi.hoisted(() => vi.fn(() => { throw new Error("S1 must not dispatch AI"); }));
 const layoutRow = vi.hoisted(() => ({ value: null as Record<string, unknown> | null, parent: "", result: null as unknown }));
 vi.mock("@/lib/ai-client", () => ({ aiClient: ai }));
-// #915: the page check starts after the answer, for a family that gets checks.
 const later = vi.hoisted(() => ({ tasks: [] as (() => Promise<void>)[], retake: "ready", retakeOriginal: false, checks: true, crops: [] as string[], fail: false, preview: "ready", photoChecks: [] as string[] }));
 vi.mock("next/server", () => ({ after: (task: () => Promise<void>) => { later.tasks.push(task); } }));
 vi.mock("@/lib/scan-marking-access", () => ({ scanChecksAccess: async () => later.checks }));
@@ -69,7 +66,6 @@ vi.mock("@/lib/scan-photo-server", () => ({
       if (name === "finish_scan_photo" && args.p_id !== id && rejection.spreadFinish) return { data: rejection.spreadFinish };
       if (name === "change_scan_photo" && args.p_action === "save") f.saved.push(args.p_id!);
       if (name === "change_scan_photo" && args.p_action === "delete") { f.deleted.push(args.p_id!); return { data: "deleted" }; }
-      // The swap rechecks under the family lock; `keep` is its answer for a photo sent or marked meanwhile.
       if (name === "stage_unmatched_scan" || name === "finish_unmatched_scan") return { data: true };
       if (name === "retain_scan_manual_review") return { data: true };
       if (name === "stage_scan_retake") return { data: true };
@@ -176,29 +172,23 @@ it("starts the page check right after the photo is stored, only for a family tha
   await later.tasks[0](); expect(later.crops).toEqual([id]);
   later.tasks = []; later.crops = []; later.checks = false;
   expect((await put()).status).toBe(200); await later.tasks[0](); expect(later.crops).toEqual([]);
-  // A failed background check leaves the photo stored: the page asks again.
   later.tasks = []; later.checks = true; later.fail = true;
   expect((await put()).status).toBe(200); await expect(later.tasks[0]()).resolves.toBeUndefined();
-  // A refused photo starts no check.
   later.tasks = []; f.identify = "page"; expect((await put()).status).toBe(422); expect(later.tasks).toHaveLength(0);
   expect(ai).not.toHaveBeenCalled();
 });
 it("starts the photo check when a photo is saved after its page check already finished (#915 review)", async () => {
   const save = () => POST(new Request(`https://unicalearning.com/api/account/scans/${id}`, { method: "POST", headers: { Origin: "https://unicalearning.com" } }), { params: Promise.resolve({ id }) });
-  // The upload-time check finished first: saving starts the photo check, which the page has no reason to ask for.
   expect((await save()).status).toBe(200);
   expect(later.tasks).toHaveLength(1); await later.tasks[0](); expect(later.photoChecks).toEqual([id]);
-  // Not ready yet: the page's own preview ask starts it later.
   later.tasks = []; later.photoChecks = []; later.preview = "busy";
   expect((await save()).status).toBe(200); await later.tasks[0](); expect(later.photoChecks).toEqual([]);
-  // No checks for this family: nothing starts.
   later.tasks = []; later.preview = "ready"; later.checks = false;
   expect((await save()).status).toBe(200); await later.tasks[0](); expect(later.photoChecks).toEqual([]);
 });
 it("stores the two pages of an open book as two photos, each bound by its own code (#915)", async () => {
   f.spread = true;
   const answer = await (await put()).json();
-  // This photo takes the left page; the right page becomes a new photo, admitted, bound, stored and saved.
   expect(f.tokens).toEqual(["qrTokenLeft000000000", "qrTokenRight00000000"]);
   expect(f.uploads).toBe(2);
   expect(f.calls.filter((c) => c === "admit_scan_photo_v2")).toHaveLength(1);
@@ -345,7 +335,6 @@ it("keeps a page's photo that is ready, still being checked, of another printing
   ] as const) {
     f.identify = "duplicate"; f.held = { ...held }; f.calibration = calibration && { ...calibration }; f.uploads = 0;
     const answer = await put();
-    // The answer names the page (#4); only the ready photo not sent may be replaced, and only by the parent's choice.
     expect(answer.status).toBe(422); expect(await answer.json()).toMatchObject({ error: "duplicate", page: 24 });
     expect(f.deleted).toEqual([]); expect(f.uploads).toBe(0);
   }
@@ -355,7 +344,6 @@ it("a new photo of a sent page whose marking found every answer blank replaces i
   f.identify = "duplicate";
   f.held = { id: "old", printed_revision: "r1", sent_at: "2026-11-05T12:00:00Z" }; f.job = { state: "finished", blocked_reason: "unfinished" };
   expect((await put()).status).toBe(200);
-  // Stored first, then swapped in one transaction: never deleted before.
   expect(f.calls).toEqual(["start_scan_photo", "identify_scan_photo", "stage_scan_retake", "commit_scan_retake"]);
   expect(f.uploads).toBe(1); expect(f.deleted).toEqual([]); expect(f.cleaned).toEqual(["old"]);
 });
@@ -366,7 +354,7 @@ it("an unfinished page keeps its photo when the new upload is lost or the swap r
   expect((await put()).status).toBe(422);
   expect(f.deleted).toEqual([]); expect(f.cleaned).not.toContain("old");
   f.calls = []; f.cleaned = []; f.swap = "pending"; f.uploads = 0; f.storageFails = 1;
-  f.uploads = 1; // the fake's second upload fails
+  f.uploads = 1;
   expect((await put()).status).toBe(503);
   expect(f.calls).not.toContain("commit_scan_retake"); expect(f.cleaned).toEqual([]);
 });
@@ -380,13 +368,11 @@ it("keeps a sent page that is marked, being marked or could not be marked: the n
   }
 });
 
-// Scan edge sweep #4: a duplicate names its page, and a ready photo not sent may be replaced by the parent's choice.
 const putReplacing = (replace: string) => PUT(new Request(`https://unicalearning.com/api/account/scans/${id}?replace=${replace}`, { method: "PUT", headers: { Origin: "https://unicalearning.com" }, body: new Uint8Array([1]) }), { params: Promise.resolve({ id }) });
 it("names the page of a duplicate, and the photo it may replace only when that one is ready and not sent (#4)", async () => {
   f.identify = "duplicate"; f.held = { id: "old", printed_revision: "r1", sent_at: null }; f.calibration = { state: "ready", printed_revision: "r1" };
   let r = await put();
   expect(r.status).toBe(422); expect(await r.json()).toEqual({ error: "duplicate", page: 24, replaceable: "old" });
-  // A plain new photo never deletes a ready photo.
   expect(f.deleted).toEqual([]);
   f.held = { id: "old", printed_revision: "r1", sent_at: "2026-11-14T10:00:00Z" };
   r = await put();
@@ -399,7 +385,6 @@ it("replaces the page's ready photo, not sent, only when the parent chose this p
   f.identify = ["duplicate", "identified"]; f.held = { id: "00000000-0000-4000-8000-0000000000aa", printed_revision: "r1", sent_at: null };
   expect((await putReplacing("00000000-0000-4000-8000-0000000000aa")).status).toBe(200);
   expect(f.deleted).toEqual(["00000000-0000-4000-8000-0000000000aa"]);
-  // A sent photo is never replaced.
   f.deleted = []; f.identify = ["duplicate", "identified"]; f.held = { id: "00000000-0000-4000-8000-0000000000aa", printed_revision: "r1", sent_at: "2026-11-14T10:00:00Z" };
   expect((await putReplacing("00000000-0000-4000-8000-0000000000aa")).status).toBe(422);
   expect(f.deleted).toEqual([]);

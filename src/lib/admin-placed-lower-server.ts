@@ -10,13 +10,8 @@ import { adminClient } from "@/lib/supabase-auth";
 import { levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import { isUuid } from "@/lib/workbook-content";
 
-// The reads behind Plans and delivery > "Placed below Level 3" (src/lib/admin-placed-lower.ts). Only for a signed-in admin.
-// Everything but the test results is read with the admin's own session; the results have no reader but the service role.
-// A failure logs no row and no database message, since both can hold a family's details.
-
 const PAGE = 500;
 const CHUNK = 100;
-/** admin_customer_history answers at most this many rows, and refuses a period longer than 366 days. */
 const HISTORY_ROWS = 51;
 const WINDOW_MS = 365 * 86_400_000;
 
@@ -36,7 +31,6 @@ async function byIds<T>(ids: readonly string[], read: (chunk: string[], from: nu
   return rows;
 }
 
-/** Each child's newest finished test, kept when it is below the levels sold or cannot be read. The order is lowerPlacement's. */
 async function lowerTests(hidden: ReadonlySet<string>, signal: AbortSignal): Promise<LowerTest[]> {
   const service = adminClient(signal);
   if (!service) throw new Error("client");
@@ -56,7 +50,6 @@ async function lowerTests(hidden: ReadonlySet<string>, signal: AbortSignal): Pro
   });
 }
 
-/** A family's contact notes since `since`. Null when any part could not be read: a missed note could mean a second call. */
 async function familyNotes(admin: AdminSession, parentId: string, since: string, now: number, signal: AbortSignal): Promise<ContactNote[] | null> {
   const notes: ContactNote[] = [], end = now + 60_000;
   try {
@@ -83,7 +76,6 @@ async function familyNotes(admin: AdminSession, parentId: string, since: string,
   } catch { return null; }
 }
 
-/** A stale save can keep its contact note against the old result. A reopen must still target the current action. */
 export async function checkLevelFollowUp(
   admin: AdminSession, db: SupabaseClient<Database>,
   { parent, child, resultId, reopenId, request }: {
@@ -105,7 +97,6 @@ export async function checkLevelFollowUp(
   return status.followUp && status.followUp !== "unread" && status.followUp.id === reopenId ? "ok" : "stale";
 }
 
-/** Never throws: the page shows that the list could not be read, never an empty list. */
 export async function loadPlacedLower(admin: AdminSession, tests: Pick<TestFamilies, "hidden">, now: number): Promise<PlacedLowerLoad> {
   try {
     const signal = AbortSignal.timeout(10_000), db = admin.db;
@@ -120,7 +111,6 @@ export async function loadPlacedLower(admin: AdminSession, tests: Pick<TestFamil
       byIds(childIds, (ids, from, to) => db.from("workbook_v2_allocations").select("child_id, workbook_id, workbook_number").in("child_id", ids).order("id").range(from, to).abortSignal(signal)),
     ]);
     const input = { tests: lower, plans, cards, books, runs, reservations };
-    // Names, contact details and notes are read only for the children the list will show.
     const shown = placedLowerRows({ ...input, children: [], parents: [], waitlistJoins: null, notes: new Map() });
     if (!shown.length) return { rows: [], unavailable: false };
     const parentIds = [...new Set(shown.map((row) => row.parentId))];

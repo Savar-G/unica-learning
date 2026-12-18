@@ -35,7 +35,7 @@
 }
 
 @media print {
-  /* Let the report paginate in normal flow, without the signed-in dashboard frame. */
+  /* External (Browser print engines): switch flex/grid ancestors to display: block in @media print so pages paginate without clipping. */
   .pd-shell.look-root:has(.report-v2-card),
   .pd-shell:has(.report-v2-card) > .pd-main {
     display: block;
@@ -69,7 +69,6 @@
   .report-v2-card > * { margin-block: 0 .07in; }
   .report-v2-card :is(.report-v2-header, .report-v2-placement, .report-v2-section, .report-v2-questions > li,
     .report-v2-print-topics > div, .report-v2-contents > li) { break-inside: avoid; }
-  /* The found section can run past a page: it breaks between its rows, not inside them. */
   .report-v2-card .report-v2-section[aria-labelledby="report-v2-found"] { break-inside: auto; }
   .report-v2-card [aria-labelledby="report-v2-found"] :is(.report-v2-findings > li, .report-v2-cause) { break-inside: avoid; }
   .report-v2-card :is(h1, h2, h3, h4) { break-after: avoid; }

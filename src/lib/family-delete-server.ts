@@ -9,9 +9,6 @@ import { familyStripeCustomers, runFamilyDeletion } from "@/lib/family-deletion-
 import { runningPlans, stopPlanNow } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
 
-// The self-serve delete's seams for the live site (#556): the database functions of migrations family_delete_self_serve, family_delete_hold,
-// family_delete_code, family_delete_code_db_clock and family_delete_code_begin_db_clock, and Stripe with the site's key. The deletion worker's restricted key has no subscription write, so plans stop here.
-
 const CHECKS = ["ready", "busy", "plan_start", "protected", "missing"] as const;
 const HOLDS = ["held", "busy", "plan_start", "protected", "missing"] as const;
 const REQUESTS = ["requested", "busy", "plan_start", "protected", "missing"] as const;
@@ -96,10 +93,6 @@ export function stripeFamilyPlans(db: SupabaseClient<Database>, s: Stripe): Fami
   };
 }
 
-/**
- * Tells the team, so that no further workbook is prepared or mailed. It names no child. The family's id is there only
- * when the deletion did not finish, because the team may need to look at the family.
- */
 export async function familyDeleteAlert(parent: string, { plansStopped, state }: { plansStopped: number; state: "deleted" | "queued" | "not_queued" | "plan_start" }) {
   const to = process.env.SIGNUP_NOTIFY_EMAIL;
   if (!to) return;
@@ -111,7 +104,6 @@ export async function familyDeleteAlert(parent: string, { plansStopped, state }:
   }[state];
   try {
     const outcome = await sendEmail({
-      // No family on the send log row: the family is deleted, or its deletion fence refuses new rows.
       sender: { to: "savar" }, to, subject: state === "not_queued" || state === "plan_start" ? "Family delete not finished" : "Family deleted from Account", log: { kind: "family_delete_alert" },
       text: [`A parent asked to delete their family from Account.`, `Plans stopped: ${plansStopped}`, stateLine, "Do not prepare or mail another workbook for this family.",
         ...(state === "deleted" ? [] : [`Family: ${parent}`])].join("\n"),
@@ -122,10 +114,6 @@ export async function familyDeleteAlert(parent: string, { plansStopped, state }:
   }
 }
 
-/**
- * The deletion itself, after the answer has gone. The request is saved, so a failure here costs nothing: the daily job
- * picks the family up from the queue, as it does for an admin's request.
- */
 export async function finishFamilyDelete(parent: string, plansStopped: number) {
   let state: "deleted" | "queued" = "queued";
   try {

@@ -28,7 +28,6 @@ function App() {
   }
   async function reset() {
     await control("reset");
-    // This origin belongs only to the harness. Clear the actual board and chat storage before each new case.
     localStorage.clear(); sessionStorage.clear(); location.reload();
   }
   async function arm(value: string) { await control("arm", { mode: value }); setMode(value); }

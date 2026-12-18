@@ -18,7 +18,6 @@ function list(limits: Limits): Question[] {
 const offset = (n: number) => n === 0 ? "" : n > 0 ? `+${n}` : String(n);
 const prompt = (q: Question) => `Graph y=x^2${q.linear ? offset(q.linear) + "x" : ""}${offset(q.constant)}; vertex`;
 const key = (x: number, y: number): Answer => ({ parts: [{ name: "answer", kind: "solution-pair", value: `(${x}, ${y})` }] });
-/** The graph of y = x² + linear·x + constant, in the description that print and screen share: its vertex is the key. */
 export function parabolaGridSpec({ linear, constant }: Question): GraphSpec {
   const h = -linear / 2;
   return { axes: PLACEMENT_AXES, lines: [], parabola: { a: 1, h, k: constant - h * h }, points: [] };

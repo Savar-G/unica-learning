@@ -1,7 +1,3 @@
-// The level test from the child's start sheet (UNI-328): a child who starts mid-level reaches the level test once every
-// sheet from the start sheet to the end of the level has a mastered result. An odd number of sheets to repeat at the end of
-// the level gets one practice-only sheet, so the book stays even; that sheet never causes a repeat and its pages are left
-// out of the scan coverage of its book. Invented level, invented child.
 import { describe, expect, it } from "vitest";
 import { validateSnapshot } from "../bank/snapshot";
 import { buildBook, wholeBook } from "../build/build-book";
@@ -28,7 +24,6 @@ const placed = (where: PositionOutcome): ChildPosition => {
   return where;
 };
 
-/** A child who starts at topic 20: book 1 holds its 10 sheets, and sheet 3 fails. */
 const start20 = { childId: "child-1", startSheetId: T20[0] };
 const book1 = book("book-1", 1, T20);
 const book1Marks = book1.map((s) => mark(s, s.sheetId === T20[2] ? "repeat" : "mastered"));
@@ -40,7 +35,6 @@ describe("a child who starts at topic 20 and fails one sheet", () => {
     expect(after1.queue).toEqual([{ sheetId: T20[2], attempt: 2, reason: "repeat" }]);
     const next = planNextBook({ bookId: "book-2", childId: "child-1", snapshot: LEVEL, position: after1, pagesPerDay: 6, days: 7, qrTokens: tokens(4, "b2") });
     if (!next.ok) throw new Error(next.problems.join("\n"));
-    // The practice-only sheet is the mastered sheet nearest the end of the level, at its next attempt, after the repeat.
     expect(next.sheets).toEqual([{ sheetId: T20[2], attempt: 2, reason: "repeat" }, { sheetId: T20[9], attempt: 2, reason: "practice" }]);
     expect(next.request.sheets.map(({ sheetId, attempt, practice, startsDay }) => ({ sheetId, attempt, practice, startsDay }))).toEqual([
       { sheetId: T20[2], attempt: 2, practice: undefined, startsDay: true }, { sheetId: T20[9], attempt: 2, practice: true, startsDay: undefined },
@@ -132,7 +126,6 @@ describe("the trigger of the level test from the child's start sheet", () => {
     const unscanned = placed(position(start20, book1, [], marks, LEVEL));
     expect(unscanned.queue).toEqual([{ sheetId: T20[9], attempt: 2, reason: "unscanned" }]);
     expect(testBookletDue(unscanned)).toBe(false);
-    // With the other 18 pages scanned, the 10th only counts as passed until its marks arrive: it waits too.
     const receipts = Array.from({ length: 18 }, (_, i): ScanReceipt => ({ bookId: "book-1", pageNumber: i + 1 }));
     const assumed = placed(position(start20, book1, receipts, marks, LEVEL));
     expect(assumed.assumedPassed.map((s) => s.sheetId)).toEqual([T20[9]]);
@@ -146,7 +139,6 @@ describe("the trigger of the level test from the child's start sheet", () => {
     expect(where.done).toEqual(sheets);
     expect(where.done.some((id) => id.startsWith("topic-11-"))).toBe(false);
     expect(testBookletDue(where)).toBe(true);
-    // Without a start sheet, the same history leaves topics 1 to 11 in the queue.
     expect(testBookletDue(position({ childId: "child-1" }, issued, [], issued.map((s) => mark(s, "mastered")), LEVEL))).toBe(false);
   });
 
@@ -154,7 +146,6 @@ describe("the trigger of the level test from the child's start sheet", () => {
     const book1 = book("book-1", 1, T20);
     const results = book1.map((s) => mark(s, s.sheetId === T20[2] ? "repeat" : "mastered"));
     const where = placed(position({ childId: "child-1", startSheetId: T20[0] }, book1, [], results, LEVEL));
-    // 13 pages/day over 10 days wants 65 sheets (> MAX_SHEETS=58), so schedulePace uses planEndingBook first.
     const ending = planEndingBook(where, 13, 10, LEVEL);
     expect(ending && ending.ok).toBe(true);
     if (!ending || !ending.ok) throw new Error("expected an ending book");

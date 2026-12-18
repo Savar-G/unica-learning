@@ -1,10 +1,8 @@
-// Bundles a TypeScript script and runs it, so that it can use the modules of src/.
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
-/** Writes the script and all that it uses as one file. A test that runs a command many times bundles it one time. */
 export async function bundleScript(entry, outfile) {
   const { build } = await import("esbuild");
   await build({
@@ -18,7 +16,6 @@ export async function bundleScript(entry, outfile) {
   });
 }
 
-/** Runs a script that is one file. An error becomes its message and the exit code 1. */
 export async function runBundle(file) {
   await run(() => import(pathToFileURL(file).href));
 }

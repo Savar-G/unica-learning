@@ -6,10 +6,6 @@ import { MIC_WAIT_MS } from "@/lib/maya-voice";
 import { VoicePanel } from "./admin-maya-voice";
 import { PREJOIN_LIFE_MS } from "./maya-voice-room";
 
-// The child joins the call's room before the Connect tap (docs/maya-voice.md), through the admin call's screen with a
-// fake LiveKit room. What it proves: when the screen joins, what the tap does, and when the joined room is left. What
-// it does not prove: real audio, Safari's autoplay rule, or how long a real subscription takes.
-
 type Track = { kind: string; attach: ReturnType<typeof vi.fn> };
 type Participant = { identity: string; kind: number; attributes: Record<string, string>; audioTrackPublications: Map<string, { track?: Track }> };
 interface TestRoom {
@@ -20,7 +16,6 @@ interface TestRoom {
   startAudio: ReturnType<typeof vi.fn>;
   localParticipant: { setMicrophoneEnabled: ReturnType<typeof vi.fn>; performRpc: ReturnType<typeof vi.fn> };
 }
-/** How the next room's connect behaves: at once, never (until the test lets it), or with an error. */
 const control = vi.hoisted(() => ({ connect: [] as Array<"ok" | "hold" | "fail" | "holdfail">, held: [] as Array<() => void>, ticket: [] as Array<"ok" | "hold">, ticketHeld: [] as Array<() => void> }));
 const rooms = vi.hoisted(() => [] as TestRoom[]);
 vi.mock("livekit-client", () => {
@@ -82,7 +77,6 @@ async function mount(opts: { started?: boolean } = {}) {
   };
   return { click, onCancel };
 }
-/** Maya's worker in the room, with her voice track subscribed. */
 function mayaIn(room: TestRoom) {
   const element = document.createElement("audio");
   const track: Track = { kind: "audio", attach: vi.fn(() => element) };
@@ -104,7 +98,6 @@ it("joins the room on the page, before the Connect tap, with the microphone off 
   expect(rooms[0].startAudio).not.toHaveBeenCalled();
   expect(voice.track.attach).not.toHaveBeenCalled();
   expect(audioHost().children).toHaveLength(0);
-  // The screen shows nothing of it: still the microphone check, not "Waiting for Maya" or "Live".
   expect(host.textContent).toContain("Check the microphone");
   expect(host.textContent).not.toContain("Waiting for Maya");
   expect(host.textContent).not.toContain("Live");
@@ -124,7 +117,6 @@ it("makes the tap turn on the microphone, start the audio and attach Maya's subs
   expect([...audioHost().children]).toEqual([voice.element]);
   expect(host.textContent).toContain("Live");
   expect(host.textContent).toContain("Maya is listening");
-  // A voice track that comes after the tap is attached as before.
   const later = { kind: "audio", attach: vi.fn(() => document.createElement("audio")) };
   await act(async () => rooms[0].emit("TrackSubscribed", later, {}, rooms[0].remoteParticipants.get("maya-1")));
   expect(later.attach).toHaveBeenCalledOnce();
@@ -153,7 +145,6 @@ it("falls back to the full join in the tap when the early join failed", async ()
   expect(rooms[0].disconnect).toHaveBeenCalled();
   await f.click("Check the microphone");
   await f.click("Connect");
-  // A new ticket and a new room, joined and with the microphone on, as before the early join existed.
   expect(tickets).toBe(2);
   expect(rooms).toHaveLength(2);
   expect(rooms[1].connected).toEqual(["ws://fake", "t2"]);
@@ -170,7 +161,6 @@ it("uses the early join still connecting at the tap: one ticket, one room, and t
   const f = await mount();
   await f.click("Check the microphone");
   await f.click("Connect");
-  // The tap waits for the join under way: no second ticket, no second room, nothing turned on yet.
   expect(tickets).toBe(1);
   expect(rooms).toHaveLength(1);
   expect(rooms[0].disconnect).not.toHaveBeenCalled();
@@ -215,7 +205,6 @@ it("joins in full once when the early join the tap waited for fails", async () =
   expect(tickets).toBe(1);
   await act(async () => { control.held.forEach((go) => go()); });
   await settle();
-  // The held join failed: the tap joins in full with a new ticket, once, and the failed room stays off.
   expect(rooms[0].localParticipant.setMicrophoneEnabled).not.toHaveBeenCalled();
   expect(tickets).toBe(2);
   expect(rooms).toHaveLength(2);
@@ -253,7 +242,6 @@ it("leaves the early join and turns nothing on when the screen closes while the 
 it("falls back to the full join when the joined room dropped before the tap", async () => {
   const f = await mount();
   await act(async () => rooms[0].emit("Disconnected"));
-  // The screen shows no failure for a room the child never used.
   expect(host.textContent).not.toContain("The connection is closed.");
   await f.click("Check the microphone");
   await f.click("Connect");

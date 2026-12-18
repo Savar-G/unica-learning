@@ -1,15 +1,9 @@
-// The parent's report of a v2 placement test (UNI-323), in the same report card as the v1 report (report.css): the
-// header table, the grainy band with the starting point, then rows with the title on the left. A server component.
-// Its words come from src/lib/assessment-v2-report/view.ts; it never shows the team-only flags. `next` is the purchase
-// step (UNI-324), which the page passes only when the report offers Workbook 1 or its waitlist (a "Clear" child gets it
-// only after a verified top-level Clear from Level 8 onward). A child with no region gets the region form there instead (UNI-346).
 import type { ReactNode } from "react";
 import type { V2LevelFact, V2ReportView } from "@/lib/assessment-v2-report/view";
 import { NEXT_STEP_ANCHOR } from "@/lib/report-anchors";
 import { BRAND } from "@/lib/site";
 import "./report.css";
 
-/** The chip colour of each level state, from the report's status tints. */
 const CHIP: Readonly<Record<V2LevelFact["state"], string>> = {
   mastered: "is-secure",
   checked: "is-secure",
@@ -98,10 +92,6 @@ export function V2ReportCard({ view, next }: { view: V2ReportView; next?: ReactN
   );
 }
 
-/**
- * The banner over the report after the parent's last step (UNI-345, `?ready=1`). It names the report only: the page
- * cannot know whether the report email went out, so it never mentions the email.
- */
 export function V2ReportReady({ childName, visuallyHidden = false }: { childName: string | null; visuallyHidden?: boolean }) {
   return (
     <div className={visuallyHidden ? "sr-only" : "rpt-ready"} role="status" data-part="report-ready">

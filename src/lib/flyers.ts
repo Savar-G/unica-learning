@@ -1,6 +1,3 @@
-// The door-to-door flyer test: two printed flyers (A and B), each with its own QR code to /f/<code>. The route
-// counts the scan and sends the visitor on to /start, tagged so the signup keeps the flyer (parents.source). This
-// file holds what the route and the admin page share: the flyers, the destination and the numbers, with no network.
 import type { Stage } from "@/lib/admin-dashboard";
 
 export const FLYERS = {
@@ -14,25 +11,20 @@ export const isFlyerCode = (s: string): s is FlyerCode => Object.hasOwn(FLYERS, 
 export const FLYER_SOURCE = "flyer";
 export const FLYER_CAMPAIGN = "door-to-door";
 
-/** The path a scan continues to: the home page, tagged with the flyer (its buttons carry the tags on to the signup). */
 export function flyerDestination(code: FlyerCode): string {
   const tags = new URLSearchParams({ utm_source: FLYER_SOURCE, utm_medium: "print", utm_campaign: FLYER_CAMPAIGN, utm_content: code });
   return `/?${tags}`;
 }
 
-/** The address printed (as a QR code) on a flyer. */
 export const flyerUrl = (code: FlyerCode, origin = "https://unicalearning.com") => `${origin}/f/${code}`;
 
-// Link previews and crawlers fetch a link without a person behind it. They are not counted.
 const NOT_A_PERSON = /bot|crawl|spider|slurp|preview|facebookexternalhit|embedly|whatsapp|telegram|discord|slack|curl|wget|python|go-http|headless|monitor/i;
 export const isLikelyBot = (userAgent: string | null) => !userAgent || NOT_A_PERSON.test(userAgent);
 
 export interface FlyerRow {
   code: FlyerCode;
-  /** Handed out, typed by an admin; 0 when not entered yet. */
   delivered: number;
   scans: number;
-  /** Signups (one family each) that came from this flyer. */
   accounts: number;
   started: number;
   finished: number;
@@ -45,11 +37,9 @@ export interface FlyerInput {
   families: { id: string; test: boolean; reached: Partial<Record<Stage, string>> }[];
   scans: Partial<Record<FlyerCode, number>>;
   delivered: Partial<Record<FlyerCode, number>>;
-  /** Count the team and test families too. */
   withTests?: boolean;
 }
 
-/** The flyer a signup came from, by the tags the signup form kept; null when it did not come from a flyer. */
 export function flyerOf(source: Record<string, string> | null): FlyerCode | null {
   if (source?.utm_source?.trim().toLowerCase() !== FLYER_SOURCE) return null;
   const content = source.utm_content?.trim().toLowerCase() ?? "";
@@ -75,14 +65,8 @@ export function flyerRows({ parents, families, scans, delivered, withTests = fal
   return FLYER_CODES.map((c) => rows[c]);
 }
 
-/** Per 100 flyers handed out; null until the count is entered. */
 export const per100 = (n: number, delivered: number): number | null => (delivered > 0 ? Math.round((n / delivered) * 1000) / 10 : null);
 
-/**
- * Two-sided p-value (Fisher's exact test) that two rates, x1 of n1 and x2 of n2, are the same; null when it cannot be
- * told. Exact rather than a z-test, because the counts here are small (tens of signups). The tables with the same
- * totals are weighed by the hypergeometric recurrence, in logs, so batches of thousands of flyers do not overflow.
- */
 export function fisherPValue(x1: number, n1: number, x2: number, n2: number): number | null {
   if (n1 <= 0 || n2 <= 0 || x1 < 0 || x2 < 0 || x1 > n1 || x2 > n2) return null;
   const k = x1 + x2;
@@ -101,20 +85,12 @@ export function fisherPValue(x1: number, n1: number, x2: number, n2: number): nu
 export interface Verdict {
   status: "need-delivered" | "check-delivered" | "no-signups" | "too-early" | "leaning" | "clear" | "even";
   text: string;
-  /** The flyer ahead, when there is one. */
   leader: FlyerCode | null;
 }
 
-/** Signups in total before the comparison says anything. Fewer is noise: one more family changes the winner. */
 export const MIN_SIGNUPS = 10;
-/**
- * Signups in total before a winner can be called. Set before the test, so checking the page every day does not turn a
- * lucky week into a "winner". At 40 it catches a large gap (one flyer bringing about two and a half times the
- * signups of the other); a smaller gap needs a higher target, set before the test starts.
- */
 export const TARGET_SIGNUPS = 40;
 
-/** What the numbers say about A against B, in words an admin can act on. The measure is signups per flyer handed out. */
 export function flyerVerdict(a: FlyerRow, b: FlyerRow): Verdict {
   if (a.delivered <= 0 || b.delivered <= 0) return { status: "need-delivered", leader: null, text: "Enter how many of each flyer you handed out. Without that, the two flyers cannot be compared fairly." };
   if (a.accounts > a.delivered || b.accounts > b.delivered) return { status: "check-delivered", leader: null, text: "A flyer has more signups than flyers handed out. Check the handed-out counts." };

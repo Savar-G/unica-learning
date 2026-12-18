@@ -53,7 +53,6 @@ async function claimRolloutLease(db: DB, owner: ResultsEmailOwner) {
   return data ? { ...args, p_claimed_at: data } : null;
 }
 
-// This RPC admits and holds in one write. The attempt row fences recovery and the rollout lease.
 async function claimPublicLease(db: DB, owner: ResultsEmailOwner) {
   const { data, error } = await db.rpc("assessment_v2_hold_report_email", {
     p_attempt_id: owner.attemptId, p_parent_id: owner.parentId, p_child_id: owner.childId,
@@ -64,7 +63,6 @@ async function claimPublicLease(db: DB, owner: ResultsEmailOwner) {
 
 export interface DeliveryOptions { transport?: MailTransport; signal?: AbortSignal; verifiedClaim?: VerifiedClaim }
 
-/** Verified claims, owned completion and recovery send the same message under the attempt's existing lease. */
 export async function sendV2ResultsEmail(db: DB, owner: ResultsEmailOwner, options: DeliveryOptions = {}) {
   const { transport, signal, verifiedClaim } = options;
   if (signal?.aborted || (!transport && emailConfigProblem())) return;
@@ -85,7 +83,6 @@ export async function sendV2ResultsEmail(db: DB, owner: ResultsEmailOwner, optio
   }
 }
 
-/** Returns true once the message went or its transport outcome requires keeping the lease. */
 async function deliver(db: DB, owner: ResultsEmailOwner, claim: EmailClaim, admitAtTransport: boolean, options: DeliveryOptions): Promise<boolean> {
   const { transport, signal, verifiedClaim } = options;
   const { parentId, childId, attemptId } = owner;

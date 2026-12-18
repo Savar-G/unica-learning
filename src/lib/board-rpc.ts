@@ -1,4 +1,3 @@
-// LiveKit RPC adapter. Large reconnect snapshots use bounded parts. Each protocol answer already fits one RPC.
 import type { BoardReceiver, BoardResponse, BoardTransport } from "@/lib/board-protocol";
 export const BOARD_RPC = "maya.board";
 export interface RpcPeer {
@@ -21,7 +20,6 @@ export function boardRpcTransport(peer: RpcPeer, destinationIdentity: string, ne
   } };
 }
 
-/** One authenticated worker at a time. Authentication occurs before assembly, including on each part. */
 export function boardRpcHandler(receiver: BoardReceiver, options: { allowed(identity: string): boolean; changed(restored: boolean): void }) {
   const transfers = new Map<string, { caller: string; count: number; parts: string[] }>();
   return (caller: string, payload: string): string => {

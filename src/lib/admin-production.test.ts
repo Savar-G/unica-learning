@@ -6,7 +6,7 @@ import {
 import type { WorkbookSummary } from "@/lib/workbook-content";
 import type { WorkbookRun } from "@/lib/workbook-run-record";
 
-const now = new Date("2026-11-10T20:00:00.000Z"); // Nov 10, 12:00 pm Pacific
+const now = new Date("2026-11-10T20:00:00.000Z");
 const ago = (minutes: number) => new Date(now.getTime() - minutes * 60_000).toISOString();
 const days = (n: number) => ago(n * 24 * 60);
 
@@ -121,8 +121,6 @@ describe("the stage of each child's current book", () => {
     expect(b).toMatchObject({ stage: "printed", number: 2 });
   });
 
-  // UNI-408 review: two v2 volumes in production at once: the one furthest behind is current, so volume 1 is never
-  // hidden behind volume 2.
   it("reads the earliest outstanding v2 volume as the current one", () => {
     const f = family();
     const v2 = (number: number, status: WorkbookSummary["status"]) => book({ ...f, number, status, generator: "v2" });
@@ -131,7 +129,6 @@ describe("the stage of each child's current book", () => {
     expect(only({ workbooks: [v2(1, "printed"), v2(2, "approved")] })).toMatchObject({ stage: "approved", number: 2 });
     expect(only({ workbooks: [v2(1, "shipped"), v2(2, "shipped"), v2(3, "draft")] })).toMatchObject({ stage: "review", number: 3 });
     expect(only({ workbooks: [v2(1, "shipped"), v2(2, "shipped")] })).toMatchObject({ stage: "shipped", number: 2 });
-    // v1 books keep the highest stored book.
     expect(only({ workbooks: [book({ ...f, number: 1, status: "approved" }), book({ ...f, number: 2, status: "shipped" })] })).toMatchObject({ stage: "shipped", number: 2 });
   });
 
@@ -269,8 +266,6 @@ describe("a voided book (UNI-407)", () => {
     expect(buildBooks(input({ workbooks: [book({ ...g, status: "voided" })] }), now)).toEqual([]);
   });
 
-  // The v1 run that made the book stored its draft under the book's id (workbook_drafts.id = workbooks.id), so the done
-  // run names the voided book: it stays an earlier try and never comes back as a draft to review.
   it("does not bring back the done run of a voided book as a draft to review", () => {
     const f = family();
     const voided = book({ ...f, number: 1, status: "voided" });
@@ -288,10 +283,6 @@ describe("a voided book (UNI-407)", () => {
   });
 });
 
-// UNI-407 follow-up (Greptile P1 on #1750): the SQL floor of admin_production_books and admin_production_runs is now the
-// highest open book, so a child whose v1 books are all voided gets its older runs back too. A done run that started before
-// a book of its number (or a higher one) was voided is that book's history: it never comes back as a draft to review,
-// whether its draft was the voided book itself or an earlier draft the voided book replaced.
 describe("a voided book's earlier runs (UNI-407 follow-up)", () => {
   const voidedBook = (f: { parentId: string; childId: string }, number: number, voidedAt = days(1)) =>
     book({ ...f, number, status: "voided", voidedAt, createdAt: days(10 - number) });
@@ -302,7 +293,7 @@ describe("a voided book's earlier runs (UNI-407 follow-up)", () => {
     const v2 = book({ ...f, number: 1, status: "draft", generator: "v2", createdAt: ago(60), approvedAt: null });
     const runs = [
       run({ ...f, number: 1, draftId: one.id, createdAt: days(9) }),
-      run({ ...f, number: 2, draftId: id(), createdAt: days(8) }), // an earlier Book 2 draft that the stored Book 2 replaced
+      run({ ...f, number: 2, draftId: id(), createdAt: days(8) }),
       run({ ...f, number: 2, draftId: two.id, createdAt: days(7) }),
     ];
     const b = only({ workbooks: [one, two, v2], runs });

@@ -7,7 +7,6 @@ import { TOPIC_METHOD_STATUSES, type MethodApproval, type TopicMethodRecord } fr
 const SHA256_RE = /^[0-9a-f]{64}$/;
 const APPROVERS_NEEDED = 2;
 
-// The digest that an approval is for: the whole record without its status and its approvals.
 export function contentSha256(record: TopicMethodRecord): string {
   const content: Partial<TopicMethodRecord> = { ...record };
   delete content.status;
@@ -19,27 +18,22 @@ function visibleName(name: string): string {
   return name.replace(/[\p{Default_Ignorable_Code_Point}\p{Cf}]/gu, "").replace(/\s+/g, " ").trim();
 }
 
-// One text for one person: no letter case, extra spaces, invisible characters or wide letters. Upper case
-// is the case fold, because it also joins the two spellings of a sharp s and of a Greek sigma.
+// External (Unicode): toUpperCase() canonically merges German ß/SS and Greek final/medial sigma, unlike toLowerCase().
 export function approverId(name: string): string {
   return visibleName(name.normalize("NFKC")).toUpperCase().normalize("NFKC");
 }
 
-// The name as it is stored, for the command line and for a file. Null: not a name.
 export function cleanApproverName(name: string): string | null {
   if (/\p{Cc}/u.test(name) || findUnstorableTextPath(name) !== null || approverId(name) === "") return null;
   return visibleName(name);
 }
 
-// An instant in the one form that the command writes (2026-01-02T03:04:05.000Z).
 function isInstant(value: unknown): boolean {
   if (typeof value !== "string") return false;
   const time = new Date(value);
   return !Number.isNaN(time.getTime()) && time.toISOString() === value;
 }
 
-// The record with only the approvals that count (for this exact content, one for each person) and the
-// status that they give. The status in a file is never trusted.
 export function settleStatus(record: TopicMethodRecord): TopicMethodRecord {
   const sha256 = contentSha256(record);
   const byPerson = new Map<string, MethodApproval>();
@@ -51,14 +45,11 @@ export function settleStatus(record: TopicMethodRecord): TopicMethodRecord {
   return { ...record, approvals, status: approvals.length >= APPROVERS_NEEDED ? "approved" : "drafted" };
 }
 
-// True when the summary is not the text that the model wrote.
 export function isEditedByPerson(record: TopicMethodRecord): boolean {
   if (record.summary_draft === null) return record.summary.length > 0;
   return record.summary_draft.sha256 !== canonicalSha256(record.summary);
 }
 
-// Checks the parts that a person can edit. The evidence is checked against the facts that code computes
-// again, and the sentences with checkSummary.
 export function parseMethodRecord(
   value: unknown,
 ): { ok: true; record: TopicMethodRecord } | { ok: false; errors: ValidationError[] } {

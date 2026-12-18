@@ -4,7 +4,6 @@ import { monthlySummaryResponse, type SummaryRequest } from "@/lib/monthly-summa
 import { memoryParentViewReaders, type MemoryParentViewTables } from "@/lib/parent-view-memory";
 import { fakePrintEngine } from "@/lib/print-engine-fake";
 
-// The monthly summary route's answer (#562), with the in-memory parent view reader and the fake print engine.
 vi.mock("server-only", () => ({}));
 afterEach(() => vi.restoreAllMocks());
 
@@ -75,7 +74,6 @@ describe("the monthly summary route", () => {
   });
 
   it("counts a parent's tries in one count that every function instance shares", async () => {
-    // Two instances, each with its own render slots, and the one count in the database.
     const quota = memorySummaryQuota({ perParent: 2, windowMs: 600_000 });
     const first = renderSlots();
     const second = renderSlots();
@@ -85,7 +83,6 @@ describe("the monthly summary route", () => {
     expect(third.status).toBe(429);
     expect(third.headers.get("retry-after")).toBe("600");
     expect(await text(third)).toBe("You have made several summaries in a few minutes. Try again in 10 minutes.");
-    // Another parent has their own count.
     expect((await monthlySummaryResponse(request({ slots: first, quota, parent: "parent-2", childId: "child-2" }).r)).status).toBe(200);
   });
 

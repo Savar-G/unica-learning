@@ -1,6 +1,3 @@
-// The practice after a failed level test (UNI-255, UNI-168, D-392) with invented marks, for a child who studied the whole
-// level and for one who started mid-level: the missed topics' sheets, the practice book built by the same pure build and
-// passing the three checks of each book, and the fresh full retest once the practice is mastered.
 import { describe, expect, it } from "vitest";
 import { validateSnapshot } from "../bank/snapshot";
 import { buildBook, type BuiltBook } from "../build/build-book";
@@ -22,11 +19,6 @@ const config = { pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 };
 const mark = (s: Pick<IssuedSheet, "bookId" | "sheetId" | "attempt">, kind: SheetResultRecord["result"]): SheetResultRecord =>
   ({ bookId: s.bookId, sheetId: s.sheetId, attempt: s.attempt, result: kind, itemsScored: 40, mistakes: kind === "mastered" ? 1 : 12 });
 
-/**
- * A child who starts at `startTopic` and works every sheet from there to the end of the level in books of 50 sheets. The
- * `struggled` sheets fail twice (attempt 1, and attempt 2 in book 10) and pass at attempt 3 (book 11), so they are on the
- * struggle list. Every sheet from the start sheet then has a mastered result: the level test is due.
- */
 function studied(startTopic: number, struggled: readonly string[]) {
   const sheets = Array.from({ length: LATE_START_TOPICS - startTopic + 1 }, (_, t) => topicSheets(startTopic + t)).flat();
   const issued: IssuedSheet[] = [
@@ -40,7 +32,6 @@ function studied(startTopic: number, struggled: readonly string[]) {
   return { issued, results, where, state };
 }
 
-/** A failed test that missed these topics, each named with whether the child studied it. */
 const failed = (missed: Record<number, boolean>): Pick<LevelTestResult, "outcome" | "attempt" | "topics"> => ({
   outcome: "fail", attempt: 1,
   topics: Array.from({ length: LATE_START_TOPICS }, (_, i): TopicResult => {
@@ -63,7 +54,6 @@ describe("the practice after a failed level test (UNI-255, D-392)", () => {
     const entries = levelTestPracticeEntries({ mark: failed({ 4: true, 6: true }), snapshot: LEVEL, issued: child.issued, struggleSheetIds: [id(4, 3), id(4, 7), id(9, 2)], levelConfig: config });
     expect(entries).toEqual([
       { sheetId: id(4, 3), attempt: 4, reason: "repeat" }, { sheetId: id(4, 7), attempt: 4, reason: "repeat" },
-      // Topic 6 passed every sheet the first time, then slipped on the test: its last two (harder) sheets, again.
       { sheetId: id(6, 9), attempt: 2, reason: "repeat" }, { sheetId: id(6, 10), attempt: 2, reason: "repeat" },
     ]);
   });
@@ -103,7 +93,6 @@ describe("the practice after a failed level test (UNI-255, D-392)", () => {
     expect(brief(plan.entries)).toEqual([
       [id(12, 4), 4, "repeat"], [id(15, 9), 2, "repeat"], [id(15, 10), 2, "repeat"], [id(3, 9), 1, "new"], [id(3, 10), 1, "new"],
     ]);
-    // Five sheets: the mastered sheet nearest the end of the level ends the book as a practice-only sheet.
     expect(brief(plan.practice!.sheets)).toEqual([...brief(plan.entries), [id(20, 10), 2, "practice"]]);
     expect(plan.practice!.request.sheets.at(-1)?.practice).toBe(true);
     const book = await built(plan.practice!);
@@ -117,12 +106,10 @@ describe("the practice after a failed level test (UNI-255, D-392)", () => {
     const entries = levelTestPracticeEntries({ mark: failed({ 3: false, 15: true }), snapshot: LEVEL, issued: child.issued, struggleSheetIds: [], levelConfig: config });
     if (typeof entries[0] === "string") throw new Error(entries.join("\n"));
     const plan = entries as QueueEntry[];
-    // Not yet: the practice is not issued, though every studied sheet is mastered.
     expect(levelTestRetestDue(child.where, practiceProgress(plan, child.issued, child.results))).toBe(false);
 
     const practice: IssuedSheet[] = plan.map((e, i) => ({ bookId: "book-13", bookNumber: 13, sheetId: e.sheetId, attempt: e.attempt, pages: [2 * i + 1, 2 * i + 2], ...(e.attempt > 1 ? { reason: "repeat" as const } : {}) }));
     const issued = [...child.issued, ...practice];
-    // One below-start sheet fails: it is practised again, at its next attempt, and the retest waits.
     const halfway = [...child.results, ...practice.map((s) => mark(s, s.sheetId === id(3, 10) ? "repeat" : "mastered"))];
     const progress = practiceProgress(plan, issued, halfway);
     expect(progress.due).toEqual([{ sheetId: id(3, 10), attempt: 2, reason: "repeat" }]);
@@ -177,7 +164,6 @@ describe("the practice after a failed level test (UNI-255, D-392)", () => {
     const child = studied(12, []);
     const allTwenty: Record<number, boolean> = Object.fromEntries(Array.from({ length: 20 }, (_, i) => [i + 1, true]));
     const threePerTopic = { ...config, testPracticeSheetsPerTopic: 3 };
-    // Refuses when caller supplies only 1 book for a 60-sheet plan.
     expect(planLevelTestPractice({
       childId: "child-1", snapshot: RAW, position: child.where, issued: child.issued, struggleSheetIds: [], levelConfig: threePerTopic,
       mark: failed(allTwenty), practice: { bookId: "book-13", qrTokens: tokens(120, "p") },
@@ -201,7 +187,6 @@ describe("the practice after a failed level test (UNI-255, D-392)", () => {
   });
 
   it("never reuses a sheet from an earlier split practice book as the final book's padding (59 sheets -> 30 + 29 + 1 distinct practice)", () => {
-    // Full-level starter with 59 struggle sheets including the final sheets of the level (topics 15-20 = 60 minus 1).
     const fiftyNine = Array.from({ length: 6 }, (_, t) => Array.from({ length: 10 }, (_, s) => id(15 + t, s + 1))).flat().slice(1);
     const child = studied(1, fiftyNine);
     const missedTopics: Record<number, boolean> = Object.fromEntries(Array.from({ length: 6 }, (_, i) => [15 + i, true]));

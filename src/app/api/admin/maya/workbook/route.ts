@@ -9,7 +9,6 @@ import { adminWorkbookReader } from "@/lib/maya-workbook-server";
 export const maxDuration = 60;
 const headers = { "cache-control": "no-store" };
 
-/** Every action resolves the stored reference again. Client packages and family ids are never used. */
 export async function POST(request: Request) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
@@ -22,7 +21,6 @@ export async function POST(request: Request) {
     if (body.mode === "select") return Response.json({ ok: true, ref: selected.ref, text: selected.package.text }, { headers });
     const project = body.mode === "voice" ? livekitProject(process.env) : null;
     if (body.mode === "voice" && !project) return Response.json({ ok: false, error: "voice_unavailable" }, { status: 503, headers });
-    // This admin slice uses the fake model for both transports, even when the server has a paid model key.
     const calls = serverMayaCalls(new URL(request.url).origin, true);
     if (!calls) return Response.json({ ok: false, error: "unavailable" }, { status: 503, headers });
     const input = { kind: "admin_test" as const, ...selected, confirmWorkbook: true, startedBy: admin.userId };

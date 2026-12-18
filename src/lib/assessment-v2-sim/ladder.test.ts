@@ -6,7 +6,6 @@ import { INVENTED, LEVELS, REAL_LADDER, SimLadder, TOP, buildsOn, launchLadder, 
 import { realLevel } from "./real-ladder.fixtures";
 import { runCell, simSetup, takeTest } from "./simulate";
 
-/** Levels 3 to 6 frozen: 18, 20, 22 and 24 topics, with untested topics and links across and inside the levels. */
 const overlay = new SimLadder({
   version: 1,
   levels: [
@@ -77,10 +76,8 @@ describe("real structure overlaid on the invented ladder", () => {
     const seven = topicsOf(overlay, "7");
     expect(seven[0].buildsOn).toEqual(["6-1", "6-24"]);
     expect(seven[19].buildsOn).toEqual(["6-20", "L7.t13"]);
-    // An untested topic is never a link: the same-place link walks down to the nearest tested topic.
     const tall = new SimLadder({ version: 1, levels: [realLevel("6", { topics: 24, keys: [8, 16, 24], untested: [18, 19, 20] })] });
     expect(topicsOf(tall, "7")[18].buildsOn).toEqual(["6-17", "L7.t13"]);
-    // A level below the frozen ones keeps its invented links.
     expect(topicsOf(overlay, "2")[7].buildsOn).toEqual(["L1.t7", "L2.t6"]);
   });
 

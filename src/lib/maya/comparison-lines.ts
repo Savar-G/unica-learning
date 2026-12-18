@@ -1,4 +1,3 @@
-// Code-written comparison lines. Target help names the operands but never states the relation or winning word.
 import { stepText, type OperationPackage, type WorkedStep } from "../question-package";
 import { comparisonText, comparisonWords } from "../question-package-comparison";
 import type { LineId, LineOffer, PackageLines, TemplateKey } from "./lines";

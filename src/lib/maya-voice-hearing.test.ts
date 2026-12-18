@@ -45,7 +45,6 @@ describe("the heard line", () => {
     expect(heardText(line)).toBe("I got fifty");
     line = addHeard(line, seg("SG_1", "I got 56.", true));
     expect(heardText(line)).toBe("I got 56.");
-    // A late interim of the same transcript does not undo its final.
     line = addHeard(line, seg("SG_1", "I got fif"));
     expect(heardText(line)).toBe("I got 56.");
   });
@@ -56,7 +55,6 @@ describe("the heard line", () => {
     line = addHeard(line, seg("SG_2", "six", true));
     expect(heardText(line)).toBe("fifty six");
     const read = heardFinals(line);
-    // The child goes on while the saved call is read: those words stay.
     line = addHeard(line, seg("SG_3", "is it"));
     line = clearHeard(line, read);
     expect(heardText(line)).toBe("is it");

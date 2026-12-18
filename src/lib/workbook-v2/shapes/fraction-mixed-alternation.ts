@@ -37,14 +37,12 @@ function allOperands({ bottom, whole }: Omit<Limits, "order">): Mixed[] {
 }
 
 const operands = allOperands(bounds);
-// Use two shifts across both the whole and denominator parts. Equal operands keep the narrowest bands usable.
 const offsets = [0, Math.floor(operands.length / 3) + 7, Math.floor(operands.length / 2) + 23];
 const orderedPairs = operands.flatMap((left, index) =>
   offsets.map(offset => ({ left, right: operands[(index + offset) % operands.length] })));
 
 function buildTable({ bottom, whole, order }: Limits) {
   const fits = (part: Mixed) => within(part.whole, whole) && within(part.bottom, bottom);
-  // Restrict the same operand pairs as the bands narrow. Widening can only add pairs.
   const pairs = orderedPairs.filter(({ left, right }) => fits(left) && fits(right));
   const shift = Math.ceil(pairs.length / 2);
   const questions = pairs.flatMap((pair, i): Question[] => {

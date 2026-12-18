@@ -3,13 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import { parentReportReader, secretKeyReportReader } from "@/lib/report-loading-server";
 
-// The parent's reader of the report-loading module (#161) and the learner profile (#198): parents have no read access
-// to public.learner_profiles (admins only, D-115), so the reader reads it with the secret key, filtered on the parent's
-// own test. Through the reader's interface, against a fake PostgREST that keeps the rows and applies each request's
-// eq filters, as Postgres would.
 vi.mock("server-only", () => ({}));
 
-// Use the real column grants, not a fixed successful answer for every SELECT.
 const reportMigration = readFileSync("supabase/migrations/20261011_add_reports.sql", "utf8");
 const assessmentMigration = readFileSync("supabase/migrations/20261010_add_assessments.sql", "utf8");
 function grantedColumns(sql: string, table: string): Set<string> {
@@ -28,7 +23,7 @@ it.each(["G0G 1W0", "V1C 3H8", null])("reads the parent's own postal code %s wit
     const select = url.searchParams.get("select") ?? "";
     if (url.pathname === "/rest/v1/parents") {
       expect(select).toBe("postal,time_zone");
-      return Response.json({ postal, time_zone: "America/Vancouver" }); // Parents read their own row through RLS.
+      return Response.json({ postal, time_zone: "America/Vancouver" });
     }
     if (url.pathname === "/rest/v1/children") {
       expect(url.searchParams.get("order")).toBe("created_at.asc,id.asc");
@@ -37,7 +32,6 @@ it.each(["G0G 1W0", "V1C 3H8", null])("reads the parent's own postal code %s wit
     }
     expect(url.pathname).toBe("/rest/v1/reports");
     expect(url.searchParams.get("id")).toBe(`eq.${TEST}`);
-    // PostgREST needs SELECT on a join's foreign key as well as the returned columns.
     const joins: Record<string, [string, Set<string>]> = {
       "assessment:assessments": ["assessment_id", assessmentGrants],
       "child:children": ["child_id", new Set(["first_name"])],
@@ -90,7 +84,6 @@ const TEST = "00000000-0000-4000-8000-000000000001";
 const OTHER = "00000000-0000-4000-8000-000000000002";
 const PROFILE = { schemaVersion: 1, strengths: [] };
 
-/** A Supabase client over a fake PostgREST with public.learner_profiles; `requests` lists the tables each request read. */
 function fakeDatabase(rows: Record<string, unknown>[]) {
   const requests: URL[] = [];
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
@@ -115,7 +108,6 @@ describe("the parent's reader of a learner profile (#198)", () => {
     const key = fakeDatabase(rows);
     const session = fakeDatabase(rows);
     expect(await parentReportReader(session.db, { admin: key.db, parentId: "parent-1" }).profile(TEST)).toEqual(PROFILE);
-    // Another family's test finds nothing, though the secret key could read it.
     expect(await parentReportReader(session.db, { admin: key.db, parentId: "parent-1" }).profile(OTHER)).toBeNull();
     expect(key.requests.map((u) => [u.searchParams.get("assessment_id"), u.searchParams.get("parent_id")])).toEqual([
       [`eq.${TEST}`, "eq.parent-1"],

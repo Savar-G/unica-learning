@@ -27,7 +27,6 @@ function fixture(foreign = false) {
   let ready!: () => void;
   const listening = new Promise<void>(resolve => { ready = resolve; });
   const connect = vi.fn(async () => {}), shutdown = vi.fn(async () => {});
-  // The SDK context is a boundary fake. The public worker function owns all behavior under test.
   const context = {
     room: { name: referenceRoomName(job.id), remoteParticipants: new Map([[identity, { identity, attributes, trackPublications: new Map() }]]),
       on: vi.fn(), localParticipant: { publishData: publish, setAttributes: async () => { ready(); }, registerRpcMethod: (name: string, handler: (data: { callerIdentity: string; payload: string }) => Promise<string>) => { rpc.set(name, handler); } } },

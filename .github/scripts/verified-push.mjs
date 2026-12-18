@@ -5,8 +5,6 @@ import { pathToFileURL } from "node:url";
 const oid = value => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const positive = value => Number.isSafeInteger(value) && value > 0;
 
-// A squash changes the commit SHA. Match the tree and first parent recorded
-// by the final gate on the actual PR merge checkout. No artifacts are executed.
 export async function verifiedRun({ repo, sha, base, tree, get }) {
   if (![sha, base, tree].every(oid)) return null;
   const pulls = await get("commits/" + sha + "/pulls");

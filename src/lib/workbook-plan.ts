@@ -10,62 +10,6 @@ export {
   type RequiredTimeShortfall, type ReviewFallback, type ProgressPlanInput, type WorkbookPlan,
   type PlanProfile, type PlanInstructions, type PlanInput, type PlanResult,
 } from "./workbook-plan-data";
-// The two-week curriculum plan (#308, spec #296): what a child's next workbook holds, day by day and page by page,
-// before any question is written. The generator (#311) fills each planned part with items; the templates (#310) give
-// each page type its look. The rules are the curriculum skeleton's (round 2, D-192), written out in
-// .design/workbooks/CONTEXT.md (sections 1, 2, 4 and 5) and DESIGN.md (section 7). The level comes from the workbook
-// curriculum (G0, #361) through planLevel.
-//
-// - Ten days, five a week. Pages a day by band (D-186): U1 to U3 4 to 6 parent-led pages (6 to 10 items a page, icon
-//   instructions read aloud), U4 to U18 8, U19 to U30 6.
-// - The day's parts, with their level gates: page 1 is the warm-up from U8 (the grade's fluency skills, from the level
-//   or the nearest earlier level that has some, and one In your head item), below U8 a Remember these? picture review;
-//   the Fix it box sits on page 1 of Days 1 to 5 from workbook 2; Try first from U19 on a day a step of A or B starts;
-//   New idea only on a day a step starts (a worked example solved two ways, Method 1 and Method 2, then one
-//   spot-the-error item; a B step's on the Unit B page); practice that builds (faded: watch one, finish two, then
-//   alone); practice 2 (harder rows, Solve it two ways, spot the error); word problems; from U19, Math in the world on
-//   Days 4 and 9 in place of the practice page; Unit B; Remember these? with the Mixed set from U10 (below U10 with
-//   picture stories), and on Days 5 and 10 the Friday 5 in its place (five questions, no hints); 1 to 2 challenge
-//   problems every day but the level test day. Day 10 of every workbook is Show what you know. Solve it two ways is one
-//   item a day from U4; U1 to U3 leave it out (their answers are a circle, a match, a colour, a line or one numeral).
-// - Units A and B: the main unit A and the next unit of the level that does not depend on A (no B skill needs an A
-//   skill, through the skill map's edges), about 2 of A to 1 of B a day, counted by the parts of each page (A: page 2,
-//   practice, practice 2, word problems; B: Unit B and the challenge, which stretches B's step). At most 8 new steps a
-//   workbook. A step's pages are its drafted pages (Grade 3) or its skill's pages split evenly over DEFAULT_STEPS; a
-//   step starts at the start of a day once the last step's pages are spent; after the cap the pages consolidate.
-// - Review share by level (4.3): review, Fix it, warm-up, Friday 5 and tests, counted by parts. Show what you know is a
-//   celebration review: its items count as review. When the day template holds less than the share, spare room on
-//   teaching pages gets a Remember these? block (DESIGN 7: spare room goes to spaced review), last days first, only
-//   where the day's A to B stays between 1.5 and 2.5.
-// - Spaced review (4.4): a passed step comes back after 2 practice days, 1 week, 3 weeks and 2 months (2, 5, 15 and 40
-//   practice days), 2 items each; nextReview moves a review on after marking, a miss back to 2 days. The plan places
-//   each review due in its ten days with its step and interval (a day that is full moves it on a day) and the first
-//   review of each of its own steps 2 days after the step's last day; what falls later is carried (reviewsAfter).
-// - Fix it (4.6): workbook 1 has none. From workbook 2: the previous workbook's misses still wrong after any fix in the
-//   app, up to the day-7 snapshot (`misses`, built by the caller from learning events), and last time's missed spaced
-//   reviews (`missedReviews`); one new question a skill, up to 3 a box, on page 1 of Days 1 to 5; never the same
-//   question again (the box names the questions and events to avoid). Those with no room are in fixItLater.
-// - After a pause of 2 weeks or more (4.8): Days 1 and 2 are Remember these? days, with no new step (a support unit
-//   keeps its page).
-// - Pass with support (4.9): the weak unit takes the daily Review slot (the Unit B page) in the first 2 workbooks of the
-//   new level, with a 5-item mini-test on Day 6 of the second.
-// - The test workbook (4.9): when every step of the level is passed, or after the level's workbooks plus 2. Days 1 to 6
-//   with mixed review of every unit (the Unit B page); Day 7 the level test in one sitting (U1 to U3: two parts), every
-//   unit, no hints, a context question; Day 8 light; Days 9 and 10 mixed practice across the level. No new step after
-//   Day 6.
-// - Placement (CONTEXT 2): in the first workbook, a unit of the level the profile finds secure is not taught; it is
-//   reviewed. A unit of the level the assessment had no questions for (`unassessedUnits`; units of other levels are
-//   left out, in checksSkipped) gets a 4-item unit check on the Remember these? page, one a day from Day 1, and is not
-//   placed as secure before it. In Kindergarten (U1 to U3) every
-//   unit gets a 2-page parent-led Already know it? check (pages 1 and 2 of a teaching day, one unit a day from Day 1).
-//   A passed check comes back through the next snapshot (the unit's steps passed, or its standard secure).
-//   Remember these? reaches back to what the level builds on; with nothing behind the child (U1), to the level's units.
-// - Never a weakness above the school grade (D-084): a carried review, a miss or a missed review on a standard above
-//   the school grade is left out unless the standard is secure, also in the child's own level (teaching ahead is fine,
-//   remedial work above the grade is not); reviews left out are in reviewsSkipped.
-// - Every part with items has a skill to aim at, or the plan is refused. Deterministic: the same input gives the same
-//   plan; ties go by the level's order, then curriculum order.
-// Pure TypeScript: no Next.js, React, network, database, clock or randomness.
 import { twoWaysOnStoriesPage } from "@/lib/workbook-early-levels";
 import { BC_SKILL_MAP, curriculumOrder, worstFirst } from "@/lib/assessment";
 import type { Curriculum, CurriculumLevel, Range } from "@/lib/workbook-curriculum";
@@ -83,7 +27,6 @@ export function dayDifficulty(level: number, day: number): DayDifficulty {
     difficulty: day <= 3 ? 1 : day <= 7 ? 2 : 3, storyShare: day <= 7 ? .2 : .4, maxMinutes: 30 };
 }
 
-/** The level `levelId` ("U10") of a curriculum as the plan reads it; null when the curriculum has no such level. */
 export function planLevel(curriculum: Curriculum, levelId: string): PlanLevel | null {
   const level = curriculum.level(levelId);
   const skills = level && curriculum.levelSkills(level.id);
@@ -117,40 +60,30 @@ export function planLevel(curriculum: Curriculum, levelId: string): PlanLevel | 
 const DAYS = 10;
 const DAYS_A_WEEK = 5;
 const LEVELS = 30;
-/** Steps a skill has when the skeleton has none drafted (CONTEXT 2: 3 to 5). */
 export const DEFAULT_STEPS = 3;
 export const NEW_STEPS_MAX = 8;
-/** The step progression's window (#489): how many of the level's skills a book works on at once. */
 export const STEP_WINDOW = 3;
-/** The spaced review intervals in practice days: 2 days, 1 week, 3 weeks, 2 months (five practice days a week). */
 export const SPACED_INTERVALS = [2, 5, 15, 40] as const;
-/** The day's A to B, counted by parts: about 2:1. */
 export const A_TO_B = { min: 1.5, max: 2.5 };
 const FIX_IT_DAYS = 5;
 const FIX_IT_PER_BOX = 3;
 const FRIDAY_5_DAYS = [5, 10];
 const MATH_IN_THE_WORLD_DAYS = [4, 9];
-/** A pause this long or longer opens with PAUSE_DAYS Remember these? days (4.8). */
 const PAUSE_WEEKS = 2;
 const PAUSE_DAYS = 2;
-/** Pass with support (4.9): the weak unit's Review slot runs this many workbooks; the mini-test is in the last. */
 const SUPPORT_WORKBOOKS = 2;
 const MINI_TEST_DAY = 6;
 const MINI_TEST_ITEMS = 5;
-/** The placement checks (CONTEXT 2): a 4-item unit check; Already know it? pages of 6 items (parent-led: 6 to 10). */
 const UNIT_CHECK_ITEMS = 4;
 const ALREADY_KNOW_IT_ITEMS = 6;
-/** The test workbook's days (4.9). */
 const TEST_DAY = 7;
 const LIGHT_DAY = 8;
 const LAST_START_DAY = { normal: 9, test: 6 };
 const REVIEW_ITEMS_EACH = 2;
 const FRIDAY_5_ITEMS = 5;
 const HARDEST_AGAIN = 3;
-/** Parent-led pages hold 6 to 10 items (the skeleton, U1 to U3). */
 const PARENT_ITEMS = { min: 6, max: 10 };
 
-// The level gates (CONTEXT section 5).
 const ICONS_TO = 6;
 const PARENT_LED_TO = 3;
 const SOLVE_TWO_WAYS_FROM = 4;
@@ -158,7 +91,6 @@ const WARM_UP_FROM = 8;
 const MIXED_SET_FROM = 10;
 const UPPER_FROM = 19;
 
-/** The parts that count toward the review share (4.3). */
 const REVIEW_PARTS = new Set<PartKind>([
   "warm-up", "in-your-head", "fix-it", "remember-these", "friday-5", "show-what-you-know", "level-test", "mini-test", "unit-check", "already-know-it",
 ]);
@@ -171,7 +103,6 @@ const skillOrder = (a: string, b: string) => {
   return curriculumOrder(x.standard, y.standard) || x.position - y.position;
 };
 
-/** Every skill a skill needs, through the skill map's edges. */
 function prerequisites(id: string, seen = new Set<string>()): Set<string> {
   for (const r of MAP_SKILLS.get(id)?.skill.requires ?? []) {
     if (!seen.has(r)) {
@@ -182,10 +113,6 @@ function prerequisites(id: string, seen = new Set<string>()): Set<string> {
   return seen;
 }
 
-/**
- * The next spaced review after one on `day` (a practice day of the same count as `due`): passed (80% or more), the next
- * interval, or null after the last; missed, back to the 2-day interval.
- */
 export function nextReview(review: SpacedReview, day: number, passed: boolean): SpacedReview | null {
   const interval = passed ? review.interval + 1 : 0;
   if (interval >= SPACED_INTERVALS.length) return null;
@@ -195,7 +122,6 @@ export function nextReview(review: SpacedReview, day: number, passed: boolean): 
 interface QueuedStep extends StepRef {
   pages: number;
 }
-/** A page before its content: its type, its role (stable across days), and each part's kind and track. */
 interface Shape {
   type: PageType;
   role: string;
@@ -209,12 +135,10 @@ const stepRef = (s: StepRef): StepRef => ({ unit: s.unit, skill: s.skill, step: 
 const byDue = (a: SpacedReview, b: SpacedReview) => a.due - b.due || a.skill.localeCompare(b.skill) || a.step - b.step;
 const isCount = (v: unknown) => Number.isInteger(v) && (v as number) >= 0;
 const clamp = (v: number, r: Range) => Math.min(r.max, Math.max(r.min, v));
-/** The day's A and B, each page split evenly among its parts. */
 const tracksOf = (day: readonly Shape[]) => {
   const sum = (t: Track) => day.reduce((n, s) => n + s.parts.filter((p) => p.track === t).length / s.parts.length, 0);
   return { A: sum("A"), B: sum("B") };
 };
-/** Pages split evenly over steps, the first ones one page more (largest remainder), at least 1 each. */
 const evenSteps = (pages: number, count: number) =>
   Array.from({ length: count }, (_, i) => Math.max(1, Math.floor(pages / count) + (i < pages % count ? 1 : 0)));
 
@@ -257,7 +181,6 @@ function progressProblem(input: PlanInput): string | null {
   } catch { return "invalid progress planning input"; }
 }
 
-/** The child's next two weeks (see the header for the rules), or why it cannot be planned. */
 export function planWorkbook(input: PlanInput): PlanResult {
   if (input.previewDecisions !== undefined && (!Array.isArray(input.previewDecisions)
     || input.previewDecisions.some(p => !p?.decision?.selection || !p.decision.curriculum))) {
@@ -270,7 +193,6 @@ export function planWorkbook(input: PlanInput): PlanResult {
   return planWith(input, []);
 }
 
-/** The plan, with the instruction outcomes an earlier pass already decided (a Teach less unit given back to teaching). */
 function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): PlanResult {
   if (input.progress !== undefined) {
     const problem = progressProblem(input);
@@ -324,8 +246,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   const levelIds = new Set(levelSkills.map((s) => s.id));
   const firstWorkbook = input.workbook.number === 1;
 
-  // The profile: a standard above the school grade is never a weakness (D-084); one above the level's grade comes with
-  // its own level.
   const status = new Map(input.profile.standards.map((s) => [s.code, s.status]));
   const weak = new Map((personal?.weak ?? []).filter(s => s.grade <= input.grade && !s.aboveGrade && s.status !== "secure").map(s => [s.code, s]));
   const weakRank = (code: string) => !weak.has(code) ? 2 : weak.get(code)!.certainty === "clear" ? 0 : 1;
@@ -333,10 +253,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   const personalOrder = (a: string, b: string) => weakRank(a) - weakRank(b)
     || (weak.has(a) && weak.has(b) ? tie(personal?.soft.weakOrder ?? [], a) - tie(personal?.soft.weakOrder ?? [], b) : 0);
   const standardOf = (skill: string) => MAP_SKILLS.get(skill)!.standard;
-  /**
-   * A skill the plan may bring back as review or Fix it: at or below the school grade, or of a secure standard. The
-   * current level is no exception: teaching ahead of the grade is fine, remedial work above it is not.
-   */
   const eligible = (skill: string) => standardOf(skill).grade <= input.grade || status.get(standardOf(skill).code) === "secure";
   const standards = input.profile.standards
     .flatMap((s) => {
@@ -346,16 +262,11 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     .filter((s) => (s.status === "secure" || s.grade <= input.grade) && s.grade <= levelGrade)
     .sort(worstFirst);
 
-  // Placement (CONTEXT 2): in the first workbook, a unit the profile finds secure goes to review, not teaching; a unit
-  // with no assessment evidence counts as secure only after its check. In Kindergarten every unit is checked.
-  // Only the starting level's units are checked (the placement rule covers the level the child starts in); others are
-  // left out and listed in checksSkipped.
   const unitCodes = new Set(level.units.map((u) => u.code));
   const unassessedAll = new Set(input.unassessedUnits.filter((code) => unitCodes.has(code)));
   const checksSkipped = [...new Set(input.unassessedUnits.filter((code) => !unassessedAll.has(code)))];
   const clearSecure = firstWorkbook ? level.units.filter((u) => status.get(u.code) === "secure" && !unassessedAll.has(u.code) && !parentLed).map((u) => u.code) : [];
 
-  // Admin book instructions (workbook-instructions.ts): each one is applied, or recorded with the reason it was not.
   const ins = input.instructions;
   const outcomes: InstructionOutcome[] = [...carried];
   const taughtUnits = new Set(levelSkills.filter((s) => s.delivery !== "warm-up").map((s) => s.unit));
@@ -369,8 +280,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     return !note;
   });
   const teachMore = new Set(ofLevel("teach-more", ins?.teachMore ?? [], ins?.teachLess ?? []));
-  // Teach less makes a unit review only, so it needs something to review: the test found it secure, or an earlier book
-  // taught some of it. A unit with neither stays taught, with the reason.
   let teachLess = new Set(ofLevel("teach-less", ins?.teachLess ?? [], ins?.teachMore ?? []).filter((code) => {
     if (outcomes.some((o) => o.section === "teach-less" && o.value === code)) return false;
     const known = (personal && (status.get(code) === "secure" || ins?.securePerTest?.includes(code))) || levelSkills.some((s) => s.unit === code && (input.passed[s.id] ?? 0) > 0);
@@ -378,13 +287,10 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
       note: "Not taught yet, and the test did not find it secure, so there is nothing to review. It is taught as usual." });
     return known;
   }));
-  // Teach more teaches a clear secure unit too; Teach less makes a unit review only, as a clear secure one is.
   let secureUnits = [...new Set([...clearSecure.filter((code) => !teachMore.has(code)), ...teachLess])];
 
-  // The steps still to teach, by unit, in the level's order.
   const steps = (input.progression ?? "steps") === "steps";
   const taught = levelSkills.filter((s) => s.delivery !== "warm-up");
-  /** How many steps a skill has: its drafted ones, else DEFAULT_STEPS; an activity skill is one page. */
   const stepCount = (s: (typeof levelSkills)[number]) => s.steps.length > 0 ? s.steps.length : s.delivery === "activity" ? 1 : DEFAULT_STEPS;
   const stepsLeft = () => {
     const remaining = new Map<string, QueuedStep[]>();
@@ -395,7 +301,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
         continue;
       }
       if (secureUnits.includes(s.unit)) continue;
-      // An activity skill's one page is on its last step (the skeleton puts it there).
       if (s.delivery === "activity" && steps) {
         if ((input.passed[s.id] ?? 0) < stepCount(s)) remaining.set(s.unit, [...(remaining.get(s.unit) ?? []), { unit: s.unit, skill: s.id, step: stepCount(s), pages: 1 }]);
         continue;
@@ -409,7 +314,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   };
   let remaining = stepsLeft();
   if (teachLess.size && remaining.size === 0) {
-    // Teach less never empties a book: with nothing left to teach the book would turn into the level test.
     secureUnits = clearSecure.filter((code) => !teachMore.has(code));
     const before = stepsLeft();
     if (before.size > 0) {
@@ -421,7 +325,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   const unassessed = new Set([...unassessedAll].filter((code) => !teachLess.has(code)));
   let unitsLeft = level.units.map((u) => u.code).filter((code) => remaining.has(code));
   if (personal || teachMore.size) {
-    // Stable dependency order. A Teach more unit, then a weak unit, never moves before a prerequisite unit.
     const pending = [...unitsLeft].sort((a, b) => Number(!teachMore.has(a)) - Number(!teachMore.has(b)) || personalOrder(a, b));
     unitsLeft = [];
     while (pending.length) {
@@ -434,12 +337,9 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     : unitsLeft.length === 0 || input.workbook.inLevel >= level.workbooks + 2;
   const support = input.support !== null && input.workbook.inLevel < SUPPORT_WORKBOOKS ? input.support : null;
 
-  // Unit A, then unit B: the next unit left that needs no skill of A; A goes on to later units B does not need. No B in
-  // the test workbook (its Review slot reviews every unit) or while a support unit holds the slot.
   const skillsOfUnit = (code: string) => taught.filter((s) => s.unit === code).map((s) => s.id);
   const needs = (code: string, others: readonly string[]) => skillsOfUnit(code).some((id) => others.some((o) => prerequisites(id).has(o)));
   const firstA = unitsLeft[0];
-  // The step progression (#489) has no second unit: the book moves through every unit in the skeleton's order.
   const unitB = steps || firstA === undefined || testWorkbook || support ? null : unitsLeft.slice(1).find((code) => !needs(code, skillsOfUnit(firstA))) ?? null;
   const unitsA: string[] = [];
   for (const code of unitsLeft) {
@@ -449,7 +349,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   }
   const queue: Record<Track, QueuedStep[]> = { A: unitsA.flatMap((code) => remaining.get(code)!), B: unitB ? remaining.get(unitB)! : [] };
 
-  // Fix it: the previous workbook's unresolved misses and last time's missed reviews, one item a skill.
   const fixSkills = firstWorkbook ? [] : [...new Set([...input.misses.map((m) => m.skill), ...input.missedReviews.map((r) => r.skill)])].filter(eligible).sort(skillOrder);
   const fixable = fixSkills.slice(0, FIX_IT_DAYS * FIX_IT_PER_BOX);
   const fixItLater = fixSkills.slice(FIX_IT_DAYS * FIX_IT_PER_BOX);
@@ -466,7 +365,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     };
   };
 
-  // The days.
   const paused = input.pausedWeeks >= PAUSE_WEEKS;
   const kinds = Array.from({ length: DAYS }, (_, i): DayKind => {
     const day = i + 1;
@@ -476,14 +374,8 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     return paused && day <= PAUSE_DAYS ? "remember" : "teach";
   });
 
-  // The placement checks: in Kindergarten, two Already know it? pages a unit, one unit a day from Day 1; elsewhere a
-  // 4-item unit check on the day's Remember these? page, one unit a day from Day 1.
   const checkDays = kinds.flatMap((k, i) => (k === "teach" || k === "remember" ? [i + 1] : []));
   const knowItUnits = firstWorkbook && parentLed ? level.units.map((u) => u.code) : [];
-  // Ruling 2026-10-30: for U1 to U3, the Already know it? pages are the thin-evidence check. The assessment does not
-  // serve Kindergarten at all, and the skeleton's Mastery & tests tab defines the Kindergarten check separately (2
-  // parent-led pages a unit); the 4-item check covers units of levels the assessment tests. Both would check every
-  // Kindergarten unit twice, so a Kindergarten first workbook has exactly one check a unit.
   const unitChecks = firstWorkbook && !parentLed
     ? level.units.map((u) => u.code).filter((code) => unassessed.has(code))
     : [];
@@ -491,7 +383,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   const knowItOn = (day: number) => knowItUnits[teachDays.indexOf(day)] ?? null;
   const checksOn = (day: number) => unitChecks.filter((_, i) => checkDays[i % checkDays.length] === day);
 
-  // The day's shape: page types, roles and parts, before any content.
   const T = (kind: PartKind, track: Track | null = null) => ({ kind, track });
   const bOn = unitB !== null;
   const firstPage = (day: number): Shape => {
@@ -500,14 +391,12 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
       ? { type: "warm-up", role: "first", parts: [T("warm-up"), ...fixIt] }
       : { type: pageType("remember-these"), role: "first", parts: [T("remember-these"), ...fixIt] };
   };
-  /** Unit B has a page that day: a teaching day. */
   const bDay = (day: number) => bOn && kinds[day - 1] === "teach";
   const challengeTrack = (day: number): Track => (bDay(day) ? "B" : "A");
   const reviewPage = (day: number): Shape => {
     const friday = FRIDAY_5_DAYS.includes(day);
     const second: PartKind = friday ? "friday-5" : n >= MIXED_SET_FROM ? "mixed-set" : "picture-stories";
     const type: PageType = friday ? "friday-5" : n >= MIXED_SET_FROM ? "remember-these-mixed-set" : "remember-these";
-    // The 6-page and parent-led days set the challenge on this page (DESIGN 7.2).
     const challenge = sixPages || parentLed ? [T("challenge", challengeTrack(day))] : [];
     const checks = checksOn(day).map(() => T("unit-check"));
     return { type: pageType(type), role: "review", parts: [T("remember-these"), T(second), ...challenge, ...checks] };
@@ -522,13 +411,10 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
       day === DAYS ? { type: pageType("show-what-you-know"), role: "second", parts: [T("show-what-you-know")] }
       : startsA ? { type: pageType("new-idea"), role: "second", parts: newIdea("A") }
       : parentLed ? null
-      // On a Math in the world day, Solve it two ways moves to page 2 when it is practice.
       : { type: "practice", role: "second", parts: [T("practice", "A"), ...(world ? twoWays : [])] };
     const practice: Shape = world
       ? { type: "math-in-the-world", role: "practice", parts: [T("math-in-the-world", "A")] }
       : { type: pageType("practice"), role: "practice", parts: [T("practice", "A"), ...(sixPages ? twoWays : [])] };
-    // Else on the word problems page.
-    // (U4 to U9, D-226: Solve it two ways moves here from practice-2, see workbook-early-levels.ts.)
     const twoWaysHere = !parentLed && !sixPages && twoWaysOnStoriesPage(n);
     const story: Shape = {
       type: pageType("word-problems"), role: "story",
@@ -539,16 +425,11 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
         ? { type: pageType("remember-these"), role: "slot", parts: [T("mini-test"), ...(parentLed ? [T("remember-these")] : [])] }
         : reviewOnly("slot")
       : bOn ? { type: pageType("unit-b"), role: "slot", parts: [...(startsB ? newIdea("B") : []), T("practice", "B")] }
-      // The step progression (#489): the page of the second unit is more practice on the day's step.
       : steps && !parentLed ? { type: "practice", role: "slot", parts: [T("practice", "A")] }
       : reviewOnly("slot");
-    // A Kindergarten check day: the unit's two Already know it? pages take the review room of page 1 and one of A's
-    // pages (A keeps its New idea and practice, or practice and stories); Unit B keeps its page and the challenge, so
-    // A to B stays 2 to 1.33 (1.5).
     const knowIt = knowItOn(day);
     if (knowIt) {
       const check = (page: number): Shape => ({ type: "parent-led", role: `check-${page}`, parts: [T("already-know-it")] });
-      // On a step day, A's practice page shares its room with the day's picture stories (CONTEXT 4.7: every day).
       const shared: Shape = { ...practice, parts: [...practice.parts, T("picture-stories", "A")] };
       const teachA = startsA && second ? [second, shared] : [practice, story];
       return [check(1), check(2), ...teachA, slot, reviewPage(day)]
@@ -559,7 +440,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
       : [firstPage(day), second, practice, { type: "practice-2", role: "practice-2", parts: [T("practice", "A"), ...(twoWaysHere ? twoWays.slice(1) : twoWays)] }, story, slot, reviewPage(day), challengePage(day)];
     return pages.filter((s): s is Shape => s !== null).map((s) => (extras.has(`${day}:${s.role}`) ? { ...s, parts: [...s.parts, T("remember-these")] } : s));
   };
-  /** A Remember these? day after a pause: the day's pages, review (the support unit keeps its page) and a challenge. */
   const rememberDay = (day: number): Shape[] => {
     const tail = sixPages || parentLed ? [reviewPage(day)] : [reviewPage(day), challengePage(day)];
     const count = parentLed ? level.pagesPerDay.min + 1 : level.pagesPerDay.max;
@@ -569,7 +449,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   };
   const levelTestDay = (): Shape[] =>
     Array.from({ length: parentLed ? level.pagesPerDay.min : level.pagesPerDay.max }, (_, i): Shape => ({ type: pageType("level-test"), role: `test-${i}`, parts: [T("level-test")] }));
-  /** The light day: half the pages (at least the parent-led minimum), review and a challenge, no new idea. */
   const lightDay = (day: number): Shape[] => {
     const count = Math.max(Math.ceil(level.pagesPerDay.max / 2), parentLed ? level.pagesPerDay.min : 0);
     return [firstPage(day), ...Array.from({ length: count - 2 }, (_, i) => reviewOnly(`review-${i}`)), { ...challengePage(day), parts: [T("remember-these"), T("challenge", "A")] }];
@@ -585,8 +464,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
       return teachDay(day, starts.A.has(day), starts.B.has(day), extras);
     });
 
-  // Run both tracks through the days: a step starts at the start of a teaching day once the last step's pages are
-  // spent, up to the cap; the challenge stretches B's step but spends none of its pages.
   const lastStart = testWorkbook ? LAST_START_DAY.test : LAST_START_DAY.normal;
   const simulate = () => {
     const starts: (StepRef & { day: number; track: Track })[] = [];
@@ -594,16 +471,12 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     const next: Record<Track, number> = { A: 0, B: 0 };
     const stepOn: Record<Track, (QueuedStep | null)[]> = { A: [], B: [] };
     const startDays: Record<Track, Set<number>> = { A: new Set(), B: new Set() };
-    // The step progression (#489): each teaching day starts the next step of one skill of a small window, the first
-    // STEP_WINDOW skills in skeleton order whose prerequisites in the level are all taught, the one started longest
-    // ago first. So a book works through several of the level's skills at once, each in its own order.
     const bySkill = new Map<string, QueuedStep[]>();
     for (const q of queue.A) bySkill.set(q.skill, [...(bySkill.get(q.skill) ?? []), q]);
     const order = [...bySkill.keys()];
     const taken = new Map<string, number>();
     const lastDay = new Map<string, number>();
     const done = (skill: string, day: number) => {
-      // A retained target is unfinished. Teaching it once does not unlock its dependants.
       if (held.has(skill)) return false;
       const list = bySkill.get(skill);
       if (!list) return true;
@@ -631,7 +504,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
             startDays.A.add(day);
           }
         } else if (teaching && starts.length) {
-          // A day with no new step (Day 10) works on the deepest step the book reached, the latest of them.
           const deepest = [...starts].sort((x, y) => y.step - x.step || y.day - x.day)[0];
           current.A = { step: queue.A.find((q) => q.skill === deepest.skill && q.step === deepest.step)!, left: 0 };
         }
@@ -641,7 +513,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
       }
       for (const track of ["A", "B"] as const) {
         const cur = current[track];
-        // The step progression (#489) starts the next step on every teaching day: Day 10 is harder than Day 1.
         const canStart = teaching && day <= lastStart && (steps || starts.length < NEW_STEPS_MAX) && next[track] < queue[track].length;
         if (canStart && (steps || cur === null || cur.left <= 0) && (track === "A" || bDay(day))) {
           const step = queue[track][next[track]++];
@@ -657,8 +528,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     return { starts, startDays, stepOn };
   };
 
-  // The review share: while short, a Remember these? block goes into spare room on a teaching page, last days first,
-  // only where the day's A to B stays about 2:1.
   const weightOf = (s: Shape) => s.parts.filter((p) => REVIEW_PARTS.has(p.kind)).length / s.parts.length;
   const shareOf = (all: Shape[][]) => all.flat().reduce((sum, s) => sum + weightOf(s), 0) / all.flat().length;
   const roles = parentLed || sixPages ? ["practice", "story"] : ["practice-2", "story", "challenge"];
@@ -677,7 +546,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   sim = simulate();
   const shapes = shapesFor(sim.startDays);
   const weakPractice = new Map<number, StepRef>();
-  // Teach more units first: the admin asked for them. Then the weak units, as P5 does.
   if (personal || teachMore.size) for (const code of new Set([...teachMore, ...(personal ? weak.keys() : [])])) {
     const first = sim.starts.find(s => s.unit === code);
     if (!first) continue;
@@ -698,9 +566,7 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     return skills.length ? [{ unit: code, skills }] : [];
   };
   const earlyBelow = personal ? personal.earlyWeak.filter(s => weak.has(s.code)).flatMap(s => checkOf(s.code)) : [];
-  // An admin start level: clear weak standards below it get the same checks, after the early ones (Option A: one level).
   const lowerGaps = personal && ins?.weakBelowChecks ? personal.clearlyWeak.filter(s => weak.has(s.code)).flatMap(s => checkOf(s.code)) : [];
-  // Teach less: the unit's own skills get the same checks, so the book still reviews it (step 1, see personalReviewStep).
   const lessChecks = [...teachLess].map(code => ({ unit: code, skills: taught.filter(s => s.unit === code).map(s => s.id) })).filter(c => c.skills.length);
   const reviewAdds = [...new Set(ins?.addReview ?? [])].flatMap(code => {
     const known = STANDARDS.get(code);
@@ -715,29 +581,23 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   });
   const secureBelow = new Set((personal?.secure ?? []).flatMap(s => below(s.code)));
 
-  // Spaced reviews, with their step and interval, into the day's Remember these? (2 items each, as many as it holds).
-  /** Items in a page's Remember these? (DESIGN 7 slot limits; a parent-led page holds 6 to 10 in all). */
   const rememberItems = (shape: Shape) => {
     const alone = shape.parts.length === 1;
     if (shape.role === "review") return parentLed ? (shape.parts.some((p) => p.kind === "friday-5") ? 4 : 6) : sixPages ? 6 : 8;
     if (shape.role === "first") return parentLed ? 6 : 8;
     if (alone) return 8;
-    // A block beside other parts: the spare room of a teaching page, the mini-test page or the light day's challenge.
     return parentLed ? (shape.role === "challenge" ? 6 : 2) : 4;
   };
   const room = shapes.map((day) => day.reduce((sum, s) => sum + (s.parts.some((p) => p.kind === "remember-these") && !(s.role === "slot" && support) ? rememberItems(s) / REVIEW_ITEMS_EACH : 0), 0));
-  // Admin checks fit in the room the early weak checks leave, last ones dropped first, each with its reason.
   const fits = (count: number) => count <= FRIDAY_5_ITEMS && [2, 3, 4].every(day => room[day - 1] >= count);
   const most = Math.min(FRIDAY_5_ITEMS, ...[2, 3, 4].map(day => room[day - 1]));
   const noRoom = `No room: Days 2 to 4 and the Friday 5 hold at most ${Math.max(0, most)} topic checks.`;
   while (!fits(earlyBelow.length + lowerGaps.length + lessChecks.length + reviewAdds.length) && reviewAdds.length) outcomes.push({ section: "add-review", value: reviewAdds.pop()!.unit, applied: false, note: noRoom });
-  // A Teach less unit with no room for its checks is given back to teaching below (the plan is made again without it).
   const lessNoRoom = new Set<string>();
   while (!fits(earlyBelow.length + lowerGaps.length + lessChecks.length) && lessChecks.length) lessNoRoom.add(lessChecks.pop()!.unit);
   while (!fits(earlyBelow.length + lowerGaps.length) && lowerGaps.length) outcomes.push({ section: "start-level", value: lowerGaps.pop()!.unit, applied: false, note: `A weak topic below the chosen start is not checked. ${noRoom}` });
   earlyBelow.push(...lowerGaps, ...lessChecks, ...reviewAdds);
   if (earlyBelow.length && [2, 3, 4].some(day => room[day - 1] < earlyBelow.length)) return { ok: false, reason: "the early weak checks exceed the day's review room" };
-  // P6 checks take review room, not another page. Friday reserves one of its five items per standard.
   if (earlyBelow.length > FRIDAY_5_ITEMS) return { ok: false, reason: "the early weak checks exceed the Friday 5" };
   for (const day of [2, 3, 4]) room[day - 1] -= earlyBelow.length;
   const placed: SpacedReview[] = [];
@@ -762,14 +622,10 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     mine.forEach((s, i) => place({ skill: s.skill, step: s.step, interval: 0, due: (weak.has(s.unit) ? s.day : (mine[i + 1]?.day ?? DAYS + 1) - 1) + SPACED_INTERVALS[0] }));
   }
 
-  // The rest of Remember these?: every unit (test workbook), weak then secure standards, the level's secure units and
-  // passed skills, what the level builds on; with nothing behind the child, the "Already know it?" check.
   const teachSkills = taught.map((s) => s.id);
   const passedSkills = teachSkills.filter((id) => (input.passed[id] ?? 0) > 0);
   const buildsOn = [...new Set(levelSkills.flatMap((s) => MAP_SKILLS.get(s.id)!.skill.requires.filter((r) => !levelIds.has(r))))].filter(eligible).sort(skillOrder);
-  /** The test workbook's mixed review of every unit, fluency units too: first in each day's Remember these?. */
   const everyUnit = testWorkbook ? level.units.map((u) => u.skills[0]?.id).filter((x): x is string => !!x) : [];
-  // Keep known prerequisites available for stories and mixed work. Only their scheduled reviews start at 15 days.
   const filler = [...new Set([
     ...everyUnit,
     ...standards.flatMap((s) => s.skills.filter((id) => !levelIds.has(id) || passedSkills.includes(id)).slice(0, 1)),
@@ -777,7 +633,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     ...passedSkills,
     ...buildsOn,
   ])];
-  // With nothing behind the child (U1), review comes back to the first skill of each of the level's units.
   const earlier = filler.length > 0 ? filler : level.units.map((u) => u.skills[0]?.id).filter((x): x is string => !!x);
   const stepsBefore = (day: number) => sim.starts.filter((s) => s.day < day).map((s) => s.skill);
   const supportSkills = support ? STANDARDS.get(support)!.skills.map((k) => k.id) : [];
@@ -796,7 +651,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   };
   const rememberAllowed = (skill: string, day: number) => (!personal || personalReviewStep(skill, day) !== undefined)
     && (!secureBelow.has(skill) || placed.some(r => r.skill === skill && r.due <= day));
-  // Stories keep their known earlier-level candidates independently of the Remember these schedule.
   const storyPrerequisites = personal ? earlier.filter(skill => {
     const at = level.skillLevels?.[skill];
     return at !== undefined && at < n && personalReviewStep(skill, 1) !== undefined;
@@ -806,7 +660,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     const day = i + 1;
     const kind = kinds[i];
     const stepOf = (track: Track) => sim.stepOn[track][i];
-    /** A part on a track's current step (B with no step works on A's); mixed days work on the whole level. */
     const unitPart = (partKind: PartKind, track: Track, items: number, extra: Partial<PlannedPart> = {}): PlannedPart => {
       if (kind === "mixed") return part(partKind, items, { skills: teachSkills, ...extra });
       const own = stepOf(track);
@@ -858,8 +711,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
           case "spot-the-error": return unitPart(k, t, 1);
           case "practice": {
             if (shape.role === "practice-2") return unitPart(k, t, personal ? 10 : 12);
-            // A parent-led page shared with a New idea or with picture stories keeps the page within 6 to 10 items. Beside
-            // picture stories, practice takes the page's 6 cards: Watch one, two to finish and two on your own (#380).
             const items = parentLed && shape.role === "slot" && shape.parts.length > 1 ? 3
               : parentLed && shape.parts.some((x) => x.kind === "picture-stories") ? 5 : 8;
             return unitPart(k, t, items, { faded: { watch: 1, finish: 2 } });
@@ -867,12 +718,10 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
           case "solve-it-two-ways": return unitPart(k, "A", 1, { methods: ["Method 1", "Method 2"] });
           case "word-problems": return unitPart(k, "A", 3);
           case "picture-stories":
-            // On a story page, A's step; beside Remember these?, the latest steps.
             return track ? unitPart(k, "A", parentLed ? (shape.role === "practice" ? 4 : 6) : 3) : part(k, 3, { skills: [...new Set([...stepsBefore(day + 1), ...passedSkills, ...earlier])].slice(0, 3) });
           case "math-in-the-world": return unitPart(k, "A", 1);
           case "mixed-set": return part(k, sixPages ? 3 : 4, { skills: [...new Set([...stepsBefore(day + 1), ...passedSkills, ...earlier])] });
           case "friday-5": {
-            // The last 3 weeks: this workbook's steps so far, then the reviews carried at their first intervals.
             const recent = [...new Set([...stepsBefore(day), ...input.reviews.filter((r) => r.interval <= 1 && eligible(r.skill)).map((r) => r.skill)])];
             const checks = day === 5 ? earlyBelow : [];
             return part(k, FRIDAY_5_ITEMS, { hints: false, skills: [...new Set([...checks.flatMap(c => c.skills), ...(recent.length > 0 ? recent : passedSkills.length > 0 ? passedSkills : earlier)])],
@@ -881,7 +730,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
           case "challenge": return unitPart(k, t, personal ? 3 : parentLed || shape.parts.length > 1 ? 1 : 2,
             personal?.adjustments.hardChallenge ? { templateDifficulty: "hard" } : {});
           case "show-what-you-know": {
-            // One of each step of the workbook (or of each skill passed, when none is new), and the hardest again.
             const skills = sim.starts.length > 0 ? [...new Set(sim.starts.map((s) => s.skill))] : passedSkills.length > 0 ? passedSkills : teachSkills;
             const each = sim.starts.length > 0 ? sim.starts.length : skills.length;
             const items = each + Math.min(HARDEST_AGAIN, each);
@@ -893,7 +741,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
             return part(k, UNIT_CHECK_ITEMS, { hints: false, skills: STANDARDS.get(unit)!.skills.map((x) => x.id), check: { unit } });
           }
           case "already-know-it": {
-            // The unit's skills over its two pages: the first half, then the rest.
             const unit = knowItOn(day)!;
             const skills = level.units.find((u) => u.code === unit)!.skills.map((x) => x.id);
             const page = shape.role === "check-1" ? 1 : 2;
@@ -902,7 +749,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
             return part(k, ALREADY_KNOW_IT_ITEMS, { hints: false, skills: mine.length > 0 ? mine : skills, check: { unit, page } });
           }
           case "level-test": {
-            // Every skill of the level, fluency too, dealt over the test's pages, so together they sample every unit.
             const mine = levelSkills.filter((_, s) => s % dayShapes.length === p);
             const skills = mine.length > 0 ? mine : [levelSkills[p % levelSkills.length]];
             return part(k, parentLed ? clamp(skills.length, PARENT_ITEMS) : skills.length, {
@@ -920,13 +766,8 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     return { day, week: day <= DAYS_A_WEEK ? 1 : 2, kind, pages: pagesOut };
   });
 
-  // The step progression (#489): each review, check and test part names the steps it draws from, only steps already
-  // done before its day: this book's earlier days (latest first), the spaced reviews' own steps, passed steps, and every
-  // step of an earlier level's skill (null: its last). An empty personal review can use today's steps below.
-  // A check asks a step 1; the level test and a mini-test the last.
   const REVIEWED = new Set<PartKind>(["remember-these", "mixed-set", "friday-5", "show-what-you-know", "picture-stories", "fix-it", "mini-test"]);
   if (steps || personal) {
-    // Solve it two ways only on a step with a sum two methods can work (the U4 review, item 14).
     const sumsOf = (ref: StepRef | null) => !ref || levelSkills.find((s) => s.id === ref.skill)?.steps[ref.step - 1]?.sums !== false;
     for (const d of days) for (const page of d.pages) page.parts = page.parts.filter((p) => p.kind !== "solve-it-two-ways" || sumsOf(p.step));
     const skillOf = new Map(levelSkills.map((s) => [s.id, s]));
@@ -936,7 +777,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
       if (mine.length) return Math.max(...mine.map((x) => x.step));
       const own = skillOf.get(skill);
       if (!own) {
-        // Another level's skill: all of an earlier level is done; a later level's is not (nor, unknown, one of this grade).
         const at = level.skillLevels?.[skill];
         if (at !== undefined) return at < n ? null : undefined;
         return MAP_SKILLS.get(skill)!.standard.grade < levelGrade ? null : undefined;
@@ -977,7 +817,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   const reviewFallbacks: ReviewFallback[] = [];
   if (personal) {
     for (const d of days) {
-      // Support keeps the real day's pictures. Stretch changes only the number range and difficulty.
       const base = dayDifficulty(n, d.day);
       const shifted = dayDifficulty(n, Math.min(DAYS, d.day + personal.adjustments.stretchShift));
       d.difficulty = { ...shifted, helpLevel: d.day <= personal.adjustments.picturesThrough ? "pictures" : base.helpLevel,
@@ -1000,8 +839,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
             .filter((r, i, all) => all.findIndex(other => other.skill === r.skill && other.step === r.step) === i);
         }
         if (REVIEWED.has(p.kind) && p.items > 0 && p.skills.length === 0) {
-          // No past review: consolidate today's teaching, or use code steps below the start.
-          // With neither, leave review out. The other blocks keep their normal practice and filling rules.
           const today = sim.starts.filter(s => s.day === d.day).map(({ skill, step }) => ({ skill, step }));
           const below = Object.entries(level.codeReviewSteps ?? {}).flatMap(([skill, steps]) => {
             const step = steps.at(-1);
@@ -1016,7 +853,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
             source: today.length ? "today" : below.length ? "below-start" : "no-review", steps: refs, reason: "no eligible review steps" });
         }
         if (p.kind === "challenge") {
-          // The first card stays on today's step. Other cards may prefer secure steps already taught or reviewed.
           const earlier = [...sim.starts.filter(s => s.day < d.day).map(s => ({ skill: s.skill, step: s.step })),
             ...d.pages.flatMap(pg => pg.parts.filter(part => part.kind === "remember-these").flatMap(part => part.reviewSteps ?? []))];
           p.reviewSteps = earlier.filter((r, i) => personal.secure.some(s => s.code === standardOf(r.skill).code)
@@ -1024,12 +860,9 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
         }
         const allowed = [...new Set([...(p.step ? [p.step.skill] : []), ...(p.reviewSteps ?? []).map(r => r.skill)])];
         const secure = personal.secure.filter(s => allowed.some(id => standardOf(id).code === s.code));
-        // The stored personal.soft orders let G1 break ties within this certainty order.
         const preferences = secure.sort((a, b) => Number(b.certainty === "clear") - Number(a.certainty === "clear")).map(s => s.code);
         if (preferences.length && (p.kind === "challenge" || p.kind === "remember-these")) p.preferStandards = preferences;
       }
-      // Planning counts, not a child-speed prediction. G1/L1 must recalculate after writing and fitting.
-      // Warm-ups are short facts. New idea counts include its panel, not four full written questions.
       const minutes = (p: PlannedPart) => p.kind === "new-idea" ? .5 + (n <= 9 ? 2 : n <= 18 ? 3 : 2) * .3
         : p.items * (p.kind === "warm-up" ? .08 : p.kind === "challenge" || p.kind === "word-problems" || p.kind === "picture-stories" ? .75
           : p.kind === "solve-it-two-ways" || p.kind === "spot-the-error" ? 1 : .3);
@@ -1042,7 +875,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
       const challenge = all.filter(p => p.kind === "challenge");
       const practice = [...d.pages].reverse().filter(page => page.parts.some(p => p.kind === "practice")).map(page => page.parts);
       if (personal.adjustments.extraChallenge) for (const p of challenge) p.extra = true;
-      // Each next practice block is the day's last remaining practice block. Counts and pages stay full.
       for (const block of [...challenge.map(p => [p]), ...practice]) {
         if (estimate() <= target) break;
         for (const p of block) p.extra = true;
@@ -1055,10 +887,8 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
   }
 
   if (ins) {
-    // What each instruction did, read from the finished days (a check whose items code cannot print is dropped above).
     const checked = new Set(days.flatMap(d => d.pages.flatMap(p => p.parts.flatMap(part => (part.weakChecks ?? []).filter(c => c.skills.length).map(c => c.unit)))));
     const decided = (section: InstructionOutcome["section"], code: string) => outcomes.some(o => o.section === section && o.value === code);
-    // Teach less only counts when its review is in the book: a unit without checks is taught again, in a new plan.
     const lost = [...teachLess].filter(code => !checked.has(code));
     if (lost.length) return planWith({ ...input, instructions: { ...ins, teachLess: ins.teachLess.filter(code => !lost.includes(code)) } }, [...carried,
       ...lost.map((code): InstructionOutcome => ({ section: "teach-less", value: code, applied: false, note: lessNoRoom.has(code)
@@ -1091,7 +921,6 @@ function planWith(input: PlanInput, carried: readonly InstructionOutcome[]): Pla
     return skills.length ? [{ unit, skills, reason }] : [];
   }) : [];
 
-  // Every part with items has a skill to aim at.
   for (const d of days) {
     for (const page of d.pages) {
       const empty = page.parts.find((x) => x.items > 0 && x.skills.length === 0);

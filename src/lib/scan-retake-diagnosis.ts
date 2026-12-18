@@ -19,7 +19,6 @@ function sample(photo: GreyPhoto, p: Point) {
   return photo.grey[Math.floor(p.y) * photo.width + Math.floor(p.x)];
 }
 
-/** Bright paper within each tile, sampled in page coordinates to exclude the desk and most ink. */
 function paperLight(photo: GreyPhoto, page: Size, map: Transform) {
   const tiles: number[] = [];
   for (let row = 0; row < 8; row++) for (let col = 0; col < 6; col++) {
@@ -33,7 +32,6 @@ function paperLight(photo: GreyPhoto, page: Size, map: Transform) {
   return tiles;
 }
 
-/** Defocus spreads an otherwise high-contrast paper boundary over several native pixels on both axes. */
 function blurredPaper(photo: GreyPhoto, page: Size, outline: readonly Point[]) {
   if (!outline.every((p) => inside(photo, p, 12))) return false;
   const map = perspectiveTransform([{ x: 0, y: 0 }, { x: page.width, y: 0 },
@@ -63,7 +61,6 @@ function blurredPaper(photo: GreyPhoto, page: Size, outline: readonly Point[]) {
   return Object.values(sides).every((ratios) => ratios.length >= 4 && percentile(ratios, 0.8) < 0.48);
 }
 
-/** Only used after a retake. Multiple independent defects or weak evidence keep the generic instructions. */
 export function diagnoseRetake(photo: GreyPhoto, page: Size, sheet?: { corners: readonly Point[]; map: Transform }, opticalOutline = sheet?.corners): RetakeCause {
   const causes: RetakeCause[] = [];
   if (sheet) {
@@ -76,7 +73,6 @@ export function diagnoseRetake(photo: GreyPhoto, page: Size, sheet?: { corners: 
 
     const tiles = paperLight(photo, page, sheet.map);
     if (tiles.filter((v) => v < 105).length >= 6 && tiles.filter((v) => v >= 175).length >= 12) {
-      // A local, abrupt light-to-dark boundary distinguishes a strong shadow from a gentle lighting gradient.
       const borders = tiles.filter((v, i) => v < 105 &&
         [i % 6 > 0 ? i - 1 : -1, i % 6 < 5 ? i + 1 : -1, i - 6, i + 6].some((j) => tiles[j] - v >= 65));
       if (borders.length >= 3) causes.push("shadow");
@@ -84,7 +80,6 @@ export function diagnoseRetake(photo: GreyPhoto, page: Size, sheet?: { corners: 
     const visible = tiles.filter(Number.isFinite);
     if (visible.length >= 36 && percentile(visible, 0.9) < 100) causes.push("dark");
   } else {
-    // With no reliable page map, require the entire image to be very dark, including its brightest sampled pixels.
     const light: number[] = [];
     for (let y = 0.01; y < 1; y += 0.025) for (let x = 0.01; x < 1; x += 0.025) {
       light.push(sample(photo, { x: photo.width * x, y: photo.height * y }));
@@ -95,7 +90,6 @@ export function diagnoseRetake(photo: GreyPhoto, page: Size, sheet?: { corners: 
   return causes.length === 1 ? causes[0] : "unknown";
 }
 
-/** Without a readable page code, only use optical evidence. There is no trusted printed-page map. */
 export function diagnoseUnreadablePhoto(photo: Raster): RetakeCause {
   const grey = toGrey(photo);
   return diagnoseRetake({ ...photo, grey }, photo, undefined, photoPaperOutlines(photo, grey)[0]);

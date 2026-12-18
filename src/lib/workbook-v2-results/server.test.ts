@@ -188,7 +188,6 @@ describe("the server's current-level struggle list", () => {
 
   it("never counts a practice-only sheet as a repeat or toward the three-fail count (UNI-328)", async () => {
     const { read, rebuild, publish } = await history();
-    // A third fail of the unscanned sheet, on a practice-only attempt: 3 of its 10 questions wrong.
     await publish({ workbookId: "book-6", number: 6, levels: [3], printedRevision: REV, sheets: [sheet(UNSCANNED, 4, "practice", "p4")] });
     await rebuild(9);
     const result = await read();

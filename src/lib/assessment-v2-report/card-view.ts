@@ -22,7 +22,6 @@ interface ReportCardInput {
   questions: ReadonlyMap<string, ReportQuestion[]>;
   startPlanHref: string | null;
   callHref: string;
-  /** A verified top-level Clear whose Start Plan joins the workbook waitlist: the card reads like any other report. */
   clearWaitlist?: boolean;
   onMissingTopic?: () => void;
 }
@@ -50,7 +49,6 @@ function approvedExampleSteps(measured: string | undefined, steps: ReportPath["s
   const topics = steps.flatMap((step) => step.topics);
   const first = example.steps[0].from;
   const last = example.steps[example.steps.length - 1].through;
-  // Use the authored labels only when the entire path matches the approved example.
   if (topics.length !== last - first + 1 || topics.some(({ code }, index) => code !== `${example.level}-${first + index}`)) return steps;
   return example.steps.map(({ from, through, name }) => ({
     name, topics: topics.slice(from - first, through - first + 1),
@@ -69,7 +67,6 @@ function roadSteps(steps: ReportPath["steps"]) {
     }
     return stretches;
   });
-  // Splitting a mixed-grade step can add a fourth stretch. Combine neighbours in the same grade first.
   while (stretches.length > 3) {
     const adjacent = stretches.findIndex((stretch, index) => stretch.grade === stretches[index + 1]?.grade);
     const first = stretches[adjacent];
@@ -85,7 +82,6 @@ function roadSteps(steps: ReportPath["steps"]) {
   });
 }
 
-/** The redesigned card uses the level the child starts in and the separately resolved Workbook 1 start. */
 export function reportCardView(input: ReportCardInput) {
   const { attempt, planning, questions, startPlanHref, schoolGrade, dateLabel } = input;
   const { result, grade, levels, topicTitles } = attempt;
@@ -103,7 +99,6 @@ export function reportCardView(input: ReportCardInput) {
   });
   const goal = path.goal;
   const enrolment = planning?.enrolment;
-  // A Clear with the waitlist aims at the next grade, the way every other report shows its goal (decision 2026-12-12).
   const clearWaitlist = clear && input.clearWaitlist === true && measured !== undefined;
   const starting = clear ? clearWaitlist : enrolment === "none";
   const enrolled = enrolment === "existing" || enrolment === "v2-book";
@@ -121,13 +116,11 @@ export function reportCardView(input: ReportCardInput) {
   const findings = reportFindings(result, names, questions, onMissingTopic);
   const startName = start ? topicNames({ [start.code]: start.title }, { testData: false }).name(start.code) : null;
   const assessed = result.start ? names.name(result.start.topicId) : null;
-  // The cause line names at most two gaps (lowest first); the wording has no form for more.
   const shownGaps = result.gapTopics.slice(0, 2);
   const gaps = shownGaps.map((gap) => names.name(gap.topicId));
   const namedGaps = gaps.filter((name): name is TopicName => name !== null);
   if (namedGaps.length !== gaps.length) onMissingTopic();
   const allNamed = namedGaps.length === gaps.length;
-  // Only a gap saved as "builds-on" is known to sit under a weak topic. A hole may too, but the result doesn't record it.
   const causes = namedGaps.filter((_, index) => shownGaps[index].source === "builds-on");
   const others = namedGaps.filter((_, index) => shownGaps[index].source === "hole");
   const cause = !allNamed ? null
@@ -219,7 +212,6 @@ export function reportCardView(input: ReportCardInput) {
         };
       }),
       goalMarker: word("reach.goal"),
-      // The next grade after Grade 12 is Calc, which the school-grade slot never takes: that child gets the plain line.
       afterGoal: difference < 0 && grade < 12
         ? fill("reach.thenBehind", { child, afterS: localizedGrade(String(grade + 1), input.subdivision) })
         : catchUpView ? `Then keep going at ${child}'s own pace.` : fill("reach.then", { child }),
@@ -251,7 +243,6 @@ export function reportCardView(input: ReportCardInput) {
     },
     included: starting ? {
       title: word("included.title"),
-      // The sample pages follow where the workbooks start: a Clear's next level, Workbook 1's level, or the measured level.
       sampleLevel: nextGrade ?? start?.levelName ?? measured ?? "",
       previewLabel: fill("included.workbooksLink", { child }),
       close: word("included.viewerClose"),

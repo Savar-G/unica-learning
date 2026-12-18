@@ -10,7 +10,6 @@ export type V2TopicTitleReader = (snapshotIds: readonly string[]) => Promise<Rec
 const isRec = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 const textOf = (value: unknown): string | null => typeof value === "string" && value.trim() !== "" ? value : null;
 
-/** Pinned snapshots for the start and gaps, plus checked topics on the redesigned report. */
 export function titledSnapshotIds(result: PlacementResult, pins: readonly PinnedLevel[], allAsked = false): string[] {
   const levels = new Set([result.start, ...result.gapTopics.flatMap((gap) => (gap.source === "builds-on" ? [gap, gap.explains] : [gap]))].flatMap((topic) => (topic ? [topic.levelId] : [])));
   if (allAsked) for (const topic of result.topicStates) levels.add(topic.levelId);
@@ -22,10 +21,6 @@ const addTitle = (titles: Record<string, string>, topic: unknown) => {
   if (code && title) titles[code] = reportTopicLabel(code, title);
 };
 
-/**
- * Topic code to title, from whole pinned snapshots. A topic with no title is left out so the view can omit its sentence.
- * A pinned snapshot that is missing, damaged or has no topic list makes the report unavailable.
- */
 export function bankTopicTitles(bankStore: BankStore): V2TopicTitleReader {
   return async (snapshotIds) => {
     const titles: Record<string, string> = {};
@@ -39,13 +34,8 @@ export function bankTopicTitles(bankStore: BankStore): V2TopicTitleReader {
   };
 }
 
-/** A level has at most 20 topics, so the topic rows of the few titled snapshots stay far below PostgREST's 1,000-row cap. */
 const TOPIC_ROWS_MAX = 1000;
 
-/**
- * Topic code to title from only the topic rows of the pinned snapshots, in one query. A failed query, a page at the row
- * cap, or a snapshot with no topic rows throws, as bankTopicTitles does.
- */
 export function supabaseTopicTitles(db: SupabaseClient<Database>): V2TopicTitleReader {
   return async (snapshotIds) => {
     if (snapshotIds.length === 0) return {};

@@ -12,13 +12,10 @@ import { buildQuestion } from "@/lib/workbook-generator-items";
 import { memoryDraftStore } from "@/lib/workbook-draft-memory";
 import { summarizeAiCalls } from "@/lib/workbook-ai";
 
-// Navigation feedback is outside this server component's check and cost labels.
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), usePathname: () => "/admin/workbooks", useSearchParams: () => new URLSearchParams() }));
-// The frame reads the request (the test families switch, the sidebar counts); these tests check the page inside it.
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: unknown }) => children }));
 
-// FIXTURE_START: copied into a temporary local route for the browser check.
 export function runDetail(state: "agreed" | "disagreed" | "failed" | "not-checked"): RunDetail {
   const at = "2026-11-01T20:00:00.000Z";
   const pkg: QuestionPackage = {
@@ -61,7 +58,6 @@ export function runDetail(state: "agreed" | "disagreed" | "failed" | "not-checke
     approved: null, comments: [], editBatch: null, edits: [], versions: [], shownRevision: null, adminNames: {},
   };
 }
-// FIXTURE_END
 
 function markup(detail: RunDetail) {
   return renderToStaticMarkup(createElement(AdminWorkbookRun, { email: "admin@example.com", detail, now: new Date("2026-11-01T20:00:00Z"), only: false, worker: null }));
@@ -86,7 +82,6 @@ it("shows an incomplete provider call instead of claiming no calls were logged",
   expect(text).toContain("1 call without a saved result");
 });
 
-// All four labels must agree in the actual component, through its public interface.
 describe("admin workbook check labels (R379-1)", () => {
   it.each([
     ["agreed", "All questions agree", "Checking AI agreed"],
@@ -257,7 +252,6 @@ describe("admin workbook run progress", () => {
       expect(text).not.toMatch(/starts in a few seconds|starts this run in a few seconds/);
       expect(text).toContain(runId ? "It is making another workbook" : "workbook computer. It is online");
     }
-    // The Production card has one action (open the run); Stop stays on the run and child pages.
     for (const text of [onRunPage(run, worker), onChildPage(run, worker)]) expect(text).toContain("Stop this run");
   });
 

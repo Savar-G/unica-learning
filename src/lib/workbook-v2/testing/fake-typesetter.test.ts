@@ -6,7 +6,6 @@ import { checkFit } from "./drawn-checks";
 import { linesOf, reportedTexts } from "./fake-typesetter";
 
 describe("the fake typesetter", () => {
-  // A note is a flow with `middle`: its lines stand in the middle of the height of the panel, as Typst draws them.
   it("puts the lines of a middle flow in the middle of its height, and the fit check passes the note", () => {
     const snapshot = structuredClone(carrySnapshot);
     for (const row of snapshot.sheets[0].front.rows) row.items = 3;

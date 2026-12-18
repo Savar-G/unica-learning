@@ -12,7 +12,6 @@ const deferred = () => Promise.withResolvers<void>();
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 it.each(["safety", "identity", "stop", "repeated"] as const)("late %s cancels unsent words, drawings and help before final output and recovery", async (kind) => {
-  // Falsifier: either queued sentence reaches the listener, or an unsent part survives in the reconciled record.
   const entered = deferred(), releaseSave = deferred(), finishModel = deferred(), rawHeld = deferred();
   const reading = kind === "safety" ? { safety: "concern" as const } : kind === "identity" ? { aboutMaya: "identity" as const } : kind === "stop" ? { stop: true } : {};
   const proposal = reply(`${TRADE} ${SECOND}`, "guide", { gate: "none", reading });
@@ -77,7 +76,6 @@ it.each(["safety", "identity", "stop", "repeated"] as const)("late %s cancels un
 });
 
 it("ordinary completion drains the saved queue", async () => {
-  // Falsifier: using model completion as a hold loses either checked sentence or its one drawing.
   const heard: string[] = [];
   const entered = deferred(), release = deferred();
   const proposal = reply(`${TRADE} ${SECOND}`, "guide");
@@ -104,7 +102,6 @@ it("ordinary completion drains the saved queue", async () => {
 });
 
 it("a late hold preserves a delivered prefix and removes only the part still saving", async () => {
-  // Falsifier: removing the unsent part erases the first sentence or its drawing/help, or keeps the second sentence.
   const entered = deferred(), release = deferred();
   const proposal = reply(`${TRADE} ${SECOND}`, "guide", { gate: "none", reading: { safety: "concern" } });
   const model = conversationalFake({ answer: () => proposal });

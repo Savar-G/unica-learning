@@ -8,29 +8,15 @@ import { CLAIM_LIMIT_MS, type DueMonthly, type MonthlyLogEntry, type MonthlyStat
 import { dashboardSwitchOpen } from "@/lib/parent-dashboard-access";
 import { MAX_SEND_ATTEMPTS } from "@/lib/reminders";
 
-// The monthly summary email's store (#563): reads and writes with the secret key. The rules are in
-// src/lib/monthly-summary-email.ts; this loads the confirmed deliveries and their corrections, the families of those
-// children, whether the dashboard switch opens to each (dashboardSwitchOpen, never the plan gate, so opening a plan makes no email due: a failed read of
-// a mark counts as not marked), and the parents' rows of this email, and keeps the claims in public.email_log (migration
-// monthly_summary_email). A failed read throws, so no run emails from a partial picture; so does an aborted load.
-// Tests use src/lib/monthly-summary-email-memory.ts.
-
-/** Ids per `in` filter, so a request URL stays short. */
 const CHUNK = 100;
-/** PostgREST answers at most this many rows per request (max-rows), so a shorter page is the last one. */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 const PAGE = 1000;
-/** The access checks at one time: while the switch is off, each is two reads. */
 const ACCESS_AT_ONCE = 10;
-/** The longest a release of a claim waits. It fits in the time a claim leaves for its send. */
 const RELEASE_LIMIT_MS = 3_000;
 const RELEASED = "Not sent: the run ran out of time after the claim. A later run tries again.";
 
 const EMPTY: MonthlyState = { parents: [], children: [], deliveries: [], corrections: [], log: [] };
 
-/**
- * No family's send window (the 1st at 7 a.m. to the end of the 7th, family time) touches these UTC days, in any time zone
- * (UTC-12 to UTC+14), so the job that runs every 15 minutes reads nothing on them.
- */
 const outsideEveryWindow = (now: number) => {
   const day = new Date(now).getUTCDate();
   return day > 8 && day < 28;
@@ -38,7 +24,6 @@ const outsideEveryWindow = (now: number) => {
 
 type Result<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 
-/** Read after the last key, so a row deleted during the read cannot move an unread row behind an offset. */
 async function allPages<T>(read: (after: T | null) => Result<T>): Promise<T[]> {
   const out: T[] = [];
   let after: T | null = null;
@@ -82,7 +67,6 @@ export function monthlySummaryEmailStore(
           const query = admin.from("workbook_delivery_corrections").select("id, workbook_id, delivered_at, audit_id").in("workbook_id", ids).order("id").limit(PAGE).abortSignal(signal);
           return after ? query.gt("id", after.id) : query;
         })),
-        // Each id chunk has at most CHUNK rows, below the server page limit.
         inChunks(parentIds, async (ids) => {
           const { data, error } = await admin.from("parents").select("id, name, email, postal, time_zone").in("id", ids).abortSignal(signal);
           if (error) throw new Error(`monthly summary load: ${error.message}`);
@@ -101,7 +85,6 @@ export function monthlySummaryEmailStore(
           if (await dashboardSwitchOpen(p.id, admin, env, signal)) open.add(p.id);
         }));
       }
-      // A failed read of a mark counts as not marked, so an aborted one must not reach the state as an answer.
       signal.throwIfAborted();
       return {
         parents: parents.map((p) => ({ id: p.id, name: p.name, email: p.email, postal: p.postal, timeZone: p.time_zone, dashboardOpen: open.has(p.id) })),
@@ -115,17 +98,7 @@ export function monthlySummaryEmailStore(
   };
 }
 
-/**
- * public.email_log as the delivery module's send ledger for this email: one monthly_summary row per parent per month
- * (unique index). A retry takes a failed row back only once (a guarded update) and only before MAX_SEND_ATTEMPTS. Refused
- * marks the row failed; unknown keeps it claimed. The writes after a claim never throw.
- *
- * A claim aborts at its time limit. The write may still have landed, so the claim is given back by its own unsubscribe
- * hash, which no other claim has. One limit remains: if the database applies the write after that release looked, the row
- * stays claimed and nothing sends that month's email (one lost email, never two).
- */
 function monthlyLedger(admin: SupabaseClient<Database>, claimLimitMs: number, env: Readonly<Record<string, string | undefined>>): ReleasableLedger<DueMonthly, string> {
-  /** Puts a claimed row back: a retry is failed again at its old count, a first claim is gone, as if neither was taken. */
   const giveBack = async (d: DueMonthly, own: { column: "id" | "unsubscribe_hash"; value: string }): Promise<number | null> => {
     const signal = AbortSignal.timeout(RELEASE_LIMIT_MS);
     const { data, error } = d.retry
@@ -143,7 +116,6 @@ function monthlyLedger(admin: SupabaseClient<Database>, claimLimitMs: number, en
   };
   return {
     async claim(d, { unsubscribe_hash }) {
-      // Check again for direct claims and candidates loaded before the monthly email switch was disabled.
       if (env.MONTHLY_SUMMARY_EMAIL_ENABLED !== "on") return null;
       const limit = AbortSignal.timeout(claimLimitMs);
       const timedOut = async () => {
@@ -164,7 +136,6 @@ function monthlyLedger(admin: SupabaseClient<Database>, claimLimitMs: number, en
       const { data, error } = await admin.from("email_log")
         .insert({ parent_id: d.parentId, kind: "monthly_summary", summary_month: `${d.month}-01`, status: "claimed", attempts: 1, unsubscribe_hash, copy_child_ids: d.childIds })
         .select("id").abortSignal(limit).single();
-      // One row per parent and month (unique index): another run claimed it first.
       if (error?.code === "23505") return null;
       if (error) {
         await timedOut();
