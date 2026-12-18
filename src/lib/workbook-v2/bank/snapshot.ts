@@ -250,7 +250,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   }
   const rawRows = r.list(place, fields, "rows");
   const rows = rawRows.map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
-  libraries.climbRead?.set(place, rawRows.length > 0 && rows.length === rawRows.length);
+  libraries.climbRead?.set(place, !rowOrder && rawRows.length > 0 && rows.length === rawRows.length);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
   if (template && isBookFractionTemplate(template.id) && (!rowOrder || note)) {
     r.problem(place, "the compact guided fraction template requires authored rows and no note panel");
