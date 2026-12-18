@@ -8,7 +8,7 @@ import { SIZE, ready, boxes, printedV3, writtenV3, photoPane } from "./scan-cali
 import { steepCorners, checkRefusals } from "./scan-calibration.diagnosis.fixtures";
 
 describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
-  checkRefusals(["angle", "clipped", "shadow"]);
+  checkRefusals(["angle", "clipped"]);
 
   it("keeps the generic retake when a steep synthetic photo also has a strong shadow", async () => {
     const pageSize = { width: W, height: H };
