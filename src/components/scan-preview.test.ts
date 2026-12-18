@@ -8,8 +8,6 @@ vi.mock("@/lib/scan-photo-browser", () => ({ prepareScanPhoto: async () => new B
 import { ScanPages } from "./scan-pages";
 import { ScanPreview } from "./scan-preview";
 
-// What a parent sees for each preview answer, and that images live only as object URLs that go away with the view.
-
 let root: Root, host: HTMLDivElement, answers: unknown[], calls: string[], failImage: boolean;
 const READY = {
   status: "ready", straight: { part: "straight", width: 1275, height: 1650 },
@@ -46,7 +44,6 @@ it("shows the straightened page and numbered crops, says which answers it cannot
 });
 
 it("revokes every image when the view goes away", async () => {
-  // Disproved if a child's handwriting stays reachable by an object URL after the view is gone.
   await show();
   const made = vi.mocked(URL.createObjectURL).mock.results.map((r) => r.value);
   expect(made).toHaveLength(3);
@@ -70,7 +67,6 @@ it.each([
   answers = [answer];
   await show();
   expect(host.textContent).toContain(text);
-  // Only a ready preview asks for images.
   if (answer.status !== "ready") {
     expect(host.querySelectorAll("img")).toHaveLength(0);
     expect(calls.filter((c) => c.startsWith("GET"))).toEqual([]);
@@ -88,7 +84,6 @@ it("keeps the photo's message when an image route refuses, and can try again", a
 });
 
 it("after running out of time, offers Try again only when the job's lease has run out", async () => {
-  // Disproved if the screen tells a parent to try again with nothing to press, or lets them call while the lease holds.
   answers = [{ status: "refused", reason: "check-timeout", retryInMs: 60 }];
   await show();
   const button = () => [...host.querySelectorAll("button")].find((b) => b.textContent === "Try again");
@@ -111,7 +106,6 @@ it("a refusal that another call cannot change offers no Try again", async () => 
 });
 
 it("Scan pages asks for no preview unless the server says this family has checks", async () => {
-  // Disproved if an ordinary family's browser even calls the route.
   let checks = false;
   vi.stubGlobal("fetch", async (path: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? "GET"} ${path}`);
@@ -130,8 +124,6 @@ it("Scan pages asks for no preview unless the server says this family has checks
   expect(calls.some((c) => c === "POST /api/account/scans/photo-1/preview")).toBe(true);
 });
 
-// Review of PR #874, finding 3. Failing input: the POST answers "pending" at 0 s, the GET starts at 1 s, and its answer
-// comes at 8 s with "done" and problem "blurry". The screen waits until one fixed deadline (6 s) and shows nothing later.
 const photoCheckFetch = (answerAt: number | null, view: unknown) => {
   const gets: number[] = [];
   let held: ((r: Response) => void) | null = null;
@@ -140,7 +132,6 @@ const photoCheckFetch = (answerAt: number | null, view: unknown) => {
     if (path.endsWith("/preview")) {
       gets.push(Date.now());
       if (answerAt === null) return Response.json({ preview: READY, photoCheck: view });
-      // The answer arrives at `answerAt` ms, whatever the request's signal says (as a slow network can).
       return new Promise<Response>((resolve) => { held = resolve; setTimeout(() => held?.(Response.json({ preview: READY, photoCheck: view })), answerAt - Date.now()); });
     }
     return new Response(new Blob(["private"]));
@@ -150,7 +141,6 @@ const photoCheckFetch = (answerAt: number | null, view: unknown) => {
 const at = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
 
 it("a photo check answer that comes after the 6 s deadline is not shown, and the wait ends at the deadline", async () => {
-  // Disproved if the blurry box appears at 8 s, or "Checking the photo..." stays after 6 s.
   vi.useFakeTimers({ now: 0, toFake: ["setTimeout", "clearTimeout", "Date"] });
   try {
     const gets = photoCheckFetch(8000, { state: "done", problem: "blurry" });

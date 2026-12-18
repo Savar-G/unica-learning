@@ -6,9 +6,6 @@ import { checkParentPin } from "@/lib/parent-pin-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import type { LeaveResult } from "@/lib/desk";
 
-// Leaving the child's desk (#301): body `{ pin }`, the signed-in parent's PIN (#300), checked on the server. The parent
-// comes from the session, never from the body. A right PIN ends desk mode on this device; a wrong one costs an attempt.
-// JSON only, so a form on another site cannot send it.
 export async function POST(request: Request) {
   const reply = (status: number, body: LeaveResult & RetryTime) => NextResponse.json(body, { status, headers: { "Cache-Control": "no-store" } });
   if (!request.headers.get("content-type")?.startsWith("application/json")) return reply(415, { ok: false, error: "bad_json" });

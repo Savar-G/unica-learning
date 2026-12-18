@@ -3,10 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
 import { LINK_TTL_MS, MAX_LINKS_PER_HOUR } from "@/lib/sign-in-link";
 
-// sendSignInLink (#63): the rate limit of the sign-in link email (docs/state-machines.md, item 12). Supabase is the
-// system boundary: a real supabase-js client talks to a fake Supabase. Each fake request waits a random few
-// milliseconds, so parallel calls interleave the way parallel HTTP requests do. The fake's issue_sign_in_link does its
-// count and insert in one step, as the SQL function does under its lock; its plain count and insert are two requests.
 vi.mock("server-only", () => ({}));
 const sent: { to: string; subject: string }[] = [];
 vi.mock("@/lib/email-delivery", () => ({
@@ -55,7 +51,6 @@ function admin(): SupabaseClient<Database> {
       const args = body as { p_parent: string; p_child: string; p_token_hash: string; p_max: number; p_ttl_seconds: number };
       rpcCalls.push(args);
       if (world.rpcDown) return json({ code: "XX000", message: "down" }, 500);
-      // One step, no await inside: the SQL function's lock makes the count and the insert one move.
       if (world.otherFamily) return json("not_found");
       if (links.filter((l) => l.parent === args.p_parent).length >= args.p_max) return json("too_many");
       links.push({ parent: args.p_parent, child: args.p_child, hash: args.p_token_hash, expiresInSeconds: args.p_ttl_seconds });

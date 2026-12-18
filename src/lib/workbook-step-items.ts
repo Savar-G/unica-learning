@@ -1,18 +1,5 @@
 import { type StepItemKind, type StepTemplateRef } from "./workbook-item-data";
 export { type StepItemKind, type StepTemplateRef } from "./workbook-item-data";
-// Step template items (#489): a workbook question filled from its step's templates (Cedric's step progressions, #487),
-// with numbers code samples from the step's `numbers` ranges by a seeded random source, never chosen by the AI. The
-// template's answer expression gives the key; the package keeps the template source, so the checker recomputes the
-// answer from the sampled numbers and checks each number against its range (question-package-template.ts).
-//
-// - A slot's step: the page's step (teaching parts) or one of the part's `reviewSteps` (review, checks and tests).
-// - Its template: one the page can print (no picture placeholder, no drawing or tracing from U4, an answer the child
-//   can write or circle), of the difficulty its place asks for, the page's other slots taking other templates first.
-// - Its format, by place: a story card (show-work: an answer box and a work box), a circle (true or false, yes or no,
-//   never / sometimes / always, a choice the text names), Spot the error (the answer shown wrong, "Is it right?" and a
-//   box to fix it), Solve it two ways (two work boxes and the answer), else one answer box.
-// - The AI may reword a story's text only (in real runs): the same numbers, every one of them, checked by code.
-// Pure TypeScript: no Next.js, React, network, database, clock or Math.random.
 import { likelihoodWord } from "./workbook-likelihood";
 import { takeAwayProblem } from "./workbook-wording";
 import { commaNumbers } from "./workbook-template";
@@ -27,25 +14,19 @@ import type { AiItem, BuiltQuestion, SlotPlace } from "@/lib/workbook-generator-
 import type { SlotName } from "@/lib/workbook-page";
 import { TWO_WAYS_LEVELS, twoWaysMethods } from "@/lib/workbook-two-ways";
 
-/** Places whose questions are stories with a work box. */
 export const STEP_STORY_PLACES: ReadonlySet<SlotName> = new Set<SlotName>(["word-problems", "picture-stories", "challenge", "math-in-the-world"]);
-/** Places on the day's own step, which leave its hardest templates to the Challenge. */
 export const TEACH_PLACES: ReadonlySet<SlotName> = new Set<SlotName>(["now-you", "finish-these", "on-your-own", "practice-row", "unit-b-practice", "word-problems", "spot-the-error", "solve-it-two-ways", "try-first", "worked-example", "watch-one", "reminder"]);
-/** Places a template does not fill: their formats need an operation or code's fact grid (#482's builders keep them). */
 export const NO_TEMPLATE_PLACES: ReadonlySet<SlotName> = new Set<SlotName>(["in-your-head", "how-do-you-know"]);
 
 const BANNED_FROM_U4 = /\b(?:draw|drawing|trace|tracing)\b/i;
-/** Copy the brief rejects on any page. */
 const BANNED = /\b(?:watch one|finish two|stretch you|unit [ab]|maybe)\b/i;
 
-/** The step `number` of a skill (null: its last), or null when the curriculum has none. */
 export function stepOf(curriculum: Curriculum, skill: string, step: number | null): CurriculumStep | null {
   const steps = curriculum.skillSteps(skill) ?? [];
   if (!steps.length) return null;
   return step === null ? steps.at(-1)! : steps.find((s) => s.number === step) ?? null;
 }
 
-/** A step's place in the whole curriculum's progression (#489): its level, its skill's order, then its number. */
 export function stepRank(curriculum: Curriculum, skill: string, step: number | null): number | null {
   const level = curriculum.levelOfSkill(skill);
   const own = curriculum.skill(skill);
@@ -54,7 +35,6 @@ export function stepRank(curriculum: Curriculum, skill: string, step: number | n
   return level.number * 10_000 + own.order * 20 + at.number;
 }
 
-/** The numbers a step's ranges allow: the least and the most of every numeric range and value (0 counts as allowed). */
 export function stepBounds(step: CurriculumStep): { min: number; max: number } | null {
   const nums: number[] = [];
   const add = (d: NumberDomain) => {
@@ -66,10 +46,8 @@ export function stepBounds(step: CurriculumStep): { min: number; max: number } |
   return nums.length ? { min: Math.min(0, ...nums), max: Math.max(...nums) } : null;
 }
 
-/** Every number printed in a text ("$4.50", "3/4", "-2" read as 4.5, 3, 4 and -2). */
 export const printedNumbersOf = (text: string): number[] => (text.match(/-?\d+(?:\.\d+)?/g) ?? []).map(Number);
 
-/** Why a printed number is outside its step's ranges, or null (Cedric's range check, section 11). */
 export function stepRangeProblem(step: CurriculumStep, text: string): string | null {
   const bounds = stepBounds(step);
   if (!bounds) return null;
@@ -77,7 +55,6 @@ export function stepRangeProblem(step: CurriculumStep, text: string): string | n
   return out === undefined ? null : `the number ${out} is outside ${step.skill} step ${step.number}'s range (${bounds.min} to ${bounds.max})`;
 }
 
-/** The kind a filled template takes at a place, or null when it cannot print there. */
 function kindAt(place: SlotName | null, answer: string, text: string): { kind: StepItemKind; choices?: string[] } | null {
   const numeric = NUMERIC.test(answer) || UNIT_NUMBER.test(answer);
   if (place === "mixed-set") return numeric ? { kind: "mixed" } : null;
@@ -87,25 +64,20 @@ function kindAt(place: SlotName | null, answer: string, text: string): { kind: S
   if (numeric) return { kind: story ? "story" : "box" };
   const choices = choicesFor(text, answer);
   if (choices) return { kind: "choice", choices };
-  // A short answer the child writes in the box ("pentagon", "9, 10", "4, 5, 6, 7"); never a sentence to mark.
   const orderedNumbers = answer.length <= 64 && /^-?\d+(?:\.\d+|\/\d+)?(?:, -?\d+(?:\.\d+|\/\d+)?){1,5}$/.test(answer);
   const short = orderedNumbers || answer.length <= 24 && (answer.split(/\s+/).length <= MOST_ANSWER_WORDS || /^-?\d+(?:, -?\d+)+$/.test(answer));
   return short ? { kind: story ? "story" : "box" } : null;
 }
 
-/** A story with one explicit arithmetic operation. Other tasks cannot ask the child to tick one operation. */
 export function mixedTemplateSign(t: Pick<StepTemplate, "format" | "answer" | "derived"> & { text?: string }): string | null {
   if (t.format !== "story") return null;
   let expression = t.answer.trim();
   for (let depth = 0; depth < 4; depth++) {
     const binary = /^([A-Za-z]\w*|\d+)\s*(\/\/|[+*\/-])\s*([A-Za-z]\w*|\d+)$/.exec(expression);
     if (binary) {
-      // A rounded-up division answer such as q + 1 does not make the story an addition. Both operands must be
-      // printed givens. Derived digit-built amounts are valid when their values print as the story's quantities.
       if (t.text && [binary[1], binary[3]].some(name => {
         const token = /^\d+$/.test(name) ? `\\b${name}\\b` : `\\{${name}\\}`;
         const matches = [...t.text!.matchAll(new RegExp(token, "g"))];
-        // A denominator, negative magnitude or digit fragment is not the story's complete quantity.
         return !matches.length || matches.some(match => {
           const before = t.text!.slice(0, match.index);
           const after = t.text!.slice(match.index! + match[0].length);
@@ -121,7 +93,6 @@ export function mixedTemplateSign(t: Pick<StepTemplate, "format" | "answer" | "d
   return null;
 }
 
-/** The difficulties a place asks for, the first preferred. */
 export function wantedDifficulty(place: SlotName | null, day: number, ordinal: number): TemplateDifficulty[] {
   if (place === "warm-up") {
     if (day <= 3) return ["easy", "medium", "hard"];
@@ -129,22 +100,18 @@ export function wantedDifficulty(place: SlotName | null, day: number, ordinal: n
     return ordinal % 3 === 0 ? ["medium", "hard", "easy"] : ["hard", "medium", "easy"];
   }
   if (place === "challenge" || place === "show-what-you-know") return ["hard", "medium", "easy"];
-  // Days 8 to 10 practise the step's harder questions (the U4 review: Day 10 must not feel like Day 1); the hardest
-  // of the day's own step stay the Challenge's.
   if (day >= 8 && (place === "on-your-own" || place === "practice-row" || place === "remember-these" || place === "unit-b-practice" || place === "friday-5")) return ["hard", "medium", "easy"];
   if (day >= 8 && (place === "now-you" || place === "finish-these")) return ["medium", "easy", "hard"];
   if (place === "now-you" || place === "finish-these" || place === "worked-example" || place === "watch-one" || place === "reminder" || place === "try-first") return ["easy", "medium", "hard"];
   if (place === "on-your-own") return ["medium", "hard", "easy"];
   if (place === "word-problems" || place === "picture-stories") return day >= 8 ? ["hard", "medium", "easy"] : ["medium", "easy", "hard"];
   if (place === "practice-row" || place === "unit-b-practice") {
-    // Rows build from easy to hard; later days start harder.
     const turn = (ordinal + Math.floor((day - 1) / 3)) % 3;
     return turn === 0 ? ["easy", "medium", "hard"] : turn === 1 ? ["medium", "hard", "easy"] : ["hard", "medium", "easy"];
   }
   return ["medium", "easy", "hard"];
 }
 
-/** A text's sentence frame: names and numbers taken out, context words kept ("change the context, not only the name"). */
 export function sentenceFrame(text: string, names: readonly string[]): string {
   const name = new RegExp(`\\b(?:${names.map((n) => n.replace(/[^A-Za-z]/g, "")).filter(Boolean).join("|") || "_"})\\b`, "g");
   return text.replace(name, "_").replace(/-?\d+(?:\.\d+)?/g, "#").replace(/\s+/g, " ").trim().toLowerCase();
@@ -162,38 +129,19 @@ export interface StepItemRequest {
   place: SlotName | null;
   level: number;
   day: number;
-  /** Fixed by the book, the page and the slot: the same request always gives the same item. */
   seed: number;
-  /** A later attempt takes the next template and other numbers. */
   attempt: number;
-  /** Show what you know: only the step's harder templates (internal). */
   hardOnly?: boolean;
-  /** Show what you know: every template, after the harder ones did not fit (internal). */
   allEasy?: boolean;
-  /** Optional ceiling on template difficulty (warm-ups on earlier-taught steps stay at or below medium). */
   maxDifficulty?: TemplateDifficulty;
-  /** Exclude multi-digit regrouping equations that require written column work (earlier-taught warm-ups). */
   noColumnWork?: boolean;
-  /** The slot's place among its block's slots, from 0. */
   ordinal: number;
-  /** Templates the page has used, by index, so the page's slots take different ones first. */
   usedOnPage?: ReadonlyMap<number, number>;
-  /** The most characters the text has room for. */
   room?: number;
-  /** A name never to print (the child's own). */
   avoid?: string | null;
-  /**
-   * G1 (D-231): code's interest nouns (workbook-interests.ts, C1) a template's {things} and {places} take instead of the
-   * shared lists. The printed story is still code's template text; only its noun differs. Absent: today's lists.
-   */
   interests?: { things: readonly string[]; places: readonly string[] };
 }
 
-/**
- * A template two methods can work (#489, the U4 review: Solve it two ways is for sums, never a choice): a number
- * answer (no quoted word in its answer) to a bare, missing-number or story question that adds, takes away, multiplies,
- * shares or splits.
- */
 export function sumTemplate(t: StepTemplate, allowUnits = false): boolean {
   const literals = [...t.answer.matchAll(/(['"])(.*?)\1/g)].map(([, , literal]) => literal);
   const numberWithUnit = allowUnits && literals.length > 0 && literals.every(literal => /^ (?:mm|cm|km|m|kg|g|mL|L|cm²|m²|cm³|m³|km per hour|words per minute)$/.test(literal));
@@ -202,18 +150,12 @@ export function sumTemplate(t: StepTemplate, allowUnits = false): boolean {
     && /[+×÷−]|\s-\s|\b(?:count on|count back|more|less|fewer|add|adds|take|takes|left|rest|altogether|times|groups? of|shares?|split|makes?|in all|total|each|every|per|holds?|fills?|grows?|loses?)\b/i.test(t.text);
 }
 
-/** Why a template cannot print in a workbook at this level, or null. */
 export function templateProblem(t: StepTemplate, level: number): string | null {
   if (/\(picture:/i.test(t.text)) return "it needs a picture code cannot draw";
-  // Its printed words only: a slot's name ("{shown}") is never printed.
   const words = t.text.replace(/\{[^}]*\}/g, "#");
-  // Shading or colouring needs a printed figure, which a template item does not have.
   if (/\b(?:shade|shades|shaded|colou?r in)\b/i.test(words)) return "it asks to shade a figure code does not print";
-  // A picture the text names must be printed: dots, counters, a chart or a grid (the U4 review: "8 dots: 3 red").
   if (/\b(?:dots?|counters?|tally|tallies|chart|graph|grid|picture|pictured|shown|array|bars?|pictograph|symbols?)\b/i.test(words)) return "it names a picture code does not print";
-  // A reversed numeral must be drawn: in words ("A) 5 facing the right way  B) 5 backwards") the choice says its answer.
   if (/\bbackwards?\b|\bfacing the (?:right|wrong) way\b/i.test(words)) return "it needs a reversed numeral code cannot draw";
-  // Likelihood is rated never, sometimes or always (workbook-likelihood.ts); a likelihood answer is no rating word.
   if (likelihoodWord(words)) return `it rates likelihood as "${likelihoodWord(words)}", not never, sometimes or always`;
   if (/\blikely\b|\bcertain\b|\bpossible\b/i.test(t.answer)) return "its answer is a likelihood word other than never, sometimes or always";
   if (level >= 4 && BANNED_FROM_U4.test(words)) return "it asks for drawing or tracing";
@@ -221,17 +163,11 @@ export function templateProblem(t: StepTemplate, level: number): string | null {
   return null;
 }
 
-// Numeric output may include a currency sign, a fixed decimal format, or a unit.
-// A quoted choice or model explanation is not number work.
 const numberAnswerOf = (t: StepTemplate) => ["bare", "missing", "story"].includes(t.format)
   && (t.format === "story" && /str\(/.test(t.answer) || [...t.answer.matchAll(/(['"])(.*?)\1/g)].every(([, , literal]) =>
     /^[\d\s$,+/.-]*$|^%\.?\d*[fgd]$|^ (?:mm|cm|km|m|kg|g|mL|L|cm²|m²|cm³|m³)$/.test(literal)));
 const difficultyRank = (d: TemplateDifficulty) => ["easy", "medium", "hard"].indexOf(d);
 
-/**
- * How many templates a step keeps for its Challenge: its hardest with a number to work out (as `stepTemplateItem`).
- * The Challenge stays on its own step. With three or more eligible forms, it asks each at most once.
- */
 export function challengeTemplateCount(curriculum: Curriculum, skill: string, step: number | null, level: number): number {
   const printable = (stepOf(curriculum, skill, step)?.templates ?? []).filter((t) => !templateProblem(t, level));
   const hardest = printable.filter(t => difficultyRank(t.difficulty) === Math.max(...printable.map(t => difficultyRank(t.difficulty))));
@@ -240,19 +176,10 @@ export function challengeTemplateCount(curriculum: Curriculum, skill: string, st
   return reserved.length + printable.filter((t) => isTwoStep(t) && !reserved.includes(t)).length;
 }
 
-/** Whether a step has a hard template with a number to work out, that prints at this level. */
 export function hasHardNumberTemplate(curriculum: Curriculum, skill: string, step: number | null, level: number): boolean {
   return (stepOf(curriculum, skill, step)?.templates ?? []).some((t) => t.difficulty === "hard" && numberAnswerOf(t) && !templateProblem(t, level));
 }
 
-/**
- * The step template item for a slot, or null when the step has no template that can print there. The template is the
- * first of the wanted difficulty the page has used least, turned by the seed and the attempt; its numbers come from the
- * step's ranges through the seeded filler, tried again (other numbers) until the text fits its room and its numbers its
- * ranges.
- */
-// The same request always gives the same item (a seeded fill): the generator asks for one slot's item many times while
-// it plans, measures and checks a page, so the results are kept per curriculum.
 const FILL_CACHE = new WeakMap<Curriculum, Map<string, ReturnType<typeof stepTemplateFill>>>();
 
 export function stepTemplateItem(r: StepItemRequest): { ref: StepTemplateRef; text: string; numbers: number[] } | null {
@@ -269,10 +196,7 @@ export function stepTemplateItem(r: StepItemRequest): { ref: StepTemplateRef; te
 }
 
 function stepTemplateItemUncached(r: StepItemRequest): { ref: StepTemplateRef; text: string; numbers: number[] } | null {
-  // Show what you know takes its step's hardest version that fits its card. Young levels can use an easier form
-  // with larger numbers when no hard form fits. From U10 another hard form must fit before the step can be used.
   if ((r.place === "show-what-you-know" || r.place === "level-test") && !r.allEasy) {
-    // (Its own and the next attempts' numbers: the planner may take another step after a refused attempt.)
     for (let k = 0; k < 48; k += 3) { const hard = stepTemplateFill({ ...r, attempt: r.attempt + k, hardOnly: true }); if (hard) return hard; }
     if (r.level >= 10) return null;
     const any = stepTemplateFill(r);
@@ -286,138 +210,81 @@ function stepTemplateFill(r: StepItemRequest): { ref: StepTemplateRef; text: str
   const contexts = r.curriculum.contexts;
   if (!step?.templates?.length || !contexts) return null;
   const wanted = wantedDifficulty(r.place, r.day, r.ordinal);
-  // A number to work out: a number answer, or a list of numbers (a count with boxes).
   const numberAnswer = numberAnswerOf;
   const printable = step.templates.map((t, index) => ({ t: templateAtLevel(r.level, step, index, t), index })).filter(({ t }) => !templateProblem(t, r.level)
     && (r.place !== "warm-up" || t.format === "bare" || t.format === "missing")
     && (!r.maxDifficulty || difficultyRank(t.difficulty) <= difficultyRank(r.maxDifficulty))
     && (r.place !== "solve-it-two-ways" || sumTemplate(t)) && (r.place !== "spot-the-error" || numberAnswer(t))
-    // (Code's two-step cards are the Challenge's last fill only; Unica's Challenge templates the Challenge's and Show what
-    // you know's, house-templates.ts.)
     && (r.place === "challenge" || !isTwoStep(t))
     && (r.place === "challenge" || r.place === "show-what-you-know" || r.place === "level-test" || !isChallengeOnly(t)));
   if (!printable.length) return null;
-  // The step's hardest questions are the Challenge's (#482 review at 3134252: the Challenge is clearly harder than the
-  // day's practice): its teaching pages take the easier ones, and the Challenge takes the hardest, with a number to
-  // work out when its hardest set has one (the U4 review).
   const rank = (d: TemplateDifficulty) => ["easy", "medium", "hard"].indexOf(d);
-  // Difficulty comes first. Prefer number work within the hardest set, so a medium
-  // numeric question cannot displace a hard comparison or reasoning question.
   const top = Math.max(...printable.map(({ t }) => rank(t.difficulty)));
   const hardest = printable.filter(({ t }) => rank(t.difficulty) === top);
   const numeric = hardest.filter(({ t }) => numberAnswer(t));
   const reserved = numeric.length ? numeric : hardest;
-  // (And the step's other templates at the Challenge's difficulty: the Challenge is clearly the day's hardest.)
-  // (A choice at the Challenge's difficulty stays with practice: circling asks less than working out, so the Challenge is
-  // still the harder; the full U4 book's Day 5 had one practice template left otherwise.)
   const circled = (t: StepTemplate) => ["true-false", "choose", "compare"].includes(t.format);
   const harder = printable.filter((x) => (rank(x.t.difficulty) > top || rank(x.t.difficulty) === top && !circled(x.t)) && !reserved.includes(x));
   const rest = printable.filter((x) => !reserved.includes(x) && !harder.includes(x));
-  // Outside the Challenge its templates are kept for it (Codex at 3134252: reserve scarce Challenge tasks), but for a
-  // teaching page whose other templates print fewer than 3 formats, and a story page with no other story; the
-  // Challenge plans first and keeps their largest numbers.
   let usable = r.place === "challenge" ? reserved : rest.length ? rest : printable.filter((x) => !harder.includes(x));
   const storyPage = !!r.place && STEP_STORY_PLACES.has(r.place) && r.place !== "challenge";
   if (r.place && TEACH_PLACES.has(r.place) && !storyPage && new Set(rest.map(({ t }) => t.format)).size < 3) usable = [...rest, ...reserved];
   else if (storyPage && (!rest.some(({ t }) => t.format === "story") || r.attempt >= 128)) usable = [...rest, ...reserved];
-  // A review place (Remember these?, the warm-up, Friday 5) on a step of an earlier level takes them all: no Challenge of
-  // this book asks that step. On a step of this level it takes them only late, when the others ran out.
   const reviewPlace = !!r.place && !TEACH_PLACES.has(r.place) && !STEP_STORY_PLACES.has(r.place);
   if (r.place === "warm-up") usable = printable;
   else if (reviewPlace && (r.curriculum.levelOfSkill(r.skill)?.number ?? r.level) < r.level) usable = printable;
   else if (reviewPlace && r.attempt >= 192) usable = printable.filter((x) => !harder.includes(x));
   if (!usable.length) usable = printable;
-  // Mixed set keeps the exact step story and its sampled numbers. A comparison, decimal naming task, missing
-  // number or multi-operation expression cannot become a generic sum with an invented teaching declaration.
   if (r.place === "mixed-set") usable = usable.filter(({ t }) => mixedTemplateSign(t));
-  // Late attempts (an earlier step the book taught, when the page's own tasks ran out) take that step's hard templates
-  // too: its Challenge was days before (Savar, 2026-11-04: the full U4 book's Day 9 falls back to hard review items).
-  // (U4 to U9 only: from U10 the hard ones stay the Challenge's, and a page keeps its own step.)
   if (r.level <= 9 && r.attempt >= 320 && r.place !== "challenge" && r.place !== "show-what-you-know" && r.place !== "level-test" && (r.curriculum.levelOfSkill(r.skill)?.number ?? r.level) <= r.level) usable = printable;
-  // A Number stories page asks stories when the step has them (the review: no drills on a page of stories).
   if (r.place && STEP_STORY_PLACES.has(r.place) && r.place !== "challenge" && r.attempt < 256 && usable.some(({ t }) => t.format === "story")) usable = usable.filter(({ t }) => t.format === "story");
-  // (Code's two-step cards follow the step's own, the Challenge's last fill: house-templates.ts.)
   if (r.place === "challenge" && r.attempt < 256) usable = [...reserved, ...printable.filter((x) => isTwoStep(x.t) && !reserved.includes(x))];
-  // Show what you know asks each step's hardest version, the Challenge's templates too (the real U4 sample: "Kai says
-  // 2. What does Kai say next?" on Day 10); it is a review, not the day's practice of the step.
   const topPlace = r.place === "show-what-you-know" || r.place === "level-test";
-  // (Never an easy one when the step has harder ones, before late attempts.)
   if (topPlace) usable = r.hardOnly && r.level >= 10 ? printable.filter(({ t }) => rank(t.difficulty) === top)
     : r.hardOnly && printable.some(({ t }) => t.difficulty !== "easy") ? printable.filter(({ t }) => t.difficulty !== "easy") : printable;
-  // Show what you know asks work to do, not mostly true or false (#482 review at db3b1a0).
-  // (Every other card, so the page keeps three forms.)
-  // (Among the harder ones only for a few attempts: a harder choice beats an easy number question.)
   if (r.place === "show-what-you-know" && r.ordinal % 2 === 0 && r.attempt < (r.hardOnly ? 16 : 192) && usable.some(({ t }) => numberAnswer(t))) usable = usable.filter(({ t }) => numberAnswer(t));
   if (!usable.length) return null;
   const used = (i: number) => r.usedOnPage?.get(i) ?? 0;
-  // A story place takes the step's stories first, then its number questions (word problems are number stories).
   const storyPlace = !!r.place && STEP_STORY_PLACES.has(r.place) && r.place !== "challenge";
   const numberPlace = r.place === "solve-it-two-ways" || r.place === "spot-the-error";
   const fit = (t: StepTemplate) => numberPlace ? (["bare", "missing"].includes(t.format) ? 0 : t.format === "story" ? 2 : 1)
     : !storyPlace ? 0 : t.format === "story" ? 0 : ["bare", "missing"].includes(t.format) ? 1 : 2;
-  // A worked example, warm-up and a Challenge take their difficulty first: the easiest to show or warm up early, the hardest to stretch.
   const byDifficulty = r.place === "challenge" || topPlace || r.place === "warm-up" || r.place === "worked-example" || r.place === "watch-one" || r.place === "reminder";
   const order = usable
     .map((x, k) => ({ ...x, rank: wanted.indexOf(x.t.difficulty), turn: (k + r.seed) % usable.length }))
-    // A Challenge takes the step's hardest template first (Cedric's section 9), whatever its format.
     .sort((a, b) => Number(isTwoStep(a.t)) - Number(isTwoStep(b.t)) || (byDifficulty ? a.rank - b.rank : 0) || fit(a.t) - fit(b.t) || used(a.index) - used(b.index) || a.rank - b.rank || a.turn - b.turn);
   const people = contexts.people.map((p) => p.name);
   for (let k = 0; k < order.length; k++) {
     const { t, index } = order[(k + r.attempt) % order.length];
     let prepared;
     try {
-      // Priced objects need a purchase context. The shared counting list also has
-      // leaves and acorns, which do not fit these price questions.
       const purchase = t.text.includes("{things}") && (/\$|\bdollars?\b|\b(?:buys?|bought)\b/.test(t.text)
         || !r.interests?.things.length && /Each \{container\} holds|puts .* in each \{container\}/.test(t.text));
-      // (Sam is Spot the error's child: no other story names Sam, so code's text prints unchanged, B1.)
       const people = r.place === "spot-the-error" ? contexts.people : contexts.people.filter((x) => x.name !== "Sam");
       const interest = r.interests ? { ...(r.interests.things.length ? { things: r.interests.things } : {}), ...(r.interests.places.length ? { places: r.interests.places } : {}) } : {};
       prepared = prepareTemplate(step, t, { ...contexts, people, ...interest, ...(purchase ? { things: ["books", "notebooks", "tickets", "toy cars"] } : {}) });
     } catch { continue; }
     const random = seededRandom(((r.seed * 31 + r.attempt * 7919 + k * 104729) % 2147483647) + 1);
-    // A Challenge takes the fill with the largest numbers of several, the top of the step's range (the U4 review); a
-    // later attempt the next largest, so the page's three Challenge questions find three tasks.
     const fills: { ref: StepTemplateRef; text: string; numbers: number[] }[] = [];
     const tries = r.place === "challenge" || topPlace ? 24 : r.place === "warm-up" ? 18 : 12;
     for (let tryNo = 0; tryNo < tries; tryNo++) {
       let filled;
       try { filled = prepared.fill(random); } catch { break; }
-      // A template's blank ("Count on: 8, __, __.") prints as "?", as code's missing numbers do: a line of underscores
-      // alone leaves too little ink to count as printed.
-      // (A template's plural of a container: "boxs" is "boxes".)
       let text = cleanTemplateText(filled.text);
-      // A count with blanks ("Count on: 8, ?, ?.") prints its numbers with a box in each blank (the U4 review).
       const seq = sequenceOf(text, filled.answer);
       if (seq && r.place !== "spot-the-error" && r.place !== "solve-it-two-ways") text = seq.text;
       if (r.avoid && new RegExp(`\\b${r.avoid}\\b`, "i").test(text)) continue;
-      // An expanded form prints no empty place ("9 000 + 000 + 20 + 8", the real U16 sample).
       if ((text.match(/ \+ /g) ?? []).length >= 2) text = text.replace(/ \+ 0+(?=\s*(?:[+=.?]|$))/g, "");
-      // From U13 no factor is 1 ("1 × ? = 320" asks nothing, the real U16 sample).
       if (disallowedFactorOne(text, r.level)) continue;
-      // A Challenge asks no part of 0 ("? and 0 make 10", the real U4 sample).
       if (r.place === "challenge" && (/(?:^|[^\d.,])0 (?:and|\+)|(?:and|\+) 0(?![\d.,])/.test(text) || filled.answer === "0")) continue;
-      // "counting by 10, 3 marks above 40 is 70" names a graph's marks with no graph printed (the U16 review): the count
-      // in words.
       text = text.replace(/^True or false: counting by (\d+), (\d+) marks? above (\d+) is (\d+)\.$/, (_, k: string, m: string, v: string, shown: string) =>
         `True or false: start at ${v} and count on by ${k}s ${m === "1" ? "once" : m === "2" ? "twice" : `${m} times`}. You reach ${shown}.`);
-      // "They gets": a person whose pronoun is they takes the plain verb (the U16 sample).
       text = text.replace(/\b(They|they) (has|does|is|was|[a-z]+?(?:ches|shes|xes|sses|oes)|[a-z]+s)\b/g, (_, who: string, verb: string) =>
         `${who} ${({ has: "have", does: "do", is: "are", was: "were" } as Record<string, string>)[verb] ?? (/(?:ch|sh|x|ss|o)es$/.test(verb) ? verb.slice(0, -2) : verb.slice(0, -1))}`);
-      // "1 shells", "has 0 buttons": a count a child would not read (the U4 sample); other numbers are tried.
       if (/\b1 (?!(?:more|less|fewer|of|and|or|is|to|in|comes|makes|says|gets|eats|has|was|goes|needs|wants|plus|minus|times|tens|ones)\b)(?:hockey |toy |orange )?[a-z]+s\b/i.test(text) || /\b(?:has|have|had|picks|sees|finds) 0\b/i.test(text) || /(?:^|[^\d.,/])1 are\b/.test(text)) continue;
-      // Many containers one person fills ("Amara fills 890 boxes"): packs bought, a count that can be that large (the U16
-      // review). The numbers stay, each once.
       text = plausibleGroups(text);
-      // (After the packs: "buys 570 packs of 1 toy cars" from "Each bag holds 1 toy car", the real U16 sample.)
       if (r.level >= 13 && /\bpacks? of 1 [a-z]|\bholds? 1 [a-z]+s\b|\bwith 1 [a-z]+s in each\b/i.test(text)) continue;
-      // Colours that fit the things: no blue apples, acorns or leaves (#482 review at db3b1a0); other things are tried.
       if (/\b(?:red|blue|green|yellow|purple|orange)\b(?! slices)/i.test(text) && /\b(?:apples?|acorns?|leaves|leaf|carrots?|grapes?|berries|berry|cookies|cookie|pancakes?|muffins?|crackers?|orange slices|pumpkins?|bananas?|shells?|pinecones?|pebbles?)\b/i.test(text)) continue;
-      // A big count of small things no one has ("10000 leaves", "53805 beads"): another fill takes other things (the U16
-      // review: pages, people, kilometres, dollars).
-      // Things that come in thousands take their place ("counts 4521 tickets on Monday", the U16 review: Grade 5 stories
-      // work with the step's 4-digit numbers); a container holding thousands of them is still no story.
-      // (An interest's things too: no one has 5380 jerseys.)
       const SMALL = r.interests?.things.length ? new RegExp(`${SMALL_THINGS.source.slice(0, -3)}|${r.interests.things.map(escapeWord).join("|")})\\b`, "i") : SMALL_THINGS;
       const small = SMALL.exec(text);
       if (small) {
@@ -425,8 +292,6 @@ function stepTemplateFill(r: StepItemRequest): { ref: StepTemplateRef; text: str
         const big = (r.seed + r.attempt + tryNo) % 2 ? "points" : "tickets";
         text = text.replace(new RegExp(`\\b${small[1]}\\b`, "gi"), big);
       }
-      // Derived words can introduce the same unsupported drawing or picture
-      // request as literal template text. Check the final text too.
       if (templateProblem({ ...t, text }, r.level)) continue;
       if (r.noColumnWork && needsColumnWork(text)) continue;
       const roomLimit = r.place === "warm-up" && r.room !== undefined && r.level >= 10 && commaNumbers(filled.answer).length >= 4
@@ -439,9 +304,7 @@ function stepTemplateFill(r: StepItemRequest): { ref: StepTemplateRef; text: str
         const largest = Math.max(0, ...printedNumbersOf(text), ...printedNumbersOf(filled.answer));
         if (bounds && bounds.max >= 10 && largest < bounds.min + (bounds.max - bounds.min) / 2) continue;
       }
-      // A take-away takes the things away (Codex at 24751f16, P0): "puts 17 in a jar" keeps them.
       if (takeAwayProblem(text, Number(filled.answer))) continue;
-      // An answer that names a person ("'name' if a > b else 'friend'"): circle the name or "the friend".
       let answer = filled.answer;
       let labels: [string, string][] | null = null;
       if (/'name'/.test(t.answer)) {
@@ -452,10 +315,9 @@ function stepTemplateFill(r: StepItemRequest): { ref: StepTemplateRef; text: str
       }
       const at = labels ? { kind: "choice" as const, choices: labels.map(([, word]) => word) }
         : seq && r.place !== "spot-the-error" && r.place !== "solve-it-two-ways" ? { kind: "sequence" as const } : kindAt(r.place, answer, text);
-      if (!at) break; if (r.place === "solve-it-two-ways" && TWO_WAYS_LEVELS.has(r.level) && !twoWaysMethods({ text, templateId: `${step.skill}#${step.number}.${index}`, operation: null, level: r.level })) continue; // (Use 2 ways needs a pair that fits: workbook-two-ways.ts)
+      if (!at) break; if (r.place === "solve-it-two-ways" && TWO_WAYS_LEVELS.has(r.level) && !twoWaysMethods({ text, templateId: `${step.skill}#${step.number}.${index}`, operation: null, level: r.level })) continue;
       if (r.place === "warm-up" && (at.kind !== "box" || !NUMERIC.test(answer))) break;
       if (r.place === "challenge" && at.kind === "choice" && /str\(/.test(t.answer) && /['"](?:yes|no)['"]/.test(t.answer)) continue;
-      // A circled answer is circled, never written (the U4 review: "Write true or false" beside a circle).
       if (at.kind === "choice") text = text.replace(/\b(?:Write|Say)\s+(true or false|yes or no)\b/gi, "Circle $1");
       const slots: TemplateSource["slots"] = [];
       let ok = true;
@@ -486,7 +348,6 @@ function stepTemplateFill(r: StepItemRequest): { ref: StepTemplateRef; text: str
     if (fills.length) {
       const size = (f: (typeof fills)[number]) => Math.max(0, ...f.numbers, ...printedNumbersOf(f.ref.answer));
       if (r.place === "warm-up") {
-        // Warm-ups scale sampled number size gently across the book: lower third early, middle mid-book, upper third late.
         fills.sort((a, b) => size(a) - size(b));
         const anchor = r.day <= 3 ? 0.15 : r.day <= 6 ? 0.5 : 0.85;
         const target = Math.floor((fills.length - 1) * anchor);
@@ -496,7 +357,6 @@ function stepTemplateFill(r: StepItemRequest): { ref: StepTemplateRef; text: str
         return fills[pick];
       }
       fills.sort((a, b) => size(b) - size(a));
-      // (Show what you know: the largest numbers, the second largest when another card took them.)
       const k = topPlace ? Math.floor(r.attempt / Math.max(1, order.length)) % Math.min(3, fills.length) : Math.floor(r.attempt / Math.max(1, order.length));
       return fills[Math.min(fills.length - 1, k)];
     }
@@ -504,7 +364,6 @@ function stepTemplateFill(r: StepItemRequest): { ref: StepTemplateRef; text: str
   return null;
 }
 
-/** The AI item a step template item is sent as (its words only may change) and the layout code reads. */
 export function stepAiItem(slot: string, ref: StepTemplateRef, text: string): AiItem {
   return {
     slot, skill: ref.skill, difficulty: ref.difficulty === "easy" ? 1 : ref.difficulty === "medium" ? 2 : 3 as 1 | 2 | 3, text,
@@ -516,7 +375,6 @@ export function stepAiItem(slot: string, ref: StepTemplateRef, text: string): Ai
 
 const standardOf = (skill: string) => BC_SKILL_MAP.standards.find((s) => s.skills.some((k) => k.id === skill))?.code ?? null;
 
-/** The item regions and checks of a step template item. */
 export function stepItem(ref: StepTemplateRef): Item {
   const answer = templateAnswerValue(ref.answer);
   const box = (id: string, label: string | null): AnswerRegion => ({ id, kind: "box", label, answer: answer as never });
@@ -549,7 +407,6 @@ export function stepItem(ref: StepTemplateRef): Item {
     case "box":
       return { ...base, format: answer.type === "text" ? "write-words" : "write-number", regions: [box("answer", null)], checks: [check("answer")] };
     case "sequence": {
-      // One box in each blank of the count; code checks each against the count's step.
       let k = 0;
       const values = ref.answer.split(", ").map(Number);
       const regions: AnswerRegion[] = [];
@@ -564,13 +421,11 @@ export function stepItem(ref: StepTemplateRef): Item {
   }
 }
 
-/** The step a package was filled from (its template id "<skill>#<step>.<template>:<format>"), or null. */
 export function stepTemplateOf(p: QuestionPackage): { skill: string; step: number; index: number; format: string } | null {
   const m = /^([^#\s]+)#(\d+)\.(\d+):([a-z-]+)$/.exec(p.templateId ?? "");
   return m && p.ref.source === "workbook" ? { skill: m[1], step: Number(m[2]), index: Number(m[3]) - 1, format: m[4] } : null;
 }
 
-/** The checked package of a step template item, with the text the child reads. */
 export function buildStepItem(ref: StepTemplateRef, text: string, place: SlotPlace, textSource: "code" | "ai"): BuiltQuestion {
   const standard = standardOf(ref.skill);
   if (!standard) return { package: null, stepIds: [], check: { status: "failed", reason: `the skill ${ref.skill} is not in the BC skill map` } };
@@ -592,7 +447,6 @@ export function buildStepItem(ref: StepTemplateRef, text: string, place: SlotPla
   return { package: pkg, stepIds: [], stepDeclaration: ref.declaration, itemStep: ref.declaration?.reference ?? null, check: checked.status === "checked" ? { status: "checked" } : { status: "not-checked", reason: checked.reason } };
 }
 
-/** Why the AI's rewording of a step template story breaks its contract, or null: the same numbers, a story, no answer. */
 export function stepStoryProblem(text: unknown, numbers: readonly number[], ref: StepTemplateRef, level: number): string | null {
   if (typeof text !== "string" || !text.trim()) return "the writer gave no question text";
   const read = printedNumbersOf(text).sort((a, b) => a - b), given = [...numbers].sort((a, b) => a - b);

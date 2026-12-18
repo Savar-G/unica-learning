@@ -1,6 +1,3 @@
-// The snapshot of a book that was already made and sealed, read as it was written, for a reader of a stored book only
-// (workbook-v2-publish/stored-book.ts). It shares the field lists and readers of snapshot.ts, so a field a snapshot may not
-// have is refused here too, but it looks up no template and runs no print rule.
 import { canonicalJson, sha256 } from "../hash";
 import { isRecord } from "../shapes/shape";
 import { SHAPES, type ShapeLibrary } from "../shapes";
@@ -12,13 +9,10 @@ import {
   type Snapshot, type SnapshotTopic,
 } from "./snapshot";
 
-/** A sheet of a sealed snapshot: its place in the book and its topic. `composed` says that its sides have source faces. */
 export interface SealedSheet { id: string; topic: SnapshotTopic; firstPage: number; composed: boolean }
-/** The snapshot of a stored, sealed book as `readSealedSnapshot` reads it: its level, and its sheets with their topics. */
 export interface SealedSnapshot { id: string; level: Snapshot["level"]; sheets: ReadonlyMap<string, SealedSheet> }
 export type SealedSnapshotResult = { ok: true; snapshot: SealedSnapshot; hash: string } | { ok: false; problems: string[] };
 
-/** The fields of a side of a sealed snapshot, with no template looked up and no print rule run again. */
 function readSealedSide(r: FieldReader, place: string, raw: unknown): { exampleSource: boolean; rowIds: string[] } | null {
   const fields = r.object(place, raw, SIDE_FIELDS, [...SIDE_OPTIONAL, ...SEALED_SIDE_FIELDS]);
   if (!fields) return null;
@@ -66,15 +60,6 @@ function readSealedSheet(r: FieldReader, raw: unknown, index: number): Omit<Seal
   return id !== null && firstPage !== null && front && back ? { id, firstPage, composed } : null;
 }
 
-/**
- * The snapshot of a book that was already made and sealed, read as it was written: every field must still be one that a
- * snapshot, sheet, side or row may have (a sealed side may be `proofOnly` with a `presentationRecipeId`), and the topics and
- * sheets must still join, but no template is looked up and no print rule is run again (instruction length, fit, notes,
- * worked examples). Those rules were the publisher's when it made the book, and the book row's snapshot and input hashes
- * prove these are its bytes. Only `readSealedBook` (workbook-v2-publish/stored-book.ts) calls it, after it has checked those
- * hashes and the approval of the saved input; a bank, draft, composition, plan or build of a new book never does, and
- * reads every snapshot with `validateSnapshot`.
- */
 export function readSealedSnapshot(given: unknown, shapes: ShapeLibrary = SHAPES): SealedSnapshotResult {
   if (!isRecord(given)) return { ok: false, problems: ["The snapshot must be an object."] };
   const place = "The snapshot";

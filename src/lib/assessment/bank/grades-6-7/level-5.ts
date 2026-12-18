@@ -1,10 +1,7 @@
-// Level 5 (BC grade 5) for the grades 6-7 bank: the "down" form for a grade 6 child.
-// Standards: curriculum map, section 1 (5.1-5.19); example items: section 3, grade 5. Province tags: see ./index.ts.
 import { count, draw, NAMES, ordinal, wrong, type TaggedTemplate } from "../kit";
 import { distinct, distinctNumbers, fmt, gcd, frac, money, sayFrac, sayMoney, typed, words } from "./helpers";
 
 const pad = (m: number) => String(m).padStart(2, "0");
-/** Adds column by column and drops every carry (O3). */
 const noCarry = (a: number, b: number) => {
   let sum = 0;
   for (let p = 1; p <= Math.max(a, b); p *= 10) sum += (((Math.floor(a / p) % 10) + (Math.floor(b / p) % 10)) % 10) * p;
@@ -12,9 +9,7 @@ const noCarry = (a: number, b: number) => {
 };
 
 export const LEVEL_5: readonly TaggedTemplate[] = [
-  // ---------- Number and operations ----------
   {
-    // Map, grade 5: "Write in digits: four hundred two thousand, five".
     id: "g67-5-write-digits",
     strand: "N", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 6 }, format: "number", whiteboard: false, standard: "5.1",
     fill(rng) {
@@ -25,13 +20,11 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
         prompt: `Write this number in digits: ${text}.`,
         readAloud: `Write this number in digits: ${text}.`,
         answer: String(thousands * 1000 + ones),
-        // Leaves out the zeros that hold the hundreds (and tens) place: 402 thousand 5 becomes 4025.
         wrong: [wrong(`${thousands}${ones}`, "zero-placeholder")],
       };
     },
   },
   {
-    // Map, grade 5: 10,000 more than 385,200. Sometimes it crosses into the next hundred thousand.
     id: "g67-5-ten-thousand-more",
     strand: "N", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 6 }, format: "number", whiteboard: false, standard: "5.1",
     fill(rng) {
@@ -66,12 +59,10 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 5: 36 x 24.
     id: "g67-5-multiply-2x2",
     strand: "O", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 5 }, format: "number", whiteboard: true, standard: "5.6",
     fill(rng) {
       const [a, b] = draw(rng, (r) => [r.int(12, 49), r.int(12, 49)], ([a, b]) => a % 10 !== 0 && b % 10 !== 0 && a !== b);
-      // The tens partial product written without its shift: 36 x 24 = 144 + 72.
       const noShift = a * (b % 10) + a * Math.floor(b / 10);
       return {
         values: { a, b },
@@ -83,8 +74,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 5: division with a remainder; half the time the quotient has a zero, as in 612 / 6 (O6).
-    // AB MAT4-OI1-GQ4-LO1-KO1-SP and ON4 B2.6: three-digit by one-digit division, quotient with a remainder.
     id: "g67-5-share-remainder",
     strand: "O", grades: { BC: 5, AB: 4, SK: 5, MB: 5, ON: 4 }, format: "number", whiteboard: true, standard: "5.6",
     fill(rng) {
@@ -110,8 +99,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A remainder that needs one more group: 150 students, buses of 32.
-    // Two-digit divisors: AB MAT6-OI1-GQ4-LO1-KO1-SP; SK N5.3 stops at one-digit divisors and no later SK outcome names them.
     id: "g67-5-groups-needed",
     strand: "O", grades: { BC: 5, AB: 6, SK: 6, MB: 5, ON: 5 }, format: "number", whiteboard: true, standard: "5.6",
     fill(rng) {
@@ -127,7 +114,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, misconception O8: 2.5 + 1.25.
     id: "g67-5-add-decimals",
     strand: "O", grades: { BC: 5, AB: 4, SK: 5, MB: 4, ON: 5 }, format: "number", whiteboard: true, standard: "5.7",
     fill(rng) {
@@ -145,16 +131,13 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
         readAloud: `What is ${fmt(a)} plus ${fmt(b)}?`,
         answer: typed(a + b),
         wrong: [
-          // Lines the numbers up by the right edge: 2.5 is read as 0.25.
           wrong(typed((x * 10 + y) / 100 + b), "O8"),
-          // Adds the whole parts, then the decimal digits as whole numbers: 5 + 25 = 30 hundredths.
           wrong(typed(x + z + (y + uv) / 100), "O8"),
         ],
       };
     },
   },
   {
-    // Map, grade 5: 12.304 - 4.75.
     id: "g67-5-subtract-decimals",
     strand: "O", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 6 }, format: "number", whiteboard: true, standard: "5.7",
     fill(rng) {
@@ -165,14 +148,11 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
         prompt: `${fmt(a1000 / 1000)} − ${fmt(b100 / 100)} = ?`,
         readAloud: `What is ${fmt(a1000 / 1000)} minus ${fmt(b100 / 100)}?`,
         answer: typed((a1000 - b100 * 10) / 1000),
-        // Lines the numbers up by the right edge: 4.75 is taken away as 0.475.
         wrong: [wrong(typed((a1000 - b100) / 1000), "O8")],
       };
     },
   },
   {
-    // Making change (5.19).
-    // Subtracting hundredths: AB MAT4-OI1-GQ2-LO1-KO1-SP, SK N4.8, MB 4.N.11.
     id: "g67-5-make-change",
     strand: "O", grades: { BC: 5, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "number", whiteboard: true, standard: "5.19",
     fill(rng) {
@@ -185,13 +165,11 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
         prompt: `${item[0].toUpperCase()}${item.slice(1)} costs ${money(cents / 100)}. You pay with a ${money(bill)} bill. How much change do you get, in dollars?`,
         readAloud: `${item[0].toUpperCase()}${item.slice(1)} costs ${sayMoney(cents / 100)}. You pay with a ${bill} dollar bill. How much change do you get, in dollars?`,
         answer: typed(change / 100),
-        // Regroups a dollar into cents but does not take it away from the dollars.
         wrong: [wrong(typed(change / 100 + 1), "regroup-forget")],
       };
     },
   },
   {
-    // Map, grade 5: facts applied to larger numbers (800 + 700 uses 8 + 7; annexing zeros).
     id: "g67-5-facts-tens",
     strand: "O", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 5 }, format: "number", whiteboard: false, standard: "5.9",
     fill(rng) {
@@ -226,11 +204,7 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Fractions and decimals ----------
   {
-    // Map, grade 5: which fraction equals 2/3 (misconception F9 adds the same number to both parts).
-    // AB MAT4-OI1-GQ5-LO1-KO1-SP: fractions equivalent to a given fraction.
-    // ON5 B1.3 stops at twelfths; the choices reach 36ths.
     id: "g67-5-equivalent-fraction",
     strand: "F", grades: { BC: 5, AB: 4, SK: 5, MB: 5, ON: 6 }, format: "choice", whiteboard: false, standard: "5.3",
     fill(rng) {
@@ -245,8 +219,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // AB MAT4-OI1-GQ5-LO1-KO1-SP: fractions equivalent to a given fraction.
-    // ON5 B1.3 stops at twelfths; the denominators reach 54.
     id: "g67-5-missing-numerator",
     strand: "F", grades: { BC: 5, AB: 4, SK: 5, MB: 5, ON: 6 }, format: "number", whiteboard: true, standard: "5.3",
     fill(rng) {
@@ -257,29 +229,22 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
         prompt: `${frac(a, b)} = ?/${b * k}. What is the missing number?`,
         readAloud: `${sayFrac(a, b)} is equal to what number over ${b * k}?`,
         answer: String(a * k),
-        // F9 adds what was added to the denominator; fraction-one-side changes only the denominator.
         wrong: [wrong(a + b * k - b, "F9"), wrong(a, "fraction-one-side")],
       };
     },
   },
   {
-    // Map, misconception F6: 0.6 or 0.45 (longer is larger).
-    // AB MAT4-OI1-GQ1-LO1-KO1-SP: compare and order decimal numbers.
     id: "g67-5-greatest-decimal",
     strand: "F", grades: { BC: 5, AB: 4, SK: 5, MB: 5, ON: 5 }, format: "choice", whiteboard: false, standard: "5.4",
     fill(rng) {
       const t = rng.int(3, 8);
       const longer = rng.shuffle(Array.from({ length: t * 10 - 10 }, (_, i) => i + 10).filter((h) => h % 10 !== 0)).slice(0, 3);
-      // Greatest, or least (#187: the ask varies). Asked for the least, a child who thinks longer is larger picks the
-      // short tenths decimal; the other hundredths are not the least either.
       if (rng.int(0, 1) === 1) {
         return {
           values: { t, greatest: 1 },
           prompt: "Which decimal is the greatest?",
           readAloud: "Which decimal is the greatest?",
           answer: fmt(t / 10),
-          // A child who thinks a longer decimal is larger picks the largest hundredths. The smallest one is the least of
-          // all (more and less mixed up); the one between is an intermediate pick.
           wrong: longer.map((h) => wrong(fmt(h / 100), h === Math.max(...longer) ? "F6" : h === Math.min(...longer) ? "more-less" : "decimal-order")),
         };
       }
@@ -294,12 +259,10 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The least of four decimals (F6 again: a child who thinks longer is larger picks a short one as the least).
     id: "g67-5-least-decimal",
     strand: "F", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 6 }, format: "choice", whiteboard: false, standard: "5.4",
     fill(rng) {
       const t = rng.int(2, 8), u = rng.int(1, 9);
-      // Least, or greatest (#187: the ask varies). Asked for the greatest, the longest decimal draws F6.
       const least = rng.int(0, 1) === 1;
       return {
         values: { t, u, least: least ? 1 : 0 },
@@ -313,7 +276,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Decimals to thousandths: the value of a digit (misconception N2, for decimal places).
     id: "g67-5-decimal-place",
     strand: "F", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 6 }, format: "choice", whiteboard: false, standard: "5.2",
     fill(rng) {
@@ -332,7 +294,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Benchmark fractions as decimals (misconception F7: 1/4 becomes 0.14).
     id: "g67-5-fraction-to-decimal",
     strand: "F", grades: { BC: 5, AB: 5, SK: 4, MB: 4, ON: 5 }, format: "number", whiteboard: true, standard: "5.4",
     fill(rng) {
@@ -350,8 +311,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Compare related denominators. Each wrong choice isolates a numerator or denominator error.
-    // AB MAT4-OI1-GQ5-LO1-KO1-SP compares fractions. ON5 B1.4 stops at twelfths; the choices reach 36ths (ON6 B1.3).
     id: "g67-5-greatest-fraction",
     strand: "F", grades: { BC: 5, AB: 4, SK: 5, MB: 5, ON: 6 }, format: "choice", whiteboard: true, standard: "5.4",
     fill(rng) {
@@ -359,8 +318,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
         const b = g.int(3, 9), n = g.int(2, b - 1);
         return { b, n };
       }, (v) => gcd(v.n, v.b) === 1);
-      // Greatest, or least (#187: the ask varies). n/(4b) < (n+1)/(2b) < n/b. Asked for the least, a child who thinks
-      // a bigger denominator is bigger picks n/b.
       const greatest = rng.int(0, 1) === 1;
       return {
         values: { b, n, greatest: greatest ? 1 : 0 },
@@ -374,8 +331,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Decimals as fractions (F7 reads the digits as the two parts: 0.35 becomes 3/5).
-    // AB grade 4: fractions as decimals and back, denominators 10 or 100.
     id: "g67-5-decimal-as-fraction",
     strand: "F", grades: { BC: 5, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "choice", whiteboard: false, standard: "5.2",
     fill(rng) {
@@ -391,7 +346,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Build a decimal from its places (a zero that holds a place).
     id: "g67-5-build-decimal",
     strand: "F", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 6 }, format: "number", whiteboard: true, standard: "5.2",
     fill(rng) {
@@ -410,9 +364,7 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Patterns and algebra ----------
   {
-    // Map, grade 5: output = 3 x input + 1.
     id: "g67-5-rule-output",
     strand: "A", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 5 }, format: "number", whiteboard: true, standard: "5.10",
     fill(rng) {
@@ -427,8 +379,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 5: 4 + x = 15.
-    // One-step addition or subtraction within 100: AB MAT3-OI2-GQ1-LO1-KO2-SP, SK P3.2, MB 3.PR.3, ON2 C2.2-C2.3.
     id: "g67-5-equation-add",
     strand: "A", grades: { BC: 5, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "5.11",
     fill(rng) {
@@ -458,7 +408,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // AB MAT4-OI2-GQ1-LO1-KO2-SP: one-operation equations; products reach 108, past the grade 3 limit of 100.
     id: "g67-5-equation-multiply",
     strand: "A", grades: { BC: 5, AB: 4, SK: 5, MB: 5, ON: 5 }, format: "number", whiteboard: true, standard: "5.11",
     fill(rng) {
@@ -474,7 +423,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A later term of an increasing pattern.
     id: "g67-5-pattern-term",
     strand: "A", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 4 }, format: "number", whiteboard: true, standard: "5.10",
     fill(rng) {
@@ -490,7 +438,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A decreasing pattern.
     id: "g67-5-pattern-down",
     strand: "A", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 4 }, format: "number", whiteboard: true, standard: "5.10",
     fill(rng) {
@@ -505,7 +452,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A rule from a table of values (the rule has a start value and a step).
     id: "g67-5-table-rule",
     strand: "A", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 5 }, format: "choice", whiteboard: false, standard: "5.10",
     fill(rng) {
@@ -525,7 +471,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A story as an equation with a variable (map, 5.11: express a problem as an equation).
     id: "g67-5-story-equation",
     strand: "A", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 5 }, format: "choice", whiteboard: false, standard: "5.11",
     fill(rng) {
@@ -547,7 +492,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The equal sign as "the same as" (misconception A1).
     id: "g67-5-balance",
     strand: "A", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 2 }, format: "number", whiteboard: true, standard: "5.11",
     fill(rng) {
@@ -562,9 +506,7 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Shapes, measurement and data ----------
   {
-    // Map, grade 5: a rectangle 9 m by 4 m.
     id: "g67-5-rectangle-area",
     strand: "MG", grades: { BC: 5, AB: 4, SK: 5, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "5.12",
     fill(rng) {
@@ -594,7 +536,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 5.13: area and perimeter are related but not dependent on each other.
     id: "g67-5-same-area",
     strand: "MG", grades: { BC: 5, AB: 5, SK: 5, MB: 5, ON: 4 }, format: "choice", whiteboard: true, standard: "5.13",
     fill(rng) {
@@ -614,8 +555,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 5 and misconception M8: 2:50 p.m. plus 1 h 25 min.
-    // AB MAT4-OI7-GQ1-LO1-KO1-SP: duration with addition and subtraction strategies.
     id: "g67-5-elapsed-time",
     strand: "MG", grades: { BC: 5, AB: 4, SK: 5, MB: 5, ON: 4 }, format: "choice", whiteboard: true, standard: "5.14",
     fill(rng) {
@@ -640,8 +579,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 5: which solid has 2 triangular faces and 3 rectangular faces.
-    // Faces of prisms and pyramids: AB MAT4-OI3-GQ1-LO1-KO1-SP, SK SS3.4, MB 3.SS.6, ON3 E1.1 (as g35-5-prism-faces).
     id: "g67-5-solid-from-faces",
     strand: "MG", grades: { BC: 5, AB: 4, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "5.15",
     fill(rng) {
@@ -657,7 +594,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
       ] as const;
       const i = rng.int(0, solids.length - 1);
       const [name, faces] = solids[i];
-      // The same base shape first (prism or pyramid mixed up), then any other solid.
       const base = name.split(" ")[0];
       const others = solids.filter((_, j) => j !== i).map(([n]) => n);
       const picks = [...others.filter((n) => n.startsWith(base)), ...rng.shuffle(others.filter((n) => !n.startsWith(base)))].slice(0, 3);
@@ -671,7 +607,7 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Edges and vertices of solids: SK SS3.4, MB 3.SS.6, ON3 E1.1. AB names no edge or vertex count; the later tag stays.
+    // External (Canadian Provincial Curricula): Alberta omits 3D solid edge/vertex counts unlike SK SS3.4, MB 3.SS.6, and ON3 E1.1.
     id: "g67-5-solid-count",
     strand: "MG", grades: { BC: 5, AB: 5, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "5.15",
     fill(rng) {
@@ -694,8 +630,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 5.16: single transformations, described in words.
-    // AB MAT2-OI3-GQ1-LO1-KO2: slides, turns and flips.
     id: "g67-5-name-transformation",
     strand: "MG", grades: { BC: 5, AB: 2, SK: 5, MB: 5, ON: 5 }, format: "choice", whiteboard: false, standard: "5.16",
     fill(rng) {
@@ -717,8 +651,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 5: a double bar graph where each grid line stands for 5 (many-to-one correspondence).
-    // Scaled graphs: AB MAT4-OI8-GQ1-LO1-KO2-SP; multiple-bar graphs ON4 D1.6.
     id: "g67-5-double-bar-graph",
     strand: "DP", grades: { BC: 5, AB: 4, SK: 5, MB: 5, ON: 4 }, format: "number", whiteboard: true, standard: "5.17",
     fill(rng) {
@@ -735,8 +667,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A pictograph key with a half picture (many-to-one correspondence).
-    // Many-to-one pictographs: AB MAT4-OI8-GQ1-LO1-KO2, SK SP4.1, MB 4.SP.2, ON3 D1.3.
     id: "g67-5-pictograph",
     strand: "DP", grades: { BC: 5, AB: 4, SK: 4, MB: 4, ON: 3 }, format: "number", whiteboard: true, standard: "5.17",
     fill(rng) {
@@ -752,9 +682,6 @@ export const LEVEL_5: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 5: probability of red on a spinner, as a fraction (D4 compares part to part).
-    // WNCP gives probability as a fraction in grade 6 (it describes likelihood in words in grade 5).
-    // ON5 D2.1: probability as a fraction.
     id: "g67-5-spinner-probability",
     strand: "DP", grades: { BC: 5, AB: 6, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "5.18",
     fill(rng) {

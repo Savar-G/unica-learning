@@ -1,10 +1,3 @@
-/* The child's v2 placement test (UNI-321), rebuilt from the approved UNI-320 design "r4-final".
-   White Desk (Start, Rules, End): white page, content centred on both axes. Spotlight (questions): open white stage,
-   one-row answer pad. Every selector starts with .pv2-. Tokens come from [data-look="warm"] (src/ds/styles/warm.css).
-   Phone: under 700px wide. Hover styles only for a fine pointer; reduced motion keeps fades and drops movement (D10).
-   Buttons move only through two variables, so the press scale always applies (also over the hover lift) and reduced
-   motion turns every button's movement off with one rule (D14): --pv2-lift (hover) and --pv2-press (press 0.97). */
-
 .pv2-root {
   --pv2-btn: #2b2622;
   --pv2-ease: cubic-bezier(0.23, 1, 0.32, 1);
@@ -22,7 +15,6 @@
 .pv2-root :where(h1, p, ol, fieldset) { margin: 0; }
 .pv2-root :where(button, input) { font-family: inherit; }
 .pv2-root :focus-visible { outline: 3px solid var(--sky); outline-offset: 2px; }
-/* Reserve the measured banner height at entry, including when the form needs to scroll. */
 .pv2-root:has(.pv2-start) {
   box-sizing: border-box;
   padding-block-end: var(--ck-space, 0px);
@@ -33,7 +25,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
 }
 
-/* ---------- shared ---------- */
 .pv2-mark { display: inline-flex; align-items: center; gap: 8px; font: 500 18px/1 var(--sans); letter-spacing: -0.03em; white-space: nowrap; }
 .pv2-mark b { width: 9px; height: 9px; background: var(--accent); flex: none; }
 .pv2-eyebrow { display: inline-flex; align-items: center; gap: 9px; font: 500 12px/1.2 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; }
@@ -74,7 +65,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   background-size: 220px, 125% 125%, 125% 125%, 125% 125%, 125% 125%, auto;
 }
 
-/* ---------- White Desk: Start, Rules, End ---------- */
 .pv2-top {
   display: flex; align-items: center; justify-content: space-between; gap: 16px;
   height: 60px; padding: 0 28px; flex: none; border-bottom: 1px solid var(--line);
@@ -156,16 +146,13 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-end-title { font: 300 clamp(38px, 3.8vw, 52px)/1.05 var(--sans); letter-spacing: -0.035em; }
 .pv2-end-copy { font: 400 17px/1.5 var(--sans); max-width: 30ch; }
 
-/* ---------- the parent's steps after the End screen (UNI-345) ---------- */
 .pv2-parent-card {
   display: grid; gap: 18px; padding: clamp(24px, 3vw, 34px); border: 1px solid var(--line); border-radius: 20px;
   background: #ffffff; box-shadow: 0 2px 6px rgba(43, 38, 34, 0.03);
 }
 .pv2-parent-form { display: grid; gap: 18px; }
 .pv2-parent-h2 { margin: 0; font: 300 clamp(24px, 2.4vw, 30px)/1.18 var(--sans); letter-spacing: -0.03em; }
-/* The parent screen's heading is an h1. It keeps the size it had as an h2 under the celebration. */
 .pv2-end .pv2-parent-h2 { font-size: clamp(32px, 4.2vw, 56px); line-height: 1.06; }
-/* The email and code form brings its own top margin. In this card the grid gap alone spaces it, as it does the signed-in fields. */
 .pv2-end .pv2-parent-card > .acct-form { margin-top: 0; }
 .pv2-ask-main { max-width: 680px; grid-template-columns: minmax(0, 1fr); }
 .pv2-ask { display: grid; justify-items: center; gap: 18px; text-align: center; }
@@ -186,7 +173,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   background-image: linear-gradient(45deg, transparent 50%, var(--ink-2) 50%), linear-gradient(135deg, var(--ink-2) 50%, transparent 50%);
   background-position: calc(100% - 22px) 50%, calc(100% - 16px) 50%; background-size: 6px 6px; background-repeat: no-repeat;
 }
-/* Goal answers: full-width cards, one question per screen. */
 .pv2-cards { display: grid; gap: 12px; width: 100%; }
 .pv2-cards button {
   min-height: 64px; padding: 14px 20px; border: 1px solid var(--line); border-radius: 14px; background: #ffffff; cursor: pointer;
@@ -197,7 +183,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-cards button:disabled { cursor: default; opacity: 0.7; }
 .pv2-cards button[aria-pressed="true"] { border: 2px solid var(--accent); background: var(--accent-soft); }
 
-/* ---------- Spotlight: a question ---------- */
 .pv2-spot, .pv2-keys { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
 .pv2-spot-top { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 12px; height: 68px; padding: 0 36px; flex: none; }
 .pv2-spot-center { display: flex; justify-content: center; }
@@ -206,7 +191,7 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   gap: 20px; min-width: 0; padding: 12px 24px 24px; text-align: center;
   container-type: inline-size;
 }
-/* Headings and the question take focus when their screen shows (D12); they are not controls, so no focus ring. */
+/* External (Screen readers): suppress focus ring on non-interactive headings receiving programmatic tabindex='-1' focus. */
 .pv2-root .pv2-question:focus, .pv2-root .pv2-end-title:focus, .pv2-root .pv2-h1:focus { outline: none; }
 .pv2-question {
   max-width: 22ch; font: 300 clamp(40px, 5vw, 72px)/1.15 var(--sans); letter-spacing: -0.03em;
@@ -220,8 +205,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   text-align: left;
 }
 .pv2-question-note { font-size: 18px; line-height: 1.4; color: var(--ink-2); }
-/* Level 9 graph-reading questions: the question as a sentence, then a static graph, then the answer below it. The graph
-   keeps its own box between the two, so it never covers the prompt or the answer field. */
 .pv2-question.pv2-graph-question { text-align: center; }
 .pv2-graph { flex: none; width: min(100%, 440px, 46dvh); margin: 0; }
 .pv2-answer { display: flex; justify-content: center; max-width: 100%; margin-top: 4px; font: 300 clamp(48px, 6vw, 84px)/1 var(--sans); }
@@ -238,9 +221,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   border: 2px solid var(--line); border-radius: 18px; background: #ffffff; color: var(--ink); cursor: pointer;
   font: 400 56px/1 var(--sans); letter-spacing: -0.02em; font-variant-numeric: tabular-nums;
   transition: border-color 120ms, box-shadow 180ms var(--pv2-ease);
-  /* A box never grows past its room: the font shrinks with the characters typed (--pv2-chars, set by the box), at 0.66em
-     each (wider than a tabular digit or the minus). --pv2-room is the text width left after the stage padding, the box
-     padding and borders, the gap and the "R" at each layout (D14). */
   --pv2-font: 56px;
   --pv2-room: calc(100vw - 120px);
   max-width: 100%;
@@ -260,7 +240,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-inline-entry[data-form="mixed_number"] { --pv2-answer-width: calc(2 * var(--pv2-inline-box-width) + 16px); }
 .pv2-inline-equation[data-form="quotient_remainder"] {
   --pv2-inline-font: clamp(34px, 5vw, 72px);
-  /* Leave room for the equation, the R and their gaps before sizing the two boxes. */
   --pv2-inline-box-width: clamp(48px, calc((100cqi - 184px) / 2), clamp(72px, 11cqi, 120px));
 }
 .pv2-inline-equation {
@@ -279,13 +258,7 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-expression-input {
   box-sizing: border-box; field-sizing: content; resize: vertical; overflow-wrap: anywhere;
 }
-/* An equation that does not fit moves to the next line whole: "y = 2x²" at a line end reads as the complete equation.
-   One wider than the screen still wraps inside itself. */
 .pv2-question .placement-expression { display: inline-block; max-width: 100%; white-space: normal; }
-/* An instruction, then its standalone maths: the maths is the largest thing on the screen, the words are small and quiet,
-   and open space sits between them and before the answer. The font shrinks with the widest line
-   (--pv2-maths-length, under half an em a character), so the longest equation stays on one line on a phone, and with a
-   short window, so a stacked fraction leaves room for the answer and the keypad. */
 .pv2-question.pv2-split {
   display: grid; justify-items: center; gap: clamp(18px, min(2.5vw, 4dvh), 32px); max-width: 100%;
   margin-block-end: clamp(12px, min(2.2vw, 3dvh), 28px);
@@ -296,7 +269,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   font-size: clamp(24px, calc(100cqi / (var(--pv2-maths-em, 0.45) * var(--pv2-maths-length))), clamp(42px, min(5.6vw, 7.6dvh, 28dvh / var(--pv2-maths-rows)), 76px));
 }
 .pv2-maths .placement-fraction > span { padding-block: .14em; }
-/* Typed expressions are mostly brackets and letters, up to half an em a character. */
 .pv2-stage:has(.pv2-expression-input) { --pv2-maths-em: 0.5; }
 .pv2-symbolic-math .pv2-question:not(.pv2-split) { max-width: 100%; font-size: clamp(32px, 4vw, 56px); white-space: pre-line; }
 @media (max-width: 699px) {
@@ -343,8 +315,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-hint i { width: 8px; height: 8px; border-radius: 50%; background: var(--sky); flex: none; }
 .pv2-hint b { font-weight: 500; color: var(--ink); }
 
-/* Progress look "c": 12 dots and "Question N", dots and words in one colour, currentColor only (D8). Open dots are rings,
-   answered ones are filled, the question on screen is the larger ring. */
 .pv2-progress { display: inline-flex; align-items: center; gap: 12px; color: var(--ink-2); }
 .pv2-dots { display: flex; align-items: center; gap: 7px; }
 .pv2-dots i { width: 9px; height: 9px; border-radius: 50%; background: transparent; box-shadow: inset 0 0 0 1.5px currentColor; transition: background 200ms; }
@@ -352,9 +322,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-dots i.is-current { width: 11px; height: 11px; box-shadow: inset 0 0 0 2.5px currentColor; }
 .pv2-count { font: 400 13px/1 var(--mono); white-space: nowrap; }
 
-/* The answer pad. Every key track is at least 44px, the key's own minimum, so keys never overlap (D14). Three rows in a
-   card from 701px; one row only from 920px, where its narrowest form fits: 13 keys x 44 + Submit 150 + the 10px gap +
-   14 gaps x 8 + padding 24 + border 2 = 870px <= 920 - 32. */
 .pv2-pad {
   display: grid; gap: 8px; align-self: center; width: min(560px, calc(100% - 32px)); margin: 0 auto 8px; padding: 12px;
   grid-template-columns: repeat(5, minmax(44px, 1fr));
@@ -392,7 +359,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 }
 .pv2-submit:disabled { opacity: 0.36; cursor: not-allowed; }
 
-/* The warm-up uses the Spotlight stage and a digits-only pad. */
 .pv2-warmup-pill {
   display: inline-flex; align-items: center; gap: 8px; padding: 8px 12px; border-radius: 999px;
   background: var(--soft); color: var(--ink-2); font: 500 13px/1 var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap;
@@ -419,7 +385,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-under { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; min-height: 56px; padding: 0 24px 10px; flex: none; }
 .pv2-under-note { flex-basis: 100%; max-width: 60ch; margin: 0 0 6px; text-align: center; font-size: 15px; line-height: 1.4; color: var(--ink-2); }
 
-/* Finish later */
 .pv2-later { position: relative; display: inline-flex; }
 .pv2-link {
   min-height: 44px; padding: 0 2px; border: 0; background: none; cursor: pointer; font: 400 13.5px/1.3 var(--mono); color: var(--ink-2);
@@ -439,7 +404,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 .pv2-pop-sent { display: flex; align-items: flex-start; gap: 10px; font-size: 14.5px; line-height: 1.45; }
 .pv2-pop-sent i { width: 8px; height: 8px; margin-top: 7px; border-radius: 50%; background: var(--leaf); flex: none; }
 
-/* ---------- hover: only for a fine pointer, never on touch (D10) ---------- */
 @media (hover: hover) and (pointer: fine) {
   .pv2-btn:hover:not(:disabled) { background: var(--ink); border-color: var(--ink); --pv2-lift: -1px; }
   .pv2-quiet:hover { color: var(--ink); background: var(--soft); }
@@ -453,7 +417,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   .pv2-toggle button:hover:not([aria-pressed="true"]) { color: var(--ink); }
 }
 
-/* ---------- motion (D10): enter 250 ms, question change 180 ms, press 0.97 over 160 ms ---------- */
 @keyframes pv2-in { from { opacity: 0; transform: translateY(6px); } }
 @keyframes pv2-q { from { opacity: 0; transform: translateY(4px); } }
 @keyframes pv2-pop-in { from { opacity: 0; transform: scale(0.8); } }
@@ -467,11 +430,10 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
 @media (prefers-reduced-motion: reduce) {
   .pv2-enter, .pv2-end-card, .pv2-end-card .pv2-check, .pv2-end-title, .pv2-end-copy { animation: pv2-fade 150ms linear both; }
   .pv2-q-in { animation: pv2-fade 120ms linear both; }
-  /* (0,1,1) beats every (0,1,0) button rule above, and no state rule sets transform itself. */
+  .pv2-root { --pv2-lift: 0px; --pv2-press: 1; }
   .pv2-root button { transform: none; }
 }
 
-/* ---------- phone (under 700px) ---------- */
 @media (max-width: 700px) {
   .pv2-desk-only, .pv2-rules-kbd { display: none; }
   .pv2-top { height: auto; min-height: 50px; padding: 8px 16px; }
@@ -488,7 +450,6 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   .pv2-end-card .pv2-btn { width: 100%; }
   .pv2-end-title { font-size: 34px; }
 
-  /* The progress row sits under the logo (D8). */
   .pv2-spot-top { grid-template-columns: minmax(0, 1fr); height: auto; padding: 12px 16px 6px; gap: 10px; }
   .pv2-spot-center { justify-content: flex-start; }
   .pv2-spot-top > span:last-child { display: none; }
@@ -530,6 +491,5 @@ html:has(.pv2-start) { scroll-padding-block-end: var(--ck-space, 0px); }
   }
 }
 
-/* UNI-345: the account's address on the parent card, and the report shown in place under the banner. */
 .pv2-account-note { margin: 4px 0 0; font-size: 13.5px; color: var(--ink-2); }
 .pv2-report-main { display: block; width: 100%; max-width: 960px; margin: 0 auto; padding: 24px 16px 48px; }

@@ -84,9 +84,7 @@ it("steps back to an earlier day of the same book with its own states and marks,
   const earlier = at(1);
   expect([earlier.day, earlier.back, earlier.hasPrevious, earlier.countText, earlier.complete]).toEqual(["Day 1", 1, false, "3 of 3 pages marked", true]);
   expect(earlier.tiles.map((t) => t.state)).toEqual(["marked", "marked", "marked"]);
-  // An earlier day names no next day and never says the whole book is done.
   expect([earlier.nextDay, earlier.allDone]).toEqual([null, false]);
-  // Past Day 1 it stays on Day 1; a negative step stays on the current day.
   expect([at(5).day, at(5).back]).toEqual(["Day 1", 1]);
   expect([at(-2).day, at(-2).back]).toEqual(["Day 2", 0]);
 });

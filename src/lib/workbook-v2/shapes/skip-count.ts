@@ -1,23 +1,16 @@
-// Skip counting: terms that go up or down by one step, with blanks. The space is large, but a question is a line (its step,
-// its direction, its start, its terms) and a choice of blanks, and only the number of terms joins the two: each part is
-// counted apart. A blank may stand where `places` allows it, and two printed neighbours must show the step.
 import { pick } from "../hash";
 import type { Answer, Step } from "../contract";
 import { isExactly, readLimitFields, readLimitsThat, wholeFields, within, type Item, type Range, type Shape } from "./shape";
 
 export interface SkipCountLimits {
-  /** The size of the step. */
   step: Range;
   direction: "up" | "down" | "either";
   start: Range;
-  /** Whether the start may be a number that the step does not divide. */
   offStep: "never" | "allowed";
   terms: Range;
-  /** How many blanks there are, and the places in which they may stand, from 1. */
   blanks: Range;
   places: Range;
 }
-/** A step below 0 counts down. */
 export interface SkipCountQuestion { start: number; step: number; terms: number; blanks: number[] }
 
 const BOUNDS = { step: { min: 2, max: 10 }, start: { min: 0, max: 100 }, terms: { min: 5, max: 10 }, blanks: { min: 1, max: 5 }, places: { min: 1, max: 10 } };
@@ -28,7 +21,6 @@ function termsOf({ start, step, terms }: SkipCountQuestion): number[] {
   for (let i = 0; i < terms; i++) out.push(start + i * step);
   return out;
 }
-/** The answer of the blanks at these places. */
 const partsOf = (values: readonly number[], blanks: readonly number[]): Answer =>
   ({ parts: blanks.map((place, i) => ({ name: `blank-${i + 1}`, kind: "whole-number", value: String(values[place - 1]) })) });
 const answer = (q: SkipCountQuestion): Answer => partsOf(termsOf(q), q.blanks);
@@ -45,13 +37,11 @@ function choicesFor(terms: number): number[][] {
   add([], 1);
   return out;
 }
-/** Every choice of blanks for each number of terms: there are fewer than 1,500, so they are made one time. */
 const CHOICES: ReadonlyMap<number, readonly number[][]> = new Map(Array.from({ length: BOUNDS.terms.max - BOUNDS.terms.min + 1 }, (_, i) => [BOUNDS.terms.min + i, choicesFor(BOUNDS.terms.min + i)]));
 
 const choices = ({ blanks, places }: SkipCountLimits, terms: number): number[][] =>
   (CHOICES.get(terms) ?? []).filter((chosen) => within(chosen.length, blanks) && chosen[0] >= places.min && chosen[chosen.length - 1] <= places.max);
 
-/** The lines with one step, direction and number of terms: their starts are `first`, `first + every` and up. */
 interface Lines { step: number; terms: number; first: number; every: number; count: number }
 
 function linesOf({ step, direction, start, offStep, terms }: SkipCountLimits): Lines[] {
@@ -60,7 +50,6 @@ function linesOf({ step, direction, start, offStep, terms }: SkipCountLimits): L
   for (let length = terms.min; length <= terms.max; length++) {
     for (const sign of signs) {
       for (let size = step.min; size <= step.max; size++) {
-        // Counting down never passes 0.
         const low = sign > 0 ? start.min : Math.max(start.min, size * (length - 1));
         const every = offStep === "never" ? size : 1;
         const first = Math.ceil(low / every) * every;
@@ -73,7 +62,6 @@ function linesOf({ step, direction, start, offStep, terms }: SkipCountLimits): L
 }
 
 interface Group { lines: Lines; blanks: number[][] }
-/** The lines of some limits with the choices of blanks that go with them. */
 function makeGroups(limits: SkipCountLimits): Group[] {
   const byTerms = new Map<number, number[][]>();
   for (let terms = limits.terms.min; terms <= limits.terms.max; terms++) byTerms.set(terms, choices(limits, terms));
@@ -91,7 +79,6 @@ function catalogOf(limits: SkipCountLimits) {
   return { groups, blankKeys, lines: new Map(groups.map(({ lines }) => [lineKey(lines.step, lines.terms), lines])) };
 }
 
-// Only parsed limits retain a catalog. The entry goes away with the parsed row.
 const parsedCatalogs = new WeakMap<SkipCountLimits, ReturnType<typeof catalogOf>>();
 const groups = (limits: SkipCountLimits) => parsedCatalogs.get(limits)?.groups ?? makeGroups(limits);
 const sizeOf = ({ lines, blanks }: Group): number => lines.count * blanks.length;
@@ -117,7 +104,6 @@ function generate(limits: SkipCountLimits, seed: string): Item<SkipCountQuestion
   return indexed.at(pick(seed, indexed.count));
 }
 
-/** Whether data is a question of the limits: a line of some group (its step, its terms and a start of it) with a choice of blanks of that group. */
 function contains(question: unknown, limits: SkipCountLimits): boolean {
   const fields = wholeFields(question, ["start", "step", "terms"] as const);
   const blanks = (question as { blanks?: unknown } | null)?.blanks;
@@ -131,10 +117,8 @@ function contains(question: unknown, limits: SkipCountLimits): boolean {
     && catalog.blankKeys.get(fields.terms)!.has(blanks.join(","));
 }
 
-/** The order in which steps get harder: 2, 10 and 5 first, then by size. */
 const STEPS = [2, 10, 5, 3, 4, 6, 7, 8, 9];
 
-/** From the first difference on: counting down, then a start that the step does not divide, then the step, then more blanks. */
 const score = (down: boolean, off: boolean, size: number, blanks: number): number => (down ? 200 : 0) + (off ? 100 : 0) + STEPS.indexOf(size) * 10 + blanks;
 
 function difficultyRange(limits: SkipCountLimits): { easiest: number; hardest: number } {
@@ -148,7 +132,6 @@ function difficultyRange(limits: SkipCountLimits): { easiest: number; hardest: n
   return { easiest: Math.min(...scores), hardest: Math.max(...scores) };
 }
 
-/** For each number of terms, the line with the largest number: it is the last term when the line goes up and the first when it goes down. */
 function widestLines(limits: SkipCountLimits): { question: SkipCountQuestion; blanks: number[][]; width: number }[] {
   const widest = new Map<number, { question: SkipCountQuestion; blanks: number[][]; width: number }>();
   for (const { lines, blanks } of groups(limits)) {
@@ -162,7 +145,6 @@ function widestLines(limits: SkipCountLimits): { question: SkipCountQuestion; bl
 const worstCase = (limits: SkipCountLimits): Item<SkipCountQuestion> => item(widestLines(limits).reduce((widest, line) => (line.width > widest.width ? line : widest)).question);
 const forms = (limits: SkipCountLimits): Item<SkipCountQuestion>[] => widestLines(limits).flatMap(({ question, blanks }) => blanks.map((b) => item({ ...question, blanks: [...b] })));
 
-/** Two printed neighbours say the step; the other terms come from them, one step at a time, and must be the printed ones. */
 function solveAgain(rows: readonly string[]): Item<SkipCountQuestion> | null {
   if (!within(rows.length, BOUNDS.terms) || rows.some((row) => !/^(□|0|[1-9]\d{0,2})$/.test(row))) return null;
   const at = rows.findIndex((row, i) => i > 0 && row !== "□" && rows[i - 1] !== "□");
@@ -179,7 +161,6 @@ function solveAgain(rows: readonly string[]): Item<SkipCountQuestion> | null {
   return { question: { start: filled[0], step, terms: rows.length, blanks }, answer: partsOf(filled, blanks) };
 }
 
-/** Each blank comes from the term before it. Blanks at the start come from the first printed term, going back. */
 function steps(q: SkipCountQuestion): Step[] {
   const values = termsOf(q);
   const size = Math.abs(q.step);

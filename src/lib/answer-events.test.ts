@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { answerRecorder } from "@/lib/answer-events";
 
-// What the browser records on one visit of a question (#184). #249: on a question the child went back to, the answer
-// already on the screen is not a change; only the changes the child makes in the visit are.
 describe("the answer recorder on a revisit (#249)", () => {
   it("does not count the answer on the screen as a change; the child's changes count", () => {
     const recorder = answerRecorder("12");

@@ -10,7 +10,6 @@ import { renderedPages, renderWorkbook, type PrintEngine, type WorkbookTemplate 
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { workbookFiles } from "@/lib/workbook-store";
 
-/** Shared file adapter. The full saved book remains the context when one selected page is rendered. */
 export function workbookEditRendering(db: SupabaseClient<Database>, template: WorkbookTemplate, engine: PrintEngine) {
   const files = workbookFiles(db);
   return {

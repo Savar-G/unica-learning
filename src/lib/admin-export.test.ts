@@ -5,12 +5,8 @@ import { createAdaptiveSession, givenQuestions, lockAdaptiveBlock, createSession
 import { EXPORT_DATASETS, exportChunks, type ExportReader, type ExportRequest } from "@/lib/admin-export";
 import { memoryExportReader, type ExportData } from "@/lib/admin-export-memory";
 
-// The admin export (#200, spec #181), through its public interface: what a download holds, read back as a spreadsheet
-// or a JSON parser reads it. The database is the in-memory reader with the same paging rules as the Supabase reader.
-
 const uuid = (n: number) => `00000000-0000-4000-8000-${n.toString(16).padStart(12, "0")}`;
 
-/** RFC 4180, as a spreadsheet reads a CSV file: quoted cells may hold commas, doubled quotes and line breaks. */
 function readCsv(text: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -34,7 +30,6 @@ function readCsv(text: string): string[][] {
   return rows;
 }
 
-/** The whole download as text. */
 async function download(data: Partial<ExportData>, request: ExportRequest): Promise<string> {
   let text = "";
   for await (const chunk of exportChunks(memoryExportReader(data), request)) text += chunk;
@@ -75,10 +70,8 @@ describe("the CSV", () => {
 
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ id: uuid(1), grade: "3", status: "completed", route: "up", help: "no", seed: "42", break_skipped: "" });
-    // Nested fields are JSON text in one cell.
     expect(JSON.parse(rows[0].placement)).toEqual(placement);
     expect(JSON.parse(rows[0].device)).toEqual({ deviceClass: "tablet", input: "touch" });
-    // A null is an empty cell.
     expect(rows[1]).toMatchObject({ id: uuid(2), help: "", route: "" });
   });
 
@@ -112,7 +105,6 @@ describe("the JSON", () => {
     expect(rows).toHaveLength(2);
     expect(rows[0]).toMatchObject({ id: uuid(1), grade: 3, help: "=1+1", placement, break_skipped: null });
     expect(rows[1].help).toBeNull();
-    // The same columns as the CSV, in the same order; the stored test is not a column of the tests.
     expect(Object.keys(rows[0])).toEqual(readCsv((await download({ assessments: [test(1)] }, { dataset: "tests", format: "csv", withTests: false })).slice(1))[0]);
     expect(rows[0]).not.toHaveProperty("test");
   });
@@ -123,7 +115,6 @@ describe("the JSON", () => {
 });
 
 describe("test families (D-099)", () => {
-  // Test 2 is a team member's own family, test 3 a family marked as a test.
   const data = { assessments: [test(1), test(2), test(3)], testFamilies: [uuid(1002), uuid(1003)] };
 
   it("are left out by default", async () => {
@@ -135,7 +126,6 @@ describe("test families (D-099)", () => {
   });
 });
 
-/** The reader, with a log of every read and the most rows any read returned; `cap`: a database that returns at most this many rows per read. */
 function counted(data: Partial<ExportData>, cap = Infinity) {
   const inner = memoryExportReader(data);
   const log = { reads: 0, most: 0 };
@@ -155,7 +145,6 @@ describe("a large export", () => {
     const { reader, log } = counted(many);
     const pieces = exportChunks(reader, { dataset: "tests", format: "csv", withTests: false });
     const first = await pieces.next();
-    // The first piece is out after the test families and one page: the rest is not read yet.
     expect(log.reads).toBe(2);
     let text = first.value as string;
     for await (const piece of pieces) text += piece;
@@ -181,7 +170,6 @@ describe("the answers", () => {
   });
   const data = {
     assessments: [test(1), test(2), test(3)],
-    // Out of order, as a database may store them; test 3 is a test family's.
     answers: [answer(2, 0), drawn, answer(3, 0), answer(1, 0)],
     testFamilies: [uuid(1003)],
   };
@@ -245,7 +233,6 @@ describe("the serve times and the quick facts", () => {
   });
 });
 
-/** A whole grade 7 test where every answer is a coded wrong answer, so its profile is as large as the core makes one. */
 function wrongAll(): { session: Session; profile: NonNullable<ReturnType<typeof learnerProfile>> } {
   let session = createSession({ grade: 7, province: "BC" }, 7);
   for (let q = nextQuestion(session); q; q = nextQuestion(session)) {
@@ -260,7 +247,6 @@ function wrongAll(): { session: Session; profile: NonNullable<ReturnType<typeof 
   return { session, profile };
 }
 
-/** A spreadsheet cell holds at most this many characters (Excel). */
 const CELL_MAX = 32_767;
 
 describe("the learner profiles", () => {
@@ -285,7 +271,6 @@ describe("the learner profiles", () => {
     expect(rows).toHaveLength(1);
     for (const cell of rows[0]) expect(cell.length).toBeLessThanOrEqual(CELL_MAX);
     const parts = Object.fromEntries(head.flatMap((h, i) => (h.startsWith("profile.") && rows[0][i] !== "" ? [[h.slice(8), JSON.parse(rows[0][i])]] : [])));
-    // A null part is an empty cell, as every null in the CSV.
     expect(parts).toEqual(Object.fromEntries(Object.entries(profile).filter(([, v]) => v !== null)));
   });
 
@@ -336,13 +321,11 @@ describe("the questions as drawn", () => {
     const all = everyQuestion(stored);
     expect(mine).toHaveLength(all.length);
     for (const cell of rows.flatMap((r) => Object.values(r))) expect(cell.length).toBeLessThanOrEqual(CELL_MAX);
-    // The questions the child got, in order, carry the answers' positions; the other routes' questions carry none.
     const asked = [...stored.stage1, ...stored.stage2[route]];
     const placed = mine.filter((r) => r.position !== "").sort((a, b) => Number(a.position) - Number(b.position));
     expect(placed.map((r) => r.question_id)).toEqual(asked.map((q) => q.id));
     expect(placed.map((r) => r.position)).toEqual(asked.map((_, i) => String(i)));
     expect(session.answers.map((a) => a.questionId)).toEqual(asked.map((q) => q.id));
-    // Each row has the whole question as drawn: its template, values, choices in their order, figure and answer.
     const first = mine.find((r) => r.question_id === stored.stage1[0].id)!;
     expect(first).toMatchObject({ stage: "1", route: "", index: "0", template_id: stored.stage1[0].templateId, level: String(stored.stage1[0].level) });
     expect(JSON.parse(first.question)).toEqual(stored.stage1[0]);
@@ -370,7 +353,6 @@ describe("the questions as drawn", () => {
 });
 
 describe("a test from before the extra round was removed (#190, D-145)", () => {
-  /** A finished grade 4 test from seed 1, whose stored test also holds one question of the removed round, as two old tests do. */
   function finished(): Session {
     let session = createSession({ grade: 4, province: "BC" }, 1);
     for (let q = nextQuestion(session); q; q = nextQuestion(session)) {
@@ -442,7 +424,6 @@ describe("every dataset", () => {
   });
 });
 
-/** Each table's columns, as the migrations create and add them (comments left out). */
 function migratedColumns(): Map<string, Set<string>> {
   const dir = "supabase/migrations";
   const sql = [readFileSync("supabase/schema.sql", "utf8"), ...readdirSync(dir).sort().map((f) => readFileSync(`${dir}/${f}`, "utf8"))]
@@ -472,7 +453,6 @@ describe("the columns the export reads", () => {
     const missing = asked.flatMap(({ table, columns }) => columns.filter((c) => !tables.get(table)?.has(c)).map((c) => `${table}.${c}`));
     expect(new Set(asked.map((a) => a.table))).toEqual(new Set(["assessments", "children", "answers", "question_shows", "assessment_facts", "fact_answers", "learner_profiles"]));
     expect([...new Set(missing)]).toEqual([]);
-    // D-145: no read asks for the removed extra round's columns (#190), so the migration that drops them breaks no export.
     const read = new Set(asked.flatMap(({ table, columns }) => columns.map((c) => `${table}.${c}`)));
     for (const c of ["assessments.extra_offered_at", "assessments.extra_skipped_at", "assessments.extra_started_at", "assessments.extra_finished_at", "answers.round"]) {
       expect(read).not.toContain(c);

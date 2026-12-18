@@ -1,13 +1,4 @@
 #!/usr/bin/env node
-// The parent-journey pilot (UNI-412): one Grade 4 parent journey in Chromium against a production build of this
-// checkout, backed by a disposable synthetic database, Auth stand-in and mail sink on loopback.
-//
-//   node scripts/parent-journey/run.mjs build     next build with the fixture's public settings (offline fonts)
-//   node scripts/parent-journey/run.mjs journey   fixture + seed + next start + browser journey, then stop everything
-//   node scripts/parent-journey/run.mjs serve     fixture + seed + next start, until Ctrl-C (for looking around)
-//
-// Every phase prints "timing <phase> <ms>". On CI the timings also go to the job summary. Failure evidence (screens,
-// diffs, the answer ledger and logs) goes to PARENT_JOURNEY_OUT (default .parent-journey/), which CI uploads on failure.
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
@@ -36,7 +27,6 @@ function summary() {
     + timings.map(t => `| ${t.phase} | ${t.ms} | ${t.note} |`).join("\n") + "\n");
 }
 
-/** The app's settings: synthetic keys, loopback origins, the journey's flags. Nothing from the calling shell leaks in. */
 export function appEnv(extra = {}) {
   return {
     PATH: process.env.PATH, HOME: process.env.HOME ?? tmpdir(), NODE_ENV: "production", NEXT_TELEMETRY_DISABLED: "1",
@@ -57,7 +47,6 @@ function build() {
     if (existsSync(join(root, dotenv))) throw Error(`Refusing to build with ${dotenv} present: it would override the fixture settings`);
   }
   const started = Date.now();
-  // The repository's offline build: Google font CSS answered from src/ds/fonts, no type check (CI checks types).
   execFileSync(process.execPath, ["scripts/synthetic-build.mjs"], { cwd: root, stdio: "inherit", env: appEnv() });
   writeFileSync(join(root, ".next/parent-journey-build"), execFileSync("git", ["rev-parse", "HEAD"], { cwd: root, encoding: "utf8" }));
   timing("build", Date.now() - started);
@@ -65,7 +54,6 @@ function build() {
 
 async function seed(run) {
   const started = Date.now();
-  // Inside the checkout, so the bundle's package imports resolve from node_modules (as scripts/assessment-bars.mjs does).
   const cache = join(root, "node_modules/.cache/parent-journey");
   mkdirSync(cache, { recursive: true });
   const bundle = join(mkdtempSync(join(cache, "seed-")), "seed.mjs");
@@ -99,12 +87,11 @@ async function startApp(run, logs) {
       if (next.exitCode !== null) throw Error(`next start exited with ${next.exitCode}`);
       try {
         if ((await fetch(`${FIXTURE.appOrigin}/start/test`, { redirect: "manual" })).status < 500) break;
-      } catch { /* not listening yet */ }
+      } catch { }
       if (Date.now() > deadline) throw Error("next start did not answer within 30 s");
       await new Promise(r => setTimeout(r, 200));
     }
   } catch (error) {
-    // A server that never became ready is stopped here: the caller has no stop function for it yet.
     await stop();
     throw error;
   }

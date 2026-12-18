@@ -1,14 +1,5 @@
 "use client";
 
-// How a child likes to learn (#126): the parent answers on the report, above the plan choice, or from the account.
-// The step never blocks payment: the plan buttons stay below it, and "Skip for now" folds it away. A skip is not
-// stored, so the step asks again on the next visit. Analytics get only where and what happened, never an answer.
-// #195 (D-107): two groups. "About {child}" holds the questions to answer with the child (feeling about math, how they
-// like to learn, interests, what is hard); "Your goal and time" holds the parent's two. Every question is optional, and
-// a second tap on a chosen single answer clears it.
-// D-325: the feeling about math and the main goal moved to the goals step right after signup (/account/goals). The card
-// no longer asks them and the route no longer writes them; the summary still shows them, and only the card's own answers
-// count as answered (cardAnswered).
 import { InterestPicker } from "@/components/interest-picker";
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
@@ -41,7 +32,6 @@ const EMPTY: LearningAnswers = { styles: [], interests: [], note: "", feeling: n
 const toggle = <T,>(list: T[], item: T) => (list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
 const joinWithAnd = (items: string[]) => (items.length < 2 ? items.join("") : `${items.slice(0, -1).join(", ")} and ${items.at(-1)}`);
 
-/** One answer from a short list, as chips. A second tap on the chosen chip clears it: every question is optional. */
 function OneChoice<T extends string>({ name, legend, hint, options, value, onChange }: {
   name: string;
   legend: string;
@@ -65,7 +55,6 @@ function OneChoice<T extends string>({ name, legend, hint, options, value, onCha
   );
 }
 
-/** The saved answers, as this step and the Account tab (#555) show them. */
 export function LearningSummary({ answers }: { answers: LearningAnswers }) {
   return (
     <ul className="lrn-summary">
@@ -79,7 +68,6 @@ export function LearningSummary({ answers }: { answers: LearningAnswers }) {
   );
 }
 
-/** `place`: on the report (with Skip) or on its own account page. */
 export function LearningStep({ childId, name, start, place, editInterests = false }: { childId: string; name: string; start: LearningAnswers | null; place: "report" | "account"; editInterests?: boolean }) {
   const [saved, setSaved] = useState<LearningAnswers | null>(cardAnswered(start) ? start : null);
   const [state, setState] = useState<State>(!editInterests && cardAnswered(start) ? "saved" : "ask");

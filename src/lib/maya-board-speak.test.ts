@@ -26,12 +26,6 @@ import { join } from "node:path";
 import { checkTrace, TRACE_VERSION, type MayaTrace } from "@/lib/maya-trace";
 import { workedSteps, type Operation, type OperationPackage } from "@/lib/question-package";
 
-// B2 ("draw while speaking", derived from the sentence) through the public interfaces: code reads each accepted
-// sentence of Maya's message and draws what it says, one batch per sentence that draws, in sentence order. Chat plays
-// the batches in that order; a voice call releases each one when Maya finishes saying its sentence. A refused sentence,
-// code's own line, a negated clause, a value that is not code's, earlier work the child's screen has not shown, and a
-// repeat never draw. Fake models, fake reviews, the in-memory seams; no network.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const FIXTURES = join(__dirname, "maya-board-speak-fixtures");
 const T0 = Date.UTC(2026, 10, 15, 16, 0, 0);
@@ -39,7 +33,6 @@ const S1 = "You can't take 8 from 2, so we trade 1 ten for 10 ones.";
 const S2 = "Write 4 in the ones.";
 const S3 = "What is 4 tens minus 2 tens?";
 const SAY = `${S1} ${S2} ${S3}`;
-/** No `draw` at all: the drawings come from the sentences (default on). */
 const TRADE_AND_DIGIT = reply(SAY, "guide");
 const ASK = reply("How many ones are there now?", "guide");
 const isTrade = (b: Batch) => b.commands.some((c) => (c as { op?: string }).op === "regroup");
@@ -63,7 +56,6 @@ describe("default on: the board draws what Maya says (B2)", () => {
     expect(out.board).toHaveLength(2);
     expect(isTrade(trade) && !isDigit(trade)).toBe(true);
     expect(digit.commands).toMatchObject([{ op: "put", value: "4", target: { column: "ones" } }]);
-    // The digit builds on the trade of the same message.
     expect(digit.after).toEqual([trade.transactionId]);
     const trace = await session.finish({ reason: "child_stopped" });
     expect(trace.version).toBe(TRACE_VERSION);
@@ -107,7 +99,6 @@ describe("default on: the board draws what Maya says (B2)", () => {
 describe("what never draws (B2)", () => {
   it("a refused message draws nothing; its repair draws only what it says", async () => {
     const bad = reply(`${S1} 12 minus 8 is 5.`, "guide");
-    // The repair says only the trade: the refused message's note (and its own trade) never draw.
     const good = reply("We trade 1 ten for 10 ones. How many ones are there now?", "guide");
     const { session } = chat([bad, good, ASK]);
     await session.start();
@@ -150,10 +141,8 @@ describe("what never draws (B2)", () => {
     const first = await session.child("Please help me.");
     expect(first.board.filter(isTrade)).toHaveLength(1);
     const next = await session.child("Please continue.");
-    // The digit waits for the trade to be shown; the sentence draws as a whole or not at all, so its note waits too.
     expect(next.board).toEqual([]);
     const trace = await session.finish({ reason: "child_stopped" });
-    // The note of the ones step needs the trade too (the kind declares what that step's digit needs).
     expect(attempts(trace).flatMap((a) => a.boardReads ?? []).filter((r) => !r.drew)).toEqual([
       { sentence: 0, clause: "12 minus 8 is 4", drew: false, reason: "needs_earlier" },
       { sentence: 0, clause: "write 4 in the ones", drew: false, reason: "needs_earlier" },
@@ -171,7 +160,6 @@ describe("what never draws (B2)", () => {
 });
 
 describe("review of #1094, round 5: a batch whose earlier batch the screen skipped is skipped too", () => {
-  /** The child's desk board after the opening, with child ink where the trade would go. */
   async function inkedDesk(opening: Batch[], trade: Batch) {
     let h = createHistory();
     for (const b of opening) { const r = mayaWrites(h, b, 0); if (!r.ok) throw new Error("opening"); h = r.history; }
@@ -197,14 +185,12 @@ describe("review of #1094, round 5: a batch whose earlier batch the screen skipp
     const [trade, digit] = out.board;
     expect(digit.after).toEqual([trade.transactionId]);
     const desk = await inkedDesk(opening.board, trade);
-    // Nothing goes on the board: the trade would cover the ink, and the 4 builds on it.
     expect(desk.mayaReply(out.board)).toBe(0);
     const fates = chatBoardFates(desk.view().history);
     expect(fates.find((f) => f.batchId === trade.transactionId)?.fate).toBe("skipped");
     expect(fates.find((f) => f.batchId === digit.transactionId)?.fate).toBe("skipped");
     session.boardFates(fates);
     expect(session.session.tutor?.drawn).toEqual([]);
-    // The server's board matches: both are off it, so the trade and the note draw on the next turn.
     const next = await session.child("Please show me the trade.");
     expect(next.board.filter(isTrade)).toHaveLength(1);
     expect(next.board.some((b) => b.commands.some((c) => (c as { op?: string }).op === "write"))).toBe(true);
@@ -299,7 +285,6 @@ describe("Sol review of the derived design (d76b6981e)", () => {
     const held = "The 12 ones come from the trade.";
     const parts: string[] = [];
     let early: string[] = [];
-    // The trade is shown first (the note of the ones step needs it).
     const model = conversationalFake({ answer: (_b, n) => (n === 0 ? reply("We trade 1 ten for 10 ones. How many ones are there now?", "guide") : reply(`${lead} ${held}`, "guide")), stream: { chunk: 7, beforeEnd: async () => { for (let i = 0; i < 100; i++) await Promise.resolve(); early = [...parts]; } } });
     let now = T0;
     const s = createTextSession({ callId: "stream-1", package: PKG, tutor: true, clock: () => (now += 50), model, reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer((i) => (i.sentence === held ? { verdict: "false", reason: "refused for the test" } : { verdict: "true", reason: "true" })), onSayPart: (text) => parts.push(text) });
@@ -348,7 +333,6 @@ describe("review of #1094 (f4c382735) through the session: each clause binds to 
       const a = await session.child("Please help me.");
       session.boardFates(a.board.map((b) => ({ batchId: b.transactionId, fate: "shown" as const })));
       if (said.includes("tens.")) {
-        // The tens digit also needs the ones digit shown first: show it, so only the binding decides.
         const { session: s2 } = chat([first, reply(said, "guide"), ASK]);
         await s2.start();
         const b = await s2.child("Please help me.");
@@ -446,7 +430,6 @@ describe("#1103: code's own fallback message draws (decided 2026-11-15)", () => 
   it("a fallback turn draws the note of its streamed sentence, and the trace shows the fallback's reads", async () => {
     const lead = "12 minus 8 is 4.";
     const held = "The 12 ones come from the trade.";
-    // The trade is shown first (the note of the ones step needs it).
     const model = conversationalFake({ answer: (_b, n) => (n === 0 ? reply("We trade 1 ten for 10 ones. How many ones are there now?", "guide") : reply(`${lead} ${held}`, "guide")), stream: { chunk: 7 } });
     let now = T0;
     const s = createTextSession({ callId: "fb-1", package: PKG, tutor: true, clock: () => (now += 50), model, reviewer: fakeTalkReviewer(), mathReviewer: fakeMathReviewer((i) => (i.sentence === held ? { verdict: "false", reason: "refused for the test" } : { verdict: "true", reason: "true" })), onSayPart: () => {} });
@@ -454,7 +437,6 @@ describe("#1103: code's own fallback message draws (decided 2026-11-15)", () => 
     const traded = await s.child("Please help me.");
     s.boardFates(traded.board.map((b) => ({ batchId: b.transactionId, fate: "shown" as const })));
     const out = await s.child("Please help with 52 minus 28.");
-    // Code's line after streamed words: the streamed sentence, then code's own question.
     expect(out.say.join(" ")).toMatch(/^12 minus 8 is 4\. /);
     expect(out.say.join(" ")).not.toContain(held);
     expect(out.board.map((b) => b.commands)).toMatchObject([[{ op: "write", text: "12 − 8 = 4" }]]);
@@ -478,7 +460,6 @@ describe("chat plays the batches in the order of the sentences (B2)", () => {
     }
     const steps = mayaSteps(h);
     const t = timeline(steps);
-    // Steps: the question, the trade, the digit (the existing animation timing).
     expect(steps).toHaveLength(3);
     const ids = (i: number) => new Set(steps[i].drawn.map((p) => p.id));
     const span = (i: number) => t.strokes.filter((s) => ids(i).has(s.path.id));
@@ -487,8 +468,6 @@ describe("chat plays the batches in the order of the sentences (B2)", () => {
     expect(digitStart - tradeEnd).toBe(BATCH_GAP_MS);
   });
 });
-
-// ---------- Voice ----------
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -516,7 +495,6 @@ const ok = (r: CallResult) => {
   return r;
 };
 
-/** A voice turn with the trade tied to the first sentence and the digit to the second. */
 async function voiceTurn() {
   const s = voiceSetup();
   const id = ok(await s.calls.startVoice({ kind: "family", parentId: PARENT, childId: CHILD, childName: "Leah", package: VPKG, startedBy: PARENT })).view.id;
@@ -530,10 +508,6 @@ async function voiceTurn() {
 
 type Cues = Parameters<ReturnType<typeof createBoardSpeech>["stage"]>[1];
 
-/**
- * The worker's board speech on a real receiver (the fake transport): the opening's question is shown first, then the
- * turn's utterance is staged. `shown`: the turn's batches the child's board shows.
- */
 async function speech(opening: Cues, cues: Cues) {
   const receiver = createBoardReceiver({ sessionId: "call" });
   const sender = createBoardSender({ sessionId: "call", senderId: "worker", transport: createMemoryTransport(receiver) });
@@ -565,7 +539,6 @@ describe("a voice call shows each drawing when Maya has said its sentence (B2)",
     const { turn, call, opening } = await voiceTurn();
     const [trade, digit] = turn.boardCues!;
     const v = await speech(opening, turn.boardCues!);
-    // The fake voice times every word: 100 ms each.
     const total = speechWords(SAY).length;
     for (let w = 1; w <= total; w++) await v.board.timing(v.scope, w, w * 100, "word");
     await v.board.played(v.scope, trade.word * 100 - 1);
@@ -576,7 +549,6 @@ describe("a voice call shows each drawing when Maya has said its sentence (B2)",
     expect(v.shown()).toEqual([trade.batch.transactionId]);
     await v.board.played(v.scope, digit.word * 100);
     expect(v.shown()).toEqual([trade.batch.transactionId, digit.batch.transactionId]);
-    // Both are on the board before the last sentence ends.
     expect(digit.word * 100).toBeLessThan(total * 100);
     expect(boardPaths(v.receiver.scene()).length).toBeGreaterThan(0);
     await call.settled();
@@ -586,7 +558,6 @@ describe("a voice call shows each drawing when Maya has said its sentence (B2)",
     const { turn, call, opening } = await voiceTurn();
     const [trade, digit] = turn.boardCues!;
     const v = await speech(opening, turn.boardCues!);
-    // The fake voice gives no word times: the worker posts each sentence's end (speech-audio.ts), 1 s per sentence.
     let words = 0;
     for (const [i, sentence] of [S1, S2, S3].entries()) {
       words += speechWords(sentence).length;

@@ -1,6 +1,3 @@
-// The facts of the Level 9 graph-reading items (bank v2), one registration file for each shape in registrations/. Each writes every printed question by hand from
-// its two numbers (the graph in words, then the question, then the blank) and works its key from them. It shares no
-// code with shapes/graph-reading.ts or graph-spec.ts.
 import type { Answer } from "../contract";
 import { said } from "./fraction-facts";
 import { rangeLimit, type Rows, type ShapeRegistration } from "./shape-registration";
@@ -14,24 +11,20 @@ interface Facts {
   text(a: number, b: number): string;
   key(a: number, b: number): Key;
   steps(a: number, b: number): string[];
-  /** A small space: two questions with the first number fixed. */
   small: [number, number, number];
   harder: { easier: [number, number]; harder: [number, number] };
   refused: string;
 }
 
 const at = (x: number, y: number) => `(${x}, ${y})`;
-/** The two outermost whole-number points of y = mx + c strictly inside the −6 to 6 window, past any x left out. */
 function ends(m: number, c: number, without: number[] = []): string {
   const xs: number[] = [];
   for (let x = -5; x <= 5; x++) if (Math.abs(m * x + c) <= 5 && !without.includes(x)) xs.push(x);
   const [first, last] = [xs[0], xs[xs.length - 1]];
   return `${at(first, m * first + c)} and ${at(last, m * last + c)}`;
 }
-/** Three points of y = (x − h)² − 4, worked by hand, without its vertex or the point slope s meets it at. */
 function besideMeeting(h: number, s: number): string {
   const [two, one, afterOne, afterTwo, afterThree] = [at(h - 2, 0), at(h - 1, -3), at(h + 1, -3), at(h + 2, 0), at(h + 3, 5)];
-  // At h = −4, the point two to the left is on the edge of the window.
   if (s === 1) return h === -4 ? `${one}, ${afterTwo} and ${afterThree}` : `${two}, ${one} and ${afterTwo}`;
   if (s === 2) return h === -4 ? `${one}, ${afterOne} and ${afterThree}` : `${two}, ${one} and ${afterOne}`;
   return `${one}, ${afterOne} and ${afterTwo}`;
@@ -123,7 +116,6 @@ function registration(f: Facts): ShapeRegistration {
   };
 }
 
-/** The registration of one graph-reading shape. */
 export function graphReadingRegistration(id: string): ShapeRegistration {
   const facts = FACTS.find(f => f.id === id);
   if (!facts) throw new Error(`no graph-reading facts for ${id}`);

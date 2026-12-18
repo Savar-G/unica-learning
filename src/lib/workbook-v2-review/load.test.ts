@@ -3,8 +3,6 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { loadSheetReview, timingOf } from "./load";
 import { reviewWorld, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
 
-// Opening a sheet: the view, the 3 seeds and their pages, and where the time went.
-
 let world: ReviewWorld;
 beforeEach(async () => { world = await reviewWorld(); });
 
@@ -29,7 +27,6 @@ describe("loadSheetReview", () => {
   });
 
   it("gives parts that add up to the total when each part takes half a millisecond", async () => {
-    // Reads 0, 0.5, 1, 1, 1.5, 1.5, ...: each timed part (read, plan, cache, render, store, sign) is 0.5 ms with no gap.
     let reads = 0;
     const now = () => { const i = reads++; return i === 0 ? 0 : 0.5 * (1 + Math.floor(i / 2)); };
     const loaded = await loadSheetReview({ ...world, now }, SYNTH_SHEETS.columns);

@@ -1,4 +1,3 @@
-// Parent wording approved December 1.
 export const SCAN_MANUAL_REVIEW_COPY = {
   offer: "Page {page}: We couldn't line up the photo. You can send it to our team.",
   send: "Send it to our team",
@@ -9,7 +8,6 @@ export const SCAN_MANUAL_REVIEW_COPY = {
   failed: "We couldn't send the photo to our team. Try again.",
 } as const;
 
-// Proposed wording for an upload whose page could not be identified.
 export const UNMATCHED_SCAN_REVIEW_COPY = {
   offer: "We couldn't identify the page. You can send the photo to our team.",
   received: "We received your photo. Our team will check it.",

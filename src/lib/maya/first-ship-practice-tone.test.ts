@@ -52,7 +52,6 @@ describe("calm tone", () => {
     }
   });
 
-  // One case per child turn (CI took 95 s for the whole walk in one test): the same full walk, split so each case is short.
   it.each(["I feel sad.", "I feel miserable.", "I love my puppy but we had to give him away.", "I am happy for my friend but I feel left out.", "I won a prize but my friends call me names.", "Hello there.", "I'm happy and heartbroken.", "I'm proud despite my grief.", "I love my dad in heaven.", "I love my dog 😭", "I'm so happy!", "I won!", "Yay!"])("never emits a non-calm bank phrase across warm acts, choices, and echoes after %s", (text) => {
     {
       const s = after(text);
@@ -143,7 +142,6 @@ describe("first-ship cheer off", () => {
       for (const group of PHRASE_GROUPS) {
         const offers = phraseOffers(s, group);
         expect(offers.every(({ pick }) => CALM_PHRASES[group].includes(pick)), `${text}: ${group}`).toBe(true);
-        // Empty or echo-only groups use one of the smalltalk replacements.
         const direct = offers.filter(({ text: phrase }) => !phrase.includes("{echo}"));
         expect(direct.length || CALM_PHRASES.smalltalk.length, `${text}: ${group}`).toBeGreaterThan(0);
       }
@@ -155,7 +153,6 @@ describe("first-ship cheer off", () => {
 });
 
 describe("first-ship close", () => {
-  // Final #698 review (D-310): with first-ship cheer off, the solved close is calm (close.checked), never close.solved.
   const say = (r: StepResult) => r.effects.flatMap((e) => (e.kind === "say" ? [e.text] : [])).join(" ");
 
   const CHEERFUL_CLOSES = TEMPLATES["close.solved"].map((t) => t.replace("{expr}", "27 + 39"));
@@ -180,7 +177,6 @@ describe("first-ship close", () => {
 });
 
 describe("first-ship calm templates", () => {
-  // Final #698 re-check (D-310): with first-ship cheer off, no fixed template wording that celebrates is said.
   const say = (r: StepResult) => r.effects.flatMap((e) => (e.kind === "say" ? [e.text] : [])).join(" ");
 
   const num = (value: number) => ({ type: "number" as const, value });

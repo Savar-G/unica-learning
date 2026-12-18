@@ -26,9 +26,7 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
       .eq("parent_id", parent).eq("child_id", child).eq("status", "shipped").order("number", { ascending: false }).limit(1).maybeSingle(),
     readRevision(),
   ]);
-  // Without a confirmed v2 workbook, let the independent history reader serve this tab.
   if (error || book?.generator !== "v2") return null;
-  // The book names its level: a numbered level by its number, Calc 1 and Calc 2 (no number) by workbooks.level_name.
   const named = bookLevelLabel({ levelData: { generator: book.generator, levels: book.levels, levelName: book.level_name } });
   if (!named || !book.bank_snapshot_id) throw new Error("Missing workbook level");
   if (!book.bank_snapshot_hash) throw new Error("Missing workbook snapshot hash");
@@ -49,7 +47,6 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   const store = supabaseBookStore(db, { parentId: parent, throughBook: book.number }, scanMarkSource(db).marks, readInput);
   const position = await childPosition(store, child, snapshot);
   if (!position.ok) throw new Error("Invalid workbook position");
-  // A scan can arrive or finish marking while the position is being computed.
   const latest = await readRevision();
   if (latest.error || latest.data?.revision !== revision.data?.revision ||
       latest.data?.sheet_results_revision !== revision.data?.sheet_results_revision) {
@@ -63,7 +60,6 @@ export async function parentSheetProgress(db: SupabaseClient<Database>, parent: 
   const next = nextBookSheets(position, { pagesPerDay: daily, days: pace?.days ?? DEFAULT_DAYS });
   if (position.queue.length && typeof next[0] === "string") throw new Error("Next book unavailable");
   const pages = next.flatMap(entry => {
-    // A practice-only sheet (UNI-328) only evens the last book of a level: it is never a page to redo.
     if (typeof entry === "string" || entry.reason === "new" || entry.reason === "practice") return [];
     const sheet = snapshot.sheets.get(entry.sheetId)!;
     return [`Pages ${sheet.firstPage}–${sheet.firstPage + 1}`];

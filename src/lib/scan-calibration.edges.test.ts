@@ -7,7 +7,6 @@ import { at40, copy, seedOf } from "./scan-calibration.paper.fixtures";
 describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
   describe("the paper-edge placement still refuses evidence that does not hold", () => {
     it("refuses when the far top-right anchor is covered", async () => {
-      // Disproved if the paper edges place a page whose top-right anchor (the Time field) the photo does not show.
       const sheet = copy(writtenV3);
       const { rule, texts } = TIME_FIELD;
       const left = px(Math.min(rule.x, ...texts.map((t) => t.rect.x))) - 12;

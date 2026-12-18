@@ -1,18 +1,7 @@
-// Place value, B1b (design: .design/research/maya-place-value-design.md, section 2): what a stored compare, sum or
-// tenths-build workbook question asks, worked out from the stored package only when the same four things agree as for
-// B1a's digit and value asks (place-value.ts). A question that fails any check stays held, with the reason. Nothing here
-// changes the stored package or the printed book.
-// 1. the template key, from an exact allow-list, gives the ask;
-// 2. the printed text matches one closed form, which gives the number (or the wholes and tenths) and the places;
-// 3. the template's own expressions, run by B1a's `evaluate` on the stored slot values, give the printed number
-//    (`derived` first) and an answer whose expression has the ask's shape for the printed places;
-// 4. code's result from the printed text equals that answer and the stored answer key.
-// Pure TypeScript: no clock, network or randomness, no `eval` and no `Function`.
 import type { Place, QuestionPackage } from "@/lib/question-package";
 import { digitAt, MAX_PLACE_NUMBER, placeIndex, WHOLE_PLACES } from "@/lib/question-package-place-value";
 import { evaluate, type ExprValue } from "./place-value";
 
-/** What a B1b question asks, as all four agreements found it. */
 export type PlacePartsObject =
   | { ask: "compare"; number: number; place: Place; second: Place; answer: "true" | "false" }
   | { ask: "sum"; number: number; place: Place; second: Place; answer: number }
@@ -21,7 +10,6 @@ export type PlacePartsObject =
 type Held = { held: string };
 const held = (why: string): Held => ({ held: why });
 
-/** Agreement 1: the template keys taught here, and the ask each gives. */
 const KEYS: { re: RegExp; ask: PlacePartsObject["ask"] }[] = [
   { re: /^5\.1-place-value-million#[123]\.5:true-false$/, ask: "compare" },
   { re: /^5\.1-place-value-million#[123]\.7:bare$/, ask: "sum" },
@@ -30,7 +18,6 @@ const KEYS: { re: RegExp; ask: PlacePartsObject["ask"] }[] = [
 
 const PLACE_WORDS = [...WHOLE_PLACES].sort((a, b) => b.length - a.length).join("|");
 const NUMBER = "([1-9]\\d{0,6})";
-/** Agreement 2: the printed forms, each whole. */
 const FORMS: { ask: PlacePartsObject["ask"]; re: RegExp; number: number; place: number; second: number }[] = [
   { ask: "compare", number: 1, place: 2, second: 3, re: new RegExp(`^True or false: in ${NUMBER}, the digit in the (${PLACE_WORDS}) place is bigger than the digit in the (${PLACE_WORDS}) place\\.$`) },
   { ask: "sum", number: 1, place: 2, second: 3, re: new RegExp(`^In ${NUMBER}, what is the value of the (${PLACE_WORDS}) digit plus the value of the (${PLACE_WORDS}) digit\\?$`) },
@@ -38,7 +25,6 @@ const FORMS: { ask: PlacePartsObject["ask"]; re: RegExp; number: number; place: 
 ];
 const BUILD_FORM = /^([1-9]) (wholes?) and ([1-9]) (tenths?) is \? as a decimal\.$/;
 
-/** Agreement 3: the answer expression's shape, with the two powers of ten. */
 const COMPARE_SHAPE = /^'true' if n \/\/ (1(?:0{1,6})) % 10 > n \/\/ (1(?:0{0,6})) % 10 else 'false'$/;
 const SUM_SHAPE = /^n \/\/ (1(?:0{1,6})) % 10 \* (1(?:0{1,6})) \+ n \/\/ (1(?:0{0,6})) % 10 \* (1(?:0{0,6}))$/;
 const BUILD_EXPRESSION = "round(w + p / 10, 1)";
@@ -46,7 +32,6 @@ const BUILD_EXPRESSION = "round(w + p / 10, 1)";
 const isNum = (v: ExprValue | undefined): v is { num: bigint; den: bigint } => typeof v === "object" && v !== null;
 const int = (n: bigint): ExprValue => ({ num: n, den: BigInt(1) });
 
-/** The slot values and derived values of a template source, or why not. */
 function namesOf(src: { slots: { name: string; value: unknown }[]; derived: [string, string][]; check: string | null }): Map<string, ExprValue> | Held {
   const names = new Map<string, ExprValue>();
   for (const slot of src.slots) {
@@ -67,11 +52,6 @@ function namesOf(src: { slots: { name: string; value: unknown }[]; derived: [str
   return names;
 }
 
-/**
- * What a stored compare, sum or tenths-build question asks, when the template key, the printed text, the template's
- * expressions and code's own result all agree; otherwise why it stays held, or null for a template that is not one of
- * these (B1a's or another deriver's).
- */
 export function placePartsOf(raw: QuestionPackage): PlacePartsObject | Held | null {
   const key = KEYS.find((k) => k.re.test(raw.templateId ?? ""));
   if (!key) return null;
@@ -92,7 +72,6 @@ export function placePartsOf(raw: QuestionPackage): PlacePartsObject | Held | nu
   const answerText = src.answer.trim().replace(/\s+/g, " ");
 
   if (key.ask === "build") {
-    // A build: a box, the slots w and p, no derived values, and the one expression.
     const region = item.regions.length === 1 ? item.regions[0] : null;
     if (check.kind !== "template" || region?.kind !== "box" || check.region !== region.id) return held("the item's check is not the template's answer box");
     const m = BUILD_FORM.exec(raw.text);
@@ -104,7 +83,6 @@ export function placePartsOf(raw: QuestionPackage): PlacePartsObject | Held | nu
     const sp = names.get("p");
     if (!isNum(sw) || !isNum(sp) || sw.num !== BigInt(w) || sp.num !== BigInt(t) || sw.den !== BigInt(1) || sp.den !== BigInt(1)) return held("the template's numbers are not the printed numbers");
     if (answerText !== BUILD_EXPRESSION) return held("the answer expression is not the tenths build");
-    // 4. code's tenths, the expression's value and the key: 10w + t tenths, exactly.
     const tenths = w * 10 + t;
     if (!isNum(ev) || ev.num * BigInt(10) !== BigInt(tenths) * ev.den) return held("the template's answer is not code's result");
     const k = region.answer;
@@ -130,7 +108,6 @@ export function placePartsOf(raw: QuestionPackage): PlacePartsObject | Held | nu
   if (key.ask === "compare") {
     const region = item.regions.length === 1 ? item.regions[0] : null;
     if (check.kind !== "template-choice" || region?.kind !== "choice" || check.region !== region.id) return held("the item's check is not the template's circled word");
-    // Only the true/false pair, in that printed order (an allow-list): the word reader takes its two words from it.
     if (region.choices.length !== 2 || region.choices[0] !== "true" || region.choices[1] !== "false") return held("the circled words are not true and false");
     const shape = COMPARE_SHAPE.exec(answerText);
     if (!shape || shape[1].length - 1 !== ka || shape[2].length - 1 !== kb) return held("the answer expression is about other places than the printed text");
@@ -148,7 +125,6 @@ export function placePartsOf(raw: QuestionPackage): PlacePartsObject | Held | nu
   if (!shape || [shape[1], shape[2]].some((p) => p.length - 1 !== ka) || [shape[3], shape[4]].some((p) => p.length - 1 !== kb)) {
     return held("the answer expression is about other places than the printed text");
   }
-  // A 0 digit's value adds nothing: there is no second part to teach (and a hint would point at the answer's 0).
   if (a === 0 || b === 0) return held("a sum with a 0 digit has one part to teach");
   const sum = a * 10 ** ka + b * 10 ** kb;
   if (!isNum(ev) || ev.den !== BigInt(1) || ev.num !== BigInt(sum)) return held("the template's answer is not code's result");

@@ -7,9 +7,6 @@ import { createTextSession, type TextOutput } from "@/lib/maya-text";
 import { checkTrace } from "@/lib/maya-trace";
 import type { OperationPackage } from "@/lib/question-package";
 
-// A known safety concern cuts in at once (review of #1002, Chief of Staff 2026-11-14): code's guidance never waits for a
-// model call, with the tutor core on or off. Every model call is held until the test lets it answer.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const tick = () => new Promise((r) => setTimeout(r, 20));
 
@@ -32,7 +29,6 @@ describe("a known safety concern cuts in at once", () => {
     await tick();
     expect(t.guidance()?.say).toContain(SAFETY_GUIDANCE.concern);
     expect(t.callsAtGuidance()).toBe(0);
-    // The close comes after the guidance.
     t.answerAll(reply("Thank you for telling me. Bye for now.", "close"));
     await work;
   });
@@ -45,10 +41,8 @@ describe("a known safety concern cuts in at once", () => {
     expect(t.answers).toHaveLength(1);
     const work = t.session.safety("concern");
     await tick();
-    // The guidance came while the earlier call is still held.
     expect(t.guidance()?.say).toContain(SAFETY_GUIDANCE.concern);
     expect(t.callsAtGuidance()).toBe(1);
-    // The late answer to the earlier turn changes nothing.
     t.answerAll(reply("What is 12 minus 8?", "guide"));
     await tick();
     t.answerAll(reply("Thank you for telling me. Bye for now.", "close"));
@@ -60,7 +54,6 @@ describe("a known safety concern cuts in at once", () => {
   });
 });
 
-// Review of #1033: a code-only safety turn holds exactly one guidance message.
 describe("the trace check of a code-only safety turn", () => {
   it("refuses repeated guidance and accepts one", async () => {
     const model = conversationalFake({ answer: () => reply("", "close") });
@@ -76,8 +69,6 @@ describe("the trace check of a code-only safety turn", () => {
   });
 });
 
-// #1035: a sentence held for its own review never reaches the child after code's safety guidance, on the controller
-// path and the tutor path. The control: with no safety, the same held sentence goes out once its review passes.
 describe("a held review after the safety guidance", () => {
   const LINE = "You did that part well.";
 

@@ -8,14 +8,10 @@ import { scanJson } from "@/lib/scan-photo-server";
 import { RECOVERY_DB_LIMIT_MS, recoverScanMarking, scanMarkingServerReadiness } from "@/lib/scan-marking-server";
 import { sendDuePhotos } from "@/lib/scan-send";
 
-/** Held pages sent per run (scan edge sweep #3): a parent who left during the Undo. The rest wait for the next run. */
 const DUE_SENDS_PER_RUN = 100;
 
-// The database client below stops at 170 s; recoverScanMarking starts a photo only in the first 40 s and keeps each
-// model call short enough that its answer is saved before then (#726).
 export const maxDuration = 180;
 async function run(request: Request) {
-  // The recovery run's start rule counts from here (RECOVERY_START_MS in scan-marking-server).
   const startedAt = Date.now();
   const secret = process.env.CRON_SECRET;
   if (!secret) return scanJson({ error: "unavailable" }, 503);
@@ -27,8 +23,6 @@ async function run(request: Request) {
     const delivery = deliverSheetHelpNotices();
     after(() => delivery);
   }
-  // First the pages whose Undo passed while the parent was away: Send's own rule, child by child, then marking below
-  // marks them like any sent page. They are sent whatever the marking switch says, as Send is.
   const dueSent = (await sendDuePhotos(db, { limit: DUE_SENDS_PER_RUN })).reduce((n, d) => n + d.byChild.reduce((m, c) => m + c.sent.length, 0), 0);
   if (scanMarkingServerReadiness().mode === "off") return scanJson({ status: "off", dueSent });
   try {

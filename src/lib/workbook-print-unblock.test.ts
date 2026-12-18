@@ -1,7 +1,3 @@
-// #1248: a page prints when it has questions and renders. Whole-book content checks, room left on the page and a page
-// below its practice floor are warnings; a failed question is left off its printed page. Overflow, a page that does not
-// render, unmeasured boxes and a day page with no question still block. Fake AI, the key solver and fake fit checks:
-// no browser, no network, no family data.
 import { describe, expect, it } from "vitest";
 import { fakeAiClient } from "@/lib/ai-client-fake";
 import { fakeWorkbookItems } from "@/lib/workbook-ai-fake";
@@ -40,7 +36,6 @@ async function book(fits: FitCheck["fits"]): Promise<GeneratedWorkbook> {
   return result.draft;
 }
 
-/** The draft as approval reads it, with each page rendered and every question it prints boxed. */
 function approval(draft: GeneratedWorkbook): DraftForApproval {
   const rendering: DraftRendering = { pdfPath: `${PARENT}/${draft.id}/workbook.pdf`, pages: draft.pages.map((p) => ({
     number: p.number, image: { path: `${PARENT}/${draft.id}/page-${p.number}.png`, width: 1275, height: 1650 },
@@ -67,8 +62,6 @@ describe("a generated book", () => {
     const warned = draft.pages.filter((p) => p.fit.status === "fits" && p.fit.warnings?.length);
     expect(warned.length).toBeGreaterThan(0);
     expect(draft.pages.every((p) => p.fit.status !== "failed")).toBe(true);
-    // Whole-book issues stay in the quality (not ready) and on the page's warnings, never in its fit. One issue is
-    // added here so the check never passes on an empty list.
     const target = draft.pages.find((p) => p.questions.length > 0)!;
     const issue = { kind: "coverage" as const, page: target.number, reason: "required planned slot 2.1 (solve-it-two-ways) is missing or failed" };
     draft.quality = { ...draft.quality!, ready: false, issues: [...(draft.quality?.issues ?? []), issue] };
@@ -135,7 +128,6 @@ describe("a failed question", () => {
     expect(e.number).toBe(3);
     expect(e.package!.text).toBe("How did you work out question 2?");
     expect((e as unknown as { itemPlan: { item: { text: string }; numbers: number[] } }).itemPlan).toMatchObject({ item: { text: "How did you work out question 2?" }, numbers: [2] });
-    // An explanation of the failed question goes with it.
     const gone = withoutFailedQuestions({ ...withExplain, questions: [...page.questions, explain(4, 2)] } as GeneratedPage)!;
     expect(gone.questions.map((q) => q.package!.id)).toEqual(["q1", "q3"]);
     expect(gone.leftOut?.map((l) => l.slot)).toEqual(["1.2", "2.4"]);
@@ -152,7 +144,6 @@ describe("a failed question", () => {
     const d = approval(draft);
     expect(approvalProblems(d)).toEqual([]);
     expect(approvedWorkbook(d).pages[0].questions.map((q) => [q.number, q.package.id])).toEqual([[1, "q1"], [2, "q3"]]);
-    // A question still on its page with a failed check, or without a box, is never stored as printed.
     const stale = approval({ ...draft, pages: [page] });
     expect(approvalProblems(stale)).toContain("1 question failed its check and is still on the page.");
     stale.rendering!.pages[0].questions = stale.rendering!.pages[0].questions.filter((q) => q.number !== 3);
@@ -173,7 +164,6 @@ describe("the capacity plan", () => {
     const plan = workbookCapacityPlan(BC, placed.plan);
     const input: GenerateInput = { workbookId: "00000000-0000-4000-8000-0000000012ab", childId: CHILD, number: 2, profileBuild: null, curriculum: BC,
       itemPolicy: "approved-v1", book: { child: "Alex" }, plan: { ...plan, days: plan.days.filter((d) => d.day === 1 || d.day === 5) } };
-    // A practice page holds only four questions: more overflow. Its floor is higher.
     const prepared = await prepareWorkbookCapacity(input, { fits: async (page) => (page.type === "practice" && page.questions.length > 4 ? { ok: false, problems: [OVERFLOW] } : { ok: true }) });
     const practice = prepared.days[0].pages.filter((p) => p.type === "practice");
     expect(practice.length).toBeGreaterThan(0);

@@ -22,13 +22,11 @@ describe("calibratePhoto and its crops", () => {
   ];
 
   it.each(CASES)("every crop holds its own written answer: $name", async ({ size, corners, turns }) => {
-    // Disproved if a crop reads another box's digit or none, for any scale, rotation or perspective here.
     const photo = await stored(photographed(written, size, corners, { shade: 0.3 }));
     const result = calibratePhoto({ photo, printed, contract: available, pageLink: LINK });
     if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);
     expect(result.calibration.quarterTurns).toBe(turns);
     expect(digitsRead(photo, result.calibration)).toEqual(wanted);
-    // The found marks are the page's marks, within a few pixels of where the page was placed.
     const t = perspectiveTransform([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }], corners)!;
     for (const m of SCAN_MARKS) {
       const truth = applyTransform(t, POINTS[m]);
@@ -38,14 +36,13 @@ describe("calibratePhoto and its crops", () => {
   }, 40_000);
 
   it("a control: a map shifted by half a box reads the wrong digits, so this check can fail", async () => {
-    // Disproved (and the test above worthless) if a wrong map still reads every digit.
     const photo = await stored(photographed(written, SIZE, square(SIZE, 60)));
     const result = calibratePhoto({ photo, printed, contract: available, pageLink: LINK });
     if (result.status !== "calibrated") throw new Error("refused");
     const c = result.calibration;
     const scale = Math.hypot(c.transform[0], c.transform[3]);
     const moved: Transform = [...c.transform];
-    moved[2] += 134 * scale; // About half of a box and its gap, along the row.
+    moved[2] += 134 * scale;
     const shifted = digitsRead(photo, { ...c, transform: moved });
     expect(shifted.filter((d, i) => d === wanted[i]).length).toBeLessThan(wanted.length / 2);
   }, 20_000);
@@ -58,7 +55,6 @@ describe("calibratePhoto and its crops", () => {
   }, 20_000);
 
   it("the straightened page puts the marks where the contract printed them, whatever the photo's angle", async () => {
-    // Disproved if the preview's corners are not ink at the contract's points.
     const corners = [{ x: 300, y: 80 }, { x: 1380, y: 240 }, { x: 1180, y: 1800 }, { x: 60, y: 1560 }];
     const photo = await stored(photographed(written, SIZE, corners));
     const result = calibratePhoto({ photo, printed, contract: available, pageLink: LINK });

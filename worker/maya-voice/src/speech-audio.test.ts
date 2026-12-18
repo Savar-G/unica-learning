@@ -42,9 +42,6 @@ async function setup(word: number) {
  await board.stage('speech',[{word,batch:columns}]);
  return {receiver,board,scope:board.capture("speech")!};
 }
-// R450-4 asked that empty TTS cancel its plan. Call 01f456de showed the cost: Maya's saved board holds the batch, so the
-// next plan built on it was refused and the call ended. Empty TTS now shows the plan at once and ends it: no cue time
-// releases anything later, and nothing stays staged.
 it('R450-4 empty TTS shows its plan at once and ends it',async()=>{
  const c=await setup(1);
  const audio=boardAudio(inputText('Write.'),async()=>new ReadableStream<AudioFrame>({start(o){o.close();}}),c.board,c.scope);
@@ -144,7 +141,6 @@ it.each(['synthesis','read'])('R450-7 cancelled old TTS must not cancel the next
    return new ReadableStream<AudioFrame>();
  },c.board,c.scope);
  await ready;
- // Allow the adapter to take the current reader for the read-pending case.
  await new Promise<void>(r=>setImmediate(r));
  const cancelling=oldAudio.cancel();
  const stopping=c.board.interrupt(c.scope);
@@ -173,7 +169,6 @@ it.each(["null", "empty"] as const)("R450-7 late %s output cannot stop a replace
   const newScope = c.board.capture("old")!;
   complete(result === "null" ? null : new ReadableStream<AudioFrame>({ start(c) { c.close(); } }));
   for await (const frame of oldAudio) void frame;
-  // The public scoped stop must also refuse the earlier generation when its text ID is reused.
   await c.board.interrupt(oldScope);
   await c.board.settled();
   expect(c.receiver.staged().map(b => b.batchId)).toEqual(["replacement"]);
@@ -182,15 +177,13 @@ it.each(["null", "empty"] as const)("R450-7 late %s output cannot stop a replace
   expect(boardPaths(c.receiver.scene()).length).toBeGreaterThan(0);
 });
 
-/** A sentence's audio that the test plays out: one frame, then the end only when `end` is called. */
 function heldSentence() {
   let end = () => {};
   let cancelled = false;
   const stream = new ReadableStream<AudioFrame>({
     start(o) {
-      // A frame with sound: a silent first frame waits for the leading-silence trim (./voice-delivery.ts).
       o.enqueue(new AudioFrame(new Int16Array(2400).fill(1000), 24000, 1, 2400));
-      end = () => { try { o.close(); } catch { /* already cancelled */ } };
+      end = () => { try { o.close(); } catch { } };
     },
     cancel() { cancelled = true; },
   });
@@ -208,7 +201,6 @@ it("synthesizes the next sentence while the current one plays, and reads them in
     return s.stream;
   }, c.board, c.scope);
   const reader = audio.getReader();
-  // The first sentence's frame plays, and its end has not come: the second is already being made.
   await reader.read();
   await new Promise<void>(r => setImmediate(r));
   expect(made).toEqual(["Write 27.", "Then add 39."]);
@@ -241,7 +233,6 @@ it("plays nothing before the plan is on the receiver, and nothing at all when se
   const sender = createBoardSender({ sessionId: "call", senderId: "worker", transport: createMemoryTransport(receiver) });
   const board = createBoardSpeech({ sender, now: () => 0 });
   await board.connect();
-  // The plan's send does not answer until the test says so.
   let answer: (ok: boolean) => void = () => {};
   const send = sender.send.bind(sender);
   vi.spyOn(sender, "send").mockImplementation(async (b, o) => (await new Promise<boolean>(r => { answer = r; })) ? send(b, o) : Promise.reject(new Error("no answer")));
@@ -254,7 +245,6 @@ it("plays nothing before the plan is on the receiver, and nothing at all when se
   let heard = false;
   const read = reader.read().then(r => { heard = !r.done; return r; });
   await new Promise<void>(r => setTimeout(r, 20));
-  // The voice was asked already, and no frame came out.
   expect(made).toBe(1);
   expect(heard).toBe(false);
   answer(false);
@@ -263,13 +253,9 @@ it("plays nothing before the plan is on the receiver, and nothing at all when se
   await expect(board.sent(scope)).rejects.toThrow();
 });
 
-// Math signs are spoken as words (docs/maya-voice.md "Math symbols are spoken as words"). These run boardAudio through
-// countedSynthesis, as the agent's ttsNode does, with a fake provider that records the text it received and times the
-// words it said.
 describe("math is spoken as words", () => {
   const timed = (words: [string, number][]) => words.map(([text, end], i) =>
     voice.createTimedString({ text, startTime: i === 0 ? 0 : words[i - 1][1], endTime: end }));
-  /** A provider that answers each sentence with 1 s of audio and the given word times (null: no word times). */
   function provider(times: (voice.TimedString[] | null)[]) {
     const received: string[] = [];
     const counted: string[] = [];
@@ -289,12 +275,10 @@ describe("math is spoken as words", () => {
   const shown = (c: Awaited<ReturnType<typeof setup>>) => boardPaths(c.receiver.scene()).length > 0;
 
   it("sends 52 − 28 = 24 as words, and the cue on 24 fires when 24 is said", async () => {
-    // Words: We're(1) doing(2) 52(3) −(4) 28(5) =(6) 24(7) today.(8)
     const c = await setup(7);
     const p = provider([timed([["We're ", 0.1], ["doing ", 0.2], ["52 ", 0.3], ["minus ", 0.4], ["28 ", 0.5], ["equals ", 0.6], ["24 ", 0.7], ["today.", 0.9]])]);
     for await (const frame of boardAudio(inputText("We're doing 52 − 28 = 24 today."), p.synthesize, c.board, c.scope)) void frame;
     expect(p.received).toEqual(["We're doing 52 minus 28 equals 24 today."]);
-    // The voice is counted by what the provider received.
     expect(p.counted).toEqual(["We're doing 52 minus 28 equals 24 today."]);
     await c.board.played(c.scope, 699);
     expect(shown(c)).toBe(false);
@@ -303,7 +287,6 @@ describe("math is spoken as words", () => {
   });
 
   it("finds a cue on a fraction in the provider's words for it", async () => {
-    // Words: Shade(1) 3/4(2) of(3) the(4) bar(5) now.(6). "3/4" is said as "three quarters", which ends at 0.4 s.
     const c = await setup(2);
     const p = provider([timed([["Shade ", 0.1], ["three ", 0.2], ["quarters ", 0.4], ["of ", 0.5], ["the ", 0.6], ["bar ", 0.7], ["now.", 0.9]])]);
     for await (const frame of boardAudio(inputText("Shade 3/4 of the bar now."), p.synthesize, c.board, c.scope)) void frame;
@@ -317,7 +300,6 @@ describe("math is spoken as words", () => {
   });
 
   it("keeps the word count of Maya's text across sentences when a word is said as several", async () => {
-    // Words: Shade(1) 3/4.(2) Then(3) 2(4) 1/2(5) more.(6). The second sentence starts at 1 s; "1/2" ends at 1.5 s.
     const c = await setup(5);
     const p = provider([
       timed([["Shade ", 0.2], ["three ", 0.4], ["quarters.", 0.8]]),
@@ -344,7 +326,6 @@ describe("math is spoken as words", () => {
   });
 
   it("reads a sign with its number when a sentence break falls between them", async () => {
-    // speechSentences splits "Find it: ? − 28 = 24." after the "?": the unknown and the minus are still read together.
     const c = await setup(1);
     const p = provider([null, null]);
     for await (const frame of boardAudio(inputText("Find it: ? − 28 = 24."), p.synthesize, c.board, c.scope)) void frame;
@@ -360,9 +341,6 @@ describe("math is spoken as words", () => {
   });
 });
 
-// Call 01f456de (2026-11-13), from its stored trace: the clarify turn wrote the question (b1), and the next turn placed a
-// note below b1's note (b2). b1's audio never came, so b1 was never released; the child's next words cancelled it, and
-// the board core refused b2 ("no object to place this next to"), which ended the call.
 const CALL = "01f456de-db1a-4d26-9633-63e4523649d7";
 const b1: Batch = { transactionId: `${CALL}-b1`, commands: [
   { id: "question", op: "columns", place: { region: "main" }, operands: [{ id: "top", value: "52" }, { id: "bottom", value: "28" }], operation: "subtract" },
@@ -379,8 +357,7 @@ describe("a speech that gives no audio (call 01f456de)", () => {
     const clarify = board.capture("clarify")!;
     const silent = vi.fn();
     const audio = boardAudio(inputText("Let's look at 52 − 28 together."), tts, board, clarify, silent);
-    try { for await (const frame of audio) void frame; } catch { /* the voice failed */ }
-    // The child talks: the worker stops the plan it holds (agent.ts `stopBoard`).
+    try { for await (const frame of audio) void frame; } catch { }
     await board.interrupt(clarify);
     await board.settled();
     return { receiver, board, silent, next: board.stage("try", [{ word: 3, batch: b2 }]) };

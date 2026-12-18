@@ -26,7 +26,6 @@ describe("the session adapter: one-step questions", () => {
     expect(made.steps).toEqual(workedSteps(made.operation!));
     expect(held(made)).toBeNull();
     expect(heldReason(made)).toBeNull();
-    // The stored package is not changed, and the made one prints exactly as it.
     expect(stored).toEqual(before);
     expect(printedWorkbookQuestion(made)).toEqual(stored);
     expect(held(stored)).toBe("Maya cannot teach items with no operation yet");
@@ -35,7 +34,6 @@ describe("the session adapter: one-step questions", () => {
   it("gives the same package each time, and makes again (never trusts) a package marked as made here", () => {
     const stored = subtractFromTenThousand("Leo", "stickers", [3, 6, 1, 4]);
     expect(teach(teach(stored))).toEqual(teach(stored));
-    // A forged mark with an operation the printed text does not hold is dropped: back to the printed question.
     const forged = { ...stored, operationSource: "maya-teaching", operation: { kind: "add", operands: [90000, 1] } } as unknown as QuestionPackage;
     expect(teach(forged)).toEqual(teach(stored));
     const unmatched = { ...forged, text: "Leo has a big pile of stickers." };
@@ -107,7 +105,6 @@ describe("Maya's wider limits hold only for packages the adapter made", () => {
   it("leaves every default check as it was", () => {
     expect(operationProblem(big)).toBe("code checks additions only of whole numbers up to 9999");
     expect(operationProblem(big, MAYA_TEACHING_LIMITS)).toBeNull();
-    // Only "beyond code" widens; a wrong operation stays wrong, and the kinds' other rules hold.
     expect(operationProblem({ kind: "subtract", operands: [10000, 20000] }, MAYA_TEACHING_LIMITS)).not.toBeNull();
     expect(operationProblem({ kind: "add", operands: [999_999, 1] }, MAYA_TEACHING_LIMITS)).not.toBeNull();
     expect(operationProblem({ kind: "multiply", operands: [999_999, 2] }, MAYA_TEACHING_LIMITS)).not.toBeNull();

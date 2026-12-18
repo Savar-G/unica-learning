@@ -5,9 +5,6 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { createTextSession } from "@/lib/maya-text";
 import { checkTrace } from "@/lib/maya-trace";
 
-// Maya's text session inside LiveKit Agents for Node (#322): text only, no room, no network. LiveKit carries exactly
-// what the text adapter output, and nothing when the adapter output nothing.
-
 const num = (value: number) => ({ type: "number" as const, value });
 
 describe("LiveKit text mode", () => {

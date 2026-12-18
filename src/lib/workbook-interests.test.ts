@@ -8,10 +8,6 @@ import { INTEREST_PLACES, INTEREST_THINGS, WORKBOOK_INTERESTS } from "@/lib/work
 import { COMPACT_STORY_FRAMES } from "@/lib/workbook-story-bank";
 import { FRAMES, fillFrame, printedMinus, quantityStoryProblem, storyProblem, takeAwayProblem } from "@/lib/workbook-wording";
 
-// Closed, reviewed vocabulary for ages 6-12. Each entry is one separable object, not a mass noun,
-// a live animal, a weapon or a hazardous tool. Toys keep rockets and vehicles small and harmless.
-// Every object can be red or blue, big or small, carried in a bag, put on a plate or shelf,
-// and given away. New words need this same review and an independent singular spelling here.
 const ONE: Record<string, string> = {
   "animal stickers": "animal sticker", "animal cards": "animal card", "toy animals": "toy animal",
   balls: "ball", medals: "medal", jerseys: "jersey",
@@ -25,8 +21,6 @@ const ONE: Record<string, string> = {
   blocks: "block", "toy bricks": "toy brick", "toy wheels": "toy wheel",
 };
 
-// Public venues with articles. These support visits, signs, groups, outdoor measurements on the
-// grounds and maps. No place asks a child to enter traffic, a work site or outer space.
 const PLACES = [
   "the wildlife park", "the zoo", "the sports park", "the sports camp", "the space museum", "the science park",
   "the food fair", "the farmers market", "the games fair", "the games club", "the music camp", "the music festival",
@@ -60,7 +54,6 @@ describe("learning-card interest vocabulary", () => {
       ...Object.entries(COMPACT_STORY_FRAMES).flatMap(([op, texts]) => texts.filter((f) => f.includes("{thing}")).map((f) => ({ f, op }))),
     ];
     expect(new Set(frames.map((f) => f.op))).toEqual(new Set(["add", "subtract", "missing-addend", "multiply", "divide"]));
-    // Zero, singular in each numeric position, ordinary counts and larger collections.
     for (const f of frames) for (const [a, b] of [[0, 1], [1, 1], [1, 2], [2, 1], [7, 4], [120, 30]]) {
       const t = f.op === "multiply" || f.op === "divide" ? a * b : a + b;
       for (const name of ["Mia", "Ben"]) {
@@ -71,7 +64,6 @@ describe("learning-card interest vocabulary", () => {
         expect(quantityStoryProblem(text, { thing }), text).toBeNull();
         if (f.op === "subtract") expect(takeAwayProblem(text, a), text).toBeNull();
         expect(codeStoryProblem(pkg(text), text), text).toBeNull();
-        // The operation's numbers and the frame's wording survive noun substitution.
         expect(text.match(/\d+/g)).toEqual(fillFrame(f.f, { a, b, t }, name, "shells").match(/\d+/g));
         expect(sameStory(text, fillFrame(f.f, { a, b, t }, name, "shells")), text).toBe(true);
       }
@@ -95,7 +87,6 @@ describe("learning-card interest vocabulary", () => {
     expect(takeAwayProblem(remove, 5)).toBeNull();
     expect(sameStory(keep, remove)).toBe(false);
     expect(codeStoryProblem(pkg(keep), remove)).not.toBeNull();
-    // A known noun is still not permission for the writer to change code's text (D-231).
     if (thing !== "shells") expect(codeStoryProblem(pkg(remove), remove.replaceAll(thing, "shells")), thing).not.toBeNull();
   });
 

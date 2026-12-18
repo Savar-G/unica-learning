@@ -1,5 +1,3 @@
-// Consolidated pending regression tests for open issue #735 (all skipped until #735 lands).
-
 import { describe, expect, it, vi } from "vitest";
 import { createSession, fallbacks, hardFeeling, phraseOffers, type Proposal, type SessionEvent, step, teachSteps } from "@/lib/maya";
 import { runGateBehaviour } from "@/lib/maya-gate/call";

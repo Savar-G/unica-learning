@@ -1,14 +1,3 @@
-// The claim kind of the tutor core (D-345, Phase 2, family F4): true or false and yes or no claims ("Is 6 × 870
-// greater than 5226? Circle yes or no.", "Noah says 7 × 9 = 72. Check with 72 ÷ 9. Is Noah right?"), spot the error
-// ("6 × 830 = ? Answer given: 498."), and the closed comparisons ("True or false: 5/6 > 3/6.", "Which is bigger: 7 by 6
-// squares, or 5 by 6 squares?", "Which is more likely when you roll a die?").
-//
-// The session package holds the operation's own worked steps, then one checked compare step: "claim" (claim-compare,
-// claim.ts and spot-error.ts) or "compare" (comparison, question-package-comparison.ts). The answer is a word. This kind
-// gives those steps as facts (stepText of each work step; its own text for the compare step, with the reason), and reads
-// Maya's comparison and claim sentences: every one it reads must be true ("5220 is less than 5226", "Noah is not
-// right", "the answer is no"). A package fits only when every step's text passes the core's math readers and this
-// kind's own, so a step code cannot state truly keeps the controller (fail closed).
 import { operationResult, operationText, stepText, type OperationPackage, type WorkedStep } from "@/lib/question-package";
 import { comparisonAnswer, comparisonProblem, comparisonSides, comparisonWords, type ComparisonOperation } from "@/lib/question-package-comparison";
 import { sessionClaim, type SessionClaim } from "../claim";
@@ -22,12 +11,10 @@ import { plainText } from "./asks";
 type ClaimStep = Extract<WorkedStep, { kind: "claim-compare" }>;
 type CompareStep = Extract<WorkedStep, { kind: "comparison" }>;
 
-/** The work step kinds this kind states with code's own text. Any other step keeps the controller. */
 const WORK_KINDS = new Set<WorkedStep["kind"]>([
   "add-column", "subtract-column", "multiply-digit", "partial-product", "divide-digit", "operate", "read-digit",
   "try-factor", "comparison-count", "claim-compare", "comparison",
 ]);
-/** Framing steps: their facts go in the notes, never as steps of the brief. */
 const FRAME_KINDS = new Set<WorkedStep["kind"]>(["missing-frame", "drop-zeros"]);
 
 const claimStepOf = (pkg: OperationPackage) => pkg.steps.find((s): s is ClaimStep => s.kind === "claim-compare");
@@ -38,19 +25,14 @@ const answerWord = (pkg: OperationPackage): string | null =>
   pkg.answer.value.type === "choice" || pkg.answer.value.type === "text" ? pkg.answer.value.value.toLowerCase() : null;
 const isSpot = (pkg: OperationPackage) => pkg.item?.format === "spot-the-error";
 
-/** The person whose claim the child checks ("Noah says 7 × 9 = 72."), or null. */
 const personOf = (pkg: OperationPackage): string | null => /\b([A-Z][a-z]+) says\b/.exec(pkg.text)?.[1] ?? null;
 
-// ---------- The claim's own facts ----------
-
-/** What the computed side is called in a sentence: "6 × 870", "60 + 2 × 10", or a place-value read in words. */
 function exprOf(pkg: OperationPackage): string {
   const op = pkg.operation;
   if (op.kind === "place-value") return "the value";
   return operationText(op);
 }
 
-/** "5220 is less than 5226", "5220 = 5220", "7 is not 6": the claim step's comparison, true by construction. */
 function relationText(st: ClaimStep): string {
   if (st.relation === "equal") return st.value === st.shown ? `${st.value} = ${st.shown}` : `${st.value} is not ${st.shown}`;
   return `${st.value} is ${st.value > st.shown ? "greater" : st.value < st.shown ? "less" : "the same as"}${st.value === st.shown ? "" : " than"} ${st.shown}`;
@@ -69,7 +51,6 @@ function claimWork(pkg: OperationPackage, st: ClaimStep, c: SessionClaim): strin
   return `${head}; ${relationText(st)}, ${verdict}`;
 }
 
-/** The compare step of a closed comparison, with its reason. */
 function comparisonWork(op: ComparisonOperation, st: CompareStep): string {
   const [left, right] = [st.left, st.right];
   const bigger = left > right ? "greater" : "less";
@@ -89,7 +70,6 @@ function comparisonWork(op: ComparisonOperation, st: CompareStep): string {
   }
 }
 
-/** One work step in words with true math; null when code has no true text for it. */
 function workText(pkg: OperationPackage, st: WorkedStep): string | null {
   if (st.kind === "claim-compare") {
     const c = sessionClaim(pkg);
@@ -108,7 +88,6 @@ function workText(pkg: OperationPackage, st: WorkedStep): string | null {
   return stepText(st, pkg.operation).replace(/\.$/, "").replace(/\. /g, "; ");
 }
 
-/** Every number a step computes. */
 function stepValues(st: WorkedStep): number[] {
   switch (st.kind) {
     case "add-column": return [st.total, st.write];
@@ -128,7 +107,6 @@ function stepValues(st: WorkedStep): number[] {
   }
 }
 
-/** The result of a step as the child says it. */
 function stepResult(pkg: OperationPackage, st: WorkedStep): number | string {
   switch (st.kind) {
     case "add-column": return st.write;
@@ -148,8 +126,6 @@ function stepResult(pkg: OperationPackage, st: WorkedStep): number | string {
 
 const placeOf = (st: WorkedStep): string | undefined => ("place" in st && typeof st.place === "string" ? st.place : undefined);
 
-// ---------- Reading Maya's sentences ----------
-
 const NUMBER = String.raw`\d+(?:\.\d+)?(?:\s*\/\s*\d+)?`;
 const TERM = String.raw`${NUMBER}(?:\s+by\s+\d+)?`;
 const OPWORD = String.raw`(?:\+|-|−|–|×|x|\*|÷|plus|minus|times|divided by)`;
@@ -157,11 +133,9 @@ const EXPR = String.raw`${TERM}(?:\s*${OPWORD}\s*${TERM})*`;
 const NOUN = String.raw`(?:\s+(?:red|blue|squares?|outcomes?|pieces?|counters?|sixths?|marbles?|numbers?))?`;
 const MORE = "greater|more|bigger|larger|higher";
 const LESS = "less|smaller|fewer|lower";
-/** "X is (not) greater than Y", "X > Y". */
 const COMPARE_WORDS = new RegExp(String.raw`(${EXPR})${NOUN}\s+(?:is|are)\s+(not\s+)?(?:a\s+lot\s+|much\s+)?(${MORE}|${LESS})\s+than\s+(${EXPR})`, "gi");
 const COMPARE_SIGNS = new RegExp(String.raw`(${EXPR})\s*([<>])\s*(${EXPR})`, "g");
 
-/** The value of a term: "5220", "5/6", "7 by 6" (the area), or null. */
 function termValue(raw: string): number | null {
   const t = raw.trim();
   const by = /^(\d+)\s+by\s+(\d+)$/.exec(t);
@@ -171,14 +145,11 @@ function termValue(raw: string): number | null {
   return /^\d+(?:\.\d+)?$/.test(t) ? Number(t) : null;
 }
 
-/** The value of an expression of terms, products and quotients first; null when code cannot read it. */
 function exprValue(raw: string): number | null {
   const parts = raw.trim().split(new RegExp(String.raw`\s*(${OPWORD})\s*`, "i"));
   const terms = parts.filter((_, i) => i % 2 === 0).map(termValue);
   const ops = parts.filter((_, i) => i % 2 === 1).map((o) => o.toLowerCase());
   if (terms.some((x) => x === null)) return null;
-  // Final check 12: the one shared evaluator (every intermediate a safe whole number, every division exact); a value it
-  // cannot hold is unread.
   return exactValue(terms as number[], ops.map((o): ArithOp => (["×", "x", "*", "times"].includes(o) ? "*" : ["÷", "divided by"].includes(o) ? "/" : ["+", "plus"].includes(o) ? "+" : "-")));
 }
 
@@ -187,10 +158,8 @@ const close = (a: number, b: number) => Math.abs(a - b) < 1e-9;
 const SMALL_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve", "thirteen", "fourteen", "fifteen", "sixteen", "seventeen", "eighteen", "nineteen"];
 const TENS_WORDS = ["twenty", "thirty", "forty", "fifty", "sixty", "seventy", "eighty", "ninety"];
 const NUMBER_WORD = String.raw`(?:${[...SMALL_WORDS, ...TENS_WORDS, "hundred", "thousand", "million"].join("|")})`;
-/** A run of number words: "one thousand four hundred forty", "forty-two", "two hundred and six". */
 const NUMBER_WORDS = new RegExp(String.raw`\b${NUMBER_WORD}(?:(?:\s+and\s+|[\s-]+)${NUMBER_WORD})*\b`, "gi");
 
-/** A run of number words as its value, or null when the words do not make one number. */
 function wordsValue(run: string): number | null {
   let total = 0;
   let part = 0;
@@ -207,12 +176,10 @@ function wordsValue(run: string): number | null {
   return total + part;
 }
 
-/** The sentence with every number said in words written in digits; a run that is no number is left as words. */
 function digitsFor(sentence: string): string {
   return sentence.replace(NUMBER_WORDS, (run) => { const v = wordsValue(run); return v === null ? run : String(v); });
 }
 
-/** The false comparisons of numbers in a sentence, and those code cannot read (fail closed). */
 function comparisonProblems(sentence: string): string[] {
   const problems: string[] = [];
   const text = sentence;
@@ -233,11 +200,6 @@ function comparisonProblems(sentence: string): string[] {
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
-/**
- * The word readers: the answer word said ("the answer is no", "we circle yes", "it's true"), the truth of the claim or
- * the answer given or the person ("Noah is not right"), and a closed comparison's word ("even is more likely", with
- * any likelihood words after it). Nothing else about the answer is read.
- */
 function wordReaders(pkg: OperationPackage): [RegExp, RegExp, RegExp | null] {
   const alt = choiceWords(pkg).map(escape).join("|");
   const said = new RegExp(String.raw`\b(?:(?:the|your|our)\s+(?:right\s+|final\s+)?(?:answer|word)\s+(?:is|was)|(?:we|you|i)\s+(?:circle|tick|pick|choose|write)|circle|tick|it'?s|it\s+is|so)\s+(?:the\s+word\s+)?(not\s+)?(${alt})\b(?!\s+(?:or|is|are)\b)`, "g");
@@ -251,13 +213,11 @@ function wordReaders(pkg: OperationPackage): [RegExp, RegExp, RegExp | null] {
   return [said, truth, pick];
 }
 
-/** Every reader of a sentence, for the unread check. */
 function readersOf(pkg: OperationPackage): RegExp[] {
   const [said, truth, pick] = wordReaders(pkg);
   return [COMPARE_WORDS, COMPARE_SIGNS, ...(pick ? [pick] : []), said, truth];
 }
 
-/** The false claims of the answer word, the claim's truth, or who is right. */
 function wordProblems(pkg: OperationPackage, sentence: string): string[] {
   const word = answerWord(pkg);
   if (word === null) return ["code cannot read this question's answer"];
@@ -266,14 +226,10 @@ function wordProblems(pkg: OperationPackage, sentence: string): string[] {
   const claim = sessionClaim(pkg);
   const cmp = comparisonOp(pkg);
   const [said, truth, pick] = wordReaders(pkg);
-  // "the answer is no", "we circle yes", "you tick no", "it's true", "the word is false", "the right answer is 7 by 6".
   for (const m of s.matchAll(said)) {
-    // "Circle yes or no" names both choices; a question asks, it claims nothing. Only the clause that asks is a
-    // question: "The answer is no, shall we circle it?" states the answer first (pre-launch review B, F11).
     if (clauseAt(s, m.index!).asks || /\bor\b/.test(s.slice(m.index! + m[0].length, m.index! + m[0].length + 4))) continue;
     if ((m[2] === word) === !!m[1]) problems.push(`it says the answer is ${m[1] ? "not " : ""}${m[2]}, but the answer is ${word}`);
   }
-  // "the claim is true", "the answer given is not right", "Noah is right".
   const holds = claim ? claim.holds : cmp ? word === comparisonWords(cmp)[0] && (cmp.context === "same-denominator" || cmp.context === "equal-pieces") : null;
   for (const m of s.matchAll(truth)) {
     if (holds === null) { problems.push(`code cannot check "${m[0]}" on this question`); continue; }
@@ -281,7 +237,6 @@ function wordProblems(pkg: OperationPackage, sentence: string): string[] {
     const positive = ["true", "right", "correct"].includes(m[3]) !== !!m[2];
     if (positive !== holds) problems.push(`it says ${m[0]}, but ${m[1]} is ${holds ? "true" : "not true"}`);
   }
-  // A closed comparison's words: "even is more likely", "7 by 6 is bigger", "red is less likely".
   if (cmp && cmp.context !== "same-denominator" && cmp.context !== "equal-pieces") {
     const [w0] = comparisonWords(cmp).map((w) => w.toLowerCase());
     const [left, right] = comparisonSides(cmp);
@@ -296,12 +251,9 @@ function wordProblems(pkg: OperationPackage, sentence: string): string[] {
   return problems;
 }
 
-/** Words that make a comparison or a likelihood claim. A sentence that keeps one after the readers is not read. */
 const COMPARE_CUE = /\b(?:than|likely|likelier|unlikely|probable|chance|chances|greater|greatest|bigger|biggest|smaller|smallest|larger|largest|fewer|fewest)\b|[<>]/i;
-/** Words that make a claim about the answer word. */
 const ANSWER_CUE = /\b(?:answer|answers|word|words|circle|circles|circled|tick|ticks|ticked|choose|chose|pick|picks|picked|mark|marks)\b/i;
 
-/** The choice words of this question, in lower case, longest first. */
 function choiceWords(pkg: OperationPackage): string[] {
   const words = new Set<string>();
   const w = answerWord(pkg);
@@ -314,23 +266,15 @@ function choiceWords(pkg: OperationPackage): string[] {
   return [...words].sort((x, y) => y.length - x.length);
 }
 
-/**
- * Fail closed (review of #1013): a statement that still holds a comparison word or an answer word with a choice after
- * every reader took what it reads is a claim code cannot check ("Red is more likely than the other colours together",
- * "The answer is definitely no"). A question claims nothing.
- */
 function unreadProblems(pkg: OperationPackage, sentence: string, readers: readonly RegExp[]): string[] {
-  // Only what the sentence states: each clause that asks claims nothing (F11).
   const s = statements(sentence.toLowerCase().replace(/[’]/g, "'"));
   if (s.trim() === "") return [];
   const choices = choiceWords(pkg).map(escape).join("|");
   let rest = s;
   for (const re of readers) rest = rest.replace(new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`), " ");
-  // "yes or no", "true or false", "7 by 6 or 5 by 6": both choices named, no claim.
   rest = rest.replace(new RegExp(String.raw`\b(?:${choices})\s*,?\s+or\s+(?:${choices})\b`, "g"), " ");
   const problems: string[] = [];
   const answerUnread = ANSWER_CUE.test(rest) && new RegExp(String.raw`\b(?:${choices})\b`).test(rest);
-  // A closed comparison's own words ("less than 2") are names, not claims: the readers above read their claims.
   const cmp = comparisonOp(pkg);
   if (cmp) for (const w of comparisonWords(cmp)) rest = rest.split(w.toLowerCase()).join(" ");
   if (COMPARE_CUE.test(rest)) problems.push(`code cannot read the comparison in "${sentence.trim()}": say it as "A is greater than B" with numbers`);
@@ -343,8 +287,6 @@ function claimProblems(pkg: OperationPackage, sentence: string): string[] {
   return [...comparisonProblems(text), ...wordProblems(pkg, text), ...unreadProblems(pkg, text, readersOf(pkg))];
 }
 
-/** The core's math readers and this kind's: true for a text with only true math code can read. */
-/** A division with a remainder ("15 ÷ 6 = 2 R 3"): falseClaims reads it whole, as the core does (tutor.ts). */
 const REMAINDER_FORM = /\d+\s*(?:÷|\/|divided by)\s*\d+\s*(?:=|is|equals|makes)\s*\d+\s*(?:R|r|remainder|with a remainder of|with remainder)\s*\d+/g;
 
 function trueMath(pkg: OperationPackage, text: string): boolean {
@@ -353,8 +295,6 @@ function trueMath(pkg: OperationPackage, text: string): boolean {
     falseClaims(x).length === 0 && claimProblems(pkg, x).length === 0);
 }
 
-// ---------- The kind ----------
-
 function fitsShape(pkg: OperationPackage): boolean {
   const word = answerWord(pkg);
   if (word === null) return false;
@@ -362,7 +302,6 @@ function fitsShape(pkg: OperationPackage): boolean {
   const claim = claimStepOf(pkg);
   const compare = compareStepOf(pkg);
   if (claim) {
-    // The claim's computed side is what the operation gives, and its word is code's.
     const c = sessionClaim(pkg);
     if (!c || c.word !== word || compare) return false;
     if (pkg.operation.kind !== "place-value") {
@@ -378,17 +317,9 @@ function fitsShape(pkg: OperationPackage): boolean {
   return compare.left === left && compare.right === right && comparisonAnswer(op).value.toLowerCase() === word && printedComparison(pkg.text, op);
 }
 
-/** Printed relation words: "greater than", ">", "less than", "<". */
 const PRINTED_GREATER = /\b(?:greater|bigger|larger|more|higher|more likely) than\b|>/i;
 const PRINTED_LESS = /\b(?:less|smaller|fewer|lower|less likely) than\b|</i;
 
-/**
- * Pre-launch check 2: a printed claim names the stored relation and no other. "Is 6 × 870 greater than 5226?" for a
- * stored greater-than; "True or false: 6 × 6 = 37." for an equal. The stored relation reads the computed side first: when
- * the text prints the shown number before the operation's numbers ("with 1 red, 5 blue and 5 green marbles, red is more
- * likely than the other colours together"), the printed relation is the other way round. A printed "less than" on a
- * stored greater-than keeps the controller.
- */
 function printedRelation(pkg: OperationPackage, claim: Pick<ClaimStep, "relation" | "shown">): boolean {
   const text = plainText(pkg.text);
   const greater = PRINTED_GREATER.test(text);
@@ -402,11 +333,6 @@ function printedRelation(pkg: OperationPackage, claim: Pick<ClaimStep, "relation
   return relation === "greater" ? greater && !less : less && !greater;
 }
 
-/**
- * Pre-launch check 2: a closed comparison's printed question is the stored comparison in its closed form: its sides in
- * their order and its one relation (the stored comparison always asks whether the left side is the greater). "True or
- * false: 5/6 is less than 3/6." on a stored 5/6 > 3/6 keeps the controller.
- */
 function printedComparison(text: string, op: ComparisonOperation): boolean {
   const t = plainText(text).toLowerCase();
   const gt = String.raw`(?:>|is (?:greater|bigger|more) than)`;
@@ -446,13 +372,11 @@ function steps(pkg: OperationPackage): TutorStepFact[] {
 
 function fits(pkg: OperationPackage): boolean {
   if (!fitsShape(pkg)) return false;
-  // Fail closed: every step must be stated with true math the readers check.
   return workSteps(pkg).every((st) => { const w = workText(pkg, st); return !!w && trueMath(pkg, `${w}.`); }) &&
     notes(pkg).every((x) => trueMath(pkg, x));
 }
 
 function workValues(pkg: OperationPackage): number[] {
-  // A rectangle's sides are no wrong answer: "7 by 6" names the bigger rectangle (review of #1013).
   const op = pkg.operation;
   const sides = op.kind === "comparison" && op.context === "rectangle-areas" ? [...op.operands] : [];
   return [...new Set([...pkg.steps.flatMap(stepValues), ...sides])];
@@ -503,14 +427,8 @@ function streamScope(pkg: OperationPackage): { numbers: number[]; expressions: s
   return { numbers, expressions: [...new Set(expressions)] };
 }
 
-/** The first whole-number operation of a step's text ("Multiply the tens: 6 × 4 + 2 = 14" gives "6 × 4 + 2"), or null. */
 const OPERATION_IN = /(\d+(?:\s*[+\-−×÷]\s*\d+)+)\s*=/;
 
-/**
- * The next open step's question in a closed plain form (the core's PLAIN_FORMS): "What is 6 × 4 + 2?", "Is 1440
- * greater than 1436?", "Which is bigger, 42 or 30?", "What is the digit in the thousands place?". Null for a step with
- * no such form (a carried digit written, a count of outcomes): then the core's own line is used.
- */
 function stepQuestion(pkg: OperationPackage, done: readonly string[]): string | null {
   const next = workSteps(pkg).find((st) => !done.includes(st.id));
   if (!next) return null;
@@ -531,7 +449,6 @@ function stepQuestion(pkg: OperationPackage, done: readonly string[]): string | 
   }
 }
 
-/** The true integer equations of the work, as a note may show them. */
 function equationNotes(pkg: OperationPackage): string[] {
   const out: string[] = [];
   const claim = claimStepOf(pkg);
@@ -554,12 +471,10 @@ function draw(pkg: OperationPackage, requests: readonly { offer: string; place?:
   let n = 0;
   for (const d of requests) {
     if (d.offer !== "note") continue;
-    // A note the model names, rebuilt from its values; with no equation, the claim's own one.
     const text = (d.place ? noteFromEquation(d.place) : null) ?? (d.place ? null : equationNotes(pkg)[0] ?? null);
     if (!text) continue;
     const key = `note:${text}`;
     if (drawn.includes(key) || keys.includes(key)) continue;
-    // A claim question has no columns object on the board: the note goes in the main region.
     commands.push({ op: "write", id: noteId(n++), text, place: { region: "main" } });
     keys.push(key);
   }
@@ -589,7 +504,6 @@ export const claimKind: TutorKind = {
   drawings: (pkg) => (equationNotes(pkg).length ? DRAWINGS : []),
   drawingExamples: (pkg) => equationNotes(pkg).slice(0, 1).map((place) => ({ offer: "note", place })),
   draw,
-  // B2: notes only, which need nothing on the board first.
   boardNeeds: () => ({}),
   claimProblems,
   notes,

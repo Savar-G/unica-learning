@@ -55,7 +55,6 @@ function preview(value: unknown): string {
 
 export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail; history: { id: number; text: string }[] }) {
   const router = useRouter(), draft = detail.draft!;
-  // Only the version on screen is loaded: choosing another loads the page again with ?version= (the newest has none).
   const [choosing, startChoosing] = useTransition(), [chosen, setChosen] = useState<number | null>(null);
   const [before, setBefore] = useState(false), [changedOnly, setChangedOnly] = useState(false);
   const version = detail.versions.find(v => v.revision === (detail.shownRevision ?? draft.revision)) ?? detail.versions[0];
@@ -73,7 +72,6 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
   const [notice, setNotice] = useState(""), [requestedRoute, setRequestedRoute] = useState<CommentRoute | "auto">("auto");
   const [progress, setProgress] = useState<EditProgress | null>(null), [progressErrors, setProgressErrors] = useState(0);
   const input = useRef<HTMLTextAreaElement>(null);
-  // UNI-407: a voided book is locked as a printed or shipped one is.
   const lockLine = reviewLockLine(detail.approved?.status), locked = lockLine !== null;
   const active = detail.editBatch?.status === "queued" || detail.editBatch?.status === "running";
   const currentProgress = progress?.id === detail.editBatch?.id ? progress : null;
@@ -108,7 +106,6 @@ export function WorkbookCommentReviewer({ detail, history }: { detail: RunDetail
       update(next) {
         setProgressErrors(0);
         if (!next || next.id !== detail.editBatch?.id || next.status === "done" || next.status === "failed") {
-          // Never reload under an unsaved comment: wait until it is saved or cancelled.
           setProgress(next); if (composing.current) refreshDue.current = true; else router.refresh(); return false;
         }
         setProgress(next); return true;

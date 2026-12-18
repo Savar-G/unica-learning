@@ -1,6 +1,3 @@
-// The clock-time kind of the tutor core (D-345, F5): "What time is 50 minutes after 6:13?", worked by counting on to
-// the next hour, the whole hours, then the minutes ("count-on" steps). Clock times are not numbers the core reads, so
-// this kind reads every clock time in Maya's sentence itself: a sentence with a clock time it cannot check is refused.
 import type { ClockTime, OperationPackage, WorkedStep } from "@/lib/question-package";
 import type { TutorKind, TutorStepFact } from "../tutor-kind";
 
@@ -12,7 +9,6 @@ const clockText = (t: ClockTime) => `${t.hours}:${String(t.minutes).padStart(2, 
 const textOfMinutes = (m: number) => `${Math.floor((m % DAY) / 60)}:${String(m % 60).padStart(2, "0")}`;
 const amount = (m: number) => (m % 60 === 0 && m > 0 ? `${m / 60} ${m === 60 ? "hour" : "hours"}` : `${m} ${m === 1 ? "minute" : "minutes"}`);
 
-/** The amount of time added, in minutes, or null when code cannot read it as whole minutes. */
 function durationMinutes(pkg: OperationPackage): number | null {
   if (pkg.operation.kind !== "time-add") return null;
   const d = pkg.operation.operands[1];
@@ -23,11 +19,6 @@ function durationMinutes(pkg: OperationPackage): number | null {
 
 const countSteps = (pkg: OperationPackage) => pkg.steps.filter((s): s is CountOn => s.kind === "count-on");
 
-/**
- * F5: a 24-hour clock time with no a.m. or p.m. (the Book 1 shape) and whole minutes added, worked only by count-on
- * steps that code proves here: each starts where the last one ended, its minutes are the time between its ends, and
- * the last ends at the answer. A time with a.m. or p.m. keeps the controller: its periods would split Maya's sentences.
- */
 function fits(pkg: OperationPackage): boolean {
   const op = pkg.operation;
   if (op.kind !== "time-add") return false;
@@ -67,7 +58,6 @@ function numberMeaning(pkg: OperationPackage, n: number): string {
   if (n === answer.hours) meanings.push(`right: the hour of the answer time ${clockText(answer)}`);
   for (const st of countSteps(pkg)) if (n === st.minutes) meanings.push(`right: ${amount(st.minutes)} from ${clockText(st.from)} to ${clockText(st.to)}`);
   if (meanings.length) return meanings.join("; ");
-  // The minutes added with no trade of 60 minutes for 1 hour ("6:63").
   if (start.minutes + added >= 60 && n === start.minutes + added) return `a likely mistake: ${start.minutes} + ${added} = ${n} minutes, but an hour has only 60 minutes, so trade 60 minutes for 1 hour`;
   if (start.minutes + added >= 60 && n === start.hours * 100 + start.minutes + added) return `a likely mistake: wrote ${start.hours}:${start.minutes + added}, but an hour has only 60 minutes`;
   if (n === start.hours || n === start.minutes || n === added) return "a number of the question";
@@ -86,19 +76,11 @@ function streamScope(pkg: OperationPackage): { numbers: number[]; expressions: s
   return { numbers: [...new Set(numbers)], expressions: [] };
 }
 
-/** A clock time in a sentence, with a.m. or p.m. when it has one. */
 const CLOCK = String.raw`(\d{1,2}):(\d{2})(?!\d)`;
 const AMOUNT = String.raw`(\d+)\s+(minutes?|mins?|hours?)`;
 const amountMinutes = (n: string, unit: string) => Number(n) * (/^h/i.test(unit) ? 60 : 1);
 const clockMinutes = (h: string, m: string) => Number(h) * 60 + Number(m);
 
-/**
- * The clock-time claims of one sentence that are false, read by this kind (the core reads "6:13" as two numbers).
- * Read and checked: "N minutes after H:MM is H:MM", "H:MM plus N minutes is H:MM", "from H:MM to H:MM is N minutes",
- * "count on N minutes from H:MM to H:MM", and "the answer is H:MM". Fail closed: a time that is not a clock time
- * ("6:63"), a time with a.m. or p.m., and any other sentence that links a clock time to a number or another time is
- * refused.
- */
 export function timeClaimProblems(pkg: OperationPackage, sentence: string): string[] {
   const text = sentence.replace(/[−–]/g, "-");
   if (!new RegExp(CLOCK).test(text)) return [];
@@ -125,7 +107,6 @@ export function timeClaimProblems(pkg: OperationPackage, sentence: string): stri
   read(new RegExp(String.raw`\b(?:from\s+)?${CLOCK}\s+(?:to|until|till)\s+${CLOCK}${REL}${AMOUNT}`, "gi"), (m) => between(clockMinutes(m[1], m[2]), clockMinutes(m[3], m[4]), amountMinutes(m[5], m[6])));
   read(new RegExp(String.raw`\bcount(?:ing)?\s+on\s+${AMOUNT}\s+from\s+${CLOCK}\s+(?:to|until|till)\s+${CLOCK}`, "gi"), (m) => between(clockMinutes(m[3], m[4]), clockMinutes(m[5], m[6]), amountMinutes(m[1], m[2])));
   read(new RegExp(String.raw`\b(?:the\s+(?:whole\s+|final\s+)?answer|the\s+time)${REL}${CLOCK}`, "gi"), (m) => (answer === null ? "this question has no answer time" : clockMinutes(m[1], m[2]) === answer ? null : `the answer is ${textOfMinutes(answer)}, not ${m[1]}:${m[2]}`));
-  // A clock time left that is linked to a number or another time in a form code did not read: refused.
   if (new RegExp(CLOCK).test(rest)) {
     const linked = /\b(?:is|are|=|equals|makes|gives|becomes|became|comes to|will be|would be|gets|lands|plus|minus|after|before|past|later|earlier)\b|[=+]/i.test(rest) || new RegExp(AMOUNT, "i").test(rest);
     const known = new Set([...(pkg.operation.kind === "time-add" ? [minutesOf(pkg.operation.operands[0])] : []), ...countSteps(pkg).flatMap((st) => [minutesOf(st.from), minutesOf(st.to)]), ...(answer === null ? [] : [answer])]);
@@ -142,11 +123,9 @@ export const timeAddKind: TutorKind = {
   numberMeaning,
   workValues,
   streamScope,
-  // No plain form holds a clock time: code's honest line asks for the whole answer.
   stepQuestion: () => null,
   drawings: () => [],
   draw: () => ({ commands: [], keys: [] }),
-  // B2: notes only, which need nothing on the board first.
   boardNeeds: () => ({}),
   claimProblems: timeClaimProblems,
   notes: () => ["Count on to the next hour first, then the whole hours, then the minutes left. An hour has 60 minutes."],

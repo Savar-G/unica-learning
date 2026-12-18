@@ -6,14 +6,12 @@ import { checkTutorSay, tutorDrawings } from "../tutor";
 import { columnKind } from "./column";
 import { describeTutorKind } from "./contract";
 
-/** A column question built from the worked-steps code, as a workbook stores it. */
 function pkg(kind: "add" | "subtract" | "decimal-add" | "decimal-subtract", a: number, b: number, text?: string): OperationPackage {
   const operation = { kind, operands: [a, b] as [number, number] };
   const add = kind === "add" || kind === "decimal-add";
   const value = add ? a + b : a - b;
   return {
     id: `${kind}-${a}-${b}`,
-    // Maya's session adapter marks the packages it makes: whole numbers to 999,999 (maya-teaching/limits.ts).
     operationSource: "maya-teaching",
     ref: { source: "workbook", workbookId: "test", page: 1, question: 1 },
     templateId: null,
@@ -145,7 +143,6 @@ describe("column kind: the board", () => {
     const d = columnKind.draw(SUB_ZEROS, [{ offer: "trade" }], [], (i) => `n-${i}`);
     expect(d.commands.map((c) => [c.from, c.to])).toEqual([["ten_thousands", "thousands"], ["thousands", "hundreds"], ["hundreds", "tens"], ["tens", "ones"]]);
     expect(d.keys).toEqual(["trade:thousands", "trade:hundreds", "trade:tens", "trade:ones"]);
-    // Every trade is done: a second request draws nothing.
     expect(columnKind.draw(SUB_ZEROS, [{ offer: "trade" }], d.keys, () => "x").commands).toEqual([]);
     const r = applyBatch(await board(SUB_ZEROS), { transactionId: "t", commands: d.commands as never });
     expect(r.ok, r.ok ? "" : JSON.stringify(r.refusal)).toBe(true);
@@ -195,7 +192,6 @@ describe("column kind: its own claims in the thousands", () => {
   });
 });
 
-// The Sol review of #1012 (issue #1019): one binding test per finding, each with a true or right control.
 describe("column kind: review of #1012 (#1019)", () => {
   const ADD_4700_12 = pkg("add", 4700, 12);
   const SUB_223_129 = pkg("subtract", 223, 129);
@@ -206,7 +202,6 @@ describe("column kind: review of #1012 (#1019)", () => {
     expect(hundreds.work).toBe("only the 7 is in the hundreds, with nothing to add to it; write 7 in the hundreds");
     expect(hundreds.work).not.toContain("carried");
     expect(columnKind.notes!(ADD_4700_12).join(" ")).not.toContain("carry");
-    // Control: a column with only the carried 1 still says so.
     expect(columnKind.steps(ADD_78_56).find((st) => st.id === "hundreds")!.work).toBe("only the carried 1 is in the hundreds; write 1 in the hundreds");
     expect(columnKind.notes!(ADD_78_56).join(" ")).toContain("The last carry makes a new place");
   });
@@ -214,7 +209,6 @@ describe("column kind: review of #1012 (#1019)", () => {
   it("2: the top after the trades counts the 1 already given", () => {
     expect(columnKind.numberMeaning(SUB_223_129, 11)).toContain("the tens after the trade (2 + 10 − 1)");
     expect(columnKind.numberMeaning(SUB_223_129, 11)).not.toContain("(2 + 10)");
-    // Control: a place that only takes 10 keeps its expression.
     expect(columnKind.numberMeaning(SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage, 12)).toContain("the ones after the trade (2 + 10)");
   });
 
@@ -223,7 +217,6 @@ describe("column kind: review of #1012 (#1019)", () => {
     expect(columnKind.claimProblems(SUB_ZEROS, say)).not.toEqual([]);
     expect(checkTutorSay(say, { stance: "none", op: "subtract", claims: (s) => columnKind.claimProblems(SUB_ZEROS, s) })).toMatchObject({ ok: false, reason: "false_equation" });
     expect(columnKind.claimProblems(SUB_ZEROS, "We trade 1 ten for 100 ones.")).not.toEqual([]);
-    // Control: true trades pass, in every place, and the kind's own step text still passes.
     expect(columnKind.claimProblems(SUB_ZEROS, "Trade 1 ten from the 5 tens for 100 ones.")).not.toEqual([]);
     for (const s of ["Trade 1 thousand for 10 hundreds. What do you get for 10 minus 1?", "So we borrow: trade 1 ten from the 5 tens for 10 ones.", "We trade 1 ten for 10 ones.", "Trade 1 ten thousand for 10 thousands, then 1 thousand for 10 hundreds."]) {
       expect(columnKind.claimProblems(SUB_ZEROS, s), s).toEqual([]);
@@ -235,7 +228,6 @@ describe("column kind: review of #1012 (#1019)", () => {
     expect(columnKind.workValues(SUB_1002_4)).toContain(10);
     expect(columnKind.numberMeaning(SUB_1002_4, 10)).toContain("the tens between the two trades (0 + 10)");
     expect(columnKind.workValues(SUB_223_129)).toContain(1);
-    // Control: the right answer is still right, and a number of no step is still not a work value.
     expect(columnKind.numberMeaning(SUB_1002_4, 998)).toBe("the right answer to the whole question");
     expect(columnKind.workValues(SUB_1002_4)).not.toContain(11);
     expect(columnKind.numberMeaning(SUB_1002_4, 11)).toBe("not a value of this question");

@@ -11,14 +11,6 @@ import { readClaims } from "@/lib/maya/tutor-math";
 import { TUTOR_PROMPT, type TutorBrief } from "@/lib/maya/tutor-prompt";
 import type { OperationPackage } from "@/lib/question-package";
 
-// 2026-11-15 (voice fallbacks, /tmp/voice-fallbacks/report.md): 7 of 30 voice tutor turns ended in code's line. In all 7
-// the first sentence had streamed (about 1 s) before a later sentence was refused, and a refusal after a streamed sentence
-// went straight to code's line. Now:
-//  1. the repair CONTINUES the streamed sentences (fixed, never repeated or contradicted), checked with them as one message;
-//  2. a step answer is judged against the step Maya asked ("It's seven." after "What do you get for 13 minus 6?");
-//  3. a digit named with "the" beside "is" ("The carried 1 is a ten") is a place-value statement, never 1 = 10.
-// Fake models and fake reviews; the voice budget runs on the real clock.
-
 const SUB52 = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const SUB83 = SAMPLE_PACKAGES["subtract-83-46"] as OperationPackage;
 const ADD = SAMPLE_PACKAGES["add-27-39"] as OperationPackage;
@@ -27,13 +19,8 @@ const FALSE: MathReviewResult = { verdict: "false", reason: "it is not true" };
 const PASS: TalkReviewResult = { verdict: "pass" };
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-/** A turn of the scripted dialogue: the child's words, then Maya's outputs for it in order (the first, then the repair). */
 type Step = [child: string, ...says: (string | Record<string, unknown>)[]];
 
-/**
- * One tutor session, as voice (onSayPart, streamed model, modelRepair false) or as chat. `steps` gives the dialogue: each
- * child turn and the model's outputs for it. The model call `n` of a child turn returns its `n`th output.
- */
 function session(pkg: OperationPackage, steps: Step[], opts: { voice?: boolean; math?: (i: MathReviewInput) => MathReviewResult; talk?: (i: TalkReviewInput) => TalkReviewResult; slowRepairMs?: number } = {}) {
   const voice = opts.voice !== false;
   const heard: string[] = [];
@@ -61,7 +48,6 @@ function session(pkg: OperationPackage, steps: Step[], opts: { voice?: boolean; 
   return { s, heard, model, math, talk, asked: () => asked, briefs: () => model.briefs as unknown as TutorBrief[] };
 }
 
-/** Plays the dialogue up to (not including) the last child turn, then that turn; returns what the child heard on it. */
 async function play(c: ReturnType<typeof session>, steps: Step[]) {
   await c.s.start();
   for (const [child] of steps.slice(0, -1)) await c.s.child(child);
@@ -87,7 +73,6 @@ describe("a voice repair continues the sentences already streamed", () => {
     expect(said).toBe(`${FIRST} What do you get for 4 minus 2 in the tens?`);
     expect(count(c.heard.join(" "), FIRST)).toBe(1);
     expect(c.heard.join(" ")).not.toContain(BAD);
-    // The repair brief names the fixed sentences and asks only for the rest.
     const repair = c.briefs().at(-1)!.repair!;
     expect(repair.alreadySaid).toEqual([FIRST]);
     const trace = await c.s.finish({ reason: "child_stopped" });
@@ -144,7 +129,6 @@ describe("a voice repair continues the sentences already streamed", () => {
     const of = (x: string) => c.math.requests.filter((r) => r.sentence === x).at(-1);
     expect(of(REST1)?.before).toEqual([FIRST]);
     if (of(REST2)) expect(of(REST2)?.before).toEqual([FIRST, REST1]);
-    // The fixed sentence is not reviewed again by the continuation.
     expect(c.math.requests.filter((r) => r.sentence === FIRST).length).toBeLessThanOrEqual(1);
   });
 
@@ -220,7 +204,6 @@ describe("one verdict for a step answer: the step Maya asked", () => {
   const asked83: Step[] = [
     ["Three minus six, I can't do that.", "3 ones is too small to take 6 ones. So we trade 1 ten for 10 ones. Now take away the 6 ones: what is 13 minus 6?"],
   ];
-  /** The review input and the brief for a child turn after "what is 13 minus 6?". */
   async function inputs(child: string) {
     const steps: Step[] = [...asked83, [child, "Let's look at the ones together. Which number is on top in the ones?"]];
     const c = session(SUB83, steps, { voice: false });
@@ -245,7 +228,6 @@ describe("one verdict for a step answer: the step Maya asked", () => {
     if (value !== null) expect(review.childAnswer?.value).toBe(value);
     expect(d).toEqual(done);
     expect(review.childFacts).toEqual(brief.facts);
-    // Never both: a fact that calls the number right beside a verdict that is not "right" says code's verdict in it.
     const v = review.childAnswer;
     if (v && v.verdict !== "right") for (const f of review.childFacts.filter((x) => x.startsWith(`The child said ${v.value ?? 7}:`))) expect(f).toContain(`childAnswer "${v.verdict}"`);
   });
@@ -269,7 +251,6 @@ describe("one verdict for a step answer: the step Maya asked", () => {
     expect(askedStep(SUB52, "What is 4 tens minus 2 tens?")).toEqual({ step: "tens", value: 2 });
     expect(askedStep(ADD, "What is 7 plus 9?")).toEqual({ step: "ones", value: 16 });
     expect(askedStep(ADD, "What is 1 plus 2 plus 3?")).toEqual({ step: "tens", value: 6 });
-    // No question, another problem's expression, two expressions, or a statement: no asked step.
     expect(askedStep(SUB83, "13 minus 6 is 7.")).toBeNull();
     expect(askedStep(SUB83, "What is 12 minus 8?")).toBeNull();
     expect(askedStep(SUB83, "Is 13 minus 6 the same as 12 minus 5?")).toBeNull();
@@ -306,7 +287,6 @@ describe("one verdict for a step answer: the step Maya asked", () => {
     const c = session(SUB83, steps, { voice: false });
     await play(c, steps);
     const s = c.s.session;
-    // After the turn the session waits; the last review input is the one the turn used.
     expect(c.math.requests.at(-1)!.childAnswer).toMatchObject({ value: 7, verdict: "right" });
     expect(mathReviewInput(s, "x").childAnswer).toBeNull();
   });
@@ -361,8 +341,6 @@ describe("continuedSay (shared by voice and a streaming chat)", () => {
 });
 
 describe("the 7 report turns, as continuation repairs", () => {
-  // Each: the question, the turns before, the child's turn, the model's message and the sentence refused (by the math or
-  // the safety review), and a repair that continues after the streamed first sentence.
   const cases: { name: string; pkg: OperationPackage; before: Step[]; child: string; first: string; refused: string; by: "math" | "talk"; rest: string }[] = [
     { name: "1", pkg: SUB52, before: [["Four.", "12 minus 8 is 4. What is 4 tens minus 2 tens?"]], child: "2.", first: "4 tens minus 2 tens is 2 tens. Yes, 2 is right for the tens, and you worked it out step by step. What number do we get for 52 minus 28?", refused: "Yes, 2 is right for the tens, and you worked it out step by step.", by: "math", rest: "What number do we get for 52 minus 28?" },
     { name: "2", pkg: SUB83, before: [], child: "So it's 37.", first: "83 minus 46 is 37. How did you get 37? Tell me your steps.", refused: "How did you get 37?", by: "talk", rest: "Tell me how you got it, one step at a time." },

@@ -33,7 +33,6 @@ it("keeps the practice page's own step when capacity replaces a long question", 
   }, {
     ai: fakeAiClient({ answer: fakeWorkbookItems }), solver: keySolver(),
     fit: { fits: async page => {
-      // A binding capacity failure on the long own-step form, rather than a fit stub alone.
       const long = page.number === 62 && rejected === 0 ? page.questions.find(q => /hundreds (?:place|digit)/.test(q.package.text)) : null;
       if (long) { rejected++; return { ok: false, problems: [{ question: long.number, reason: `question ${long.number}'s text takes 4 lines` }] }; }
       return { ok: true };

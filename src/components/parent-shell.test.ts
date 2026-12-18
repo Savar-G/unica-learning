@@ -72,7 +72,6 @@ describe("the cleaner frame (#1024)", () => {
     expect(top.querySelector('form[action="/api/desk/open"] button')?.textContent).toContain("Open the desk");
     expect(top.querySelector(".pd-kid b")?.textContent).toBe("omar");
     expect(top.querySelector(".pd-top-name")?.textContent).toBe("omar");
-    // One desk form and one pill in the whole frame, so nothing is sent twice.
     expect(host.querySelectorAll('form[action="/api/desk/open"]')).toHaveLength(1);
     expect(host.querySelectorAll(".pd-kid")).toHaveLength(1);
   });
@@ -97,7 +96,6 @@ describe("one desk button, and no stylesheet that depends on :has() for it (#102
     expect(host.querySelector(".pd-shell")?.classList.contains("pd-name-desk")).toBe(true);
     await go("/account/settings");
     expect(host.querySelector(".pd-shell")?.classList.contains("pd-name-desk")).toBe(false);
-    // A child on the test page has no name line, so the header keeps its desk.
     address.pathname = "/account";
     address.child = null;
     await act(async () => root.render(createElement(ParentShell, { ...shellProps, kids: [{ ...kid("asha"), opensOn: "start_test" }] })));
@@ -112,7 +110,6 @@ describe("one desk button, and no stylesheet that depends on :has() for it (#102
   });
 });
 
-/** The frame's stylesheet as rules: the whole selector list, its declarations and the @media condition around it (one level). */
 function cssRules(css: string): { media: string | null; selector: string; body: string }[] {
   const out: { media: string | null; selector: string; body: string }[] = [];
   const read = (text: string, media: string | null) => {
@@ -136,7 +133,6 @@ function cssRules(css: string): { media: string | null; selector: string; body: 
 const frameCss = cssRules(readFileSync("src/components/parent-shell.css", "utf8"));
 const laptop = "(min-width: 900px)";
 const phone = "(max-width: 899px)";
-/** The declarations of every rule whose selector list matches, in file order. */
 const declared = (selector: RegExp, media?: string | null) => frameCss.filter(r => selector.test(r.selector) && (media === undefined || r.media === media)).map(r => r.body);
 
 describe("the frame's stylesheet (#1024)", () => {
@@ -148,7 +144,6 @@ describe("the frame's stylesheet (#1024)", () => {
     expect(desk).toHaveLength(1);
     expect(desk[0]).toMatch(/display:\s*none/);
     expect(declared(/\.pd-name-row h1$/, laptop).join(";")).toMatch(/clip:\s*rect\(0 0 0 0\)/);
-    // The row itself is never clipped: that left the desk invisible but still focusable.
     expect(declared(/^\.pd-name-row$/).join(";")).not.toMatch(/clip:|position:\s*absolute/);
   });
   it("does not let the header's actions shrink, so a long name wraps instead of scrolling the page sideways", () => {
@@ -162,7 +157,6 @@ describe("the frame's stylesheet (#1024)", () => {
   it("keeps the goal card's light yellow and the phone note's tint out of the white-card restyle", () => {
     const white = frameCss.find(r => r.selector.includes(".rpt-call") && /background:\s*#fff/.test(r.body));
     expect(white?.selector).toContain(":not(.acct-goal, .acct-phone)");
-    // Only the :not() names them: no rule here gives either card a background of its own.
     expect(frameCss.filter(r => /(?<!:not\()\.acct-goal|\.acct-phone/.test(r.selector.replace(/:not\([^)]*\)/g, "")) && /background/.test(r.body))).toEqual([]);
   });
   it("draws the desk button's outline in the darker grey", () => {

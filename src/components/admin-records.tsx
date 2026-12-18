@@ -31,7 +31,6 @@ export function EmailTable({ emails }: { emails: EmailRow[] }) {
 
 type People = { parent?: ParentRow | null; child?: ChildRow | null };
 
-/** `isTest`: tag a test family's row (only while "Show test families" is on). */
 export function CardsTable({ cards, isTest }: { cards: (CardSetupRow & People)[]; isTest?: (parentId: string) => boolean }) {
   return <Table label="Cards" head={["Updated (Pacific)", "Family", "Child", "Plan", "Monthly price", "Card saved (Pacific)", "Stripe", "Report", "Plan start", "Workbook emails"]} empty="No card setups.">
     {cards.map((c) => {
@@ -44,26 +43,19 @@ export function CardsTable({ cards, isTest }: { cards: (CardSetupRow & People)[]
   </Table>;
 }
 
-/** What the card's plan evidence says before any start: started, or unknown (check Stripe). Nothing when no start completed. */
 export function PlanStartNote({ card: c }: { card: CardSetupRow }) {
   return c.planStarted === true ? <span className="adm-note">Plan started.</span> : c.planStarted !== false ? <span className="adm-note">Check the plan in Stripe before starting a free month.</span> : null;
 }
 
-/** The card's plan start control: the stuck start's recovery, else the start (or why it cannot start yet). Plans and delivery shows it too. */
 export function PlanStartAction({ card: c }: { card: CardSetupRow & People }) {
   return c.stuckPlanStart ? <PlanStartStuck parentId={c.parent_id} cardId={c.id} child={c.child?.first_name ?? "this child"} generation={c.stuckPlanStart} allowInitialStart={c.planStarted === false && !!c.firstWorkbook?.delivered} familyWindow={c.familyWindow} />
     : c.planStarted === false ? c.card_saved_at && c.stripe_customer_id ? <StartGate card={c} /> : "-" : null;
 }
 
-/** The card's workbook emails: preview, send and history. Plans and delivery shows it too. */
 export function CardEmails({ card: c }: { card: CardSetupRow & People }) {
   return c.card_saved_at && c.parent && c.child ? c.workbookEmails ? <WorkbookEmails cardId={c.id} parentName={c.parent.name} parentEmail={c.parent.email} childName={c.child.first_name} records={c.workbookEmails ?? []} observedAt={c.workbookEmailsReadAt ?? 0} /> : <span className="adm-note">Workbook email history is unavailable. Reload this page.</span> : "-";
 }
 
-/**
- * The start button shows only when the child's workbook 1 has its delivery receipt, as the start route requires. Without one,
- * the card shows the route's sentence and a link to workbook 1 (or to the child, before a workbook 1 exists).
- */
 function StartGate({ card: c }: { card: CardSetupRow & People }) {
   const child = c.child?.first_name ?? "this child";
   if (c.firstWorkbook?.delivered) return <StartPlan parentId={c.parent_id} cardId={c.id} child={child} familyWindow={c.familyWindow} />;

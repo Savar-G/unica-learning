@@ -6,7 +6,6 @@ import { replayWorkbookPreviewAny, type WorkbookPreviewRecord, type WorkbookPrev
 import { evaluateBook1Preview } from "./workbook-book1-preview";
 import type { WorkbookPreviewRequest } from "./workbook-progress-source";
 
-// Captured synthetic records from the version 1 and 2 engines, before the version 3 work.
 function fixture(name: string): { actor: string; request: WorkbookPreviewRequest; record: WorkbookPreviewRecord } {
   return JSON.parse(gunzipSync(readFileSync(new URL(`./test-fixtures/${name}`, import.meta.url))).toString("utf8"));
 }

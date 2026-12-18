@@ -5,11 +5,6 @@ import { adminClient } from "@/lib/supabase-auth";
 import { routeWorkbookRun } from "@/lib/workbook-job-store";
 import { runWorkbookJobNow } from "@/lib/workbook-job-server";
 
-// D-200: "Run on the server with the API" on a run that waits for the Mac (the worker is off or asleep). Moves the run
-// to the server (runner 'server', so the worker no longer takes it) when no one is working on it (queued, or running
-// with no holder or no progress for 6 minutes), then runs the job here after the response, with the API. Answers
-// { ok: true } or { ok: false, error: "busy" } (someone is working on it, or it ended). Admins only: everyone else 404.
-
 export const maxDuration = 300;
 
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/workbook-runs/[id]/server">) {

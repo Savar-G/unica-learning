@@ -1,5 +1,3 @@
-// Workbook requests use the selected ChatGPT subscription through Codex CLI.
-// No API keys, service tools, project instructions, hooks, or saved conversations.
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { isAbsolute, join } from "node:path";
@@ -8,10 +6,8 @@ import { recordAiUsage, type AiUsageTag } from "@/lib/ai-usage";
 import { nodeSpawn, SubscriptionUnavailable, type Spawner } from "@/lib/ai-claude-cli";
 
 export const CODEX_SAMPLE_MODEL = "gpt-6.1-sol";
-/** Stored identity includes the fixed configuration for call logs and resume checks. */
 export const CODEX_SUBSCRIPTION_MODEL = `codex/${CODEX_SAMPLE_MODEL};reasoning=high;auth=chatgpt`;
 
-/** No inherited account selection, API keys or provider configuration reaches the process. */
 function codexEnv(configDir: string, env: Record<string, string | undefined>) {
   if (!isAbsolute(configDir)) throw new Error("WORKBOOK_CODEX_HOME must be an absolute Codex account directory");
   const childEnv: Record<string, string> = { CODEX_HOME: configDir };
@@ -21,7 +17,6 @@ function codexEnv(configDir: string, env: Record<string, string | undefined>) {
   return childEnv;
 }
 
-/** Local checks only. Never starts a model request or changes the selected login. */
 export async function codexCliPreflight({ configDir, env = process.env, spawn = nodeSpawn, signal = new AbortController().signal }: {
   configDir: string;
   env?: Record<string, string | undefined>;
@@ -30,7 +25,6 @@ export async function codexCliPreflight({ configDir, env = process.env, spawn = 
 }): Promise<void> {
   const childEnv = codexEnv(configDir, env);
   signal.throwIfAborted();
-  // Require a file login in this home. A missing home must never select a shared keychain login.
   let auth: { auth_mode?: string; tokens?: { access_token?: string } };
   try {
     auth = JSON.parse(await readFile(join(configDir, "auth.json"), { encoding: "utf8", signal }));
@@ -62,7 +56,6 @@ export async function codexCliPreflight({ configDir, env = process.env, spawn = 
   signal.throwIfAborted();
 }
 
-/** A text-only, schema-constrained request on an explicitly selected subscription. */
 export function codexCliClient({
   configDir, env = process.env, spawn = nodeSpawn, timeout = 300_000, usage,
 }: {

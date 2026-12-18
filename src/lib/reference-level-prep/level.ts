@@ -8,9 +8,7 @@ import { TOPICS_PER_LEVEL, type LevelKey } from "./types";
 
 export interface LevelInputs {
   key: LevelKey;
-  // The method record of each topic, in the order of the topics, each checked against the page records of now.
   methods: TopicMethodRecord[];
-  // The verified page records of the level: no machine_read record.
   pages: PageRecord[];
 }
 
@@ -27,8 +25,6 @@ export function makeLevelKey(source: unknown, level: unknown, unicaLevel: unknow
   return { ok: true, key: { source: made.key.source, level: made.key.level, unicaLevel } };
 }
 
-// The page records, the contents record and one method record for each topic of the contents chart. Each method record
-// must still hold the facts that code computes from the page records: a stale record stops the reports.
 export async function readLevel(key: LevelKey, recordsDir: string, methodsDir: string): Promise<LevelRead> {
   const loaded = await loadLevelRecords(recordsDir);
   if (!loaded.ok) return loaded;

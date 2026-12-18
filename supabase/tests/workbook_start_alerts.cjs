@@ -1,4 +1,3 @@
-// Runs only in the disposable checkout cluster. Freeze time with a single transaction.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 
@@ -21,7 +20,6 @@ module.exports = async function testStartAlerts({ db, migration }) {
       assert.equal(row.can_claim, row.role === "service_role");
       assert.equal(row.can_access, false);
     }
-    // Keep other suites' synthetic families outside the eligibility set.
     await db.query("update parents set deletion_requested_at = now()");
     await db.query("insert into bank_levels(id,status) values ('alert-level','live')");
     const parent = randomUUID(), child = randomUUID(), attempt = randomUUID();

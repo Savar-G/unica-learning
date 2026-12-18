@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ACK_LIMIT_MS, ACK_NOT_STREAMED_MS, ACK_PHRASES, acknowledgementProblem, nextAcknowledgement } from "./maya-voice-ack";
 
-// A word list of its own, so a change to the rule cannot quietly pass the bank.
 const FORBIDDEN = /\d|\b(?:zero|one|two|three|four|five|six|seven|eight|nine|ten|first|second|third|half|ones|tens|hundreds|place|column|digit|number|add|plus|sum|minus|subtract|take|times|multiply|divide|equal|carry|borrow|regroup|write|look|check|try|answer|right|wrong|correct)\b/i;
 
 describe("the acknowledgement bank (gate check, #532, D-195)", () => {
@@ -17,9 +16,9 @@ describe("the acknowledgement bank (gate check, #532, D-195)", () => {
   });
 
   it.each([
-    "Mm-hm, let me look.", // the issue's example: "look" is a work word, and "Mm-hm" can sound like yes
+    "Mm-hm, let me look.",
     "Mm-hm, let me think.",
-    "I'm thinking.", // it claims a state of mind for an AI
+    "I'm thinking.",
     "Hmm, I'm thinking.",
     "Okay, let me think.",
     "Let me think, you got it.",

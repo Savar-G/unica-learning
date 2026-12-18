@@ -8,11 +8,6 @@ import { supabaseCommentStore } from "./comments";
 import type { SheetReviewDeps } from "./load";
 import { supabaseRenderCache } from "./render-cache";
 
-// The seams of the sheet review on the server (UNI-268): Supabase with the secret key (every bank table and the render
-// bucket are service-role only, read after the admin check), and the pinned Typst of the book job (the staged linux
-// program in a Vercel function, the installed one on a laptop).
-
-/** The seams, or null when the secret key is not set. */
 export function sheetReviewDeps(): SheetReviewDeps | null {
   const db = adminClient();
   if (!db) return null;
@@ -25,7 +20,6 @@ export function sheetReviewDeps(): SheetReviewDeps | null {
   };
 }
 
-/** The name a review or comment is recorded under: the admin's admin_users name, else the email. */
 export async function reviewerName(userId: string, email: string): Promise<string> {
   const db = adminClient();
   const { data, error } = db ? await db.from("admin_users").select("name").eq("user_id", userId).limit(1) : { data: null, error: null };

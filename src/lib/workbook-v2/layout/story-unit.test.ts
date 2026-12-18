@@ -7,8 +7,6 @@ import type { StoryPlace } from "./template-types";
 import { TEMPLATES } from "./templates";
 import { roleTextWidth } from "./text-width";
 
-// Disproved if a wide unit moves only its own box (the boxes leave one column), puts the unit under the box, or moves a
-// box when every unit fits right of it.
 const places = TEMPLATES.get("stories-1x3")!.sides.front.places as readonly StoryPlace[];
 const story = (unit: string) => ({ kind: "story", unit }) as unknown as Face;
 
@@ -26,7 +24,6 @@ describe("the unit of a word problem", () => {
       expect(place.answer.x, `box ${i + 1}`).toBeCloseTo(places[i].answer.x - over, 6);
       expect(place.reach.x).toBeCloseTo(places[i].reach.x - over, 6);
       expect(place.work.w).toBeCloseTo(places[i].work.w - over, 6);
-      // Right of the box, on its line: never under it.
       expect(place.unit.y).toBe(places[i].unit.y);
       expect(place.unit.x).toBeGreaterThan(place.answer.x + place.answer.w);
       expect(place.unit.x + place.unit.w).toBeCloseTo(places[i].unit.x + places[i].unit.w, 6);

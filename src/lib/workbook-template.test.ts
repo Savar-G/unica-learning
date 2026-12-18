@@ -11,22 +11,14 @@ import { generatedDayTime } from "@/lib/workbook-feedback-check";
 import { Window } from "happy-dom";
 import type { Block, DayContent } from "@/lib/workbook-page";
 
-// The workbook templates (#310) through the renderer with the fake print engine: every page type of the sample books
-// has a layout and prints its number and QR code, the rendered book is one the store takes, and the template's fit
-// check fails a page whose content overflows a slot, a slot holding more than it takes, or writing space smaller than
-// DESIGN.md allows, naming the page, the slot and the question. src/lib/workbook-template-chromium.test.ts lays the same
-// pages out in real Chromium.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const WORKBOOK = "55555555-5555-4555-8555-000000000002";
 const book = (level: string, testWorkbook = false) =>
   sampleBook({ level, workbookId: WORKBOOK, childId: CHILD, child: "Mateo", number: 2, testWorkbook }).draft;
 const render = (draft: WorkbookDraft, engine: PrintEngine = fakePrintEngine()) => renderWorkbook({ draft, parentId: PARENT, template: workbookTemplate(), engine });
-/** A book of one page. */
 const only = (draft: WorkbookDraft, p: DraftPage): WorkbookDraft => ({ ...draft, pages: [p] });
 const first = (draft: WorkbookDraft, type: string) => draft.pages.find((p) => p.type === type)!;
-/** The content area where DESIGN.md puts it: 688 by 720 under the header. */
 const AREA = { "1 slot-content": { x: 64, y: 210, width: 688, height: 720 } };
 const parsedPage = (html: string) => {
   const root = new Window().document.createElement("div");
@@ -65,7 +57,6 @@ describe("where answer boxes print (#1212)", () => {
   it("asks a Challenge card's written reason in the question, once", () => {
     const { root } = html("challenge-yes-no");
     const [first, second] = [...root.querySelectorAll('[data-measure^="question-"][data-measure$="-content"]')].map((e) => e.textContent);
-    // (The first question's text lacks the prompt: it is added. The second already asks it: it is not repeated.)
     expect(first).toBe("Is 24 a multiple of 6? How do you know?");
     expect(second).toBe("True or false: every even number is a multiple of 4. How do you know?");
   });
@@ -74,10 +65,8 @@ describe("where answer boxes print (#1212)", () => {
     const { root } = html("show-what-you-know");
     expect(root.querySelectorAll(".tc .lab")).toHaveLength(0);
     const cards = [...root.querySelectorAll(".tc")];
-    // Every card, with or without work space, has its box in the action row at the foot; none beside the question.
     expect(cards.filter((c) => c.querySelector(".act .ab"))).toHaveLength(cards.length);
     expect(root.querySelectorAll(".tc .q .rgs .ab")).toHaveLength(0);
-    // A saved legacy page keeps its layout (the box beside the question), minus the label its work space used to print.
     const legacy = html("show-what-you-know", 12, false).root;
     expect(legacy.querySelectorAll(".tc .lab")).toHaveLength(0);
     expect(legacy.querySelectorAll(".tc .q .rgs .ab")).toHaveLength(6);
@@ -90,7 +79,6 @@ describe("where answer boxes print (#1212)", () => {
     const cmp = root.querySelector(".q.cmp-item .cmp")!;
     expect([...cmp.children].map((e) => e.classList.contains("rg") ? "box" : e.textContent)).toEqual(["278", "box", "578"]);
     expect(root.querySelector(".q.cmp-item .rgs")?.children.length ?? 0).toBe(0);
-    // A saved legacy page keeps its layout: the box stays among the answers beside the question.
     const legacy = html("quick-check", 12, false).root;
     expect(legacy.querySelector(".cmp")).toBeNull();
     expect(legacy.querySelector(".cmp-item")).toBeNull();
@@ -133,14 +121,12 @@ describe("where answer boxes print (#1212)", () => {
     } };
     const root = parsedPage(workbookTemplate().page(page, { qr: "", qrUrl: "" }, { ...ANSWER_LAYOUT_BOOK, pages: [page] })!);
     const box = root.querySelector('[data-measure="question-1-answer"]');
-    expect(box?.getAttribute("style")).toMatch(/^width:154px/); // 1,200.00
+    expect(box?.getAttribute("style")).toMatch(/^width:154px/);
     expect(box?.previousElementSibling?.textContent).toBe("$");
   });
 });
 
 describe("the workbook templates", () => {
-  // Cedric's printed pages (2026-11-13, #1116): a child's four digits did not fit a 64 px box. A 4-digit answer prints
-  // in a 96 px box; a 3-digit answer keeps its 64 px box.
   it("prints a 4-digit answer box 96 px wide and keeps a 3-digit one at 64 px", () => {
     const draft = book("U16"), p = first(draft, "practice");
     const answer = (value: number) => (q: DraftPage["questions"][number]) => {
@@ -154,7 +140,6 @@ describe("the workbook templates", () => {
     expect(width(page.questions[1].number)).toBe(64);
   });
 
-  // Savar's print review (2026-11-09): "Remember these" reads "Review", never twice on a page, and "Remember" once.
   describe("Review and Remember, said once", () => {
     const review = (title: string, blocks: (n: number[]) => Block[]) => {
       const draft = book("U16"), p = first(draft, "practice");
@@ -182,13 +167,11 @@ describe("the workbook templates", () => {
       expect(pill.said).toEqual(["Review"]);
       expect(pill.root.querySelector(".chip.c-rv")?.textContent).toBe("Review");
     });
-    // (The review of 42bd5a6d: the fit check's plan split a block in two grids the printed page kept as one.)
     it("plans the grids the printed page prints, one shared decision (reviewLayout)", () => {
       const draft = book("U16"), p = first(draft, "practice");
       if (p.content?.kind !== "day") throw new Error("not a day");
       const n = p.questions.map(q => q.number).slice(0, 6);
       expect(n).toHaveLength(6);
-      // Three own questions and three review ones: an odd part each side of the split.
       const at = (title: string): DraftPage => ({ ...p, questions: p.questions.filter(q => n.includes(q.number)),
         content: { ...p.content as DayContent, title, consistentLayout: true, blocks: [{ slot: "on-your-own", items: n, reviewFrom: n[3] }] } });
       const grids = (page: DraftPage) => {
@@ -329,7 +312,6 @@ describe("the workbook templates", () => {
     const html = workbookTemplate().page(plan, { qr: "", qrUrl: "" }, draft)!;
     const minutes = plan.content.rows.map(r => generatedDayTime(draft.pages.filter(p => p.content?.kind === "day" && p.content.day === r.day)).requiredMinutes);
     expect(html).toContain(`About ${Math.ceil(Math.max(...minutes))} minutes a day, plus Extra if there's time.`);
-    // Page 2 says Extra once: the line ends at "plus Extra if there's time." (Savar, 2026-11-09: 5 days a week).
     expect(html).toContain("Do the days in order, 5 days a week.");
     expect(html).toContain(", then choose Scan pages.");
     expect(html).toContain("<span>5 days a week</span>");
@@ -555,13 +537,11 @@ describe("the fit check", () => {
     const c = stories.content!;
     if (c.kind !== "day") throw new Error("not a day page");
     const story = c.blocks.find((b) => b.slot === "word-problems")!.items[0];
-    // (From U4 the stories carry work boxes and no How do you know? line, Savar 2026-11-04.)
     expect(c.blocks.some((b) => b.slot === "how-do-you-know")).toBe(false);
     const boxed = await render(only(draft, stories), fakePrintEngine({ rects: { ...AREA, [`1 region-${story}-work`]: { x: 64, y: 300, width: 500, height: 30 } } }));
     expect(boxed.status === "failed" && boxed.problems.map((p) => [p.question, p.slot, p.reason.replace(/^.*: /, "")])).toEqual([
       [story, "word-problems", `question ${story}'s work box height is 30 px; the design allows no less than 64`],
     ]);
-    // A parent-led stories page (U1 to U3) keeps its writing lines.
     const early = book("U3");
     const page = early.pages.find((p) => p.content?.kind === "day" && p.content.blocks.some((b) => b.slot === "how-do-you-know"));
     if (!page || page.content?.kind !== "day") return;
@@ -634,7 +614,6 @@ describe("a pattern item's choices", () => {
   });
 });
 
-// #1215: "Which is prime? A) 22 B) 17 Write A or B." printed its options inline with a loose "A B" beside it.
 describe("lettered choices", () => {
   const lettered = (text: string, answer: "A" | "B") => {
     const draft = book("U16"), p = first(draft, "practice");
@@ -655,7 +634,6 @@ describe("lettered choices", () => {
     expect(root.querySelector(`[data-measure="question-${n}"]`)?.textContent).not.toMatch(/Write A or B/);
   });
 
-  // CodeRabbit on #1230: a warm-up fact row has no room for an options row, so it keeps the sentence whole and circles A or B.
   it.each(["Which is prime? A) 22  B) 17  Write A or B.", "Which is prime? A) 22  B) 17  Circle A or B."])("keeps a lettered warm-up fact whole: %s", (text) => {
     const draft = book("U8"), p = draft.pages.find((x) => x.content?.kind === "day" && x.content.blocks.some((b) => b.slot === "warm-up"))!;
     if (p.content?.kind !== "day") throw new Error("not a day");

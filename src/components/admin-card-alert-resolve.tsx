@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 
 const FAILED = "This alert could not be marked resolved. Refresh this page before you try again.";
 
-/** Marks one card alert resolved after the team followed up. One press, then the page reloads its list. No polling. */
 export function CardAlertResolve({ id }: { id: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

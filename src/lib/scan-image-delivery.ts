@@ -10,11 +10,6 @@ const active = (p: PhotoRow) => p && scanPhotoIsActive(p, Date.now());
 const readPhoto = (session: Session, id: string) =>
   session.db.from("scan_photos").select("id,parent_id,child_id,state,created_at,expires_at,sent_at").eq("id", id).maybeSingle();
 
-/**
- * Serves one file of a photo: every photo, crop and straightened page goes through here. RLS scopes the read to the owner or
- * an authorized admin, and no object path or signed URL reaches the browser. `path` gives the file for the photo's family,
- * or null when there is none. All checks run again after the Storage read, because a delete or sign-out can land during it.
- */
 export async function deliverScanFile(session: Session, id: string, path: (photo: NonNullable<PhotoRow>) => string | null | Promise<string | null>,
   allowed: (photo: PhotoRow) => boolean | null | Promise<boolean | null> = active) {
   const { data: photo } = await readPhoto(session, id);

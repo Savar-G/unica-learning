@@ -11,15 +11,10 @@ function readRange(value: string): PlacementLevelRange | null {
   return lower <= upper ? { lower, upper } : null;
 }
 
-/** The server setting for new attempts. The resolved range is stored with each attempt's rules. */
 export function placementLiveLevels(value = process.env.ASSESSMENT_V2_LIVE_LEVELS): PlacementLevelRange | null {
   return readRange(value ?? DEFAULT_LIVE_LEVELS);
 }
 
-/**
- * Admission for new attempts. Opening placement levels above 8 does not by itself open new school grades, and no setting
- * opens a grade below V2_MIN_GRADE: Level 2 is a level a Grade 3 child can be placed in, not a grade that can start.
- */
 export function placementLiveGrades(env: Readonly<Record<string, string | undefined>> = process.env): PlacementLevelRange | null {
   const levels = readRange(env.ASSESSMENT_V2_LIVE_LEVELS ?? DEFAULT_LIVE_LEVELS);
   const grades = readRange(env.ASSESSMENT_V2_LIVE_GRADES ?? "1-8");
@@ -31,7 +26,6 @@ export function placementLiveGrades(env: Readonly<Record<string, string | undefi
 
 export const levelVersionSuffix = ({ lower, upper }: PlacementLevelRange) => `/levels-${lower}-${upper}`;
 
-/** School grades that can start a new assessment on the configured levels. */
 export function gradeIsLive(grade: number, range: PlacementLevelRange): boolean {
   return grade >= range.lower && grade <= range.upper;
 }

@@ -9,7 +9,6 @@ const require = createRequire(import.meta.url);
 const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", maxBuffer: 32 << 20 });
 const source = file => !/\.(test|fixtures)\./.test(file) && /\.[cm]?[jt]sx?$/.test(file);
 
-// Read only blobs with potential calls. A deleted caller can still be serving traffic.
 function blobs(root, rev, needle, ...paths) {
   let names;
   try {
@@ -70,8 +69,6 @@ export function inspectCallers(file, text, names) {
 
 const objectBuilder = /^jsonb?_build_object$/i;
 
-// Keep literal keys together with their status and nested fields. A union of keys
-// would miss a missing receipt on just one of two successful return paths.
 function objectShape(expr) {
   const call = expr?.FuncCall;
   if (!objectBuilder.test(call?.funcname.at(-1).String.sval)) return null;
@@ -86,8 +83,7 @@ function objectShape(expr) {
   return fields.sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0);
 }
 
-// PL/pgSQL bodies are opaque in CREATE FUNCTION. Isolate direct RETURN and SELECT
-// constructors with the scanner, then let PostgreSQL parse their argument lists.
+// External (PostgreSQL / libpg_query): PostgreSQL stores PL/pgSQL bodies inside CREATE FUNCTION as opaque string literals rather than parsed AST nodes.
 function replyShapes(body, tokens) {
   const bytes = Buffer.from(body);
   const shapes = new Set();
@@ -109,7 +105,6 @@ function replyShapes(body, tokens) {
 }
 
 function contract(def) {
-  // Locations and parameter defaults are not part of the wire types. Removing a default is breaking.
   const signature = JSON.stringify([def.parameters ?? [], def.returnType],
     (key, value) => key === "location" ? undefined : key === "defexpr" ? true : value);
   const body = def.options?.find(o => o.DefElem.defname === "as")?.DefElem.arg.List.items[0].String.sval ?? "";
@@ -129,7 +124,6 @@ function contract(def) {
 export function verifyRpc(root, base, def) {
   const name = def.funcname.at(-1).String.sval;
   const previous = new Set();
-  // Never infer installation order from the migration filenames. Ambiguous history needs a versioned RPC.
   for (const [, sql] of blobs(root, base, name, "supabase/migrations/*.sql")) {
     for (const { stmt } of statements(sql)) {
       const old = stmt.CreateFunctionStmt;

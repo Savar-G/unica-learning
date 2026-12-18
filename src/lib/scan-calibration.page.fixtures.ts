@@ -3,9 +3,6 @@ import { cropBox, type Calibration, type Raster } from "@/lib/scan-calibration";
 import { blankPage, cropCut, drawBoxOutline, drawDigit, drawMark, drawPrintedContent, drawQr, fillBox, greyRaster, photoJpeg, readDigit, rotatedCorners, uprightCorners } from "@/lib/scan-synthetic";
 import { SCAN_MARKS, type Box, type PagePrintContract, type PhotoContract, type Point } from "@/lib/workbook-print-contract";
 
-// Scan calibration through its public functions, on synthetic pages. Each answer is a seven-segment digit "written" in
-// its box (scan-synthetic.ts), and each crop must read back as its own digit. Adjacent boxes hold other digits, so a map that is off reads
-// the neighbour's digit or nothing. Synthetic ink proves the geometry; it says nothing about reading real handwriting.
 
 export const W = 1275, H = 1650;
 export const REVISION = "a".repeat(28);
@@ -25,11 +22,9 @@ export const page = () => blankPage(W, H);
 export const fill = fillBox;
 export const mark = (r: Raster, m: (typeof SCAN_MARKS)[number]) => drawMark(r, m, POINTS[m]);
 
-/** Where these pages print their QR code. */
 export const QR_BOX: Box = { x: 1020, y: 1440, width: 170, height: 170 };
 
 export const ANSWERS: { box: Box; digit: number }[] = Array.from({ length: 12 }, (_, i) => ({
-  // Twelve boxes in tight rows: a neighbour is 14 pixels away.
   box: { x: 120 + (i % 4) * 268, y: 760 + Math.floor(i / 4) * 214, width: 254, height: 200 }, digit: (i * 7 + 3) % 10,
 }));
 

@@ -2,9 +2,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-// UNI-407: "Void this workbook", through the real control module and its Supabase store, over a stand-in for the one
-// database function it calls (admin_void_workbook). Admins only (404), the site's own origin (403), a reason (400),
-// refusals as 409, a broken database as 503. Every id is invented.
 const h = vi.hoisted(() => ({
   admin: true as boolean,
   db: true as boolean,

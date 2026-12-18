@@ -7,8 +7,6 @@ import { PRINTED_ROLES as ROLE, TYPE_ROLES } from "../type-roles";
 import type { TokenCell } from "./template-types";
 import { runCells } from "./text-run";
 
-// A practice fact prints in one line (Practice-final): one space on each side of its sign and before "=", from the first
-// text cell of its place. Disproved if a fact with other spaces, or a whole line moved from its place, is not refused.
 const PITCH = 0.6 * TYPE_ROLES[ROLE.tokens].size + TYPE_ROLES[ROLE.tokens].tracking;
 const cell = (x: number, w: number): TokenCell => ({ text: { x, y: 100, w, h: 12 }, area: null });
 const fact = (...texts: string[]): FaceToken[] => [...texts.map((text) => ({ text })), { blank: "a" }];

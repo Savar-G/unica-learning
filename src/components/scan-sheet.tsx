@@ -1,6 +1,5 @@
 import { useCallback, type ReactNode } from "react";
 
-/** A bottom sheet on a phone, a centred dialog on a wider screen. A Close button, Esc and the backdrop close it. */
 export function Sheet({ label, opener, onClose, children }: {
   label: string;
   opener?: HTMLButtonElement;
@@ -10,7 +9,6 @@ export function Sheet({ label, opener, onClose, children }: {
   const ref = useCallback((d: HTMLDialogElement | null) => {
     if (!d) return;
     if (typeof d.showModal === "function" && !d.open) { try { d.showModal(); } catch { d.setAttribute("open", ""); } } else d.setAttribute("open", "");
-    // Focus never lands on Delete by itself.
     d.querySelector<HTMLElement>("[data-first-focus]")?.focus();
     return () => {
       if (d.open && typeof d.close === "function") d.close();

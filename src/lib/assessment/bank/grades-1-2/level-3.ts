@@ -1,22 +1,15 @@
-// Level 3 (BC grade 3) for the grades 1-2 bank: the "up" form for a grade 2 child. No fractions: grades 1-2 do
-// not test or report them. Standards: curriculum map, section 1 (3.1-3.14); example items: section 3, grade 3.
-// Province tags: see ./index.ts.
 import { cap, count, draw, NAMES, orList, wrong, type TaggedTemplate } from "../kit";
 import type { Filled } from "../../types";
 
 const digits = (n: number) => [Math.floor(n / 100), Math.floor(n / 10) % 10, n % 10];
-/** The O1/O2 bug: in each column, the smaller digit from the larger. */
 const smallerFromLarger = (a: number, b: number) => {
   const [x, y] = [digits(a), digits(b)];
   return Math.abs(x[0] - y[0]) * 100 + Math.abs(x[1] - y[1]) * 10 + Math.abs(x[2] - y[2]);
 };
-/** Adds column by column and drops every carry (O3). */
 const noCarry = (a: number, b: number) => [100, 10, 1].reduce((s, p) => s + (((Math.floor(a / p) % 10) + (Math.floor(b / p) % 10)) % 10) * p, 0);
 
 export const LEVEL_3: readonly TaggedTemplate[] = [
-  // ---------- Number ----------
   {
-    // A zero that holds a place (map, grade 3: 4 hundreds, 0 tens, 7 ones).
     id: "3-build-number",
     strand: "N", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.1",
     fill(rng) {
@@ -34,12 +27,10 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Crossing a hundred (map, grade 3: 10 more than 695).
     id: "3-ten-more-less",
     strand: "N", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: false, standard: "3.1",
     fill(rng) {
       const h = rng.int(1, 8), o = rng.int(0, 9), more = rng.int(0, 1) === 1;
-      // 10 more than h9o crosses into the next hundred; 10 less than h0o crosses back.
       const n = more ? h * 100 + 90 + o : (h + 1) * 100 + o;
       const answer = more ? n + 10 : n - 10;
       return {
@@ -58,11 +49,10 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     id: "3-greatest",
     strand: "N", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "3.1",
     fill(rng) {
-      // Three numbers from the same three digits (map, grade 3: 689, 698, 869, 896).
       const [x, y, z] = rng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3).sort((a, b) => a - b);
       const answer = 100 * z + 10 * y + x;
-      const sameHundreds = 100 * z + 10 * x + y; // a bigger ones digit than the answer
-      const biggestOnes = 100 * y + 10 * x + z; // the biggest ones digit of all
+      const sameHundreds = 100 * z + 10 * x + y;
+      const biggestOnes = 100 * y + 10 * x + z;
       const list = orList(rng, [answer, sameHundreds, biggestOnes].map(String));
       return {
         values: { x, y, z },
@@ -74,7 +64,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // What comes after 699 (misconception N3).
     id: "3-after-99",
     strand: "N", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: false, standard: "3.1",
     fill(rng) {
@@ -89,7 +78,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Place value to 1000 (map, misconception N2: the 4 in 342).
     id: "3-digit-value",
     strand: "N", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: false, standard: "3.1",
     fill(rng) {
@@ -109,7 +97,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     id: "3-add-3-digit",
     strand: "O", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.3",
     fill(rng) {
-      // Both the ones and the tens carry, as in 346 + 278.
       const [a, b] = draw(
         rng,
         (r) => [r.int(115, 589), r.int(115, 389)],
@@ -125,7 +112,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Subtracting across a zero (map, grade 3 and misconception O2: 502 - 168).
     id: "3-subtract-across-zero",
     strand: "O", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.3",
     fill(rng) {
@@ -144,7 +130,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     id: "3-story-subtract",
     strand: "O", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.3",
     fill(rng) {
-      // The tens need regrouping, as in 425 - 160.
       const [a, b] = draw(
         rng,
         (r) => [r.int(310, 890), r.int(120, 290)],
@@ -161,7 +146,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Equal groups (3.5; map, grade 3: 4 groups of 6). Factors to 5, as WNCP grade 3 multiplies to 5 x 5.
     id: "3-equal-groups",
     strand: "O", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "3.5",
     fill(rng) {
@@ -177,7 +161,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Sharing equally (3.5; map, grade 3: 20 shared equally among 5).
     id: "3-share-equally",
     strand: "O", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.5",
     fill(rng) {
@@ -193,8 +176,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Coins and bills to 100 dollars (3.14). WNCP has no money outcomes before grade 4.
-    // AB grade 3: loonies, toonies and bills; ON2 F1.1 names the same coins and bills; SK N2.2 and MB 2.N.9 add to 100.
     id: "3-money-total",
     strand: "O", grades: { BC: 3, AB: 3, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "3.14",
     fill(rng) {
@@ -209,7 +190,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
         [fives, "$5 bill"],
         [toonies, "toonie ($2 coin)"],
       ] as const;
-      // Counts as words ("two $5 bills"), so "2 5 dollar bills" is never heard as "twenty-five dollar bills".
       const WORDS = ["zero", "one", "two", "three", "four"];
       const written = parts.filter(([n]) => n > 0).map(([n, what]) => `${WORDS[n]} ${what}${n > 1 ? "s" : ""}`.replace("toonie ($2 coin)s", "toonies ($2 coins)"));
       const spoken = parts.filter(([n]) => n > 0).map(([n, what]) => {
@@ -229,9 +209,7 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Patterns and algebra ----------
   {
-    // Decreasing patterns (3.6; map, grade 3: 50, 45, 40, 35).
     id: "3-decreasing-pattern",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: false, standard: "3.6",
     fill(rng) {
@@ -248,7 +226,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Increasing by 3 or 4 (map, grade 3: 4, 7, 10, 13).
     id: "3-increasing-pattern",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.6",
     fill(rng) {
@@ -264,7 +241,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Pattern rules in words (3.7).
     id: "3-pattern-rule",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "3.7",
     fill(rng) {
@@ -274,7 +250,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
       return {
         values: { start, step },
         prompt: `What is the rule for this pattern? ${seq.join(", ")}`,
-        // One choice per sentence: the three rules sound alike, so each needs its own pause.
         readAloud: `What is the rule for this pattern? ${seq.join(", ")}.`,
         answer: rule(start, step),
         wrong: [wrong(rule(start, start), "rule-start"), wrong(rule(step, start), "rule-swap")],
@@ -282,7 +257,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Start unknown (3.8; misconception A4: __ - 7 = 5).
     id: "3-start-unknown",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "3.8",
     fill(rng): Filled {
@@ -308,12 +282,9 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Change unknown (3.8; map: 12 + n = 20).
     id: "3-change-unknown",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "3.8",
     fill(rng) {
-      // A change of 4 to 9 that crosses a ten: small enough that counting on by ones (and counting the start) is a real
-      // strategy, as in 26 + ? = 33.
       const [a, change] = draw(rng, (r) => [r.int(12, 38), r.int(4, 9)], ([a, ch]) => (a % 10) + ch >= 10);
       const sum = a + change;
       return {
@@ -326,7 +297,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Equality with larger numbers (3.8 and 2.7; misconception A1).
     id: "3-balance-equation",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "3.8",
     fill(rng) {
@@ -341,12 +311,10 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A growing pattern in a story (3.6, 3.7): tables pushed together in a row.
     id: "3-growing-tables",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.7",
     fill(rng) {
       const ask = rng.int(5, 7), side = rng.int(1, 2);
-      // Each table seats `side` children on each long side and 1 at each end of the row: 4, 6, 8 or 6, 10, 14.
       const seats = (n: number) => 2 * side * n + 2;
       const text = `1 table seats ${seats(1)} children. 2 tables pushed together in a row seat ${seats(2)}. 3 tables in a row seat ${seats(3)}. How many children can sit at ${ask} tables in a row?`;
       return {
@@ -359,9 +327,7 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Shapes, measurement and data ----------
   {
-    // Area in square units (3.9; map, grade 3). WNCP measures area in grade 4.
     id: "3-area-tiles",
     strand: "MG", grades: { BC: 3, AB: 4, SK: 4, MB: 4, ON: 3 }, format: "number", whiteboard: true, standard: "3.9",
     fill(rng) {
@@ -376,7 +342,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Units of mass (3.9; map, grade 3: grams for an apple).
     id: "3-mass-unit",
     strand: "MG", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "3.9",
     fill(rng) {
@@ -393,7 +358,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Units of length (3.9: cm, m, km).
     id: "3-length-convert",
     strand: "MG", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: false, standard: "3.9",
     fill(rng) {
@@ -408,13 +372,11 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Faces, edges and corners of solids (3.11; map, grade 3: faces of a cube).
     id: "3-solid-parts",
     strand: "MG", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.11",
     fill(rng) {
       const solid = rng.pick(["a cube", "a box shaped like a rectangular prism"]);
       const part = rng.int(0, 2);
-      // Cube and rectangular prism: 6 faces, 12 edges, 8 corners. A picture shows 3 faces, 9 edges and 7 corners.
       const [word, answer, seen, other] = (
         [
           ["faces", 6, 3, 8],
@@ -432,7 +394,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Time units (3.10; map, grade 3: minutes in an hour).
     id: "3-time-units",
     strand: "MG", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: false, standard: "3.10",
     fill(rng) {
@@ -448,7 +409,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Days in weeks and months in years (3.10). WNCP relates days to a week and months to a year in grade 2.
     id: "3-days-weeks",
     strand: "MG", grades: { BC: 3, AB: 2, SK: 2, MB: 2, ON: 3 }, format: "number", whiteboard: true, standard: "3.10",
     fill(rng) {
@@ -464,13 +424,11 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Bar graphs (3.12; map, grade 3).
     id: "3-bar-graph-more",
     strand: "DP", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.12",
     fill(rng) {
       const a = rng.int(9, 20), b = rng.int(3, a - 3);
       const [kind, x, y] = rng.pick([["sport", "soccer", "swimming"], ["thing to do", "reading", "drawing"], ["food", "pizza", "tacos"]] as const);
-      // Read off a class bar graph that the screen draws (#79): the text does not say how far the bars go.
       const ask = `How many more children chose ${x} than ${y}?`;
       return {
         values: { a, b },
@@ -483,14 +441,11 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Likelihood with a bag (3.13; map, grade 3). WNCP starts likelihood in grade 5.
-    // AB: likelihood first in grade 6 (MAT6-OI8-GQ1-LO1-KO2-SP).
     id: "3-bag-likely",
     strand: "DP", grades: { BC: 3, AB: 6, SK: 5, MB: 5, ON: 3 }, format: "choice", whiteboard: false, standard: "3.13",
     fill(rng) {
       const [x, y] = rng.shuffle(["blue", "red", "green", "yellow"]);
       const many = rng.int(3, 8), few = rng.int(1, many - 2);
-      // Either colour may be named first, so the likely one is not always first.
       const marbles = rng.shuffle([`${many} ${x} marbles`, count(few, `${y} marble`)]).join(" and ");
       return {
         values: { many, few },
@@ -502,8 +457,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A coin toss is 50-50 (3.13 elaboration; misconception D2). WNCP starts likelihood in grade 5.
-    // AB: likelihood first in grade 6 (MAT6-OI8-GQ1-LO1-KO2-SP).
     id: "3-coin-streak",
     strand: "DP", grades: { BC: 3, AB: 6, SK: 5, MB: 5, ON: 3 }, format: "choice", whiteboard: false, standard: "3.13",
     fill(rng) {

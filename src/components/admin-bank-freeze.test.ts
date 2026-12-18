@@ -4,9 +4,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AdminBankFreeze } from "./admin-bank-freeze";
 
-// Workbooks > Bank check (UNI-270): the freeze result names the level and version that the confirmation showed, even when
-// the refresh after the freeze loads another level name.
-
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined }) }));
 
 describe("AdminBankFreeze", () => {

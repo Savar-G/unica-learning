@@ -1,14 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// A parent saves the three goal answers for one child (D-325). The fake client keeps the rows as the database does: the
-// session sees only the parent's own children (row-level security; an admin's session would see all, so the route
-// filters by parent too), and the family write fence refuses a family being deleted.
 vi.mock("server-only", () => ({}));
 
 type Row = Record<string, unknown>;
 const store = vi.hoisted(() => ({
   parent: "parent-1" as string | null,
-  /** The session reads like an admin's: every family's children. */
   adminSession: false,
   noKey: false,
   fenced: new Set<string>(),

@@ -4,7 +4,6 @@ import { DEFAULT_INTEREST, type Scenario } from "./types";
 
 const interests = [...new Set(bands["levels-1-3"].map((scenario) => scenario.interest))];
 
-/** Book numbers start at one. Each child repeats the same cycle after its last theme. */
 export function interestForBook(childId: string, bookNumber: number, picks: readonly string[] = []): string {
   if (!Number.isSafeInteger(bookNumber) || bookNumber < 1) throw new RangeError("Book number must be a positive integer");
   const order = picks.length ? picks : interests
@@ -14,7 +13,6 @@ export function interestForBook(childId: string, bookNumber: number, picks: read
   return order[(bookNumber - 1) % order.length];
 }
 
-/** Keep the approved story's verb and named words for every theme. */
 export function themedScenarios(band: LevelBand, defaults: readonly Scenario[]): Scenario[] {
   return defaults.filter((base) => base.interest === DEFAULT_INTEREST).flatMap((base) =>
     bands[band].filter((entry) => entry.kind === base.kind).map((entry) => ({

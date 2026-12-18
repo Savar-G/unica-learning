@@ -1,28 +1,10 @@
 #!/usr/bin/env node
-/**
- * Deterministic architectural & agent-hygiene guardrails (AGENTS.md).
- *
- * Enforces structural ratchets so prose rules cannot drift back:
- *   1. max-lines: caps new prod files at 600 lines and freezes legacy monolith ceilings.
- *   2. banned-db-escapes: forbids `.overrideTypes(`, `.returns<`, `.maybeSingle<`.
- *   3. no-pagewise-brand: forbids "Pagewise" in customer-facing src/{app,components,ds}.
- *   4. no-test-sprawl: forbids new ticket-, fix-, final-, or regression-named test files.
- *   5. no-new-use-effect: freezes raw `useEffect(` counts in src/components and src/app.
- *   6. no-new-suppressions: freezes eslint-disable / oxlint-disable / @ts-ignore / @ts-expect-error counts.
- *   7. feature-map-coverage: requires every (site)/(product) page.tsx route in docs/feature-map.md.
- *   8. agents-md-budget: keeps AGENTS.md <= 45 lines and <= 3,500 bytes.
- *   9. engine-imports, engine-purity, engine-level-branch, engine-asset-use: keep the workbook engine pure (scripts/engine-guard.mjs).
- *  10. type-table-current, workbook-type-literals: one workbook type table, in design/tokens.json (scripts/workbook-type-guard.mjs).
- *
- * Usage:
- *   node scripts/repo-guard.mjs            # verify against scripts/repo-guard-baseline.json
- *   node scripts/repo-guard.mjs --ratchet  # tighten baseline ceilings downward only (never raises)
- */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import ts from "typescript";
 import { checkBaseline } from "./baseline-guard.mjs";
+import { checkComments } from "./comment-guard.mjs";
 import { checkGuides } from "./guide-links.mjs";
 import { checkEngine } from "./engine-guard.mjs";
 import { checkMigrations } from "./migration-guard.mjs";
@@ -306,6 +288,7 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
   tightenable.push(...migs.tightenable);
   violations.push(...checkEngine(rootDir));
   violations.push(...checkWorkbookType(rootDir));
+  violations.push(...checkComments(rootDir));
   const sources = walkFiles(rootDir, "src");
   violations.push(...checkPlacementImports(rootDir, sources));
   violations.push(...checkPrintedBookImports(rootDir, [...sources, ...walkFiles(rootDir, "scripts")]));
@@ -313,7 +296,6 @@ export function checkRepo(rootDir, baseline, { maxLines = DEFAULT_MAX_LINES } = 
   return { ok: violations.length === 0, violations, tightenable, scan };
 }
 
-/** Tightens an existing baseline downward only (or initializes one when `baseline` is null). */
 export function buildRatchetedBaseline(scan, existing = null, { maxLines = DEFAULT_MAX_LINES } = {}) {
   const sortObj = (entries) => Object.fromEntries(entries.sort(([a], [b]) => a.localeCompare(b)));
 

@@ -8,7 +8,6 @@ const range = (min: number, max: number) => Array.from({ length: max - min + 1 }
 const on = (p: GridPoint, slope: number, through: GridPoint) => Math.abs(p.y - through.y - slope * (p.x - through.x)) < 1e-9;
 const slopeOf = ([a, b]: GridPoint[]) => (b.y - a.y) / (b.x - a.x);
 
-/** Every question each graph shape can issue, with the lines the child must draw: [slope, a point] for each. */
 function everyQuestion(): { shape: string; question: unknown; lines: [number, GridPoint][] }[] {
   const out: { shape: string; question: unknown; lines: [number, GridPoint][] }[] = [];
   for (const slope of range(-6, 6)) for (const n of range(-6, 6)) {
@@ -33,7 +32,6 @@ describe("the key of a line drawing", () => {
       expect(graph && isLineGraph(graph), `${shape} ${JSON.stringify(question)}`).toBe(true);
       expect(graph!.lines.map(slopeOf)).toEqual(lines.map(([slope]) => slope));
       graph!.lines.forEach((key, i) => expect(key.every(p => on(p, lines[i][0], lines[i][1]))).toBe(true));
-      // A printed cell is at least 9 image pixels at 150 pixels to the inch.
       expect(120 / graph!.cells * 150 / 72).toBeGreaterThanOrEqual(9);
     }
   });

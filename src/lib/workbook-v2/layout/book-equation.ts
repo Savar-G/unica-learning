@@ -61,7 +61,6 @@ function workingWidth(item: EquationItem): number {
   return Math.max(minWidth, extra + perCharacter * (item.answer.parts[0]?.value.length ?? 0));
 }
 
-/** A long prompt can use the full row, with the answer beside the space below it. */
 function foldedWorkingLine(place: TokenPlace, item: EquationItem, words: readonly string[], baseAnswer: Rect, name: string) {
   if (words.length < 2 || words.at(-1) !== "=") return null;
   const { slot } = place;

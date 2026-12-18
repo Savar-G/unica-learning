@@ -134,7 +134,6 @@ import { polynomialDivision } from "./polynomial-division";
 
 export type { Item, Shape } from "./shape";
 
-/** Every shape that a bank row can name. */
 export type ShapeLibrary = ReadonlyMap<string, Shape>;
 export function shapeLibrary(shapes: readonly Shape[]): ShapeLibrary {
   const library = new Map<string, Shape>();

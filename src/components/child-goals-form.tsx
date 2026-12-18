@@ -1,6 +1,5 @@
 "use client";
 
-// The main goal is required for the child's first test. Analytics receive only whether the step was saved.
 import { useRouter } from "next/navigation";
 import { useRef, useState, type FormEvent } from "react";
 import { GOAL_QUESTIONS, type ChildGoals } from "@/lib/child-goals";

@@ -31,7 +31,6 @@ const env = {
   OPENROUTER_API_KEY: "old-mixed-key",
   DECISIONS_OPENROUTER_API_KEY: "old-decisions-key",
 };
-// Expected ownership is independent of the production map.
 const expectedProducts = {
   maya: "maya", maya_review: "maya", maya_note: "maya", maya_speech: "maya",
   marking: "marking", photo_check: "marking", explain: "explanations",

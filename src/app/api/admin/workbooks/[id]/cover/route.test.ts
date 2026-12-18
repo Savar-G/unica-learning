@@ -5,8 +5,6 @@ import type { CoverModel } from "@/lib/workbook-v2/render/cover";
 
 vi.mock("server-only", () => ({}));
 
-// UNI-252: the cover route over the real cover model, saved-input reader and print merge, with stand-ins for the admin
-// gate, the book row, the bucket and the Typst renderer. Admins only (404); a v1 book or one with no PDF or input is 409.
 const h = vi.hoisted(() => ({
   admin: true as boolean,
   row: null as WorkbookCoverRow | null,
@@ -22,7 +20,6 @@ vi.mock("@/lib/admin-workbook-cover", () => ({
   workbookCoverRow: async (_admin: unknown, id: string) => (h.row && h.row.id === id ? h.row : null),
   workbookFile: async (_admin: unknown, path: string) => h.files.get(path) ?? null,
 }));
-// Any computer runs these tests, also one with no pinned Typst: the renderer below never reads the assets.
 vi.mock("@/lib/workbook-v2/render/typst", async (original) => ({
   ...(await original<typeof import("@/lib/workbook-v2/render/typst")>()),
   projectAssets: () => ({ program: "typst", target: "test", fontsDir: "fonts", template: "page.typ" }),

@@ -29,7 +29,6 @@ const record = (v: unknown): Record<string, unknown> => {
 const list = (v: unknown): unknown[] => { if (!Array.isArray(v)) throw new Error("marking_shape"); return v; };
 const str = (v: unknown): string => { if (typeof v !== "string") throw new Error("marking_shape"); return v; };
 const num = (v: unknown): number => { if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("marking_shape"); return v; };
-/** Permit only the two printed field rectangles on the lease's straightened v2 page. */
 function timeBoxCrop(contract: PagePrintContract, fields: TimeLogFields): MarkingReachCrop | undefined {
   if (contract.layout?.side !== "front") return;
   const { paper, timeLog } = SCAN_LAYOUTS[contract.layout.version].front;
@@ -88,7 +87,6 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
       const questions = v2 ? await v2MarkingQuestions(db, { parent: ref.parent, child: childId, workbook: workbookId, page: pageId, revision: printedRevision, number: pageNumber }, compatibility)
         : compatibility.map(q => ({ number: q.number, package: q.package, regions: q.regions, teaching: q.teaching }));
       if (!questions) return null;
-      // Questions the photo's edge cut off (#912): read as cut off, never from the photo.
       const cutOff = Array.isArray(result.cutOff) ? result.cutOff.map(num) : [];
       const held = new Map<number, "covered" | "alignment">();
       if (Array.isArray(result.held)) for (const value of result.held) {
@@ -115,7 +113,7 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
       const got = await db.storage.from("scan-photos").download(path);
       if (got.error) throw new Error("marking_image");
       const bytes = new Uint8Array(await got.data.arrayBuffer());
-      // Default sharp output drops EXIF, XMP and ICC metadata. Whole-page coordinates and orientation stay unchanged.
+      // External (sharp): strips EXIF, XMP, and ICC metadata by default unless explicitly retained.
       return new Uint8Array(await sharp(bytes, { limitInputPixels: 48_000_000, failOn: "warning" }).jpeg({ quality: 85 }).toBuffer());
     },
     async admit(ref, token, model, role) {
@@ -124,7 +122,6 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
       return { dispatch: str(record(r).dispatch) };
     },
     async settle(dispatch, costMicros, failure) {
-      // The database verifies a clean refusal and records it before releasing the hold.
       const clean = costMicros === null && failure ? {
         failure: failure.kind, status: failure.evidence.status, body: failure.evidence.body,
         ...(failure.kind === "credit-limit" ? { retryAfterMs: failure.retryAfterMs } : {}),
@@ -137,7 +134,6 @@ export function scanMarkingStore(db: SupabaseClient<Database>): MarkingStore {
     async defer(ref, token) {
       const r = await command("defer", ref.parent, ref.photo, token);
       if (r === "pending" || r === "attempts" || r === "terminal") return r;
-      // Never read an unexpected answer as a deferral: the run pauses the job as pending instead. No ids are logged.
       console.error("[scan-marking] unexpected defer answer", JSON.stringify({ type: r === null ? "null" : typeof r }));
       throw new Error("marking_defer");
     },
@@ -170,7 +166,6 @@ export interface ScanMarkChange {
   id: number; itemId: string; actor: string; at: string; from: number; to: number;
   previous: EffectiveMark; current: Observation;
 }
-/** Keyset pages contain every prior parent judgment, including after image cleanup. */
 export async function scanMarkChanges(command: MarkingCommand, parent: string, photo: string, after = 0): Promise<ScanMarkChange[]> {
   return list(await command("changes", parent, photo, null, { after })).map((v) => {
     const r = record(v);

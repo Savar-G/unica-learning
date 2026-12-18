@@ -53,7 +53,6 @@ export async function buildLookAlikeRows(
       if (!width || !height || !path) return [];
       const size = { width, height };
       const contract = storedScanPrintContract(page.print_contract, { workbookId, page: page.page_number, image: size }, book.generator);
-      // Only index content-addressed objects. A mutable path could change the candidate's pixels under a stored list.
       if (!contract || contract === "unsupported" || path !== `${book.parent_id}/${workbookId}/${contract.fingerprints.image}.png`) return [];
       const writing = sheetWriting((regions.get(id) ?? []).map((r) => ({ regions: storedRegions(r, size) })), contract);
       return [{ id, page, path, size, contract, writing, layout: contract.layout }];

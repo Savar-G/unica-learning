@@ -1,7 +1,3 @@
-// The mark of a level test booklet (UNI-255, D-392): from the first try of each of its questions, the result of the test
-// (pass, fail, or unknown when too few questions are marked) and, on a fail, the topics the child missed. Pure, with no
-// decision on a level: the pass mark and the topic bars are numbers of the config, and the place of the start sheet in the
-// snapshot says which topics were studied.
 import type { SnapshotSheet } from "../bank/snapshot";
 import type { Side } from "../contract";
 import { FIRST_TRIES, MARKED_ENOUGH, type ItemMark } from "../results/sheet-results";
@@ -9,42 +5,30 @@ import { readTestMarking, type LevelConfig } from "./level-config";
 import { levelOrder } from "./position";
 import type { TestBookletGroup } from "./test-booklet-snapshot";
 
-/** "unknown": under MARKED_ENOUGH percent of the questions have a mark, so the test has no result until more are marked. */
 export const LEVEL_TEST_OUTCOMES = ["pass", "fail", "unknown"] as const;
 export type LevelTestOutcome = (typeof LEVEL_TEST_OUTCOMES)[number];
 
-/** A printed question of the booklet: its id, and the booklet sheet and side it is on. */
 export type LevelTestItem = { id: string; sheetId: string; side: Side };
 
 export interface LevelTestInput {
-  /** Every printed question of the booklet. */
   items: readonly LevelTestItem[];
-  /** The first try of each marked question. A question with no mark is unmarked (a scan or marking gap), never a blank. */
   marks: readonly ItemMark[];
-  /** The item groups of the booklet (`planLevelEnd`): one a topic. */
   groups: readonly Pick<TestBookletGroup, "topic" | "sheetId" | "sides">[];
-  /** The topics the child studied in the workbook (`studiedTopicIds`): the others are below the start sheet. */
   studiedTopicIds: readonly string[];
-  /** The level config: its pass mark and topic bars (`readTestMarking`). */
   levelConfig: LevelConfig;
-  /** The attempt of the booklet: 1, or later for a retest. */
   attempt: number;
-  /** The minutes from the start to the finish time of the booklet's first page, or null when they could not be read. */
   minutesTaken?: number | null;
 }
 
 export interface TopicResult {
   topic: TestBookletGroup["topic"];
-  /** At or after the start sheet; else below it. */
   studied: boolean;
   items: number;
   right: number;
   wrong: number;
   blank: number;
   unmarked: number;
-  /** The most wrong and blank first tries that keep the topic from being missed, from its bar. */
   maxMistakes: number;
-  /** Only on a failed test: more mistakes than `maxMistakes`. */
   missed: boolean;
 }
 
@@ -54,36 +38,26 @@ export interface LevelTestResult {
   attempt: number;
   passPercent: number;
   total: number;
-  /** The questions with a first try: right, wrong or blank. */
   marked: number;
   right: number;
-  /** Wrong and blank first tries. */
   mistakes: number;
   topics: TopicResult[];
-  /** The topics a failed test missed, in the order of the booklet; empty on a pass or an unknown. */
   missedTopicIds: string[];
   minutesTaken: number | null;
-  /** For the team: a test with no result, and a failed test with its missed topics. */
   teamNotices: string[];
 }
 
 export type LevelTestMark = LevelTestResult | { ok: false; problems: string[] };
 
-/** The most mistakes of `items` questions that still have `percent` of them right. */
 const maxMistakesOf = (items: number, percent: number) => items - Math.ceil((items * percent) / 100);
 const listed = (names: readonly string[]) => (names.length < 2 ? names.join("") : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`);
 
-/**
- * The topics a child studied in the workbook: each topic with a sheet at or after the start sheet (the topic of the start
- * sheet too), in the order of the level. With no start sheet, every topic.
- */
 export function studiedTopicIds(snapshot: { sheets: ReadonlyMap<string, Pick<SnapshotSheet, "id" | "topic">> }, startSheetId?: string): string[] {
   const order = levelOrder(snapshot);
   const start = startSheetId === undefined ? 0 : Math.max(0, order.findIndex((sheet) => sheet.id === startSheetId));
   return [...new Set(order.slice(start).map((sheet) => sheet.topic.id))];
 }
 
-/** Every problem of the input, each one time. */
 function problemsOf(input: LevelTestInput, groupOf: ReadonlyMap<string, number>): string[] {
   const problems: string[] = [];
   const tell = (text: string) => { if (!problems.includes(text)) problems.push(text); };
@@ -110,13 +84,6 @@ function problemsOf(input: LevelTestInput, groupOf: ReadonlyMap<string, number>)
   return problems;
 }
 
-/**
- * The mark of a level test. A blank first try counts as wrong; a question with no mark is unmarked. Under MARKED_ENOUGH
- * percent of the questions marked, the test is "unknown", with a notice for the team: no move and no practice. Else it is
- * "pass" when the right first tries are at least the pass mark of the marked ones, as a sheet is mastered, and "fail" when
- * not. On a fail, a topic is missed when its mistakes are more than its bar allows: the studied topic bar (80%: 2 wrong of 5)
- * at or after the start sheet, the below-start bar (60%: 3 wrong of 5) before it. An unmarked question is never a mistake.
- */
 export function markLevelTest(input: LevelTestInput): LevelTestMark {
   const config = readTestMarking(input.levelConfig);
   if (!config.ok) return config;

@@ -27,7 +27,6 @@ export function planFor(files) {
   return { scope, hosted: hostedScope(input), checks, extraTests: [...new Set(consumers)].sort() };
 }
 
-// Last results are hints only. Never add a file outside Vitest's related set.
 export function failedTests(dir = ".vitest-local/vitest") {
   const failed = new Set();
   try {
@@ -37,7 +36,7 @@ export function failedTests(dir = ".vitest-local/vitest") {
         if (result.failed === true) failed.add(key.slice(key.indexOf(":") + 1).replaceAll("\\", "/"));
       }
     }
-  } catch { /* Cold cache or a new Vitest format. */ }
+  } catch { }
   return failed;
 }
 
@@ -56,7 +55,6 @@ function importsChange(file, changed, read) {
   });
 }
 
-// Keep discovery in Vitest. Only rank when a shared dependency exceeds the cap.
 export function focusedTests(files, related, hints = {}) {
   const candidates = [...new Set(related)];
   if (candidates.length <= 12) return candidates;

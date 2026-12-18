@@ -8,7 +8,6 @@ import { historySnapshotDay } from "./workbook-snapshot-day";
 
 type Tables = Database["public"]["Tables"];
 export type HistoryMarkRow = Omit<Tables["scan_marking_items"]["Row"], "owner_photo">;
-/** Which admin set a team mark (admin_id) is not progress evidence; the journal's actor says it was our team. */
 export type HistoryChangeRow = Omit<Tables["scan_mark_changes"]["Row"], "admin_id">;
 export type HistoryEventRow = Pick<Tables["learning_events"]["Row"], "id" | "idempotency_key" | "parent_id" | "child_id"
   | "source" | "question_source" | "workbook_id" | "workbook_page" | "workbook_question" | "occurred_at"
@@ -17,7 +16,6 @@ export interface HistoryBook {
   workbookId: string;
   printedRevision: string;
   manifest: ScanManifest;
-  /** Complete trusted frozen page/package/context catalog for this pinned book. No model/browser input. */
   pages: readonly (PageForObservation & { number: number; day: number; type: string })[];
 }
 export interface WorkbookProgressHistoryInput {
@@ -25,15 +23,12 @@ export interface WorkbookProgressHistoryInput {
   snapshot: Omit<ProgressSnapshot, "requiredSample">;
   curriculum: WorkbookPlanPreviewInput["curriculum"];
   books: readonly HistoryBook[];
-  /** Exact required sample identities, including items with no scan. Eligibility comes from expectedItems. */
   sample: readonly ItemIdentity[];
   proof: {
     frozenPackages: string;
     priorMastery: string;
-    /** Caller attests the issued list is complete for this step through the cutoff. Empty requires this proof too. */
     issuedHistory: string;
     issuedDecisions: WorkbookPlanPreviewInput["history"]["issuedDecisions"];
-    /** No merged second-try or cause proof reader exists here. Unknown cannot become a negative claim. */
     corrections: "unavailable" | { reference: string; completeThrough: number; rows: readonly {
       identity: ItemIdentity; tries: ProgressOriginal["secondTries"];
     }[] };
@@ -49,7 +44,6 @@ export interface HistoryFence {
     counts: { items: number; changes: number; events: number } }[];
 }
 export interface HistoryPage<T> { rows: readonly T[]; remaining: number }
-/** Each remaining count is exact for the query after the exclusive cursor, not the current response size. */
 export interface WorkbookProgressHistoryStore {
   fence(input: WorkbookProgressHistoryInput): Promise<HistoryFence | null>;
   items(input: WorkbookProgressHistoryInput, book: HistoryBook, after: string | null, limit: number): Promise<HistoryPage<HistoryMarkRow>>;
@@ -68,7 +62,6 @@ export interface HistoryProof {
   corrections: "caller-validated" | "unavailable";
   causes: "caller-validated" | "unavailable";
   callerProof: { frozenPackages: string; priorMastery: string; issuedHistory: string };
-  /** A source reference can name an actual retained audit row. It does not assert a learning event was published. */
   references: { reference: string; source: "learning_events" | "scan_marking_items" | "scan_mark_changes"; version: number }[];
   helpEvents: { identity: ItemIdentity; ids: string[] }[];
   helpTiming: "call-before-retained-mark; original-answer-time-unavailable";
@@ -102,25 +95,19 @@ function fail(reason: HistoryRefusal): never { throw new HistoryError(reason); }
 class HistoryError extends Error { constructor(readonly reason: HistoryRefusal) { super(reason); } }
 function at(v: unknown): number {
   if (typeof v !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v)) fail("invalid-record");
-  // Postgres keeps microseconds. Round forward so a sub-millisecond post-cutoff mark cannot leak backward.
+  // External (PostgreSQL / JS Date): PostgreSQL timestamptz preserves microseconds whereas JS Date truncates to milliseconds.
   const fraction = v.match(/\.(\d+)/)?.[1] ?? "";
   const n = Date.parse(v) + (/[1-9]/.test(fraction.slice(3)) ? 1 : 0);
   if (!integer(n)) fail("invalid-record");
   return n;
 }
 
-/**
- * The caller MUST check a live parent/admin session before use. A service client is not caller authorization.
- * This optimistic read detects observed revision/count/fence drift. It is not a database transaction or a lock.
- * No image/photo-lifetime filter, current profile aggregate, writer or provider is used.
- */
 export async function readWorkbookProgressHistory(store: WorkbookProgressHistoryStore, input: WorkbookProgressHistoryInput,
   limits: HistoryLimits = {}): Promise<WorkbookProgressHistoryResult> {
   try { return await read(store, structuredClone(input), limits); }
   catch (e) { return { ok: false, availability: "unavailable", reason: e instanceof HistoryError ? e.reason : "source-error" }; }
 }
 
-/** Validate the immutable book catalog and selected sample. */
 function prepareHistoryInput(input: WorkbookProgressHistoryInput) {
   const s = input.snapshot, proof = input.proof;
   if (input.version !== 1 || !integer(s.cutoff) || ![s.parentId, s.childId, s.id, proof.frozenPackages, proof.priorMastery, proof.issuedHistory].every(text)
@@ -156,7 +143,6 @@ function prepareHistoryInput(input: WorkbookProgressHistoryInput) {
       if (catalog.has(k)) fail("invalid-contract");
       const q = p.questions.find(q => q.number === expected.number)!;
       const contextVersion = q.teaching?.version ?? null;
-      // Version validation applies to every catalog item, including work held outside the selected sample.
       if (contextVersion !== null && contextVersion !== 1) fail("invalid-record");
       catalog.set(k, { expected, day: p.day, contextVersion,
         question: { source: "workbook", workbookId: b.workbookId, page: p.number, question: expected.number }, resultVersion: null });
@@ -225,7 +211,6 @@ async function read(store: WorkbookProgressHistoryStore, input: WorkbookProgress
   return result;
 }
 
-/** Apply the same mark, journal, correction and cutoff checks to complete frozen rows. */
 function normalizeHistory(input: WorkbookProgressHistoryInput, start: HistoryFence, marks: HistoryMarkRow[],
   changes: HistoryChangeRow[], events: HistoryEventRow[], counts: HistoryProof["counts"], prepared: ReturnType<typeof prepareHistoryInput>,
   reviewOnly = false): Extract<WorkbookProgressHistoryResult, { ok: true }> {
@@ -280,8 +265,6 @@ function normalizeHistory(input: WorkbookProgressHistoryInput, start: HistoryFen
     if (!x || seen.has(k) || markIds.has(r.id)) fail("invalid-record");
     seen.add(k); markIds.add(r.id);
     const current = checkedMark(r, x);
-    // A persisted publication reference must name a real, scoped original event, even when first provenance
-    // comes from the pending row in the parent journal. Audit references do not invent learning-event rows.
     if (r.original_event !== null || r.event_id !== null) {
       const intent = r.original_event, event = byEvent.get(r.event_id ?? "");
       if (!object(intent) || !event || event.source !== "marking" || event.idempotency_key !== intent.key
@@ -299,7 +282,6 @@ function normalizeHistory(input: WorkbookProgressHistoryInput, start: HistoryFen
       || first.resultVersion > 2 || (first.resultVersion === 1 && first.state === "scored")) fail("unproved-past-state");
     if (start.markingRevision === null && first.resultVersion > 1) fail("invalid-record");
     const initialTime = at(firstRow.evidence_at);
-    // Automatic transitions have no full previous-row journal. Never invent a past pending reading.
     if (initialTime > s.cutoff && first.resultVersion > 1) fail("unproved-past-state");
     let previous = first, previousTime = initialTime;
     const readings: ProgressReading[] = [];
@@ -308,7 +290,6 @@ function normalizeHistory(input: WorkbookProgressHistoryInput, start: HistoryFen
       const priorObservation = checkedMark(prior, x);
       const next = j.current as unknown as Observation;
       const nextTime = at(j.changed_at);
-      // A person's mark: the parent's correction or our team's mark of an unsure item (#715).
       if (j.parent_id !== s.parentId || j.child_id !== s.childId || (j.actor !== "parent" && j.actor !== "admin") || prior.id !== r.id
         || j.from_version !== previous.resultVersion || j.to_version !== j.from_version + 1
         || !same(priorObservation, previous) || at(prior.evidence_at) !== previousTime || nextTime < previousTime
@@ -347,8 +328,6 @@ function normalizeHistory(input: WorkbookProgressHistoryInput, start: HistoryFen
     references.push({ reference, source, version: first.resultVersion });
     const helped = events.filter(e => e.source === "call" && e.workbook_id === x.question.workbookId && e.workbook_page === x.question.page
       && e.workbook_question === x.question.question && at(e.occurred_at) <= initialTime && (e.hints > 0 || e.result === "right_with_help"));
-    // evidence_at is recognition time, not the child's answer time. Such a call blocks a claim of independence,
-    // but cannot prove that help preceded the paper answer. Keep that ordering unknown instead of inventing it.
     if (helped.length) {
       first.help = first.help === "math-help" ? "math-help" : "unknown";
       for (const q of readings) q.observation.help = first.help;
@@ -390,13 +369,8 @@ function normalizeHistory(input: WorkbookProgressHistoryInput, start: HistoryFen
   });
   const snapshot: ProgressSnapshot = { ...s, requiredSample };
   const history = { version: 1 as const, originals, issuedDecisions: proof.issuedDecisions };
-  // The approved core validates all selected records before a complete result leaves this boundary.
-  // Review-only evidence is checked above but never enters the mastery/advance core.
   const derived = reviewOnly ? null : deriveWorkbookProgress(snapshot, input.curriculum, history);
-  // A passed later step with no proved earlier steps is its own refusal: a printed step proves no prior mastery.
   if (derived && !derived.ok) fail(derived.reason === "mastery-gap" ? "mastery-gap" : "invalid-record");
-  // Every retained row has passed the source/observation/journal checks above. The no-sample path validates held
-  // selected-step evidence without making an isolated mastery decision. Other steps supply no progress decision.
   for (const h of reviewOnly ? [] : held) {
     const o = h.original, k = key(o.first.observation.identity), x = catalog.get(k)!;
     if (o.first.observation.teaching?.itemStep?.skill !== s.selection.skill || o.first.observation.teaching?.itemStep?.step !== s.selection.step) {
@@ -420,17 +394,14 @@ function normalizeHistory(input: WorkbookProgressHistoryInput, start: HistoryFen
       helpTiming: "call-before-retained-mark; original-answer-time-unavailable" } });
 }
 
-/** Complete already-frozen rows. The capture owner must prove this set was read atomically. */
 export interface FrozenHistoryRows {
   fence: HistoryFence;
   books: readonly { workbookId: string; items: readonly HistoryMarkRow[]; changes: readonly HistoryChangeRow[]; events: readonly HistoryEventRow[] }[];
 }
 
-/** Pure, synchronous form of the history validator for an immutable capture. */
 export function readFrozenWorkbookProgressHistory(rawInput: WorkbookProgressHistoryInput, rawRows: FrozenHistoryRows): WorkbookProgressHistoryResult {
   return readFrozenHistory(rawInput, rawRows, false);
 }
-/** Normalize review evidence without invoking the progress or mastery core. */
 export function readFrozenWorkbookReviewHistory(rawInput: WorkbookProgressHistoryInput, rawRows: FrozenHistoryRows): WorkbookProgressHistoryResult {
   return readFrozenHistory(rawInput, rawRows, true);
 }
@@ -461,13 +432,11 @@ function readFrozenHistory(rawInput: WorkbookProgressHistoryInput, rawRows: Froz
   }
 }
 
-/** Public composition. No unavailable source can silently become an empty complete history. */
 export async function previewNextWorkbookPlanFromHistory(store: WorkbookProgressHistoryStore, input: WorkbookProgressHistoryInput,
   planning: WorkbookPlanPreviewInput["planning"], limits?: HistoryLimits): Promise<WorkbookProgressHistoryPreview> {
   const frozen = structuredClone(input), frozenPlanning = structuredClone(planning);
   const retained = await readWorkbookProgressHistory(store, frozen, limits);
   if (!retained.ok) return retained;
-  // Facts remain readable, but unknown corrections cannot establish unresolved work for a definitive plan.
   if (retained.proof.corrections === "unavailable") return { ok: false, availability: "unavailable", reason: "corrections-unavailable" };
   const preview = previewNextWorkbookPlan({ version: 1, snapshot: retained.snapshot, curriculum: frozen.curriculum, history: retained.history, planning: frozenPlanning });
   if (!preview.ok) return { ok: false, availability: "unavailable", reason: "preview-refused" };

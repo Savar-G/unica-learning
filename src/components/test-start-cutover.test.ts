@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, expect, it, vi } from "vitest";
 import { TakeTest } from "@/components/test";
 
-// A legacy start screen can still be open after the cut-over or after signup is paused.
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, replace: () => undefined, push: () => undefined }) }));
 vi.mock("@/lib/track", () => ({ track: () => undefined }));

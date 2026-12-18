@@ -1,4 +1,3 @@
-/** The effective receipt must exist, name this child and book, and be no later than now. An estimate never enters this rule. */
 export function confirmedWorkbookDelivery(
   receipts: readonly { childId: string; workbookId: string; deliveredAt: string }[],
   corrections: readonly { workbookId: string; deliveredAt: string; auditId: number }[],

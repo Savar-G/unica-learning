@@ -378,8 +378,6 @@ describe("skill-balanced blocks", () => {
   });
 });
 
-// Replay the emitted blocks and complete finish result captured at 1165f9bf for Grades K–8.
-// Grade 9 now probes above Level 9 and is covered by the real-bank matrix below.
 it.each([
   [0, "c55aa28e085ae41c53d96157b22a7c7cc6b77f2d370018f1c80a02bb88a4a817"],
   [1, "2242a75fb26881c54fee7a52f567bf661d8285e6409251069332b46d166026e4"],

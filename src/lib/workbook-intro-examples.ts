@@ -1,20 +1,14 @@
-// The worked example of each "Use 2 ways" method pair (#1214): one made-up question solved both ways, printed above the
-// first question that names the pair, so no question asks for a method the book has not shown. Written by code, never by
-// the AI, and never with a number of the question it comes before. Pure TypeScript: no network, database or clock.
 import type { Intro } from "./workbook-page";
 import type { MethodPair } from "./workbook-two-ways";
 
 type Method = { label: string; lines: string[] };
-/** One candidate example: the numbers it prints (so a question's own numbers can be kept out of it) and its lines. */
 interface Example { nums: number[]; question: string; methods: [Method, Method] }
 
-/** The key the book's ledger records for a pair. */
 export const pairKey = (pair: MethodPair): string => `${pair[0]}|${pair[1]}`;
 
 const tens = (n: number) => Math.floor(n / 10) * 10;
 const up = (n: number) => Math.ceil(n / 10) * 10;
 
-/** Candidate examples of a pair, in the order they are tried; null for a pair with no example. */
 function candidates(pair: MethodPair): Example[] | null {
   const [m1, m2] = pair;
   const ways = (a: string[], b: string[]): [Method, Method] => [{ label: m1, lines: a }, { label: m2, lines: b }];
@@ -83,7 +77,6 @@ function candidates(pair: MethodPair): Example[] | null {
   return patternExamples(key, ways);
 }
 
-/** Pattern pairs: the jump, the first number, or a later number, going up or down. */
 function patternExamples(key: string, ways: (a: string[], b: string[]) => [Method, Method]): Example[] | null {
   const out: Example[] = [];
   const down = key.includes("second number from the first") || key.startsWith("add one jump") || key.endsWith("take away all the jumps at once");
@@ -106,27 +99,17 @@ function patternExamples(key: string, ways: (a: string[], b: string[]) => [Metho
   return out;
 }
 
-/** The numbers a text prints. */
 export const numbersOf = (text: string): number[] => (text.replace(/(\d),(?=\d{3}\b)/g, "$1").match(/\d+/g) ?? []).map(Number);
 
-/** Whether a question of the book (its numbers) asks the example's task: it prints both of the example's two operands. */
 const asksTask = (operands: readonly number[], question: readonly number[]) => operands.every((n) => question.includes(n));
 
-/** The first two numbers of a strip's example question: its operands. */
 export const operandsOf = (question: string): number[] => numbersOf(question).slice(0, 2);
 
-/** Whether a strip's example is a task a question of the book asks (`taken`: each question's numbers): its printed answer must not be another question's. */
 export const exampleTaken = (question: string, taken: readonly (readonly number[])[]): boolean => taken.some((t) => asksTask(operandsOf(question), t));
 
-/**
- * The "Use 2 ways" strip of a pair: its first example that prints none of the question's numbers and is no task of the
- * book's other questions (`taken`), else the first that is no task of the book; null when the pair has no example or the
- * book asks them all (the book check then reports it).
- */
 export function methodIntro(pair: MethodPair, avoid: readonly number[], taken: readonly (readonly number[])[] = []): Intro | null {
   const list = candidates(pair);
   const free = (e: Example) => !exampleTaken(e.question, taken);
-  // (Every number the example prints counts, the steps between as well: "47 + 28" must not show "40 + 20" to "40 + 27".)
   const printed = (e: Example) => numbersOf([e.question, ...e.methods.flatMap((m) => m.lines)].join(" "));
   const example = list?.find((e) => free(e) && printed(e).every((n) => !avoid.includes(n))) ?? list?.find((e) => free(e) && e.nums.every((n) => !avoid.includes(n))) ?? list?.find(free);
   if (!example) return null;

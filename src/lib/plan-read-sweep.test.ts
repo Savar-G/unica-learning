@@ -9,9 +9,6 @@ import { childPlanAccess, familyHasPlanHistory, planAccessRule } from "@/lib/pla
 import { applyPlanEvent, applyPlanStart, PLAN_READ_KINDS, PLAN_START_READ_KINDS, planColumns, planReadMayStore, readChildPlan, rereadPlan, type PlanRead } from "@/lib/plan-state";
 import { memoryPlanStates } from "@/lib/plan-state-memory";
 
-// What this proves: which rows the re-read takes and in what order (the database's rule, also in supabase/tests/child_plan_states.sql),
-// its time limits with slow fakes, and that a failed read changes nothing. It sends nothing: the sweep has no email seam at all.
-
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 7, 12);
 const active: PlanSubscription = { status: "active", cancelAtPeriodEnd: false, trialEnd: null, periodEnd: 1_900_000_000, cents: 7999, created: 1_700_000_000 };
@@ -21,7 +18,6 @@ const trial: PlanSubscription = { ...active, status: "trialing", trialEnd: 1_900
 const past: PlanSubscription = { ...active, status: "past_due" };
 const paused: PlanSubscription = { ...active, status: "paused" };
 
-/** Families with a stored row each, all last read `age` ago. */
 async function families(kinds: Record<string, PlanSubscription[]>, { age = 2 * DAY } = {}) {
   let clock = NOW - age;
   const names = Object.keys(kinds);
@@ -129,7 +125,6 @@ describe("one run", () => {
     expect(stored(states, "a")).toEqual(before);
     tick(900_000);
     expect((await states.reads.duePlanReads(100)).map((r: PlanRead) => r.childId)).toEqual(["b", "c", "a"]);
-    // The row goes on hanging, for run after run. The others are still read.
     const next = await sweepPlanReads(states.reads, states, time(), 2);
     expect(next).toMatchObject({ read: 2, failed: 0 });
     expect(stored(states, "b").readOrder).toBeGreaterThan(before.readOrder);
@@ -190,7 +185,6 @@ describe("a closed row, with no webhook", () => {
   const freeEnding: PlanSubscription = { ...trialing, cancelAtPeriodEnd: true };
   const paidEnding: PlanSubscription = { ...active, cancelAtPeriodEnd: true };
   type States = Awaited<ReturnType<typeof families>>["states"];
-  /** The gate's own read over the memory rows, as the database would answer it. */
   const gateDb = (states: States) => {
     const rows = () => states.rows.map((r) => ({ parent_id: r.parentId, child_id: r.childId, ...planColumns(r.plan) }));
     return {
@@ -313,7 +307,6 @@ describe("a closed row, with no webhook", () => {
       expect((await rereadPlan(await row(states), states)).save).toBe("stored");
       expect(states.rows[0].eventAt).toBe(eventAt);
       states.subscriptions.cus_a = [over];
-      // One second after the row's last real event, and long before our clock's "now".
       expect(await applyPlanEvent({ id: "evt_end", type: "customer.subscription.deleted", created: 1_700_000_001, customer: "cus_a" }, states)).toBe("stored");
       expect(states.rows[0]).toMatchObject({ eventId: "evt_end", plan: { kind: "ended" } });
     });
@@ -329,7 +322,6 @@ describe("a closed row, with no webhook", () => {
       expect(fields(states)).toEqual(before);
       expect(states.writes).toBe(writes);
       expect(states.calls.save).toBe(saves);
-      // The order was taken before the read, and is simply unused.
       expect(states.calls.take).toBe(takes + 1);
       expect(await access(states)).toEqual({ open: false, reason });
       expect(await history(states)).toBe(true);
@@ -346,7 +338,6 @@ describe("a closed row, with no webhook", () => {
     expect(await sweepPlanReads(states.reads, states, time(), 2)).toMatchObject({ read: 2, unclear: 0 });
     tick(900_000);
     expect((await states.reads.duePlanReads(100)).map((r: PlanRead) => r.childId)).toEqual(["a"]);
-    // A later clear answer still reopens it.
     states.subscriptions.cus_a = [active];
     expect(await sweepPlanReads(states.reads, states, time())).toMatchObject({ read: 1, changed: 1, unclear: 0 });
     expect(await access(states)).toEqual({ open: true, reason: "open" });
@@ -364,14 +355,12 @@ describe("a started plan whose plan state write failed, with the webhook lost to
   afterEach(() => vi.restoreAllMocks());
   const firstCharge = "2027-01-01T00:00:00.000Z";
   const key = { parentId: "p-a", childId: "a" };
-  /** One family, card a, no row, no start yet. The database's clock is `clock`. */
   const family = (subscriptions: PlanSubscription[] = []) => {
     let clock = NOW;
     const states = memoryPlanStates({ cards: [{ ...key, customer: "cus_a", cardSaved: true }], subscriptions: { cus_a: subscriptions }, now: () => clock });
     return { states, tick: (ms: number) => { clock += ms; }, at: () => clock };
   };
   type Family = ReturnType<typeof family>;
-  /** A start as startPlan leaves it: the record is `started`, and the plan state write after it failed. No event ever arrives. */
   const lostStart = async ({ states, at }: Family, plan: PlanSubscription[], generation = 1) => {
     states.subscriptions.cus_a = plan;
     states.starts.push({ childId: "a", generation, state: "started", finishedAt: at() });
@@ -383,7 +372,6 @@ describe("a started plan whose plan state write failed, with the webhook lost to
   const row = ({ states }: Family) => states.rows.find((r) => r.childId === "a");
 
   describe("what a read may store on a row a start backs", () => {
-    // [answer, row not_started, row ended, no row]
     const TABLE: [KnownPlan, boolean, boolean, boolean, string][] = [
       [{ kind: "free_month", firstCharge, monthly: 79.99 }, true, true, true, "the free month is what a new start makes"],
       [{ kind: "paying", nextCharge: firstCharge, monthly: 79.99 }, true, true, true, "a Restart is paid at once"],
@@ -458,7 +446,6 @@ describe("a started plan whose plan state write failed, with the webhook lost to
     expect(f.states.writes).toBe(writes);
     expect((await gate(f)).open).toBe(false);
     expect(await f.states.reads.dueStartReads(100)).toHaveLength(1);
-    // With no row, too.
     const none = family();
     await lostStart(none, [trial]);
     none.states.fail.plan = new Error("Stripe down");
@@ -491,24 +478,20 @@ describe("a started plan whose plan state write failed, with the webhook lost to
   });
 
   it("a child with no started plan start is not read", async () => {
-    // No start at all, with no row and with an ended row.
     const none = family([trial]);
     expect(await none.states.reads.dueStartReads(100)).toEqual([]);
     const ended = family([over]);
     await applyPlanEvent({ id: "evt_end", type: "customer.subscription.deleted", created: 1_760_000_000, customer: "cus_a" }, ended.states);
     ended.tick(2 * DAY);
     expect(await ended.states.reads.dueStartReads(100)).toEqual([]);
-    // A newest start that is open, refused or closed by the team is not read: the card sweep decides an open one.
     for (const state of ["open", "other", "refused", "team_ended"] as const) {
       ended.states.starts.splice(0, ended.states.starts.length, { childId: "a", generation: 1, state: "started", finishedAt: ended.at() - DAY }, { childId: "a", generation: 2, state, finishedAt: state === "open" ? null : ended.at() });
       expect(await ended.states.reads.dueStartReads(100)).toEqual([]);
     }
-    // A start that found another plan running (`other`) is not read, alone or after an older started one: that plan is not this start's.
     for (const older of [[], [{ childId: "a", generation: 1, state: "started" as const, finishedAt: ended.at() - DAY }]]) {
       ended.states.starts.splice(0, ended.states.starts.length, ...older, { childId: "a", generation: older.length + 1, state: "other", finishedAt: ended.at() });
       expect(await ended.states.reads.dueStartReads(100)).toEqual([]);
     }
-    // A start that finished more than 40 days ago is not read.
     ended.states.starts.splice(0, ended.states.starts.length, { childId: "a", generation: 1, state: "started", finishedAt: ended.at() - 41 * DAY });
     expect(await ended.states.reads.dueStartReads(100)).toEqual([]);
     expect(await sweepPlanReads(ended.states.reads, ended.states, time())).toMatchObject({ due: 0, read: 0 });
@@ -551,7 +534,6 @@ describe("a started plan whose plan state write failed, with the webhook lost to
   });
 
   describe("start reads cannot hold up the reads that close stopped plans", () => {
-    /** `n` children each with a lost start whose Stripe read fails, plus `z`: an overdue paying row whose plan ended with no webhook. */
     const crowd = async (n: number) => {
       let clock = NOW - 2 * DAY;
       const names = Array.from({ length: n }, (_, i) => `s${String(i).padStart(3, "0")}`);
@@ -584,13 +566,11 @@ describe("a started plan whose plan state write failed, with the webhook lost to
         const timer = setTimeout(() => end.abort(), 45_000);
         const run = sweepPlanReads(s.reads, s, { now: () => Date.now(), startBy: NOW + 25_000, signal: end.signal });
         await vi.advanceTimersByTimeAsync(10_000);
-        // The ordinary read finishes while start reads still fail. Serial start reads would leave it open.
         expect(s.rows.find((r) => r.childId === "z")?.plan.kind).toBe("ended");
         await vi.advanceTimersByTimeAsync(18_000);
         expect(await run).toEqual({ due: 4, read: 1, changed: 1, unclear: 0, failed: 3, outOfTime: false });
         const starts = started.filter(([customer]) => customer !== "cus_z");
         expect(starts.map(([customer]) => customer)).toEqual(["cus_s000", "cus_s001", "cus_s002"]);
-        // The memory store yields with zero-delay timers between requests. Allow those small delays.
         for (const [i, [, at]] of starts.entries()) {
           expect(at).toBeGreaterThanOrEqual(i * 9_000);
           expect(at).toBeLessThan(i * 9_000 + 100);
@@ -626,7 +606,7 @@ describe("a started plan whose plan state write failed, with the webhook lost to
       s.provider.plan = async (customer) => {
         if (customer === "cus_z") return plan(customer);
         tried.at(-1)!.push(customer.slice(4));
-        tick(1_000); // Each note has its own database time.
+        tick(1_000);
         throw new Error("Stripe down");
       };
       for (let run = 0; run < 3; run++) {
@@ -636,7 +616,6 @@ describe("a started plan whose plan state write failed, with the webhook lost to
       }
       expect(tried).toEqual([["s000", "s001", "s002"], ["s003", "s004", "s000"], ["s001", "s002", "s003"]]);
       expect(s.rows.map((r) => r.childId)).toEqual(["z"]);
-      // A new start record starts with no try, so it goes first again.
       s.starts.push({ childId: "s004", generation: 2, state: "started", finishedAt: NOW });
       expect((await s.reads.dueStartReads(START_READ_LIMIT)).map((r: PlanRead) => r.childId)).toEqual(["s004", "s000", "s001"]);
     });

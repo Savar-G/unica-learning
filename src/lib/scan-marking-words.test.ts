@@ -21,11 +21,9 @@ describe("write-words: number names in code (#715)", () => {
     expect(numberFromWords("ninty-nine", true)).toEqual({ value: 99, misspelled: true });
     expect(numberFromWords("fourtyfive", true)).toEqual({ value: 45, misspelled: true });
     expect(numberFromWords("eightteen", true)).toEqual({ value: 18, misspelled: true });
-    // Only the known misspellings: no guessing from how close a word is.
     expect(numberFromWords("sevnteen", true)).toBeNull();
     expect(numberFromWords("sevente", true)).toBeNull();
     expect(numberFromWords("thre hundred fivty", true)).toBeNull();
-    // Too far from any number word, or as close to two of them: not a number name.
     expect(numberFromWords("xyzzy", true)).toBeNull();
     expect(numberFromWords("on", true)).toBeNull();
   });

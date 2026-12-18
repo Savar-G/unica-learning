@@ -13,8 +13,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// Forgot PIN (#301): the parent enters their account password and a new PIN; the server checks the password, and the
-// desk then closes on this device. It is under the desk's address, so it opens while the desk is open.
 export default async function ForgotPin() {
   const { data } = await (await sessionClient()).auth.getUser();
   if (!data.user?.email) redirect(`/sign-in?next=${DESK_HOME}/forgot-pin`);

@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 
-// One text for one value: object keys in order, no spaces, and no key whose value is undefined.
 export function canonicalJson(value: unknown): string {
   if (Array.isArray(value)) return `[${value.map(canonicalJson).join(",")}]`;
   if (typeof value === "object" && value !== null) {

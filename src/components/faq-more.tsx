@@ -2,9 +2,6 @@
 
 import { useEffect, useRef, useState } from "react";
 
-// Phones show the first six FAQ questions (D-072); this button reveals the rest.
-// The cut starts only after hydration ("faq-cut"), so without JavaScript every question shows.
-// Wider screens hide the button and always show every question (see warm.css).
 export function FaqMore() {
   const ref = useRef<HTMLButtonElement>(null);
   const [open, setOpen] = useState(false);
@@ -22,7 +19,6 @@ export function FaqMore() {
         const faq = e.currentTarget.closest("section");
         faq?.classList.add("faq-all");
         setOpen(true);
-        // Keep the reader in place: focus the first newly shown question.
         requestAnimationFrame(() => faq?.querySelectorAll<HTMLElement>(".faq summary")[6]?.focus());
       }}
     >

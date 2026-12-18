@@ -1,7 +1,6 @@
 "use client";
 import { useEffect, useRef } from "react";
 import { browserClient } from "@/lib/supabase-browser";
-/** Pending browser work belongs to one mounted account and page. Sign-out/replacement invalidates every callback. */
 export function useScanContext(parent: string | undefined, scope: string) {
   const state = useRef({ epoch: 0, active: true });
   useEffect(() => {

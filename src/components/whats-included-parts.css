@@ -1,7 +1,3 @@
-/* Shared pieces of /whats-included (D-179), also drawn in the home page's How it works cards (D-216): the Unica mark,
-   Leah's Day 1 pages with pencil answers and marks, and the Workbook 04 cover. Moved here from whats-included.css. */
-
-/* the Unica mark */
 .wi-mk { display: grid; grid-template-columns: repeat(3, 1fr); }
 .wi-mk i { display: block; aspect-ratio: 1; border: .5px solid #26262b; }
 .wi-mk i:nth-child(1) { background: #f5c518; }
@@ -10,7 +6,6 @@
 .wi-mk i:nth-child(7) { background: #1f9d55; }
 .wi-mk i:nth-child(9) { background: #b8b3aa; }
 
-/* Leah's pages: pencil answers and the app's marks */
 .wi-mp { position: relative; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 24px 50px -24px rgba(20,30,60,.45); }
 .wi-mp > img { display: block; width: 100%; }
 .wi-mp .wi-hw { position: absolute; display: flex; align-items: center; justify-content: center; font-family: var(--pen); font-style: normal; font-weight: 600; color: #30313a; line-height: 1; }
@@ -21,7 +16,6 @@
 .wi-mp .wi-ring { position: absolute; border: 2px solid #e0412b; border-radius: 50%; transform: rotate(-4deg); }
 .wi-mp .wi-score { position: absolute; font-family: var(--pen); font-weight: 600; font-style: normal; color: #e0412b; border: solid #e0412b; border-radius: 50%; line-height: 1.1; transform: rotate(-6deg); }
 
-/* Workbook 04 cover */
 .wi-cv { width: 300px; height: 388px; background: #fff; padding: 22px 24px; position: relative; box-shadow: 0 0 0 1px rgba(0,0,0,.05), 0 30px 60px -24px rgba(20,30,60,.5); text-align: left; color: #0c0c0e; font-family: var(--ui, var(--font-geist), system-ui, sans-serif); }
 .wi-cv-top { display: flex; justify-content: space-between; align-items: center; }
 .wi-cv-wm { font-weight: 600; font-size: 12px; }

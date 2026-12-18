@@ -1,4 +1,3 @@
-// Run the real --fake sample CLI on pinned main and this worktree. No fit stub or provider/database writes.
 import { build } from "esbuild";
 import { execFileSync, spawn } from "node:child_process";
 import { readFileSync, writeFileSync, mkdirSync, openSync, closeSync } from "node:fs";
@@ -13,7 +12,6 @@ mkdirSync(directory, { recursive: true });
 const baseline = "8b05542b1afb4fbe5723ecfecb422bbbd8196ae8";
 const sourceAt = (path) => execFileSync("git", ["show", `${baseline}:${path}`], { cwd: root, encoding: "utf8" });
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
-// The CLI has no draft export. Add an observation after generation, and fix only its external identities and clock.
 function observeCli(contents) {
   const replacements = [
     ['import { randomBytes, randomUUID } from "node:crypto";', `import { createHash } from "node:crypto";
@@ -70,7 +68,6 @@ async function run(version, level) {
   }
   const draftBytes = readFileSync(join(out, `${level}-draft.json`));
   const pdf = readFileSync(join(out, `${level}.pdf`));
-  // Keep all PDF bytes except the two volatile timestamps. The replacement has the same length; xrefs stay valid.
   let dates = 0;
   const fixedPdf = Buffer.from(pdf.toString("latin1").replace(/\/(CreationDate|ModDate) \(D:\d{14}\+00'00'\)/g, (_, field) => {
     dates++; return `/${field} (D:20000101000000+00'00')`;
@@ -83,7 +80,6 @@ async function run(version, level) {
 }
 const comparisons = [];
 for (const level of ["U4", "U10", "U14"]) {
-  // Each process owns a fresh fake client. Do not share its mutable counters across levels.
   const main = await run("main", level), head = await run("head", level);
   const changedDraftFields = [...new Set([...Object.keys(main.draft), ...Object.keys(head.draft)])].filter(key => !isDeepStrictEqual(main.draft[key], head.draft[key]));
   const changedPageImages = main.images.flatMap((hash, i) => hash === head.images[i] ? [] : [i + 1]);

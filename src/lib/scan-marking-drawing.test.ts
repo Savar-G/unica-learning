@@ -7,8 +7,8 @@ import { AXIS_WIDTH, GRID_SIZE, RULE_WIDTH, lineGraphOf, type GridPoint, type Li
 import { readDrawing, visibleRegion } from "./scan-marking-drawing";
 
 const BOX = { x: 20, y: 20, width: 250, height: 250 };
-const ONE = lineGraphOf("line.point-slope", { slope: 1, ordinate: 1 })!; // y = x - 1 on x -3..5, y -4..4
-const TWO = lineGraphOf("graph.line-grid", { rising: 0, falling: 0 })!; // ① y = x, ② y = -x on -4..4
+const ONE = lineGraphOf("line.point-slope", { slope: 1, ordinate: 1 })!;
+const TWO = lineGraphOf("graph.line-grid", { rising: 0, falling: 0 })!;
 
 type Stroke = readonly [GridPoint, GridPoint];
 type PartResultOrNull = "right" | "wrong" | null;
@@ -30,7 +30,6 @@ const fmt = (n: number) => String(Math.round(n * 100) / 100);
 const row = (label: number, [a, b]: Stroke, at?: GridPoint) =>
   [label, ...[a, { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, b, ...(at ? [at] : [])].map(q => `${fmt(q.x)},${fmt(q.y)}`)].join(" ");
 
-/** A printed rule photographed dark (a crease, a shadow edge or heavy toner): the rule at `at`, `shift` pixels from its place. */
 const darkRule = (graph: LineGraph, vertical: boolean, at: number, grey: number, shift = 0) => (r: Raster) => {
   const c = gridPixel(BOX, graph, vertical ? { x: at, y: graph.bottom } : { x: graph.left, y: at });
   const w = (at === 0 ? AXIS_WIDTH : RULE_WIDTH) * BOX.width / GRID_SIZE;
@@ -94,8 +93,8 @@ describe("a single drawn line", () => {
 });
 
 describe("printed rules that photograph dark", () => {
-  const FLAT = lineGraphOf("line.point-slope", { slope: 0, ordinate: 1 })!; // y = 1 on x -3..5, y -4..4
-  const ON_AXIS = lineGraphOf("line.point-slope", { slope: 0, ordinate: 0 })!; // y = 0, the x axis
+  const FLAT = lineGraphOf("line.point-slope", { slope: 0, ordinate: 1 })!;
+  const ON_AXIS = lineGraphOf("line.point-slope", { slope: 0, ordinate: 0 })!;
   const across = (graph: LineGraph, y: number): Stroke => [p(graph.left + 0.5, y), p(graph.left + graph.cells - 0.5, y)];
   const UP_Y_AXIS: Stroke = [p(0, -3.5), p(0, 3.5)];
   it.each([
@@ -128,7 +127,6 @@ describe("two labelled lines", () => {
   const read = (one: Stroke, two: Stroke, at1 = LABEL_1, at2 = LABEL_2) => `${row(1, one, at1)}\n${row(2, two, at2)}`;
   it.each([
     ["both lines with their labels", both, read(RISING, FALLING), "right", null],
-    // Each line is right for the other key: code cannot tell a swapped pair from a misread label, so the team decides.
     ["the labels in the other order", { ...both, labels: [[LABEL_1, 2], [LABEL_2, 1]] as [GridPoint, number][] }, read(FALLING, RISING, LABEL_2, LABEL_1), null, "unreadable"],
     ["one right line and one wrong line", { strokes: [RISING, [p(-3, 2), p(3, -4)] as Stroke], labels: [[LABEL_1, 1], [p(1, -3), 2]] as [GridPoint, number][] }, read(RISING, [p(-3, 2), p(3, -4)], LABEL_1, p(1, -3)), "wrong", null],
     ["only one line read", both, row(1, RISING, LABEL_1), null, "unreadable"],
@@ -167,7 +165,6 @@ describe("the drawing check as a property", () => {
   }).map(({ shape, slope, at, jitter }) => ({
     graph: lineGraphOf(shape, shape.startsWith("line.") && shape !== "line.equation" ? { slope, ordinate: at } : { slope, startY: at })!, jitter,
   }));
-  /** The key line through its first and last points, extended to near the edge of the grid. */
   const across = (graph: LineGraph, [k0, , k2]: GridPoint[], shift = { x: 0, y: 0 }): Stroke => {
     const inside = (q: GridPoint) => q.x > graph.left + 0.3 && q.x < graph.left + graph.cells - 0.3 && q.y > graph.bottom + 0.3 && q.y < graph.bottom + graph.cells - 0.3;
     const at = (t: number) => ({ x: k0.x + (k2.x - k0.x) * t + shift.x, y: k0.y + (k2.y - k0.y) * t + shift.y });
@@ -203,7 +200,6 @@ describe("the drawing check as a property", () => {
           const at = (vertical ? graph.left : graph.bottom) + index, q = (t: number) => vertical ? p(at, graph.bottom + t) : p(graph.left + t, at);
           return { stroke: [q(0.5), q(graph.cells - 0.5)] as Stroke, label: q(graph.cells / 2 + 1.3) };
         });
-        // A claim along the dark rules, with each label on a dark rule too.
         const along = lines.length >= graph.lines.length
           ? graph.lines.map((_, i) => row(i + 1, lines[i].stroke, graph.lines.length === 2 ? lines[1 - i].label : undefined)).join("\n") : row(1, RIGHT_ONE);
         const said = choice === "along" ? along : choice;

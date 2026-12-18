@@ -1,6 +1,3 @@
-// The handler behind POST /api/account/assessment-v2/start (UNI-319), with the session, the gate and the deps passed
-// in so it is tested without Next. Signed out is 401; a closed switch looks like no route (404). The reply never holds
-// a token: the signed-in parent reads and answers the attempt through their session.
 import { isUuid } from "@/lib/assessment-store";
 import type { AssessmentV2Access } from "./access-server";
 import { parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";

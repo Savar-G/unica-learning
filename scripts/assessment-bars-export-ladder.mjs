@@ -1,4 +1,3 @@
-// Builds scripts/assessment-bars-export-ladder.ts and runs it (UNI-331). See that file for what it reads and writes.
 import { build } from "esbuild";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";

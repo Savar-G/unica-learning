@@ -1,6 +1,3 @@
-// The admin table per question template (#199; restyled for D-313, D-315): the totals as tiles, then every template
-// grouped by BC grade, with a small percent-correct bar, the times shown, the median time and the wrong answers chosen
-// most. A server component with no JavaScript; the filters are a GET form.
 import Link from "next/link";
 import { STRAND_NAMES, gradeLabel, type Level } from "@/lib/assessment";
 import { ADMIN_TEMPLATES_PATH, TEMPLATE_REVIEW_MIN_ANSWERS, templateReview, type TemplateFilters, type TemplateLine, type TemplateTable, type WrongLine } from "@/lib/admin-templates";
@@ -13,14 +10,12 @@ import "./admin-pages.css";
 
 const gradeName = (level: Level) => (level === 0 ? "Kindergarten" : `Grade ${level}`);
 
-/** A link inside the admin area that keeps the local demo (?demo=1) on, before any #anchor. */
 export function demoHref(href: string, demo: boolean): string {
   if (!demo) return href;
   const [path, hash] = href.split("#");
   return `${path}${path.includes("?") ? "&" : "?"}demo=1${hash ? `#${hash}` : ""}`;
 }
 
-/** The filters of the table as a query string ("" when none is set). */
 export function templateQuery(f: TemplateFilters, demo: boolean): string {
   const q = new URLSearchParams();
   if (f.grade !== null) q.set("grade", String(f.grade));
@@ -52,7 +47,6 @@ export function TemplateFilterForm({ action, filters, demo }: { action: string; 
   );
 }
 
-/** What the numbers count, in one line. */
 export function CountedNote({ filters }: { filters: TemplateFilters }) {
   const who = filters.withTests ? "every family, with the test families (Show test families is on)" : "real families only: the test families are left out";
   const which = [filters.grade !== null ? `school grade ${gradeLabel(filters.grade)}` : null, filters.province ? CURRICULA[filters.province] : null].filter(Boolean).join(", ");
@@ -111,7 +105,6 @@ function Rows({ lines, filters, demo, label }: { lines: TemplateLine[]; filters:
   );
 }
 
-/** One grade's numbers for its section head: templates shown at least once, and the percent correct of all its answers. */
 function gradeLine(lines: TemplateLine[]): string {
   const seen = lines.filter((l) => l.shown > 0).length;
   const answered = lines.reduce((n, l) => n + l.answered, 0);

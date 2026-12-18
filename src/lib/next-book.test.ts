@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nextBook } from "@/lib/next-book";
 
-// The next book's date range (spec #544, "Next book range"; D-213, D-246), through its one function. Dates are calendar
-// days in family time.
-
 describe("the next book's range", () => {
   it("before the first book ships: a status, with no date", () => {
     expect(nextBook({ shippedOn: null, deliveredOn: null, today: "2026-11-05", ended: false })).toEqual({ kind: "first_book_coming" });

@@ -6,7 +6,6 @@ import { workbookWhy } from "@/lib/workbook-why";
 import type { InstructionsTrace } from "@/lib/workbook-instructions";
 import type { Book1BaselineStatus } from "./book1-baseline";
 
-/** Read the original saved plan through the admin's session, including a run that has no draft yet. */
 export async function savedWorkbookWhy(admin: AdminSession, runId: string | null) {
   if (!runId || !isUuid(runId)) return null;
   const { data, error } = await admin.db.from("workbook_run_frames").select("frame").eq("run_id", runId).maybeSingle();
@@ -16,7 +15,6 @@ export async function savedWorkbookWhy(admin: AdminSession, runId: string | null
   return workbookWhy(frame.plan) ?? frame.plan.personal?.why ?? null;
 }
 
-/** The book instructions the run's saved plan was made with, and what each did; null without any. */
 export async function savedWorkbookInstructions(admin: AdminSession, runId: string | null): Promise<InstructionsTrace | null> {
   if (!runId || !isUuid(runId)) return null;
   const { data, error } = await admin.db.from("workbook_run_frames").select("instructions:frame->plan->instructions").eq("run_id", runId).maybeSingle();
@@ -25,10 +23,6 @@ export async function savedWorkbookInstructions(admin: AdminSession, runId: stri
   return trace && Array.isArray(trace.outcomes) ? trace : null;
 }
 
-/**
- * #870 Whether the run's approved Book 1 revision has its starting record (the Book 1 baseline), read through the admin's
- * session. Null for a run that is not Book 1 or has no approval.
- */
 export async function savedBook1Baseline(admin: AdminSession, runId: string | null): Promise<Book1BaselineStatus | null> {
   if (!runId || !isUuid(runId)) return null;
   const run = await admin.db.from("workbook_runs").select("number, draft_id").eq("id", runId).maybeSingle();

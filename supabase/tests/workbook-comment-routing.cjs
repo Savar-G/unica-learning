@@ -1,4 +1,3 @@
-// Isolated PostgreSQL proof. No service credentials, network database or hosted row is used.
 const fs = require("node:fs"), os = require("node:os"), path = require("node:path");
 const { execFileSync, execFile } = require("node:child_process");
 const { promisify } = require("node:util");
@@ -26,13 +25,11 @@ function definition(file, name) {
       ["20261102155653_workbook_comment_admin_keys.sql", "save_workbook_comment"], ["20261102_workbook_edit_recovery_checks.sql", "send_workbook_comments"],
       ["20261102_workbook_edit_recovery_checks.sql", "finish_workbook_edit"], ["20261102_workbook_edit_legacy_frame.sql", "frame_workbook_edit"]]) sql(definition(file, name));
     for (const file of ["20261107042155_workbook_comment_routing.sql", "20261107042201_workbook_layout_review.sql", "20261107051924_workbook_layout_repair_contracts.sql"]) {
-      // Counterfactual: the same public tests must fail when only the new repair migration is absent.
       if (process.env.WORKBOOK_ROUTING_REPAIR_CONTROL === "prior" && file.endsWith("workbook_layout_repair_contracts.sql")) continue;
       sql(fs.readFileSync(path.join(root, "supabase/migrations", file), "utf8"));
     }
     const result = await run(path.join(bin, "psql"), [...sqlArgs, "-f", path.join(__dirname, "workbook-comment-routing.sql")]);
     console.log(result.stdout.trim());console.log(result.stderr.trim());
-    // Both real sessions race through the same public admission function.
     const draft = sql("select public.qa_seed_book()").trim();
     sql(`select public.save_workbook_comment('${draft}',1,'{"page":1,"x":0.5,"y":0.5,"note":"Fix the cover"}','00000000-0000-4000-8000-000000000001','test@example.com',false)`);
     const comment = sql(`select id from public.workbook_comments where draft_id='${draft}'`).trim();
@@ -51,7 +48,6 @@ function definition(file, name) {
       try { sql(`select public.${name}()`);console.log(`${name} PASS`); }
       catch (e) { failures.push(name);console.error(String(e.stderr || e.message).trim()); }
     }
-    // Session B starts before expiry but must recheck the real clock after A releases the draft lock.
     const timing = JSON.parse(sql("select public.qa_layout_case(1,'applied')").trim());
     const app = `layout-expiry-${process.pid}`;
     const locker = run(path.join(bin, "psql"), [...sqlArgs, "-At", "-c", `set application_name='${app}';begin;select id from public.workbook_drafts where id='${timing.draft}' for no key update;select pg_sleep(2);commit;`]);

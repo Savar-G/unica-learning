@@ -6,7 +6,6 @@ import { SIZE, textPrinted, calibrateWithAnswers, brightened, answersRead, blHid
 
 describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => {
   it("places a page with a local covering sheet and flags the covered answer", async () => {
-    // Disproved if the covered box is cropped: its crop would hold the other sheet's digit as this page's answer.
     const sheet = blHidden();
     const other = (nearBl.digit + 4) % 10;
     fill(sheet, 0, nearBl.box.y - 20, nearBl.box.x + nearBl.box.width + 16, H - nearBl.box.y + 20, 248);
@@ -19,7 +18,6 @@ describe("a sheet held up, cut by the photo's edge, or in shadow (#912)", () => 
   }, 60_000);
 
   it("accepts a real shadow over the hidden corner and its answers, and the crops beside it read their own digits (#966 review)", async () => {
-    // Disproved if a shadow (the frame still printed, only darker) refuses the page, or a crop near the corner misreads.
     const photo = await stored(shadowed(photographed(blHidden(), SIZE, square(SIZE, 60), { shade: 0.2 }), { x: 0, y: 1250 }, { x: 640, y: SIZE.height }, 0.45, 10));
     const result = calibrateWithAnswers(photo);
     if (result.status !== "calibrated") throw new Error(`refused: ${JSON.stringify(result)}`);

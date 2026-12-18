@@ -1,5 +1,4 @@
 import type { PauseContext, PauseOperation, PauseSeams } from "@/lib/plan-pause";
-/** Local public-interface fixture. Atomic synchronous admission models the SQL child lock. */
 export function memoryPauses(context: PauseContext, charge = "2026-12-02T18:00:00.000Z") {
   const operations = new Map<string, PauseOperation>();
   const landed = new Set<string>();

@@ -1,11 +1,3 @@
-// Database checks: writes src/lib/database.checks.ts from the live schema of the Supabase project, schema public. It
-// lists every check constraint, as Postgres prints it, so tests can compare each state list in the code with the
-// values the database allows (src/lib/state-lists.test.ts). Run it after each migration that adds or changes a check,
-// beside npm run db:types, and commit the file with the migration's PR. The file is only ever replaced whole.
-//
-// Usage: npm run db:checks
-// It needs what db:types needs: the Supabase CLI and an access token (scripts/supabase-token.mjs: SUPABASE_ACCESS_TOKEN,
-// then the Keychain item "supabase-pagewise", then the CLI's own login). The query only reads the catalog.
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { KEYCHAIN_ITEM, PROJECT, supabaseToken } from "./supabase-token.mjs";

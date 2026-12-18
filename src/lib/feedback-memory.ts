@@ -1,6 +1,5 @@
 import { FEEDBACK_PER_HOUR, type FeedbackAdmission, type FeedbackInput, type FeedbackStore } from "@/lib/feedback";
 
-/** Synchronous admission before the promise resolves models the atomic database operation. */
 export class MemoryFeedbackStore implements FeedbackStore {
   readonly rows: { parent: string; input: FeedbackInput; at: number }[] = [];
   readonly parents = new Set<string>();

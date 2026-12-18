@@ -15,7 +15,6 @@ describe("a page of scan layout 3, which prints no marks (UNI-181)", () => {
     const pixels = photographed(writtenV3, SIZE, steepCorners, { background: 45 });
     const photo = await stored(shadowed(pixels, { x: 620, y: 1030 }, { x: 650, y: 1730 }, 0.75, 24));
     const map = perspectiveTransform(photoPane, steepCorners)!;
-    // The known map establishes both physical signals, independent of the refusal's approximate placement.
     expect(diagnoseRetake({ ...photo, grey: photo.data }, pageSize, { map, corners: steepCorners })).toBe("unknown");
     const result = calibratePhoto({ photo, printed: printedV3, contract: ready, pageLink: LINK, writing: boxes.map((a) => a.box) });
     expect(result).toMatchObject({ status: "refused", reason: "retake", details: { retakeCause: "unknown" } });

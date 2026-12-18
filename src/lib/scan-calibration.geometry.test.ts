@@ -10,18 +10,15 @@ describe("a photo and its printed revision", () => {
   const SIZE = { width: 1500, height: 1900 };
 
   it("a photo of an older revision gets no calibration, and a stored calibration serves only its own revision", async () => {
-    // Disproved if a new revision's contract or calibration reads an old photo.
     const photo = await stored(photographed(written, SIZE, square(SIZE, 60)));
     const NEW = "b".repeat(28);
     const old = printContractForPhoto({ printedRevision: NEW }, { printContract: contract }, { printedRevision: REVISION });
     expect(old).toEqual({ status: "unavailable", reason: "other-revision" });
     expect(calibratePhoto({ photo, printed, contract: old, pageLink: LINK })).toEqual({ status: "unavailable", reason: "other-revision" });
-    // Positive control: the same bytes against their own revision calibrate.
     const own = printContractForPhoto({ printedRevision: REVISION }, { printContract: contract }, { printedRevision: REVISION });
     const result = calibratePhoto({ photo, printed, contract: own, pageLink: LINK });
     if (result.status !== "calibrated") throw new Error("refused");
     expect(result.calibration.revision).toBe(REVISION);
-    // The PostgreSQL receipt probe imports this same constant and proves admission.
     expect(result.calibration.version).toBe(CALIBRATION_VERSION);
     expect(calibrationForPhoto(result.calibration, { printedRevision: REVISION })).toBe(result.calibration);
     const legacy = { ...result.calibration, version: 1 };
@@ -50,7 +47,6 @@ describe("answerPlacement at the shift limit", () => {
 
   function edges(topShift: number, bottomShift: number) {
     const raster = blankPage(calibration.photo.width, calibration.photo.height);
-    // Keep the vertical stroke fixed and move the horizontal strokes independently.
     fill(raster, box.x, box.y + 10, 2, box.height - 20);
     fill(raster, box.x + 10, box.y + topShift, box.width - 20, 2);
     fill(raster, box.x + 10, box.y + box.height + bottomShift, box.width - 20, 2);
@@ -121,7 +117,6 @@ describe("cropPlan", () => {
   });
 
   it("crops supported, measured items in printed order and refuses untrusted shapes", () => {
-    // Disproved if a fraction, a two-box item, an invalid choice package or an item with no measured box gets a crop.
     const write = (answer: unknown) => ({ format: "write-number", scorable: true, parentChecked: false, regions: [{ id: "a", kind: "box", label: null, answer }], checks: [], error: null });
     const plan = cropPlan([
       { number: 4, package: pkg("frac", write({ type: "fraction", numerator: 1, denominator: 2 })), regions: [box("a")] },

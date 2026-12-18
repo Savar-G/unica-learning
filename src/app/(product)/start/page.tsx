@@ -19,12 +19,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// The signup for the free online math assessment (D-082): no plan question. Every "Take free assessment" link on
-// the public site opens it (#82). The parent proves the email with a one-time code before any account data is written.
-// D-134: the three steps and a piece of the sample report come first, so the parent knows what happens before the
-// form. On a phone the form is short (no password): the test happens later on a laptop or tablet.
-// UNI-333 (D-351): once ASSESSMENT_V2_ENABLED is exactly `on`, a signed-out visitor opens the v2 test instead, with no
-// account first, unless the v2 gate is closed (a signup pause): then this signup stays.
 export default async function Start({ searchParams }: PageProps<"/start">) {
   const query = await searchParams;
   if (await parentId(await sessionClient())) {

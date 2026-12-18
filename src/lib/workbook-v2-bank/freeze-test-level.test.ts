@@ -1,7 +1,3 @@
-// The test-only freeze (UNI-330): a level frozen for the placement test before its workbook sheets exist (case A: a
-// draft with no sheet) or while they are drafts nobody approved (case B: a full level), with scope "test". One contract
-// runs on the memory store and on the Supabase store over a fake PostgREST. bank_freeze_level and bank_write_level keep
-// the same rules in SQL (migration 20261207200000_bank_test_only_freeze, probed by supabase/tests/bank_test_only_freeze.mjs).
 import { describe, expect, it } from "vitest";
 import { markAnswerV2 } from "@/lib/assessment-v2-attempt/marking";
 import { publicQuestion } from "@/lib/assessment-v2-attempt/replay";
@@ -24,7 +20,6 @@ type Rec = Record<string, unknown>;
 const recs = (value: unknown) => value as Rec[];
 const levelOf = (draft: Rec) => String((draft.level as Rec).id);
 
-/** A test-only draft whose odd topics keep their shape test rows and whose even topics have entered rows of their own. */
 function mixedDraft(tag: string, name = "3"): Rec {
   const shaped = named(testOnlyDraft(tag), name);
   const entered = withOwnPrompts(shaped, `M${name}`);
@@ -66,7 +61,6 @@ async function testFrozen(store: BankStore, draft: Rec) {
   return { levelId, frozen };
 }
 
-/** Sets the status of a level through the store's write, as the admin tool would. */
 async function setStatus(store: BankStore, levelId: string, status: "draft" | "live" | "retired") {
   const rows = await store.readLevel(levelId);
   if (!rows.level) throw new Error(`no level ${levelId}`);
@@ -145,12 +139,10 @@ describe.each(STORES)("a test-only freeze on the %s store", (_name, makeStore) =
     expect(items.filter((item) => item.kind !== "level" && item.kind !== "topic")).toEqual([]);
     expect(items.find((item) => item.kind === "level")?.content).not.toHaveProperty("defaultRegion");
     expect({ ...frozen.snapshot, topics: recs(frozen.snapshot.topics).map(withoutTested) }).toEqual(frozenTestSnapshot(before, frozen.name));
-    // The working copy: the same 200 draft sheets and word problems, with no review.
     expect(await store.readLevel(levelId)).toEqual(before);
     expect(before.sheets).toHaveLength(200);
     expect(before.sheets.every((sheet) => sheet.status === "draft")).toBe(true);
     expect(await store.readReviews(levelId)).toEqual([]);
-    // A level cannot go live on a test-only snapshot.
     expect(await setStatus(store, levelId, "live")).toEqual({ ok: false, problem: `bank level ${levelId}: it cannot go live until it has a full workbook freeze` });
     expect((await readLadder(store)).ok).toBe(true);
   });
@@ -214,10 +206,8 @@ describe("a test-only freeze, then the full freeze", () => {
     if (!full.ok) throw new Error(full.problems.join("\n"));
     expect((await store.readSnapshots(levelId)).map((s) => [s.version, s.scope])).toEqual([[1, "test"], [2, "full"]]);
     expect(await setStatus(store, levelId, "live")).toMatchObject({ ok: true });
-    // A live level's books come from its full snapshot: it takes no test-only snapshot.
     const refused = await freezeTestLevel(store, levelId, { frozenBy: "Test admin" });
     expect(refused).toMatchObject({ ok: false, problems: [expect.stringContaining("cannot take a test-only freeze")] });
-    // Back to draft and live again: its latest snapshot is still the full one.
     expect(await setStatus(store, levelId, "draft")).toMatchObject({ ok: true });
     expect(await setStatus(store, levelId, "live")).toMatchObject({ ok: true });
   }, 240_000);
@@ -263,17 +253,14 @@ describe("the checks of a test-only freeze", () => {
     const four = withOwnPrompts(named(testOnlyDraft("tq4"), "4"), "L4");
     recs(four.topics)[0].buildsOn = ["3-19"];
     await testFrozen(store, four);
-    // Level 3 with the questions of Level 4: such a question counts for no topic of Level 3.
     const same = named(testOnlyDraft("tq3same"), "3");
     recs(same.topics).forEach((topic, i) => { topic.test = structuredClone(recs(four.topics)[i].test); });
     const shared = await freezeTestLevel(store, await imported(store, same), { frozenBy: "Test admin" });
     expect(shared.ok ? [] : shared.problems).toContain("Topics 3-1, 3-2, 3-3, 3-4, 3-5, 3-6, 3-7, 3-8, 3-9, 3-10, 3-11, 3-12, 3-13, 3-14, 3-15, 3-16, 3-17, 3-18, 3-19, 3-20 give test questions that another frozen level already gives, and such a question counts for no topic.");
-    // Level 3 of its own questions with 3-19 untested: Level 4 builds on it.
     const three = withOwnPrompts(testOnlyDraft("tq3"), "L3");
     recs(three.topics)[18].test = recs(recs(three.topics)[18].test).slice(0, 1);
     const untested = await freezeTestLevel(store, await imported(store, three), { frozenBy: "Test admin" });
     expect(untested).toMatchObject({ ok: false, problems: ["Topic 4-1 of the frozen Level 4 builds on 3-19, which this level would leave untested: a topic builds only on tested topics."] });
-    // Level 5 linking up to Level 6, frozen above it, is refused.
     await testFrozen(store, withOwnPrompts(named(testOnlyDraft("tq6"), "6"), "L6"));
     const five = withOwnPrompts(named(testOnlyDraft("tq5"), "5"), "L5");
     recs(five.topics)[1].buildsOn = ["6-1"];
@@ -284,7 +271,6 @@ describe("the checks of a test-only freeze", () => {
   it.each(STORES)("refuses a freeze whose topic codes the latest snapshot of another frozen level uses, so the ladder keeps reading (%s store)", async (_name, makeStore) => {
     const store = makeStore();
     const { levelId: first } = await testFrozen(store, withOwnPrompts(named(testOnlyDraft("tc3"), "3"), "L3"));
-    // Renamed and moved up, the first level keeps the codes 3-1 to 3-20 in its latest snapshot.
     const rows = await store.readLevel(first);
     expect(await store.writeLevel({ expected: rows.version, level: { ...rows.level!, display_name: "4", position: 4 }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] }))
       .toMatchObject({ ok: true });
@@ -292,19 +278,16 @@ describe("the checks of a test-only freeze", () => {
     const codes = Array.from({ length: 20 }, (_, i) => `3-${i + 1}`).sort().join(", ");
     const problem = `bank level ${twin}: these topic codes are already used by another frozen level, Level 4 (${first}): ${codes}. Two topics of the ladder cannot share a code: rename this level, or retire the other one.`;
     expect(await freezeTestLevel(store, twin, { frozenBy: "Test admin" })).toMatchObject({ ok: false, problems: [problem] });
-    // The store refuses the write itself, whichever caller sends it.
     expect(await store.writeSnapshot((await testWriteOf(store, twin)).write)).toEqual({ ok: false, problem:
       `bank level ${twin}: these topic codes are already used by another frozen level (${first}): ${codes}` });
     expect(await store.readSnapshots(twin)).toEqual([]);
     expect(await readLadder(store)).toMatchObject({ ok: true });
-    // Once the first level is retired, its codes are free.
     expect(await setStatus(store, first, "retired")).toMatchObject({ ok: true });
     expect(await freezeTestLevel(store, twin, { frozenBy: "Test admin" })).toMatchObject({ ok: true, version: 1 });
     expect(await readLadder(store)).toMatchObject({ ok: true });
   });
 });
 
-/** The test-only write of frozenTestItems for the level as stored now, every topic tested, as version 1. */
 async function testWriteOf(store: BankStore, levelId: string) {
   const rows = await store.readLevel(levelId);
   const name = snapshotName(levelId, 1);
@@ -344,14 +327,12 @@ describe("the store's rules of a test-only snapshot write", () => {
     const unflagged = write.items.map((item, i) => (i === 1 ? { ...item, content: Object.fromEntries(Object.entries(item.content).filter(([key]) => key !== "tested")) } : item));
     expect(await store.writeSnapshot({ ...write, items: unflagged })).toEqual({ ok: false, problem: `bank level ${levelId}: every topic must say whether it is tested` });
     await expect(store.writeSnapshot({ ...write, scope: "partial" as never })).rejects.toThrow('the scope of a snapshot is "full" or "test"');
-    // A write that names no scope is a full one: it needs every item, approved.
     expect(await store.writeSnapshot({ ...write, scope: undefined })).toMatchObject({ ok: false, problem: expect.stringContaining("not approved at their current revision") });
     expect(await store.readSnapshots(levelId)).toEqual([]);
   });
 
   it("refuses a full write of a level with no sheet, so the level can never go live on a snapshot with no book in it", async () => {
     const { store, levelId, write } = await prepared(testOnlyDraft("tqf"));
-    // Nothing to approve and nothing to match: only the missing sheets refuse it.
     expect(await store.writeSnapshot({ ...write, scope: undefined })).toEqual({ ok: false, problem:
       `bank level ${levelId}: a full freeze requires workbook sheets; use scope "test" for a test-only snapshot` });
     expect(await store.writeSnapshot({ ...write, scope: "full" })).toMatchObject({ ok: false, problem: expect.stringContaining("a full freeze requires workbook sheets") });

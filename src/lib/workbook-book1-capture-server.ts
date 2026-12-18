@@ -1,5 +1,3 @@
-// #870 The Supabase seams of src/lib/workbook-book1-capture.ts, with the secret key (the baseline and pending functions
-// are service-only). The approve route calls captureBook1AfterApproval; the reminders run calls reconcileBook1BaselinesNow.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database";
@@ -7,10 +5,8 @@ import { isUuid } from "./workbook-content";
 import { reconcileBook1Baselines, settleBook1Baseline, type Book1PendingStore, type Book1ReconcileResult, type Book1Settled, type Book1SiteDeps } from "./workbook-book1-capture";
 import { book1BaselineRepository, book1BaselineSql, type Book1CaptureDeps } from "./workbook-book1-store";
 
-/** Due revisions one reminders run takes. Each capture reads a whole draft, so the step stays small. */
 export const BOOK1_RECONCILE_LIMIT = 3;
 
-/** What the capture reads: the draft as approval reads it, the run's frame row, and the baseline functions. */
 export function book1CaptureDeps(db: SupabaseClient<Database>): Omit<Book1CaptureDeps, "recovery"> {
   return {
     async draft(runId) {
@@ -27,12 +23,10 @@ export function book1CaptureDeps(db: SupabaseClient<Database>): Omit<Book1Captur
   };
 }
 
-/** The site's capture deps: book1CaptureDeps and this deploy's commit, the same source a run frame's versions.build uses. */
 export function book1SiteDeps(db: SupabaseClient<Database>): Book1SiteDeps {
   return { ...book1CaptureDeps(db), build: process.env.VERCEL_GIT_COMMIT_SHA || null, activity: (draftId) => book1HasActivity(db, draftId) };
 }
 
-/** Whether any mark, learning event or scan receipt of the book exists (the baseline save refuses after the first). */
 export async function book1HasActivity(db: SupabaseClient<Database>, draftId: string): Promise<boolean> {
   const counts = await Promise.all([
     db.from("scan_marking_items").select("id", { count: "exact", head: true }).eq("workbook_id", draftId),
@@ -69,10 +63,6 @@ export function book1PendingStore(db: SupabaseClient<Database>): Book1PendingSto
   };
 }
 
-/**
- * After an approval has committed: tries the Book 1 baseline once. Never throws and never changes the approval. A
- * book that is not Book 1 is skipped. A failure is left to the reminders run.
- */
 export async function captureBook1AfterApproval(db: SupabaseClient<Database>, o: { runId: string; revision: number; actorId: string }): Promise<Book1Settled | { status: "skipped" }> {
   try {
     const { data: run, error } = await db.from("workbook_runs").select("parent_id, child_id, number, draft_id").eq("id", o.runId).maybeSingle();
@@ -88,7 +78,6 @@ export async function captureBook1AfterApproval(db: SupabaseClient<Database>, o:
   }
 }
 
-/** The reminders run's repair step. Never throws: a failure is one count in the answer. */
 export async function reconcileBook1BaselinesNow(db: SupabaseClient<Database>, o: { inTime?: () => boolean } = {}): Promise<Book1ReconcileResult | { error: "run_failed" }> {
   try {
     return await reconcileBook1Baselines(book1SiteDeps(db), book1PendingStore(db), { limit: BOOK1_RECONCILE_LIMIT, inTime: o.inTime });

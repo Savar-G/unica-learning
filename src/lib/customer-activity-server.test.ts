@@ -61,7 +61,6 @@ it("UNI-361: the family zone uses the oldest child's region before the v1 provin
   const quebec = { ...childRow(3, null), time_zone: null, province: "other", country: "CA", subdivision: "QC" };
   expect(parseCustomerChildren([quebec])[0].zone).toBe("America/Toronto");
   expect(parseCustomerChildren([{ ...quebec, country: "US", subdivision: "CA" }])[0].zone).toBe("America/Los_Angeles");
-  // An origin/main reply without the region keys keeps the province fallback.
   expect(parseCustomerChildren([{ ...childRow(4, null), time_zone: null, province: "ON" }])[0].zone).toBe("America/Toronto");
 });
 it("does not flag a finished or unsupported book when canonical identity is absent", () => {

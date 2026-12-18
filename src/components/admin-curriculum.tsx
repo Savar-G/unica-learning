@@ -1,7 +1,4 @@
 "use client";
-// The stage (?stage=) and the open topic (?topic=) are in the address,
-// so a topic can be shared; the browser gets only the cards, and the page renders the open topic's detail on the server
-// and passes it in (`detail`). The rules are in src/lib/admin-curriculum.ts.
 import Link from "next/link";
 import { Fragment, useCallback, useState, type ReactNode } from "react";
 import {
@@ -13,9 +10,7 @@ import { LevelSignoff, PriorPracticeCard, ReviewSteps } from "@/components/admin
 import { TopicCard } from "@/components/admin-curriculum-topic";
 import "./admin-curriculum.css";
 
-/** Topic cards shown before "Show all". */
 export const COMPACT_TOPICS = 6;
-/** How long "Copied" shows; the list to select by hand when copying failed shows longer. */
 export const COPIED_MS = 3000;
 export const COPY_FAILED_MS = 15000;
 
@@ -23,7 +18,6 @@ const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : man
 
 interface StageItem { stage: Exclude<CurriculumStage, "all">; count: number; tone: "hot" | "ok" | ""; sub: string }
 
-/** The stage tracker. Its links keep the open topic (?topic=), so a shared topic stays open while the filter changes. */
 function Tracker({ view, stage, openTopic }: { view: CurriculumBoardView; stage: CurriculumStage; openTopic: number | null }) {
   const c = view.counts;
   const items: StageItem[] = [
@@ -58,8 +52,6 @@ function Tracker({ view, stage, openTopic }: { view: CurriculumBoardView; stage:
 function OpenersCard({ view }: { view: CurriculumBoardView }) {
   const { save, waiting } = useCurriculumSave();
   const [copied, setCopied] = useState<{ ok: boolean; text: string } | null>(null);
-  // One timer for the message: a new copy cancels the earlier timer, and leaving the page cancels it (the card's ref
-  // cleanup, stable so it runs only on unmount).
   const [timer] = useState(() => replacingTimer());
   const cardRef = useCallback(() => () => timer.cancel(), [timer]);
   const needed = view.openers.filter((o) => o.status === "needed");
@@ -95,17 +87,12 @@ function OpenersCard({ view }: { view: CurriculumBoardView }) {
   </article>;
 }
 
-/**
- * The board. `stage` and `openTopic`: the page's ?stage= and ?topic=. `detail`: the open topic's detail, rendered on
- * the server; it shows under the open card (or after the cards when the stage hides that card).
- */
 export function CurriculumBoard({ view, you, stage = "all", openTopic = null, detail = null }: {
   view: CurriculumBoardView; you: CurriculumFounder | null; stage?: CurriculumStage; openTopic?: number | null; detail?: ReactNode;
 }) {
   const [showAll, setShowAll] = useState(false);
   const { error, errorKey } = useCurriculumSave();
   const matching = filterTopics(view.topics, stage);
-  // An open topic past the first cards shows every card, so its detail sits under it.
   const openAt = matching.findIndex((t) => t.number === openTopic);
   const compact = stage === "all" && !showAll && openAt < COMPACT_TOPICS;
   const shown = compact ? matching.slice(0, COMPACT_TOPICS) : matching;

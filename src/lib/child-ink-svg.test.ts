@@ -1,17 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { CAPTURE_MAX, CHUNK, addPoint, boardWidthOf, canvasViewBox, capturedPoints, eraserLine, inkLayers, inkOutline, parseViewBox, startCapture, toBoard } from "@/lib/child-ink-svg";
 
-// The child's ink on "Our board" (#320): perfect-freehand outlines, eraser groups, and the camera that puts the child's
-// layer exactly over Maya's board.
-
 describe("the camera over Maya's board", () => {
   const canvas = { left: 100, top: 50, width: 800, height: 600 };
 
   it("puts a board point where Maya's board shows it, also outside her board's box", () => {
-    // Maya's board: viewBox 40 30 300 150, shown centred in a 400 x 400 box at (300, 150) of the page.
     const maya = { viewBox: parseViewBox("40 30 300 150")!, shown: { left: 300, top: 150, width: 400, height: 400 } };
     const view = canvasViewBox(canvas, maya);
-    // "meet": the scale is 400/300; the drawing is 200 px high, centred: its top is 150 + 100.
     const scale = 400 / 300;
     const corner = toBoard(view, canvas, 300, 250);
     expect(corner[0] * 1000).toBeCloseTo(40);
@@ -19,9 +14,7 @@ describe("the camera over Maya's board", () => {
     const far = toBoard(view, canvas, 700, 450);
     expect(far[0] * 1000).toBeCloseTo(340);
     expect(far[1] * 1000).toBeCloseTo(180);
-    // One board width is 1000 SVG units: that many CSS pixels at Maya's scale.
     expect(boardWidthOf(view, canvas)).toBeCloseTo(1000 * scale);
-    // Left of her board, on the canvas.
     expect(toBoard(view, canvas, 100, 50)[0]).toBeLessThan(0.04);
   });
 
@@ -72,7 +65,6 @@ describe("a stroke in progress (R370-2)", () => {
     expect(c.count).toBe(200);
     expect(c.tail.length).toBeLessThanOrEqual(CHUNK);
     expect(c.chunks.length).toBeGreaterThan(3);
-    // A frozen chunk is the same object after later points: its outline is made once.
     const first = c.chunks[0];
     expect(addPoint(c, [1, 1, 999], 0.0005).capture.chunks[0]).toBe(first);
   });

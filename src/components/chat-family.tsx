@@ -9,10 +9,6 @@ const REFUSED: Record<string, string> = {
   taken: "Another family is the rehearsal family. Stop that rehearsal first.",
 };
 
-/**
- * The family's place on the Maya chat list (#530, D-241). A real family on the list gets chat only with the chat switch
- * on and a running plan, from Grade 3. The rehearsal family is a test family that receives notes and weekly recaps.
- */
 export function ChatFamily({ parentId, listed, rehearsal, test, compact = false }: { parentId: string; listed: boolean; rehearsal: boolean; test: boolean; compact?: boolean }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

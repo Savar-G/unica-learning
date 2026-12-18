@@ -1,5 +1,3 @@
-// Blog post: /blog/sylvan-vs-kumon
-// Writers: replace `meta` and `Body` only. Blocks: see src/components/article.tsx. Rules: docs/blog-style.md.
 import Link from "next/link";
 import type { BlogMeta } from "@/lib/blog";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";

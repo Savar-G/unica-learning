@@ -6,9 +6,6 @@ import { softPhoto, smallPrinted } from "./scan-calibration.small.fixtures";
 
 describe("a small QR code that the upload reads zoomed (#912)", () => {
   it.each([{ blur: 1, margin: 60 }, { blur: 0.6, margin: 250 }])("a code the upload read only zoomed is read in place too: blur $blur, margin $margin", async ({ blur, margin }) => {
-    // Disproved if the upload takes a photo for its code and calibration then refuses it for that code. The whole photo's
-    // read finds no code in these photos, so the upload takes them by its zoomed read, and the code reads in place only
-    // from the photo's own pixels enlarged the same way.
     const { token, photo } = await softPhoto(smallPrinted(), blur, margin);
     expect(LINK.endsWith(`/${token}`)).toBe(true);
     const rgba = new Uint8ClampedArray(photo.width * photo.height * 4);

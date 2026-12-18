@@ -45,8 +45,6 @@ const numericFraction = ({ top, bottom }: Exact) => `(${top}/${bottom})`;
 const exponentOfTwo = (n: bigint) => n > BigInt(0) && (n & (n - BigInt(1))) === BigInt(0)
   ? n.toString(2).length - 1 : null;
 
-/** Read the coefficient when all letters are one and the exponent of each
- * letter from how the quotient changes when that letter alone is doubled. */
 function answerFromPaper(quotient: string): Answer | null {
   const copied = quotient.replace(")/(", ")÷(").replace(/([a-z])\^([2-8])/g, (_, letter, exponent) =>
     letter.repeat(Number(exponent))).replace(/([0-9a-z)])(?=[a-z])/g, "$1×");

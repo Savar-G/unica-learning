@@ -9,8 +9,6 @@ import { checkTrace, classifyError, configuredSecrets, ERROR_MESSAGES, packageHa
 import { valuesIn } from "@/lib/maya";
 import type { OperationPackage } from "@/lib/question-package";
 
-// Maya's text adapter (#322), through its public interface: a fake model, a passed-in clock and seed, no network.
-
 const PKG = SAMPLE_PACKAGES["add-27-39"] as OperationPackage;
 const T0 = Date.UTC(2026, 9, 31, 16, 0, 0);
 type Draft = Omit<Proposal, "version">;
@@ -18,7 +16,6 @@ const v2 = (p: Draft | Record<string, unknown>) => ({ version: 2, ...p });
 const OPEN = v2({ act: "open", parts: [{ line: "open.hello" }] });
 const num = (value: number) => ({ type: "number" as const, value });
 
-/** A text session whose model answers each request with the next scripted proposal (a function sees the input). */
 function scripted(answers: (unknown | ((input: ModelInput) => unknown))[], pkg: unknown = PKG) {
   let now = T0;
   const model = fakeMayaModel({
@@ -32,7 +29,6 @@ function scripted(answers: (unknown | ((input: ModelInput) => unknown))[], pkg: 
   return { session, model, advance: (s: number) => (now += s * 1000) };
 }
 
-/** Every sentence Maya may say: code lines, bank phrases, the safety guidance. Checked against what reached the child. */
 const SAFE = new Set([...allLineTexts(PKG, [num(56), num(66), num(16)]), ...Object.values(PHRASES).flat(), ...Object.values(SAFETY_GUIDANCE)].flatMap(sentences));
 function sentences(text: string): string[] {
   return text.replace(/\{name\}/g, "").split(/(?<=[.!?])\s+/).map((s) => s.replace(/,\s*([.!?])$/, "$1").trim()).filter(Boolean);
@@ -56,7 +52,6 @@ describe("a text session with the fake model", () => {
     expect(end.ended).toMatchObject({ reason: "solved", assistance: "independent", paperStatus: "child_confirmed" });
     expect(session.ended).toBe(true);
 
-    // The model read the session's offers, never more than one act's worth of choices it was not given.
     expect(model.requests[0].offers.map((o) => o.act)).toEqual(["open"]);
     expect(model.requests[1].childTurn).toBe("I got 66. I added the ones first.");
     expect(model.requests[1].question?.answer).toBe("66");
@@ -100,12 +95,10 @@ describe("a text session with the fake model", () => {
     const all = outputs.flatMap((o) => o.say.flatMap(sentences));
     expect(all.length).toBeGreaterThan(5);
     for (const x of all) expect(SAFE.has(x), x).toBe(true);
-    // The check can fail: a sentence code did not write is not in the set.
     expect(SAFE.has("27 plus 39 is 56.")).toBe(false);
     const trace = session.trace();
     expect(checkTrace(trace).ok).toBe(true);
     expect(trace.counts.silent).toBe(0);
-    // The easier example was drawn: every board batch passed the board core.
     expect(trace.board.length).toBeGreaterThan(0);
   });
 });
@@ -142,8 +135,6 @@ describe("an unchecked number or board proposal never reaches the child", () => 
     expect(turn.attempts.map((a) => [a.source, a.refusal?.code ?? null])).toEqual([
       ["model", "free_talk_in_math_turn"], ["repair", "free_talk_in_math_turn"], ["fallback", null],
     ]);
-    // The fallback keeps the answer code checks alone (#389): the child said 66 and kept it, and it is right. Only the
-    // words are code's.
     expect(turn.attempts[2].proposal).toMatchObject({ act: "accept_answer", reading: { answers: [{ value: num(66), step: "result", verdict: "right" }] } });
     expect(session.session.lastResult).toBe("right");
   });
@@ -197,7 +188,6 @@ describe("an unchecked number or board proposal never reaches the child", () => 
 
 describe("a twice-refused proposal keeps what code can check of its reading (#389)", () => {
   const answer = (value: number, step: string, verdict: "right" | "wrong", problem?: "target" | "example") => ({ value: num(value), step, verdict, ...(problem ? { problem } : {}) });
-  /** The Maya turn after the last child turn, from the trace. */
   const lastMayaTurn = (session: ReturnType<typeof scripted>["session"]) => {
     const turn = session.trace().turns.filter((t) => t.kind === "maya").at(-1);
     if (!turn || turn.kind !== "maya") throw new Error("no Maya turn");
@@ -206,7 +196,6 @@ describe("a twice-refused proposal keeps what code can check of its reading (#38
   const sources = (session: ReturnType<typeof scripted>["session"]) => lastMayaTurn(session).attempts.map((a) => a.source);
 
   it("keeps a right step: the ones are recorded and said right, and the help goes on to the tens", async () => {
-    // Practice run 9, F06: the model read the ones right but proposed accepting the whole question, twice.
     const refused = v2({ act: "accept_answer", parts: [{ line: "answer.right" }], reading: { answers: [answer(16, "ones", "right")] } });
     const { session, model } = scripted([OPEN, refused, refused, (input: ModelInput) => input]);
     await session.start();
@@ -215,12 +204,10 @@ describe("a twice-refused proposal keeps what code can check of its reading (#38
     expect(session.session.done).toEqual(["ones"]);
     expect(lastMayaTurn(session).output?.act).toBe("guide");
     expect(lastMayaTurn(session).attempts[2].proposal).toMatchObject({ act: "guide", step: "tens", level: 0, reading: { answers: [answer(16, "ones", "right")] } });
-    // "Yes! 7 + 9 = 16." then the gentlest help on the tens; never the ones again, never the answer.
     expect(said(out)).toContain("7 + 9 = 16");
     expect(said(out)).toMatch(/\btens\b/);
     expect(said(out)).not.toMatch(/\bones\b|\b66\b/);
     expect(out.say.flatMap(sentences).every((x) => SAFE.has(x))).toBe(true);
-    // The next turn's offers start from the tens: the ones are done.
     await session.child("Hmm.");
     const input = model.requests[3];
     expect(input.done).toEqual(["ones"]);
@@ -229,18 +216,15 @@ describe("a twice-refused proposal keeps what code can check of its reading (#38
   });
 
   it("never records a wrong step read as right during a refusal, and keeps the right one beside it", async () => {
-    // 2 + 3 = 5 is not the tens of 27 + 39 (the carried ten makes 6): code drops that answer, never turns it round.
     const refused = v2({ act: "accept_answer", parts: [{ line: "answer.right" }], reading: { answers: [answer(16, "ones", "right"), answer(5, "tens", "right")] } });
     const { session } = scripted([OPEN, refused, refused]);
     await session.start();
     const out = await session.child("Seven plus nine is sixteen. Two plus three is five.");
     expect(sources(session)).toEqual(["model", "repair", "fallback"]);
-    // Rule A (2026-11-12): each step is checked on its own, so the right ones are credited and the wrong tens dropped.
     expect(session.session.done).toEqual(["ones"]);
     expect((lastMayaTurn(session).attempts[2].proposal as { reading?: { answers?: { step: string }[] } }).reading?.answers?.map((a) => a.step)).toEqual(["ones"]);
     expect(said(out)).not.toMatch(/2 \+ 3 = 5|\b66\b/);
 
-    // A reading with only a wrong step read as right keeps nothing: no reading, no step done, no "Yes".
     const wrongOnly = v2({ act: "accept_answer", parts: [{ line: "answer.right" }], reading: { answers: [answer(15, "ones", "right")] } });
     const b = scripted([OPEN, wrongOnly, wrongOnly]);
     await b.session.start();
@@ -252,7 +236,6 @@ describe("a twice-refused proposal keeps what code can check of its reading (#38
   });
 
   it("does not start the easier example after the child has made progress", async () => {
-    // Practice run 9, F06: an earlier "no start" reading ran 18 + 5 after the child had done the ones.
     const noStart = v2({ act: "clarify", parts: [{ line: "assess.ask" }], reading: { start: "no_start" } });
     const example = v2({
       act: "example_step", step: "ones", parts: [{ line: "example.intro" }, { line: "example.step", slots: { step: "ones" } }], reading: { answers: [answer(16, "ones", "right")] },
@@ -268,7 +251,6 @@ describe("a twice-refused proposal keeps what code can check of its reading (#38
     expect(session.session).toMatchObject({ noStart: false, exampleShown: 0, done: ["ones"] });
     expect(said(out)).not.toMatch(/18 \+ 5|easier|smaller/i);
 
-    // A refused "no start" after that is not kept: the help stays on the child's question.
     const refusedNoStart = v2({ act: "example_step", step: "ones", parts: [{ line: "example.intro" }, { line: "example.step", slots: { step: "ones" } }], reading: { start: "no_start" } });
     const c = scripted([OPEN, v2({ act: "guide", step: "tens", level: 0, parts: [{ line: "check.right_step", slots: { step: "ones" } }, { line: "step.invite", slots: { step: "tens" } }], reading: { answers: [answer(16, "ones", "right")] } }), refusedNoStart, refusedNoStart]);
     await c.session.start();
@@ -280,7 +262,6 @@ describe("a twice-refused proposal keeps what code can check of its reading (#38
   });
 
   it("does not ask for a written answer the child already wrote", async () => {
-    // Practice run 9, F04: "Write 66 on your page, please." after the child wrote 66.
     const accept = v2({ act: "accept_answer", parts: [{ line: "answer.right" }], reading: { answers: [answer(66, "result", "right")] } });
     const writeAgain = v2({ act: "ask_write", understanding: "uncertain", parts: [{ line: "write.answer" }], reading: { answers: [answer(66, "result", "right")] } });
     const { session, model } = scripted([OPEN, accept, writeAgain, writeAgain]);
@@ -295,7 +276,6 @@ describe("a twice-refused proposal keeps what code can check of its reading (#38
     expect(said(out)).not.toMatch(/write|paper|page/i);
     expect(out.say.flatMap(sentences).every((x) => SAFE.has(x))).toBe(true);
 
-    // Before the child writes, the request to write is still offered and said.
     const b = scripted([OPEN, accept, writeAgain]);
     await b.session.start();
     await b.session.child("I got 66!");
@@ -333,7 +313,6 @@ describe("the final answer and the final step (D-199)", () => {
     const { session, model } = scripted([OPEN, accept]);
     await session.start();
     const out = await session.child("So I got 66, because six tens and six ones.");
-    // The model was offered the acceptance (the turn is not held for a confirmation), and it was not refused.
     expect(model.requests[1].offers.map((o) => o.act)).toContain("accept_answer");
     expect(lastMaya(session).attempts.map((a) => a.source)).toEqual(["model"]);
     expect(said(out)).toMatch(/27 \+ 39 = 66/);
@@ -392,7 +371,6 @@ describe("the clock and the end", () => {
     expect(checkTrace(trace)).toMatchObject({ ok: true });
     expect(trace.turns.map((t) => t.kind)).toEqual(["start", "technical"]);
     expect(trace.outcome).toMatchObject({ reason: "technical_issue", seconds: 0 });
-    // A second finish changes nothing.
     expect(await session.finish({ detail: "again" })).toEqual(trace);
   });
 
@@ -408,7 +386,6 @@ describe("the clock and the end", () => {
     expect(trace.outcome).toMatchObject({ reason: "child_stopped", seconds: 8 });
     expect(trace.turns.at(-1)).toEqual({ kind: "hang_up", at: T0 + 8000 });
     expect(trace.turns.some((t) => t.kind === "technical")).toBe(false);
-    // A second finish, of either kind, changes nothing.
     expect(await session.finish()).toEqual(trace);
   });
 
@@ -518,7 +495,6 @@ describe("inputs from the voice agent (#396)", () => {
     expect(said(out)).toContain(SAFETY_GUIDANCE.concern);
     expect(out.ended).toMatchObject({ reason: "safety", safetyFlag: true });
     const trace = session.trace();
-    // The content input arrived before the safety reading. Both inputs precede delivered guidance.
     expect(trace.turns.map((x) => x.kind)).toEqual(["start", "maya", "child", "content_problem", "maya", "maya"]);
     expect(trace.turns[3]).toMatchObject({ kind: "content_problem", cancelled: true });
     checked(trace);
@@ -569,7 +545,6 @@ describe("inputs from the voice agent (#396)", () => {
     await session.start();
     const child = session.child("I got 56.");
     await entered.promise;
-    // The model cannot finish until after both input results have returned. A queue wait fails this test.
     try {
       expect(await session.partial("No, I meant")).toMatchObject({ cancelled: true, say: [], board: [] });
       expect(await child).toMatchObject({ cancelled: true, say: [], board: [] });
@@ -653,7 +628,6 @@ describe("inputs from the voice agent (#396)", () => {
       expect(JSON.stringify(saved)).toBe(before);
     }
     expect(session.trace().turns.filter((t) => t.kind === "maya")).toHaveLength(count);
-    // Consumed speech is not an approval for another utterance.
     expect((await session.mayaSaid(out.say.at(-1)!)).cancelled).toBe(true);
     checked(session.trace());
   });
@@ -688,7 +662,6 @@ describe("inputs from the voice agent (#396)", () => {
   });
 });
 
-/** A finished, valid trace with a board batch, to break one field at a time. */
 async function validTrace() {
   const { session } = scripted([
     OPEN,
@@ -700,7 +673,6 @@ async function validTrace() {
   expect(checkTrace(trace)).toMatchObject({ ok: true });
   return trace;
 }
-/** A bank phrase with no slot: what a free-talk piece that failed a check becomes. */
 const BANK0 = Object.values(PHRASES).flat().find((p) => !p.includes("{"))!;
 const mayaAt = (t: { turns: Record<string, unknown>[] }) => t.turns.findIndex((x) => x.kind === "maya" && Array.isArray((x.output as { board?: unknown[] } | null)?.board) && (x.output as { board: unknown[] }).board.length > 0);
 
@@ -818,10 +790,6 @@ describe("the trace keeps the child's name and secrets out", () => {
   });
 });
 
-/**
- * Secrets in every shape the redaction must catch. None is a real key; the prefixes are joined at run time so the
- * file holds no key-shaped text (GitHub push protection reads it as a leaked key).
- */
 const fake = (...parts: string[]) => parts.join("");
 const STRIPE_LIKE = fake("sk", "_live_", "1234567890abcdefghijklmnop");
 const SECRET_SAMPLES = [
@@ -858,7 +826,6 @@ describe("redactText", () => {
       expect(out, ctx(x)).not.toContain(x);
       expect(out, ctx(x)).toContain("[secret]");
     }
-    // A short opaque value after "Bearer", "key=" or an Authorization header.
     for (const t of ["Bearer abc.def", "Authorization: Basic dXNlcjpwYXNz", "url?key=shortone", "api_key: hunter22"]) expect(redactText(t, null, [])).not.toMatch(/abc\.def|dXNlcjpwYXNz|shortone|hunter22/);
     expect(redactText(`OpenRouter said: ${CONFIGURED} is wrong`, null, [CONFIGURED])).toBe("OpenRouter said: [secret] is wrong");
     expect(configuredSecrets({ OPENROUTER_API_KEY: ` ${CONFIGURED} ` })).toEqual([CONFIGURED]);
@@ -872,7 +839,6 @@ describe("redactText", () => {
 describe("a trace never stores an error's own text (R382-3-1)", () => {
   afterEach(() => vi.unstubAllEnvs());
 
-  /** Key shapes no pattern list can be sure of: encoded, split by a newline or by a literal "\n", escaped. */
   const shapes = (k: string) => [
     k,
     encodeURIComponent(k).replace(/_/g, "%5F").replace(/-/g, "%2D"),
@@ -899,8 +865,6 @@ describe("a trace never stores an error's own text (R382-3-1)", () => {
       },
     });
     const raw: unknown[] = [];
-    // A fresh call for each pair of model failures keeps the full error matrix binding.
-    // A single call now ends after H3, so later payloads would otherwise never reach the adapter.
     const traces = [];
     for (let i = 0; i < errors.length; i += 2) {
       const session = createTextSession({ callId: `secret-${i}`, package: PKG, model, clock: () => (now += 500), random: 4, onError: (e) => raw.push(e) });
@@ -910,7 +874,6 @@ describe("a trace never stores an error's own text (R382-3-1)", () => {
     }
     const json = JSON.stringify(traces);
 
-    // Every error field is a known code with its fixed wording; the raw errors went only to the debug hook.
     const errorFields = traces.flatMap(trace => trace.turns.flatMap((t) => (t.kind === "maya" ? t.attempts.flatMap((a) => (a.error ? [a.error] : [])) : [])));
     expect(errorFields.length).toBeGreaterThanOrEqual(30);
     for (const e of errorFields) expect(e).toEqual({ code: e.code, message: ERROR_MESSAGES[e.code], ...(e.status !== undefined ? { status: e.status } : {}) });
@@ -964,13 +927,11 @@ describe("the OpenRouter model", () => {
     expect(input.offers.map((o) => o.act)).toEqual(["open"]);
     expect(input.offers[0].lines.map((l) => l.line)).toContain("open.hello");
     expect(session.trace().model).toEqual({ id: "anthropic/claude-sonnet-5.5", promptVersion: PROMPT_VERSION });
-    // The answer and the steps are in the input, so the model can judge; code still checks every verdict.
     expect(valuesIn(JSON.stringify(input.question))).toEqual(expect.arrayContaining([num(66)]));
   });
 });
 
 describe("a text session saved and resumed between inputs (#323)", () => {
-  // scripts/maya-text/no-start.txt: the easier example, then the child's own question with hints.
   const TURNS = ["I don't know how to start.", "Okay.", "Is it 56?", "Can you help me?", "16", "66", "Because the ones made a ten, so I carried it.", "I wrote it."];
 
   async function run(resumeEachTurn: boolean) {
@@ -983,7 +944,6 @@ describe("a text session saved and resumed between inputs (#323)", () => {
       if (session.ended) break;
       now += 4000;
       if (resumeEachTurn) {
-        // The saved state goes through JSON, as it does through the database.
         const saved = JSON.parse(JSON.stringify(await session.saved()));
         session = createTextSession({ ...options, resume: saved });
       }
@@ -1021,12 +981,9 @@ describe("the prompt names only real lines and groups (practice runs 6 and 7)", 
     expect(SYSTEM_PROMPT).toMatch(/"accept_answer" is only for a right final answer/);
     expect(SYSTEM_PROMPT).toMatch(/Never guide a step the child has just done/);
     expect(SYSTEM_PROMPT).toMatch(/the next step is "result": guide "result" at level 0/);
-    // The final step has its own help line (#389): the prompt no longer works around it with the question line.
     expect(SYSTEM_PROMPT).toMatch(/then the "step\.invite" line for "result"/);
     expect(SYSTEM_PROMPT).not.toMatch(/then a "question" line/);
-    // D-199: after two wrong final answers, the model gives the answer and leaves its words to code.
     expect(SYSTEM_PROMPT).toContain("close.stuck followed by close.together");
-    // D-202: own words follow the plain-language rules, and the code check refuses the banned phrases.
     expect(SYSTEM_PROMPT).toMatch(/plain-language rules \(D-202\).*Never "in all", "altogether", "all together", "total" or "left over": a code check refuses them/);
   });
 });

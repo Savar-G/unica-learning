@@ -18,10 +18,6 @@ import { meteredAi, SpendRefused } from "@/lib/maya-spend-ai";
 import { memorySpendStore } from "@/lib/maya-spend-memory";
 import { openRouterClient } from "@/lib/ai-openrouter";
 
-// Maya's spending ledger (D-290, D-291) through its public interface on the in-memory store: reservations before each
-// paid request, settles with the actual cost, the child's week in family time, the monthly total and its one alert,
-// and the parent's and child's words.
-
 const P = "11111111-1111-4111-8111-111111111111";
 const C = "22222222-2222-4222-8222-222222222222";
 const C2 = "33333333-3333-4333-8333-333333333333";
@@ -46,7 +42,6 @@ describe("the configuration", () => {
     expect(spendConfig({})).toMatchObject({ usdToCad: 1.4, monthlyAlertMicros: 400 * CAD });
     expect(usdToMicros(1, spendConfig({}))).toBe(1.4 * CAD);
     expect(spendConfig({ MAYA_USD_TO_CAD: "1.37", MAYA_MONTHLY_ALERT_CAD: "250" })).toMatchObject({ usdToCad: 1.37, monthlyAlertMicros: 250 * CAD });
-    // A value that is not a positive number keeps the default.
     expect(spendConfig({ MAYA_USD_TO_CAD: "zero", MAYA_MONTHLY_ALERT_CAD: "-5" })).toMatchObject({ usdToCad: 1.4, monthlyAlertMicros: 400 * CAD });
   });
 });
@@ -54,13 +49,11 @@ describe("the configuration", () => {
 describe("reservations", () => {
   it("lets only one of two requests sent together take the week's last room", async () => {
     const t = setup();
-    // Room for one model request, not two.
     t.store.spent({ charge: "child", parentId: P, childId: C, week: "2026-11-02", month: "2026-11-01" }, WEEK_MICROS - model(t) - 1000);
     const both = await Promise.all([1, 2].map(() => t.ledger.reserve({ id: t.newId(), charge: child, what: "model", micros: model(t) })));
     expect(both.filter((r) => r.ok)).toHaveLength(1);
     expect(both.find((r) => !r.ok)).toEqual({ ok: false, state: "week_used" });
     expect(await t.ledger.state(child)).toBe("week_used");
-    // Another child of the family has its own week.
     expect(await t.ledger.state({ kind: "child", parentId: P, childId: C2 })).toBe("open");
   });
 
@@ -71,7 +64,6 @@ describe("reservations", () => {
     await t.ledger.reserve({ id: t.newId(), charge: child, what: "model", micros: model(t) });
     expect(t.alert).toHaveBeenCalledTimes(1);
     expect(t.alert).toHaveBeenCalledWith("2026-11-01");
-    // A new month counts from nothing, with its own alert when it is reached.
     t.at("2026-12-01T08:00:00Z");
     await t.ledger.reserve({ id: t.newId(), charge: child, what: "model", micros: model(t) });
     expect(t.alert).toHaveBeenCalledTimes(1);
@@ -84,22 +76,20 @@ describe("reservations", () => {
     const t = setup();
     t.store.spent({ charge: "global", parentId: null, childId: null, week: null, month: "2026-11-01" }, 399.75 * CAD);
     const id = t.newId();
-    // CAD 399.75 and a CAD 0.21 reservation stay under CAD 400.
     await t.ledger.reserve({ id, charge: child, what: "model", micros: model(t) });
     expect(t.alert).not.toHaveBeenCalled();
-    // Settled at CAD 0.30: CAD 400.05.
     await t.ledger.settle(id, 0.3 * CAD);
     expect(t.alert).toHaveBeenCalledTimes(1);
     expect(t.alert).toHaveBeenCalledWith("2026-11-01");
   });
 
   it("checks the reservation's own month when it settles after the month changed (review 3 of PR #640)", async () => {
-    const t = setup({ start: "2026-12-01T06:59:00Z" }); // Nov 30, 23:59 in Vancouver (UTC-7 all year)
+    const t = setup({ start: "2026-12-01T06:59:00Z" });
     t.store.spent({ charge: "global", parentId: null, childId: null, week: null, month: "2026-11-01" }, 399.75 * CAD);
     const id = t.newId();
     await t.ledger.reserve({ id, charge: child, what: "model", micros: model(t) });
     expect(t.alert).not.toHaveBeenCalled();
-    t.at("2026-12-01T07:01:00Z"); // December 1, 00:01 in Vancouver
+    t.at("2026-12-01T07:01:00Z");
     await t.ledger.settle(id, 0.3 * CAD);
     expect(t.alert).toHaveBeenCalledWith("2026-11-01");
   });
@@ -111,7 +101,6 @@ describe("reservations", () => {
     await t.ledger.settleUsd(low, 0.05);
     await t.ledger.settleUsd(high, 0.4);
     await t.ledger.settleUsd(unknown, null);
-    // The first settle stays.
     await t.ledger.settleUsd(low, 0);
     const week = await t.ledger.week({ parentId: P, childId: C });
     expect(week.usedMicros).toBe(usdToMicros(0.05, t.config) + usdToMicros(0.4, t.config) + model(t));
@@ -144,7 +133,6 @@ describe("reservations", () => {
 
 describe("the week in family time", () => {
   it("gives the amount back at Monday 00:00 in the family's own time zone", async () => {
-    // Sunday 2026-11-08 23:30 in Vancouver; already Monday 02:30 in Toronto.
     const vancouver = setup({ start: "2026-11-09T06:30:00Z", zone: "America/Vancouver" });
     const toronto = setup({ start: "2026-11-09T06:30:00Z", zone: "America/Toronto" });
     for (const t of [vancouver, toronto]) {
@@ -153,7 +141,6 @@ describe("the week in family time", () => {
     const v = await vancouver.ledger.week({ parentId: P, childId: C });
     expect(v).toMatchObject({ usedMicros: WEEK_MICROS, state: "week_used", notice: true, resetsAt: Date.parse("2026-11-09T07:00:00Z") });
     expect(childSpendLine(v.state, v.resetsAt, v.zone)).toBe("You've used Maya's time for this week. She'll be back on Monday.");
-    // Toronto's week of 2026-11-09 has started: nothing used.
     expect(await toronto.ledger.week({ parentId: P, childId: C })).toMatchObject({ usedMicros: 0, state: "open", notice: false });
     vancouver.at("2026-11-09T07:00:00Z");
     expect(await vancouver.ledger.state(child)).toBe("open");
@@ -171,7 +158,6 @@ describe("the words", () => {
     t.store.spent({ charge: "child", parentId: P, childId: C, week: "2026-11-02", month: "2026-11-01" }, 0.2 * WEEK_MICROS);
     expect(parentSpendLine(await t.ledger.week({ parentId: P, childId: C }), "Leah"))
       .toBe("Maya's weekly time is used up. It resets on Monday, November 9. There's no extra charge.");
-    // The state a page shows when the ledger cannot be read (src/lib/maya-chat-server.ts).
     const week = await t.ledger.week({ parentId: P, childId: C });
     expect(parentSpendLine({ ...week, state: "paused" }, "Leah")).toBe(PAUSED_LINE);
     expect(childSpendLine("paused", week.resetsAt, week.zone)).toBe("Maya is taking a short break. There's no extra charge.");
@@ -179,7 +165,6 @@ describe("the words", () => {
 });
 
 describe("a metered AI client", () => {
-  /** An OpenRouter answer with this cost; `null`: an answer with no cost. */
   const answer = (cost: number | null) => new Response(JSON.stringify({
     choices: [{ finish_reason: "stop", message: { content: JSON.stringify({ ok: true }) } }],
     ...(cost === null ? {} : { usage: { cost } }),
@@ -251,7 +236,6 @@ describe("a voice call's meter", () => {
     const meter = callSpend(t.ledger, { clock: () => Date.now(), newId: t.newId }).voice({ id: "call-1", kind: "chat", parentId: P, childId: C });
     expect(await meter.ensure()).toBe("week_used");
     await meter.spoken("That's all our time for this week.");
-    // The speech-to-text that runs until the call ends is counted past the cap, settled at the time used (review 2).
     expect(t.store.rows().filter((r) => !r.id.startsWith("spent-")).map((r) => r.what)).toEqual(["speech_to_text", "voice"]);
     expect(await meter.ensure()).toBe("week_used");
     await meter.stop();

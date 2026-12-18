@@ -20,7 +20,6 @@ import { fakeBankSupabase, withExtraQuestions } from "./store.fixtures";
 import { supabaseBankStore } from "./supabase-store";
 import type { ReviewDecision, SnapshotItemKind, SnapshotItemRow, SnapshotWrite } from "./types";
 
-/** The pinned Typst when it is installed (always in the engine CI job), else the fake renderer that draws the model. */
 let typst: Promise<Renderer> | null = null;
 function bookRenderer(): Promise<Renderer> {
   const required = process.env.WORKBOOK_V2_REQUIRE_TYPST === "1";
@@ -44,7 +43,6 @@ function built(result: BuildResult) {
   return result;
 }
 
-/** The write with one item changed (and its hash made true again, so only the content check can refuse it). */
 function tampered(write: SnapshotWrite, kind: SnapshotItemKind, change: (item: SnapshotItemRow) => SnapshotItemRow): SnapshotWrite {
   let done = false;
   const items = write.items.map((item) => {
@@ -63,7 +61,6 @@ freezeContract((makeStore) => {
     const draft = await importedLevel(store, tag);
     const levelId = levelOf(draft);
 
-    // An edit makes revision 2 of a sheet and a question; the approvals of revision 1 do not count for them.
     const edited = structuredClone(draft);
     const sheet = recs(edited.sheets)[0];
     (sheet.front as Rec).instruction = "Multiply. Begin with the ones.";
@@ -72,7 +69,6 @@ freezeContract((makeStore) => {
     const renderer = fakeRenderer();
     const refused = await freezeLevel(store, levelId, { renderer, frozenBy: "Test admin", checks: QUICK_FREEZE });
     const question = String(recs(edited.questions)[0].id);
-    // The question's own approval is of revision 1, and the approval of the sheet that draws on it names no pages.
     expect(refused).toEqual({ ok: false, problems: [
       `Sheet "${String(sheet.id)}" was approved at revision 1 and changed to revision 2 since: approve revision 2.`,
       `Question "${question}" (revision 2) counts as approved only when every live sheet that draws on it is approved on pages that show this revision, and these are not: "${sheetIdOf(tag, STORY_AT.topic, STORY_AT.sheet)}". Open them on the review page and approve them.`,
@@ -87,20 +83,15 @@ freezeContract((makeStore) => {
     if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
     expect(frozen).toMatchObject({ version: 1, name: snapshotName(levelId, 1) });
 
-    // Display codes from positions: the 11th topic is "3-11", and its 3rd sheet starts on page 205.
     const topics = recs(frozen.snapshot.topics);
     expect(topics.map((t) => t.code)).toEqual(Array.from({ length: 20 }, (_, i) => `3-${i + 1}`));
     expect(recs(frozen.snapshot.sheets).find((s) => s.id === sheetIdOf(tag, 11, 3))?.firstPage).toBe(205);
     expect(recs(frozen.snapshot.sheets).map((s) => s.firstPage)).toEqual(Array.from({ length: 200 }, (_, i) => 2 * i + 1));
-    // The capacity report warns of the row with less than one full unseen repeat.
     expect(frozen.warnings).toContain(`Sheet "${sheetIdOf(tag, LOW_CAPACITY_AT.topic, LOW_CAPACITY_AT.sheet)}", back side, row "few-questions": its limits allow 3 questions for 2 places, so the next attempt of the sheet repeats questions of this row.`);
     expect(frozen.capacity).toHaveLength(200);
 
-    // No note and no word of a note in any stored item, nor in the snapshot.
     const items = await store.readSnapshotItems(frozen.snapshotId);
     expect(frozen.snapshot.regionPacks).toEqual(recs(draft.regionPacks).map(({ id, units, coins, spelling }) => ({ id, units, coins, spelling })));
-    // The word problems, scenarios and region packs are those that the sheet of word problems draws on (UNI-404): one
-    // question a side, the scenarios of their kind, and every region pack.
     expect(recs(frozen.snapshot.questions).map((q) => q.id)).toEqual(["muffin-boxes", "muffins-left"]);
     expect(recs(frozen.snapshot.scenarios).map((s) => s.id)).toEqual(["bakery-boxes", "station-crates"]);
     expect(items).toHaveLength(1 + 20 + 200 + 2 + 2 + recs(draft.regionPacks).length);
@@ -111,7 +102,6 @@ freezeContract((makeStore) => {
     expect(JSON.stringify(frozen.snapshot)).not.toContain('"basis"');
     expect(JSON.stringify(frozen.snapshot)).not.toContain(SENTINEL);
 
-    // The whole snapshot and one book's part come back from the store, with the groups and the builds-on links.
     const whole = await readSnapshot(store, frozen.snapshotId);
     if (!whole.ok) throw new Error(whole.problem);
     expect(canonicalJson(whole.snapshot)).toBe(canonicalJson(frozen.snapshot));
@@ -128,7 +118,6 @@ freezeContract((makeStore) => {
     const fromStore = built(await buildBook({ snapshot: whole.snapshot, book: request }, drawer, PART_OF_BOOK));
     const fromBookRows = built(await buildBook({ snapshot: part.snapshot, book: request, whole: part.whole }, drawer, PART_OF_BOOK));
     expect(fromStore.record).toEqual(fromFile.record);
-    // The book built from one book's rows records the whole snapshot: the same snapshot hash and input hash.
     expect(fromBookRows.record).toEqual(fromFile.record);
     expect(fromFile.record.snapshot.hash).toBe(frozen.hash);
     expect(part.hash).toBe(fromFile.record.snapshot.hash);
@@ -138,7 +127,6 @@ freezeContract((makeStore) => {
       other.pages.forEach((page, i) => expect(Buffer.from(page.image).equals(Buffer.from(fromFile.pages[i].image))).toBe(true));
     }
 
-    // A second write of the same version, or one made from a stale read, is refused and writes nothing.
     const write = { levelId, version: 1, name: "other-name-v1", frozenBy: "Test admin", minEngineVersion: "x", contentHash: frozen.hash, manifestHash: frozen.manifestHash, items };
     const rows = await store.readLevel(levelId);
     expect(await store.writeSnapshot({ ...write, expected: String(rows.version) })).toMatchObject({ ok: false, problem: expect.stringContaining("version 1 is taken") });
@@ -187,11 +175,9 @@ freezeContract((makeStore) => {
     const { store } = makeStore();
     const draft = await importedLevel(store, freshTag());
     const levelId = levelOf(draft);
-    // Topic 9 takes topic 8's row as well: those 15 questions are shared, so topic 8 has none left and is not tested.
     await withTestRows(store, levelId, { 9: [...TEST_ROWS[9], { ...TEST_ROWS[8][0], id: "borrowed" }] });
     const frozen = await freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
     if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
-    // fact.add of table k has 21 - k questions, fact.sub of table k has k + 1, fact.mul of one table 11.
     const counts = [21, 20, 19, 18, 17, 16, 15, 0, 16, 17, 18, 19, 20, 21, 22, 22, 22, 22, 22, 25];
     expect(frozen.test.map((t) => t.questions)).toEqual(counts);
     expect(frozen.test.filter((t) => t.key).map((t) => t.code)).toEqual(["3-7", "3-13", "3-20"]);
@@ -256,11 +242,9 @@ freezeContract((makeStore) => {
       expect(renderer.drawn.render, name).toEqual([]);
       if (refusal) expect(await store.writeSnapshot(flaggedWriteOf(await store.readLevel(levelId), 1)), name).toMatchObject({ ok: false, problem: expect.stringContaining(refusal) });
     }
-    // A link to a topic of a lower level that its frozen snapshot calls untested.
     await withTestRows(store, levelId, {});
     const elsewhere = await freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE, testedElsewhere: new Map([["2-20", false]]) });
     expect(elsewhere).toMatchObject({ ok: false, problems: ["Topic 3-8 builds on 2-20, which is not tested: a topic builds only on tested topics."] });
-    // A write whose flags are not true or false, or that calls a topic tested with no test rows.
     const rows = await store.readLevel(levelId);
     const flagged = flaggedWriteOf(rows, 1);
     expect(await store.writeSnapshot(tampered(flagged, "topic", (item) => ({ ...item, content: { ...item.content, tested: "yes" } }))))
@@ -270,7 +254,6 @@ freezeContract((makeStore) => {
     const claimed = third.items.map((item) => (item.key === "topic-3" ? { ...item, content: { ...item.content, tested: true }, hash: hashOf({ ...item.content, tested: true }) } : item));
     expect(await store.writeSnapshot({ ...third, items: claimed })).toMatchObject({ ok: false, problem: expect.stringContaining("these topics are tested and have no test rows: 3-3") });
     expect(await store.readSnapshots(levelId)).toEqual([]);
-    // With its true flags (3-3 untested, alone in its group) the same write is taken.
     expect(await store.writeSnapshot(third)).toMatchObject({ ok: true });
   }, 60_000);
 
@@ -314,7 +297,6 @@ freezeContract((makeStore) => {
   it("never lets an approval or a snapshot cover content that was not reviewed", async () => {
     const { store, tables } = makeStore();
     const tag = freshTag();
-    // Two topics, so that the sheet of word problems (topic 2) brings questions, scenarios and region packs into the freeze.
     const draft = await importedLevel(store, tag, { topics: 2 });
     const levelId = levelOf(draft);
     let rows = await store.readLevel(levelId);
@@ -324,15 +306,12 @@ freezeContract((makeStore) => {
     (changed.front as Rec).instruction = "Changed after the approval.";
     const edit = (sheets: typeof rows.sheets) => store.writeLevel({ expected: rows.version, level: rows.level!, topics: [], questions: [], scenarios: [], regionPacks: [], sheets });
 
-    // An edit that keeps its revision, or takes a lower one, is refused; a change of state alone is not.
     expect(await edit([{ ...sheet, content: changed as typeof sheet.content }])).toMatchObject({ ok: false, problem: expect.stringContaining("an edit needs a new revision") });
     expect(await edit([{ ...sheet, revision: 0 }])).toMatchObject({ ok: false, problem: expect.stringContaining("would go back from revision 1 to 0") });
-    // A review of a revision the item is not at is refused by the store too, not only by reviewItem.
     const future = { level_id: levelId, item_kind: "sheet" as const, item_key: sheet.sheet_id, revision: 2, reviewer: "Test reviewer", decision: "approved" as const, comment: null };
     expect(await store.addReview(future)).toMatchObject({ ok: false, problem: expect.stringContaining("is not a live item at revision 2") });
     expect((await store.readReviews(levelId)).some((r) => r.revision === 2)).toBe(false);
 
-    // A snapshot write must be the approved working copy, item for item: sheets, word problems, topics and the header.
     rows = await store.readLevel(levelId);
     const write = writeOf(rows, 1);
     const other = write.items.filter((item) => item.kind === "sheet")[1];
@@ -348,7 +327,6 @@ freezeContract((makeStore) => {
     for (const [kind, change] of swapped) {
       expect(await store.writeSnapshot(tampered(write, kind, change))).toMatchObject({ ok: false, problem: expect.stringContaining("is not the approved working copy") });
     }
-    // The exact items with a false hash are refused: an item hash, the manifest hash and the content hash.
     const falseItem = { ...write, items: write.items.map((item, i) => (i === 1 ? { ...item, hash: "b".repeat(64) } : item)) };
     expect(await store.writeSnapshot(falseItem)).toMatchObject({ ok: false, problem: expect.stringContaining(`the hash of these snapshot items is not the hash of their content: ${write.items[1].kind} "${write.items[1].key}"`) });
     expect(await store.writeSnapshot({ ...write, manifestHash: "c".repeat(64) })).toMatchObject({ ok: false, problem: expect.stringContaining("the manifest hash is not the hash of the snapshot items") });
@@ -357,19 +335,16 @@ freezeContract((makeStore) => {
     const first = await store.writeSnapshot(write);
     if (!first.ok) throw new Error(first.problem);
 
-    // Two concurrent writes of the next version: one is written, the other is refused.
     const both = await Promise.all([store.writeSnapshot(writeOf(rows, 2)), store.writeSnapshot(writeOf(rows, 2, `${levelId}-v2b`))]);
     expect(both.filter((one) => one.ok)).toHaveLength(1);
     expect(both.find((one) => !one.ok)).toMatchObject({ problem: expect.stringContaining("version 2 is taken") });
     expect((await store.readSnapshots(levelId)).map((s) => s.version)).toEqual([1, 2]);
 
-    // A book read refuses items added to a snapshot after its freeze (the database refuses the insert itself).
     const sheetIds = [sheet.sheet_id];
     const part = await readBookSnapshot(store, first.snapshotId, sheetIds);
     if (!part.ok) throw new Error(part.problem);
     expect(part.whole).toEqual({ id: write.name, hash: write.contentHash, partHash: hashOf(part.snapshot) });
 
-    // The book of that part records the whole snapshot; a part changed after the read is refused, though it names it.
     const book = { bookId: `book-${tag}`, childId: "invented-child", sheets: [{ sheetId: sheet.sheet_id, attempt: 1, startsDay: true, qr: { front: "invented-front", back: "invented-back" } }] };
     expect(planBook({ snapshot: part.snapshot, book, whole: part.whole })).toMatchObject({ ok: true, snapshot: { id: write.name, hash: write.contentHash } });
     const changedPart = structuredClone(part.snapshot);
@@ -377,7 +352,6 @@ freezeContract((makeStore) => {
     expect(planBook({ snapshot: changedPart, book, whole: part.whole })).toEqual({ ok: false, problems: [`The part of snapshot "${write.name}" is not the part that was read and checked against it.`] });
 
     const frozenRows = tables.snapshotItems.get(first.snapshotId) ?? [];
-    // A changed item with a true hash of its own is not the item that the manifest lists.
     const question = frozenRows.find((item) => item.kind === "question")!;
     const changedQuestion = { ...question, content: { ...question.content, difficulty: 9 }, hash: hashOf({ ...question.content, difficulty: 9 }) };
     tables.snapshotItems.set(first.snapshotId, frozenRows.map((item) => (item === question ? changedQuestion : item)));
@@ -395,7 +369,6 @@ freezeContract((makeStore) => {
     tables.snapshotItems.set(first.snapshotId, frozenRows);
     expect(await readBookSnapshot(store, first.snapshotId, ["no-such-sheet"])).toMatchObject({ ok: false, problem: expect.stringContaining('has no sheet "no-such-sheet"') });
 
-    // A deleted row that comes back must take a revision above every review of its key.
     const levelNow = await store.readLevel(levelId);
     tables.sheets.delete(sheet.sheet_id);
     const back = await store.writeLevel({ expected: levelNow.version, level: levelNow.level!, topics: [], questions: [], scenarios: [], regionPacks: [], sheets: [{ ...sheet, content: changed as typeof sheet.content }] });
@@ -446,12 +419,10 @@ describe("snapshot reads past the PostgREST row cap", () => {
     expect(recs(part.snapshot.questions)).toHaveLength(recs(whole.snapshot.questions).length);
     expect(recs(part.snapshot.questions).map((q) => q.id)).toContain("extra-1000");
     expect(part.whole).toEqual({ id: write.name, hash: write.contentHash, partHash: hashOf(part.snapshot) });
-    // The second page of the whole read, of the book's items that are not sheets, and of the manifest.
     expect(fake.calls.filter((call) => call.startsWith("GET /rest/v1/bank_snapshot_items?1000"))).toHaveLength(3);
 
     expect(await readSnapshotGroup(store, [written.snapshotId])).toEqual([whole]);
 
-    // An aborted read stops before its next page.
     fake.calls.length = 0;
     const stop = new AbortController();
     fake.onRequest = (call) => { if (call.startsWith("GET /rest/v1/bank_snapshot_items")) stop.abort(); };
@@ -588,7 +559,6 @@ describe("reviews", () => {
     expect(problems).toContain(`Sheet "${second}" (revision 1) was rejected by Ana: fix it, then approve revision 1.`);
     expect(problems).toContain(`Sheet "${third}" (revision 1) needs changes, asked by Ana: fix it, then approve revision 1.`);
     expect(problems.some((p) => p.includes(`"${first}"`))).toBe(false);
-    // No sheet of this one-topic level draws on a word problem, so no word problem, scenario or region pack is asked for.
     expect(problems.some((p) => /^(Question|Scenario|Region pack) /.test(p))).toBe(false);
   });
 
@@ -627,7 +597,6 @@ describe("snapshot items", () => {
       levelId: levelOf(draft), expected: String(rows.version), version: 1, name: "x-v1", frozenBy: "Test admin", minEngineVersion: "x", contentHash: "0".repeat(64), manifestHash: "0".repeat(64),
       items: [...rows.sheets.map((s, i) => ({ kind: "sheet" as const, key: s.sheet_id, position: i, content: { basis: { note: SENTINEL } }, hash: "0".repeat(64) }))],
     };
-    // The word problems, scenarios and region packs that a freeze copies: none, since no sheet of this level draws on one.
     const more = freezeItems(await store.readLevel(levelOf(draft))).filter((item) => item.kind !== "sheet").map((item): [SnapshotItemKind, string] => [item.kind, item.key]);
     const items = [...write.items, ...more.map(([kind, key], i) => ({ kind, key, position: i, content: {}, hash: "0".repeat(64) }))];
     await expect(store.writeSnapshot({ ...write, items })).rejects.toThrow(/bank_snapshot_items_content_check/);
@@ -643,7 +612,6 @@ it("refuses an otherwise approved full story level if either launch pack or its 
   Reflect.deleteProperty(canada, "clockFormat");
   Reflect.deleteProperty(canada.units as Rec, "mass");
   draft.regionPacks = [canada];
-  // Remove the US-only question too, so an unresolved tag cannot mask the missing launch pack.
   draft.questions = recs(draft.questions).filter((q) => q.id !== "nickels-to-pennies");
   const result = await importDraft(draft, store);
   if (!result.ok) throw new Error(result.problems.join("\n"));

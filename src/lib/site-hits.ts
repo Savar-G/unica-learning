@@ -1,29 +1,17 @@
-// The site traffic counter (docs/web-analytics.md): every page view of a public page is posted once to /api/hit and
-// stored as one row in public.site_hits, with no cookie and no consent, so the admin Traffic tab counts every visit and
-// not only visitors who accepted analytics. A "visit" is one browser tab: a random id in sessionStorage until the tab
-// closes. A row keeps the path, the referrer's host, the UTM tags (first page of the visit only), a coarse device class,
-// a browser family and the country and region from the host's geo headers. Never an IP, a user agent, a cookie, a full
-// referrer address or a query string. Pure: the browser parts (storage, id maker, sender) are passed in.
 import { mayCarryQrToken } from "@/lib/url-tokens";
 import type { TabStore } from "@/lib/visit-source";
 
-/** sessionStorage key of the tab's visit id for the traffic counter. Not the ad visit id (VISIT_STORAGE_KEY). */
 export const HIT_STORAGE_KEY = "unica:hit";
-/** sessionStorage key of the last page sent (path and time), to count a page opened twice at once only once. */
 export const HIT_LAST_KEY = "unica:hit:last";
 const DUPLICATE_MS = 1500;
-/** Page views /api/hit stores in 10 minutes before it stops counting. */
 export const HIT_RATE_MAX = 3000;
 export const PATH_MAX = 200;
 const TAG_MAX = 100;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CONTROL = /[\u0000-\u001f\u007f-\u009f]/;
 
-// Private or technical areas: never counted. The product's signed-in pages, the team's pages, the child's desk and
-// test, API and auth routes, QR pages and flyer redirects hold no public traffic.
 const NOT_COUNTED = /^\/(?:admin|tutor|account|api|auth|sign-in|family-deleted|unsubscribe|f)(?:\/|$)/i;
 
-/** True for a public page whose view is counted. Query strings and hashes are not part of the path. */
 export function countablePath(path: unknown): path is string {
   if (typeof path !== "string" || !path.startsWith("/") || path.startsWith("//") || path.length > PATH_MAX || CONTROL.test(path)) return false;
   if (/[?#]/.test(path) || NOT_COUNTED.test(path) || mayCarryQrToken(path)) return false;
@@ -32,7 +20,6 @@ export function countablePath(path: unknown): path is string {
 
 export type DeviceClass = "mobile" | "tablet" | "desktop";
 
-/** A coarse device class from the user agent. The user agent itself is never stored. */
 export function deviceOf(userAgent: string | null): DeviceClass {
   const ua = userAgent ?? "";
   if (/iPad|Tablet|PlayBook|Silk/i.test(ua) || (/Android/i.test(ua) && !/Mobile/i.test(ua))) return "tablet";
@@ -40,7 +27,6 @@ export function deviceOf(userAgent: string | null): DeviceClass {
   return "desktop";
 }
 
-/** A browser family from the user agent; in-app browsers of ad platforms are named, because ads open in them. */
 export function browserOf(userAgent: string | null): string {
   const ua = userAgent ?? "";
   if (/Instagram/i.test(ua)) return "Instagram app";
@@ -54,7 +40,6 @@ export function browserOf(userAgent: string | null): string {
   return "Other";
 }
 
-/** The host of a referrer, never its path or query; null for no referrer, this site itself or something that is not a web address. */
 export function referrerHost(referrer: string | null | undefined, ownHost: string | null | undefined): string | null {
   if (!referrer) return null;
   try {
@@ -69,7 +54,6 @@ export function referrerHost(referrer: string | null | undefined, ownHost: strin
   }
 }
 
-/** What the browser posts to /api/hit. `ref` and the tags are sent with the first page of a visit only. */
 export interface SiteHitPost {
   visitId: string;
   path: string;
@@ -86,10 +70,6 @@ const tag = (v: unknown): string | null => {
   return t && !CONTROL.test(t) ? t : null;
 };
 
-/**
- * Sends one page view. Makes the tab's visit id on the first page (that page is the landing). Nothing is sent when
- * the path is not counted or the tab cannot keep the id, so a blocked storage never counts a visit on every page.
- */
 export function trackHit({ pathname, search, referrer, ownHost, store, newId, send, now = Date.now }: {
   pathname: string; search: string; referrer: string; ownHost: string; store: TabStore; newId: () => string | null; send: (hit: SiteHitPost) => void; now?: () => number;
 }): void {
@@ -97,8 +77,7 @@ export function trackHit({ pathname, search, referrer, ownHost, store, newId, se
   let visitId: string | null;
   let landing = false;
   try {
-    // The same page twice within a moment is one view: a double run of the page's effect (React's development checks,
-    // a redirect that lands twice) must not count twice.
+    // External (React StrictMode / browsers): dev StrictMode double-invokes effects and redirects remount the same path, so suppress duplicate hits within DUPLICATE_MS.
     const last = store.getItem(HIT_LAST_KEY);
     const at = now();
     if (last) {
@@ -144,7 +123,6 @@ export interface SiteHitRow {
   browser: string;
 }
 
-/** The row to store for a posted page view, or null when the post is not a countable page with a valid visit id. */
 export function siteHitRow(body: unknown, headers: { userAgent: string | null; country: string | null; region: string | null }): SiteHitRow | null {
   if (!body || typeof body !== "object" || Array.isArray(body)) return null;
   const b = body as Record<string, unknown>;

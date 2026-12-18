@@ -43,13 +43,10 @@ export function catchUpRoad(path: ReportPath, schoolGrade: number, workbookStart
     if (!pace || !start || row.levelName !== String(startGrade + index) || (index > 0 && start.topic !== 1)
       || !row.topics.every(({ code }, offset) => code === `${row.levelName}-${start.topic + offset}`)) return null;
 
-    // A retained start can be present in a saved plan with only some of its topics.
     const totalTopics = start.topic + row.topics.length - 1;
     if (index === 0 && workbookStart?.code === row.topics[0].code && workbookStart.total !== null
       && totalTopics !== workbookStart.total) return null;
 
-    // A workbook holds one level, so the next grade starts in a new one.
-    // Count each grade at its own Book 1 pace and round up to whole workbooks.
     const firstBook = books + 1;
     books += Math.ceil(row.topics.length * PAGES_PER_TOPIC / (pace.pagesPerDay * (pace.days ?? DEFAULT_DAYS)) - 1e-9);
     grades.push({

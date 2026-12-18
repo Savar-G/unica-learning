@@ -2,8 +2,6 @@ import { adminSession } from "@/lib/admin-store";
 import { setChatFamily, type ChatFamilyChange } from "@/lib/admin-maya-chat";
 import { isUuid } from "@/lib/assessment-store";
 
-// Adds a family to the Maya chat list or removes it, or marks the rehearsal family (#530). Same checks as the test
-// family route: a live admin, the site's own origin, and JSON.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/parents/[id]/chat">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
