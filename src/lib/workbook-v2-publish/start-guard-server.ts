@@ -8,12 +8,13 @@ import { storedResult } from "@/lib/lower-placement";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { levelOrder } from "@/lib/workbook-v2/assemble/position";
 import { topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
-import { allRows, childBooks, childrenWithReservedBook, prepareAttempt } from "./prepare-reads";
-import { startStop, type GuardTest, type StartStop, type UsedStart } from "./start-guard";
-import { prepareTest, type LiveSnapshot } from "./workbook-start";
+import type { ChildLevel, CheckedStart, StartCheck } from "./make-book";
+import { allRows, childBooks, childrenWithReservedBook, orderPrepareAttempts, prepareAttempt, PREPARE_ATTEMPT_LIMIT } from "./prepare-reads";
+import { startStop, type GuardTest, type UsedStart } from "./start-guard";
+import { placementStart, prepareTest, startSheetOf, type ChildAttempt, type LiveSnapshot, type WorkbookStartStore } from "./workbook-start";
 
 type Db = SupabaseClient<Database>;
-interface Finished { id: string; result: unknown; start_outcome: string | null; committed_start: boolean | null; completed_at: string | null; retake_of: string | null }
+interface Finished { id: string; result: unknown; start_outcome: string | null; committed_start: boolean | null; retake_of: string | null }
 
 async function waitsForRetake(db: Db, parentId: string, test: Finished): Promise<boolean> {
   if (test.retake_of !== null) return false;
@@ -25,52 +26,92 @@ async function waitsForRetake(db: Db, parentId: string, test: Finished): Promise
   return retake.available;
 }
 
-async function guardTest(db: Db, test: Finished): Promise<GuardTest> {
+async function guardTest(db: Db, test: Finished): Promise<GuardTest & { levelId?: string }> {
   const { start } = storedResult(test.result);
   if (!start) return { id: test.id, start: null };
   const { data, error } = await db.from("bank_levels").select("status").eq("id", start.levelId).maybeSingle();
   if (error) throw new Error("start guard: level read");
-  return { id: test.id, start: { code: start.topicId, levelName: topicCodeParts(start.topicId)!.levelName, open: data?.status === "live" } };
+  return { id: test.id, levelId: start.levelId, start: { code: start.topicId, levelName: topicCodeParts(start.topicId)!.levelName, open: data?.status === "live" } };
 }
 
-function topicOfSheet(live: LiveSnapshot, sheetId: string | null): string | null {
-  const bank = live.ok ? validateSnapshot(live.snapshot) : null;
-  if (!bank?.ok) return null;
-  const sheets = levelOrder(bank.snapshot);
-  return (sheetId === null ? sheets[0] : sheets.find((sheet) => sheet.id === sheetId))?.topic.code ?? null;
+function finishedTests(db: Db, childId: string, parentId: string) {
+  return db.from("assessment_v2_attempts").select("id, result, start_outcome, committed_start, retake_of")
+    .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed");
 }
 
-export async function readStartStop(db: Db, liveSnapshot: (levelId: string) => Promise<LiveSnapshot>, childId: string, parentId: string): Promise<StartStop | null> {
+export async function newestEligibleTestId(db: Db, childId: string, parentId: string): Promise<string | null> {
+  for (let from = 0; ; from += PREPARE_ATTEMPT_LIMIT) {
+    const { data, error } = await finishedTests(db, childId, parentId)
+      .order("completed_at", { ascending: false }).order("id", { ascending: false }).range(from, from + PREPARE_ATTEMPT_LIMIT - 1);
+    if (error || !data) throw new Error("start guard: tests read");
+    for (const test of data) if (!await waitsForRetake(db, parentId, test)) return test.id;
+    if (data.length < PREPARE_ATTEMPT_LIMIT) return null;
+  }
+}
+
+function checkedStart(read: LiveSnapshot, levelId: string, sheet: (bank: CheckedStart["bank"]) => string | null): CheckedStart {
+  if (!read.ok) throw new Error(read.problem);
+  const checked = validateSnapshot(read.snapshot);
+  if (!checked.ok || checked.snapshot.level.id !== levelId) throw new Error("start guard: snapshot");
+  const sheetId = sheet(checked.snapshot);
+  if (!sheetId || !checked.snapshot.sheets.has(sheetId)) throw new Error("start guard: sheet");
+  return { levelId, sheetId, snapshot: read.snapshot, bank: checked.snapshot };
+}
+
+export async function readStartStop(db: Db, store: WorkbookStartStore, levels: readonly ChildLevel[], childId: string,
+  parentId: string): Promise<StartCheck | null> {
   if ((await childrenWithReservedBook(db, [childId])).size > 0) return null;
-  const [tests, starts] = await Promise.all([
-    allRows<Finished>((from, to) => db.from("assessment_v2_attempts").select("id, result, start_outcome, committed_start, completed_at, retake_of")
-      .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").order("completed_at").order("id").range(from, to)),
-    db.from("child_bank_state").select("level_id, start_sheet_id, level_test_state").eq("child_id", childId).eq("parent_id", parentId),
-  ]);
-  if (starts.error || !starts.data) throw new Error("start guard: start read");
-  const books = () => childBooks(db, childId, parentId);
-  if (starts.data.length === 0) {
-    const now = await books();
-    if (now.v1 && !now.v2) return null;
-  }
-
+  const booksRead = levels.length === 0 ? await childBooks(db, childId, parentId) : null;
+  if (booksRead?.v1 && !booksRead.v2) return null;
+  const tests = await allRows((from, to) => orderPrepareAttempts(finishedTests(db, childId, parentId)).range(from, to));
+  const waiting = new Map<string, Promise<boolean>>();
+  const waits = (test: Finished) => {
+    let read = waiting.get(test.id);
+    if (!read) {
+      read = waitsForRetake(db, parentId, test);
+      waiting.set(test.id, read);
+    }
+    return read;
+  };
   let at = tests.length - 1;
-  while (at >= 0 && await waitsForRetake(db, parentId, tests[at])) at--;
-  if (at < 0) return null;
+  while (at >= 0 && await waits(tests[at])) at--;
   const newest = tests[at];
-  const [saved] = starts.data.filter((start) => start.level_test_state !== "passed");
+  const gate = { newestTestId: newest?.id ?? null };
+  const result = newest ? await guardTest(db, newest) : null;
+  const stop = startStop(result, null);
+  if (stop) return stop;
 
-  let used: UsedStart | null = null;
-  const set = tests.find((test) => test.committed_start === true);
-  if (set && tests.indexOf(set) > at) used = null;
-  else if (saved) {
-    const code = topicOfSheet(await liveSnapshot(saved.level_id), saved.start_sheet_id);
-    used = code === null ? null : { from: set ? "test" : "staff", code };
-  } else {
-    const found = await prepareTest(tests.flatMap(prepareAttempt), books);
-    const test = "test" in found ? tests.find((one) => one.id === found.test.id) : undefined;
-    const start = test && tests.indexOf(test) <= at ? storedResult(test.result).start : null;
-    used = start ? { from: "test", code: start.topicId } : null;
+  if (levels.length > 0) {
+    const open = levels.filter((level) => level.levelTestState !== "passed");
+    if (!result?.start || open.length !== 1) return gate;
+    const [saved] = open;
+    const read = await store.liveSnapshot(saved.levelId);
+    const start = checkedStart(read, saved.levelId, (bank) => saved.startSheetId ?? levelOrder(bank)[0]?.id ?? null);
+    const used: UsedStart = { from: tests.some((test) => test.committed_start === true) ? "test" : "staff",
+      code: start.bank.sheets.get(start.sheetId)!.topic.code };
+    const refused = startStop(result, used);
+    if (refused) return refused;
+    if (result.levelId !== saved.levelId) throw new Error("start guard: saved level");
+    return { ...gate, start };
   }
-  return startStop(await guardTest(db, newest), used);
+
+  const books = () => Promise.resolve(booksRead!);
+  const eligible: ChildAttempt[] = [];
+  for (const test of tests.slice(0, Math.min(at + 1, PREPARE_ATTEMPT_LIMIT))) {
+    if (!await waits(test)) eligible.push(...prepareAttempt(test));
+  }
+  const found = await prepareTest(eligible, books);
+  if (!("test" in found)) return { ...gate, place: () => placementStart(store, eligible, books) };
+  const proposed = found.test.result.start;
+  if (!proposed || !result) throw new Error("start guard: placement");
+  const refused = startStop(result, { from: "test", code: proposed.topicId });
+  if (refused) return refused;
+  if (result.levelId !== proposed.levelId) throw new Error("start guard: placement level");
+  const read = await store.liveSnapshot(proposed.levelId);
+  const start = checkedStart(read, proposed.levelId, (bank) => startSheetOf(bank, proposed));
+  const pinned = { ...store, liveSnapshot: async (levelId: string) => {
+    if (levelId !== start.levelId) throw new Error("start guard: placement level");
+    return read;
+  } };
+  return { ...gate, start, place: () => placementStart(pinned, eligible, books) };
 }

@@ -23,6 +23,7 @@ export interface JobDeps {
   clock: () => number;
   uuid: () => string;
   token: () => string;
+  beforeNewAllocation?: (request: PublishRequest, parentId: string) => Promise<boolean>;
 }
 
 export type SavedFirstBook = Pick<Allocation, "parentId" | "workbookId" | "inputHash" | "inputPath"> & {
@@ -47,7 +48,7 @@ export interface TimingRecord {
 
 export type JobResult =
   | { status: "published" | "existing"; record: TimingRecord; secondVolume?: TimingRecord }
-  | { status: "refused"; reason: "unknown-child" | "not-test-family" | "database"; detail: string }
+  | { status: "refused"; reason: "unknown-child" | "not-test-family" | "database" | "start-check"; detail: string }
   | { status: "invalid"; problems: string[] }
   | { status: "failed"; problems: string[] };
 
@@ -382,10 +383,13 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     const paceRequestHash = "position" in intent ? intent.paceRequestHash : companionPaceHash;
     const planned = await planInput(deps, request, family, active, compact, { paceRequestHash, approval });
     if (!planned.ok) return rejectPlan(planned.problems);
+    const second = companion ? await planInput(deps, companion, family, null, compact, { paceRequestHash }) : null;
+    if (second && !second.ok) return rejectPlan(second.problems);
+    if (!active && deps.beforeNewAllocation && !await deps.beforeNewAllocation(request, family.parentId)) {
+      return { status: "refused", reason: "start-check", detail: "The checked workbook start could not be confirmed." };
+    }
     let allocated: AllocateResult;
-    if (companion) {
-      const second = await planInput(deps, companion, family, null, compact, { paceRequestHash });
-      if (!second.ok) return rejectPlan(second.problems);
+    if (second) {
       const pair = await deps.store.allocatePair(planned.candidate, second.candidate);
       allocated = pair.status === "refused" ? pair : { status: pair.status, ...pair.first };
     } else allocated = await deps.store.allocate(planned.candidate);

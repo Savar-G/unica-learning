@@ -147,7 +147,7 @@ describe("progress for a shipped composed workbook", () => {
           levels: async () => [{ levelId: "level-5", startSheetId: null, levelTestState: "not-due", pagesRequest: "same" }],
           snapshot: async () => ({ ok: true, snapshot: fixture.snapshot }),
           results: supabaseBookStore(fixture.db, undefined, scanMarkSource(fixture.db).marks),
-          resultsCurrent: async () => true, placement: async () => ({ status: "v1" }), placedLower: async () => null, startStop: async () => null, interests: async () => [],
+          resultsCurrent: async () => true, placement: async () => ({ status: "v1" }), placedLower: async () => null, startStop: async () => null, newestEligibleTestId: async () => null, interests: async () => [],
         },
       }, SECOND_CHILD);
       expect(next).toMatchObject({ status: "failed", step: "position" });

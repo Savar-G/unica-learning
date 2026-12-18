@@ -1,8 +1,8 @@
 import { lowerPlacementProblem, otherStartProblem, type LowerPlacement } from "@/lib/lower-placement";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 import { isUuid, type WorkbookStatus } from "@/lib/workbook-content";
-import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
-import type { ChildPosition } from "@/lib/workbook-v2/assemble/position";
+import { validateSnapshot, type Snapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { levelOrder, type ChildPosition } from "@/lib/workbook-v2/assemble/position";
 import { childPosition } from "@/lib/workbook-v2-results/progress";
 import type { BookStore, LevelTestState, PagesRequest } from "@/lib/workbook-v2-results/types";
 import { companionOf, publishV2Book, resumeV2Book, type JobDeps, type JobResult } from "./job";
@@ -15,6 +15,15 @@ export interface ChildLevel { levelId: string; startSheetId: string | null; leve
 export interface ChildBook { workbookId: string; number: number; status: WorkbookStatus }
 export type LevelSnapshot = { ok: true; snapshot: Record<string, unknown> } | { ok: false; problem: string };
 
+export interface CheckedStart {
+  levelId: string;
+  sheetId: string;
+  snapshot: Record<string, unknown>;
+  bank: Snapshot;
+}
+
+export type StartCheck = StartStop | { newestTestId: string | null; start?: CheckedStart; place?: () => Promise<PlacementStart> };
+
 export interface NextBookSource {
   levels(childId: string, parentId: string): Promise<ChildLevel[]>;
   interests(childId: string, parentId: string): Promise<string[]>;
@@ -24,7 +33,8 @@ export interface NextBookSource {
   resultsCurrent(childId: string, parentId: string): Promise<boolean>;
   placement(childId: string, parentId: string): Promise<PlacementStart>;
   placedLower(childId: string): Promise<LowerPlacement | null>;
-  startStop(childId: string, parentId: string): Promise<StartStop | null>;
+  startStop(childId: string, parentId: string, levels: readonly ChildLevel[]): Promise<StartCheck | null>;
+  newestEligibleTestId(childId: string, parentId: string): Promise<string | null>;
 }
 
 export type NoticeOutcome = "noted" | "existing";
@@ -106,17 +116,21 @@ const refused = (reason: NextBookRefusal, ...problems: string[]) => ({ status: "
 const failed = (step: NextBookStep, problems: string[]) => ({ status: "failed" as const, step, problems });
 
 async function planRequest(deps: MakeBookDeps, childId: string, parentId: string, source: ChildBook | null, levels: readonly ChildLevel[],
-  setStep: (step: NextBookStep) => void): Promise<Planned> {
+  setStep: (step: NextBookStep) => void, checked?: CheckedStart): Promise<Planned> {
   const open = levels.filter((level) => level.levelTestState !== "passed");
   if (open.length !== 1) {
     return { ok: false, result: open.length === 0 ? refused("no-level", "The child has no open level.") : refused("several-levels", "The child has more than one open level.") };
   }
   const [level] = open;
   setStep("snapshot");
-  const read = await deps.source.snapshot(level.levelId);
+  const read = checked ? { ok: true as const, snapshot: checked.snapshot } : await deps.source.snapshot(level.levelId);
   if (!read.ok) return { ok: false, result: refused("no-live-snapshot", read.problem) };
-  const bank = validateSnapshot(read.snapshot);
+  const bank = checked ? { ok: true as const, snapshot: checked.bank } : validateSnapshot(read.snapshot);
   if (!bank.ok) return { ok: false, result: failed("snapshot", bank.problems) };
+  if (checked && (level.levelId !== checked.levelId ||
+    (level.startSheetId ?? levelOrder(bank.snapshot)[0]?.id) !== checked.sheetId)) {
+    return { ok: false, result: refused("tests-unread", TESTS_UNREAD) };
+  }
   setStep("position");
   if (!await resultsReady(deps, childId, parentId)) return { ok: false, result: refused("results-behind", "The child's sheet results are behind the marks.") };
   const position = await childPosition(booksThrough(deps.source.results, source?.number ?? 0), childId, bank.snapshot, level.startSheetId);
@@ -174,6 +188,7 @@ function jobAnswer(result: JobResult): Published {
   if (result.status === "invalid") return { ok: false, result: refused("plan", ...result.problems) };
   if (result.status === "failed") return { ok: false, result: failed("publish", result.problems) };
   if (result.status === "refused") {
+    if (result.reason === "start-check") return { ok: false, result: refused("tests-unread", TESTS_UNREAD) };
     if (result.reason === "not-test-family" || result.reason === "unknown-child") return { ok: false, result: refused(result.reason, result.detail) };
     return { ok: false, result: failed("publish", [result.detail]) };
   }
@@ -213,20 +228,23 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
     setStep("level");
     const lower = await deps.source.placedLower(childId);
     let levels = first && !lower ? [] : await deps.source.levels(childId, family.parentId);
+    let checked: Exclude<StartCheck, StartStop> | null = null;
     if (!first) {
       const below = levels.length > 0 ? lowerRefusal(lower, levels) : lower && !lower.live ? lowerPlacementProblem(lower) : null;
       if (below) return outcome(refused("placed-lower", below));
-      const stop = await deps.source.startStop(childId, family.parentId).catch(() => "unread" as const);
-      if (stop === "unread") return outcome(refused("tests-unread", TESTS_UNREAD));
-      if (stop) return outcome(refused(stop.reason, stop.problem));
+      const check = await deps.source.startStop(childId, family.parentId, levels).catch(() => "unread" as const);
+      if (check === "unread") return outcome(refused("tests-unread", TESTS_UNREAD));
+      if (check && "reason" in check) return outcome(refused(check.reason, check.problem));
+      checked = check;
     }
     if (!first && levels.length === 0) {
-      const placed = await deps.source.placement(childId, family.parentId);
+      const placed = await (checked?.place ? checked.place() : deps.source.placement(childId, family.parentId));
       if (lower && placed.status === "v1") return outcome(refused("placed-lower", lowerPlacementProblem(lower)));
       if (placed.status === "v1") return outcome(refused("not-enrolled", "The child has no level in the bank."));
       if (placed.status === "none") return outcome(refused("no-start", placed.problem));
       levels = await deps.source.levels(childId, family.parentId);
       if (levels.length === 0) return outcome(refused("no-start", "The child has no level in the bank."));
+      if (checked && !checked.start) return outcome(refused("tests-unread", TESTS_UNREAD));
     }
     const wrongLevel = lowerRefusal(lower, levels);
     if (!first && wrongLevel) return outcome(refused("placed-lower", wrongLevel));
@@ -252,10 +270,19 @@ export async function makeBook(deps: MakeBookDeps, childId: string, options: { s
       return { status: answer.status, requestKey: keys.requestKey, workbookIds: answer.workbookIds, notice, built: answer.built };
     }
     setStep("level");
-    const planned = await planRequest(deps, childId, family.parentId, source, levels, setStep);
+    const planned = await planRequest(deps, childId, family.parentId, source, levels, setStep, checked?.start);
     if (!planned.ok) return outcome(planned.result);
     setStep("publish");
-    const answer = jobAnswer(await publishV2Book(deps.job, planned.request));
+    const job: JobDeps = checked ? {
+      ...deps.job,
+      beforeNewAllocation: async (request, parentId) => {
+        if (request.requestKey !== keys.requestKey) return true;
+        if (parentId !== family.parentId) return false;
+        if (checked.start && request.sheets.find((sheet) => sheet.reason === "new")?.sheetId !== checked.start.sheetId) return false;
+        return await deps.source.newestEligibleTestId(childId, parentId).catch(() => undefined) === checked.newestTestId;
+      },
+    } : deps.job;
+    const answer = jobAnswer(await publishV2Book(job, planned.request));
     if (!answer.ok) return outcome(answer.result);
     setStep("notice");
     const notice = await notify(deps, answer.workbookIds[0], planned.position);
