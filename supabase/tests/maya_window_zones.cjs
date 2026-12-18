@@ -1,8 +1,3 @@
-// #444 / R448. Run npm run test:family-zones against an EMPTY PostgreSQL 17 database.
-// PGPORT=55447 PGPASSWORD=... npm run test:family-zones
-// --baseline reproduces all three 2,400-second failures with #441 SQL.
-// --mutate-canadian-offset must exit nonzero. It proves that the CI driver rejects drift.
-// No remote connection is supported. Function changes are restored; parity rows are rolled back.
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
@@ -17,8 +12,6 @@ const z = require(path.join(tmp, 'postal.cjs'));
 esbuild.buildSync({ entryPoints: ['src/lib/supported-time-zones.ts'], bundle: true, platform: 'node', format: 'cjs', outfile: path.join(tmp, 'supported.cjs') });
 const { SUPPORTED_TIME_ZONES } = require(path.join(tmp, 'supported.cjs'));
 const supportedMigration = 'supabase/migrations/20261102172026_supported_family_zones.sql';
-// UNI-361: the window's fallback reads the oldest child's country and subdivision. Apply only that window here:
-// the private _maya_family_window_for body and the _maya_family_window wrapper that follows it.
 const regionMigration = 'supabase/migrations/20261207030000_maya_family_window_subdivision.sql';
 function regionWindowSql() {
   const sql = fs.readFileSync(regionMigration, 'utf8');
@@ -36,10 +29,6 @@ const child = 'ff444000-0000-4000-8000-000000000002';
 const id = n => 'ff444000-0000-4000-8000-' + String(n).padStart(12, '0');
 const migration = 'supabase/migrations/20261102164821_maya_window_zones.sql';
 const callInsert = `insert into public.maya_calls(id,parent_id,child_id,kind,question_source,workbook_id,workbook_page,workbook_question,package_id,package_hash,model,prompt_version,versions,live) values($1,$2,$3,'admin_test','workbook',gen_random_uuid(),1,1,'probe','sha256:'||repeat('0',64),'probe','probe','{}','{}')`;
-// Explicit non-Canadian tzdata exceptions. PostgreSQL's 2026e data uses UTC after
-// 2026-09-20 for Morocco and Western Sahara. Node's 2026a data still uses UTC+1
-// outside Ramadan. Accept only that one-hour difference in these observed weeks.
-// A new zone, week, period mismatch, or offset difference must fail.
 const TZDATA_EXCEPTIONS = {
   'Africa/Casablanca': { reason: 'PostgreSQL 2026e Morocco UTC rule; Node 2026a retains UTC+1 outside Ramadan' },
   'Africa/El_Aaiun': { reason: 'PostgreSQL 2026e Western Sahara UTC rule; Node 2026a retains UTC+1 outside Ramadan' },
@@ -49,7 +38,6 @@ const TZDATA_EXCEPTION_WEEKS = [
   ['2027-03-15', '2028-01-17'],
   ['2028-03-06', '2028-12-25'],
 ];
-// IANA zone.tab Canadian entries, including names now treated as links by ICU.
 const CANADIAN_ZONES = [
   'St_Johns', 'Halifax', 'Glace_Bay', 'Moncton', 'Goose_Bay', 'Blanc-Sablon',
   'Toronto', 'Iqaluit', 'Atikokan', 'Winnipeg', 'Resolute', 'Rankin_Inlet',
@@ -61,7 +49,6 @@ const helpers = ['_maya_normalize_zone', '_maya_zone_at', '_maya_period_window']
 const modified = ['grant_maya_minutes', '_maya_minutes_used', 'reserve_maya_minutes_on_call', '_maya_family_window', '_maya_family_window_for', ...helpers];
 async function family(c, zone) {
   await c.query(`insert into auth.users(id,email) values($1,'zone-probe@example.invalid')`, [parent]);
-  // Model a legacy saved value. Production writes are canonicalized by the trigger.
   await c.query('alter table public.parents disable trigger normalize_parent_time_zone');
   try {
     await c.query(`insert into public.parents(id,name,email,time_zone) values($1,'Probe','zone-probe@example.invalid',$2)`, [parent, zone]);
@@ -83,7 +70,7 @@ async function quota(a, b) {
     { zone: 'Canada/East-Saskatchewan', now: '2026-11-09T08:33Z', period: '2026-11-09', start: '2026-11-09T06:00Z', spent: '2026-11-09T06:30Z' },
   ]) for (const race of ['child_lock', 'competing_grant']) {
     for (const conn of [a, b]) await conn.query(`select set_config('probe.now',$1,false),set_config('request.jwt.claim.role','service_role',false)`, [test.now]);
-    await family(a, test.zone); // Keep the raw alias in the saved family row.
+    await family(a, test.zone);
     await a.query(`select set_config('probe.now',$1,false)`, [test.start]);
     assert.equal((await a.query(`select * from public.grant_maya_minutes($1,$2,$3,'child',$4,1800,600,60,$5::timestamptz)`, [id(20), parent, child, test.period, test.start])).rows[0].granted, 600);
     for (let n = 10; n < (race === 'competing_grant' ? 12 : 13); n++) await a.query(`insert into public.maya_minute_grants(call_id,parent_id,child_id,kind,period,granted_seconds,used_seconds,settled_at,created_at,period_start) values($1,$2,$3,'child',$4,600,600,$5,$5,$6)`, [id(n), parent, child, test.period, test.spent, test.start]);
@@ -112,7 +99,6 @@ async function quota(a, b) {
     assert.equal(error, baseline ? null : 'maya_minute_grant_expired');
     console.log(JSON.stringify({ mode: baseline ? 'baseline' : 'fixed', zone: test.zone, race, connections: 2, childLockWait: blocked, before, after, insertion: error ?? 'accepted' }));
     if (!baseline) {
-      // The same full grant fits after 600 seconds are removed. No blanket refusal.
       await a.query('delete from public.maya_minute_grants where call_id=$1', [id(race === 'competing_grant' ? 99 : 12)]);
       await a.query(callInsert, [id(20), parent, child]);
       assert.equal(await usage(), 1800);
@@ -129,7 +115,6 @@ async function canonicalWritesAndBackfill(c) {
   await c.query('begin');
   try {
     await family(c, 'Canada/East-Saskatchewan');
-    // family() models a historical raw value. Normal writes must canonicalize it.
     await c.query("update public.parents set time_zone='Canada/East-Saskatchewan' where id=$1", [parent]);
     assert.equal((await c.query('select time_zone from public.parents where id=$1', [parent])).rows[0].time_zone, 'America/Regina');
     await c.query("update public.parents set time_zone='Future/Accepted' where id=$1", [parent]);
@@ -160,7 +145,6 @@ async function parity(c) {
   await c.query('begin');
   try {
     await family(c, null);
-    // The source allow-list defines the entire accepted input set, independent of runtime inventories.
     const names = Object.keys(SUPPORTED_TIME_ZONES).sort();
     await c.query('alter table public.parents disable trigger normalize_parent_time_zone');
     const at = [];
@@ -172,7 +156,6 @@ async function parity(c) {
     const mismatches = [];
     const excepted = {};
     let canadianComparisons = 0;
-    // Cache equivalent aliases so the TypeScript oracle runs once per canonical zone.
     const expected = new Map();
     for (const name of names) {
       const zone = t.familyZone({ timeZone: name });
@@ -212,7 +195,6 @@ async function parity(c) {
       console.log(JSON.stringify(Object.fromEntries(Object.entries(groups).map(([name, rows]) => [name, { count: rows.length, first: rows[0], last: rows.at(-1) }]))));
     }
     assert.equal(mismatches.length, 0, 'SQL and TypeScript must agree for every accepted zone');
-    // Test both sides of actual reset instants at the Canadian cutoffs and Cairo week.
     let edges = 0;
     for (const [name, monday] of [['America/Rainy_River', '2026-11-09'], ['America/Vancouver', '2026-03-02'], ['America/Vancouver', '2026-03-09'], ['America/Edmonton', '2026-10-26'], ['America/Edmonton', '2026-11-02'], ['Africa/Cairo', '2027-10-25']]) {
       const zone = t.familyZone({ timeZone: name });
@@ -226,15 +208,12 @@ async function parity(c) {
         edges++;
       }
     }
-    // Daily resets exercise a real midnight gap and a repeated midnight in Havana.
     for (const day of ['2026-03-08', '2026-11-01', '2027-03-14', '2027-11-07', '2028-03-12', '2028-11-05']) {
       const row = (await c.query(`select period_start from public._maya_period_window('America/Havana','parent_demo',$1)`, [day + 'T12:00Z'])).rows[0];
       assert.equal(row.period_start.getTime(), t.localDateTime(day, 'America/Havana'));
       edges++;
     }
-    // Preserve postal/province fallbacks, including opt-outs from Canadian overrides.
     const locations = [{ timeZone: 'Future/Accepted', postal: 'P9N 1A1', province: 'BC' }, { timeZone: 'Future/Accepted', province: 'ON' }, { timeZone: 'Future/Accepted' }, {}, ...Object.keys(z.POSTAL_ZONES).map(postal => ({ postal })), ...Object.keys(z.FSA_ZONES).map(fsa => ({ postal: fsa + '1A1' })), ...['BC', 'AB', 'SK', 'MB', 'ON', 'other'].map(province => ({ province })), { timeZone: 'bad-zone', postal: 'P0V 1G0' },
-      // UNI-361: country + subdivision before the v1 province. Quebec and US children are stored as province 'other'.
       { country: 'CA', subdivision: 'QC', province: 'other' }, { country: 'US', subdivision: 'NY', province: 'other' },
       { country: 'US', subdivision: 'CA', province: 'other' }, { country: 'US', subdivision: 'AZ', province: 'other' },
       { country: 'US', subdivision: 'HI', province: 'other' }, { country: 'CA', subdivision: 'BC', province: 'BC' },
@@ -291,7 +270,6 @@ async function parity(c) {
     await removeFamily(a);
     for (const { def } of saved) await a.query(def);
     await a.query('drop function if exists public.issue444_clock()');
-    // Restore the exact helper inventory if they were absent before this run.
     for (const name of ['_maya_family_window_for', ...[...helpers].reverse()]) if (!saved.some(row => row.proname === name)) {
       const sig = { _maya_family_window_for: 'uuid,text,timestamptz,boolean', _maya_period_window: 'text,text,timestamptz', _maya_zone_at: 'text,timestamptz', _maya_normalize_zone: 'text' }[name];
       await a.query(`drop function if exists public.${name}(${sig})`);

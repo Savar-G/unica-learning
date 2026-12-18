@@ -50,7 +50,6 @@ test("a pending entry accepts nothing, even when it names cedric", () => {
     assert.equal(problems.length, 1);
     assert.match(problems[0], /invented-a\/strong page 1 changed in the committed baseline, and its entry is pending founder review: cedric must put their name/);
   }
-  // A founder accepts the page by putting their name and reason in the same entry.
   assert.deepEqual(compareGoldenBaselines(base, pixelChanged, [{ ...entry, approver: "cedric", reason: "Looked at the compare page; accepted." }]), []);
   assert.match(compareGoldenBaselines(base, pixelChanged, [{ ...entry, approver: "nobody", reason: "x" }]).join("\n"), /approver must be cedric, savar, or pending/);
 });

@@ -1,5 +1,3 @@
-// #476 next-book snapshots on a local throwaway PostgreSQL cluster. Setup copied from workbook_scan_receipts.cjs.
-// Actual PostgreSQL sessions, actual migration/functions. No hosted connection or environment URL is accepted.
 const { Client } = require('pg');
 const { readFileSync, mkdtempSync, rmSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
@@ -35,7 +33,6 @@ async function close(c) { await c.end(); clients.delete(c); }
 const rpc = async (c, name, args) => (await c.query(`select public.${name}(${args.map((_, i) => '$' + (i + 1)).join(',')}) value`, args)).rows[0].value;
 const outcome = p => p.then(value => ({ value }), error => ({ error }));
 const revision = '0123456789abcdef0123456789ab';
-// Bundle only the real exported clock functions. Do not copy their algorithms into this fixture.
 const { buildSync } = require('esbuild'); const { Module } = require('node:module');
 const output = buildSync({ stdin: { contents: 'export { deliveryDeadlines } from "./src/lib/workbook-delivery"; export { localDateTime } from "./src/lib/family-time";', resolveDir: root },
   bundle: true, platform: 'node', format: 'cjs', write: false, tsconfig: path.join(root, 'tsconfig.json') }).outputFiles[0].text;
@@ -111,7 +108,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     if (calendar && result.status === 'confirmed') await materialize(f);
     return result;
   }
-  // ---- #476 next-book snapshots: reduced dependency schema for the run tables, then the real migration. ----
   await db.query(`alter table workbook_audit add column if not exists run_id uuid, add column if not exists draft_id uuid, add column if not exists at timestamptz default now();
     create table public.workbook_drafts(id uuid primary key,parent_id uuid not null references parents(id) on delete cascade,child_id uuid not null,number int not null,
       foreign key(child_id,parent_id) references children(id,parent_id) on delete cascade);
@@ -125,8 +121,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     grant select on workbook_runs, workbook_drafts to service_role;
     create trigger fence_family_write before insert or update on public.workbook_runs for each row execute function public.fence_family_write();`);
   await db.query(functionSql(sql('20261106120000_workbook_start_resume_lock.sql'), 'start_workbook_run'));
-  // Fixture only: a test session can make start_workbook_run's run carry another number, as a workbook written without a
-  // draft lock between the later-book check and the run would.
   await db.query(`create function public.fixture_force_run_number() returns trigger language plpgsql as $$
     begin if nullif(current_setting('test.force_run_number', true), '') is not null then new.number := current_setting('test.force_run_number')::int; end if;
     return new; end $$;
@@ -230,7 +224,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     const runs = (await db.query('select * from workbook_runs where child_id=$1', [f.c])).rows;
     assert.equal(runs.length, 1); assert.equal(runs[0].snapshot_id, s.id); assert.equal(runs[0].number, 2);
     assert.equal((await snaps(f))[0].run_id, runs[0].id);
-    // A child with another active run is busy, and that run is never adopted.
     const g = await delivered(), other = await frozenPlanned(g);
     await db.query("insert into workbook_runs(parent_id,child_id,number,max_attempts) values($1,$2,2,2)", [g.p, g.c]);
     const busy = await rpc(service, 'admit_next_book_run', [other.s.id, null, null, 2, 360]);
@@ -252,7 +245,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     assert.equal((await rpc(service, 'admit_next_book_run', [r2.snapshot.id, null, null, 2, 360])).reason, 'refresh-does-not-start-run');
     const audit = (await db.query("select * from workbook_audit where action='snapshot-retaken' and draft_id=$1", [draft])).rows;
     assert.equal(audit.length, 1); assert.equal(audit[0].run_id, run);
-    // Approval locks the draft as approve_workbook_draft does; afterwards neither a freeze nor a retake passes.
     await db.query("insert into workbooks(id,parent_id,child_id,number,status) values($1,$2,$3,2,'approved')", [draft, f.p, f.c]);
     const data = frozenData(f, r2.snapshot, { scope: { kind: 'refresh', cutoff: Date.now() } });
     assert.deepEqual(await rpc(service, 'save_next_book_snapshot', [r2.snapshot.id, data, hex('e')]), { status: 'refused', reason: 'already-approved' });
@@ -306,7 +298,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     await db.query('insert into workbook_drafts values($1,$2,$3,2)', [draft, f.p, f.c]);
     const approval = await open(), admitting = await open('service_role');
     try {
-      // The approval holds the draft as approve_workbook_draft does and has written book 2, not yet committed.
       await approval.query('begin');
       await approval.query('select 1 from workbook_drafts where id=$1 for no key update', [draft]);
       await approval.query("insert into workbooks(id,parent_id,child_id,number,status) values($1,$2,$3,2,'approved')", [draft, f.p, f.c]);
@@ -319,7 +310,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     } finally { await close(approval); await close(admitting); }
     assert.equal((await db.query('select count(*)::int n from workbook_runs where child_id=$1', [f.c])).rows[0].n, 0);
     assert.equal((await snaps(f))[0].run_id, null);
-    // A run that would not be book 2 (a workbook written with no draft lock) is rolled back with its audit row.
     const g = await delivered(), other = await frozenPlanned(g), c = await open('service_role');
     try {
       await c.query("select set_config('test.force_run_number','3',false)");
@@ -340,7 +330,6 @@ const clockVersion = 'family-time/deliveryDeadlines:542e4a5b;node=' + process.ve
     const saved = await rpc(service, 'save_next_book_snapshot', [s.id, frozenData(f, s, { frozenAt: at, scope: { kind: 'day7', cutoff: at } }), hex('a')]);
     assert.equal(saved.status, 'ok', JSON.stringify(saved));
     assert.equal(Date.parse(saved.snapshot.frozen_at), at);
-    // The first refresh: its prepare_from comes from clock_timestamp() and is read back at milliseconds.
     assert.equal((await rpc(service, 'save_next_book_plan', [s.id, {}, hex('b'), JSON.stringify([{ key: 'k1', version: 2 }]), JSON.stringify([])])).status, 'ok');
     const run = (await rpc(service, 'admit_next_book_run', [s.id, null, null, 2, 360])).run, draft = randomUUID();
     await db.query('insert into workbook_drafts values($1,$2,$3,2)', [draft, f.p, f.c]);

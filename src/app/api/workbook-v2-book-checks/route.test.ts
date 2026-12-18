@@ -5,9 +5,6 @@ const typst = vi.hoisted(() => ({ open: vi.fn() }));
 vi.mock("@/lib/workbook-v2/render/typst", async (original) => ({ ...(await original<typeof import("@/lib/workbook-v2/render/typst")>()), openRenderer: typst.open }));
 import { POST } from "./route";
 
-// The timing check of the three checks of each book (UNI-259): the secret, the production switch, the body, one check at
-// a time, and a timing record of a good 120-page book whose parts add up.
-
 const call = (body: string, authorization: string | null = "Bearer test-secret") =>
   POST(new Request("https://unica.test/api/workbook-v2-book-checks", { method: "POST", headers: authorization ? { authorization } : {}, body }));
 const FAKE = JSON.stringify({ renderer: "fake" });
@@ -55,7 +52,6 @@ it("checks the 120-page book and answers with the time of each check, which add 
   const { sourceMs, layoutMs, levelMs } = record.checks;
   for (const ms of [sourceMs, layoutMs, levelMs, record.totalMs, record.drawMs]) expect(Number.isInteger(ms) && ms >= 0).toBe(true);
   expect(record.totalMs).toBe(sourceMs + layoutMs + levelMs);
-  // The budget is decided on the time before rounding: well under 5 s here, with the fake typesetter.
   expect(record.underBudget).toBe(true);
   expect(typst.open).not.toHaveBeenCalled();
 }, 60_000);

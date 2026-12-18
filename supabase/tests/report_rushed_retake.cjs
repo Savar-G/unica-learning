@@ -179,7 +179,6 @@ async function run() {
   assert.equal((await settle(afterLegacySave)).outcome, "v1-card");
   console.log("PASS pre-R7 legacy save leaves the deferred start open for retake; R2 then preserves the legacy card path");
 
-  // Minimal future R7 relation only. No R7 functions, triggers, Stripe or checkout API.
   await db.query("create table public.report_checkout_acceptance(child_id uuid primary key references public.children(id), voided_at timestamptz)");
   const later = await family();
   assert.equal((await status(later)).available, true);

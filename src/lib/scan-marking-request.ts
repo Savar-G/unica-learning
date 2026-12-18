@@ -116,7 +116,6 @@ export function validMarkingReadings(local: readonly RequestRegion[], output: un
     const key = `${r.item}:${r.region}`, alias = local.find(a => a.item === r.item && a.region === r.region);
     if (seen.has(key) || !alias) return false;
     seen.add(key);
-    // A verdict belongs only to a method, and written work always has one.
     if (alias.kind !== "method" && (r.verdict !== null || r.reason !== null)) return false;
     if (r.verdict !== null && !METHOD_JUDGMENTS.includes(r.verdict as MethodJudgment)) return false;
     if (alias.kind === "method" && r.state === "written" && r.verdict === null) return false;

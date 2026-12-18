@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import type { MayaTrace, TraceAttempt, TraceTurn } from "@/lib/maya-trace";
 import { isAttempt, LONGEST_RUN_TARGET, metricProblems, misconceptionFixed, OVERRIDE_TARGET, teachingMetrics } from "./teaching-metrics";
 
-// The trace metrics (D-345): counted from a trace's turns with no AI. Synthetic traces keep each case exact.
-
 const attempt = (over: Partial<TraceAttempt> = {}): TraceAttempt => ({ source: "model", proposal: null, refusal: null, ...over });
 const maya = (at: number, say: string, attempts: TraceAttempt[] = [attempt()]): TraceTurn => ({ kind: "maya", at, state: "ASSESS", stateAfter: "ASSESS", attempts, output: { act: "guide", say: [say], board: [] } });
 const opening = (at: number) => maya(at, "Hi, I'm Maya. Let's do 52 minus 28.", [attempt({ source: "controller" })]);

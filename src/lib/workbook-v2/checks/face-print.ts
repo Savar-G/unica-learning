@@ -1,6 +1,3 @@
-// What a question must print: each text and each line of its face, at its place and in its role of the type table. The places follow from the
-// answer areas of the question and the print rules, never from a template, so a template that leaves a part out fails.
-// The image check looks for all that the model prints, so a part of a face is on the paper too.
 import { COMPACT_STORY_FLOW, storyUnitRect } from "../layout/story-place";
 import { BRACKET_SIGN, faceTokenText, PRINT_RULES, tokenText, type BracketFace, type ColumnFace, type Face, type FaceToken, type FieldsFace, type FigureFace, type FlowToken, type Ink, type Notation, type Rect, type Region, type StoryFace } from "../contract";
 import { canonicalJson } from "../hash";
@@ -15,7 +12,6 @@ import { worksheetAnswerGap, worksheetMathWidth } from "../layout/worksheet-math
 
 const { cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, bracket: BRACKET } = PRINT_RULES;
 
-/** The tokens of a face: of its line, of its sequence, of what stands above its bracket, or its prompt and each label with its blank. A stack has none. */
 export function faceTokens(face: Face): readonly FaceToken[] {
   if (face.kind === "story") return [{ text: face.tokens.map(tokenText).join(" ") }, ...(face.unit === undefined ? [] : [{ text: face.unit }]), { blank: face.blank }];
   if (face.kind === "figure") return [...face.figure.parts.map((text) => ({ text })), { text: face.figure.totalLabel }, { text: face.prompt }, { blank: face.blank }];
@@ -23,14 +19,12 @@ export function faceTokens(face: Face): readonly FaceToken[] {
   return face.kind === "column" ? [] : face.kind === "bracket" ? face.above : face.tokens;
 }
 
-/** The text of a question with no spaces. */
 export function faceText(face: Face): string {
   if (face.kind === "column") return face.top + face.sign + face.bottom;
   const texts = faceTokens(face).map((t) => ("blank" in t ? "" : faceTokenText(t))).join("");
   return face.kind === "bracket" ? `${texts}${face.outside}${BRACKET_SIGN}${face.inside}` : texts;
 }
 
-/** The parts that the blanks of a face name. A stack has no blanks. */
 export function faceTextProblem(face: Face, printed: string, compact: boolean, workingMath: boolean): string | null {
   const wanted = faceText(face);
   const comparable = (value: string) => {
@@ -42,31 +36,21 @@ export function faceTextProblem(face: Face, printed: string, compact: boolean, w
 
 export const faceBlanks = (face: Face): string[] | null => (face.kind === "column" ? null : faceTokens(face).flatMap((t) => ("blank" in t ? [t.blank] : [])));
 
-/** One part of a face on the page. A line has no text, an outline is a line round its rectangle with this width, and a flow has tokens. A text, a flow and notation have a role. */
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
-/** `line`: a page of practice facts, which prints each fact in one line (linePrint). */
 export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; measuredStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
 const line = (x: number, y: number, w: number): Print => ({ text: null, rect: { x, y, w, h: LINE.height } });
-/** A filled rectangle of any shape, such as the tick of a bracket. */
 const filled = (rect: Rect): Print => ({ text: null, rect });
-/** A text of one line that stands in the line of an area. */
 const beside = (value: string, role: TypeRoleName, x: number, w: number, area: Rect, align?: Print["align"]): Print => text(value, role, x, middle(area) - TEXT_HEIGHT / 2, w, TEXT_HEIGHT, align);
-/** A token of a line: a text in the role of its words, or notation in the middle of its place in the role of the tokens. */
 const tokenBeside = (token: Exclude<FaceToken, { blank: string }>, x: number, w: number, area: Rect): Print => {
   const value = faceTokenText(token);
   if (!("notation" in token)) return beside(value, tokenRole(value), x, w, area);
   return { ...beside(value, ROLE.tokens, x, w, area), notation: token.notation, align: "center" };
 };
 
-/**
- * A stack of the approved sheets (Intro-final): ones under ones `ones` left of the right end of the question, the two numbers
- * with their letters `top` and `bottom` above the top of the answer box, the sign at the left of the lower number, set in by
- * `signInset`, and the rule under it all, `rule` above the box. The question ends at the foot of the rule.
- */
 export const STACK = { top: 38, bottom: 11.75, rule: 6, digitH: 24, ones: 14.6, signInset: 6 };
 
 function columnPrint(face: ColumnFace, question: Rect): Print[] {
@@ -87,7 +71,6 @@ function columnPrint(face: ColumnFace, question: Rect): Print[] {
   ];
 }
 
-/** The number inside starts at the left end of its area, below its reach; the bar is over the sign and the whole area. */
 function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMap<string, Area>, divisionReview: boolean, mono = false): Print[] {
   const row = above.map((t) => ("blank" in t ? areas.get(t.blank) : undefined));
   const [first] = row;
@@ -110,10 +93,6 @@ function bracketPrint({ above, outside, inside }: BracketFace, areas: ReadonlyMa
   ];
 }
 
-/**
- * The tokens stand side by side, an area with its reach, and the texts before the first area may stand a little before it.
- * Every second token is a sign and the others are numbers: the signs have one width, and so do the numbers.
- */
 function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, question: Region, room: EquationRoom): Print[] {
   const printed = question.ink.filter((i) => i.kind === "text" || i.kind === "math");
   const isText = tokens.map((t) => !("blank" in t));
@@ -140,16 +119,8 @@ function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   });
 }
 
-/** A whole space of the line of a practice fact: the advance of a digit of the tokens. */
 const SPACE = 0.6 * TYPE_ROLES[ROLE.tokens].size + TYPE_ROLES[ROLE.tokens].tracking;
 
-/**
- * A practice fact in one line (layout/text-run.ts): its texts stand left-aligned one after the other from the left end of
- * the question, where the first text cell of its place starts. Each character is as wide as a digit of the tokens, with one
- * space between each two texts. The space is a whole digit wide, or narrower but at least half of that when the line with
- * whole spaces would come within the equation gap of the reach of its area. The line ends before that reach. A line has
- * no notation.
- */
 function linePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, question: Region): Print[] {
   const printed = question.ink.filter((i) => i.kind === "text" || i.kind === "math");
   const anchor = tokens.flatMap((t) => ("blank" in t ? [areas.get(t.blank)] : [])).find((a) => a !== undefined);
@@ -171,7 +142,6 @@ function linePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area
   });
 }
 
-/** The terms go down the page in the places of areas. A sequence below another one has a line at its top. */
 function sequencePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, Area>, question: Rect, isBelow: boolean): Print[] {
   const at = tokens.findIndex((t) => "blank" in t && areas.has(t.blank));
   const token = tokens.at(at);
@@ -182,10 +152,6 @@ function sequencePrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   return isBelow ? [...terms, line(reach.x, question.y, reach.w)] : terms;
 }
 
-/**
- * The prompt stands across the question, directly above the reach of the first area. Each label stands in the line of its
- * area, from the left end of the question to the reach. A question below another one has a line at its top.
- */
 function fieldsPrint({ prompt, rows }: FieldsFace, areas: ReadonlyMap<string, Area>, question: Rect, isBelow: boolean): Print[] {
   const first = areas.get(rows[0]?.blank ?? "");
   if (!first) return [];
@@ -198,12 +164,6 @@ function fieldsPrint({ prompt, rows }: FieldsFace, areas: ReadonlyMap<string, Ar
 
 const FIGURE = PRINT_RULES.figure;
 
-/**
- * A bar model stands above its answer area, from the left end of the question: the bars share the width of the frame, each
- * outlined with its part in the middle and away from its border. The bracket of the total is below them: a tick at each end
- * and a line between. In the line of the area: the label of the total under the middle of the bars, then the prompt at the
- * right, up to the reach.
- */
 function figurePrint({ figure: { parts, totalLabel }, prompt, blank }: FigureFace, areas: ReadonlyMap<string, Area>, question: Rect): Print[] {
   const area = areas.get(blank);
   if (!area || parts.length === 0) return [];
@@ -228,10 +188,6 @@ function figurePrint({ figure: { parts, totalLabel }, prompt, blank }: FigureFac
 
 const STORY = PRINT_RULES.story;
 
-/**
- * The flow text across the top of the question, and the unit `unit.gap` right of the answer box, `unit.drop` below its
- * middle (Word-final), whatever its length: a wide unit moves the box left (story-unit.ts).
- */
 function storyPrint({ tokens, unit, blank }: StoryFace, areas: ReadonlyMap<string, Area>, question: Rect, room: EquationRoom): Print[] {
   const area = areas.get(blank);
   if (!area) return [];
@@ -281,7 +237,6 @@ const isPrint = ({ text: wanted, role, rect, align, outline, flow, notation }: P
 };
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** What a question does not print of its face, and what it prints more. `areas` are its answer areas by their parts. */
 export function printProblems(face: Face, question: Region, areas: ReadonlyMap<string, Area>, isBelow: boolean, room: EquationRoom): string[] {
   const left = [...question.ink];
   const missing = facePrint(face, question, areas, isBelow, room).flatMap((wanted) => {

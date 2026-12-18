@@ -6,7 +6,6 @@ import { STORY_SHAPE_ID, storyItem, storyShape, type BoundQuestion } from "@/lib
 import { readExpr, solve } from "@/lib/workbook-v2/themes/solver";
 import type { ShapeTry } from "./types";
 
-// What each B2 shape prints, in the words of its own code (src/lib/workbook-v2/shapes). A reason names these bounds.
 export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "add.column": "two numbers of 1 to 4 digits in columns, the top one not shorter than the other",
   "sub.column": "two numbers of 1 to 4 digits in columns, with a difference of 0 or more",
@@ -94,6 +93,13 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "line.model": "write a line from fractional slope or parallelism",
   "line.vertical": "find the constant abscissa of a vertical line",
   "graph.parabola-grid": "graph a quadratic and write its vertex",
+  "graph.read-slope": "read the slope of a graphed line through two marked grid points",
+  "graph.read-y-intercept": "read the y-intercept of a graphed line on a grid",
+  "graph.read-x-intercept": "find where the line through two marked grid points crosses the x-axis",
+  "graph.read-meet": "read where two graphed lines meet on a grid",
+  "graph.read-vertex": "read the vertex of a graphed upward parabola",
+  "graph.read-turning-point": "read the vertex of a graphed downward parabola",
+  "graph.read-line-parabola": "read where a graphed line meets a parabola, at the point of greater x",
   "parabola.vertex": "find the integer coordinates of a vertex from expanded quadratic coefficients",
   "parabola.zeros": "set a quadratic function to zero and use the quadratic formula to find its exact irrational zeros",
   "parabola.feature": "find an extremum or the axis of symmetry of a parabola",
@@ -178,7 +184,6 @@ export interface SourceResponseInfo {
   responseUnit: string | null;
 }
 
-// Inspects the source item's own responses rather than inferring across a section.
 export function responseInfoOf(expr: Expr, responses: unknown): SourceResponseInfo {
   const list = Array.isArray(responses) ? responses.filter(isPlainObject) : [];
   const answer = computeExprAnswer(expr);
@@ -226,7 +231,6 @@ function arithPrints(op: Op, nums: number[], form: ItemForm, parts: 1 | 2): Prin
   return [];
 }
 
-// The prints of one question that some shape could read. None: no shape prints questions of this kind.
 export function printsOf(expr: Expr, form: ItemForm, parts: 1 | 2): Print[] {
   switch (expr.kind) {
     case "arith":
@@ -244,7 +248,6 @@ export function printsOf(expr: Expr, form: ItemForm, parts: 1 | 2): Print[] {
   }
 }
 
-// The answer parts that a shape must give back for the reference question to be the same question.
 export function expectedParts(expr: Expr, parts: 1 | 2): string[] | null {
   const answer = computeExprAnswer(expr);
   if (!answer) return null;
@@ -253,10 +256,6 @@ export function expectedParts(expr: Expr, parts: 1 | 2): string[] | null {
   return [answer.value];
 }
 
-// Compares the real face returned by `shape.face(question)` against the reference layout, response parts, and work lines.
-// Answer-area contract: single-box combined remainder responses (e.g. "4 R1", nonWorkResponses=1, wantParts=2) and
-// separate quotient/remainder boxes (nonWorkResponses=2, wantParts=2) both map cleanly to a 2-blank face; any item
-// with more non-work answer areas than expected answer parts (e.g. two boxes for a 1-part sum) is a face gap.
 function faceMismatch(face: Face, expr: Expr, form: ItemForm, info: SourceResponseInfo, wantParts: number): string | null {
   if (expr.kind === "chain") {
     if (face.kind !== "sequence") return `its face is ${face.kind}, not sequence`;
@@ -265,7 +264,6 @@ function faceMismatch(face: Face, expr: Expr, form: ItemForm, info: SourceRespon
     if (info.nonWorkResponses > wantParts) {
       return `its sequence face prints ${blanks} blank(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
     }
-    // `templates.ts` renders SequenceFace vertically down the page, not horizontally or in a bracket.
     if (form === "horizontal") return "its sequence face prints vertically down the page, while the reference prints a horizontal chain";
     if (form !== "vertical") return `its sequence face prints vertically down the page, while the reference prints in ${form} layout`;
     return null;
@@ -307,7 +305,6 @@ export interface Tried {
   tries: ShapeTry[];
 }
 
-// Asks each shape to read the print (`solveAgain`) and compares its real `face(question)` with the source layout & responses.
 export function tryShapes(expr: Expr, form: ItemForm, info: SourceResponseInfo): Tried {
   const want = expectedParts(expr, info.parts);
   const tries: ShapeTry[] = [];
@@ -336,7 +333,6 @@ export interface StoryVerdict {
   faceGap: string | null;
 }
 
-// Proves a word problem end-to-end through the real story solver, bound StoryQuestion, unit check, and StoryFace.
 export function tryStory(expr: Expr, info: SourceResponseInfo): StoryVerdict {
   if (expr.kind !== "word" || typeof expr.expr !== "object" || expr.expr === null || expr.expr.kind !== "arith") {
     return { try: { shape: STORY_SHAPE_ID, result: "refuses" }, faceGap: null };
@@ -369,7 +365,6 @@ export function tryStory(expr: Expr, info: SourceResponseInfo): StoryVerdict {
       faceGap: `the source expression unit "${unit}" differs from its printed response unit "${info.responseUnit}"`,
     };
   }
-  // Bind a minimal synthetic question through the real `storyItem` + `storyShape.face` + `storyShape.answer`.
   const bound: BoundQuestion = {
     question: {
       id: "probe",

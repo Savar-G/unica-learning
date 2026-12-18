@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BANKS, ASSESSMENT_SKILL_MAP, SKILL_TAGS, skillTagProblems, templateSkills, type BcStandard, type SkillMap } from "@/lib/assessment";
 
-/** A small map: standards as [code, grade, skills as [id, ...requires]]. */
 const tiny = (...standards: [string, number, [string, ...string[]][]][]): SkillMap => ({
   status: "draft",
   drafted: "test",

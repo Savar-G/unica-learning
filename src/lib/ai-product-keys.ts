@@ -1,4 +1,3 @@
-// One OpenRouter credential serves one product. Feature ownership comes from code, never from a model or a prompt.
 import type { AiFeature } from "@/lib/ai-usage";
 
 export const AI_PRODUCTS = {
@@ -20,13 +19,11 @@ export const AI_FEATURE_PRODUCTS = {
   child_profile: "profiles", learner_profile: "profiles",
 } as const satisfies Partial<Record<AiFeature, AiProduct>>;
 
-/** An unassigned feature has no paid client. Historical feature "other" is still readable. */
 export function featureProduct(feature: string | undefined): AiProduct | null {
   return feature && Object.hasOwn(AI_FEATURE_PRODUCTS, feature)
     ? AI_FEATURE_PRODUCTS[feature as keyof typeof AI_FEATURE_PRODUCTS] : null;
 }
 
-/** No generic fallback. Any duplicate product binding closes all product clients, without logging credentials. */
 export function productKey(feature: string | undefined, env: Readonly<Record<string, string | undefined>> = process.env): { apiKey: string; keyLabel: AiProduct } | null {
   const product = featureProduct(feature);
   if (!product) return null;

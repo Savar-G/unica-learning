@@ -1,4 +1,3 @@
-// #675. Parent-only text explanations. The store owns current context, leases, cache and per-attempt money holds.
 import { withTimeLimit, type AiClient, type AiJsonRequest } from "@/lib/ai-client";
 import { checkQuestionPackage, stepText, type QuestionPackage } from "@/lib/question-package";
 import { exactNumber } from "@/lib/workbook-v2/contract";
@@ -11,8 +10,6 @@ export { explanationOutput, type Explanation, type ExplanationResult } from "@/l
 
 const plain = (v: unknown, max: number): v is string => typeof v === "string" && v.trim().length > 0 && v.length <= max && !/<\/?[a-z][^>]*>|[\u0000-\u0008\u000b\u000c\u000e-\u001f]|https?:|www\.|\]\(/i.test(v);
 
-// v2 (#971): a question with no operation sends the steps code writes from its template source. The context hash
-// (parent_explanation_command) names this version, so an explanation made without those steps is not read again.
 export const EXPLANATION_VERSION = "parent-problem-v2";
 export const EXPLANATION_MODEL = "anthropic/claude-haiku-5.5";
 export const EXPLANATION_MAX_TOKENS = 768;
@@ -35,13 +32,11 @@ export interface ExplanationStore {
 }
 export interface ExplanationTransport { client: AiClient; costMicros(): number | null }
 export type ExplanationClientFactory = (beforeAttempt: () => Promise<void>) => ExplanationTransport | null;
-/** A two-ways item marked wrong whose read final answer equals the key. The mark came from a method, not the answer. */
 function rightAnswerWrongMethod(pkg: QuestionPackage, readAnswer: string): boolean {
   if (pkg.item?.format !== "two-ways") return false;
   const box = pkg.item.regions.find(r => r.kind === "box"), read = /^Answer: ([^;]*)/.exec(readAnswer)?.[1]?.trim();
   return box?.kind === "box" && box.answer?.type === "number" && read !== undefined && exactNumber(read, false) === box.answer.value;
 }
-/** Only trusted, persisted question fields enter the model. No photo, identity, skill/profile or family fields. */
 export function explanationProblem(context: ExplanationContext): { package: QuestionPackage; correctAnswer: string } | null {
   try {
     const check = checkQuestionPackage(context.package, context.schemaVersion);
@@ -75,7 +70,6 @@ export function explanationInput(context: ExplanationContext): { correctAnswer: 
   } catch { return null; }
 }
 class Refusal extends Error { constructor(readonly status: "refused" | "cap" | "unavailable") { super(status); } }
-/** Recheck after every blocking read. Every actual retry must call beforeAttempt through the AiClient hook. */
 export async function explainParentProblem(store: ExplanationStore, ref: ExplanationRef, token: string, makeClient: ExplanationClientFactory,
   options: { signal?: AbortSignal; timeoutMs?: number; active?: () => Promise<boolean> } = {}): Promise<ExplanationResult> {
   const work: { context: ExplanationContext | null; dispatch: string | null; transport: ExplanationTransport | null } = { context: null, dispatch: null, transport: null };
@@ -118,9 +112,7 @@ export async function explainParentProblem(store: ExplanationStore, ref: Explana
     });
   } catch (error) { return { status: error instanceof Refusal ? error.status : "retry" }; }
   finally {
-    // Late provider results cannot publish: only the still-current claim can finish, and the abort is checked above.
-    // Anonymous holds remain safe even if settlement or family cleanup is unavailable.
-    if (work.dispatch) { try { await store.settle(work.dispatch, work.transport?.costMicros() ?? null); } catch { /* retain the hold */ } }
-    if (work.context) { try { await store.release(ref, work.context.context, token); } catch { /* database lease recovery */ } }
+    if (work.dispatch) { try { await store.settle(work.dispatch, work.transport?.costMicros() ?? null); } catch { } }
+    if (work.context) { try { await store.release(ref, work.context.context, token); } catch { } }
   }
 }

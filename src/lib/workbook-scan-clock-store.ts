@@ -30,7 +30,6 @@ function reconciled(value: unknown, books: readonly string[]): boolean {
   return remaining.size === 0;
 }
 
-/** A complete bounded test-book request set. Recorded or obsolete identities remain subject to SQL's write guard. */
 export async function workbookScanClockRequestsForBooks(db: SupabaseClient<Database>, books: readonly string[], limit: number): Promise<ScanClockRequest[]> {
   if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 || books.length > 100
     || books.some(id => !isUuid(id)) || new Set(books).size !== books.length) throw new Error("scan_clock_request_scope");
@@ -47,7 +46,6 @@ export async function workbookScanClockRequestsForBooks(db: SupabaseClient<Datab
   return rows;
 }
 
-/** Service client only. Browser callers cannot supply a calendar through these RPCs. */
 export function workbookScanClockStore(db: SupabaseClient<Database>): ScanClockStore {
   return {
     async reconcile(ids) {
@@ -60,8 +58,6 @@ export function workbookScanClockStore(db: SupabaseClient<Database>): ScanClockS
         return;
       }
       if (result.error.code !== "55000") throw new Error("scan_clock_reconcile");
-      // A family can become unavailable after the scheduler reads a batch. The failed transaction saved nothing.
-      // Isolate that book so its fence cannot prevent another family's durable request from being recovered.
       for (const id of books) {
         const single = await db.rpc("reconcile_workbook_scan_progress", { p_books: [id] });
         if (single.error?.code === "55000") continue;
@@ -91,7 +87,6 @@ export function workbookScanClockStore(db: SupabaseClient<Database>): ScanClockS
   };
 }
 
-/** This identifies the shared policy and the actual server Intl data used for a first calendar write. */
 export function workbookScanClockVersion(): string {
   return `family-time/20261106;node=${process.versions.node};icu=${process.versions.icu};tz=${process.versions.tz}`;
 }

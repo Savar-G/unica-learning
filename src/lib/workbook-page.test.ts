@@ -4,11 +4,6 @@ import { headerGrowth, pageSlots, type PageLayout } from "@/lib/workbook-page";
 import type { PlannedPage, PlannedPart } from "@/lib/workbook-plan";
 import { sampleBook } from "@/lib/workbook-sample-book";
 
-// Workbook pages and their slots (#310): the planner's parts map into named slots per page type, and a book is
-// assembled in order (cover, How + Plan, the ten days, back cover, blank pages to a multiple of 4) with page IDs, page
-// numbers from the cover and question numbers from 1 on each page. Driven through sampleBook, which plans with the real
-// planner and fills every slot.
-
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const book = (level: string, o: { number?: number; testWorkbook?: boolean } = {}) =>
   sampleBook({ level, workbookId: "55555555-5555-4555-8555-000000000001", childId: CHILD, child: "Leah", number: o.number ?? 2, testWorkbook: o.testWorkbook });
@@ -19,7 +14,6 @@ const page = (type: PlannedPage["type"], parts: PlannedPart[]): PlannedPage => (
 const names = (layout: PageLayout) => layout.slots.map((s) => `${s.slot}:${s.items}`);
 
 describe("assembleBook", () => {
-  // #489: every teaching day starts the next step, so a U2 day always has its New idea page (64 pages, was 60).
   it.each([["U12", 84], ["U22", 64], ["U6", 84], ["U2", 64]])("puts a %s book in order and pads it to a multiple of 4 (%i pages)", (level, total) => {
     const { draft, plan } = book(level);
     const types = draft.pages.map((p) => p.type);
@@ -68,7 +62,6 @@ describe("assembleBook", () => {
     const types = new Set([book("U2"), book("U6"), book("U12"), book("U22"), book("U12", { testWorkbook: true })].flatMap((b) => b.draft.pages.map((p) => p.type)));
     expect([...types].sort()).toEqual([
       "blank", "challenge", "cover", "friday-5", "how-plan", "level-test", "math-in-the-world", "new-idea", "parent-led",
-      // #489: the step progression has no second unit, so no Unit B page.
       "practice", "practice-2", "remember-these", "remember-these-mixed-set", "show-what-you-know", "warm-up", "word-problems",
     ]);
   });
@@ -142,8 +135,6 @@ describe("pageSlots", () => {
   });
 
   it("adds a How do you know? to the stories and splits Math in the world into its plan, parts and final answer", () => {
-    // (From U4 every story has its work box: the How do you know? line goes and its room goes to the work boxes, Savar
-    // 2026-11-04; a parent-led page keeps it.)
     expect(names(pageSlots(page("word-problems", [part("word-problems", 3)]), 12))).toEqual(["word-problems:3"]);
     expect(names(pageSlots(page("word-problems", [part("word-problems", 3)]), 3))).toEqual(["word-problems:2", "how-do-you-know:1"]);
     expect(names(pageSlots(page("math-in-the-world", [part("math-in-the-world", 1)]), 22))).toEqual(["math-in-the-world:3"]);
@@ -188,12 +179,10 @@ describe("pageSlots", () => {
     const wrapped = pageSlots(unitB, 12, { headerGrowth: 38 });
     expect(names(wrapped)).toEqual(["worked-example:0", "spot-the-error:1", "unit-b-practice:2"]);
     expect(wrapped.omissions.find((x) => x.kind === "practice")).toMatchObject({ requested: 8, placed: 2, reason: "the Unit B page has room for 4 practice items; the page's header wraps, taking 38 px" });
-    // Two rows for two lines of title and one of day label.
     expect(names(pageSlots(unitB, 12, { headerGrowth: 92 }))).toEqual(["worked-example:0", "spot-the-error:1"]);
 
     const review = page("remember-these-mixed-set", [part("remember-these", 8), part("mixed-set", 4)]);
     expect(names(pageSlots(review, 12, { headerGrowth: 38 }))).toEqual(["remember-these:6", "mixed-set:2"]);
-    // A parent-led page's card budget leaves 100 px spare, which a wrapped header uses before any card goes.
     const parent = page("parent-led", [part("remember-these", 6)]);
     expect(names(pageSlots(parent, 2, { headerGrowth: 67 }))).toEqual(["remember-these:6"]);
     expect(names(pageSlots(parent, 2, { headerGrowth: 160 }))).toEqual(["remember-these:4"]);

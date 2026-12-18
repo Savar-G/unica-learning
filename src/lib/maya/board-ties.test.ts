@@ -5,10 +5,6 @@ import { deriveDrawings, legacyDraw, sentenceCueWord } from "./board-ties";
 import { sentencesOf } from "./say-check";
 import { agreementClause } from "./tutor";
 
-// B2, "derive the drawing from the sentence": code reads each accepted sentence and draws what it says in full, with
-// the question's own computed values, only what is new, and only on earlier work the child's screen showed (or that an
-// earlier batch of the same message draws). Pure: the session tests are in src/lib/maya-board-speak.test.ts.
-
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const ADD = SAMPLE_PACKAGES["add-27-39"] as OperationPackage;
 const id = (k: number, i: number) => `n-${k}-${i}`;
@@ -22,7 +18,6 @@ describe("default on: 52 − 28 draws the trade and each digit as Maya says them
     expect(r.drawings.map((d) => [d.sentence, ops(d.commands)])).toEqual([[0, ["regroup"]], [1, ["put"]], [2, ["write", "put"]]]);
     expect(r.drawings[1].commands[0]).toMatchObject({ value: "4", target: { column: "ones" } });
     expect(r.drawings[2].commands).toMatchObject([{ text: "4 − 2 = 2" }, { value: "2", target: { column: "tens" } }]);
-    // Each digit builds on the work before it in this same message (the trade, then the ones digit): it names those batches.
     expect(r.drawings.map((d) => d.after)).toEqual([[], [0], [0, 1]]);
     expect(r.reads.every((x) => x.drew)).toBe(true);
   });
@@ -31,13 +26,11 @@ describe("default on: 52 − 28 draws the trade and each digit as Maya says them
     expect(derive(SUB, "Watch, we trade 1 ten for 10 ones.").drawings).toHaveLength(1);
   });
   it("plain words the samples used keep the sentence read (closed forms, no number, place or negation)", () => {
-    // A judgment opener counts only when the say check validated it (the session passes agreementClause then).
     expect(deriveDrawings(SUB, sentencesOf("You're right, we can't take 8 from 2 ones, so we borrow: we trade 1 ten for 10 ones."), [], [], [], id, agreementClause).drawings).toHaveLength(1);
     expect(deriveDrawings(SUB, sentencesOf("Yes, let's show it: we trade 1 ten for 10 ones."), [], [], [], id, agreementClause).drawings).toHaveLength(1);
     expect(derive(SUB, "You're right, we can't take 8 from 2 ones, so we borrow: we trade 1 ten for 10 ones.").drawings).toEqual([]);
     expect(derive(SUB, "Yes, let's show it: we trade 1 ten for 10 ones.").drawings).toEqual([]);
     expect(derive(SUB, "We trade 1 ten for 10 ones, so the ones are now 12.").drawings).toHaveLength(1);
-    // Not a value a trade of this question gives: the sentence is unread.
     expect(derive(SUB, "We trade 1 ten for 10 ones, so the ones are now 13.").drawings).toEqual([]);
     expect(derive(SUB, "We will trade, so we trade 1 ten for 10 ones.").drawings).toEqual([]);
     expect(derive(SUB, "We can't take 8 ones from 2 tens, so we trade 1 ten for 10 ones.").drawings).toEqual([]);
@@ -74,7 +67,6 @@ describe("review of #1094 (f4c382735): every clause binds to the action's step",
     const r = derive(SUB, "Now the tens: write 4 in the ones.", ["trade:ones"]);
     expect(r.drawings).toEqual([]);
     expect(reasons(r)).toEqual(["other_step"]);
-    // The same lead-in with its own step draws.
     expect(derive(SUB, "Now the ones: write 4 in the ones.", ["trade:ones"]).drawings).toHaveLength(1);
   });
   it("a step equation with places binds to the step of its place, not to its numbers alone", () => {
@@ -82,11 +74,8 @@ describe("review of #1094 (f4c382735): every clause binds to the action's step",
     expect(derive(SUB, "4 tens minus 2 tens is 2 tens, so write 2 in the tens.", shown).drawings).toHaveLength(1);
   });
   it("a reason may be about an earlier step; an action about another step may not", () => {
-    // The borrow (ones step) is a reason for the tens digit: it came first.
     expect(derive(SUB, "52 is 4 tens and 12 ones, so write 2 in the tens.", shown).drawings).toHaveLength(1);
-    // Two actions about two steps in one sentence: neither draws.
     expect(derive(SUB, "Write 4 in the ones, then write 2 in the tens.", ["trade:ones"]).drawings).toEqual([]);
-    // A reason about a later step does not stand before an earlier action.
     expect(derive(SUB, "4 tens minus 2 tens is 2 tens, so write 4 in the ones.", ["trade:ones"]).drawings).toEqual([]);
   });
   it("numbers of the easier example bind to no step of the question", () => {
@@ -102,7 +91,6 @@ describe("first-person board writing reads as the same action", () => {
     expect(derive(SUB, "I will trade 1 ten for 10 ones, so the ones are now 12.").drawings).toHaveLength(1);
     expect(derive(SUB, "I'll write 4 in the ones.", ["trade:ones"]).drawings.map((d) => d.commands)).toMatchObject([[{ op: "put", value: "4", target: { column: "ones" } }]]);
     expect(derive(SUB, "I'll put 4 in the ones.", ["trade:ones"]).drawings).toHaveLength(1);
-    // The same rules: other values, earlier work missing, a false state, and "we will" (a later time) draw nothing.
     expect(derive(SUB, "I'll write 5 in the ones.", ["trade:ones"]).drawings).toEqual([]);
     expect(derive(SUB, "I'll write 4 in the ones.").drawings).toEqual([]);
     expect(derive(SUB, "I'll trade 1 ten for 10 ones, so the ones are now 2.").drawings).toEqual([]);
@@ -120,17 +108,13 @@ describe("what never draws", () => {
   it("values that differ from code's computed values", () => {
     expect(reasons(derive(SUB, "We trade 2 tens for 20 ones."))).toEqual(["differs"]);
     expect(reasons(derive(SUB, "Write 5 in the ones.", ["trade:ones"]))).toEqual(["differs"]);
-    // A true equation that is not one of the question's own steps (a reversed subtraction, a twin) draws no note.
     expect(reasons(derive(SUB, "8 minus 2 is 6."))).toEqual(["not_a_step"]);
     expect(reasons(derive(SUB, "4 plus 8 is 12."))).toEqual(["not_a_step"]);
-    // A false state fact leaves the sentence unread.
     expect(derive(SUB, "We trade 1 ten for 10 ones, so 2 ones become 13 ones.").drawings).toEqual([]);
   });
   it("earlier work the sentence does not say and the child's screen has not shown", () => {
     expect(reasons(derive(SUB, "Write 4 in the ones."))).toEqual(["needs_earlier"]);
-    // Sent with no word yet from the screen: not shown, so it does not count (review of #1094, round 5).
     expect(reasons(derive(SUB, "Write 4 in the ones.", ["trade:ones"], ["trade:ones"]))).toEqual(["needs_earlier"]);
-    // Shown: the digit draws, alone, with no hidden trade.
     const shown = derive(SUB, "Write 4 in the ones.", ["trade:ones"]);
     expect(shown.drawings.map((d) => [ops(d.commands), d.after])).toEqual([[["put"], []]]);
   });
@@ -151,7 +135,6 @@ describe("what never draws", () => {
 describe("other kinds", () => {
   it("27 + 39: the ones digit and its carry, said in order", () => {
     expect(derive(ADD, "Write 6 in the ones, then we trade 10 ones for 1 ten.").drawings.map((d) => ops(d.commands))).toEqual([["put", "regroup"]]);
-    // The digit and its carry are separate actions: the digit alone draws; the carry alone waits for the digit.
     expect(derive(ADD, "Write 6 in the ones.").drawings.map((d) => ops(d.commands))).toEqual([["put"]]);
     expect(reasons(derive(ADD, "We trade 10 ones for 1 ten."))).toEqual(["needs_earlier"]);
   });

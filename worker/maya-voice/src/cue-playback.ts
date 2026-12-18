@@ -9,7 +9,6 @@ interface Clock {
 }
 const same = (a: SpeechScope | null, b: SpeechScope) => !!b && a?.utteranceId === b.utteranceId && a.generation === b.generation;
 
-/** The SDK requires no-argument media controls. Keep that interface at this adapter boundary. */
 class PlaybackAdapter extends voice.AudioOutput {
   constructor(private readonly output: voice.AudioOutput, private readonly hooks: {
     capture(frame: AudioFrame): Promise<void>;
@@ -29,10 +28,8 @@ class PlaybackAdapter extends voice.AudioOutput {
   override resume() { this.output.resume(); }
 }
 
-/** Pace cues against the actual output start. Each native playback segment retains its original owner. */
 export class CuePlaybackOutput {
   private readonly adapter: PlaybackAdapter;
-  /** Only the SDK receives its required AudioOutput interface. App cleanup uses the scoped methods below. */
   get audio(): voice.AudioOutput { return this.adapter; }
   get capturedPlayoutSegments() { return this.adapter.capturedPlayoutSegments; }
   get pendingPlayoutSegments() { return this.adapter.pendingPlayoutSegments; }
@@ -74,14 +71,12 @@ export class CuePlaybackOutput {
     });
   }
 
-  /** Count a segment only after the downstream output has admitted it. */
   private admit(scope: SpeechScope, frame: AudioFrame) {
     if (this.capturedPlayoutSegments >= this.output.capturedPlayoutSegments) return;
     this.segments.push({ scope, started: false });
     this.adapter.admitFrame(frame);
   }
 
-  /** A stale cleanup cannot stop a newer plan's cue clock. */
   cancelPending(scope: SpeechScope) {
     if (!same(this.scope, scope)) return;
     this.generation++;
@@ -104,11 +99,9 @@ export class CuePlaybackOutput {
   }
 
   async captureFrame(frame: AudioFrame) {
-    // Only frames labelled by their producer can enter playback. Never infer ownership from the current plan.
     const scope = frame.userdata[SPEECH_SCOPE_DATA] as SpeechScope | undefined;
     if (!scope || !this.board.owns(scope)) return;
     if (!same(this.scope, scope)) {
-      // A new owner cannot join an unfinished native segment belonging to the previous turn.
       if (this.scope) this.flush();
       if (this.scope) this.cancelPending(this.scope);
       this.scope = scope;
@@ -117,14 +110,12 @@ export class CuePlaybackOutput {
       this.suspended = false;
     }
     const generation = this.generation;
-    // An interruption may arrive before forwarding. Such a frame creates no segment on either output.
     await Promise.resolve();
     const samples = Math.max(1, Math.round(frame.sampleRate * 0.02));
     for (let offset = 0; offset < frame.samplesPerChannel; offset += samples) {
       if (generation !== this.generation || !this.board.owns(scope)) return;
       const size = Math.min(samples, frame.samplesPerChannel - offset);
-      // A copy, never a view: rtc-node sends `frame.data.buffer` to the native layer and ignores a view's offset, so a
-      // subarray part played the start of its parent frame every 20 ms (the crackle of 2026-11-12, #904).
+      // External (@livekit/rtc-node): passes frame.data.buffer to native code ignoring TypedArray.byteOffset, replaying the buffer start unless copied to a zero-offset buffer.
       const part = new AudioFrame(frame.data.slice(offset * frame.channels, (offset + size) * frame.channels), frame.sampleRate, frame.channels, size);
       const forwarding = { scope, frame: part };
       this.forwarding = forwarding;

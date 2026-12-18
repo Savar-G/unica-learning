@@ -1,4 +1,3 @@
-// Synthetic records for public-interface tests and local screenshots. No hosted rows or providers.
 import { memoryWorkbookStore } from "@/lib/workbook-store-memory";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { learningEvents } from "@/lib/learning-events";
@@ -8,6 +7,7 @@ import { mayaCalls, type CallSeams } from "@/lib/maya-call";
 import { memoryCallStore, memoryConnectionLog } from "@/lib/maya-call-memory";
 import { ruleMayaModel } from "@/lib/maya-model-fake";
 import type { WorkbookSelectionReader } from "@/lib/maya-workbook-question";
+import { memoryV2ItemReader, type V2BookFacts, type V2ItemRow } from "@/lib/maya-workbook-v2";
 import type { QuestionPackage } from "@/lib/question-package";
 
 export const WORKBOOK_FIXTURE_IDS = {
@@ -15,7 +15,6 @@ export const WORKBOOK_FIXTURE_IDS = {
   workbook: "33333333-3333-4333-8333-333333333333", sibling: "44444444-4444-4444-8444-444444444444",
 };
 
-/** `packageOf` replaces the stored package of page 4's numbers 1 and 3 (the sample sum 27 + 39 by default). */
 export async function mayaWorkbookFixture(packageOf?: (ref: { source: "workbook"; workbookId: string; page: number; question: number }) => unknown) {
   const ids = WORKBOOK_FIXTURE_IDS;
   let now = Date.UTC(2026, 10, 2, 16);
@@ -42,9 +41,11 @@ export async function mayaWorkbookFixture(packageOf?: (ref: { source: "workbook"
     alerts: { send: async () => {}, list: async () => [] }, clock: () => now, seed: () => 42,
     newId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
   };
+  const v2Books = new Map<string, V2BookFacts>([[ids.workbook, { parentId: ids.parent, childId: ids.child, generator: "v1", printedRevision: null }]]);
+  const v2Rows: V2ItemRow[] = [];
   const reader: WorkbookSelectionReader = {
     books, child: async child => children.some(c => c.id === child) ? { parentId: ids.parent, firstName: "Iris", grade: 2 } : null,
-    isTestFamily: seams.isTestFamily,
+    isTestFamily: seams.isTestFamily, v2: memoryV2ItemReader(v2Books, v2Rows),
   };
-  return { ids, book, books, reader, store, seams, calls: mayaCalls(seams), advance: () => { now += 5000; } };
+  return { ids, book, books, reader, v2Books, v2Rows, store, seams, calls: mayaCalls(seams), advance: () => { now += 5000; } };
 }

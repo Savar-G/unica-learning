@@ -3,10 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 
-/**
- * The Stop button on a workbook run: it asks first, on the page, then the server ends the run. Pressing it again, or
- * after another admin stopped the run, is harmless: the first stop stays.
- */
 export function StopWorkbookRun({ runId, started, pages }: { runId: string; started: boolean; pages: number }) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);

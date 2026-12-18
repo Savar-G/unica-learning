@@ -1,4 +1,3 @@
-// Builds scripts/book1-baseline-recover.ts and runs it with the same arguments (#870). See that file for usage.
 import { build } from "esbuild";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";

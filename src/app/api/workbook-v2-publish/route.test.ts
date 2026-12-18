@@ -11,9 +11,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/workbook-v2-publish/server", () => ({ serverDeps: (o: ServerOptions = {}) => { f.options.push(o); return f.make ? f.make(o) : f.deps; } }));
 import { POST } from "./route";
 
-// The v2 publish check (V1): the secret, the production switch, the body, one book at a time, test families only, and
-// the timing record whose parts add up.
-
 const call = (body: unknown, authorization: string | null = "Bearer test-secret") =>
   POST(new Request("https://unica.test/api/workbook-v2-publish", { method: "POST", headers: authorization ? { authorization } : {}, body: typeof body === "string" ? body : JSON.stringify(body) }));
 const BODY = { childId: CHILD, requestKey: "route-test-0001", sheets: 2 };
@@ -73,8 +70,6 @@ it("does not let a request choose the private publisher operator", async () => {
   expect(m.store.tables.allocations).toHaveLength(0);
 });
 
-// UNI-408 review round 3: the v2 group lets a real family on the v2 list get v2 books, but this check builds an invented
-// book, so it stays with test_accounts: the real Supabase store, asked for test families only, refuses that family.
 it("answers 403 for a real family on the v2 list that is not a test family, and writes nothing", async () => {
   const fake = fakeSupabase();
   fake.v2List.add(REAL_PARENT);
@@ -121,7 +116,6 @@ it("bundles the pinned Typst with every route that builds a v2 book only, keeps 
   expect(withTypst.sort()).toEqual(["/admin/bank/sheets/\\[sheetId\\]", "/api/admin/bank-check", "/api/admin/bank/sheets/\\[sheetId\\]/review", "/api/admin/children/\\[id\\]/workbook-runs", "/api/admin/workbooks/\\[id\\]/cover", "/api/next-book-prepare", "/api/report-preview/\\[id\\]/run", "/api/workbook-v2-book-checks", "/api/workbook-v2-publish"]);
   for (const route of withTypst) expect(includes[route]).toEqual(expect.arrayContaining([...workbookV2TraceFiles()]));
   expect(includes["/api/workbook-v2-publish"]).toEqual([...workbookV2TraceFiles()]);
-  // The admin route builds v1 books with Chromium and v2 books with Typst: one entry holds both sets.
   expect(includes["/api/admin/children/\\[id\\]/workbook-runs"]).toEqual(expect.arrayContaining(["./node_modules/@sparticuz/chromium/bin/**"]));
   const vercel = JSON.parse(readFileSync("vercel.json", "utf8")) as { buildCommand?: string };
   expect(vercel.buildCommand).toBe("npm run typst:stage && npm run build");

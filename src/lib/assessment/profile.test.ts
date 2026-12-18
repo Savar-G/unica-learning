@@ -24,16 +24,9 @@ import {
 } from "@/lib/assessment";
 import { MAIN_REJECTED_UNTESTED } from "./untested-wordings";
 
-// The learner profile's facts (#196, spec #181), through the assessment core's public interface. A child takes a whole
-// test through the session, and the profile is built from the stored placement and the answers, as the report job does.
-
 type Respond = (q: Question, index: number) => string;
 const knows = (level: number): Respond => (q) => (q.level <= level ? q.answer : "no idea");
 
-/**
- * A whole test through the session: the placement, and each answer as the report job reads it back. `help`: the child's
- * answer to "Did anyone help?"; `facts`: the quick facts section, when the child had one.
- */
 function taken(
   child: ChildProfile, seed: number, respond: Respond, timeFor: (index: number) => number = () => 20_000,
   { help = null, facts = null }: { help?: HelpAnswer | null; facts?: FactsSession | null } = {},
@@ -59,7 +52,6 @@ function taken(
 
 describe("the learner profile", () => {
   it("carries its schema version, the working level and each area's level with how sure it is", () => {
-    // Every grade 4 question right and every grade 5 question wrong: routed up, works at grade 4.
     const { placement, answers } = taken({ grade: 4, province: "BC" }, 101, knows(4));
     const profile = learnerProfile({ placement, answers, help: "no", learning: null })!;
 
@@ -67,8 +59,6 @@ describe("the learner profile", () => {
     expect(PROFILE_SCHEMA_VERSION).toBe(1);
     expect(profile.test).toEqual({ grade: 4, testedTo: 4, province: "BC", route: "up", answered: 42 });
     expect(profile.level).toEqual({ working: 4, certainty: "clear", confidence: "normal", atCeiling: false });
-    // Each area: grade 4 all right and grade 5 all wrong, so the area's own level is 4. Its status counts only the
-    // questions at or below the school grade, as on the report.
     expect(profile.strands.map((s) => [s.strand, s.level, s.status, s.certainty])).toEqual([
       ["number", 4, "secure", "clear"],
       ["fractions", 4, "secure", "clear"],
@@ -80,7 +70,6 @@ describe("the learner profile", () => {
   it("reads back from storage only at its own schema version: a reader never guesses at another shape", () => {
     const { placement, answers } = taken({ grade: 4, province: "BC" }, 101, knows(4));
     const profile = learnerProfile({ placement, answers, help: "no", learning: null })!;
-    // Stored as JSON, as in the database.
     const json = JSON.parse(JSON.stringify(profile));
     expect(storedProfile(json)).toEqual(profile);
     expect(storedProfile({ ...json, schemaVersion: PROFILE_SCHEMA_VERSION + 1 })).toBeNull();
@@ -102,20 +91,17 @@ describe("the learner profile", () => {
     const asked = new Set(questions.map((q) => standardOf.get(q.templateId)));
 
     expect(new Set(profile.standards.map((s) => s.code))).toEqual(asked);
-    // Every answer counts toward one standard.
     expect(profile.standards.reduce((n, s) => n + s.total, 0)).toBe(42);
     for (const s of profile.standards) {
       expect(s.text.length).toBeGreaterThan(0);
       if (s.grade <= 4) expect([s.aboveGrade, s.status, s.correct]).toEqual([false, "secure", s.total]);
       else expect([s.aboveGrade, s.status, s.correct]).toEqual([true, "needs-attention", 0]);
     }
-    // Grade 5 questions were all wrong, but grade 5 is above the school grade: not a struggle (D-084).
     expect(profile.struggles).toEqual([]);
     expect(profile.strengths.map((s) => s.code).sort()).toEqual(profile.standards.filter((s) => s.grade <= 4).map((s) => s.code).sort());
   });
 
   it("lists each struggle with the child's real wrong answers and their misconception ids", () => {
-    // The child picks a coded wrong answer on every question of one grade 4 standard, and knows everything else to grade 4.
     const first = taken({ grade: 4, province: "BC" }, 101, knows(4)).questions;
     const standardOf = new Map(BANKS["3-5"].map((t) => [t.id, t.standard]));
     const weak = standardOf.get(first.find((q) => q.level === 4 && q.wrong.length > 0)!.templateId)!;
@@ -139,7 +125,6 @@ describe("the learner profile", () => {
   });
 
   it("leaves out of the standards and the struggles the rushed wrong answers the placement left out of the score", () => {
-    // The first 3 answers are very fast and wrong: a run, so the placement leaves them out (#189).
     const { placement, answers, questions } = taken({ grade: 4, province: "BC" }, 101, (q, i) => (i < 3 ? "no idea" : knows(4)(q, i)), (i) => (i < 3 ? 1000 : 20_000));
     expect(placement.pace?.leftOut).toEqual(questions.slice(0, 3).map((q) => q.id));
     const profile = learnerProfile({ placement, answers, help: "no", learning: null })!;
@@ -151,8 +136,6 @@ describe("the learner profile", () => {
 });
 
 describe("the late-test drop", () => {
-  // Grade 4: 36 questions on the stay route, so each third is 12. Stage 1 is 12 right of 18 (stay); questions 19 to 24
-  // are right; the last third has `lastRight` right.
   const stay = (lastRight: number) => taken({ grade: 4, province: "BC" }, 101, (q, i) => (i < 12 || (i >= 18 && i < 24 + lastRight) ? q.answer : "no idea"));
   const thirds = (t: ReturnType<typeof taken>) => learnerProfile({ placement: t.placement, answers: t.answers, help: null, learning: null })!.behaviour.thirds;
 
@@ -161,9 +144,7 @@ describe("the late-test drop", () => {
     const none = stay(0);
     expect(none.route).toBe("stay");
     expect(thirds(none)).toEqual({ first: { correct: 12, total: 12 }, last: { correct: 0, total: 12 }, drop: true });
-    // 100% to 67%: 33 points.
     expect(thirds(stay(8))).toEqual({ first: { correct: 12, total: 12 }, last: { correct: 8, total: 12 }, drop: true });
-    // 100% to 75%: 25 points.
     expect(thirds(stay(9))).toEqual({ first: { correct: 12, total: 12 }, last: { correct: 9, total: 12 }, drop: false });
   });
 
@@ -176,14 +157,12 @@ describe("the late-test drop", () => {
 
 describe("test behaviour and number facts", () => {
   it("counts the pace, rushing, the whiteboard, read aloud, time away and the help flags", () => {
-    // Grade 4, knows grade 4. Answers 1-3 very fast and right; answers 6-8 very fast and wrong (a rushed run, left out).
     const fast = (i: number) => (i < 3 ? 1000 : i >= 5 && i < 8 ? 2000 : 20_000);
     const t = taken({ grade: 4, province: "BC" }, 101, (q, i) => (i >= 5 && i < 8 ? "no idea" : knows(4)(q, i)), fast, { help: "a-little" });
     const required = t.answers.filter((a) => a.work.required);
     const optional = t.answers.find((a) => !a.work.required)!;
     const answers = t.answers.map((a, i): ProfileAnswer => ({
       ...a,
-      // Read aloud twice on the first question; not recorded on the last two (a screen that sent no events).
       readAloud: i >= 40 ? null : i === 0 ? 2 : 0,
       away: i === 41 ? null : i === 3 ? { count: 1, ms: 5000 } : i === 4 ? { count: 2, ms: 1500 } : { count: 0, ms: 0 },
       work: { ...a.work, drawing: a === required[0] || a === required[1], typed: a === optional },
@@ -207,7 +186,6 @@ describe("test behaviour and number facts", () => {
   });
 
   it("says read aloud and time away are not recorded when no answer has them, and the facts are accuracy beside speed", () => {
-    // 10 facts: 8 right, 3 seconds each in the browser.
     let facts = createFacts({ grade: 4, province: "BC" }, 5);
     facts.facts.slice(0, 10).forEach((f, i) => {
       facts = submitFact(facts, { factId: f.id, response: i < 8 ? String(f.answer) : "0", atMs: (i + 1) * 4000, browserMs: 3000 });
@@ -250,7 +228,6 @@ describe("what we do not know", () => {
   });
 
   it("does not list a standard the quick facts round tested (#242): the round asks the facts standards of the grade", () => {
-    // Grade 3 asks addition and subtraction facts to 20 (3.4); grade 5 also asks multiplication facts (5.8 and 5.9).
     const factsOf = (grade: Grade) => {
       let facts = createFacts({ grade, province: "BC" }, 5);
       facts.facts.slice(0, 10).forEach((f, i) => { facts = submitFact(facts, { factId: f.id, response: String(f.answer), atMs: (i + 1) * 2000, browserMs: 2000 }); });
@@ -260,14 +237,12 @@ describe("what we do not know", () => {
     for (const [grade, factCodes] of [[3, ["3.4"]], [5, ["5.8", "5.9"]]] as const) {
       const questionsOnly = untestedOf(taken({ grade, province: "BC" }, 101, knows(grade)));
       const withFacts = untestedOf(taken({ grade, province: "BC" }, 101, knows(grade), undefined, { facts: factsOf(grade) }));
-      // The questions alone leave a facts standard untested; the facts round tests it, and nothing else changes.
       expect(questionsOnly.filter((c) => (factCodes as readonly string[]).includes(c)).length, `grade ${grade}`).toBeGreaterThan(0);
       expect(withFacts, `grade ${grade}`).toEqual(questionsOnly.filter((c) => !(factCodes as readonly string[]).includes(c)));
     }
   });
 
   it("calls an estimated working level an early sign, also from a placement stored when it said clear (#242)", () => {
-    // Every answer wrong: no level reaches 70%, so the working level is one under the lowest level asked, an estimate.
     const { placement, answers } = taken({ grade: 5, province: "BC" }, 101, () => "no idea");
     expect(placement.confidence).toBe("low");
     const profile = learnerProfile({ placement, answers, help: "no", learning: null })!;
@@ -278,7 +253,6 @@ describe("what we do not know", () => {
   });
 
   it("names what to check next: struggles that one more answer could change, then untested standards in uncertain areas", () => {
-    // One wrong answer on one grade 4 question: its standard is an early-sign struggle, and its area may become uncertain.
     const first = taken({ grade: 4, province: "BC" }, 101, knows(4)).questions;
     const missed = first.find((q) => q.level === 4)!;
     const { placement, answers } = taken({ grade: 4, province: "BC" }, 101, (q, i) => (q.id === missed.id ? "no idea" : knows(4)(q, i)));
@@ -318,7 +292,6 @@ describe("the parent's questionnaire", () => {
 });
 
 describe("a stored profile reads with the rules of today (#242)", () => {
-  // Every answer wrong: no level reaches 70%, so the working level is an estimate. Stored when an estimate could be clear.
   const estimate = (grade: Grade) => {
     const { placement, answers } = taken({ grade, province: "BC" }, 101, () => "no idea");
     return learnerProfile({ placement, answers, help: "no", learning: null })!;
@@ -332,7 +305,6 @@ describe("a stored profile reads with the rules of today (#242)", () => {
     expect(read.level.certainty).toBe("early-sign");
     expect(read.unknowns.earlySigns.level).toBe(true);
     expect(read).toEqual(profile);
-    // The stored value is not changed.
     expect(old.level.certainty).toBe("clear");
   });
 
@@ -348,10 +320,8 @@ describe("a stored profile reads with the rules of today (#242)", () => {
       const read = storedProfile(JSON.parse(JSON.stringify({ ...profile, ai })))!;
       const kept = grade < 5 ? { [c]: "{name} mixed up the steps." } : { [b]: speedy, [c]: "{name} mixed up the steps." };
       expect(read.ai?.likelyCauses?.value, `grade ${grade}`).toEqual(kept);
-      // How to help is admin-only (spec #181): the parent text filters do not apply.
       expect(read.ai?.howToHelp?.value, `grade ${grade}`).toEqual(ai.howToHelp?.value);
     }
-    // A part with nothing left is absent.
     const profile = estimate(3);
     const ai: ProfileAi = { likelyCauses: { model: "m", value: { [profile.struggles[0].code]: "{name} answered the facts instantly." } } };
     expect(storedProfile(JSON.parse(JSON.stringify({ ...profile, ai })))).not.toHaveProperty("ai");
@@ -369,7 +339,6 @@ describe("a stored profile reads with the rules of today (#242)", () => {
 });
 
 describe("the words-or-numbers finding is gone (D-121)", () => {
-  // The test does not test reading, so the profile has no words-or-numbers finding. Each template keeps its wording flag.
   const { placement, answers } = taken({ grade: 4, province: "BC" }, 101, knows(4));
   const profile = learnerProfile({ placement, answers, help: "no", learning: null })!;
 
@@ -384,7 +353,6 @@ describe("the words-or-numbers finding is gone (D-121)", () => {
     const read = storedProfile(old)!;
     expect(read).not.toHaveProperty("wordsOrNumbers");
     expect(read).toEqual(profile);
-    // The stored value is not changed.
     expect(old).toHaveProperty("wordsOrNumbers");
   });
 });

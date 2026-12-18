@@ -102,7 +102,6 @@ describe("the filler of a question", () => {
     expect(filled).toMatchObject({ ok: true, unit: "centimetres" });
     if (!filled.ok) return;
     expect(textOf(filled.tokens)).toBe("Sam has a colourful ribbon at the craft table. It is 45 centimetres long. Sam cuts off 12 centimetres.");
-    // A place of two words is two tokens, so a line can end between them.
     expect(filled.tokens.slice(6, 9)).toEqual([{ kind: "word", pieces: ["the"] }, { kind: "word", pieces: ["craft"] }, { kind: "word", pieces: ["table."] }]);
     const us = fill(QUESTION, { length: 45, cut: 12 }, SCENARIO, US, 1);
     expect(us.ok && [textOf(us.tokens), us.unit]).toEqual(["A ribbon is 45 inches long. 12 inches ½ is cut.", "inches"]);
@@ -127,7 +126,6 @@ describe("the filler of a question", () => {
     const astronaut = { ...filledArticle, words: { ...filledArticle.words, maker: { one: "astronaut", many: "astronauts" } } };
     const fits = fill(phrase("[Word.article] [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, astronaut, CA, 0);
     expect(fits.ok && textOf(fits.tokens)).toBe("An astronaut cuts 45 centimetres and 12 centimetres.");
-    // A word that names its article is checked by it, not by its first letter.
     const hour = { ...craft, words: { ...craft.words, maker: { one: "honest maker", many: "honest makers", article: "an" as const } } };
     const named = fill(phrase("An [word.maker] cuts [length] [units.length] and [cut] [units.length]."), { length: 45, cut: 12 }, hour, CA, 0);
     expect(named.ok && textOf(named.tokens)).toBe("An honest maker cuts 45 centimetres and 12 centimetres.");

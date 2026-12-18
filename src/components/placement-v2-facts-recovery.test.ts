@@ -44,7 +44,6 @@ const pairs = fc.record({ position, answered: position, elapsedMs: fc.nat(119_99
   );
   return fc.tuple(view, pending);
 });
-/** Any clock: open, pad closed, or at the stop check for a position around the view's. */
 const clocks = fc.oneof(
   fc.constant(OPEN_CLOCK),
   fc.constant<FactsClock>({ closed: true, stopFrom: null }),
@@ -142,7 +141,6 @@ describe("recoverFacts", () => {
       const closed = clock.closed || clock.stopFrom !== null;
       if (recovery.kind === "retry-read") expect(recovery.closed).toBe(closed);
       if (clock.stopFrom !== null) {
-        // At the stop check the result is a stop, newer server progress, or a read that also offers Question 1.
         expect(["stopped", "current", "retry-read"]).toContain(recovery.kind);
         if (recovery.kind === "current") expect(recovery.view.position).toBeGreaterThan(clock.stopFrom);
       }

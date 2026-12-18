@@ -1,5 +1,3 @@
-// Division facts: 35 ÷ 5 = with nothing left, up to 100 ÷ 10. `divisors` is the set of tables. An ordered row prints one
-// table in order, one quotient after the other. A divisor is never 0 or 1. A dividend of 0 comes only with a quotient of 0.
 import { faceOf, FORMS, identity, readDivisionLimits, swappedOf, type DivisionForm, type DivisionQuestion } from "./division";
 import { solveDivision } from "./division-rows";
 import { tableRank, tableRuns, type FactOrder } from "./facts";
@@ -33,14 +31,11 @@ export const divFact: Shape<DivFactLimits, DivisionQuestion> = {
   ),
   ...smallSpace({
     list: (limits: DivFactLimits) => tables(limits).flat(), item,
-    // From the first difference on: the harder table (2, 10 and 5 first, then by size), then the larger quotient.
     difficulty: (q: DivisionQuestion) => tableRank(q.divisor) * 11 + quotientOf(q),
-    // The largest divisor and the largest quotient of the limits are one question, which is the widest in each number.
     width: (q: DivisionQuestion) => q.dividend * 100 + q.divisor,
   }),
   answer,
   solveAgain: (rows) => solveDivision(rows, ({ dividend, divisor, quotient, parts }) => parts === 1 && within(divisor, DIVISORS) && within(quotient, QUOTIENTS) && dividend <= 100),
-  /** A child knows the product, so the fact is worked in lines. */
   steps(q) {
     const quotient = quotientOf(q);
     return [`${q.divisor} × ${quotient} = ${q.dividend}`, `${q.dividend} ÷ ${q.divisor} = ${quotient}`, String(quotient)].map((text) => ({ text, marks: [] }));

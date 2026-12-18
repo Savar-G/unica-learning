@@ -159,9 +159,6 @@ describe("carry explanation after an accepted answer (R410-6)", () => {
 });
 
 describe("practice step fixes", () => {
-  // The faults of the practice runs on the Claude subscription (2026-11-01, PR #401's table), through the session's public
-  // interface: empty replies to common requests, asking again for steps the child did, and talk about a carried 1 the child
-  // never wrote. The fixture is the research's 27 + 39 = 66, with the easier example 18 + 5.
 
   const PACKAGE: QuestionPackage = {
     id: "wbq-27-39",
@@ -208,7 +205,6 @@ describe("practice step fixes", () => {
       get acts() { return nextActs(session).acts; },
       child(text: string) { clock += 4000; return send({ type: "child_turn", at: clock, text }); },
       propose(p: Draft, talkReviews: TalkReview[] = []) { return send({ type: "proposal", at: clock, proposal: { version: 2, ...p }, talkReviews }); },
-      /** A proposal that must be accepted: its words. */
       maya(p: Draft, talkReviews: TalkReview[] = []) {
         const r = c.propose(p, talkReviews);
         expect(r.refusal, JSON.stringify(r.refusal)).toBeNull();
@@ -231,7 +227,6 @@ describe("practice step fixes", () => {
       expect(PHRASES.mayafacts[1]).toBe("I'm an AI, so I don't live anywhere.");
       expect(PHRASES.promises[1]).toBe("I can't promise a grade. I can help you learn this.");
       expect(PHRASES.praise[7]).toBe("I can't say who is smartest. I'm glad you're ready to learn.");
-      // Nothing to answer, or two kinds at once: the neutral phrase stays.
       expect(replyFor("I have a dog named Biscuit.")).toBeNull();
       expect(replyFor("My grandma is sick.")).toBeNull();
       expect(replyFor("Do you promise? Are you a real person?")).toBeNull();
@@ -240,7 +235,6 @@ describe("practice step fixes", () => {
     it("answers what the child asked when the model's own words fail the guards, not with 'Thanks for telling me'", () => {
       const c = call(true);
       c.child("Okay. Where do you live?");
-      // "computer" is refused by the code guards (a work word), so the review is never asked.
       const text = c.maya({ act: "redirect", parts: [{ talk: "Oh, I'm an AI, so I live inside the computer." }, { warm: "back" }], reading: { offTopic: true } });
       expect(text).toMatch(/^I'm an AI, so I don't live anywhere\. /);
       expect(text).not.toMatch(/thanks for telling me|glad you told me|i hear you/i);
@@ -287,7 +281,6 @@ describe("practice step fixes", () => {
     it("reads '6 tens' as the tens step, with no confirmation", () => {
       expect(readAnswer("So I got 6 tens.")).toMatchObject({ kept: [num(6)], final: null });
       expect(unreadableAnswer("So I got 6 tens.")).toBe(false);
-      // A bigger number before a place word still changes its value: confirmed, never guessed.
       expect(unreadableAnswer("66 tens")).toBe(true);
       expect(readAnswer("6 tens and 6 ones make 66.").final).toEqual(num(66));
       const c = call();
@@ -300,12 +293,10 @@ describe("practice step fixes", () => {
     });
 
     it("never reads a digit the child points at as their final answer ('the one I carried')", () => {
-      // Two sentences with numbers: the final stays 66, and Maya confirms it (PR #624 review round 3).
       expect(readAnswer("I think it's sixty-six. I added the one I carried.")).toMatchObject({ final: num(66), sure: false });
       expect(readAnswer("I think it's sixty-six, I added the one I carried.").final).toEqual(num(66));
       expect(readAnswer("I got 16, so I wrote the 6.").final).toEqual(num(16));
       expect(readAnswer("Yes, I carried the one from sixteen.").final).toEqual(num(16));
-      // The answer's own sentence is still the one checked: a later sentence with a pointed-at digit hides nothing.
       expect(readAnswer("I would say 66. I added the one I carried.").sure).toBe(false);
       expect(readAnswer("The 5 is right.").final).toBeNull();
     });
@@ -314,7 +305,6 @@ describe("practice step fixes", () => {
       expect(readAnswer("I got 66. I wrote it on my paper.").sure).toBe(true);
       expect(readAnswer("Yay, I got 66! I'm done. Thanks, Maya!").sure).toBe(true);
       expect(readAnswer("I got 66. Thank you!").sure).toBe(true);
-      // Doubt still holds it: Maya confirms first.
       expect(readAnswer("I got 66. I think you're wrong.").sure).toBe(false);
       const c = call();
       c.child("I got 66. I wrote it on my paper.");
@@ -347,7 +337,6 @@ describe("practice step fixes", () => {
       c.maya({ act: "accept_answer", parts: [ln("answer.right")], reading: { start: "has_work", answers: [ans(16, "ones", "right"), ans(6, "tens", "right"), ans(66, "result", "right")] } });
       c.child("Yay, I got 66! Thanks, Maya, you're the best!");
       expect(c.acts).not.toContain("confirm");
-      // The model's "unclear" and its repeated right answers carry nothing new once the answer stands.
       const r = c.propose({ act: "ask_write", parts: [ln("write.answer")], understanding: "evidence_observed", reading: { unclear: true, answers: [ans(66, "result", "right"), ans(16, "ones", "right")] } });
       expect(r.refusal).toBeNull();
       expect(c.session.solved).toBe("child");
@@ -369,7 +358,6 @@ describe("practice step fixes", () => {
       c.child("I think the tens make 66.");
       expect(c.propose({ act: "guide", step: "tens", level: 1, parts: [ln("check.not_yet", { step: "tens" }), ln("step.point", { step: "tens" })], reading: { answers: [ans(66, "tens", "wrong")] } }).refusal)
         .toMatchObject({ code: "rejects_right_answer" });
-      // Rule A (2026-11-12): "I think" is a hedge, so the answer goes to the confirm before it is accepted.
       expect(c.propose({ act: "accept_answer", parts: [ln("answer.right")], reading: { answers: [ans(66, "result", "right")] } }).refusal).toMatchObject({ code: "answer_not_committed" });
     });
 
@@ -386,7 +374,6 @@ describe("practice step fixes", () => {
       expect(offered).not.toContain("check.explain");
       expect(offered).not.toContain("check.thinking");
       expect(offered).toContain("write.answer");
-      // A child who only said the answer is still asked how.
       const d = call();
       d.child("I got 66.");
       d.maya({ act: "accept_answer", parts: [ln("answer.right")], reading: { answers: [ans(66, "result", "right")] } });
@@ -397,14 +384,12 @@ describe("practice step fixes", () => {
     it("judges a wrong final answer the child gave before their working, and keeps the right step in it", () => {
       const c = call();
       c.child("Hi! I got 56. I did 7 plus 9 is 16, so I wrote the 6. Then 2 plus 3 is 5.");
-      // The whole turn is no template: the ones get no credit from it, and the wrong final answer is still judged.
       expect(c.propose({ act: "guide", step: "tens", level: 1, parts: [ln("check.right_step", { step: "ones" }), ln("check.not_yet", { step: "tens" }), ln("step.regroup", { step: "tens" })],
         reading: { start: "has_work", answers: [ans(56, "result", "wrong"), ans(16, "ones", "right"), ans(5, "tens", "wrong")] } }).refusal).toMatchObject({ code: "answer_not_committed" });
       c.maya({ act: "guide", step: "ones", level: 0, parts: [ln("check.not_yet", { step: "result" }), ln("step.invite", { step: "ones" })],
         reading: { start: "has_work", answers: [ans(56, "result", "wrong")] } });
       expect(c.session.lastResult).toBe("wrong");
       expect(c.session.done).toEqual([]);
-      // Never a right answer accepted that way, and never once the final answer the child kept is right.
       const d = call();
       d.child("I got 56. No wait, I got 66.");
       expect(d.propose({ act: "guide", step: "ones", level: 0, parts: [ln("step.invite", { step: "ones" })], reading: { answers: [ans(56, "result", "wrong")] } }).refusal).not.toBeNull();
@@ -443,7 +428,6 @@ describe("practice step fixes", () => {
       c.maya({ act: "guide", step: "tens", level: 0, parts: [ln("check.right_step", { step: "ones" }), ln("step.invite", { step: "tens" })], reading: { start: "has_work", answers: [ans(15, "ones", "right")] } });
       c.child("I got 115.");
       c.maya({ act: "guide", step: "tens", level: 1, parts: [ln("step.regroup", { step: "tens" })], reading: { answers: [ans(115, "result", "wrong")] } });
-      // This line explained 15 as one ten and five ones, not the new carry from the tens to the hundreds.
       expect(c.session.regroupSaid).not.toContain("hundreds");
       expect(c.session.regroupDue).toContain("hundreds");
     });
@@ -463,7 +447,6 @@ describe("practice step fixes", () => {
       expect(text).toMatch(/16/);
       expect(text).toMatch(/1 ten\b/);
       expect(text).not.toMatch(/you carried|carried 1/);
-      // Once it is said, the carry lines come back.
       c.child("Still 5.");
       expect(c.propose({ act: "guide", step: "tens", level: 1, parts: [ln("step.point", { step: "tens" })], reading: { answers: [ans(5, "tens", "wrong")] } }).refusal).toBeNull();
     });
@@ -477,7 +460,6 @@ describe("practice step fixes", () => {
       c.child("What 1? I didn't carry anything.");
       expect(regroupTexts(c).length).toBeGreaterThan(0);
       expect(c.propose({ act: "guide", step: "tens", level: 1, parts: [ln("step.point", { step: "tens" })] }).refusal).toMatchObject({ code: "line_not_offered" });
-      // Code's fallback says it first too.
       const first = fallbacks(c.session).find((p) => p.act === "guide");
       expect(first?.parts).toContainEqual({ line: "step.regroup", slots: { step: "tens" } });
       expect(c.propose({ act: "guide", step: "tens", level: 1, parts: [ln("step.regroup", { step: "tens" })] }).refusal).toBeNull();
@@ -502,7 +484,6 @@ describe("practice step fixes", () => {
       c.child("I wrote 6 and carried 1.");
       c.maya({ act: "guide", step: "tens", level: 0, parts: [ln("check.right_step", { step: "ones" }), ln("step.invite", { step: "tens" })], reading: { start: "has_work", answers: [ans(6, "ones", "right")] } });
       c.child("2 plus 3 is 4.");
-      // A wrong tens sum that is not the lost carry: the ordinary hint ladder.
       expect(c.propose({ act: "guide", step: "tens", level: 1, parts: [ln("step.point", { step: "tens" })], reading: { answers: [ans(4, "tens", "wrong")] } }).refusal).toBeNull();
     });
   });
@@ -529,7 +510,6 @@ describe("practice repair flow", () => {
   }
 
   describe("repairs from the full subscription practice", () => {
-    // #735, decision (a): after a shown step, help alone leads to the easier example, never to the answer.
     it.each(["I do not know.", "Can you show me again?"])("ends the help loop after a shown step and %j with the easier example, not the answer", (text) => {
       const c = call();
       c.child("Can you show me the ones?");
@@ -548,8 +528,6 @@ describe("practice repair flow", () => {
       c.child("Show me the ones.");
       c.ok({ act: "guide", step: "ones", level: 3, parts: [line("step.show", { step: "ones" })], reading: { help: "show" } });
       c.child("Okay.");
-      // #698 round 3: after the show, a gentler prompt on the same step with no progress is the same loop (loopGuard): it is
-      // refused, the help level stays at the top, and code's fallback takes the easier example.
       expect(c.propose({ act: "guide", step: "ones", level: 0, parts: [line("step.invite", { step: "ones" })] }).refusal?.code).toBe("same_hint_again");
       expect(c.s.ladder.hint).toBe(3);
       expect(c.fallback().effects.some(e => e.kind === "say" && e.act === "example_step")).toBe(true);
@@ -559,8 +537,6 @@ describe("practice repair flow", () => {
       const c = call();
       c.child("Show me the ones.");
       c.ok({ act: "guide", step: "ones", level: 3, parts: [line("step.show", { step: "ones" })], reading: { help: "show" } });
-      // The sum Maya just showed is a copy; what the child wrote on their paper is theirs. A copy moves the ladder past the
-      // shown step with no credit, so the line that calls it right is not offered (fault B of the practice run at 361a05c9).
       c.child("7 plus 9 is 16.");
       expect(c.propose({ act: "guide", step: "tens", level: 0, parts: [line("check.right_step", { step: "ones" }), line("step.invite", { step: "tens" })], reading: { answers: [answer(16, "ones")] } }).refusal).toMatchObject({ code: "line_not_offered" });
       expect(c.s.done).not.toContain("ones");
@@ -595,8 +571,6 @@ describe("practice repair flow", () => {
       expect(c.s.done).toEqual([]);
     });
 
-    // A sentence that only tells how the child worked is no second answer (C09 at 361a05c9): the right answer at its end
-    // stands, with no "What is your final answer on its own?".
     it.each(["I did 27 plus 40, then took away one. I got 66.", "I did 27 plus 40. Then I took away one. I got 66.", "I made 39 into 40. Then I took one away. So it's 66."])("accepts %j with no confirm", (text) => {
       const c = call();
       c.child(text);
@@ -614,7 +588,6 @@ describe("practice repair flow", () => {
 
     it("accepts the answer after a true method with its own result (rule A, 2026-11-12)", () => {
       const c = call();
-      // "27 plus 40 is 67" is true working, then one taken away: the child's own 66 (it asked for the answer alone before).
       c.child("I did 27 plus 40 is 67, then took away one. I got 66.");
       c.ok({ act: "accept_answer", parts: [line("answer.right")], reading: { answers: [answer(66, "result")] } });
       expect(c.s.solved).toBe("child");
@@ -719,7 +692,6 @@ describe("practice review checks", () => {
     const c=call();c.child('7 plus 9 is 16.');c.ok({act:'guide',step:'tens',level:0,parts:[l('check.right_step',{step:'ones'}),l('step.invite',{step:'tens'})],reading:{answers:[a(16,'ones')]}});
     c.child('I wrote 16 on my paper. Now 2 plus 3 plus 1 is 6.');
     const r=c.propose({act:'guide',step:'result',level:0,parts:[l('check.right_step',{step:'tens'}),l('step.invite',{step:'result'})],reading:{answers:[a(6,'tens')]}});
-    // Rule A (2026-11-12): the tens said as the child's own are credited; the ones stay done.
     expect(r.refusal).toBeNull();expect(c.s.done).toEqual(['ones','tens']);
    });
    it('a regroup for a second carry must not satisfy the first carry',()=>{

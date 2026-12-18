@@ -16,9 +16,6 @@ import {
   type BoardState,
 } from "@/lib/whiteboard";
 
-// The whiteboard (#67): mouse, finger and stylus; a palm resting on a tablet must not draw or spoil the pen's stroke.
-
-/** Plays pointer events through the guard and returns what each one did. */
 function play(events: [type: "down" | "up", id: number, kind: string, time: number, size?: number][]) {
   let guard: PalmGuard = newPalmGuard();
   return events.map(([type, id, kind, time, size]) => {
@@ -35,7 +32,6 @@ function play(events: [type: "down" | "up", id: number, kind: string, time: numb
 
 describe("palm rejection", () => {
   it("a pen stroke drawn while a palm rests on the board is kept, and the palm draws nothing", () => {
-    // The palm lands first and looks like a finger, then the pen comes down: the palm's stroke is dropped.
     expect(play([["down", 1, "touch", 0], ["down", 2, "pen", 40], ["up", 2, "pen", 900], ["up", 1, "touch", 950]]))
       .toEqual(["draw", "replace", "end", "-"]);
   });
@@ -88,7 +84,6 @@ describe("the part of the board the saved image shows", () => {
   });
 
   it("still holds work drawn below what the board shows after a resize", () => {
-    // Drawn on a tall board, then the board got shorter: the stroke at 1.1 widths down is off screen but kept.
     const f = exportFrame([stroke([[0.5, 0.2], [0.5, 1.1]])], BOARD_PX);
     expect(inside(f, [0.5, 1.1])).toBe(true);
   });
@@ -185,7 +180,6 @@ describe("the mode a revisited board opens in (#252)", () => {
 
   it("Type, when the answer has typed working and no drawing, so the child sees the typed working at once", () => {
     expect(openMode({ strokes: [], text: "3 + 4" }, true)).toBe("type");
-    // Eraser strokes alone are not a drawing.
     expect(openMode({ strokes: [eraser], text: "3 + 4" }, true)).toBe("type");
   });
 

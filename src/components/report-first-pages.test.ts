@@ -7,8 +7,6 @@ import type { FirstPagesView } from "@/components/report-first-pages";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: () => {} }) }));
 
-// "{child}'s first pages" on the report (docs/first-pages.md): the row, its place before the next step, and its action.
-
 const pages: FirstPagesView = { pages: [
   { number: 1, kind: "cover", url: "https://x.test/p1.png?token=a", width: 1275, height: 1650 },
   { number: 4, kind: "lesson", url: "https://x.test/p4.png?token=b", width: 1275, height: 1650 },

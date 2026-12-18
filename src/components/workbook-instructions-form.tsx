@@ -3,11 +3,6 @@
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 
-/**
- * Book instructions on the admin child page (2026-11-08): one section per kind, built from the curriculum, so code
- * applies each one directly. Saved per child; every next "Prepare next workbook" uses them until an admin changes or
- * clears them. The run page shows which ones applied.
- */
 export interface FormUnit { code: string; title: string; reviewable: boolean; taught: boolean }
 export interface FormLevel { id: string; number: number; title: string; schoolGrade: number; units: FormUnit[] }
 export interface FormInstructions {
@@ -27,7 +22,6 @@ export function WorkbookInstructionsForm({ childId, child, schoolGrade, levels, 
   child: string;
   schoolGrade: number;
   levels: FormLevel[];
-  /** The level the automatic placement would choose now, or null when it cannot be worked out here. */
   autoLevel: string | null;
   saved: FormInstructions | null;
 }) {
@@ -47,7 +41,6 @@ export function WorkbookInstructionsForm({ childId, child, schoolGrade, levels, 
     const next = id === "" ? null : id;
     const units = new Set(levels.find((l) => l.id === (next ?? autoLevel))?.units.map((u) => u.code) ?? []);
     const nextLevel = levels.find((l) => l.id === (next ?? autoLevel));
-    // Teach more and less are units of the book's level; review is below it.
     setValue((v) => ({
       ...v, startLevel: next,
       teachMore: v.teachMore.filter((c) => units.has(c)), teachLess: v.teachLess.filter((c) => units.has(c)),

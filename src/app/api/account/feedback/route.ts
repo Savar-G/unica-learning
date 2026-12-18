@@ -14,7 +14,6 @@ export async function POST(request: Request) {
   if (deskAccess((await cookies()).get(DESK_COOKIE)?.value, parent).state === "open") return reply(423, { ok: false, error: "desk_open" });
   let body: unknown;
   try {
-    // Bound the decoded request before parsing. This permits 5,000 escaped Unicode characters plus context.
     const raw = await request.text();
     if (raw.length > 70000) return reply(413, { ok: false, error: "too_long" });
     body = JSON.parse(raw);

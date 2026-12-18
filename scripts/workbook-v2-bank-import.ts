@@ -1,5 +1,3 @@
-// The bank import (docs/workbook-v2-bank.md): validates a draft file kept outside every git repository and writes it
-// as draft rows of the working copy, then reads it back and compares it with the file field for field.
 import { isDeepStrictEqual, parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";

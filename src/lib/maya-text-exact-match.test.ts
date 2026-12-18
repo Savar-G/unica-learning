@@ -1,8 +1,3 @@
-// The exact-match rule of true math, layer 1 (the Chief of Staff's decision of 2026-11-15), and final check 3 of the
-// tutor core (2026-11-15). Code alone passes a sentence only when the whole sentence is one of code's own texts for the
-// question or one closed plain form with true math; the claim reader only refuses. A fake model, fake reviews and a
-// passed-in clock. The math review answers "false" wherever a test needs to prove that a sentence the child heard was
-// passed by code alone.
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { codeAlone, checkTutorSay, exactTexts, isTutorQuestion, judgment, tutorKind, tutorStreamContext } from "@/lib/maya";
@@ -41,7 +36,6 @@ const PACKAGES: [string, OperationPackage, boolean][] = ([
 ] as [string, OperationPackage, boolean][]).filter(([, pkg]) => isTutorQuestion(pkg));
 const ctxOf = (pkg: OperationPackage, word = false) => tutorStreamContext(pkg, "", "none", new Set(), [], word);
 
-/** Every false sentence of the Sol rounds and of the pre-launch checks (src/lib/maya/__fixtures__, 125 distinct). */
 const FALSE: { line: string; kind: string }[] = JSON.parse(readFileSync(new URL("./maya/__fixtures__/tutor-false-sentences-20261115.json", import.meta.url), "utf8"));
 const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };
 
@@ -145,14 +139,11 @@ describe("layer 1: only an exact match passes on code alone", () => {
     for (const line of ["12 minus 8 is 4.", "52 is 4 tens and 12 ones.", "52 minus 28 isn't 36.", "What is 12 minus 8?", "What do you get for 4 minus 2?"]) {
       expect(checkTutorSay(line, ctxOf(SUB)), line).toMatchObject({ ok: true, math: [] });
     }
-    // An instruction is code alone only as a complete exact text. #1047 adds this computed trade to that bank.
     expect(checkTutorSay("Trade 1 ten for 10 ones.", ctxOf(SUB))).toMatchObject({ ok: true, math: [] });
     expect(checkTutorSay("Subtract the ones.", ctxOf(SUB))).toMatchObject({ ok: true, math: ["Subtract the ones."] });
     for (const line of ["Now 12 minus 8 is 4.", "{name}, 12 minus 8 is 4.", "The answer is 24.", "Write 3 in the ones.", "Add the ones.", "12 minus 8 is 4 too.", "What is 12 minus 8.", "The tens.", "What is the value of the 8 in 52?"]) {
       expect(codeAlone(line, ctxOf(SUB)), line).toBe(false);
     }
-    // Final check 4: a bare place ("The tens.") answers what the child asked, and 52 holds no 8: both go to the review.
-    // A part of code's own step text is an exact match: "write 4 in the ones" is true in 52 − 28.
     expect(codeAlone("Write 4 in the ones.", ctxOf(SUB))).toBe(true);
   });
 
@@ -196,7 +187,6 @@ describe("final check 3, F1: a turn with an identity word streams nothing before
     const { session, parts, early } = call("12 minus 8 is 4. What is 4 minus 2?", { stream: true });
     await session.start();
     parts.length = 0;
-    // Final check 4: only a turn plainly about the math streams (a number, an operation word, code's help read).
     await session.child("Help me please.");
     expect(early()).toContain("12 minus 8 is 4.");
   });

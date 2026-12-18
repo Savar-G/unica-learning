@@ -68,8 +68,6 @@ const estimates = {
   },
 };
 
-// Count each remainder separately: every possible dividend with that remainder is
-// one multiple of the divisor plus the remainder. Unrestricted quotients count in bulk.
 function measure(limits: Limits) {
   const { dividend, divisor, quotient, divisorOnes } = limits as typeof wide;
   const parts = limits.remainder === "none" ? 1 : 2;

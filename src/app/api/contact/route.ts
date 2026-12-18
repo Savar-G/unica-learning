@@ -4,9 +4,6 @@ import { contactLimit } from "@/lib/contact-limit";
 import { sendEmail } from "@/lib/email-delivery";
 import { adminClient } from "@/lib/supabase-auth";
 
-// Sends one contact form message to the support address (D-130). Nothing of the message is stored; the email is the record.
-// A site-wide limit (src/lib/contact-limit.ts, a count of times only) is checked first: at the limit, or when it cannot be
-// counted, nothing is sent and the form shows its "could not send, email us" text.
 export async function POST(request: Request) {
   let body: unknown;
   try {
@@ -16,7 +13,6 @@ export async function POST(request: Request) {
   }
 
   const check = checkContact(body);
-  // Bots fill the hidden field or send at once; pretend it worked so they move on.
   if (check.kind === "bot") return Response.json({ ok: true } satisfies ContactResult);
   if (check.kind === "invalid") return Response.json({ ok: false, error: "invalid", fields: check.fields } satisfies ContactResult, { status: 400 });
 

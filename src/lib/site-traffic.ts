@@ -1,7 +1,3 @@
-// The admin Traffic tab's numbers in plain data (docs/web-analytics.md): the range the tab shows, and the reading of the
-// database function `admin_site_traffic` (the cookieless counter, src/lib/site-hits.ts). Pure: no network, database or
-// clock. The function answers jsonb; every field is read defensively, so a changed function never crashes the page.
-
 export interface TrafficRange { key: "today" | "7d" | "30d" | "all"; label: string; days: number | null }
 export const TRAFFIC_RANGES: readonly TrafficRange[] = [
   { key: "today", label: "Today", days: 1 },
@@ -9,12 +5,10 @@ export const TRAFFIC_RANGES: readonly TrafficRange[] = [
   { key: "30d", label: "Past 30 days", days: 30 },
   { key: "all", label: "All time", days: null },
 ];
-/** The range from `?range=`; anything else is the past 7 days. */
 export function trafficRange(raw: unknown): TrafficRange {
   return TRAFFIC_RANGES.find((r) => r.key === raw) ?? TRAFFIC_RANGES[1];
 }
 
-/** Arguments for `admin_site_traffic`. All time sends `p_days: null`; omitting it would use the function's 7-day default. */
 export function trafficCall(range: TrafficRange, withTests: boolean): { p_days: number | null; p_with_tests: boolean } {
   return { p_days: range.days, p_with_tests: withTests };
 }
@@ -65,15 +59,10 @@ export function parseSiteTraffic(json: unknown): SiteTraffic {
   };
 }
 
-/** The share of `part` in `whole` as a whole percent, or null when there is no whole. */
 export const sharePercent = (part: number, whole: number): number | null => (whole > 0 ? Math.round((100 * part) / whole) : null);
 
 const counted = (v: number) => v.toLocaleString("en-CA");
 
-/**
- * The line under Accepted analytics. The cookieless counter is new, so a share against PostHog's longer history
- * is withheld until 30 whole days have counted. `counterDays` is whole days since the first counted visit, or null.
- */
 export function consentGapNote(counterDays: number | null, accepted: number, visits: number): string {
   if (counterDays === null || !Number.isFinite(counterDays) || counterDays < 30) {
     const began = counterDays === null || !Number.isFinite(counterDays) || counterDays < 1
@@ -88,7 +77,6 @@ export function consentGapNote(counterDays: number | null, accepted: number, vis
 }
 
 const COUNTRY = new Intl.DisplayNames("en", { type: "region" });
-/** "CA" as "Canada"; anything that is not a country code stays as it is. */
 export function countryName(code: string): string {
   if (!/^[A-Z]{2}$/.test(code)) return code;
   try { return COUNTRY.of(code) ?? code; } catch { return code; }

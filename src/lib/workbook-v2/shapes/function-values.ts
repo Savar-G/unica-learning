@@ -69,7 +69,6 @@ function read(rows: readonly string[]) {
     if (!found) continue;
     const [first, second, square, last] = found.slice(1).map(Number);
     if (mode === "cubic-derivative") {
-      // For a cubic the central difference at unit spacing exceeds the slope by its leading coefficient.
       const f = (x: number) => first * x ** 3;
       return { question: { mode, a: first, b: second }, answer: key((f(second + 1) - f(second - 1)) / 2 - first) };
     }
@@ -81,7 +80,6 @@ function read(rows: readonly string[]) {
     if (mode === "vertex" || mode === "modulus" || mode === "exponential") {
       const question = {mode, a: first, b: second};
       if (mode === "vertex") {
-        // The minimum of the monic quadratic is at -B/2. Evaluate its expanded form there.
         const linear = -2*first, constant = first*first+second, x = -linear/2;
         return { question, answer: key(x*x + linear*x + constant) };
       }
@@ -106,8 +104,6 @@ function read(rows: readonly string[]) {
     const a = mode === "integral" ? first / 2 : mode === "limit" ? second : first;
     const b = mode === "limit" ? first : second;
     if (mode === "limit" && (last !== b || square !== b*b)) return null;
-    // The symmetric difference quotient is exact for a quadratic. For a linear
-    // integrand the trapezoid area is exact over the whole interval.
     let expression = `${a} × ${b} × ${b} + 1`;
     if (mode === "derivative") expression = `(${a} × ${b+1} × ${b+1} - ${a} × ${b-1} × ${b-1}) ÷ 2`;
     if (mode === "integral") expression = `(0 + ${first} × ${b}) × ${b} ÷ 2`;
@@ -126,7 +122,6 @@ export const functionValues: Shape<Limits, Question> = {
   steps(q) {
     const { expression, value } = arithmetic(q);
     if (q.mode === "logarithm") {
-      // Divide by the base repeatedly and count those divisions.
       return [`${expression} = ${q.a**q.b}`, `${Array.from({ length: q.b }, () => "1").join(" + ")} = ${value}`, String(value)].map(text => ({ text, marks: [] }));
     }
     return [`${expression} = ${value}`, String(value)].map(text => ({ text, marks: [] }));

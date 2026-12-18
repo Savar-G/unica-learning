@@ -34,7 +34,6 @@ function face({ change, total, operation, by }: Puzzle): StoryFace {
   return { kind: "story", tokens: prompt.split(" ").map(word => /^(?:x|\d+)$/.test(word) ? mathToken(word) : wordToken(word)), blank: KEY };
 }
 
-/** Recover the operations from the printed words and check for a whole number that gives the stated result. */
 function solveAgain([prompt, ...rest]: readonly string[]) {
   if (rest.length) return null;
   const match = /^I (?:start with a number x|(multiply|divide) x by ([2-9]))\. Then I (add|subtract) ([1-9]\d?)\. The result is ([1-9]\d?)\. What is x\?□$/.exec(prompt ?? "");

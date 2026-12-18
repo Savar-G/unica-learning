@@ -1,10 +1,6 @@
 import { KIT_REF_SEGMENT_RE } from "@/lib/reference-kit/answers";
 import type { MethodKey } from "./types";
 
-// The one definition of which topic a method record belongs to. The record, its file name and its
-// table row all take their identity from here.
-
-// The one bound of every sheet number, topic number and range: the integer column of the table.
 export const MAX_NUMBER = 2_147_483_647;
 
 export function isBoundedNumber(value: unknown): value is number {
@@ -28,7 +24,6 @@ export function makeMethodKey(
   if (!WHOLE_NUMBER_RE.test(String(topic)) || !isBoundedNumber(Number(topic))) {
     return { ok: false, error: `topic must be a whole number from 1 to ${MAX_NUMBER}` };
   }
-  // The kit stores the level of a page id in upper case.
   return { ok: true, key: { source, level: level.toUpperCase(), topic: Number(topic) } };
 }
 
@@ -51,8 +46,6 @@ export interface PageId {
   side: string;
 }
 
-// Only the canonical spelling: an upper-case level and a sheet number with no leading zero. Another
-// spelling would give one page two ids.
 export function parsePageRef(ref: string): { ok: true; page: PageId } | { ok: false } {
   const match = PAGE_REF_RE.exec(ref);
   if (!match) return { ok: false };
@@ -66,7 +59,6 @@ export function pageRefOf(key: Pick<MethodKey, "source" | "level">, sheet: numbe
   return `${key.source}:${key.level}:${sheet}${side}`;
 }
 
-// other_spelling: the same source and level in another letter case, which would be a second id.
 export function refBelongsTo(ref: string, key: Pick<MethodKey, "source" | "level">): "yes" | "no" | "other_spelling" {
   const [source, level] = ref.split(":");
   if (source === key.source && level === key.level) return "yes";

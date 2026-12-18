@@ -9,8 +9,6 @@ import { pageMetadata } from "@/lib/metadata";
 const PATH = `${ADMIN_PATH}/activity`;
 export const metadata = pageMetadata({ path: PATH, title: "Admin: activity", description: "Admin area.", index: false });
 
-// The activity log (D-099): what happened day by day, and the "Needs you" lists. Home links here with "See all".
-// Admins only, like Home (loadDashboard runs requireAdmin).
 export default async function AdminActivity({ searchParams }: PageProps<"/admin/activity">) {
   const { who, d, progress, query, demo } = await loadDashboard(await searchParams);
   const ctx = { path: PATH, query, demo };

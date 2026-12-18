@@ -2,7 +2,6 @@ import { createClient } from "@supabase/supabase-js";
 import { describe, expect, it, vi } from "vitest";
 import { summaryQuota } from "@/lib/monthly-summary-store";
 
-// The shared count of summary tries on Supabase, against a fake PostgREST: the function it calls and what it sends.
 vi.mock("server-only", () => ({}));
 
 function admin(answer: () => Response) {

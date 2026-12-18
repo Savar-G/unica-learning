@@ -3,7 +3,6 @@ import fc from "fast-check";
 import { exampleTaken, methodIntro, numbersOf, pairKey } from "./workbook-intro-examples";
 import { twoWaysMethods, type MethodPair } from "./workbook-two-ways";
 
-/** Every pair a question of U10 and up can be given, found by asking about one question of each kind. */
 const QUESTIONS = [
   "47 + 28 = ?", "46 + 32 = ?", "74 − 38 = ?", "60 × 7 = ?", "19 × 6 = ?", "96 ÷ 4 = ?", "$17 × ? = $578", "What is the least common multiple of 14 and 21?",
 ];
@@ -21,7 +20,6 @@ const pairs: MethodPair[] = [
   twoWaysMethods({ text: "73 + 19 = ?", level: 10, templateId: null, operation: null }),
 ].filter((p): p is MethodPair => !!p);
 
-/** Every "a + b = c" style equation a line prints, true. */
 function wrongEquation(line: string): string | null {
   for (const [whole, a, op, b, c] of line.matchAll(/(\d+) ([+−×÷]) (\d+) = \[?(\d+)\]?/g)) {
     const x = Number(a), y = Number(b);
@@ -52,7 +50,6 @@ describe("a method pair's worked example", () => {
 
   it("never prints a task another question of the book asks, however it is worded, and gives none when the book asks them all", () => {
     const pair: MethodPair = ["add the tens, then the ones", "make a friendly number first"];
-    // "47 + 28" and "28 plus 47" are one task; so is a story with both numbers.
     const taken = [numbersOf("28 plus 47 = ?"), numbersOf("Mia has 36 stickers and gets 29 more.")];
     const intro = methodIntro(pair, [], taken)!;
     expect(exampleTaken(intro.question!, taken)).toBe(false);

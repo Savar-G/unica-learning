@@ -4,7 +4,6 @@ import { isUuid } from "@/lib/assessment-store";
 import { regionColumns } from "@/lib/assessment-v2-attempt/regions";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 
-// UUIDv5: each parent has a separate namespace for client-generated retry keys.
 function childCreationId(parent: string, key: string): string {
   const namespace = Buffer.from(parent.replaceAll("-", ""), "hex");
   const bytes = createHash("sha1").update(namespace).update(key.toLowerCase()).digest().subarray(0, 16);
@@ -14,12 +13,6 @@ function childCreationId(parent: string, key: string): string {
   return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
 }
 
-// Adds a child to the signed-in parent. The parent comes from the session cookie, never from the request body. The form
-// sends the region (UNI-346): country, subdivision and the v1 province of that region go on the child (regionColumns).
-// The form's creation id makes a retry safe: the child's id comes from it, so a second send of the same form finds the
-// child the first one made.
-
-/** Whether a body with no region (a page opened before UNI-346) is the child the creation id stored. */
 function sameAsStored(row: { first_name: string; grade: number; province: string; interests: string[] | null }, child: AddedChild) {
   const interests = (list: readonly string[] | null | undefined) => JSON.stringify([...(list ?? [])].sort());
   return row.first_name === child.firstName && row.grade === child.grade && row.province === child.province && interests(row.interests) === interests(child.interests);
@@ -44,8 +37,6 @@ export async function POST(request: Request) {
 
   const admin = adminClient();
   if (!admin) return fail("store_failed", 503);
-  // Serialized in Postgres under parents FOR SHARE + the per-parent child-cap advisory lock: idempotent retries
-  // return `existing`, and concurrent requests at MAX_CHILDREN can never race past the cap.
   const cols = added.region ? regionColumns(added.region) : { province: added.province, country: null, subdivision: null };
   const { data, error } = await admin.rpc("add_family_child", {
     p_parent_id: id,

@@ -1,6 +1,5 @@
 import type { Answer, AnswerPart } from "./contract";
 
-/** Labels in the order of the three printed ticks. */
 export const SOLUTION_KINDS = ["two different real solutions", "one repeated solution", "two complex solutions"] as const;
 
 function classification(discriminant: number) {
@@ -9,7 +8,6 @@ function classification(discriminant: number) {
   return SOLUTION_KINDS[2];
 }
 
-/** A quadratic has both a written discriminant and one selected solution kind. */
 export function discriminantAnswer(a: number, b: number, c: number): Answer | null {
   if (a === 0 || ![a, b, c].every(Number.isSafeInteger)) return null;
   const discriminant = Number(BigInt(b) ** BigInt(2) - BigInt(4) * BigInt(a) * BigInt(c));

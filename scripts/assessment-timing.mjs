@@ -1,4 +1,3 @@
-// Builds scripts/assessment-timing.ts and runs it. See that file for what it reads, prints and stores.
 import { build } from "esbuild";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";

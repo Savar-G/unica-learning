@@ -25,7 +25,6 @@ export interface ScanInactivityCalendarStore {
   propose(identity: ScanInactivityIdentity, dueAt: string, clockVersion: string): Promise<ScanInactivityWrite>;
 }
 
-/** Compute a calendar only from the checked saved book and the database's current episode identity. */
 export async function proposeWorkbookScanInactivity(calendars: ScanInactivityCalendarStore,
   progress: ScanProgressStore, workbookId: string, clockVersion: string): Promise<ScanInactivityWrite | "none"> {
   if (!isUuid(workbookId) || !clockVersion.trim() || clockVersion.length > 200) return "unavailable";
@@ -57,6 +56,5 @@ export async function proposeWorkbookScanInactivity(calendars: ScanInactivityCal
   if (candidate.status !== "candidate" || candidate.workbookId !== workbookId
     || Date.parse(candidate.anchorAt) !== Date.parse(identity.anchorAt)) return "stale";
   if (!await progress.recheck(scope, book)) return "stale";
-  // The write rechecks the current identity, complete required set, context, delivery and family fence under locks.
   return calendars.propose(identity, candidate.dueAt, clockVersion);
 }

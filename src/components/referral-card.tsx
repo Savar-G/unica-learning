@@ -5,7 +5,6 @@ import { REFERRAL_API, REFERRAL_MESSAGES, REFERRAL_OFFER, referralBenefit, refer
 import { browserReferralStorage, keepReferralDraft, referralDraft } from "@/lib/referral-draft";
 
 export interface ReferralEntryHandle { confirm(): Promise<boolean> }
-/** The same input serves plan choice and Account. Errors retain the parent's exact text. */
 export function ReferralCard({ entryOnly = false, ref, className = "" }: { entryOnly?: boolean; ref?: Ref<ReferralEntryHandle>; className?: string }) {
   const [overview, setOverview] = useState<ReferralOverview | null>(null);
   const [input, setInput] = useState("");

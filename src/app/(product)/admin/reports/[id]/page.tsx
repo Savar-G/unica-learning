@@ -9,8 +9,6 @@ import { AdminFrame } from "@/components/admin-frame";
 import { childPath } from "@/components/admin-records";
 import { ReportCard } from "@/components/report";
 
-// A stored report as the parent's report page shows it, read with the admin's session through the report-loading
-// module (#161), with the drawings signed for the admin. D-315: the frame head names the child and links the test.
 export default async function AdminReportPage({ params }: PageProps<"/admin/reports/[id]">) {
   const admin = await requireAdmin();
   const report = await loadReportView(adminReportReader(admin), (await params).id);

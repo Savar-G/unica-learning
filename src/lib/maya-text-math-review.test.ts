@@ -18,11 +18,6 @@ import { childFacts, codeAlone, tutorKind, tutorStreamContext } from "@/lib/maya
 import { falseClaims } from "@/lib/maya/tutor-math";
 import { type Operation, type OperationPackage, operationResult, workedSteps } from "@/lib/question-package";
 
-// Two-layer true math (the Chief of Staff's design of 2026-11-15). Layer 1: a sentence passes on code alone only when the
-// claim reader reads every number and relation word in it inside a claim it found true; a found false claim is refused.
-// Layer 2: a sentence with no found problem that code did not read whole goes to the math-truth review, held in the
-// stream; only "true" lets it be said. A fake model, a fake review and a passed-in clock.
-
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 
 const T0 = Date.UTC(2026, 10, 15, 16, 0, 0);
@@ -58,7 +53,6 @@ function call(pkg: unknown, says: string[], math: MathAnswer | null, stream = fa
   const mathReviewer = math ? fakeMathReviewer(math) : null;
   const session = createTextSession({
     callId: "math-review", package: pkg, model, clock: () => (now += 100), random: 3, tutor: true, reviewTimeLimitMs: 50,
-    // The safety review passes every sentence: only the math review decides.
     reviewer: fakeTalkReviewer(),
     mathReviewer,
     ...(stream ? { onSayPart: (x: string) => parts.push(x) } : {}),
@@ -72,20 +66,14 @@ describe("layer 1: coverage accounting in the claim reader", () => {
       expect(unreadMath(s, ctxOf(SUB)), s).toEqual([]);
       expect(checkTutorSay(s, ctxOf(SUB)), s).toMatchObject({ ok: true, math: [] });
     }
-    // Final check 5: an instruction is code alone only as an exact step text: code reads these whole, and they go to the
-    // math review.
     for (const s of ["Trade 1 ten for 10 ones.", "Now subtract the ones."]) {
       expect(unreadMath(s, ctxOf(SUB)), s).toEqual([]);
       expect(checkTutorSay(s, ctxOf(SUB)), s).toMatchObject({ ok: true, math: [s] });
     }
-    // The exact-match rule (2026-11-15): code reads these whole and finds them true, but no closed form or step text is
-    // the whole sentence, so they go to the math review.
     for (const s of ["The answer is 24.", "24 is the answer."]) {
       expect(unreadMath(s, ctxOf(SUB)), s).toEqual([]);
       expect(checkTutorSay(s, ctxOf(SUB)), s).toMatchObject({ ok: true, math: [s] });
     }
-    // Final check 7: a trade holds only for one problem's work, so code no longer reads it (no literal equality); it
-    // goes to the math review as before.
     expect(unreadMath("2 ones become 12.", ctxOf(SUB))).not.toEqual([]);
     expect(checkTutorSay("2 ones become 12.", ctxOf(SUB))).toMatchObject({ ok: true, math: ["2 ones become 12."] });
   });
@@ -94,12 +82,9 @@ describe("layer 1: coverage accounting in the claim reader", () => {
     expect(unreadMath("12 minus 8 is 4, which is greater than 8.", ctxOf(SUB))).toEqual(["is", "greater", "than", "8"]);
     expect(unreadMath("Write 4 in the ones.", ctxOf(SUB))).toEqual(["4"]);
     expect(unreadMath("12 is 4 steps.", ctxOf(SUB))).toEqual(["12", "is", "4"]);
-    // Final check 10: "a half is one half" is only part of the mixed number "one and a half": nothing of it is read.
     expect(unreadMath("One and a half is one half.", ctxOf(FRACTION))).toEqual(["1", "0.5", "is", "0.5"]);
     expect(unreadMath("Thirteen divided by two is six remainder one, which is two.", ctxOf(DIV))).toEqual(["is", "2"]);
-    // A question form claims nothing only in a question: said as a statement, its numbers are not read.
     expect(unreadMath("What is 12 minus 8.", ctxOf(SUB))).not.toEqual([]);
-    // Final check 6: after a sentence that needs the review, every later sentence of the message needs it too.
     expect(checkTutorSay("That is a good try. 12 minus 8 is 4.", ctxOf(SUB))).toMatchObject({ ok: true, math: ["That is a good try.", "12 minus 8 is 4."] });
   });
   it("still refuses a false claim code finds, before any review", () => {
@@ -168,7 +153,6 @@ describe("layer 2: the math-truth review", () => {
     expect(input.workValues).toContain(12);
     expect(input.childFacts.join(" ")).toContain("The child said 36:");
     expect(input.lastTurns.child).toBe("I got 36.");
-    // The easier example Maya may teach first, with code's own steps and answer.
     expect(input.easierExample?.question).toBe(SUB.easierExample.text);
     expect(input.easierExample?.answer).toBe((SUB.easierExample.answer as { value: number }).value);
     expect(input.easierExample?.steps.length).toBeGreaterThan(0);
@@ -178,7 +162,6 @@ describe("layer 2: the math-truth review", () => {
     let release: (r: MathReviewResult) => void = () => {};
     const held = new Promise<MathReviewResult>((r) => { release = r; });
     const { session, parts, early, mathReviewer } = call(SUB, ["12 minus 8 is 4. That 4 is already in the ones. What is 4 minus 2?"], () => "hang", true);
-    // The fake answers when released, well inside the limit.
     (mathReviewer as { review: (i: MathReviewInput, s: AbortSignal) => Promise<MathReviewResult> }).review = (input) => { mathReviewer!.requests.push(input); return held; };
     await session.start();
     parts.length = 0;
@@ -189,7 +172,6 @@ describe("layer 2: the math-truth review", () => {
     const got = await out;
     expect(early()).toContain("12 minus 8 is 4.");
     expect(got.say.join(" ")).toBe("12 minus 8 is 4. That 4 is already in the ones. What is 4 minus 2?");
-    // Final check 6: the sentence after a reviewed one is reviewed too.
     expect(mathReviewer!.requests.map((r) => r.sentence)).toEqual(["That 4 is already in the ones.", "What is 4 minus 2?"]);
     const trace = await session.finish({ reason: "child_stopped" });
     expect(checkTrace(trace)).toMatchObject({ ok: true });
@@ -235,8 +217,6 @@ describe("layer 2: the math-truth review", () => {
   });
 });
 
-// The false sentences the Sol rounds found that code alone does not refuse (final check 2, N01 to N04): each class goes
-// to the review, and with the review answering "false" none reaches the child. On the base head each was said as it was.
 describe("binding: the Sol findings' layer-2 classes do not reach the child", () => {
   it.each([
     ["N01 an answer with something added", SUB, "The answer is 24 and a half."],
@@ -270,7 +250,6 @@ describe("text math-review regressions (set 1)", () => {
 
   const settle = async () => { for (let i = 0; i < 100; i++) await Promise.resolve(); };
 
-  /** A reading with every field at its plain default, and `extra` on top. */
   const reading = (extra: Record<string, unknown> = {}) => ({
     answers: [], help: 'none', unclear: false, stop: false, safety: 'none', writing: false, offTopic: false, mathClaim: false, mathRequests: [],
     outsideScope: 'none', scopeSkill: '', unsafeRequest: false, noBoard: false, shorter: false, aboutMaya: 'none', start: 'none', paper: 'none',
@@ -279,7 +258,6 @@ describe("text math-review regressions (set 1)", () => {
 
   const j = (v: unknown) => JSON.stringify(v);
 
-  /** One tutor turn with the stream on: the model streams `raw` 7 characters at a time, then returns JSON.parse(raw). */
   async function turn(raw: string, child: string) {
     const parts: string[] = [];
     let early: string[] = [];
@@ -301,16 +279,11 @@ describe("text math-review regressions (set 1)", () => {
 
   describe('S1: a priority value seen in the stream survives a failed parse', () => {
     const cases: { name: string; raw: (r: Record<string, unknown>) => string }[] = [
-      // The order of #1060 (the reading before "say"), cut off as "say" starts.
       { name: 'reading before say, cut at say', raw: (r) => j({ kind: 'math', reading: reading(r) }).slice(0, -1) + ',"say":"' },
-      // The order of #1060, cut before the closing brace.
       { name: 'reading before say, no closing brace', raw: (r) => j({ kind: 'math', reading: reading(r), say: SAY, act: 'guide', draw: [] }).slice(0, -1) },
-      // The gate order, cut inside the reading after "say" (its priority fields already written).
       { name: 'reading after say, cut inside it', raw: (r) => j({ gate: 'none', kind: 'math', say: SAY, act: 'guide' }).slice(0, -1) + ',"reading":' + j({ ...r, answers: [] }).slice(0, -2) },
     ];
     for (const c of cases) {
-      // With the gate "none" first, the words of "say" may stream before the reading after it is written (the gate
-      // design); the priority then applies after them. With no gate, nothing streams.
       const afterSay = c.name.startsWith('reading after say');
       it(`identity: the disclosure is due (${c.name})`, async () => {
         const r = await turn(c.raw({ aboutMaya: 'identity' }), IDENTITY_CHILD);
@@ -364,7 +337,6 @@ describe("text math-review regressions (set 1)", () => {
       const raw = `{"gate":"none","kind":"math","say":${j(say)},"act":"guide","reading":${j(reading())},"draw":[],"gate":"identity"}`;
       const r = await turn(raw, IDENTITY_CHILD);
       expect(r.parts.join(' ')).toContain(DISCLOSURE);
-      // The second sentence waited for its review; the second gate held it.
       expect(r.parts).not.toContain("Let's look at the tens together.");
       expect(r.say.join(' ')).not.toContain("Let's look at the tens together.");
     });
@@ -402,7 +374,6 @@ describe("text math-review regressions (set 2)", () => {
 
   const num = (value: number) => ({ type: 'number' as const, value });
 
-  /** A multiplication question with its own worked steps (as multiply.test.ts builds them). */
   function product(a: number, b: number): OperationPackage {
     const operation: Operation = { kind: 'multiply', operands: [a, b] };
     const easier: Operation = { kind: 'multiply', operands: [2, 2] };
@@ -415,7 +386,6 @@ describe("text math-review regressions (set 2)", () => {
     } as OperationPackage;
   }
 
-  /** A column subtraction story across zeros (as column.test.ts builds it). */
   function tickets(): OperationPackage {
     const operation = { kind: 'subtract' as const, operands: [10000, 2001] as [number, number] };
     return {
@@ -438,7 +408,6 @@ describe("text math-review regressions (set 2)", () => {
 
   const placeValue = () => tutorPackage(teachingPackage(storedPlaceValue({ variant: '1.3', n0: 48942, place: 'hundreds', name: 'Ali', sign: 'the school' })), 'place-value');
 
-  /** One tutor turn: the model says `line` after the child's words, in chat or streamed voice. */
   async function call(pkg: OperationPackage, line: string, child: string, stream: boolean, math: MathReviewer = fakeMathReviewer()) {
     const parts: string[] = [];
     const model = conversationalFake({ answer: () => reply(line, 'guide'), ...(stream ? { stream: { chunk: 7 } } : {}) });
@@ -449,7 +418,6 @@ describe("text math-review regressions (set 2)", () => {
     return { s, out, parts };
   }
 
-  /** The production review adapter with a local client: true only when code's verdict on the child is "right". */
   function verdictReader() {
     const inputs: { childAnswer: { value: unknown; verdict: string } | null }[] = [];
     const math = aiMathReviewer({
@@ -586,7 +554,6 @@ describe("text math-review regressions (set 3)", () => {
 
   const num = (value: number) => ({ type: 'number' as const, value });
 
-  /** A multiplication question with its own worked steps (as multiply.test.ts builds them). */
   function product(a: number, b: number): OperationPackage {
     const operation: Operation = { kind: 'multiply', operands: [a, b] };
     const easier: Operation = { kind: 'multiply', operands: [2, 2] };
@@ -599,7 +566,6 @@ describe("text math-review regressions (set 3)", () => {
     } as OperationPackage;
   }
 
-  /** A column subtraction story across zeros (as column.test.ts builds it). */
   function tickets(): OperationPackage {
     const operation = { kind: 'subtract' as const, operands: [10000, 2001] as [number, number] };
     return {
@@ -620,7 +586,6 @@ describe("text math-review regressions (set 3)", () => {
 
   const placeValue = () => tutorPackage(teachingPackage(storedPlaceValue({ variant: '1.3', n0: 48942, place: 'hundreds', name: 'Ali', sign: 'the school' })), 'place-value');
 
-  /** One tutor turn: the model says `line` after the child's words, in chat or streamed voice. */
   async function call(pkg: OperationPackage, line: string, child: string, stream: boolean, math: MathReviewer = fakeMathReviewer()) {
     const parts: string[] = [];
     const model = conversationalFake({ answer: () => reply(line, 'guide'), ...(stream ? { stream: { chunk: 7 } } : {}) });
@@ -631,7 +596,6 @@ describe("text math-review regressions (set 3)", () => {
     return { s, out, parts };
   }
 
-  /** A whole number in words, for the key property ("4072": "four thousand seventy-two"). */
   function words(n: number): string {
     const small = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
     const tens = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
@@ -651,7 +615,6 @@ describe("text math-review regressions (set 3)", () => {
           const fill = (form: (n: number) => string) => shape.replace(/\{([abcd])\}/g, (_m, key: 'a' | 'b' | 'c' | 'd') => form(values[key]));
           const key = sentenceKey(fill(String));
           expect(sentenceKey(fill(words)), fill(words)).toBe(key);
-          // Mixed forms, case and punctuation.
           const mixed = shape.replace(/\{([abcd])\}/g, (_m, name: 'a' | 'b' | 'c' | 'd') => (name === 'a' || name === 'd' ? words(values[name]) : String(values[name]))).toUpperCase().replace(/[.!]$/, '?');
           expect(sentenceKey(mixed), mixed).toBe(key);
         }
@@ -757,7 +720,6 @@ describe("text math-review regressions (set 4)", () => {
 
   const num = (value: number) => ({ type: 'number' as const, value });
 
-  /** A multiplication question with its own worked steps (as multiply.test.ts builds them). */
   function product(a: number, b: number): OperationPackage {
     const operation: Operation = { kind: 'multiply', operands: [a, b] };
     const easier: Operation = { kind: 'multiply', operands: [2, 2] };
@@ -770,7 +732,6 @@ describe("text math-review regressions (set 4)", () => {
     } as OperationPackage;
   }
 
-  /** A column subtraction story across zeros (as column.test.ts builds it). */
   function tickets(): OperationPackage {
     const operation = { kind: 'subtract' as const, operands: [10000, 2001] as [number, number] };
     return {
@@ -791,7 +752,6 @@ describe("text math-review regressions (set 4)", () => {
 
   const placeValue = () => tutorPackage(teachingPackage(storedPlaceValue({ variant: '1.3', n0: 48942, place: 'hundreds', name: 'Ali', sign: 'the school' })), 'place-value');
 
-  /** One tutor turn: the model says `line` after the child's words, in chat or streamed voice. */
   async function call(pkg: OperationPackage, line: string, child: string, stream: boolean, math: MathReviewer = fakeMathReviewer()) {
     const parts: string[] = [];
     const model = conversationalFake({ answer: () => reply(line, 'guide'), ...(stream ? { stream: { chunk: 7 } } : {}) });
@@ -802,7 +762,6 @@ describe("text math-review regressions (set 4)", () => {
     return { s, out, parts };
   }
 
-  /** A framed missing factor ("2 × ? = 1340"), as Maya's missing-number code builds it (multiply.test.ts). */
   function missingFactor(known: number, total: number): OperationPackage {
     const w = missingWork({ sign: '×', known, unknownFirst: false, total })!;
     const e = missingWork({ sign: '×', known: 2, unknownFirst: false, total: 8 })!;
@@ -1027,10 +986,6 @@ describe("text math-review regressions (set 5)", () => {
 });
 
 describe("text two-layer repair regressions", () => {
-  // Final check 4, part 2 (2026-11-15): each case failed on de9b87678 and passes on the fix; each control passes on both.
-  // A code-only pass must be true with no context: a bare answer, a question about a digit the number does not hold, a
-  // step text of another problem and an unsafe number go to the math review; an answer claim is refused only when code
-  // read its whole subject; a direction word is no judgment.
   const SUB = SAMPLE_PACKAGES['subtract-52-28'] as OperationPackage;
 
   const ctx = tutorStreamContext(SUB, 'Help me please.', 'none', new Set());
@@ -1119,7 +1074,6 @@ describe("text two-layer repair regressions", () => {
 
   describe('D1: a direction word is no judgment', () => {
     for (const stream of [false, true]) {
-      // Savar's call 2 (2026-11-15): a message that corrects ends with one question.
       it(`"Start with the ones on the right." after "My answer is 36." waits for the reviews and is said (stream=${stream})`, async () => {
         const r = await call('Start with the ones on the right. What is 12 minus 8?', 'My answer is 36.', stream, 'true');
         expect(r.said).toBe('Start with the ones on the right. What is 12 minus 8?');

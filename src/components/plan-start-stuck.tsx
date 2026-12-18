@@ -12,10 +12,6 @@ const ERRORS: Record<string, string> = {
   unavailable: "We could not read Stripe, so the start stays open. Try again later.",
 };
 
-/**
- * #554: a plan start that Stripe never answered, 24 hours on, with no plan found. The record stays open, as the request may still
- * land. Only an admin, after their own check in Stripe, closes it. An initial start is offered only when none has completed.
- */
 export function PlanStartStuck({ cardId, parentId, child, generation, allowInitialStart, familyWindow = null }: { cardId: string; parentId: string; child: string; generation: number; allowInitialStart: boolean; familyWindow?: FamilyPlanOffer["window"] | null }) {
   const [busy, setBusy] = useState(false);
   const [closed, setClosed] = useState(false);

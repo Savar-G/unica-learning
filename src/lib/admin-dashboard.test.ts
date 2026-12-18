@@ -4,7 +4,6 @@ import { PARENT_SEND_KINDS, SEND_KINDS, TEAM_SEND_KINDS } from "@/lib/email-send
 import { familyPlanWords } from "@/lib/family-plan-words";
 import { EMAIL_KINDS, STAGE_ACTION, activities, buildDashboard, buildFamilies, clickable, clicksText, deliveryLine, emailFailed, dayKey, monthlyAmount, pickRange, rangeDays, shiftDay, type DashboardRows, type RawEmail, type RawSubscription } from "@/lib/admin-dashboard";
 
-// 2026-10-12 19:00 Pacific (PDT, UTC-7)
 const NOW = new Date("2026-10-13T02:00:00Z");
 const DAY = 86_400_000;
 const ago = (days: number, hours = 0) => new Date(NOW.getTime() - days * DAY - hours * 3_600_000).toISOString();
@@ -122,7 +121,7 @@ describe("emails", () => {
     expect(f.emails.map((e) => [e.kind, e.status])).toEqual([
       ["report", "failed"], ["alert", "sent"], ["unsubscribe", "sent"], ["continue", "failed"], ["start", "sent"],
     ]);
-    expect(f.emails.find((e) => e.kind === "start")?.subject).toBe("Kid k1's free math check is ready");
+    expect(f.emails.find((e) => e.kind === "start")?.subject).toBe("Kid k1's free math test is ready");
     expect(f.emails.find((e) => e.kind === "alert")?.subject).toBe("Test finished: Kid k1, grade 3, working at ...");
     expect(f.lastEmail?.kind).toBe("report");
     expect(f.unsubscribed).toBe(true);
@@ -137,7 +136,6 @@ describe("emails", () => {
     expect(d.needs.map((n) => n.title)).toContain("Email failed");
   });
 
-  // B13: emailed_at is the claim time, so only the email id proves the report email went (report-row-ledger.ts).
   it("shows a report email as sent only when it has an email id, and an unknown send as unknown", () => {
     const report = (id: string, over: object) => ({ id, created_at: ago(5), assessment_id: "t1", parent_id: "a", child_id: "k1", emailed_at: ago(5), email_id: null, email_error: null, alerted_at: ago(5), alert_error: null, email_clicks: 0, email_first_clicked_at: null, ...over });
     const d = rows({
@@ -163,7 +161,6 @@ describe("days and ranges", () => {
   it("steps calendar days across a DST change without skipping one", () => {
     expect(shiftDay("2026-11-02", -1)).toBe("2026-11-01");
     expect(shiftDay("2026-03-01", 1)).toBe("2026-03-02");
-    // BC no longer falls back. 07:30 UTC is November 3, not November 2.
     const days = rangeDays("7d", new Date("2026-11-03T07:30:00Z"), null);
     expect(days).toEqual(["2026-10-28", "2026-10-29", "2026-10-30", "2026-10-31", "2026-11-01", "2026-11-02", "2026-11-03"]);
   });
@@ -251,7 +248,6 @@ describe("team and test families", () => {
     expect(d.days).toEqual(real.days);
     expect(d.days[0]).not.toBe(dayKey(ago(40)));
     expect({ ...d.tests, ids: [...d.tests.ids].sort() }).toEqual({ count: 2, shown: true, ids: ["t", "team"] });
-    // the lists hold the test families; the real lists that every count reads do not
     expect(d.real.families.map((f) => f.id)).toEqual(real.families.map((f) => f.id));
     expect(d.real.emails).toEqual(real.emails);
     expect(d.real.activity).toEqual(real.activity);
@@ -335,7 +331,6 @@ describe("accuracy rules", () => {
   });
 
   it("works out the finish rate from the tests started in the range, so it never passes 100%", () => {
-    // started 9 days ago and finished 5 days ago: not in a 7-day cohort
     const r = rows({
       parents: [parent("a", ago(10))],
       tests: [test("old", "a", "k", ago(9), ago(5)), test("t1", "a", "k", ago(3), ago(3)), test("t2", "a", "k", ago(2), null)],
@@ -345,14 +340,12 @@ describe("accuracy rules", () => {
   });
 
   it("compares today with yesterday up to the same time of day", () => {
-    // NOW is 19:00 Pacific; yesterday at 17:00 counts, yesterday at 21:00 does not yet
     const r = rows({ parents: [parent("a", ago(0, 1)), parent("b", ago(1, 2)), parent("c", ago(1, -2))] });
     const k = buildDashboard(r, "today", NOW).kpis.find((x) => x.key === "accounts")!;
     expect([k.value, k.prev]).toEqual([1, 1]);
   });
 });
 
-// The next start reminder in the family drawer (D-102): the job's own rules, from the email log.
 describe("next start reminder", () => {
   const H = 3_600_000;
   const added = ago(2);
@@ -396,7 +389,6 @@ describe("next start reminder", () => {
   });
 });
 
-// Resend's delivery events (D-104), joined to the email list through the kept copies.
 describe("email delivery", () => {
   const report = { id: "r1", created_at: ago(1), assessment_id: "t1", parent_id: "p", child_id: "k1", emailed_at: ago(1), email_id: "re_1", email_error: null, alerted_at: ago(1), alert_error: null, email_clicks: 0, email_first_clicked_at: null };
   const r = (deliveries: DashboardRows["deliveries"]) => rows({
@@ -434,7 +426,6 @@ describe("email delivery", () => {
   });
 });
 
-// Our own click tracking (D-105): the parent's visits from an email's button.
 describe("email clicks", () => {
   const report = { id: "r1", created_at: ago(1), assessment_id: "t1", parent_id: "p", child_id: "k1", emailed_at: ago(1), email_id: "re_1", email_error: null, alerted_at: ago(1), alert_error: null, email_clicks: 3, email_first_clicked_at: ago(0, 20) };
   const d = rows({
@@ -465,7 +456,6 @@ describe("every email log kind (B1)", () => {
       ...PARENT_SEND_KINDS, "workbook_welcome", "workbook_ready", "workbook_dispatch", ...TEAM_SEND_KINDS,
     ]);
     for (const kind of [...LOG_KINDS, ...SEND_KINDS]) expect(EMAIL_KINDS.some((k) => k.kind === kind)).toBe(true);
-    // Each kind says who gets it: a parent, the team, or nobody (an unsubscribe).
     for (const kind of TEAM_SEND_KINDS) expect(EMAIL_KINDS.find((k) => k.kind === kind)?.to).toBe("You");
     for (const kind of PARENT_SEND_KINDS) expect(EMAIL_KINDS.find((k) => k.kind === kind)?.to).toBe("Parent");
   });

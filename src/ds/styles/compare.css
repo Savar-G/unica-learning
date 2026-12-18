@@ -1,11 +1,3 @@
-/* The check table (src/components/compare.tsx, D-097): the at-a-glance table on /compare (.cmp-all, D-114).
-   The home "How we compare" section (.hc, D-219) is at the end of this file.
-   Each trait cell leads with a mark (full = yes, half = partly) so the table scans before it reads.
-   Our column has the accent-soft tint, a gradient bar along its top (the D-037 colours) and accent marks;
-   the other columns stay plain ink-2, so nothing reads as a plan tier.
-   Under 900px the row label moves above its three cells and the corner header cell is hidden.
-   .cmp-all is the four-column table on /compare (D-114); under 900px it shows two columns, picked by the switch. */
-
 .cmp-kicker { margin: 0 0 18px; font: 400 12.5px/1.3 var(--mono); letter-spacing: 0.04em; text-transform: uppercase; color: var(--ink-2); }
 
 .cmp-tbl { display: grid; grid-template-columns: minmax(150px, 0.8fr) repeat(3, minmax(0, 1fr)); }
@@ -32,7 +24,6 @@
 .cmp-mk.no { background: transparent; }
 
 
-/* /compare: five columns (D-114) */
 .cmp-all { grid-template-columns: minmax(130px, 0.7fr) repeat(4, minmax(0, 1fr)); }
 .cmp-all .cmp-row:not(.cmp-head) > span { flex-direction: column; gap: 10px; padding: 16px 14px; font-size: 14px; }
 .cmp-all .cmp-row:not(.cmp-head) > [role="rowheader"] { padding-left: 0; font-size: 15px; }
@@ -69,12 +60,6 @@
   .cmp-switch button[aria-pressed="true"] { background: var(--btn, var(--ink)); border-color: var(--btn, var(--ink)); color: #fff; }
 }
 
-/* ---------- Home "How we compare" (D-219, round r33 variant A3) ----------
-   Four columns: row label, private tutor, learning centre, [Brand]. Rows: price a month, then four traits.
-   The others are plain ink-2 text; our column has ink text and white check discs on a grainy colour field
-   (.hc-us-field, the hero and closing colours), one block behind the whole column. Cells are placed with
-   --r/--c (wide) and --pr/--pc (phone) from HomeCompare. Under 900px the row label sits above the tutor and
-   centre cells, and our cell spans both rows, so the field never breaks. */
 .hc-full { display: inline-block; margin: 14px 0 0; font-weight: 500; color: var(--ink); text-underline-offset: 4px; }
 .sec-head.hc-head-block { margin-bottom: 0; }
 .hc { display: grid; grid-template-columns: minmax(150px, 0.8fr) repeat(3, minmax(0, 1fr)); margin-top: clamp(36px, 5vw, 64px); }

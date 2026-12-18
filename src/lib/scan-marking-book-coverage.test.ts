@@ -11,7 +11,6 @@ import type { QuestionPackage } from "@/lib/question-package";
 import type { WorkbookInput } from "@/lib/workbook-content";
 import type { PagePrintContract } from "@/lib/workbook-print-contract";
 
-// A malformed local contract must not obtain complete coverage merely because supplied readings match its key.
 const folder = mkdtempSync(join(tmpdir(), "unica-book-coverage-"));
 const bundle = join(folder, "coverage.mjs");
 beforeAll(async () => {
@@ -53,7 +52,6 @@ describe("frozen-book coverage CLI", () => {
     q.package = structuredClone(fixtures.packages["two-ways"]) as unknown as QuestionPackage;
     q.package.ref = { source: "workbook", workbookId: b.id, page: 1, question: 1 };
     q.regions = q.package.item!.regions.map((r, k) => ({ id: r.id, kind: r.kind, box: { x: 10 + k * 210, y: 10, width: 200, height: 100 } }));
-    // With the method rules off, each of the 7 supplied readings of the item waits for our team.
     const supplied = TWO_WAYS_METHOD_MARKS
       ? { suppliedRight: 1, suppliedNullBlank: 1, suppliedUnclear: 1, suppliedWrongMethod: 1, suppliedMissingMethod: 1, suppliedDoesNotSolve: 1, suppliedFilledIn: 1, suppliedTwoWaysToTeam: 0 }
       : { suppliedRight: 0, suppliedNullBlank: 0, suppliedUnclear: 0, suppliedWrongMethod: 0, suppliedMissingMethod: 0, suppliedDoesNotSolve: 0, suppliedFilledIn: 0, suppliedTwoWaysToTeam: 7 };

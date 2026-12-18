@@ -2,10 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { cleanChild } from "@/lib/account";
 import { runState, STALE_SECONDS } from "@/lib/workbook-job";
 
-// A parent changes a child's first name (#555). The real release check runs against a fake server client that keeps the
-// rows and answers as the database does: the family write fence refuses a family being deleted, and rename_child
-// (migration child_rename) renames under the child's row lock, refuses while a run is active by the app's own rule
-// (runState), and keeps the former name. supabase/tests/child_rename.sql checks the function itself.
 vi.mock("server-only", () => ({}));
 
 type Row = Record<string, unknown>;
@@ -16,7 +12,6 @@ const store = vi.hoisted(() => ({
   fenced: new Set<string>(),
   failing: new Set<string>(),
   writes: [] as Record<string, unknown>[],
-  /** Every read and write the route made: "from:<table>:<select|update>" or "rpc:<name>". */
   calls: [] as string[],
   rpcs: [] as { name: string; args: Record<string, unknown> }[],
   now: Date.parse("2026-11-05T18:00:00Z"),
@@ -50,7 +45,6 @@ function table(name: string) {
   return query;
 }
 
-/** rename_child as the migration writes it: one transaction under the child's row lock. */
 async function rpc(name: string, args: Record<string, unknown>) {
   store.calls.push(`rpc:${name}`);
   store.rpcs.push({ name, args });
@@ -223,7 +217,6 @@ describe("changing the name", () => {
   });
 });
 
-// A kept page prints the name in its id, and the generator refuses a resume when the name changed (workbook-generator.ts).
 describe("a workbook being made", () => {
   const ago = (minutes: number) => new Date(store.now - minutes * 60_000).toISOString();
 
@@ -245,7 +238,6 @@ describe("a workbook being made", () => {
     expect((await send(MINE, { firstName: "Zoe" })).status).toBe(200);
   });
 
-  // Review finding 3: a run that stopped with no progress (its status still says running) never blocks a rename.
   it.each([
     ["running", "server", ago(30), ago(7)],
     ["running", "mac", ago(30), ago(7)],
@@ -257,8 +249,6 @@ describe("a workbook being made", () => {
     expect(nameOf(MINE)).toBe("Zoe");
   });
 
-  // Review finding 2: the check of the runs and the write are one database call, under the child's lock, so a run
-  // cannot start between them (start_workbook_run takes the same lock).
   it("checks the runs and writes the name in one database call, with the app's stop rule", async () => {
     store.tables.workbook_runs.push({ id: "r0", parent_id: "parent-1", child_id: MINE, status: "done", runner: "server", created_at: ago(90), heartbeat_at: ago(80) });
     expect((await send(MINE, { firstName: "Zoe" })).status).toBe(200);
@@ -267,8 +257,6 @@ describe("a workbook being made", () => {
   });
 });
 
-// Review finding 1: the note writer hides every name the child had (src/lib/maya-call-note.ts), so a rename keeps the
-// former name, and a rename that would drop one is refused.
 describe("the former names", () => {
   it("keeps each former name once, in order", async () => {
     expect((await send(MINE, { firstName: "Leah" })).status).toBe(200);

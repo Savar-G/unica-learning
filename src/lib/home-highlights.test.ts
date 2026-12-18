@@ -3,9 +3,6 @@ import { BC_SKILL_MAP } from "@/lib/assessment";
 import { HIGHLIGHT_MAX, STREAK_MIN, highlights, homeStory, weekLine, type HomeStoryFacts } from "@/lib/home-highlights";
 import { SKILL_NAME_FIT, plainSkillName } from "@/lib/skill-name";
 
-// The Home's "On track this week" line and Highlights (#990), through the module's public interface. Every sentence is
-// checked against the facts it was built from, so each can be traced to its data. The week is Leah's, on a Thursday.
-
 const facts = (over: Partial<HomeStoryFacts> = {}): HomeStoryFacts => ({
   name: "Leah", week: { done: 3, due: 3, missed: [], catchingUp: false }, scansThisWeek: 6, openDay: null, newlyMastered: [], repeatedMistake: null, streak: 0, ...over,
 });
@@ -28,11 +25,8 @@ describe("the line under the Workbook card", () => {
     expect(line({ week: { done: 1, due: 4, missed: [2, 3, 4], catchingUp: false }, newlyMastered: ["a"] })).toBe("A quieter week. 1 day done, and 1 new skill mastered since Monday. Day 2 is ready when Leah is.");
   });
   it("names the earliest open day of the book, the Workbooks tab's orange row, not only this week's first missed day", () => {
-    // Day 2 of last week's pages is still open: the line and the orange row say the same day.
     expect(line({ week: { done: 2, due: 3, missed: [8], catchingUp: false }, openDay: 2 })).toBe("A quieter week. 2 days done. Day 2 is ready when Leah is.");
-    // With no open day known the week's own earliest missed day is named.
     expect(line({ week: { done: 2, due: 3, missed: [8], catchingUp: false }, openDay: null })).toBe("A quieter week. 2 days done. Day 8 is ready when Leah is.");
-    // An on-track week names no day, whatever the book holds.
     expect(line({ openDay: 2 })).toBe("On track this week. 3 days done.");
   });
   it("catching up: a day is open but the latest one is done, said without blame", () => {
@@ -71,7 +65,6 @@ describe("Highlights", () => {
     expect(long.length).toBeGreaterThan(SKILL_NAME_FIT);
     expect(highlights(facts({ newlyMastered: [long] }))).toEqual(["Leah mastered 1 new skill this week."]);
     expect(highlights(facts({ repeatedMistake: { name: long, days: 3 } }))).toEqual([]);
-    // A name right at the limit still goes in the sentence.
     const edge = "x".repeat(SKILL_NAME_FIT);
     expect(highlights(facts({ newlyMastered: [edge] }))).toEqual([`Leah mastered ${edge} this week.`]);
     expect(highlights(facts({ newlyMastered: [`${edge}x`] }))).toEqual(["Leah mastered 1 new skill this week."]);
@@ -82,7 +75,6 @@ describe("Highlights", () => {
       expect(out).toBe(name.length <= SKILL_NAME_FIT ? `Leah mastered ${name} this week.` : "Leah mastered 1 new skill this week.");
       expect(out).not.toMatch(/financial literacy -|\(/);
     }
-    // Both forms occur in the real map.
     expect(sentences.some(({ name }) => name.length <= SKILL_NAME_FIT)).toBe(true);
     expect(sentences.some(({ name }) => name.length > SKILL_NAME_FIT)).toBe(true);
   });

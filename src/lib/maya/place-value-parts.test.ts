@@ -1,5 +1,3 @@
-// B1b: the four agreements for compare, sum and tenths build, through the deriver and the session adapter. Synthetic
-// numbers only.
 import { describe, expect, it } from "vitest";
 import { checkQuestionPackage, type QuestionPackage } from "@/lib/question-package";
 import { MAYA_TEACHING_LIMITS } from "@/lib/maya-teaching/limits";
@@ -131,7 +129,6 @@ describe("place-value compare, sum and build: what the stored question asks", ()
       expect(ex.answer, ex.text).toEqual({ type: "number", value: (ew * 10 + et) / 10 });
       expect(exampleGiveaway(o, ex), stored.text).toBeNull();
     }
-    // 2 wholes leave only 1 whole for the example, so a question with 1 tenth has no example of the same shape.
     expect(held).toEqual(["2.1"]);
   });
 
@@ -169,7 +166,6 @@ describe("place-value compare, sum and build: what the stored question asks", ()
       expect(checkQuestionPackage(r.package, undefined, { wholeResult: 999_999 })).toMatchObject({ ok: false, status: "unsupported" });
       expect(checkQuestionPackage(r.package, undefined, MAYA_TEACHING_LIMITS).ok).toBe(true);
     }
-    // A build's easier example with fewer wholes but more tenths is smaller only under Maya's option.
     const r = placePartsTeachingPackage(storedBuild({ wholes: 6, tenths: 4 }));
     if (!r || "held" in r) throw new Error("held");
     expect(r.package.easierExample!.operation).toMatchObject({ operands: [2, 7] });

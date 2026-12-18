@@ -2,8 +2,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { AiJsonRequest } from "@/lib/ai-client";
 import { openRouterClient } from "@/lib/ai-openrouter";
 
-// The OpenRouter adapter with fetch faked: no network. Checks what goes to OpenRouter and what comes back.
-
 interface Sent {
   url: string;
   method: string;
@@ -13,7 +11,6 @@ interface Sent {
 
 type Reply = { status?: number; body: unknown; raw?: string } | "hang" | "network";
 
-/** A fetch that records each request and answers with the given replies, one per call (the last one repeats). */
 function fakeFetch(...replies: Reply[]) {
   const sent: Sent[] = [];
   const fetch = vi.fn(async (input: string | URL | Request, init?: RequestInit) => {
@@ -33,7 +30,6 @@ function fakeFetch(...replies: Reply[]) {
   return { fetch: fetch as unknown as typeof globalThis.fetch, sent };
 }
 
-/** A chat completion as OpenRouter returns it (non-streaming). */
 const completion = (content: string | null, extra: { finish_reason?: string; native_finish_reason?: string; refusal?: string | null } = {}) => ({
   body: {
     id: "gen-test",

@@ -24,7 +24,6 @@ function reader(items: ReturnType<typeof mark>[], questionId = "item", secondTri
     if (url.searchParams.has("select")) selects.push(`${table}?${url.searchParams.get("select")}`);
     if (table === "rpc/scan_marking_command") {
       const body = JSON.parse(String(init?.body));
-      // A queued revision answers first, so a test can move the revision between the reads.
       return Response.json(body.p_action === "revision" ? revisions.shift() ?? marking.revision : body.p_data.after ? [] : items);
     }
     if (table === "children") return Response.json([{ id: child }]);
@@ -53,7 +52,6 @@ describe("stored overview marks", () => {
   });
   it("gives the Needs help rule a blank flag and leaves the skill state rule's marks as they were (#1025)", async () => {
     const got = await reader([mark("blank")]).value.overviewProgress(child);
-    // The skill state rule still reads a blank as not right, with no new field.
     expect(got?.skillMarks).toEqual([{ standard: "2.4", right: false, review: false, at: "2026-10-04T18:00:00Z" }]);
     expect(got?.helpMarks).toEqual([{ standard: "2.4", right: false, review: false, at: "2026-10-04T18:00:00Z", blank: true, day: `${book}:3` }]);
     expect((await reader([mark("wrong")]).value.overviewProgress(child))?.helpMarks[0]).toMatchObject({ right: false, blank: false });
@@ -63,7 +61,6 @@ describe("stored overview marks", () => {
     expect((await reader([mark("wrong")]).value.overviewProgress(child))?.helpMarks[0].day).toBe(`${book}:3`);
     const cover = await reader([mark("wrong")], "item", [], undefined, [], [{ id: page, day_label: null }]).value.overviewProgress(child);
     expect(cover?.helpMarks[0].day).toBeNull();
-    // The skill state rule's marks never carry the day.
     expect(cover?.skillMarks[0]).not.toHaveProperty("day");
   });
   it("keeps the database's own time format of the original event", async () => {

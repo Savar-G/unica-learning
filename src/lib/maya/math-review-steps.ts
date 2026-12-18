@@ -1,37 +1,21 @@
-// Code's facts per step for the math-truth review (version 3, 2026-11-15): for each step of the question's tutor kind
-// (TutorKind.steps), its operation, its operands, its value, and the state of the work after it, in plain words code
-// writes ("after the trade, 52 is 4 tens and 12 ones"; "ones done: write 4 in the ones"). The review judged true
-// sentences "unsure" or "false" when they named a moment of the work that the step texts did not spell out ("Now there
-// are 12 ones."). Built only from the package's worked steps (code's computed facts): never from the model's words, the
-// child's words or the child's name. Pure: no clock, no randomness.
 import type { OperationPackage, Place, WorkedStep } from "@/lib/question-package";
 import { tutorKind } from "./tutor";
 
-/** One step of the work as the review reads it. */
 export interface ReviewStep {
-  /** The step's number in work order, from 1. */
   step: number;
-  /** The place or part the step works on, when it has one. */
   place?: string;
-  /** What the step does ("subtract", "add", "multiply", "divide", "read the digit", "compare"). */
   operation: string;
-  /** The numbers the step works with, in order (after any trade). */
   operands: (number | string)[];
-  /** The step's result. */
   value: number | string;
-  /** The state of the work after the step, in plain words with true math. */
   after: string;
 }
 
-/** The whole-number places, ones first, and one of each. */
 const PLACES = ["ones", "tens", "hundreds", "thousands", "ten thousands", "hundred thousands", "millions"] as const;
 const ONE = ["one", "ten", "hundred", "thousand", "ten thousand", "hundred thousand", "million"] as const;
 const idx = (p: Place | string) => PLACES.indexOf(p as (typeof PLACES)[number]);
-/** "1 ten", "4 tens", "12 ones" ("ones" for any count but 1: "1 one"). */
 const count = (n: number, k: number) => `${n} ${n === 1 ? ONE[k] : PLACES[k]}`;
 const commas = (n: number) => n.toLocaleString("en-US");
 
-/** A number split into its places, highest place first: "4 tens and 12 ones". Leading 0 places are left out. */
 function placesText(digits: readonly number[]): string {
   let top = digits.length - 1;
   while (top > 0 && digits[top] === 0) top--;
@@ -39,7 +23,6 @@ function placesText(digits: readonly number[]): string {
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
 }
 
-/** The digits written so far, as "4 in the ones" or "2 in the tens and 4 in the ones". */
 function writtenText(written: readonly { k: number; digit: number }[]): string {
   const parts = [...written].sort((a, b) => b.k - a.k).map((w) => `${w.digit} in the ${PLACES[w.k]}`);
   return parts.length === 1 ? parts[0] : `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
@@ -55,22 +38,18 @@ type Add = Extract<WorkedStep, { kind: "add-column" }>;
 type Mul = Extract<WorkedStep, { kind: "multiply-digit" }>;
 type Div = Extract<WorkedStep, { kind: "divide-digit" }>;
 
-/** The column subtraction played out: each column's trade, the top number after it, and the digit written. */
 function subtractStates(pkg: OperationPackage): Map<string, Omit<ReviewStep, "step">> | null {
   const cols = pkg.steps.filter((s): s is Sub => s.kind === "subtract-column");
   if (cols.length === 0 || cols.some((c, i) => idx(c.place) !== i)) return null;
   const top = Number(pkg.operation.operands[0]);
   const cur = cols.map((c) => c.top);
   const written: { k: number; digit: number }[] = [];
-  /** Places that already got their 10 from a trade that passed through them (the 0s of 1002 − 4). */
   const got = new Set<number>();
   const out = new Map<string, Omit<ReviewStep, "step">>();
   for (const [i, c] of cols.entries()) {
     const bottom = c.bottom ?? 0;
     const parts: string[] = [];
     if (c.regrouped && !got.has(i)) {
-      // The trade as a child does it: the nearest place with something to give gives 1, each 0 place on the way gets 10
-      // and gives 1 on, and this place gets 10.
       let k = i + 1;
       while (k < cur.length && cur[k] === 0) k++;
       if (k >= cur.length) return null;
@@ -80,7 +59,6 @@ function subtractStates(pkg: OperationPackage): Map<string, Omit<ReviewStep, "st
       const trades = Array.from({ length: k - i }, (_, j) => k - j).map((m) => `1 ${ONE[m]} for 10 ${PLACES[m - 1]}`);
       parts.push(`trade ${trades.join(", then ")}: after the trade, ${commas(top)} is ${placesText(cur)}`);
     }
-    // Code's own column facts must agree with the play: else no state is given for this question.
     if (cur[i] !== c.top - (c.lent ? 1 : 0) + (c.regrouped ? 10 : 0)) return null;
     const result = cur[i] - bottom;
     const place = PLACES[i];
@@ -98,7 +76,6 @@ function subtractStates(pkg: OperationPackage): Map<string, Omit<ReviewStep, "st
   return out;
 }
 
-/** The column addition played out: each column's sum, its carry and the digits written. Also the rows of a product. */
 function addStates(pkg: OperationPackage): Map<string, Omit<ReviewStep, "step">> {
   const cols = pkg.steps.filter((s): s is Add => s.kind === "add-column");
   const written: { k: number; digit: number }[] = [];
@@ -125,7 +102,6 @@ function addStates(pkg: OperationPackage): Map<string, Omit<ReviewStep, "step">>
   return out;
 }
 
-/** A multiplication's digit steps and rows: each product, its carry and the row so far. */
 function multiplyStates(pkg: OperationPackage): Map<string, Omit<ReviewStep, "step">> {
   const out = new Map<string, Omit<ReviewStep, "step">>();
   const rows = new Map<string, number>();
@@ -161,7 +137,6 @@ function multiplyStates(pkg: OperationPackage): Map<string, Omit<ReviewStep, "st
   return out;
 }
 
-/** One step of any other kind: its own facts. Null when code has no plain state for it. */
 function otherState(pkg: OperationPackage, st: WorkedStep): Omit<ReviewStep, "step"> | null {
   switch (st.kind) {
     case "operate":
@@ -187,10 +162,6 @@ function otherState(pkg: OperationPackage, st: WorkedStep): Omit<ReviewStep, "st
   }
 }
 
-/**
- * Code's facts per step of the question's tutor kind, in work order. A step code has no plain state for still names its
- * work and result (the kind's own step text). Empty for a question no tutor kind teaches.
- */
 export function reviewSteps(pkg: OperationPackage): ReviewStep[] {
   let kind;
   try { kind = tutorKind(pkg); } catch { return []; }
@@ -198,7 +169,6 @@ export function reviewSteps(pkg: OperationPackage): ReviewStep[] {
   const states = new Map([...addStates(pkg), ...multiplyStates(pkg), ...(subtractStates(pkg) ?? [])]);
   return facts.map((f, i) => {
     const worked = pkg.steps.find((s) => s.id === f.id);
-    // A place-value kind's step names a place: its digit step is the package's step of that place.
     const placed = worked ?? pkg.steps.find((s) => (s.kind === "read-digit" || s.kind === "place-worth") && s.place === f.place);
     const state = states.get(f.id) ?? (placed ? otherState(pkg, placed) : null);
     if (state) return { step: i + 1, ...(state.place ?? f.place ? { place: state.place ?? f.place } : {}), operation: state.operation, operands: state.operands, value: state.value, after: state.after };
@@ -206,7 +176,6 @@ export function reviewSteps(pkg: OperationPackage): ReviewStep[] {
   });
 }
 
-/** The question's printed numbers split into places, before any work ("52 is 5 tens and 2 ones"), or null. */
 export function reviewStart(pkg: OperationPackage): string | null {
   const op = pkg.operation;
   if (op.kind !== "add" && op.kind !== "subtract" && op.kind !== "multiply") return null;

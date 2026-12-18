@@ -1,22 +1,24 @@
 import type { Ink, Rect } from "../contract";
-import { AXIS_WIDTH, RULE_WIDTH, gridRect, type LineGraph } from "../line-graph";
+import { gridOf } from "../graph-spec";
+import { AXIS_WIDTH, RULE_WIDTH, gridRect, lineGraphAxes, type LineGraph } from "../line-graph";
 import { PRINTED_ROLES as ROLE, type TypeRoleName } from "../type-roles";
 
 export function graphInk(area: Rect, graph: LineGraph): Ink[] {
   const { x, y, w, h } = gridRect(area);
-  const step = w / graph.cells;
+  const grid = gridOf(lineGraphAxes(graph));
+  const cells = grid.x.length - 1;
+  const step = w / cells;
   const labelEvery = Math.ceil(22 / step);
   const ink: Ink[] = [];
   const label = (rect: Rect, text: string, role: TypeRoleName, align: "left" | "center" | "right" = "center") =>
     ink.push({ kind: "text", rect, text, role, align });
   const rule = (rect: Rect) => ink.push({ kind: "fill", rect, color: "graph-grey" });
-  for (let i = 0; i <= graph.cells; i++) {
-    const col = graph.left + i, row = graph.bottom + graph.cells - i;
+  for (let i = 0; i <= cells; i++) {
+    const col = grid.x[i], row = grid.y[cells - i];
     const vx = x + i * step, hy = y + i * step;
     const vw = col === 0 ? AXIS_WIDTH : RULE_WIDTH, hh = row === 0 ? AXIS_WIDTH : RULE_WIDTH;
     rule({ x: vx - vw / 2, y: y - RULE_WIDTH / 2, w: vw, h: h + RULE_WIDTH });
     rule({ x: x - RULE_WIDTH / 2, y: hy - hh / 2, w: w + RULE_WIDTH, h: hh });
-    // The bottom left corner holds the y label of the bottom rule, so the x label of the left rule is left out there.
     if (col % labelEvery === 0 && i > 0) label({ x: vx - 10, y: y + h + 3, w: 20, h: 11 }, String(col), ROLE.graphNumber);
     if (row % labelEvery === 0) label({ x: x - 27, y: hy - 5.5, w: 22, h: 11 }, String(row), ROLE.graphNumber, "right");
   }

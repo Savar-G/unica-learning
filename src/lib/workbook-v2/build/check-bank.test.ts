@@ -39,14 +39,12 @@ const isWhole = (page: PageModel) => page.regions.some((r) => r.role === "qr");
 const pagesOf = (drawings: PageModel[][]) => drawings.flat();
 
 type Snapshot = typeof rawSnapshot;
-/** The example level with one row of two questions on each side, and a change. */
 const snapshotWith = (change: (s: Snapshot) => unknown = () => {}): Snapshot => {
   const snapshot = structuredClone(rawSnapshot);
   for (const side of [snapshot.sheets[0].front, snapshot.sheets[0].back]) side.rows = [{ ...side.rows[0], items: 2 }];
   change(snapshot);
   return snapshot;
 };
-/** The templates with two places on each side, because each place costs three drawings. */
 const SMALL: ReadonlyMap<string, PageTemplate> = new Map([...TEMPLATES].map(([id, template]) => {
   const sideWithTwoPlaces = (side: "front" | "back") => {
     return { frame: template.sides[side].frame, places: placesForPage(template, side, 2).slice(0, 2) };
@@ -65,7 +63,6 @@ const FRONT = 'Sheet "column-multiplication-1", front side, row "no-carry"';
 const BACK_ROW = rawSnapshot.sheets[0].back.rows[0].id;
 
 type StoryLevel = typeof inventedSnapshot & Record<string, unknown>;
-/** The sheet of word problems alone: one place a side for the questions of each side, and a change. */
 function storyLevel(front: string[], back: string[], change: (s: StoryLevel) => unknown = () => {}): StoryLevel {
   const s = structuredClone(inventedSnapshot) as StoryLevel;
   const sheet = s.sheets[2];
@@ -75,14 +72,12 @@ function storyLevel(front: string[], back: string[], change: (s: StoryLevel) => 
   change(s);
   return s;
 }
-/** The level with the Canadian region pack only, so that half as much is drawn. */
 const canadaOnly = (s: StoryLevel) => {
   s.regionPacks = s.regionPacks.filter((p) => p.id === "CA");
   s.questions = s.questions.filter((q) => (q as { regions?: string[] }).regions?.includes("CA") ?? true);
 };
 const STORY = 'Sheet "story-problems-1"';
 
-/** A copy of a template in which the places of some sides are changed. */
 function templateWith(id: string, change: (place: ItemPlace, index: number, side: "front" | "back") => unknown): ReadonlyMap<string, PageTemplate> {
   const template = structuredClone(SMALL.get(id));
   if (!template) throw new Error("no template");
@@ -97,7 +92,6 @@ describe("a good bank", () => {
     const report = await checkBank(snapshotWith(), renderer, { seeds: 5 });
     expect(report.problems).toEqual([]);
     const whole = pagesOf(renderer.drawn.render);
-    // Two rows, two sides each, with eight questions on each side. The widest questions of the rows differ, so each is drawn alone.
     expect(whole.every(isWhole)).toBe(true);
     expect(whole.map((p) => [p.side, p.regions.filter((r) => r.role === "slot").length])).toEqual([["front", 8], ["back", 8], ["front", 8], ["back", 8]]);
     expect(pagesOf(renderer.drawn.images).map((p) => p.regions.filter((r) => r.role === "slot").length)).toEqual(Array(32).fill(1));
@@ -126,12 +120,10 @@ describe("a good bank", () => {
     expect(await checkBank(snapshotWith(), fakeRenderer(), FEW)).toEqual(await checkBank(snapshotWith(), fakeRenderer(), FEW));
   });
 });
-/** An invented worked pair for the note of a side: the same sum as an addition and as a multiplication. */
 const PAIR = [
   { caption: "(Addition)", top: "23", sign: "+", bottom: "23", result: "46" },
   { caption: "(Multiplication)", top: "23", sign: "×", bottom: "2", result: "46" },
 ];
-/** The example level with 6 questions and a note with a worked pair on its front: its template has 8 places. */
 const pairSnapshot = () => {
   const snapshot = structuredClone(rawSnapshot);
   for (const row of snapshot.sheets[0].front.rows) row.items = 3;
@@ -141,22 +133,17 @@ const pairSnapshot = () => {
 
 describe("a side with fewer questions than places, and a note", () => {
   it("draws the note under its own rows, and leaves it out of the drawing of a question at every place", async () => {
-    // The tall panel of a worked pair does not fit under 8 stacks, but the side prints 6: the note stands under them.
     const renderer = fakeRenderer();
     const report = await checkBank(pairSnapshot(), renderer, { seeds: 1 });
     expect(report.problems).toEqual([]);
     const fronts = pagesOf(renderer.drawn.render).filter((p) => p.side === "front");
     const count = (p: PageModel, role: string) => p.regions.filter((r) => r.role === role).length;
     expect(fronts.filter((p) => count(p, "slot") === 8).every((p) => count(p, "note") === 0)).toBe(true);
-    // The drawing with the note has the 6 questions that the side prints, under the 8 slots of its template.
     const questions = (p: PageModel) => new Set(p.regions.map((r) => r.item).filter(Boolean)).size;
     expect(fronts.filter((p) => count(p, "note") === 1).map(questions)).toEqual([6, 6]);
   });
 
   it("still puts the note in the drawing at every place when the side fills every place", async () => {
-    // A side of 8 stacks prints its note under the last place of the template: that drawing is the page of the side, and its
-    // note does not fit above the QR code there. Each row of the front is refused with it on the front of the drawing; a
-    // note prints only on its own side, so the back of the drawing has the questions and no note.
     const full = structuredClone(rawSnapshot);
     Object.assign(full.sheets[0].front, { note: { text: "Write the carry above the tens." } });
     const { problems } = await checkBank(full, fakeRenderer(), { seeds: 1 });
@@ -202,7 +189,6 @@ describe("the texts of a row", () => {
   });
 
   it("have every digit in each place of a stack that a shape with no list can fill, on both sides", () => {
-    // The widest question is 5 + 5 with the answer 10: another one may be 12 - 5, with a digit in the tens of its top line.
     const shape: Shape = { ...mul(), worstCase: () => ({ question: null, answer: { parts: [{ name: "answer", kind: "whole-number", value: "10" }] } }), face: () => ({ kind: "column", top: "5", sign: "-", bottom: "5" }) };
     const template = SMALL.get("columns-2x4");
     if (!template) throw new Error("no template");
@@ -239,7 +225,6 @@ describe("the texts of a row", () => {
   it("of a shape with no list have as many digits as the longest number of its question, also one that is not printed", async () => {
     const { report, texts } = await measured(rowOf("sequences-2x2", "count.skip", { step: { min: 2, max: 2 }, direction: "up", start: { min: 92, max: 92 }, offStep: "never", terms: { min: 5, max: 5 }, blanks: { min: 1, max: 1 }, places: { min: 5, max: 5 } }));
     expect(report.problems).toEqual([]);
-    // 92, 94, 96, 98 and a blank for 100: each place may hold three digits, whichever they are.
     expect(texts.has("100")).toBe(false);
     expect([...texts]).toEqual(expect.arrayContaining(["000", "444", "999"]));
   });
@@ -292,7 +277,6 @@ describe("a bank of bar models, and the time log", () => {
   const barsOf = (limits: object) => snapshotWith((s) => {
     for (const [i, side] of [s.sheets[0].front, s.sheets[0].back].entries()) Object.assign(side, { template: "figures-1x4", rows: [{ id: `bars-${i}`, shape: "figure.bar", limits, items: 2 }] });
   });
-  /** The numbers in the bars of a page. */
   const barTexts = (page: PageModel) => page.regions.filter((r) => r.role === "question").flatMap((r) => {
     const bars = r.ink.filter((i) => i.kind === "outline").length;
     return r.ink.filter((i) => i.kind === "text").slice(0, bars).map((i) => (i.kind === "text" ? i.text : ""));
@@ -304,16 +288,13 @@ describe("a bank of bar models, and the time log", () => {
     const report = await checkBank(barsOf(SMALL_BARS), renderer, { seeds: 1, templates: SMALL });
     expect(report.problems).toEqual([]);
     const { samples } = report.checked;
-    // Each side: 5 seeds, less those that give a question twice or a widest one (bars of 20).
     expect(samples).toBeGreaterThanOrEqual(6);
     expect(samples).toBeLessThanOrEqual(2 * FIGURE_SAMPLE_SEEDS);
-    // Each question is drawn on a front and a back page, with every check of a book: 2 widest questions a side, and the samples.
     const whole = pagesOf(renderer.drawn.render);
     expect(whole).toHaveLength(2 * (2 * 2 + samples));
     const numbers = new Set(whole.flatMap(barTexts));
     expect(numbers.has("20")).toBe(true);
     expect([...numbers].filter((n) => n !== "20").length).toBeGreaterThan(2);
-    // A question of a seed is drawn alone too, at each place of its side.
     expect(pagesOf(renderer.drawn.images).filter((p) => barTexts(p).some((n) => n !== "20")).length).toBeGreaterThan(4);
   });
 
@@ -333,7 +314,6 @@ describe("a bank of bar models, and the time log", () => {
     for (const side of ["front", "back"] as const) {
       const shown = texts.filter((t) => t.side === side && t.ink.kind === "text");
       for (const d of "0123456789") {
-        // One width of a bar for each count of bars, at each of the four places.
         const widths = new Set(shown.filter((t) => t.ink.kind === "text" && t.ink.text === d.repeat(2)).map((t) => t.ink.rect.w));
         expect(widths.size).toBe(5);
       }
@@ -352,9 +332,7 @@ describe("a bank of bar models, and the time log", () => {
     }); } });
     const { problems } = await checkBank(snapshotWith(), marked, FEW);
     expect(problems.join("\n")).toMatch(/^Sheet "column-multiplication-1", front side, row "no-carry": Page 381: the image has ink that the model does not have, at \(\d+, \d+\) in the box "start" of the time-log\.$/m);
-    // A failed drawing is made again row by row, so the same pages come more than once.
     expect(new Set(pagesOf(marked.drawn.render).map((p) => `${p.side} ${p.captures.map((c) => c.kind).join()}`))).toEqual(new Set(["front time-log", "back "]));
-    // A question that is drawn alone has no time log.
     expect(pagesOf(marked.drawn.images).every((p) => p.captures.length === 0 && !p.regions.some((r) => r.role === "capture"))).toBe(true);
   });
 });
@@ -376,7 +354,6 @@ describe("a bank of word problems", () => {
         expect(changed.map((t) => tokenText(t).replace(/\d/g, "#"))).toEqual(tokens.map((t) => tokenText(t).replace(/\d/g, "#")));
         for (const t of changed) {
           expect(tokenText(t).replace(/\D/g, "")).toMatch(new RegExp(`^${d}*$`));
-          // What Typst draws is the nodes: they hold the same digit, and the text that the checks match is theirs.
           if (t.notation) expect([notationNumbers(t.notation).join("").replace(new RegExp(String(d), "g"), ""), t.pieces]).toEqual(["", [notationText(t.notation)]]);
         }
       });
@@ -388,7 +365,6 @@ describe("a bank of word problems", () => {
     if (!bank.ok || !bank.snapshot.stories) throw new Error("no stories");
     const sheet = bank.snapshot.sheets.get("story-problems-1")!;
     const labels = (side: "front" | "back") => storyCombos(sheet[side].rows[0], bank.snapshot.stories!).map((c) => c.label);
-    // A question with no word of a region prints the same text in both regions, and is drawn one time.
     expect(labels("front")).toEqual([
       ...["bakery-boxes", "station-crates"].flatMap((s) => ["packs", "holds"].map((p) => `question "muffin-boxes", phrasing "${p}", scenario "${s}", region "CA"`)),
       ...["class-stickers", "rocket-snacks"].flatMap((s) => ["takes", "gives"].map((p) => `question "half-of-them", phrasing "${p}", scenario "${s}", region "CA"`)),
@@ -400,7 +376,6 @@ describe("a bank of word problems", () => {
       ...["saves", "finds"].map((p) => `question "toonie-savings", phrasing "${p}", scenario "piggy-bank", region "CA"`),
       ...["trades", "jar"].map((p) => `question "nickels-to-pennies", phrasing "${p}", scenario "piggy-bank", region "US"`),
     ]);
-    // The widest numbers: the largest of each slot inside the limits of the scenario.
     const crates = storyCombos(sheet.front.rows[0], bank.snapshot.stories!).find((c) => c.label.includes('"station-crates"'))!;
     expect(crates.item.question.slots).toEqual([{ name: "groups", value: 6 }, { name: "each", value: 10 }]);
   });
@@ -424,12 +399,10 @@ describe("a bank of word problems", () => {
     const renderer = fakeRenderer();
     const report = await checkBank(storyLevel(["muffin-boxes", "ribbon-cut"], ["half-of-them"]), renderer, { seeds: 2, templates: SMALL });
     expect(report.problems).toEqual([]);
-    // 4 + 4 combinations on the front and 4 on the back, each on both pages of its side, and alone at each of its 4 places.
     expect(report.checked).toMatchObject({ sheets: 1, rows: 2, pages: 24, alone: 48, questions: 2 * 2 * 4 });
     const flows = pagesOf(renderer.drawn.report).flatMap((p) => p.regions.flatMap((r) => r.ink)).filter((i) => i.kind === "flow");
     const text = (i: (typeof flows)[number]) => (i.kind === "flow" ? i.tokens.map((t) => t.pieces.join("")).join(" ") : "");
     const eights = flows.filter((i) => text(i) === "There are 8 boxes at the bakery. Each one holds 88 muffins. How many muffins are there in all?");
-    // The flow is the live width less the column of the number: 470 - 57.6 points.
     expect(eights.map((i) => i.rect.w)).toEqual([412.4 - 0.021 * 13]);
     expect(new Set(flows.filter((i) => text(i).startsWith("There are ") && text(i).includes(" boxes at the bakery.")).map(text)).size).toBe(10);
   });
@@ -537,7 +510,6 @@ describe("a bank with a problem", () => {
     expect((await checkBank(snapshotWith(), fakeRenderer(), options)).problems).toEqual([FRONT, `Sheet "column-multiplication-1", back side, row "${BACK_ROW}"`].map((owner) => `${owner}: nothing was drawn, because the shape gives no form of its questions.`));
   });
 
-  /** The bank check when the image of question 2 of the back side, drawn alone, is another one. */
   const withAlone = async (image: (page: PageModel) => Uint8Array) => (await checkBank(snapshotWith(), fakeRenderer({ images: (out, pages) => {
     const at = pages.findIndex((p) => p.side === "back" && p.regions.some((r) => r.id.endsWith("/slot-2")));
     if (at >= 0) out[at] = image(pages[at]);
@@ -592,7 +564,6 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
   beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "workbook-v2-bank-")); });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-  /** A level with a side of each template, with one row on each side. The sequences have few forms. */
   function allTemplates() {
     const [times, , groups, missing, long] = factsSnapshot.sheets;
     const pairs = [
@@ -608,8 +579,6 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
   }
 
   it("accepts and builds a word problem that fills the three lines of 12 points of engine s24, which a frozen bank may hold", async () => {
-    // An invented phrasing that s24 (12 points, three lines) took: in a box of the same 68 points, the 13 points of the story
-    // role put its last words below the box. A story that the bank check accepts must build.
     const phrasing = (id: string, start: string) => ({ id, tokens: `${start}, before opening the shop, the [place] [verb] [groups] [containers] for the school fair. She puts [each] [things] in each container before she puts everything on the counter for the fair. How many [things] are in the containers altogether?`.split(" ").map((word) => ({ word })) });
     const level = storyLevel(["muffin-boxes"], ["muffin-boxes"], (s) => {
       canadaOnly(s);
@@ -624,9 +593,6 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
   });
 
   it("finds the ink of carry places, carry boxes and a worked pair, each fill under its own border and rule", async () => {
-    // Before engine s30, a fill was only drawn when no other ink but text stood on it: the grey border of a carry place and
-    // the rule of a stack of a worked pair made the image check say that its fill had no ink. The note after row 1 moves
-    // row 3 beside the QR code (beside-frame.ts), and the dashed borders are read back from the image and the PDF.
     const input = exampleSheetInput();
     const snapshot = input.snapshot as typeof rawSnapshot;
     const front = snapshot.sheets[0].front as { rows: { limits: unknown }[]; method?: string; note?: unknown };
@@ -646,8 +612,6 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
   });
 
   it("finds a grey carry box of step 2 that Typst draws with its digit and its border and no grey", async () => {
-    // Disproved if the image check passes a page whose Typst image has no grey under the "+" carry of step 2: the digit and
-    // the border cover the box, and only the paper between the strokes of the digit shows that the grey is not there.
     const input = exampleSheetInput();
     const front = (input.snapshot as typeof rawSnapshot).sheets[0].front as { rows: { limits: unknown }[] };
     for (const row of front.rows) row.limits = structuredClone(front.rows[1].limits);
@@ -671,9 +635,6 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
   });
 
   it("a text that is too wide is found: a title, and a number that no seed prints but the limits admit", async () => {
-    // (An instruction wider than the content is refused when the snapshot is read: snapshot.test.ts.)
-    // Geist Mono gives each digit 0.6 of the size: "5" fits a cell of 15 points and "20" does not. The cells stay side by side,
-    // up to the area.
     const templates = templateWith("facts-2x10", (p) => {
       if (!("forms" in p)) return;
       let { x } = p.forms[0].at(-1)?.area?.reach ?? { x: 0 };
@@ -769,8 +730,6 @@ describe("the freeze of a draft", () => {
     change(draft);
     return draft;
   };
-  /** Both sheets with one row of two questions a side, for the templates of two places: little to draw. */
-  /** A row of word problems keeps its first question, which every region has, in one place. */
   const cut = (d: Draft) => {
     for (const sheet of d.sheets) {
       for (const side of [sheet.front, sheet.back] as { rows: { shape: string; limits: unknown; items: number }[] }[]) {
@@ -779,10 +738,8 @@ describe("the freeze of a draft", () => {
       }
     }
   };
-  // The content is what these tests look at: the drawings of sampled seeds have tests of their own.
   const QUICK = { seeds: 1, figureSamples: 0, templates: SMALL };
   const SENTINEL = "made-up-source-7f3a: page 12 of an invented book";
-  /** More notes, with a made-up source: at the level, a topic, a sheet, a side and a row. */
   const notes = (d: Draft) => {
     const [mul, bars] = d.sheets as Record<string, unknown>[];
     Object.assign(d, { basis: { source: SENTINEL } });
@@ -790,7 +747,6 @@ describe("the freeze of a draft", () => {
     Object.assign(mul, { basis: [SENTINEL, { deeper: SENTINEL }] });
     Object.assign((bars as { back: object }).back, { basis: { note: SENTINEL } });
     Object.assign((mul as { front: { rows: object[] } }).front.rows[0], { basis: { photo: SENTINEL, page: 12 } });
-    // A question, a scenario and a region pack hold notes of their own.
     Object.assign(d.questions[1], { basis: { source: SENTINEL } });
     Object.assign(d.scenarios[2], { basis: SENTINEL });
     Object.assign(d.regionPacks[1], { basis: [SENTINEL] });
@@ -822,13 +778,11 @@ describe("the freeze of a draft", () => {
     if (!bank.ok) throw new Error(bank.problems.join("\n"));
     const capacity = capacityOf(bank.snapshot.sheets);
     const bars = capacity.find((c) => c.sheet === "equal-groups-1");
-    // Counted by hand: 2 or 3 bars of 2 to 20 with a total up to 60 are 19 + 19; 4 to 6 bars of 2 to 25 are 3 x 24; and so on.
     expect(bars?.rows.map(({ row, side, items, possible, attemptsWithoutRepeat }) => [row, side, items, possible, attemptsWithoutRepeat])).toEqual([
       ["two-or-three-bars", "front", 2, 38, 19], ["four-to-six-bars", "front", 2, 72, 36], ["larger-bars", "back", 2, 123, 61], ["five-or-six-bars", "back", 2, 180, 90],
     ]);
     expect(bars).toMatchObject({ attemptsWithoutRepeat: 19, warnings: [] });
     expect(capacity.map((c) => c.sheet)).toEqual(["column-multiplication-1", "equal-groups-1", "story-problems-1"]);
-    // A story counts its defined questions: one with other numbers is the same story. Each region has 3 for 3 places.
     const stories = capacity.find((c) => c.sheet === "story-problems-1");
     expect(stories?.rows.map(({ row, possible, attemptsWithoutRepeat }) => [row, possible, attemptsWithoutRepeat])).toEqual([["one-step", 3, 1], ["two-steps", 3, 1]]);
   });
@@ -857,7 +811,6 @@ describe("the freeze of a draft", () => {
   it("counts shared questions once across rows of a sheet, whether their limits match or overlap", async () => {
     const fourA = { groups: { min: 2, max: 2 }, size: { min: 2, max: 5 }, product: { min: 4, max: 20 } };
     const fourB = { groups: { min: 2, max: 2 }, size: { min: 3, max: 6 }, product: { min: 4, max: 20 } };
-    // Four rows of two places all sharing the same four questions: even one attempt repeats.
     const shared = draftWith((d) => {
       d.topics[0].sheets = ["equal-groups-1"];
       d.sheets = [d.sheets[1]];
@@ -869,7 +822,6 @@ describe("the freeze of a draft", () => {
     expect(result.capacity[0].attemptsWithoutRepeat).toBe(0);
     expect(result.capacity[0].warnings).toEqual(['Sheet "equal-groups-1", rows "two-or-three-bars", "four-to-six-bars", "larger-bars", "five-or-six-bars": together their limits allow 4 questions for 8 places, so one attempt of the sheet repeats a question across these rows.']);
 
-    // Two rows with different but overlapping limits (4 questions each, 5 in their union) for 4 places -> 1 attempt.
     const overlap = draftWith((d) => {
       const [, sheet] = d.sheets;
       sheet.front.rows = [{ ...sheet.front.rows[0], limits: fourA, items: 2 }];
@@ -881,7 +833,6 @@ describe("the freeze of a draft", () => {
     expect(bars.attemptsWithoutRepeat).toBe(1);
     expect(bars.warnings).toEqual(['Sheet "equal-groups-1", rows "two-or-three-bars", "larger-bars": together their limits allow 5 questions for 4 places, so the next attempt of the sheet repeats questions across these rows.']);
 
-    // Listed shapes (fact.mul) share questions across rows too.
     const listed = structuredClone(factsSnapshot);
     const factsA = { tables: [3], second: { min: 1, max: 4 }, result: { min: 0, max: 100 }, order: "mixed" };
     const factsB = { tables: [3], second: { min: 2, max: 5 }, result: { min: 0, max: 100 }, order: "mixed" };
@@ -896,7 +847,6 @@ describe("the freeze of a draft", () => {
     expect(facts.exact).toBe(true);
     expect(facts.warnings).toEqual(['Sheet "times-facts", rows "f", "b": together their limits allow 5 questions for 4 places, so the next attempt of the sheet repeats questions across these rows.']);
 
-    // Bounded figure.bar pools up to 490 questions are enumerated in full: 490 union / 8 places = 61 exact attempts.
     const wideBars = draftWith((d) => {
       const [, sheet] = d.sheets;
       const mins = [2, 3, 4, 5];
@@ -910,7 +860,6 @@ describe("the freeze of a draft", () => {
     const [, wideBarCap] = capacityOf(wideBank.snapshot.sheets);
     expect(wideBarCap).toMatchObject({ attemptsWithoutRepeat: 61, exact: true, warnings: [] });
 
-    // More than 12 distinct limit groups: exact bipartite solver catches a 3-row bottleneck among 13 groups.
     const thirteen = structuredClone(factsSnapshot);
     const makeRow = (id: string, table: number, min: number, max: number) => ({ id, shape: "fact.mul", items: 1, limits: { tables: [table], second: { min, max }, result: { min: 0, max: 100 }, order: "mixed" } });
     thirteen.sheets[0].front.rows = [
@@ -939,7 +888,6 @@ describe("the freeze of a draft", () => {
     expect(thirteenCap.exact).toBe(true);
     expect(thirteenCap.warnings).toEqual(['Sheet "times-facts", rows "t3-a", "t3-b", "t3-c": together their limits allow 5 questions for 3 places, so the next attempt of the sheet repeats questions across these rows.']);
 
-    // Huge non-listed overlapping pools (> 500 questions each) report exact: false (upper bound) instead of claiming exact capacity.
     const huge = structuredClone(wideSnapshot);
     const bigLimits = (aMin: number) => ({ digits: { min: 4, max: 4 }, a: { min: aMin, max: 9999 }, b: { min: 2, max: 9 }, carries: { min: 0, max: 3 }, carryIntoTens: { min: 0, max: 8 }, carryIntoHundreds: { min: 0, max: 8 }, carryIntoThousands: { min: 0, max: 8 }, product: { min: 2000, max: 89991 }, zeroInProduct: "allowed", wholeTens: "allowed" });
     huge.sheets[0].front.rows = [{ id: "big-a", shape: "mul.column", items: 2, limits: bigLimits(1000) }];
@@ -949,7 +897,6 @@ describe("the freeze of a draft", () => {
     const [hugeCap] = capacityOf(hugeBank.snapshot.sheets);
     expect(hugeCap.exact).toBe(false);
 
-    // An overlapping row with its own warning (A: 3 places from 2..6, 1 attempt alone) must not hide a shared conflict between B and C (1 place each from 1..2).
     const hidden = structuredClone(factsSnapshot);
     hidden.sheets[0].front.rows = [
       { id: "b", shape: "fact.mul", items: 1, limits: { tables: [3], second: { min: 1, max: 2 }, result: { min: 0, max: 100 }, order: "mixed" } },
@@ -1018,7 +965,6 @@ describe("the freeze of a draft", () => {
   it("asks for 20 topics of 10 sheets only for a full level", () => expect(FULL_LEVEL).toEqual({ topics: 20, sheets: 10 }));
 
   it("measures each title before the drawings, against the place that the heading leaves it beside the time field", () => {
-    // A code of 4 characters leaves 213.75 points, one of 3 leaves 222.75.
     expect(headingTexts(frame("front").heading, "3-12", true).title.w).toBe(213.75);
     expect(headingTexts(frame("front").heading, "3-1", true).title.w).toBe(222.75);
     const topics = [
@@ -1028,14 +974,10 @@ describe("the freeze of a draft", () => {
       { code: "3-14", title: "Mixing different operations with whole numbers and positive fractions in one practice session" },
     ];
     expect(titleFit({ topics }).problems.map((p) => p.slice(0, 12))).toEqual(['Topic "3-13"', 'Topic "3-14"']);
-    // The advances of the letters in Geist SemiBold, with no room for kerning.
     expect(roleAdvanceWidth("Add and subtract warm-up", PRINTED_ROLES.heading)).toBeCloseTo(roleTextWidth("Add and subtract warm-up", PRINTED_ROLES.heading) / 1.02, 9);
   });
 
   describe("a title whose estimate is within 3% of its place", () => {
-    // The estimate sums advances and Typst shapes the line, so it is wrong both ways near the place (213.75 points beside a
-    // code of 4 characters). The approved titles of 4-13 and 8-12 sum to 214.66 and 214.63 and draw at 211.11 and 209.35:
-    // they fit. "Count each value in 3 -> 7 -> 11" sums to 212.74 and draws at 217.14: it does not.
     const near: [string, string, number][] = [["4-13", "Dividing by any 2-digit number", 214.66], ["8-12", "Multiplying terms with powers", 214.63], ["3-20", "Count each value in 3 -> 7 -> 11", 212.74]];
 
     it.each(near)("%s \"%s\" is not refused before the drawings: a warning names it and says that the drawn check decides", (code, title, width) => {
@@ -1047,7 +989,6 @@ describe("the freeze of a draft", () => {
     it("wraps a clearly overwide title and accepts a shorter title without warning", () => {
       const code = "3-20";
       const at = (title: string) => roleAdvanceWidth(title, PRINTED_ROLES.heading) / 213.75;
-      // 4.2% and 9.4% over: two lines fit. 5.7% under: no warning.
       expect([at("Dividing by any 2-digit numbers"), at("Starting division: missing factors"), at("Divide by any 2-digit number")].map((r) => Math.round(r * 1000) / 1000)).toEqual([1.042, 1.094, 0.943]);
       expect(titleFit({ topics: [{ code, title: "Dividing by any 2-digit numbers" }] })).toEqual({ problems: [], warnings: [] });
       expect(titleFit({ topics: [{ code, title: "Divide by any 2-digit number" }] })).toEqual({ problems: [], warnings: [] });
@@ -1103,7 +1044,6 @@ describe("the freeze of a draft", () => {
   });
 
   it("refuses a problem of the bank check, with its sheet, side and row", async () => {
-    // One sheet of one row a side, so that little is drawn.
     const draft = draftWith((d) => {
       d.topics[0].sheets = ["column-multiplication-1"];
       d.sheets = [d.sheets[0]];

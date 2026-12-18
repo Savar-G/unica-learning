@@ -1,14 +1,3 @@
-// npm run workbook:v2:fixture - turns a reported bug into a failing fixture in one command (docs/workbook-v2-golden-replay.md).
-//   --name NAME             the file name of the fixture: small letters, digits and dashes
-//   --failure TEXT          what is wrong, in words
-//   --expect WHAT           what must be true once it is fixed: builds | replays | refused=TEXT | page-text=N:TEXT | no-page-text=N:TEXT
-//   --input FILE            a book input: { snapshot, book } or a saved input of format 1, with [--expected FILE] (ReplayExpected)
-//   --bundle FOLDER         a replay bundle: FOLDER/input.json and FOLDER/expected.json
-//   --workbook UUID         a published book from Supabase (SUPABASE_URL and SUPABASE_SECRET_KEY)
-//   --out FOLDER            where the fixture goes (default: src/lib/workbook-v2-publish/bug-fixtures)
-//   --renderer fake|typst   the renderer the fixture runs with (default: typst for replays, else fake)
-// The fixture is written only when it fails today. Inside a git repository it is written only for an invented book: a
-// real family's book (any --workbook of a family) goes to a folder outside every git repository.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";

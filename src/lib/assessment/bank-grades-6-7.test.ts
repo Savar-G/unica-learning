@@ -30,8 +30,6 @@ describe("grade 6-7 tests from the default bank", () => {
     }
   });
 
-  // D-156: Grades 8 and 9 take this band (D-158: Grade 8 starts at level 8, Grade 9 at level 9), so their routes keep the
-  // same counts.
   it.each([6, 7, 8, 9] as Grade[])("grade %i: every route has 10 suitable required-work questions and four report areas", (grade) => {
     for (const province of PROVINCES) {
       for (const seed of SEEDS.slice(0, 60)) {
@@ -51,11 +49,6 @@ describe("grade 6-7 tests from the default bank", () => {
   });
 });
 
-/**
- * A "greatest or least fraction" question (#187): asked for the greatest, the numerator error picks the biggest
- * numerator and the denominator error (F1) the biggest denominator. Asked for the least, F1 picks the smallest
- * denominator, and the answer has the biggest one.
- */
 function expectFractionErrors(q: Question) {
   const parts = (value: string) => value.split("/").map(Number);
   const numerators = q.choices!.map((c) => parts(c)[0]);
@@ -111,25 +104,18 @@ describe("the grades 6-7 bank", () => {
 
   it("makes comparison distractors follow their named error", () => {
     for (const seed of SEEDS) {
-      // The template asks for the least or the greatest decimal (#187); the hundredths choice drops the zero only
-      // when the least is asked.
       const least = fillTemplate(BANK.find((t) => t.id === "g67-5-least-decimal")!, seed);
       expect(least.wrong.filter((w) => w.misconception === "F6")).toHaveLength(1);
       expect(least.wrong.find((w) => w.misconception === (least.values.least ? "zero-placeholder" : "decimal-order"))?.value)
         .toBe(String((least.values.t * 10 + least.values.u) / 100));
       expectFractionErrors(fillTemplate(BANK.find((t) => t.id === "g67-5-greatest-fraction")!, seed));
-      // "Longer is larger" (F6) picks the longest-looking decimal: the largest hundredths when the greatest is asked,
-      // the tenths when the least is asked (#187).
       const decimals = fillTemplate(BANK.find((t) => t.id === "g67-5-greatest-decimal")!, seed);
       const f6 = decimals.wrong.filter((w) => w.misconception === "F6").map((w) => Number(w.value));
       const hundredths = decimals.choices!.map(Number).filter((x) => Math.round(x * 100) % 10 !== 0);
       expect(f6, `seed ${seed}`).toEqual([decimals.values.greatest ? Math.max(...hundredths) : decimals.values.t / 10]);
       if (decimals.values.greatest) {
-        // The least choice of all is "more and less mixed up", not an intermediate pick.
         expect(decimals.wrong.find((w) => Number(w.value) === Math.min(...hundredths))?.misconception, `seed ${seed}`).toBe("more-less");
       }
-      // Lining numbers up by their first digit (digit-compare) picks the first in text order: the least when asked for
-      // the least, the greatest when asked for the greatest (#187).
       const large = fillTemplate(BANK.find((t) => t.id === "g67-6-greatest-large")!, seed);
       const byText = [...large.choices!].sort((x, y) => x.replace(/,/g, "").localeCompare(y.replace(/,/g, "")));
       const firstDigitPick = large.values.greatest ? byText[byText.length - 1] : byText[0];
@@ -414,7 +400,6 @@ describe("the grades 6-7 bank", () => {
         const level = t.grades[p as keyof typeof t.grades] as number;
         expect(level, `${t.id} ${p}`).toBeGreaterThanOrEqual(0);
         expect(level, `${t.id} ${p}`).toBeLessThanOrEqual(9);
-        // A BC level 9 template is grade 9 in every province: no one meets it before their grade 9 test.
         if (t.grades.BC === 9) expect(level, `${t.id} ${p}`).toBe(9);
       }
       expect(t.grades.BC === 9, t.id).toBe(t.id.startsWith("g67-9-"));
@@ -423,7 +408,6 @@ describe("the grades 6-7 bank", () => {
   });
 
   it("holds enough BC templates for 42 places at level 8 and at level 9 in every report area, without repeats (D-158)", () => {
-    // Stage 1 and one form: 21 + 21 places, number first in the rotation (6 + 6), the other areas 5 + 5.
     const need = { number: 12, fractions: 10, algebra: 10, shapes: 10 } as const;
     for (const level of [8, 9]) {
       for (const [strand, n] of Object.entries(need)) {
@@ -449,8 +433,6 @@ describe("the grades 6-7 bank", () => {
   });
 });
 
-// #76 acceptance: corrections from the checker findings, each checked against the current official curriculum
-// (scripts/template-check/triage.md cites the outcome for every row).
 describe("primary-source corrections from the #76 checker run", () => {
   const byId = (id: string) => BANK.find((t) => t.id === id)!;
   const levels = (id: string) => PROVINCES.map((p) => fillTemplate(byId(id), 0, p).level);
@@ -460,66 +442,47 @@ describe("primary-source corrections from the #76 checker run", () => {
   });
 
   it.each([
-    // [id, BC, AB, SK, MB, ON, other]; sources in the comments.
-    // AB MAT4-OI1-GQ4-LO1-KO1-SP and ON4 B2.6: three-digit by one-digit division with a remainder.
     ["g67-5-share-remainder", [5, 4, 5, 5, 4, 5]],
-    // AB MAT4-OI1-GQ5-LO1-KO1-SP compares fractions; ON5 B1.4 stops at twelfths, the choices reach 36ths (ON6 B1.3).
     ["g67-5-greatest-fraction", [5, 4, 5, 5, 6, 5]],
-    // One-step addition and subtraction with an unknown: AB MAT3-OI2-GQ1-LO1-KO2-SP, SK P3.2, MB 3.PR.3, ON2 C2.2-C2.3.
     ["g67-5-equation-add", [5, 3, 3, 3, 2, 5]],
     ["g67-5-equation-subtract", [5, 3, 3, 3, 2, 5]],
     ["g67-6-balance-box", [6, 3, 3, 3, 2, 6]],
-    // Totals reach 175: ON3 C2.3 uses equivalent relationships for whole numbers up to 1000.
     ["g67-6-equation-plus", [6, 3, 3, 3, 3, 6]],
-    // AB MAT4-OI2-GQ1-LO1-KO2-SP one-operation equations, products past 100.
     ["g67-5-equation-multiply", [5, 4, 5, 5, 5, 5]],
     ["g67-6-equation-times", [6, 4, 5, 5, 6, 6]],
-    // In words, with one-digit factors: AB4 and ON4 B2.6; SK N5 and MB 5.N division of three-digit numbers.
     ["g67-6-equation-words", [6, 4, 5, 5, 4, 6]],
-    // AB MAT4-OI2-GQ1-LO1-KO2-SP, SK P4.2, MB 4.PR.6 (one-step equations), products within 100.
     ["g67-6-equation-check", [6, 4, 4, 4, 5, 6]],
-    // AB MAT5-OI2-GQ1-LO1-KO3-SP, SK P5.2, MB 5.PR.2: write a one-step equation for a story.
     ["g67-6-story-equation", [6, 5, 5, 5, 6, 6]],
-    // AB MAT5-OI2-GQ1-LO1-KO2-SP and ON5 C2.2 evaluate an expression for a given value.
     ["g67-6-nth-term", [6, 5, 6, 6, 5, 6]],
     ["g67-6-evaluate", [6, 5, 7, 7, 5, 6]],
-    // AB MAT5-OI1-GQ5-LO1-KO1-SP and ON5 B1.3 (halves through twelfths) convert improper fractions and mixed numbers.
     ["g67-6-improper-to-mixed", [6, 5, 6, 6, 5, 6]],
     ["g67-6-mixed-to-improper", [6, 5, 6, 6, 5, 6]],
     ["g67-6-count-parts", [6, 5, 6, 6, 5, 6]],
-    // AB MAT4-OI1-GQ5-LO1-KO1-SP compares and orders fractions.
     ["g67-6-greatest-fraction", [6, 4, 5, 5, 6, 6]],
-    // AB MAT3-OI5-GQ1-LO1-KO2-SP: perimeter of a polygon with every side given.
     ["g67-6-l-shape-perimeter", [6, 3, 3, 3, 3, 6]],
-    // AB MAT6-OI1-GQ5-LO1-KO1-SP converts quotient fractions to decimals.
     ["g67-7-fraction-to-decimal", [7, 6, 7, 7, 7, 7]],
-    // AB MAT5-OI2-GQ1-LO1-KO2-SP evaluates an expression by substitution.
     ["g67-7-evaluate-relation", [7, 5, 7, 7, 5, 7]],
     ["g67-8-combine-expression", [8, 5, 7, 7, 5, 8]],
-    // Two-operation equations: AB MAT5-OI2-GQ1-LO1-KO3-SP; ON6 C2.3 (equations with multiple terms, whole numbers).
     ["g67-7-two-step-plus", [7, 5, 7, 7, 6, 7]],
     ["g67-7-two-step-minus", [7, 5, 7, 7, 6, 7]],
     ["g67-7-two-step-divide", [7, 5, 7, 7, 6, 7]],
     ["g67-7-two-step-story", [7, 5, 7, 7, 6, 7]],
     ["g67-7-check-solution", [7, 5, 7, 7, 6, 7]],
     ["g67-7-balance-boxes", [7, 5, 7, 7, 6, 7]],
-    // AB MAT5-OI2-GQ1-LO1-KO3-SP writes equations with one or two operations.
     ["g67-7-story-equation", [7, 5, 7, 7, 6, 7]],
-    // Review-flag triage (scripts/template-check/triage.md).
-    ["g67-5-groups-needed", [5, 6, 6, 5, 5, 5]], // two-digit divisors: AB MAT6-OI1-GQ4; SK N5.3 one-digit only
-    ["g67-5-make-change", [5, 4, 4, 4, 5, 5]], // AB MAT4-OI1-GQ2, SK N4.8, MB 4.N.11
-    ["g67-5-equivalent-fraction", [5, 4, 5, 5, 6, 5]], // AB MAT4-OI1-GQ5
+    ["g67-5-groups-needed", [5, 6, 6, 5, 5, 5]],
+    ["g67-5-make-change", [5, 4, 4, 4, 5, 5]],
+    ["g67-5-equivalent-fraction", [5, 4, 5, 5, 6, 5]],
     ["g67-5-missing-numerator", [5, 4, 5, 5, 6, 5]],
-    ["g67-5-greatest-decimal", [5, 4, 5, 5, 5, 5]], // AB MAT4-OI1-GQ1
-    ["g67-5-decimal-as-fraction", [5, 4, 4, 4, 5, 5]], // AB grade 4, denominators 10 or 100
-    ["g67-5-elapsed-time", [5, 4, 5, 5, 4, 5]], // AB MAT4-OI7-GQ1
-    ["g67-5-solid-from-faces", [5, 4, 3, 3, 3, 5]], // AB MAT4-OI3, SK SS3.4, MB 3.SS.6, ON3 E1.1
+    ["g67-5-greatest-decimal", [5, 4, 5, 5, 5, 5]],
+    ["g67-5-decimal-as-fraction", [5, 4, 4, 4, 5, 5]],
+    ["g67-5-elapsed-time", [5, 4, 5, 5, 4, 5]],
+    ["g67-5-solid-from-faces", [5, 4, 3, 3, 3, 5]],
     ["g67-5-solid-count", [5, 5, 3, 3, 3, 5]],
-    ["g67-5-name-transformation", [5, 2, 5, 5, 5, 5]], // AB MAT2-OI3-GQ1-LO1-KO2
-    ["g67-5-double-bar-graph", [5, 4, 5, 5, 4, 5]], // AB MAT4-OI8; ON4 D1.6
-    ["g67-5-pictograph", [5, 4, 4, 4, 3, 5]], // AB MAT4-OI8, SK SP4.1, MB 4.SP.2, ON3 D1.3
-    ["g67-5-spinner-probability", [5, 6, 6, 6, 5, 5]], // ON5 D2.1
-    // Grade 6 triage rows (sources in triage.md and in the template comments).
+    ["g67-5-name-transformation", [5, 2, 5, 5, 5, 5]],
+    ["g67-5-double-bar-graph", [5, 4, 5, 5, 4, 5]],
+    ["g67-5-pictograph", [5, 4, 4, 4, 3, 5]],
+    ["g67-5-spinner-probability", [5, 6, 6, 6, 5, 5]],
     ["g67-6-greatest-large", [6, 5, 6, 6, 7, 6]],
     ["g67-6-decimal-digit-value", [6, 5, 5, 5, 6, 6]],
     ["g67-6-gcf", [6, 4, 6, 6, 7, 6]],
@@ -554,7 +517,6 @@ describe("primary-source corrections from the #76 checker run", () => {
     ["g67-6-plot-point", [6, 5, 6, 6, 4, 6]],
     ["g67-6-spinner-event", [6, 6, 6, 6, 5, 6]],
     ["g67-6-theoretical", [6, 6, 6, 6, 5, 6]],
-    // Grades 7-8 triage rows (sources in triage.md and in the template comments).
     ["g67-6-trapezoid-area", [6, 7, 7, 7, 6, 6]],
     ["g67-7-greatest-integer", [7, 6, 6, 6, 6, 7]],
     ["g67-7-order-integers", [7, 6, 6, 6, 6, 7]],
@@ -566,7 +528,7 @@ describe("primary-source corrections from the #76 checker run", () => {
     ["g67-7-repeating-decimal", [7, 7, 7, 7, 6, 7]],
     ["g67-7-decimal-to-fraction", [7, 4, 7, 7, 7, 7]],
     ["g67-7-percent-to-fraction", [7, 4, 7, 7, 7, 7]],
-    ["g67-7-decimal-between", [7, 6, 7, 7, 6, 7]], // ON6 B1.3 compares fractions and decimals
+    ["g67-7-decimal-between", [7, 6, 7, 7, 6, 7]],
     ["g67-7-ratio-percent", [7, 5, 7, 7, 6, 7]],
     ["g67-7-sales-tax", [7, 6, 7, 7, 6, 7]],
     ["g67-7-tip", [7, 6, 7, 7, 6, 7]],
@@ -607,13 +569,11 @@ describe("primary-source corrections from the #76 checker run", () => {
   it("codes only one-step slips in the negative-coefficient equation, each a whole number the pad can type", () => {
     for (const seed of SEEDS) {
       const q = fillTemplate(byId("g67-8-negative-coefficient"), seed), { a, b, x } = q.values;
-      // Dividing before undoing the subtraction gives x + b/a; using the wrong inverse gives x + 2b/a.
       expect(q.wrong.map((w) => Number(w.value)).sort((p, r) => p - r)).toEqual([x + b / a, x + (2 * b) / a]);
       expect(q.wrong.every((w) => w.misconception === "A6")).toBe(true);
     }
   });
   it.each(["g67-7-integer-add-equation", "g67-7-integer-subtract-equation"])("%s: one-step equations with integers, grade 7 where integers enter equations", (id) => {
-    // AB 2016 grade 7 PR6, SK P7 (x + a = b, integers), MB 7.PR.6; ON8 C2.3 (equations with integers).
     expect(levels(id)).toEqual([7, 7, 7, 7, 8, 7]);
     const value = (t: string) => Number(t.replace("−", "-"));
     for (const seed of SEEDS) {
@@ -621,13 +581,11 @@ describe("primary-source corrections from the #76 checker run", () => {
       expect(value(q.answer)).toBe(id.includes("add") ? b - a : b + a);
       expect(q.choices!.filter((c) => (id.includes("add") ? value(c) + a : value(c) - a) === b)).toEqual([q.answer]);
       expect([a, b, value(q.answer)].some((n) => n < 0)).toBe(true);
-      // The right size with the opposite sign is its own error, not a double-negative slip.
       expect(q.wrong.find((w) => value(w.value) === -value(q.answer))?.misconception).toBe("opposite-sign");
       expect(byId(id).standard).toBe("7.2");
     }
   });
   it("adds two mixed numbers with unlike denominators, grade 7 where it is named", () => {
-    // AB 2016 grade 7 Number SO 5, SK N7.5, MB 7.N.5 (fractions and mixed numbers); BC 8.5; ON7 adds fractions.
     expect(levels("g67-8-add-mixed-numbers")).toEqual([8, 7, 7, 7, 7, 8]);
     for (const seed of SEEDS) {
       const q = fillTemplate(byId("g67-8-add-mixed-numbers"), seed);

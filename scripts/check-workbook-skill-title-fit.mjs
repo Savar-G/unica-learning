@@ -1,5 +1,3 @@
-// Build the offline print check. Uses the workbook's print engine, not a browser automation session.
-// node scripts/check-workbook-skill-title-fit.mjs [--probe-overflow]
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

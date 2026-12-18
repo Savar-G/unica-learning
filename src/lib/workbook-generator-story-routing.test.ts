@@ -5,9 +5,6 @@ import { curriculumFor, curriculumFromData, type Curriculum } from "./workbook-c
 import { prepareWorkbookCapacity, workbookCapacityPlan } from "./workbook-generator";
 import { planNextWorkbook } from "./workbook-placement";
 
-// #744 review: Unica's Challenge-only templates are the Challenge's cards. They must not make a step a story step for a
-// word-problems page or a Solve it two ways step: the steps those slots take are the same without them. (Unica's
-// story and practice house templates stay: they are meant for those pages.) Synthetic sample data only.
 const withoutChallengeOnly = curriculumFromData(withHouseTemplates(BC_CURRICULUM,
   HOUSE_TEMPLATES.map(h => (h.stories ? h : { ...h, templates: [] }))));
 
@@ -19,7 +16,6 @@ async function routedSteps(curriculum: Curriculum, plan: Parameters<typeof workb
     plan: workbookCapacityPlan(curriculum, plan), itemPolicy: "approved-v1", book: { child: "Alex" } }, { fits: async () => ({ ok: true }) });
   const out: string[] = [];
   for (const day of prepared.days) for (const page of day.pages) {
-    // Slot ids are "<part + 1>.<n>", numbered through the part's slots in order.
     const next = new Map<number, number>();
     for (const group of page.capacity ?? []) {
       const first = next.get(group.part) ?? 1;

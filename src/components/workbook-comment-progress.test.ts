@@ -37,6 +37,18 @@ const mount = async (source = detail()) => { await act(async () => root.render(c
 const advance = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); };
 
 describe("mounted workbook comment progress", () => {
+  it("removes editing instructions and the open comment form when the workbook is voided", async () => {
+    const book = { ...detail(), editBatch: null };
+    await mount(book);
+    const sidebar = () => container.querySelector('[aria-label="Review comments"]')!;
+    expect(sidebar().textContent).toContain("Save each comment");
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Comment on page 1"]')!.click());
+    expect(sidebar().querySelector("textarea")).toBeTruthy();
+    await mount({ ...book, approved: { id: "draft", status: "voided", generator: "v1" } });
+    expect(sidebar().textContent).not.toContain("Save each comment");
+    expect(sidebar().querySelector("textarea")).toBeNull();
+  });
+
   it("shows saved page outcomes while polling only the small edit endpoint", async () => {
     const fetch = vi.fn(async () => Response.json(progress())); vi.stubGlobal("fetch", fetch); await mount();
     await advance(1_000);

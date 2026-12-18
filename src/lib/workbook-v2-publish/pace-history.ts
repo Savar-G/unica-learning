@@ -4,7 +4,6 @@ import { TIME_LOG_MINUTES } from "@/lib/scan-marking-time-log";
 import { SCAN_MANIFEST_VERSION, storedScanPrintContract } from "@/lib/workbook-print-contract";
 import type { PaceHistory } from "./types";
 
-// Bound the response with up to 116 printed page contracts per book.
 const BOOKS_PER_READ = 10;
 type Tables = Database["public"]["Tables"];
 type PrintedPage = Pick<Tables["workbook_pages"]["Row"], "id" | "page_number" | "image_width" | "image_height" | "print_contract">;
@@ -42,7 +41,6 @@ function verifiedPageCount(book: IssuedBook, log: TimeLog): number {
     }
   }
 
-  // The manifest lists required pages. It can expose a missing pair even when both page rows are gone.
   const manifest = book.print_manifest;
   const required = manifest?.version === SCAN_MANIFEST_VERSION && Array.isArray(manifest.days) ? manifest.days.find((entry) => entry?.day === day)?.pages : null;
   if (!Array.isArray(required) || required.length === 0 || new Set(required).size !== required.length || required.some((page) => !verified.has(page))) throw unknown();

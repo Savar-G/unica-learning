@@ -1,9 +1,5 @@
 "use client";
 
-// "Did anyone help?" (#71, D-083): the last question, after the last test question and before the end screen. The
-// answer goes to the server with the finish request and never changes a mark. With the answer times it can raise help
-// flags; when help is likely the report says the level may be too high. Kind words: any answer is fine.
-// In the split desk (#79): the question in the left pane, a colour field on the right (no whiteboard here).
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { Button } from "@/ds";
 import type { HelpAnswer } from "@/lib/assessment";
@@ -18,9 +14,7 @@ const CHOICES: ChoiceOption<HelpAnswer>[] = [
 ];
 
 export interface TestHelpProps {
-  /** Sends the answer and finishes the test. Resolves false when it failed and the child can press Finish again. */
   onAnswer: (answer: HelpAnswer) => Promise<boolean>;
-  /** The error line to show, if the last try failed. */
   problem: ReactNode;
 }
 
@@ -34,7 +28,6 @@ export function TestHelp({ onAnswer, problem }: TestHelpProps) {
     e.preventDefault();
     if (!value || sending) return;
     setSending(true);
-    // On success the end screen replaces this one; on failure the child keeps the answer and can press Finish again.
     if (!(await onAnswer(value))) setSending(false);
   };
 

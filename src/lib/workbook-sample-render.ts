@@ -3,7 +3,6 @@ import { PDFDocument } from "pdf-lib";
 import type { MeasuredElement, PrintEngine, PrintOutput, WorkbookDraft, WorkbookTemplate, RenderProblem } from "@/lib/workbook-render";
 import { renderWorkbook, reviewPrint } from "@/lib/workbook-render";
 
-/** Exact, bounded in-run cache. The CSS, fonts, QR code, dimensions and scale are binding. */
 export function samplePrintCache(engine: PrintEngine, limit = 64) {
   const cache = new Map<string, Promise<PrintOutput>>();
   const retained = new Map<number, { key: string; output: Promise<PrintOutput> }>();
@@ -45,7 +44,6 @@ export async function parallelMap<T, R>(items: readonly T[], concurrency: number
       results[i] = await run(items[i], i);
     }
   });
-  // Finish all active leases before a caller closes the shared browser after an error.
   const settled = await Promise.allSettled(workers);
   const failed = settled.find(result => result.status === "rejected");
   if (failed?.status === "rejected") throw failed.reason;
@@ -63,7 +61,6 @@ export async function joinPdfs(parts: Uint8Array[]): Promise<Uint8Array> {
   return combined.save();
 }
 
-/** Run the public strict renderer per page. Reuse the exact fit print, and proof only failed pages. */
 export async function renderSamplePages(o: {
   draft: WorkbookDraft; parentId: string; template: WorkbookTemplate; engine: PrintEngine;
   problems: RenderProblem[]; concurrency: number;

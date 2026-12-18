@@ -1,5 +1,3 @@
-// Resource article: /resources/is-kumon-worth-it
-// Writers: replace `meta` and `Body` only. Blocks: see src/components/article.tsx.
 import Link from "next/link";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, KeyFacts, Section } from "@/components/article";

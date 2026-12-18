@@ -5,10 +5,6 @@ import { readChildProfile, rebuildChildProfile, type ChildProfileStore } from "@
 import { memoryChildProfiles } from "@/lib/child-profile-memory";
 import { learningEvents, type NewLearningEvent } from "@/lib/learning-events";
 
-// The child's profile (#303) through its rebuild entry point and its read, over the in-memory seams: the profile store
-// (src/lib/child-profile-memory.ts) and the learning events' store. A rebuild stores the facts as the next revision;
-// a rebuild from older inputs never replaces one from newer inputs (compare and set).
-
 const PARENT = "00000000-0000-4000-8000-0000000000a1";
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
 const OTHER_PARENT = "00000000-0000-4000-8000-0000000000a2";
@@ -77,7 +73,6 @@ describe("the child's profile rebuild", () => {
     await f.record.append(call({ result: "right", hints: 0 }));
     expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ built: true, revision: 2 });
     expect((await readChildProfile(f.profiles, CHILD))?.profile.standards.find((s) => s.code === "3.3")?.events).toMatchObject({ right: 1, rightWithHelp: 1 });
-    // One profile per child: the other child has none.
     expect(await readChildProfile(f.profiles, OTHER_CHILD)).toBeNull();
   });
 
@@ -86,7 +81,6 @@ describe("the child's profile rebuild", () => {
     await rebuildChildProfile(CHILD, f);
     const firstBuild = (await f.profiles.current(CHILD))!;
     let raced = false;
-    // While this rebuild builds, another one stores a profile with a newer event.
     const racing: ChildProfileStore = {
       ...f.profiles,
       async save(row, expected) {
@@ -103,7 +97,6 @@ describe("the child's profile rebuild", () => {
     expect(read?.revision).toBe(3);
     expect(read?.profile.standards.find((s) => s.code === "3.3")?.events.mistakes).toEqual(["O3"]);
 
-    // A save over a build that is no longer stored changes nothing.
     expect(await f.profiles.save({ childId: CHILD, parentId: PARENT, assessmentId: TEST, profile: read!.profile }, firstBuild)).toBe("changed");
     expect((await readChildProfile(f.profiles, CHILD))?.revision).toBe(3);
   });
@@ -120,7 +113,6 @@ describe("the child's profile rebuild", () => {
     const f = family();
     const stored = await rebuildChildProfile(CHILD, f);
     expect(stored).toMatchObject({ built: true, revision: 1 });
-    // The other child's stored profile was built from inputs that are gone now (the test and its events deleted).
     expect(await f.profiles.save({ childId: OTHER_CHILD, parentId: OTHER_PARENT, assessmentId: null, profile: stored.built ? stored.profile : never() }, null)).toEqual({ revision: 1, buildToken: expect.any(String) });
     expect(await rebuildChildProfile(OTHER_CHILD, f)).toMatchObject({ built: true, revision: 2 });
     const read = await readChildProfile(f.profiles, OTHER_CHILD);
@@ -128,12 +120,9 @@ describe("the child's profile rebuild", () => {
   });
 });
 
-// R345-2: deleting a test deletes the profile built on it and the test's events (on delete cascade), so the next build
-// starts again at revision 1. A build that read the deleted row's revision 1 must not store over the new row.
 describe("a rebuild that waits while its row is deleted and built again", () => {
   it("builds again from what is left instead of restoring the deleted test's events", async () => {
     const f = family();
-    // Revision 1 starts from the older test; one answer of it is stored as an event, already in that test's profile.
     f.tests.splice(f.tests.findIndex((t) => t.id === TEST), 1);
     const answer = await f.record.append(call({
       key: "answer:old", source: "assessment", question: { source: "assessment", assessmentId: OLD_TEST, questionId: "q-1" },
@@ -143,7 +132,6 @@ describe("a rebuild that waits while its row is deleted and built again", () => 
     expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ built: true, revision: 1 });
     expect((await readChildProfile(f.profiles, CHILD))?.profile.events).toMatchObject({ counted: 0, inAssessmentProfile: 1 });
 
-    // A newer test finishes; a rebuild reads revision 1, starts from the newer test, and counts the older test's answer.
     f.tests.push({ id: TEST, childId: CHILD, completedAt: "2026-10-20T18:00:00.000Z", profile: { ...NOW, buildId: "build-1" } });
     let waited = false;
     const waiting: ChildProfileStore = {
@@ -152,8 +140,6 @@ describe("a rebuild that waits while its row is deleted and built again", () => 
         if (!waited) {
           waited = true;
           expect(row.profile.events.counted).toBe(1);
-          // While it waits, the older test is deleted (its row and its events with it), and a newer build stores
-          // revision 1 again, from the newer test with no events.
           f.deleteTest(OLD_TEST);
           expect(await f.profiles.current(CHILD)).toBeNull();
           expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ built: true, revision: 1 });

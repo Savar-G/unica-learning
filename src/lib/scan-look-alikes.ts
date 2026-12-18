@@ -8,7 +8,6 @@ export interface LookAlikePage {
   image_path: string | null;
 }
 
-/** Called only with the source page and the same-kind, same-size pages of its book. */
 export function lookAlikeKey(
   pages: readonly LookAlikePage[], source: LookAlikePage, contract: PagePrintContract, writing: readonly Box[],
 ): string {
@@ -16,14 +15,12 @@ export function lookAlikeKey(
   const boxes = writing.map(({ x, y, width, height }) => [x, y, width, height]).sort((a, b) =>
     a[0] - b[0] || a[1] - b[1] || a[2] - b[2] || a[3] - b[3]);
   const { layout, fingerprints } = contract;
-  // Bump this version if the page-to-page test or its inputs change.
   return createHash("sha256").update(JSON.stringify([1, members, source.id, fingerprints.image,
     layout ? [layout.version, layout.side] : null, boxes])).digest("hex");
 }
 
 const READ_CONCURRENCY = 8;
 
-/** Compare one page type and image size. A null list means all candidates must be checked. */
 export async function findLookAlikes(
   pages: readonly { id: string; size: { width: number; height: number }; writing: readonly Box[]; layout?: PagePrintContract["layout"] }[],
   read: (id: string) => Promise<Uint8Array>,
@@ -51,7 +48,6 @@ export async function findLookAlikes(
         if (raster.width !== page.size.width || raster.height !== page.size.height) throw new Error("look-alikes: page size changed");
         const print = prepareLookAlike(raster, page.writing, page.layout);
         gridBytes += print.grid.byteLength;
-        // Keep at most 256 MiB of page grids in the worker.
         if (gridBytes > 256 * 1024 * 1024) {
           overMemory = true;
           preparedList.fill(undefined);

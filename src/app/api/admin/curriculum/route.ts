@@ -4,12 +4,6 @@ import { supabaseCurriculumStore } from "@/lib/admin-curriculum-store";
 import { adminSession } from "@/lib/admin-store";
 import { adminClient } from "@/lib/supabase-auth";
 
-// UNI-284: a change on the Curriculum page. Body { action, level, ... } (parseCurriculumAction). A founder's sign-off is
-// recorded only for the founder whose admin_users name the signed-in admin has: the browser's word is never trusted.
-// Any admin marks a missing opening sheet sent. A sign-off sends the updated_at the page saw (expectedUpdatedAt); the
-// database compares it and writes in one transaction (save_curriculum_signoffs), and refuses with 409 when the founder's
-// stored rows changed since (another tab), so "Approve all" never writes over a later withdrawal. Answers { ok: true } or { ok: false, error } (400, 403, 503), { ok: false, reason } (409);
-// 404 for everyone who is not an admin.
 export async function POST(request: Request) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

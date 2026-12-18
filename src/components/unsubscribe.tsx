@@ -1,8 +1,6 @@
 "use client";
 
-// The unsubscribe page's action (#73). One click: the link in a reminder opens the page, and the page turns reminders
-// off as it loads. It posts from the browser, so a mail scanner that only fetches the link does not unsubscribe
-// anyone. Without JavaScript the page shows a button instead (src/app/(product)/unsubscribe/page.tsx); this renders nothing then.
+// External (Email security scanners): trigger unsubscribe via client POST instead of GET so prefetching link scanners do not auto-unsubscribe.
 import { useEffect, useState, type ReactNode } from "react";
 import { track } from "@/lib/track";
 
@@ -14,7 +12,6 @@ export function Unsubscribe({ token, done, failed, working = "Turning off remind
 
   useEffect(() => {
     let live = true;
-    // Deferred, so the state change happens after the effect, and a second run (Strict Mode) cancels the first.
     const timer = setTimeout(() => {
       setStatus("working");
       fetch(`/api/unsubscribe?t=${encodeURIComponent(token)}`, { method: "POST" })

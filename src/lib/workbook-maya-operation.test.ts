@@ -264,7 +264,6 @@ describe("generated Maya coverage by print band", () => {
     });
     if (result.status !== "stored") throw new Error(result.status);
     const draft = result.draft;
-    // The existing fake U3 writer leaves one failed question. #1248: it is left off its printed page and listed.
     expect(draft.counts.failed).toBe(0);
     expect(draft.pages.flatMap(p => p.leftOut ?? []).filter(x => x.reason.startsWith("failed its check"))).toHaveLength(level === "U3" ? 1 : 0);
     if (level === "U16") {
@@ -273,7 +272,6 @@ describe("generated Maya coverage by print band", () => {
       for (const pkg of trials) expect(createSession({ callId: "generated-trial", package: pkg }).contentProblem).toBeNull();
     }
     expect(mayaCoverage(draft)).toMatchSnapshot();
-    // The counter uses the public createSession for every generated question. Assert every attached package as well.
     for (const q of draft.pages.flatMap(p => p.questions)) if (q.package?.operationSource === "maya") {
       expect(checkQuestionPackage(q.package).status, q.package.text).toBe("checked");
       assertPrintedOperands(q.package);

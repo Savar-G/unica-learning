@@ -19,13 +19,6 @@ import {
 } from "@/lib/workbook-content";
 import { storedPrintContract, type ScanManifest } from "@/lib/workbook-print-contract";
 
-// The workbook store (#299) in Supabase (migration add_workbooks). Writes go through the service-only function
-// write_workbook, so pass a client with the secret key to write; it stores a whole workbook in one transaction or
-// nothing. Reads work with any client: with a parent's session, row-level security gives only that family's workbooks
-// (another family's workbook reads as not found), with stored question packages after confirmed delivery; with an
-// admin's session or the secret key, any workbook. Every read
-// names a workbook or a child. Tests use src/lib/workbook-store-memory.ts and pass the same tests. No Next.js or React.
-
 type BookRow = Tables<"workbooks">;
 type PageRow = Tables<"workbook_pages">;
 type QuestionRow = Tables<"workbook_questions">;
@@ -39,7 +32,7 @@ function summary(r: Pick<BookRow, "id" | "created_at" | "parent_id" | "child_id"
     id: r.id, parentId: r.parent_id, childId: r.child_id, number: r.number, levels: r.levels, ...(r.level_name ? { levelName: r.level_name } : {}),
     ...(r.generator === "v2" ? { generator: "v2" as const } : {}),
     status: r.status, pdfPath: r.pdf_path, profileBuild: r.profile_build,
-    // PostgREST writes timestamps as Postgres does; the shape here is the ISO form the rest of the site reads.
+    // External (PostgreSQL / PostgREST): formats UTC timestamptz with +00:00 instead of Z, requiring ISO UTC normalization.
     createdAt: new Date(r.created_at).toISOString(),
     approvedAt: r.approved_at && new Date(r.approved_at).toISOString(),
     printedAt: r.printed_at && new Date(r.printed_at).toISOString(),
@@ -53,7 +46,6 @@ const stored = (q: QuestionFields): StoredQuestion => ({
   number: q.question_number, box: { x: q.box_x, y: q.box_y, width: q.box_width, height: q.box_height }, schemaVersion: q.schema_version, package: q.package, regions: q.regions, teaching: q.teaching,
 });
 
-/** write_workbook's jsonb answer, checked: a change of its shape fails here, not in a caller. */
 function writeAnswer(data: unknown): WorkbookWrite {
   const a = data as { status?: unknown; workbookId?: unknown; reason?: unknown } | null;
   if (a?.status === "written" && typeof a.workbookId === "string") return { status: "written", workbookId: a.workbookId };
@@ -72,7 +64,7 @@ function page(workbookId: string, p: Pick<PageRow, "page_number" | "day_label" |
   };
 }
 
-/** The most rows PostgREST gives in one response (the project's max rows). A longer read is cut with no error. */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 export async function workbookStandardsFor(db: SupabaseClient<Database>, parentId: string, workbookId: string): Promise<string[]> {
   const rows = await readCountedPages((from, to) => db.from("workbook_questions").select("standard:package->skill->>standard", { count: "exact" })
     .eq("parent_id", parentId).eq("workbook_id", workbookId).order("id").range(from, to));
@@ -184,7 +176,6 @@ export function workbookStore(db: SupabaseClient<Database>): WorkbookStore {
   };
 }
 
-/** The workbook bucket in Supabase Storage. Pass a client with the secret key: parents and admins cannot write it. */
 export function workbookFiles(db: SupabaseClient<Database>): WorkbookFiles {
   const bucket = () => db.storage.from(WORKBOOK_FILES_BUCKET);
   return {

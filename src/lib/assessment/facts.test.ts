@@ -29,10 +29,6 @@ const GRADES: Grade[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 3);
 const drawn = (grade: Grade) => SEEDS.flatMap((seed) => createFacts({ grade, province: "BC" }, seed).facts);
 
-// The BC expectation for each grade, written out from the curriculum map (bc-math-curriculum-map.md, section 1 and
-// the "Multiplication facts come late" note): add and take away within 5 in Kindergarten (D-156), add and subtract to 10 in grade 1, facts to 20 from grade 2,
-// no multiplication facts before grade 4, then 2s, 5s and 10s (grade 4), 2s, 3s, 4s, 5s and 10s (grade 5),
-// and multiplication and division facts to 100 in grades 6 and 7. Never 12 x 12.
 function withinBc(grade: Grade, f: Fact): boolean {
   const small = (n: number) => Number.isInteger(n) && n >= 0;
   if (![f.a, f.b, f.answer].every(small)) return false;
@@ -63,7 +59,6 @@ describe("facts section: only facts BC expects at the child's grade", () => {
 
 const SECOND = 1000;
 const grade3 = () => createFacts({ grade: 3, province: "BC" }, 11);
-/** Answers the next `n` facts, one every `everyMs`, right or with "999". */
 function answer(session: FactsSession, n: number, everyMs: number, right = true): FactsSession {
   let s = session;
   for (let i = 0; i < n; i++) {
@@ -109,7 +104,6 @@ describe("facts section: timed by the server", () => {
   });
 });
 
-// A whole test through the public session API, then the placement with the facts section given.
 function placementWith(profile: ChildProfile, isRight: Script, facts: FactsSession | null) {
   let session = createSession(profile, 5);
   for (let q = nextQuestion(session), i = 0; q; q = nextQuestion(session), i++) {
@@ -186,7 +180,6 @@ describe("facts section: speed beside accuracy in the placement and the report",
 
   it("speed uses each fact's browser time when it has one: answers that reached the server in a burst do not look quick (#185)", () => {
     let s = factsFor4();
-    // About 4 seconds on each fact in the browser; the saves queued, so the server got them 0.3 seconds apart.
     for (const [i, browserMs] of [4_100, 3_900, 4_000, 4_200, 3_800].entries()) {
       const fact = s.facts[s.answers.length];
       s = submitFact(s, { factId: fact.id, response: String(fact.answer), atMs: 20 * SECOND + i * 300, browserMs });
@@ -203,8 +196,6 @@ describe("facts section: speed beside accuracy in the placement and the report",
     expect(report(null).facts).toBeNull();
   });
 
-  // Spec #54: "The working level is the highest level with 70% or more correct", from the test questions only.
-  // The spec gives the facts section no part in the working level, so the facts never move it.
   it.each([
     ["a grade 4 child working at grade 2", knowsUpTo(2)],
     ["a grade 4 child on grade", knowsUpTo(4)],
@@ -221,7 +212,6 @@ describe("facts section: speed beside accuracy in the placement and the report",
 });
 
 describe("the skills a facts round tests (#242)", () => {
-  // The ops a family's facts use, over many rounds of every grade.
   const ops = new Map<string, Set<string>>();
   for (const grade of [0, 1, 2, 3, 4, 5, 6, 7, 8, 9] as const) {
     for (let seed = 1; seed <= 20; seed++) {
@@ -259,13 +249,10 @@ describe("the skills a facts round tests (#242)", () => {
       expect(factsSkills(list), `${list}`).toEqual([...new Set(Object.values(coverage).flat())]);
       for (const [code, skills] of Object.entries(coverage)) {
         for (const id of skills) expect(owner.get(id)?.code, `${list}: ${id}`).toBe(code);
-        // A standard with none of its skills asked counts only when its BC title is the facts the round asks.
         if (skills.length === 0) expect(BC_SKILL_MAP.standards.find((x) => x.code === code)?.text, `${list}: ${code}`).toMatch(/facts to (20|100)/);
       }
-      // The standard of every skill the round asks counts as tested: 1.3 for the addition facts to 20, too.
       for (const id of factsSkills(list)) expect(factsStandards(list), `${list}: ${id}`).toContain(owner.get(id)!.code);
     }
-    // The grade 4 and grade 5 rounds ask only part of 4.8 and 5.9: their multiplication facts.
     expect(factsCoverage(FACTS_BY_GRADE[4])["4.8"]).toEqual(["4.8-multiplication-facts"]);
     expect(factsCoverage(FACTS_BY_GRADE[5])["5.9"]).toEqual(["5.9-recall-facts"]);
     expect(factsStandards(FACTS_BY_GRADE[3])).toContain("1.3");

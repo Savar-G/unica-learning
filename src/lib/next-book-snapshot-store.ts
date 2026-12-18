@@ -1,6 +1,3 @@
-// Supabase adapter of NextBookSnapshotStore (#476). Service role only: the SQL functions own every decision, lock and
-// refusal (supabase/migrations/20261109050245_next_book_snapshots.sql). This file maps rows and answers, and reads.
-// The caller authorizes the session; the service client is not caller authorization.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database";
@@ -19,7 +16,6 @@ const time = (v: unknown): number => {
 };
 const json = (v: unknown): Json => plainJson(v) as Json;
 
-/** A row from the table or from a function's to_jsonb answer: the same snake_case columns. */
 export function snapshotRecord(raw: unknown): NextBookSnapshotRecord {
   const r = raw as Row | null;
   if (!r || typeof r !== "object" || typeof r.id !== "string" || !REASONS.includes(r.trigger_reason as SnapshotReason)
@@ -42,7 +38,6 @@ export function snapshotRecord(raw: unknown): NextBookSnapshotRecord {
 
 type Answer = { status?: string; reason?: string; snapshot?: unknown; run?: string; existing?: boolean };
 function answer(data: unknown, error: { code?: string; message: string } | null): Answer {
-  // The family write fence and the plan fences raise 55000; the family is being deleted or the plan forbids a book.
   if (error?.code === "55000") return { status: "refused", reason: error.message.includes("family") ? "family-unavailable" : error.message };
   if (error) throw new Error(`next book snapshot: ${error.message}`);
   if (!data || typeof data !== "object" || typeof (data as Answer).status !== "string") shape();
@@ -72,7 +67,6 @@ export function nextBookSnapshotStore(db: SupabaseClient<Database>): NextBookSna
     if (error) throw new Error(`next book snapshot read: ${error.message}`);
     return data ? snapshotRecord(data) : null;
   }
-  /** The snapshot of the run that made the draft: the revision its pages were drawn from. */
   async function drawn(draftId: string) {
     const run = await db.from("workbook_runs").select("snapshot_id").eq("draft_id", draftId).not("snapshot_id", "is", null).maybeSingle();
     if (run.error) throw new Error(`next book snapshot draft read: ${run.error.message}`);
@@ -136,7 +130,6 @@ export function nextBookSnapshotStore(db: SupabaseClient<Database>): NextBookSna
       for (const ids of chunks(photos)) {
         const r = await db.from("scan_marking_jobs").select("photo_id,state").in("photo_id", ids);
         if (r.error || !r.data) throw new Error("next_book_snapshot_jobs_read");
-        // A job blocked by the price, the budget or a missing key still waits: only the deadline ends that wait.
         states.push(...r.data.map(j => j.state === "finished" ? "finished" as const : "waiting" as const));
       }
       return states;

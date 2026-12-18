@@ -32,7 +32,6 @@ function face({ changes: [first, second] }: Question): StoryFace {
   return { kind: "story", tokens: prose.split(" ").map(word => /^(?:x|\d+)$/.test(word) ? mathToken(word) : wordToken(word)), blank: "answer" };
 }
 
-// Read the comparisons and the requested box from the text on the page.
 const printed = /^The red box holds x cards\. The blue box holds ([1-9]\d?) (more|fewer) cards than the red box\.(?: The green box holds ([1-9]\d?) (more|fewer) cards than the blue box\.)? Write the number of cards in the (blue|green) box as an expression in x\.□$/;
 
 function solveAgain(rows: readonly string[]) {

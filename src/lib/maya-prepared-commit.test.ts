@@ -1,5 +1,3 @@
-// C2 key and interim commit (980571e0 voice audit): anonymized from the captured 52 − 28 calls (no names, ids or
-// transcripts beyond the exact math words). Public interfaces only: createTextSession, preparedKeys, sameTurn.
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
@@ -16,7 +14,6 @@ const answer = (brief: TurnBrief) => /2 minus 8, 6/.test(brief.childTurn ?? "") 
   : /\b4\b|four/i.test(brief.childTurn ?? "") ? rightFour()
   : reply("Let's look at the ones: 2 on top and 8 below. Which number is bigger, 2 or 8?", "guide", { step: "ones", level: 1 });
 
-/** The captured context: the opening, a hello, the wrong "2 minus 8, 6?", and Maya's "What is 12 minus 8?". */
 async function captured(more: { prepareExpected?: boolean; model?: MayaModel & { briefs?: TurnBrief[] }; spend?: ReturnType<typeof memorySpendSeam> } = {}) {
   let t = 1_000;
   const model = more.model ?? conversationalFake({ answer });
@@ -34,10 +31,8 @@ describe("C2 key: an expected value binds the real turn that says it in the same
     const before = (model as { briefs: TurnBrief[] }).briefs.length;
     const recorded = session.trace().preparations?.length ?? 0;
     const out = await session.child("12 minus 8 is 4.");
-    // This turn: the expected 4 is used; the known-wrong 6 is discarded: code's facts for 6 differ (its key).
     expect(session.trace().preparations?.slice(recorded).map((p) => [p.kind, p.status, p.reason ?? null])).toEqual([["expected", "used", null], ["expected", "discarded", "key"]]);
     expect(out).toMatchObject({ prepared: "hit", preparedKind: "expected" });
-    // No live request for the real turn (later briefs are the next step's own preparations).
     expect((model as { briefs: TurnBrief[] }).briefs.slice(before).map((b) => b.childTurn)).not.toContain("12 minus 8 is 4.");
     expect(session.session.done).toEqual(["ones"]);
     await session.finish();
@@ -67,7 +62,6 @@ describe("C2 key: an expected value binds the real turn that says it in the same
 });
 
 const VARIANTS = ["Twelve minus eight is four.", "12 minus 8 equals 4.", "So 12 minus 8 is 4.", "Then 12 minus 8 is 4.", "12 minus 8 is 4!", "12 minus 8 equal 4."];
-/** Harmless to the text rule, but an earlier fence keeps them live: code reads them another way (key), or not plain. */
 const FENCED = [["key", "12 - 8 is 4."], ["key", "12 minus 8, is 4."], ["not_plain", "Um, 12 minus 8 is 4."], ["not_plain", "It's 12 minus 8 is 4."], ["key or not_plain", "So, 12 minus 8 is 4."]] as const;
 const NEGATIVES = [
   ["order", "8 minus 12 is 4."], ["number", "12 minus 8 is 5."], ["extra number", "12 minus 8 is 4 4."], ["act", "12 plus 8 is 4."],
@@ -117,7 +111,7 @@ describe("C2 interim commit: harmless phrasing binds, meaning never does", () =>
     for (const text of ["-4", "4.5", "four no six", "not four", "four?", "wait four", "like four", "4=", "4%", "4/", "(4)", "40", "4 4", "it", "so", ""]) expect(same("four", text)).toBe(false);
     expect(same("four", "4.")).toBe(true);
     expect(same("twenty-one", "21")).toBe(true);
-    expect(same("12-8 is 4", "12 minus 8 is 4")).toBe(false); // unspaced hyphen stays apart (ranges)
+    expect(same("12-8 is 4", "12 minus 8 is 4")).toBe(false);
   });
   it("never binds the same words in a later context or after the stop fence", async () => {
     const { session } = await captured();

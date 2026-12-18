@@ -1,7 +1,3 @@
-// What the marks and clauses of worked steps must be, for an answer that is one whole number. It knows signs and columns
-// and no shape: it parses each step with the closed clause grammar and compares marks, clauses, carries and the answer.
-// When the printed rows are a column, it also works on the paper: it starts from the two rows, goes column by column from
-// the ones, and each step must say exactly what its column shows then.
 import { answerLine, type Answer, type Step, type StepMark } from "../contract";
 import { canonicalJson } from "../hash";
 import { hasNames, type Rows } from "./shape-registration";
@@ -9,7 +5,6 @@ import { clauseOf, parseSteps, UNITS, type ParsedStep } from "./steps-evaluator"
 
 type WrittenMark = Extract<StepMark, { mark: "write" | "carry" }>;
 
-/** The marks of columns. A division has its own (division-steps.ts), and a column holds none of them. */
 const COLUMN_MARKS: readonly StepMark["mark"][] = ["write", "carry", "cross-out", "borrow"];
 
 function isMark(mark: StepMark): boolean {
@@ -20,17 +15,14 @@ function isMark(mark: StepMark): boolean {
 
 const marksOf = ({ marks }: Step, kind: WrittenMark["mark"]): WrittenMark[] => marks.filter((m): m is WrittenMark => m.mark === kind);
 
-/** The digits of the marks, the highest place first. A place between them that no mark has prints as "?". */
 function digitsOf(marks: readonly WrittenMark[]): string {
   const byPlace = new Map(marks.map((m) => [m.place, m.digit]));
   const places = [...byPlace.keys()];
   return Array.from({ length: places.length === 0 ? 0 : Math.max(...places) + 1 }, (_, i) => byPlace.get(i) ?? "?").reverse().join("");
 }
 
-/** A step before the answer, read one time. */
 interface Working extends ParsedStep { step: Step }
 
-/** The two printed rows of a column: their digits from the ones, the lower number whole, and the sign. */
 interface Paper { sign: string; top: number[]; bottom: number[]; times: number }
 
 function paperOf(rows: Rows): Paper | null {
@@ -38,13 +30,11 @@ function paperOf(rows: Rows): Paper | null {
   return found && { sign: found[2], top: [...found[1]].reverse().map(Number), bottom: [...found[3]].reverse().map(Number), times: Number(found[3]) };
 }
 
-/** What a column shows now: both digits with the sign, or the only digit. A multiplication takes the whole lower number. */
 function lineOf({ sign, top, bottom, times }: Paper, place: number): string {
   if (sign === "×") return `${times} × ${top[place]}`;
   return [top.at(place), bottom.at(place)].filter((n) => n !== undefined).join(` ${sign} `);
 }
 
-/** The columns of an addition or a multiplication, in order from the ones. A subtraction borrows, so it has its own check. */
 function columnsProblem(working: readonly Working[], paper: Paper): string | null {
   const count = paper.sign === "×" ? paper.top.length : Math.max(paper.top.length, paper.bottom.length);
   if (working.length !== count) return `the steps have ${working.length} columns and the paper has ${count}`;
@@ -57,18 +47,15 @@ function columnsProblem(working: readonly Working[], paper: Paper): string | nul
   return null;
 }
 
-/** The operands of a step: the left side of its equation, or its only digit. */
 const saidBy = (clauses: ParsedStep["clauses"]): string | undefined => clauseOf(clauses, "equation")?.left ?? clauseOf(clauses, "digit")?.text;
 
 const write = (place: number, digit: number): StepMark => ({ mark: "write", place, digit: String(digit) });
 const onTop = (mark: "cross-out" | "borrow", place: number, digit: number): StepMark => ({ mark, row: "top", place, digit: String(digit) });
 
-/** One step that borrows for the column at `place`. It changes the numbers that the paper shows. */
 function borrowProblem({ step: { marks }, clauses }: Working, { top, bottom }: Paper, place: number): string | null {
   const [unit, shown] = [clauseOf(clauses, "borrow")?.unit, clauseOf(clauses, "becomes")?.from];
   if (place >= top.length) return "comes after its last column";
   if (top[place] >= (bottom[place] ?? 0)) return `needs no borrow: the paper shows ${top[place]} above ${bottom[place] ?? 0}`;
-  // A child borrows from the nearest place that has something to give.
   const from = top.findIndex((n, i) => i > place && n > 0);
   if (from === -1 || UNITS[from] !== unit) return `must borrow from the ${UNITS[from]}s, not from the ${unit}s`;
   if (top[from] !== shown) return `the paper shows ${top[from]} and not ${shown}`;
@@ -79,7 +66,6 @@ function borrowProblem({ step: { marks }, clauses }: Working, { top, bottom }: P
   return null;
 }
 
-/** One step that subtracts the column at `place`. A zero in front of the answer is not written. */
 function differenceProblem({ step: { marks }, clauses }: Working, paper: Paper, place: number, answer: string): string | null {
   const { top, bottom } = paper;
   if (place >= top.length) return "comes after its last column";
@@ -107,12 +93,10 @@ function subtractionProblem(working: readonly Working[], answer: string, paper: 
     if (problem) return `the step "${read.step.text}" ${problem}`;
     if (!isBorrow) place++;
   }
-  // A first digit that became 0 has nothing below it and nothing to write.
   const left = paper.top.findIndex((n, i) => i >= place && (n > 0 || i < paper.bottom.length || i < answer.length));
   return left === -1 ? null : `the column at the place ${left} has no step`;
 }
 
-/** Checks one working step against the closed clause grammar, the incoming carry and its marks. */
 function stepProblem({ step, clauses }: Working, index: number, isLast: boolean, incomingCarry: WrittenMark | undefined, paper: Paper | null): { problem: string | null; carry: WrittenMark | undefined } {
   const at = `the step "${step.text}"`;
   if (clauseOf(clauses, "borrow") || step.marks.some((m) => m.mark === "borrow" || m.mark === "cross-out")) {
@@ -166,10 +150,6 @@ function stepProblem({ step, clauses }: Working, index: number, isLast: boolean,
   return { problem: null, carry: carryMark };
 }
 
-/**
- * What is wrong with the steps of a question that is not worked in columns, or null: each line before the answer is one
- * true equation, nothing is drawn, and the lines come to the value of each part. `read` are the steps before the answer.
- */
 export function linesProblem(steps: readonly Step[], { parts }: Answer, read?: readonly ParsedStep[]): string | null {
   const wrong = steps.find((s) => !hasNames(s, ["text", "marks"]) || !Array.isArray(s.marks) || s.marks.length > 0);
   if (wrong) return `the step ${JSON.stringify(wrong)} is not a text that draws nothing`;
@@ -183,7 +163,6 @@ export function linesProblem(steps: readonly Step[], { parts }: Answer, read?: r
   return missing ? `no step comes to "${missing.value}", the value of the part "${missing.name}"` : null;
 }
 
-/** A two-digit multiplier makes two partial products before the sum writes the answer below the line. */
 function partialProductsProblem(working: readonly Working[], paper: Paper, answer: string): string | null {
   if (working.length !== 3) return "two-digit multiplication needs two partial products and their sum";
   const [ones, tens, total] = working;
@@ -203,10 +182,6 @@ function partialProductsProblem(working: readonly Working[], paper: Paper, answe
   return null;
 }
 
-/**
- * What is wrong with the marks and clauses of the steps of one question that is worked in columns, or null. `rows` are
- * the printed rows of a column face, and null for a question that prints no column. `read` are the steps before the answer.
- */
 export function marksProblem(steps: readonly Step[], answer: string, rows: Rows | null, read?: readonly ParsedStep[]): string | null {
   for (const step of steps) {
     if (!hasNames(step, ["text", "marks"]) || !Array.isArray(step.marks)) return `the step ${JSON.stringify(step)} is not a text with marks`;
@@ -244,14 +219,8 @@ export function marksProblem(steps: readonly Step[], answer: string, rows: Rows 
   return paper && columnsProblem(working, paper);
 }
 
-/** The places of a number of 2 to 4 digits, from the ones up. */
 const PLACE_NAMES = ["ones", "tens", "hundreds", "thousands"];
 
-/**
- * What is wrong with the steps of a question that asks for the digit of each place, or null. The printed rows are the
- * number and a row for each place from the highest one, and the answer parts are those places. The steps say the value of
- * each place in that order, then the number as the sum of exactly these values, then the digits, and draw nothing.
- */
 export function placesProblem(steps: readonly Step[], answer: Answer, rows: Rows, read?: readonly ParsedStep[]): string | null {
   const drawing = steps.find((s) => !hasNames(s, ["text", "marks"]) || !Array.isArray(s.marks) || s.marks.length > 0);
   if (drawing) return `the step ${JSON.stringify(drawing.text)} draws something`;

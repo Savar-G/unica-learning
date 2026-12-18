@@ -33,7 +33,6 @@ function formatVal(v: unknown): string {
   return JSON.stringify(v);
 }
 
-// A reader's value at a place that cannot be found in its reading is not null.
 function formatReaderVal(v: unknown): string {
   return v === undefined ? "not available" : formatVal(v);
 }
@@ -80,9 +79,6 @@ function sentToPersonItems(report: CompareWorkReport): PageSentToPerson[] {
     }));
 }
 
-// The pages of the work folder by status, as status.json has them: also a kept page with no reading
-// in this run, which is not in report.pages. The machine_read count is the length of the list of
-// pages sent to a person.
 export function countPageStatuses(report: CompareWorkReport): Record<PageStatus, number> {
   const inBatch = (status: PageStatus): number => report.pages.filter((p) => p.status === status).length;
   const keptOutside = report.kept_human_checked.filter(
@@ -179,8 +175,6 @@ const REVIEW_INSTRUCTIONS: Record<ReviewInstructionKind, { action: string; neutr
   located_reader_b: { action: " has it; belongs in the final record at", neutral: "; location in final record" },
 };
 
-// Every review instruction goes through this gate. Non-machine_read pages never ask for action,
-// with one documented exemption: an invalid kept human_checked file that cannot be read.
 function reviewInstruction(status: PageStatus, kind: ReviewInstructionKind): string {
   const entry = REVIEW_INSTRUCTIONS[kind];
   return status === "machine_read" || kind === "invalid_human_checked" ? entry.action : entry.neutral;
@@ -414,7 +408,6 @@ export function formatCompareReportMarkdown(report: CompareWorkReport): string {
         `- Photo digest mismatch (kept machine_read): reader a=${p.digest_mismatch.a ?? "none"} | reader b=${p.digest_mismatch.b ?? "none"}`,
       );
     }
-    // A record that a person edited or checked is kept; reader a's words and indexes may not fit it.
     const keptRecord =
       p.edited_by_person === true || checkLapsed || p.status === "human_checked";
 

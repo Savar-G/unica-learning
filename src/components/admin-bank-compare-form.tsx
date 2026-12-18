@@ -1,9 +1,5 @@
 "use client";
 
-// Workbooks > Bank check (UNI-270): the form that picks two versions to compare. A plain GET form, so a submit loads the
-// page again. A refresh (after a freeze, say) keeps the versions that the founder picked; only a form that the founder did
-// not touch follows the versions of the page. The result names its own pair, so a kept pick never hides what it compares.
-// A version that the address does not name as a frozen version shows as "Choose a version", never as another version.
 import { useState } from "react";
 import type { SnapshotMeta } from "@/lib/workbook-v2-bank/types";
 

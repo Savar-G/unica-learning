@@ -25,32 +25,23 @@ import {
   type Question,
 } from "@/lib/assessment";
 
-// The copy without names (#201, spec #181): before a family is deleted, each of its tests is copied with a random id
-// and no link to the family. Through the assessment core's public interface: the source is what the database function
-// family_copy_sources returns for one test (supabase/migrations/20261016_test_copies_without_names.sql).
-
 const FAMILY = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const TEST = "33333333-3333-4333-8333-333333333333";
-/** #197: the profile's build id, a random id of the family's profile row. */
 const BUILD = "55555555-5555-4555-8555-555555555555";
 const START = "2026-03-14T15:09:26.535Z";
 const at = (ms: number) => new Date(Date.parse(START) + ms).toISOString();
 
-/** Every identifying value the family has. None may reach the copy. */
 const IDENTIFYING = [
   FAMILY, CHILD, TEST, "Maya", "Rivera", "maya.parent@example.invalid", "V4N 5B2", "V4N5B2",
   `${FAMILY}/${TEST}/s1-0-abc.png`, `${FAMILY}/${TEST}/s1-0-abc.strokes.json`, "I counted on my fingers",
   "She finds fractions hard, call me at 604-555-0199", "AI wrote this likely cause", "Mozilla/5.0 (iPad)", "123456789", BUILD,
 ];
 
-/** A whole grade 3 BC test through the session, with facts, as the database hands it to the copy. */
 function source() {
   let session = createSession({ grade: 3, province: "BC" }, 123456789);
   for (let q = nextQuestion(session); q; q = nextQuestion(session)) {
     const i = session.answers.length;
-    // The first three answers are very fast and wrong (a rushed run); then every other answer is right. A wrong answer
-    // is one the screen offers: another choice, or a number.
     const wrong = q.wrong[0]?.value ?? (q.answer === "0" ? "1" : "0");
     const response = i < 3 || i % 2 === 0 ? wrong : q.answer;
     session = checked(submitAnswer(session, { questionId: q.id, response, timeMs: i < 3 ? 1_000 : 20_000 }));
@@ -72,7 +63,6 @@ function source() {
     id: TEST,
     copied: false,
     testFamily: false,
-    // A database row with more than the copy may take: the copy must pick its fields, never pass a row through.
     parentId: FAMILY, childId: CHILD, firstName: "Maya", name: "Maya Rivera", email: "maya.parent@example.invalid", postal: "V4N 5B2",
     seed: 123456789,
     grade: 3, province: "BC", status: "completed", route: session.route, help: "a-little",
@@ -91,7 +81,6 @@ function source() {
       changes: [{ value: questions[i].choices?.[0] ?? "1", atMs: 500 }, { value: a.response, atMs: a.timeMs - 100 }],
       readAloudCount: i === 0 ? 2 : 0, readAloudAtMs: i === 0 ? [300, 900] : [], awayCount: i === 1 ? 1 : 0, awayMs: i === 1 ? 4_000 : 0,
     })),
-    // The last question was served once more before the finish; an abandoned test has shown questions with no answer.
     shows: session.answers.map((a, i) => ({ position: i, questionId: a.questionId, shownAt: at(10_000 + 30_000 * i) })),
     facts: { startedAt: at(1_750_000), stored: { grade: 3, facts: facts.facts, parentId: FAMILY }, answers: facts.answers.map((f, i) => ({
       position: i, factId: f.factId, response: f.response, correct: f.correct, atMs: f.atMs, serverMs: f.serverMs, browserMs: f.browserMs,
@@ -101,15 +90,8 @@ function source() {
   };
 }
 
-/** A wrong answer the screen offers: another choice, or a number. */
 const wrongOf = (q: Question) => q.wrong[0]?.value ?? (q.answer === "0" ? "1" : "0");
 
-/**
- * D-145: a test from before the extra round (#190, D-116) was removed, with the round's record as it was stored before
- * migration drop_extra_round_data: Asha's test (grade 4, BC, seed 1, her first answer wrong), an 8-question round under
- * `extra` (ids x-0 to x-7) in the stored test, and a placement that records the round. The migration deleted the round's
- * answers and serves (no test has any now), so the source has none.
- */
 function legacySource() {
   let session = createSession({ grade: 4, province: "BC" }, 1);
   for (let q = nextQuestion(session); q; q = nextQuestion(session)) {
@@ -138,7 +120,6 @@ function legacySource() {
   };
 }
 
-/** Every key at every depth. */
 const keysOf = (value: unknown): string[] => typeof value !== "object" || value === null ? []
   : Array.isArray(value) ? value.flatMap(keysOf) : Object.entries(value).flatMap(([k, v]) => [k, ...keysOf(v)]);
 
@@ -153,7 +134,6 @@ describe("the copy without names", () => {
     for (const key of ["parentId", "childId", "firstName", "email", "postal", "seed", "workPath", "workText", "strokesPath", "userAgent", "note", "ai", "buildId", "childName", "parentEmail"]) {
       expect(keysOf(copy)).not.toContain(key);
     }
-    // The field names the dry run prints are the ones the copy holds.
     expect(copyFieldNames()).toEqual([
       ...COPY_FIELDS.test,
       ...COPY_FIELDS.question.map((k) => `questions.${k}`),
@@ -201,7 +181,6 @@ describe("the copy without names", () => {
       expect(q.standard).toMatch(/^\d\.\d+$/);
       expect(["word-problem", "bare-number"]).toContain(q.wording);
     });
-    // The placement keeps the rushed run left out of the score (#189).
     expect(copy.placement?.pace).toEqual(expect.objectContaining({ leftOut: s.placement.pace!.leftOut }));
     expect(copy.placement!.pace!.leftOut.length).toBeGreaterThan(0);
   });
@@ -219,7 +198,6 @@ describe("the copy without names", () => {
       work: { required: s.answers[0].workRequired, drawing: true, typed: true, strokes: true },
     });
     expect(copy.questions[1]).toMatchObject({ away: { count: 1, ms: 4_000 }, work: { drawing: false, typed: false, strokes: false } });
-    // No date and time anywhere: an exact time could be matched to other records of the family.
     expect(JSON.stringify(copy)).not.toMatch(/\d{4}-\d{2}-\d{2}T/);
   });
 
@@ -242,7 +220,6 @@ describe("the copy without names", () => {
     const facts = Object.fromEntries(Object.entries(s.profile).filter(([k]) => !["ai", "buildId", "note"].includes(k)));
     expect(copy.profile).toEqual(facts);
     expect(copy.questionnaire).toEqual({ styles: ["pictures"], interests: ["space"], feeling: "okay", goal: "catch_up", weeklyTime: "1_to_2h" });
-    // A profile of a version the copy does not know is left out, never passed through unchecked.
     expect(anonymousTestCopy({ ...s, profile: { ...s.profile, schemaVersion: PROFILE_SCHEMA_VERSION + 1 } }).profile).toBeNull();
     expect(anonymousTestCopy({ ...s, profile: null, learning: null })).toMatchObject({ profile: null, questionnaire: null });
   });
@@ -266,7 +243,6 @@ describe("the copy without names", () => {
     tampered.answers[number].response = "Maya";
     tampered.answers[number].changes = [{ value: "V4N 5B2", atMs: 10 }, { value: "12.5", atMs: 20 }, { value: "", atMs: 30 }];
     tampered.facts.answers[0].response = "Hi";
-    // The profile repeats the child's wrong answers: each comes from the question's checked response, never as stored.
     const wrong = tampered.profile.struggles.flatMap((st) => st.wrong)[0];
     expect(wrong).toBeDefined();
     wrong.response = "Maya Rivera";
@@ -307,8 +283,6 @@ describe("the copy without names", () => {
   });
 });
 
-// D-145: the optional extra round (#190, D-116) is removed. The copy of a test from before keeps the main test alone: not
-// the round's stored questions, not its record, not the placement's note of it.
 describe("a test from before the extra round was removed", () => {
   it("keeps the main test alone", () => {
     const s = legacySource();
@@ -337,7 +311,6 @@ describe("a test from before the extra round was removed", () => {
 });
 
 describe("copying a family's tests before the deletion", () => {
-  /** The database: each test's copy is saved once, with its link to the test, until the family is deleted. */
   function database(sources: unknown[]) {
     const saved: { test: string; copy: AnonymousTestCopy }[] = [];
     const linked = new Set<string>();
@@ -376,7 +349,6 @@ describe("copying a family's tests before the deletion", () => {
     const s = source();
     const preview = copyPreview([s, { ...s, id: "44444444-4444-4444-8444-444444444444", copied: true }, { ...s, profile: null, learning: null, facts: null }]);
     expect(preview).toEqual({ tests: 2, copied: 1, questions: 2 * s.answers.length, facts: 5, profiles: 1, questionnaires: 1 });
-    // D-145: a test from before the extra round's removal counts its main questions alone.
     expect(copyPreview([legacySource()])).toEqual({ tests: 1, copied: 0, questions: 42, facts: 0, profiles: 0, questionnaires: 0 });
     expect(() => copyPreview([{ ...s, grade: 13 }])).toThrow("Copy source unreadable");
   });
@@ -386,8 +358,6 @@ describe("the database's check of the copy", () => {
   const migration = () => readFileSync(new URL("../../../supabase/migrations/20261024_remove_extra_round_functions.sql", import.meta.url), "utf8");
 
   it("takes every field of the core's allowlist, so a copy the core builds is never refused", () => {
-    // save_family_test_copy refuses any other field at the top and in a question. A new field in COPY_FIELDS needs a
-    // migration that replaces the function; point this test at it. D-145: the removed round's fields are gone from both.
     const lists = [...migration().matchAll(/k <> all\(array\[([^\]]+)\]\)/g)].map((m) => m[1].match(/'([^']+)'/g)!.map((x) => x.slice(1, -1)));
     expect(lists).toHaveLength(2);
     const [test, question] = lists;
@@ -396,8 +366,6 @@ describe("the database's check of the copy", () => {
   });
 
   it("family_copy_sources selects exactly the fields of a source, nothing identifying", () => {
-    // The sources in these tests are what the database hands the copy, plus values the database never selects (names,
-    // ids, paths, typed working, notes), which prove the copy picks its fields. Without those, the keys are the same.
     const sql = migration();
     const body = sql.slice(sql.indexOf("create or replace function public.family_copy_sources"), sql.indexOf("create or replace function public.save_family_test_copy"));
     const selected = new Set([...body.matchAll(/'([a-zA-Z]+)', /g)].map((m) => m[1]));
@@ -409,7 +377,6 @@ describe("the database's check of the copy", () => {
       }
     }
     expect([...selected].sort()).toEqual([...keys].sort());
-    // D-145: none of the removed extra round's fields (#190).
     for (const k of ["round", "extraOfferedAt", "extraSkippedAt", "extraStartedAt", "extraFinishedAt"]) expect(selected).not.toContain(k);
     for (const k of NOT_SELECTED) expect(selected).not.toContain(k);
   });

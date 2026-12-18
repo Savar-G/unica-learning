@@ -136,17 +136,14 @@ describe("the easier example never gives the answer away (lesson 11)", () => {
   });
 
   it("refuses an example that writes the answer or a printed number anywhere, an intermediate step value included (lesson 12)", () => {
-    // 200 × ? = 600 drops zeros to 6 ÷ 2: it writes a 2, the answer of 500 × ? = 1000.
     const ex = missingWork(x(200, 600))!;
     const written = exampleNumbers("200 × ? = 600", ex.operation, ex.steps);
     expect(written).toContain(2);
     expect(givesAway(x(500, 1000), 2, x(200, 600), 3, written)).toBe(true);
-    // A long-division example whose middle step says the question's answer: 52 ÷ 4 says "12 ÷ 4 = 3".
     const mid = missingWork(x(4, 52))!;
     const midWritten = exampleNumbers("4 × ? = 52", mid.operation, mid.steps);
     expect(midWritten).toEqual(expect.arrayContaining([12, 3, 13]));
     expect(givesAway(x(7, 84), 12, x(4, 52), 13, midWritten)).toBe(true);
-    // The zeros step names the factor, never a count ("2 zeros" would write a 2).
     expect(exampleNumbers("", ex.operation, ex.steps.filter((s) => s.kind === "drop-zeros"))).toEqual([200, 600, 200, 6, 2]);
   });
 
@@ -280,7 +277,6 @@ describe("the lines of a missing number", () => {
     expect(seven.requires).toEqual({ answer: "wrong", step: "result", heard: "7" });
     expect(l.notYet("result").some((o) => o.slots.heard === "6")).toBe(false);
     expect(l.rightStep("try")[0].texts[0]).toBe("Yes! 236 times your number makes 1416.");
-    // The final step asks for the number, never the division the try replaced (J06).
     expect(l.help("result")[0].texts[0]).toBe("So what is the missing number?");
     expect(l.help("result")[0].texts.some((t) => t.includes("÷"))).toBe(false);
   });

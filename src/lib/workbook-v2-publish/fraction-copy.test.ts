@@ -1,4 +1,3 @@
-// v2 fraction sums and differences as checked packages Maya can teach (fraction-copy.ts), at publish and on read.
 import { describe, expect, it } from "vitest";
 import { heldReason } from "@/lib/maya";
 import { teachingPackage } from "@/lib/maya-teaching";
@@ -19,7 +18,6 @@ const ref = { source: "workbook" as const, workbookId: WORKBOOK, page: 30, quest
 function itemOf<L>(shape: Shape<L, unknown>, raw: Record<string, unknown>, index: number): BookItem {
   const read = shape.readLimits(raw);
   if (!read.ok) throw new Error(read.problem);
-  // A small shape lists its questions rather than indexing a space.
   const listed = shape.space ? null : shape.list!(read.limits);
   const space = shape.space?.(read.limits);
   const question = space ? space.at(index % space.count, "fraction-copy").question : listed![index % listed!.length];
@@ -39,16 +37,13 @@ const count = <L>(shape: Shape<L, unknown>, raw: Record<string, unknown>) => {
 const ADD = { bottom: { min: 2, max: 20 }, whole: { min: 1, max: 12 }, common: { min: 2, max: 380 }, relation: "any", regroup: "any", reduction: "any", pairs: "any" };
 const SUB = { bottom: { min: 2, max: 20 }, whole: { min: 1, max: 12 }, common: { min: 2, max: 380 }, relation: "any", borrow: "allowed", reduces: "allowed", equalWholes: "allowed", zero: "never" };
 
-/** Every index of a space, or an even sample of `most` of them. */
 const indexes = (total: number, most: number) => Array.from({ length: Math.min(total, most) }, (_, i) => Math.floor((i * total) / Math.min(total, most)));
 
-/** The answer a package's one region holds (what the parent key and the stored copy both show). */
 const regionAnswer = (pkg: QuestionPackage) => {
   const region = pkg.item?.regions[0];
   return region && "answer" in region ? region.answer as AnswerValue : null;
 };
 
-/** One-digit operands over one denominator whose result needs no simplifying or carrying: nothing is smaller. */
 function smallest(item: BookItem): boolean {
   const q = item.question as { operands?: { top: number; bottom: number }[]; left?: { top: number; bottom: number }; right?: { top: number; bottom: number } };
   const [a, b] = q.operands ?? [q.left!, q.right!];
@@ -58,11 +53,9 @@ function smallest(item: BookItem): boolean {
   return top > 0 && top < a.bottom && gcd(top, a.bottom) === 1;
 }
 
-/** Maya teaches this package: it checks, and the session takes it without a hold. */
 function teachable(pkg: QuestionPackage) {
   expect(checkQuestionPackage(pkg).ok).toBe(true);
   expect(heldReason(teachingPackage(pkg))).toBeNull();
-  // The easier example never gives the answer away, and no wrong answer is a right one.
   expect(equivalent(pkg.easierExample!.answer, pkg.answer!.value)).toBe(false);
   for (const w of pkg.wrongAnswers) expect(equivalent(w.value, pkg.answer!.value)).toBe(false);
 }
@@ -81,8 +74,6 @@ describe("v2 fraction items Maya teaches (two proper fractions)", () => {
     for (const i of indexes(total, 400)) {
       const item = itemOf(shape, raw, i);
       const pkg = copiedPackage(item, ref, 5);
-      // The smallest questions (one-digit, one denominator, no simplifying or carrying: 1/5 + 1/5, 2/3 − 1/3) have no
-      // smaller question of their kind to show first, which the package check requires, so they stay held.
       if (pkg.operation === null && smallest(item)) continue;
       expect(pkg.operation?.kind, `${pkg.text}`).toBe(shape.id === "frac.sub" ? "fraction-subtract" : "fraction-add");
       expect(pkg.skill.standard).toBe("8.5");
@@ -90,7 +81,6 @@ describe("v2 fraction items Maya teaches (two proper fractions)", () => {
     }
   });
 
-  // Shapes that print the same face: publish checks them by their printed prompt, as the read path does (review of #1765).
   const sameFace: [string, Shape<unknown, unknown>, Record<string, unknown>][] = [
     ["frac.add-sub-review", fractionAddSubReview as Shape<unknown, unknown>, { bottom: { min: 2, max: 12 }, common: { min: 2, max: 132 } }],
     ["frac.add-largest-denominator-last", addLargestDenominatorLast as Shape<unknown, unknown>, { bottom: { min: 2, max: 20 }, whole: { min: 1, max: 12 } }],

@@ -54,7 +54,6 @@ describe("desk chat through the shared call interface", () => {
     expect(row.trace!.outcome).toMatchObject({ reason: "safety" });
     expect(row.trace!.turns.flatMap((t) => t.kind === "maya" ? [t.output?.act] : [])).toEqual(["open", "safety", "close"]);
     expect(s.alert).toHaveBeenCalled();
-    // Only that close may have no model attempt.
     const close = row.trace!.turns.findLast((t) => t.kind === "maya")!;
     const elsewhere = structuredClone(row.trace!);
     Object.assign(elsewhere.turns[elsewhere.turns.lastIndexOf(elsewhere.turns.findLast((t) => t.kind === "maya")!)], { state: "GUIDE" });
@@ -199,7 +198,6 @@ describe("family days and release switch", () => {
 describe("#534, #635: the child's ink is kept with the chat as a log", () => {
   const owner = { parentId: parent, childId: child };
   const accepted = (change: Change) => { if (!change.ok) throw Error(change.reason); return change.history; };
-  /** The desk's board as a desk grows it: Maya's new batches (the pen goes to her), then the child's new lines. */
   function grow(h: BoardHistory, batches: readonly Batch[], lines: number, at: number) {
     const on = new Set(h.events.flatMap((e) => (e.kind === "maya" ? [e.batchId] : [])));
     const missing = batches.filter((b) => !on.has(b.transactionId));
@@ -212,7 +210,6 @@ describe("#534, #635: the child's ink is kept with the chat as a log", () => {
     }
     return h;
   }
-  /** A chat on a store and module that share a clock the test moves. */
   async function clocked() {
     let now = Date.parse("2026-11-02T17:00:00Z");
     const memory = memoryCallStore({ testFamilies: [], clock: () => now });
@@ -226,7 +223,6 @@ describe("#534, #635: the child's ink is kept with the chat as a log", () => {
     const id = s.r.view.id;
     const one = grow(createHistory(), s.r.view.batches, 1, 1000);
     expect(await s.calls.appendInk(id, owner, 1, inkLog(one))).toEqual({ ok: true, held: inkLog(one).length });
-    // The chat's next message still goes in at the revision the child's desk holds.
     expect(s.memory.rows()[0].revision).toBe(s.r.view.revision);
     const next = success(await s.calls.input(id, s.r.view.revision, { type: "child", text: "I don't know" }, "Leah"));
     const two = grow(one, next.view.batches, 1, 9000);
@@ -239,7 +235,6 @@ describe("#534, #635: the child's ink is kept with the chat as a log", () => {
     const view = (await s.calls.view(id))!;
     expect(view.batches.length).toBeGreaterThan(0);
     const saved = view.boardHistory;
-    // Maya's batches are the call's own; the child's lines come from the log, on the call's clock.
     expect(saved.events.flatMap((e) => (e.kind === "maya" ? [e.batchId] : []))).toEqual(view.batches.map((b) => b.transactionId));
     const where = (h: BoardHistory) => childStrokes(h).map((k) => k.pts.map(([x, y]) => [x, y]));
     expect(where(saved)).toEqual(where(two));
@@ -252,13 +247,11 @@ describe("#534, #635: the child's ink is kept with the chat as a log", () => {
     const id = s.r.view.id;
     const log = inkLog(grow(createHistory(), s.r.view.batches, 2, 1000));
     expect(await s.calls.appendInk(id, owner, 1, log)).toEqual({ ok: true, held: log.length });
-    // The same request again, and a late one with other content at held sequences: nothing held changes.
     s.advance(INK_SAVE_GAP_MS);
     expect(await s.calls.appendInk(id, owner, 1, log)).toEqual({ ok: true, held: log.length });
     s.advance(INK_SAVE_GAP_MS);
     expect(await s.calls.appendInk(id, owner, 2, [{ kind: "clear", t: 99_999 }])).toEqual({ ok: true, held: log.length });
     expect(await s.memory.readInk(id)).toEqual(log);
-    // A start past the next sequence is refused with what the chat holds, for the desk to send on from there.
     s.advance(INK_SAVE_GAP_MS);
     expect(await s.calls.appendInk(id, owner, log.length + 5, [{ kind: "clear", t: 99_999 }])).toEqual({ ok: false, error: "gap", held: log.length });
   });
@@ -284,7 +277,6 @@ describe("#534, #635: the child's ink is kept with the chat as a log", () => {
     expect(await c.calls.appendInk(id, owner, 3, log.slice(2, 4))).toEqual({ ok: true, held: 4 });
     const ended = success(await c.calls.input(id, c.memory.rows()[0].revision, { type: "end" }, "Leah"));
     expect(ended.view.status).toBe("ended");
-    // A line finished just after the end still goes in; ink long after it does not.
     c.advance(INK_SAVE_GAP_MS);
     expect(await c.calls.appendInk(id, owner, 5, log.slice(4, 5))).toEqual({ ok: true, held: 5 });
     c.advance(INK_AFTER_END_MS + 1);
@@ -297,11 +289,9 @@ describe("#534, #635: the child's ink is kept with the chat as a log", () => {
     const old = grow(createHistory(), c.r.view.batches, 1, 1000);
     const legacy = inkLog(old);
     expect(await c.memory.update(id, c.memory.rows()[0].revision, { childInk: old } as CallChange)).toBe(true);
-    // A desk with no draft reads the old ink, and a desk from another child reads nothing.
     expect(await c.calls.readInk(id, owner)).toEqual({ ok: true, events: legacy });
     expect(await c.calls.readInk(id, { parentId: parent, childId: "55555555-5555-4555-8555-555555555555" })).toEqual({ ok: false, error: "not_this_desk" });
     const next: InkEvent = { kind: "clear", t: 900_000 };
-    // A new event goes after the old ink, and the old ink is kept as it was.
     expect(await c.calls.appendInk(id, owner, legacy.length + 1, [next])).toEqual({ ok: true, held: legacy.length + 1 });
     expect(await c.memory.readInk(id)).toEqual([...legacy, next]);
     expect(await c.calls.readInk(id, owner)).toEqual({ ok: true, events: [...legacy, next] });
@@ -345,10 +335,8 @@ describe("#534, #635: the child's ink is kept with the chat as a log", () => {
     const id = c.r.view.id;
     const log = inkLog(grow(createHistory(), c.r.view.batches, 1, 1000));
     const sibling = { parentId: parent, childId: "55555555-5555-4555-8555-555555555555" };
-    // A sibling's chat: an answer about the desk, which says nothing about the ink (#652).
     expect(await c.calls.appendInk(id, sibling, 1, log)).toEqual({ ok: false, error: "not_this_desk", held: 0 });
     expect(await c.calls.readInk(id, sibling)).toEqual({ ok: false, error: "not_this_desk" });
-    // No such chat at all: the one answer that says the ink can never go.
     const gone = "99999999-9999-4999-8999-999999999999";
     expect(await c.calls.appendInk(gone, owner, 1, log)).toEqual({ ok: false, error: "not_found", held: 0 });
     expect(await c.calls.readInk(gone, owner)).toEqual({ ok: false, error: "not_found" });

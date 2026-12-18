@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN_TESTS_COOKIE, keepRows, notIn, testFamilies, testsCookie, testsShown } from "@/lib/admin-test-families";
 
-// The one "Show test families" switch (D-313): off by default; off leaves test families out of lists, on lists them.
-
 const TEST = "11111111-1111-4111-8111-111111111111";
 const TEAM = "22222222-2222-4222-8222-222222222222";
 const REAL = "33333333-3333-4333-8333-333333333333";
@@ -14,7 +12,6 @@ describe("the switch", () => {
     expect(testsShown("0")).toBe(false);
     expect(testsShown("true")).toBe(false);
     expect(testsShown("1")).toBe(true);
-    // an old ?tests=1 link or bookmark: ignored (vitest does not typecheck, so the old second argument still reaches it)
     const old = testsShown as (cookie: string | undefined, query?: Record<string, string>) => boolean;
     expect(old(undefined, { tests: "1" })).toBe(false);
   });

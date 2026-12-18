@@ -1,4 +1,3 @@
-// B1a: Maya's place-value lines and board offers, through packageLines and allLineTexts. Synthetic numbers only.
 import { describe, expect, it } from "vitest";
 import { valuesIn } from "./numbers";
 import { allLineTexts, packageLines, spokenOffer } from "./lines";
@@ -26,7 +25,6 @@ describe("the place-value templates", () => {
   });
 });
 
-/** The lines Maya may say before the answer is released: everything but the answer lines and a zero digit's step check. */
 function beforeAnswer(pkg: OperationPackage): string[] {
   const l = packageLines(pkg);
   const digitZero = pkg.steps.some((s) => s.kind === "read-digit" && s.digit === 0);

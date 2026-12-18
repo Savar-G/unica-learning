@@ -8,7 +8,6 @@ import { buildWorker, runProbe } from "./run.mjs";
 beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-/** A local HTTP stand-in for only this table. It proves transport and process behavior, not hosted SQL or grants. */
 async function fakeDatabase(corruptPending = false) {
   const rows = new Map<string, Record<string, unknown>>();
   const requests: { path: string; method: string; ids: string[] }[] = [];
@@ -19,7 +18,6 @@ async function fakeDatabase(corruptPending = false) {
       const method = request.method!;
       const chunks: Buffer[] = [];
       for await (const chunk of request) chunks.push(Buffer.from(chunk));
-      // JSONB orders object keys by length and bytes. Array order and every value must stay unchanged.
       const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString(), (_key: string, value: unknown) =>
         value && typeof value === "object" && !Array.isArray(value)
           ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.length - b.length || (a < b ? -1 : a > b ? 1 : 0))) : value) : null;
@@ -39,7 +37,6 @@ async function fakeDatabase(corruptPending = false) {
       } else if (method === "PATCH") {
         for (const row of selected) {
           Object.assign(row, body);
-          // Red control: a server that incorrectly promotes pending words must fail the recovery assertions.
           if (corruptPending && body.live?.text?.log?.some((e: { kind: string }) => e.kind === "part_pending")) {
             row.live = structuredClone(body.live);
             const live = row.live as typeof body.live;
@@ -64,7 +61,6 @@ async function fakeDatabase(corruptPending = false) {
 }
 
 it("default CLI sends no request and does not read a key file", () => {
-  // Falsifier: a configured invalid key file causes a read, or a hosted option is not required.
   const output = execFileSync(process.execPath, ["scripts/maya-stream-probe/run.mjs"], { env: { NODE_ENV: "test", SUPABASE_SECRET_KEY_FILE: "/missing/do-not-read", SUPABASE_URL: "https://wrong.invalid" }, encoding: "utf8" });
   expect(output).toContain("Dry run: no request or credential read");
   expect(() => execFileSync(process.execPath, ["scripts/maya-stream-probe/run.mjs", "--cleanup"], { env: { NODE_ENV: "test" }, stdio: "pipe" })).toThrow();
@@ -83,7 +79,6 @@ it("excludes real provider and service adapters from the worker", async () => {
 });
 
 it("refuses other tables, RPCs, IDs and family identities before transport", async () => {
-  // Falsifier: any rejected operation reaches fetch, including a mutation without exact IDs.
   const send = vi.fn<typeof fetch>(async () => Response.json([]));
   const adapter = probeClient({ url: PROJECT_URL, key: "local-fake", ids: [IDS[0]], fetch: send, timing: () => {} });
   expect(() => adapter.db.from("learning_events")).toThrow("table refused");
@@ -101,14 +96,11 @@ it("refuses other tables, RPCs, IDs and family identities before transport", asy
 });
 
 it("proves all eight process cases including late sweep settlement", async () => {
-  // Falsifier: pending words or drawings survive, confirmed help disappears, recovery asks a model,
-  // a child/event/note duplicates, a stale owner writes, or the new process does not see persisted rows.
   const fake = await fakeDatabase();
   const output: { timings: Timing[]; dispatches?: { index: number; afterOwnerResponseMs: number }[] }[] = [];
   const config = { url: PROJECT_URL, key: "local-fake", fakePort: fake.port };
   try {
     const proof = await runProbe(config, (r: { timings?: Timing[]; dispatches?: { index: number; afterOwnerResponseMs: number }[] }) => { if (r.timings) output.push({ timings: r.timings, dispatches: r.dispatches }); });
-    // Every interrupted case must retain technical_issue, including a sweep after the call's time limit.
     expect(proof.results).toHaveLength(8);
     expect(fake.rows.size).toBe(8);
     expect(proof.results?.map(r => r.verified.id)).toEqual(IDS);
@@ -122,7 +114,7 @@ it("proves all eight process cases including late sweep settlement", async () =>
     }
     const timings = output.flatMap(o => o.timings);
     const dispatches = output.flatMap(o => o.dispatches ?? []);
-    expect(dispatches).toHaveLength(6); // Three held confirmed prefixes and three normally completed sentences.
+    expect(dispatches).toHaveLength(6);
     expect(dispatches.every(d => d.afterOwnerResponseMs >= 0)).toBe(true);
     for (const phase of ["pending_write", "confirmation_write", "owner_reread"]) {
       const samples = timings.filter(t => t.phase === phase);
@@ -134,7 +126,7 @@ it("proves all eight process cases including late sweep settlement", async () =>
       expect(timings.filter(t => t.phase === phase).every(t => t.status === 200 && t.rows === 0)).toBe(true);
     }
     expect(fake.requests.every(r => r.path === `/rest/v1/${TABLE}` && r.ids.every(id => IDS.includes(id)))).toBe(true);
-    await expect(runProbe(config)).rejects.toThrow(); // Occupied fixtures cannot be overwritten.
+    await expect(runProbe(config)).rejects.toThrow();
     const cleaned = await runProbe({ ...config, cleanup: true });
     expect(cleaned.cleanup?.rows).toBe(8); expect(fake.rows.size).toBe(0);
     expect(fake.requests.filter(r => r.method === "DELETE")).toEqual([{ path: `/rest/v1/${TABLE}`, method: "DELETE", ids: IDS }]);

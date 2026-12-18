@@ -1,5 +1,3 @@
-// Every text that a question of a row can print, at every place of its template, for the fit check of the bank. The widest
-// question of a row has the most digits. It need not have the widest ones: "20" is wider than "10", and a row can print both.
 import type { SnapshotRow } from "../bank/snapshot";
 import { WORKING_MIXED, type Answer, type Face, type Ink, type Side } from "../contract";
 import { fractionRowPlaces, type AssignedFractionSlots } from "../layout/authored-fraction-slots";
@@ -17,41 +15,33 @@ import { mulLineRecall } from "../shapes/mul-line-recall";
 import { formsOf, type Shape, type ShapeSpace } from "../shapes/shape";
 import { TYPE_ROLES } from "../type-roles";
 
-/** A text in the place of one rectangle, as a problem names it. */
 export interface RowText { ink: Ink; name: string; side: Side }
 export interface RowTexts { texts: RowText[]; problems: string[] }
 
 interface RowPlace { side: Side; place: ItemPlace; number: number }
 
 interface Asked { face: Face; answer: Answer }
-/** Questions that print in the same rectangles of a place, and what they print in each of them. */
 interface Group extends Asked { texts: Set<string>[] }
 
 const SIDES: readonly Side[] = ["front", "back"];
 const DIGITS = [..."0123456789"];
-// These spaces enumerate every printed form, independently of the selection seed.
 const INLINE_INK_SPACES = new Set<Shape>([divCheck, mulLine, mulLineRecall]);
 const FRACTION_INK_SPACES = new Set<Shape>([fractionAdd, fractionAddCarryOrReduce, fractionAddGuided, fractionAddBothGuided]);
-// Large pools and layouts using a single math object keep their conservative width witnesses.
 const MAX_EXACT_INK_CASES = 100_000;
-/** How much wider than their sum two digits side by side can be, in parts of the size of the text, with the fonts of the engine. */
 export const DIGIT_KERNING = 0.021;
 
-/** The texts of one question at one place, with the names of their rectangles. Its number is not one of them. */
 function printed(place: ItemPlace, asked: Asked, number: number): { name: string; ink: TextInk | MathInk | FlowInk }[] {
   return itemRegions(place, { id: "", number, ...asked }, (name) => name)
     .filter((r) => r.role !== "label")
     .flatMap((r) => r.ink.flatMap((ink) => (ink.kind === "text" || ink.kind === "math" || ink.kind === "flow" ? [{ name: r.id, ink }] : [])));
 }
 
-/** A text with each digit in the place of its digits. A number can have as many digits as the longest one of its question. */
 function withEachDigit(text: string, longest: number): string[] {
   if (!/\d/.test(text)) return [text];
   const digits = /^\d+$/.test(text) ? "0".repeat(Math.max(text.length, longest)) : text;
   return DIGITS.map((d) => digits.replace(/\d/g, d));
 }
 
-/** A stack that fills its digit places in both lines: its widest question can have fewer digits in one line than another has. */
 function fullest(face: Face, answer: Answer): Face {
   const places = needsOf(face, answer)["digit places"];
   return face.kind === "column" && places > face.sign.length ? { ...face, top: "0".repeat(places), bottom: "0".repeat(places - face.sign.length) } : face;
@@ -64,7 +54,6 @@ function* indexedInk(shape: Shape, space: ShapeSpace<unknown>): Iterable<Asked> 
   }
 }
 
-/** Group the row's texts by the geometry and typography that its questions draw. */
 function groupsOf(cases: Iterable<Asked>, exact: boolean, template: PageTemplate, placesFor: (face: Face) => RowPlace[], problems: string[]): Group[] {
   const groups = new Map<string, Group>();
   for (const asked of cases) {
@@ -122,7 +111,6 @@ export function rowTexts(row: SnapshotRow, template: PageTemplate, assigned?: As
           }
           return;
         }
-        // The list has the texts themselves. A text that stands for others leaves room for what their digits add.
         const room = exact ? 0 : DIGIT_KERNING * TYPE_ROLES[ink.role].size;
         for (const text of group.texts[i]) texts.push({ side, name, ink: { ...ink, text, rect: { ...ink.rect, w: ink.rect.w - room * Math.max(0, text.length - 1) } } });
       });

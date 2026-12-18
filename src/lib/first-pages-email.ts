@@ -1,10 +1,4 @@
-// The sample email of the first pages (docs/first-pages.md): one email per test, when its four pages are ready, with
-// the four-page PDF attached and "Start your plan today", which opens the report's plan choice and card step. Sent by the
-// /api/reminders run only while FIRST_PAGES_EMAIL_ENABLED is "on". Right before the claim the store says whether the
-// email may still go: the set is ready and not hidden or kept by a run, the family has no saved card (stored and with
-// Stripe; an answer that is not known stops it), the parent has not unsubscribed, and the family is not being deleted.
-// The email log (kind first_pages, one per test) is the send ledger: at most one email per test, never two.
-// CASL: it offers a plan, so it names the sender, the mailing address and the website, and has an unsubscribe link.
+// External (CASL): commercial emails offering a paid plan must state sender, mailing address, website, and unsubscribe link.
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { sendEmailOnce, type EmailMessage, type MailTransport, type SendLedger } from "@/lib/email-delivery";
 import { START_PLAN_TODAY } from "@/lib/first-pages-words";
@@ -22,38 +16,24 @@ export interface DueFirstPagesEmail {
   parentEmail: string;
   childName: string;
   pdfPath: string;
-  /** A refused email of an earlier run, to try again: its log row and its attempts. */
   retry: { logId: string; attempts: number } | null;
 }
 
 export interface FirstPagesEmailStore {
-  /** Ready sets whose email has not gone and may be tried, oldest first, at most `limit`. */
   due(limit: number): Promise<DueFirstPagesEmail[]>;
-  /** Asked right before the claim: why this email may not go now, or null. A read that fails is a reason. */
   blocked(d: DueFirstPagesEmail): Promise<string | null>;
-  /** The four-page PDF. */
   pdf(path: string): Promise<Uint8Array>;
-  /**
-   * The database checks again, awaited by the transport right before the request (after any wait behind other emails):
-   * true when the email may still go. A failed read is a no.
-   */
   admit(d: DueFirstPagesEmail): Promise<boolean>;
   ledger: SendLedger<DueFirstPagesEmail, string>;
 }
 
-/** The PDF's file name: the child's name in plain letters, then "workbook-1-first-pages.pdf". */
 export const firstPagesFilename = (child: string) => {
   const name = child.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "").toLowerCase().slice(0, 40);
   return `${name ? `${name}-` : ""}workbook-1-first-pages.pdf`;
 };
 
-/** Where the action goes: the report's plan choice and card step, signed in. */
 export const firstPagesActionUrl = (origin: string, reportId: string) => `${origin}${reportReturnPath(reportId, { src: "account", step: "plan" })}`;
 
-/**
- * The email: subject, text and HTML, in the approved one-button format (2026-12-11). The parent's first name ("Hi," when
- * blank) and the child's name; nothing the AI wrote. No free-month line: no free trial since 2026-12-06.
- */
 export function firstPagesEmail({ parentName, childName, url, unsubscribeUrl }: { parentName: string | null; childName: string; url: string; unsubscribeUrl: string }) {
   return parentNoticeEmail({
     subject: `The first pages of ${childName}'s Workbook 1`,
@@ -78,11 +58,6 @@ export interface FirstPagesEmailCounts {
   unknown: number;
 }
 
-/**
- * Sends the due sample emails, one at a time, each at most once (the email log is the ledger). Off unless `enabled`.
- * `newToken` makes the unsubscribe token and its hash; `inTime` stops starting sends near the run's end. Never throws
- * for one email: its failure is counted and the next goes on.
- */
 export async function runFirstPagesEmails(store: FirstPagesEmailStore, o: {
   enabled: boolean; origin: string; transport: MailTransport; newToken: () => { token: string; hash: string }; limit?: number; inTime?: () => boolean;
 }): Promise<FirstPagesEmailCounts | { off: true }> {
@@ -92,8 +67,6 @@ export async function runFirstPagesEmails(store: FirstPagesEmailStore, o: {
   for (const d of due) {
     if (o.inTime && !o.inTime()) break;
     try {
-      // The PDF first: the checks are the last thing before the claim, so a card saved or an unsubscribe during the
-      // download still stops the email.
       const pdf = await store.pdf(d.pdfPath);
       const reason = await store.blocked(d);
       if (reason) {

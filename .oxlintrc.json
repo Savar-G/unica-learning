@@ -7,6 +7,9 @@
     "jsx-a11y",
     "import"
   ],
+  "jsPlugins": [
+    "./scripts/comment-lint-plugin.mjs"
+  ],
   "categories": {
     "correctness": "off"
   },
@@ -124,16 +127,91 @@
     "react/no-render-return-value": "error",
     "react/no-string-refs": "error",
     "react/no-unescaped-entities": "error",
-    "react/require-render-return": "error"
+    "react/require-render-return": "error",
+    "unica-comments/no-unnecessary-comments": "error"
   },
   "overrides": [
+    {
+      "files": [
+        "src/lib/database.types.ts",
+        "src/lib/database.checks.ts"
+      ],
+      "rules": {
+        "unica-comments/no-unnecessary-comments": "off"
+      }
+    },
     {
       "files": ["src/**/*.{ts,tsx,mts}"],
       "rules": {
         "no-restricted-imports": [
           "error",
           {
+            "paths": [
+              {
+                "name": "@/lib/workbook-review-days",
+                "message": "workbook-review-days is only for review sample scripts; production workbook plans must not import it."
+              },
+              {
+                "name": "./workbook-review-days",
+                "message": "workbook-review-days is only for review sample scripts; production workbook plans must not import it."
+              }
+            ],
             "patterns": [
+              {
+                "group": ["../scripts/*", "../../scripts/*", "../../../scripts/*", "../../../../scripts/*"],
+                "message": "Do not import from scripts/ inside src/; move reusable helpers into src/lib/ so scripts/ stays decoupled from the web build."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/**/*.test.{ts,tsx,mts}"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["../scripts/*", "../../scripts/*", "../../../scripts/*", "../../../../scripts/*"],
+                "message": "Do not import from scripts/ inside src/; move reusable helpers into src/lib/ so scripts/ stays decoupled from the web build."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lib/assessment/**/*.{ts,tsx}", "src/lib/assessment-v2/**/*.{ts,tsx}"],
+      "rules": {
+        "no-restricted-properties": [
+          "error",
+          {
+            "object": "Math",
+            "property": "random",
+            "message": "Use the seeded RNG instead of Math.random in the assessment core."
+          }
+        ]
+      }
+    },
+    {
+      "files": ["src/lib/assessment/**/*.test.{ts,tsx}", "src/lib/assessment-v2/**/*.test.{ts,tsx}"],
+      "rules": {
+        "no-restricted-properties": "off"
+      }
+    },
+    {
+      "files": ["src/lib/maya-gate/word-count.ts"],
+      "rules": {
+        "no-restricted-imports": [
+          "error",
+          {
+            "patterns": [
+              {
+                "group": ["@/lib/maya", "@/lib/maya/*", "../maya", "../maya/*"],
+                "message": "word-count.ts is an independent saved-output audit and must not import from src/lib/maya/."
+              },
               {
                 "group": ["../scripts/*", "../../scripts/*", "../../../scripts/*", "../../../../scripts/*"],
                 "message": "Do not import from scripts/ inside src/; move reusable helpers into src/lib/ so scripts/ stays decoupled from the web build."
@@ -172,7 +250,8 @@
         "src/lib/assessment/**/*.{ts,tsx}",
         "src/lib/question-package*.ts",
         "src/lib/learning-events*.ts",
-        "src/lib/database*.ts"
+        "src/lib/database*.ts",
+        "src/lib/lower-placement.ts"
       ],
       "rules": {
         "no-restricted-imports": [

@@ -95,7 +95,6 @@ function list({ mode, scale }: Limits): Question[] {
   }
   return out;
 }
-// Recover parameters from canonical printed rows without using the generator or its answers.
 const printed = new Map<string, Question>();
 for (let scale = 1; scale <= 5; scale++)
   for (const base of [2, 3, 5]) {

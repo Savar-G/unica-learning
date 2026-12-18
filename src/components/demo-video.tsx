@@ -1,7 +1,5 @@
 "use client";
 
-// A silent looping demo: plays while it is on screen and pauses off screen (a copy hidden by CSS never plays).
-// With reduced motion it waits for Play.
 import { useEffect, useRef } from "react";
 
 export function DemoVideo({ src, poster, label, className = "" }: { src: string; poster: string; label: string; className?: string }) {
@@ -16,7 +14,9 @@ export function DemoVideo({ src, poster, label, className = "" }: { src: string;
     seen.observe(el);
     return () => seen.disconnect();
   }, []);
+  // External (HTML / @types/react): loading="lazy" on <video> defers poster fetches in supporting browsers but is not yet in VideoHTMLAttributes.
+  const media = { src, poster, loading: "lazy" };
   return (
-    <video ref={video} className={`gd-video ${className}`.trim()} src={src} poster={poster} muted loop playsInline controls preload="metadata" aria-label={label} />
+    <video ref={video} className={`gd-video ${className}`.trim()} {...media} muted loop playsInline controls preload="none" aria-label={label} />
   );
 }

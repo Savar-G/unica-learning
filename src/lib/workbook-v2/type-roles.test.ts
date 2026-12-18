@@ -9,7 +9,6 @@ const ROOT = join(__dirname, "..", "..", "..");
 const MATH_FONT_FILE = "STIXTwoMath-Regular.otf";
 const read = (path: string) => readFileSync(join(ROOT, path), "utf8");
 
-/** The rows of each table that is written from the token file into the workbook design file, as cells. */
 function designTables(): string[][][] {
   const text = read(".design/workbooks/DESIGN.md");
   const block = text.slice(text.indexOf("<!-- type-table:start"), text.indexOf("<!-- type-table:end -->"));
@@ -55,11 +54,9 @@ describe("the type table", () => {
   });
 
   it("has a pinned font file for each role that the renderer draws, and pins no other file", () => {
-    // The math font draws notation only, in the size and grey of a role, and is no font of the table.
     const pinned = Object.keys(PINS.fonts).filter((file) => file !== MATH_FONT_FILE);
     expect(Object.keys(PINS.fonts)).toContain(MATH_FONT_FILE);
     for (const name of Object.values(PRINTED_ROLES)) expect(pinned, name).toContain(`${TYPE_ROLES[name].font}.ttf`);
-    // Every file of the table but Geist Light, which only the cover uses, and the v2 renderer does not draw the cover.
     const files = (Object.keys(FONT_FILES) as FontFile[]).filter((f) => f !== "Geist-Light").map((f) => `${f}.ttf`);
     expect(pinned.sort()).toEqual(files.sort());
   });

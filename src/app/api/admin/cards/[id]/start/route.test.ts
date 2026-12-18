@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-const f = vi.hoisted(() => ({ session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), customer: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn(), billing: vi.fn() }));
+const f = vi.hoisted(() => ({ session: vi.fn(), receipt: vi.fn(), books: vi.fn(), stripe: vi.fn(), customer: vi.fn(), start: vi.fn(), admin: vi.fn(), hold: vi.fn(), release: vi.fn(), confirm: vi.fn(), activity: vi.fn(), billing: vi.fn(), lower: vi.fn(), holdRead: vi.fn(), ownerRead: vi.fn(), startRead: vi.fn(), deleteHold: vi.fn(), subscriptions: vi.fn() }));
+vi.mock("@/lib/lower-placement", () => ({ lowerPlacement: f.lower }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: f.session }));
 vi.mock("@/lib/workbook-delivery-store", () => ({ workbookDeliveryStore: () => ({ receipt: f.receipt }) }));
 vi.mock("@/lib/workbook-store", () => ({ workbookStore: () => ({ childWorkbooks: f.books }) }));
@@ -14,10 +15,25 @@ vi.mock("@/lib/plan-state-server", () => ({ livePlanStates: () => planStates.val
 import { POST } from "./route";
 import { POST as mainPOST } from "./main-724f38b4.fixture";
 import { sweepPlanReads } from "@/lib/card-reconcile";
+import { setProductObserver } from "@/lib/product-monitoring";
 import { planAccessRule } from "@/lib/plan-access";
 import { readChildPlan } from "@/lib/plan-state";
 import { memoryPlanStates } from "@/lib/plan-state-memory";
-const service = { service: true, rpc: (name: string, args: unknown) => name === "report_checkout_billing" ? f.billing(args) : f.activity(name, args) };
+const service = {
+  service: true, rpc: (name: string, args: unknown) => name === "report_checkout_billing" ? f.billing(args) : f.activity(name, args),
+  from(table: string) {
+    let deleting = false;
+    const where: Record<string, string> = {};
+    const query = {
+      select: () => deleting ? f.deleteHold(where) : query,
+      eq: (key: string, value: string) => { where[key] = value; return query; },
+      order: () => query, limit: () => query,
+      delete: () => { deleting = true; return query; },
+      maybeSingle: () => table === "family_card_operations" ? f.holdRead() : table === "card_setups" ? f.ownerRead() : f.startRead(),
+    };
+    return query;
+  },
+};
 const id = "00000000-0000-4000-8000-000000000001";
 const book = { id, childId: "child", parentId: "parent", number: 1, status: "shipped" };
 const receipt = { workbookId: id, childId: "child", parentId: "parent", number: 1 };
@@ -25,6 +41,11 @@ function request(confirmed = true) { return new Request(`https://example.test/ap
 const context = { params: Promise.resolve({ id }) };
 beforeEach(() => {
   vi.resetAllMocks();
+  f.lower.mockResolvedValue(null);
+  f.holdRead.mockResolvedValue({ data: null, error: null });
+  f.ownerRead.mockResolvedValue({ data: { stripe_customer_id: "customer" }, error: null });
+  f.startRead.mockResolvedValue({ data: { start_key: "start-key" }, error: null });
+  f.deleteHold.mockResolvedValue({ data: [{ id }], error: null });
   f.activity.mockResolvedValue({ data: "saved", error: null });
   f.billing.mockResolvedValue({ data: { status: "legacy" }, error: null });
   planStates.value = null;
@@ -100,6 +121,123 @@ it("passes the existing billing parameters unchanged once workbook 1's receipt e
   expect((await POST(request(), context)).status).toBe(200);
   expect(f.start).toHaveBeenCalledExactlyOnceWith({ customers: { retrieve: f.customer } }, { cardSetup: id, customer: "customer", price: 79.99, deliveryConfirmed: true }, undefined, undefined, { reserve: "referral-reservation-seam" });
 });
+it("starts no plan and never calls Stripe for a child placed in Level 2, or when that cannot be read", async () => {
+  f.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
+  const placed = await POST(request(), context);
+  expect(placed.status).toBe(409); expect(await placed.json()).toEqual({ ok: false, error: "placed_lower" });
+  expect(f.lower).toHaveBeenCalledWith(service, "child");
+  f.lower.mockRejectedValue(new Error("down"));
+  const unread = await POST(request(), context);
+  expect(unread.status).toBe(503); expect(await unread.json()).toEqual({ ok: false, error: "unavailable" });
+  for (const call of [f.stripe, f.start, f.hold, f.billing, f.confirm]) expect(call).not.toHaveBeenCalled();
+  f.lower.mockResolvedValue(null);
+  expect((await POST(request(), context)).status).toBe(200);
+  expect(f.start).toHaveBeenCalledOnce();
+});
+it("refuses before calling startPlan when Level 2 comes in after the first placement read", async () => {
+  f.lower.mockResolvedValueOnce(null).mockResolvedValueOnce({ levelId: "level-2", levelName: "2", live: false });
+  const response = await POST(request(), context);
+  expect(await response.json()).toEqual({ ok: false, error: "placed_lower" });
+  expect(f.hold.mock.invocationCallOrder[0]).toBeLessThan(f.lower.mock.invocationCallOrder[1]);
+  expect(f.start).not.toHaveBeenCalled();
+  expect(f.release).toHaveBeenCalledExactlyOnceWith(service, id);
+});
+
+it("rechecks Stripe before releasing a reused staff hold when the second placement read is lower", async () => {
+  f.hold.mockResolvedValue("reused");
+  f.lower.mockResolvedValueOnce(null).mockResolvedValueOnce({ levelId: "level-2", levelName: "2", live: false });
+  f.holdRead.mockResolvedValue({ data: { started_at: "2026-12-17T07:00:00Z" }, error: null });
+  f.stripe.mockReturnValue({ customers: { retrieve: f.customer }, subscriptions: { list: f.subscriptions } });
+  f.subscriptions.mockRejectedValue(new Error("synthetic Stripe read failure"));
+  const alert = vi.fn();
+  setProductObserver(alert);
+  try {
+    expect(await (await POST(request(), context)).json()).toEqual({ ok: false, error: "placed_lower" });
+    expect(f.subscriptions).toHaveBeenCalledOnce();
+    expect(f.start).not.toHaveBeenCalled();
+    expect(f.deleteHold).not.toHaveBeenCalled();
+    expect(f.release).not.toHaveBeenCalled();
+    expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { reason: "retry", cardId: id } });
+  } finally { setProductObserver(null); }
+});
+
+it.each(["lower", "unread"] as const)("alerts without changing the successful staff start response when the confirmed placement is %s", async (placement) => {
+  const normal = await (await POST(request(), context)).json();
+  const alert = vi.fn();
+  setProductObserver(alert);
+  try {
+    f.lower.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+    if (placement === "lower") f.lower.mockResolvedValueOnce({ levelId: "level-2", levelName: "2", live: false });
+    else f.lower.mockRejectedValueOnce(new Error("synthetic read failure"));
+    const response = await POST(request(), context);
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(normal);
+    expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { reason: placement === "lower" ? "plan_started" : "placement_unread", cardId: id } });
+  } finally { setProductObserver(null); }
+});
+
+it.each(["slow", "stuck"] as const)("runs a %s post-start placement read alongside the remaining staff work", async (kind) => {
+  const baseline = await (await POST(request(), context)).json();
+  f.confirm.mockClear();
+  vi.useFakeTimers();
+  const alert = vi.fn();
+  setProductObserver(alert);
+  try {
+    f.lower.mockResolvedValueOnce(null).mockResolvedValueOnce(null)
+      .mockImplementationOnce(() => new Promise((resolve) => {
+        if (kind === "slow") setTimeout(() => resolve(null), 1000);
+      }));
+    const result = POST(request(), context);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(f.confirm).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(alert).not.toHaveBeenCalled();
+    if (kind === "stuck") await vi.advanceTimersByTimeAsync(2000);
+
+    const response = await result;
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual(baseline);
+    if (kind === "stuck") {
+      expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { reason: "placement_unread", cardId: id } });
+    } else expect(alert).not.toHaveBeenCalled();
+  } finally {
+    setProductObserver(null);
+    vi.useRealTimers();
+  }
+});
+
+it.each([
+  { scenario: "no matching plan", plans: [], reason: null, release: true },
+  { scenario: "matching plan", plans: [{ customer: "customer", metadata: { start_key: "start-key" } }], reason: "plan_found", release: true },
+  { scenario: "Stripe unreadable", plans: null, reason: "retry", release: false },
+  { scenario: "card unreadable", plans: [], reason: "retry", release: false },
+  { scenario: "customer changed", plans: [], reason: "customer_changed", release: false },
+  { scenario: "replacement hold", plans: [], reason: "retry", release: false },
+])("reconciles only an existing staff start hold with $scenario", async ({ scenario, plans, reason, release }) => {
+  const alert = vi.fn();
+  setProductObserver(alert);
+  try {
+    f.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
+    f.holdRead.mockResolvedValue({ data: { started_at: "2026-12-17T07:00:00Z" }, error: null });
+    f.stripe.mockReturnValue({ subscriptions: { list: f.subscriptions } });
+    if (plans) f.subscriptions.mockResolvedValue({ data: plans, has_more: false });
+    else f.subscriptions.mockRejectedValue(new Error("synthetic Stripe read failure"));
+    if (scenario === "card unreadable") f.ownerRead.mockResolvedValue({ data: null, error: {} });
+    if (scenario === "customer changed") f.ownerRead.mockResolvedValue({ data: { stripe_customer_id: "different" }, error: null });
+    if (scenario === "replacement hold") f.deleteHold.mockResolvedValue({ data: [], error: null });
+
+    expect(await (await POST(request(), context)).json()).toEqual({ ok: false, error: "placed_lower" });
+    expect(f.subscriptions).toHaveBeenCalledOnce();
+    if (f.ownerRead.mock.calls.length) expect(f.subscriptions.mock.invocationCallOrder[0]).toBeLessThan(f.ownerRead.mock.invocationCallOrder[0]);
+    expect(f.deleteHold).toHaveBeenCalledTimes(release || scenario === "replacement hold" ? 1 : 0);
+    if (release) expect(f.deleteHold).toHaveBeenCalledWith({ id, parent_id: "parent", started_at: "2026-12-17T07:00:00Z" });
+    expect(f.hold).not.toHaveBeenCalled();
+    expect(f.start).not.toHaveBeenCalled();
+    if (reason) expect(alert).toHaveBeenCalledExactlyOnceWith({ code: "billing.lower_placement_hold", attributes: { reason, cardId: id } });
+    else expect(alert).not.toHaveBeenCalled();
+  } finally { setProductObserver(null); }
+});
+
 it("refuses a non-admin before any billing or workbook read", async () => {
   f.session.mockResolvedValue(null);
   expect((await POST(request(), context)).status).toBe(404);
@@ -109,7 +247,6 @@ it("refuses a non-admin before any billing or workbook read", async () => {
 describe("the start opens access with no webhook", () => {
   const key = { parentId: "parent", childId: "child" };
   const trial = { status: "trialing", cancelAtPeriodEnd: false, trialEnd: 4_000_000_000, periodEnd: 4_000_000_000, cents: 7999, created: 3_900_000_000 };
-  /** The family's Stripe customer has the plan the start just made. No event ever arrives in these tests. */
   const live = (subscriptions = [trial]) => {
     const states = memoryPlanStates({ cards: [{ ...key, customer: "customer", cardSaved: true }], subscriptions: { customer: subscriptions } });
     planStates.value = states;
@@ -152,7 +289,6 @@ describe("the start opens access with no webhook", () => {
     states.fail.save = new Error("Database down");
     expect(await (await POST(request(), context)).json()).toMatchObject({ ok: true, access: "pending" });
     delete states.fail.save;
-    // startPlan (a fake here) closes the start record as started before it answers.
     states.starts.push({ childId: "child", generation: 1, state: "started", finishedAt: Date.now() });
     expect((await access(states)).open).toBe(false);
     expect(await sweepPlanReads(states.reads, states, { now: Date.now, startBy: Date.now() + 60_000 })).toMatchObject({ due: 1, read: 1, changed: 1, failed: 0 });
@@ -242,7 +378,6 @@ it("refuses a pre-acceptance v2 card that the database still sees as legacy", as
 });
 
 it("bills a card the database recorded as v1 without trusting the customer's v2 marker", async () => {
-  // A refused v2 attempt can leave its marker on the shared customer. The recorded version is authoritative.
   f.billing.mockResolvedValueOnce({ data: { status: "legacy", explicit: true }, error: null });
   f.customer.mockResolvedValue({ metadata: { v2_attempt_id: "refused-attempt" } });
   expect((await POST(request(), context)).status).toBe(200);

@@ -1,29 +1,15 @@
-// Math notation as typed data. A bank file and a snapshot hold notation as these nodes, never as markup: no string is
-// ever read as math by the typesetter. Typst draws each node with a fixed function, and the fit checks measure the result.
-
-/** A number as printed: digits, with one decimal point. A placeholder in brackets stands for one until a question is filled. */
 export interface NumberNode { kind: "num"; text: string }
-/** A letter that names a value, drawn in italics. */
 export interface VariableNode { kind: "var"; name: string }
-/** A sign between two terms: an operation or a comparison. */
 export interface SignNode { kind: "sign"; sign: Sign }
-/** Terms one after the other on the line. */
 export interface RowNode { kind: "row"; items: Notation[] }
-/** A term in round brackets. */
 export interface GroupNode { kind: "group"; body: Notation }
-/** "stacked" puts the numerator over a bar; "inline" prints them on the line with a slash. */
 export interface FractionNode { kind: "frac"; form: "stacked" | "inline"; num: Notation; den: Notation }
-/** A whole number and a stacked fraction beside it. */
 export interface MixedNode { kind: "mixed"; whole: NumberNode; num: NumberNode; den: NumberNode }
 export interface PowerNode { kind: "power"; base: Notation; exponent: Notation }
-/** A square root, or with `index` a root of that degree. */
 export interface RootNode { kind: "root"; radicand: Notation; index: Notation | null }
 export interface AbsoluteNode { kind: "abs"; body: Notation }
-/** A function and its arguments: f(x), g(2, y), sin(x). */
 export interface ApplyNode { kind: "apply"; name: string; args: Notation[] }
-/** The limit of `body` as `variable` goes to `to`. */
 export interface LimitNode { kind: "limit"; variable: VariableNode; to: Notation; body: Notation }
-/** The integral of `body` in `variable`, with its bounds or none. */
 export interface IntegralNode { kind: "integral"; lower: Notation | null; upper: Notation | null; body: Notation; variable: VariableNode }
 
 export type Notation =
@@ -32,26 +18,15 @@ export type Notation =
 
 export const SIGNS = ["+", "−", "×", "÷", "·", "±", "=", "≠", "<", ">", "≤", "≥"] as const;
 export type Sign = (typeof SIGNS)[number];
-/** Functions that print upright by their name. A single letter is a function that prints in italics. */
 export const NAMED_FUNCTIONS = ["sin", "cos", "tan", "log", "ln", "exp"] as const;
-/** The letters a variable may be. */
 const LETTERS = /^(?:[a-zA-Z]|[αβθπ])$/;
 const NUMBER = /^(?:\d+(?:\.\d+)?|\[[a-z][a-z0-9-]*\])$/;
-/** Limits that keep a node small enough to draw and check: how deep it nests, and how many nodes it has. */
 export const NOTATION_LIMITS = { depth: 8, nodes: 64, args: 4 } as const;
 
-/**
- * Parts that print as one unit with no brackets around them, so they can be the base of a power or a part of a fraction on
- * the line: anything else must be a group. A fraction or a mixed number is not one: 1/2/3 and 2/3² cannot be read.
- */
 const ATOMIC = new Set<Notation["kind"]>(["num", "var", "group", "abs", "apply", "root"]);
 
 type Read = { ok: true; notation: Notation } | { ok: false; problem: string };
 
-/**
- * Reads notation from a bank file or a snapshot. Every node is an object with a known kind and only its own fields; a
- * string is refused, so markup such as LaTeX from a reference record can never reach the page.
- */
 export function readNotation(raw: unknown): Read {
   let count = 0;
   const fail = (at: string, problem: string): never => { throw new NotationError(`${at}: ${problem}`); };
@@ -135,7 +110,6 @@ export function readNotation(raw: unknown): Read {
 
 class NotationError extends Error {}
 
-/** The same notation with each number's placeholders filled. `fill` gives the text of one placeholder, or null when it has none. */
 export function fillNotation(notation: Notation, fill: (text: string) => string | null): Notation | string {
   const go = (n: Notation): Notation => {
     switch (n.kind) {
@@ -164,10 +138,6 @@ export function fillNotation(notation: Notation, fill: (text: string) => string 
   }
 }
 
-/**
- * The notation as one line of plain text, for the record of a page, for messages and for the scan side: 3/4, 1 2/3,
- * x^2, √(x), |x|, f(x), lim(x→0) …, ∫[0,1] x dx. Two notations that draw differently never have the same text.
- */
 export function notationText(n: Notation): string {
   const part = (p: Notation) => (ATOMIC.has(p.kind) ? notationText(p) : `(${notationText(p)})`);
   switch (n.kind) {
@@ -187,7 +157,6 @@ export function notationText(n: Notation): string {
   }
 }
 
-/** The text of each number of the notation: the only place where it holds digits or placeholders. */
 export function notationNumbers(n: Notation): string[] {
   const all = (...parts: (Notation | null)[]) => parts.flatMap((p) => (p ? notationNumbers(p) : []));
   switch (n.kind) {

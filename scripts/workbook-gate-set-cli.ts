@@ -7,7 +7,6 @@ import { evaluateGateFolds, gateCatchesByKind, type GateRow } from "@/lib/workbo
 interface Case extends GateInput { id: string; source: string; originalId?: string; gate?: QuestionGate; kind?: string }
 interface SetFile { version: number; originals: Case[]; changed: Case[] }
 interface Results { version: number; rows: GateRow[]; failures: string[]; knownSpend: number; unpriced: number; maximumExposure: number }
-// Stored rows exist for both; new requests go to Jev only (Savar, 2026-11-11: the generator gates use Jev; Gemini is not used).
 const reportModels = ["typesafe/jev-1.14", "google/gemini-decision-1"];
 const gates = ["reading_level", "one_right_answer"] as const;
 const { values } = parseArgs({ options: { estimate: { type: "boolean" }, "from-results": { type: "boolean" }, "max-usd": { type: "string", default: "0.5" }, models: { type: "string", default: "typesafe/jev-1.14" } } });
@@ -21,7 +20,6 @@ if (set.version !== 2 || set.originals.length === 0 || gates.some((g) => set.cha
 const stored: Results = JSON.parse(await readFile("docs/workbook-gate-set-results.json", "utf8").catch(() => '{"version":1,"rows":[],"failures":[],"knownSpend":0,"unpriced":0,"maximumExposure":0}'));
 if (stored.failures.length) throw new Error("stored results are incomplete");
 const answered = (model: string) => new Set(stored.rows.filter((r) => r.model === model).map((r) => r.id));
-// (Only the questions a model has no stored answer for are asked again: the copies added since the last run.)
 const missing = askModels.flatMap((model) => { const has = answered(model); return cases.filter((c) => !has.has(c.id)).map((item) => ({ model, item })); });
 const bytes = (items: Case[]) => items.reduce((sum, c) => sum + Buffer.byteLength(JSON.stringify(c.question)) + 2500, 0);
 const estimate = Object.fromEntries(askModels.map((m) => [m, bytes(missing.filter((j) => j.model === m).map((j) => j.item)) * decisionModelTerms(m).promptUsdPerM / 1e6]));
@@ -70,7 +68,6 @@ if (!values.estimate) {
     run = { version: 2, rows: [...stored.rows, ...rows], failures, knownSpend: stored.knownSpend + knownSpend, unpriced: stored.unpriced + unpriced, maximumExposure: exposure };
     console.log(JSON.stringify({ spentUsd: knownSpend, unpriced, totalSpentUsd: run.knownSpend }));
   }
-  // A model is measured on the copies it has answers for; a copy it was never asked is listed as not measured.
   const table: string[] = [], kinds: string[] = [], notMeasured: string[] = [];
   for (const model of reportModels) for (const gate of gates) {
     const has = new Set(run.rows.filter((r) => r.model === model && r.gate === gate).map((r) => r.id));

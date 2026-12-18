@@ -8,7 +8,6 @@ export function matchesEquationLabelGap(label: Rect, x: number): boolean {
   return Math.abs(x - right(label) - REFERENCE_LABEL_GAP.equation) <= REFERENCE_LABEL_GAP.tolerance;
 }
 
-/** Checks the answer rail and the baselines of inline and folded worksheet equations. */
 export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false): void {
   const mark = label?.ink[0];
   const last = question.ink.at(-1);

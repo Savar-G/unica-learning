@@ -1,11 +1,3 @@
-// Workbook item formats of the question package (#362, spec #296): how one numbered item is answered on a page. An
-// item has a format, its answer regions (each one box the renderer measures, so a page can hold several per item),
-// whether the app can mark it from a scan, and the checks that give code the right answers of its scored regions.
-// The checker (checkQuestionPackage in question-package.ts) runs itemProblem on every package with an item: a scored
-// region is trusted only when code recomputes its answer; a region code cannot check is "unsupported", and an item
-// that is not scorable, or that a parent checks, is "not checked by code". Nothing is guessed. Numbers are compared
-// as exact rationals, never as floating-point values.
-// Pure TypeScript: no Next.js, React, network, database or clock.
 import type {
   AnswerRegion,
   AnswerValue,
@@ -40,22 +32,12 @@ import { valueText } from "@/lib/question-package-math";
 import { givensProblem } from "@/lib/question-package-givens";
 import { templateAnswer, templateAnswerValue, templateSourceProblem } from "@/lib/question-package-template";
 
-/** What the checker gives the item check: the value readers it owns, and the package's operation once checked. */
 export interface ItemContext {
-  /** The question text, used only to validate a declared numeric occurrence. */
   text: string;
-  /** Why a value is not a well-formed answer value ("<what> is missing"), or null. */
   valueProblem(value: unknown, what: string): string | null;
-  /** Two values are the same written value. */
   sameValue(a: AnswerValue, b: AnswerValue): boolean;
-  /** A number, fraction or mixed number as an exact rational, or null for any other value. */
   number(value: AnswerValue): Rational | null;
-  /**
-   * The package's operation, its answer, the other forms it accepts (each one checked against the operation's answer
-   * rules: simplest form, the unit the question asks for) and its wrong answers; null when it has none.
-   */
   computed: { operation: Operation; answer: AnswerValue; accepted: AnswerValue[]; wrongAnswers: WrongAnswer[] } | null;
-  /** Only from a caller's explicit limits (OperationLimits.templateShown, Maya's spot-the-error path): see errorProblem. */
   templateShown?: boolean;
 }
 
@@ -64,7 +46,6 @@ export interface ItemProblem {
   reason: string;
 }
 
-/** The item of a package with none (every version 1 package): one answer box that holds the operation's answer. */
 export function defaultItem(answer: AnswerValue): Item {
   return {
     format: "write-number",
@@ -79,14 +60,10 @@ export function defaultItem(answer: AnswerValue): Item {
 
 const isText = (v: unknown, max: number): v is string => typeof v === "string" && v.trim() !== "" && v.length <= max;
 const ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
-/** The most regions (and checks) an item may have. */
 const MOST_REGIONS = 40;
-
-// ---------- Regions and formats ----------
 
 const REGION_KINDS: readonly string[] = ["box", "choice", "work", "lines", "picture"];
 
-/** A region as a format counts it: a choice by its mark. */
 type Part = "box" | "tick" | "circle" | "work" | "lines" | "picture";
 const PART_ORDER: readonly Part[] = ["box", "tick", "circle", "work", "lines", "picture"];
 const PART_NAMES: Record<Part, [string, string]> = {
@@ -95,10 +72,6 @@ const PART_NAMES: Record<Part, [string, string]> = {
 };
 const partOf = (r: AnswerRegion): Part => (r.kind === "choice" ? r.mark : r.kind);
 
-/**
- * The regions each format has, as [least, most] of each part (none when a part is not named; up to 3 written reasons
- * when they are not named), and whether it may be scorable.
- */
 const FORMATS: Record<ItemFormat, { parts: Partial<Record<Part, [number, number]>>; scorable: boolean }> = {
   "write-number": { parts: { box: [1, 1] }, scorable: true },
   "write-words": { parts: { box: [1, 1] }, scorable: true },
@@ -118,7 +91,6 @@ const FORMATS: Record<ItemFormat, { parts: Partial<Record<Part, [number, number]
   "hands-on": { parts: { box: [0, 4] }, scorable: false },
 };
 
-/** Why an item's regions are not the regions of its format, or null. */
 function formatProblem(format: ItemFormat, regions: AnswerRegion[]): string | null {
   const rule = FORMATS[format];
   for (const part of PART_ORDER) {
@@ -134,7 +106,6 @@ function formatProblem(format: ItemFormat, regions: AnswerRegion[]): string | nu
   return null;
 }
 
-/** What is wrong with a region's shape, or null. */
 function regionProblem(r: unknown, ctx: ItemContext): string | null {
   if (!isObject(r)) return "a region is not an object";
   if (typeof r.id !== "string" || !ID.test(r.id)) return "a region id is not 1 to 40 small letters, digits or -";
@@ -154,15 +125,12 @@ function regionProblem(r: unknown, ctx: ItemContext): string | null {
   return null;
 }
 
-// ---------- Exact numbers ----------
-
 const ZERO = BigInt(0);
 const ONE = BigInt(1);
 const TEN = BigInt(10);
 const same = (a: Rational, b: Rational) => a[0] * b[1] === b[0] * a[1];
 const less = (a: Rational, b: Rational) => a[0] * b[1] < b[0] * a[1];
 
-/** a op b, exactly; null for a division by 0. */
 function apply(op: Equation["op"], [an, ad]: Rational, [bn, bd]: Rational): Rational | null {
   switch (op) {
     case "+":
@@ -176,7 +144,6 @@ function apply(op: Equation["op"], [an, ad]: Rational, [bn, bd]: Rational): Rati
   }
 }
 
-/** A rational for the reasons: a whole number or a decimal when its decimal ends, else a fraction. */
 function rationalText(r: Rational): string {
   if (decimalPlaces(r) !== null) return `${r[0] < ZERO ? "−" : ""}${decimalDigits(r)}`;
   return valueText({ type: "fraction", numerator: Number(r[0]), denominator: Number(r[1]) });
@@ -184,18 +151,15 @@ function rationalText(r: Rational): string {
 
 const NUMBER_TYPES: readonly string[] = ["number", "fraction", "mixed"];
 
-/** The numbers an equations check's boxes take: counts (from 1), whole numbers (from 0), or any number. */
 const NUMBER_KINDS: Record<Extract<ItemCheck, { kind: "equations" }>["numbers"], { name: string; takes: (r: Rational) => boolean }> = {
   any: { name: "any number", takes: () => true },
   whole: { name: "whole numbers (0, 1, 2, ...)", takes: (r) => wholeOf(r) !== null && wholeOf(r)! >= ZERO },
   counting: { name: "counting numbers (1, 2, 3, ...)", takes: (r) => wholeOf(r) !== null && wholeOf(r)! > ZERO },
 };
 
-/** The whole number a rational is (10/2 is 5), or null. */
 const wholeOf = ([n, d]: Rational): bigint | null => (n % d === ZERO ? n / d : null);
 const OPS: readonly string[] = ["+", "−", "×", "÷"];
 
-/** Why a value is not a number code can read exactly, or null. */
 function numberProblem(v: unknown, what: string, ctx: ItemContext): string | null {
   if (!isObject(v) || !NUMBER_TYPES.includes(v.type as string)) return `${what} is not a number, a fraction or a mixed number`;
   return ctx.valueProblem(v, what) ?? (ctx.number(v as NumberValue) ? null : `${what} is not a number code can read exactly`);
@@ -216,12 +180,9 @@ function equationProblem(e: unknown, what: string, ctx: ItemContext): string | n
 const termRegions = (terms: Term[]) => terms.filter(isRegionTerm).map((t) => t.region);
 const equationTerms = (e: Equation): Term[] => [e.left, e.right, e.result];
 
-// ---------- Checks ----------
-
 type Box = Extract<AnswerRegion, { kind: "box" }>;
 type Choice = Extract<AnswerRegion, { kind: "choice" }>;
 
-/** What a check reads besides itself: the item's regions, the package's operation, the shown error and the figure. */
 interface CheckInput {
   regions: Map<string, AnswerRegion>;
   ctx: ItemContext;
@@ -230,13 +191,9 @@ interface CheckInput {
 }
 
 interface CheckRule<C extends ItemCheck> {
-  /** The kind of region the check marks. */
   region: "box" | "choice";
-  /** What is wrong with the check's own fields, or null. */
   shape(c: Fields, ctx: ItemContext): string | null;
-  /** The regions it marks. */
   regions(c: C): string[];
-  /** Why its regions do not hold its right answers, or null. Each region it marks has an answer. */
   verify(c: C, read: CheckInput): ItemProblem | null;
 }
 
@@ -244,14 +201,12 @@ const boxAnswer = (read: CheckInput, id: string) => (read.regions.get(id) as Box
 const choiceOf = (read: CheckInput, id: string) => read.regions.get(id) as Choice;
 const isProblem = (v: unknown): v is ItemProblem => isObject(v) && typeof v.reason === "string";
 
-/** The exact number a box holds, or a failure when it holds no number. */
 function boxNumber(read: CheckInput, id: string): Rational | ItemProblem {
   const answer = boxAnswer(read, id);
   const n = NUMBER_TYPES.includes(answer.type) ? read.ctx.number(answer) : null;
   return n ?? fail(`the region "${id}" holds ${valueText(answer)}, not a number`);
 }
 
-/** The sign of an operation as a Mixed set item prints it; none for a kind with no one sign (a conversion). */
 const SIGNS: Partial<Record<OperationKind, string>> = {
   add: "+", "decimal-add": "+", "fraction-add": "+", "quantity-add": "+",
   subtract: "−", "decimal-subtract": "−", "fraction-subtract": "−", "quantity-subtract": "−",
@@ -261,13 +216,11 @@ const SIGNS: Partial<Record<OperationKind, string>> = {
 
 const oneRegion = (c: Fields) => (typeof c.region === "string" ? null : `the ${String(c.kind)} check names no region`);
 
-/** A choice that must be one sign: it offers the sign, and holds it. */
 function signProblem(id: string, choice: Choice, sign: string, what: string): ItemProblem | null {
   if (!choice.choices.includes(sign)) return fail(`the region "${id}" has no choice for ${what}, ${sign}`);
   return choice.answer === sign ? null : fail(`the region "${id}" holds ${choice.answer}, but ${what} is ${sign}`);
 }
 
-/** The numbers of an equation as filled in, or a failure for a box that holds no number. */
 function filled(e: Equation, read: CheckInput): Rational[] | ItemProblem {
   const values: Rational[] = [];
   for (const t of equationTerms(e)) {
@@ -278,20 +231,17 @@ function filled(e: Equation, read: CheckInput): Rational[] | ItemProblem {
   return values;
 }
 
-/** The equation as filled in: "3 + 9 = 12". */
 function equationText(e: Equation, read: CheckInput): string {
   const text = (t: Term) => valueText(isRegionTerm(t) ? boxAnswer(read, t.region) : t);
   return `${text(e.left)} ${e.op} ${text(e.right)} = ${text(e.result)}`;
 }
 
-/** Whether an equation with these numbers (left, right, result) holds, or a failure (a division by 0). */
 function holds(e: Equation, [left, right, result]: Rational[], read: CheckInput): boolean | ItemProblem {
   const value = apply(e.op, left, right);
   if (value === null) return fail(`${equationText(e, read)} divides by 0`);
   return same(value, result);
 }
 
-/** A yes-or-no statement's truth, or a failure. */
 function truth(s: Statement, read: CheckInput): boolean | ItemProblem {
   switch (s.kind) {
     case "equation":
@@ -389,7 +339,6 @@ const RULES: { [K in ItemCheck["kind"]]: CheckRule<Extract<ItemCheck, { kind: K 
     verify: (c, read) => {
       const computed = read.ctx.computed;
       if (!computed) return fail("an operation check needs the package's operation");
-      // The answer or a form the package accepts: those forms passed the operation's rules, so no other is taken.
       const answer = boxAnswer(read, c.region);
       const right = [computed.answer, ...computed.accepted];
       if (right.some((r) => read.ctx.sameValue(answer, r))) return null;
@@ -427,7 +376,6 @@ const RULES: { [K in ItemCheck["kind"]]: CheckRule<Extract<ItemCheck, { kind: K 
       const number = valueText({ type: "number", value: c.number });
       const parts = [...c.parts].sort((a, b) => column(b.place) - column(a.place));
       const top = parts[0].place;
-      // Each place below the largest box with a digit other than 0 needs its own box, or the boxes cannot show the number.
       for (const place of PLACE_ORDER.slice(0, column(top))) {
         const digit = count(place) % TEN;
         if (digit !== ZERO && !parts.some((p) => p.place === place)) return fail(`${number} has ${digit} ${place}, but the item has no box for the ${place}`);
@@ -594,18 +542,11 @@ const RULES: { [K in ItemCheck["kind"]]: CheckRule<Extract<ItemCheck, { kind: K 
   },
 };
 
-// ---------- Figures ----------
-
 const isWholeIn = (v: unknown, least: number, most: number): v is number => Number.isSafeInteger(v) && (v as number) >= least && (v as number) <= most;
 const isCounts = (v: unknown, least: number, most: number, each: number): v is number[] =>
   Array.isArray(v) && v.length >= least && v.length <= most && v.every((n) => isWholeIn(n, 0, each));
 const sum = (ns: number[]) => ns.reduce((s, n) => s + n, 0);
 
-/**
- * What is wrong with a figure's shape, or null. Sizes are bounded so the renderer can always draw it. A figure of things
- * to count (dots, a ten-frame, base-ten blocks) may show none: "How many? 0" is an early-level item. An array has at
- * least one row and one column.
- */
 function figureProblem(f: unknown): string | null {
   if (!isObject(f)) return "the figure is not an object";
   switch (f.kind) {
@@ -636,7 +577,6 @@ function figureProblem(f: unknown): string | null {
   }
 }
 
-/** The number a figure shows when the child counts it, or null for a number line or a pattern. */
 export function figureCount(f: Figure): number | null {
   switch (f.kind) {
     case "dots":
@@ -652,7 +592,6 @@ export function figureCount(f: Figure): number | null {
   }
 }
 
-/** The figure's text for the reasons. */
 function figureText(f: Figure): string {
   switch (f.kind) {
     case "dots":
@@ -670,7 +609,6 @@ function figureText(f: Figure): string {
   }
 }
 
-/** The whole numbers a list of values is, or null when one is not a whole number from 0. */
 function wholes(values: AnswerValue[], ctx: ItemContext): number[] | null {
   const out: number[] = [];
   for (const v of values) {
@@ -683,11 +621,6 @@ function wholes(values: AnswerValue[], ctx: ItemContext): number[] | null {
 
 const sameList = (a: number[], b: number[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-/**
- * Whether the figure agrees with the question: what code reads it against (the operation's numbers, the places number,
- * the compared, ordered or sequence numbers) must be what it shows. A count or pattern check reads the figure itself.
- * Failed when code knows how the figure shows the question and it does not; unsupported when code cannot tell.
- */
 function figureAgreement(f: Figure, checks: ItemCheck[], read: CheckInput): ItemProblem | null {
   if (checks.some((c) => c.kind === "count" || c.kind === "pattern")) return null;
   if (f.kind === "pattern") return fail("a pattern figure needs a pattern check");
@@ -702,8 +635,6 @@ function figureAgreement(f: Figure, checks: ItemCheck[], read: CheckInput): Item
   if (computed) {
     const op = computed.operation;
     if (op.kind === "missing-addend") {
-      // A missing part: dots or a ten-frame of the part given or of the total, or a number line through both.
-      // The part given or the total (the item says which: "Mia has 3" or "8 dots. 5 and how many more?").
       const [part, total] = op.operands;
       const what = `${part} + ? = ${total}`;
       if (f.kind === "dots") return (sameList(f.groups, [part]) || sameList(f.groups, [total])) && f.takenAway === 0 ? null : differs(what);
@@ -728,7 +659,6 @@ function figureAgreement(f: Figure, checks: ItemCheck[], read: CheckInput): Item
       case "base-ten":
         return op.kind !== "multiply" && figureCount(f) === a ? null : differs(what);
       case "number-line":
-        // The hops start at the first number and land on the answer.
         return onLine(answer === undefined ? null : [a, answer], what);
     }
   }
@@ -751,7 +681,6 @@ function figureAgreement(f: Figure, checks: ItemCheck[], read: CheckInput): Item
     case "relation": {
       const what = check.numbers.join(" and ");
       if (f.kind === "number-line") return onLine([...check.numbers, ...check.to], what);
-      // One number: the picture shows it. Two: dots show each as a group.
       if (check.numbers.length === 1) return figureCount(f) === check.numbers[0] ? null : differs(what);
       if (f.kind === "dots") return sameList(f.groups, check.numbers) && f.takenAway === 0 ? null : differs(what);
       return unclear;
@@ -766,15 +695,11 @@ function figureAgreement(f: Figure, checks: ItemCheck[], read: CheckInput): Item
   }
 }
 
-/** The rule of a check of a known kind. */
 const ruleOf = (c: ItemCheck) => RULES[c.kind] as CheckRule<ItemCheck>;
 
-/** What is wrong with the shown wrong solution of an item, or null. */
 function errorProblem(format: ItemFormat, error: unknown, ctx: ItemContext, checks: readonly ItemCheck[] = []): string | null {
   if (format !== "spot-the-error") return error === null ? null : "only a spot-the-error item shows a wrong solution";
   const computed = ctx.computed;
-  // Maya's spot-the-error path (C2) adds an operation to a stored item whose template checks "Is it right?": that check
-  // stands for the shown error. Only with the caller's explicit option; the default keeps today's rule.
   const byTemplate = ctx.templateShown === true && checks.some((c) => isObject(c) && c.kind === "template-shown");
   if (error === null) return computed && !byTemplate ? "a spot-the-error item with an operation needs its shown error" : null;
   if (!computed) return "a shown wrong solution needs the question's operation";
@@ -788,11 +713,6 @@ function errorProblem(format: ItemFormat, error: unknown, ctx: ItemContext, chec
   return wrong.step === error.step ? null : `the shown answer ${valueText(shown)} has its mistake at ${stepName(wrong.step)}, not ${stepName(error.step)}`;
 }
 
-/**
- * What is wrong with an item, or why code does not check it: "failed" for an unsound item or a wrong answer, then
- * "unsupported" for a scored region code cannot check, then "not-checked" for a sound item that is not scorable.
- * Null: code checked every scored region.
- */
 export function itemProblem(item: unknown, ctx: ItemContext): ItemProblem | null {
   if (!isObject(item)) return fail("the item is not an object");
   if (typeof item.scorable !== "boolean" || typeof item.parentChecked !== "boolean") return fail("the item does not say whether it is scorable and whether a parent checks it");

@@ -15,10 +15,8 @@ export function isRationalOperand(value: unknown): value is string {
     && expressionTokens(value) !== null;
 }
 
-/** Use the declared operands in first-appearance order. A repeated letter uses the same printed number. */
 export function rationalExpression(formula: string, operands: readonly string[]): string | null {
   if (formula.length > 40 || !/^[a-d +×÷()-]+$/.test(formula)) return null;
-  // Adjoining operands would join their digits when the placeholders are replaced.
   if (/[a-d)][a-d(]/.test(formula.replaceAll(" ", ""))) return null;
   const used = [...new Set(formula.match(letter))].join("");
   if (operands.length < 2 || operands.length > 4 || used !== LETTERS.slice(0, operands.length)) return null;

@@ -1,7 +1,3 @@
-// Renders the synthetic answer-box layout pages (#1212, src/lib/workbook-answer-layout-fixture.ts) to PNG for review:
-//   node scripts/render-workbook-answer-layout.mjs <folder> [--levels 6,12] [--legacy]
-// One page per scenario and level on the measured layout (and, with --legacy, the saved legacy layout). A page that
-// fails the strict render is written as <name>-FAILED.png with its reasons drawn on it.
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromiumPrintEngine } from "../src/lib/print-engine-chromium";
 import { ANSWER_LAYOUT_BOOK, answerLayoutPages } from "../src/lib/workbook-answer-layout-fixture";

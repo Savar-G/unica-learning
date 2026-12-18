@@ -4,7 +4,7 @@ import { isPhone } from "@/lib/account-server";
 import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
 import { assessmentStartsPaused } from "@/lib/signup-pause-server";
 import { reportAccount } from "@/lib/assessment-v2-attempt/server";
-import { gradeIsLive, placementLiveLevels } from "@/lib/assessment-v2-attempt/live-levels";
+import { gradeIsLive, placementLiveGrades } from "@/lib/assessment-v2-attempt/live-levels";
 import { isV2Grade } from "@/lib/assessment-v2-attempt/service";
 import { pageMetadata } from "@/lib/metadata";
 import { SOURCE_KEYS } from "@/lib/visit-source";
@@ -18,10 +18,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// The new placement test (Assessment v2, UNI-321): a child starts with a first name and a grade, no account needed.
-// Behind ASSESSMENT_V2_ENABLED: a closed switch (test families and admins only unless `on`) shows no page at all.
-// During a signup pause, /start keeps the account-first form. Only a page that renders
-// counts as /start opening (StartTestVisit): the referral code and the ad test's first step.
 export default async function PlacementTestPage({ searchParams }: PageProps<"/start/test">) {
   const query = await searchParams;
   if (assessmentStartsPaused()) {
@@ -33,12 +29,12 @@ export default async function PlacementTestPage({ searchParams }: PageProps<"/st
   }
   const [access, hdrs, account] = await Promise.all([assessmentV2Access(), headers(), reportAccount()]);
   if (!access.open) notFound();
-  const range = placementLiveLevels();
+  const grades = placementLiveGrades();
   const value = query["waitlist-grade"];
   const grade = typeof value === "string" && /^\d{1,2}$/.test(value) ? Number(value) : null;
-  const waitlistGrade = range && isV2Grade(grade) && !gradeIsLive(grade, range) ? grade : undefined;
+  const waitlistGrade = grades && isV2Grade(grade) && !gradeIsLive(grade, grades) ? grade : undefined;
   return <>
     <StartTestVisit />
-    <PlacementTestV2 mode="new" phone={isPhone(hdrs)} account={account} liveLevels={range} waitlistGrade={waitlistGrade} />
+    <PlacementTestV2 mode="new" phone={isPhone(hdrs)} account={account} liveGrades={grades} waitlistGrade={waitlistGrade} />
   </>;
 }

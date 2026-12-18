@@ -4,9 +4,6 @@ import { nextBookWiring } from "@/lib/next-book-planner";
 import { nextBookSnapshotServer } from "@/lib/next-book-snapshot-server";
 import { adminClient } from "@/lib/supabase-auth";
 
-// D-308 (#476): "Update with new marks" on a next-book run's draft, before "Approve for print". Writes the snapshot chain's
-// next revision over every marked day of the current book and plans it (src/lib/next-book-refresh.ts). It starts no run
-// and does not draw the pages again. Answers { ok, line } with one status line. Admins only: everyone else gets 404.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/workbooks/runs/[id]/update-marks">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

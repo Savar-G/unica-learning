@@ -1,6 +1,5 @@
 import { reduceRegistration } from "../fraction-reduce-registration";
 
-/** One common prime a step, the smallest first. */
 export const reduceStepsRegistration = reduceRegistration("frac.reduce", (top, bottom, factor) => {
   const lines: string[] = [];
   let [t, b, rest] = [top, bottom, factor];

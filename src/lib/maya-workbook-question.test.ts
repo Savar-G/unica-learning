@@ -119,7 +119,6 @@ describe("a stored workbook question", () => {
     expect(rebuild).toHaveBeenCalledWith(f.ids.child, expect.objectContaining({ factsOnly: true }));
   });
 
-  // A Level 5 book published before v2 fraction sums were checked (fraction-copy.ts): read as checked, no write.
   const v2Package = (ref: { source: "workbook"; workbookId: string; page: number; question: number }) => ({
     id: `v2:item-${ref.question}`, ref, templateId: null, textSource: "code",
     text: ref.question === 1 ? "5⁄14 + 1⁄2 = □" : "7 12⁄17 + 9 14⁄17 = □",

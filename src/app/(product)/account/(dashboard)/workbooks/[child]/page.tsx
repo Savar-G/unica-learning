@@ -10,15 +10,12 @@ import { bookChecking, loadWorkbooksPage, openDayOf, workbookDaysFor } from "@/l
 
 export const metadata = pageMetadata({ path: "/account/workbooks", title: "Workbooks", description: "Your child's workbooks.", index: false });
 
-/** The child's current workbook with its 10 days, then the next workbook, answer keys and older books (#1031). Whole answer
- * keys follow delivery. The saved page results in each day follow the independent scan and marking gates. */
 export default async function Workbooks({ params, searchParams }: PageProps<"/account/workbooks/[child]">) {
   const { view, parent, historyAvailable } = await loadWorkbooksPage((await params).child);
   const main = mainBook(view.books);
   const days = main ? await workbookDaysFor(parent, view, main) : null;
   const openDay = openDayOf((await searchParams).day);
   const checking = main ? await bookChecking(parent, view.child.id, main.id, days, historyAvailable) : 0;
-  // The pages-a-day choice for the next book (UNI-225): only while its release switch is on, and only for a child with a pace to move.
   const admin = paceChoiceOpen() ? adminClient() : null;
   const paceState = admin && main ? await readPaceChoice(admin, parent, view.child.id) : null;
   return <ParentWorkbooks view={view} days={days} scanOpen={view.child.tabs.includes("scan_pages")}

@@ -1,28 +1,3 @@
-// The parent's call notes (#331, spec #297): after each family call with Maya, a short note for the parent (the
-// question, where the child got stuck, whether they finished, how much help they needed) with the call's transcript
-// behind it. Parents read only their own children's notes (row-level security, migration add_maya_call_notes).
-//
-// Who writes what (the spirit of D-195: Maya's math comes only from code lines):
-// - Code writes every fact and every sentence that holds one: the question's place, the step the child got stuck on
-//   (in plain words from the worked step, with no number), whether they finished, how much help, what the child said
-//   about the paper. These come from the call's outcome, its learning event and its question package, never from the AI.
-// - The AI writes no words (review R403-1, fails closed). It may pick one sentence from WARM_BANK, code's own short
-//   sentences that state only what code checked ("{child} got to the right answer."), through a schema that allows only
-//   the ids of the sentences whose condition holds for this call, or "none". Any other answer, a failed or slow AI, or no AI gives the
-//   code-only note. A call with a safety flag never asks the AI.
-// - The child's name is never stored in the note and never sent to the AI (R403-2): sentences hold the token {child},
-//   and so does the stored transcript, where every word that is the name (Unicode letters, any case, accent or width,
-//   invisible characters removed, see `hideName`) becomes {child}; `noteSentences` and `noteTranscriptLines` put the
-//   name in when the note is shown. The names the child had before a parent's rename (children.former_names, #555)
-//   are hidden the same way, so a note written after a rename, or a call that ran under the old name, keeps none of
-//   them. When the name cannot be read, nothing is asked and no note is written; the call keeps the note pending (src/lib/maya-call.ts).
-//
-// Test calls never get a note: the writer refuses an admin test call (any kind not in NOTE_CALL_KINDS) and any call of
-// a family marked as a test family, before it reads or asks anything; the database refuses both again.
-//
-// Seams: the note store (Supabase: src/lib/maya-call-note-store.ts; memory: src/lib/maya-call-note-memory.ts), the AI
-// client (src/lib/ai-client.ts; null when off; the fake: src/lib/maya-call-note-fake.ts), the test-family check, the
-// child's name and the clock. Pure otherwise: no Next.js, React, network or database.
 import { hideName } from "@/lib/child-name-redaction";
 export { foldWord, hideName } from "@/lib/child-name-redaction";
 import { withTimeLimit, type AiClient } from "@/lib/ai-client";
@@ -33,84 +8,56 @@ import { fakeNoteAi } from "@/lib/maya-call-note-fake";
 import type { MayaTrace } from "@/lib/maya-trace";
 import type { QuestionPackage, QuestionRef, WorkedStep } from "@/lib/question-package";
 
-/** The version of a note's shape (note_version). */
 export const NOTE_VERSION = 1;
-/** The version of the AI instructions and the warm-line check; stored with each AI note. */
 export const NOTE_PROMPT_VERSION = "call-note-3";
-/** The AI stops after this long; then the note is code only. */
 export const NOTE_AI_MS = 15_000;
-/** The token for the child's first name in a stored sentence. */
 import { CHILD } from "@/lib/maya-call-note-display";
 export { CHILD, noteSentences, noteTranscriptLines } from "@/lib/maya-call-note-display";
-/** The token for the child's name in a call's trace (src/lib/maya-trace.ts). */
 const TRACE_NAME = "{name}";
 
-/**
- * The call kinds that get a parent note. Today only admin test calls exist (kind "admin_test"), and they never get one.
- * The family call of the voice work (#326) is "family"; a later kind gets notes only when it is added here and to the
- * database check (migration add_maya_call_notes).
- */
 export const NOTE_CALL_KINDS = ["family", "chat"] as const;
 
-/** Whether the child finished the question, as code read it. */
 export type Finished = "on_own" | "with_help" | "answer_given" | "not_finished";
 
-/** Every fact a note holds: all written by code. */
 export interface NoteFacts {
-  /** Where the question is: a workbook page and question, or a question of the child's test. */
   question: { source: QuestionRef["source"]; page: number | null; number: number | null; text: string | null };
   finished: Finished;
   reason: Outcome["reason"];
   help: Outcome["assistance"];
-  /** The step the child got stuck on, in plain words without numbers ("adding the tens"), or null. */
   stuckOn: string | null;
   paper: Outcome["paperStatus"];
-  /** Whole minutes, at least 1. */
   minutes: number;
   safety: boolean;
 }
 
-/** One line of the transcript as the parent reads it: what the child and Maya said, and a few plain notes. */
 export interface NoteTranscriptLine {
   speaker: "maya" | "child" | "note";
   text: string;
-  /** Seconds from the start of the call. */
   second: number;
 }
 
-/** One stored note. */
 export interface CallNote {
   callId: string;
   parentId: string;
   childId: string;
   noteVersion: number;
-  /** When the call ended. */
   callEndedAt: string;
   createdAt: string;
   facts: NoteFacts;
-  /** The code's sentences, with {child} for the name. */
   sentences: string[];
-  /** The warm sentence of WARM_BANK the AI picked, with {child}, or null. */
   warm: string | null;
-  /** "ai" when the AI picked a warm sentence, else "code". */
   writer: "ai" | "code";
-  /** The AI's model id when it was asked, else null. */
   model: string | null;
   promptVersion: string | null;
-  /** What the child and Maya said, with {child} for the child's name (`noteTranscriptLines` puts it in). */
   transcript: NoteTranscriptLine[];
 }
 
-/** The note store seam. */
 export interface NoteStore {
   get(callId: string): Promise<CallNote | null>;
-  /** Saves a new note. "exists" when the call already has one (a retry); throws on any other failure. */
   insert(note: CallNote): Promise<"saved" | "exists">;
-  /** The family's notes, newest call first (the parent's own session reads only its own). */
   list(parentId: string, limit: number): Promise<CallNote[]>;
 }
 
-/** What the writer needs about an ended call. */
 export interface EndedCall {
   id: string;
   kind: string;
@@ -123,19 +70,12 @@ export interface EndedCall {
 
 export interface NoteSeams {
   store: NoteStore;
-  /** The AI client, or null when the AI is off: then every note is code only. */
   ai: AiClient | null;
-  /** True when the family is marked as a test family (public.test_accounts) and is not the rehearsal family (#530). */
   isTestFamily(parentId: string): Promise<boolean>;
-  /**
-   * The child's first name and every name the child had before (a parent's rename, #555), or null when they cannot
-   * be read (then no note is written yet). Every one of them is hidden.
-   */
   childNames(childId: string): Promise<ChildNames | null>;
   clock(): number;
 }
 
-/** The child's first name now and the names before it. */
 export interface ChildNames {
   firstName: string | null;
   formerNames: readonly string[];
@@ -145,14 +85,11 @@ export type NoteResult =
   | { ok: true; note: CallNote; created: boolean }
   | { ok: false; error: "test_call" | "test_family" | "not_ended" | "no_name" };
 
-// ---------- Facts, by code ----------
-
 const PLACE_WORDS: Record<string, string> = {
   thousandths: "thousandths", hundredths: "hundredths", tenths: "tenths", ones: "ones", tens: "tens", hundreds: "hundreds",
   thousands: "thousands", "ten thousands": "ten thousands", "hundred thousands": "hundred thousands", millions: "millions",
 };
 
-/** A worked step in plain words, with no number. */
 export function stepWords(step: WorkedStep): string {
   switch (step.kind) {
     case "comparison": return "comparing the two amounts";
@@ -224,7 +161,6 @@ export function stepWords(step: WorkedStep): string {
   }
 }
 
-/** The facts of an ended call, from its outcome, its learning event and its question package. */
 export function noteFacts(input: { outcome: Outcome; event: NewLearningEvent | null; package: QuestionPackage | null; question: QuestionRef }): NoteFacts {
   const { outcome, event, question } = input;
   const pkg = input.package;
@@ -253,10 +189,6 @@ export function noteFacts(input: { outcome: Outcome; event: NewLearningEvent | n
   };
 }
 
-/**
- * The code's sentences for the facts: short, plain, with {child} for the name. `heldSaid`: the delivered transcript holds
- * Maya's held lines (#527), so the note may say what she asked the child to do.
- */
 export function codeSentences(f: NoteFacts, heldSaid = false): string[] {
   const where = f.question.source === "workbook" && f.question.page !== null && f.question.number !== null
     ? `page ${f.question.page}, question ${f.question.number}`
@@ -270,8 +202,6 @@ export function codeSentences(f: NoteFacts, heldSaid = false): string[] {
     ];
   }
   const lines = [`${CHILD} called Maya about ${where}.`];
-  // A question Maya cannot teach yet (#527): what Maya told the child, in plain words. The call says nothing about how
-  // the child did (no learning event, so no step they got stuck on).
   if (f.reason === "content_issue") {
     lines.push("Maya cannot help with this kind of question yet, so the call ended.");
     if (heldSaid) lines.push(`She asked ${CHILD} to pick another question on the page.`);
@@ -290,7 +220,6 @@ export function codeSentences(f: NoteFacts, heldSaid = false): string[] {
       f.reason === "time_limit" ? "The call ran out of time before the question was done."
       : f.reason === "no_response" ? `${CHILD} stopped answering, so the call ended before the question was done.`
       : f.reason === "technical_issue" ? "The call stopped because of a problem on our side."
-      // Approved by Savar, 2026-11-12 (D-339).
       : f.reason === "maya_closed" ? "Maya ended the call before the question was done."
       : `${CHILD} ended the call before the question was done.`,
     );
@@ -302,47 +231,32 @@ export function codeSentences(f: NoteFacts, heldSaid = false): string[] {
   return lines;
 }
 
-// ---------- The AI's warm sentence: picked from code's sentences ----------
-
-/** What a warm sentence's condition may look at: only facts code checked (the outcome and the learning event). */
 export interface WarmContext {
   finished: Finished;
   reason: Outcome["reason"];
 }
 
-/** One sentence the AI may pick: written by code, with the condition code checks before offering it. */
 export interface WarmSentence {
   id: string;
   text: string;
   when(c: WarmContext): boolean;
 }
 
-/** The child reached the question's checked answer themselves: "solved", and the learning event says right or right with help. */
 const reachedAnswer = (c: WarmContext) => c.reason === "solved" && (c.finished === "on_own" || c.finished === "with_help");
 
-/**
- * Every warm sentence a note may have (R403-1). The AI writes no words: it picks one id from the sentences whose
- * condition holds for this call, or none, through an enum schema; code puts in the sentence. Each sentence states only
- * what its condition proves from facts code checked (the call's outcome and the learning event's checked answer), never
- * the child's conduct (effort, listening, manner, questions, explanations): speech counts, punctuation or a word in the
- * transcript prove none of that (review round 2).
- */
 export const WARM_BANK: readonly WarmSentence[] = [
   { id: "found_answer", text: `${CHILD} got to the right answer.`, when: reachedAnswer },
   { id: "stayed_to_answer", text: `${CHILD} stayed on the call until the answer was right.`, when: reachedAnswer },
 ];
 
-/** The id the AI gives for no warm sentence. */
 export const NO_WARM = "none";
 
-/** The warm sentences code offers for a call: those whose condition holds. None after a safety flag. */
 export function warmChoices(facts: NoteFacts): WarmSentence[] {
   if (facts.safety) return [];
   const c: WarmContext = { finished: facts.finished, reason: facts.reason };
   return WARM_BANK.filter((w) => w.when(c));
 }
 
-/** The JSON schema of the AI's answer: one id of the offered sentences, or "none". */
 export function noteAiSchema(choices: readonly WarmSentence[]) {
   return {
     type: "object",
@@ -358,17 +272,12 @@ You get the call's transcript and a list of sentences, each with an id. The chil
 
 Answer with the id only, in "pick".`;
 
-/** The transcript the AI reads, as plain lines (the name is already hidden), and the sentences it may pick. */
 function aiPrompt(lines: readonly NoteTranscriptLine[], choices: readonly WarmSentence[]): string {
   const transcript = lines.map((l) => `${l.speaker === "maya" ? "Maya" : l.speaker === "child" ? "Child" : "Note"}: ${l.text}`).join("\n").slice(0, 20_000);
   const list = choices.map((w) => `${w.id}: ${w.text}`).join("\n");
   return `Sentences:\n${list}\n\nTranscript:\n${transcript}`;
 }
 
-/**
- * Asks the AI to pick a warm sentence; the bank's sentence, or null when it fails, is slow, picks none or picks
- * anything that is not one of the offered ids. Never throws.
- */
 async function warmLine(ai: AiClient, lines: readonly NoteTranscriptLine[], choices: readonly WarmSentence[]): Promise<string | null> {
   try {
     const out = await withTimeLimit(NOTE_AI_MS, (signal) =>
@@ -385,15 +294,9 @@ async function warmLine(ai: AiClient, lines: readonly NoteTranscriptLine[], choi
   }
 }
 
-/**
- * The transcript as the parent reads it, from the call's trace, with the child's name as {child}: `childName` is the
- * name now, or every name the child had (the name now first).
- */
 export function noteTranscript(trace: MayaTrace, childName: string | readonly string[]): NoteTranscriptLine[] {
   const start = trace.turns.find((t) => t.kind === "start")?.at ?? trace.turns[0]?.at ?? 0;
   const second = (at: number) => Math.max(0, Math.round((at - start) / 1000));
-  // The trace already holds the exact name as {name} (redactTrace in src/lib/maya-trace.ts); every other form of it
-  // (another case or accent, a stretched name) is hidden here.
   const hide = (s: string) => hideName(s.split(TRACE_NAME).join(CHILD), childName, CHILD);
   const lines: NoteTranscriptLine[] = [];
   for (const t of trace.turns) {
@@ -406,28 +309,19 @@ export function noteTranscript(trace: MayaTrace, childName: string | readonly st
   return lines;
 }
 
-/** The call's delivered output holds Maya's held lines (#527): what she asked the child to do on a held question. */
 function heldDelivered(trace: MayaTrace): boolean {
   const held = heldSentences(false).join(" ");
   return trace.turns.some((t) => t.kind === "maya" && !!t.output && t.output.say.some((said) => said.includes(held)));
 }
 
-/**
- * The AI client for the notes, or null when the AI is off (no MAYA_OPENROUTER_API_KEY; the model comes from AI_MODEL). In
- * development (never in a production build), AI_REVIEW_FAKE=sure or unsure gives the fake.
- */
 export function noteAiClient(env: Record<string, string | undefined> = process.env): AiClient | null {
   const fake = env.AI_REVIEW_FAKE;
   if (env.NODE_ENV !== "production" && (fake === "sure" || fake === "unsure")) return fakeNoteAi(fake);
   return mayaAiClient(env, undefined, { usage: { feature: "maya_note" } });
 }
 
-// ---------- The writer ----------
-
-/** What the call module does with a call's note: "done" clears its pending inputs, "pending" keeps them for a retry. */
 export type NoteStep = "done" | "pending";
 
-/** "done" when the note is stored or refused for good (a test call or a test family), else "pending". */
 export function noteStep(result: NoteResult, callId: string): NoteStep {
   if (result.ok || result.error === "test_call" || result.error === "test_family") return "done";
   console.error("[call note] not written yet", callId, result.error);
@@ -435,12 +329,7 @@ export function noteStep(result: NoteResult, callId: string): NoteStep {
 }
 
 export interface CallNotes {
-  /**
-   * Writes the note of an ended family call once. A second call returns the stored note and asks nothing. Refuses an
-   * admin test call and a test family's call before anything is read or asked.
-   */
   write(input: { call: EndedCall; package: QuestionPackage | null; event: NewLearningEvent | null }): Promise<NoteResult>;
-  /** The family's notes, newest call first. */
   list(parentId: string, limit?: number): Promise<CallNote[]>;
 }
 
@@ -453,7 +342,6 @@ export function callNotes(seams: NoteSeams): CallNotes {
       if (!call.trace || !outcome || !call.endedAt) return { ok: false, error: "not_ended" };
       const stored = await seams.store.get(call.id);
       if (stored) return { ok: true, note: stored, created: false };
-      // Without the child's name nothing can be hidden: no AI request and no note now (the call keeps it pending).
       const names = await seams.childNames(call.childId);
       const childName = names?.firstName?.trim();
       if (!names || !childName) return { ok: false, error: "no_name" };

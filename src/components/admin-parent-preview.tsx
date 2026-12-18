@@ -59,10 +59,9 @@ import "@/ds/styles/support.css";
 import "./parent-progress.css";
 
 const zone = familyZone({ timeZone: "America/Vancouver" });
-/** The sample family lives in British Columbia. */
 const PREVIEW_REGION = { country: "CA", subdivision: "BC" } as const;
 const noAction = () => { throw new Error("Static preview cannot run an action"); };
-// Next hooks need a router context during static rendering. Every method fails closed. No router is attached to the HTML.
+// External (Next.js App Router): client components using router hooks throw during static markup rendering unless wrapped in AppRouterContext.
 const staticRouter: AppRouterInstance = { bfcacheId: "static-parent-preview", back: noAction, forward: noAction, refresh: noAction, push: noAction, replace: noAction, prefetch: noAction };
 const learning: LearningRow = { learning_styles: null, interests: null, learning_note: null, math_feeling: null, learning_goal: null, weekly_time: null };
 const alerts = { password: false, pin: false, deskError: false, existing: false };
@@ -81,15 +80,8 @@ function sampleNote(child: ChildView, chat = false, missing = false): ParentNote
 
 const lowerFirst = (name: string) => `${name.slice(0, 1).toLowerCase()}${name.slice(1)}`;
 
-/**
- * A sample row with its sentence written by the real module (src/lib/skill-sentences.ts) from facts of its own, so the
- * sentence is exactly what a row with those facts would show. `now` is the sample Thursday, Nov 5; the sample marks and
- * mistakes are dated the days before it.
- */
 function sampleRow(code: string, name: string, group: SkillGroup, facts: { masteredOn?: string | null; startedOn?: string | null; marks?: HelpMark[]; mistakes?: MistakeFact[]; next?: boolean; reason?: "failed_review" | "needs_attention_on_test" | "in_workbook" | "secure_on_test" }): SkillItemView {
   const masteredOn = facts.masteredOn ?? null;
-  // A reason the skill state rule can produce for the state: a Needs help row is `needs_review` from a weak test (or a slip),
-  // a Learning row is in the workbook, a Mastered row is from a test.
   const state = group === "mastered" ? "mastered" : group === "learning" ? "working_on" : "needs_review";
   const reason = facts.reason ?? (group === "mastered" ? "secure_on_test" : group === "learning" ? "in_workbook" : "needs_attention_on_test");
   const sentence = skillSentence({
@@ -100,24 +92,16 @@ function sampleRow(code: string, name: string, group: SkillGroup, facts: { maste
 }
 const sampleMark = (standard: string, right: boolean, at: string): HelpMark => ({ standard, right, review: false, at, blank: false });
 
-/**
- * One scenario's skill lists and the two facts the Home's sentences read from them, so the sentences and the lists agree:
- * `newlyMastered` is exactly the Mastered rows dated this week, and `watch` is a row of the Needs help list (none when
- * that list is empty). The sample Thursday is today, so "today" and "Wednesday" are this week and "Oct 28" is not.
- */
 function sampleSkillFacts(state: string): { skills: OverviewView["skills"]; newlyMastered: string[]; watch: string | null } {
   if (state === "no_skills" || state === "first_book_coming" || state === "first_scan") return { skills: null, newlyMastered: [], watch: null };
-  // "Nothing to say yet": every skill was mastered before this week and none needs help.
   const quiet = state === "nothing_to_say";
   const mastered = [
     { code: "2.4", name: "Multiplying by 10 and 100", masteredOn: quiet ? "Oct 28" : "today", thisWeek: !quiet },
     { code: "2.2", name: "Comparing numbers to 1 000", masteredOn: quiet ? "Oct 27" : "Wednesday", thisWeek: !quiet },
     { code: "2.1", name: "Even and odd", masteredOn: quiet ? "Oct 21" : "Oct 28", thisWeek: false },
   ];
-  // "Back in the next workbook" only where the next workbook is in the mail (the book_2_mailed and book_over scenarios).
   const next = state === "book_2_mailed" || state === "book_over";
   const needsHelp: SkillItemView[] = state === "empty" || quiet ? [] : [
-    // The same cause on two wrong answers lately: the reviewed parent text for N2 and O2.
     sampleRow("2.3", "Value of each digit in big numbers", "needs_help", { next, mistakes: [{ cause: "N2", at: "2026-11-03T18:00:00Z" }, { cause: "N2", at: "2026-11-04T18:00:00Z" }] }),
     sampleRow("2.7", "Subtracting across a zero", "needs_help", { next, mistakes: [{ cause: "O2", at: "2026-11-02T18:00:00Z" }, { cause: "O2", at: "2026-11-04T18:00:00Z" }] }),
   ];
@@ -125,7 +109,6 @@ function sampleSkillFacts(state: string): { skills: OverviewView["skills"]; newl
     skills: {
       mastered: mastered.map(({ code, name, masteredOn }) => sampleRow(code, name, "mastered", { masteredOn })),
       learning: state === "empty" ? [] : [
-        // A wrong answer, then three right ones in a row: steadier. Answered once on a page, then nothing steadier: when it started.
         sampleRow("2.5", "Rounding to the nearest hundred", "learning", { marks: [sampleMark("2.5", false, "2026-11-02T18:00:00Z"), sampleMark("2.5", true, "2026-11-03T18:00:00Z"), sampleMark("2.5", true, "2026-11-04T18:00:00Z"), sampleMark("2.5", true, "2026-11-05T16:00:00Z")] }),
         sampleRow("2.6", "Number patterns", "learning", { startedOn: "Tuesday", marks: [sampleMark("2.6", true, "2026-11-03T18:00:00Z")] }),
       ],
@@ -136,7 +119,6 @@ function sampleSkillFacts(state: string): { skills: OverviewView["skills"]; newl
   };
 }
 
-/** The five circles of a scenario: Thursday is today. A plan that ended rings no day (src/lib/parent-week.ts `weekCircles`). */
 function sampleCircles(state: string, ended: boolean): readonly WeekDayState[] {
   if (state === "first_scan") return ["open", "open", "open", "today", "open"];
   if (state === "nothing_to_say") return ["today", "open", "open", "open", "open"];
@@ -145,13 +127,8 @@ function sampleCircles(state: string, ended: boolean): readonly WeekDayState[] {
   return ["done", "done", "done", ended ? "open" : state === "today_done" ? "today_done" : "today", "open"];
 }
 
-/** The pages of today's day scanned in a scenario. */
 const sampleTodayScanned = (state: string): number => state === "nothing_to_say" || state === "first_scan" || state === "day_not_started" ? 0 : state === "today_done" ? 8 : 6;
 
-/**
- * The sample Home's week line and Highlights, written by the real module (src/lib/home-highlights.ts) from facts read off
- * the scenario's own circles and skill lists, so the sentences never claim what the screen beside them does not show.
- */
 function sampleStory(child: ChildView, state: string) {
   const none: HomeStoryFacts = { name: child.firstName, week: null, scansThisWeek: 0, openDay: null, newlyMastered: [], repeatedMistake: null, streak: 0 };
   if (state === "first_book_coming" || state === "first_scan" || state === "book_over" || state === "no_skills") return homeStory(none);
@@ -159,11 +136,9 @@ function sampleStory(child: ChildView, state: string) {
   const circles = sampleCircles(state, ended);
   const todayAt = circles.findIndex((c) => c === "today" || c === "today_done");
   const isDone = (c: WeekDayState) => c === "done" || c === "today_done";
-  // The days behind today that are open, as workbook day numbers (Monday is Day 1 of the sample week).
   const missed = circles.flatMap((c, i) => (i < todayAt && !isDone(c) ? [i + 1] : []));
   const done = circles.filter(isDone).length;
   const week: WeekProgress | null = ended || todayAt < 0 ? null : { done, due: todayAt, missed, catchingUp: missed.length > 0 && (circles[todayAt] === "today_done" || isDone(circles[todayAt - 1] ?? "open")) };
-  // The run of done days back from today's, or from the day before while today's is not done yet.
   let streak = 0;
   if (week) for (let i = circles[todayAt] === "today_done" ? todayAt : todayAt - 1; i >= 0 && isDone(circles[i]); i--) streak++;
   const { newlyMastered, watch } = sampleSkillFacts(state);
@@ -178,7 +153,6 @@ function overview(child: ChildView, state: string): OverviewView {
   const preparing = state === "preparing" || state === "late";
   const empty = state === "first_book_coming";
   const first = state === "first_scan";
-  // Book 2 is in the mail: Book 1 is still the card. Over: Book 1's last day has passed, so there is no Today row.
   const mailed = state === "book_2_mailed" || state === "book_over";
   const over = state === "book_over";
   const quiet = state === "nothing_to_say";
@@ -196,7 +170,6 @@ function overview(child: ChildView, state: string): OverviewView {
     scanPrompt: first ? { day: 1, pages: 8 } : null, skills: sampleSkillFacts(state).skills, weekLine: story.line, highlights: story.highlights, summaryMonth: child.stage === "active" || child.stage === "ended" ? "2026-10" : null };
 }
 
-/** Inert Progress numbers: a child in her first week, or one with months of marks. */
 function sampleProgress(state: string): ProgressNumbers {
   const week = state !== "long";
   const point = (label: string, value: number) => ({ label, value });
@@ -208,7 +181,6 @@ function sampleProgress(state: string): ProgressNumbers {
     topics: [{ name: "Number and operations", word: "Getting there", share: 0.4 }, { name: "Fractions and decimals", word: "Strong", share: 1 }, { name: "Patterns and algebra", word: "Needs help", share: 0 }, { name: "Shapes, measurement and data", word: "Getting there", share: 0.5 }] };
 }
 
-/** Wednesday of the sample week: a book delivered the Sunday before (Nov 1) is on Day 3 (src/lib/parent-week.ts); "not started" is its Monday, Day 1. */
 const SAMPLE_TODAY = "2026-11-04";
 const SAMPLE_TOPICS = ["Hundreds, tens and ones", "Comparing numbers", "Adding with regrouping", "Subtracting across a zero", "Review", "Rounding", "Word problems", "Patterns", "Even and odd", "Review"];
 
@@ -220,10 +192,7 @@ function workbooks(child: ChildView, state: string): WorkbooksView {
     books: state === "first_book_coming" ? [] : [3, 2, 1].map(number => ({ id: `sample-book-${number}`, number, shippedOn: "2026-10-28", deliveredOn: number === 3 && mailed ? null : deliveredOn(number) })), homeScan: null };
 }
 
-/** The printed plan of the sample's current book: 10 days of 8 pages, scanned as the scenario says. */
 function samplePlan(book: { id: string; number: number }, child: ChildView, state: string): ReadySchedule {
-  // A finished book (past plan, or the book before the one in the mail) is all scanned; "not started" has no scan; "partial_day"
-  // has Day 3 begun with five pages to go; every other scenario is midway: Days 1 and 2 scanned.
   const all = ["all_scanned", "ended", "mail", "hand"].includes(state);
   const scan = (day: number, first: number): ScheduleRow["scan"] => {
     if (all || (state !== "not_started" && day <= 2)) return { kind: "known", accepted: 8, required: 8, missing: [] };
@@ -237,7 +206,6 @@ function samplePlan(book: { id: string; number: number }, child: ChildView, stat
     }) };
 }
 
-/** The saved page results the day list shows once a day is opened: the history scenarios open Day 1. */
 function workbookHistory(child: ChildView, state: string): { state: HistoryState; pages: HistoryPage[] } {
   const status: HistoryState = state === "history_loading" ? "loading" : state === "history_error" ? "failed" : state === "history_unavailable" ? "unavailable" : "ready";
   const states: HistoryStatus[] = state === "history_empty" || state === "first_book_coming" || !state.startsWith("history_") ? []
@@ -369,7 +337,6 @@ function previewContent(selection: PreviewSelection, child: ChildView | undefine
   }
 }
 
-/** Render the actual parent components as HTML, with no mounted tree, event handlers, or effect lifecycle. */
 export function renderParentPreview(selection: PreviewSelection, styles: PreviewStyles): string {
   const kids = sampleChildren(selection);
   const child = kids[selection.child === "second" ? 1 : 0];

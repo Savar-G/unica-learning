@@ -10,7 +10,6 @@ import { workbookScanProgressStore } from "@/lib/workbook-scan-progress-store";
 import { readWorkbookScanReminderDue, workbookScanInactivityStore,
   listWorkbookScanRecoveryBooks } from "@/lib/workbook-scan-progress-sweep-store";
 
-/** Create one progress sweep per cron invocation. */
 export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, options: {
   env: ScanMaintenanceEnvironment; signal?: AbortSignal;
 }) {
@@ -19,8 +18,6 @@ export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, op
   let permissionReadFailed = false;
   const access = scanProgressAccess(db, release);
   async function testDeliveries(limit: number) {
-    // This test-only sweep selects its allowed parents before the bound. Reusing a global due selector could
-    // repeatedly return excluded real families and never reach a test book. SQL still decides all eligibility.
     const { data, error, count } = await db.from("workbook_delivery_receipts")
       .select("workbook_id,parent_id,child_id,number,audit_id", { count: "exact" })
       .in("parent_id", [...release!.parents]).order("workbook_id").limit(limit + 1);
@@ -72,7 +69,6 @@ export function createWorkbookScanProgressSweep(db: SupabaseClient<Database>, op
 
       }, { phase: "progress", limit: 5, clockVersion: workbookScanClockVersion(), time, signal: options.signal });
       if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
-      // The cron response and ordinary logs contain counts only, never workbook or family identities.
       const counts = (rows: readonly { status: string }[]) => rows.reduce<Record<string, number>>((out, row) => {
         out[row.status] = (out[row.status] ?? 0) + 1; return out;
       }, {});

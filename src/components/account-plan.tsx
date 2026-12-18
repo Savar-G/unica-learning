@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { SUPPORT_EMAIL, SUPPORT_HREF } from "@/lib/contact";
 
-/** "Update card": goes to Stripe's hosted page. The page comes back to the Account tab, which says what happened. */
 export function UpdateCard({ cardId, name }: { cardId: string; name: string }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -15,7 +14,7 @@ export function UpdateCard({ cardId, name }: { cardId: string; name: string }) {
       const res = await fetch("/api/account/card-update", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card: cardId }) });
       const body: { url?: unknown } = res.ok ? await res.json() : {};
       if (typeof body.url === "string") { window.location.assign(body.url); return; }
-    } catch { /* The line below says so. */ }
+    } catch { }
     setFailed(true);
     setBusy(false);
   }
@@ -25,7 +24,6 @@ export function UpdateCard({ cardId, name }: { cardId: string; name: string }) {
   </div>;
 }
 
-/** "Cancel plan": one confirmation, with no offer to stay. The plan page reloads from Stripe after it. */
 export function CancelPlan({ cardId, name, consequence }: { cardId: string; name: string; consequence: string }) {
   const router = useRouter();
   const [asking, setAsking] = useState(false);
@@ -36,7 +34,6 @@ export function CancelPlan({ cardId, name, consequence }: { cardId: string; name
     setFailed(false);
     try {
       const res = await fetch("/api/account/plan/cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ card: cardId }) });
-      // A plan that has already stopped is what the parent wanted; the reload shows it.
       if (res.ok) { setAsking(false); router.refresh(); return; }
       if (res.status === 409 && (await res.json()).error === "no_plan") { setAsking(false); router.refresh(); return; }
       setFailed(true);
@@ -79,13 +76,11 @@ const controlErrors: Record<string, string> = {
   not_ended: "This plan has not ended. Reload the page to see its current state.",
 };
 
-/** Progressive confirmation uses only server-written dates and terms. A failed confirmation keeps its token for recovery. */
 export function PlanControl({ cardId, name, mode, pending = false }: { cardId: string; name: string; mode: "pause" | "restart"; pending?: boolean }) {
   const router = useRouter();
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [weeks, setWeeks] = useState(1), [preview, setPreview] = useState<PausePreview | null>(null);
   const [restart, setRestart] = useState<{ price: number; token: string } | null>(null);
-  // The action that finished: after a restart the refreshed plan renders this control in pause mode, and it must still say what happened.
   const [error, setError] = useState<string | null>(null), [done, setDone] = useState<"pause" | "restart" | null>(null);
   async function send(confirm: boolean) {
     setBusy(true); setError(null);
@@ -116,7 +111,6 @@ export interface PlanControlViewProps {
   send: (confirm: boolean) => void; close: () => void; cardId: string;
 }
 
-/** The same confirmation view is also used by the static Admin sample renderer. */
 export function PlanControlView({ name, mode, pending, open, busy, weeks, preview, restart, error, done, onOpen, setWeeks, setPreview, send, close, cardId }: PlanControlViewProps) {
   const label = pending ? `Check ${mode}` : mode === "pause" ? "Pause plan" : "Restart plan";
   return <div className="acct-plan-actions">
