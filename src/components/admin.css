@@ -45,7 +45,8 @@
 .adm-tool svg { width: 18px; height: 18px; }
 .adm-find { display: flex; align-items: center; gap: var(--s2); height: 36px; margin: 0 var(--s3) var(--s2); padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 6px; background: #fff; color: var(--ink-3); }
 .adm-find[hidden] { display: none; }
-.adm-find:focus-within { border-color: var(--ink-3); }
+.adm-find:focus-within { border-color: var(--ink); box-shadow: 0 0 0 3px rgba(51, 102, 240, .25); }
+.adm-root .adm-find input:focus-visible { outline: none; }
 .adm-find svg { width: 15px; height: 15px; }
 .adm-find input { flex: 1; min-width: 0; height: 100%; padding: 0; border: 0; outline: 0; background: transparent; color: var(--ink); font: 400 13.5px/1 var(--sans); }
 .adm-find input::placeholder { color: var(--ink-3); }
