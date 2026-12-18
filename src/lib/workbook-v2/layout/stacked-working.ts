@@ -4,7 +4,7 @@ import { FRACTION_BOX } from "./stacked-fraction-geometry";
 import { FRACTION_GAP, fractionAtomWidth, paintFractionAtom, type FractionAtom } from "./stacked-fraction-line";
 import { rect } from "../page-geometry";
 import { REFERENCE_LABEL_GAP } from "./reference-label-gap";
-import { WORKSHEET_MATH_GAP, worksheetAnswerGap, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
+import { WORKSHEET_MATH_GAP, worksheetMathText, worksheetMathWidth } from "./worksheet-math-ink";
 
 type Equation = Pick<BookItem, "face" | "answer" | "number">;
 type PromptAtom = Exclude<FractionAtom, { kind: "blank" }>;
@@ -36,7 +36,7 @@ const promptWidth = (atoms: PromptAtom[]) => atoms.reduce((width, atom, i) =>
   width + atomWidth(atom) + (i + 1 === atoms.length ? 0 : after(atom, atoms[i + 1])), 0);
 const promptStart = (slot: Rect, number: number) => slot.x + worksheetMathWidth(`(${number})`) + REFERENCE_LABEL_GAP.equation;
 const equalsWidth = worksheetMathWidth("=");
-const join = equalsWidth + worksheetAnswerGap("=");
+const join = equalsWidth + WORKSHEET_MATH_GAP;
 
 export function workingAnswerX(place: TokenPlace, item: Equation): number | null {
   const terms = promptAtoms(item);

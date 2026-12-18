@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 import { LEVEL_6_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT } from "../build/book-input";
 import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
 import { checkPage } from "../checks/page-rules";
+import { answerGapProblems } from "../checks/compact-answer-gaps";
+import { placeTexts } from "../checks/texts";
 import { WORKING_MATH } from "../contract";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 
 const side = (id: string, shape: string, limits: unknown, instruction: string) => ({
   template: WORKING_MATH, instruction,
@@ -45,6 +48,10 @@ describe("Level 6 print layout", () => {
         const own = page.regions.filter(r => r.item === item.id);
         const label = own.find(r => r.role === "label")!;
         const question = own.find(r => r.role === "question")!;
+        const answer = own.find(r => r.role === "answer")!;
+        const equals = question.ink.at(-1)!;
+        expect(equals).toMatchObject({ kind: "text", text: "=" });
+        expect(answer.rect.x - equals.rect.x - equals.rect.w).toBeGreaterThanOrEqual(WORKSHEET_MATH_GAP - 0.01);
         const reach = own.find(r => r.role === "reach")!;
         const work = own.find(r => r.role === "work")!;
         expect(question.ink[0].rect.x - label.rect.x - label.rect.w).toBeCloseTo(4.33);
@@ -62,8 +69,18 @@ describe("Level 6 print layout", () => {
   });
 
   it.skipIf(skipTypstTests())("draws the original operands and preserves the independently solved answers", async () => {
-    const result = await buildBook({ snapshot, book: { ...book, pageLayout: LEVEL_6_PAGE_LAYOUT } }, await openRenderer(testAssets()), PART_OF_BOOK);
+    const renderer = await openRenderer(testAssets());
+    const result = await buildBook({ snapshot, book: { ...book, pageLayout: LEVEL_6_PAGE_LAYOUT } }, renderer, PART_OF_BOOK);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
-    expect(result.pages).toHaveLength(2);
+    const pages = result.pages.map(page => page.model);
+    const placed = placeTexts(pages, (await renderer.report(pages)).texts);
+    expect(answerGapProblems(placed)).toEqual([]);
+    const first = placed.texts.find(text => text.region.role === "question" && text.drawn.text === "=" &&
+      text.ink === text.region.ink.at(-1) && text.page.regions.some(region => region.role === "answer" &&
+        region.item === text.region.item && Math.abs(region.rect.x - text.drawn.end.x - WORKSHEET_MATH_GAP) < 0.01))!;
+    expect(first).toBeDefined();
+    const short = { ...first, drawn: { ...first.drawn, end: { ...first.drawn.end, x: first.drawn.end.x + 1 } } };
+    const broken = { ...placed, texts: placed.texts.map(text => text === first ? short : text) };
+    expect(answerGapProblems(broken)).toEqual([{ page: first.page, region: first.region, gap: expect.closeTo(3) }]);
   });
 });
