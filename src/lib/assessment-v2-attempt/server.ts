@@ -18,7 +18,7 @@ import type { ParentStartV2Deps } from "./parent-start";
 import type { ReportAccount } from "./test-client";
 import { supabaseParentStartV2Store } from "./parent-start-store";
 import type { AttemptStartDeps } from "./start";
-import { isClearlyRushed } from "./report-reliability";
+import { rushDuringReportRollout } from "./rush-rollout";
 import { supabaseAssessmentV2Store } from "./supabase-store";
 import { generateAttemptToken } from "./token";
 import type { OnCompleted, ReportDamagedFacts } from "./service";
@@ -29,16 +29,6 @@ export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: B
 const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
   Sentry.captureMessage("assessment_v2.facts_damaged", { level: "error", fingerprint: ["assessment_v2", "facts_damaged"], tags: { attempt_id: attemptId } });
 };
-
-function rushDuringReportRollout(db: NonNullable<ReturnType<typeof adminClient>>): AttemptStartDeps["isRushed"] {
-  return async (stored) => {
-    const parent = stored.attempt.parentId;
-    if (process.env.REPORT_V2_ENABLED !== "on" || !parent || !isClearlyRushed(stored)) return false;
-    const { data, error } = await db.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle();
-    if (error) throw error;
-    return data?.parent_id === parent;
-  };
-}
 
 function scheduleResultsEmail(db: NonNullable<ReturnType<typeof adminClient>>): OnCompleted {
   return (owner) => {

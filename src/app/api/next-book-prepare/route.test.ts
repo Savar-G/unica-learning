@@ -422,3 +422,25 @@ describe("the daily note about a child placed below the levels sold", () => {
     expect(await alerts(Date.UTC(2026, 11, 18, 16, 3), { queued: 1 })).toEqual([]);
   });
 });
+
+describe("the daily note about a first v2 book stopped by its start check", () => {
+  async function alerts(at: number, reason: string) {
+    vi.useFakeTimers({ toFake: ["Date"], now: at });
+    vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
+    const seen: unknown[] = [];
+    setProductObserver((event) => { seen.push(event); });
+    h.run.mockResolvedValue({ status: "ran", due: 0, prepared: 0, skipped: 0, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes: {} });
+    h.create.mockReturnValue({ run: h.run });
+    const due = async () => [{ claimId: "c", workbookId: "w", parentId: "p", childId: "private-child", claimedAt: "t" }];
+    h.v2Server.mockReturnValue({ claims: { due }, make: async () => ({ status: "refused", reason, problems: ["private words"] }) });
+    expect((await post()).status).toBe(200);
+    return seen.filter((event) => (event as { code: string }).code === "workbook.v2_book_failed");
+  }
+  it.each(["newer-start", "newer-clear", "level-not-open"])("%s goes out once a day, with the step only", async (reason) => {
+    expect(await alerts(Date.UTC(2026, 11, 18, 16, 3), reason)).toEqual([{ code: "workbook.v2_book_failed", attributes: { step: "start" } }]);
+    for (const [hour, minute] of [[15, 59], [16, 15], [17, 0]]) expect(await alerts(Date.UTC(2026, 11, 18, hour, minute), reason), `${hour}:${minute}`).toEqual([]);
+  });
+  it("does not go out for another refusal", async () => {
+    expect(await alerts(Date.UTC(2026, 11, 18, 16, 3), "newer-book")).toEqual([]);
+  });
+});

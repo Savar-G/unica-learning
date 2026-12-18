@@ -6,7 +6,7 @@ import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { memoryBookStore, type MemoryBookStore } from "@/lib/workbook-v2-results/memory-store";
 import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
 import type { BookStore, MarkSource } from "@/lib/workbook-v2-results/types";
-import type { ChildLevel, ChildBook, MakeBookDeps, MakeBookResult, NextBookSource, NoticeOutcome } from "./make-book";
+import type { ChildLevel, ChildBook, MakeBookDeps, MakeBookResult, NextBookSource, NoticeOutcome, StartCheck } from "./make-book";
 import { makeBook, makeBookAnswer, nextBookKeys, sourceBook, v2NextBookEnabled } from "./make-book";
 import { DEFAULT_MINIMUM_READ_DAYS, DEFAULT_NEXT_BOOK_POLICY, PACE_CHOICE_OF, pooledMinutesPerPage, scenarioFor, type NextBookPolicy } from "./next-book-policy";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
@@ -15,6 +15,7 @@ import { CHILD, PARENT, REAL_CHILD, STORE_OPTIONS, deps } from "./publish.fixtur
 import { readSavedInput } from "./replay";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
+import { TESTS_UNREAD, type StartStop } from "./start-guard";
 import type { V2File, V2Storage } from "./types";
 import { placementStart, recordWorkbookStart, startSheetOf, type PlacementStart } from "./workbook-start";
 import { memoryWorkbookStartStore } from "./workbook-start-memory";
@@ -41,6 +42,8 @@ interface World {
   calls: string[];
   placement: () => Promise<PlacementStart>;
   lower: LowerPlacement | null;
+  stop: () => Promise<StartCheck | null>;
+  newest: () => Promise<string | null>;
 }
 
 let w: World;
@@ -50,7 +53,7 @@ beforeEach(() => {
     store: memoryPublishStore({ ...STORE_OPTIONS, numbers: { [CHILD]: [1] } }), files: memoryFiles(), results: memoryBookStore(),
     books: [{ workbookId: BOOK_1, number: 1, status: "shipped" }], levels: [LEVEL], interests: ["space"],
     snapshot: structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>, frozen: new Map(), reservedHashes: [], current: true, noticed: new Map(), reports: [], calls: [],
-    placement: async () => ({ status: "v1" }), lower: null,
+    placement: async () => ({ status: "v1" }), lower: null, stop: async () => null, newest: async () => null,
   };
 });
 
@@ -75,6 +78,8 @@ function source(): NextBookSource {
       : (w.results.tables.resultsRevision.get(CHILD) ?? -1) >= w.marksRevision),
     placement: async () => seen("placement", await w.placement()),
     placedLower: async () => w.lower,
+    startStop: async () => seen("startStop", await w.stop()),
+    newestEligibleTestId: async () => seen("newestEligibleTestId", await w.newest()),
   };
 }
 
@@ -146,6 +151,139 @@ describe("request keys", () => {
   });
 });
 
+describe("the check of the start against the newest test (UNI-383)", () => {
+  const STOP: StartStop = { reason: "newer-start", problem: "This child's newest test starts at topic 6-2, but this workbook would start at topic 5-4, from an older test." };
+
+  it.each([["with no start saved yet", []], ["with a saved start", [LEVEL]]] as [string, ChildLevel[]][])("a stopped Prepare %s decides no test, saves no start and reserves nothing", async (_, levels) => {
+    w.levels = levels;
+    w.stop = async () => STOP;
+    w.placement = vi.fn(async () => ({ status: "started" as const }));
+    const result = await makeBook(setup({ policy: SHORT }), CHILD);
+    expect(result).toEqual({ status: "refused", reason: "newer-start", problems: [STOP.problem] });
+    expect(makeBookAnswer(result)).toEqual({ status: 409, body: { ok: false, generator: "v2", reason: "newer-start", error: STOP.problem } });
+    expect(w.placement).not.toHaveBeenCalled();
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(w.reports).toEqual([]);
+  });
+
+  it("stops and reports when the tests cannot be read, and decides nothing", async () => {
+    w.levels = [];
+    w.stop = async () => { throw new Error("down"); };
+    w.placement = vi.fn(async () => ({ status: "started" as const }));
+    const result = await makeBook(setup(), CHILD);
+    expect(makeBookAnswer(result)).toMatchObject({ status: 409, body: { reason: "tests-unread", error: TESTS_UNREAD } });
+    expect(w.placement).not.toHaveBeenCalled();
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(w.reports).toEqual(["level"]);
+  });
+
+  it("a book that is reserved goes on, whatever a newer test says", async () => {
+    const made = ok(await makeBook(setup({ policy: SHORT }), CHILD));
+    w.calls = [];
+    w.stop = async () => STOP;
+    expect(ok(await makeBook(setup({ policy: SHORT }), CHILD)).workbookIds).toEqual(made.workbookIds);
+    expect(w.calls).not.toContain("startStop");
+  });
+
+  function approveStart() {
+    const snapshot = w.snapshot!;
+    const bank = validateSnapshot(snapshot);
+    if (!bank.ok) throw new Error(bank.problems.join(" "));
+    const sheetId = bank.snapshot.sheets.keys().next().value!;
+    const start = { levelId: LEVEL.levelId, sheetId, snapshot, bank: bank.snapshot };
+    w.stop = async () => ({ newestTestId: "eligible", start });
+    w.newest = async () => "eligible";
+    return start;
+  }
+
+  it("plans and reserves with the checked snapshot without reading live state again", async () => {
+    const start = approveStart();
+    w.snapshot = { ...start.snapshot, id: "a-newer-snapshot" };
+    const d = setup({ policy: SHORT });
+    expect(await makeBook(d, CHILD)).toMatchObject({ status: "published" });
+    expect(w.calls.filter((call) => call === "levels")).toHaveLength(1);
+    expect(w.calls).not.toContain("snapshot");
+    expect(w.store.tables.allocations[0]?.allocation).toMatchObject({
+      snapshotId: start.bank.id, snapshotHash: sha256(canonicalJson(start.snapshot)),
+    });
+    expect(w.store.tables.allocations[0].allocation.book.sheets[0].sheetId).toBe(start.sheetId);
+  });
+
+  it("uses the guarded placement and refuses if its saved start differs from the checked sheet", async () => {
+    const start = approveStart();
+    w.levels = [];
+    const place = vi.fn(async () => {
+      w.levels = [{ ...LEVEL, startSheetId: "division-brackets" }];
+      return { status: "started" as const };
+    });
+    w.stop = async () => ({ newestTestId: "eligible", start, place });
+    expect(await makeBook(setup({ policy: SHORT }), CHILD)).toMatchObject({ status: "refused", reason: "tests-unread" });
+    expect(place).toHaveBeenCalledOnce();
+    expect(w.calls).not.toContain("placement");
+    expect(w.calls).not.toContain("snapshot");
+    expect(w.store.tables.allocations).toHaveLength(0);
+  });
+
+  it.each([false, true])("rechecks after preflight and before reserving a new book (split: %s)", async (split) => {
+    const d = split ? setup(splitBook()) : setup({ policy: SHORT });
+    approveStart();
+    const originalPace = d.job.store.paceHistory;
+    d.job.store = { ...d.job.store, paceHistory: async (...args) => {
+      w.newest = async () => "a-completed-retake";
+      return originalPace(...args);
+    } };
+    const allocate = vi.spyOn(d.job.store, "allocate");
+    const allocatePair = vi.spyOn(d.job.store, "allocatePair");
+    const result = await makeBook(d, CHILD);
+    expect(makeBookAnswer(result)).toMatchObject({ status: 409, body: { reason: "tests-unread", error: TESTS_UNREAD } });
+    expect(allocate).not.toHaveBeenCalled();
+    expect(allocatePair).not.toHaveBeenCalled();
+    expect(w.store.tables.allocations).toHaveLength(0);
+  });
+
+  it("fails closed on the allocation recheck read and still resumes an already reserved book", async () => {
+    const start = approveStart();
+    const files = brokenUpload();
+    w.newest = async () => { throw new Error("down"); };
+    expect(await makeBook(setup({ policy: SHORT, files }), CHILD)).toMatchObject({ status: "refused", reason: "tests-unread" });
+    expect(w.store.tables.allocations).toHaveLength(0);
+    w.newest = async () => "eligible";
+    expect(await makeBook(setup({ policy: SHORT, files }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+    expect(w.store.tables.allocations).toHaveLength(1);
+    w.frozen.set(sha256(canonicalJson(start.snapshot)), start.snapshot);
+    w.calls = [];
+    w.newest = async () => { throw new Error("down"); };
+    expect(await makeBook(setup({ policy: SHORT }), CHILD)).toMatchObject({ status: "published" });
+    expect(w.store.tables.allocations).toHaveLength(1);
+    expect(w.calls).not.toContain("startStop");
+    expect(w.calls).not.toContain("newestEligibleTestId");
+  });
+
+  it("stops the day-7 run at a first v2 book that follows a v1 book, and the run cannot start a child with no book", async () => {
+    w.stop = async () => STOP;
+    w.levels = [];
+    w.placement = vi.fn(async () => ({ status: "started" as const }));
+    expect(await makeBook(setup({ policy: SHORT }), CHILD, { sourceWorkbookId: BOOK_1 })).toEqual({ status: "refused", reason: "newer-start", problems: [STOP.problem] });
+    expect(w.calls).toContain("startStop");
+    expect(w.placement).not.toHaveBeenCalled();
+    w.books = [];
+    w.calls = [];
+    expect(await makeBook(setup({ policy: SHORT }), CHILD, { sourceWorkbookId: BOOK_1 })).toEqual({ status: "superseded" });
+    expect(w.calls).not.toContain("startStop");
+    expect(w.store.tables.allocations).toHaveLength(0);
+  });
+
+  it("a child placed in Level 2 keeps the Level 2 line", async () => {
+    w.lower = { levelId: "level-2", levelName: "2", live: false };
+    w.stop = async () => ({ reason: "level-not-open", problem: "Not this line." });
+    for (const levels of [[], [LEVEL]]) {
+      w.levels = levels;
+      expect(await makeBook(setup(), CHILD)).toMatchObject({ status: "refused", reason: "placed-lower" });
+    }
+    expect(w.calls).not.toContain("startStop");
+  });
+});
+
 function splitBook() {
   const extra = FULL_BOOK_SNAPSHOT.sheets.slice(0, 4).map((sheet, i) => ({ ...sheet, id: `extra-${sheet.id}`, firstPage: (FULL_BOOK_SNAPSHOT.sheets.length + i) * 2 + 1 }));
   w.snapshot = {
@@ -200,7 +338,7 @@ describe("refusals before the job", () => {
     const result = await makeBook(setup(), CHILD);
     expect(result).toMatchObject({ status: "refused", reason: "not-enrolled" });
     expect(makeBookAnswer(result)).toBeNull();
-    expect(w.calls).toEqual(["books", "levels", "placement"]);
+    expect(w.calls).toEqual(["books", "levels", "startStop", "placement"]);
     expect(w.store.tables.allocations).toHaveLength(0);
     expect(w.reports).toEqual([]);
   });
