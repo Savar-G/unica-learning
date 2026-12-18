@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createClient } from "@supabase/supabase-js";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChildHead } from "@/components/admin-child-page";
 import { BookAction, ProductionBoard } from "@/components/admin-production";
 import { StartCheckNote } from "@/components/admin-start-check";
@@ -18,7 +18,11 @@ import { CHILD_380, ORDINARY_EARLY, PLACED, TOP_PASS } from "./admin-start-check
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }), usePathname: () => "/admin/workbooks", useSearchParams: () => new URLSearchParams() }));
-afterEach(() => vi.restoreAllMocks());
+beforeEach(() => vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only"));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllEnvs();
+});
 
 const LINE = "The test ran out of questions before it found a topic this child couldn't do. They may know more than the start shows. Check the start before making a workbook.";
 const UNREAD = "The test could not be read, so we can't tell if the start is too low. Reload the page.";
@@ -41,7 +45,7 @@ describe("foundNoLimit", () => {
 });
 
 interface Kid { reserved?: boolean; tests?: { id?: string; parent?: string; at: string; result: object; outcome?: string | null }[]; start?: boolean; books?: { generator: string; status: string }[]; card?: boolean }
-function database(kids: Record<string, Kid>, down = "") {
+function database(kids: Record<string, Kid>, down: string | ((table: string, query: URLSearchParams) => boolean) = "", v2 = true) {
   const asked: string[] = [];
   const own = Object.entries(kids);
   const tables: Record<string, Record<string, unknown>[]> = {
@@ -55,9 +59,13 @@ function database(kids: Record<string, Kid>, down = "") {
   };
   const db = createClient("https://db.example.invalid", "test", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.split("/").at(-1)!;
+    if (url.pathname.endsWith("/rpc/is_v2_family") && init?.method === "GET" && url.searchParams.get("p") === FAMILY) {
+      asked.push(table);
+      return Response.json(v2);
+    }
     if ((init?.method ?? "GET") !== "GET" || !(table in tables)) throw new Error(`the staff line may only read: ${init?.method} ${url.pathname}`);
     asked.push(table);
-    if (table === down) return Response.json({ message: "down" }, { status: 500 });
+    if (typeof down === "function" ? down(table, url.searchParams) : table === down) return Response.json({ message: "down" }, { status: 500 });
     let rows = tables[table];
     for (const [key, value] of url.searchParams) {
       if (value.startsWith("eq.")) rows = rows.filter((r) => r[key] === value.slice(3));
@@ -130,6 +138,43 @@ describe("which test the line follows", () => {
     database({ bad: { tests: [{ at: OLD, result: CHILD_380, outcome: "an outcome this code does not know" }] }, [KID]: good, [OTHER]: fine });
     expect([...await startChecks(["bad", KID, OTHER])].sort()).toEqual([[KID, "check"], ["bad", "unread"]]);
   });
+  it("logs a malformed no-start attempt and marks only that child unread", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    database({
+      [KID]: { tests: [{ at: OLD, result: {}, outcome: "not-test-family" }] },
+      [OTHER]: { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] },
+    });
+    expect(await startChecks([KID, OTHER])).toEqual(new Map([[KID, "unread"], [OTHER, "check"]]));
+    expect(log).toHaveBeenCalledWith("[admin] start check result unread");
+  });
+  it("uses the first 50 attempts without a saved start and looks up a saved start through all history", async () => {
+    const clear = Array.from({ length: 50 }, (_, i) => ({
+      id: `clear-${String(i).padStart(2, "0")}`, at: OLD, result: { status: "clear", start: null }, outcome: "clear",
+    }));
+    const warning = { at: NEW, result: CHILD_380, outcome: "not-test-family" };
+    database({ [KID]: { tests: [...clear, warning] } });
+    expect(await startCheck(KID)).toBeNull();
+    database({ [KID]: { tests: [...clear.slice(1), warning] } });
+    expect(await startCheck(KID)).toBe("check");
+    database({ [KID]: { start: true, tests: [...clear, { ...warning, outcome: "written" }] } });
+    expect(await startCheck(KID)).toBe("check");
+  });
+  it("predicts a start only when v2 Prepare is enabled for that family", async () => {
+    const kids = { [KID]: { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] } };
+    database(kids, "", false);
+    expect(await startCheck(KID)).toBeNull();
+    vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "");
+    database(kids);
+    expect(await startCheck(KID)).toBeNull();
+  });
+  it("keeps successful reads when an assessment query for a later chunk fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const ids = Array.from({ length: 100 }, (_, i) => `kid-${i}`);
+    const kid = { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] };
+    database({ [ids[0]]: kid, [OTHER]: kid }, (table, query) =>
+      table === "assessment_v2_attempts" && query.get("child_id") === `in.(${OTHER})`);
+    expect(await startChecks([...ids, OTHER])).toEqual(new Map([[ids[0], "check"], [OTHER, "unread"]]));
+  });
   it("reads many children in four requests", async () => {
     const asked = database(Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`kid-${i}`, { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] }])));
     expect((await startChecks(Array.from({ length: 60 }, (_, i) => `kid-${i}`))).size).toBe(60);
@@ -160,6 +205,17 @@ describe("the line beside the button", () => {
     expect(head("check")).toContain("Prepare next workbook");
     expect(head(null)).not.toContain("ran out of questions");
     expect(renderToStaticMarkup(createElement(ChildHead, { book: null, childId: KID, child: "Remi", runner: "mac", now, restart: null, startCheck: "check", facts: [] }))).not.toContain("disabled");
+  });
+  it("suppresses the notice after reservation even if another assessment read fails, and leaves Prepare available", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const asked = database({ [KID]: { reserved: true }, [OTHER]: {} }, "assessment_v2_attempts");
+    const checks = await startChecks([KID, OTHER]);
+    expect(asked).toContain("assessment_v2_attempts");
+    expect(checks).toEqual(new Map([[OTHER, "unread"]]));
+    const markup = head(checks.get(KID) ?? null);
+    expect(markup).not.toContain(UNREAD);
+    expect(markup).not.toContain(LINE);
+    expect(markup).toContain("Prepare next workbook");
   });
   it("shows on Production for a child with no workbook yet, and only there", async () => {
     database({ [KID]: { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] } });

@@ -3,6 +3,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { START_OUTCOMES, type ChildAttempt, type ChildBooks, type StartOutcome } from "./workbook-start";
 
+export const PREPARE_ATTEMPT_LIMIT = 50;
+
 export function oneOf<T extends string>(list: readonly T[], value: unknown, what: string): T {
   if (typeof value !== "string" || !(list as readonly string[]).includes(value)) throw new Error(`next v2 book: unexpected ${what}`);
   return value as T;

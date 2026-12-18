@@ -13,14 +13,13 @@ import { LEVEL_TEST_STATES, PAGES_REQUESTS, type LevelTestState, type PagesReque
 import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
 import { isV2Family, v2GroupParentIds } from "@/lib/workbook-v2-family";
-import { childBooks, isRow, oneOf, prepareAttempt } from "./prepare-reads";
+import { childBooks, isRow, oneOf, prepareAttempt, PREPARE_ATTEMPT_LIMIT } from "./prepare-reads";
 import { serverDeps } from "./server";
 import { placementStart, startDecision, START_OUTCOMES, type LiveSnapshot, type StartDecision, type WorkbookStartStore } from "./workbook-start";
 
 // External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 const CLAIMS_PAGE = 1000;
 const CLAIM_PAGES_MAX = 100;
-const ATTEMPTS_MAX = 50;
 const IN_CHUNK = 200;
 
 const chunks = <T>(list: readonly T[]): T[][] => Array.from({ length: Math.ceil(list.length / IN_CHUNK) }, (_, i) => list.slice(i * IN_CHUNK, (i + 1) * IN_CHUNK));
@@ -109,7 +108,7 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
     placedLower: (childId) => lowerPlacement(db, childId),
     async placement(childId, parentId) {
       const { data, error } = await db.from("assessment_v2_attempts").select("id, result, start_outcome")
-        .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").order("completed_at").limit(ATTEMPTS_MAX);
+        .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").order("completed_at").limit(PREPARE_ATTEMPT_LIMIT);
       if (error || !data) throw new Error("next v2 book: placement read");
       const attempts = data.flatMap(prepareAttempt);
       return placementStart(workbookStartStore(db), attempts, () => childBooks(db, childId, parentId));

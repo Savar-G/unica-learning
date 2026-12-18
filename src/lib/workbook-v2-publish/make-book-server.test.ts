@@ -106,6 +106,17 @@ describe("the placement read", () => {
     result: { status: "placed", start: { levelId: "level-3", topicId: "3-7" } }, start_outcome: outcome, ...o,
   });
 
+  it("keeps skipping malformed results in Prepare and stops at 50 raw attempts", async () => {
+    const malformed = attempt("bad", "not-test-family", { result: {} });
+    const clear = Array.from({ length: 49 }, (_, i) =>
+      attempt(`clear-${i}`, "clear", { completed_at: "2026-12-02T10:00:00Z", result: { status: "clear", start: null } }));
+    const written = attempt("saved", "written");
+    const placement = (attempts: Row[]) => nextBookSource(fakeDb({ assessment_v2_attempts: attempts })).placement("c1", "p1");
+    expect(await placement([malformed])).toEqual({ status: "none", problem: "The child has no finished placement test." });
+    expect(await placement([...clear, malformed, written])).toEqual({ status: "none", problem: "The child's placement test found no start topic." });
+    expect(await placement([...clear, written])).toEqual({ status: "started" });
+  });
+
   it("keeps a child on v1 by its stored decision, or with no placement test by a v1 book or a saved card", async () => {
     expect(await nextBookSource(fakeDb({ assessment_v2_attempts: [attempt("a", "v1-card")] })).placement("c1", "p1")).toEqual({ status: "v1" });
     expect(await nextBookSource(fakeDb({ workbooks: [{ id: "w1", child_id: "c1", parent_id: "p1", generator: "v1" }], card_setups: [] })).placement("c1", "p1")).toEqual({ status: "v1" });
