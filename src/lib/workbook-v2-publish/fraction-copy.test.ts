@@ -161,6 +161,36 @@ describe("books published before the mapping (read-time upgrade, no write)", () 
     teachable(found.package);
   });
 
+  it("teaches the easiest like-denominator sums with a smaller example, and holds 1/3 + 1/3, which has none", () => {
+    const easiest = upgradedFractionPackage(notChecked("1⁄7 + 1⁄7 = □", frac(2, 7)));
+    expect(easiest?.easierExample?.operation).toEqual({ kind: "fraction-add", operands: [frac(1, 3), frac(1, 3)] });
+    if (easiest) teachable(easiest);
+    expect(upgradedFractionPackage(notChecked("1⁄3 + 1⁄3 = □", frac(2, 3)))).toBeNull();
+  });
+
+  it("gives every like-denominator sum and difference up to twentieths an example that is smaller and never has its answer", () => {
+    let upgraded = 0;
+    for (let d = 3; d <= 20; d++) for (let a = 1; a < d; a++) for (let b = 1; b < d; b++) for (const op of ["+", "−"] as const) {
+      const top = op === "+" ? a + b : a - b;
+      if (top <= 0) continue;
+      const g = (x: number, y: number): number => (y === 0 ? x : g(y, x % y));
+      const whole = top % d === 0;
+      const answer: AnswerValue = whole ? { type: "number", value: top / d } : top > d
+        ? { type: "mixed", whole: Math.floor(top / d), numerator: (top % d) / g(top % d, d), denominator: d / g(top % d, d) }
+        : frac(top / g(top, d), d / g(top, d));
+      const pkg = upgradedFractionPackage(notChecked(`${a}⁄${d} ${op} ${b}⁄${d} = □`, answer));
+      if (!pkg) continue;
+      upgraded++;
+      expect(checkQuestionPackage(pkg).ok).toBe(true);
+      expect(equivalent(pkg.easierExample!.answer, answer)).toBe(false);
+      const nums = (o: unknown) => ((o as { operands: { numerator: number; denominator: number }[] }).operands).flatMap((f) => [f.numerator, f.denominator]).sort((x, y) => x - y);
+      const ex = nums(pkg.easierExample!.operation);
+      const target = nums(pkg.operation);
+      expect(ex.every((x, i) => x <= target[i]) && ex.some((x, i) => x < target[i])).toBe(true);
+    }
+    expect(upgraded).toBeGreaterThan(1000);
+  });
+
   it.each([
     ["a stored answer that is not the result", "4⁄11 + 1⁄11 = □", frac(6, 11)],
     ["two mixed numbers", "7 12⁄17 + 9 14⁄17 = □", { type: "mixed", whole: 17, numerator: 9, denominator: 17 } as AnswerValue],
