@@ -80,6 +80,13 @@ describe("the words", () => {
 });
 
 describe("a first workbook stops", () => {
+  it("refuses two open levels even if only one has a saved start sheet", async () => {
+    const tests = [{ id: "a", on: 1, result: at("3-1"), outcome: "written" }];
+    await expect(readStartStop(database({ tests }), noCommit, [
+      { levelId: "level-3", startSheetId: "times-facts", levelTestState: "not-due", pagesRequest: "same" },
+      { levelId: "level-4", startSheetId: null, levelTestState: "not-due", pagesRequest: "same" },
+    ], CHILD, FAMILY)).rejects.toThrow("start guard: open levels");
+  });
   it("when a newer test starts somewhere else than the test that saved the start", async () => {
     expect(await check({ start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("3-1"), outcome: "written" }, { id: "b", on: 5, result: at("3-2"), outcome: "has-start" }] }))
       .toEqual({ reason: "newer-start", problem: newer("3-2", "3-1", "from an older test") });

@@ -83,7 +83,8 @@ export async function readStartStop(db: Db, store: WorkbookStartStore, levels: r
 
   if (levels.length > 0) {
     const open = levels.filter((level) => level.levelTestState !== "passed");
-    if (!result?.start || open.length !== 1) return gate;
+    if (open.length > 1) throw new Error("start guard: open levels");
+    if (!result?.start || open.length === 0) return gate;
     const [saved] = open;
     const read = await store.liveSnapshot(saved.levelId);
     const start = checkedStart(read, saved.levelId, (bank) => saved.startSheetId ?? levelOrder(bank)[0]?.id ?? null);
