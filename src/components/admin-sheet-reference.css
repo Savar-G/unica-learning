@@ -1,4 +1,3 @@
-/* The reference panel beside a sheet in review (UNI-271). */
 .adm-main .sr-ref { margin-top: var(--s6); }
 .adm-main .sr-ref-none { margin: 0; font-weight: 600; }
 .adm-main .sr-ref-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--s4); align-items: start; }
