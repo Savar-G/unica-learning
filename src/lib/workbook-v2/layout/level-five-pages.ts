@@ -35,7 +35,8 @@ function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): 
   return explanation ? { equation, explanation } : undefined;
 }
 
-function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
+export function orderMixedFractionPractice(entry: Pick<PlannedSheet, "sheet" | "attempt" | "items">): readonly BookItem[] {
+  // Level 5 ladder sheet 5-4 9a/9b mixes the two scaffolded rows into the unframed practice.
   if (entry.sheet.topic.code !== "5-4" || entry.sheet.firstPage !== 77) return entry.items;
   return (["front", "back"] as const).flatMap(side => {
     const onSide = entry.items.filter(item => item.side === side);

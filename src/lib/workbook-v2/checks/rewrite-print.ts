@@ -3,7 +3,7 @@ import {
   DEFAULT_REWRITE_NUMERATOR_DIGITS, numeratorReach, rewriteBox, REWRITE_EQUALS_OFFSET, REWRITE_GAP,
   rewriteNumeratorFits, rewriteTermCount, rewriteTerms, type RewriteStyle,
 } from "../layout/fraction-rewrite-place";
-import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "../layout/worksheet-math-ink";
+import { equalsBoxGap, worksheetMathWidth } from "../layout/worksheet-math-ink";
 import { REFERENCE_LABEL_GAP, referenceMathTextLeft } from "../layout/reference-label-gap";
 import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { bottom, near, right } from "./rects";
@@ -15,7 +15,8 @@ const center = (r: Rect) => r.x + r.w / 2;
 const middle = (r: Rect) => r.y + r.h / 2;
 const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
-export function readStackedRewrites(ink: readonly Ink[], answers: readonly Rect[]): string[] | null {
+/** Read the actual numerator, rule, denominator and right side of every printed stacked rewrite. */
+export function readStackedRewrites(ink: readonly Ink[], answers: readonly Rect[], sourceLayout = false): string[] | null {
   if (answers.length === 0 || ink.length !== 5 * answers.length) return null;
   const rows: string[] = [];
   for (const [i, answer] of answers.entries()) {
@@ -31,19 +32,19 @@ export function readStackedRewrites(ink: readonly Ink[], answers: readonly Rect[
         !near(center(numerator.rect), center(rule.rect)) || !near(center(denominator.rect), center(rule.rect)) ||
         !near(right(rule.rect) + REWRITE_EQUALS_OFFSET, equals.rect.x) || bottom(numerator.rect) > rule.rect.y ||
         !near(denominator.rect.y, targetTop) || !near(equals.rect.w, worksheetMathWidth("=")) ||
-        !near(right(equals.rect) + WORKSHEET_EQUALS_BOX_GAP, answer.x) ||
+        !near(right(equals.rect) + equalsBoxGap(sourceLayout), answer.x) ||
         !near(middle(equals.rect), level) || !near(center(target.rect), center(answer)) || !near(target.rect.y, targetTop)) return null;
     rows.push(`${numerator.text}/${denominator.text}=□/${target.text}`);
   }
   return rows;
 }
 
-function slashRow(ink: readonly Ink[], answer: Rect): string | null {
+function slashRow(ink: readonly Ink[], answer: Rect, sourceLayout: boolean): string | null {
   const [source, equals, slash, target] = ink;
   if (ink.length !== 4 || !isText(source) || !isText(equals) || equals.text !== "=" ||
       !isText(slash) || slash.text !== "/" || !isText(target)) return null;
   if (!near(right(source.rect) + REWRITE_EQUALS_OFFSET, equals.rect.x) || !near(equals.rect.w, worksheetMathWidth("=")) ||
-      !near(right(equals.rect) + WORKSHEET_EQUALS_BOX_GAP, answer.x) ||
+      !near(right(equals.rect) + equalsBoxGap(sourceLayout), answer.x) ||
       !near(right(answer) + REWRITE_GAP, slash.rect.x) || !near(right(slash.rect), target.rect.x) ||
       ![source, equals, slash, target].every(({ rect }) => near(middle(rect), middle(answer)))) return null;
   return `${source.text}=□/${target.text}`;
@@ -51,7 +52,7 @@ function slashRow(ink: readonly Ink[], answer: Rect): string | null {
 
 export function rewritePrintProblems(
   style: RewriteStyle, item: BookItem, label: Region, question: Region, own: readonly Region[],
-  maxNumeratorDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS, leftAnchored = false,
+  maxNumeratorDigits = DEFAULT_REWRITE_NUMERATOR_DIGITS, leftAnchored = false, sourceLayout = false,
 ): string[] {
   const terms = rewriteTerms(item.face);
   const box = rewriteBox(style);
@@ -78,7 +79,7 @@ export function rewritePrintProblems(
     }
     answers.push(answer.rect);
   }
-  const rows = style === "slash" ? [slashRow(question.ink, answers[0])] : readStackedRewrites(question.ink, answers);
+  const rows = style === "slash" ? [slashRow(question.ink, answers[0], sourceLayout)] : readStackedRewrites(question.ink, answers, sourceLayout);
   if (!rows || !terms.every((term, i) => rows[i] === `${term.numerator}/${term.denominator}=□/${term.target}`)) {
     return ["must print each numerator box immediately after the equals sign with its denominator attached"];
   }

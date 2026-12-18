@@ -1,13 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
+import { FieldReader } from "../bank/fields";
 import { validateSnapshot } from "../bank/snapshot";
 import { planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
 import { storyAnswerProblem } from "../checks/story-answers";
+import { tokenText } from "../contract";
 import invented from "../fixtures/snapshot-invented-topic.json";
 import { RATIONAL_STORY_TEMPLATE, rationalStoryAnswerWidth } from "../layout/rational-story-place";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { readStoryBank } from "./bank";
+import { fill } from "./fill";
 
 const phrasing = (id: string, text: string) => ({
   id,
@@ -64,6 +68,60 @@ const practice = {
 };
 
 describe("fixed rational stories", () => {
+  it.each([
+    ["CA", "square metre", "square metres"],
+    ["US", "square meter", "square meters"],
+    ["CA", "sq m", "sq m"],
+    ["US", "sq m", "sq m"],
+  ])("encodes an area story for %s with %s", (region, one, many) => {
+    const area = {
+      ...questions[0],
+      id: "tile-area",
+      unit: "[unit.area]",
+      solver: { rational: { formula: "a - b", operands: ["3", "1"], answer: "fraction" } },
+      phrasings: ["measure", "cover"].map(id => ({ id, tokens: [
+        { word: "A" }, { word: "panel" }, { word: "covers" }, { math: "[a]" }, { word: "[units.area]." },
+        { word: "Remove" }, { math: "[b]" }, { word: "[unit.area]." },
+        { word: "How" }, { word: "much" }, { word: "remains?" },
+      ] })),
+    };
+    const draft = {
+      ...snapshot,
+      questions: [area, ...snapshot.questions],
+      regionPacks: snapshot.regionPacks.map(pack => ({
+        ...pack,
+        units: { ...pack.units, area: pack.id === region ? { one, many } : { one: "sq m", many: "sq m" } },
+      })),
+      sheets: snapshot.sheets.map(sheet => ({ ...sheet, front: side("front-stories", [area, questions[1], spare, questions[2]]) })),
+    };
+    const reader = new FieldReader();
+    const bank = readStoryBank(reader, draft);
+    expect(reader.problems).toEqual([]);
+    if (!bank) throw new Error("Missing story bank");
+    const filled = fill(bank.questions.get(area.id)!, {}, bank.scenarios[0], bank.packs.get(region)!, 0);
+    if (!filled.ok) throw new Error(filled.problem);
+    const prompt = filled.tokens.map(tokenText).join(" ");
+    expect(prompt).toContain(`${many}. Remove 1 ${one}.`);
+    expect(filled.unit).toBe(many);
+    if (region === "US") expect(JSON.stringify(filled)).not.toMatch(/metres?/i);
+
+    const plan = planBook({ snapshot: draft, book: { ...practice, region } });
+    if (one !== "sq m") {
+      expect(plan).toMatchObject({ ok: false, problems: expect.arrayContaining([expect.stringContaining(`the unit "${many}", which is too wide`)]) });
+      return;
+    }
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const item = plan.items.find(item => item.side === "front" && item.number === 1)!;
+    expect(item.face.kind).toBe("story");
+    if (item.face.kind !== "story") throw new Error("Missing area story");
+    const printed = item.face.tokens.map(tokenText).join(" ");
+    expect(printed).toContain(`${many}. Remove 1 ${one}.`);
+    const [key] = item.answer.parts;
+    expect(key).toMatchObject({ value: "2", unit: many });
+    expect(matchAnswer(`2 ${many}`, key)?.result).toBe("right");
+    if (region === "US") expect(JSON.stringify([printed, key])).not.toMatch(/metres?/i);
+  });
+
   it("checks fraction, repeating operand and decimal stories from the printed tokens and marks exact quantities", () => {
     const plan = planBook({ snapshot, book: practice });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));

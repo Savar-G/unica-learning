@@ -10,6 +10,8 @@ const TEMPLATE_EXAMPLES: Readonly<Record<string, { count: number; physical: numb
   [DIVISION_REVIEW.template]: { count: 6, physical: 9 },
   "book-mixed-division-4-4": { count: 8, physical: 10 },
   "book-mixed-division-6-4": { count: 10, physical: 17 },
+  "book-mixed-division-4-6": { count: 10, physical: 17 },
+  "book-mixed-division-2-2-4-2": { count: 10, physical: 17 },
   "book-mixed-division-10-2": { count: 12, physical: 18 },
   [BOOK_STORY_TEMPLATE]: { count: 3, physical: 25 },
   [BOOK_FRACTION_STORY_TEMPLATE]: { count: 3, physical: 45 },

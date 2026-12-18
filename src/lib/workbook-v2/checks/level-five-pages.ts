@@ -6,7 +6,7 @@ import { GUIDED_FRACTION_TEMPLATE, isCompactBookFraction } from "../layout/guide
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "../layout/story-place";
 import { NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
 import { BOOK_NUMBER_BOX } from "../layout/book-math-layout";
-import { WORKSHEET_EQUALS_RIGHT_BEARING, worksheetMathWidth } from "../layout/worksheet-math-ink";
+import { SOURCE_BOX_ROOM, WORKSHEET_EQUALS_RIGHT_BEARING, WORKSHEET_MATH_GAP, worksheetMathWidth } from "../layout/worksheet-math-ink";
 import { REFERENCE_LABEL_GAP, referenceMathTextLeft } from "../layout/reference-label-gap";
 import { PRINTED_ROLES } from "../type-roles";
 import { bottom, EPSILON, near, right } from "./rects";
@@ -14,6 +14,8 @@ import { bottom, EPSILON, near, right } from "./rects";
 const EXPRESSION_GAP = 4;
 const REWRITE_EXPRESSION_GAP = 4.85;
 const VISIBLE_BOX_GAP = 4.85;
+const visibleBoxGap = (page: PageModel) => VISIBLE_BOX_GAP + (page.sourceLayout ? SOURCE_BOX_ROOM : 0);
+// Equal clear gaps on the fitted reference rows, within one pixel at 144 dpi.
 const ROW_GAP_TOLERANCE = 0.5;
 const LABEL_GAP = 4;
 const STORY_BOTTOM = 699.14;
@@ -134,6 +136,7 @@ export function levelFivePageMeasurements(page: PageModel) {
     firstLabelTop: labels.length ? Math.min(...labels.map(({ rect }) => rect.y)) : null,
     lastBoxBottom: answers.length ? Math.max(...answers.map(({ rect }) => bottom(rect))) : null,
     maxExpressionGap: equationGaps.length ? Math.max(...equationGaps) : null,
+    minBoxGap: boxGaps.length ? Math.min(...boxGaps) : null,
     maxBoxGap: nearGaps.length ? Math.max(...nearGaps) : null,
     expressionGapSpread: spread(equationGaps),
     hasWideExpressionGap: gaps.some(({ expression, limit }) => expression.some(gap => gap > limit + EPSILON)),
@@ -177,8 +180,11 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
     if (measured.hasWideExpressionGap) {
       problems.push(`the expression is too far from its equals sign (${measured.maxExpressionGap?.toFixed(2)} pt on ${page.template})`);
     }
-    if ((page.sourceLayout || !page.leftAnchored) && measured.maxBoxGap !== null && measured.maxBoxGap > VISIBLE_BOX_GAP + EPSILON) {
+    if ((page.sourceLayout || !page.leftAnchored) && measured.maxBoxGap !== null && measured.maxBoxGap > visibleBoxGap(page) + EPSILON) {
       problems.push(`the equals sign is too far from its answer box (${measured.maxBoxGap.toFixed(2)} pt on ${page.template})`);
+    }
+    if (page.sourceLayout && measured.minBoxGap !== null && measured.minBoxGap < WORKSHEET_MATH_GAP + SOURCE_BOX_ROOM - EPSILON) {
+      problems.push(`the equals sign is too close to its answer box (${measured.minBoxGap.toFixed(2)} pt on ${page.template})`);
     }
     return problems.map(problem => `Page ${page.page}: ${problem}.`);
   });

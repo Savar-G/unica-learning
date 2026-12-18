@@ -96,7 +96,7 @@ export function linkedRewriteProblems(sheet: SnapshotSheet, items: readonly Book
     const location = `Sheet "${sheet.id}", ${side}`;
     const problems: string[] = [];
     if (!/\bLCMs?\b/i.test(source.instruction) || !/\b(?:rewrit\w*|numerators?)\b/i.test(source.instruction)
-        || !/\b(?:match\w*|same|correspond\w*|use (?:them|the LCMs?))\b/i.test(source.instruction)) {
+        || !/\b(?:match\w*|same|correspond\w*|use (?:them|the LCMs?)|then write the missing)\b/i.test(source.instruction)) {
       problems.push(`${location}, the instruction must ask for the LCMs and connect them to the matching fraction rewrites.`);
     }
     if (prompts.length !== lcmRow.count || pairs.length !== lcmRow.count) {
@@ -133,6 +133,32 @@ export function printedExerciseKey(face: Face, shape: string, question: unknown)
   return `${shape} ${canonicalJson(question)}`;
 }
 
+function unordered(expression: string): string {
+  const sign = ["+", "×"].find(one => expression.includes(one));
+  return sign && !/[()÷−:]/.test(expression) && !expression.includes(sign === "+" ? "×" : "+")
+    ? expression.split(sign).map(term => term.trim()).sort().join(sign) : expression;
+}
+
+export function visibleQuestionKeys(face: Face, shape: string, question: unknown): string[] {
+  if (face.kind === "story" || face.kind === "figure" || rewriteParts(face).length) return printedExerciseKeys(face, shape, question);
+  const text = (face.kind === "bracket" ? `${face.inside} ÷ ${face.outside}` : equation(face))?.replace(/(\d),(?=\d{3})/g, "$1").replace(/[-–]/g, "−");
+  if (!text) return printedExerciseKeys(face, shape, question);
+  const [asked, ...rest] = text.split("=").map(part => part.trim());
+  const pair = pairOf(asked);
+  if (pair) return [`LCM(${pair.sort((a, b) => a - b).join(",")})`];
+  const works = /[\d)]\s*[+−×÷]\s*[\d(]/.test(asked) && !asked.includes("□");
+  if (works) return [unordered(asked).replace(/\s*([+−×÷=])\s*/g, "$1")];
+  if (face.kind === "fields") return printedExerciseKeys(face, shape, question);
+  return [rest.some(part => /\d/.test(part)) ? text : asked];
+}
+
+export function visibleSolutionKeys(written: string, shape: string): string[] {
+  const rewrite = /^(\d+\/\d+) = \d+\/(\d+)$/.exec(written);
+  if (rewrite && shape.startsWith("frac.rewrite")) return [`${rewrite[1]}=□/${rewrite[2]}`];
+  return visibleQuestionKeys(expressionFace(written.split("=")[0].trim()), shape, {});
+}
+
+/** LCM for adding, subtracting and rewrite work. Products require only the printed operand denominators. */
 export function exerciseDenominator(face: Face): number {
   if (face.kind === "story") {
     const fractions = face.tokens.filter(token => token.kind === "math").map(token => {
@@ -152,19 +178,47 @@ export function exerciseDenominator(face: Face): number {
   return /[+−-]/.test(prompt) ? printed.reduce(lcm, 1) : Math.max(...printed);
 }
 
-function skillProblem(topic: string, expression: string): string | null {
+const UNRELATED_5_4 = new Set([8, 9]);
+const NESTED_5_7 = new Set([4, 6]);
+const CARRY_5_8 = new Set([4, 5, 8, 9]);
+const FRACTIONS_ONLY_5_8 = new Set([5, 6, 7, 9]);
+const NO_CARRY_5_9 = new Set([2, 3, 7, 9]);
+
+const FRACTION_TIMES_FRACTION_5_16 = new Set(["5 front", "5 back", "8 front", "8 back", "9 front", "9 back"]);
+const FRACTION_TIMES_MIXED_5_16 = new Set(["6 front", "6 back", "7 back", "8 front", "8 back", "9 front", "9 back"]);
+
+function skillProblem(topic: string, sheetNumber: number, sideName: "front" | "back", expression: string): string | null {
   const sum = binary(expression);
   if (!sum) return skillTopics.has(topic) ? "requires the topic’s arithmetic operation" : null;
   const { left: a, right: b, sign } = sum;
   const alignedLeft = a.top * b.bottom, alignedRight = b.top * a.bottom;
   const carries = alignedLeft + alignedRight >= a.bottom * b.bottom;
+  const related = a.bottom % b.bottom === 0 || b.bottom % a.bottom === 0;
   switch (topic) {
-    case "5-4": return sign === "+" && (a.bottom % b.bottom === 0 || b.bottom % a.bottom === 0) ? null : "requires related denominators";
-    case "5-7": return sign === "+" && a.bottom > 1 && b.bottom > 1 && gcd(a.bottom, b.bottom) === 1 ? null : "requires coprime denominators";
-    case "5-8": return sign === "+" && (a.whole > 0 || b.whole > 0) && !carries ? null : "requires a mixed-number sum without a carry";
-    case "5-9": return sign === "+" && carries ? null : "requires a sum with a carry";
+    case "5-4": return sign === "+" && (related || UNRELATED_5_4.has(sheetNumber)) ? null : "requires related denominators";
+    case "5-7": {
+      const allowsNested = NESTED_5_7.has(sheetNumber);
+      const coprime = gcd(a.bottom, b.bottom) === 1;
+      const nested = a.bottom !== b.bottom && related;
+      if (sign === "+" && a.bottom > 1 && b.bottom > 1 && (coprime || (allowsNested && nested))) return null;
+      return allowsNested ? "requires coprime or nested denominators" : "requires coprime denominators";
+    }
+    case "5-8": {
+      const mixed = a.whole > 0 || b.whole > 0;
+      if (sign === "+" && (mixed || FRACTIONS_ONLY_5_8.has(sheetNumber)) && (!carries || CARRY_5_8.has(sheetNumber))) return null;
+      if (sign === "+" && mixed) return "requires a mixed-number sum without a carry";
+      return sign === "+" && !carries ? "requires a mixed-number sum" : "requires a mixed-number sum without a carry";
+    }
+    case "5-9": return sign === "+" && (carries || NO_CARRY_5_9.has(sheetNumber)) ? null : "requires a sum with a carry";
     case "5-11": return sign === "−" && alignedLeft >= alignedRight ? null : "requires subtraction without borrowing";
-    case "5-16": return sign === "×" && (a.bottom === 1) !== (b.bottom === 1) ? null : "requires a fraction and a whole-number factor";
+    case "5-16": {
+      if (sign === "×" && (a.bottom === 1) !== (b.bottom === 1)) return null;
+      const kinds = [a, b].map(factor => factor.bottom === 1 ? "whole" : factor.whole > 0 ? "mixed" : "fraction").sort().join(" ");
+      const place = `${sheetNumber} ${sideName}`;
+      const taught = (kinds === "fraction fraction" && FRACTION_TIMES_FRACTION_5_16.has(place)) ||
+        (kinds === "fraction mixed" && FRACTION_TIMES_MIXED_5_16.has(place));
+      return sign === "×" && taught ? null : "requires a fraction and a whole-number factor";
+    }
     default: return null;
   }
 }
@@ -237,7 +291,7 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   }
   if (text) {
     if (shape !== "frac.rewrite") {
-      const skill = skillProblem(sheet.topic.code, expression);
+      const skill = skillProblem(sheet.topic.code, Math.floor((sheet.firstPage - 1) / 2) % 10 + 1, side === sheet.back ? "back" : "front", expression);
       if (skill) return skill;
     }
     if (loneNumber.test(text) && sheet.topic.code.startsWith("5-") && !conversionTasks[shape]?.test(side.instruction)) {

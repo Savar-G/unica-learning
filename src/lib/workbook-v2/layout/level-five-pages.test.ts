@@ -18,7 +18,7 @@ import { fractionAdd } from "../shapes/fraction-add";
 import { bookGuidedColumn, bookGuidedPlace } from "./book-guided-fraction";
 import { sourceTemplate } from "./source-layout";
 import { sidePlaces, TEMPLATES } from "./templates";
-import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
+import { equalsBoxGap } from "./worksheet-math-ink";
 
 function continuation(template: string, shape: string, frontLimits: unknown, options: {
   items?: number;
@@ -67,8 +67,8 @@ it("starts short and long left-anchored fractions beside their numbers, with one
     expect(layout.label).toEqual(natural.label);
     expect(layout.ink).toEqual(natural.ink);
     const gap = layout.areas[0].answer.x - right(layout.ink.at(-1)!.rect);
-    if (i === 1) expect(gap).toBeCloseTo(WORKSHEET_EQUALS_BOX_GAP, 2);
-    else expect(gap).toBeGreaterThan(WORKSHEET_EQUALS_BOX_GAP + 10);
+    if (i === 1) expect(gap).toBeCloseTo(equalsBoxGap(true), 2);
+    else expect(gap).toBeGreaterThan(equalsBoxGap(true) + 10);
   }
 });
 

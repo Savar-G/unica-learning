@@ -158,7 +158,7 @@ export function composeWorkbookFaces(rawSnapshot: unknown, rawPlan: unknown): Fa
   const pairsById = new Map(pairs.map((pair) => [pair.id, pair]));
   const nextTopics = snapshot.topics.map((topic) => ({ ...topic, sheets: topic.sheets.map((id) => pairsById.get(id)?.composedSheetId ?? id) }));
   const faceOf = ({ sheetId, side }: SourceFace) => {
-    const { supplementalFaces: _supplementalFaces, ...regular } = sheets.get(sheetId)![side];
+    const { supplementalFaces: _supplementalFaces, setQuestions: _setQuestions, ...regular } = sheets.get(sheetId)![side];
     return { ...regular, exampleSource: { sheetId, side } };
   };
   const outputSheets = snapshot.sheets.map((sheet) => {

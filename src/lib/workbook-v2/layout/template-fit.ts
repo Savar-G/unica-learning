@@ -4,6 +4,7 @@ import { bookGuidedPlace } from "./book-guided-fraction";
 import { guidedFractionPlace, isBookFractionTemplate } from "./guided-fraction";
 import { needsOf, type Needs } from "./template-needs";
 import type { ItemPlace, PageTemplate, TokenCell, TokenPlace } from "./template-types";
+import { hasTwoFactColumns, roomiestFactPlace } from "./reference-fact-gutter";
 import { sourcePlace } from "./source-layout";
 import { unitFits } from "./story-unit";
 import { placeRewrite, rewriteTerms, STACKED_REWRITE_TEMPLATE } from "./fraction-rewrite-place";
@@ -104,8 +105,9 @@ export function placeProblem(template: PageTemplate, base: ItemPlace, face: Face
   }
   if (bookLinePlace(place)) {
     const item = { face, answer, number: template.sides.front.places.length };
-    const left = bookEquationRails([place], [item]).get(place.slot.x);
-    return left !== undefined && bookEquationOf(place, item, left) ? null : "does not fit the compact equation row";
+    const widest = template.sourceLayout && hasTwoFactColumns(template.id) ? roomiestFactPlace(place) : place;
+    const left = bookEquationRails([widest], [item]).get(widest.slot.x);
+    return left !== undefined && bookEquationOf(widest, item, left) ? null : "does not fit the compact equation row";
   }
   if ("guidedFraction" in place) return face.kind === "equation" && (place.bookFraction ? bookGuidedPlace(place, face, answer, undefined, number) : guidedFractionPlace(place, face, answer))
     ? null : "does not fit the guided fraction row";

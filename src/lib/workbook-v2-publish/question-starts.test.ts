@@ -82,14 +82,14 @@ describe("where the questions of a page start", () => {
       expect(Math.max(...gaps) - Math.min(...gaps)).toBeLessThan(0.01);
       expect(new Set(rows.map(({ answer }) => Math.round(answer.rect.x * 100))).size).toBe(1);
       const before = rows.map(row => row.answer.rect.x - row.end);
-      expect(Math.min(...before)).toBeGreaterThan(0);
-      expect(Math.min(...before)).toBeLessThan(5);
-      expect(Math.max(...before)).toBeGreaterThan(8);
+      expect(Math.min(...before)).toBeGreaterThan(9);
+      expect(Math.min(...before)).toBeLessThan(11);
+      expect(Math.max(...before)).toBeGreaterThan(14);
     }
 
     const pushed = structuredClone(page);
     for (const row of rowsOf(pushed)) {
-      const dx = row.answer.rect.x - row.end - 3.18;
+      const dx = row.answer.rect.x - row.end - 9.18;
       for (const mark of row.question.ink) mark.rect.x += dx;
     }
     const starts = (pages: PageModel[]) => levelFivePageProblems(pages).filter(problem => problem.includes("reference gap after its question number"));
