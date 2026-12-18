@@ -1,7 +1,7 @@
 import "server-only";
 import type { Book } from "@/lib/admin-production";
 import { foundNoLimit, withStartChecks, type StartCheck } from "@/lib/admin-start-check";
-import { storedResult } from "@/lib/lower-placement";
+import { lowerPlacement, storedResult } from "@/lib/lower-placement";
 import { adminClient } from "@/lib/supabase-auth";
 import { isV2Family } from "@/lib/workbook-v2-family";
 import { v2NextBookEnabled } from "@/lib/workbook-v2-publish/next-book-claims";
@@ -34,6 +34,8 @@ async function startTest(db: Db, { id, parentId, saved, tests }: Child): Promise
   const found = await prepareTest(attempts, () => childBooks(db, id, parentId));
   if (!("test" in found) || !v2NextBookEnabled({ WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK })) return null;
   if (!(await isV2Family(db, parentId))) return null;
+  const lower = await lowerPlacement(db, id);
+  if (lower && !lower.live) return null;
   return attemptWindow.find((test) => test.id === found.test.id) ?? null;
 }
 
@@ -53,28 +55,32 @@ async function readChildren(db: Db, ids: string[]): Promise<Child[]> {
 export async function startChecks(childIds: readonly string[]): Promise<Map<string, StartCheck>> {
   const ids = [...new Set(childIds)], found = new Map<string, StartCheck>();
   if (!ids.length) return found;
+  const budget = AbortSignal.timeout(5000);
   try {
-    const db = adminClient(AbortSignal.timeout(5000));
+    const db = adminClient(budget, { retry: false });
     if (!db) throw new Error("client");
-    for (let i = 0; i < ids.length; i += CHILDREN) {
+    for (let i = 0; i < ids.length && !budget.aborted; i += CHILDREN) {
       let part = ids.slice(i, i + CHILDREN);
       try {
         const reserved = await childrenWithReservedBook(db, part);
         part = part.filter((id) => !reserved.has(id));
-        if (!part.length) continue;
+        if (!part.length || budget.aborted) continue;
         const children = await readChildren(db, part);
+        if (budget.aborted) break;
         await Promise.all(children.map(async (child) => {
           const check = await startTest(db, child).then((test): StartCheck => {
             const result = test === "malformed" ? "unread" : test && checkOf(test.result);
             if (result === "unread") console.error("[admin] start check malformed assessment result");
             return result;
           }, (): StartCheck => {
+            if (budget.aborted) return null;
             console.error("[admin] start check read failed");
             return "unread";
           });
           if (check) found.set(child.id, check);
         }));
       } catch {
+        if (budget.aborted) break;
         console.error("[admin] start check read failed");
         for (const id of part) found.set(id, "unread");
       }

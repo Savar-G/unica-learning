@@ -10,7 +10,12 @@ import { StartCheckNote } from "@/components/admin-start-check";
 import { buildBooks } from "@/lib/admin-production";
 import { foundNoLimit, withStartChecks, type StartCheck } from "@/lib/admin-start-check";
 import { booksWithStartChecks, startCheck, startChecks } from "@/lib/admin-start-check-server";
+import type { Database } from "@/lib/database";
 import * as auth from "@/lib/supabase-auth";
+import { makeBook, makeBookAnswer } from "@/lib/workbook-v2-publish/make-book";
+import { nextBookSource } from "@/lib/workbook-v2-publish/make-book-server";
+import { memoryFiles, memoryPublishStore } from "@/lib/workbook-v2-publish/memory-store";
+import { deps } from "@/lib/workbook-v2-publish/publish.fixtures";
 import { memoryWorkbookStartStore } from "@/lib/workbook-v2-publish/workbook-start-memory";
 import { placementStart } from "@/lib/workbook-v2-publish/workbook-start";
 import { CHILD_380, ORDINARY_EARLY, PLACED, TOP_PASS } from "./admin-start-check.fixture";
@@ -22,6 +27,7 @@ beforeEach(() => vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only"));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  vi.useRealTimers();
 });
 
 const LINE = "The test ran out of questions before it found a topic this child couldn't do. They may know more than the start shows. Check the start before making a workbook.";
@@ -45,10 +51,13 @@ describe("foundNoLimit", () => {
 });
 
 interface Kid { reserved?: boolean; tests?: { id?: string; parent?: string; at: string; result: object; outcome?: string | null }[]; start?: boolean; books?: { generator: string; status: string }[]; card?: boolean }
-function database(kids: Record<string, Kid>, down: string | ((table: string, query: URLSearchParams) => boolean) = "", v2 = true) {
+function database(kids: Record<string, Kid>, down: string | ((table: string, query: URLSearchParams) => boolean) = "", v2 = true,
+  options: { beforeRead?: (table: string, query: URLSearchParams, signal?: AbortSignal) => void | Promise<void>; onClient?: (db: ReturnType<typeof createClient<Database>>) => void } = {}) {
   const asked: string[] = [];
+  let budget: AbortSignal | undefined;
   const own = Object.entries(kids);
   const tables: Record<string, Record<string, unknown>[]> = {
+    bank_levels: [{ id: "level-2", status: "draft" }],
     children: own.map(([id]) => ({ id, parent_id: FAMILY })),
     workbook_v2_allocations: own.flatMap(([child_id, k]) => (k.reserved ? [{ child_id }] : [])),
     child_bank_state: own.flatMap(([child_id, k]) => (k.start ? [{ child_id, parent_id: FAMILY }] : [])),
@@ -57,8 +66,9 @@ function database(kids: Record<string, Kid>, down: string | ((table: string, que
     workbooks: own.flatMap(([child_id, k]) => (k.books ?? []).map((book) => ({ id: "w", child_id, parent_id: FAMILY, ...book }))),
     card_setups: own.flatMap(([child_id, k]) => (k.card ? [{ child_id, card_saved_at: "2026-12-01" }] : [])),
   };
-  const db = createClient("https://db.example.invalid", "test", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) => {
+  const db = createClient<Database>("https://db.example.invalid", "test", { db: { retry: false }, auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.split("/").at(-1)!;
+    await options.beforeRead?.(table, url.searchParams, budget);
     const fails = typeof down === "function" ? down(table, url.searchParams) : table === down;
     if (url.pathname.endsWith("/rpc/is_v2_family") && init?.method === "GET" && url.searchParams.get("p") === FAMILY) {
       asked.push(table);
@@ -82,9 +92,15 @@ function database(kids: Record<string, Kid>, down: string | ((table: string, que
       }
       return 0;
     });
-    return Response.json(rows);
+    const offset = Number(url.searchParams.get("offset") ?? 0);
+    const limit = Number(url.searchParams.get("limit") ?? rows.length);
+    return Response.json(rows.slice(offset, offset + limit));
   } } });
-  vi.spyOn(auth, "adminClient").mockReturnValue(db as never);
+  options.onClient?.(db);
+  vi.spyOn(auth, "adminClient").mockImplementation((signal) => {
+    budget = signal;
+    return db;
+  });
   return asked;
 }
 const OLD = "2026-12-01T10:00:00+00:00", NEW = "2026-12-10T10:00:00+00:00";
@@ -189,6 +205,77 @@ describe("which test the line follows", () => {
     vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "");
     database(kids);
     expect(await startCheck(KID)).toBeNull();
+  });
+  it("leaves the fallback silent when Prepare refuses the same newer below-live placement", async () => {
+    const tests = [
+      { at: OLD, result: CHILD_380, outcome: "not-test-family" },
+      { at: NEW, result: { status: "placed", start: { levelId: "level-2", topicId: "2-4" } }, outcome: null },
+    ];
+    const store = memoryPublishStore({ children: [{ id: KID, parentId: FAMILY }], testParents: [FAMILY] });
+    let source!: ReturnType<typeof nextBookSource>;
+    database({ [KID]: { tests } }, "", true, { onClient: (db) => { source = nextBookSource(db); } });
+    const placement = vi.spyOn(source, "placement");
+    const result = await makeBook({
+      enabled: true, job: deps(store, memoryFiles()), source,
+      report: vi.fn(), notices: { scanCoverage: async () => "noted" },
+    }, KID);
+    expect(makeBookAnswer(result)).toMatchObject({ status: 409, body: { ok: false, reason: "placed-lower" } });
+    expect(placement).not.toHaveBeenCalled();
+    expect(store.tables.allocations).toHaveLength(0);
+    expect(await startCheck(KID)).toBeNull();
+    database({ [KID]: { start: true, tests: [{ ...tests[0], outcome: "written" }, tests[1]] } });
+    expect(await startCheck(KID)).toBe("check");
+    database({ [KID]: { reserved: true, tests } });
+    expect(await startCheck(KID)).toBeNull();
+  });
+  it.each(["group", "child"] as const)("uses one page budget when a %s read is cancelled mid-page", async (scope) => {
+    vi.useFakeTimers();
+    const timeout = vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      const controller = new AbortController();
+      setTimeout(() => controller.abort(), ms);
+      return controller.signal;
+    });
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    const ids = Array.from({ length: 201 }, (_, i) => `kid-${i}`);
+    const [verified, malformed, failed] = ids;
+    const cancelled = ids[100], anotherVerified = ids[101], untouched = ids[200];
+    const saved = { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] };
+    let blocked = false;
+    const groups: string[] = [];
+    database({
+      [verified]: saved,
+      [malformed]: { tests: [{ at: OLD, result: {}, outcome: "not-test-family" }] },
+      [failed]: { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] },
+      [cancelled]: { tests: [{ at: OLD, result: CHILD_380, outcome: "v1-child" }] },
+      [anotherVerified]: saved, [untouched]: saved,
+    }, "is_v2_family", true, { beforeRead: async (table, query, signal) => {
+      const group = query.get("child_id");
+      if (table === "workbook_v2_allocations" && group) groups.push(group);
+      if (table === "assessment_v2_attempts" && group?.startsWith(`in.(${verified},`)) {
+        await new Promise<void>((resolve) => setTimeout(resolve, 1000));
+      }
+      const shouldBlock = scope === "group"
+        ? table === "assessment_v2_attempts" && group?.startsWith(`in.(${cancelled},`)
+        : table === "workbooks" && group === `eq.${cancelled}`;
+      if (shouldBlock) {
+        blocked = true;
+        await new Promise<void>((_resolve, reject) => {
+          signal!.addEventListener("abort", () => reject(signal!.reason), { once: true });
+        });
+      }
+    } });
+    const result = startChecks(ids);
+    await vi.advanceTimersByTimeAsync(4999);
+    expect(blocked).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    const expected = new Map([[verified, "check"], [malformed, "unread"], [failed, "unread"]]);
+    if (scope === "child") expected.set(anotherVerified, "check");
+    expect(await result).toEqual(expected);
+    expect(timeout.mock.calls).toEqual([[5000]]);
+    expect(groups).toEqual([`in.(${ids.slice(0, 100).join(",")})`, `in.(${ids.slice(100, 200).join(",")})`]);
+    expect(log.mock.calls.map(([message]) => message).sort()).toEqual([
+      "[admin] start check malformed assessment result", "[admin] start check read failed",
+    ]);
   });
   it("keeps successful reads when an assessment query for a later chunk fails", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
