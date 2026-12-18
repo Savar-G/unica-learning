@@ -19,7 +19,7 @@ const now = new Date("2026-11-10T20:00:00.000Z");
 const days = (n: number) => new Date(+now - n * 86_400_000).toISOString();
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 type Row = Record<string, unknown>;
-const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
+const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 
 function server(tables: Record<string, Row[]>, queue: { rows: Row[]; total: number } = { rows: [], total: 0 }, fail: string[] = []) {
   const requests: string[] = [];
