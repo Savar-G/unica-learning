@@ -3,7 +3,7 @@ import { expect, it, vi } from "vitest";
 import { planBook } from "@/lib/workbook-v2/build/build-book";
 import { inventedNewRulesLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
 import { allCases, casesOf, PARTS } from "./two-book-cohort.cases";
-import { topicStarts, twoBooks } from "./two-book-cohort.fixtures";
+import { twoBooks } from "./two-book-cohort.fixtures";
 
 vi.mock("server-only", () => ({}));
 
@@ -22,7 +22,7 @@ it("runs every case of the cohort once, in one part file", () => {
 
 it("publishes a Workbook 2 that opens a topic on a page with two operations and no stored Solution", async () => {
   const level = inventedNewRulesLevelFive();
-  const { books, inputs } = await twoBooks(level, 0, topicStarts(level).find(({ code }) => code === "5-16")!, "right");
+  const { books, inputs } = await twoBooks(level, 0, { id: "invented-15-7", code: "5-15" }, "right");
   expect(books).toEqual([1, 2].map(number => expect.objectContaining({ number, outcome: "published" })));
   const plan = planBook(JSON.parse(Buffer.from(inputs[1]).toString("utf8")));
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
