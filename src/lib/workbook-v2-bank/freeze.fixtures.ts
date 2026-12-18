@@ -1,7 +1,3 @@
-// Synthetic full levels for the freeze tests: 20 invented topics of 10 invented sheets (200 sheets), built from the
-// invented topic. Every sheet is a column-multiplication sheet with one row a side; one sheet is a sheet of word
-// problems, so that the questions, scenarios and region packs travel through the freeze too. Every topic has test rows
-// (TEST_ROWS) with enough distinct checked questions to be tested. All content is invented.
 import { FieldReader } from "@/lib/workbook-v2/bank/fields";
 import { checkedRow, readTestRows } from "@/lib/workbook-v2/bank/test-rows";
 import { TEMPLATES, type PageTemplate } from "@/lib/workbook-v2/layout/templates";
@@ -14,11 +10,8 @@ import type { BankStore, SheetRow } from "./types";
 type Rec = Record<string, unknown>;
 const recs = (value: unknown) => value as Rec[];
 
-/** The topic and the place in it of the sheet of word problems. */
 export const STORY_AT = { topic: 2, sheet: 1 };
-/** The topic and the place in it of the sheet whose back row allows only one attempt without a repeat. */
 export const LOW_CAPACITY_AT = { topic: 3, sheet: 2 };
-/** Limits of mul.column that allow 3 questions (14 x 2, 23 x 2, 33 x 2... see the test), so 2 places repeat on the next attempt. */
 export const LOW_CAPACITY_LIMITS = {
   digits: { min: 2, max: 2 }, a: { min: 11, max: 13 }, b: { min: 2, max: 2 }, carries: { min: 0, max: 0 }, carryIntoTens: { min: 0, max: 0 },
   carryIntoHundreds: { min: 0, max: 0 }, carryIntoThousands: { min: 0, max: 0 }, product: { min: 10, max: 99 }, zeroInProduct: "never", wholeTens: "allowed",
@@ -26,35 +19,23 @@ export const LOW_CAPACITY_LIMITS = {
 
 export const sheetIdOf = (tag: string, topic: number, sheet: number) => `${tag}-t${topic}-s${sheet}`;
 
-/** Templates with two places on each side: each place costs three drawings in the bank check. */
 export const SMALL_TEMPLATES: ReadonlyMap<string, PageTemplate> = new Map([...TEMPLATES].map(([id, t]) => [id, {
   ...t, sides: { front: { ...t.sides.front, places: t.sides.front.places.slice(0, 2) }, back: { ...t.sides.back, places: t.sides.back.places.slice(0, 2) } },
 }]));
-/** The quickest freeze that still runs every check of a level once. */
 export const QUICK_FREEZE = { seeds: 1, figureSamples: 0, templates: SMALL_TEMPLATES };
 
-/** The builds-on links of the full level: topic 2 builds on topic 1, topic 8 on topic 7 and on the last topic of Level 2. */
 export const LINKS: Readonly<Record<number, readonly string[]>> = { 2: ["3-1"], 8: ["3-7", "2-20"] };
 
 const fact = (shape: string, tables: number[], second: number, result: number) => ({ shape, limits: { tables, second: { min: 0, max: second }, result: { min: 0, max: result }, order: "mixed" }, form: "number" });
 const add = (table: number) => fact("fact.add", [table], 20 - table, 20);
 const sub = (table: number) => fact("fact.sub", [table], table, 20);
 const mul = (...tables: number[]) => fact("fact.mul", tables, 10, 100);
-/**
- * The test rows of each topic of the full level (UNI-313): fact rows that no two topics share, each topic with at least 15
- * distinct checked questions, so every topic is tested whichever topics are key topics. Topic 20 has two rows.
- */
 export const TEST_ROWS: Readonly<Record<number, readonly Rec[]>> = Object.fromEntries(Array.from({ length: 20 }, (_, i) => {
   const t = i + 1;
   const rows = t <= 7 ? [add(t - 1)] : t <= 14 ? [sub(t + 6)] : t <= 19 ? [mul(2 * (t - 15), 2 * (t - 15) + 1)] : [add(7), mul(10)];
   return [t, rows.map((row, r) => ({ id: `test-${t}-${r + 1}`, ...row }))];
 }));
 
-/**
- * The draft with test questions of its own: each shape test row becomes one entered row per question it gives, its
- * prompt on one line, marked with `mark` and with "?" for the box (the fonts print no box), so two levels made from the
- * full level share no test question (no two levels of a ladder may). Questions two topics of the draft share stay shared.
- */
 export function withOwnPrompts(draft: Rec, mark: string): Rec {
   const copy = structuredClone(draft);
   for (const topic of recs(copy.topics).filter((one) => Array.isArray(one.test))) {
@@ -71,15 +52,9 @@ export function withOwnPrompts(draft: Rec, mark: string): Rec {
   return copy;
 }
 
-/** Three groups of 6 to 8 topics in a row for a level of 18 to 24 topics (7, 13 and 20 for 20 topics); none for fewer. */
 export const groupsFor = (topics: number): { keyTopic: number }[] | undefined =>
   (topics < 18 ? undefined : [Math.round(topics / 3), Math.round((2 * topics) / 3), topics].map((keyTopic) => ({ keyTopic })));
 
-/**
- * A full level `synth-test-<tag>`: 20 topics of 10 sheets, with notes (basis) on the level, every topic and sheet, and
- * the rows, questions, scenarios and region packs of the invented draft, its 3 groups and the builds-on links of LINKS.
- * `topics` makes a level with fewer topics.
- */
 export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { topics?: number } = {}): Rec {
   const base = inventedDraft();
   const [mul, , story] = recs(base.sheets);
@@ -122,20 +97,14 @@ export function fullLevelDraft(tag: string, { topics = FULL_LEVEL.topics }: { to
   return { ...base, regionPacks, id: `synth-full-${tag}`, level: { id: `synth-test-${tag}`, name: "3", ...(groups ? { groups } : {}) }, topics: draftTopics, sheets };
 }
 
-/**
- * A test-only draft (UNI-330) of the level `synth-test-<tag>`: the groups, topics, builds-on links and test rows of
- * fullLevelDraft, with no sheet (every topic's sheets list and the sheets list are empty) and no word problem.
- */
 export function testOnlyDraft(tag: string, options: { topics?: number } = {}): Rec {
   const stories = new Set(["defaultRegion", "questions", "scenarios", "regionPacks"]);
   const draft = Object.fromEntries(Object.entries(fullLevelDraft(tag, options)).filter(([key]) => !stories.has(key)));
   return { ...draft, topics: recs(draft.topics).map((topic) => ({ ...topic, sheets: [] })), sheets: [] };
 }
 
-/** A made-up source, put in every place a draft may hold a note, so a test can look for it in the snapshot. */
 export const SENTINEL = "made-up-source-b1f7: page 99 of an invented book";
 
-/** The draft with the made-up source in the level, a topic, a sheet, a side, a row, a question, a scenario and a region pack. */
 export function withSentinelNotes(draft: Rec): Rec {
   const copy = structuredClone(draft);
   const note = (one: Rec) => Object.assign(one, { basis: { source: SENTINEL } });
@@ -152,10 +121,8 @@ export function withSentinelNotes(draft: Rec): Rec {
   return copy;
 }
 
-/** Approves the current revision of every item of the level that is not retired. */
 export async function approveAll(store: BankStore, levelId: string, reviewer = "Test reviewer"): Promise<number> {
   const items = liveItems(await store.readLevel(levelId));
-  // The store directly: reviewItem reads the whole level for each review, and its rules have tests of their own.
   for (const item of items) {
     const added = await store.addReview({ level_id: levelId, item_kind: item.kind, item_key: item.key, revision: item.revision, reviewer, decision: "approved", comment: null });
     if (!added.ok) throw new Error(added.problem);
@@ -163,7 +130,6 @@ export async function approveAll(store: BankStore, levelId: string, reviewer = "
   return items.length;
 }
 
-/** Changes one sheet of the working copy directly (as an admin edit would, with no draft checks), as a new revision. */
 export async function editSheet(store: BankStore, levelId: string, sheetId: string, change: (content: Rec) => void): Promise<void> {
   const rows = await store.readLevel(levelId);
   const sheet = rows.sheets.find((s) => s.sheet_id === sheetId);

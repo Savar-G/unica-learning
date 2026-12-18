@@ -28,18 +28,14 @@ import {
 } from "@/lib/assessment";
 import { beforeThirdStage } from "@/lib/assessment/scripted-child";
 
-// The third stage and the easy-to-hard order (D-282), through the assessment core. A child who goes up and aces stage 2
-// goes up another grade; a child who goes down and does not clear stage 2 goes down another grade.
 const GRADES: Grade[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const SEEDS = [1, 2, 3, 4, 5, 6, 7, 8];
 const RANK = { easy: 0, medium: 1, hard: 2 } as const;
 
 type Script = (q: Question, stage: 1 | 2 | 3) => boolean;
 
-/** A wrong answer the session takes for the question. */
 const wrongTo = (q: Question) => q.wrong[0]?.value ?? (q.answer === "0" ? "1" : "0");
 
-/** Answers as a child does: stage 1, its lock, stage 2, its lock when one is due, and the third stage. */
 function walk(grade: Grade, seed: number, script: Script, province: Province = "BC"): Session {
   let session = createSession({ grade, province }, seed);
   for (;;) {
@@ -85,7 +81,6 @@ describe("the third stage forms", () => {
         expect(form.filter((q) => before.has(q.templateId))).toEqual([]);
         expect(new Set(form.map((q) => q.templateId)).size).toBe(form.length);
         expect(form.map((q) => q.id)).toEqual(form.map((_, i) => `s3${direction}-${i}`));
-        // Only the areas the band reports: a Grade 2 child on level 4 gets no fractions question.
         expect(form.every((q) => bandFor(grade).strands.length === 4 || q.strand !== "F")).toBe(true);
       }
     }
@@ -156,14 +151,12 @@ describe("a child who keeps doing well", () => {
   });
 
   it("needs 80% of the higher-grade questions: the school-grade questions of the form do not count", () => {
-    // Grade 4, seed 5: the up form has 18 level 5 questions; 14 right is 78%, 15 is 83%.
     const script = (right: number): Script => {
       let n = 0;
       return (q, stage) => stage === 1 || (stage === 2 && (q.level !== 5 || n++ < right));
     };
     expect(walk(4, 5, script(14)).stage3Route).toBe("none");
     expect(walk(4, 5, script(15)).stage3Route).toBe("up");
-    // All school-grade questions wrong, every higher-grade question right: still goes up.
     expect(walk(4, 5, (q, stage) => stage === 1 || (stage === 2 && q.level === 5)).stage3Route).toBe("up");
   });
 });
@@ -245,7 +238,6 @@ describe("the lock and the steps", () => {
     const stored = JSON.parse(JSON.stringify(storedTest(live)));
     const answers: Submission[] = live.answers.map(({ questionId, response, timeMs }) => ({ questionId, response, timeMs }));
     expect(restoreSession(stored, answers, live.route, live.stage3Route)).toEqual(live);
-    // The grid, before the lock: every answer of stage 2 in, no record stored.
     const grid = restoreSession(stored, answers.slice(0, live.stage1.length + live.stage2.up.length), "up");
     expect(testStep(grid)).toMatchObject({ status: "check", section: "stage2" });
   });

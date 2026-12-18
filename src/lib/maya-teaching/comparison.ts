@@ -1,4 +1,3 @@
-// Admit only printed comparisons whose text, template and stored key agree (readTopicQuestion).
 import { checkQuestionPackage, sameValue, workedSteps, type QuestionPackage } from "../question-package";
 import { comparisonAnswer, comparisonProblem, comparisonText, type ComparisonOperation } from "../question-package-comparison";
 import { readTopicQuestion } from "./topic-claims";
@@ -17,7 +16,6 @@ function operation(printed: QuestionPackage): ComparisonOperation | null {
   return null;
 }
 
-/** Fresh examples never reuse a target operand, computed product, event outcome or count. */
 function numbers(op: ComparisonOperation): number[] {
   const out: number[] = [];
   const visit = (v: unknown): void => {
@@ -32,7 +30,6 @@ function numbers(op: ComparisonOperation): number[] {
 
 function* examples(op: ComparisonOperation): Generator<ComparisonOperation> {
   if (op.context === "same-denominator") {
-    // Comparing same-size pieces isolates the same numerator comparison with fewer written numbers.
     for (let a = 1; a <= 9; a++) for (let b = 1; b <= 9; b++) if (a !== b) yield { kind: "comparison", context: "equal-pieces", operands: [a, b] };
   } else if (op.context === "rectangle-areas") {
     for (let a = 1; a <= 9; a++) for (let b = 1; b <= 9; b++) if (a !== b) yield { kind: "comparison", context: "rectangle-areas", operands: [1, a, 1, b] };

@@ -33,7 +33,6 @@ const db = fake({ scan_photos: [photo("open-photo", "open"), photo("sibling-phot
 
 beforeEach(() => { f.marking = false; f.scopes = []; });
 
-/** The rule the feature checks again while it works, through its public entry. */
 const activeRule = async (parent: string, photo: string, session = true) => {
   let rule: (() => Promise<boolean>) | undefined;
   vi.mocked(explainParentProblem).mockImplementation(async (_store, _ref, _token, _client, options) => { rule = options?.active; return { status: "refused" }; });
@@ -70,7 +69,6 @@ it("fails closed when a read fails", async () => {
   expect(await explanationPlanOpen(fake(photos, "child_plan_states"), "p1", "open-photo")).toBe(false);
 });
 
-// #710: only the photo's owner hears that its child's plan is closed.
 it("a closed plan is told only for this family's own photo of that child", async () => {
   expect(await explanationPlanClosed(db, "p1", "sibling-photo")).toBe(true);
   expect(await explanationPlanClosed(db, "p1", "open-photo")).toBe(false);

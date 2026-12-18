@@ -1,6 +1,3 @@
-// Figures in the test's questions (#79, from the #74 bank): the shape glyphs drawn as real shapes of one size, the dot
-// rows of a picture graph lined up, a choice that is a line drawn as a line, and a bar graph. Fonts draw ▬ as a dash,
-// ▮ tiny and ■ smaller than ▲, so the screen draws them itself.
 import type { CSSProperties, ReactNode } from "react";
 import { isLineChoice, type BarFigure } from "@/lib/assessment";
 import "./test-base.css";
@@ -18,7 +15,6 @@ const SHAPES: Record<string, { word: string; draw: ReactNode }> = {
 };
 const GLYPH_RE = /([●■▲▼★◆▬▮])/;
 
-/** One shape, drawn at the size of a capital letter. The word is there for screen readers. */
 function Glyph({ g }: { g: string }) {
   const shape = SHAPES[g];
   return (
@@ -29,18 +25,12 @@ function Glyph({ g }: { g: string }) {
   );
 }
 
-/** Text with its shape glyphs drawn. */
 function Inline({ text }: { text: string }) {
   return <>{text.split(GLYPH_RE).map((part, i) => (SHAPES[part] ? <Glyph key={i} g={part} /> : part))}</>;
 }
 
-/** "Cats: ● ● ●." A sentence that is a label and a row of glyphs (kit.ts row(), joined with no-break spaces). */
 const ROW_RE = /^(.+?): ([●■▲★](?: [●■▲★])*)\.$/;
 
-/**
- * A question's words, with a picture graph's rows lined up: each row's label in one column and its glyphs in equal
- * cells, so the rows can be compared by eye. Other text stays as it is, with its glyphs drawn.
- */
 export function PromptText({ text }: { text: string }) {
   const sentences = text.split(/(?<=[.?!])\s+/);
   const parts: ReactNode[] = [];
@@ -73,14 +63,11 @@ export function PromptText({ text }: { text: string }) {
   return <>{parts}</>;
 }
 
-/** What a choice row shows: a line drawn to its length (they all start at the same place), or the text with its glyphs. */
 export function ChoiceFace({ text }: { text: string }) {
   if (isLineChoice(text)) return <span className="test-line" style={{ "--units": text.length } as CSSProperties} aria-hidden />;
-  // One element, so the row's flex gap does not space out the glyphs.
   return <span className="test-choice-face"><Inline text={text} /></span>;
 }
 
-/** A bar graph to read: one bar per row against a scale from 0, with a line at every unit. */
 export function BarGraph({ figure }: { figure: BarFigure }) {
   const top = Math.max(...figure.bars.map((b) => b.value));
   const max = Math.ceil((top + 1) / 2) * 2;

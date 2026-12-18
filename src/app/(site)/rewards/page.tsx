@@ -3,7 +3,6 @@ import { pageJsonLd } from "@/lib/structured-data";
 import { pageMetadata } from "@/lib/metadata";
 import { Rewards } from "@/components/rewards";
 
-// Indexable like /our-story: listed in sitemap.ts and /llms.txt.
 const PAGE = {
   path: "/rewards",
   title: "Rewards for kids",

@@ -12,16 +12,11 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: `${ADMIN_PATH}/emails`, title: "Admin: email", description: "Admin area.", index: false });
 
-// One logged email the way the parent got it (D-103), from the Emails list or a family's email list: the subject as the
-// title, the email in a framed preview and its facts on the side. Admins only (loadDashboard runs requireAdmin). Test
-// families count here too, so an admin can open the emails of their own tests. Only the email's family and the family
-// drawer's (?family=) are read, not every family.
 export default async function EmailPage({ params, searchParams }: PageProps<"/admin/emails/[id]">) {
   const id = decodeURIComponent((await params).id);
   const { who, d, progress, query, demo } = await loadDashboard(await searchParams, {
     withTests: true,
     families: async (admin, q) => [...(await emailParent(admin, id).then((p) => (p ? [p] : []))), ...(q.family ? [q.family] : [])],
-    // A team email about no family has no family to read it with: its send log row is read by id.
     sendIds: parseEmailId(id)?.which === "send" ? [parseEmailId(id)!.id] : [],
   });
   const e = d.emails.find((x) => x.id === id);
@@ -38,7 +33,6 @@ export default async function EmailPage({ params, searchParams }: PageProps<"/ad
   );
 }
 
-/** "Report alert, sent to the team about the Lee family.", "Daily digest, sent to the team.", "Report email to Lee." */
 function leadOf(e: EmailEvent): string {
   if (!isTeamEmail(e.kind)) return `${EMAIL_LABEL[e.kind]} to ${e.familyName ?? "a parent"}.`;
   return e.familyName ? `${EMAIL_LABEL[e.kind]}, sent to the team about ${e.familyName}.` : `${EMAIL_LABEL[e.kind]}, sent to the team.`;

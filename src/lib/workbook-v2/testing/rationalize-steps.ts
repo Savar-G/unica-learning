@@ -1,7 +1,5 @@
 import type { Answer, Step } from "../contract";
 
-// Every factor in these rationalization steps is positive. Equal squares therefore
-// prove equal values, including answers written with a rational denominator.
 function squared(term: string): [number, number] | null {
   const m = /^(?:(\d{1,3})?sqrt\(([1-9]\d?)\)|(\d{1,3}))(?:\/([1-9]\d?))?$/.exec(
     term.replace(/√(\d+)/, "sqrt($1)"),

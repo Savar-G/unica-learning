@@ -1,4 +1,3 @@
-// The memory and PostgREST adapters run the same contract. The hosted SQL probe uses a transaction that rolls back.
 import { describe, expect, it } from "vitest";
 import { bookItemOf, fakeBookSupabase, itemIdOf, memorySeeder, seedRows, type BookSeeder, type SeedFamily } from "./book-store.fixtures";
 import { memoryBookStore } from "./memory-store";
@@ -6,7 +5,6 @@ import { BOOK_PAGE_ROWS, supabaseBookStore, writeAnswer } from "./supabase-store
 import type { BookStore, SheetResultWrite } from "./types";
 
 const REV = "0123456789abcdef0123456789ab";
-/** A family whose book prints 1,020 questions (51 sheets of 20), so every read of its questions needs two pages. */
 function bigFamily(): SeedFamily {
   const workbookId = crypto.randomUUID();
   return {
@@ -80,7 +78,6 @@ export function runBookStoreContract(name: string, make: () => { store: BookStor
       expect(await store.writeSheetResults(family.childId, 1, [resultRow(family, 1, { attempt: 2 })])).toMatchObject({ status: "refused" });
       expect(await store.writeSheetResults(crypto.randomUUID(), 1, [resultRow(family, 1)])).toEqual({ status: "refused", reason: "the child is not known" });
       expect(await store.sheetResults(family.childId)).toEqual([]);
-      // Once written, a result for (sheetId, attempt) cannot be rebound to another workbook.
       expect(await store.writeSheetResults(family.childId, 1, [resultRow(family, 1)])).toMatchObject({ status: "written", written: 1 });
       expect(await store.writeSheetResults(family.childId, 2, [resultRow(family, 2), resultRow(family, 1, { workbookId: crypto.randomUUID() })])).toMatchObject({ status: "refused" });
       expect(await store.sheetResults(family.childId)).toEqual([{ ...resultRow(family, 1), marksVersion: 1 }]);
@@ -162,7 +159,6 @@ describe("the Supabase book store over PostgREST", () => {
         const wb2 = crypto.randomUUID();
         const extra = seedRows(family, { workbookId: wb2, number: 2, printedRevision: REV, levels: [3], sheets: [{ sheetId: "synth-sheet-99", attempt: 1, items: 5 }] });
         fake.memory.tables.books.get(family.childId)?.push(extra.book);
-        // Prepend into the table so offset pagination would shift and duplicate the boundary row; keyset + fixed workbook IDs must not.
         fake.memory.tables.items.set(family.childId, [...extra.items.map(bookItemOf), ...(fake.memory.tables.items.get(family.childId) ?? [])]);
       }
     };

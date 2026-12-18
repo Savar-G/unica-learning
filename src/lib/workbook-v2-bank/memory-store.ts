@@ -1,10 +1,3 @@
-// The working copy in memory, with the rules of bank_write_level: a write names the version it read, a sheet id
-// belongs to one level, a revised item never changes without a higher revision (bank_require_new_revision), and a write
-// is whole or nothing. A position or status edit of a frozen level never breaks a frozen builds-on link
-// (links-from-above.ts, 20261204170500_bank_write_level_frozen_links_guard). A level goes live (a new level, or one with
-// another status) only when its latest snapshot is a full one that holds a sheet (20261207200000_bank_test_only_freeze,
-// bank_level_live_requires_full_freeze): a test-only snapshot never becomes a book. Rows go in and come out as copies. Reviews, snapshots and snapshot items are insert only, with
-// the rules of bank_freeze_level (memory-snapshots.ts).
 import { randomUUID } from "node:crypto";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { draftFromRows } from "./draft";
@@ -21,13 +14,15 @@ export interface MemoryBankTables extends MemorySnapshotTables {
   regionPacks: Map<string, RegionPackRow>;
 }
 
-export type MemoryBankStore = BankStore & { tables: MemoryBankTables };
+export type MemoryBankStore = BankStore & {
+  tables: MemoryBankTables;
+  writeSnapshotV1: BankStore["writeSnapshot"];
+};
 
 const copy = <T>(value: T): T => structuredClone(value);
 const inLevel = <T extends { level_id: string }>(rows: Map<string, T>, levelId: string): T[] => [...rows.values()].filter((row) => row.level_id === levelId).map(copy);
 const keyOf = (row: { level_id: string; id: string }) => `${row.level_id}/${row.id}`;
 
-/** Fields an edit may change without a new revision: the state, and the admin-only fields that no snapshot holds. */
 const UNREVISED = new Set(["revision", "status", "level_band", "clock_format", "date_format", "grade_names"]);
 const revisedFields = (row: object): string => canonicalJson(Object.fromEntries(Object.entries(row).filter(([key]) => !UNREVISED.has(key))));
 type Revisable = { level_id: string; revision: number };
@@ -58,7 +53,6 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
     return row && row.level_id === levelId && row.status !== "retired" ? row.revision : null;
   };
 
-  /** The revision rule of each revised row: never lower, higher when a field changes, above every review of a new row. */
   const revisionProblems = <T extends Revisable>(kind: string, rows: readonly T[], table: Map<string, T>, keyOfRow: (row: T) => string, itemKey: (row: T) => string): string[] =>
     rows.flatMap((row) => {
       const old = table.get(keyOfRow(row));
@@ -69,7 +63,6 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
       return row.revision <= reviewed ? [`${name} comes back at revision ${row.revision}, which a review already names`] : [];
     });
 
-  /** The refusal of an edit of a frozen level's place or state that breaks a frozen builds-on link, as bank_write_level words it. */
   const frozenLinksProblem = (old: LevelRow, next: LevelRow): string | null => {
     const latest = latestSnapshotOf(tables, old.id);
     if (!latest || (old.position === next.position && old.status === next.status)) return null;
@@ -91,7 +84,6 @@ export function memoryBankStore({ uuid = randomUUID }: { uuid?: () => string } =
     const current = tables.levels.get(id);
     if ((current?.version ?? null) !== write.expected) return { ok: false, problem: `bank level ${id}: it changed since it was read` };
     const latest = current ? latestSnapshotOf(tables, id) : undefined;
-    // A full snapshot that holds a sheet: a test-only one, or a full one with no sheet, never becomes a book.
     const fullWithSheets = latest !== undefined && (latest.scope ?? "full") === "full" && (tables.snapshotItems.get(latest.id) ?? []).some((item) => item.kind === "sheet");
     if (write.level.status === "live" && current?.row.status !== "live" && !fullWithSheets) {
       return { ok: false, problem: `bank level ${id}: it cannot go live until it has a full workbook freeze` };

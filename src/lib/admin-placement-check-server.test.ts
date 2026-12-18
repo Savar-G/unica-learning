@@ -2,11 +2,6 @@ import { createClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { AdminSession } from "@/lib/admin-store";
 
-// Families > Placement check (UNI-334): the loader against a fake database that answers the way PostgREST does. Test
-// and team families are left out of the rows as they are read and again in the comparison, so a test family's rows
-// never reach a count, a child row or a question, even when the database hands them back. The team list must contain
-// the signed-in admin, or the page refuses to load.
-
 const state = vi.hoisted(() => ({ service: null as unknown }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined }) }));
@@ -25,10 +20,6 @@ const TEAM_CHILD = "66666666-6666-4666-8666-666666666666";
 type Rows = Record<string, Record<string, unknown>[]>;
 interface Request { name: string; params: URLSearchParams; url: string }
 
-/**
- * A Supabase client whose every request answers with the rows of its table or function, ignoring every filter but the
- * page (offset and limit), as PostgREST pages a response. `fail` names tables or functions that answer with an error.
- */
 function fakeDb(rows: Rows, requests: Request[] = [], fail: string[] = []) {
   return createClient("https://db.example.invalid", "test", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input) => {
     const url = new URL(String(input));
@@ -44,7 +35,6 @@ function fakeDb(rows: Rows, requests: Request[] = [], fail: string[] = []) {
 const sheetIdsOf = (child: string) => ["s1", "s2", "s3", "s4"].map((s) => `${child}-${s}`);
 const PINS = [{ levelId: "lvl-3", levelName: "3", position: 3, snapshotId: "snap-3-test", snapshotName: "level-3-test-v1", version: 1, contentHash: "h" }];
 
-/** Four Week 1 sheets per child: the real child masters 3 (75%), the test child 4 (100%), the team child none (0%). */
 function family(parent: string, child: string, mastered: number, name: string): Rows {
   const book = `wb-${child}`;
   const sheetIds = sheetIdsOf(child);
@@ -70,10 +60,6 @@ function merge(...parts: Rows[]): Rows {
   return out;
 }
 
-/**
- * The frozen topics. The book's snapshot (level-3-v1) has topic-a as 3-4 (sheets s1, s2) and topic-b as 3-5 (s3, s4);
- * the test's pinned snapshot (level-3-test-v1) has the same codes unless `swapped`, where a freeze renumbered them.
- */
 function topics(children: string[], swapped = false): Rows {
   const sheets = (pick: number[]) => children.flatMap((c) => pick.map((i) => sheetIdsOf(c)[i]));
   return {
@@ -109,23 +95,19 @@ describe("the placement check loader", () => {
     expect(check.totals).toEqual({ children: 1, started_right: 1, too_high: 0, too_low: 0, pending: 0 });
     expect(check.children.map((c) => [c.name, c.percent, c.band])).toEqual([["Real child", 75, "started_right"]]);
     expect(check.levels).toEqual([{ levelId: "lvl-3", label: "Level 3", started_right: 1, too_high: 0, too_low: 0, pending: 0, total: 1 }]);
-    // Topic a: 2 of 2 mastered (breezed), answered wrong. Topic b: 1 of 2 mastered (struggled), answered right.
     expect(check.questions).toEqual([
       { questionId: "q-topic-a", levelId: "lvl-3", topicId: "3-4", topicKey: "topic-a", compared: 1, disagreements: 1, wrongButBreezed: 1, rightButStruggled: 0, rate: 100 },
       { questionId: "q-topic-b", levelId: "lvl-3", topicId: "3-5", topicKey: "topic-b", compared: 1, disagreements: 1, wrongButBreezed: 0, rightButStruggled: 1, rate: 100 },
     ]);
 
-    // Only committed, non-report-only attempts are read; no left-out id goes into a request.
     const attempts = requests.find((r) => r.name === "assessment_v2_attempts")!;
     expect(attempts.params.get("status")).toBe("eq.completed");
     expect(attempts.params.get("committed_start")).toBe("eq.true");
     expect(attempts.params.get("report_only")).toBe("eq.false");
     expect(requests.some((r) => r.url.includes(TEST) || r.url.includes(TEAM))).toBe(false);
-    // Week 1 only: first tries of days 1 to 5.
     const sheets = requests.find((r) => r.name === "workbook_sheets")!;
     expect(sheets.params.get("attempt")).toBe("eq.1");
     expect(sheets.params.get("day")).toBe("lte.5");
-    // Question words are never read.
     const answers = requests.find((r) => r.name === "assessment_v2_answers")!;
     expect(answers.params.get("select")).toBe("id,attempt_id,question_id,level_id,topic_id,right");
   });
@@ -221,11 +203,8 @@ describe("answers are read only for attributed attempts", () => {
     const rows = merge(
       family(REAL, REAL_CHILD, 3, "Real child"),
       family(TEST, TEST_CHILD, 4, "Test child"),
-      // Its book has no committed attempt (the database hands the attempt back anyway): unlinked.
       family(REAL, UNLINKED_CHILD, 4, "Unlinked"),
-      // Its committed attempt finished after the book was made: unlinked.
       family(REAL, LATE_CHILD, 4, "Late"),
-      // A committed start with no Workbook 1 yet: waiting, no answers needed.
       { ...family(REAL, WAITING_CHILD, 0, "Waiting"), workbooks: [], workbook_sheets: [], child_sheet_results: [] },
       topics([REAL_CHILD, TEST_CHILD, UNLINKED_CHILD, LATE_CHILD]),
       { admin_team_ids: [TEAM] as never, test_accounts: [{ parent_id: TEST }] },
@@ -248,7 +227,6 @@ describe("answers are read only for attributed attempts", () => {
   });
 
   it("matches answers to Week 1 sheets by the stable topic id when a freeze renumbered the topics", async () => {
-    // The test's pinned snapshot calls topic-a 3-5 and topic-b 3-4: answers carry those codes.
     const rows = merge(family(REAL, REAL_CHILD, 3, "Real child"), topics([REAL_CHILD], true), { admin_team_ids: [TEAM] as never, test_accounts: [] });
     rows.assessment_v2_answers = [
       { id: "a1", attempt_id: `att-${REAL_CHILD}`, question_id: "q-topic-a", level_id: "lvl-3", topic_id: "3-5", right: false },
@@ -258,7 +236,6 @@ describe("answers are read only for attributed attempts", () => {
     state.service = db;
     const load = await loadPlacementCheck(session(db));
     if (!load.ok) throw new Error("expected a check");
-    // Same disagreements as with unchanged codes: wrong on breezed topic-a, right on struggled topic-b.
     expect(load.check.questions).toEqual([
       expect.objectContaining({ questionId: "q-topic-b", topicKey: "topic-b", topicId: "3-4", wrongButBreezed: 0, rightButStruggled: 1 }),
       expect.objectContaining({ questionId: "q-topic-a", topicKey: "topic-a", topicId: "3-5", wrongButBreezed: 1, rightButStruggled: 0 }),

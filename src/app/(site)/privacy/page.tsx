@@ -11,21 +11,20 @@ const PAGE = {
   description: `How ${BUSINESS_NAME} uses your information and cookies, and how to contact us about your privacy.`,
 };
 
-/** The company that makes Maya's voice (D-238 listening test). */
 const VOICE_COMPANY = "Cartesia";
 
 export const metadata = pageMetadata(PAGE);
 
 export default function Privacy() {
-  return <SupportPage label="Updated 6 December 2026" title="Privacy policy">
+  return <SupportPage label="Updated 8 December 2026" title="Privacy policy">
     <JsonLd data={pageJsonLd(PAGE)} />
     <p className="lead">{BUSINESS_NAME} is responsible for the information you share through this website. This policy explains what we collect, why we use it, and the choices you have.</p>
     <h2>What you share with us</h2>
     <p>Before the online assessment, families booked through a reservation form. For those bookings, we keep the name, email address, Canadian postal code, chosen plan and subject, the child&apos;s grade, and their school curriculum.</p>
     <p>If you create an account through the assessment signup form, we ask for your name, email address, phone number, and each child&apos;s first name, grade, and province. We email you a one-time code to confirm your address. Accounts made before November 2026 also gave a postal code; we keep it with the account. If you give us a phone number, we use it to contact you about your child&apos;s results and account. We remove it when we delete your family account. We keep the child&apos;s test answers, answer times, typed working, drawings and the pen strokes that made them, results, work reviews, and reports. We also keep account sign-in records, card setup or waitlist records, and records of assessment emails and unsubscribe requests. We do not ask for a child&apos;s date of birth.</p>
     <p>When a child starts our placement test before a parent creates an account, we store their grade, their test answers, how long each answer took, whether the page was left during a question, the test result and timing checks, the time the test started, a random test number, and a scrambled copy of the code that lets the test be resumed, with no name, email address, or account details. During the placement test, their first name stays on their device. If a parent asks us to email a link to finish the test later, we send that one email and do not save the email address.</p>
-    {/* D-350 (UNI-345): the code-first report save and email after the test. Keep in step with docs/assessment-v2-claim.md. */}
     <p>After the test, sign in or enter the code we email you, then answer four questions to read the report on the same device. Your child&apos;s first name stays on the device until the report is saved to your account. We ask for your name if you need a family account. When you save, we keep the test, your child&apos;s first name, country and province or state, and your three answers about your child and math with your family account. We send a short report to your confirmed account email after you save. If the email does not arrive, you can still read the report in your account. Our record of the report email keeps no email address and no copy of the email.</p>
+    <p>If you join the assessment waitlist, we keep your email address, the grade you chose, when you joined, and the promo code if you entered one. We use this to contact you when the assessment for that grade opens. You can email us to remove your entry.</p>
     <p>When you send us a message through our contact form, we get your name, email address and message by email. We use them only to reply to you, and we do not add them to your account or to any list.</p>
     <p>For your workbook program, we keep welcome and delivery email records, the delivery method, and any carrier and tracking details. We use these to tell you what happens next and help you track your workbook. We keep a copy of each email and its send status. These records are removed with your family account.</p>
     {interestPickerOpen() && <p>When you add a child, you can choose up to 3 interests, such as animals or space. This is optional. We use them only to choose the themes of word problems in your child&apos;s books. You can change or clear them from your account.</p>}
@@ -55,7 +54,6 @@ export default function Privacy() {
     <p>A chat has no audio. We do not send the words of a chat or a call to our analytics or advertising tools.</p>
     <p>If your child writes something that suggests they may not be safe, Maya stops the math and tells your child to talk to a grown-up they trust. In a more urgent case, Maya tells your child to go to a safe grown-up now, and to call 911 if they are in danger. If your child asks for harmful content, we also flag the chat. For these flags, our team gets an email with the time and a link to the chat, but not your child&apos;s words. Your note says when Maya stopped the math. Maya cannot call for help, and Maya is not an emergency service.</p>
     <p>Chat is for Grade 3 and up, because it needs typing. A child can send Maya up to 60 messages a day, by your family&apos;s time. Maya can make a mistake. If something does not add up, send us the page and question.</p>
-    {/* #337, D-336. VOICE_COMPANY is the listening test choice (D-238). Keep this in step with docs/maya-voice.md. */}
     <h2>Voice calls with Maya</h2>
     <p>Your child can also call Maya and talk out loud. A call is about one workbook question, as a chat is. A call lasts at most 10 minutes, and each child can talk with Maya for at most 30 minutes a week, by your family&apos;s time. Calls open when your family&apos;s plan starts, are for Grade 3 and up, and need the same agreement as a chat.</p>
     <p>In a call, the sound of your child&apos;s voice goes to LiveKit, the company that runs the call. LiveKit sends it to AssemblyAI, which turns your child&apos;s speech into text. We send that text to the AI model, as we do in a chat. In a call, Maya can say your child&apos;s first name. Maya&apos;s words, with that first name when she says it, go to {VOICE_COMPANY}, which turns them into Maya&apos;s voice. LiveKit says that neither it nor these companies log, store or train on the audio or the words. We turned off call recording in LiveKit. Our own systems do not save any audio.</p>

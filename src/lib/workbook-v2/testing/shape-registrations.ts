@@ -1,3 +1,6 @@
+import { fractionInverseEquationFacts } from "./registrations/eq-fraction-inverse";
+import { fracRewriteThreeRegistration } from "./registrations/frac-rewrite-three";
+import { decimalStackRegistration } from "./registrations/decimal-stack";
 import { polynomialFormsFacts } from "./registrations/poly-expand-forms";
 import { specialProductFacts } from "./registrations/poly-special-product";
 import { completeSquareSurdsFacts } from "./registrations/quadratic-complete-square-surds";
@@ -5,7 +8,9 @@ import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
 import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
+import { wordCountAndTotalFacts } from "./registrations/word-count-and-total";
 import { wordExpressionFacts } from "./registrations/word-expression";
+import { wordOneEquationFacts } from "./registrations/word-one-equation";
 
 import { intersectionAreaFacts } from "./registrations/geometry-intersection-area";
 import { intersectionDistanceFacts } from "./registrations/geometry-intersection-distance";
@@ -15,6 +20,7 @@ import { fracAddMostlyCarryingReviewRegistration } from "./registrations/frac-ad
 import { fracAddMixedAdditionPairsRegistration } from "./registrations/frac-add-mixed-addition-pairs";
 import { fracSubWithAndWithoutBorrowingRegistration } from "./registrations/frac-sub-with-and-without-borrowing";
 import { lcmThreeFacts } from "./registrations/lcm-three";
+import { columnBinomialFacts } from "./registrations/alg-column-binomial";
 import { collectTermsFacts } from "./registrations/alg-collect-terms";
 import { exactLinearEquationFacts } from "./registrations/eq-linear-exact";
 import { exactSubstitutionFacts } from "./registrations/alg-substitute-exact";
@@ -23,6 +29,8 @@ import { signedRewriteFacts } from "./registrations/int-signed-rewrite";
 import { numberLineMoveFacts } from "./registrations/int-number-line-move";
 import { fracMulMixedProductsLastRegistration } from "./registrations/frac-mul-mixed-products-last";
 import { fracAddRegistration } from "./registrations/frac-add";
+import { fracAddGuidedRegistration } from "./registrations/frac-add-guided";
+import { fracAddBothGuidedRegistration } from "./registrations/frac-add-both-guided";
 import { fracAddCarryOrReduceRegistration } from "./registrations/frac-add-carry-or-reduce";
 import { addWholeThenFractionsRegistration } from "./registrations/frac-add-whole-then-fractions";
 import { fracAddFractionsThenMixedRegistration } from "./registrations/frac-add-fractions-then-mixed";
@@ -57,6 +65,13 @@ import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
 import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
+import { graphReadSlopeRegistration } from "./registrations/graph-read-slope";
+import { graphReadYInterceptRegistration } from "./registrations/graph-read-y-intercept";
+import { graphReadXInterceptRegistration } from "./registrations/graph-read-x-intercept";
+import { graphReadMeetRegistration } from "./registrations/graph-read-meet";
+import { graphReadVertexRegistration } from "./registrations/graph-read-vertex";
+import { graphReadTurningPointRegistration } from "./registrations/graph-read-turning-point";
+import { graphReadLineParabolaRegistration } from "./registrations/graph-read-line-parabola";
 import { parabolaVertexFacts } from "./registrations/parabola-vertex";
 import { parabolaFeatureFacts } from "./registrations/parabola-feature";
 import { parabolaCoefficientRegistration } from "./registrations/parabola-coefficient";
@@ -71,11 +86,11 @@ import { complexRegistration } from "./registrations/complex-product";
 import { inequalityRegistration } from "./registrations/ineq-linear";
 import { simplifyRootRegistration } from "./registrations/root-simplify";
 import { productRootRegistration } from "./registrations/root-product";
-// The registration of every shape in shapes/index.ts, one file each (docs/workbook-v2-engine.md, "Adding a shape").
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
 import { mulColumnRegistration } from "./registrations/mul-column";
 import { mulLineRegistration } from "./registrations/mul-line";
+import { mulLineRecallRegistration } from "./registrations/mul-line-recall";
 import { mulLineTenPairsRegistration } from "./registrations/mul-line-ten-pairs";
 import { mulLineTensFirstRegistration } from "./registrations/mul-line-tens-first";
 import { subColumnRegistration } from "./registrations/sub-column";
@@ -92,6 +107,7 @@ import { divRemainderRegistration } from "./registrations/div-remainder";
 import { divLongRegistration } from "./registrations/div-long";
 import { divMentalBracketRegistration } from "./registrations/div-mental-bracket";
 import { divCheckRegistration } from "./registrations/div-check";
+import { fracRewriteRegistration } from "./registrations/frac-rewrite";
 import { divTwoDigitRegistration } from "./registrations/div-two-digit-bracket";
 import { placeValueRegistration } from "./registrations/place-value";
 import { figureBarRegistration } from "./registrations/figure-bar";
@@ -134,10 +150,14 @@ import { fromFractionRegistration } from "./registrations/decimal-from-fraction"
 import { fractionExpressionRegistration } from "./registrations/frac-expression";
 import { polynomialProductFacts } from "./registrations/poly-expand-product";
 import { polynomialIdentityFacts } from "./registrations/poly-expand-identity";
+import { factoringCoefficientsFacts } from "./registrations/poly-factoring-coefficients";
+import { factorBracketExtendedFacts } from "./registrations/poly-factor-bracket-extended";
 import { commonBracketFacts } from "./registrations/poly-factor-common-bracket";
+import { linearSystemFacts } from "./registrations/system-linear";
 import { twoVariableSystemFacts } from "./registrations/sys2-two-variable";
 import { factorSubstitutionFacts } from "./registrations/poly-factor-substitution";
 import { factorCompletelyFacts } from "./registrations/poly-factor-completely";
+import { factorPowerDifferenceFacts } from "./registrations/poly-factor-power-difference";
 import { factorQuadraticFacts } from "./registrations/poly-factor-quadratic";
 import { factorMonicFacts } from "./registrations/poly-factor-monic";
 import { polynomialQuotientFacts } from "./registrations/poly-divide-monomial";
@@ -147,13 +167,11 @@ import { fracAddSubReviewRegistration } from "./registrations/frac-add-sub-revie
 import { fracMulDivReviewRegistration } from "./registrations/frac-mul-div-review";
 import { fracMixedAlternationRegistration } from "./registrations/frac-mixed-alternation";
 
-// Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
-// Adding a shape on two branches inserts one line in each block without conflict or hand edits.
-// Every shape in SHAPES must appear here once; shapes.test.ts checks both lists.
 export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   addColumnRegistration,
   mulColumnRegistration,
   mulLineRegistration,
+  mulLineRecallRegistration,
   subColumnRegistration,
   factAddRegistration,
   factSubRegistration,
@@ -168,6 +186,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   divLongRegistration,
   divMentalBracketRegistration,
   divCheckRegistration,
+  fracRewriteRegistration,
   divTwoDigitRegistration,
   placeValueRegistration,
   figureBarRegistration,
@@ -203,6 +222,13 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   lineModelFacts,
   verticalLineFacts,
   parabolaGridRegistration,
+  graphReadSlopeRegistration,
+  graphReadYInterceptRegistration,
+  graphReadXInterceptRegistration,
+  graphReadMeetRegistration,
+  graphReadVertexRegistration,
+  graphReadTurningPointRegistration,
+  graphReadLineParabolaRegistration,
   parabolaVertexFacts,
   parabolaFeatureFacts,
   parabolaCoefficientRegistration,
@@ -229,12 +255,15 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   linearRemainderFacts,
   lcmThreeFacts,
   collectTermsFacts,
+  columnBinomialFacts,
   exactLinearEquationFacts,
   exactSubstitutionFacts,
   signedFractionNumeratorFacts,
   signedRewriteFacts,
   numberLineMoveFacts,
   fracAddRegistration,
+  fracAddGuidedRegistration,
+  fracAddBothGuidedRegistration,
   mulColumnTwoDigitRegistration,
   fracSubRegistration,
   reduceSelectedRegistration,
@@ -243,9 +272,13 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialProductFacts,
   polynomialIdentityFacts,
   commonBracketFacts,
+  factorBracketExtendedFacts,
+  factoringCoefficientsFacts,
   twoVariableSystemFacts,
+  linearSystemFacts,
   factorSubstitutionFacts,
   factorCompletelyFacts,
+  factorPowerDifferenceFacts,
   factorQuadraticFacts,
   factorMonicFacts,
   fracAddSubReviewRegistration,
@@ -279,6 +312,8 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   polynomialLimitRegistration,
   quadraticSolveFacts,
   wordExpressionFacts,
+  wordOneEquationFacts,
+  wordCountAndTotalFacts,
   monicSurdFormulaFacts,
   parabolaZerosFacts,
   monomialProductFacts,
@@ -294,4 +329,7 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   completeSquareSurdsFacts,
   specialProductFacts,
   polynomialFormsFacts,
+  fractionInverseEquationFacts,
+  fracRewriteThreeRegistration,
+  decimalStackRegistration,
 ];

@@ -1,6 +1,3 @@
-// Reads the word problems of a snapshot: the region packs, the scenarios and the defined questions, with every check that
-// the content can have before a book: each reference, each range, each phrasing with every scenario and region pack it can
-// meet, and the formula with every choice of numbers. Each problem names its place in plain words.
 import { isPrintable } from "../contract";
 import { FieldReader, isId, type Fields } from "../bank/fields";
 import { isRecord } from "../shapes/shape";
@@ -9,16 +6,13 @@ import { readQuestion } from "./questions";
 import { rangesOf, slotRange } from "./ranges";
 import { DEFAULT_INTEREST, type Coin, type DefinedQuestion, type NumberRange, type RegionPack, type Scenario, type StoryBank, type WordForms } from "./types";
 
-/** The fields of a snapshot that hold word problems. A snapshot with no story row may leave all of them out. */
 export const STORY_FIELDS = ["defaultRegion", "regionPacks", "scenarios", "questions"] as const;
 const ROUNDINGS = ["none", "nearest-5-cents"];
 const MAX_WORDS = 40;
 const MAX_CENTS = 10_000;
 const MAX_SLOT_NUMBER = 9999;
-/** Keys of region-pack units, coins and spellings, matching the placeholder grammar (`REGION_WORD`). */
 const PACK_KEY = /^[a-z][a-z0-9-]*$/;
 
-/** A text that a story prints: printable, one space between words, no digit (only slots print numbers) and no bracket. */
 function storyTextProblem(value: unknown): string | null {
   if (typeof value !== "string" || value === "" || value.trim() !== value || value.includes("  ")) return "must be text with one space between words and none at its ends";
   if (!isPrintable(value)) return "has a character that the fonts cannot print";
@@ -34,7 +28,6 @@ function storyText(r: FieldReader, place: string, fields: Fields, name: string):
   return problem ? null : (fields[name] as string);
 }
 
-/** A word in its two forms. A word of a scenario may also name its article (`withArticle`); a region pack's may not. */
 function wordForms(r: FieldReader, place: string, raw: unknown, withArticle = false): WordForms | null {
   const fields = r.object(place, raw, ["one", "many"], withArticle ? ["article"] : []);
   if (!fields) return null;
@@ -46,7 +39,6 @@ function wordForms(r: FieldReader, place: string, raw: unknown, withArticle = fa
   return hasArticle ? { one, many, article: article as "a" | "an" } : { one, many };
 }
 
-/** An object of named entries, each read by `read`. The names start with a small letter and use small letters, digits and dashes. */
 function named<T>(r: FieldReader, place: string, raw: unknown, read: (at: string, value: unknown) => T | null): Record<string, T> | null {
   if (!isRecord(raw)) {
     r.problem(place, "this must be an object");
@@ -124,7 +116,6 @@ function readScenario(r: FieldReader, raw: unknown, index: number): Scenario | n
   return { id, interest, kind, place: where, container, thing, verb, unit, quantityLimits, ...(words ? { words } : {}) };
 }
 
-/** The checks that join the parts: each question has its scenarios and packs, and each phrasing fills with all of them. */
 function crossCheck(r: FieldReader, bank: StoryBank): void {
   const { scenarios, packs, questions } = bank;
   r.unique("pair of interest and kind of a scenario", scenarios.map((s) => `${s.interest}, ${s.kind}`));
@@ -150,7 +141,6 @@ function crossCheck(r: FieldReader, bank: StoryBank): void {
         question.phrasings.forEach((phrasing, i) => {
           const filled = fill(question, values, scenario, pack, i);
           if (!filled.ok) r.problem(`${place}, scenario "${scenario.id}", region "${pack.id}"`, filled.problem);
-          // Notation is drawn by the math font from its checked nodes; only the other tokens must be printable by the text fonts.
           else if (!filled.tokens.every((t) => t.notation !== undefined || t.pieces.every(isPrintable))) r.problem(`${place}, phrasing "${phrasing.id}"`, "a token has a character that the fonts cannot print");
         });
       }
@@ -162,10 +152,6 @@ function crossCheck(r: FieldReader, bank: StoryBank): void {
   }
 }
 
-/**
- * The word problems of a snapshot, null when it has none, or undefined when they have a problem. They come all four
- * together: the region packs, the default region, the scenarios and the questions.
- */
 export function readStoryBank(r: FieldReader, fields: Fields): StoryBank | null | undefined {
   const present = STORY_FIELDS.filter((name) => Object.hasOwn(fields, name));
   if (present.length === 0) return null;

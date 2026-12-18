@@ -16,7 +16,6 @@ beforeEach(() => {
 
 afterEach(() => rmSync(root, { recursive: true, force: true }));
 
-// True when this volume treats two letter cases as one name.
 function caseInsensitive(): boolean {
   return existsSync(join(root, "REPO"));
 }

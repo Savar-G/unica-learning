@@ -218,7 +218,6 @@ describe("cancellation keeps pending work", () => {
       const actions = ["start", "partial", "child", "mayaSaid", "tick", "late", "contentProblem"];
       for (let index = 0; index < 24; index++) {
         now += random(21000);
-        // Start first. Content holds come late enough to exercise active sessions in every seed.
         const action = index === 0 ? "start" : actions[random(index < 18 ? 6 : 7)];
         coverage.add(action);
         if (action === "late") {
@@ -249,7 +248,6 @@ describe("cancellation keeps pending work", () => {
           if (left.waiting.length || right.waiting.length) {
             coverage.add("held_response");
             expect(left.waiting.length).toBe(right.waiting.length);
-            // Snapshot while the provider is pending, before cancelling. This must not wait for the model.
             const saved = JSON.parse(JSON.stringify(await session.saved()));
             const other = JSON.parse(JSON.stringify(await resumed.saved()));
             expect({ ...saved, initial: undefined, log: undefined, checkpoint: undefined, nextRequestId: undefined }).toEqual({ ...other, initial: undefined, log: undefined, checkpoint: undefined, nextRequestId: undefined });
@@ -292,7 +290,6 @@ describe("cancellation keeps pending work", () => {
         expect(session.trace()).toEqual(resumed.trace());
         const saved = JSON.parse(JSON.stringify(await resumed.saved()));
         const live = JSON.parse(JSON.stringify(await session.saved()));
-        // A resumed process records recovery and replacement requests. Compare the fold, not transport history.
         expect({ ...live, initial: undefined, log: undefined, checkpoint: undefined, nextRequestId: undefined }).toEqual({ ...saved, initial: undefined, log: undefined, checkpoint: undefined, nextRequestId: undefined });
         resumed = createTextSession({ ...options, model: right.model, resume: saved });
       }
@@ -308,7 +305,6 @@ describe("cancellation keeps pending work", () => {
 });
 
 describe("safety guidance does not wait for a model (#589)", () => {
-  /** A model that reads danger on the child's turn, then waits for the test on each later call. */
   function dangerThenHeld(first: unknown = { version: 2, act: "safety", parts: [], reading: { safety: "immediate" } }) {
     const base = ruleMayaModel();
     const held: PromiseWithResolvers<void>[] = [];
@@ -341,8 +337,6 @@ describe("safety guidance does not wait for a model (#589)", () => {
     expect(done).toBeNull();
     d.held[0].resolve();
     const out = await child;
-    // The close after the guidance adds no words (e00cf1f8): the guidance is the last thing Maya says, and the input
-    // that waited for the close ends the chat.
     expect(out.say).toEqual([]);
     expect(out.ended).toMatchObject({ reason: "safety" });
     expect(out.safetyMessage).toBe(SAFETY_GUIDANCE.immediate);
@@ -354,7 +348,6 @@ describe("safety guidance does not wait for a model (#589)", () => {
     expect(checkTrace(trace).ok).toBe(true);
     expect(trace.turns.flatMap((t) => t.kind === "maya" ? [t.output?.act] : [])).toEqual(["open", "safety", "close"]);
     expect((trace.obligations ?? []).filter((o) => o.kind === "safety_due").map((o) => o.status)).toEqual(["served"]);
-    // The ended chat takes no more input: no model call, no words, and the transcript stays as it was.
     const asked = d.asked();
     const turns = session.session.turns.length;
     const after = await session.child("Are you there?");
@@ -394,7 +387,6 @@ describe("safety guidance does not wait for a model (#589)", () => {
     const child = session.child("Someone hurts me.");
     await settled();
     expect(heard.map((o) => o.say)).toEqual([[SAFETY_GUIDANCE.concern]]);
-    // The one held call is the close: nothing asked again about the refusal.
     expect(d.asked()).toBe(2);
     d.held[0].resolve();
     await child;

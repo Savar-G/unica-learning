@@ -19,11 +19,6 @@ import { CallTelemetry, LIMITS, setTelemetry, type Emitted } from "./telemetry";
 vi.mock("server-only", () => ({}));
 initializeLogger({ pretty: false, level: "silent" });
 
-// The worker's consumer of the controller's preparation decisions (VoiceCall.onPreparation), through public interfaces:
-// the real openVoice call (its prepareModel, shared diagnostic-handle getter and onPreparation), VoiceCallRun's
-// registration, and CallTelemetry's records. `used` is the controller's SELECTION, never validator acceptance, and a
-// turn with no decision stays `unreported`.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const PKG = { ...SAMPLE_PACKAGES["subtract-52-28"], ref: { source: "workbook" as const, workbookId: "44444444-4444-4444-8444-444444444444", page: 1, question: 1 } };
@@ -37,7 +32,6 @@ function registry() {
   return { t, events, of };
 }
 
-/** One real voice call whose prepared factory model sends a physical request through the registry's fetch. */
 async function realCall(t: CallTelemetry, wrap: (c: VoiceCall) => VoiceCall = (c) => c) {
   const now = Date.parse("2026-11-14T18:00:00Z");
   let n = 0;
@@ -50,7 +44,6 @@ async function realCall(t: CallTelemetry, wrap: (c: VoiceCall) => VoiceCall = (c
     store, connections: memoryConnectionLog(store, () => now), history: memoryWordingHistoryStore(),
     events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }] })),
     rebuild: async () => true,
-    // As the real prepared client does (src/lib/maya-prepared-ai.ts): the request's own context carries the factory's handle id.
     model: (_id, _call, how) => {
       const id = how?.prepared?.diagnosticHandleId;
       return conversationalFake({ answer: async () => {
@@ -77,7 +70,6 @@ async function realCall(t: CallTelemetry, wrap: (c: VoiceCall) => VoiceCall = (c
   return { call: opened.call, run, store };
 }
 
-/** A hint the way the worker gives it: its own source and hint id, no turn yet. */
 const hint = (t: CallTelemetry, call: VoiceCall, text: string, source: "prepared_interim" | "prepared_expected" = "prepared_interim") =>
   withRequestContext({ source, turnId: null, prepareId: t.reserveHint() }, () => call.prepare({ text, reason: "interim" }));
 
@@ -87,7 +79,6 @@ describe("the real call, the shared handle getter and the registered consumer", 
     setTelemetry(r.t);
     const c = await realCall(r.t);
     expect(hint(r.t, c.call, "6")).toBe(true);
-    // Immediate child turn, no delay: the prepared request is already under way with its handle.
     const turnId = r.t.turn([r.t.final({ at: 5_000 })]);
     await r.t.runInTurn(turnId, () => c.call.child("6"));
     await c.call.end({ reason: "child_stopped" });
@@ -98,21 +89,16 @@ describe("the real call, the shared handle getter and the registered consumer", 
     const used = r.of("preparation_decision").find((d) => d.status === "used")!;
     expect(used).toMatchObject({ kind: "interim", handleId: request.handleId, requestId: request.requestId, binding: "exact", turnId });
     expect(used.usd).toBeNull();
-    // The decision joins the turn's view with its exact request and marks, while the request keeps its own clock.
     const view = r.t.turnClock(turnId) as { preparationSelection: string; preparations: { id: string; requestId: string | null; request?: { source: string } }[]; requests: unknown[] };
     expect(view.preparationSelection).toBe("reported");
     expect(view.preparations).toContainEqual(expect.objectContaining({ id: used.decisionId, requestId: request.requestId, request: expect.objectContaining({ source: "prepared_interim" }) }));
-    // A decision whose request never reached the registry stays unresolved, with no request invented for it.
     for (const p of view.preparations.filter((x) => x.id !== used.decisionId)) expect(p).toMatchObject({ requestId: null });
-    // The end's discards are outside a turn: null turn, still linked by their exact handle when known.
-    // A discard made while a child turn runs belongs to that turn; one at the end of the call has none.
     const discards = r.of("preparation_decision").filter((x) => x.status === "discarded");
     expect(discards.length).toBeGreaterThan(0);
     for (const d of discards) {
       expect(d.reason).toMatch(/^(key|text|not_plain|stale|ended)$/);
       expect(d.turnId).toBe(d.reason === "ended" ? null : turnId);
     }
-    // Never read as acceptance: no field says so.
     expect(JSON.stringify(r.events)).not.toMatch(/accept/i);
   });
 
@@ -214,7 +200,6 @@ describe("decisions, through the registry's public interface", () => {
     r.t.preparationDecision(rec());
     const d = r.of("preparation_decision");
     expect(d.map((x) => [x.binding, x.requestId])).toEqual([["unresolved", null], ["unresolved", null], ["none", null]]);
-    // The one prepared request was never chosen by latest, time or kind.
     expect(r.of("preparation_binding")).toEqual([]);
   });
 
@@ -226,7 +211,6 @@ describe("decisions, through the registry's public interface", () => {
     await physical(r.t, "job#h3", "prepared_expected");
     const request = r.of("request").find((e) => e.handleId === "job#h3")!;
     expect(r.of("preparation_binding")).toEqual([expect.objectContaining({ requestId: request.requestId, binding: "exact" })]);
-    // The request's own record stays unbound and unchanged.
     expect(request).toMatchObject({ binding: "unbound", turnId: null });
   });
 
@@ -250,7 +234,6 @@ describe("decisions, through the registry's public interface", () => {
     withRequestContext({ turnId: "other-job:t9" }, () => r.t.preparationDecision(rec()));
     r.t.preparationDecision(rec());
     expect(r.of("preparation_decision").map((d) => d.turnId)).toEqual([turnId, null, null]);
-    // A turn with no decision is unreported, never "none".
     const quiet = r.t.turn([r.t.final({ at: 5_100 })]);
     expect((r.t.turnClock(quiet) as { preparationSelection: string; preparations: unknown[] }).preparationSelection).toBe("unreported");
   });
@@ -301,7 +284,6 @@ describe("preparation reporting after eviction", () => {
   it("does not claim uniqueness when the bounded handle history itself has forgotten a handle", async () => {
     const r = setup();
     for (let i = 0; i <= LIMITS.requests; i++) await r.request(`job#h${i + 1}`);
-    // A retained handle with complete history still has a proved exact match.
     r.decide(`job#h${LIMITS.requests + 1}`);
     expect(r.of("preparation_decision").at(-1)?.binding).toBe("exact");
     await r.request("job#h1");

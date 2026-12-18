@@ -27,16 +27,10 @@ const LEVEL = "synth-test-rt";
 const SHEET = "rt-column-multiplication-1";
 const copyVersion = async () => String(copyToken(await fake.store!.readLevel(LEVEL)));
 const freezeBody = async (version: number, copy?: string, levelName = "3") => ({ action: "freeze", levelId: LEVEL, levelName, copyVersion: copy ?? await copyVersion(), version });
-/** Version 1 as a freeze saves it, with the content hash `hash`, by `by`. */
 const saveVersion1 = (by: string, hash: string) => {
   const meta: SnapshotMeta = { id: "snap-1", level_id: LEVEL, version: 1, name: `${LEVEL}-v1`, content_hash: hash, manifest_hash: "m", min_engine_version: "1", item_count: 1, frozen_by: by, frozen_at: "2026-12-05T00:00:00Z" };
   fake.store!.tables.snapshots.set(meta.id, meta);
 };
-/**
- * A freeze that writes content with the hash `sent` and loses its answer. With `saved`, version 1 is in the bank with that
- * hash by `by` when the route reads again (this request's save, or another request's); without it, the save has not
- * committed yet.
- */
 const loseAnswer = (sent: string | null, saved?: { by: string; hash: string }) => async (_store: unknown, _levelId: string, options: FreezeLevelOptions) => {
   if (sent !== null) options.onWrite?.(sent);
   if (saved) saveVersion1(saved.by, saved.hash);
@@ -155,7 +149,6 @@ describe("POST /api/admin/bank-check", () => {
     const stopped = await POST(post(await freezeBody(1)));
     expect(stopped.status).toBe(503);
     expect((await stopped.json()).error).toBe("The freeze stopped before it ended, and the bank does not show version 1 now. The save is not confirmed: it can still end. Reload the page to see the frozen versions before you try again.");
-    // The write commits after the answer; the reloaded page shows it, and a retry saves no second version.
     saveVersion1(ME, "mine");
     expect((await fake.store!.readSnapshots(LEVEL)).map((s) => s.version)).toEqual([1]);
     expect((await POST(post(await freezeBody(1)))).status).toBe(422);

@@ -15,7 +15,6 @@ describe("familyJourney", () => {
     const f = family({ stage: "card_started", reached: { account: "2026-11-01T17:00:00Z", started: "2026-11-02T17:00:00Z", finished: "2026-11-03T17:00:00Z", card_started: "2026-11-04T17:00:00Z" } });
     const { steps, off } = familyJourney(f);
     expect(steps.map((s) => `${s.label}:${s.state}`)).toEqual(["Signed up:done", "Taking the test:done", "Finished the test:now", "Card saved:todo", "Customer:todo"]);
-    // a column with two stages shows the first time either was reached
     expect(steps[2].at).toBe("2026-11-03T17:00:00Z");
     expect(off).toBeNull();
   });

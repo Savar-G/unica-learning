@@ -1,11 +1,13 @@
-// The import command's file rule (B1-5) and the import plan's statuses (B1-4).
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import level3Approvals from "../../../docs/workbook-v2-levels/level-3/approvals.json";
+import { titleFit } from "@/lib/workbook-v2/build/freeze-bank";
 import { checkDraft, draftFromRows } from "./draft";
-import { assertOutsideGitRepo, importDraft, planImport, runBankImport } from "./import-draft";
+import { testOnlyDraft } from "./freeze.fixtures";
+import { assertOutsideGitRepo, formatImport, importDraft, planImport, runBankImport } from "./import-draft";
 import { memoryBankStore } from "./memory-store";
 import { synthDraft } from "./store.fixtures";
 
@@ -50,7 +52,6 @@ describe("assertOutsideGitRepo", () => {
     symlinkSync(outside, join(root, "repo", "link-out.json"));
     symlinkSync(join(root, "repo"), join(root, "repo-folder-link"));
     symlinkSync(join(root, "private"), join(root, "worktree", "link-dir"));
-    // Symlink bounce: private/entry -> repo/sub, repo/sub/exit -> private (bounces through repo and back outside).
     mkdirSync(join(root, "repo", "sub"), { recursive: true });
     symlinkSync(join(root, "repo", "sub"), join(root, "private", "entry"));
     symlinkSync(join(root, "private"), join(root, "repo", "sub", "exit"));
@@ -98,11 +99,13 @@ describe("planImport", () => {
 });
 
 describe("level names of a draft", () => {
-  /** The synthetic draft (one topic, 3-20) with its level named `name` and its topic code made from that name. */
   const named = (name: string) => {
     const draft = synthDraft("names");
     (draft.level as Rec).name = name;
-    for (const topic of draft.topics as Rec[]) topic.code = `${name}-${String(topic.code).split("-")[1]}`;
+    for (const topic of draft.topics as Rec[]) {
+      topic.code = `${name}-${String(topic.code).split("-")[1]}`;
+      topic.title = "Column multiplication";
+    }
     return checkDraft(draft);
   };
 
@@ -119,6 +122,45 @@ describe("level names of a draft", () => {
     const long = synthDraft("names");
     (long.topics as Rec[])[0].code = "Calc 1-1-xyz";
     expect(checkDraft(long)).toMatchObject({ ok: false });
+  });
+
+  it("refuses an indivisible title that is wider than its place on a first page of a day", async () => {
+    const draft = synthDraft("title");
+    (draft.level as Rec).name = "Calc 1";
+    for (const topic of draft.topics as Rec[]) topic.code = `Calc 1-${String(topic.code).split("-")[1]}`;
+    const title = "W".repeat(24);
+    (draft.topics as Rec[])[0].title = title;
+    expect(checkDraft(draft)).toEqual({ ok: false, problems: [expect.stringMatching(/Topic "Calc 1-20": the title "W{24}".*168\.75\. It does not fit in two lines beside the Time field\./)] });
+    const store = memoryBankStore();
+    expect(await importDraft(draft, store)).toMatchObject({ ok: false });
+    expect(store.tables.levels.size + store.tables.topics.size).toBe(0);
+  });
+
+  it("finds that every approved title of Level 3 fits its place", () => {
+    const titles = Object.entries(level3Approvals.topics).map(([code, { title }]) => ({ code, title }));
+    expect(titles).toHaveLength(20);
+    expect(titleFit({ topics: titles }).problems).toEqual([]);
+  });
+
+  it("imports a title within 3% of its place with a warning that the drawn check of the freeze decides", async () => {
+    const draft = synthDraft("near");
+    (draft.topics as Rec[])[0].title = "Dividing by any 2-digit number";
+    const warning = `Topic "${String((draft.topics as Rec[])[0].code)}": the title "Dividing by any 2-digit number" is 214.66 points wide by the advances of its letters and its place on a first page of a day is 213.75, within 3%: the drawn check of the freeze decides whether it fits.`;
+    expect(checkDraft(draft)).toMatchObject({ ok: true, warnings: [warning] });
+    const result = await importDraft(draft, memoryBankStore());
+    expect(result).toMatchObject({ ok: true, warnings: [warning] });
+    expect(formatImport(result)).toContain(`
+Warning: ${warning}`);
+  });
+
+  it("takes a draft with no sheet whatever its titles: it prints no workbook page, as freezeTestLevel draws none", async () => {
+    const draft = testOnlyDraft("titles");
+    for (const topic of draft.topics as Rec[]) topic.title = "W".repeat(24);
+    expect(titleFit(draft).problems).not.toEqual([]);
+    expect(checkDraft(draft)).toMatchObject({ ok: true, warnings: [] });
+    const store = memoryBankStore();
+    expect(await importDraft(draft, store)).toMatchObject({ ok: true });
+    expect(store.tables.topics.size).toBe((draft.topics as Rec[]).length);
   });
 });
 

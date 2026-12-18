@@ -6,10 +6,6 @@ import { rebuildChildProfile, readChildProfile, type ChildProfileStore } from "@
 import { memoryChildProfiles, type MemoryChildFamilies } from "@/lib/child-profile-memory";
 import { learningEvents, type NewLearningEvent } from "@/lib/learning-events";
 
-// The skill state history (spec #544, "Skill state history") through the rebuild that writes the child's profile, over
-// the in-memory seams. A rebuild adds a row only when a standard's state changes; no row means Not started; a failure
-// here never stops the profile.
-
 const PARENT = "00000000-0000-4000-8000-0000000000a1";
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
 const WORKBOOK = "00000000-0000-4000-8000-0000000000b1";
@@ -27,7 +23,6 @@ const BASE: LearnerProfile = learnerProfile({
   learning: null,
 })!;
 
-/** A stored test profile with these tallies, by standard. */
 const testProfile = (tallies: Record<string, [correct: number, total: number]>): LearnerProfile => ({
   ...BASE,
   standards: Object.entries(tallies).map(([code, [correct, total]]) => ({ ...BASE.standards[0], code, correct, total })),
@@ -137,7 +132,6 @@ describe("the rebuild's skill state history", () => {
     await rebuildChildProfile(CHILD, f);
     f.workbooks.push({ childId: CHILD, number: 1, status: "shipped", standards: ["3.3", "3.4", "3.5"] });
     expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ skillStates: { outcome: "recorded", changes: 2 } });
-    // 3.3 stays Mastered; 3.4 and 3.5 are Working on.
     expect(changes(f).slice(2)).toEqual([
       { standard: "3.4", state: "working_on", reason: "in_workbook", evidenceSource: "workbook" },
       { standard: "3.5", state: "working_on", reason: "in_workbook", evidenceSource: "workbook" },
@@ -149,7 +143,6 @@ describe("the rebuild's skill state history", () => {
     const f = family();
     await rebuildChildProfile(CHILD, f);
     f.deleteTest(TEST);
-    // The test's deletion removes the profile built on it (the cascade), and the child has nothing left.
     expect(await f.profiles.current(CHILD)).toBeNull();
     expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ built: true, revision: 1, skillStates: { outcome: "recorded", changes: 2 } });
     expect(changes(f).slice(2)).toEqual([
@@ -157,7 +150,6 @@ describe("the rebuild's skill state history", () => {
       { standard: "3.4", state: "not_started", reason: "no_evidence", evidenceSource: "none" },
     ]);
     expect((await readChildProfile(f.profiles, CHILD))?.profile).toMatchObject({ assessment: null, standards: [] });
-    // Then nothing more: the next rebuild stores the empty profile again, with no row.
     expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ built: true, revision: 2, skillStates: { outcome: "recorded", changes: 0 } });
     expect(changes(f)).toHaveLength(4);
   });
@@ -197,13 +189,11 @@ describe("the rebuild's skill state history", () => {
     for (let i = 0; i < 5; i++) await f.record.append(event({}));
     await rebuildChildProfile(CHILD, f);
     const standard = (await readChildProfile(f.profiles, CHILD))?.profile.standards.find((s) => s.code === "3.3");
-    // The profile's own tally is Secure and Clear with the calls in it; the skill state still reads the test's Early sign.
     expect(standard).toMatchObject({ status: "secure", certainty: "clear" });
     expect(changes(f)).toEqual([]);
   });
 
   it("leaves out a rushed wrong answer, as the report does, so it neither earns nor takes away Mastered (#578)", async () => {
-    // A standard the test asked at least 3 times: one answer is wrong, very fast and in a rushed run.
     const standardOf = new Map(Object.values(BANKS).flat().map((t) => [t.id, t.standard]));
     const byStandard = Map.groupBy(asked, (q) => standardOf.get(q.templateId) ?? "");
     const [code, questions] = [...byStandard].find(([c, qs]) => c && qs.length >= 3) ?? never();
@@ -223,7 +213,6 @@ describe("the rebuild's skill state history", () => {
       return changes(f).find((r) => r.standard === code)?.state ?? "not_started";
     };
     expect(await stateAfter(profileWith([rushed.id]))).toBe("mastered");
-    // The same wrong answer, counted: not every answer is right.
     expect(await stateAfter(profileWith([]))).not.toBe("mastered");
   });
 
@@ -257,7 +246,6 @@ describe("the rebuild's skill state history", () => {
     const built = await rebuildChildProfile(CHILD, { ...f, ai });
     expect(built).toMatchObject({ built: true, revision: 2, findings: { outcome: "stored" }, skillStates: { outcome: "recorded", changes: 2 } });
     expect(changes(f)).toHaveLength(2);
-    // A failed AI step leaves the states as they are, too.
     const failing = fakeAiClient({ answer: () => { throw new Error("no answer"); } });
     expect(await rebuildChildProfile(CHILD, { ...f, ai: failing })).toMatchObject({ built: true, findings: { outcome: "failed" }, skillStates: { outcome: "recorded", changes: 0 } });
   });
@@ -298,7 +286,6 @@ describe("a skill state history failure", () => {
   });
 });
 
-// Start from Mastered. A rebuild reads a wrong test, and a newer all-right test finishes before it stores.
 describe("two rebuilds at one time", () => {
   const WRONG = "00000000-0000-4000-8000-0000000000e3";
   const RETEST = "00000000-0000-4000-8000-0000000000e4";
@@ -306,7 +293,6 @@ describe("two rebuilds at one time", () => {
   const retest = { id: RETEST, childId: CHILD, completedAt: "2026-11-21T18:00:00.000Z", profile: testProfile({ "3.3": [3, 3] }) };
   const statesOf33 = (f: ReturnType<typeof family>) => changes(f).filter((r) => r.standard === "3.3").map((r) => r.state);
 
-  /** A store whose first save runs `meanwhile` before it stores, as a rebuild that was slower than another. */
   function slowFirstSave(f: ReturnType<typeof family>, meanwhile: () => Promise<void>): ChildProfileStore {
     let waited = false;
     return {
@@ -327,10 +313,8 @@ describe("two rebuilds at one time", () => {
     f.tests.push(wrongTest);
     const slow = slowFirstSave(f, async () => {
       f.tests.push(retest);
-      // It reads both tests: Mastered now, the same as the last row.
       expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ built: true, skillStates: { outcome: "recorded", changes: 0 } });
     });
-    // The slower rebuild loses its build token, writes nothing, and builds again from what is stored now.
     expect(await rebuildChildProfile(CHILD, { ...f, profiles: slow })).toMatchObject({ built: true, skillStates: { outcome: "recorded", changes: 0 } });
     expect(statesOf33(f)).toEqual(["mastered"]);
   });
@@ -377,7 +361,6 @@ describe("two rebuilds at one time", () => {
   });
 });
 
-// A test that arrives after a newer one (review finding): the history records what each rebuild saw, not every past moment.
 describe("a delayed test", () => {
   const MIDDLE = "00000000-0000-4000-8000-0000000000e5";
   const LAST = "00000000-0000-4000-8000-0000000000e6";
@@ -394,7 +377,6 @@ describe("a delayed test", () => {
     f.tests.push({ id: LAST, childId: CHILD, completedAt: "2026-11-10T18:00:00.000Z", profile: testProfile({ "3.3": [3, 3] }) });
     await rebuildChildProfile(CHILD, f);
     expect(ofStandard(f).map((r) => r.state)).toEqual(["mastered", "needs_review", "mastered"]);
-    // Dated before the last row: a wrong test inside the past.
     f.tests.push({ id: LATE, childId: CHILD, completedAt: "2026-10-25T18:00:00.000Z", profile: testProfile({ "3.3": [0, 2] }) });
     const rows = f.history().length;
     expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ built: true, skillStates: { outcome: "recorded", changes: 0 } });
@@ -405,27 +387,22 @@ describe("a delayed test", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime("2026-11-02T12:00:00.000Z");
     const f = family();
-    // A newer test that asks it once and is right keeps Mastered, with no row.
     f.tests.push({ id: LAST, childId: CHILD, completedAt: "2026-11-01T18:00:00.000Z", profile: testProfile({ "3.3": [1, 1] }) });
     await rebuildChildProfile(CHILD, f);
     expect(ofStandard(f).map((r) => r.state)).toEqual(["mastered"]);
     vi.setSystemTime("2026-12-03T12:00:00.000Z");
     f.tests.push({ id: LATE, childId: CHILD, completedAt: "2026-10-25T18:00:00.000Z", profile: testProfile({ "3.3": [0, 2] }) });
     expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ built: true, skillStates: { outcome: "recorded", changes: 1 } });
-    // Its evidence is from October; the map changed in December, and that is the month it counts in.
     expect(ofStandard(f).at(-1)).toMatchObject({ state: "needs_review", reason: "failed_review", evidenceSource: "test", evidenceAt: "2026-10-25T18:00:00.000Z", changedAt: "2026-12-03T12:00:00.000Z" });
     expect(ofStandard(f)).toHaveLength(2);
   });
 });
 
-// Review finding: the deleted test is not the one the profile names, so neither the test check nor the build token sees it.
 describe("a test deleted after the rebuild read its evidence", () => {
   const OLDER = "00000000-0000-4000-8000-0000000000e8";
-  /** An older test that earns Mastered on 3.3; the newer test skips 3.3 and supplies the profile's test. */
   const older = { id: OLDER, childId: CHILD, completedAt: "2026-10-01T18:00:00.000Z", profile: testProfile({ "3.3": [5, 5] }) };
   const newer = { id: TEST, childId: CHILD, completedAt: "2026-10-20T18:00:00.000Z", profile: testProfile({ "4.1": [1, 1] }) };
 
-  /** Deletes the older test just before the first save that carries history rows. */
   function deleteBeforeSave(f: ReturnType<typeof family>): ChildProfileStore {
     let done = false;
     return {
@@ -444,7 +421,6 @@ describe("a test deleted after the rebuild read its evidence", () => {
     const f = family({ tests: [newer] });
     expect(await rebuildChildProfile(CHILD, f)).toMatchObject({ built: true, revision: 1, skillStates: { outcome: "recorded", changes: 0 } });
     f.tests.push(older);
-    // The first try saves over a valid build token and a test that still exists; only the older test is gone.
     expect(await rebuildChildProfile(CHILD, { ...f, profiles: deleteBeforeSave(f) })).toMatchObject({ built: true, revision: 2, skillStates: { outcome: "recorded", changes: 0 } });
     expect(f.history()).toEqual([]);
     expect((await readChildProfile(f.profiles, CHILD))?.profile.assessment?.assessmentId).toBe(TEST);

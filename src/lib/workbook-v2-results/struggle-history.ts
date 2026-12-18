@@ -57,7 +57,6 @@ async function allocationFor(db: SupabaseClient<Database>, childId: string, book
 }
 
 function allocatedReason(allocation: NonNullable<Awaited<ReturnType<typeof allocationFor>>>, row: IssuedSheetRow): QueueReason | null {
-  // The publisher numbers the front and back of each allocated sheet in order, starting at page 1.
   const index = (row.frontPage - 1) / 2;
   if (!Number.isInteger(index) || index < 0 || row.backPage !== row.frontPage + 1) return null;
   const sheet: unknown = allocation.sheets[index];

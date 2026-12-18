@@ -41,7 +41,6 @@ describe("workbookWorker", () => {
   it("when idle, exits only if an update asks it to", async () => {
     expect(await setup({}).worker.tick()).toBe("idle");
     expect(await setup({ exit: true }).worker.tick()).toBe("exit");
-    // A run first: the update waits for the next idle turn.
     expect(await setup({ candidates: [[{ id: "r1", resume: false }]], exit: true }).worker.tick()).toEqual({ ran: "r1", outcome: "done" });
   });
 

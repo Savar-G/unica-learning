@@ -9,8 +9,6 @@ import { childPath } from "@/components/admin-records";
 
 export const metadata = pageMetadata({ path: "/admin/children", title: "Admin: children", description: "Admin area.", index: false });
 
-// Every child, newest first. Not in the sidebar: it lives under Families (D-313). Test families follow the "Show test
-// families" switch.
 export default async function ChildrenPage({ searchParams }: PageProps<"/admin/children">) {
   const admin = await requireAdmin();
   const query = await searchParams;

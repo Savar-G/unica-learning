@@ -172,7 +172,6 @@ describe("findUnprovedAnswers", () => {
     expect(["9", "0", "00", null].map(places)).toEqual([1, 0, 0, 0]);
   });
 
-  // One correct item in one of the forms in which a page can ask for its answer.
   interface Drawn {
     item: PageItem;
     scaffolds: PageSection["scaffolds"];
@@ -263,13 +262,11 @@ describe("findUnprovedAnswers", () => {
         const example = Array.isArray(page.examples) ? page.examples[0] : null;
         const answered = item.responses.filter((resp) => resp.answer !== null);
         const resp = answered[at % answered.length];
-        // A number in the working space may be any value of the item, so it gets one that is none.
         const more = resp.position === "work_area" ? 10_000_000 : delta;
         const isDigit = typeof resp.place === "string" && /s$/.test(resp.place);
         if (what === "answer") resp.answer = isDigit ? String((Number(resp.answer) + delta) % 10) : bump(String(resp.answer), more);
         if (what === "shown" && example) example.parts[0].shown_answer = bump(drawn.shown, delta);
         if (what === "step" && Array.isArray(example?.steps)) example.steps[1].printed = bump(drawn.shown, delta);
-        // The printed line of a linked pair is two lines, which the parser does not take.
         if (what === "printed" && drawn.item.expr?.kind === "linked") return;
         if (what === "printed") item.printed = bump(item.printed, delta);
         expect(stopsOf(page).length, `${what} ${JSON.stringify(item)}`).toBeGreaterThan(0);

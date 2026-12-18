@@ -11,7 +11,6 @@ export interface OnboardingStart {
   location: FamilyLocation;
 }
 
-/** The personal check-in is due two local calendar days after a completed initial start, never after a restart. */
 export function onboardingCheckIns(starts: readonly OnboardingStart[], now: number): OnboardingStart[] {
   const seen = new Set<string>();
   return starts.filter((start) => {

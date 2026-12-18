@@ -1,5 +1,3 @@
-// The in-memory reader of the cost per child (child-unit-cost.ts), for tests. It sums raw rows inside each family's month
-// the way admin_child_unit_cost does, without the older-ledger history.
 import type { BudgetLine, CostFamily, CostSums, FamilyBounds, UnitCostReader } from "@/lib/child-unit-cost";
 
 export interface MemoryAiCall { parentId: string; childId: string | null; at: string; provider: "openrouter" | "anthropic" | "subscription"; costUsd: number | null; calls?: number }

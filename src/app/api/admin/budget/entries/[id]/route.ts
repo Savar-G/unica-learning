@@ -2,8 +2,6 @@ import { answer, bad, budgetCaller } from "@/lib/budget-route";
 import { deleteEntry, setSettled, updateEntry } from "@/lib/budget-store";
 import { isUuid, parseEntry } from "@/lib/budget";
 
-// One budget entry (D-333). PATCH with { settled } ticks "split settled" on an expense; PATCH with a whole entry changes
-// it; DELETE hides it (the database keeps it and its change log). Admins only.
 export async function PATCH(request: Request, ctx: RouteContext<"/api/admin/budget/entries/[id]">) {
   const caller = await budgetCaller(request, { json: true });
   if (caller instanceof Response) return caller;

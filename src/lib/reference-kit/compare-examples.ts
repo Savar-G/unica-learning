@@ -46,9 +46,6 @@ type AlignedStep =
   | { kind: "a_only"; a: ExampleStep }
   | { kind: "b_only"; b: ExampleStep; idxB: number; insertBeforeA: number };
 
-// Aligns two step lists by longest common subsequence of equal normalized printed text,
-// breaking ties in favour of equal `shows`, pairing remaining steps in order within each gap,
-// and marking leftovers as once_read with their insertion index into reader A's list.
 function alignExampleSteps(
   aList: readonly ExampleStep[],
   bList: readonly ExampleStep[],
@@ -57,8 +54,6 @@ function alignExampleSteps(
   const n = bList.length;
   const aKeys = aList.map(stepPrintedKey);
   const bKeys = bList.map(stepPrintedKey);
-  // Each matched printed step scores `weight`, plus 1 when `shows` also agrees.
-  // Because at most min(m, n) < weight steps can match, equal `shows` only breaks ties.
   const weight = Math.min(m, n) + 1;
   const dp: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
 
@@ -239,8 +234,6 @@ function compareExampleMarks(
   if (aList.length === 0 && bOrig.length === 0) return;
 
   const { bStepToAStep, unmatchedBSteps } = stepAlignment;
-  // Marks on an unmatched reader B step must stay unmatched rather than pairing with a reader A
-  // mark that happens to share the same step number.
   const unmatchedBMarks = new Set<number>();
   const bList: ExampleMark[] = bOrig.map((m, idx) => {
     if (m.step === undefined) return m;
@@ -255,7 +248,6 @@ function compareExampleMarks(
   const matchedBForA = new Map<number, number>();
   const usedB = new Set<number>();
 
-  // Pass 1: match by kind + step + normalized description
   aList.forEach((mA, idxA) => {
     const keyA = markFullKey(mA);
     const matchIdx = bList.findIndex(
@@ -267,7 +259,6 @@ function compareExampleMarks(
     }
   });
 
-  // Pass 2: match remaining by kind + step in order
   aList.forEach((mA, idxA) => {
     if (matchedBForA.has(idxA)) return;
     const keyA = markStepKey(mA);
@@ -280,7 +271,6 @@ function compareExampleMarks(
     }
   });
 
-  // Pass 3: match remaining by kind only in order
   aList.forEach((mA, idxA) => {
     if (matchedBForA.has(idxA)) return;
     const matchIdx = bList.findIndex(
@@ -382,7 +372,6 @@ export function compareExamples(
   const matchedBForA = new Map<number, number>();
   const usedB = new Set<number>();
 
-  // Pass 1: match by normalized label first
   aList.forEach((exA, idxA) => {
     const labelA = exampleLabelKey(exA);
     if (!labelA) return;
@@ -395,7 +384,6 @@ export function compareExamples(
     }
   });
 
-  // Pass 2: match remaining exact-equal examples, then examples that differ only in wording
   aList.forEach((exA, idxA) => {
     if (matchedBForA.has(idxA)) return;
     const matchIdx = bList.findIndex((exB, j) => {
@@ -423,7 +411,6 @@ export function compareExamples(
     }
   });
 
-  // Pass 3: match the remaining examples in order, when nothing says that they are two examples
   const remainingA = aList.map((_, i) => i).filter((i) => !matchedBForA.has(i));
   const remainingB = bList.map((_, j) => j).filter((j) => !usedB.has(j));
   const sameButPlace = (exA: Example, exB: Example): boolean => {

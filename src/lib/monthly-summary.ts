@@ -1,12 +1,3 @@
-// The monthly summary PDF (#562, spec #544, D-248): one page per child per calendar month in family time, made on
-// request through the print engine seam (src/lib/workbook-render.ts) and never stored. Its data is the parent view's
-// `readMonthlySummary` (src/lib/parent-view.ts): the level, the area bars, the workbooks mailed and days scanned in the
-// month, the number of Maya calls and the next book's range. A section with no data does not appear. It holds no
-// transcripts, photos, guesses, percent right, counts of wrong answers or comparison with other children, and it names
-// the child, never she or her. "Skills mastered that month" waits for the skill map (#578, #575).
-// It does not fit on one page when its last mark lies past the page's bottom margin, or the PDF has more than one page:
-// then it fails, so a summary is never cut off silently.
-// Pure TypeScript: no Next.js, network, database or clock.
 import { gradeLabel, type AreaLabel, type Level } from "@/lib/assessment";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import { formatCalendarDate } from "@/lib/family-time";
@@ -19,24 +10,18 @@ export type SummaryRender =
   | { status: "rendered"; pdf: Uint8Array; png: Uint8Array }
   | { status: "failed"; reason: string };
 
-/** The page's lowest point for content: everything, the footer too, ends 24 px above the page's bottom edge. The footer
- * sits at the bottom (margin-top: auto) and the end mark after it, so the mark passes this line only when content does. */
 export const SUMMARY_BOTTOM = PRINT_PAGE.height - 24;
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** "October 2026". */
 export const monthLabel = (month: string) => formatCalendarDate(`${month}-01`, { month: "long", year: "numeric" });
-/** "October 14, 2026". */
 const day = (d: string) => formatCalendarDate(d, { month: "long", day: "numeric", year: "numeric" });
-/** "October 14". */
 const shortDay = (d: string) => formatCalendarDate(d, { month: "long", day: "numeric" });
 
 const LABELS: Record<AreaLabel, string> = { ahead: "Ahead", "at-grade": "At grade", "building-up": "Building up" };
 const labelOf = (level: Level, grade: number): AreaLabel => (level > grade ? "ahead" : level === grade ? "at-grade" : "building-up");
 const tick = (l: number) => (l === 0 ? "K" : String(l));
 
-/** The PDF's file name: the child's name in plain letters, the month and "summary". */
 export function summaryFileName(view: Pick<MonthlySummaryView, "firstName" | "month">): string {
   const name = view.firstName.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-+|-+$/g, "") || "child";
   return `${name}-${view.month}-summary.pdf`;
@@ -89,7 +74,6 @@ function levelCard(v: MonthlySummaryView): string {
 }
 
 function areasCard(v: MonthlySummaryView): string {
-  // D-258 (#579): a test the report calls unreliable has no bars, only the sentence the Overview shows.
   if (v.level?.unreliable) return `<section class="card"><p class="label">Level by area</p><p class="sub">${escape(unreliableAreasText(v.firstName))}</p></section>`;
   if (!v.level || v.areas.length === 0) return "";
   const n = Math.max(8, v.schoolGrade, v.level.working, ...v.areas.map((a) => a.level)) + 1;
@@ -120,10 +104,8 @@ function nextCard(v: MonthlySummaryView): string {
     + `<p class="sub">An estimate. We email you when it is on its way.</p></section>`;
 }
 
-/** A long name gets a smaller heading, so the longest a child may have (60 characters) leaves room for the rest. */
 const nameSize = (name: string) => (name.length > 40 ? ` class="is-longest"` : name.length > 20 ? ` class="is-long"` : "");
 
-/** The whole document: one Letter sheet, as the renderer frames a page. */
 export function summaryDocument(v: MonthlySummaryView, fonts?: TemplateFonts): string {
   const name = escape(v.firstName);
   const month = escape(monthLabel(v.month));
@@ -141,7 +123,6 @@ export function summaryDocument(v: MonthlySummaryView, fonts?: TemplateFonts): s
     + `<body><section data-sheet="0" data-measure="sheet">${body}</section></body></html>`;
 }
 
-/** Prints the summary: the PDF and the page image, or why it failed. An engine error throws. */
 export async function renderMonthlySummary(o: { view: MonthlySummaryView; engine: PrintEngine; fonts?: TemplateFonts }): Promise<SummaryRender> {
   const out = await o.engine.print({ html: summaryDocument(o.view, o.fonts), sheets: 1, page: PRINT_PAGE, scale: IMAGE_SCALE });
   const end = out.measured.find((m) => m.sheet === 0 && m.name === "summary-end");
@@ -151,20 +132,13 @@ export async function renderMonthlySummary(o: { view: MonthlySummaryView; engine
   return { status: "rendered", pdf: out.pdf, png: out.images[0].png };
 }
 
-/** A parent may make this many summaries in SUMMARY_WINDOW_MS, counted across every function instance. */
 export const SUMMARY_TRIES = 5;
 export const SUMMARY_WINDOW_MS = 10 * 60_000;
 
-/**
- * The count of a parent's summary tries that every function instance shares (public.monthly_summary_renders, through
- * src/lib/monthly-summary-store.ts). `claim` counts one try and answers whether it is within the limit; one that is not
- * is not counted. A count that cannot be made throws, so no render goes uncounted.
- */
 export interface SummaryQuota {
   claim(parent: string, now: number): Promise<boolean>;
 }
 
-/** The shared count in memory, for tests: one object stands for the database that every instance asks. */
 export function memorySummaryQuota({ perParent = SUMMARY_TRIES, windowMs = SUMMARY_WINDOW_MS } = {}): SummaryQuota {
   const tries = new Map<string, number[]>();
   return {
@@ -177,9 +151,7 @@ export function memorySummaryQuota({ perParent = SUMMARY_TRIES, windowMs = SUMMA
   };
 }
 
-/** One function instance's render slots: Chromium is heavy, so it runs at most `concurrent` summaries at once. */
 export interface RenderSlots {
-  /** Takes a slot until `release`; false when every slot is in use. */
   take(): boolean;
   release(): void;
 }

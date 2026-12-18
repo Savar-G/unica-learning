@@ -186,6 +186,15 @@ describe("the server's current-level struggle list", () => {
     expect(result.sheetsFailedAtLeastThreeTimes).toBe(1);
   });
 
+  it("never counts a practice-only sheet as a repeat or toward the three-fail count (UNI-328)", async () => {
+    const { read, rebuild, publish } = await history();
+    await publish({ workbookId: "book-6", number: 6, levels: [3], printedRevision: REV, sheets: [sheet(UNSCANNED, 4, "practice", "p4")] });
+    await rebuild(9);
+    const result = await read();
+    expect(result.sheetsFailedAtLeastThreeTimes).toBe(1);
+    expect(result.sheets.map((s) => s.sheetId)).toEqual([REPEATED]);
+  });
+
   it("uses the next effective first try after the team resolves an unreadable mark", async () => {
     const { read, rebuild, reviewUnreadable } = await history();
     expect((await read()).items).toEqual([{ shape: "divide", wrongCount: 3 }]);

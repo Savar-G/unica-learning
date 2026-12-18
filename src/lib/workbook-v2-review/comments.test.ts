@@ -3,14 +3,15 @@ import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "@/lib/database";
 import { editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
-import { commentProblem, COMMENT_MOST_CHARS, supabaseCommentStore, type NewComment } from "./comments";
+import { commentProblem, COMMENT_MOST_CHARS, supabaseCommentStore, type CommentDraft, type NewComment } from "./comments";
 import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
-
-// Comments on one revision of a sheet, in the memory store that keeps the rules of the database trigger.
 
 let world: ReviewWorld;
 beforeEach(async () => { world = await reviewWorld(); });
-const comment = (over: Partial<NewComment> = {}): NewComment => ({
+const comment = (over: Partial<CommentDraft> = {}): NewComment => ({
+  level_id: SYNTH_LEVEL, sheet_id: SYNTH_SHEETS.columns, revision: 1, seed: null, side: null, author: "Savar", body: "The carry box is tight.", ...over,
+} as NewComment);
+const draft = (over: Partial<CommentDraft> = {}): CommentDraft => ({
   level_id: SYNTH_LEVEL, sheet_id: SYNTH_SHEETS.columns, revision: 1, seed: null, side: null, author: "Savar", body: "The carry box is tight.", ...over,
 });
 
@@ -43,7 +44,6 @@ describe("the comment store", () => {
 });
 
 describe("the Supabase comment store", () => {
-  // PostgREST answers at most 1,000 rows, whatever the limit asked: a fake with that cap and 1,001 comments on one sheet.
   const fakeDb = (count: number) => {
     const rows = Array.from({ length: count }, (_, i) => ({
       id: i + 1, level_id: SYNTH_LEVEL, sheet_id: SYNTH_SHEETS.columns, revision: 1, seed: null, side: null, author: "Savar", body: `Comment ${i + 1}`,
@@ -70,7 +70,7 @@ describe("the Supabase comment store", () => {
 describe("commentProblem", () => {
   it("refuses a seed with no side and a side with no seed", () => {
     for (const place of [{ seed: 2 as const, side: null }, { seed: null, side: "front" as const }]) {
-      expect(commentProblem(comment(place))).toBe("A comment names a seed and a side together, or neither.");
+      expect(commentProblem(draft(place))).toBe("A comment names a seed and a side together, or neither.");
     }
     expect(commentProblem(comment({ seed: 3, side: "back" }))).toBeNull();
   });

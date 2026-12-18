@@ -1,13 +1,7 @@
-// Workbooks > Marking (D-313, D-315): the answers waiting for our team grouped by the scanned page they are on, and the
-// shown scanned pages counted per book for the small bars. Pure: the page reads the team queue and the scan history.
 import type { HistoryStatus } from "@/lib/scan-history";
 
 type QueueItem = { item: string; parent: string; child: string; childName: string; book: number; page: number; question: number; photo: string | null; since: string; testFamily: boolean };
 
-/**
- * The waiting answers, one group per scanned page (its photo), oldest wait first. An answer with no saved photo is its own
- * group, as it is marked on its own. Within a group the answers keep the queue's order (oldest first).
- */
 export function teamGroups<T extends QueueItem>(items: readonly T[]) {
   const groups = new Map<string, { key: string; photo: string | null; parent: string; child: string; childName: string; book: number; page: number; since: string; testFamily: boolean; items: T[] }>();
   for (const i of items) {
@@ -31,11 +25,6 @@ const BUCKET: Record<HistoryStatus, PageBucket> = { ready: "marked", blank: "mar
 
 type PageRow = { childId: string; childName: string; workbookId: string; book: number; status: HistoryStatus };
 
-/**
- * The shown pages per child's book, for the bars: how many are marked, being checked, not marked yet, could not be
- * marked, or have no photo. `uncounted`: children whose pages are listed but never counted (test families). Books keep
- * the order the list shows them in.
- */
 export function pagesByBook(pages: readonly PageRow[], uncounted: ReadonlySet<string> = new Set()) {
   const books = new Map<string, { childId: string; childName: string; workbookId: string; book: number; total: number; n: Record<PageBucket, number> }>();
   for (const p of pages) {

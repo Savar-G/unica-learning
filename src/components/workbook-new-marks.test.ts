@@ -5,7 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ApproveDraft, NewMarksNotice, NextBookApproval } from "@/components/workbook-ship-actions";
 import type { NewMarksView } from "@/lib/next-book-refresh";
 
-// D-308 on the run page, with synthetic data: "New marks since this draft", "Update with new marks", "Update first?".
 const f = vi.hoisted(() => ({ fetch: vi.fn(), push: vi.fn(), refresh: vi.fn(), confirm: vi.fn(() => true) }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: f.push, refresh: f.refresh }) }));
 let container: HTMLDivElement, root: Root;
@@ -42,7 +41,6 @@ it("disables the update without a planner", async () => {
   expect(container.textContent).toContain("The planner is not ready yet.");
 });
 
-// Falsifier (review 1, 2): after an update the notice reads "current", or a half-done update hides the button or says "Plan updated".
 it("keeps the new marks after an update that drew nothing, and offers to finish a half-done update", async () => {
   await act(async () => root.render(createElement(NewMarksNotice, { runId: "run", view: { ...NEW, updated: 2, canUpdate: false }, onChanged: () => {} })));
   expect(container.textContent).toContain(LINE);
@@ -75,7 +73,6 @@ it("asks \"Update first?\" before approving with new marks, and approves anyway 
   expect(f.push).toHaveBeenCalledWith("/admin/workbooks/book");
 });
 
-// Falsifier (review 6): the server's question confirms twice, or a successful update leaves "Update first?" open.
 it("asks when the server finds new marks, confirms once, and closes the question after an update", async () => {
   const changed = vi.fn();
   f.fetch.mockResolvedValueOnce(answer(409, { ok: false, askUpdate: LINE }));
@@ -108,7 +105,6 @@ it("asks to approve anyway when the server cannot check the new marks", async ()
   expect(f.push).not.toHaveBeenCalled();
 });
 
-// Falsifier (review 8): the check runs on every page refresh instead of once and after a press.
 it("reads the check once when it opens, not on each page refresh, and again after an update", async () => {
   f.fetch.mockResolvedValue(answer(200, NEW));
   await act(async () => root.render(createElement(NextBookApproval, approveProps)));

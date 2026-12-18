@@ -11,10 +11,6 @@ import { childRegion, type ChildRegionFacts } from "@/lib/child-region";
 import { fromRow, LEARNING_COLUMNS, learningPath, type LearningRow } from "@/lib/learning-style";
 import "./account-child-details.css";
 
-// One section per child on the Account tab (#555): the first name, the school grade, where the child lives (UNI-346),
-// and the learning card. The learning card's questions stay on their own page and route (/account/learning/<child>); a
-// grade change goes through support.
-// Read with the parent's own session: row-level security returns only their children.
 export async function childDetails(db: SupabaseClient<Database>, snapshot: string) {
   const { data: kids, error } = await db.from("children").select(`id, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id");
   if (error || !kids) return <p role="alert" className="acct-alert">We could not load your children&apos;s details. Reload the page.</p>;

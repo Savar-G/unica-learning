@@ -1,19 +1,7 @@
-// Word problem or bare-number question, for every template in the banks (#187). Raw data about each question: the
-// admin export and the copy without names keep it with each answer. The learner profile no longer compares the two
-// kinds (D-121: the test does not test reading).
-//
-// A word problem sets the math in a real-world situation told in sentences (people, objects, money, events, a
-// spinner or a bag to draw from), so the child must read it and decide what math to do. A bare-number question gives
-// the numbers, symbols, shapes, pattern or figure directly with a short instruction, including a stated shape or
-// object whose named measure is asked ("A rectangular patio is 14 m long and 4 m wide. What is its perimeter?").
-// A template has one wording for every seed: a template that mixed the two was split (g67-6-lcm, g67-6-lcm-story).
-//
-// 185 word problems and 443 bare-number questions. A test in bank-coverage.test.ts fails when a template has no entry.
 import type { Wording } from "../types";
 import { UPPER_WORDING } from "./upper-grades";
 
 const WORD_PROBLEMS = [
-  // Grades 1-2 bank (also levels 2 and 3 of the grades 3-5 bank): 51
   "k-who-has-more", "k-rest-are", "k-in-all", "k-how-many-more", "k-take-away", "k-balance-match", "k-balance-tips",
   "k-heavier-object", "k-balance-heavier", "k-graph-which-more", "k-graph-count", "k-likely-event", "1-count-coins",
   "1-story-add", "1-story-take", "1-story-compare", "1-build-to", "1-change-story", "1-balance-cubes",
@@ -23,7 +11,6 @@ const WORD_PROBLEMS = [
   "2-coins-mixed", "2-change-unknown", "2-change-unknown-add", "2-ruler-length", "2-graph-in-all", "2-graph-fewer",
   "2-spinner", "2-certain-possible", "2-compare-lengths", "3-story-subtract", "3-equal-groups", "3-share-equally",
   "3-money-total", "3-growing-tables", "3-bar-graph-more", "3-bag-likely", "3-coin-streak",
-  // Grades 3-5 bank: 60
   "g35-3-array", "g35-3-groups-of", "g35-3-story-add", "g35-3-fraction-eaten", "g35-3-fraction-left",
   "g35-3-fraction-of-set", "g35-3-equal-parts", "g35-3-fraction-of-amount", "g35-3-whole-as-fraction",
   "g35-3-fraction-rest", "g35-3-unit-fraction", "g35-3-fraction-words", "g35-3-bar-rows", "g35-3-make-a-whole",
@@ -39,7 +26,6 @@ const WORD_PROBLEMS = [
   "g35-6-ratio-part-to-part", "g35-6-ratio-part-to-whole", "g35-6-ratio-recipe", "g35-6-percent-discount",
   "g35-6-percent-sale-price", "g35-6-experimental-estimate", "g35-6-experimental-probability",
   "g35-6-theoretical-probability",
-  // Grades 6-7 bank: 42
   "g67-5-share-remainder", "g67-5-groups-needed", "g67-5-make-change", "g67-5-story-equation", "g67-5-elapsed-time",
   "g67-5-double-bar-graph", "g67-5-pictograph", "g67-5-spinner-probability", "g67-6-lcm-story", "g67-6-save-weeks",
   "g67-6-share-money", "g67-6-ratio-part-part", "g67-6-ratio-part-whole", "g67-6-equivalent-ratio",
@@ -49,7 +35,6 @@ const WORD_PROBLEMS = [
   "g67-7-story-equation", "g67-7-draining-pool", "g67-7-balance-boxes", "g67-7-circle-graph-amount",
   "g67-7-circle-graph-percent", "g67-7-count-outcomes", "g67-7-experimental", "g67-7-dice-sum", "g67-8-square-tile",
   "g67-8-unit-rate", "g67-8-three-part-ratio", "g67-8-expression-story", "g67-8-independent-probability",
-  // Bank gaps K, 8 and 9 (D-158): 32
   "k-shop-total", "k-one-more-less", "k-add-or-take", "k-make-balance", "k-who-taller", "k-holds-more", "k-which-word",
   "k-where-is", "k-graph-fewer", "k-season-likely", "g67-8-percent-change", "g67-8-best-buy", "g67-8-equation-story",
   "g67-8-relation-story", "g67-8-missing-from-mean", "g67-9-temperature-drop", "g67-9-water-level",
@@ -60,7 +45,6 @@ const WORD_PROBLEMS = [
 ];
 
 const BARE_NUMBERS = [
-  // Grades 1-2 bank (also levels 2 and 3 of the grades 3-5 bank): 76
   "k-count-shapes", "k-number-after", "k-number-before", "k-missing-number", "k-make-five", "k-split-number",
   "k-pattern-ab", "k-pattern-abc", "k-pattern-aab", "k-number-pattern", "k-longer-line", "k-shape-attribute",
   "k-can-roll", "1-ten-and-more", "1-skip-count", "1-smallest-biggest", "1-more-or-less", "1-make-ten", "1-add-to-20",
@@ -75,7 +59,6 @@ const BARE_NUMBERS = [
   "3-digit-value", "3-add-3-digit", "3-subtract-across-zero", "3-decreasing-pattern", "3-increasing-pattern",
   "3-pattern-rule", "3-start-unknown", "3-change-unknown", "3-balance-equation", "3-area-tiles", "3-mass-unit",
   "3-length-convert", "3-solid-parts", "3-time-units", "3-days-weeks",
-  // Grades 3-5 bank: 158
   "g35-3-skip-count", "g35-3-order-numbers", "g35-3-fraction-number-line", "g35-3-missing-middle", "g35-3-doubling",
   "g35-3-double-unknown", "g35-3-subtract-unknown", "g35-3-rule-in-words", "g35-3-capacity-unit",
   "g35-3-solid-from-faces", "g35-3-mass-referent", "g35-4-digit-value", "g35-4-order-numbers", "g35-4-expanded-form",
@@ -112,7 +95,6 @@ const BARE_NUMBERS = [
   "g35-6-triangle-area", "g35-6-triangle-height", "g35-6-parallelogram-area", "g35-6-trapezoid-area",
   "g35-6-volume-cubes", "g35-6-capacity", "g35-6-angle-name", "g35-6-straight-angle", "g35-6-complementary-angle",
   "g35-6-triangle-sides", "g35-6-coordinate", "g35-6-coordinate-slide",
-  // Grades 6-7 bank: 146
   "g67-5-write-digits", "g67-5-ten-thousand-more", "g67-5-digit-value", "g67-5-multiply-2x2", "g67-5-add-decimals",
   "g67-5-subtract-decimals", "g67-5-facts-tens", "g67-5-add-large", "g67-5-equivalent-fraction",
   "g67-5-missing-numerator", "g67-5-greatest-decimal", "g67-5-least-decimal", "g67-5-decimal-place",
@@ -146,7 +128,6 @@ const BARE_NUMBERS = [
   "g67-8-negative-equation", "g67-8-negative-coefficient", "g67-8-substitute-signed", "g67-8-combine-expression",
   "g67-8-large-relation", "g67-8-integer-table", "g67-8-inverse-input", "g67-8-prism-surface", "g67-8-cube-surface",
   "g67-8-hypotenuse", "g67-8-missing-leg", "g67-8-mean", "g67-8-median", "g67-8-mode",
-  // Bank gaps K, 8 and 9 (D-158): 63
   "k-count-one-kind", "k-numeral-match", "k-biggest-number", "k-five-frame", "k-ten-frame-count", "k-ten-frame-fill",
   "k-coin-picture", "k-pattern-missing", "k-pattern-core", "k-two-more-less", "k-equal-groups", "k-same-shape-turned",
   "g67-8-cube", "g67-8-perfect-cube", "g67-8-prime-factors", "g67-8-root-by-factors", "g67-8-cube-root",
@@ -164,7 +145,6 @@ const BARE_NUMBERS = [
   "g67-9-similar-rectangles", "g67-9-biased-question",
 ];
 
-/** Every template id, with its wording. */
 export const WORDING: Readonly<Record<string, Wording>> = Object.fromEntries([
   ...Object.entries(UPPER_WORDING),
   ...WORD_PROBLEMS.map((id) => [id, "word-problem"] as const),

@@ -1,7 +1,3 @@
-// The parent view module's reader (src/lib/parent-view.ts) in memory, for tests. It keeps the database's access rules:
-// a parent reads only their own rows of each table, and only shipped workbooks. It hands back whole rows, with any extra
-// field a test puts on them, so a test can tell that the module copies only the fields it names. It counts the reads of
-// each table, and a table in `fail` throws when read.
 import type { AreaAnswer, AttemptStatus, Grade, ReportModel } from "@/lib/assessment";
 import type { TabSwitches } from "@/lib/child-stage";
 import type { LearningRow } from "@/lib/learning-style";
@@ -19,9 +15,7 @@ export interface MemoryChild {
   firstName: string;
   grade: number;
   createdAt: string;
-  /** Defaults to BC. */
   province?: string;
-  /** The learning card; every answer empty when left out. */
   learning?: Partial<LearningRow>;
 }
 export interface MemoryTest extends Owned {
@@ -33,11 +27,9 @@ export interface MemoryTest extends Owned {
   resumeUntil: number;
   completedAt: number | null;
   answeredAll?: boolean;
-  /** The stored test's `pace.unreliable` (#189). */
   unreliable?: boolean;
 }
 export interface MemoryReport extends Owned {
-  /** Defaults to `report-<assessmentId>`. */
   id?: string;
   assessmentId: string;
 }
@@ -47,13 +39,11 @@ export interface MemoryCard extends Owned {
 export interface MemoryWorkbook extends Owned, Pick<ShippedWorkbook, "levelData"> {
   number: number;
   status: string;
-  /** Defaults to `wb-<child>-<number>`. */
   id?: string;
   shippedAt?: string | null;
   pdfPath?: string | null;
 }
 export interface MemoryDelivery extends Owned {
-  /** Defaults to an id that matches no workbook. */
   workbookId?: string;
   deliveredAt?: string;
 }
@@ -67,12 +57,10 @@ export interface MemoryDispatch extends Owned {
   delivery: unknown;
 }
 export type MemoryPlan = Owned & Pick<PlanRecord, "kind">;
-/** A finished test's stored report level and its scored answers (null: the stored test cannot be replayed). */
 export interface MemoryResult extends Owned {
   assessmentId: string;
   level: ReportModel["level"];
   answers: AreaAnswer[] | null;
-  /** The stored report has the reliability note; false when left out. */
   unreliable?: boolean;
 }
 export interface MemoryScan extends Owned {
@@ -80,16 +68,12 @@ export interface MemoryScan extends Owned {
   pageId: string;
   state: string;
   expiresAt: string;
-  /** Defaults to 2026-01-01. */
   takenAt?: string;
 }
-/** A Maya call (public.maya_calls): it counts only as a family chat that ended, with a message from the child. */
 export interface MemoryMayaCall extends Owned {
   kind: "admin_test" | "chat";
   status: "live" | "ended";
-  /** Null while the call is live. */
   endedAt: string | null;
-  /** The child's messages, written when the call ends; null while it is live. */
   childTurns: number | null;
 }
 export interface MemoryPage {
@@ -98,24 +82,19 @@ export interface MemoryPage {
   id: string;
   dayLabel: string | null;
 }
-/** One finished test's tally of one standard, as the learner profiles hold it. */
 export interface MemorySkillTest extends Owned {
   standard: string;
   correct: number;
   total: number;
   at: string;
-  /** The test the tally is from: with no report of it, no tally leaves; its result says whether the report calls it unreliable. */
   assessmentId: string;
 }
-/** One question of a workbook: its standard, as the question package names it. */
 export interface MemoryWorkbookQuestion {
   parentId: string;
   workbookId: string;
   standard: string | null;
-  /** The page the question is on; "" when left out. */
   pageId?: string;
 }
-/** One day of a workbook's printed plan: its topic, as the Workbooks tab names it. */
 export interface MemoryPlanTopic {
   parentId: string;
   childId: string;
@@ -123,9 +102,7 @@ export interface MemoryPlanTopic {
   day: number;
   topic: string;
 }
-/** One recorded change of a standard's state (public.skill_state_history). */
 export type MemorySkillChange = Owned & StateChange;
-/** One wrong answer with a known cause (public.learning_events: result wrong, `mistake` set). */
 export type MemoryMistake = Owned & MistakeRecord & { childId: string };
 
 const TABLES = ["children", "tests", "reports", "cards", "deliveries", "workbooks", "plans", "switches", "corrections", "dispatches", "family", "results", "scans", "pages", "learning", "pin", "maya", "skillTests", "questions", "planTopics", "overviewProgress", "history", "mistakes"] as const;
@@ -139,28 +116,20 @@ export interface MemoryParentViewTables {
   deliveries?: MemoryDelivery[];
   corrections?: MemoryCorrection[];
   workbooks?: MemoryWorkbook[];
-  /** The workbook emails' dispatch rows (admin-only in the database; the server reads them for the parent). */
   dispatches?: MemoryDispatch[];
   plans?: MemoryPlan[];
-  /** One value for every parent; no saved zone or postal code when left out. */
   family?: { timeZone: string | null; postal: string | null };
-  /** One value for every parent; every switch is off when left out. */
   switches?: TabSwitches & { scanPlanChildren?: ReadonlySet<string>; mayaPlanChildren?: ReadonlySet<string> };
   results?: MemoryResult[];
   scans?: MemoryScan[];
   pages?: MemoryPage[];
-  /** One value for every parent; true when left out. */
   pinSet?: boolean | null;
   maya?: MemoryMayaCall[];
   skillTests?: MemorySkillTest[];
   questions?: MemoryWorkbookQuestion[];
-  /** The printed plan's day topics of each workbook; a workbook with none has no readable plan (Home names its days from the questions). */
   planTopics?: MemoryPlanTopic[];
-  /** `helpMarks` left out: `skillMarks` with no blank answer. */
   overviewProgress?: (Owned & Omit<OverviewProgress, "helpMarks"> & { helpMarks?: OverviewProgress["helpMarks"] })[];
-  /** The recorded state changes of each child's standards; none when left out. */
   history?: MemorySkillChange[];
-  /** The wrong answers with a known cause of each child; none when left out. */
   mistakes?: MemoryMistake[];
   fail?: Table[];
 }
@@ -228,7 +197,6 @@ export function memoryParentViewReaders(tables: MemoryParentViewTables) {
       },
       async testResult(assessmentId) {
         read("results");
-        // As the database: only the family's own test, and only one with a report.
         const reported = own(tables.reports).some((r) => r.assessmentId === assessmentId);
         const row = own(tables.results).find((r) => r.assessmentId === assessmentId);
         return reported && row ? { level: row.level, answers: row.answers, unreliable: row.unreliable ?? false } : null;
@@ -255,8 +223,6 @@ export function memoryParentViewReaders(tables: MemoryParentViewTables) {
       },
       async skillTests(childId) {
         read("skillTests");
-        // As the server: a test with no report yet gives no tally, and whether the test's stored report calls it
-        // unreliable comes from that report, not from the tally.
         const reported = new Set(own(tables.reports).map((r) => r.assessmentId));
         const unreliable = new Set(own(tables.results).filter((r) => r.unreliable).map((r) => r.assessmentId));
         return own(tables.skillTests).filter((t) => t.childId === childId && reported.has(t.assessmentId)).map((t) => ({ ...t, unreliable: unreliable.has(t.assessmentId) }));
@@ -270,7 +236,6 @@ export function memoryParentViewReaders(tables: MemoryParentViewTables) {
       },
       async workbookStandards(workbookId) {
         read("questions");
-        // As the database: a parent reads only the questions of a shipped workbook of the family.
         const shipped = own(tables.workbooks).some((w) => (w.id ?? `wb-${w.childId}-${w.number}`) === workbookId && w.status === "shipped");
         if (!shipped) return [];
         return [...new Set(own(tables.questions).filter((q) => q.workbookId === workbookId).flatMap((q) => q.standard ?? []))];
@@ -289,7 +254,6 @@ export function memoryParentViewReaders(tables: MemoryParentViewTables) {
         return own(tables.mistakes).filter((r) => r.childId === childId && Date.parse(r.at) >= since).map(({ standard, cause, at }) => ({ standard, cause, at }));
       },
       async pinSet() {
-        // As the server: a PIN that cannot be read is null, not an error.
         reads.pin++;
         if (tables.fail?.includes("pin")) return null;
         return tables.pinSet === undefined ? true : tables.pinSet;

@@ -25,7 +25,7 @@ function fact(style: Style, lower: number, upper: number) {
       ? `x^2=${upper * upper}, x`
       : style === "shifted"
         ? `(x${sign(h / 2)})^2=${(r * r) / 4}, x`
-        : `x^2${sign(h)}x=${rhs}, x`;
+        : `x^2${h === 1 ? "+x" : h === -1 ? "-x" : sign(h) + "x"}=${rhs}, x`;
   const value = `${lower}, ${upper}`;
   const answer: Answer = { parts: [{ name: "answer", kind: "quadratic-solutions", value }] };
   const lines = style === "odd" || style === "even" ? [`${rhs} + (${h}/2) × (${h}/2) = ${r * r}/4`] : [];

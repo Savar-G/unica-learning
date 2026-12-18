@@ -35,7 +35,6 @@ async function make(o = fixture()) {
   return {...o, draft:r.draft};
 }
 
-// A failing assertion must show a checked but off-skill item, not a schema error.
 describe("the approved skill audit", () => {
   it.each(approvedSkillIds())("builds and checks %s with its operand and representation rules", skill => {
     const level = skill.startsWith("K") ? 3 : (Number(skill[0]) - 1) * 3 + 4;
@@ -72,11 +71,8 @@ it("retains five Friday questions and gives every Challenge more reasoning than 
   const failures = draft.pages.flatMap(p=>p.questions.filter(q=>q.check.status === "failed").map(q=>({page:p.number,slot:q.slot,skill:q.itemPlan?.item.skill,reason:q.check})));
   expect(failures,JSON.stringify(failures)).toEqual([]);
   for (const day of [5,10]) expect(draft.pages.filter(p=>p.day===day).flatMap(p=>p.questions).filter(q=>q.part==="friday-5").length).toBe(5);
-  // #489: every Challenge comes from the hardest step reached that day, so Day 10's is above Day 1's.
   const challenges = draft.pages.flatMap(p=>p.questions.filter(q=>q.place==="challenge").map(q=>({q,day:p.day!})));
   expect(challenges.length).toBeGreaterThanOrEqual(20);
-  // The book check's Challenge rules (#489): each page's first question on the hardest step reached that day, every
-  // question harder than that day's practice of its step.
   const challengeIssues=workbookQuality(draft.pages).issues.filter(i=>i.kind==="challenge");
   expect(challengeIssues,JSON.stringify(challengeIssues)).toEqual([]);
   const firsts = challenges.filter(({q})=>q.number===1);
@@ -102,8 +98,6 @@ it("retains the saved policy and examples through generation and editing",async(
   const q=storyPage.questions.find(q=>q.itemPlan?.source==="story")!;
   const before=o.ai.requests.length;
   const edited=await reviseWorkbookPage(o.input,o.deps,storyPage,{question:q.number,note:"Use plain words. Keep the numbers."});
-  // (The writer edits no story text, Codex at cb78c56b, B1 final: an edit of a story asks it nothing and keeps code's
-  // words, its numbers and its operation.)
   expect(o.ai.requests.length).toBe(before);
   expect(edited.questions.find(x=>x.number===q.number)!.package!.text).toBe(q.package!.text);
   expect(edited.questions.find(x=>x.number===q.number)!.package!.operation).toEqual(q.package!.operation);
@@ -112,8 +106,6 @@ it("retains the saved policy and examples through generation and editing",async(
   const kept=await reviseWorkbookPage(o.input,{...o.deps,ai:renumber},storyPage,{question:q.number,note:"Keep the numbers."});
   expect(numbers(kept.questions.find(x=>x.number===q.number)!.package!.text)).toBe(numbers(q.itemPlan!.item.text));
   expect(renumber.requests).toHaveLength(0);
-  // A manual edit of a story's words is refused (Codex at 09a095cd: "Mia" to "Ben", "How many crayons" to "How many
-  // boxes" saved with code's key).
   const text = q.itemPlan!.item.text;
   const who = /\b([A-Z][a-z]+)\b/.exec(text.replace(/^(?:A|An|The|How|What)\b/, ""))![1];
   const thing = /How many ([a-z]+)/.exec(text)?.[1];
@@ -249,14 +241,12 @@ it("keeps uncovered U14 skills on the existing writer and preserves their policy
   const result=planWorkbook(samplePlanInput(c,sampleChild(c,"U14")!,"first"));
   if(!result.ok)throw new Error(result.reason);
   o.input.plan={...result.plan,days:result.plan.days.slice(0,1)};
-  // Make the warm-up fluency skill uncovered (no step templates) so it stays on the existing writer.
   const uncovered=new Set(result.plan.days[0].pages[0].parts.find(p=>p.kind==="warm-up")!.skills);
   o.input.curriculum=Object.assign(Object.create(c),{
     skillSteps:(id:string)=>uncovered.has(id) ? (c.skillSteps(id) ?? []).map(s=>({...s,templates:[]})) : c.skillSteps(id),
   });
   const {draft}=await make(o);
   const questions=draft.pages.flatMap(p=>p.questions);
-  // #489: the level's covered skills come from their step templates; an uncovered skill keeps the existing writer.
   expect(questions.some(q=>q.itemPlan?.template && q.package?.skill.skills.includes("4.5-multiply-1-digit"))).toBe(true);
   expect(questions.some(q=>q.existing && q.place==="warm-up")).toBe(true);
   expect(questions.filter(q=>q.check.status==="failed").map(q=>q.check)).toEqual([]);

@@ -8,7 +8,7 @@ vi.mock("@/lib/family-time-server", () => ({ loadFamilyZone: async () => "Americ
 
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1";
 const TABLET = "Mozilla/5.0 (Linux; Android 14; SM-X710) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";
-// iPadOS Safari asks for the desktop site by default, so the server sees a Mac.
+// External (iPadOS Safari): requests desktop site by default, sending a macOS User-Agent to the server.
 const IPAD_AS_MAC = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15";
 
 const BOOK = "6f1c2a3b-0000-4000-8000-000000000001";
@@ -19,7 +19,6 @@ const state = vi.hoisted(() => ({
   remembered: null as string | null,
   dashboard: true,
   qr: [] as string[],
-  // Children whose Workbooks page shows their page history; a child in `broken` fails that read.
   history: ["c1"] as string[],
   broken: [] as string[],
   pageReads: [] as { child: string; dashboard: boolean }[],
@@ -55,7 +54,6 @@ vi.mock("@/lib/scan-photo-server", () => ({
         from: (table: string) => ({
           select: () => ({
             eq: () => {
-              // A page's QR code names workbook 1 of Leo (c2): Day 4 is pages 10 to 13.
               if (table === "workbook_pages") return Promise.resolve(result([10, 11, 12, 13, 14].map((n) => ({ id: `p${n}`, page_number: n, day_label: n < 14 ? "Day 4" : "Day 5" }))));
               return {
                 order: async () => result(kids),
@@ -98,7 +96,6 @@ it("asks a desktop for a phone, with a QR code of the page's address only and th
   const out = await render();
   expect(out).toContain("Please take a picture with your phone");
   expect(out).not.toContain("camera flow");
-  // D-273: the pages from the phone, live, beside the code, on the child in view.
   expect(out).toContain("pages from the phone: Leo, Iris");
   expect(state.qr).toEqual(["http://localhost:3000/account/scan"]);
   expect(out).toContain("<svg>qr</svg>");
@@ -136,7 +133,6 @@ it("keeps the scan gate: a family scanning is not released to gets the 404 on ev
 
 it("opens Scan pages on the page a QR code named, for that page's child", async () => {
   expect(await render({ w: BOOK, p: "12" })).toContain("camera flow: Leo, Iris · Page 12 · Day 4");
-  // Anything that is not a workbook id and a page number names no page.
   expect(await render({ w: "not-an-id", p: "12" })).toContain("camera flow: Iris, Leo<");
 });
 
@@ -159,10 +155,8 @@ it("carries no page on Take the pictures on this device when the address names n
 it("links See all pages only for a child whose Workbooks page shows the history, by that page's own read (#915)", async () => {
   expect(await render()).toContain('data-history="c1">camera flow');
   expect(state.pageReads).toEqual([{ child: "c1", dashboard: true }, { child: "c2", dashboard: true }]);
-  // A failed read keeps the history on the scan screen.
   state.broken = ["c1"];
   expect(await render()).toContain('data-history="">');
-  // No dashboard: the Workbooks page is not found, so no child gets the link.
   state.broken = []; state.dashboard = false;
   expect(await render()).toContain('data-history="">');
   state.ua = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36";

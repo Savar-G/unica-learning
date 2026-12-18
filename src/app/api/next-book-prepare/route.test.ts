@@ -8,19 +8,21 @@ import { setProductObserver } from "@/lib/product-monitoring";
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [], set: () => {} }) }));
 
-// The next-book cron route (#476): its secret, its dry run, the step's budget, and no email. The step itself is tested in
-// src/lib/next-book-step.test.ts; here it is a fake, except in the stalled-read case, which runs the real step server.
 const h = vi.hoisted(() => ({
   real: false,
-  stalledRequests: 0,
+  stalledRequest: vi.fn<() => void>(),
   create: vi.fn(),
   run: vi.fn(),
   send: vi.fn(),
   admin: vi.fn(),
   after: vi.fn<(work: () => Promise<unknown>) => void>(),
+  capture: vi.fn<(event: { monitorSlug: string; status: string }, config?: unknown) => string>(event => event.monitorSlug + "-id"),
+  flush: vi.fn(async () => true),
   claimAlerts: vi.fn(),
+  claimStarts: vi.fn(),
   v2Server: vi.fn(),
 }));
+vi.mock("@sentry/nextjs", () => ({ captureCheckIn: h.capture, flush: h.flush }));
 vi.mock("next/server", async (importOriginal) => ({
   ...await importOriginal<typeof import("next/server")>(),
   after: h.after,
@@ -28,13 +30,14 @@ vi.mock("next/server", async (importOriginal) => ({
 vi.mock("@/lib/supabase-auth", () => ({
   adminClient: (signal?: AbortSignal, options?: { retry?: boolean }) => {
     h.admin(signal, options);
-    if (process.env.VERCEL_ENV === "production") return { rpc: h.claimAlerts };
+    if (process.env.VERCEL_ENV === "production") return {
+      rpc: (name: string, args: unknown) => name === "claim_workbook_start_alerts" ? h.claimStarts(args) : h.claimAlerts(),
+    };
     if (!(h.real && signal && options?.retry === false)) return null;
-    // Every request stalls until its signal aborts, as a database that does not answer.
     return createClient<Database>("https://fixture.invalid", "synthetic-key", {
       auth: { persistSession: false }, db: { retry: false },
       global: { fetch: (_input, init) => {
-        h.stalledRequests++;
+        h.stalledRequest();
         const stop = AbortSignal.any([signal, ...(init?.signal ? [init.signal] : [])]);
         return new Promise<Response>((_, reject) => stop.addEventListener("abort", () => reject(stop.reason), { once: true }));
       } },
@@ -62,8 +65,12 @@ beforeEach(() => {
   vi.stubEnv("CRON_SECRET", "cron");
   vi.stubEnv("VERCEL_ENV", "");
   vi.stubEnv("SLACK_PRODUCT_ALERTS_WEBHOOK_URL", "");
+  vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "families");
+  vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "");
   h.real = false;
-  h.stalledRequests = 0;
+  h.stalledRequest.mockReset();
+  h.claimAlerts.mockReset().mockResolvedValue({ data: [], error: null });
+  h.claimStarts.mockReset().mockResolvedValue({ data: { state: "unchanged", count: 0, oldest_minutes: 0, missed: false }, error: null });
 });
 afterEach(() => { setProductObserver(null); vi.unstubAllEnvs(); vi.useRealTimers(); });
 
@@ -102,15 +109,17 @@ describe("the next-book cron route", () => {
   });
 
   it("answers off when the switch is off, and hides a stopped step's details", async () => {
+    vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "");
     h.create.mockReturnValue(null);
     expect(await (await post()).json()).toEqual({ ok: true, status: "off" });
+    expect(h.create).not.toHaveBeenCalled();
+    vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "families");
     h.create.mockReturnValue({ run: async () => { throw new Error("private family diagnostic"); } });
     const res = await post();
     expect(res.status).toBe(500);
     expect(JSON.stringify(await res.json())).not.toContain("private family diagnostic");
   });
 
-  // UNI-260: the day-7 v2 phase runs after the v1 step only while WORKBOOK_V2_NEXT_BOOK is "test-only".
   it("runs the v1 step first and then the day-7 v2 phase when its switch is on, inside the step's budget, and answers counts only", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 10, 9, 18) });
     const order: string[] = [];
@@ -136,7 +145,6 @@ describe("the next-book cron route", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 10, 9, 18) });
     vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
     const answer = { status: "ran", due: 3, prepared: 3, skipped: 0, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes: { queued: 3 } };
-    // The v1 step uses 15 of the 55 seconds: 40 are left, under the v2 reserve of 45.
     h.create.mockReturnValue({ run: h.run.mockImplementation(async () => { vi.setSystemTime(Date.now() + 15_000); return answer; }) });
     const due = vi.fn(async () => []);
     const make = vi.fn();
@@ -191,14 +199,18 @@ describe("the next-book cron route", () => {
     h.real = true;
     vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "families");
     const started = Date.now();
+    const entered = Promise.withResolvers<void>();
+    h.stalledRequest.mockImplementationOnce(entered.resolve);
     let answeredAt = 0;
     const answer = post().then(async (res) => { answeredAt = Date.now(); return res.json(); });
+    await Promise.race([entered.promise, answer]);
+    expect(h.stalledRequest).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60_000);
     expect(await answer).toMatchObject({ ok: true, status: "ran", timedOut: true, prepared: 0 });
     expect(answeredAt - started).toBeLessThan(55_000);
-    expect(h.stalledRequests).toBe(1);
+    expect(h.stalledRequest).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(30_000);
-    expect(h.stalledRequests).toBe(1);
+    expect(h.stalledRequest).toHaveBeenCalledTimes(1);
     expect(h.send).not.toHaveBeenCalled();
   });
 });
@@ -206,13 +218,115 @@ describe("the next-book cron route", () => {
 describe("workbook job alerts on the cron route", () => {
   beforeEach(() => {
     vi.stubEnv("VERCEL_ENV", "production");
+    vi.stubEnv("NEXT_BOOK_PREPARE_ENABLED", "");
     vi.stubEnv("SLACK_PRODUCT_ALERTS_WEBHOOK_URL", "https://hooks.slack.com/services/test/alerts/example");
     h.create.mockReturnValue(null);
   });
 
   const finishRequest = async () => {
-    for (const [work] of h.after.mock.calls) await work();
+    for (const [i, [work]] of h.after.mock.calls.entries()) {
+      if (h.after.mock.results[i].type === "return") await work();
+    }
   };
+
+  const checks = () => h.capture.mock.calls.filter(([event]) => event.monitorSlug === "workbook-alert-checks");
+  const statuses = () => checks().map(([event]) => event.status);
+
+  it("reports success only after both alert reads finish, even when the route already returned 200", async () => {
+    const pending = Promise.withResolvers<unknown>();
+    h.claimStarts.mockReturnValueOnce(pending.promise);
+    expect((await post()).status).toBe(200);
+    expect(statuses()).toEqual(["in_progress"]);
+    expect(checks()[0][1]).toEqual({
+      schedule: { type: "crontab", value: "*/15 * * * *" }, timezone: "Etc/UTC",
+      checkinMargin: 5, maxRuntime: 2, failureIssueThreshold: 3, recoveryThreshold: 1,
+    });
+    const finishing = finishRequest();
+    await vi.waitFor(() => expect(h.claimAlerts).toHaveBeenCalledOnce());
+    expect(statuses()).toEqual(["in_progress"]);
+    pending.resolve({ data: { state: "unchanged", count: 0, oldest_minutes: 0, missed: false }, error: null });
+    await finishing;
+    expect(statuses()).toEqual(["in_progress", "ok"]);
+    expect(checks()[1][0]).toMatchObject({ checkInId: "workbook-alert-checks-id" });
+    expect(h.flush.mock.invocationCallOrder.at(-1)).toBeGreaterThan(h.capture.mock.invocationCallOrder.at(-1)!);
+  });
+
+  it("never confirms a skipped or unscheduled production check", async () => {
+    await post("", null);
+    await post("?dry=1");
+    vi.stubEnv("VERCEL_ENV", "preview");
+    await post();
+    expect(statuses()).toEqual([]);
+    vi.stubEnv("VERCEL_ENV", "production");
+    h.after.mockImplementationOnce(() => { throw Error("cannot schedule"); });
+    setProductObserver(vi.fn());
+    expect((await post()).status).toBe(200);
+    expect(statuses()).toEqual(["in_progress", "error"]);
+    vi.stubEnv("SLACK_PRODUCT_ALERTS_WEBHOOK_URL", "");
+    await post();
+    await finishRequest();
+    expect(statuses()).toEqual(["in_progress", "error", "in_progress", "error"]);
+    expect(h.admin).not.toHaveBeenCalled();
+  });
+
+  it("rejects a malformed job count, then records the next successful check", async () => {
+    const observe = vi.fn();
+    setProductObserver(observe);
+    h.claimAlerts.mockResolvedValueOnce({ data: [
+      { reason: "failed", job_count: "PRIVATE" }, { reason: "waiting", job_count: 1 },
+    ], error: null });
+    for (let i = 0; i < 2; i++) {
+      await post();
+      await finishRequest();
+      h.after.mockClear();
+    }
+    expect(statuses()).toEqual(["in_progress", "error", "in_progress", "ok"]);
+    expect(observe.mock.calls).toEqual([
+      [{ code: "workbook.job_waiting", attributes: { count: 1 } }],
+      [{ code: "workbook.alert_check_failed", attributes: {} }],
+    ]);
+    expect(JSON.stringify(checks())).not.toContain("PRIVATE");
+  });
+
+  it("alerts on a stalled start and recovery after the request, even with preparation off", async () => {
+    vi.stubEnv("REPORT_V2_ENABLED", "on");
+    const observe = vi.fn();
+    setProductObserver(observe);
+    for (const [state, count, oldest_minutes, missed] of [
+      ["opened", 2, 60, true], ["unchanged", 2, 60, false], ["recovered", 0, 0, false],
+    ]) {
+      h.claimStarts.mockResolvedValueOnce({ data: { state, count, oldest_minutes, missed, name: "PRIVATE" }, error: null });
+      expect(await (await post()).json()).toEqual({ ok: true, status: "off" });
+      await finishRequest();
+      h.after.mockClear();
+    }
+    expect(h.claimStarts).toHaveBeenCalledWith({ p_report_enabled: true });
+    expect(observe.mock.calls).toEqual([
+      [{ code: "workbook.start_check_missed", attributes: {} }],
+      [{ code: "workbook.start_stalled", attributes: { count: 2, oldestMinutes: 60 } }],
+      [{ code: "workbook.start_recovered", attributes: {} }],
+    ]);
+  });
+
+  it.each([
+    { data: null, error: { message: "PRIVATE" } },
+    { data: { state: "opened", count: 0, oldest_minutes: 0, missed: false }, error: null },
+    { data: { state: "recovered", count: 3, oldest_minutes: 15, missed: false }, error: null },
+    { data: { state: ["opened"], count: 1, oldest_minutes: 60, missed: false }, error: null },
+  ])("reports a failed start check without hiding other job alerts", async reply => {
+    const observe = vi.fn();
+    setProductObserver(observe);
+    h.claimStarts.mockResolvedValueOnce(reply);
+    h.claimAlerts.mockResolvedValueOnce({ data: [{ reason: "waiting", job_count: 1 }], error: null });
+    expect((await post()).status).toBe(200);
+    await finishRequest();
+    expect(observe.mock.calls.flat()).toEqual(expect.arrayContaining([
+      { code: "workbook.start_check_failed", attributes: {} },
+      { code: "workbook.job_waiting", attributes: { count: 1 } },
+    ]));
+    expect(observe).toHaveBeenCalledTimes(2);
+    expect(statuses()).toEqual(["in_progress", "error"]);
+  });
 
   it("reports only the new job counts even when next-book preparation is off", async () => {
     const observe = vi.fn();
@@ -245,6 +359,7 @@ describe("workbook job alerts on the cron route", () => {
     await post();
     await finishRequest();
     expect(h.claimAlerts).not.toHaveBeenCalled();
+    expect(h.claimStarts).not.toHaveBeenCalled();
   });
 
   it("reports a check failure without sending database details or changing the cron response", async () => {
@@ -254,11 +369,10 @@ describe("workbook job alerts on the cron route", () => {
     expect(await (await post()).json()).toEqual({ ok: true, status: "off" });
     await finishRequest();
     expect(observe.mock.calls).toEqual([[{ code: "workbook.alert_check_failed", attributes: {} }]]);
+    expect(statuses()).toEqual(["in_progress", "error"]);
   });
 });
 
-// The route must not reach email delivery through any code import, so it never counts as a sender for the plan-gate guard.
-// `import type` carries no code (database.ts takes types from reminders.ts), so it is not followed, as in that guard.
 function resolve(from: string, spec: string): string | null {
   const base = spec.startsWith("@/") ? path.posix.join("src", spec.slice(2)) : spec.startsWith(".") ? path.posix.join(path.posix.dirname(from), spec) : null;
   if (!base) return null;
@@ -286,4 +400,25 @@ it("imports no email delivery module, directly or through any module it imports,
   expect(files.has("src/lib/next-book-step.ts")).toBe(true);
   for (const delivery of ["src/lib/email-delivery.ts", "src/lib/email-resend.ts", "src/lib/workbook-email-server.ts"]) expect(files.has(delivery), delivery).toBe(false);
   expect([...files].filter((f) => /\bfetch\(\s*["'`]https:\/\/api\.resend\.com/.test(readFileSync(f, "utf8")))).toEqual([]);
+});
+
+describe("the daily note about a child placed below the levels sold", () => {
+  const ran = (outcomes: Record<string, number>) => ({ status: "ran", due: 1, prepared: 0, skipped: 1, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes });
+  async function alerts(at: number, outcomes: Record<string, number>) {
+    vi.useFakeTimers({ toFake: ["Date"], now: at });
+    const seen: unknown[] = [];
+    setProductObserver((event) => { seen.push(event); });
+    h.run.mockResolvedValue(ran(outcomes));
+    h.create.mockReturnValue({ run: h.run });
+    expect((await post()).status).toBe(200);
+    return seen.filter((event) => (event as { code: string }).code === "workbook.v2_book_failed");
+  }
+  const lower = { "refused:placed-lower": 1 };
+  it("goes out once a day, with no child or family in it", async () => {
+    expect(await alerts(Date.UTC(2026, 11, 18, 16, 3), lower)).toEqual([{ code: "workbook.v2_book_failed", attributes: { step: "level" } }]);
+    for (const [hour, minute] of [[15, 59], [16, 15], [16, 45], [17, 0], [4, 3]]) expect(await alerts(Date.UTC(2026, 11, 18, hour, minute), lower), `${hour}:${minute}`).toEqual([]);
+  });
+  it("does not go out when no child was left out for it", async () => {
+    expect(await alerts(Date.UTC(2026, 11, 18, 16, 3), { queued: 1 })).toEqual([]);
+  });
 });

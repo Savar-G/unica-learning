@@ -1,4 +1,3 @@
-// Read JSON only. Bundle the trusted TypeScript audit, never source expressions as host code.
 import { build } from "esbuild";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

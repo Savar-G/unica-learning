@@ -4,14 +4,10 @@ import {
   type CheckAnswerRow, type CheckAttemptRow, type PlacementCheckInput,
 } from "@/lib/admin-placement-check";
 
-// Families > Placement check (UNI-334): the bands, the per-child comparison, the level rollup and the questions whose
-// test answers disagree with the Workbook 1 marks. Every test builds its own rows, so the order they run in never matters.
-
 const REAL = "33333333-3333-4333-8333-333333333333";
 const TEST = "11111111-1111-4111-8111-111111111111";
 const TEAM = "22222222-2222-4222-8222-222222222222";
 
-/** The input with plain arrays, so a test can add rows. */
 type Input = { [K in keyof PlacementCheckInput]: PlacementCheckInput[K] extends readonly (infer E)[] ? E[] : PlacementCheckInput[K] };
 
 interface Kid {
@@ -19,17 +15,11 @@ interface Kid {
   parentId?: string;
   name: string;
   start?: { levelId: string; topicId: string } | null;
-  /**
-   * Week 1 first-try results, each on a topic (by code; `key` is the stable topic id, `key-<code>` by default, and
-   * `snapshot` the frozen level it was printed from); "unknown" is a sheet without enough marks.
-   */
   sheets?: { topic: string; result: "mastered" | "repeat" | "unknown"; day?: number; attempt?: number; key?: string; snapshot?: string }[];
-  /** Answers by code; `topicKey` defaults to `key-<code>` and `snapshotName` to the test snapshot. */
   answers?: (Omit<CheckAnswerRow, "attemptId" | "topicKey" | "snapshotName"> & Partial<Pick<CheckAnswerRow, "topicKey" | "snapshotName">>)[];
   noBook?: boolean;
 }
 
-/** The rows of a set of children, as the loader would read them. Level ids are "lvl-<level>" from the topic code. */
 function rowsOf(kids: Kid[], excluded: string[] = []): Input {
   const input: Input = { excludedParentIds: excluded, children: [], attempts: [], answers: [], workbooks: [], sheets: [], results: [], sheetTopics: [] };
   for (const k of kids) {
@@ -53,7 +43,6 @@ function rowsOf(kids: Kid[], excluded: string[] = []): Input {
   return input;
 }
 
-/** `mastered` mastered sheets and `repeat` repeat sheets, all on one topic. */
 const sheets = (mastered: number, repeat: number, topic = "3-4") => [
   ...Array.from({ length: mastered }, () => ({ topic, result: "mastered" as const, day: 1 })),
   ...Array.from({ length: repeat }, () => ({ topic, result: "repeat" as const, day: 2 })),
@@ -68,15 +57,15 @@ describe("the bands", () => {
   });
 
   it.each([
-    [49, 50, "too_low"], // 98%
-    [10, 10, "too_low"], // 100%
-    [4, 10, "too_high"], // 40%
-    [0, 10, "too_high"], // 0% of enough marked sheets
-    [3, 4, "started_right"], // 75%
-    [6, 10, "started_right"], // 60%, the lower edge
-    [9, 10, "started_right"], // 90%, the upper edge
-    [59, 100, "too_high"], // just under 60%
-    [91, 100, "too_low"], // just over 90%
+    [49, 50, "too_low"],
+    [10, 10, "too_low"],
+    [4, 10, "too_high"],
+    [0, 10, "too_high"],
+    [3, 4, "started_right"],
+    [6, 10, "started_right"],
+    [9, 10, "started_right"],
+    [59, 100, "too_high"],
+    [91, 100, "too_low"],
   ] as const)("%i of %i marked sheets mastered is %s", (mastered, marked, band) => {
     expect(placementBand(mastered, marked)).toBe(band);
   });
@@ -138,7 +127,6 @@ describe("each child: the start the test chose against the Week 1 first tries", 
 
   it("leaves out a Clear (no start) and keeps the start the book was built from", () => {
     const input = rowsOf([{ childId: "clear", name: "Clear", start: null, sheets: sheets(4, 0) }, { childId: "c", name: "C", sheets: sheets(4, 0) }]);
-    // A retake after Workbook 1 was made does not replace the start the book came from.
     input.attempts.push({ attemptId: "retake", parentId: REAL, childId: "c", completedAt: "2026-12-01T00:00:00.000Z", start: { levelId: "lvl-5", topicId: "5-1" }, workingLevel: null, reportOnly: true, committedStart: false });
     const check = buildPlacementCheck(input);
     expect(check.children.map((c) => c.childId)).toEqual(["c"]);
@@ -178,7 +166,6 @@ describe("test families", () => {
 
   it("leaves out a test family's rows even when they name a real child", () => {
     const input = rowsOf([{ childId: "real", name: "Real child", sheets: sheets(3, 1) }], [TEST]);
-    // Rows that belong to a test family but point at the real child never move its numbers.
     input.results.push({ workbookId: "wb-real", parentId: TEST, childId: "real", sheetId: "real-s3", attempt: 1, result: "mastered" });
     input.attempts.push({ attemptId: "fake", parentId: TEST, childId: "real", completedAt: "2026-11-19T00:00:00.000Z", start: { levelId: "lvl-8", topicId: "8-1" }, workingLevel: null, reportOnly: false, committedStart: true });
     expect(childOf(input, "real")).toMatchObject({ attemptId: "att-real", mastered: 3, marked: 4, band: "started_right" });
@@ -187,7 +174,6 @@ describe("test families", () => {
 
 describe("test questions that disagree with Workbook 1", () => {
   it("finds wrong answers on breezed topics and right answers on struggled topics, most disagreements first", () => {
-    // Topic 3-4: 2 of 2 mastered (breezed). Topic 3-5: 0 of 2 mastered (struggled). Topic 3-6: 1 of 2 (started right).
     const week1 = [...sheets(2, 0, "3-4"), ...sheets(0, 2, "3-5"), ...sheets(1, 1, "3-6")];
     const input = rowsOf([
       { childId: "a", name: "A", sheets: week1, answers: [
@@ -206,7 +192,6 @@ describe("test questions that disagree with Workbook 1", () => {
       { questionId: "q-wrong-breezed", levelId: "lvl-3", topicId: "3-4", topicKey: "key-3-4", compared: 2, disagreements: 2, wrongButBreezed: 2, rightButStruggled: 0, rate: 100 },
       { questionId: "q-right-struggled", levelId: "lvl-3", topicId: "3-5", topicKey: "key-3-5", compared: 2, disagreements: 1, wrongButBreezed: 0, rightButStruggled: 1, rate: 50 },
     ]);
-    // Ids and counts only: no question words reach the page.
     for (const q of questions) expect(Object.keys(q).sort()).toEqual(["compared", "disagreements", "levelId", "questionId", "rate", "rightButStruggled", "topicId", "topicKey", "wrongButBreezed"]);
   });
 
@@ -226,7 +211,6 @@ describe("which attempt placed Workbook 1 (the persisted start decision)", () =>
 
   it("never lets a report-only retake finished before the book take credit for it", () => {
     const input = rowsOf([{ childId: "c", name: "C", sheets: sheets(4, 0) }]);
-    // Newer than the committed attempt and still before the book: the old newest-before-the-book rule would pick it.
     input.attempts.push(attempt("retake", "c", "2026-11-21T10:00:00.000Z", { reportOnly: true, committedStart: true }));
     input.answers.push(answer("retake", false));
     const check = buildPlacementCheck(input);
@@ -256,7 +240,6 @@ describe("which attempt placed Workbook 1 (the persisted start decision)", () =>
   it("leaves an unlinked workbook (no committed attempt) out of the bands and the question counts", () => {
     const input = rowsOf([
       { childId: "linked", name: "Linked", sheets: sheets(3, 1), answers: [{ questionId: "q1", levelId: "lvl-3", topicId: "3-4", right: false }] },
-      // A legacy start (UNI-264 map) or a report: the book exists, no attempt wrote its start.
       { childId: "legacy", name: "Legacy", sheets: sheets(4, 0), answers: [{ questionId: "q1", levelId: "lvl-3", topicId: "3-4", right: false }] },
       { childId: "report", name: "Report", sheets: sheets(0, 4), answers: [{ questionId: "q1", levelId: "lvl-3", topicId: "3-4", right: true }] },
     ]);
@@ -265,7 +248,6 @@ describe("which attempt placed Workbook 1 (the persisted start decision)", () =>
     expect(check.children.map((c) => c.childId)).toEqual(["linked"]);
     expect(check.totals).toEqual({ children: 1, started_right: 1, too_high: 0, too_low: 0, pending: 0 });
     expect(check.levels).toEqual([{ levelId: "lvl-3", label: "Level 3", started_right: 1, too_high: 0, too_low: 0, pending: 0, total: 1 }]);
-    // Only the linked child's answer was compared; it agrees (wrong on a started-right topic is not a disagreement).
     expect(check.questions).toEqual([]);
   });
 
@@ -285,9 +267,6 @@ describe("which attempt placed Workbook 1 (the persisted start decision)", () =>
 });
 
 describe("topics compared by their stable id across freezes", () => {
-  // The test pinned level-3-test-v1, where "fractions" was topic 3-4 and "decimals" 3-5. A later freeze (level-3-v2)
-  // put decimals first, so the book's sheets call decimals 3-4 and fractions 3-5. The child breezed fractions and
-  // struggled with decimals.
   const week1 = [
     ...sheets(2, 0, "3-5").map((s) => ({ ...s, key: "fractions", snapshot: "level-3-v2" })),
     ...sheets(0, 2, "3-4").map((s) => ({ ...s, key: "decimals", snapshot: "level-3-v2" })),
@@ -298,7 +277,6 @@ describe("topics compared by their stable id across freezes", () => {
       { questionId: "q-fractions", levelId: "lvl-3", topicId: "3-4", topicKey: "fractions", right: true },
       { questionId: "q-decimals", levelId: "lvl-3", topicId: "3-5", topicKey: "decimals", right: false },
     ] }]);
-    // By code alone, q-fractions (3-4) would meet the struggled decimals sheets and q-decimals (3-5) the breezed fractions.
     expect(buildPlacementCheck(input).questions).toEqual([]);
   });
 

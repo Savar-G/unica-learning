@@ -1,0 +1,67 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { join } from "node:path";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { verifiedRun } from "./check-receipt.mjs";
+
+function fixture(t) {
+  const root = mkdtempSync(join(tmpdir(), "check-receipt-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, {cwd: root, encoding: "utf8"}).trim();
+  const write = (path, content) => writeFileSync(join(root, path), content);
+  git("init", "-q");
+  git("config", "user.name", "Test");
+  git("config", "user.email", "test@example.invalid");
+  git("config", "commit.gpgsign", "false");
+  write(".gitignore", "node_modules/\n");
+  write("code", "one");
+  mkdirSync(join(root, "node_modules"));
+  const install = () => write("node_modules/.package-lock.json", "{}");
+  install();
+  git("add", ".");
+  git("commit", "-qm", "one");
+  const head = git("rev-parse", "HEAD");
+  const moveBase = () => git("update-ref", "refs/remotes/origin/main", "HEAD");
+  moveBase();
+  git("commit", "--allow-empty", "-qm", "two");
+  const push = `refs/heads/main ${git("rev-parse", "HEAD")} refs/heads/main ${head}\n`;
+  const check = (stdin, run = () => ({ok:true}), now = 100) =>
+    verifiedRun({ root, stdin, run, now: () => now, env: {} });
+  return { root, git, check, write, push, moveBase };
+}
+
+test("only one push of the verified clean checkout can reuse its recent success", async t => {
+  const { check, push } = fixture(t);
+  const unexpected = () => assert.fail("duplicated verification");
+  assert.ok((await check()).ok);
+  assert.equal(await check(push, unexpected), null);
+  assert.ok((await check(push)).ok);
+  await check();
+  assert.ok((await check(push, undefined, 1000000)).ok);
+  await check();
+  assert.ok((await check(push.replace(/ [a-f0-9]{40} /, " " + "1".repeat(40) + " "))).ok);
+  await check();
+  assert.ok((await check(push + push)).ok);
+});
+
+test("dirty, failed, changed during validation, reinstalled and updated base all repeat checks", async t => {
+  const { root, git, check, write, push, moveBase } = fixture(t);
+  await check();
+  write("scratch", "extra");
+  assert.ok((await check(push)).ok);
+  rmSync(join(root, "scratch"));
+  await check();
+  await check(undefined, () => ({ ok: false }));
+  assert.ok((await check(push)).ok);
+  await check(undefined, () => { write("code", "two"); return {ok:true}; });
+  git("restore", "code");
+  assert.ok((await check(push)).ok);
+  await check();
+  write("node_modules/.package-lock.json", "{ }");
+  assert.ok((await check(push)).ok);
+  await check();
+  moveBase();
+  assert.ok((await check(push)).ok);
+});

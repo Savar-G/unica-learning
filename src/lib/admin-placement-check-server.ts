@@ -9,18 +9,9 @@ import {
   type PlacementCheck, type PlacementCheckInput,
 } from "@/lib/admin-placement-check";
 
-// Families > Placement check (UNI-334): the rows the page compares, read once per page load (no polling). Call it only
-// after requireAdmin. Workbooks, Week 1 sheets, sheet results and child names are read with the admin's own session (the
-// admin policies); the v2 placement attempts and the frozen levels are service-role only, so they are read with the
-// secret key. Test and team families (test_accounts and admin_team_ids()) are left out of every row as soon as it is
-// read, before any later read uses it, and again in buildPlacementCheck, whatever the "Show test families" switch says:
-// this page is only numbers. The left-out ids never go into a request URL, so their number has no limit.
-
-/** Rows per page of a read; PostgREST caps each response. */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 const PAGE = 500;
-/** Ids per `in` filter, so a request URL stays short. */
 const CHUNK = 100;
-/** Chunk reads of one kind in flight at once. */
 const CONCURRENCY = 4;
 
 type Paged<R> = { range: (from: number, to: number) => PromiseLike<{ data: R[] | null; error: { message: string } | null }> };
@@ -35,7 +26,6 @@ async function allPages<R>(what: string, read: () => Paged<R>): Promise<R[]> {
   }
 }
 
-/** Every row of `read` for the ids, CHUNK ids per request and at most CONCURRENCY requests at once, in chunk order. */
 async function byChunks<R>(ids: Iterable<string>, what: string, read: (chunk: string[]) => Paged<R>): Promise<R[]> {
   const list = [...new Set(ids)].sort();
   const chunks: string[][] = [];
@@ -56,12 +46,10 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "obj
 const isText = (v: unknown): v is string => typeof v === "string" && v.length > 0;
 const RESULTS = new Set(["mastered", "repeat", "unknown"]);
 
-/** The start of a stored placement result: a level id and a topic code, or null (a Clear, or an unreadable value). */
 function readStart(value: unknown): CheckAttemptRow["start"] {
   return isRecord(value) && isText(value.levelId) && isText(value.topicId) ? { levelId: value.levelId, topicId: value.topicId } : null;
 }
 
-/** The snapshot an attempt pinned for each level (assessment_v2_attempts.ladder_versions, PinnedLevel). */
 type Pin = { snapshotId: string; snapshotName: string };
 function readPins(value: unknown): Map<string, Pin> {
   const pins = new Map<string, Pin>();
@@ -76,18 +64,12 @@ function readPins(value: unknown): Map<string, Pin> {
 
 export type ExcludedParents = { ok: true; ids: string[] } | { ok: false };
 
-/**
- * The test and team families, verified. admin_team_ids() gives the admins' user ids, which are their parents.id when
- * they also signed up as a parent (parents.id references auth.users.id). The admin loading the page passed is_admin,
- * so their own id is always among them: when it is not (an empty answer, a changed function, a page cut short), the
- * list cannot be trusted and the page refuses to load rather than count a team family. Both reads are paged.
- */
 export async function readExcludedParentIds(admin: AdminSession): Promise<ExcludedParents> {
   const [team, marked] = await Promise.all([
     allPages<string | Record<string, unknown>>("team ids", () => admin.db.rpc("admin_team_ids") as unknown as Paged<string | Record<string, unknown>>),
     allPages("test accounts", () => admin.db.from("test_accounts").select("parent_id").order("parent_id")),
   ]);
-  // PostgREST returns a set of scalars as plain values; an object row is read too, to be safe.
+  // External (PostgREST): serializes RETURNS SETOF <scalar> RPC results as an array of plain scalars rather than row objects.
   const teamIds = team.map((r) => (typeof r === "string" ? r : Object.values(r)[0])).filter(isText);
   if (!teamIds.includes(admin.userId)) {
     console.error("[placement-check] admin_team_ids() did not include the signed-in admin; refusing to load");
@@ -96,20 +78,13 @@ export async function readExcludedParentIds(admin: AdminSession): Promise<Exclud
   return { ok: true, ids: [...new Set([...teamIds, ...marked.map((m) => m.parent_id)])].sort() };
 }
 
-/** What the loader reads: the admin's session for admin-readable tables, the secret-key client for the service-only ones. */
 export interface PlacementCheckReaders { session: SupabaseClient<Database>; service: SupabaseClient<Database> }
 
-/**
- * Every input of the check, with test and team families left out of each row as it is read. Only children with a
- * committed start are read further, and only the attempts and books placementAttributions links are read for answers
- * and Week 1 sheets.
- */
 export async function readPlacementCheckInput(db: PlacementCheckReaders, excludedParentIds: readonly string[]): Promise<PlacementCheckInput> {
   const { session, service } = db;
   const excluded = new Set(excludedParentIds);
   const empty: PlacementCheckInput = { excludedParentIds, children: [], attempts: [], answers: [], workbooks: [], sheets: [], results: [], sheetTopics: [] };
 
-  // Only the attempts that wrote a child's start (committed_start) and are not report-only retakes: the rest placed no book.
   const attemptRows = await allPages("placement attempts", () => service.from("assessment_v2_attempts")
     .select("id, parent_id, child_id, completed_at, report_only, committed_start, start:result->start, working:result->workingLevel, pins:ladder_versions")
     .eq("status", "completed").eq("committed_start", true).eq("report_only", false)
@@ -132,11 +107,9 @@ export async function readPlacementCheckInput(db: PlacementCheckReaders, exclude
       .eq("generator", "v2").eq("number", 1).in("child_id", chunk).order("id")),
   ]);
   const children: CheckChildRow[] = childRows.filter((c) => !excluded.has(c.parent_id)).map((c) => ({ childId: c.id, parentId: c.parent_id, name: c.first_name }));
-  // Every Workbook 1 is kept, so the comparison finds the same links (an unlinked book leaves its child out, not waiting).
   const workbooks: CheckWorkbookRow[] = bookRows.filter((w) => !excluded.has(w.parent_id))
     .map((w) => ({ workbookId: w.id, parentId: w.parent_id, childId: w.child_id, createdAt: w.created_at }));
 
-  // The attributed attempts with their Workbook 1: only these need answers and Week 1 sheets.
   const linked = [...placementAttributions({ excludedParentIds, children, attempts, workbooks }).values()].filter((l) => l.book);
   if (linked.length === 0) return { ...empty, children, attempts, workbooks };
   const attemptIds = linked.map((l) => l.attempt.attemptId);
@@ -168,11 +141,6 @@ export async function readPlacementCheckInput(db: PlacementCheckReaders, exclude
   return { excludedParentIds, children, attempts, answers, workbooks, sheets, results, sheetTopics: topics.sheetTopics };
 }
 
-/**
- * The topics of the frozen levels: the topic of each Week 1 sheet (by the snapshot's name), and each pinned snapshot's
- * topic codes resolved to the topics' stable ids (the snapshot item's key, bank_topics.id). A topic's code is its place
- * in the level ("3-11"), so the same code can name another topic after a later freeze; the key never changes.
- */
 async function readTopics(service: SupabaseClient<Database>, sheetSnapshotNames: readonly string[], pinnedSnapshotIds: readonly string[]) {
   const names = [...new Set(sheetSnapshotNames)];
   const snapshots = names.length === 0 ? [] : await byChunks(names, "frozen levels", (chunk) => service.from("bank_snapshots").select("id, name, level_id").in("name", chunk).order("id"));
@@ -196,10 +164,6 @@ async function readTopics(service: SupabaseClient<Database>, sheetSnapshotNames:
 
 export type PlacementCheckLoad = { ok: true; check: PlacementCheck } | { ok: false; reason: "unavailable" | "exclusions_unverified" };
 
-/**
- * The page's check: one read of every input, then the pure comparison. "unavailable" when the secret key is not set;
- * "exclusions_unverified" when the team family list fails its check (readExcludedParentIds), before any family row is read.
- */
 export async function loadPlacementCheck(admin: AdminSession): Promise<PlacementCheckLoad> {
   const service = adminClient();
   if (!service) return { ok: false, reason: "unavailable" };

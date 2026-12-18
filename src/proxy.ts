@@ -10,15 +10,7 @@ import { SIGNUP_PAUSE_PATH } from "@/lib/signup-pause-path";
 import { signupPauseCutoff, signupPauseState } from "@/lib/signup-pause-server";
 import { adminClient } from "@/lib/supabase-auth";
 
-// Refreshes an expired Supabase session before account pages render, because Server Components cannot set cookies.
-// Runs only on the account paths, so the public site is untouched. While the child's desk is open on this device
-// (#301, src/lib/desk.ts), it sends every account page back to the desk and refuses the account APIs.
-//
-// A family whose deletion request is queued (#556) gets no account page, account API or desk, even with an access token
-// that a global sign-out cannot take back before it expires. This costs one read per signed-in request on those paths, and
-// it is the only check that covers the reads (workbook PDFs among them): the database's write fence covers only writes. So
-// a failed read never lets the request pass. The parent's own read is checked once more with the secret key, and only when
-// that also fails does the request get a temporary refusal (503) instead of the account.
+// External (Next.js / Supabase Auth): Server Components cannot set cookies so middleware refreshes expired sessions, and global sign-out does not immediately revoke stateless JWT access tokens.
 export async function proxy(request: NextRequest) {
   let response = NextResponse.next({ request });
   const supabase = createServerClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
@@ -44,36 +36,28 @@ export async function proxy(request: NextRequest) {
       return gone;
     }
   }
-  // A claim error is different from a signed-out visitor.
   const known = !error || error.name === "AuthSessionMissingError";
   const path = request.nextUrl.pathname;
   const sub = data?.claims.sub;
-  const pausePage = path === "/account" || path === "/account/"
-    || /^(?:\/account\/(?:start|test|goals)|\/start\/(?:test|resume))(?:\/|$)/.test(path);
-  const pauseApi = /^\/api\/account\/assessments(?:\/|$)/.test(path);
+  const pausePage = path === "/account" || path === "/account/" || /^\/account\/(?:start|goals)(?:\/|$)/.test(path);
   const cutoff = signupPauseCutoff();
-  if (cutoff !== null && (pausePage || pauseApi)) {
+  if (cutoff !== null && pausePage) {
     const pause = known ? await signupPauseState(sub ?? null, { db: supabase, cutoff, requireFamily: false }) : "unavailable";
     if (pause !== "open") {
-      const answer = pause === "unavailable" ? tryAgain(pauseApi ? "api" : "page")
-        : pauseApi ? NextResponse.json({ ok: false, error: "signup_paused" }, { status: 403 })
-        : NextResponse.redirect(new URL(SIGNUP_PAUSE_PATH, request.url));
+      const answer = pause === "unavailable" ? tryAgain("page") : NextResponse.redirect(new URL(SIGNUP_PAUSE_PATH, request.url));
       answer.headers.set("Cache-Control", "private, no-store, max-age=0");
       for (const cookie of response.cookies.getAll()) answer.cookies.set(cookie);
       return answer;
     }
   }
   const gate = deskGate(request.nextUrl.pathname, request.cookies.get(DESK_COOKIE)?.value, data?.claims.sub ?? null, known);
-  // A disabled scan route must reach its server not-found check even when the desk is open.
-  // Permitted scanners still use the desk lock. The scan handler independently verifies the live session and release.
   const scanRoute = /^\/(?:account\/scan|api\/account\/scans)(?:\/|$)/.test(request.nextUrl.pathname);
   const hiddenScan = gate !== "pass" && scanRoute && (!data?.claims.sub || !await scanPagesAccess(data.claims.sub));
   if (gate === "pass" || hiddenScan) {
-    // Parent pages are never kept for the back button (#301): the desk guard checks any page the browser restores.
+    // External (Browsers / bfcache): prevent bfcache from serving stale parent or admin pages on Back navigation.
     if (/^\/(?:account|admin)(?:\/|$)/.test(request.nextUrl.pathname)) response.headers.set("Cache-Control", "private, no-store, max-age=0");
     return response;
   }
-  // Keep a refreshed session on the answer that replaces the page.
   const answer = gate === "to-desk"
     ? NextResponse.redirect(new URL(DESK_HOME, request.url))
     : NextResponse.json({ ok: false, error: "desk_open" }, { status: 423 });
@@ -81,10 +65,6 @@ export async function proxy(request: NextRequest) {
   return answer;
 }
 
-/**
- * Whether this parent's family has a queued deletion request. The parent's own read comes first, so a working read costs one
- * call. Only when it fails does the secret key read the request row, and "unknown" means neither read answered.
- */
 async function deletionState(session: SupabaseClient<Database>, parent: string): Promise<"none" | "queued" | "unknown"> {
   try {
     const own = await session.rpc("my_family_deletion_state");
@@ -108,7 +88,6 @@ async function deletionState(session: SupabaseClient<Database>, parent: string):
   }
 }
 
-/** The answer when no read could say whether the family is being deleted: nothing of the family, and a retry soon. */
 function tryAgain(family: "page" | "api"): NextResponse {
   const headers = { "Cache-Control": "private, no-store, max-age=0", "Retry-After": "5" };
   if (family === "api") return NextResponse.json({ ok: false, error: "unavailable" }, { status: 503, headers });

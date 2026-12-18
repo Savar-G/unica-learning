@@ -1,10 +1,3 @@
-// The admin Workbooks area (#312): the child page's list of runs with their check results, and one run's page (D-315):
-// its header and progress or its error, the check results with the approval, the draft's pages as thumbnails, then its
-// draft for review, page by page, the page image beside each question's data. Failed questions, pages that failed the
-// fit check, pages that did not render and questions code could not check are marked on the page and listed at the top,
-// with the solve check's results (#380 round 7: the questions a separate reader answered otherwise than the key, with
-// both answers, and who wrote each printed text). Server components; the refresh while a run works and the "Prepare
-// next workbook" button are the only client parts. The Production list is admin-production.tsx.
 import Link from "next/link";
 import { WorkbookCommentReviewer } from "@/components/workbook-comment-reviewer";
 import type { ReactNode } from "react";
@@ -40,7 +33,6 @@ const STATE: Record<RunState, [string, Tone]> = {
   waiting: ["Waiting to start", "info"], preparing: ["Preparing", "info"], stopped: ["Stopped", "warn"], failed: ["Failed", "bad"], done: ["Draft ready", "ok"],
 };
 
-/** `stoppedBy`: an admin stopped the run on purpose, which is not a problem. */
 export const RunStateChip = ({ state, run }: { state: RunState; run: WorkbookRun }) => {
   const active = run.status === "queued" || run.status === "running";
   const text = active && state === "stopped" ? "No progress for 6 minutes" : state === "waiting" && run.runner === "mac" ? "Waiting for the workbook computer" : STATE[state][0];
@@ -51,7 +43,6 @@ const activeRun = (run: WorkbookRun) => run.status === "queued" || run.status ==
 
 const levelsText = (levels: number[]) => levels.map((l) => `U${l}`).join(", ");
 
-/** The line for a run no one has taken yet. `worker`: undefined when this page does not know the workbook computer's state. */
 export function waitingLine(run: WorkbookRun, worker: WorkerStatus | null | undefined) {
   if (run.runner !== "mac") return "Starting on the server.";
   if (worker === undefined) return "Waiting for the workbook computer.";
@@ -62,15 +53,12 @@ export function waitingLine(run: WorkbookRun, worker: WorkerStatus | null | unde
   return `Waiting for the workbook computer. It is offline, last seen ${when(worker.seenAt)} (Pacific).`;
 }
 
-/** "Stopped by admin@example.com at Nov 5, 2026, 11:03 AM (Pacific)." */
 const stoppedLine = (run: WorkbookRun) => `Stopped by ${run.stoppedBy}${run.finishedAt ? ` at ${when(run.finishedAt)} (Pacific)` : ""}.`;
 
-/** The Stop button, only while the run can be stopped: it is queued or running, also when it has gone quiet. */
 const StopButton = ({ run }: { run: WorkbookRun }) => run.status === "queued" || run.status === "running"
   ? <StopWorkbookRun runId={run.id} started={run.status === "running"} pages={run.donePages ?? 0} />
   : null;
 
-/** A run being made: the step and pages, the bar, why a try stopped, whether it is working, and how much is left. */
 export function RunProgress({ run, activity, now, worker }: { run: WorkbookRun; activity?: RunActivity; now: Date; worker?: WorkerStatus | null }) {
   if (runState(run, now) === "waiting") return <span className="adm-wb-progress"><span className="adm-sub">{waitingLine(run, worker)}</span></span>;
   const v = runProgress(run, activity, now);
@@ -83,8 +71,6 @@ export function RunProgress({ run, activity, now, worker }: { run: WorkbookRun; 
   </span>;
 }
 
-/** The check results of a draft, in plain words: what failed, what a person must check by hand, and how many answers
- * passed the math check (code worked the answer out again and got the same). */
 export function ChecksCell({ counts, notRendered, oldFormat = false }: { counts: DraftCounts | null; notRendered: number | null; oldFormat?: boolean }): ReactNode {
   if (!counts) return <span className="adm-sub">No draft yet</span>;
   if (oldFormat) return <span className="adm-wb-checks"><Chip tone="muted">Old draft format</Chip><span className="adm-sub">Made before the page layouts. Prepare a new draft to review it.</span></span>;
@@ -98,10 +84,8 @@ export function ChecksCell({ counts, notRendered, oldFormat = false }: { counts:
   </span>;
 }
 
-/** Why a run with no error stopped: the rule in runState. */
 const STOPPED_TEXT = `It stopped without finishing: no signal from the job for ${STALE_SECONDS / 60} minutes.`;
 
-/** The run's state cell: the chip, and the progress or the error. */
 function StateCell({ row, now, worker }: { row: RunListRow; now: Date; worker?: WorkerStatus | null }) {
   const { run, activity } = row;
   const state = runState(run, now);
@@ -115,7 +99,6 @@ function StateCell({ row, now, worker }: { row: RunListRow; now: Date; worker?: 
   </>;
 }
 
-/** The child page's list of runs. */
 export function ChildRunsTable({ runs, now, worker }: { runs: RunListRow[]; now: Date; worker?: WorkerStatus | null }) {
   const preparing = runs.some((r) => activeRun(r.run));
   return <>{preparing && <RunRefresh />}<Table label="Workbook drafts" head={["Draft", "Status", "Checks", "Started (Pacific)", "By"]} empty="No drafts yet.">
@@ -129,9 +112,6 @@ export function ChildRunsTable({ runs, now, worker }: { runs: RunListRow[]; now:
   </Table></>;
 }
 
-// ---------- Where runs are made (D-200) ----------
-
-/** The workbook computer (the workbook worker, D-200): online, or when it was last seen. */
 export function WorkerLine({ worker }: { worker: WorkerStatus | null }) {
   if (!worker) return <span className="adm-wb-worker"><Chip tone="warn">Workbook computer offline</Chip><span className="adm-sub">It has never run.</span></span>;
   return worker.online
@@ -141,7 +121,6 @@ export function WorkerLine({ worker }: { worker: WorkerStatus | null }) {
 
 const usd = (n: number) => `USD ${n.toFixed(n > 0 && n < 0.01 ? 4 : 2)}`;
 
-/** The run's AI calls by provider: on the Claude subscription (free), on the API (with its cost). */
 export function aiCallsFact(s: AiCallSummary): ReactNode {
   const total = s.subscription.calls + s.api.calls;
   if (total === 0 && s.incomplete === 0 && s.unavailable.subscription + s.unavailable.api === 0) return "No AI calls logged yet";
@@ -156,10 +135,8 @@ export function aiCallsFact(s: AiCallSummary): ReactNode {
   </span>;
 }
 
-/** Where the run is made. */
 const runnerText = (run: WorkbookRun) => (run.runner === "mac" ? "The workbook computer" : "The server, on the paid API");
 
-/** A run for the workbook computer that no one is making: it waits for it, or the admin runs it on the server. */
 function MacWait({ run, state, worker }: { run: WorkbookRun; state: RunState; worker: WorkerStatus | null }) {
   const stalled = state === "stopped" && run.status === "running";
   if (run.runner !== "mac" || (state !== "waiting" && !stalled)) return null;
@@ -173,8 +150,6 @@ function MacWait({ run, state, worker }: { run: WorkbookRun; state: RunState; wo
   </div>;
 }
 
-// ---------- One run ----------
-
 const PAGE_TYPE: Record<string, string> = {
   cover: "Cover", "how-plan": "How + Plan", "back-cover": "Back cover", blank: "Blank", "parent-led": "Parent-led", "warm-up": "Warm-up",
   "remember-these": "Remember these?", "new-idea": "New idea", practice: "Practice", "practice-2": "Practice 2", "word-problems": "Word problems",
@@ -184,20 +159,16 @@ const PAGE_TYPE: Record<string, string> = {
 const typeText = (t: string) => PAGE_TYPE[t] ?? t;
 const partText = (p: string) => p.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** What a page needs from the reviewer: its failed questions, fit problems, render problems and unchecked questions. */
 function pageIssues(page: StoredPage, problems: RenderProblem[], quality?: StoredWorkbook["quality"]) {
   const failed = page.questions.filter((q) => q.check.status === "failed");
   const notChecked = page.questions.filter((q) => q.check.status === "not-checked");
-  const fit = blockingFit(page), warnings = pageWarnings(page, quality); // #1248: room left and whole-book checks warn.
-  // A draft made before the page layouts (shape version 1) has no omissions.
+  const fit = blockingFit(page), warnings = pageWarnings(page, quality);
   const omitted = (page.omissions ?? []).length > 0 || (page.leftOut ?? []).length > 0;
   return { failed, notChecked, fit, warnings, render: problems, bad: failed.length > 0 || fit.length > 0 || problems.length > 0, warn: notChecked.length > 0 || omitted || warnings.length > 0 };
 }
 
 const NO_LAYOUT = /^the template has no layout for a .+ page$/;
 
-/** A page's problems, each once in plain words (the technical text in the tooltip): the first few, then the rest
- * behind "Show all". */
 function ProblemList({ problems }: { problems: { question: number | null; reason: string }[] }) {
   const lines = new Map<string, string[]>();
   for (const p of problems) {
@@ -214,16 +185,11 @@ function ProblemList({ problems }: { problems: { question: number | null; reason
   </div>;
 }
 
-// ---------- The solve check (#380 round 7) ----------
-
-/** Who wrote a question's printed words: code (a relation, or a whole-number operation at U1 to U9) or the AI. */
 export const wordedBy = (q: StoredQuestion): "code" | "AI" | null =>
   !q.package ? null : q.package.textSource !== "human" && (isCodeWorded(q.package) || (q.package.item?.checks ?? []).some((c) => c.kind === "relation")) ? "code" : "AI";
 
-/** A question that failed because the solve check read it otherwise than the key, or could not confirm it. */
 const failedSolve = (q: StoredQuestion) => failedBySolve(q.check) !== null;
 
-/** The last check of the question as the draft prints it, including its picture, boxes and easier example. */
 function solveOf(q: StoredQuestion, solves: Map<string, RunSolve[]>): RunSolve | undefined {
   const all = q.package ? solves.get(q.package.id) ?? [] : [];
   const printed = q.package ? toSolve(q.package).questions : [];
@@ -234,7 +200,6 @@ function solveOf(q: StoredQuestion, solves: Map<string, RunSolve[]>): RunSolve |
   }));
 }
 
-/** What the reader wrote in each box, and what the key says, as short lines ("Box a: 13"). */
 function solveAnswers(x: RunSolve, q: StoredQuestion): { reader: string[]; key: string[] } {
   let given: { question?: string; box?: string; answer?: unknown }[] = [];
   try {
@@ -254,18 +219,13 @@ function solveAnswers(x: RunSolve, q: StoredQuestion): { reader: string[]; key: 
   };
 }
 
-/** A question's solve check state (R379-1): from its own failed check first, else the verdict of its check. */
 const solveStateOf = (q: StoredQuestion, solves: Map<string, RunSolve[]>): SolveState => questionSolveState(q.check, solveOf(q, solves)?.verdict);
 
-/** The draft's solve check result, the one state the top box, the chip, the table and the rows share (R379-1). */
 function draftSolveSummary(questions: StoredQuestion[], solves: Map<string, RunSolve[]>): SolveSummary {
   const states = questions.filter((q) => !q.package || failedSolve(q) || toSolve(q.package).questions.length > 0).map((q) => solveStateOf(q, solves));
   return solveSummary(states, solves.size > 0);
 }
 
-/** The checking AI's result in one plain line (the draft's shared state, R379-1), with the API cost: a total only
- * when every cost is known (R379-2). The counts of checks (a rewritten question is checked again), models and errors
- * are in the tooltip. `summary`: null while there is no draft. */
 function SolveFact({ solves, summary }: { solves: RunSolve[]; summary: SolveSummary | null }) {
   const errors = solves.filter((x) => x.verdict === "failed").length;
   const disagreed = solves.filter((x) => x.verdict === "disagreed").length;
@@ -281,7 +241,6 @@ function SolveFact({ solves, summary }: { solves: RunSolve[]; summary: SolveSumm
   return <span title={detail}>{[line, cost].filter(Boolean).join(" · ")}</span>;
 }
 
-/** The questions of the draft that failed the solve check, with what the reader answered and the key. */
 function SolveFailures({ pages, solves, summary }: { pages: StoredPage[]; solves: Map<string, RunSolve[]>; summary: SolveSummary }) {
   const rows = pages.flatMap((p) => p.questions.map((q) => ({ p, q, x: solveOf(q, solves), state: solveStateOf(q, solves) }))
     .filter(({ state }) => state === "disagreed" || state === "errored"));
@@ -307,7 +266,6 @@ function SolveFailures({ pages, solves, summary }: { pages: StoredPage[]; solves
 }
 
 function QuestionCheckCell({ q, solve }: { q: StoredQuestion; solve?: RunSolve }) {
-  // The shared state (R379-1): a check that errored or ran out of time is never a disagreement.
   const state = questionSolveState(q.check, solve?.verdict);
   const solveChip = (state === "disagreed" || state === "errored")
     ? <span title={q.check.status === "failed" ? q.check.reason : solve?.log.verdict.status !== "agreed" ? solve?.log.verdict.reason : undefined}><Chip tone={state === "disagreed" ? "bad" : "warn"}>{QUESTION_SOLVE_TEXT[state]}</Chip></span>
@@ -348,7 +306,6 @@ function DraftPageImage({ page, image, url }: { page: StoredPage; image: DraftRe
   const failed = new Set(page.questions.filter((q) => q.check.status === "failed").map((q) => q.number));
   return (
     <figure className={`adm-wb-page${image.proof ? " is-proof" : ""}`} style={{ aspectRatio: `${width} / ${height}` }}>
-      {/* A private, short-lived URL: not for the image optimizer, which would cache it. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url ? <img src={url} alt={image.proof ? `${title}: proof with its failure marked` : `${title}, as it would print`} loading="lazy" /> : <figcaption className="adm-empty">The page image did not load.</figcaption>}
       {image.questions.map((q) => (
@@ -407,18 +364,12 @@ function DraftPageSection({ page, detail, solves }: { page: StoredPage; detail: 
   );
 }
 
-/** "Open workbook PDF", or with the page count when some pages are not in it; plain text when there is no PDF. */
 function DraftPdfLink({ runId, draft, rendering, pages }: { runId: string; draft: boolean; rendering: DraftRendering | null; pages: number }) {
   if (!rendering?.pdfPath) return <p className="adm-note adm-wb-full">{draft ? "No PDF: no page could be drawn." : "No PDF yet."}</p>;
   const inPdf = rendering.pages.filter((p) => !p.proof).length;
   return <a className="btn adm-btn" href={draftPdfPath(runId)} target="_blank" rel="noopener">{inPdf < pages ? `Open PDF (${inPdf} of ${pages} pages)` : "Open workbook PDF"}</a>;
 }
 
-/**
- * #314: approval of the draft's current version. When every check passes, "Approve for print" (the server checks
- * again); else why it cannot be approved yet. Once approved, a link to the stored workbook, where it is printed and
- * shipped.
- */
 function Approval({ detail, name }: { detail: RunDetail; name: string }) {
   const { run, draft, approved } = detail;
   if (!draft) return null;
@@ -443,7 +394,6 @@ function Approval({ detail, name }: { detail: RunDetail; name: string }) {
   }
   const approve = { runId: run.id, revision: draft.revision, workbookPath: adminWorkbookPath(draft.workbook.id), child: name,
     pending: detail.comments.filter(c => ["pending", "failed", "stale"].includes(c.status)).length };
-  // D-308: a next-book draft (its run has a snapshot) reads its new marks check in the browser, once, off the refresh loop.
   return <>{flagLine}{run.snapshotId ? <NextBookApproval {...approve} /> : <ApproveDraft {...approve} />}</>;
 }
 
@@ -451,7 +401,6 @@ const ICON_OK = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5
 const ICON_WARN = <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 8v4.5M12 16h.01" /></svg>;
 const many = (n: number, one: string, more: string) => `${n} ${n === 1 ? one : more}`;
 
-/** A draft page as a thumbnail: its image (or why there is none), its title and its check marks. */
 function DraftThumb({ page, detail, href = `#page-${page.number}` }: { page: StoredPage; detail: NonNullable<RunDetail["draft"]> & { images: Record<string, string> }; href?: string }) {
   const image = detail.rendering?.pages.find((p) => p.number === page.number);
   const problems = detail.problems.filter((p) => p.page === page.number);
@@ -476,12 +425,6 @@ function DraftThumb({ page, detail, href = `#page-${page.number}` }: { page: Sto
   </li>;
 }
 
-/**
- * One run (D-315): the header with the child, the book, the run's state, its place on the stage track and its
- * progress, with Stop on the right; the check results as chips with the PDF and "Approve for print" on the right; the
- * draft's pages as thumbnails with their check marks; then the comment reviewer and the question data; AI calls and
- * costs and the audit log closed. `only`: only the pages that need attention in the question data.
- */
 export function AdminWorkbookRun({ email, detail, now, only, worker, why, book1 }: { email: string; detail: RunDetail; now: Date; only: boolean; worker: WorkerStatus | null; why?: ReactNode; book1?: ReactNode }) {
   const { run, child, draft } = detail;
   const state = runState(run, now);
@@ -501,14 +444,13 @@ export function AdminWorkbookRun({ email, detail, now, only, worker, why, book1 
   const solveResult = draft ? draftSolveSummary(questions, solves) : null;
   const byCode = questions.filter((q) => wordedBy(q) === "code").length;
   const byAi = questions.filter((q) => wordedBy(q) === "AI").length;
-  // Format history on the server. Browser and server timezone data can differ after a clock-rule change.
+  // External (Browser ICU / React): format timestamps on the server because browser and Node ICU tzdata can diverge and cause hydration mismatches.
   const history = detail.audit.filter((e) => e.action === "workbook-comments-sent").map((e) => ({ id: e.id,
     text: `${e.actor_email ?? "An admin"} applied ${String(e.detail.comments)} comments on pages ${Array.isArray(e.detail.pages) ? e.detail.pages.join(", ") : ""} · ${when(e.at)} Pacific · Version ${String(e.detail.revision)}`,
   }));
   const active = activeRun(run);
-  // This run's place on Production's track: being made, ready to review, or the stored workbook's status.
-  const stage: Stage | null = active || state === "waiting" || state === "preparing" ? "making"
-    : state === "done" && draft ? detail.approved && detail.approved.status !== "draft" ? workbookStage(detail.approved.status, false) : "review" : null;
+  const stage: Stage | null = active || state === "waiting" || state === "preparing" ? "making" : state === "done" && draft ? detail.approved?.status === "voided" ? null
+    : detail.approved && detail.approved.status !== "draft" ? workbookStage(detail.approved.status, false) : "review" : null;
   return (
     <AdminFrame email={email} title={`${name}: draft of workbook ${run.number}`}
       lead={draft ? "Check the draft page by page, comment where it needs a change, then approve it for print." : "The draft is made here, page by page. This page shows how far it is."}>
@@ -568,7 +510,6 @@ export function AdminWorkbookRun({ email, detail, now, only, worker, why, book1 
           <div className="bk-section-head"><h2 id="bk-pages-h">Pages</h2><span className="bk-count">{pages.length}</span>
             <p>{attention.length ? `${many(attention.length, "page needs", "pages need")} attention.` : "Every page passed its checks."} A page opens its question data below.</p></div>
           <ul className="bk-thumbs">{pages.map((p) => <DraftThumb key={p.number} page={p} detail={{ ...draft, images: detail.images }}
-            // With only the attention pages shown below, a passed page opens its section on the full run page.
             href={shown.includes(p) ? undefined : `${adminWorkbookRunPath(run.id)}#page-${p.number}`} />)}</ul>
         </section>
         <WorkbookCommentReviewer detail={detail} history={history} />
@@ -596,7 +537,6 @@ export function AdminWorkbookRun({ email, detail, now, only, worker, why, book1 
   );
 }
 
-/** The closed AI section's one line: how many calls, and the API's cost. */
 function aiCallsHint(s: AiCallSummary): string {
   const total = s.subscription.calls + s.api.calls;
   if (total === 0 && s.unavailable.subscription + s.unavailable.api > 0) return `AI unavailable${s.unavailable.last ? ` · ${s.unavailable.last}` : ""}`;

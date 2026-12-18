@@ -1,11 +1,4 @@
 #!/bin/bash
-# Installs the workbook worker on this Mac (D-200, docs/workbook-worker.md):
-#   1. a dedicated checkout of Savar-G/unica-learning at $WORKER_DIR (default ~/.unica-workbook-worker), on origin/main;
-#   2. the settings file ~/.config/unica/workbook-worker.env (chmod 600), from a template, if it does not exist;
-#   3. the LaunchAgent ~/Library/LaunchAgents/com.unicalearning.workbook-worker.plist: starts the worker at login and
-#      again when it exits or dies, logs in ~/Library/Logs/unica-workbook-worker.log.
-# Run it again to update the plist (for example after node or claude moved). Uninstall:
-#   launchctl bootout gui/$(id -u)/com.unicalearning.workbook-worker; rm ~/Library/LaunchAgents/com.unicalearning.workbook-worker.plist
 set -euo pipefail
 LABEL=com.unicalearning.workbook-worker
 WORKER_DIR=${WORKER_DIR:-$HOME/.unica-workbook-worker}
@@ -14,7 +7,7 @@ PLIST=$HOME/Library/LaunchAgents/$LABEL.plist
 LOG=$HOME/Library/Logs/unica-workbook-worker.log
 
 node_bin=$(command -v node) || { echo "node is not on PATH"; exit 1; }
-# Read dotenv through Node. Never source a settings file as executable shell code.
+# External (bash): parse dotenv via Node because shell source executes arbitrary shell syntax.
 if [ -f "$ENV_FILE" ]; then
   subscription_provider=$("$node_bin" --env-file="$ENV_FILE" -p '(process.env.WORKBOOK_SUBSCRIPTION_PROVIDER ?? "claude").trim().toLowerCase()')
 else
@@ -32,8 +25,7 @@ subscription_bin=$(command -v "$subscription_provider") || { echo "$subscription
 git_bin=$(command -v git)
 PATH_FOR_AGENT="$(dirname "$node_bin"):$(dirname "$subscription_bin"):$(dirname "$git_bin"):/usr/bin:/bin:/usr/sbin:/sbin"
 
-# Stop the loaded service before changing its checkout, packages or plist. bootout can return while
-# descendants still exit, so capture the tree first and wait for every process. Fail closed on timeout.
+# External (macOS launchd): launchctl bootout returns before descendants finish exiting, so capture PIDs first and wait.
 worker_pids=()
 collect_pids() {
   local worker_pid=$1 worker_child

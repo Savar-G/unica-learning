@@ -20,17 +20,6 @@ export function fileSlugFromRef(sourceRef: string): string {
   return sourceRef.replace(/:/g, "-");
 }
 
-// What code found when it computed the answers of one item.
-// - answer_differs: a stored concrete answer (reader, printed, or an earlier computed one) is not the
-//   computed value.
-// - unclear_filled: a reader marked the answer "unclear" and code replaced it with the computed value.
-// - places_do_not_fit: the computed answers do not fit the answer places, so the stored answers
-//   were kept.
-// - unproved_answer: a stored answer of an item that code can compute, and that the rules above
-//   cannot prove.
-// - printed_differs: the printed line does not say what the stored expression says.
-// - place_not_reached: a higher decimal place that the computed value does not reach; the response
-//   was kept as it is.
 export type AnswerNoteKind =
   | "answer_differs"
   | "unclear_filled"
@@ -126,7 +115,6 @@ export function collectReadTimeUnclearAnswers(
   return out;
 }
 
-// Decimal place names that a reader may write in `place`, by power of ten.
 const PLACE_POWERS = new Map<string, number>([
   ["one", 0],
   ["ones", 0],
@@ -142,7 +130,6 @@ const PLACE_POWERS = new Map<string, number>([
   ["ten thousands", 4],
 ]);
 
-// Decimal places of a fraction, by power of ten (singular; known place names, but no whole-number place).
 const FRACTION_POWERS = new Map<string, number>([
   ["tenth", -1],
   ["hundredth", -2],
@@ -164,7 +151,6 @@ export function decimalPlacePower(place: unknown): number | null {
   return key === null ? null : (PLACE_POWERS.get(key) ?? null);
 }
 
-// The power of ten of a place name, also of a decimal place (tenths: -1).
 export function placePower(place: unknown): number | null {
   const key = normalizePlaceKey(place);
   if (key === null) return null;
@@ -172,7 +158,6 @@ export function placePower(place: unknown): number | null {
   return fraction ?? decimalPlacePower(place);
 }
 
-// A place name that can mean only one place: a decimal place, a part of a division or of a fraction.
 export function placeIdentity(place: unknown): string | null {
   const power = placePower(place);
   if (power !== null) return `power ${power}`;
@@ -180,7 +165,6 @@ export function placeIdentity(place: unknown): string | null {
   return key === "numerator" || key === "denominator" ? key : divisionRole(place);
 }
 
-// The part of a division that a place name gives.
 export function divisionRole(place: unknown): "quotient" | "remainder" | null {
   const key = normalizePlaceKey(place);
   return key === "quotient" || key === "remainder" ? key : null;
@@ -190,7 +174,6 @@ export function isKnownPlaceName(place: unknown): boolean {
   return placePower(place) !== null;
 }
 
-// A division can print a quotient place and a remainder place. One value must not go into both.
 export function isDivisionExpr(expr: PageItem["expr"]): boolean {
   if (!expr) return false;
   if (expr.kind === "word") {
@@ -213,14 +196,11 @@ export function hasNoPlace(resp: ItemResponse): boolean {
   return resp.place === undefined || resp.place === null;
 }
 
-// How the computed answer of one item maps onto its responses.
 type ItemAnswerPlan =
   | { kind: "none" }
   | { kind: "fill"; values: Map<number, string>; unreached: number[] }
   | { kind: "misfit"; message: string };
 
-// The decimal place power of each answer index, from the given place names. Null when a name is
-// not a known decimal place or two names give one place.
 function placePowers(
   answerIndices: readonly number[],
   names: readonly unknown[],
@@ -236,8 +216,6 @@ function placePowers(
   return powerByIndex;
 }
 
-// One digit of a whole number in each decimal place box. With `requireFit`, every digit of the
-// value must have a box.
 export function planPlaceDigits(
   powerByIndex: Map<number, number>,
   value: string,
@@ -279,8 +257,6 @@ export function isMultiBox(sc: AnswerBoxesScaffold): boolean {
   );
 }
 
-// The place name that an answer_boxes scaffold gives each response: the one with as many places as
-// the item has answer places.
 export function scaffoldPlaces(item: PageItem, scaffolds: PageSection["scaffolds"]): unknown[] {
   const answerIndices = item.responses.flatMap((resp, idx) => (isAnswerBearingResponse(item, resp) ? [idx] : []));
   const named = scaffoldsFor(scaffolds, item.n).find(
@@ -297,14 +273,11 @@ function planSingleInPlaces(
   boxScaffolds: readonly AnswerBoxesScaffold[],
 ): ItemAnswerPlan | null {
   const responses = answerIndices.map((idx) => item.responses[idx]);
-  // Every place names a decimal place: one digit in each.
   if (responses.every((r) => !hasNoPlace(r))) {
     const powers = placePowers(answerIndices, responses.map((r) => r.place));
     const byPlace = powers && planPlaceDigits(powers, computed.value, true);
     return byPlace ? { kind: "fill", ...byPlace } : null;
   }
-  // Some digit boxes have no place, but a scaffold names the places in order. It fills the
-  // missing names when every name that is present agrees with it.
   const named = boxScaffolds.find(
     (sc) => Array.isArray(sc.places) && sc.places.length === answerIndices.length,
   );
@@ -322,9 +295,6 @@ function planSingleInPlaces(
     return byPlace ? { kind: "fill", ...byPlace } : null;
   }
   if (!responses.every(hasNoPlace)) return null;
-  // One value in several places (an equation box and an answer line): only when no scaffold
-  // prints digit boxes, every stored answer already is that value, and the item is not a division
-  // (its places can be a quotient and a remainder).
   if (
     (computed.remainder ?? 0) === 0 &&
     !isDivisionExpr(item.expr) &&
@@ -352,7 +322,6 @@ export function planItemAnswers(
   });
 
   if (computed.kind === "single") {
-    // Boxes named quotient and remainder take that part of a division.
     const roles = answerIndices.map((idx) => divisionRole(item.responses[idx].place));
     if (computed.quotient !== undefined && roles[0] && !roles.includes(null) && new Set(roles).size === roles.length) {
       const parts = { quotient: String(computed.quotient), remainder: String(computed.remainder) };
@@ -361,7 +330,6 @@ export function planItemAnswers(
     }
     if (answerIndices.length === 1) {
       const only = answerIndices[0];
-      // A sole work_area on an inexact division may expect a decimal or a remainder; keep the stored answer.
       if (isSoleWorkArea(item, item.responses[only]) && (computed.remainder ?? 0) > 0) {
         return { kind: "none" };
       }
@@ -369,7 +337,6 @@ export function planItemAnswers(
       if (power === null) {
         return { kind: "fill", values: new Map([[only, computed.value]]), unreached: [] };
       }
-      // One box with a decimal place gets the digit of that place.
       const byPlace = planPlaceDigits(new Map([[only, power]]), computed.value, false);
       if (byPlace) return { kind: "fill", ...byPlace };
     } else if (answerIndices.length > 1) {
@@ -387,7 +354,6 @@ export function planItemAnswers(
     };
   }
 
-  // Multi-answer (chain blanks, linked pair parts)
   if (answerIndices.length === computed.values.length) {
     const values = new Map<number, string>();
     answerIndices.forEach((respIdx, slotIdx) => {
@@ -427,7 +393,6 @@ function fillResponse(
       message: `${path}: ${who} "${String(resp.answer)}", computed "${value}"`,
     });
   }
-  // The page prints this answer: the record keeps what is printed.
   if (resp.answer_source === "printed") return resp;
   if (resp.answer === UNCLEAR) {
     notes.push({
@@ -456,7 +421,6 @@ function processItemAnswers(
   for (const idx of plan.unreached) {
     const resp = item.responses[idx];
     const path = `${itemPath}.responses[${idx}]`;
-    // A leading "0" in a place that the value does not reach is correct.
     if (isConcreteAnswer(resp.answer) && resp.answer.trim() === "0") continue;
     if (isConcreteAnswer(resp.answer)) {
       notes.push({
@@ -504,8 +468,6 @@ function isEmptyAnswer(answer: ItemResponse["answer"]): boolean {
   return answer === null || (typeof answer === "string" && answer.trim().length === 0);
 }
 
-// Answer places of question items that hold no answer and no "unclear" marker. A higher decimal
-// place that the computed value does not reach may stay empty.
 export function findEmptyAnswers(record: ReferenceRecord | null | undefined): string[] {
   if (!record || record.kind !== "page") return [];
   const paths: string[] = [];

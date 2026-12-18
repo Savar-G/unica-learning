@@ -6,9 +6,6 @@ import { createTextSession, type TextSession } from "@/lib/maya-text";
 import { runTextSession, type TextRun } from "@/lib/maya-text-run";
 import { checkTrace, ERROR_MESSAGES, type MayaTrace } from "@/lib/maya-trace";
 
-// The run behind `npm run maya:text` (#322, review R382-1): whatever fails, the call ends and the trace is written
-// with its outcome. Fake model, simulated clock, no network, no LiveKit.
-
 function setup(clockFails: () => boolean = () => false) {
   let now = Date.UTC(2026, 9, 31, 16);
   const text = createTextSession({
@@ -34,7 +31,6 @@ function setup(clockFails: () => boolean = () => false) {
   return { text, base, written, logs, debug };
 }
 
-/** A LiveKit stand-in that drives the text session directly. */
 const stand = (closeFails: boolean) => async (text: TextSession): Promise<LivekitTextSession> => ({
   open: async () => ({ output: await text.start(), carried: null }),
   say: async (line) => ({ output: await text.child(line), carried: null }),
@@ -43,7 +39,6 @@ const stand = (closeFails: boolean) => async (text: TextSession): Promise<Liveki
   },
 });
 
-/** The call ended as a technical issue with code's own wording; the error's raw text is only in the debug output. */
 function endedTechnical(trace: MayaTrace, detail: string, raw: string | null = null, debug: string[] = []) {
   expect(checkTrace(JSON.parse(JSON.stringify(trace)))).toMatchObject({ ok: true });
   expect(trace.outcome).toMatchObject({ reason: "technical_issue" });

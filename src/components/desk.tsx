@@ -19,15 +19,7 @@ import { chatLimitLabel, type ChatUsage } from "@/lib/maya-chat";
 import type { VoiceUsage } from "@/lib/maya-voice-desk";
 import "./desk.css";
 
-// The child's desk (#301, D-184), as in the guidance demo video: a slim rail (the desk, the workbooks, progress, and the
-// lock that leaves with the parent's PIN), Maya's column (her name, the workbook and day, the limits, the conversation
-// and the picked question as a card cut from the printed page), the chat tab, and the shared board. "Pick from my
-// page" opens the page image with a tap area on each question. Chat (#358) is in Maya's column; a voice call (the
-// `voice` prop, src/components/desk-voice.tsx) shows its control there only while voice is open for the child, and
-// Maya's board then shows read-only. Nothing on the desk shows an answer.
-
-// The safety tip (Anthropic's guidelines for products serving minors, D-336): shown on the desk until the child's first
-// chat or call with Maya starts, then kept as seen on this device. Words approved by Savar, 2026-11-12.
+// External (Anthropic Policy): guidelines for products serving minors require showing a child-facing AI safety notice.
 export const SAFETY_TIP = "Don't tell Maya your full name, address or phone number.";
 const tipKey = (child: string) => `unica-maya-tip:${child}`;
 const TIP_EVENT = "unica-maya-tip";
@@ -43,43 +35,30 @@ const subscribeMotion = (change: () => void) => {
   q.addEventListener("change", change);
   return () => q.removeEventListener("change", change);
 };
-/** True when the device asks for less motion: the board then shows the question at once. */
-// The server and the first render say false: the board starts to draw after hydration, never shows the end first.
 const useStill = () => useSyncExternalStore(subscribeMotion, () => window.matchMedia("(prefers-reduced-motion: reduce)").matches, () => false);
-
-// ---------- the desk ----------
 
 export interface DeskBook {
   id: string;
   number: number;
-  /** "Sent October 29", or null. */
   sent: string | null;
 }
 
 export interface DeskCard {
   number: number;
-  /** The question as printed, or null. */
   text: string | null;
-  /** The question cut from the page image, or null when the page image cannot be shown. */
   crop: QuestionCrop | null;
-  /** The question in columns on the board, or null when the board cannot lay it out. */
   board: QuestionBoard | null;
   held?: boolean;
 }
 
 type DeskProps = {
   name: string | null;
-  /** The child this desk is open for: the chat's ink on this device is kept under this child (R639c). */
   childId: string;
   notice?: string | null;
   chatUsage?: ChatUsage | null;
-  /** Voice calls (the week's time), or null when calls are closed for this child: then the desk shows no call control. */
   voice?: { usage: VoiceUsage } | null;
-  /** Why this child has no chat (a younger child), in place of "start soon". */
-  /** Why chat is off until a parent agrees to the notice (#529), in place of "start soon". */
   noticeLine?: string | null;
   chatNote?: string | null;
-  /** The family's plan stopped: chatNote is the closed-plan line, and the header says chat is closed. */
   chatPlanClosed?: boolean;
 } & (
   | { problem: string; books?: undefined }
@@ -88,7 +67,6 @@ type DeskProps = {
       books: DeskBook[];
       book: DeskBook;
       page: { number: number; dayLabel: string | null; pages: number[] };
-      /** A short-lived link to the page image, or null when it could not be made. */
       image: { url: string; width: number; height: number } | null;
       areas: TapArea[];
       questions: DeskCard[];
@@ -117,33 +95,28 @@ export function Desk(props: DeskProps) {
   const chat = useDeskChat(props.chatUsage ?? null, { book: ready?.book.id ?? "none", page: ready?.page.number ?? 0, question: picked }, props.childId);
   useEffect(() => { recordActivity("page_visit", "desk", props.childId, ready?.book.id ?? null); }, [props.childId, ready?.book.id]);
   const voice = useDeskVoice(props.voice ?? null, { book: ready?.book.id ?? "none", page: ready?.page.number ?? 0, question: picked, child: props.childId });
-  // Out of chat messages for today still leaves the page, the picker and the call.
   const chatOpen = chat.usage?.left !== 0 || voice.enabled;
   const seenTip = useSyncExternalStore(subscribeTip, () => tipSeen(props.childId), () => true);
   const mayaStarted = !!chat.chat || voice.flow !== "idle";
   useEffect(() => {
     if (!mayaStarted) return;
-    try { localStorage.setItem(tipKey(props.childId), "seen"); } catch { /* Shown again next time: no harm. */ }
+    try { localStorage.setItem(tipKey(props.childId), "seen"); } catch { }
     window.dispatchEvent(new Event(TIP_EVENT));
   }, [mayaStarted, props.childId]);
 
-  // A typed reference uses the same card and URL as a tap. Keep the new call ID before changing pages or hook keys.
   useEffect(() => {
     const ref = chat.chat?.question;
     if (!ready || !ref || ref.workbookId !== ready.book.id || (ref.page === ready.page.number && ref.question === picked)) return;
-    try { sessionStorage.setItem(`unica-chat:${ref.workbookId}:${ref.page}:${ref.question}`, chat.chat!.id); } catch { /* The conversation remains available during this visit. */ }
+    try { sessionStorage.setItem(`unica-chat:${ref.workbookId}:${ref.page}:${ref.question}`, chat.chat!.id); } catch { }
     if (ref.page === ready.page.number) queueMicrotask(() => setPicked(ref.question));
     router.replace(deskHref({ w: ref.workbookId, p: ref.page, q: ref.question }));
   }, [chat.chat, ready, picked, router]);
 
   useEffect(() => {
     if (ready?.openPicker) picker.current?.showModal();
-    // Only on arrival: a later render never opens it again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // A new card goes to the end of the conversation: show it there (the column scrolls on a laptop or tablet only).
-  // #1107: also as Maya's streamed message grows.
   const lastLine = chat.chat?.transcript.at(-1)?.text.length;
   useEffect(() => {
     if (picked !== null && talk.current) talk.current.scrollTop = talk.current.scrollHeight;
@@ -192,7 +165,6 @@ export function Desk(props: DeskProps) {
           <Avatar size={48} />
           <div className="desk-who"><h1>Maya</h1>{where && <p>{where}</p>}</div>
           <dl className="desk-limits" aria-label="Help from Maya">
-            {/* A Calls row only while voice calls are open for this child: the desk never promises call minutes it cannot give. */}
             <div><dt><Icon name="chat" size={14} />Chat</dt><dd>{chatLimitLabel(chat.usage, props.chatNote ?? null, props.chatPlanClosed === true)}</dd></div>
             <VoiceLimit state={voice} />
           </dl>
@@ -272,7 +244,6 @@ export function Desk(props: DeskProps) {
                     className="desk-cover"
                     href={deskHref({ w: b.id, pick: true })}
                     aria-current={b.id === ready.book.id ? "page" : undefined}
-                    // The open workbook: no new page, so the desk would not start again. Go straight to its page.
                     onClick={(e) => {
                       if (b.id !== ready.book.id) return;
                       e.preventDefault();
@@ -292,7 +263,6 @@ export function Desk(props: DeskProps) {
   );
 }
 
-/** The picked question as a card: its number, the workbook and day, and the question cut from the printed page. */
 function QuestionCard({ card, where, image }: { card: DeskCard; where: string; image: { url: string } | null }) {
   const { crop } = card;
   return (
@@ -300,7 +270,6 @@ function QuestionCard({ card, where, image }: { card: DeskCard; where: string; i
       <figcaption><b>{card.number}</b><span>{where}</span></figcaption>
       {crop && image ? (
         <div className="desk-crop" style={{ aspectRatio: `${crop.box.width} / ${crop.box.height}` }}>
-          {/* A private, short-lived link: the image cannot go through the image optimizer. */}
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={image.url} alt={card.text ? `Question ${card.number}: ${card.text}` : `Question ${card.number} on your page`}
             style={{ width: `${crop.imageWidth}%`, left: `${crop.left}%`, top: `${crop.top}%` }} />
@@ -312,7 +281,6 @@ function QuestionCard({ card, where, image }: { card: DeskCard; where: string; i
   );
 }
 
-/** The page image with a tap area on each question, and the arrows to the pages before and after. */
 function PagePicker({ ready, picked, onPick }: {
   ready: Extract<DeskProps, { problem?: undefined }>;
   picked: number | null;
@@ -328,7 +296,6 @@ function PagePicker({ ready, picked, onPick }: {
       {image ? (
         <div className="desk-stage">
           <div className="desk-sheet" style={{ "--w": image.width, "--h": image.height } as CSSProperties}>
-            {/* A private, short-lived link: the image cannot go through the image optimizer. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={image.url} alt={`${title} of the workbook`} width={image.width} height={image.height} />
             {areas.map((a) => (
@@ -356,7 +323,6 @@ function PagePicker({ ready, picked, onPick }: {
   );
 }
 
-/** "Leave": a grown-up enters the PIN, checked on the server; then the account page opens. */
 export function LeaveDesk() {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
@@ -437,10 +403,6 @@ export function LeaveDesk() {
   );
 }
 
-/**
- * Forgot PIN: the account password and a new PIN, sent together. The server checks the password (with a limit on
- * tries), saves the new PIN and closes the desk.
- */
 export function ForgotPinForm() {
   const router = useRouter();
   const [password, setPassword] = useState("");

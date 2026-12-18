@@ -5,12 +5,6 @@ import { recoverWorkbookScanClocks } from "@/lib/workbook-scan-clock";
 import { workbookScanClockRequestsForBooks, workbookScanClockStore, workbookScanClockVersion } from "@/lib/workbook-scan-clock-store";
 import { scanMaintenanceRelease, scanProgressAccess } from "@/lib/workbook-scan-access";
 
-/**
- * Call only after an authorized delivery operation. Its SQL hook already saved a durable clock request.
- * This short turn rechecks the delivered book's owner and processes only its own saved requests.
- * The gate is the same as scheduled recovery. Scheduled recovery owns larger or changed request sets.
- * It sends no email and queues no book. A clock failure must not turn a committed delivery into a refused response.
- */
 export async function refreshWorkbookScanClock(workbookId: string): Promise<void> {
   if (!isUuid(workbookId)) return;
   const release = scanMaintenanceRelease({
@@ -46,7 +40,6 @@ export async function refreshWorkbookScanClock(workbookId: string): Promise<void
       console.warn("[scan progress] clock recovery needs another check");
     }
   } catch {
-    // The durable request survives. Do not expose a database error or private family identity in this log.
     console.warn("[scan progress] clock recovery deferred");
   }
 }

@@ -24,7 +24,6 @@ describe("staged progression import", () => {
     expect(curriculumProblems(candidate, BC_SKILL_MAP)).toEqual([]);
   });
   it("requires steps in every level, including warm-up and activity skills", () => {
-    // These cases vary step presence. The complete template fields are validated in the preceding source test.
     const required = { ...candidate, steps: source.steps.map(step => ({ ...step, templates: undefined })) };
     for (const level of candidate.levels) {
       const skill = candidate.skills.find(s => s.level === level.id)!;

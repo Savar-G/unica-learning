@@ -15,8 +15,6 @@ import { isConcreteAnswer, plainMinus, sameValue } from "./answer-text";
 import { itemPathOf, type AnswerNote } from "./answers";
 import { compareExpr, type RecordDifference } from "./compare-parts";
 
-// A printed line that the parser takes completely. `end` is what stands after the operands:
-// nothing, "=" with nothing or a blank ("open"), or "=" with one number.
 export type PrintedLine =
   | { kind: "equation"; op: ArithOp; operands: Array<number | null>; end: "none" | "open" | { value: string } }
   | { kind: "chain"; terms: Array<number | null> };
@@ -42,7 +40,6 @@ const END_RE = new RegExp(`^\\s*=\\s*(?:(${NUMBER}(?:\\s*[rR]\\s*\\d+)?)|${BLANK
 const CHAIN_RE = new RegExp(`^${OPERAND}(?:\\s*(?:,\\s+|\\u2192)\\s*${OPERAND})+$`);
 const BRACKET_RE = /^(\d+)\s*\)\s*(\d+)$/;
 const DATE_RE = /^\d{1,4}([-/.])\d{1,2}\1\d{1,4}$/;
-// A longer number would lose digits.
 const LONG_NUMBER_RE = /\d(?:[,.]?\d){15}/;
 
 function toNumber(text: string): number {
@@ -57,10 +54,6 @@ function parseChain(text: string): PrintedLine | null {
   return terms.length > 2 && terms.includes(null) ? { kind: "chain", terms } : null;
 }
 
-// Takes a printed line only when the whole line is: whole or decimal numbers and blanks joined by
-// one and the same sign (+, -, ×, ÷), then "=" that a blank or one number may follow; the same with
-// no "=" and no blank when the form is vertical or bracket; a chain of three or more numbers and
-// blanks; or, for a division bracket, "divisor) dividend". Never a date.
 export function parsePrintedLine(raw: string, form?: PageItem["form"]): PrintedLine | null {
   const text = plainMinus(raw).trim();
   if (DATE_RE.test(text) || LONG_NUMBER_RE.test(text)) return null;
@@ -97,7 +90,6 @@ function resultOf(line: PrintedLine): string | null {
   return line.kind === "equation" && typeof line.end === "object" ? line.end.value : null;
 }
 
-// The expression of a line: what it asks for, with no result when nothing is left out on its left.
 export function exprOfLine(line: PrintedLine): SimpleExpr {
   if (line.kind === "chain") return { kind: "chain", terms: line.terms };
   const { op, operands } = line;
@@ -106,8 +98,6 @@ export function exprOfLine(line: PrintedLine): SimpleExpr {
   return { kind: "missing", op, operands, result: result === null || /r/i.test(result) ? null : toNumber(result) };
 }
 
-// The value of the left side of a line, when the line prints another result. Null when the result
-// is right, or when there is none, or when code cannot compute it (a decimal result of a division).
 export function wrongResult(line: PrintedLine): string | null {
   const result = resultOf(line);
   const computed = result === null ? null : computeExprAnswer(exprOfLine(line));
@@ -116,8 +106,6 @@ export function wrongResult(line: PrintedLine): string | null {
   return sameValue(result, computed.value) ? null : computed.value;
 }
 
-// The expressions that say what a printed line says. A line that is printed already solved also
-// fits the equation with any one of its numbers as the blank.
 function exprsOfLine(line: PrintedLine, stored: Expr): Expr[] {
   const own = exprOfLine(line);
   if (line.kind === "chain") {
@@ -158,7 +146,6 @@ export function lineOfLatex(latex: string): PrintedLine | null {
 
 export type LineVerdict = "match" | "differs" | "unknown";
 
-// Two lines: the same numbers, blanks and sign, and no result that one of them does not bear out.
 function compareLines(a: PrintedLine, b: PrintedLine): LineVerdict {
   if (JSON.stringify(exprSides(a)) !== JSON.stringify(exprSides(b))) return "differs";
   const [resultA, resultB] = [resultOf(a), resultOf(b)];
@@ -172,8 +159,6 @@ function exprSides(line: PrintedLine): unknown[] {
   return line.kind === "chain" ? line.terms : [line.op, ...line.operands];
 }
 
-// Whether a printed line and a stored expression say the same. "unknown" when the stored
-// expression is one that the parser cannot take.
 export function compareLineWithExpr(line: PrintedLine, expr: Expr): LineVerdict {
   if (expr.kind === "word") {
     if (expr.expr === null) return "differs";
@@ -225,8 +210,6 @@ function differs(path: string, printed: string, exprs: ReadonlyArray<Expr | null
   return note(path, `page prints "${printed}", expression is ${held}`);
 }
 
-// The printed line of an item, when the parser takes it. A row of a table that is read aloud asks
-// for no answer, so it is never taken.
 export function itemLine(item: PageItem, section: PageSection): PrintedLine | null {
   if (!isConcreteAnswer(item.printed)) return null;
   const readAloud =
@@ -238,8 +221,6 @@ export function itemLine(item: PageItem, section: PageSection): PrintedLine | nu
   return readAloud ? null : parsePrintedLine(item.printed, item.form);
 }
 
-// A taken line with no expression is a lost question when it asks for something: it is not printed
-// already solved.
 function isLostQuestion(line: PrintedLine): boolean {
   return resultOf(line) === null || exprOfLine(line).kind === "missing";
 }
@@ -256,7 +237,6 @@ function itemConflict(item: PageItem, section: PageSection, path: string): Answe
   return wrong ? [differs(path, item.printed, [item.expr])] : [];
 }
 
-// An expression that a setup line can be compared with.
 function isComparable(expr: Expr | null): expr is Expr {
   if (expr === null || hasSentinel(expr)) return false;
   if (expr.kind === "word") return typeof expr.expr === "object" && isComparable(expr.expr);
@@ -268,8 +248,6 @@ export function setupLine(printed: unknown, form: ExamplePart["form"]): PrintedL
   return isConcreteAnswer(printed) ? parsePrintedLine(printed, form) : null;
 }
 
-// The printed lines of a worked example are its setup steps. Each one must say what one of the
-// parts says (read in the form of that part). Not checked when code cannot read every part.
 function exampleConflicts(example: Example, path: string): AnswerNote[] {
   if (!Array.isArray(example.steps) || example.relation === "table") return [];
   const exprs = example.parts.map((part) => part.expr);
@@ -296,8 +274,6 @@ function exampleConflicts(example: Example, path: string): AnswerNote[] {
   });
 }
 
-// Printed lines that do not say what the stored expression says, or that print a wrong result.
-// Lines and expressions that the parser does not take completely are never listed.
 export function findPrintedConflicts(record: ReferenceRecord | null | undefined): AnswerNote[] {
   if (!record || record.kind !== "page") return [];
   const items = record.sections.flatMap((section, si) =>
@@ -307,8 +283,6 @@ export function findPrintedConflicts(record: ReferenceRecord | null | undefined)
   return [...items, ...examples.flatMap((ex, ei) => exampleConflicts(ex, `examples[${ei}]`))];
 }
 
-// The one exact answer (or chain of answers) that a line has, as an expression: for an item or a
-// worked part that stores its question as notation or not at all.
 export function exprWithExactAnswer(line: PrintedLine): SimpleExpr | null {
   const expr = exprOfLine(line);
   const computed = computeExprAnswer(expr);

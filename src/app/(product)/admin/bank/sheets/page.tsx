@@ -11,9 +11,6 @@ import "@/components/admin-sheet-review.css";
 
 export const metadata = pageMetadata({ path: "/admin/bank/sheets", title: "Admin: sheet review", description: "Admin area.", index: false });
 
-// Workbooks > Sheet review (UNI-268): the sheets of one level of the bank's working copy, in book order, each with the
-// decision on its current revision and its open comments. ?level= picks the level (the first that is not retired by
-// default). Each row opens the sheet's review page.
 export default async function SheetListPage({ searchParams }: PageProps<"/admin/bank/sheets">) {
   const admin = await requireAdmin();
   const asked = (await searchParams).level;

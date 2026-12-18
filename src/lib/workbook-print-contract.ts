@@ -1,15 +1,3 @@
-// The print contract (#536, S2a of #455): what a later photo of a printed page is read against. It is captured at render
-// and frozen at approval, so it never comes from a later template, a current child profile or a page heading:
-// - a page's contract: where the four scan marks printed, in declared units, with the image and content fingerprints;
-// - each question's regions: where each answer region printed. A region id names a part of an item, not an attempt;
-// - each question's teaching context: the planned part and slot, curriculum version, unit, skill, step and eligibility;
-// - the book's manifest: the pages a family must scan for each printed day, and the level test's pages.
-// `printedRevision` joins them with the PDF's fingerprint into one identity. Any change gives a new revision, so an old
-// photo (which keeps the revision it was identified against) cannot use a new revision's calibration.
-//
-// A book with no revision is a legacy book: its photos stay attached and automatic marking stays unavailable
-// (printContractForPhoto). Never render a stored book again to invent its contract.
-// Pure TypeScript: no Next.js, React, network, database or clock.
 import { canonical, digestOf } from "@/lib/workbook-digest";
 import { packageItem, type QuestionPackage } from "@/lib/question-package";
 import type { PageContent } from "@/lib/workbook-page-content";
@@ -23,11 +11,9 @@ export const PRINT_CONTRACT_VERSION = 1;
 export const TEACHING_CONTEXT_VERSION = 1;
 export const SCAN_MANIFEST_VERSION = 1;
 
-/** The scan marks in their correspondence order: clockwise from the top left. A photo's four marks map in this order. */
 export const SCAN_MARKS = ["tl", "tr", "br", "bl"] as const;
 export type ScanMark = (typeof SCAN_MARKS)[number];
 
-/** The `data-measure` name of a scan mark. */
 export const scanMarkName = (m: ScanMark) => `scan-${m}`;
 export const isScanMarkName = (name: string) => name.startsWith("scan-");
 
@@ -35,7 +21,6 @@ export { SNAPSHOT_DAY } from "@/lib/workbook-snapshot-day";
 
 const PAGE_TYPES_NEVER_REQUIRED = new Set(["cover", "how-plan", "back-cover", "blank"]);
 
-/** How far measured marks may differ and still count as lined up, in CSS pixels (the renderer's sub-pixel margin). */
 const MARK_TOLERANCE = 0.5;
 
 export interface Point { x: number; y: number }
@@ -43,18 +28,13 @@ export interface Box extends Point { width: number; height: number }
 
 export interface PagePrintContract {
   version: number;
-  /** The layout of the printed sheet. Older contracts omit this field. */
   layout?: ScanLayoutId;
   captures?: PrintedCapture[];
   workbookId: string;
-  /** The page's number, which runs through the whole workbook. */
   page: number;
-  /** The printed page ID (D-187), or null when the page's content names none. */
   label: string | null;
-  /** The printed day and the page of that day; null for covers, padding and extra practice. */
   day: number | null;
   pageOfDay: number | null;
-  /** How to read every coordinate of this contract and of the page's regions. */
   coordinates: {
     units: "image-px";
     origin: "top-left";
@@ -62,24 +42,18 @@ export interface PagePrintContract {
     y: "down";
     orientation: "portrait";
     image: { width: number; height: number };
-    /** The measured worksheet content area in image pixels, when the print recorded it. */
     content?: Box;
-    /** The CSS page the template laid out, and image pixels per CSS pixel. */
     cssPage: { width: number; height: number };
     scale: { x: number; y: number };
   };
   marks: {
-    /** Each coordinate names the outer corner of its L-shaped mark: the corner nearest the sheet's corner. */
     anchor: "outer-corner";
     order: ScanMark[];
     points: Record<ScanMark, Point>;
   };
   fingerprints: {
-    /** digestOf the page's printed content. */
     content: string;
-    /** SHA-256 of the page image's bytes. */
     image: string;
-    /** V2 issued answer membership for this page, bound to the printed revision. */
     items?: string;
   };
 }
@@ -91,7 +65,6 @@ export interface PrintedCapture {
   fields: { name: string; box: Box; reach: Box }[];
 }
 
-/** One answer region as printed. `box` is null when the template did not measure it on the page. */
 export interface PrintedRegion {
   id: string;
   kind: string;
@@ -102,14 +75,12 @@ export interface PrintedRegion {
 
 export type MasteryReason = "not-scorable" | "parent-checked" | "try-first" | "no-item-step";
 
-/** One curriculum step, whole: its unit, its skill and its number. Never parts of two steps; null when one is not known. */
 export interface StepReference {
   unit: string;
   skill: string;
   step: number;
 }
 
-/** A declaration by the builder that was asked to construct this exact skill and step. */
 export interface StepDeclaration {
   source: "template" | "code" | "warm-up";
   reference: StepReference;
@@ -118,29 +89,18 @@ export interface StepDeclaration {
 export interface TeachingContext {
   version: number;
   curriculum: { key: string; version: string };
-  /** The template slot the question sits in ("now-you", "try-first"), or null on a book not laid out for the templates. */
   practiceType: string | null;
-  /** The planned part it fills, and its slot ("<part>.<item>"). */
   part: string;
   slot: string;
-  /** Part of an optional block (D-233). */
   extra: boolean;
-  /** The planned part's unit track ("A", "B"), or null. */
   track: string | null;
-  /** The step the planned part teaches, or null for review and mixed parts. Never a worked-solution step id. */
   plannedStep: StepReference | null;
-  /**
-   * The step the question really tests: marking events and the next book read this one. It is the step of the item's
-   * template, or the planned step for an item written on that step's skill; null when neither is known.
-   */
   itemStep: StepReference | null;
-  /** The steps a review slot may draw from ("<skill>#<step>"). */
   reviewSteps: string[];
   eligibility: {
     format: string;
     scorable: boolean;
     parentChecked: boolean;
-    /** Whether a checked result may count toward mastery. */
     mastery: boolean;
     reason: MasteryReason | null;
   };
@@ -151,24 +111,18 @@ export interface ScanManifest {
   curriculum: { key: string; version: string };
   testWorkbook: boolean;
   snapshotDay: number;
-  /** The pages each printed day requires, by page number. Covers, padding and extra practice never enter. */
   days: { day: number; pages: number[] }[];
-  /** The level test's pages: the test workbook's Day 7 only. */
   levelTest: { day: number; pages: number[] } | null;
 }
-
-// ---------- Fingerprints ----------
 
 
 const fingerprint = (value: unknown) => digestOf(canonical(value));
 
-/** The SHA-256 of a file's bytes, as hex. */
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", bytes.slice().buffer);
   return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
-/** What a page prints from: its place, QR token, questions and template content. */
 export interface PrintedContent {
   number: number;
   dayLabel: string | null;
@@ -183,14 +137,11 @@ export const pageContentFingerprint = (p: PrintedContent) => fingerprint({
   questions: p.questions.map((q) => ({ number: q.number, package: q.package })), content: p.content ?? null,
 });
 
-// ---------- The page contract ----------
-
 const close = (a: number, b: number) => Math.abs(a - b) <= MARK_TOLERANCE;
 const milli = (n: number) => Math.round(n * 1000) / 1000;
 
 interface MarkRect extends Box { name: string; visible: boolean }
 
-/** Why these measured marks cannot calibrate a photo of the page, or null. */
 export function scanMarkProblem(marks: readonly MarkRect[], css: { width: number; height: number }): string | null {
   if (marks.length === 0) return "the page has no scan marks";
   const wanted = new Set(SCAN_MARKS.map(scanMarkName));
@@ -217,11 +168,6 @@ export function scanMarkProblem(marks: readonly MarkRect[], css: { width: number
   return null;
 }
 
-/**
- * A page's contract from its measured marks, or why it has none. Missing, duplicate, off-page and inconsistent marks,
- * or an image that is not the CSS page at one scale, give no contract: the page prints, and automatic marking is
- * unavailable for it.
- */
 export function buildPrintContract(o: {
   workbookId: string; page: PrintedContent & { content?: PageContent }; marks: readonly MarkRect[];
   image: { width: number; height: number; sha256: string }; css: { width: number; height: number }; content?: Box;
@@ -260,17 +206,13 @@ export function buildPrintContract(o: {
   };
 }
 
-/** A measured rect in the contract's units: image pixels, to a thousandth. */
 export const imageBox = (m: Box, scale: { x: number; y: number }): Box => ({
   x: milli(m.x * scale.x), y: milli(m.y * scale.y), width: milli(m.width * scale.x), height: milli(m.height * scale.y),
 });
 
-// ---------- Checks both stores share ----------
-
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isNumber = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 const HEX_64 = /^[0-9a-f]{64}$/;
-/** A printed revision: digestOf's 28 hex characters, never a timestamp. */
 const REVISION = /^[0-9a-f]{28}$/;
 
 export const isSha256 = (v: unknown): v is string => typeof v === "string" && HEX_64.test(v);
@@ -291,7 +233,6 @@ const isCapture = (v: unknown, image: { width: number; height: number }) => isOb
 
 const v2Side = (page: number) => (page % 2 === 1 ? "front" : "back");
 
-/** What is wrong with a stored or written contract, or null. `at`: the workbook, page and image it must name. */
 export function printContractProblem(c: unknown, at: { workbookId: string; page: number; image: { width: number; height: number } | null }): string | null {
   if (!isObject(c)) return "the print contract is not an object";
   if (c.version !== PRINT_CONTRACT_VERSION) return "the print contract is of a version this code does not read";
@@ -324,7 +265,6 @@ export function printContractProblem(c: unknown, at: { workbookId: string; page:
   return null;
 }
 
-/** What is wrong with a question's regions, or null. */
 export function regionsProblem(regions: unknown, image: { width: number; height: number } | null): string | null {
   if (!Array.isArray(regions)) return "the regions are not a list";
   const ids = new Set<string>();
@@ -338,7 +278,6 @@ export function regionsProblem(regions: unknown, image: { width: number; height:
     if (r.box === null) continue;
     const b = r.box;
     if (!isObject(b) || ![b.x, b.y, b.width, b.height].every(isNumber) || b.x < 0 || b.y < 0 || b.width <= 0 || b.height <= 0) return `region ${r.id}'s box is not a box`;
-    // (A thousandth over: a box rounded to the contract's precision.)
     if (!image || b.x + b.width > image.width + 0.01 || b.y + b.height > image.height + 0.01) return `region ${r.id}'s box is not inside the page image`;
     if (r.reach !== undefined && (!boxInside(r.reach, image) || r.reach.x > b.x || r.reach.y > b.y
       || r.reach.x + r.reach.width < b.x + b.width - 0.01 || r.reach.y + r.reach.height < b.y + b.height - 0.01)) return `region ${r.id}'s reach does not contain its box`;
@@ -353,16 +292,13 @@ const isTeaching = (t: unknown): t is TeachingContext =>
   isObject(t) && t.version === TEACHING_CONTEXT_VERSION && isObject(t.curriculum) && typeof t.slot === "string" && isObject(t.eligibility)
   && typeof t.eligibility.mastery === "boolean" && typeof t.eligibility.scorable === "boolean"
   && (t.plannedStep === null || isStepReference(t.plannedStep)) && (t.itemStep === null || isStepReference(t.itemStep))
-  // (Mastery counts toward a step, so it needs that step.)
   && (t.itemStep !== null || !t.eligibility.mastery);
 
 export const teachingProblem = (t: unknown) => (isTeaching(t) ? null : "the teaching context is not of a version this code reads");
 
-/** A stored value of each part, or null when this code cannot trust it: the book then has no automatic marking there. */
 export const storedPrintContract = (v: unknown, at: Parameters<typeof printContractProblem>[1]) =>
   (printContractProblem(v, at) === null ? (v as PagePrintContract) : null);
 
-/** The first v2 publisher recorded the generator, page order and day position. Those identify its layout and time log. */
 export function storedScanPrintContract(v: unknown, at: Parameters<typeof printContractProblem>[1], generator?: string): PagePrintContract | "unsupported" | null {
   const contract = storedPrintContract(v, at);
   if (!contract) return v == null && generator !== "v2" ? null : "unsupported";
@@ -386,10 +322,6 @@ interface ManifestPage {
   questions: readonly unknown[];
 }
 
-/**
- * What is wrong with a manifest against the printed pages, or null. Only a Day N page with questions enters a required
- * set; no page is in two days; a level test is the whole of Day 7's required set.
- */
 export function manifestProblem(m: unknown, pages: readonly ManifestPage[]): string | null {
   if (!isObject(m) || m.version !== SCAN_MANIFEST_VERSION || !Array.isArray(m.days) || !isObject(m.curriculum)) return "the scan manifest is not of a version this code reads";
   const byNumber = new Map(pages.map((p) => [p.number, p]));
@@ -417,21 +349,15 @@ export function manifestProblem(m: unknown, pages: readonly ManifestPage[]): str
   return null;
 }
 
-// ---------- Frozen at approval ----------
-
-/** What the plan says about a book, stored once per run (RunFrame). */
 export interface TeachingFrame {
   curriculum: string;
   curriculumVersion: string;
   plan: WorkbookPlan;
-  /** Each skill's unit in that curriculum, for an item from a skill the planned part does not teach. */
   units: Readonly<Record<string, string>>;
 }
 
-/** The planned page of a printed page, by the day and page of its template content. */
 function plannedPageOf(plan: WorkbookPlan, content: PageContent | undefined): PlannedPage | null {
   if (content?.kind !== "day") return null;
-  // (An extra practice page is planned apart from its day. A plan that holds none has no context for it.)
   const pages = content.extraPractice ? plan.extraPractice ?? [] : plan.days.find((d) => d.day === content.day)?.pages ?? [];
   return pages.find((p) => p.number === content.page) ?? null;
 }
@@ -446,22 +372,15 @@ interface TeachingQuestion {
   itemPlan?: { template?: { skill: string; step: number } };
 }
 
-/** The planned part a slot fills, from "<part>.<item>" on its planned page; null when it does not fit the plan. */
 function plannedPart(page: PlannedPage | null, q: Pick<TeachingQuestion, "slot" | "part">): PlannedPart | null {
   const index = Number(q.slot.split(".")[0]) - 1;
   const part = Number.isInteger(index) ? page?.parts[index] : undefined;
   return part && part.kind === q.part ? part : null;
 }
 
-/**
- * A question's teaching context, resolved from the stored plan and the trusted package: null when the plan does not hold
- * its slot, so it is never rebuilt from a current profile or a heading. Try first never counts toward mastery, even when
- * scorable; an unscored or parent-checked item does not either (no curriculum or printed context permits one today).
- */
 export function teachingContext(frame: TeachingFrame, page: { content?: PageContent; expected?: { slot: string; steps?: string[] }[] }, q: TeachingQuestion): TeachingContext | null {
   const planned = plannedPageOf(frame.plan, page.content);
   const part = plannedPart(planned, q);
-  // (A package with neither an item nor an answer has not passed its check: the store refuses it.)
   if (!part || (!q.package.item && !q.package.answer)) return null;
   const item = packageItem(q.package);
   const plannedStep = part.step?.unit && part.step.skill ? { unit: part.step.unit, skill: part.step.skill, step: part.step.step } : null;
@@ -478,11 +397,6 @@ export function teachingContext(frame: TeachingFrame, page: { content?: PageCont
   };
 }
 
-/**
- * The step a question really tests, whole or not at all: its template's step (with that skill's own unit), when the
- * package names that skill; else a declaration from a step-specific builder. A planned step, a review list or an older
- * inferred itemStep never supplies a tested step.
- */
 function testedStep(frame: TeachingFrame, q: TeachingQuestion): StepReference | null {
   const skills = q.package.skill.skills;
   const template = q.itemPlan?.template;
@@ -506,11 +420,6 @@ interface ManifestSource extends ManifestPage {
   questions: readonly { slot: string; part: string }[];
 }
 
-/**
- * The required pages of each printed day and the level test's pages, from the stored plan and the printed pages: the
- * plan's every day and page must be printed, or there is no manifest. A page holding only an optional block is not
- * required. The test workbook's Day 7 must be the level test on every page; another workbook must have none.
- */
 export function scanManifest(frame: TeachingFrame, pages: readonly ManifestSource[]): { manifest: ScanManifest; problem: null } | { manifest: null; problem: string } {
   const none = (problem: string) => ({ manifest: null, problem });
   const dayPages = pages.filter((p) => p.day !== null);
@@ -544,7 +453,6 @@ export function scanManifest(frame: TeachingFrame, pages: readonly ManifestSourc
   return problem ? none(problem) : { manifest, problem: null };
 }
 
-/** What a printed revision is made from. */
 export interface RevisionSource {
   id: string;
   pdfPath: string | null;
@@ -558,10 +466,6 @@ export interface RevisionSource {
   }[];
 }
 
-/**
- * The book's printed revision: one identity of its exact PDF, page images, content, geometry and teaching plan, as one
- * unit. Null unless the book has all of them: a book with part of a contract has none.
- */
 export function printedRevision(w: RevisionSource): string | null {
   if (!w.pdfPath || !isSha256(w.pdfSha256) || !w.printManifest) return null;
   if (w.pages.some((p) => !p.printContract)) return null;
@@ -578,10 +482,6 @@ export type PhotoContract =
   | { status: "available"; revision: string; contract: PagePrintContract }
   | { status: "unavailable"; reason: "no-contract" | "other-revision" };
 
-/**
- * The contract a photo may be read against: its page's, and only when the photo was identified against the book's
- * printed revision. A legacy book or a photo of an older revision keeps its attachment, with no automatic marking.
- */
 export function printContractForPhoto(
   book: { printedRevision: string | null }, page: { printContract: PagePrintContract | null }, photo: { printedRevision: string | null },
 ): PhotoContract {

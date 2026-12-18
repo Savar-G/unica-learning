@@ -14,11 +14,6 @@ import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import type { TutorBrief } from "@/lib/maya/tutor-prompt";
 import type { OperationPackage } from "@/lib/question-package";
 
-// #1107: desk chat says Maya's checked sentences as they pass, each with the drawing fixed for it, and saves each one in
-// the call before the desk gets it. Tested at the call module's public interface with the in-memory seams. Fake models
-// and fake reviewers only; the model is held open with `beforeEnd`, so each test sees what reached the desk (and the
-// store) while the reply was still coming in.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const WORKBOOK = "44444444-4444-4444-8444-444444444444";
@@ -31,7 +26,6 @@ const NEXT = "What do you get for 4 minus 2 in the tens?";
 const STUCK = "I don't get 2 minus 8.";
 const WEEK = { childId: CHILD, week: "2026-11-09", month: "2026-11-01" };
 
-/** Maya's outputs for a child's words: the first, then the repair. */
 type Script = Record<string, (string | Record<string, unknown>)[]>;
 type Heard = { text: string; board: Batch[] };
 
@@ -45,7 +39,6 @@ function setup(script: Script, opts: { kind?: "chat" | "admin_test"; streamChat?
   const events = learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [] }));
   const appended: unknown[] = [];
   let reservation = 0;
-  /** One process: its own model (held open until `release`) and reviewers, on the shared store and ledger. */
   function worker(reader = false) {
     let release: () => void = () => {};
     let hold = false;
@@ -60,13 +53,10 @@ function setup(script: Script, opts: { kind?: "chat" | "admin_test"; streamChat?
       },
       stream: { chunk: 9, beforeEnd: () => (hold ? new Promise<void>((r) => { release = r; }) : Promise.resolve()) },
     });
-    // As a metered request (maya-spend-ai): reserved before it goes, settled when it answers.
     const send = model.propose.bind(model);
     model.propose = async (input, signal, onText, onCost) => {
       const id = `reservation-${++reservation}`;
       await spend.reserve({ id, charge: "child", parentId: PARENT, childId: CHILD, callId: null, what: "model", micros: 100, week: WEEK.week, weekMicros: 10_000_000, month: WEEK.month, force: false });
-      // Let each network chunk arrive after the preceding chunk's saves and review callbacks. Separate tests hold
-      // a save and deliver later metadata before releasing it, so both possible orders are covered.
       let chunks = Promise.resolve();
       const out = await send(input, signal, onText ? (text) => {
         chunks = chunks.then(async () => { onText(text); await new Promise<void>((resolve) => setImmediate(resolve)); });
@@ -78,7 +68,6 @@ function setup(script: Script, opts: { kind?: "chat" | "admin_test"; streamChat?
     const talk = fakeTalkReviewer((i) => (opts.talk ?? (() => PASS))(i));
     const math = fakeMathReviewer((i) => (opts.math ?? (() => TRUE))(i));
     const seams: CallSeams = {
-      // Positive feature cases opt in. Null exercises the production default, which has no writer permission.
       tutorFamilies: true, ...(opts.streamChat === null ? {} : { streamChat: reader ? false : opts.streamChat ?? true }), store, history: memoryWordingHistoryStore(),
       events: { ...events, append: async (e) => { appended.push(e); return events.append(e); } } as typeof events,
       rebuild: vi.fn(async () => true), model: () => model,
@@ -89,7 +78,6 @@ function setup(script: Script, opts: { kind?: "chat" | "admin_test"; streamChat?
       clock: () => now, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, seed: () => 42,
     };
     const api = mayaCalls(seams);
-    /** One child turn with the desk's ear; the model stays open until `release`. */
     const turn = (view: { id: string; revision: number }, text: string) => {
       hold = true;
       now += 5000;
@@ -115,7 +103,6 @@ const isTrade = (b: Batch) => b.commands.some((c) => (c as { op?: string }).op =
 const defer = () => Promise.withResolvers<void>();
 afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
-// All state and RPC seams are local fakes. The checkpoint uses the actual memory store's revision fence.
 it.each(["before-correction", "during-correction", "failed-correction", "thrown-correction", "failed-both-saves", "failed-correction-final-ok", "corrected"] as const)("durable priority after %s", async (mode) => {
   const firstSaved = defer(), returnFirst = defer(), rawHeld = defer(), correctionEntered = defer(), returnCorrection = defer(), finishModel = defer();
   let saves = 0;
@@ -165,7 +152,7 @@ it.each(["before-correction", "during-correction", "failed-correction", "thrown-
       if (["failed-correction", "thrown-correction", "failed-both-saves", "failed-correction-final-ok"].includes(mode)) await new Promise<void>(r => setImmediate(r));
     }
     if (mode === "failed-both-saves" || mode === "failed-correction-final-ok") {
-      s.advance(121000); // Past the message lease, below the call limit.
+      s.advance(121000);
       blockFinal = mode === "failed-both-saves";
       finishModel.resolve();
       oldResult = await t.result;
@@ -193,8 +180,7 @@ it.each(["before-correction", "during-correction", "failed-correction", "thrown-
       expect(note.outcome?.assistance).toBe("independent");
       return;
     }
-    s.advance(121000); // Past the 2-minute claim lease.
-    // A replacement claim obtains a new revision before the old request can repair or save its final result.
+    s.advance(121000);
     expect(await s.store.update(view.id, view.revision, {})).toBe(true);
     const persisted = (await s.store.get(view.id))!;
     const fresh = s.worker(true);
@@ -209,7 +195,6 @@ it.each(["before-correction", "during-correction", "failed-correction", "thrown-
     expect(oldResult).toMatchObject({ ok: false, error: "conflict" });
     expect(t.heard).toEqual([]);
     expect(ended.view.transcript.filter(x => x.speaker === "child" && x.text === STUCK)).toHaveLength(1);
-    // Falsifier: recovery treats pending teaching as delivered or invents an unstored safety reading.
     if (mode === "corrected") {
       expect(lastMaya(recovered.view)).toMatch(/^Thank you for telling me\./);
       expect(note.outcome?.safetyFlag).toBe(true);
@@ -233,7 +218,6 @@ it.each(["before-correction", "during-correction", "failed-correction", "thrown-
 });
 
 it.each(["before-dispatch", "after-dispatch", "confirmation-refused", "confirmation-threw", "confirmed", "confirmed-prefix"] as const)("recovery and direct end retain honest delivery after %s", async (mode) => {
-  // Falsifier: a pending part becomes accepted, a confirmed prefix disappears, or the old owner sends a successor.
   const boundary = defer(), release = defer(), finish = defer();
   let saves = 0, failFinal = false;
   const cut = mode === "before-dispatch" ? 1 : mode === "confirmed-prefix" ? 3 : 2;
@@ -280,7 +264,6 @@ it.each(["before-dispatch", "after-dispatch", "confirmation-refused", "confirmat
     }
     const record = (await s.store.get(view.id))!;
     const fresh = s.worker(true);
-    // Direct end is the same public boundary the sweep uses. No child replay is needed for that boundary.
     const direct = mode === "before-dispatch" || mode === "confirmed-prefix";
     const recovered = ok(await fresh.api.input(view.id, record.revision, direct ? { type: "end" } : { type: "child", text: STUCK }, "Leah"));
     const ended = direct ? recovered : ok(await fresh.api.input(view.id, recovered.view.revision, { type: "end" }, "Leah"));
@@ -311,7 +294,6 @@ it.each(["before-dispatch", "after-dispatch", "confirmation-refused", "confirmat
 });
 
 it("a legacy accepted part retains its words, batch ids and help through public recovery and end", async () => {
-  // Falsifier: a compatible reader drops legacy progress or asks a model to recover it.
   const boundary = defer(), release = defer(), finish = defer();
   let saves = 0;
   const s = setup({}, { store: base => ({ ...base, checkpoint: async (id, revision, live) => {
@@ -332,7 +314,6 @@ it("a legacy accepted part retains its words, batch ids and help through public 
     await boundary.promise;
     const record = (await s.store.get(view.id))!;
     const live = record.live!;
-    // An old saved-history fixture, read only through the public call boundary.
     live.text.log = live.text.log!.flatMap(e => e.kind === "part_confirmed" ? [] : [e.kind === "part_pending" ? { ...e, kind: "part" as const } : e]);
     expect(await s.store.update(view.id, record.revision, { live })).toBe(true);
     const fresh = s.worker(true);

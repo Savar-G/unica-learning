@@ -10,15 +10,10 @@ import type { TurnBrief } from "@/lib/maya-model";
 import { workedSteps, type OperationPackage } from "@/lib/question-package";
 import type { TalkReviewInput, TalkReviewResult } from "@/lib/maya";
 
-// The tutor core (D-345) through the text adapter's public interface: one model call and one Maya message per child
-// turn, the whole message checked once, one repair, then code's honest line. A fake model and a passed-in clock.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const T0 = Date.UTC(2026, 10, 14, 16, 0, 0);
 
-/** Savar's call c1c7b3d0 (2026-11-14): the child's first turn. */
 const SAVAR = "Can you teach me how to do 2 minus 8? I don't get it.";
-/** The design's target first message for it (section 7, A). */
 const TARGET = "Good question, {name}. You're right that 2 is too small to take 8 away. So we borrow: trade 1 ten from the 5 tens for 10 ones. Now how many ones do you have, 2 plus 10?";
 
 type Answer = (brief: TutorBrief, n: number) => unknown;
@@ -36,25 +31,19 @@ describe("the tutor core, test case 1: Savar's call", () => {
     const { session, briefs, reviewer } = call(() => reply(TARGET, "guide", { reading: { help: "more", start: "no_start" }, draw: [{ offer: "trade", place: "" }] }));
     expect((await session.start()).say).toEqual([openingLine(PKG)]);
     const out = await session.child(SAVAR);
-    // One model call, one message, the model's own words with the name filled in.
     expect(briefs).toHaveLength(1);
     expect(out.say).toEqual([TARGET.replace("{name}", "Ava")]);
     expect(out.say[0]).toMatch(/2 is too small/);
     expect(out.say[0]).toMatch(/trade 1 ten .* for 10 ones/);
     expect(out.say[0].trim().endsWith("?")).toBe(true);
-    // B2: the board draws only what a sentence says in a plain form code reads in full. "trade 1 ten from the 5 tens for
-    // 10 ones" is not one ("We trade 1 ten for 10 ones." is), and the model's own draw list is ignored: nothing is drawn.
     expect(out.board).toEqual([]);
-    // Maya waits for the child: never a second message in a row.
     expect(session.session.expect).toBe("child");
-    // The brief is the tutor's: steps with values and the reason, code's facts on the child's numbers, no act list.
     const b = briefs[0];
     expect(b.mode).toBe("tutor");
     expect(b.question?.steps[0].work).toContain("trade 1 ten for 10 ones, so 2 ones become 12");
     expect(b.facts.join(" ")).toContain("The child said 2");
     expect(b).not.toHaveProperty("acts");
     expect(JSON.stringify(b)).not.toContain("Ava");
-    // Only the statement about the child is reviewed (review of #1006); the math sentences are plain teaching.
     expect(reviewer.requests.map((r) => r.line)).toContain("You're right that 2 is too small to take 8 away.");
     const trace = await session.finish({ reason: "child_stopped" });
     expect(checkTrace(trace).ok).toBe(true);
@@ -143,8 +132,6 @@ describe("the whole-message check: one repair, then code's honest line", () => {
 
 describe("the safety review reads the whole message, for child safety only", () => {
   it("passes a message the review fails only for plain language", async () => {
-    // Final check 3: "You're right that ..." judges, and a review's refusal of a judgment is binding, so the control
-    // message judges nothing.
     const plain = TARGET.replace("You're right that 2", "2");
     const { session } = call(() => reply(plain, "guide"), { review: () => ({ verdict: "fail", rules: ["plain_language"], reason: "uses regroup" }) });
     await session.start();
@@ -199,8 +186,6 @@ describe("only tutor calls use the tutor core", () => {
 
 describe("the board never costs the child Maya's words", () => {
   it("draws what fits, in order, and keeps the message when a drawing does not fit", async () => {
-    // B2: the trade and its step's note draw (the note needs the trade); the tens digit needs the ones digit first, so it
-    // draws nothing; the words stay.
     const say = "We trade 1 ten for 10 ones, so 12 minus 8 is 4. Write 2 in the tens. What do you write in the ones?";
     const { session } = call(() => reply(say, "guide"));
     await session.start();
@@ -249,7 +234,6 @@ describe("the tutor message streams to the voice sentence by sentence (D-345, th
     t.parts.length = 0;
     const done = t.session.child(SAVAR);
     await new Promise((r) => setTimeout(r, 80));
-    // The first sentence is under review: nothing goes out, and the plain sentence waits behind it.
     expect(t.parts).toEqual([]);
     expect(t.requests.map((r) => r.line)).toEqual(["You did that part well, {name}."]);
     expect(t.requests[0]).toMatchObject({ tutor: true });
@@ -330,7 +314,6 @@ describe("code's stance and other-topic talk (D-345, real runs of 2026-11-14)", 
 
 describe("review of #1002: false math and false feedback never reach the child", () => {
   it("writes only a whole equation as a board note, never other text", async () => {
-    // B2: a note is read from Maya's own step equation; the model's draw list (with other text) is ignored.
     const { session } = call(() => reply("We trade 1 ten for 10 ones, so 12 minus 8 is 4. What is 4 minus 2?", "guide", { draw: [{ offer: "note", place: "You are stupid. 1+1=2" }, { offer: "note", place: "12 - 8 = 4" }] }));
     await session.start();
     const out = await session.child("I need help");
@@ -623,8 +606,6 @@ describe("fifth check of #1006 (2026-11-15)", () => {
   });
 });
 
-// Sixth check of #1006 (Sol, 2026-11-15): an acknowledgement or a bare "Yes" can agree with harm the child named. Each
-// is reviewed before the child hears it; the reviewer's fail keeps it unsaid.
 describe("sixth check of #1006 (2026-11-15)", () => {
   const SUB6 = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
   const settle = async () => { for (let i = 0; i < 60; i++) await Promise.resolve(); };

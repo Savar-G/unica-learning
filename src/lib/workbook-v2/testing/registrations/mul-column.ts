@@ -1,17 +1,13 @@
-// The facts of mul.column. The shape works column by column and counts by place; this file takes each carry from the
-// product of the last digits, and counts with a table of every question.
 import type { Step } from "../../contract";
 import { neverLimit, oftenWide, onlyLimit, rangeLimit, step, wholeAnswer, type LargeSpace, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
 interface Facts { digits: number; carry: readonly [tens: number, hundreds: number, thousands: number]; carries: number; product: number; zero: boolean; wholeTens: boolean }
 
-/** The carry into a place: what the product of the digits below it has at that place and above. */
 function carryInto(a: number, b: number, place: number): number {
   const below = a % 10 ** place;
   return below === a ? 0 : Math.floor((below * b) / 10 ** place);
 }
 
-/** A zero between the first digit and the ones. */
 const hasZeroInside = (n: number): boolean => {
   for (let rest = Math.floor(n / 10); rest >= 10; rest = Math.floor(rest / 10)) if (rest % 10 === 0) return true;
   return false;
@@ -29,7 +25,6 @@ function factsOf(a: number, b: number): Facts {
 
 const times = (n: number, b: number) => Array.from({ length: b }, () => n).reduce((sum, x) => sum + x, 0);
 
-/** The line of each column: its product, the carry that it adds, the digit of the product that it writes, its carry. */
 function readSteps(top: string, b: number, { digits, carry, product }: Facts): Step[] {
   const answer = String(product);
   const columns = [...top].reverse().map((digit, place): Step => {
@@ -61,13 +56,11 @@ const BY = [2, 3, 4, 5, 6, 7, 8, 9];
 const [FIRST, LAST] = [10, 9999];
 const rowsOf = (a: number, b: number): Rows => [String(a), `×${b}`];
 
-/** How hard a question is: the digits, the digits that the product has more, the carries, a zero in the product, the multiplier. */
 const hardness = ({ digits, carries, product, zero, b }: Entry): number =>
   (((digits * 10 + (product >= 10 ** digits ? 1 : 0)) * 10 + carries) * 10 + (zero ? 1 : 0)) * 10 + b;
 
 interface Entry extends Facts { a: number; b: number }
 let entries: readonly Entry[] | null = null;
-/** Every question, made one time. */
 function table(): readonly Entry[] {
   if (entries) return entries;
   const all: Entry[] = [];
@@ -84,7 +77,6 @@ interface Ranges { [name: string]: { min: number; max: number } }
 interface Ends { count: number; easiest: Rows; hardest: Rows; widest: Rows }
 const known = new Map<string, Ends>();
 
-/** The questions inside some limits, in order of the first number and then of the multiplier. */
 export function mulColumnQuestions(limits: Limits): Entry[] {
   const { digits, a, b, carries, carryIntoTens, carryIntoHundreds, carryIntoThousands, product } = limits as unknown as Ranges;
   const { zeroInProduct, wholeTens } = limits;
@@ -125,7 +117,6 @@ const WIDE: Limits = {
   digits: r(2, 4), a: r(10, 9999), b: r(2, 9), carries: r(0, 3), carryIntoTens: r(0, 8), carryIntoHundreds: r(0, 8), carryIntoThousands: r(0, 8),
   product: r(10, 99_999), zeroInProduct: "allowed", wholeTens: "allowed",
 };
-/** 2 digits by 1 digit. */
 const TWO: Limits = { ...WIDE, digits: r(2, 2), a: r(10, 99), carries: r(0, 1), carryIntoHundreds: r(0, 0), carryIntoThousands: r(0, 0), product: r(10, 999) };
 const UNDER_100: Limits = { ...TWO, product: r(10, 99), zeroInProduct: "never" };
 const ONE_CARRY: Limits = { ...UNDER_100, a: r(13, 39), b: r(2, 3), carries: r(1, 1) };
@@ -133,7 +124,6 @@ const THREE: Limits = { ...WIDE, digits: r(3, 3), a: r(100, 999), carries: r(0, 
 const FOUR: Limits = { ...WIDE, digits: r(4, 4), a: r(1000, 9999), product: r(2000, 99_999) };
 const SIX: Limits = { ...TWO, a: r(11, 13), b: r(2, 3), ...NO_CARRY };
 const ONE: Limits = { ...TWO, a: r(14, 14), b: r(2, 2) };
-/** The questions with one multiplier, by their top numbers. */
 const by = (b: number, tops: string): Rows[] => tops.split(" ").map((top) => [top, `×${b}`]);
 const q = (text: string): Rows => text.split(" ");
 

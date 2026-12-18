@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { copyFieldNames, retentionDecision, workerConfiguration, runRetentionWorker, withDeletionHeartbeat } from "@/lib/assessment";
 
-// The retention rules (#191, spec #181). A customer keeps their data. A former customer is deleted 6 calendar months
-// (UTC) after the subscription ends in Stripe. A free-test family (no card ever saved) is deleted 12 calendar months
-// after the latest test activity. Without a Stripe answer, the family is kept.
 describe("retention rules", () => {
   const LONG_AGO = "2020-01-01T00:00:00Z";
   const NOW = Date.parse("2026-10-16T12:00:00Z");
@@ -15,7 +12,6 @@ describe("retention rules", () => {
     }
     expect(retentionDecision({ lastTestAt: LONG_AGO, payments: [{ savedCard: true, subscriptions: [] }] }, NOW))
       .toEqual({ action: "keep", reason: "customer" });
-    // One child's subscription ended long ago, and another child's card waits for its first workbook.
     expect(retentionDecision({ lastTestAt: LONG_AGO, payments: [
       { savedCard: true, subscriptions: [{ status: "canceled", endedAt: LONG_AGO }] },
       { savedCard: true, subscriptions: [] },
@@ -24,19 +20,16 @@ describe("retention rules", () => {
 
   it("deletes a former customer 6 calendar months (UTC) after the latest subscription end in Stripe", () => {
     const former = (endedAt: string, lastTestAt: string | null = LONG_AGO) => ({ lastTestAt, payments: [
-      // The card stays on the customer after the subscription ends. It no longer waits for a first workbook.
       { savedCard: true, subscriptions: [{ status: "canceled", endedAt: "2020-06-01T00:00:00Z" }, { status: "canceled", endedAt }] },
       { savedCard: false, subscriptions: [{ status: "incomplete_expired", endedAt: null }] },
     ] });
     expect(retentionDecision(former("2026-04-16T12:00:00Z"), Date.parse("2026-10-16T11:59:59.999Z"))).toEqual({ action: "keep", reason: "former_customer" });
     expect(retentionDecision(former("2026-04-16T12:00:00Z"), Date.parse("2026-10-16T12:00:00Z")))
       .toEqual({ action: "delete", rule: "former_customer", endedAt: "2026-04-16T12:00:00.000Z" });
-    // 31 August + 6 months is the last day of February, as Postgres adds an interval in UTC.
     expect(retentionDecision(former("2025-08-31T10:00:00Z"), Date.parse("2026-02-28T09:59:59Z")).action).toBe("keep");
     expect(retentionDecision(former("2025-08-31T10:00:00Z"), Date.parse("2026-02-28T10:00:00Z")).action).toBe("delete");
     expect(retentionDecision(former("2023-08-31T10:00:00Z"), Date.parse("2024-02-29T09:59:59Z")).action).toBe("keep");
     expect(retentionDecision(former("2023-08-31T10:00:00Z"), Date.parse("2024-02-29T10:00:00Z")).action).toBe("delete");
-    // Tests before or after the subscription end do not move its six-month deadline.
     expect(retentionDecision(former("2026-04-16T12:00:00Z", "2026-04-01T00:00:00Z"), NOW).action).toBe("delete");
     expect(retentionDecision(former("2026-01-01T00:00:00Z", "2026-03-01T00:00:00Z"), Date.parse("2026-06-30T23:59:59.999Z")))
       .toEqual({ action: "keep", reason: "former_customer" });
@@ -51,13 +44,10 @@ describe("retention rules", () => {
     const free = (lastTestAt: string | null) => ({ lastTestAt, payments: [] });
     expect(retentionDecision(free("2025-01-31T09:00:00Z"), Date.parse("2026-01-31T08:59:59Z"))).toEqual({ action: "keep", reason: "free_test" });
     expect(retentionDecision(free("2025-01-31T09:00:00Z"), Date.parse("2026-01-31T09:00:00Z"))).toEqual({ action: "delete", rule: "free_test" });
-    // 29 February + 12 months is 28 February.
     expect(retentionDecision(free("2024-02-29T12:00:00Z"), Date.parse("2025-02-28T11:59:59Z")).action).toBe("keep");
     expect(retentionDecision(free("2024-02-29T12:00:00Z"), Date.parse("2025-02-28T12:00:00Z")).action).toBe("delete");
-    // A Stripe customer with nothing saved (the parent left the card page), or a subscription that never started.
     expect(retentionDecision({ lastTestAt: LONG_AGO, payments: [{ savedCard: false, subscriptions: [] },
       { savedCard: false, subscriptions: [{ status: "incomplete_expired", endedAt: "2021-01-01T00:00:00Z" }] }] }, NOW)).toEqual({ action: "delete", rule: "free_test" });
-    // With no test, there is no test-based deadline.
     expect(retentionDecision(free(null), NOW)).toEqual({ action: "keep", reason: "no_test" });
   });
 
@@ -72,7 +62,6 @@ describe("retention rules", () => {
   });
 });
 
-// Format-only synthetic values. Only a transport preflight can establish real API authentication.
 const env = {
   RETENTION_WORKER_ENABLED: "on",
   SUPABASE_URL: "https://cdjobwsyzndtltzfpyqa.supabase.co",
@@ -84,7 +73,6 @@ it("requires explicit activation and production credentials, and defaults manual
   expect(workerConfiguration([], env)).toMatchObject({ kind: "run", mode: "dry" });
   expect(workerConfiguration(["--help"], {})).toEqual({ kind: "help" });
   expect(workerConfiguration(["--mode", "delete"], { ...env, RETENTION_WORKER_ENABLED: "off" })).toEqual({ kind: "disabled" });
-  // The old app setting (removed in #82) has no effect on the worker.
   expect(workerConfiguration(["--mode", "delete"], { ...env, ASSESSMENT_PILOT: "off" })).toMatchObject({ kind: "run", mode: "delete" });
   for (const value of [undefined, "[SENSITIVE]", "sk_test_test", "rk_live_placeholder", "pk_live_publishable", `sk_live_${"B".repeat(32)}`]) {
     expect(() => workerConfiguration(["--mode", "delete"], { ...env, STRIPE_SECRET_KEY: value })).toThrow("Worker credentials unavailable");
@@ -93,7 +81,6 @@ it("requires explicit activation and production credentials, and defaults manual
     expect(() => workerConfiguration(["--mode", "delete"], { ...env, SUPABASE_SECRET_KEY: value })).toThrow("Worker credentials unavailable");
   }
   expect(() => workerConfiguration(["--mode", "delete"], { ...env, SUPABASE_URL: "https://foreign.supabase.co" })).toThrow("Worker credentials unavailable");
-  // Dry mode reads Stripe only with a valid restricted live key. Without one, families with Stripe history are unknown.
   expect(workerConfiguration(["--mode", "dry"], { ...env, STRIPE_SECRET_KEY: undefined })).toEqual(expect.objectContaining({ kind: "run", mode: "dry", stripeKey: undefined }));
   expect(workerConfiguration(["--mode", "dry"], env)).toMatchObject({ kind: "run", mode: "dry", stripeKey: env.STRIPE_SECRET_KEY });
   expect(() => workerConfiguration(["--mode", "dry"], { ...env, STRIPE_SECRET_KEY: `sk_live_${"B".repeat(32)}` })).toThrow("Worker credentials unavailable");
@@ -103,7 +90,6 @@ it("requires explicit activation and production credentials, and defaults manual
 describe("retention run", () => {
   const NOW = Date.parse("2026-10-16T12:00:00Z");
   const OLD = "2024-01-01T00:00:00Z";
-  // Ids sort in the order the database pages them.
   const families = [
     { id: "a-request", queued: true, lastTestAt: null, cards: [] },
     { id: "b-free-test", queued: false, lastTestAt: OLD, cards: [] },
@@ -121,11 +107,6 @@ describe("retention run", () => {
     cus_recent: { savedCard: true, subscriptions: [{ status: "canceled", endedAt: "2026-09-01T00:00:00Z" }] },
     cus_left_page: { savedCard: false, subscriptions: [] },
   };
-  /**
-   * One test as the database lists it for the copy (#201): 2 questions shown, one answered, a 3-fact section. With
-   * `round`, the test also carries the removed extra round's record (#190) as it was stored before migration
-   * drop_extra_round_data deleted the round's answers; D-145: the copy leaves the record out.
-   */
   const test = (id: string, copied = false, round = false) => ({
     id, copied, testFamily: false, grade: 4, province: "BC", status: "in_progress", route: null, help: null,
     startedAt: "2025-09-02T18:30:00Z", completedAt: null, placement: null, device: null,
@@ -167,7 +148,6 @@ describe("retention run", () => {
       .toEqual({ ok: false, dry: true, eligible: 3, deferred: 0, ...decisions, copy });
     expect(s.calls.filter((c) => !c.startsWith("stripe:") && !c.startsWith("copy:"))).toEqual(["verify", "candidates"]);
     expect(s.runs).toEqual([]);
-    // Without a Stripe key, no Stripe read runs, and every family with Stripe history is unknown, so it stays.
     const keyless = store();
     expect(await runRetentionWorker(workerConfiguration([], { ...env, STRIPE_SECRET_KEY: undefined }), keyless.store, () => 840_000, NOW))
       .toMatchObject({ ok: false, dry: true, eligible: 2, queued: 1, delete_free_test: 1, delete_former_customer: 0, unknown: 6 });
@@ -178,12 +158,9 @@ describe("retention run", () => {
     const s = store();
     const result = await runRetentionWorker(workerConfiguration([], env), s.store, () => 840_000, NOW);
     expect(result).toMatchObject({ dry: true, eligible: 3, copy });
-    // Only the families a delete run would claim are read, and the log holds no id or value of theirs.
     expect(s.calls.filter((c) => c.startsWith("copy:"))).toEqual(["copy:a-request", "copy:b-free-test", "copy:c-former"]);
     const log = JSON.stringify(result);
     for (const value of ["a-request", "b-free-test", "c-former", "Maya", "V4N", "2025-09", "s1-0", "x-0", "stories"]) expect(log).not.toContain(value);
-    // A copy it could not build makes the run not ok: the deletion would stop there. Only families it would delete,
-    // so the copy is the only reason.
     s.store.candidates = async () => families.filter((f) => ["a-request", "b-free-test"].includes(f.id));
     expect(await runRetentionWorker(workerConfiguration([], env), s.store, () => 840_000, NOW)).toMatchObject({ ok: true, copy: { families: 2, failed: 0 } });
     tests["b-free-test"] = [{ ...test("b-free-test-1"), grade: 13 }];

@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { referrerHeaders, referrerPolicyFor, sourceMatches } from "@/lib/referrer-policy";
 
-// Pages whose address can hold a token send no full referrer (D-126); the v2 test sends none at all (UNI-321 S2).
 describe("Referrer-Policy", () => {
   it.each([
     ["/start/resume?attempt=11111111-2222-4333-8444-555555555555&token=SECRET", "no-referrer"],

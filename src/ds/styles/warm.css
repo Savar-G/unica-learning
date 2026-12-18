@@ -1,6 +1,3 @@
-/* Warm look (D-034): restyles the shared markup after polarsignals.com's system in our own colours:
-   thin grotesk headlines, mono labels, grainy gradient fields, soft grey cards, square-ish controls. */
-
 [data-look="warm"] {
   --serif: var(--font-geist, "Geist"), ui-sans-serif, system-ui, sans-serif;
   --sans: var(--font-geist, "Geist"), ui-sans-serif, system-ui, sans-serif;
@@ -19,14 +16,13 @@
 [data-look="warm"] {
   --accent: #ff6a3d; --accent-soft: #fff1ea;
   --sun: #ffc93c; --sky: #5b8def; --tang: #ff6a3d; --leaf: #2fb37a;
-  /* Dark tangerine for white text on orange actions: 5.8:1 on white (#1112). */
+  /* External (WCAG AA): brand #ff6a3d fails 4.5:1 on white; darkened --tang-ink achieves 5.8:1. */
   --tang-ink: #b43d12;
   --g1: #ffc93c; --g2: #ff9466; --g3: #8fb4ff; --g4: #a6e8cb;
   --base: #ffd9b8;
   --card: #f5f4f2; --soft: #faf9f7;
 }
 
-/* grainy gradient field */
 [data-look="warm"] :is(.hero-c .stage, .feel, .why > div, .who .face) {
   --field:
     radial-gradient(38% 55% at 18% 30%, var(--g1), transparent 70%),
@@ -35,7 +31,6 @@
     radial-gradient(35% 50% at 12% 88%, var(--g4), transparent 70%);
 }
 
-/* ---------- type ---------- */
 [data-look="warm"] :is(h1, h2) { font-weight: 300; letter-spacing: -0.035em; }
 [data-look="warm"] h1 { line-height: 1.02; }
 [data-look="warm"] h2 { font-size: clamp(32px, 4.2vw, 56px); line-height: 1.06; }
@@ -47,19 +42,15 @@
 }
 [data-look="warm"] .eyebrow::before { content: ""; width: 9px; height: 9px; background: var(--accent); flex: none; }
 
-/* ---------- layout: no side rails, full-bleed bands ---------- */
 [data-look="warm"] .frame { max-width: none; border: 0; }
 [data-look="warm"] .sec { border-top: 0; padding-left: var(--pad-x); padding-right: var(--pad-x); }
-/* one background everywhere so the pencil line runs unbroken; colour lives in contained panels and cards */
 [data-look="warm"] .sec > .knot { left: calc(var(--pad-x) - 30px); background: #fff; border-color: var(--accent); }
 [data-look="warm"] .thread path { stroke: var(--accent); stroke-width: 1.5; opacity: 0.45; }
 [data-look="warm"] .thread .tip { fill: var(--accent); }
 
-/* ---------- nav + buttons ---------- */
 [data-look="warm"] .nav { border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, 0.86); }
 [data-look="warm"] .logo { font: 600 21px/1 var(--sans); letter-spacing: -0.03em; }
 [data-look="warm"] .logo b { background: var(--accent); width: 0.36em; height: 0.36em; }
-/* warm charcoal fill, softer than --ink; deepens to --ink on hover */
 [data-look="warm"] { --btn: #2b2622; }
 [data-look="warm"] .btn { border-radius: 6px; padding: 13px 20px; font: 500 15px/1 var(--sans); background: var(--btn); border-color: var(--btn); }
 [data-look="warm"] .btn.sm { padding: 10px 16px; font-size: 14px; }
@@ -67,7 +58,6 @@
 [data-look="warm"] .btn.ghost:hover { border-color: var(--ink); background: #fff; color: var(--ink); }
 [data-look="warm"] .btn:hover { box-shadow: none; transform: translateY(-1px); background: var(--ink); border-color: var(--ink); }
 
-/* chips become flat mono pills */
 [data-look="warm"] .chip {
   border: 1px solid var(--line); border-radius: 999px; background: #fff; box-shadow: none; transform: none;
   font: 400 13px/1 var(--mono); padding: 7px 12px;
@@ -82,7 +72,6 @@
 [data-look="warm"] .swap > span:nth-child(4n+4)::before { background: var(--g4); }
 [data-look="warm"] .swap > span.on { transform: none; }
 
-/* ---------- hero ---------- */
 [data-look="warm"] .hero-c { text-align: left; padding: clamp(48px, 7vw, 104px) var(--pad-x) clamp(48px, 6vw, 80px); }
 [data-look="warm"] .hero-c .txt { justify-items: start; gap: 20px; }
 [data-look="warm"] .hero-c h1 { font-size: clamp(42px, 5.6vw, 82px); max-width: 15ch; }
@@ -91,18 +80,14 @@
 [data-look="warm"] .hero-c .kicker { margin: 0 0 -6px; max-width: 34em; font: 300 clamp(22px, 2.2vw, 30px)/1.25 var(--font-geist, var(--sans)); letter-spacing: -.01em; color: var(--ink-2); }
 [data-look="warm"] .hero-c .lead { margin: 0; max-width: 34em; }
 [data-look="warm"] .hero-c .lead .nowrap { white-space: nowrap; }
-/* The hero's topic chip is as wide as the topic on show, so no gap opens beside a short one: only the shown word takes
-   space, and the others fade over it from the left. */
 [data-look="warm"] .hero-c .lead .swap { position: relative; }
 [data-look="warm"] .hero-c .lead .swap > span:not(.on) { position: absolute; left: 0; top: 0; }
-/* Problem headline (D-070): longer than the old two-part hero line, so it runs wider and smaller, all in ink. */
 [data-look="warm"] .hero-c.hero-ink h1 { font-size: clamp(38px, 5.2vw, 72px); max-width: 21ch; }
 [data-look="warm"] .hero-c.hero-ink h1 .pre { color: var(--ink); }
 [data-look="warm"] .hero-c .meta { justify-content: flex-start; font: 400 13px/1.3 var(--mono); color: var(--ink-2); }
 @media (min-width: 980px) {
   [data-look="warm"] .hero-c .txt { grid-template-columns: minmax(0, 1fr) auto; column-gap: 40px; }
   [data-look="warm"] .hero-c .txt > * { grid-column: 1 / -1; }
-  /* The lead and the buttons share a row (auto-placed), with or without a kicker above the headline. */
   [data-look="warm"] .hero-c.enter .txt > .lead { grid-column: 1; }
   [data-look="warm"] .hero-c.enter .txt > .ctas { grid-column: 2; align-self: end; }
 }
@@ -123,9 +108,6 @@
   to { background-position: 0 0, 20% 15%, 80% 20%, 40% 80%, 15% 85%, 0 0; }
 }
 
-/* ---------- What is ---------- */
-
-/* ---------- How it works: cards with corner squares ---------- */
 [data-look="warm"] .steps { border: 0; gap: 14px; }
 [data-look="warm"] .step { border: 0; background: var(--card); border-radius: 4px; position: relative; padding: 26px 24px 24px; }
 [data-look="warm"] .step .sq { display: none; }
@@ -140,7 +122,6 @@
 [data-look="warm"] .step .vis { border-radius: 2px; }
 [data-look="warm"] .loopnote { font: 400 13.5px/1.4 var(--mono); }
 
-/* ---------- Why choose: grey cards with a grain field ---------- */
 [data-look="warm"] .why { border: 0; gap: 14px; }
 [data-look="warm"] .why > div {
   border: 0; border-radius: 4px; color: var(--ink); position: relative; overflow: hidden; justify-content: flex-start;
@@ -162,16 +143,13 @@
 [data-look="warm"] .why p, [data-look="warm"] .why .c2 p, [data-look="warm"] .why .c4 p { color: var(--ink-2); }
 [data-look="warm"] .why .n { font: 400 12.5px/1 var(--mono); color: var(--ink-3); }
 
-/* ---------- What's included ---------- */
 [data-look="warm"] .card { border: 0; border-radius: 4px; background: var(--card); }
 [data-look="warm"] .card:hover { transform: translateY(-3px); box-shadow: 0 16px 30px -22px rgba(0, 0, 0, 0.35); }
 [data-look="warm"] .card .ic { background: #fff !important; border-radius: 4px; }
 [data-look="warm"] .card h3 { font-size: 19px; }
-/* Inline "See the rewards →" link in a card: one accent underline under the text and the arrow. */
 [data-look="warm"] .more-link { display: inline-flex; gap: 6px; align-items: baseline; padding-bottom: 3px; font-weight: 500; color: var(--ink); text-decoration: none; background: linear-gradient(var(--accent), var(--accent)) left bottom / 100% 2px no-repeat; white-space: nowrap; }
 [data-look="warm"] .more-link:hover { color: var(--accent); }
 
-/* ---------- emotional section on a grain field ---------- */
 [data-look="warm"] .feel::before {
   content: ""; position: absolute; z-index: 0; inset: clamp(20px, 3vw, 40px) var(--pad-x); border-radius: 4px;
   background: var(--noise), var(--field), var(--card); background-blend-mode: overlay, normal, normal, normal, normal, normal;
@@ -181,7 +159,6 @@
 [data-look="warm"] .feel .msg { background: rgba(255, 255, 255, 0.72); backdrop-filter: blur(6px); padding: 36px clamp(20px, 4vw, 48px); border-radius: 6px; }
 [data-look="warm"] .drift .ph { border-radius: 4px; }
 
-/* ---------- team ---------- */
 [data-look="warm"] .who { border: 0; border-radius: 4px; background: var(--card); }
 [data-look="warm"] .who .cap { border-top: 0; }
 [data-look="warm"] .who .face {
@@ -190,11 +167,9 @@
 }
 [data-look="warm"] .who:nth-child(2) .face { --g1: var(--g3); --g2: var(--g4); --g3: var(--g2); }
 
-/* ---------- pricing ---------- */
 [data-look="warm"] .plan { border: 1px solid var(--line); border-radius: 6px; }
 [data-look="warm"] .plan .price { font-weight: 300; letter-spacing: -0.04em; }
 [data-look="warm"] .plan-family { border-radius: 6px; }
-/* Featured plan stays white; a grainy colour wash rises from the bottom (D-037). */
 [data-look="warm"] .plan.hl {
   color: var(--ink);
   background:
@@ -209,14 +184,12 @@
   background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
 }
 
-/* ---------- FAQ ---------- */
 [data-look="warm"] .faq { border-top: 1px solid var(--line); }
 [data-look="warm"] .faq details { border-bottom: 1px solid var(--line); }
 [data-look="warm"] .faq summary { font: 400 20px/1.3 var(--sans); letter-spacing: -0.015em; }
 [data-look="warm"] .faq summary .pm { border-radius: 4px; border-color: #d4d4d8; }
 [data-look="warm"] .faq details[open] summary .pm { background: var(--accent-soft); border-color: var(--accent); }
 
-/* ---------- closing ---------- */
 [data-look="warm"] .close-in {
   border-radius: 4px; padding: clamp(40px, 6vw, 88px) clamp(20px, 4vw, 64px); margin-bottom: clamp(40px, 5vw, 64px);
   background: var(--noise), radial-gradient(70% 60% at 50% 100%, var(--g3), transparent 75%), radial-gradient(50% 45% at 12% 90%, var(--g1), transparent 75%), radial-gradient(50% 45% at 88% 90%, var(--g2), transparent 75%), var(--card);
@@ -227,7 +200,6 @@
 [data-look="warm"] .beliefs li { border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.8); }
 [data-look="warm"] .close h2 { font-size: clamp(42px, 6vw, 88px); }
 
-/* ---------- ending: closing claim + footer card in one grainy field (D-080) ---------- */
 [data-look="warm"] .ending { padding-left: var(--pad-x); padding-right: var(--pad-x); }
 [data-look="warm"] .ending-field {
   border-radius: 6px;
@@ -239,7 +211,6 @@
 [data-look="warm"] .foot { box-shadow: 0 1px 0 rgba(0, 0, 0, 0.04), 0 24px 48px -32px rgba(0, 0, 0, 0.35); }
 [data-look="warm"] .foot-col h2 { font: 500 15px/1.2 var(--sans); letter-spacing: -0.01em; }
 
-/* ---------- dialog ---------- */
 [data-look="warm"] dialog.rsv { border-radius: 10px; border-color: var(--line); }
 [data-look="warm"] .rsv .hd { border-bottom-color: var(--line); }
 [data-look="warm"] .rsv legend { font: 400 12px/1 var(--mono); letter-spacing: 0.04em; }
@@ -256,16 +227,14 @@
   [data-look="warm"] :is(.hero-c .stage, .feel::before) { animation: none; }
 }
 
-/* drawn product pieces keep their own ink on dark sections */
 [data-look="warm"] :is(.page, .cover, .report) { color: #18181b; }
 
-/* ---------- design-system component hooks ---------- */
 .meta > span{display:inline-flex;align-items:center;gap:14px}
 [data-look="warm"] .who.cool .face { --g1: var(--g3); --g2: var(--g4); --g3: var(--g2); }
 .panel.center{text-align:center}
 .panel .ctas{justify-content:center;margin-top:34px}
 [data-look="warm"] .panel h2{font-size:clamp(42px, 6vw, 88px);line-height:.98;max-width:12em;margin:0 auto}
-/* hero entrance: CSS only, so the largest paint never waits for JavaScript */
+/* External (Core Web Vitals LCP): pure CSS hero entrance so largest contentful paint does not wait for JS hydration. */
 .hero-c.enter .txt > *, .hero-c.enter .stage { animation: heroIn .8s var(--ease) both; }
 .hero-c.enter .txt > :nth-child(2) { animation-delay: .1s; }
 .hero-c.enter .txt > :nth-child(3) { animation-delay: .2s; }
@@ -273,7 +242,6 @@
 .hero-c.enter .txt > :nth-child(5) { animation-delay: .4s; }
 .hero-c.enter .stage { animation-name: heroImg; animation-delay: .3s; }
 @media (prefers-reduced-motion: reduce) { .hero-c .txt > *, .hero-c .stage { animation: none; } }
-/* chips: mono pill with a tone square (matches the swap-word pill) */
 [data-look="warm"] .chip::before { content: ""; width: 8px; height: 8px; background: var(--chip-c, var(--g1)); flex: none; }
 [data-look="warm"] .chip.sun { --chip-c: var(--g1); }
 [data-look="warm"] .chip.sky { --chip-c: var(--g3); }
@@ -283,36 +251,30 @@
 
 .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
-/* Phones (D-072): one idea per block, no repeats. Desktop and tablet (700px and up) are unchanged. */
 .faq-more { display: none; }
 @media (min-width: 700px) {
   .m-only { display: none; }
 }
 @media (max-width: 699px) {
-  /* Hero photo: a short crop, so How it works starts sooner. */
   [data-look="warm"] #top .stage .ph.big { aspect-ratio: 4 / 3; }
   [data-look="warm"] #top .stage .ph.big img { height: 100%; object-fit: cover; }
-  /* Sections that repeat other sections on a phone. */
   [data-look="warm"] #why,
   [data-look="warm"] section.feel,
   [data-look="warm"] #promise .promise,
   [data-look="warm"] .close .beliefs { display: none; }
-  /* How it works: numbered rows, no photos. */
   [data-look="warm"] #how .steps { gap: 8px; }
   [data-look="warm"] #how .step { position: relative; min-height: 0; padding: 18px 18px 18px 56px; }
   [data-look="warm"] #how .step .top { position: absolute; left: 18px; top: 20px; }
   [data-look="warm"] #how .step .vis { display: none; }
   [data-look="warm"] #how .step h3 { margin: 0 0 4px; font-size: 19px; }
   [data-look="warm"] #how .step p { margin: 0; }
-  /* Included: no photo, tighter cards. */
   [data-look="warm"] #inc .inc > .rise { display: none; }
   [data-look="warm"] #inc .card { display: grid; grid-template-columns: 36px 1fr; column-gap: 12px; align-items: start; padding: 16px 18px; }
   [data-look="warm"] #inc .card .ic { grid-row: span 2; margin: 0; }
   [data-look="warm"] #inc .card h3 { margin: 4px 0 2px; }
   [data-look="warm"] #inc .card p { grid-column: 2; margin: 0; }
-  /* FAQ: six questions, then "More questions" (only once JavaScript runs, see faq-more.tsx). */
   [data-look="warm"] #faq.faq-cut:not(.faq-all) .faq details:nth-of-type(n+7) { display: none; }
   [data-look="warm"] #faq.faq-cut .faq-more { display: inline-flex; min-height: 44px; margin-top: 20px; }
-  /* Keep focused items clear of the sticky assessment button. */
+  /* External (WCAG 2.4.11): keep keyboard-focused FAQ controls clear of the sticky bottom CTA. */
   [data-look="warm"] #faq summary, [data-look="warm"] .faq-more { scroll-margin-bottom: 96px; }
 }

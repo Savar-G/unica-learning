@@ -22,6 +22,7 @@ async function clickStart() { const b = container.querySelector("button"); if (!
 const messages = {
   family_plan_upgrade_required: "This child is a sibling. Their price (CAD 59.99) can start once the sibling update ships.",
   already: "This child already has a plan in Stripe. Open it in Stripe to check.",
+  report_acceptance_required: "Saved from a v2 report before final acceptance. The parent must confirm again.",
   no_card: "No saved card was found for this child.",
   not_delivered: "Confirm that the first workbook has arrived at the family's home before starting the free month.",
   delivery_receipt_required: "Open this child's workbook 1 and confirm its delivery. Then return here to start the plan.",
@@ -36,6 +37,7 @@ const messages = {
   family_unavailable: "This family is being deleted. A plan cannot be started.",
   payment_refused: "Stripe refused the saved card. Ask the parent to update it in the Account tab before trying again.",
   not_ended: "This child's plan is still running. It cannot be restarted yet.",
+  placed_lower: "This child was placed below Level 3, and those workbooks aren't ready yet. This press started no plan. If an earlier press wasn't confirmed, check this child's plan in Stripe.",
 } satisfies Record<StartPlanError, string>;
 it("gives every route error its own message", () => {
   expect(new Set(Object.values(messages)).size).toBe(Object.keys(messages).length);
@@ -81,7 +83,6 @@ it("a start whose plan state write did not answer says access could not be confi
   expect(html).toContain("Automatic checks will try again.");
   expect(html).toContain("Check this child&#x27;s plan state later today.");
   expect(html).toContain("Do not start another plan.");
-  // The write may have stored and lost its answer, and a long Stripe outage holds the checks: the note claims neither outcome.
   expect(html).not.toMatch(/cannot use Unica yet|opens it|every 15 minutes|before that/);
   expect(html).not.toContain("plan start email");
 });
@@ -150,7 +151,6 @@ it.each(["unknown", null] as const)("an unknown window (%s) keeps the approved w
   expect(await confirmText(familyWindow)).toContain("The family's existing free window applies.");
 });
 
-// #810: another 4xx with no JSON (the platform's rate limit) is refused before Stripe too, not a lost response.
 it("a 429 with no JSON says nothing reached Stripe", async () => {
   fetcher.mockResolvedValue(new Response("Too Many Requests", { status: 429 }));
   await act(async () => root.render(createElement(StartPlan, { parentId: "family", cardId: "card", child: "Leah" })));
@@ -158,8 +158,6 @@ it("a 429 with no JSON says nothing reached Stripe", async () => {
   expect(container.querySelector('[role="alert"]')?.textContent).toBe(START_REFUSED);
 });
 
-// #810 item 2: two children of one family, both with receipts. After child A starts, child B's confirm must not say "no
-// window yet": the window was read once with the page, so B's button keeps the window sentences until a reload.
 it("after one start on the page, a sibling's confirm keeps the window sentences", async () => {
   fetcher.mockResolvedValue(Response.json({ ok: true, firstChargeAt: "2026-12-10T00:00:00Z", access: "open", confirmation: "sent", monthlyPrice: 59.99 }));
   await act(async () => root.render(createElement("div", null,
@@ -174,7 +172,6 @@ it("after one start on the page, a sibling's confirm keeps the window sentences"
   expect(confirm.mock.calls[1][0]).toContain("The family's existing free window applies.");
 });
 
-// A successful start in one family must not change an unrelated family's confirmation.
 it("keeps an unrelated family's new free window after another family starts", async () => {
   fetcher.mockResolvedValue(Response.json({ ok: true, firstChargeAt: "2026-12-10T00:00:00Z", access: "open", confirmation: "sent" }));
   await act(async () => root.render(createElement("div", null,

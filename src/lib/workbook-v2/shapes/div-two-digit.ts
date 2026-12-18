@@ -29,7 +29,6 @@ function remainderRange(divisor: number, limits: Limits): Range {
 
 function estimateAllows(dividend: number, divisor: number, quotient: number, mode: Limits["estimate"]): boolean {
   if (mode === "any") return true;
-  // The estimate is for a single quotient digit. Use the divisor itself when its ones digit is 5.
   if (quotient > 9) return false;
   const base = divisor % 10 === 5 ? divisor : Math.round(divisor / 10) * 10;
   const guess = Math.min(9, Math.floor(dividend / base));
@@ -58,7 +57,6 @@ function runsOf(limits: Limits): Run[] {
     const last = Math.min(limits.quotient.max, Math.floor((limits.dividend.max - min) / divisor));
     if (first > last) continue;
     if (limits.estimate === "any" && limits.quotientZero === "any") {
-      // Only the first and last quotients can be clipped by the dividend range.
       const low = Math.max(limits.dividend.min, first * divisor + min);
       const high = Math.min(limits.dividend.max, first * divisor + max);
       runs.push({ divisor, first: low, width: high - low + 1, count: high - low + 1 });

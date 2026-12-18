@@ -22,7 +22,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-/** How long the link to a page image works. A new page view makes a new one. */
 const PAGE_URL_SECONDS = 15 * 60;
 
 const sentOn = (w: WorkbookSummary, timeZone: FamilyZone) =>
@@ -34,10 +33,6 @@ async function loadDesk(db: Awaited<ReturnType<typeof sessionClient>>, options: 
   return deskView(workbookStore(db), options, workbookDeliveryStore(db), Date.now());
 }
 
-// The child's desk (#301, D-184): open on this device for one child (the desk cookie, src/lib/desk.ts), read with the
-// parent's own session, so row-level security gives only the family's shipped workbooks and their page images. `w`
-// picks a workbook, `p` a page, `q` the question; `pick=1` opens "Pick from my page", `from=qr` says a page QR code
-// opened it. Without an open desk, the parent opens one from the account page.
 export default async function DeskPage({ searchParams }: PageProps<"/tutor">) {
   const db = await sessionClient();
   const parent = await parentId(db);
@@ -49,7 +44,6 @@ export default async function DeskPage({ searchParams }: PageProps<"/tutor">) {
   const [{ data: child }, { data: family }, view, region] = await Promise.all([
     db.from("children").select("id, first_name, grade, province").eq("id", lock.childId).maybeSingle(),
     db.from("parents").select("postal, time_zone").maybeSingle(),
-    // A failed read still shows the desk, with Leave, and says the workbook cannot be shown.
     loadDesk(db, {
       parentId: parent, childId: lock.childId, workbookId: typeof w === "string" ? w : undefined, page: whole(p), question: whole(q),
     }).catch((error: unknown): DeskView | null => {
@@ -61,10 +55,8 @@ export default async function DeskPage({ searchParams }: PageProps<"/tutor">) {
   const name = child?.first_name ?? null;
   const timeZone = familyZone({ timeZone: family?.time_zone, postal: family?.postal, ...region });
 
-  // Without a parent's agreement (#529), the desk shows chat as off and says who can turn it on.
   const noticeDue = child ? await mayaNoticeDue(parent, child.grade, child.id) : false;
   const chat = child && !noticeDue ? await deskChat(db, parent, child, timeZone) : { usage: null, note: null, planClosed: false };
-  // Voice calls (#337, D-336): only with the agreement, and only when the voice gate is open for this child.
   const voice = child && !noticeDue ? await deskVoice(db, parent, child, timeZone) : null;
 
   if (!child || !view || view.status !== "ready") {
@@ -92,7 +84,6 @@ export default async function DeskPage({ searchParams }: PageProps<"/tutor">) {
   }
   return (
     <Desk
-      // A new workbook or page starts the desk again, with the question asked for.
       key={`${workbook.id}-${page.number}`}
       name={name}
       childId={lock.childId}

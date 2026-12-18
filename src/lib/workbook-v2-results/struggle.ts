@@ -40,13 +40,11 @@ export interface StruggleList {
 const printedItemKey = ({ workbookId, printedRevision, pageId, itemId }: Pick<ChildMark, "workbookId" | "printedRevision" | "pageId" | "itemId">) =>
   JSON.stringify([workbookId, printedRevision, pageId, itemId]);
 
-/** Compute the review from the saved sheet results and effective first tries. Read errors propagate to the caller. */
 export async function childStruggleList(books: StruggleStore, marks: MarkSource, childId: string, level: StruggleLevel): Promise<StruggleList> {
   const output: StruggleList = { sheets: [], items: [], sheetsFailedAtLeastThreeTimes: 0 };
   const parentId = await books.parentId(childId);
   if (parentId === null) return output;
   const marksVersion = await marks.version(parentId, childId);
-  // Check completion before reading the rows that the rebuild saved.
   const completed = await books.completedResultsRevision(parentId, childId);
   const history = await books.books(childId);
   if (history.some((book) => book.parentId !== parentId)) throw new Error("struggle list: conflicting parents");
@@ -98,7 +96,7 @@ export async function childStruggleList(books: StruggleStore, marks: MarkSource,
     else attemptsBySheet.set(row.sheetId, [attempt]);
   }
   for (const [sheetId, attempts] of attemptsBySheet) {
-    if (attempts.filter((row) => row.result === "repeat").length >= NUDGE_AFTER_FAILS) output.sheetsFailedAtLeastThreeTimes++;
+    if (attempts.filter((row) => row.result === "repeat" && row.reason !== "practice").length >= NUDGE_AFTER_FAILS) output.sheetsFailedAtLeastThreeTimes++;
     const repeatCount = attempts.filter((row) => row.reason === "repeat").length;
     if (repeatCount >= level.thresholds.sheetRepeats) output.sheets.push({ sheetId, repeatCount, attempts: attempts.sort((a, b) => a.attempt - b.attempt) });
   }

@@ -107,14 +107,10 @@ describe("pickLargestDownloads", () => {
     mkdirSync(downloads);
     mkdirSync(photos);
 
-    // Photo a: a full-size original and a small preview. The extension of a download can be wrong.
     writeFileSync(join(downloads, "a-10-2__1.png"), await image(378, 504, "png"));
     writeFileSync(join(downloads, "a-10-2__2.bin"), await image(1800, 2400, "jpeg"));
-    // Photo b: only a small preview.
     writeFileSync(join(downloads, "b-10-3__1.jpeg"), await image(378, 504, "jpeg"));
-    // Photo d: narrow strip photo (long side passes, short side under 600 px).
     writeFileSync(join(downloads, "d-10-4__1.jpeg"), await image(461, 3473, "jpeg"));
-    // Not an image, and a file with another name pattern.
     writeFileSync(join(downloads, "c-10-21__1.jpeg"), "not an image");
     writeFileSync(join(downloads, "notes.txt"), "ignore me");
 
@@ -148,13 +144,11 @@ describe("pickLargestDownloads", () => {
     mkdirSync(downloads);
     mkdirSync(photos);
 
-    // First pick writes a-10-2.png (smaller preview) and a-10-20.png (distinct stem that must stay).
     writeFileSync(join(downloads, "a-10-2__1.png"), await image(400, 500, "png"));
     writeFileSync(join(downloads, "a-10-20__1.png"), await image(1700, 1200, "png"));
     await pickLargestDownloads(downloads, photos, ["a-10-2", "a-10-20"], repo);
     expect(readdirSync(photos).sort()).toEqual(["a-10-2.png", "a-10-20.png"]);
 
-    // Second pick has a larger JPEG for a-10-2: old a-10-2.png must be removed while a-10-20.png stays.
     writeFileSync(join(downloads, "a-10-2__2.bin"), await image(1800, 2400, "jpeg"));
     await pickLargestDownloads(downloads, photos, ["a-10-2", "a-10-20"], repo);
     expect(readdirSync(photos).sort()).toEqual(["a-10-2.jpg", "a-10-20.png"]);
@@ -195,7 +189,6 @@ describe("pickLargestDownloads", () => {
     const photos = join(root, "photos");
     mkdirSync(downloads);
     mkdirSync(photos);
-    // An earlier run kept a photo that is no longer on the board, and its download is still there.
     writeFileSync(join(photos, "gone-10-9.jpg"), await image(1800, 2400, "jpeg"));
     writeFileSync(join(downloads, "gone-10-9__1.jpg"), await image(1800, 2400, "jpeg"));
     writeFileSync(join(downloads, "a-10-2__1.jpg"), await image(1800, 2400, "jpeg"));
@@ -216,15 +209,12 @@ describe("pickLargestDownloads", () => {
     mkdirSync(downloads);
     mkdirSync(photos);
 
-    // Narrow image has more pixels (2,096,500) than passing image (1,500,000); passing image wins in either order.
     writeFileSync(join(downloads, "p1-1-1__1.jpeg"), await image(599, 3500, "jpeg"));
     writeFileSync(join(downloads, "p1-1-1__2.jpeg"), await image(750, 2000, "jpeg"));
     writeFileSync(join(downloads, "p2-1-2__1.jpeg"), await image(750, 2000, "jpeg"));
     writeFileSync(join(downloads, "p2-1-2__2.jpeg"), await image(599, 3500, "jpeg"));
-    // Two passing downloads: keep the one with the most pixels.
     writeFileSync(join(downloads, "p3-1-3__1.jpeg"), await image(750, 2000, "jpeg"));
     writeFileSync(join(downloads, "p3-1-3__2.jpeg"), await image(1800, 2400, "jpeg"));
-    // No download passes: keep the one with the most pixels and flag it too small.
     writeFileSync(join(downloads, "p4-1-4__1.jpeg"), await image(378, 504, "jpeg"));
     writeFileSync(join(downloads, "p4-1-4__2.jpeg"), await image(599, 3500, "jpeg"));
 

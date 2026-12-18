@@ -1,8 +1,11 @@
 import fc from "fast-check";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
+import type { LowerPlacement } from "@/lib/lower-placement";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { memoryBookStore, type MemoryBookStore } from "@/lib/workbook-v2-results/memory-store";
+import { rebuildSheetResults } from "@/lib/workbook-v2-results/rebuild";
+import type { BookStore, MarkSource } from "@/lib/workbook-v2-results/types";
 import type { ChildLevel, ChildBook, MakeBookDeps, MakeBookResult, NextBookSource, NoticeOutcome } from "./make-book";
 import { makeBook, makeBookAnswer, nextBookKeys, sourceBook, v2NextBookEnabled } from "./make-book";
 import { DEFAULT_MINIMUM_READ_DAYS, DEFAULT_NEXT_BOOK_POLICY, PACE_CHOICE_OF, pooledMinutesPerPage, scenarioFor, type NextBookPolicy } from "./next-book-policy";
@@ -13,13 +16,12 @@ import { readSavedInput } from "./replay";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
 import type { V2File, V2Storage } from "./types";
-import { startSheetOf } from "./workbook-start";
+import { placementStart, recordWorkbookStart, startSheetOf, type PlacementStart } from "./workbook-start";
+import { memoryWorkbookStartStore } from "./workbook-start-memory";
 
-// makeBook (UNI-260): the next v2 book of a test-family child, planned from stored state and published by the book job.
 const BOOK_1 = "66666666-6666-4666-8666-666666666666";
 const OTHER_BOOK = "77777777-7777-4777-8777-777777777777";
 const LEVEL: ChildLevel = { levelId: "level-3", startSheetId: null, levelTestState: "not-due", pagesRequest: "same" };
-/** A short book: two days of nine pages, so most cases build in milliseconds. */
 const SHORT: Partial<NextBookPolicy> = { levelConfig: () => ({ pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90, days: 2 }) };
 
 interface World {
@@ -30,14 +32,15 @@ interface World {
   levels: ChildLevel[];
   interests: string[];
   snapshot: Record<string, unknown> | null;
-  /** Every snapshot the live read gave, by sha256(canonicalJson(snapshot)): the stored snapshots a reservation reads back. */
   frozen: Map<string, Record<string, unknown>>;
-  /** The content hashes that reserved-snapshot reads asked for. */
   reservedHashes: string[];
   current: boolean;
+  marksRevision?: number;
   noticed: Map<string, readonly string[]>;
   reports: string[];
   calls: string[];
+  placement: () => Promise<PlacementStart>;
+  lower: LowerPlacement | null;
 }
 
 let w: World;
@@ -47,6 +50,7 @@ beforeEach(() => {
     store: memoryPublishStore({ ...STORE_OPTIONS, numbers: { [CHILD]: [1] } }), files: memoryFiles(), results: memoryBookStore(),
     books: [{ workbookId: BOOK_1, number: 1, status: "shipped" }], levels: [LEVEL], interests: ["space"],
     snapshot: structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>, frozen: new Map(), reservedHashes: [], current: true, noticed: new Map(), reports: [], calls: [],
+    placement: async () => ({ status: "v1" }), lower: null,
   };
 });
 
@@ -67,7 +71,10 @@ function source(): NextBookSource {
       return seen("snapshot", { ok: true as const, snapshot: structuredClone(w.snapshot) });
     },
     results: w.results,
-    resultsCurrent: async () => seen("resultsCurrent", w.current),
+    resultsCurrent: async () => seen("resultsCurrent", w.marksRevision === undefined ? w.current
+      : (w.results.tables.resultsRevision.get(CHILD) ?? -1) >= w.marksRevision),
+    placement: async () => seen("placement", await w.placement()),
+    placedLower: async () => w.lower,
   };
 }
 
@@ -93,7 +100,6 @@ const ok = (r: MakeBookResult) => {
   return r;
 };
 
-/** Book 1 is a v2 book in the results store whose first two sheets were issued and none of its pages scanned. */
 function unscannedBook1() {
   const order = FULL_BOOK_SNAPSHOT.topics.flatMap((t) => t.sheets);
   w.results.tables.books.set(CHILD, [{ workbookId: BOOK_1, parentId: PARENT, number: 1, printedRevision: "r1", levels: [3] }]);
@@ -140,7 +146,6 @@ describe("request keys", () => {
   });
 });
 
-/** A level with four more sheets and a child who reads fast: seven days at 17 pages a day is cut into two books. */
 function splitBook() {
   const extra = FULL_BOOK_SNAPSHOT.sheets.slice(0, 4).map((sheet, i) => ({ ...sheet, id: `extra-${sheet.id}`, firstPage: (FULL_BOOK_SNAPSHOT.sheets.length + i) * 2 + 1 }));
   w.snapshot = {
@@ -149,13 +154,11 @@ function splitBook() {
   } as unknown as Record<string, unknown>;
   w.levels = [{ ...LEVEL, pagesRequest: "more" }];
   const policy: Partial<NextBookPolicy> = { levelConfig: () => ({ pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90, days: 7 }), minimumReadDays: 1 };
-  // The child read 8 pages in 20 minutes at a stored pace of 15.
   const store = { ...w.store, paceHistory: async () => ({ priorPaces: [15], readDays: [{ minutes: 20, pages: 8 }] }) };
   return { policy, store };
 }
 
 const brokenUpload = (): V2Storage => ({ ...w.files, put: async () => { throw new Error("upload stopped"); } });
-/** Each page of book 1 has an accepted scan now. */
 const scanBook1 = () => { w.results.tables.receipts.set(CHILD, [1, 2, 3, 4].map((pageNumber) => ({ workbookId: BOOK_1, pageNumber }))); };
 const opened = (d: MakeBookDeps) => (d.job as ReturnType<typeof deps>).opened();
 
@@ -173,7 +176,8 @@ describe("refusals before the job", () => {
     expect(w.reports).toEqual([]);
   });
 
-  it("refuses while the sheet results are behind the marks, with no report", async () => {
+  it("refuses while the sheet results of a v2 book are behind the marks, with no report", async () => {
+    unscannedBook1();
     w.current = false;
     expect(await makeBook(setup(), CHILD)).toMatchObject({ status: "refused", reason: "results-behind" });
     expect(w.store.tables.allocations).toHaveLength(0);
@@ -191,15 +195,96 @@ describe("refusals before the job", () => {
     expect(w.reports).toEqual([step]);
   });
 
-  // UNI-260 review: a test child with no level in the bank is not in the v2 program, so the admin button keeps the v1 run.
-  it("refuses an unseeded test child quietly, reads no snapshot and writes nothing, so the admin button falls back to v1", async () => {
+  it("refuses an unseeded child that stays on v1 quietly, reads no snapshot and writes nothing, so the admin button falls back to v1", async () => {
     w.levels = [];
     const result = await makeBook(setup(), CHILD);
     expect(result).toMatchObject({ status: "refused", reason: "not-enrolled" });
     expect(makeBookAnswer(result)).toBeNull();
-    expect(w.calls).toEqual(["books", "levels"]);
+    expect(w.calls).toEqual(["books", "levels", "placement"]);
     expect(w.store.tables.allocations).toHaveLength(0);
     expect(w.reports).toEqual([]);
+  });
+
+  it("gives a child placed before its family joined the v2 group a v2 Workbook 1 on Prepare, never the v1 run", async () => {
+    const start = memoryWorkbookStartStore();
+    start.snapshots.set(LEVEL.levelId, [structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>]);
+    start.live.add(LEVEL.levelId);
+    const result = { status: "placed" as const, start: { levelId: LEVEL.levelId, topicId: "3-7" } };
+    start.attempts.set("early", { completed: true, childId: CHILD, parentId: PARENT, result, decision: null });
+    expect(await recordWorkbookStart(start, { id: "early", result })).toMatchObject({ status: "decided", outcome: "not-test-family" });
+    start.testFamilies.add(PARENT);
+    w.books = [];
+    w.levels = [];
+    w.placement = async () => {
+      const done = await placementStart(start, [{ id: "early", result, outcome: start.attempts.get("early")?.decision?.outcome ?? null }], async () => ({ v1: false, v2: false }));
+      w.levels = start.rows.map((r) => ({ levelId: r.levelId, startSheetId: r.startSheetId, levelTestState: r.levelTestState, pagesRequest: r.pagesRequest }));
+      return done;
+    };
+    const made = await makeBook(setup({ policy: SHORT }), CHILD);
+    expect(ok(made)).toMatchObject({ status: "published", requestKey: `v2-first:${CHILD}` });
+    expect(makeBookAnswer(made)).toMatchObject({ status: 201, body: { ok: true, generator: "v2" } });
+    expect(w.store.tables.books[0].payload.sheets[0]).toMatchObject({ sheetId: "times-facts-3" });
+  });
+
+  it("refuses a v2 family's child that has no v2 start, says why, and never falls back to the v1 run", async () => {
+    w.levels = [];
+    w.placement = async () => ({ status: "none", problem: "The child's start level is not live yet." });
+    const result = await makeBook(setup(), CHILD);
+    expect(result).toEqual({ status: "refused", reason: "no-start", problems: ["The child's start level is not live yet."] });
+    expect(makeBookAnswer(result)).toEqual({ status: 409, body: {
+      ok: false, generator: "v2", reason: "no-start", problems: ["The child's start level is not live yet."],
+      error: "This family gets v2 workbooks, but this child has no v2 start yet, so no workbook was made. The child's start level is not live yet.",
+    } });
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(w.reports).toEqual([]);
+  });
+
+  describe("a child placed in Level 2 since", () => {
+    const LOWER: LowerPlacement = { levelId: "level-2", levelName: "2", live: false };
+    const problem = "This child was placed in Level 2. Level 2 workbooks aren't ready yet.";
+
+    it("gets no book, its start is not changed, and staff see why", async () => {
+      w.lower = LOWER;
+      const levels = structuredClone(w.levels);
+      const result = await makeBook(setup(), CHILD);
+      expect(result).toEqual({ status: "refused", reason: "placed-lower", problems: [problem] });
+      expect(makeBookAnswer(result)).toMatchObject({ status: 409, body: { ok: false, reason: "placed-lower", error: problem } });
+      expect(w.store.tables.allocations).toHaveLength(0);
+      expect(w.levels).toEqual(levels);
+      expect(w.reports).toEqual([]);
+    });
+
+    it("gets no book when its start is in another level, even once Level 2 workbooks are live", async () => {
+      w.lower = { ...LOWER, live: true };
+      expect(await makeBook(setup(), CHILD)).toMatchObject({ status: "refused", reason: "placed-lower", problems: ["This child was placed in Level 2, but their saved start is in another level. Check the start before making a workbook."] });
+      expect(w.store.tables.allocations).toHaveLength(0);
+    });
+
+    it("is refused, not sent to the older run, when it has no start", async () => {
+      w.lower = LOWER;
+      w.levels = [];
+      w.placement = vi.fn(async () => ({ status: "none" as const, problem: "The start is not live." }));
+      const result = await makeBook(setup(), CHILD);
+      expect(result).toMatchObject({ status: "refused", reason: "placed-lower" });
+      expect(w.placement).not.toHaveBeenCalled();
+      expect(makeBookAnswer(result)).not.toBeNull();
+    });
+
+    it("does not publish a book reserved before the newer test", async () => {
+      expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+      w.lower = LOWER;
+      expect(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD)).toMatchObject({ status: "refused", reason: "placed-lower" });
+      expect(w.store.tables.books).toHaveLength(0);
+      w.lower = null;
+      expect(ok(await makeBook(setup({ policy: SHORT, seed: "c" }), CHILD))).toMatchObject({ status: "published" });
+    });
+
+    it("gets no book when the newest test cannot be read", async () => {
+      const broken = setup();
+      broken.source.placedLower = async () => { throw new Error("down"); };
+      expect(await makeBook(broken, CHILD)).toMatchObject({ status: "failed", step: "level" });
+      expect(w.store.tables.allocations).toHaveLength(0);
+    });
   });
 
   it("still publishes a reserved book of a child whose bank rows are gone", async () => {
@@ -237,10 +322,8 @@ describe("the book", () => {
     const [book] = w.store.tables.books;
     expect(w.store.tables.books).toHaveLength(1);
     expect(book.payload.workbook).toMatchObject({ id: result.workbookIds[0], childId: CHILD, number: 2, levels: [3] });
-    // One answer row per printed question, each for its own item.
     expect(book.payload.itemAnswers).toHaveLength(book.payload.questions.length);
     expect(new Set(book.payload.itemAnswers.map((a) => a.itemHash)).size).toBe(book.payload.itemAnswers.length);
-    // buildBook gives a book back only when source, layout and level pass; the saved input names the whole-book checks.
     const [allocation] = w.store.tables.allocations;
     const saved = readSavedInput(JSON.parse(new TextDecoder().decode((await w.files.get(allocation.inputPath))!)));
     if (typeof saved === "string") throw new Error(saved);
@@ -256,7 +339,6 @@ describe("the book", () => {
     expect(FAMILY_BUCKETS).toContain(WORKBOOK_FILES_BUCKET);
   });
 
-  // UNI-325: a placement at Level 3 topic 7 writes the start; Workbook 1 is that level only, from the topic's first sheet.
   it("makes Workbook 1 of a new child from the first sheet of the test's start topic, with no sheet below it", async () => {
     const read = validateSnapshot(structuredClone(FULL_BOOK_SNAPSHOT));
     if (!read.ok) throw new Error(read.problems.join("\n"));
@@ -325,8 +407,79 @@ describe("the book", () => {
   });
 });
 
-// The class of UNI-260 review finding 1: a retry's identity came from the child's live state. Only the saved reservation
-// may decide a retry, so each change of live state between a failed try and its retry is one row.
+describe("sheet results behind the marks", () => {
+  const marksAt = (version: number): MarkSource => ({ version: async () => version, marks: async () => [] });
+  const withBooks = (d: MakeBookDeps, books: BookStore["books"]): MakeBookDeps => ({ ...d, source: { ...d.source, results: { ...d.source.results, books } } });
+
+  it.each([
+    ["a shipped v1 book", [{ workbookId: BOOK_1, number: 1, status: "shipped" as const }], `v2-next:${BOOK_1}`],
+    ["no book", [], `v2-first:${CHILD}`],
+  ])("makes the first v2 book of a child with %s whose marks revision 0 is ahead of results revision -1", async (_, books, requestKey) => {
+    w.books = books;
+    w.results.tables.children.set(CHILD, PARENT);
+    w.marksRevision = 0;
+    expect(await rebuildSheetResults({ books: w.results, marks: marksAt(0) }, CHILD)).toEqual({ status: "no-v2-books" });
+    expect(w.results.tables.resultsRevision.has(CHILD)).toBe(false);
+    const made = ok(await makeBook(setup({ policy: SHORT }), CHILD));
+    expect(made).toMatchObject({ status: "published", requestKey });
+    expect(w.store.tables.books).toHaveLength(1);
+    expect(w.reports).toEqual([]);
+    expect(ok(await makeBook(setup({ policy: SHORT, seed: "b" }), CHILD))).toMatchObject({ status: "existing", workbookIds: made.workbookIds });
+  });
+
+  it("waits for a v2 book's results to be rebuilt, then makes the next book", async () => {
+    unscannedBook1();
+    w.results.tables.children.set(CHILD, PARENT);
+    w.marksRevision = 0;
+    expect(await makeBook(setup({ policy: SHORT }), CHILD)).toMatchObject({ status: "refused", reason: "results-behind" });
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(await rebuildSheetResults({ books: w.results, marks: marksAt(0) }, CHILD)).toMatchObject({ status: "written", marksVersion: 0, problems: [] });
+    w.marksRevision = 1;
+    expect(await makeBook(setup({ policy: SHORT }), CHILD)).toMatchObject({ status: "refused", reason: "results-behind" });
+    expect(await rebuildSheetResults({ books: w.results, marks: marksAt(1) }, CHILD)).toMatchObject({ status: "written", marksVersion: 1 });
+    expect(ok(await makeBook(setup({ policy: SHORT }), CHILD))).toMatchObject({ status: "published", requestKey: `v2-next:${BOOK_1}` });
+    expect(w.reports).toEqual([]);
+  });
+
+  it("reads the revision before the v2 books, so a v2 book stored between the two reads keeps the refusal", async () => {
+    const order: string[] = [];
+    const d = withBooks(setup({ policy: SHORT }), async (childId) => { order.push("books"); return w.results.books(childId); });
+    const raced: MakeBookDeps = { ...d, source: { ...d.source, resultsCurrent: async () => { order.push("revision"); unscannedBook1(); return false; } } };
+    expect(await makeBook(raced, CHILD)).toMatchObject({ status: "refused", reason: "results-behind" });
+    expect(order.slice(0, 2)).toEqual(["revision", "books"]);
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(w.reports).toEqual([]);
+  });
+
+  it("does not read the v2 books when the results are current", async () => {
+    const d = setup({ policy: SHORT });
+    let reads = 0;
+    ok(await makeBook(withBooks(d, async (childId) => { reads++; return w.results.books(childId); }), CHILD));
+    expect(reads).toBe(1);
+  });
+
+  it.each([
+    ["the v2 books cannot be read", (d: MakeBookDeps) => { w.current = false; return withBooks(d, async () => { throw new Error("books read"); }); }],
+    ["the revision cannot be read", (d: MakeBookDeps) => ({ ...d, source: { ...d.source, resultsCurrent: async () => { throw new Error("revision read"); } } })],
+  ])("fails at the position step and reports it when %s, never reading it as current", async (_, broken) => {
+    expect(await makeBook(broken(setup({ policy: SHORT })), CHILD)).toMatchObject({ status: "failed", step: "position" });
+    expect(w.store.tables.allocations).toHaveLength(0);
+    expect(w.reports).toEqual(["position"]);
+  });
+
+  it("leaves the notice unchecked when the retry publishes the first v2 book while results are behind", async () => {
+    expect(await makeBook(setup({ policy: SHORT, files: brokenUpload() }), CHILD)).toMatchObject({ status: "failed", step: "publish" });
+    w.current = false;
+    const retry = withBooks(setup({ policy: SHORT, seed: "b" }), async (childId) => [
+      ...await w.results.books(childId),
+      ...w.store.tables.books.map(({ payload: { workbook }, parentId }) => ({
+        workbookId: workbook.id, parentId, number: workbook.number, printedRevision: workbook.printedRevision, levels: [3],
+      })),
+    ]);
+    expect(ok(await makeBook(retry, CHILD))).toMatchObject({ status: "published", notice: "unchecked" });
+  });
+});
+
 describe("a retry of a reserved book", () => {
   const changes: [string, () => void, string][] = [
     ["new scans of book 1 arrive", scanBook1, "none"],
@@ -352,7 +505,6 @@ describe("a retry of a reserved book", () => {
     expect(payload.sheets.map((s) => [s.sheetId, s.attempt, s.day, s.reason])).toEqual(
       reserved.allocation.book.sheets.map((s, i) => [s.sheetId, s.attempt, reserved.allocation.days[i], reserved.allocation.reasons![i]]));
     expect(payload.workbook.pagesPerDay).toBe(reserved.allocation.pagesPerDay);
-    // The retry read the snapshot of the reservation by its hash: bank_snapshots.content_hash = sha256(canonicalJson(snapshot)).
     expect(w.reservedHashes).toEqual([reserved.allocation.snapshotHash]);
     expect(reserved.allocation.snapshotHash).toBe(sha256(canonicalJson(planned)));
     expect(payload.workbook.bankSnapshotHash).toBe(reserved.allocation.snapshotHash);
@@ -387,8 +539,6 @@ describe("a retry of a reserved book", () => {
     expect(opened(again)).toBe(0);
   }, 120_000);
 
-  // UNI-260 review: a split book whose first volume shipped before its second published. The pair's own source keeps
-  // its keys, so every caller finishes that pair instead of planning a new book from the first volume alone.
   it.each([
     ["the admin button", () => undefined],
     ["the day-7 trigger of the pair's source", () => BOOK_1],
@@ -409,7 +559,6 @@ describe("a retry of a reserved book", () => {
     expect(retry).toMatchObject({ status: "published", requestKey: `v2-next:${BOOK_1}`, workbookIds: [volume1, volume2] });
     expect(w.store.tables.allocations.map((a) => a.requestKey).sort()).toEqual([`v2-next:${BOOK_1}`, `v2-next:${BOOK_1}:2`]);
     expect(w.store.tables.books.map((b) => b.payload.workbook.id)).toEqual([volume1, volume2]);
-    // Once the pair is out, the next book waits for the second volume to ship.
     w.books.push({ workbookId: volume2, number: 3, status: "draft" });
     expect(await makeBook(setup({ policy, store, seed: "c" }), CHILD)).toMatchObject({ status: "refused", reason: "newer-book" });
     expect(w.store.tables.allocations).toHaveLength(2);
@@ -474,7 +623,6 @@ describe("the admin answer", () => {
     const answer = makeBookAnswer(result);
     if (status === null) return expect(answer).toBeNull();
     expect(answer).toMatchObject({ status, body });
-    // Only an invalid plan shows its problems; other problems can name stored rows.
     if (!(result.status === "refused" && result.reason === "plan")) expect(answer!.body).not.toHaveProperty("problems");
   });
 });

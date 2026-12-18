@@ -31,10 +31,13 @@ it("sends a signed-out visitor to the v2 test with the visit's tags once ASSESSM
   expect(access).toHaveBeenCalledOnce();
 });
 
-it("keeps the v1 signup when the v2 gate is closed by a signup pause", async () => {
+it("keeps account-first signup during the pause and restores v2 entry when the cutoff is unset", async () => {
   vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
-  access.mockResolvedValue({ open: false, parentId: null });
-  await expect(open()).resolves.toBeTruthy();
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-09T18:00:00Z");
+  await expect(open({ utm_source: "flyer" })).resolves.toBeTruthy();
+  expect(access).not.toHaveBeenCalled();
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "");
+  await expect(open({ utm_source: "flyer" })).rejects.toThrow("REDIRECT /start/test?utm_source=flyer");
 });
 
 it("still sends a signed-in parent to their account, never to the guest v2 test", async () => {

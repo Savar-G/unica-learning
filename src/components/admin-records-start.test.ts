@@ -8,9 +8,6 @@ import type { CardSetupRow } from "@/lib/admin-store";
 import { familyPlanWords } from "@/lib/family-plan-words";
 import { DELIVERY_RECEIPT_TEXT } from "@/lib/plan-start-errors";
 
-// #810 (review of PR #807): the start button shows only with workbook 1's delivery receipt. firstWorkbook is what the page
-// reads with the start route's own firstDelivery, so a sibling's receipt, a later book's receipt and an unshipped workbook 1
-// all arrive here as "not delivered" (src/lib/workbook-delivery.test.ts pins that rule).
 const card = (firstWorkbook: CardSetupRow["firstWorkbook"]) => ({
   id: "card-1", parent_id: "p1", child_id: "c1", plan: "one", price: 79.99, stripe_customer_id: "cus_1", card_saved_at: "2026-11-01T00:00:00Z",
   updated_at: "2026-11-01T00:00:00Z", created_at: "2026-11-01T00:00:00Z", planStarted: false, stuckPlanStart: null, firstWorkbook, familyWindow: null,

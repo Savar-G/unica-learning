@@ -1,8 +1,3 @@
-// UNI-361 rollout. In-process PGlite (PostgreSQL 17) only; no hosted URL, password or provider key.
-// PGLITE_MODULE=<path to @electric-sql/pglite/dist/index.js> node supabase/tests/plan_pause_region_rollout.mjs
-// The region migration can apply while origin/main still serves pauses. origin/main quotes with the v1 province
-// (3-key location), this branch with the child's country and subdivision (5-key location). admit_plan_pause must
-// accept each quote by the rule that built it, and refuse a quote whose region or target no longer matches.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -29,7 +24,6 @@ let passed = 0;
 const test = async (name, run) => { await run(); passed++; console.log("PASS", name); };
 
 assert.equal((await one("show server_version_num")).server_version_num.slice(0, 2), "17", "Supabase uses PostgreSQL 17");
-// The same platform stubs as supabase/tests/plan_controls.cjs, plus the UNI-346 region columns.
 for (const role of ["anon", "authenticated", "service_role"]) await db.exec("create role " + role);
 await db.exec(`create schema auth;
  create function public.is_admin() returns boolean language sql as $$select false$$;
@@ -54,16 +48,13 @@ await db.exec(functionSql(family, "fence_family_write"));
 await db.exec(`create function public.fence_child_delete_write() returns trigger language plpgsql set search_path='' as $$ begin if exists(select 1 from public.child_deletions where child_id=new.child_id) then raise exception 'child_unavailable' using errcode='55000';end if;return new;end $$;`);
 const zones = sql("20261102164821_maya_window_zones.sql");
 for (const name of ["_maya_normalize_zone", "_maya_period_window", "_maya_family_window"]) await db.exec(functionSql(zones, name));
-// The pre-UNI-361 window under another name, to prove the legacy branch of _maya_family_window_for is unchanged.
 await db.exec(functionSql(zones, "_maya_family_window").replace("function public._maya_family_window(", "function public.legacy_family_window("));
 await db.exec(functionSql(sql("20261102172026_supported_family_zones.sql"), "_maya_zone_at"));
 const starts = sql("20261105_plan_starts.sql");
 await db.exec(starts.match(/create table public\.plan_starts \([\s\S]*?\n\);/)[0]);
 await db.exec(functionSql(starts, "finish_plan_start"));
 await db.exec(sql("20261105234500_plan_controls.sql"));
-// The migration under test, whole.
 await db.exec(sql("20261207030000_maya_family_window_subdivision.sql"));
-// A controllable clock for admission only; the body is otherwise the migration's.
 const admitDef = (await one("select pg_get_functiondef('public.admit_plan_pause(uuid,uuid,text,jsonb)'::regprocedure) def")).def;
 assert.equal(admitDef.split("clock_timestamp()").length, 2, "admission reads the clock once");
 await db.exec(admitDef.replace("clock_timestamp()", "current_setting('probe.now')::timestamptz"));
@@ -81,7 +72,6 @@ async function quebec() {
   await db.query("insert into workbook_delivery_receipts values($1,$3,$2,$4)", [f.b, f.p, f.c, DELIVERED]);
   return f;
 }
-// The quote each app builds from plan_control_context, as supabasePauses does.
 async function quotes(f) {
   const ctx = (await one("select public.plan_control_context($1,$2) v", [f.p, f.k])).v;
   const book = { id: ctx.book.id, number: ctx.book.number, shippedAt: ctx.book.shippedAt, deliveredAt: ctx.book.deliveredAt };

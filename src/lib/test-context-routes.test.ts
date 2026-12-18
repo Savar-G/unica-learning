@@ -5,9 +5,6 @@ import { StoreError } from "@/lib/test-attempt";
 import { memoryAttemptStore, type MemoryTest } from "@/lib/test-attempt-memory";
 import type { TestDevice } from "@/lib/test-context";
 
-// The test context routes (#185) only translate: the context route (the halfway break and the device) and the browser's
-// time sent with each quick fact. The module's store is the in-memory one; the session is a signed-in parent id (or
-// none), and the secret key is there or not. The clock is the server's (Date.now()).
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: () => {} }));
 
@@ -37,7 +34,6 @@ const TEST = "7e57a000-0000-4000-8000-000000000001";
 const ASHA = { grade: 4, province: "BC" } as const;
 const IPAD: TestDevice = { deviceClass: "tablet", input: "pen", screenWidth: 1024, screenHeight: 1366, browser: "safari" };
 
-/** Asha's test, with the first `answered` answers right. */
 function stored(attempt: Attempt, { parent = P1, answered = 0 } = {}): MemoryTest {
   const test = beforeThirdStage(storedTest(createSession(ASHA, 7)));
   let session = restoreSession(test, []);
@@ -46,11 +42,9 @@ function stored(attempt: Attempt, { parent = P1, answered = 0 } = {}): MemoryTes
     answers.push({ questionId: q.id, response: q.answer, timeMs: 20_000 });
     session = checked(submitAnswer(session, answers.at(-1)!));
   }
-  // #253: past stage 1, its lock record (the route) is stored: 18 answers is the halfway break.
   return { ...attempt, parentId: parent, childId: "c41d0000-0000-4000-8000-000000000001", seed: 7, test, answers, ...(session.route && { route: session.route }) };
 }
 
-/** Asha's test with `answered` answers in (18: the halfway break), of parent `parent`, in status `status`. */
 const testWith = (answered: number, { parent = P1, status = "in_progress" as MemoryTest["status"] } = {}) => {
   memory = memoryAttemptStore({ tests: [{ ...stored(startAttempt(TEST, T0), { parent, answered }), status }] });
   return memory;
@@ -60,7 +54,6 @@ const ctxOf = (id: string) => ({ params: Promise.resolve({ id }) });
 const postJson = (url: string, body: unknown) =>
   new Request(url, { method: "POST", headers: { "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) });
 const context = (id: string, body: unknown) => contextRoute(postJson(`https://unica.test/api/account/assessments/${id}/context`, body), ctxOf(id));
-/** The status code and the JSON body. */
 const sent = async (res: Response) => ({ status: res.status, body: await res.json() });
 const OK = { status: 200, body: { ok: true } };
 const breakOf = (t: MemoryTest) => ({ startedAt: t.breakStartedAt ?? null, endedAt: t.breakEndedAt ?? null, skipped: t.breakSkipped ?? null, lengthMs: t.breakMs ?? null });

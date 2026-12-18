@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
+import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
+
 import { historyFromBooks } from "@/lib/workbook-v2/assemble/plan-book";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson, sha256 } from "@/lib/workbook-v2/hash";
@@ -9,9 +11,10 @@ import { FULL_BOOK_SNAPSHOT } from "./full-book";
 import { publishV2Book } from "./job";
 import { CHILD, memory, deps, lateRequest, request } from "./publish.fixtures";
 import { bookInput } from "./input";
-import { replayBook, type ReplayCause, type ReplayExpected } from "./replay";
-
-// Replay (R1): the same bytes again from the saved input, or the part that differs, named, with no build.
+import { planStoredBook, replayBook, STORED_BOOK, type ReplayCause, type ReplayExpected } from "./replay";
+import { fontHashes, rendererVersion } from "./contract-writer";
+import { SHAPES } from "@/lib/workbook-v2/shapes";
+import { nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
 
 let saved: unknown;
 let expected: ReplayExpected;
@@ -40,8 +43,6 @@ describe("replay", () => {
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
     const result = await buildBook(saved, fakeRenderer(), wholeBook(4));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
-    // The repeat input is unchanged. The output hashes pin the s30 pages of FigJam section 09 (UNI-181). The fake PDF
-    // also names the circled digits of a two-line grid, so its bytes differ from the page models and images alone.
     expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("a459cf8fecff479bdac9666a645585ccaa19807a8150376863a58c625b31cea4");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("0bb7a32fc47d750ba570824bb5c77fcdfd4223b931a1633f9f849b1aa9f7f6a2");
@@ -50,7 +51,6 @@ describe("replay", () => {
 
   it("replays a published book that ends its level on a short last day, checked as the whole book it was saved as", async () => {
     const { store, files } = memory();
-    // 6 pages a day from topic 19: 6 days of 3 sheets and a last day of 2, the last sheet of the level.
     const result = await publishV2Book(deps(store, files), lateRequest(lateStartQueue(19), [3, 3, 3, 3, 3, 3, 2], 6));
     if (result.status !== "published") throw new Error(JSON.stringify(result));
     const book = (await store.storedBook(result.record.workbookId))!;
@@ -75,13 +75,13 @@ describe("replay", () => {
     expect(await replayBook(input, same, fakeRenderer())).toMatchObject({ ok: true, pdfSha256: same.pdfSha256, pages: 8 });
   });
 
-  it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13", "2.0.0-s14", "2.0.0-s15", "2.0.0-s16", "2.0.0-s17", "2.0.0-s19", "2.0.0-s20", "2.0.0-s21", "2.0.0-s22", "2.0.0-s23", "2.0.0-s24", "2.0.0-s25", "2.0.0-s26", "2.0.0-s27", "2.0.0-s28", "2.0.0-s29"])("names the archived engine before drawing a book saved with %s", async (version) => {
+  it.each(["2.0.0-s11", "2.0.0-s12", "2.0.0-s13", "2.0.0-s14", "2.0.0-s15", "2.0.0-s16", "2.0.0-s17", "2.0.0-s19", "2.0.0-s20", "2.0.0-s21", "2.0.0-s22", "2.0.0-s23", "2.0.0-s24", "2.0.0-s25", "2.0.0-s26", "2.0.0-s27", "2.0.0-s28", "2.0.0-s29", "2.0.0-s30", "2.0.0-s31"])("names the archived engine before drawing a book saved with %s", async (version) => {
     const renderer = fakeRenderer();
     const older = { ...(saved as Record<string, unknown>) };
     delete older.checks;
     const result = await replayBook(older, { ...expected, engineVersion: version }, renderer);
     expect(result).toMatchObject({
-      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: "2.0.0-s30" } },
+      ok: false, firstDifference: { kind: "engine", details: { expected: version, actual: ENGINE_VERSION } },
     });
     expect(renderer.drawn.render).toHaveLength(0);
   });
@@ -122,7 +122,6 @@ describe("replay", () => {
 
   it("checks a published input as the whole book that it was built as, and an input saved with no checks as a part of a book", async () => {
     expect((saved as { checks: unknown }).checks).toEqual(wholeBook(4));
-    // The same sheets with the first two new sheets out of the level order: a part of a book builds, a whole book does not.
     const swapped = structuredClone(saved) as { format: 1; snapshot: unknown; book: { sheets: { sheetId: string; attempt: number }[] }; checks?: unknown };
     const [a, b] = swapped.book.sheets;
     [swapped.book.sheets[0], swapped.book.sheets[1]] = [{ ...a, sheetId: b.sheetId, attempt: b.attempt }, { ...b, sheetId: a.sheetId, attempt: a.attempt }];
@@ -141,7 +140,6 @@ describe("replay", () => {
   });
 });
 
-// The first difference (G6): the first cause in causal order, so a later difference that follows from it is never named first.
 describe("the first difference of a replay", () => {
   type Saved = { format: 1; snapshot: { id: string }; book: { sheets: { sheetId: string }[] } };
   const savedCopy = () => structuredClone(saved) as Saved;
@@ -177,7 +175,6 @@ describe("the first difference of a replay", () => {
     ["a page model", async (e) => ({ ...e, pageModelSha256s: withPage(await modelHashes(), 2) }), "page-model"],
     ["a page's pixels", (e) => ({ ...e, pageSha256s: withPage(e.pageSha256s, 6) }), "page-pixels"],
     ["the PDF alone", (e) => ({ ...e, pdfSha256: zero }), "pdf"],
-    // More than one cause: the first in causal order is named.
     ["a changed snapshot and so its input hash", (e) => ({ ...e, expectedSnapshotHash: snapshotHash() }), "snapshot", otherSnapshot],
     ["the input hash and the engine", (e) => ({ ...e, inputHash: zero, engineVersion: "2.0.0-old" }), "input-hash"],
     ["the engine and a font", (e) => ({ ...e, engineVersion: "2.0.0-old", fontHashes: { ...e.fontHashes, "B.ttf": "z" } }), "engine"],
@@ -219,5 +216,42 @@ describe("the first difference of a replay", () => {
     expect(extraModel).toMatchObject({ ok: false, firstDifference: { kind: "input-format", message: expect.stringMatching(/pageModelSha256s has 9 entries/) } });
     const missingPages = await replayBook(saved, { ...expected, pageSha256s: undefined as unknown as string[] }, fakeRenderer());
     expect(missingPages).toMatchObject({ ok: false, firstDifference: { kind: "input-format", message: expect.stringMatching(/pageSha256s/) } });
+  });
+});
+
+describe("a book of the native publisher", () => {
+  const native = nativeSavedInput();
+  const saved = { ...native.saved, checks: PART_OF_BOOK } as unknown as typeof native.saved;
+  const replayOf = async (input: unknown) => {
+    const renderer = fakeRenderer();
+    const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, renderer, PART_OF_BOOK, SHAPES, STORED_BOOK);
+    if (built.status !== "built") throw new Error(built.problems.join("\n"));
+    const expected: ReplayExpected = {
+      inputHash: native.inputHash, engineVersion: ENGINE_VERSION, rendererVersion: rendererVersion(renderer.identity), fontHashes: fontHashes(renderer.identity),
+      pdfSha256: sha256(built.pdf), pageSha256s: built.pages.map((p) => sha256(p.image)), expectedSnapshotHash: native.snapshotHash,
+      pageModelSha256s: built.pages.map((p) => sha256(canonicalJson(p.model))),
+    };
+    return replayBook(input, expected, fakeRenderer());
+  };
+
+  it("replays byte for byte, with the snapshot and input hashes of its book row", async () => {
+    const plan = planStoredBook(saved);
+    expect(plan.ok && [plan.snapshot.hash, plan.inputHash]).toEqual([native.snapshotHash, native.inputHash]);
+    expect(await replayOf(saved)).toMatchObject({ ok: true, pages: 10 });
+  });
+
+  it("still refuses another unknown field on a sealed side, and a changed recipe ID as another snapshot", async () => {
+    const extra = await replayOf(withFirstFront(saved, (front) => ({ ...front, proofNote: "invented" })));
+    expect(!extra.ok && extra.firstDifference.kind).toBe("plan");
+    expect(!extra.ok && extra.differences.join("\n")).toMatch(/unknown field "proofNote"/);
+    const recipe = await replayOf(withFirstFront(saved, (front) => ({ ...front, presentationRecipeId: "0".repeat(64) })));
+    expect(!recipe.ok && recipe.firstDifference.kind).toBe("snapshot");
+  });
+
+  it("is refused by planning and building a new book", async () => {
+    const plan = planBook({ snapshot: saved.snapshot, book: saved.book });
+    expect(!plan.ok && plan.problems.join("\n")).toMatch(/unknown field "proofOnly"/);
+    const built = await buildBook({ snapshot: saved.snapshot, book: saved.book }, fakeRenderer(), PART_OF_BOOK);
+    expect(built.status === "failed" && built.problems.join("\n")).toMatch(/unknown field "proofOnly"/);
   });
 });

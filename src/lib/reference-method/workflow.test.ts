@@ -25,7 +25,6 @@ import type { TopicMethodRecord } from "./types";
 import { withTopicLock } from "./files";
 import { approveTopicMethod, draftTopicMethod, listGaps, showTopicMethod, type DraftOptions } from "./workflow";
 
-// Makes a write into an open file fail, as a full disk does.
 const disk = vi.hoisted(() => ({ full: false }));
 vi.mock("node:fs", async (original) => {
   const real = await original<typeof import("node:fs")>();
@@ -80,7 +79,6 @@ const draft = (extra: Partial<DraftOptions> = {}): ReturnType<typeof draftTopicM
   draftTopicMethod({ key: KEY, recordsDir, methodsDir, repoRoot, runCli, now, ...extra });
 const show = (extra: Partial<DraftOptions> = {}): ReturnType<typeof showTopicMethod> =>
   showTopicMethod({ key: KEY, recordsDir, methodsDir, repoRoot, now, ...extra });
-// Each person reads the record and approves what they read.
 async function approve(...people: string[]): ReturnType<typeof approveTopicMethod> {
   let result: Awaited<ReturnType<typeof approveTopicMethod>> | undefined;
   for (const by of people) {
@@ -519,7 +517,6 @@ describe("gaps (M5)", () => {
 });
 
 describe("show (Y3)", () => {
-  // Every text and number of the content, as a person would look for it.
   function leaves(value: unknown, skip: readonly string[] = []): string[] {
     if (Array.isArray(value)) return value.flatMap((v) => leaves(v, skip));
     if (typeof value === "object" && value !== null) {
@@ -541,7 +538,6 @@ describe("show (Y3)", () => {
     const text = lines.join("\n");
     const { evidence, summary_draft, approvals, status } = stored();
     expect(evidence.gaps.some((g) => g.hints.length > 0)).toBe(true);
-    // The id of a step holds its features.
     for (const leaf of leaves([evidence, summary_draft, status, approvals[0].by, approvals[0].at], ["features"])) {
       expect([text.includes(leaf) || text.includes(leaf.replaceAll("_", " ")), leaf]).toEqual([true, leaf]);
     }
@@ -609,7 +605,6 @@ describe("the lock of a topic (Y4)", () => {
     const digest = contentSha256(stored());
     const one = (by: string): ReturnType<typeof approveTopicMethod> =>
       approveTopicMethod({ key: KEY, recordsDir, methodsDir, repoRoot, now, by, digest });
-    // The second command asks for the lock while the first one holds it.
     const held = await withTopicLock({ key: KEY, methodsDir, repoRoot, now }, "approve", () => one("Bo"));
     expect(held.ok).toBe(false);
     expect(held.problems.join()).toContain("2026-01-02T03:04:05.000Z approve");

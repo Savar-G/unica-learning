@@ -5,7 +5,6 @@ import type { HistoryGroup, HistoryView } from "@/lib/ai-cost-history";
 
 const amount = (r: HistoryGroup) => `USD ${r.known_cost_usd}${r.unknown_cost_count ? ` + ${r.unknown_cost_count} unknown` : ""}`;
 
-/** Reuses the approved B report parts. Historical full snapshots never receive the page date range. */
 export function AdminAiCostHistory({ view, range, selected }: { view: HistoryView | null; range: string; selected?: string }) {
   const s = view?.selected;
   return <details className="ai-disclosure">

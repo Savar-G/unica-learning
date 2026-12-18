@@ -23,7 +23,6 @@ fixtures.set(withNumber, { value: "2x(x-2)", printed: "2 (x − 2)^2 + 4 (x − 
 const subtraction = "3(x+2)^2-(2x+1)(x+2)";
 fixtures.set(subtraction, { value: "(x+2)(x+5)", printed: "3 (x + 2)^2 − (2 x + 1) (x + 2)" });
 const all = [...fixtures.keys()].sort();
-// Prefix mutations can leave the same binomial in both summands.
 fixtures.set("-(x+1)^2+2(x+1)", { value: "-(x+1)(x-1)", printed: "− (x + 1)^2 + 2 (x + 1)" });
 fixtures.set("x(x-2)^2-3x(x-2)", { value: "x(x-2)(x-5)", printed: "x (x − 2)^2 − 3 x (x − 2)" });
 fixtures.set("2(x-3)^2-3(3-x)", { value: "(x-3)(2x-3)", printed: "2 (x − 3)^2 − 3 (3 − x)" });

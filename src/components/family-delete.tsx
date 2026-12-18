@@ -71,7 +71,6 @@ function codeMessage(answer: Exclude<CodeAnswer, { ok: true }>, childName?: stri
   }
 }
 
-/** The Account tab's delete (#556, D-255). It stays closed until the parent asks, says what happens, and only then offers the code. */
 export function FamilyDelete({ child }: { child?: { id: string; name: string } } = {}) {
   const endpoint = child ? `/api/account/children/${child.id}/delete` : "/api/account/family/delete";
   const titleId = child ? `delete-${child.id}` : "pd-delete-title";
@@ -92,7 +91,6 @@ export function FamilyDelete({ child }: { child?: { id: string; name: string } }
     setError(null);
     try {
       const res = await fetch(`${endpoint}/code`, { method: "POST", headers: { "Content-Type": "application/json" }, body: "{}" });
-      // 423: the child's desk is open on this device (#301); an old page goes to the desk.
       if (res.status === 423) { window.location.replace(DESK_HOME); return; }
       if (res.status === FAMILY_DELETED_STATUS) { window.location.replace(FAMILY_DELETED_PATH); return; }
       const answer = (await res.json()) as CodeAnswer;
@@ -114,9 +112,7 @@ export function FamilyDelete({ child }: { child?: { id: string; name: string } }
     setError(null);
     try {
       const res = await fetch(endpoint, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code, confirm }) });
-      // 423: the child's desk is open on this device (#301); an old page goes to the desk.
       if (res.status === 423) { window.location.replace(DESK_HOME); return; }
-      // The request is already queued: an earlier answer was lost, or another device sent it.
       if (res.status === FAMILY_DELETED_STATUS) { window.location.replace(FAMILY_DELETED_PATH); return; }
       const answer = (await res.json()) as Answer;
       if (answer.ok) {
@@ -126,7 +122,6 @@ export function FamilyDelete({ child }: { child?: { id: string; name: string } }
       setError(child && answer.error !== "wrong_code" && answer.error !== "invalid" && answer.error !== "locked"
         ? <>We could not confirm the deletion. {"plansStopped" in answer && answer.plansStopped > 0 ? `We stopped ${plans(answer.plansStopped)}. ` : ""}Ask for a new code and try again, or email {email}.</>
         : message(answer));
-      // Only a wrong code leaves the code live. Every other answer needs a new one: the right code is spent when it is checked.
       if (answer.error !== "wrong_code" && answer.error !== "invalid") setSentTo(null);
     } catch {
       setError(child ? "We did not get an answer. Reload Account to check whether the deletion finished. A plan may have stopped." : "We did not get an answer. Refresh this page. If you are signed out, your request went through.");

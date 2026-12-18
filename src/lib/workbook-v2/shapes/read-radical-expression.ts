@@ -1,5 +1,3 @@
-// Exact evaluation for the small radical expressions used in the question generator.
-// Keys are square-free positive radicands; coefficients have a common denominator.
 interface Sum {
   terms: Map<number, number>;
   denominator: number;

@@ -11,15 +11,10 @@ import { claimKind } from "./claim";
 import { describeTutorKind } from "./contract";
 import { tutorKindOf } from "./index";
 
-// The claim kind (F4) on synthetic gate fixtures (never a child's book), as the session holds them: a claim's or a spot
-// question's session package (claim.ts, spot-error.ts) and the closed comparisons.
-
 const FIX = FIXTURES as Record<string, unknown>;
-/** The package a tutor session teaches from. */
 const held = (id: string) => createSession({ callId: `claim-${id}`, package: FIX[id], conversational: true, tutor: true }).package as OperationPackage;
 
 const FITS_CIRCLE = ["CLAIM_TF", "CLAIM_GT", "CLAIM_DIV", "CLAIM_WIDE", "SCALE", "MARBLES", "AREA_TF", "COMPARE_FRACTIONS", "COMPARE_AREAS", "COMPARE_DIE"];
-/** Spot the error: the child ticks yes or no, and writes the fix. */
 const TICK = ["SPOT_MUL", "SPOT_MISS", "SPOT_PVV", "SPOT_PVD", "SPOT_RIGHT"];
 const FITS = [...FITS_CIRCLE, ...TICK];
 
@@ -147,7 +142,6 @@ describe("the claim kind: the stance (through the text adapter)", () => {
   });
 });
 
-// The review of #1013 (Sol, head ebb20aa9c): each finding with a binding test (it failed on ebb20aa9c) and a control.
 describe("review of #1013", () => {
   async function speak(id: string, child: string, say: string) {
     let now = Date.UTC(2026, 10, 15);
@@ -160,7 +154,6 @@ describe("review of #1013", () => {
     expect(claimKind.fits(held("MARBLES"))).toBe(true);
     const falseClaim = "Red is more likely than the other colours together.";
     expect(await speak("MARBLES", "I'm stuck.", falseClaim)).not.toContain(falseClaim);
-    // Control: a comparison of numbers it reads goes through.
     expect(await speak("MARBLES", "I'm stuck.", "8 is greater than 1.")).toBe("8 is greater than 1.");
   });
   it("P1-2: reads numbers said in words", async () => {
@@ -171,7 +164,6 @@ describe("review of #1013", () => {
   });
   it("P1-3: refuses an answer statement it cannot read", async () => {
     for (const x of ["The answer is definitely no.", "You should circle no."]) expect(await speak("CLAIM_GT", "I'm stuck.", x)).not.toContain(x);
-    // Control: the plain form of the true answer, and naming both choices.
     expect(await speak("CLAIM_GT", "I'm stuck.", "The answer is yes.")).toBe("The answer is yes.");
     expect(await speak("CLAIM_GT", "I'm stuck.", "Circle yes or no.")).toBe("Circle yes or no.");
   });
@@ -179,12 +171,10 @@ describe("review of #1013", () => {
     expect(held("SPOT_MUL").answer.value).toEqual({ type: "choice", value: "no" });
     expect(await speak("SPOT_MUL", "I tick yes.", "Yes, that's right! Well done.")).not.toContain("that's right");
     expect(await speak("SPOT_MUL", "I tick no.", "Not quite. Try again.")).not.toContain("Not quite");
-    // Control: the true facts go through.
     expect(await speak("SPOT_MUL", "I tick no.", "7 × 640 = 4480.")).toBe("7 × 640 = 4480.");
   });
   it("P2-5: the right bare rectangle label is no wrong answer", async () => {
     expect(await speak("COMPARE_AREAS", "7 by 6", "Not quite. Try again.")).not.toContain("Not quite");
-    // Control: the wrong label still gets no "yes".
     expect(await speak("COMPARE_AREAS", "5 by 6", "Yes, that's right! Well done.")).not.toContain("that's right");
   });
 });

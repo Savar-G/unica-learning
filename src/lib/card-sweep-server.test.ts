@@ -5,17 +5,11 @@ import { SWEEP_END_MS, sweepCardsNow } from "@/lib/card-sweep-server";
 
 vi.mock("server-only", () => ({}));
 
-// One sweep row could take 77 seconds: the guards limited only when rows and writes start. Here the whole sweep runs through the real
-// Supabase client, the real Stripe SDK and the real Resend adapter, over one network with the slowest answers each one's own time limit
-// allows. Every request must end at the sweep's end, with the row's state safe for the next run.
-
 const CARD = "00000000-0000-4000-8000-000000000001";
 const FIRST_CHARGE = new Date(1_900_000_000_000).toISOString();
-/** The slowest answers that stay inside each client's own limit: Stripe's read 4 s, Stripe's write and Resend's send 15 s. */
 const SLOW = { db: 500, stripeRead: 3_900, stripeWrite: 14_900, resend: 14_900 };
 
 interface Net {
-  /** Each request: where it went, and when it ended, from the start of the run. */
   log: { what: string; startedAt: number; endedAt: number | null; aborted: boolean }[];
   delays: typeof SLOW;
   row: Record<string, unknown>;
@@ -23,17 +17,11 @@ interface Net {
   plans: Record<string, unknown>[];
   rpcs: { name: string; body: Record<string, unknown> }[];
   emails: number;
-  /** Slow answers by a part of the request's name, in milliseconds. */
   slow?: Record<string, number>;
-  /** The send ledger's claims by key, kept across runs. A sent claim is never given again. */
   claims?: Map<string, string>;
-  /** The rows the daily plan re-read finds. A note moves a row to the back, as the database's order does. */
   planRows?: { child_id: string; parent_id: string; customer: string; kind: string; event_at: string | null }[];
-  /** Each customer's subscriptions and how long Stripe takes to list them. Unset: `plans`, at `delays.stripeRead`. */
   lists?: Record<string, { ms: number; data: Record<string, unknown>[]; status?: number }>;
-  /** The first read of the re-read's rows fails. */
   planRowsFail?: boolean;
-  /** The first read of the card rows fails. */
   cardRowsFail?: boolean;
 }
 
@@ -50,7 +38,6 @@ function network(net: Net) {
     const signal = init?.signal ?? (input instanceof Request ? input.signal : undefined);
     const method = init?.method ?? (input instanceof Request ? input.method : "GET");
     const text = init?.body ? String(init.body) : "";
-    // A real fetch with a stopped signal reaches no network.
     if (signal?.aborted) throw signal.reason;
     const entry = { what: `${method} ${url.host}${url.pathname}`, startedAt: Date.now() - started, endedAt: null as number | null, aborted: false };
     net.log.push(entry);
@@ -79,7 +66,6 @@ function network(net: Net) {
     if (rpc) {
       net.rpcs.push({ name: rpc, body: JSON.parse(text || "{}") });
       if (rpc === "card_recovery_rows") return net.cardRowsFail ? Response.json({ message: "down" }, { status: 500 }) : Response.json(net.row ? [net.row] : []);
-      // No start rows here: src/lib/plan-read-sweep.test.ts and src/lib/plan-state-server.test.ts cover them.
       if (rpc === "due_plan_start_reads") return Response.json([]);
       if (rpc === "due_plan_reads") return net.planRowsFail ? Response.json({ message: "down" }, { status: 500 }) : Response.json(net.planRows ?? []);
       if (rpc === "note_plan_read_tried") {
@@ -96,7 +82,6 @@ function network(net: Net) {
       }
       if (rpc === "settle_card_update") return Response.json({ state: "flagged" });
       const body = JSON.parse(text || "{}");
-      // The ledger's rule in both functions: one claim per key, and a claim given back may be taken again.
       if (rpc === "claim_workbook_email" || rpc === "claim_plan_start_email") {
         const key = rpc === "claim_workbook_email" ? `${body.p_card_setup_id}:${body.p_kind}:${body.p_workbook_number}` : `${body.p_card}:plan_start:${body.p_generation}`;
         if (net.claims?.has(key)) return Response.json(rpc === "claim_workbook_email" ? [] : false);
@@ -124,7 +109,6 @@ const family = (overrides: Partial<Net> = {}): Net => ({
   ...overrides,
 });
 
-/** Runs one sweep to its end with the clock moving, and answers the result and when it came. */
 async function run(net: Net, { at = started, elapsed = 0 }: { at?: number; elapsed?: number } = {}) {
   vi.setSystemTime(at);
   vi.stubGlobal("fetch", network(net));
@@ -132,7 +116,6 @@ async function run(net: Net, { at = started, elapsed = 0 }: { at?: number; elaps
   let endedAt: number | null = null;
   const answer = sweepCardsNow({ origin: "https://unicalearning.com", startedAt: at - elapsed, transport }).then((r) => { endedAt = Date.now() - at + elapsed; return r; });
   for (let i = 0; i < 400 && endedAt === null; i++) await vi.advanceTimersByTimeAsync(500);
-  // Whatever a cut-off row left behind has its moment too.
   await vi.advanceTimersByTimeAsync(5_000);
   return { result: await answer, endedAt: endedAt as unknown as number };
 }
@@ -186,7 +169,6 @@ it("a cut-off row leaves its state safe, and the next run finishes it with one e
   const net = family();
   await run(net);
   const firstFinish = net.rpcs.filter((r) => r.name === "finish_plan_start").length;
-  // The next run has a quick network, and reads the same row: its Stripe state as the first run left it.
   const next = family({ row: net.row, plans: net.plans, customerDefault: net.customerDefault, delays: { db: 1, stripeRead: 1, stripeWrite: 1, resend: 1 } });
   const { result, endedAt } = await run(next, { at: started + 900_000 });
   expect(result).toMatchObject({ due: 1, plans: 1, emails: 1, failed: 0, outOfTime: false });
@@ -199,7 +181,6 @@ it("a cut-off row leaves its state safe, and the next run finishes it with one e
 });
 
 it("every call of the sweep uses the deadline: Supabase, Stripe and Resend all stop at it", async () => {
-  // Each kind on its own: a network that answers at once except that one kind, which hangs.
   for (const [kind, delays] of [
     ["Stripe", { db: 1, stripeRead: 600_000, stripeWrite: 1, resend: 1 }],
     ["Supabase", { db: 600_000, stripeRead: 1, stripeWrite: 1, resend: 1 }],
@@ -239,7 +220,6 @@ it("a second generation gets its own email: the first generation's sent claim do
 
 it("the deadline holds after the reads: at 24 s it may write, an 8 s read ends at 32 s, nothing is sent, and the next run sends it", async () => {
   const claims = new Map<string, string>();
-  // The row's other reads take no time, so the email's turn comes at 24 s. Its first read then takes 8 s, past the write limit at 30 s.
   const late = pendingEmail(1, { claims, delays: { ...SLOW, db: 0, stripeRead: 0 }, slow: { "/card_setups": 8_000 } });
   const { result } = await run(late, { elapsed: 24_000 });
   expect(late.emails).toBe(0);

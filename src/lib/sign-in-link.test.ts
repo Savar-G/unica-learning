@@ -83,14 +83,16 @@ describe("the sign-in link email", () => {
   });
   it("greets the parent by first name", () => expect(email.text).toMatch(/^Hi Priya,/));
   it("says the link works once and for 24 hours", () => {
+    expect(email.text).toContain("The link works once, for 24 hours. If it doesn't work, the page lets you send a new one. If you didn't ask for this email, you can ignore it.\n\nSign in and start:");
+    expect(email.html.match(/<a href="/g)).toHaveLength(1);
     for (const body of [email.text, email.html]) {
       expect(body).toMatch(/24 hours/);
       expect(body).toMatch(/once/);
     }
   });
-  it("has the brand, team signature and address without a marketing unsubscribe link", () => {
+  it("has the brand, founders’ signature and address without a marketing unsubscribe link", () => {
     for (const body of [email.text, email.html]) {
-      expect(body).toContain("The Unica Learning team");
+      expect(body).toContain("Cedric and Savar");
       expect(body).toContain("16557 87A Ave");
       expect(body).not.toMatch(/unsubscribe/i);
     }

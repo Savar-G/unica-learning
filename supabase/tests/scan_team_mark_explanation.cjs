@@ -1,8 +1,3 @@
-// #715 review P1. Disposable local PostgreSQL only (no TCP listener, no URL, password or hosted target).
-// A team mark (state parent-checked, actor admin) finishes its item like a parent's mark, so the page's explanations stay
-// available: the explanation for the AI's Wrong on the same page and for the team-marked Wrong itself.
-// Same setup as parent_problem_explanations.cjs, with the real parent_explanation_command, then the #715 follow-up.
-// Run: node supabase/tests/scan_team_mark_explanation.cjs
 const { Client } = require('pg');
 const { build } = require('esbuild');
 const { Module } = require('node:module');
@@ -22,10 +17,6 @@ const clients = new Set();
 async function open() { const c = new Client({ host: socket, port: 51476, database: 'postgres', user: process.env.USER }); await c.connect(); await c.query("set statement_timeout='8s'"); clients.add(c); return c; }
 const call = async (action, f, item, version) => (await db.query('select public.parent_explanation_command($1,$2,$3,$4,$5) v', [action, f.p, f.photo, null, { itemId: item, version }])).rows[0].v;
 async function test(name, run) { try { await run(); passed++; console.log('PASS', name); } catch (e) { failed++; console.log('FAIL', name, e.stack); } }
-/**
- * One page, two questions: Q1 the AI marked Wrong; Q2 a person marked Wrong (actor given). Q2's reading is sure by default
- * (the AI read it clearly but code could not judge it, as for a write-words form); `sure: false` keeps an unsure reading.
- */
 async function page(actor, sure = true) {
   const p = randomUUID(), c = randomUUID(), w = randomUUID(), pg = randomUUID(), photo = randomUUID();
   await db.query('insert into auth.users values($1) on conflict do nothing', [p]); await db.query('insert into parents values($1,null) on conflict do nothing', [p]); await db.query('insert into children values($1,$2)', [c, p]);

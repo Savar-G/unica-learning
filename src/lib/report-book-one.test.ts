@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { bookOne } from "@/lib/report-book-one-v1";
 import { sampleLearnerProfile, sampleReportView } from "@/lib/sample-children";
 
-// The sample child (Leah, Grade 3, working at grade 2, misses regrouping) through the real planner: U9, unit 2.4.
 describe("bookOne (D-305)", () => {
   const view = sampleReportView();
   const book = bookOne({ profile: sampleLearnerProfile()!, grade: 3, assessmentId: "sample", completedAt: view.completedAt, minutes: view.minutes, howWeHelp: view.model.howWeHelp })!;

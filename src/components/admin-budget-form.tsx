@@ -1,8 +1,5 @@
 "use client";
 
-// The add and edit form of the budget tracker (D-333). Posts to /api/admin/budget/entries (a new entry) or PATCHes
-// /api/admin/budget/entries/<id> (an edit), and a new category first to /api/admin/budget/categories. The checks that
-// matter are in src/lib/budget.ts and run again on the server; this form only keeps people from sending a bad one.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import {
   CURRENCIES, KINDS, KIND_NAME, PEOPLE, PERSON_NAME, cadCentsOf, centsText, parseMoney, parseRate, splitShares,
@@ -49,7 +46,6 @@ export function EntryForm({ categories, rate, today, entry, onDone, onCancel }: 
   const [f, setF] = useState<FormState>(() => initialState(categories, rate, today, entry));
   const [state, setState] = useState<"idle" | "saving">("idle");
   const [error, setError] = useState<string | null>(null);
-  // A category made by an earlier try of this form: kept here, so a retry uses it and never makes it again.
   const [made, setMade] = useState<BudgetCategory | null>(null);
   const first = useRef<HTMLSelectElement>(null);
   useEffect(() => { first.current?.focus(); }, []);

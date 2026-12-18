@@ -6,7 +6,6 @@ import { CLEAR_IN_ERROR, cellsFor, runCell, simSetup, type Cell, type CellStats 
 
 const G37_BEHIND_1 = "band G3-7 (Grades 3-7), child type behind-1, Levels 2-6 (invented structure), seed 1";
 
-/** Stats for 100 children that pass every bar: 95 within 1, 2 at +3, 92 at -3 or better, 10 early signs. */
 function passing(cell: Partial<Cell> = {}): CellStats {
   const questions = Array.from({ length: 45 }, () => 0);
   questions[25] = 60;
@@ -98,7 +97,6 @@ describe("launch bars", () => {
 
 describe("question counts", () => {
   it("reads the median and the 95th percentile from counts, as numpy does", () => {
-    // 1, 2, 3, 4: median 2.5; the 95th percentile of 1..20 is 19.05.
     expect(median([0, 1, 1, 1, 1])).toBe(2.5);
     expect(percentile([0, 1, 1, 1, 1], 0.5)).toBe(2.5);
     expect(percentile([0, ...Array.from({ length: 20 }, () => 1)], 0.95)).toBeCloseTo(19.05, 10);
@@ -135,7 +133,6 @@ describe("report", () => {
   });
 });
 
-/** Levels 3 to 6 with real structure. */
 const real = new SimLadder({ version: 1, levels: ["3", "4", "5", "6"].map((name) => realLevel(name, { keys: [6, 13, 20], untested: [2] })) });
 
 describe("failure messages", () => {

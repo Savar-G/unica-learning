@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN_NAV, ADMIN_NAV_ITEMS, adminFolderOf, adminSectionForPath, isFolder } from "@/lib/admin-nav";
 
-// The admin sidebar (D-313): its folders in the decided order, and which item every admin address highlights.
-
 describe("the admin sidebar", () => {
   it("has the decided folders and items, in order", () => {
     expect(ADMIN_NAV.map((e) => (isFolder(e) ? [e.folder, e.items.map((i) => i.label)] : e.label))).toEqual([
       "Home",
       "What to fix",
-      ["Families", ["Families", "Customer activity", "Tests", "Placement check", "Feedback"]],
+      ["Families", ["Families", "Customer activity", "Feedback"]],
+      ["Assessment", ["Overview", "Placement check", "Old tests (v1)"]],
       ["Workbooks", ["Production", "Curriculum", "Bank check", "Plans and delivery", "Marking"]],
       ["Maya", ["Calls"]],
       ["Marketing", ["Traffic", "Flyers", "Emails"]],
@@ -19,7 +18,7 @@ describe("the admin sidebar", () => {
 
   it("keeps every old address", () => {
     expect(ADMIN_NAV_ITEMS.map((i) => i.href)).toEqual([
-      "/admin", "/admin/health", "/admin/parents", "/admin/customer-activity", "/admin/tests", "/admin/placement-check", "/admin/feedback", "/admin/workbooks", "/admin/curriculum", "/admin/bank-check", "/admin/next-steps", "/admin/scans",
+      "/admin", "/admin/health", "/admin/parents", "/admin/customer-activity", "/admin/feedback", "/admin/assessment", "/admin/placement-check", "/admin/tests", "/admin/workbooks", "/admin/curriculum", "/admin/bank-check", "/admin/next-steps", "/admin/scans",
       "/admin/maya", "/admin/traffic", "/admin/flyers", "/admin/emails", "/admin/templates", "/admin/skill-map", "/admin/reviews", "/admin/ai", "/admin/dashboard", "/admin/budget", "/admin/export",
     ]);
   });
@@ -38,6 +37,10 @@ describe("the admin sidebar", () => {
     ["/admin/children/0b6f0c6e-1111-4111-8111-111111111111/preview-plan", "families"],
     ["/admin/children/0b6f0c6e-1111-4111-8111-111111111111/profile", "families"],
     ["/admin/maya-chat", "families"],
+    ["/admin/assessment?range=7d", "assessment"],
+    ["/admin/assessment?range=all&page=2", "assessment"],
+    ["/admin/tests?grade=4", "tests"],
+    ["/admin/placement-check", "placement-check"],
     ["/admin/assessments/abc", "tests"],
     ["/admin/assessments/abc/profile", "tests"],
     ["/admin/reports/abc", "tests"],
@@ -63,5 +66,9 @@ describe("the admin sidebar", () => {
     expect(adminFolderOf("marking")).toBe("Workbooks");
     expect(adminFolderOf("curriculum")).toBe("Workbooks");
     expect(adminFolderOf("preview")).toBe("Team tools");
+    expect(adminFolderOf("assessment")).toBe("Assessment");
+    expect(adminFolderOf("placement-check")).toBe("Assessment");
+    expect(adminFolderOf("tests")).toBe("Assessment");
+    expect(adminFolderOf("families")).toBe("Families");
   });
 });

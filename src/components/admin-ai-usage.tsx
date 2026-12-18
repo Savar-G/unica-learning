@@ -1,5 +1,3 @@
-// The AI cost reports use the existing admin frame and parts. Server links preserve the report and period.
-// Native disclosures keep detailed records available without expanding the initial page.
 import Link from "next/link";
 import { Table } from "@/components/admin";
 import { BarList, Empty, Pills, SectionHead, Tiles } from "@/components/admin-blocks";
@@ -23,7 +21,6 @@ const calls = (n: number) => `${n.toLocaleString("en-CA")} ${n === 1 ? "call" : 
 const dayShort = (day: string) => formatCalendarDate(day, { month: "short", day: "numeric" });
 const SUBSCRIPTION_TEXT = "subscription, no per-call charge";
 
-/** One colour for each model of the chart, in the stack's order (fixed slots, never cycled); the folded models are grey. */
 const slotOf = (stack: Stack, model: string) => (model === "Other models" ? "other" : String(Math.min(6, stack.models.indexOf(model) + 1)));
 
 function Chart({ stack }: { stack: Stack }) {
@@ -49,7 +46,6 @@ function Chart({ stack }: { stack: Stack }) {
           <g key={d.day}>
             {d.segments.map((s) => {
               const y0 = y(base), y1 = y(base + s.costUsd);
-              // A 2 px gap under each fill that sits on another; a thin segment stays drawn, at least 1.5 px high.
               const height = Math.max(1.5, y0 - y1 - (base === 0 ? 0 : 2));
               base += s.costUsd;
               return (

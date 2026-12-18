@@ -1,5 +1,3 @@
-// The facts of div.long. The shape keeps the facts of each pair of numbers in bits; this file reads them from the first
-// digits of the dividend, and goes over all pairs of 2 and 3 digits for each question about some limits.
 import { answerOf, divisionLines, each, formLimit, groupsOf, numbersOf, prefixesOf, q, r, remainderLimit, rowsOf, span, tableOrder, withEnd, type PrintedDivision } from "../division-facts";
 import { choiceLimit, oftenWide, onlyLimit, rangeLimit, type LimitRule, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
@@ -14,7 +12,6 @@ const NO_ZEROS = { bringDownZero: "never", zeroInside: "never", zeroAtEnd: "neve
 
 type Pair = Omit<PrintedDivision, "form" | "parts">;
 
-/** What the limits talk about, for one pair of numbers; the form and the areas come from the row. */
 function factsOf({ dividend, divisor }: Pair) {
   const [quotient, left] = groupsOf(dividend, divisor);
   const prefixes = prefixesOf(dividend, divisor);
@@ -40,7 +37,6 @@ function read(rows: Rows): Printed | null {
   };
 }
 
-/** Every pair, from the easiest to the hardest. */
 const keyOf = ({ features: f, left }: ReturnType<typeof factsOf>): number[] =>
   [f.quotientDigits, [...String(f.quotient)].filter((d) => d === "0").length, f.dividendDigits, f.leftOver, f.bringDownZero ? 1 : 0, left > 0 ? 1 : 0, tableOrder(f.divisor), f.dividend];
 const PAIRS = span(2, 9).flatMap((divisor) => span(10, 999).map((dividend) => ({ dividend, divisor, ...factsOf({ dividend, divisor }) })))
@@ -53,7 +49,6 @@ function endsOf(limits: Limits): Ends {
   if (last?.limits === limits) return last.ends;
   const { form, ...rules } = limits;
   const row: Pick<PrintedDivision, "form" | "parts"> = { form: form === "line" ? "line" : "bracket", parts: rules.remainder === "none" ? 1 : 2 };
-  // A limit at its widest permits each pair, and the form of the row is the form of the limits.
   const narrow = Object.entries(divLongRegistration.limits).filter(([name]) => name !== "form" && JSON.stringify(limits[name]) !== JSON.stringify(WIDE[name]));
   const inside = PAIRS.filter(({ features, left }) => narrow.every(([name, rule]) => rule.allows(name === "remainder" ? { left, parts: row.parts } : (features as Limits)[name], limits[name])));
   const rows = (pair: Pair | undefined): Rows => (pair ? rowsOf({ dividend: pair.dividend, divisor: pair.divisor, ...row }) : []);
@@ -63,7 +58,6 @@ function endsOf(limits: Limits): Ends {
   return ends;
 }
 
-/** All 2-digit dividends by each divisor, every 61st pair of 3 digits, in both forms, and with one area those that leave nothing. */
 const LISTED: Rows[] = PAIRS.filter((p, i) => p.dividend < 100 || i % 61 === 0).flatMap(({ dividend, divisor, left }, i) =>
   ([1, 2] as const).filter((parts) => parts === 2 || left === 0).map((parts) => rowsOf({ dividend, divisor, form: (i + parts) % 2 === 0 ? "line" : "bracket", parts })));
 

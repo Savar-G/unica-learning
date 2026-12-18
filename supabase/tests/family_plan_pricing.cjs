@@ -1,4 +1,3 @@
-// Disposable PostgreSQL only. Uses public admission functions and two independent sessions.
 const { Client } = require('pg');
 const { readFileSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
@@ -39,7 +38,6 @@ const connect = async () => { const c = new Client({ host: process.env.PD559_SOC
   await test('child deletion and cancellation preserve first owner, sibling price and used window', async () => {
     const f = await family(), first = await admit(f.cards[0]); await finish(f.cards[0], first);
     const sibling = await admit(f.cards[1]); await finish(f.cards[1], sibling);
-    // A cancelled provider subscription does not remove its admission. Deleting the child must not remove it either.
     await db.query('delete from children where id=$1', [f.children[0]]);
     const third = await admit(f.cards[2]); assert.equal(third.monthly_cents, 5999); assert.equal(third.trial_end, first.trial_end);
     const restart = await admit(f.cards[1], 2, 'restart'); assert.equal(restart.monthly_cents, 5999); assert.equal(restart.trial_end, null);
@@ -57,7 +55,6 @@ const connect = async () => { const c = new Client({ host: process.env.PD559_SOC
     try {
       await db.query('begin'); const s = await admit(f.cards[0]); const second = assert.rejects(() => admit(f.cards[1], 1, 'initial', 7999, other), /family_start_pending/); await db.query('commit'); await second;
       const retry = await admit(f.cards[0]); assert.equal(retry.key, s.key);
-      // Team closure alone cannot release a potentially successful family reservation.
       await db.query("update plan_starts set state='team_ended',finished_at=now() where card_setup_id=$1", [f.cards[0]]);
       await assert.rejects(() => admit(f.cards[1]), /family_start_pending/);
       await db.query("update plan_starts set state='open',finished_at=null where card_setup_id=$1", [f.cards[0]]);

@@ -1,4 +1,3 @@
-// Pure snapshot planning. A caller must capture the source rows atomically before calling this function.
 import "server-only";
 import { isDeepStrictEqual } from "node:util";
 import { book1BindingProblem, book2Planning, readBook1Baseline } from "./workbook-book1-baseline";
@@ -20,7 +19,6 @@ export interface NextBookSnapshot {
   workbookId: string;
   cutoff: number;
   scope: "day7" | "later-book" | "backstop";
-  /** Complete skill IDs in the captured book, from the snapshot admission. */
   issuedSkills: readonly string[];
 }
 export type ConsumedItem = { key: string; firstVersion: number; effectiveVersion: number; correctionIds?: string[] };
@@ -33,11 +31,6 @@ const stepKey = (s: Pick<StepRef, "skill" | "step">) => JSON.stringify([s.skill,
 const compareText = (a: string, b: string) => a < b ? -1 : a > b ? 1 : 0;
 const compareValue = (a: unknown, b: unknown) => compareText(JSON.stringify(a), JSON.stringify(b));
 
-/**
- * The complete list of skills a snapshot must name in `issuedSkills`: every skill the printed Book 1 issued, from its
- * Book 1 starting record (the same list planNextBookFromSnapshot checks). Null when the starting record is missing or
- * invalid. Call it at snapshot admission and store the result.
- */
 export function nextBookIssuedSkills(sources: FrozenWorkbookSourcesV2): string[] | null {
   const f = sources.book1;
   if (!f || f.version !== 1) return null;
@@ -46,10 +39,6 @@ export function nextBookIssuedSkills(sources: FrozenWorkbookSourcesV2): string[]
   return [...new Set(baseline.initialIssues.map(i => i.selection.skill))].sort();
 }
 
-/**
- * Plan Book 2 from one complete frozen capture. No current profile, store, clock or provider is read. Today's curriculum
- * must keep the structure Book 1 was planned on (book2Planning); `options.curricula` is the test seam for it.
- */
 export function planNextBookFromSnapshot(input: { sources: FrozenWorkbookSourcesV2; snapshot: NextBookSnapshot },
   options: { curricula?: CurriculumCompatSource } = {}): NextBookSnapshotResult {
   const refuse = (reason: string): NextBookSnapshotResult => ({ ok: false, reason });
@@ -62,7 +51,6 @@ export function planNextBookFromSnapshot(input: { sources: FrozenWorkbookSources
       return refuse("The Book 1 starting record is invalid.");
     const book = sources.books.find(b => b.book.id === snapshot.workbookId);
     if (!book || sources.books.length !== 1 || book1BindingProblem(baseline, book)) return refuse("The printed Book 1 does not match its starting record.");
-    // Frozen database rows have no inherent order. Normalize the private copy before deriving evidence or planning.
     book.pages.sort((a, b) => a.page_number - b.page_number || compareText(a.id, b.id));
     book.questions.sort((a, b) => compareText(a.page_id, b.page_id) || a.question_number - b.question_number || compareText(a.id, b.id));
     book.items.sort((a, b) => compareText(a.id, b.id));
@@ -114,7 +102,6 @@ export function planNextBookFromSnapshot(input: { sources: FrozenWorkbookSources
         const first = book!.changes.filter(c => c.item_id === m.id).sort((a, b) => a.to_version - b.to_version)[0];
         return ledgerTime(first ? (first.previous as unknown as { evidence_at: string }).evidence_at : m.evidence_at);
       };
-      // A first mark after cutoff cannot establish earlier state. Keep it outside the history and hold it below.
       const items = book!.items.filter(m => scopedPages.has(m.page_id) && firstAt(m) <= snapshot.cutoff);
       const ids = new Set(items.map(m => m.id));
       const changes = book!.changes.filter(c => ids.has(c.item_id));
@@ -187,7 +174,6 @@ export function planNextBookFromSnapshot(input: { sources: FrozenWorkbookSources
               event: original.first.provenance.eventId } : null };
         });
     }
-    // Bind scheduled intervals to printed pages. A missing scheduled slot remains held.
     const scheduled = new Map<string, { review: SpacedReview; reviewDay: number; missingPrinted: boolean }>();
     for (const day of frame.plan.days) {
       if (!inScope.has(day.day)) continue;
@@ -209,7 +195,6 @@ export function planNextBookFromSnapshot(input: { sources: FrozenWorkbookSources
         }
       }
     }
-    // Score every printed question for each review-only skill and step together.
     for (const [k, { selection }] of reviewInputs) {
       const questions = questionsFor(selection), scheduledReview = scheduled.get(k);
       if (scheduledReview) {
@@ -222,7 +207,6 @@ export function planNextBookFromSnapshot(input: { sources: FrozenWorkbookSources
         held.push({ key: null, reason: "no review question in selected days", skill: selection.skill, step: selection.step });
       }
     }
-    // Reviews already carried beyond Book 1 were not printed in this book. Keep their saved schedule.
     for (const review of frame.plan.reviewsAfter) {
       reviewGroups.push({ review, reviewDay: review.due, questions: [] });
     }
@@ -268,7 +252,6 @@ export function planNextBookFromSnapshot(input: { sources: FrozenWorkbookSources
         used.set(item.key, { ...used.get(item.key)!, correctionIds: ids });
       }
     }
-    // Every stored mark not used by the plan remains available for a later snapshot.
     const off = catalog.undated.get(book.book.id)!;
     for (const m of book.items) {
       const k = identityKey((m.observation as unknown as { identity: ItemIdentity }).identity);
@@ -291,7 +274,6 @@ export function planNextBookFromSnapshot(input: { sources: FrozenWorkbookSources
     held.push(...heldCorrections.values());
     const consumed = [...used.values()].sort((a, b) => a.key.localeCompare(b.key));
     held.sort(compareValue);
-    // The version this plan was made on (today's, not Book 1's label): a run from the saved plan checks it (#812).
     const key = baseline.curriculum.key as CurriculumKey, version = (options.curricula ?? CURRENT_CURRICULUM).version(key);
     if (!version) return refuse("The curriculum the plan uses has no version.");
     planningInput = { ...planningInput, curriculum: { key, version } };

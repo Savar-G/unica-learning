@@ -27,25 +27,41 @@ Visit [unicalearning.com](https://unicalearning.com) to get started. A parent cr
 
 ## Contributing
 
-This is a private application repository. Report problems and propose changes through the repository's GitHub issues and pull requests. Read [AGENTS.md](AGENTS.md) for project rules, services and the full environment reference before making changes.
+This is a private application repository. Report problems and propose changes through the repository's GitHub issues and pull requests. Read [AGENTS.md](AGENTS.md) for project rules. If your agent does not load it automatically, point it there. The linked workflows are plain Markdown and work without a skill runner.
 
 ### Local setup
 
-Use Node.js 22.23.1, the version used in CI, and npm. You also need access to this private repository. Some product flows require credentials for external services.
+Use Node.js 22.23.2, the version used in CI, and npm. You also need access to this private repository. Some product flows require credentials for external services.
 
 ```bash
 git clone https://github.com/Savar-G/unica-learning.git
 cd unica-learning
-npm ci
+npm run worktree:deps
 cp .env.example .env.local
 npm run dev
 ```
 
 Open [http://localhost:3000](http://localhost:3000). Fill in the values needed for the flows you test. Supabase settings default to the production project unless overridden. Configure a separate test project before testing account or data flows. Do not commit credentials.
 
+### Isolated checks
+
+For tests or scripts that could contact a provider, stage the files you want to test and run the command in Docker.
+
+```bash
+npm run sandbox -- npm run test:unit -- src/lib/assessment-v2/
+npm run sandbox -- npm run test:report-checkout
+npm run check:build
+```
+
+Both commands use the Git index. Unstaged edits, untracked files, local environment files and Git history are unavailable. Docker prepares Node, lockfile dependencies and pinned Typst with network access. The command then runs as an unprivileged user in a disposable container with no host mounts and only loopback networking. Start fixtures inside that container. A missing Docker service stops the check.
+
+Register each new `supabase/tests/` entry in [database-tests.json](scripts/database-tests.json) with the `checkout` or `first-book` fixture. The report checkout command runs each SQL file or calls the default export of a `.cjs` or `.mjs` module with `{ db, migration }` in a disposable cluster. Keep shared setup in `scripts/`. Use synthetic data and roll back SQL fixtures.
+
+The sandbox includes PostgreSQL 17 for disposable database fixtures. The build check compares two clean runs using the deployment's separate typecheck policy and an 8 GiB Node heap limit. It uses the repository's Latin fonts through a local Google Fonts fixture. It compares routes, renderer assets, the voice bundle and a rendered workbook PDF. Run `npm run typecheck` separately. The sandbox applies only to commands launched through it.
+
 ### Configuration
 
-The example file lists common settings. [docs/environment.md](docs/environment.md) has the full list and defaults. Features that use external services need the applicable credentials.
+See `.env.example` for common settings and [the Supabase defaults](src/lib/supabase-public.ts) for local setup. Features that use external services need the applicable credentials.
 
 | Variable | Purpose |
 | --- | --- |
@@ -54,29 +70,38 @@ The example file lists common settings. [docs/environment.md](docs/environment.m
 | `NEXT_PUBLIC_SITE_URL`, `NEXT_PUBLIC_ALLOW_INDEX` | Set the public URL and control search indexing. Keep indexing off for local work. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Enable Stripe card setup, plans and webhook verification. |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Configure outgoing email. |
-| `MAYA_OPENROUTER_API_KEY`, `SCAN_MARKING_OPENROUTER_API_KEY`, `PARENT_EXPLANATION_API_KEY`, `WORKBOOK_OPENROUTER_API_KEY`, `ASSESSMENT_OPENROUTER_API_KEY`, `PROFILE_OPENROUTER_API_KEY` | Dedicated OpenRouter keys per AI product ([docs/ai-product-keys.md](docs/ai-product-keys.md)). Shared `OPENROUTER_API_KEY` is disabled. |
+| `MAYA_OPENROUTER_API_KEY`, `SCAN_MARKING_OPENROUTER_API_KEY`, `PARENT_EXPLANATION_API_KEY`, `WORKBOOK_OPENROUTER_API_KEY`, `ASSESSMENT_OPENROUTER_API_KEY`, `PROFILE_OPENROUTER_API_KEY` | Dedicated OpenRouter keys per AI product ([key assignments](src/lib/ai-product-keys.ts)). Shared `OPENROUTER_API_KEY` is disabled. |
 | `NEXT_PUBLIC_POSTHOG_KEY` | Enable optional analytics after visitor consent. |
 
 ### Checks
 
-Run the project checks before opening a pull request:
+Use `npm run check:plan` to see the local checks and GitHub scope. Before pushing, run the following command from the repository root.
 
 ```bash
-npm test
-npx eslint src
-npm run typecheck
-npm run build
+npm run verify
 ```
 
-For a production-mode local run, use `npm run build` followed by `npm run start`. See [AGENTS.md](AGENTS.md) for browser checks and additional checks for specific areas.
+This runs `npm run check:fast`, `npm run test:changed` and `npm run check:coverage` in sequence and stops at the first failure. Coverage skips files outside its mapping. Follow the [verification guide](.agents/skills/verify/SKILL.md) for evidence specific to your change, including the [browser walkthrough](.agents/skills/qa/SKILL.md) for changes to user flows.
+
+These checks, the push hook and the app and voice test scripts share one queue across linked Git worktrees. Each run defaults to two workers. Direct Vitest calls and separate clones do not share this limit. GitHub keeps its own parallelism.
+
+The change check selects up to 12 related app test files. It prioritizes edited tests, recent failures, tests beside edited code and direct imports, using recorded test times to break ties. Known file readers, relevant tooling tests and the affected voice suite run separately. For a specific case, use `npm test -- path/to/example.test.ts`. A manual `npm test` still runs the full app suite.
+
+Commit before running the checks to let the next push reuse a successful `check:fast` for up to ten minutes. The hook checks that the commit, clean worktree, base, Node runtime and dependency installation still match. Run `npm run check:fast` to force a fresh check.
+
+For edits to the placement engine, marking, stored placement, test rows, coordinate parsing or workbook starts, GitHub also runs `npm run check:coverage` on pull requests. The focused suites in `scripts/changed-coverage.mjs` must execute statements and functions starting on added or edited lines. Add a test that checks the result, or include its existing suite in the mapping. Executing a line alone cannot establish that the result is correct.
+
+GitHub runs the full suite for code pull requests. Documentation and design changes retain their targeted checks. Wait for `test` to pass on the latest commit before merging. A main push can reuse a full passing PR run and isolated build from the last 24 hours when the base commit, PR head and merged files match. Main still checks lint, types, migration rules and CI tooling. Missing evidence or a rerun of the whole workflow triggers fresh tests. Stage the intended inputs before running sandbox or isolated build checks.
+
+For a production-mode local run, use `npm run build` followed by `npm run start`.
 
 ## Project documentation
 
 - [Design system and copy rules](DESIGN.md)
 - [Product and service conventions](AGENTS.md)
-- [Workbook generation](docs/workbook-fast-loop.md)
-- [Maya tutor](docs/maya-tutor.md) and [voice](docs/maya-voice.md)
-- [Parent dashboard](docs/parent-dashboard.md)
+- [Workbook generation](docs/workbook-v2.md)
+- [Maya tutor](src/lib/maya/index.ts) and [voice](worker/maya-voice/src/main.ts)
+- [Parent dashboard](src/lib/parent-dashboard-server.ts)
 - [Design decisions](.design/decisions.md)
 
 ## License and assets

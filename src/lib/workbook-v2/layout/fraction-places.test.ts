@@ -18,7 +18,6 @@ describe("the compact place of a staggered fraction row", () => {
     }
   });
 
-  // "2 19/20 + 1/2" has 13 letters, under the old limit of 16, and Typst draws it 78.64 points wide: more than the cell.
   it("sends a prompt wider than its text cell to the full row, and keeps a short one compact", () => {
     expect(roleTextWidth("2 19/20 + 1/2", PRINTED_ROLES.expression)).toBeGreaterThan(78.64);
     expect(needsLongPrompt(equation("2 19/20 + 1/2"))).toBe(true);

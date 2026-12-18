@@ -1,5 +1,3 @@
-// A finite bank of complete sentences written from computed column facts. This never parses a model sentence.
-// The caller adds these exact strings to the active problem's bank; an easier example disables that bank.
 import { workedSteps, type OperationPackage } from "@/lib/question-package";
 import { columnKind, tutorSteps } from "./tutor-kinds/column";
 
@@ -8,7 +6,6 @@ const quantity = (value: number, place: string) => `${value} ${value === 1 ? uni
 
 export function exactColumnPhrases(pkg: OperationPackage): readonly string[] {
   if (pkg.operation.kind !== "add" && pkg.operation.kind !== "subtract") return [];
-  // Recompute the facts. Stored step text, model text and child text never enter this sentence bank.
   const computed = { ...pkg, steps: workedSteps(pkg.operation) };
   if (!columnKind.fits(computed)) return [];
   const steps = tutorSteps(computed);
@@ -49,7 +46,6 @@ export function exactColumnPhrases(pkg: OperationPackage): readonly string[] {
       phrases.add(`Trade 1 ${unit(left.place)} for 10 ${step.place}.`);
     }
   }
-  // This wording names one specific trade. A chain or a column that both receives and gives needs review.
   const borrowers = steps.filter(step => step.op === "-" && step.trade);
   if (borrowers.length === 1) {
     const borrower = borrowers[0];

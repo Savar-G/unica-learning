@@ -1,8 +1,3 @@
-// Storage of an Assessment v2 claim (UNI-318): the attempt, and the claim itself as one atomic step
-// (assessment_v2_save_report): under the parent's and the attempt's
-// row locks it checks the attempt, saves or creates the child, and links the attempt. A claim that loses a race changes
-// no child and creates none. The memory store keeps the same rules (each call runs to its end without an await) and
-// models the database's foreign keys: deleting a child or a parent removes its claimed attempts and their answers.
 import { randomUUID } from "node:crypto";
 import type { ChildGoals } from "@/lib/child-goals";
 import type { CurriculumId } from "@/lib/signup";
@@ -10,10 +5,8 @@ import type { MemoryAssessmentV2Store } from "./memory-store";
 import type { AssessmentV2Db } from "./supabase-store";
 import { claimChildChoiceOf, isClaimChildChoice, type ClaimChildChoice, type AttemptV2Row, type RegionCountry, type AssessmentV2Store } from "./types";
 
-/** The region and goal answers a claim saves on the child. */
 export interface ClaimChildProfile { province: CurriculumId; country: RegionCountry; subdivision: string; goals: ChildGoals }
 
-/** One claim: who claims, for which child (one of theirs, or a new one by first name), and what it saves on the child. */
 export interface ClaimV2Request {
   attemptId: string;
   parentId: string;
@@ -28,21 +21,16 @@ export interface ClaimV2Request {
 
 const CLAIM_REFUSALS = ["family_only", "parent_not_found", "not_found", "expired", "not_completed", "already_claimed", "parent_name_required", "session_changed", "unavailable", "busy", "saved_child_unavailable"] as const;
 
-/** What the atomic claim did. Only `claimed` changed anything. */
 export type ClaimV2Result =
   | { status: "choose_child"; children: ClaimChildChoice[] }
   | { status: "child_not_found" | "child_unavailable"; children?: ClaimChildChoice[] }
-  /** At the child cap: the children come back so the save screen can keep its chooser open. */
   | { status: "too_many_children"; children?: ClaimChildChoice[] }
   | { status: "claimed" | "already_claimed_by_self"; childId: string; reportOnly: boolean }
-  /** A stale tab chose another child (or a new one) after the attempt was saved to a child that already existed. */
   | { status: "saved_for_other_child"; childId: string; firstName: string }
-  /** `saved_child_unavailable`: the report is already saved to this parent's child, who is queued for deletion. */
   | { status: (typeof CLAIM_REFUSALS)[number] };
 
 export interface ClaimV2Store {
   readAttempt(id: string): Promise<AttemptV2Row | null>;
-  /** Expires an attempt in progress still past its window at `now`; true when it did. */
   expireAttempt(id: string, now: string): Promise<boolean>;
   claimAttempt(request: ClaimV2Request): Promise<ClaimV2Result>;
 }
@@ -51,26 +39,21 @@ export interface MemoryClaimChild { id: string; parent_id: string; first_name: s
 
 export interface MemoryClaimV2Store extends ClaimV2Store {
   children: Map<string, MemoryClaimChild>;
-  /** Ids of children with a v2 workbook or a child_bank_state row. */
   v2Books: Set<string>;
-  /** public.child_deletions: children queued for deletion. */
   deleting: Set<string>;
-  /** Child deletion: the child, its claimed attempts and their answers go (the foreign keys cascade). */
   deleteChild(parentId: string, childId: string): void;
-  /** Family deletion: the parent's children, their attempts and answers go. */
   deleteParent(parentId: string): void;
 }
 
 const profileColumns = (p: ClaimChildProfile) => ({
   province: p.province, country: p.country, subdivision: p.subdivision,
-  learning_goal: p.goals.goal, math_feeling: p.goals.feeling, math_help: p.goals.help,
+  learning_goal: p.goals.goal, math_feeling: p.goals.feeling ?? null, math_help: p.goals.help ?? null,
 });
 
 export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = randomUUID }: { uuid?: () => string } = {}): MemoryClaimV2Store {
   const children = new Map<string, MemoryClaimChild>();
   const v2Books = new Set<string>();
   const deleting = new Set<string>();
-  // assessment_v2_attempts.created_child_on_claim: the attempts whose claim added the child they are saved to.
   const createdOnClaim = new Map<string, boolean>();
   const dropAttempts = (match: (row: AttemptV2Row) => boolean) => {
     for (const [id, row] of attempts.attempts) if (match(row)) { attempts.attempts.delete(id); attempts.answers.delete(id); }
@@ -108,7 +91,10 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
         if (existing?.parent_id !== parentId) return { status: "child_not_found", children: choices() };
         if (deleting.has(existing.id)) return { status: "child_unavailable", children: choices() };
         childId = existing.id;
-        children.set(childId, { ...existing, ...profileColumns(profile) });
+        const columns = profileColumns(profile);
+        children.set(childId, { ...existing, ...columns,
+          math_feeling: columns.math_feeling ?? existing.math_feeling, math_help: columns.math_help ?? existing.math_help,
+        });
         reportOnly = v2Books.has(childId);
       } else {
         if (family.length && !createNewChild) return { status: "choose_child", children: choices() };
@@ -134,7 +120,6 @@ export function memoryClaimV2Store(attempts: MemoryAssessmentV2Store, { uuid = r
   };
 }
 
-/** The answer of assessment_v2_save_report, checked against its contract. */
 function claimResultOf(value: unknown): ClaimV2Result {
   const rec = typeof value === "object" && value !== null && !Array.isArray(value) ? (value as Record<string, unknown>) : {};
   const { status, childId, reportOnly } = rec;
@@ -152,7 +137,6 @@ function claimResultOf(value: unknown): ClaimV2Result {
 
 export type FinishReportFamily = (parentId: string, save: (finishClaim: string | null) => Promise<ClaimV2Result>) => Promise<ClaimV2Result>;
 
-/** The claim store in Supabase. Pass a client with the secret key; `attempts` reads and expires the attempt. */
 export function supabaseClaimV2Store(db: AssessmentV2Db, attempts: AssessmentV2Store, finishFamily: FinishReportFamily): ClaimV2Store {
   return {
     readAttempt: async (id) => (await attempts.readAttempt(id))?.attempt ?? null,
@@ -165,7 +149,7 @@ export function supabaseClaimV2Store(db: AssessmentV2Db, attempts: AssessmentV2S
         p_existing_child_id: "existingChildId" in child ? child.existingChildId : null,
         p_first_name: "firstName" in child ? child.firstName : null,
         p_province: profile.province, p_country: profile.country, p_subdivision: profile.subdivision,
-        p_goal: profile.goals.goal, p_feeling: profile.goals.feeling, p_help: profile.goals.help,
+        p_goal: profile.goals.goal, p_feeling: profile.goals.feeling ?? null, p_help: profile.goals.help ?? null,
       });
       const resultOf = ({ data, error }: Awaited<ReturnType<typeof save>>): ClaimV2Result => {
         if (error?.code === "55000" && error.message === "child_unavailable") return { status: "child_unavailable" };

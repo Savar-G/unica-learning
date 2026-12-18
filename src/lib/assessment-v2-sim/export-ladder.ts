@@ -1,6 +1,3 @@
-// UNI-331 (A26): the public structure of the frozen ladder, for real-ladder.json. It reads the ladder the placement
-// test reads (readLadder: the latest snapshot of every frozen level that is not retired) and keeps only the structure
-// extractLadderStructure keeps, checked by the manifest's strict check. scripts/assessment-bars-export-ladder.ts writes it.
 import { readLadder } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
 import { SIM_LEVELS, extractLadderStructure, serializeRealLadder, type RealLadder } from "./real-ladder";
@@ -9,7 +6,6 @@ export type LadderExport = { ok: true; manifest: RealLadder; text: string; lines
 
 const inSim = (name: string) => /^(?:[1-9]|1[0-2])$/.test(name);
 
-/** The manifest of the store's frozen ladder, its file text and a summary, or every reason there is none. */
 export async function exportRealLadder(store: BankStore): Promise<LadderExport> {
   const read = await readLadder(store);
   if (!read.ok) return { ok: false, problems: read.problems };
