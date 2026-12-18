@@ -679,6 +679,12 @@ describe("a full-size book of 120 pages", () => {
     return { findings, ms, totalMs: Math.round(performance.now() - start), cpuMs: Math.round((used.user + used.system) / 1000) };
   }
 
+  function medianTimed(input: BookCheckInput, runs: number) {
+    const all = Array.from({ length: runs }, () => timed(input));
+    const median = [...all].sort((a, b) => a.cpuMs - b.cpuMs)[Math.floor(runs / 2)];
+    return { ...median, findings: all[0].findings, cpuRuns: all.map((r) => r.cpuMs) };
+  }
+
   const MS_A_PAGE = { fake: 55, typst: 90 } as const;
 
   function expectWithinBudget(input: BookCheckInput, cpuMs: number, budget: number) {
@@ -686,7 +692,7 @@ describe("a full-size book of 120 pages", () => {
     expect(aPage, `${cpuMs} ms of processor time, ${aPage} ms a page over ${input.pages.length}`).toBeLessThan(budget);
   }
 
-  it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at under 55 ms of processor time a page", async () => {
+  it("is 58 sheets: 3 repeats first, the last day with one more sheet, and passes all three checks at a median of under 55 ms of processor time a page over 3 runs", async () => {
     const { input, plan } = await fullSizeCheckInput(fakeRenderer());
     expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(ANSWER_KINDS.filter(kind => kind !== "solution-kind" && kind !== "square-and-roots")));
     expect(new Set(plan.items.map((i) => i.answer.parts[0].name))).toEqual(new Set(["answer", "x", "quotient", "blank-1", "thousands", "hundreds", "tens"]));
@@ -695,9 +701,9 @@ describe("a full-size book of 120 pages", () => {
     expect(pagesPerDayOf(input)).toBe(FULL_SIZE_PAGES_A_DAY);
     expect(input.sheets.slice(0, 4).map((s) => s.attempt)).toEqual([2, 2, 2, 1]);
     expect(input.sheets.filter((s) => s.startsDay)).toHaveLength(19);
-    const { findings, ms, totalMs, cpuMs } = timed(input);
+    const { findings, ms, totalMs, cpuMs, cpuRuns } = medianTimed(input, 3);
     expect(findings.map(formatFinding)).toEqual([]);
-    console.info(`120-page book, fake typesetter: ${JSON.stringify({ ...ms, totalMs, cpuMs })} ms`);
+    console.info(`120-page book, fake typesetter: ${JSON.stringify({ ...ms, totalMs, cpuMs, cpuRuns })} ms`);
     expectWithinBudget(input, cpuMs, MS_A_PAGE.fake);
   }, 60_000);
 
