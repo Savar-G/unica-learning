@@ -3,8 +3,6 @@ import { reportPath } from "@/lib/report-view";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { testFail } from "@/lib/test-api";
 
-// Whether the report of the parent's finished test is built yet: its page, or null while the report job works. The end
-// screen of the test asks this every few seconds, then opens the report. Read with the parent's session (RLS: own rows).
 export async function GET(_request: Request, ctx: RouteContext<"/api/account/assessments/[id]/report">) {
   const db = await sessionClient();
   const parent = await parentId(db);

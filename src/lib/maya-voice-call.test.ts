@@ -17,10 +17,6 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { checkTrace } from "@/lib/maya-trace";
 import type { QuestionPackage } from "@/lib/question-package";
 
-// Maya's voice calls (#326) in the call module, through its public interface on the in-memory seams: the web server
-// makes the call, the worker opens it, speaks with the child, stores the connection events, and ends it. What is
-// stored: the transcript, the outcome with the signs of mishearing, the providers, and the connected seconds.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const TEST = "33333333-3333-4333-8333-333333333333";
@@ -45,7 +41,6 @@ function setup() {
   const seams: CallSeams = {
     store,
     connections,
-    // These calls raise no flag; the safety flag and its alert have their own tests (maya-call-safety.test.ts).
     alerts: { send: async () => {}, list: async () => [] },
     history: memoryWordingHistoryStore(),
     events: learningEvents(eventStore),
@@ -89,7 +84,6 @@ describe("a voice call", () => {
     expect(call.acknowledged).toEqual(["ack.see.plain"]);
     asked = 0;
     const turn = await call.child("I got 56.");
-    // The rule player's proposal can be refused, so a repair can run: each call is counted once, in its own place.
     expect(asked).toBeGreaterThan(0);
     expect(turn.time!.modelMs).toBeGreaterThanOrEqual(2000);
     expect(turn.time!.modelMs + turn.time!.repairMs).toBe(asked * 2000);
@@ -97,7 +91,6 @@ describe("a voice call", () => {
     await call.settled();
     const next = await open(s, view.id);
     expect(next.acknowledged).toEqual(["ack.see.plain"]);
-    // The transcript holds only what the session accepted.
     expect((await s.calls.view(view.id))!.transcript.map((l) => l.text).join(" ")).not.toContain("Let me see.");
   });
 
@@ -113,7 +106,6 @@ describe("a voice call", () => {
     expect(call.session.solved).not.toBeNull();
     expect(solved.priority).toBe(false);
     close = true;
-    // Not past the closing time: an ordinary close, which may wait for a phrase.
     s.advance(5);
     const before = await open(s, view.id);
     expect((await before.child("I wrote it.")).priority).toBe(false);
@@ -149,7 +141,6 @@ describe("a voice call", () => {
     await call.settled();
     const saved = () => s.store.rows()[0];
     const before = { revision: saved().revision, text: JSON.stringify(saved().live!.text) };
-    // The model is still working: the phrase's save holds the last saved session, not the turn in progress.
     hold = true;
     const seen = asked;
     const turn = call.child("I got 56.");
@@ -158,7 +149,6 @@ describe("a voice call", () => {
     expect(saved().revision).toBe(before.revision + 1);
     expect(saved().live!.acknowledged).toEqual(["ack.see.plain"]);
     expect(JSON.stringify(saved().live!.text)).toBe(before.text);
-    // A second worker reads it at once. The first can then save nothing, and is told so.
     const next = await open(s, view.id);
     expect(next.acknowledged).toEqual(["ack.see.plain"]);
     expect(await call.acknowledge("ack.see.here")).toBe(false);
@@ -188,12 +178,10 @@ describe("a voice call", () => {
     expect(opening.say.join(" ")).toMatch(/\bAI\b/);
     await call.connection("agent_joined");
     s.advance(6);
-    // A number the speech-to-text was unsure of: Maya confirms it.
     const unsure = await call.child("I got sixty-six", { uncertain: true, alternatives: ["sixteen"] });
     expect(unsure.say.length).toBeGreaterThan(0);
     await call.connection("agent_joined");
     s.advance(6);
-    // The child corrects what Maya heard.
     await call.child("No, I said 66.");
     for (const text of ["Because the ones made a ten, so I carried it.", "I wrote it."]) {
       if (call.ended) break;
@@ -202,7 +190,6 @@ describe("a voice call", () => {
       await call.child(text);
     }
     await call.settled();
-    // While live, the record is saved after each turn: the admin screen reads the same transcript.
     const live = await s.calls.view(view.id);
     expect(live?.transcript.some((l) => l.speaker === "child" && l.text === "No, I said 66.")).toBe(true);
     s.advance(4);
@@ -213,7 +200,6 @@ describe("a voice call", () => {
 
     const [row] = s.store.rows();
     expect(row).toMatchObject({ mode: "voice", status: "ended", ...PROVIDERS, live: null });
-    // Room time includes the final speech after the controller selects the solved outcome.
     expect(row.outcome?.reason).toBe("solved");
     expect(row.connectedSeconds).toBe(Math.round((leftAt - (T0 + 2000)) / 1000));
     expect(row.connectedSeconds).toBeGreaterThan(20);
@@ -227,7 +213,6 @@ describe("a voice call", () => {
 
     const ended = await s.calls.view(view.id);
     expect(ended?.voice).toEqual({ ...PROVIDERS, connectedSeconds: row.connectedSeconds });
-    // Ending again changes nothing.
     await call.end({ reason: "child_stopped" });
     expect(s.store.rows()[0].revision).toBe(row.revision);
   });
@@ -333,8 +318,6 @@ describe("R408 recovery and privacy", () => {
     expect(s.rebuild).not.toHaveBeenCalled();
   });
 
-  // Savar, 2026-11-12 (replaces R408-5's "no name on voice"): Maya may say the child's first name on a voice call, as in
-  // chat. The live session keeps it on the server, as a chat's does; every trace the call stores hides it as {name}.
   it("R408-5: keeps the child's first name in the live voice session, as chat does, and the stored trace hides it", async () => {
     const s = setup();
     s.seams.seed = () => 1;
@@ -350,8 +333,6 @@ describe("R408 recovery and privacy", () => {
     expect(JSON.stringify(row.notePending)).not.toContain("Leah");
   });
 
-  // The same rule for a chat or a typed call (2026-11-13): the sweep and an admin end pass no name, and the stored
-  // trace kept the real name, because it hid only the name it was given.
   for (const who of ["the sweep", "an admin"] as const) {
     it(`a typed call that ${who} ends with no name given still hides the name its session says`, async () => {
       const s = setup();
@@ -365,7 +346,6 @@ describe("R408 recovery and privacy", () => {
       expect(JSON.stringify(row.trace)).not.toContain("Leah");
       expect(JSON.stringify(row.trace)).toContain("Take your time, {name}.");
       expect(JSON.stringify(row.notePending ?? null)).not.toContain("Leah");
-      // An end sent again for the ended call (the sweep's retry) keeps it hidden.
       ok(await s.calls.input(text.id, ended.view.revision, { type: "end" }, null));
       expect(JSON.stringify(s.store.rows()[0].trace)).not.toContain("Leah");
     });
@@ -377,10 +357,8 @@ describe("R408 recovery and privacy", () => {
     const view = await newVoiceCall(s);
     const call = await open(s, view.id);
     await call.start();
-    // A thinking child hears code's patient line with the name (D-341).
     expect((await call.child("Um, let me think.")).say).toEqual(["Take your time, Leah."]);
     await call.settled();
-    // The worker stopped without an end: the sweep ends the call, and passes no name.
     s.advance(VOICE_CALL_STALE_MS / 1000 + 1);
     const row = s.store.rows()[0];
     ok(await s.calls.input(view.id, row.revision, { type: "end" }, null));
@@ -442,7 +420,6 @@ it.each([false, true])("R450-3 voice replay follows the receiver after cancellat
   await board.settled();
   const observed = receiver.snapshot();
   expect(call.boardSnapshot).toEqual(observed);
-  // A replacement worker starts with the durable observed snapshot, without accepted but unshown plans.
   const replacement = await open(s, view.id);
   expect(replacement.boardSnapshot).toEqual(observed);
   await replacement.end({ reason: "child_stopped" });
@@ -477,8 +454,6 @@ it.each(["saved", "trace", "empty delivery"] as const)("R450-6 preserves the his
   if (source === "saved") expect(saved.boardHistory).toEqual(history);
 });
 
-// A child's own voice call from the family desk (kind "family"): voice only, a workbook question, authorized by the
-// server's canCallVoice seam, no free talk and no chat channel, and a time limit the server may shorten.
 describe("a family voice call from the desk", () => {
   const BOOK_PKG: QuestionPackage = { ...SAMPLE_PACKAGES["add-27-39"], ref: { source: "workbook", workbookId: "44444444-4444-4444-8444-444444444444", page: 1, question: 1 } };
   const familyInput = (over: Partial<Parameters<ReturnType<typeof mayaCalls>["startVoice"]>[0]> = {}) =>
@@ -519,7 +494,6 @@ describe("a family voice call from the desk", () => {
     const calls = mayaCalls({ ...s.seams, canCallVoice: async () => true });
     const view = ok(await calls.startVoice(familyInput({ limitMs: 150_000 }))).view;
     expect(s.store.rows()[0].live!.text.session.limits).toEqual({ closingAtMs: 90_000, endAtMs: 150_000 });
-    // The worker restores the saved session, so it reads the same limits (agent.ts: limitsOf(call.session)).
     const opened = await calls.openVoice(view.id, PROVIDERS, "Leah");
     if (!opened.ok) throw new Error(opened.error);
     expect(limitsOf(opened.call.session)).toEqual({ closingAtMs: 90_000, endAtMs: 150_000 });

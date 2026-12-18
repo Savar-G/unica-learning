@@ -1,4 +1,3 @@
-// What the two shapes with a missing number register in the same way. It tries each number and keeps those that fit.
 import { choiceLimit, rangeLimit, setLimit, step, wholeAnswer, type Printed, type Rows, type ShapeRegistration } from "./shape-registration";
 
 export const r = (min: number, max: number) => ({ min, max });
@@ -10,7 +9,6 @@ interface MissingKind {
   back: string;
   known: [min: number, max: number];
   most: [missing: number, result: number];
-  /** The result, from lists of things. */
   result(a: number, b: number): number;
 }
 

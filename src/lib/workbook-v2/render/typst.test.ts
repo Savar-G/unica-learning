@@ -28,13 +28,10 @@ import { characterCodes } from "../testing/glyphs";
 import { exampleSheetBook, goodPages, smallPages } from "../testing/sample";
 import { quickAssets, quickRenderer, skipTypstTests, testAssets, testFiles, typstMode } from "../testing/typst";
 import { TYPE_ROLES, type TypeRoleName } from "../type-roles";
-import { PINS } from "./pins";
+import { COVER_FONTS, PINS } from "./pins";
 import { drawingHash, openRenderer, projectAssets, type RenderAssets } from "./typst";
 
-/** One role of each pinned font file: the first in the table that uses it. */
-/** A role for each pinned text font. The math font draws notation only, and has no role of its own. */
 const FONT_ROLES = Object.keys(PINS.fonts).filter((file) => file.endsWith(".ttf")).map((file) => (Object.keys(TYPE_ROLES) as TypeRoleName[]).find((role) => `${TYPE_ROLES[role].font}.ttf` === file)!);
-/** The roles of pinned fonts that a line of 26 points holds. */
 const ROLES_UP_TO_18 = (Object.keys(TYPE_ROLES) as TypeRoleName[]).filter((role) => `${TYPE_ROLES[role].font}.ttf` in PINS.fonts && TYPE_ROLES[role].size <= 18);
 
 describe("the tests that need Typst", () => {
@@ -57,10 +54,7 @@ describe("the drawing file", () => {
     const source = readFileSync(testFiles().template, "utf8").split("\n").map((l) => l.replace(/\/\/.*$/, "")).join("\n");
     const styles = [...source.matchAll(/\b(font|weight|size|fill|leading|tracking):\s*([^,)\n]+\)?)/g)].map(([, key, value]) => `${key}: ${value.trim()}`);
     const own = styles.filter((s) => !/^(font|weight): (style|own)\.(family|weight)$|^(size|leading|tracking): points\((style|own)\.(size|leading|tracking)\)$|^fill: luma\((style|own)\.grey\)$/.test(s));
-    // The style of a role comes from the tokens alone.
     expect(own.slice(0, 4)).toEqual(["weight: font.weight", "size: role.size", "leading: role.lineHeight - tokens.lineBoxEms * role.size", "tracking: role.tracking)"]);
-    // What is not a text style: the font, size and weight that the report reads back, the key of the fill drawer, the
-    // colours of fills, lines and paper, and the math font of notation.
     expect(own.slice(4)).toEqual(["font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "font: if type(text.font)", "size: text.size / 1pt", "weight: text.weight", "fill: ink => rect(width: points(ink.rect.w)", "fill: colors.at(ink.color)", "fill: none", "font: math-font)", "fill: white)"]);
     expect(source).toMatch(/#let tokens = json\("tokens\.json"\)/);
     expect(source.match(/style-of\(ink\.role\)/g)).toHaveLength(3);
@@ -69,13 +63,12 @@ describe("the drawing file", () => {
 
 describe("the fonts", () => {
   it("are the pinned files and no other, with their licence", () => {
-    expect(readdirSync(testFiles().fontsDir, { recursive: true }).map(String).sort()).toEqual([...Object.keys(PINS.fonts), "OFL.txt", "STIX-OFL.txt"].sort());
+    expect(readdirSync(testFiles().fontsDir, { recursive: true }).map(String).sort()).toEqual([...new Set([...Object.keys(PINS.fonts), ...Object.keys(COVER_FONTS)]), "OFL.txt", "STIX-OFL.txt"].sort());
   });
 
   it("hold every character that a bank file may print", () => {
     const printable = Array.from({ length: 0x10000 }, (_, code) => code).filter((code) => isPrintable(String.fromCharCode(code)));
     expect(printable.length).toBeGreaterThan(95);
-    // The math font draws only notation, from checked nodes; the text fonts draw every text of a bank file.
     for (const file of Object.keys(PINS.fonts).filter((f) => f.startsWith("Geist-"))) {
       const codes = characterCodes(readFileSync(join(testFiles().fontsDir, file)));
       expect(printable.filter((code) => !codes.has(code)).map((code) => String.fromCharCode(code))).toEqual([]);
@@ -97,7 +90,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
   const drawingWith = (a: RenderAssets) => quickRenderer(folder, { ...a, program: assets().program });
-  /** Only what the drawing reports, for the tests that look at nothing else. */
   const reportDrawing = async (a: RenderAssets, pages: PageModel[]) => (await drawingWith(a)).report(pages);
   const renderDrawing = async (a: RenderAssets, pages: PageModel[] = smallPages()) => (await drawingWith(a)).render(pages);
 
@@ -111,7 +103,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     return { ...from, template: file };
   };
   const renderWith = async (a: RenderAssets, pages: PageModel[] = smallPages(), pins = PINS) => (await openRenderer(a, pins)).render(pages);
-  /** One renderer of the real program for the example, and one for the tests that do not look at the program. */
   let real: ReturnType<typeof openRenderer> | undefined;
   const realRenderer = () => real ??= openRenderer(assets());
   let usual: ReturnType<typeof openRenderer> | undefined;
@@ -133,7 +124,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
         const rows = Map.groupBy(glyphs, (ink) => ink.y);
         expect(rows.size).toBe(2);
         for (const row of rows.values()) {
-          // The ones stand 14.6 points left of the right side of the stack (Carry-final).
           expect(row.at(-1)!.x + row.at(-1)!.w / 2).toBeCloseTo(x + w - 14.6, 6);
           row.forEach((digit, j) => {
             expect(digit.w).toBeCloseTo(12.6, 6);
@@ -167,7 +157,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     expect(failed.problems.every((problem) => problem.includes("tracking of 0 points"))).toBe(true);
   });
 
-  /** The story book that the black-text tests change, and its build with the approved drawing, made one time for both. */
   const storyInput = { snapshot: storySnapshot, book: { ...storyRequest, sheets: storyRequest.sheets.slice(0, 1) } };
   let storyBuilt: Promise<string> | undefined;
   const approvedStory = () => storyBuilt ??= realRenderer().then((renderer) => buildBook(storyInput, renderer, PART_OF_BOOK)).then((book) => book.status);
@@ -194,13 +183,11 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     expect(failed.problems.filter((problem) => !problem.includes(`ink darker than the role "${role}" permits`))).toEqual([]);
   });
 
-  /** The example pages and their drawing, made one time for all the tests that only look at it. */
   let drawn: ReturnType<typeof renderWith> | undefined;
   let drawnImages: Promise<Awaited<ReturnType<typeof readImage>>[]> | undefined;
   const exampleImages = async () => { const { pages, out } = await example(); return { pages, images: await (drawnImages ??= Promise.all(out.images.map(readImage))) }; };
   const example = async () => ({ pages: goodPages(), out: await (drawn ??= realRenderer().then((renderer) => renderer.render(goodPages()))) });
 
-  /** The same for small pages, for the tests that compare drawings. */
   let smallDrawn: ReturnType<typeof renderWith> | undefined;
   const smallExample = async () => ({ pages: smallPages(), out: await (smallDrawn ??= usualRenderer().then((renderer) => renderer.render(smallPages()))) });
 
@@ -217,8 +204,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       expect(checkPdf(pages, out.texts, out.pdf)).toEqual([]);
     });
 
-    // The PDF check reads each round corner from the drawing commands that Typst writes: a note and a worked example
-    // drawn by the real program must pass it, so the check of the control points matches how Typst draws a quarter circle.
     it("pass every drawn check with a note and a worked example drawn by the real program", async () => {
       const snapshot = structuredClone(carrySnapshot);
       for (const row of snapshot.sheets[0].front.rows) row.items = 3;
@@ -228,14 +213,12 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       const pages = [plan.pages[0], exampleSheetBook().pages[0]];
       const radii = pages.flatMap((page) => page.regions).flatMap((r) => r.ink).flatMap((ink) => ("radius" in ink && ink.radius ? [ink.radius] : []));
       expect([...new Set(radii)].sort()).toEqual([2.25, 3, 4.5]);
-      // (Each page alone: both come from one sheet and share the names of their regions.)
       for (const page of pages) {
         const out = await (await realRenderer()).render([page]);
         expect([checkPositions([page], out.positions), checkTexts([page], out.texts), checkFit([page], out.texts), checkImages([page], out.images), checkPdf([page], out.texts, out.pdf)]).toEqual([[], [], [], [], []]);
       }
     });
 
-    // The widest stack that a carry book on the wide example template shows: 9999 × 9, whose steps are the longest lines.
     it("fit the step lines of the widest worked stack in the wide example box", async () => {
       const [page] = exampleSheetBook("example-columns-wide-2x3").pages;
       const shape = SHAPES.get("mul.column")!;
@@ -245,7 +228,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       expect(worked.steps.map((s) => s.text)).toContain("9 × 9 = 81, plus 8 is 89, write 9, carry 8");
       const wide = { ...page, regions: page.regions.map((r) => (r.role === "example" ? { ...r, ink: exampleInk(r.rect, worked) } : r)) };
       const texts = wide.regions.filter((r) => r.role === "example").flatMap((r) => r.ink).flatMap((ink) => (ink.kind === "text" ? [ink.text] : []));
-      // Its lines do not fit beside two stacks of five places, so the box shows the last stack alone.
       expect(texts.filter((t) => t.startsWith("Step "))).toHaveLength(1);
       expect(texts).toContain("9 × 9 = 81, plus 8 is 89, write 9, carry 8");
       const out = await (await realRenderer()).render([wide]);
@@ -263,7 +245,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       const { pages, images } = await exampleImages();
       for (const [i, page] of pages.entries()) {
         const image = images[i];
-        // Outside the live area of the approved page: x 112 to 582 on a front page and 30 to 500 on a back page, y 30 to 762.
         const spine = page.side === "front" ? { x: 0, y: 0, w: 111, h: 792 } : { x: 501, y: 0, w: 111, h: 792 };
         const outer = page.side === "front" ? { x: 583, y: 0, w: 29, h: 792 } : { x: 0, y: 0, w: 29, h: 792 };
         for (const edge of [spine, outer, { x: 0, y: 0, w: 612, h: 29 }, { x: 0, y: 763, w: 612, h: 29 }]) expect(darkest(image, edge)).toBe(255);
@@ -273,7 +254,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
             expect(darkest(image, { x: rect.x + 10, y: rect.y + rect.h - 1, w: 40, h: 2 })).toBeLessThan(150);
             expect(darkest(image, { x: rect.x + 2, y: rect.y + 2, w: rect.w - 4, h: rect.h - 4 })).toBe(255);
           }
-          // The reach stands 7.5 points left of its answer area, and that strip is clear.
           if (role === "reach") expect(darkest(image, { ...rect, w: 6 })).toBe(255);
           if (role === "work") expect(darkest(image, rect)).toBe(255);
         }
@@ -282,7 +262,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
   });
 
   describe("stops when", () => {
-    /** A renderer whose pinned program is a small file: the checks of a file do not look at what it does. */
     const renderAs = (name: string, mode: number) => {
       writeFileSync(inFolder(name), "#!/bin/sh\nexit 1\n", { mode });
       const pins = { ...PINS, targets: { ...PINS.targets, [assets().target]: { archiveSha256: "0".repeat(64), programSha256: sha256(readFileSync(inFolder(name))) } } };
@@ -321,7 +300,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       expect(Buffer.compare(one.pdf, two.pdf)).toBe(0);
       expect(one.images.map((image, i) => Buffer.compare(image, two.images[i]))).toEqual([0, 0]);
     };
-    /** A copy of the fonts and the drawing file that a test can change. */
     const copied = (name: string): RenderAssets => {
       mkdirSync(inFolder(name));
       cpSync(assets().fontsDir, inFolder(`${name}/fonts`), { recursive: true });
@@ -364,7 +342,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     });
   });
 
-  // Each drawing has two faults that do not touch each other, because a drawing costs three runs of Typst.
   describe("a drawing file that reports more than it prints does not pass the image check", () => {
     type Fault = [name: string, change: (s: string) => string, problem: RegExp];
     const drawnProblems = async (faults: readonly Fault[], pages: PageModel[] = smallPages()) => {
@@ -373,13 +350,11 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       const out = await renderDrawing(a, pages);
       expect(checkPositions(pages, out.positions)).toEqual([]);
       expect(checkTexts(pages, out.texts)).toEqual([]);
-      // The PDF is drawn by the same file, and its own check stops it too.
       expect(checkPdf(pages, out.texts, out.pdf)).toHaveLength(pages.length);
       return checkImages(pages, out.images).join("\n");
     };
     const PAIRS: readonly { pages?: () => PageModel[]; faults: readonly [Fault, Fault] }[] = [
       {
-        // Full example pages so ink checks on late questions of the back page (question-8) are exercised end to end.
         pages: goodPages,
         faults: [
           ["hides the text", (s) => s.replace("else { it }", "else { hide(it) }"), /^Page 381: "heading" must print "3-20" and the image has no ink there\.$[^]*^Page 382: "question-8" must print/m],
@@ -430,13 +405,10 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     const [page] = goodPages();
     const printable = Array.from({ length: 0x3000 }, (_, code) => String.fromCharCode(code)).filter(isPrintable);
     const region = (inks: Ink[], role: Region["role"], i: number): Region => ({ id: `${page.id}/texts-${i}`, role, rect: { x: 0, y: 0, w: 1200, h: 1320 }, item: null, part: null, ink: inks });
-    // Any text in any size, weight, place and role, such as one that ends in points or a dash, which some typesetters hang over the edge.
     const word = fc.array(fc.constantFrom(...printable, ".", ".", "-", "–", "“", "”", "’"), { minLength: 1, maxLength: 16 }).map((c) => c.join("").trim()).filter((text) => text !== "");
-    // Any text in any role of a pinned font, place and alignment, such as one that ends in points or a dash, which some typesetters hang over the edge.
     const any = fc.record({ text: word, role: fc.constantFrom(...ROLES_UP_TO_18), align: fc.constantFrom("left" as const, "center" as const, "right" as const), region: fc.constantFrom("heading" as const, "instruction" as const, "footer" as const, "label" as const, "question" as const) });
     const asked = [...["....", "a.", "one-", "“to”", "‘J’", "A–"].flatMap((text) => (["left", "center", "right"] as const).map((align) => ({ text, role: "page-title" as const, align, region: "footer" as const }))), ...fc.sample(any, { numRuns: 120, seed: 137 })];
     const texts = asked.map(({ region: role, ...text }, i) => region([{ kind: "text", rect: { x: (i % 3) * 400, y: Math.floor(i / 3) * 28 + 10, w: 390.3, h: 26 }, ...text }], role, i));
-    // Every pair of characters, both ways round: "a" beside each later character, in each pinned font.
     const lineOf = (role: TypeRoleName) => TYPE_ROLES[role].size * 1.5;
     const pairs = FONT_ROLES.map((role, f) => region(printable.flatMap((a, i): Ink[] => (a === " " ? [] : [{ kind: "text", role, align: "left", rect: { x: 10, y: lineOf(role) * i, w: 3500, h: lineOf(role) }, text: printable.slice(i).concat(" ").reduce((text, b) => `${text}${b}${a}`, a) }])), "heading", f));
     const digits = [..."0123456789"];
@@ -454,7 +426,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
   });
 
   describe("the fit of text", () => {
-    /** A page of invented texts and nothing else: a name and a list of inks for each rectangle. */
     const invented = (inks: Record<string, Ink>): PageModel[] => {
       const [page] = goodPages();
       return [{ ...page, regions: Object.entries(inks).map(([name, ink]): Region => ({ id: `${page.id}/${name}`, role: "question", rect: ink.rect, item: null, part: null, ink: [ink] })) }];
@@ -474,7 +445,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       const out = await draw(pages);
       expect(checkTexts(pages, out.texts)).toEqual([]);
       expect(checkFit(pages, out.texts)).toEqual([
-        // Geist Mono is 0.6 of its size wide for each character: 3 x 10.8 at 18 points, 18 x 9 at 15 points.
         ...["left", "center", "right"].map((side) => `Page 381: the text "100" of "wide-${side}" is 32.4 points wide and its place is 32.`),
         'Page 381: the text "Two words and more" of "wide-words" is 162 points wide and its place is 100.',
         'Page 381: the text "one-two-three-four" of "wide-hyphens" is 162 points wide and its place is 80.',
@@ -527,6 +497,18 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       const inline = out.texts.find((run) => run.text === "21 - 5 = 16");
       expect(inline).toMatchObject({ font: "geist", weight: 400, size: 13 });
       expect([checkTexts(pages, out.texts), checkFit(pages, out.texts), checkImages(pages, out.images), checkPdf(pages, out.texts, out.pdf)]).toEqual([[], [], [], []]);
+    });
+
+    it("in a flow whose line starts with a \"j\" passes the image check, though the \"j\" prints left of its rectangle", async () => {
+      const [page] = goodPages();
+      const flows = [271, 272, 273].map((pixel, i): Region => {
+        const ink = flow(words("juice boxes for the class"), { x: (pixel * 72) / 150, y: 200 + i * 150, w: 80, h: 100 });
+        return { id: `${page.id}/question-${i + 1}`, role: "question", rect: ink.rect, item: null, part: null, ink: [ink] };
+      });
+      const pages = [{ ...page, regions: [...page.regions.filter((r) => r.role === "qr"), ...flows] }];
+      const out = await renderDrawing(assets(), pages);
+      expect(out.texts.filter((run) => run.text === "juice")).toHaveLength(3);
+      expect([checkTexts(pages, out.texts), checkFit(pages, out.texts), checkImages(pages, out.images)]).toEqual([[], [], []]);
     });
 
     const TEXT = "text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text)";
@@ -612,7 +594,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     expect(text).not.toMatch(/example-child|CreationDate|ModDate|20\d\d-\d\d-\d\dT/);
   });
 
-  // One at a time: they change the environment and list the temp folder, which is of these tests alone.
   describe.sequential("environment isolation, read-only bundles and temp cleanup", () => {
     const usual = process.env.TMPDIR;
     beforeAll(() => {
@@ -662,7 +643,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       const program = join(bundle, "typst");
       const tmpl = join(bundle, "page.typ");
       mkdirSync(fontsDir, { recursive: true });
-      // A clone where the disk can make one: the program has 45 MB.
       cpSync(assets().program, program, { mode: constants.COPYFILE_FICLONE });
       cpSync(assets().template, tmpl);
       for (const file of Object.keys(PINS.fonts)) cpSync(join(assets().fontsDir, file), join(fontsDir, file));
@@ -685,14 +665,12 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       };
 
       try {
-        // Case 1: read-only bundle where program keeps execute bit (0o555).
         lockReadOnly(0o555);
         const execOut = await renderWith({ program, target: assets().target, fontsDir, template: tmpl }, pages);
         expect(Buffer.compare(execOut.pdf, baseline.pdf)).toBe(0);
         expect(execOut.images.map((img, i) => Buffer.compare(img, baseline.images[i]))).toEqual([0, 0]);
         unlock();
 
-        // Case 2: read-only bundle where program lost execute bit (0o444), staged in temp with copyIfNotExecutable.
         lockReadOnly(0o444);
         const before = new Set(listTempWorkDirs());
         const stagedOut = await renderWith({ program, target: assets().target, fontsDir, template: tmpl, copyIfNotExecutable: true }, pages);
@@ -700,7 +678,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
         expect(stagedOut.images.map((img, i) => Buffer.compare(img, baseline.images[i]))).toEqual([0, 0]);
         expect(listTempWorkDirs().filter((name) => !before.has(name))).toEqual([]);
 
-        // Tampered non-executable program is still refused by SHA-256 even when copyIfNotExecutable is true.
         unlock();
         writeFileSync(program, "not-the-pinned-binary");
         lockReadOnly(0o444);
@@ -710,7 +687,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
       }
     });
 
-    /** A stand-in for Typst. `body` runs in the folder of one drawing. */
     const standIn = async (name: string, body: string, timeoutMs?: number) => {
       const program = inFolder(name);
       writeFileSync(program, `#!/bin/sh\n${body}\n`, { mode: 0o755 });
@@ -721,7 +697,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     it("draws two different books at the same time, each in its own folder", async () => {
       const meet = inFolder("meet");
       mkdirSync(meet);
-      // Each drawing writes its folder and its pages, then waits until it sees two folders. Alone it would wait for ever.
       const renderer = await standIn("meets.sh", `echo "$(pwd)" > "${meet}/$(basename "$(pwd)")"; cp pages.json "${meet}/$(basename "$(pwd)").json"; while [ "$(ls "${meet}" | grep -v json | wc -l)" -lt 2 ]; do sleep 0.02; done; echo met >&2; exit 1`, 10_000);
       const [front, back] = smallPages();
       const results = await Promise.allSettled([renderer.render([front]), renderer.render([back])]);
@@ -751,7 +726,6 @@ describe.skipIf(skipTypstTests()).concurrent("with the real Typst", () => {
     });
 
     it("kills a program that started and does not end, and removes its folder", async () => {
-      // All three runs of a drawing must have started when the time is over. A busy computer gets more time for that.
       let ids: number[] = [];
       for (let limit = 400; ids.length < 3 && limit <= 25_600; limit *= 4) {
         const started = inFolder(`started-${limit}`);

@@ -7,20 +7,11 @@ import { extraPracticePages, pageList, type DayRow } from "@/lib/workbook-days";
 import type { HistoryState } from "@/components/scan-history";
 import "./workbook-days.css";
 
-// The 10 days of one workbook (#1031): Week 1 and Week 2, one row per day. A row is a native <details>: tapping it shows the
-// day's pages, each with its state in the Page history's own words and its "View page results" link. Native, so it works
-// before any script and in the admin's static preview. The pages come from the same saved-results read the Page history used
-// (/api/account/scans/history). They load the first time a day is opened, all of them, and refresh only while a day is open.
-
 const STATUS_WORDS = { scanned: "Scanned", to_scan: "To scan", next: "Next" } as const;
 const REFRESH_MS = 15_000;
 
 type Props = { parent: string; child: string; book: string; weeks: [DayRow[], DayRow[]]; openDay?: number | null; open: boolean; checking?: number };
 
-/**
- * The book's saved page results, all of them (25 a request, in printed order, until the last). The same checks the Page
- * history made. Nothing is requested until `active`: a day is open. A repeated cursor is an error, never a loop.
- */
 function useBookPages(parent: string, child: string, book: string, open: boolean, active: boolean): { state: HistoryState; pages: HistoryPage[] } {
   const [loaded, setLoaded] = useState<{ state: HistoryState; pages: HistoryPage[] }>({ state: open ? "loading" : "unavailable", pages: [] });
   useEffect(() => {
@@ -63,9 +54,7 @@ function useBookPages(parent: string, child: string, book: string, open: boolean
   return loaded;
 }
 
-/** The day list with its own loader. `open` false: the family has no saved page results here (a closed gate). */
 export function WorkbookDays(props: Props) {
-  // The days open now: a `?day=` link opens one at the start. Results load when the first one opens.
   const [openDays, setOpenDays] = useState<ReadonlySet<number>>(() => new Set(props.openDay ? [props.openDay] : []));
   const { state, pages } = useBookPages(props.parent, props.child, props.book, props.open, openDays.size > 0);
   const toggled = (day: number, isOpen: boolean) => setOpenDays(old => {
@@ -76,7 +65,6 @@ export function WorkbookDays(props: Props) {
   return <WorkbookDaysView {...props} state={state} pages={pages} onToggle={toggled} />;
 }
 
-/** Static samples render this same presentation without the loader. `checking`: pages our team is checking, said once above the weeks. */
 export function WorkbookDaysView({ book, weeks, openDay = null, state, pages, checking = 0, onToggle }: {
   book: string; weeks: [DayRow[], DayRow[]]; openDay?: number | null; state: HistoryState; pages: HistoryPage[]; checking?: number; onToggle?: (day: number, open: boolean) => void;
 }) {

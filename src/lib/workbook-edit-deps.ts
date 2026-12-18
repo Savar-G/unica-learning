@@ -1,4 +1,3 @@
-// Shared by the dev/server route and the Mac worker. The AI factory keeps the D-200 subscription fallback.
 import { randomBytes, randomUUID } from "node:crypto";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";

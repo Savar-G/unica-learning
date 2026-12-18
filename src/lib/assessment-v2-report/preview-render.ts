@@ -7,7 +7,6 @@ import { previewBookId, previewQrText, type Workbook1Plan } from "./workbook-pla
 
 export interface ReportPreviewImage { topic: string; image: Uint8Array }
 
-/** After the whole-book checks pass, blank the QR region in the copy used for the report. */
 async function withoutQr(page: PageModel, image: Uint8Array): Promise<Uint8Array> {
   const qr = page.regions.find(({ role }) => role === "qr");
   if (!qr) throw new Error("The preview page has no QR region to blank.");
@@ -25,7 +24,6 @@ async function withoutQr(page: PageModel, image: Uint8Array): Promise<Uint8Array
   return sharp(blanked).resize({ width: 900, withoutEnlargement: true }).webp({ quality: 87 }).toBuffer();
 }
 
-/** Build the planned volumes with the real child seed. Return only the first front page of each topic. */
 export async function renderReportPreview({
   plan, snapshot, childId, pagesPerDay, renderer, blank = withoutQr,
 }: {

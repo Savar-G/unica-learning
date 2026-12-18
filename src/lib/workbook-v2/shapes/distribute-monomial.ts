@@ -78,10 +78,6 @@ function answer({ expression }: Question): Answer {
   return answerKey([...terms.values()]);
 }
 
-/** At most six products of coefficients up to nine contribute to an
- * answer. A base of 1,024 therefore stores each signed coefficient in
- * its own digit. An exponent from 0 to 8 for each letter gives the digit
- * position, allowing the printed expression to be solved numerically. */
 function answerFromPrint(expression: string): Answer | null {
   const base = BigInt(1024), half = base / BigInt(2);
   const letters = [...new Set(expression.match(/[a-z]/g))].sort();

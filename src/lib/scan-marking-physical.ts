@@ -1,4 +1,3 @@
-// Physical photos of the frozen, made-up Robin kit. This is not the fixed40 set.
 import reviewedEvidence from "../../data/scan-marking-physical-reviewed-evidence-20261107.json";
 import reviewedEvidence20261114 from "../../data/scan-marking-physical-reviewed-evidence-20261114.json";
 import { COMPARISON_ALLOWED_MODELS, COMPARISON_SETTINGS, COMPARISON_DEFERRAL_POLICY, SYNTHETIC_IDS, comparisonItemFormat, hashValue, labelledOutput, reserveMaximum, scoreComparison, teamItemsOf, teamLine, type ComparisonManifest, type ComparisonModel, type ComparisonPhoto, type ComparisonResult, type EndpointEvidence, type TruthRow } from "@/lib/scan-marking-comparison";
@@ -7,30 +6,23 @@ import { markingRegions } from "@/lib/scan-marking-regions";
 import { markingRequest, readMarkingOutput, TWO_WAYS_METHOD_MARKS, validMarkingOutput, type MarkingFrame } from "@/lib/scan-marking";
 
 export const PHYSICAL_VERSION = "robin-physical-v2";
-/** Both run on the same photos, truth, prompt, reader, scorer and D-267 bar, with fallbacks off. Neither is selected here. */
 export const PHYSICAL_MODELS: readonly ComparisonModel[] = Object.freeze(["anthropic/claude-sonnet-5.5", "openai/gpt-6.1-terra"].map(id => COMPARISON_ALLOWED_MODELS.find(m => m.model === id)!));
 const MODEL_NAMES: Record<string, string> = { "anthropic/claude-sonnet-5.5": "Sonnet 5.5", "openai/gpt-6.1-terra": "Terra 6.1" };
-/** The phones a run covers. The default is both; the #852 bar needs both. */
 export const PHYSICAL_DEVICES = Object.freeze(["iphone", "android"] as const);
 export type PhysicalDevice = (typeof PHYSICAL_DEVICES)[number];
-/** Canonical, deduplicated devices in PHYSICAL_DEVICES order. */
 export function physicalDevices(devices: readonly string[] = PHYSICAL_DEVICES): PhysicalDevice[] {
   if (!devices.length || new Set(devices).size !== devices.length || devices.some(d => !PHYSICAL_DEVICES.includes(d as PhysicalDevice))) fail("invalid-physical-devices");
   return PHYSICAL_DEVICES.filter(d => devices.includes(d));
 }
 const bothPhones = (devices: readonly PhysicalDevice[]) => devices.length === PHYSICAL_DEVICES.length;
-/** The run's model pairs, taken back to their canonical pinned objects. One pair per model. */
 export function physicalModels(models: readonly { model: string; endpoint: string }[] = PHYSICAL_MODELS): ComparisonModel[] {
   const picked = models.map(m => COMPARISON_ALLOWED_MODELS.find(a => a.model === m.model && a.endpoint === m.endpoint) ?? fail("invalid-physical-models"));
   if (!picked.length || new Set(picked.map(m => m.model)).size !== picked.length) fail("invalid-physical-models");
   return picked;
 }
 const modelsOf = (evidences: readonly EndpointEvidence[]) => physicalModels(evidences.map(e => ({ model: e.model, endpoint: e.endpoint.tag })));
-/** Two complete phone sets of the frozen kit. Extra control photos add to these counts. */
 export const PHYSICAL_EXPECTED = Object.freeze({ photos: 20, itemLabels: 148, aiMarked: 148, parent: 0 });
-/** One provider request at a time, for both models together. */
 export const PHYSICAL_PARALLEL_REQUESTS = 1;
-/** An expected page, about twice the measured v7 cost per page. The worst case is the ledger's reservation bound. */
 export const PHYSICAL_EXPECTED_TOKENS = Object.freeze({ input: 4000, output: 1500 });
 export const FROZEN_KIT = Object.freeze({
   "Robin-marking-test-booklet.pdf": "d95cec84ed1cd4780e9fef18dd18faf6e02dfa736e02b0e1de1f01bc122b5659",
@@ -51,14 +43,12 @@ export interface PhysicalSet {
   version: typeof PHYSICAL_VERSION; proofClass: "physical-input" | "local-fake";
   kit: typeof FROZEN_KIT; draftSha256: string; revision: string; truthSha256: string; mappingSha256: string;
   photos: PhysicalPhoto[]; missing: string[];
-  /** Present only when the run covers fewer than both phones. */
   devices?: PhysicalDevice[];
   inventory: { file: string; rawSha256: string | null; reason: string | null }[];
 }
 const fail = (reason: string): never => { throw Error(reason); };
 export const safePhotoName = (s: unknown): s is string => typeof s === "string" && /^[A-Za-z0-9][A-Za-z0-9_.-]{0,119}\.(jpg|jpeg|png|webp|heic|heif)$/i.test(s) && !s.includes("..");
 
-/** Strict RFC4180 subset, including multiline quoted notes. No quote repair or dropped rows. */
 export function parseTruthCsv(text: string): Record<string, string>[] {
   if (text.startsWith("\uFEFF")) text = text.slice(1);
   if (!text || text.includes("\0")) fail("empty-or-nul-csv");
@@ -93,7 +83,6 @@ export function validateMapping(value: PhysicalMapping, pages: readonly Physical
     if (!["iphone", "android"].includes(p.device) || !["clear", "unclear"].includes(p.clarity)) fail("human-device-and-clarity-required");
     if (!devices.includes(p.device)) fail("photo-device-not-in-run");
   }
-  // Each phone of the run must cover all ten pages. Extra controls stay in the same denominator.
   return physicalDevices(devices).flatMap(device => pages.filter(page => !value.photos.some(p => p.device === device && p.pdf_page === page.pdfPage)).map(page => `${device}:pdf-${page.pdfPage}`));
 }
 export function truthTemplate(mapping: PhysicalMapping, pages: readonly PhysicalPage[]): Record<string, string>[] {
@@ -110,7 +99,6 @@ export function truthTemplate(mapping: PhysicalMapping, pages: readonly Physical
     });
   });
 }
-/** Truth remains human input. The reader checks consistency but never supplies a missing label. */
 export function physicalTruth(mapping: PhysicalMapping, pages: readonly PhysicalPage[], csv: string): Map<string, TruthRow[]> {
   const wanted = truthTemplate(mapping, pages), rows = parseTruthCsv(csv);
   const key = (r: Record<string, string>) => JSON.stringify([r.photo, r.item_id, r.region_id]);
@@ -124,8 +112,6 @@ export function physicalTruth(mapping: PhysicalMapping, pages: readonly Physical
     if (!["right", "wrong", "blank", "uncertain"].includes(row!.intended_result) || !["written", "blank", "uncertain"].includes(row!.reading_state)) fail("incomplete-human-truth");
     if (row!.reading_state === "written" && (!row!.final_written_answer.trim() || row!.reading_issue)) fail("written-truth-needs-text");
     if (row!.reading_state === "blank" && (row!.final_written_answer || row!.reading_issue)) fail("blank-truth-needs-empty-text");
-    // An unreadable region may sit under a wrong item when another region already makes it wrong (a wrong operation
-    // ticked, the answer box blurred). The reader check below still refuses it unless the reader also says wrong.
     if (row!.reading_state === "uncertain" && (!READING_ISSUES.includes(row!.reading_issue as ReadingIssue) || !["uncertain", "wrong"].includes(row!.intended_result))) fail("uncertain-truth-needs-issue");
   }
   const output = new Map<string, TruthRow[]>();
@@ -137,7 +123,6 @@ export function physicalTruth(mapping: PhysicalMapping, pages: readonly Physical
       if (new Set(selected.map(r => r.intended_result)).size !== 1) fail("item-result-conflict");
       return { itemId: e.identity.itemId, format: comparisonItemFormat(page.frame, e.identity.itemId), result: selected[0].intended_result as TruthRow["result"],
         readings: markingRegions(q).map((region, n) => ({ regionId: region.id, state: selected[n].reading_state as "written" | "blank" | "uncertain", text: selected[n].reading_state === "uncertain" && !selected[n].final_written_answer ? null : selected[n].final_written_answer, issue: selected[n].reading_issue ? selected[n].reading_issue as ReadingIssue : null,
-          // A human judges a method directly. The strict reader check needs a verdict on written work.
           ...(region.kind === "method" && selected[n].reading_state === "written" ? { verdict: "solves" as const } : {}) })) };
     });
     const photo = { frame: page.frame, truth } as ComparisonPhoto;
@@ -146,10 +131,7 @@ export function physicalTruth(mapping: PhysicalMapping, pages: readonly Physical
     const observations = readMarkingOutput(page.frame, labelled);
     for (const t of truth) {
       const observed = observations.find(o => o.identity.itemId === t.itemId)!;
-      // A wrong label over an unreadable region stands only when code also reads the item as wrong, for every format:
-      // the two-ways and write-words exemptions below never cover it.
       if (t.result === "wrong" && t.readings.some(r => r.state === "uncertain") && observed.result !== "wrong") fail("human-truth-reader-conflict");
-      // A human judges a method; code checks only its arithmetic. A two-ways disagreement is a result to report, not a bad label.
       if (t.format === "two-ways" && (t.result === "right" || t.result === "wrong" || (!TWO_WAYS_METHOD_MARKS && observed.result === null))) continue;
       if (observed.result !== (t.result === "uncertain" ? null : t.result) && !(t.format === "write-words" && t.result === "wrong" && observed.result === null)) fail("human-truth-reader-conflict");
     }
@@ -158,7 +140,6 @@ export function physicalTruth(mapping: PhysicalMapping, pages: readonly Physical
   return output;
 }
 
-/** A separate physical adapter. It never calls or relaxes validateComparisonManifest. */
 export function physicalScoringInput(set: PhysicalSet): ComparisonManifest {
   return { version: 1, synthetic: true, identity: { name: "Robin", madeUp: true, containsRealData: false, profileSource: "sampleChild/samplePlanInput" },
     source: { synthetic: true, draftSha256: set.draftSha256, renderSha256: FROZEN_KIT["rendered-workbook.json"], fixtureSha256: FROZEN_KIT["fixture-manifest.json"] }, photos: set.photos.map(p => p.photo) };
@@ -166,7 +147,6 @@ export function physicalScoringInput(set: PhysicalSet): ComparisonManifest {
 type TwoWaysTally = { items: number; clearItems: number; right: number; wrong: number; blank: number; unsure: number; clearUnsure: number; unsureRate: number | null; clearUnsureRate: number | null; wrongMarks: number; wrongAsRight: number };
 const observed = (result: ComparisonResult | undefined, photo: ComparisonPhoto, itemId: string) => result?.status === "complete" && result.schemaValid ? result.observations.find(o => o.identity.itemId === itemId && o.identity.pageId === photo.frame.pageId) ?? null : null;
 const rate = (n: number, of: number) => of ? n / of : null;
-/** Two-ways results apart from the page, so the unsure rate of two-ways items is visible on its own. */
 function twoWaysTally(photos: readonly ComparisonPhoto[], own: readonly ComparisonResult[]): TwoWaysTally {
   const t = { items: 0, clearItems: 0, right: 0, wrong: 0, blank: 0, unsure: 0, clearUnsure: 0, wrongMarks: 0, wrongAsRight: 0 };
   for (const photo of photos) for (const truth of photo.truth.filter(r => r.format === "two-ways")) {
@@ -178,7 +158,6 @@ function twoWaysTally(photos: readonly ComparisonPhoto[], own: readonly Comparis
   }
   return { ...t, unsureRate: rate(t.unsure, t.items), clearUnsureRate: rate(t.clearUnsure, t.clearItems) };
 }
-/** Every photo and item where the models' results differ, with the human truth beside them. */
 function modelDisagreements(set: PhysicalSet, results: readonly ComparisonResult[], models: readonly ComparisonModel[]) {
   return set.photos.flatMap(({ mapping, photo }) => {
     const items = expectedItems(photo.frame);
@@ -212,7 +191,6 @@ export function physicalReport(set: PhysicalSet, results: ComparisonResult[], ev
   return { version: PHYSICAL_VERSION, run, setHash: hashValue(set), proofClass: replay ? "saved-reader-replay" : set.proofClass === "local-fake" ? "local-fake" : results.length ? "physical-provider" : "physical-preparation",
     realHandwritingProven: false, familyRelease: false, selectedModel: null, d267: { wrongDefinitePercentMaximum: 1, wrongAsRightMaximum: 0, clearUnsurePercentMaximum: 5 },
     counts: { photos: set.photos.length, itemLabels: set.photos.reduce((n, p) => n + p.photo.truth.length, 0), aiMarked: items.filter(e => e.method === "code").length, parent: items.filter(e => e.method === "parent").length, teamMarked: team.items }, team, expectedCounts: PHYSICAL_EXPECTED,
-    // The #852 bar needs both phones: a run on one phone can pass D-267 on its own photos and still never meet it.
     devices, bothPhones: both, meetsTwoPhoneBar: both && models.every(m => m.passed),
     complete: models.every(m => m.complete), passed: models.every(m => m.passed), models, disagreements: modelDisagreements(set, results, pairs),
     totalPhotos: set.photos.length, refusedPhotos: refused.length, incompletePhotos: incomplete.length, missingPhotos: set.missing,
@@ -222,10 +200,8 @@ export function physicalReport(set: PhysicalSet, results: ComparisonResult[], ev
   };
 }
 const percent = (r: number | null) => r === null ? "none" : `${(r * 100).toFixed(1)}%`;
-/** Our team marks two-ways items while the method switch is off, so their unsure rate reads 100% and D-267 leaves them out. */
 const TWO_WAYS_NOTE = TWO_WAYS_METHOD_MARKS ? "D-267 at most 5%" : "reads 100% while the method switch is off, as our team marks these";
 const usd = (micros: number | null, digits = 2) => micros === null ? "unknown" : `USD ${(micros / 1e6).toFixed(digits)}`;
-/** The report as a plain table, with each model in its own column. */
 export function physicalSideBySide(report: ReturnType<typeof physicalReport>): string {
   type Row = (typeof report.models)[number];
   const rows: [string, (m: Row) => string][] = [
@@ -243,7 +219,6 @@ export function physicalSideBySide(report: ReturnType<typeof physicalReport>): s
     ["Passes D-267", m => m.passed ? "yes" : "no"],
   ];
   const name = (m: Row) => `${MODEL_NAMES[m.model] ?? m.model} (${m.endpoint})`;
-  // Every column but the last is padded to the widest cell of the models before it.
   const cols = report.models.map(m => Math.max(...rows.map(([, f]) => f(m).length), name(m).length) + 2);
   const line = (label: string, cell: (m: Row) => string) => label.padEnd(25) + report.models.map((m, i) => i === report.models.length - 1 ? cell(m) : cell(m).padEnd(cols[i])).join("");
   const c = report.counts, devices = report.devices ?? [...PHYSICAL_DEVICES];
@@ -260,30 +235,22 @@ export function physicalSideBySide(report: ReturnType<typeof physicalReport>): s
 export const physicalSettings = (maxMicros: number, models: readonly { model: string; endpoint: string }[] = PHYSICAL_MODELS, devices: readonly string[] = PHYSICAL_DEVICES) => {
   if (!Number.isSafeInteger(maxMicros) || maxMicros < 1 || maxMicros > 15_000_000) fail("invalid-physical-cap");
   const phones = physicalDevices(devices);
-  // devices and bothPhones are written only for a one-phone run, so a both-phone plan keeps its earlier identity.
   return { version: PHYSICAL_VERSION, models: physicalModels(models), ...(bothPhones(phones) ? {} : { devices: phones, bothPhones: false as const }), parallelRequests: PHYSICAL_PARALLEL_REQUESTS, prompt: COMPARISON_SETTINGS.promptVersion, effort: "low", outputTokens: 4096, fallbacks: false,
     deferral: COMPARISON_DEFERRAL_POLICY, maxMicros, aggregateMicros: 15_000_000, sharedMonthlyMicros: 50_000_000, dedicatedTotalMicros: 50_000_000 };
 };
 export type PhysicalState = { evidence: EndpointEvidence; maximumMicros: number };
-/**
- * The evidence hashes of the enabled rows in public.scan_marking_evaluation_prices. The price check refuses any other,
- * so the plan starts from exactly this reviewed evidence, never from a newer public snapshot.
- */
 export const PHYSICAL_REVIEWED_EVIDENCE_SHA256: Readonly<Record<string, string>> = {
   "anthropic/claude-sonnet-5.5": "caf1ec5580ae81b87df0bcd396c58c594ef3acb67457633c76f05d3352ba6278",
   "openai/gpt-6.1-terra": "669916576e5f10e6cff3a77539a98f68f35bbf2452276568e2b02bf6c70bc71e",
-  // The production route (#900): the enabled rows the v9 synthetic evaluation was admitted on, 2026-11-14.
   "anthropic/claude-sonnet-5.5@anthropic": "b7a148b6d523b949aba79c5d4552afab6a7564cf0d1c056ce70bdf0937e8ccab",
   "anthropic/claude-sonnet-5.5@azure/global": "6e0a9bab0fcdfa173dcab70658aebe96521d07ec6bdb6c58b04b0a039bccd2aa",
 };
-/** A historical pair is keyed by its model id in the 2026-11-07 file; any other pair by model@endpoint in the 2026-11-14 file. */
 function pinnedEvidence(model: ComparisonModel): { evidence: EndpointEvidence | undefined; hash: string | undefined } {
   const historical = PHYSICAL_MODELS.find(m => m.model === model.model && m.endpoint === model.endpoint);
   if (historical) return { evidence: (reviewedEvidence.evidence as unknown as Record<string, EndpointEvidence>)[model.model], hash: PHYSICAL_REVIEWED_EVIDENCE_SHA256[model.model] };
   const key = `${model.model}@${model.endpoint}`;
   return { evidence: (reviewedEvidence20261114.evidence as unknown as Record<string, EndpointEvidence>)[key], hash: PHYSICAL_REVIEWED_EVIDENCE_SHA256[key] };
 }
-/** Where the pinned evidence of these pairs came from. */
 export const reviewedPhysicalSource = (models: readonly ComparisonModel[] = PHYSICAL_MODELS) =>
   models.every(m => PHYSICAL_MODELS.some(h => h.model === m.model && h.endpoint === m.endpoint)) ? { source: reviewedEvidence.source, snapshotDate: "2026-11-06" } : { source: reviewedEvidence20261114.source, snapshotDate: "2026-11-14" };
 export function reviewedPhysicalStates(models: readonly { model: string; endpoint: string }[] = PHYSICAL_MODELS): PhysicalState[] {
@@ -297,10 +264,8 @@ export function reviewedPhysicalStates(models: readonly { model: string; endpoin
   });
 }
 export type PhysicalEstimate = ReturnType<typeof physicalEstimate>;
-/** Expected cost from the pinned base prices, for Robin and the fixed set. The in-flight need is the most that requests running at one time can cost. */
 export function physicalEstimate(photos: number, states: readonly PhysicalState[], maxMicros: number, fixedPhotos = 0) {
   if (!Number.isSafeInteger(photos) || photos < 0 || !Number.isSafeInteger(fixedPhotos) || fixedPhotos < 0 || !states.length) fail("physical-estimate-input");
-  // One state per selected pair; physicalModels refuses an unpinned pair or two pairs of one model.
   const models = physicalModels(states.map(s => ({ model: s.evidence.model, endpoint: s.evidence.endpoint.tag }))).map(m => {
     const s = states.find(x => x.evidence.model === m.model)!, input = Number(s.evidence.endpoint.pricing.prompt), output = Number(s.evidence.endpoint.pricing.completion);
     if (!(input > 0) || !(output > 0) || !Number.isSafeInteger(s.maximumMicros) || s.maximumMicros < 1) fail("physical-estimate-price");
@@ -319,7 +284,6 @@ export function physicalEstimateLines(e: PhysicalEstimate, remainingMicros?: num
 }
 const CREDITS_URL = "https://openrouter.ai/api/v1/credits";
 const amount = (v: unknown): number | null => typeof v === "number" && Number.isFinite(v) && v >= 0 && Number.isSafeInteger(Math.round(v * 1e6)) ? Math.round(v * 1e6) : null;
-/** Reads total_credits and total_usage. Any failed read refuses. The key and the provider's text never enter the result. */
 export async function physicalCreditPreflight(key: string, estimate: PhysicalEstimate, fetcher: typeof fetch) {
   const requiredMicros = estimate.estimateMicros + estimate.inFlightMicros, base = { estimateMicros: estimate.estimateMicros, inFlightMicros: estimate.inFlightMicros, requiredMicros };
   let remainingMicros: number | null = null;
@@ -330,18 +294,16 @@ export async function physicalCreditPreflight(key: string, estimate: PhysicalEst
       const total = amount(data?.total_credits), usage = amount(data?.total_usage);
       if (total !== null && usage !== null) remainingMicros = total - usage;
     }
-  } catch { /* A failed read refuses below. */ }
+  } catch { }
   if (remainingMicros === null) return { ...base, remainingMicros, enough: false, reason: "credit-read-failed" as const };
   const enough = remainingMicros >= requiredMicros;
   return { ...base, remainingMicros, enough, reason: enough ? null : "insufficient-credits" as const };
 }
-/** The saved v7 rows of the fixed set (docs/scan-marking-v7-acceptance-20261107.md). Saved results, not new inference. */
 export const FIXED40_V7_ROWS: Record<string, { prompt: string; wrongMarks: number; definite: number; wrongAsRight: number; clearUnsure: number; clear: number; schemaFailures: number; costPerPageUsd: number; latencyP50Ms: number; latencyP95Ms: number }> = {
   "anthropic/claude-sonnet-5.5": { prompt: "whole-page-scalar-readings-v7", wrongMarks: 0, definite: 218, wrongAsRight: 0, clearUnsure: 1, clear: 219, schemaFailures: 0, costPerPageUsd: 0.01095165, latencyP50Ms: 2551, latencyP95Ms: 3164 },
   "openai/gpt-6.1-terra": { prompt: "whole-page-scalar-readings-v7", wrongMarks: 0, definite: 218, wrongAsRight: 0, clearUnsure: 1, clear: 219, schemaFailures: 0, costPerPageUsd: 0.005076625, latencyP50Ms: 2270, latencyP95Ms: 3264 },
 };
 export const FIXED40_PHOTOS = 40;
-/** The unchanged D-267 scorer on the fixed set, with the saved v7 row beside each v8 row. */
 export function physicalFixedReport(manifest: ComparisonManifest, results: readonly ComparisonResult[], evidences: readonly EndpointEvidence[], run: string, proofClass: "local-fake" | "provider" | "saved-reader-replay" = "provider") {
   const rows = modelsOf(evidences).map(model => {
     const s = scoreComparison(manifest, model, results, evidences.find(e => e.model === model.model) ?? fail("physical-evidence-required"));

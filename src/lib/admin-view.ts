@@ -1,7 +1,4 @@
 import { ATTEMPT_STATUSES, UNKNOWN_RESPONSE } from "@/lib/assessment";
-// The admin area (#77) in plain data: the list filters, the test's answers beside its questions, and the words for the
-// flags. Pure: no network, database or clock, so the pages (src/app/(product)/admin) only fetch and show. Server and admin only:
-// it handles correct answers, which a parent's browser must never get.
 import { partsInZone, PACIFIC_ZONE } from "@/lib/family-time";
 import {
   BANKS,
@@ -30,48 +27,34 @@ import type { AnswerChange, AnswerEvents } from "@/lib/answer-events";
 import type { TestDevice } from "@/lib/test-context";
 
 export const ADMIN_PATH = "/admin";
-/** The tests list. /admin is the dashboard (D-099). */
 export const ADMIN_TESTS_PATH = `${ADMIN_PATH}/tests`;
-/** One test in the admin area. Savar's alert email for each finished test links here (#65). */
 export const adminTestPath = (id: string) => `${ADMIN_PATH}/assessments/${id}`;
 export const adminParentPath = (id: string) => `${ADMIN_PATH}/parents/${id}`;
-/** One workbook as data: its pages, page images and questions (#299). */
 export const adminWorkbookPath = (id: string) => `${ADMIN_PATH}/workbooks/${id}`;
-/** The Workbooks list (#312), and one run's page: its progress, then its draft for review. */
 export const ADMIN_WORKBOOKS_PATH = `${ADMIN_PATH}/workbooks`;
-/** Workbooks > Curriculum (UNI-284): a reference level's topics, missing opening sheets and founder sign-off. */
 export const ADMIN_CURRICULUM_PATH = `${ADMIN_PATH}/curriculum`;
 export const adminWorkbookRunPath = (id: string) => `${ADMIN_PATH}/workbooks/runs/${id}`;
-/** Admin routes that check the admin, then redirect to a fresh signed URL of the PDF (a stored workbook, a run's draft). */
 export const workbookPdfPath = (id: string) => `/api/admin/workbooks/${id}/pdf`;
+export const workbookCoverPath = (id: string) => `/api/admin/workbooks/${id}/cover`;
 export const draftPdfPath = (runId: string) => `/api/admin/workbooks/runs/${runId}/pdf`;
-/** The learner profile of one test (#196). */
 export const adminProfilePath = (id: string) => `${adminTestPath(id)}/profile`;
-/** The current profile of one child, from every source (#303). */
 export const adminChildProfilePath = (childId: string) => `${ADMIN_PATH}/children/${childId}/profile`;
-/** The parent's report as the parent sees it, opened by an admin. */
 export const adminReportPath = (id: string) => `${ADMIN_PATH}/reports/${id}`;
-/** One logged email, as the parent got it (D-103). `id`: its id in the email list. */
 export const adminEmailPath = (id: string, demo = false) => `${ADMIN_PATH}/emails/${encodeURIComponent(id)}${demo ? "?demo=1" : ""}`;
 
 export const STATUSES: readonly AssessmentStatus[] = ATTEMPT_STATUSES;
 export const STATUS_TEXT: Record<AssessmentStatus, string> = { in_progress: "In progress", completed: "Completed", expired: "Expired" };
 
-/** A level K-8 in a table cell: "K" or the grade number. */
 export const levelText = (level: number | null) => (level === null ? "Retake" : level === 0 ? "K" : String(level));
-/** The school grades an admin filters by: Kindergarten (0) to Grade 12. */
 export { GRADES };
 export const PROVINCES = Object.keys(CURRICULA) as Province[];
 
-/** The filters of the admin lists. Every one is optional; together they all apply. */
 export interface AdminFilters {
   status: AssessmentStatus | null;
   grade: Grade | null;
   province: Province | null;
-  /** Only tests where help is likely (helpLikely of the stored flags). */
   help: boolean;
   flagged: boolean;
-  /** Only tests with at least one low-confidence AI review. */
   lowAi: boolean;
 }
 
@@ -79,13 +62,11 @@ export const NO_FILTERS: AdminFilters = { status: null, grade: null, province: n
 
 type Query = Record<string, string | string[] | undefined>;
 
-/** One value from the list, or null: a typed URL can never put anything else in a query. */
 function pick<T extends string | number>(raw: string | string[] | undefined, choices: readonly T[]): T | null {
   if (typeof raw !== "string") return null;
   return choices.find((c) => String(c) === raw) ?? null;
 }
 
-/** The filters in a page's query string (?status=completed&grade=3&province=BC&flag=help&ai=low). */
 export function parseFilters(query: Query): AdminFilters {
   return {
     status: pick(query.status, STATUSES),
@@ -97,7 +78,6 @@ export function parseFilters(query: Query): AdminFilters {
   };
 }
 
-/** What a filter needs from one test. flags: the stored placement's flags; null while the test is not finished. */
 export interface AdminTestRow {
   id: string;
   status: AssessmentStatus;
@@ -106,7 +86,6 @@ export interface AdminTestRow {
   flags: readonly Flag[] | null;
 }
 
-/** The tests every set filter keeps, in the same order. lowAi: the ids of tests with a low-confidence AI review. */
 export function filterTests<T extends AdminTestRow>(tests: readonly T[], f: AdminFilters, lowAi: ReadonlySet<string>): T[] {
   return tests.filter((t) =>
     (!f.status || t.status === f.status)
@@ -117,7 +96,6 @@ export function filterTests<T extends AdminTestRow>(tests: readonly T[], f: Admi
     && (!f.lowAi || lowAi.has(t.id)));
 }
 
-/** One stored answer (public.answers), as the admin reads it. */
 export interface AnswerRecord {
   position: number;
   question_id: string;
@@ -128,7 +106,6 @@ export interface AnswerRecord {
   work_required: boolean;
   work_path: string | null;
   work_text: string | null;
-  /** The answer timeline (#184). Absent or null on answers stored before it. */
   template_id?: string;
   shown_at?: string | null;
   answered_at?: string | null;
@@ -139,14 +116,12 @@ export interface AnswerRecord {
   away_ms?: number | null;
 }
 
-/** When the server first served the question at a place in the test (public.question_shows, #184). */
 export interface ShownRecord {
   position: number;
   question_id: string;
   shown_at: string;
 }
 
-/** One AI review of shown work (public.work_reviews, #68). score is numeric, so it can come back as a string. */
 export interface ReviewRecord {
   question_id: string;
   error_type: string;
@@ -157,12 +132,9 @@ export interface ReviewRecord {
   model: string;
 }
 
-/** One answer beside its question, for the admin's answer table. */
 export interface AnswerLine {
-  /** 1-based, in test order. */
   number: number;
   questionId: string;
-  /** Stage 1 (at the school grade) or stage 2 (after the route); null when the question is not in the stored test. */
   stage: number | null;
   prompt: string | null;
   level: Level | null;
@@ -170,40 +142,28 @@ export interface AnswerLine {
   rightAnswer: string | null;
   response: string;
   correct: boolean;
-  /** "O1: Subtracts ...": the known mistake a coded wrong answer matches. */
   misconception: string | null;
   timeMs: number;
-  /** Under TOO_FAST_MS: the help flags count these. */
   tooFast: boolean;
-  /** #189: a very fast wrong answer inside a run of very fast answers: left out of the score, not counted as wrong. */
   leftOut: boolean;
   work: { required: boolean; image: string | null; text: string | null };
   review: (Omit<ReviewRecord, "score"> & { score: number }) | null;
-  /** The question's template; from the answer row when the question is missing from the stored test. */
   templateId: string | null;
-  /** The template's BC learning standard, for example "4.1"; null when the template is no longer in the bank. */
   standard: string | null;
-  /** The choices in the order the child saw them; null for a number question. */
   choices: string[] | null;
   figure: Figure | null;
   timeline: AnswerLineTimeline;
 }
 
-/**
- * The answer timeline (#184). Every field is null on an answer stored before it. The times on the server are ISO
- * moments; the event times are milliseconds since the question appeared in the browser.
- */
 export interface AnswerLineTimeline {
   shownAt: string | null;
   answeredAt: string | null;
-  /** From the serve to the arrival of the answer, by the server's clock. */
   serverMs: number | null;
   changes: AnswerChange[] | null;
   readAloud: AnswerEvents["readAloud"] | null;
   away: AnswerEvents["away"] | null;
 }
 
-/** The BC learning standard of each template, by id, from every bank (an id in two bands has one standard). */
 const STANDARDS = new Map([...Object.values(BANKS).flat(), ...SAMPLE_BANK].map((t) => [t.id, t.standard]));
 
 function timelineOf(a: AnswerRecord): AnswerLineTimeline {
@@ -225,15 +185,9 @@ function misconceptionText(id: string | null): string | null {
   return known ? `${id}: ${known.description}` : id;
 }
 
-/** Question id to its number in the test (position + 1, as answerLines numbers them), in test order: for flagText. */
 export const questionNumbers = (answers: readonly Pick<AnswerRecord, "position" | "question_id">[]): Map<string, number> =>
   new Map([...answers].sort((a, b) => a.position - b.position).map((a) => [a.question_id, a.position + 1]));
 
-/**
- * The answers in test order, each with its question from the stored test and its AI review. `leftOut`: the questions
- * the stored placement left out of the score (placement.pace.leftOut, #189); absent for a test stored before #189 or not
- * finished, whose score counted every answer.
- */
 export function answerLines(test: StoredTest, answers: readonly AnswerRecord[], reviews: readonly ReviewRecord[], leftOut: readonly string[] = []): AnswerLine[] {
   const stage = new Map<string, { q: Question; stage: number }>();
   for (const [i, block] of (test.adaptive?.blocks ?? []).entries()) for (const q of block.questions) stage.set(q.id, { q, stage: i + 1 });
@@ -270,7 +224,6 @@ export function answerLines(test: StoredTest, answers: readonly AnswerRecord[], 
   });
 }
 
-/** A question the server served that has no answer: where the child stopped (#184). */
 export interface ShownLine {
   number: number;
   questionId: string;
@@ -278,7 +231,6 @@ export interface ShownLine {
   shownAt: string;
 }
 
-/** The questions the server served that have no answer yet, in test order. */
 export function shownWithoutAnswer(test: StoredTest, shows: readonly ShownRecord[], answers: readonly AnswerRecord[]): ShownLine[] {
   const answered = new Set(answers.map((a) => a.position));
   const prompts = new Map(everyQuestion(test).map((q) => [q.id, q.prompt]));
@@ -286,17 +238,13 @@ export function shownWithoutAnswer(test: StoredTest, shows: readonly ShownRecord
     .map((s) => ({ number: s.position + 1, questionId: s.question_id, prompt: prompts.get(s.question_id) ?? null, shownAt: s.shown_at }));
 }
 
-/** One stored quick facts answer (public.fact_answers, #70). An empty response is a skip. */
 export interface FactAnswerRecord {
   position: number;
   fact_id: string;
   response: string;
   correct: boolean;
-  /** The server's time since the section started. */
   at_ms: number;
-  /** #185: the server's time on the fact (since the answer before). Null or absent for answers from before #185. */
   server_ms?: number | null;
-  /** #185: the browser's time on the fact, from when it appeared to Enter. Null when the screen sent none. */
   browser_ms?: number | null;
 }
 
@@ -308,13 +256,10 @@ export interface FactLine {
   skipped: boolean;
   correct: boolean;
   atMs: number;
-  /** The server's time on the fact: since the answer before (or since the start, for the first). */
   serverMs: number;
-  /** The browser's time on the fact (#185); null when there is none. The fact speed uses it when it is there. */
   browserMs: number | null;
 }
 
-/** The quick facts answers in order, each with its fact and the time it took, by the server and by the browser. */
 export function factLines(test: FactsTest, answers: readonly FactAnswerRecord[]): FactLine[] {
   const facts = new Map(test.facts.map((f) => [f.id, f]));
   let before = 0;
@@ -328,7 +273,6 @@ export function factLines(test: FactsTest, answers: readonly FactAnswerRecord[])
       skipped: a.response === "",
       correct: a.correct,
       atMs: a.at_ms,
-      // Answers from before #185 have no stored server time: it is the time since the answer before.
       serverMs: a.server_ms ?? a.at_ms - before,
       browserMs: a.browser_ms ?? null,
     };
@@ -337,13 +281,11 @@ export function factLines(test: FactsTest, answers: readonly FactAnswerRecord[])
   });
 }
 
-/** The test context of one test (#185), as public.assessments stores it. Null everywhere for tests from before #185. */
 export interface TestContextRecord {
   device: TestDevice | null;
   break_started_at: string | null;
   break_ended_at: string | null;
   break_skipped: boolean | null;
-  /** The break's length as the browser measured it (migration add_break_length). */
   break_ms: number | null;
 }
 
@@ -352,24 +294,17 @@ const DEVICE_WORDS: Record<TestDevice["deviceClass"] | NonNullable<TestDevice["i
   safari: "Safari", chrome: "Chrome", firefox: "Firefox", edge: "Edge", samsung: "Samsung Internet", other: "Other",
 };
 
-/** How the halfway break went, in plain words. */
 function breakWords(c: TestContextRecord): string {
   if (!c.break_started_at) return "Not recorded";
   if (!c.break_ended_at) return "Shown, no end recorded";
   return c.break_skipped ? 'Skipped ("Keep going")' : 'Took a break ("I am back from my break")';
 }
 
-/** The break's length: the browser's when it is stored, else the time between the two server times. */
 function breakLength(c: TestContextRecord): number | null {
   if (!c.break_started_at || !c.break_ended_at) return null;
   return c.break_ms ?? Math.max(0, Date.parse(c.break_ended_at) - Date.parse(c.break_started_at));
 }
 
-/**
- * The "Break and device" rows of the admin page for one test (#185): how the halfway break went, its length, when it
- * was shown and when it ended (Pacific), then the device, input, screen size and browser. A test from before #185 shows
- * "Not recorded" and dashes, always in the same rows.
- */
 export function contextFacts(c: TestContextRecord): [string, string][] {
   const length = breakLength(c);
   const d = c.device;
@@ -394,7 +329,6 @@ const PACIFIC: Intl.DateTimeFormatOptions = {
   hourCycle: "h23",
 };
 
-/** A stored moment as "2026-10-11 10:55", Pacific time (Savar and Cedric are in BC); "-" for none. */
 export function when(iso: string | null): string {
   if (!iso) return "-";
   const part = partsInZone(iso, PACIFIC_ZONE, PACIFIC);
@@ -411,14 +345,12 @@ const PACIFIC_SECONDS: Intl.DateTimeFormatOptions = {
   hourCycle: "h23",
 };
 
-/** A moment the server stored, to the second, as "2026-10-11 10:55:03" Pacific time (#184); "-" for none. */
 export function whenExact(iso: string | null): string {
   if (!iso) return "-";
   const part = partsInZone(iso, PACIFIC_ZONE, PACIFIC_SECONDS);
   return `${part.year}-${part.month}-${part.day} ${part.hour}:${part.minute}:${part.second}`;
 }
 
-/** "2.5 s" below a minute, else "4 min 10 s". */
 export function duration(ms: number): string {
   if (ms < 60_000) return `${(ms / 1000).toFixed(1)} s`;
   const s = Math.round(ms / 1000);
@@ -427,12 +359,10 @@ export function duration(ms: number): string {
 
 const HELP_TEXT: Record<HelpAnswer, string> = { yes: "Yes", "a-little": "A little", no: "No" };
 
-/** The child's answer to "Did anyone help?" (assessments.help, #71). */
 export const helpAnswerText = (help: HelpAnswer | null) => (help ? HELP_TEXT[help] : "Not asked");
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** One help flag (#71) in plain words. numbers: question id to its number in the test (answerLines). */
 export function flagText(flag: Flag, numbers: ReadonlyMap<string, number>): string {
   const q = (id: string) => String(numbers.get(id) ?? id);
   switch (flag.kind) {
@@ -445,7 +375,6 @@ export function flagText(flag: Flag, numbers: ReadonlyMap<string, number>): stri
   }
 }
 
-/** The filters as a query string for links ("" when none is set), the inverse of parseFilters. */
 export function filterQuery(f: AdminFilters): string {
   const q = new URLSearchParams();
   if (f.status) q.set("status", f.status);
@@ -458,7 +387,6 @@ export function filterQuery(f: AdminFilters): string {
   return s ? `?${s}` : "";
 }
 
-/** A list page number from a GET form. Invalid values always use the first page. */
 export function listOffset(query: Query, size: number): number {
   const raw = typeof query.page === "string" ? query.page : "1";
   const n = Number(raw);

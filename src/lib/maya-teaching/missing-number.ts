@@ -1,12 +1,3 @@
-// The missing-number deriver of Maya's session adapter (Wave A, A3): "244 × ? = 1464", "30 × ? = 16200",
-// "13000 − ? = 3000". A stored workbook package has no operation for these; this works out what Maya teaches from it
-// at the start of a call, and changes nothing that is printed or stored. Three agreements, or the question stays held:
-// 1. the printed text, read by an exact form only (src/lib/maya/missing-number.ts, readPrinted);
-// 2. the missing number code computes from it, which must equal the answer key in the box and the template's answer;
-// 3. the template's own expression for the printed number (c = a * b, c = a - b), run on the stored slot values,
-//    which must give that number from the printed known number and the missing number.
-// The package's steps start with the framing step (and the zeros or try step) of missing-number.ts; the easier
-// example is found the same way, with smaller numbers. Pure TypeScript: no clock, network or randomness.
 import { mayaPackageCheck } from "@/lib/maya/session";
 import { missingWork, readPrinted, type MissingMethod, type Printed } from "@/lib/maya/missing-number";
 import { printedEquation } from "@/lib/maya/missing-number-text";
@@ -15,10 +6,8 @@ import { readNumbers } from "@/lib/number-words";
 import { templateAnswer, templateAnswerValue, templateNumbers, type TemplateSource } from "@/lib/question-package-template";
 import { TEACHING_SOURCE } from "./limits";
 
-/** The item formats a missing number may be printed in: one answer box, or Solve it two ways (only its box is scored). */
 const FORMATS: readonly string[] = ["write-number", "two-ways"];
 
-/** The template's answer is a slot or derived name, and its expression for the printed number is that name and the known one. */
 export function templateAgrees(source: TemplateSource, printed: Printed, answer: number): boolean {
   const key = templateAnswer(source);
   if (!("answer" in key)) return false;
@@ -39,12 +28,6 @@ export function templateAgrees(source: TemplateSource, printed: Printed, answer:
   });
 }
 
-/**
- * The example gives the question away (lessons 11 and 12): its answer times a power of 10 is the question's answer (2
- * for 20, 200), its answer is the first digits of the question's (5 for 54, 54 for 540), or any number it writes (its
- * printed numbers, every value its worked steps say, intermediate ones too, and its result; `written`) is the
- * question's answer or a number the question prints (20 × ? = 40 for 40 × ? = 13200; 6 ÷ 2 for an answer of 2).
- */
 export function givesAway(question: Printed, answer: number, example: Printed, exampleAnswer: number, written: readonly number[] = []): boolean {
   for (let n = exampleAnswer; n > 0 && n <= answer; n *= 10) if (n === answer) return true;
   if (exampleAnswer === answer || String(answer).startsWith(String(exampleAnswer))) return true;
@@ -52,12 +35,10 @@ export function givesAway(question: Printed, answer: number, example: Printed, e
   return [example.known, example.total, exampleAnswer, ...written].some((v) => theirs.includes(v));
 }
 
-/** Every number an example writes or says: its printed equation and each worked step in words (the result included). */
 export function exampleNumbers(text: string, operation: Operation, steps: readonly WorkedStep[]): number[] {
   return readNumbers([text, ...steps.map((st) => stepText(st, operation))].join(" ")).map((n) => n.value);
 }
 
-/** Easier examples of the same method, simplest first; the package check keeps the first that is smaller. */
 function exampleCandidates(method: MissingMethod, target: Printed): Printed[] {
   const small = [2, 3, 4, 5, 6, 7, 8, 9];
   const times = (knowns: number[], factors: number[]) =>
@@ -76,7 +57,6 @@ function exampleCandidates(method: MissingMethod, target: Printed): Printed[] {
     }
     case "subtract": {
       const out: Printed[] = [];
-      // One-digit numbers from 9 down first ("9 − ? = 4"), then two digits.
       const knowns = [9, 8, 7, 6, 5, 4, 3, 2, ...Array.from({ length: 90 }, (_, i) => i + 10)];
       for (const known of knowns) for (let total = Math.ceil(known / 2); total >= 1; total--) out.push({ sign: "−", known, unknownFirst: false, total });
       return out;
@@ -84,7 +64,6 @@ function exampleCandidates(method: MissingMethod, target: Printed): Printed[] {
   }
 }
 
-/** Maya's teaching package for a printed missing number, or null when any agreement or the package check fails. */
 export function deriveMissingNumber(printed: QuestionPackage): QuestionPackage | null {
   const item = printed.item;
   if (printed.operation !== null || !item || !item.scorable || !FORMATS.includes(item.format) || item.checks.length !== 1) return null;

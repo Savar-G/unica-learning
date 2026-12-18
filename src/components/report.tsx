@@ -1,12 +1,3 @@
-// The parent's report (#65), in the chosen design (D-087, option A3 "Report card + ruler", #80): a report card across
-// the nav width; the header table; the level and the verdict in a grainy colour band with the big K-8 ruler; the
-// context (FSA line, comparison); then rows with the title on the left and the content on the right.
-// D-305 (round r-report-clarity, option B "answer first"): the answers come first: what the working level means, where
-// the child is (secure, gaps to fix, next to learn), what is in workbook 1 (from the real planner), and the next step.
-// Then "The details": the areas, the strengths, the gaps and the next topics (each with one of the child's answers and
-// the likely cause), number facts and the child's work.
-// A server component: only the next step needs JavaScript in the browser (report-next.tsx).
-// The words come from src/lib/report-view.ts, which the report email uses too.
 import type { CSSProperties, ReactNode } from "react";
 import { STRAND_DEVELOPING_PERCENT, STRAND_SECURE_PERCENT, gradeLabel, type Certainty as CertaintyValue } from "@/lib/assessment";
 import { CURRICULA } from "@/lib/signup";
@@ -65,24 +56,12 @@ import "./report.css";
 
 const NO_NEXT: ReportNextContext = { src: "account", asked: false, start: { saved: null, joined: false, cancelled: false } };
 
-/**
- * #189: when the child's next test opens, from the account's start rules (D-108), and the button under the reliability
- * note while it is open now.
- */
 export interface NewTestOffer {
   state: RetakeState;
   href: string;
   label: string;
 }
 
-/**
- * `nextSlot` replaces the next-step row: the public sample report shows its own button there. `newTest` (#189): when the
- * next test opens, and the button under the reliability note; without it the note names no time (the admin's copy).
- * `actionBeside` (#552): the dashboard shows the next step beside the report, so the report has no next-step row.
- * `progress`: the progress preview (src/lib/progress-preview.ts), computed on the server by the page: it reads the whole BC
- * curriculum, which must not reach a browser bundle, and this file is imported by client previews.
- * The results call sits after the working level for parents and on the sample report, not on the admin's copy.
- */
 export function ReportCard({ view, next = NO_NEXT, readOnly = false, nextSlot, newTest = null, actionBeside = false, firstPages = null, progress = null }: { view: ReportView; next?: ReportNextContext; readOnly?: boolean; nextSlot?: ReactNode; newTest?: NewTestOffer | null; actionBeside?: boolean; firstPages?: FirstPagesView | null; progress?: ProgressPreview | null }) {
   if (view.model.level.working === null) {
     return (
@@ -100,7 +79,6 @@ export function ReportCard({ view, next = NO_NEXT, readOnly = false, nextSlot, n
       {(!readOnly || nextSlot) && <Row id="rpt-call" title="Results call"><BookCall call={resultsCall(view)} /></Row>}
       <ReportWhere view={view} />
       {bookOneView(view) ? <ReportBookOne view={view} /> : <ReportHelp view={view} />}
-      {/* The first pages of workbook 1 (docs/first-pages.md), when ready: the action only while no card is saved. */}
       {firstPages && <ReportFirstPages name={view.childName} view={firstPages} offer={!readOnly && view.model.callToAction === "card" && !next.start.saved} />}
       <ReportProgress preview={progress} />
       {actionBeside ? null : nextSlot ? <Row id={NEXT_STEP_ANCHOR} title="Next step">{nextSlot}</Row> : readOnly ? <Row id={NEXT_STEP_ANCHOR} title="Next step"><p>{nextStep(view).title}</p></Row> : <ReportNextStep view={view} next={next} />}
@@ -121,7 +99,6 @@ export function ReportCard({ view, next = NO_NEXT, readOnly = false, nextSlot, n
 
 const DETAILS_ID = "rpt-details";
 
-/** One report row: the title and a one-line explanation, then the content (D-087). D-305: `early`, the early-sign line. */
 function Row({ id, title, note, early, children }: { id: string; title: string; note?: string; early?: string | null; children: ReactNode }) {
   return (
     <section className="rpt-row" aria-labelledby={id}>
@@ -152,12 +129,6 @@ function ReportHeader({ view }: { view: ReportView }) {
   );
 }
 
-/**
- * The big ruler, K-8 (K-9 for a Grade 9 child tested at grade 9, D-158): the working level a filled circle in the
- * verdict colour, the school grade a dashed ring, and the span between them tinted. The circles sit behind the numbers,
- * so each number stays readable. D-156: for a Grade 9 child tested before D-158, grade 9 is past the ruler's end, so the
- * ruler has no ring and no span, and the legend says where the scale stops.
- */
 function LevelScale({ view }: { view: ReportView }) {
   const { working, grade } = view.model.level;
   if (working === null) return null;
@@ -189,8 +160,6 @@ function LevelScale({ view }: { view: ReportView }) {
   );
 }
 
-// The level and the verdict in the grainy colour band with the ruler (D-087). #68: the paragraph the AI wrote from the
-// report follows, when there is one; else the plain sentences stand.
 function ReportOverall({ view }: { view: ReportView }) {
   const summary = summaryText(view);
   return (
@@ -200,7 +169,6 @@ function ReportOverall({ view }: { view: ReportView }) {
       {legacyVerdict(view) && <p className="rpt-verdict">{legacyVerdict(view)}</p>}
       <Certainty view={view} certainty={view.model.level.certainty} lead="How sure:" />
       <LevelScale view={view} />
-      {/* D-305: a parent read "working at a grade 5 level" as "only grade 5 work". */}
       <p className="rpt-def"><b>What &ldquo;working level&rdquo; means.</b> {workingLevelNote(view)}</p>
       {levelNotes(view).map((note) => <p key={note} className="rpt-note">{note}</p>)}
       {summary && <p className="rpt-summary">{summary}</p>}
@@ -208,10 +176,6 @@ function ReportOverall({ view }: { view: ReportView }) {
   );
 }
 
-/**
- * The top of a report, small: the level, the verdict and the ruler, without the certainty, notes or summary. /start shows
- * it for the sample child, as a preview of what the parent gets (D-134).
- */
 export function ReportLevelPreview({ view }: { view: ReportView }) {
   return (
     <section className={`rpt-overall rpt-level-preview is-${view.model.howWeHelp}`} aria-label="Sample report">
@@ -223,8 +187,6 @@ export function ReportLevelPreview({ view }: { view: ReportView }) {
   );
 }
 
-// Below the band, side by side: the FSA line (BC, grades 4 and 7) and the comparison for the data stage. Below 100
-// eligible children the ruler above is the whole comparison (#101, D-084). D-305: no help warning (#71) any more.
 function ReportContext({ view, newTest }: { view: ReportView; newTest: NewTestOffer | null }) {
   const { fsa } = view.model;
   const comparison = comparisonView(view);
@@ -233,7 +195,6 @@ function ReportContext({ view, newTest }: { view: ReportView; newTest: NewTestOf
   return (
     <div className="rpt-context">
       {reliability && (
-        // #189: first, because it says how far to trust everything else on the report.
         <aside className="rpt-help-warning rpt-reliability" aria-labelledby="rpt-reliability">
           <h2 id="rpt-reliability">{reliability.title}</h2>
           <p>{reliability.text}</p>
@@ -259,7 +220,6 @@ function ReportContext({ view, newTest }: { view: ReportView; newTest: NewTestOf
   );
 }
 
-/** The meter's zones, in proportion to the thresholds: Needs attention, Developing, Secure. */
 const ZONES = {
   gridTemplateColumns: `${STRAND_DEVELOPING_PERCENT}fr ${STRAND_SECURE_PERCENT - STRAND_DEVELOPING_PERCENT}fr ${100 - STRAND_SECURE_PERCENT}fr`,
 };
@@ -298,14 +258,12 @@ function ReportAreas({ view }: { view: ReportView }) {
   );
 }
 
-/** #189: how sure one result is, under its status: a filled dot for Clear, a ring for an early sign. Nothing before #189. */
 function Certainty({ view, certainty, lead }: { view: ReportView; certainty: CertaintyValue | undefined; lead?: string }) {
   const text = certaintyText(view, certainty);
   if (!text) return null;
   return <span className={`rpt-sure is-${certainty}`}>{lead && <span className="rpt-sure-lead">{lead} </span>}{text}</span>;
 }
 
-/** #198: a list that shows its first `shown` items, and folds the rest under "Show n more" (no JavaScript needed). */
 function Folded<T>({ items, shown, className, render }: { items: readonly T[]; shown: number; className: string; render: (item: T) => ReactNode }) {
   const rest = items.slice(shown);
   return (
@@ -321,7 +279,6 @@ function Folded<T>({ items, shown, className, render }: { items: readonly T[]; s
   );
 }
 
-/** One BC topic's grade, count and "Clear" (D-305: early signs are said once per section), and where the books take it up. */
 function TopicMeta({ topic, cover }: { topic: TopicResult; cover?: string | null }) {
   return (
     <p className="rpt-topic-m">
@@ -332,10 +289,8 @@ function TopicMeta({ topic, cover }: { topic: TopicResult; cover?: string | null
   );
 }
 
-/** D-305: the BC wording under the plain topic name, small. */
 const Bc = ({ topic }: { topic: TopicResult }) => (topic.bc !== topic.title ? <p className="rpt-bc">BC: {topic.bc}</p> : null);
 
-// #198 (spec story 5): the BC topics the child is secure in. Nothing when there are none, or no learner profile.
 function ReportStrengths({ view }: { view: ReportView }) {
   const strengths = strengthsView(view);
   if (!strengths) return null;
@@ -348,7 +303,6 @@ function ReportStrengths({ view }: { view: ReportView }) {
   );
 }
 
-/** One struggle: its topic, the status, one of the child's answers beside the right answer, and the likely cause. */
 function Struggle({ view, s }: { view: ReportView; s: StruggleView }) {
   return (
     <li className="rpt-struggle">
@@ -373,8 +327,6 @@ function Struggle({ view, s }: { view: ReportView; s: StruggleView }) {
   );
 }
 
-// #198 (spec story 6), D-305: the topics at or below the working level that the child has not mastered, each with one
-// of the child's answers, the clear ones first.
 function ReportGaps({ view }: { view: ReportView }) {
   const gaps = gapsView(view);
   if (!gaps) return null;
@@ -385,8 +337,6 @@ function ReportGaps({ view }: { view: ReportView }) {
   );
 }
 
-// D-305: the topics above the working level, up to the school grade, that the child has not mastered yet: short cards,
-// as they are for later books.
 function ReportNextTopics({ view }: { view: ReportView }) {
   const next = nextView(view);
   if (!next) return null;
@@ -405,7 +355,6 @@ function ReportNextTopics({ view }: { view: ReportView }) {
   );
 }
 
-// D-305: every topic the test asked about, in three groups, before the details.
 function ReportWhere({ view }: { view: ReportView }) {
   const where = whereView(view);
   if (!where) return null;
@@ -429,7 +378,6 @@ function ReportWhere({ view }: { view: ReportView }) {
   );
 }
 
-// D-305: what workbook 1 holds, from the real plan: the main work, the review, the harder problems, and what comes after.
 function ReportBookOne({ view }: { view: ReportView }) {
   const book = bookOneView(view);
   if (!book) return null;
@@ -462,10 +410,6 @@ function ReportBookOne({ view }: { view: ReportView }) {
   );
 }
 
-/**
- * The progress preview (round r-progress-preview-5, option P2): "We can help [Name] reach ...", the skills today beside the skills at
- * the goal (a round arrow on the goal column's edge), then how the books get there. Nothing without workbook 1.
- */
 export function ReportProgress({ preview: p }: { preview: ProgressPreview | null }) {
   if (!p) return null;
   return (
@@ -510,7 +454,6 @@ export function ReportProgress({ preview: p }: { preview: ProgressPreview | null
   );
 }
 
-/** Needs practice in sunflower, like Developing; never the tangerine of Needs attention. */
 const factsChip = (label: string) => `rpt-chip ${label === "Needs practice" ? "is-developing" : "is-secure"}`;
 
 function FactsCard({ title, measure }: { title: string; measure: FactsMeasure }) {
@@ -524,7 +467,6 @@ function FactsCard({ title, measure }: { title: string; measure: FactsMeasure })
   );
 }
 
-// Number facts (#70): accuracy beside speed, never speed alone. Nothing when the child had no facts section.
 function ReportNumberFacts({ view }: { view: ReportView }) {
   const facts = factsView(view);
   if (!facts) return null;
@@ -533,7 +475,6 @@ function ReportNumberFacts({ view }: { view: ReportView }) {
       {facts.accuracy && (
         <div className="rpt-nf">
           <FactsCard title="Accuracy" measure={facts.accuracy} />
-          {/* D-120: grades 1-4 see accuracy only. */}
           {facts.speed && <FactsCard title="Speed" measure={facts.speed} />}
         </div>
       )}
@@ -543,9 +484,6 @@ function ReportNumberFacts({ view }: { view: ReportView }) {
   );
 }
 
-// The child's work (#67, D-087): up to three pieces from the whiteboard, each with its question and whether the answer
-// was right. The drawing loads from a short-lived signed URL; typed working shows as text. The AI comment (#68) shows
-// only when the review is sure; otherwise the work shows alone. Nothing when the child showed no work.
 function ReportWork({ view }: { view: ReportView }) {
   const work = view.model.work ?? [];
   if (work.length === 0) return null;
@@ -560,7 +498,6 @@ function ReportWork({ view }: { view: ReportView }) {
               <figure>
                 <p className="rpt-work-q">{w.prompt}</p>
                 <div className="rpt-work-board">
-                  {/* A private, short-lived URL: not for the image optimizer, which would cache it. */}
                   {/* eslint-disable-next-line @next/next/no-img-element */}
                   {url && <img src={url} alt={`${name}'s drawing for: ${w.prompt}`} />}
                   {w.image && !url && <p className="rpt-work-missing">The drawing did not load. Reload the page to see it.</p>}
@@ -579,8 +516,6 @@ function ReportWork({ view }: { view: ReportView }) {
   );
 }
 
-// How the books help (by verdict), when the report has no workbook 1 plan (D-305): a family on the waitlist, a report
-// without a learner profile, or a plan that failed.
 function ReportHelp({ view }: { view: ReportView }) {
   const help = howWeHelp(view);
   return (
@@ -591,18 +526,13 @@ function ReportHelp({ view }: { view: ReportView }) {
   );
 }
 
-/** The next step's state on the report page (#66): where the parent came from, and what they did before. */
 export interface ReportNextContext {
   src: ReportSrc;
-  /** The parent came from the email's link to this step. */
   asked: boolean;
   start: NextStepStart;
-  /** How the child learns (#126), asked above the plan choice. Absent on read-only reports. */
   learning?: { childId: string; start: LearningAnswers | null };
 }
 
-// The learning questions (#126), then the plan choice (BC) or the one-click waitlist (#66), on a colour field. The
-// buttons need the browser; the words come from nextStep.
 function ReportNextStep({ view, next }: { view: ReportView; next: ReportNextContext }) {
   const step = nextStep(view);
   const { learning, ...actions } = next;

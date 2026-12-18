@@ -23,7 +23,6 @@ it.each([
   [SUB, "We traded 1 ten away, so 5 tens became 4 tens."],
   [SUB, "We can't take 8 from 2 ones, so we use the 12 ones from the trade."],
 ] as const)("accepts a complete code-written phrase for its own question: %s", (pkg, sentence) => {
-  // Falsifier: a whole phrase computed from this question still needs a math-model request.
   expect(checkTutorSay(sentence, context(pkg))).toMatchObject({ ok: true, math: [] });
 });
 

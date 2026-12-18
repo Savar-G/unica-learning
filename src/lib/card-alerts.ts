@@ -1,7 +1,5 @@
-// Card alerts (UNI-360, /admin/card-alerts): a card a parent added in Stripe after the report stopped offering a plan.
-// The site did not record it, so no plan starts from it; a person follows up with the family. Pure: no network or clock.
+export const CARD_ALERT_REASONS = ["offer_ended"] as const;
 
-/** One row of admin_card_setup_alerts. */
 export interface CardAlert {
   id: string;
   at: string;
@@ -17,7 +15,6 @@ export interface CardAlert {
   resolvedAt: string | null;
 }
 
-/** Why the report gave no plan when the card came back, in plain words for the team. */
 const DETAIL_TEXT: Record<string, string> = {
   "no-price": "the child's region has no price yet (for example a US state)",
   "no-region": "the child has no country or province on file",

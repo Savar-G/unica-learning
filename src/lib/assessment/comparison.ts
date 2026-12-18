@@ -2,13 +2,11 @@ import { COMPARISON_BANDS_FROM, COMPARISON_PERCENTILE_FROM } from "./constants";
 import { helpLikely } from "./flags";
 import type { Placement } from "./types";
 
-/** Optional result fields read the legacy stored models, which had a stage and count but no measured rank. */
 export type Comparison =
   | { stage: "scale"; n?: number }
   | { stage: "bands"; n: number; band?: "lower" | "middle" | "upper" }
   | { stage: "percentile"; n: number; percentile?: number };
 
-/** Server input only. Never store these rows in a report or pass them to a parent browser or analytics. */
 export interface ComparisonTest {
   id: string;
   childId: string;
@@ -21,7 +19,6 @@ export interface ComparisonTest {
 export interface ComparisonInput {
   assessmentId: string;
   tests: readonly ComparisonTest[];
-  /** Named test accounts, normalized like the domain exclusions. Empty until the owner supplies names. */
   excludedEmails?: readonly string[];
 }
 
@@ -30,13 +27,10 @@ function compare(a: Placement, b: Placement): number {
   if (a.workingLevel !== b.workingLevel) return a.workingLevel - b.workingLevel;
   const x = a.levels.find((l) => l.level === a.workingLevel && l.total > 0);
   const y = b.levels.find((l) => l.level === b.workingLevel && l.total > 0);
-  // A low-confidence estimated level can have no questions. Sort that below a measured share at the same level;
-  // two such estimates tie. Never substitute or display an invented accuracy percentage.
   if (!x || !y) return x ? 1 : y ? -1 : 0;
   return x.correct * y.total - y.correct * x.total;
 }
 
-/** #94 option A. Latest completed first, then exclusions. Midrank gives ties the same result. Pure input/output. */
 export function comparisonFor({ assessmentId, tests, excludedEmails = [] }: ComparisonInput): Comparison {
   const latest = new Map<string, ComparisonTest>();
   for (const t of tests) {

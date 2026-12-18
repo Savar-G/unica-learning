@@ -1,6 +1,3 @@
-// "Personalized for your child" (D-096, option D "Fork" of round r18): two sample Grade 3 children, Leah and Kai,
-// get two different learning programs. The section sits after How it works. The sheets are real workbook pages exported
-// from Figma (V7 Leah, and Kai sample pages) as WebP in public/samples/. A tap on a page opens it full size (PageDeck).
 import Image from "next/image";
 import { Section, SectionHeader } from "@/ds";
 import { SAMPLE_CHILDREN, type SampleChild } from "@/lib/sample-children";
@@ -50,7 +47,6 @@ function Who({ child }: { child: SampleChild }) {
   );
 }
 
-// Fork: one shared start, then the pencil line splits to the two children, each with sample sheets from their program.
 function Fork() {
   return (
     <div className="pz-fork">
@@ -76,7 +72,6 @@ function Fork() {
   );
 }
 
-// ---------- The workbook pages ----------
 const FILES = {
   a: ["leah-stories", "leah-new-idea", "leah-practice", "leah-review"],
   b: ["kai-new-idea", "kai-practice", "kai-stories", "kai-step-up"],
@@ -97,7 +92,6 @@ const PAGES: Record<"a" | "b", string[]> = {
   ],
 };
 
-// Serves both the ~340px thumb and the ~644px dialog, so sizes is set for the larger of the two.
 function SheetImage({ src, alt }: { src: string; alt: string }) {
   return <Image className="pz-sheet" src={src} alt={alt} width={900} height={1620} sizes="(max-width: 699px) 92vw, 644px" />;
 }

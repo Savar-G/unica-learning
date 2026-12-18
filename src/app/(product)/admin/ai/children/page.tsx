@@ -8,8 +8,6 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: CHILD_COST_PATH, title: "Admin: cost per child", description: "Admin area.", index: false });
 
-// Cost per child per month (docs/child-unit-cost.md): two database function calls (the families, then the sums inside each
-// family's own month), no polling, no prefetch. Admins only: everyone else gets the site's 404.
 export default async function ChildUnitCostRoute({ searchParams }: PageProps<"/admin/ai/children">) {
   const query = await searchParams;
   const admin = await requireAdmin();

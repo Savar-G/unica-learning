@@ -38,7 +38,6 @@ function listOf(value: unknown): unknown[] | null {
   return Array.isArray(value) ? value : null;
 }
 
-// A list that is not known has one entry, which is not known.
 function entriesOf(value: unknown): unknown[] {
   return listOf(value) ?? [NOT_STATED];
 }
@@ -51,16 +50,12 @@ function fieldsOf(value: unknown): Record<string, unknown> {
   return isPlainObject(value) ? value : {};
 }
 
-// Everything that code takes from one page.
 function readPage(page: PlacedPage, view: Record<string, unknown>) {
   const ref = page.record.source_ref;
-  // Step id of each question, in order.
   const questionSteps: string[] = [];
   const steps = new Map<string, StepFeatures | NotStated>();
   const partlyKnowns: PartlyKnown[] = [];
-  // The worked examples of each step.
   const methods = new Map<string, Set<number>>();
-  // steps null: code cannot tell which steps it is about.
   const hints: Array<{ hint: GapHint; steps: string[] | null }> = [];
   const formats: string[] = [];
   const examples: ExampleFact[] = [];
@@ -97,7 +92,6 @@ function readPage(page: PlacedPage, view: Record<string, unknown>) {
       const kind = knownOr(fieldsOf(scaffold).kind, SCAFFOLD_KINDS);
       if (kind === NOT_STATED) scaffoldsKnown = false;
       else scaffolds.add(kind);
-      // An answer box only holds an answer.
       if (kind === "answer_boxes") return;
       const appliesTo = fieldsOf(scaffold).applies_to;
       const list = listOf(appliesTo);
@@ -115,9 +109,7 @@ function readPage(page: PlacedPage, view: Record<string, unknown>) {
     const parts = entriesOf(entry.parts).map(fieldsOf);
     const partSteps = parts.map((part) => stepOf(part.expr, part.form));
     const ids = partSteps.map((step) => step && stepId(step));
-    // Its parts and its working are trusted, and code can tell which part the working belongs to.
     const clear = !holdsSentinel([entry.parts, entry.steps]);
-    // A setup line is the question written again, and an empty answer place prints nothing.
     const shown = entriesOf(entry.steps).map(fieldsOf).some((s) => s.shows !== "setup" && printsValue(s.printed));
     const worksOneStep = shown && new Set(ids).size === 1;
     parts.forEach((part, p) => {
@@ -156,7 +148,6 @@ function readPage(page: PlacedPage, view: Record<string, unknown>) {
   };
 }
 
-// False for null and for a printed blank: an empty box or line.
 const printsValue = (text: unknown): boolean => typeof text === "string" && /[\p{L}\p{N}]/u.test(text);
 
 function kindsOf<T extends string>(value: unknown, field: string, allowed: readonly T[]): Array<T | NotStated> | NotStated {
@@ -169,7 +160,6 @@ export function buildEvidence(input: EvidenceInput): BuiltEvidence {
   const { placement } = placed;
   const contentsRef = placement.contents.source_ref;
   const views = new Map<string, Record<string, unknown>>();
-  // In the order of the pages, so every list of pages below is in that order.
   const readings: Array<ReturnType<typeof readPage>> = [];
   for (const page of placement.pages) {
     if (!page.used) continue;
@@ -177,13 +167,11 @@ export function buildEvidence(input: EvidenceInput): BuiltEvidence {
     views.set(page.record.source_ref, view);
     readings.push(readPage(page, view));
   }
-  // Every fact rests on the contents record too, because it decides which pages belong to the topic.
   const mark = (refs: readonly string[]): MachineReadMark => {
     const marked = [contentsRef, ...refs].filter((ref) => input.includeMachineRead && statusOf(input, ref) === "machine_read");
     return marked.length > 0 ? { machine_read: [...new Set(marked)] } : {};
   };
 
-  // Pages of the topic that give no facts: no photo, or withheld.
   const blank = [
     ...(placement.missing === NOT_STATED ? [] : placement.missing),
     ...placement.pages.filter((p) => !p.used).map((p) => p.id),
@@ -214,7 +202,6 @@ export function buildEvidence(input: EvidenceInput): BuiltEvidence {
       hints: readings
         .filter((r) => fact.pages.includes(r.ref))
         .flatMap((r) => r.hints.filter((h) => h.steps === null || h.steps.includes(fact.id)).map((h) => h.hint))
-        // Two parts of one example are one hint.
         .filter((hint, i, all) => i === 0 || canonicalJson(hint) !== canonicalJson(all[i - 1])),
       ...mark(fact.pages),
     }));
@@ -232,7 +219,6 @@ export function buildEvidence(input: EvidenceInput): BuiltEvidence {
   const unknownFormats = readings.filter((r) => r.formats === NOT_STATED).map((r) => r.id);
   let previous: ReturnType<typeof readPage> | undefined;
   for (const reading of readings) {
-    // A page with no question prints no question format.
     if (reading.formats === NOT_STATED || reading.formats.length === 0) continue;
     if (previous && previous.formats !== NOT_STATED && previous.formats.join() !== reading.formats.join()) {
       formatChanges.push({

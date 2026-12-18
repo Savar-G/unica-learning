@@ -6,9 +6,6 @@ vi.mock("@/lib/stripe", () => ({ stripe: () => null }));
 import { runChat } from "@/lib/maya-chat-server";
 import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 
-// #529: a chat does not start without the family's agreement, in server code, whatever the screen shows. The positive
-// control is that the same request with an agreement goes on to read the workbook.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const CHAT = "33333333-3333-4333-8333-333333333333";

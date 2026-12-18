@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { CHAT_FATE_LIMIT, chatBoardFates, snapshotFates } from "@/lib/board-fate";
 import type { BoardHistory } from "@/lib/board-history";
 
-// B1: the desk's own record of Maya's batches, read as one word per batch for the call (src/lib/board-fate.ts).
-
 const history = (events: BoardHistory["events"]): BoardHistory => ({ v: 1, revision: events.length, events });
 
 describe("chatBoardFates (the desk chat's board)", () => {

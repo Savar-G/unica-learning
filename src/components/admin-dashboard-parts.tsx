@@ -1,15 +1,11 @@
-// The dashboard and activity pages' shared parts (D-099): links that keep the page's query, the range tabs, the
-// stage chip and the change against the period before. Server components only.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { RANGES, STAGE_SHORT, type Dashboard, type RangeKey, type Stage } from "@/lib/admin-dashboard";
 import { TESTS_SHOWING_NOTE } from "@/lib/admin-test-families";
 import "./admin-dashboard.css";
 
-/** The page's own path and query. `demo`: made-up families in local dev (admin-demo.ts). */
 export interface Ctx { path: string; query: Record<string, string>; demo: boolean }
 
-/** The page's address with the query changed by `set` (null removes a key). Any change but `family` closes the family panel. */
 export function href(ctx: Ctx, set: Record<string, string | null>): string {
   const q = new URLSearchParams(ctx.query);
   if (!("family" in set)) q.delete("family");
@@ -21,7 +17,6 @@ export function href(ctx: Ctx, set: Record<string, string | null>): string {
   return s ? `${ctx.path}?${s}` : ctx.path;
 }
 
-/** Opens a family's panel on the same page. */
 export const familyHref = (ctx: Ctx, id: string) => href(ctx, { family: id });
 
 export function RangeTabs({ ctx, range }: { ctx: Ctx; range: RangeKey }) {
@@ -51,15 +46,12 @@ export const Card = ({ title, aside, children, className = "" }: { title?: React
   </section>
 );
 
-/** Shown above the numbers: made-up data, the Stripe status, and the test families while they show. */
 export function Notes({ ctx, d }: { ctx: Ctx; d: Dashboard }) {
   return <>
     {ctx.demo && <p className="dash-note">Demo data: made-up families, not your database. Local development only.</p>}
     {d.stripeNote ? <p className="dash-note">{d.stripeNote}</p> : d.stripeMode && <p className="dash-foot dash-tests">Payments: read from Stripe ({d.stripeMode} mode) just now.{d.cardsFoundInStripe > 0 ? ` ${d.cardsFoundInStripe} saved card${d.cardsFoundInStripe === 1 ? " was" : "s were"} found in Stripe that the site had not recorded; they are counted.` : ""}{d.stripeMode === "test" && !ctx.demo ? " Test mode shows test payments only, not real ones." : ""}</p>}
-    {/* the "Show test families" switch: they are listed and tagged, never counted */}
     {d.tests.shown && d.tests.count > 0 && <p className="adm-testbar" role="note"><span className="adm-chip is-test">test</span>{TESTS_SHOWING_NOTE}</p>}
   </>;
 }
 
-/** Beside a family's name while test families show. */
 export const TestMark = ({ test }: { test: boolean }) => (test ? <span className="dash-test" title="A test or team family: left out of every number">test</span> : null);

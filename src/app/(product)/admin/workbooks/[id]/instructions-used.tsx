@@ -1,7 +1,6 @@
 import { Table } from "@/components/admin";
 import { instructionLines, SECTION_LABELS, topicName, type InstructionsTrace } from "@/lib/workbook-instructions";
 
-/** The book instructions a plan was made with, and what each did (plan.instructions). Nothing without instructions. */
 export function InstructionsUsed({ trace }: { trace: InstructionsTrace | null | undefined }) {
   if (!trace) return null;
   const lines = instructionLines(trace.instructions);

@@ -1,13 +1,7 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// Resend's delivery webhook (D-104): what happened to an email after Resend took it. Pure: the route
-// (src/app/api/resend-webhook/route.ts) passes the raw body, the Svix headers, the secret and the clock.
-//
-// Resend signs each message the Svix way: the base64 HMAC-SHA256 of "<svix-id>.<svix-timestamp>.<raw body>", with the
-// key in the signing secret ("whsec_" + base64). The svix-signature header lists one or more "v1,<signature>" values,
-// separated by spaces. https://docs.svix.com/receiving/verifying-payloads/how-manual
+// External (Svix / Resend): signs '<svix-id>.<svix-timestamp>.<raw body>' with base64 HMAC-SHA256 using the base64-decoded whsec_ key.
 
-/** A message older or newer than this is refused, so a captured message cannot be sent again later. */
 export const TOLERANCE_MS = 5 * 60_000;
 
 export interface SvixHeaders {
@@ -16,7 +10,6 @@ export interface SvixHeaders {
   signature: string | null;
 }
 
-/** Whether Resend signed this message with `secret`, within the time tolerance of `now`. */
 export function verifySignature(secret: string, headers: SvixHeaders, body: string, now: number): boolean {
   const { id, timestamp, signature } = headers;
   if (!id || !timestamp || !signature || !/^\d+$/.test(timestamp)) return false;
@@ -32,7 +25,6 @@ export function verifySignature(secret: string, headers: SvixHeaders, body: stri
   });
 }
 
-/** The delivery events the site keeps. The others (sent, opened, clicked, received) are answered and dropped. */
 export const DELIVERY_TYPES = ["delivered", "delivery_delayed", "bounced", "complained", "failed", "suppressed"] as const;
 export type DeliveryType = (typeof DELIVERY_TYPES)[number];
 
@@ -40,19 +32,13 @@ export interface DeliveryEvent {
   type: DeliveryType;
   emailId: string;
   occurredAt: string;
-  /** Why it bounced or failed, with every email address taken out; null when Resend gives no reason. */
   detail: string | null;
 }
 
-/** Every email address in `s`, replaced, so a kept reason names nobody. */
 export const hideAddresses = (s: string) => s.replace(/[^\s<>()"',;:]+@[^\s<>()"',;:]+/g, "[address]");
 
 const text = (v: unknown) => (typeof v === "string" ? v : null);
 
-/**
- * The delivery event in a webhook body, or null when the body is not one the site keeps (another type, or no email id).
- * `now` stands in for an event without a time. Throws on a body that is not JSON.
- */
 export function parseDeliveryEvent(body: string, now: number): DeliveryEvent | null {
   const event = JSON.parse(body) as { type?: unknown; created_at?: unknown; data?: Record<string, unknown> };
   const type = text(event.type)?.replace(/^email\./, "");

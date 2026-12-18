@@ -1,20 +1,5 @@
 import { questionWorkSpace } from "./workbook-work-space";
 import { isWarmUpPage, printedInstruction, workbookWorkLine, workQuestionNumbers } from "@/lib/workbook-page-instructions";
-// The workbook templates (#310, spec #296): one layout for every page type of .design/workbooks/DESIGN.md (section
-// 7), with its tokens (section 1 to 4): the 8-page and 6-page days, Math in the world, the cover, How + Plan, the back
-// cover with its level map, Friday 5, Show what you know, the level test, parent-led U1 to U3 pages, the early-level
-// Remember these? pages and Challenge cards, every page with its footer (QR code, page ID, book page number,
-// wordmark) and four scan marks. Blank pages pad the book at the end.
-//
-// A page's content comes as data (src/lib/workbook-page.ts): its header and its named slots, each with its questions.
-// The template owns every position, size, colour and font. The title is one line of at most 4 words (D-201); a longer
-// one fails the render. The day label and subtitle wrap to a second line at a word break; a third line, or a word wider
-// than the column, fails the render (never cut). The type ramp is fixed per level band (U1 to U3, U4 to U9,
-// U10 and up; DESIGN.md section 2); nothing is shrunk to fit. Its fit check (`fit`) fails a page whose content runs
-// past the content area (naming the slot and the first question pushed out), a slot holding more items than it takes,
-// an answer box smaller than the band allows, an answer box or choices over the question's own text, a work box under
-// 44 px or writing lines closer than 36 px under their prompt and 34 px apart.
-// Pure TypeScript: no Next.js, React, network, database or clock.
 import { packageItem, PATTERN_SHAPES, valueText, type AnswerRegion, type AnswerValue, type QuestionPackage } from "@/lib/question-package";
 import { dayLabel, type Block, type DayContent, type Figure, type PageContent, type SlotName, type WorkedLine } from "@/lib/workbook-page";
 import {
@@ -40,15 +25,9 @@ import { curriculumFor } from "@/lib/workbook-curriculum";
 import { CSS, LINE_FIRST, LINE_NEXT, WORK_MIN } from "@/lib/workbook-template-css";
 import { twoWaysMethods } from "@/lib/workbook-two-ways";
 
-/** A review page's title, as a child reads it: "Remember these?" prints "Review" (Savar, 2026-11-09). */
 export const reviewTitle = (title: string) => title === "Remember these?" ? "Review" : title;
-/** A plan row's second line, the same way: "Remember these?" and "Remember these? and a challenge". */
 const reviewTopic = (topic: string) => topic.replace(/^Remember these\?/, "Review");
 
-/**
- * Teaching data does not select a print layout or change a printed method. The printed instruction and title follow
- * the current rules on a stored book too (its content stays as stored): see printedInstruction and reviewTitle.
- */
 function printedPage(page: DraftPage): DraftPage {
   const printed = { ...page, questions: page.questions.map(q => ({ ...q, package: printedWorkbookQuestion(q.package) })) };
   if (printed.content?.kind !== "day") return printed;
@@ -56,11 +35,6 @@ function printedPage(page: DraftPage): DraftPage {
   return subtitle === printed.content.subtitle && title === printed.content.title ? printed : { ...printed, content: { ...printed.content, subtitle, title } };
 }
 
-/**
- * Numbers of 1,000 and up print with commas, everywhere a page prints text (Savar, 2026-11-03, D-230, replacing the BC
- * spaces): 4,998, 97,531, 1,000,000. A number written in spaced groups ("10 000") is one number. The stored texts keep
- * plain digits, so every check reads them as before; a child may write either.
- */
 export const commaNumbers = (t: string) => t
   .replace(/(?<![\d.,])(\d{1,3})((?:[ \u00a0\u202f]\d{3})+)(?![\d]|[.,]\d)/g, (_, a: string, rest: string) => a + rest.replace(/[ \u00a0\u202f]/g, ""))
   .replace(/(?<![\d.,:])\d{4,}(?![\d]|[,:]\d)/g, (n) => n.replace(/\B(?=(\d{3})+(?!\d))/g, ","));
@@ -68,58 +42,41 @@ const escape = (s: string) => commaNumbers(s).replace(/&/g, "&amp;").replace(/</
 const fontFace = (family: string, weights: string, woff2: Uint8Array) =>
   `@font-face{font-family:"${family}";font-weight:${weights};src:url(data:font/woff2;base64,${Buffer.from(woff2).toString("base64")}) format("woff2")}`;
 
-// ---------- Level bands ----------
-
-/** The type ramp and box sizes of a level band (DESIGN.md section 2, minimum sizes by level; section 7.3). */
 interface Band {
   consistentLayout?: boolean;
-  /** The questions the page's work line already asks to show their work for ("Show your work under questions 1, 2
-   * and 3."): their work spaces print no "Show your work" label of their own and are plain white (Savar's book 1 review). */
   instructed?: ReadonlySet<number>;
-  /** A warm-up page: its instruction names no choice, so a circled choice prints its own "Circle one" (isWarmUpPage). */
   cueChoices?: boolean;
   name: "parent" | "early" | "mid";
   title: number;
   body: number;
-  /** Labels, chips, notes and grid numbers: never under the band's minimum child-facing size. */
   small: number;
   fact: number;
   math: number;
   column: number;
   number: number;
   story: number;
-  /** The answer box height. */
   box: number;
 }
 
 const BANDS: Record<Band["name"], Band> = {
-  // U10 and up: the reference sizes.
   mid: { name: "mid", title: 30, body: 15, small: 13, fact: 17, math: 15, column: 22, number: 14, story: 15, box: 48 },
-  // U4 to U9: 18 px at least; bigger maths in facts (30 to 34).
   early: { name: "early", title: 36, body: 20, small: 18, fact: 30, math: 20, column: 28, number: 18, story: 20, box: 56 },
-  // U1 to U3: 20 px body, boxes at least 56.
   parent: { name: "parent", title: 36, body: 20, small: 18, fact: 32, math: 22, column: 30, number: 18, story: 20, box: 56 },
 };
 export const bandOf = (level: number): Band => BANDS[level <= 3 ? "parent" : level <= 9 ? "early" : "mid"];
 
 const LINES = 2;
-/** The most lines a card's question text takes (D-201: a story card's 3 full sentences). */
 export const CARD_LINES = 3;
-/** The smallest answer box each way at any level (CONTEXT.md section 6). */
 export const ANSWER_MIN = 40;
 export const workMinimum = (level: number) => level <= 9 ? 120 : level <= 18 ? 140 : 160;
 export const questionNumber = (number: number): string => `${number}.`;
 
-// ---------- Slot limits (DESIGN.md section 7: maximums for the 688 by 720 content area) ----------
-
-/** The most items a slot takes on a page. */
 export function slotMax(slot: SlotName, c: Pick<DayContent, "level" | "pages" | "consistentLayout"> & { extraPractice?: boolean }): number {
   const band = bandOf(c.level);
   switch (slot) {
     case "warm-up": return band.name === "mid" ? 12 : 8;
     case "fix-it": return 3;
     case "in-your-head": case "try-first": case "spot-the-error": case "solve-it-two-ways": case "how-do-you-know": return 1;
-    // Short template questions fill a review page in two columns of 7 (#489); the measured fit and the day's minutes cap it.
     case "remember-these": return band.name === "parent" ? 6 : c.consistentLayout ? 24 : 8;
     case "now-you": return c.consistentLayout ? 5 : 4;
     case "finish-these": return c.consistentLayout ? 4 : 2;
@@ -132,7 +89,6 @@ export function slotMax(slot: SlotName, c: Pick<DayContent, "level" | "pages" | 
     case "friday-5": return 5;
     case "challenge": return c.consistentLayout ? 3 : 2;
     case "math-in-the-world": return 3;
-    // Cards with a work area of at least 44 px: 5 rows of 2 from U10, 4 rows at U4 to U9.
     case "show-what-you-know": return band.name === "mid" ? 8 : 6;
     case "level-test": return band.name === "mid" ? 8 : 6;
     case "unit-check": return 4;
@@ -142,26 +98,15 @@ export function slotMax(slot: SlotName, c: Pick<DayContent, "level" | "pages" | 
   }
 }
 
-// ---------- Text room (what the generator tells the AI, #380) ----------
-
-/**
- * The room a question's text has in a slot: the most characters, in at most `lines` lines of `perLine` characters.
- * The generator gives it to the AI for each item, so the AI writes text the page has room for; the fit check still
- * measures the real page. On a card, writing lines (a written reason) or a tall picture (a number line, base-ten
- * blocks) take the place of a line of text.
- */
 export interface TextRoom {
   characters: number;
   lines: number;
   perLine: number;
 }
 
-/** The content area's width (.frame). */
 const CONTENT_W = 688;
-/** Geist's average letter is about half its size wide; Geist Mono's 0.6. */
 const SANS_EM = 0.5;
 const MONO_EM = 0.6;
-/** A word that does not fit at a line's end starts the next one: count 90% of the letters a line holds. */
 const WRAP = 0.9;
 
 const textRoomOf = (width: number, font: number, lines: number, em = SANS_EM): TextRoom => {
@@ -169,49 +114,29 @@ const textRoomOf = (width: number, font: number, lines: number, em = SANS_EM): T
   return { characters: Math.floor(perLine * lines * WRAP), lines, perLine };
 };
 
-/**
- * A slot's text room at a level, from the template's own widths and type sizes (the CSS below):
- * - a card of two (.pcard, every item of a parent-led page, picture stories at every level): half the content width
- *   less the card's border and padding and its number badge: 268 px at U1 to U9, for 3 lines (D-201: a story in
- *   full sentences). A card the child circles on also has a pencil (38 px), which the fit check measures;
- * - a line in a list (.list): the full width less the number, the gaps and an answer box: 1 line;
- * - a line in a grid of two (.two): half of that: 1 line;
- * - Spot the error: the sum beside Is it right? and the fix box: about 160 px of Geist Mono at U1 to U9 (no "Tick
- *   one" hint there), the sum only (5 + 3 = ?); about 150 px from U10, 2 lines;
- * - a warm-up fact (.facts, Geist Mono, one line that never wraps);
- * - stories, How do you know?, the Mixed set, Challenge, Math in the world, Solve it two ways and test cards by their
- *   own blocks. Null for a panel (no question).
- */
 export function textRoom(slot: SlotName, level: number, pages = 8, consistent = false): TextRoom | null {
   const band = bandOf(level);
   const six = pages <= 6 && band.name === "mid";
   const parent = band.name === "parent";
   const badge = band.name === "mid" ? 24 : 30;
   const box = Math.max(64, band.box);
-  // .pcard: (688 - 12) / 2, less its border (2) and padding (28), badge and one 10 px gap (no read-aloud mark, D-201).
   const cardWidth = (CONTENT_W - (consistent ? 32 : 12)) / 2 - 2 - 28 - badge - 10;
   const card = textRoomOf(cardWidth, band.body, CARD_LINES);
-  // .list: the number (22) and three 12 px gaps around the text and the box.
   const full = textRoomOf(CONTENT_W - 22 - 36 - box, band.body, 1);
-  // .two: (688 - 32) / 2, the same.
   const half = textRoomOf((CONTENT_W - 32) / 2 - 22 - 36 - box, band.body, 1);
   const list = (many: boolean) => (parent ? card : many ? half : full);
   switch (slot) {
     case "worked-example": case "watch-one": case "reminder": return null;
     case "warm-up": {
-      // A fact grid of 3 (2 at U1 to U9) in Geist Mono: the grey number (22), the box and two gaps of 10.
       const cols = band.name === "mid" ? 3 : 2;
       const gap = band.name === "mid" ? 24 : 48;
       return textRoomOf((CONTENT_W - gap * (cols - 1)) / cols - 22 - 20 - band.box, band.fact, 1, MONO_EM);
     }
     case "spot-the-error":
-      // U1 to U9: its own line in the outlined box, the strip and the fix box under it. From U10: about 150 px beside them.
       return band.name === "mid" ? textRoomOf(150, band.body, 2) : textRoomOf(160, band.math, 1, MONO_EM);
     case "fix-it":
-      // Three cards in a panel (U4 and up): (688 - 44 - 24) / 3 less padding, badge and gap; the box wraps under.
       return parent ? card : textRoomOf((CONTENT_W - 44 - 24) / 3 - 28 - badge - 12, band.body, 2);
     case "in-your-head": case "try-first": case "now-you": case "how-do-you-know":
-      // A panel or outlined box around a full-width line: 40 px of padding less. How do you know? has one line.
       return parent && slot === "now-you" ? card : textRoomOf(CONTENT_W - 40 - 22 - 36 - box, band.body, 1);
     case "remember-these": return list(true);
     case "finish-these": case "on-your-own": return list(six);
@@ -220,13 +145,10 @@ export function textRoom(slot: SlotName, level: number, pages = 8, consistent = 
     case "friday-5": case "unit-check": case "mini-test": case "already-know-it": return list(true);
     case "picture-stories": return card;
     case "show-what-you-know": case "level-test":
-      // Test cards, two to a row: half the width less padding, badge, gaps and the box; the work area grows.
       return parent ? card : textRoomOf((CONTENT_W - 16) / 2 - 28 - badge - 24 - box, band.body, 2);
     case "solve-it-two-ways":
-      // Beside the number and the "Solve it two ways" label (17 letters of Geist Mono).
       return textRoomOf(CONTENT_W - 22 - 24 - 17 * band.small * MONO_EM, band.body, 2);
     case "word-problems":
-      // A story's full line beside its number (26 + 12) and a picture.
       return textRoomOf(CONTENT_W - 38 - 160, band.story, 3);
     case "mixed-set":
       return textRoomOf((consistent ? (CONTENT_W - 32) / 2 : CONTENT_W) - 22 - 12, band.name === "mid" ? 14 : band.story, 2);
@@ -237,17 +159,13 @@ export function textRoom(slot: SlotName, level: number, pages = 8, consistent = 
   }
 }
 
-// ---------- Colours ----------
-
 type Family = "wu" | "pr" | "ni" | "wp" | "rv" | "ch" | "lt";
 
-/** Each page type's colour family (DESIGN.md section 3). The level test is not in the table: ink. */
 const FAMILY: Record<string, Family> = {
   "warm-up": "wu", practice: "pr", "practice-2": "pr", "new-idea": "ni", "unit-b": "ni", "word-problems": "wp",
   "math-in-the-world": "wp", "remember-these": "rv", "remember-these-mixed-set": "rv", "friday-5": "rv",
   "show-what-you-know": "rv", challenge: "ch", "level-test": "lt",
 };
-/** A parent-led page takes the family of its first slot. */
 const SLOT_FAMILY: Partial<Record<SlotName, Family>> = {
   "warm-up": "wu", "fix-it": "wu", "in-your-head": "wu", "worked-example": "ni", "try-first": "ni", "now-you": "ni",
   "watch-one": "pr", "finish-these": "pr", "on-your-own": "pr", "practice-row": "pr", "unit-b-practice": "ni", reminder: "ni",
@@ -256,10 +174,6 @@ const SLOT_FAMILY: Partial<Record<SlotName, Family>> = {
 const familyOf = (page: DraftPage, c: DayContent): Family =>
   page.type === "parent-led" ? (SLOT_FAMILY[c.blocks[0]?.slot] ?? "rv") : (FAMILY[page.type] ?? "rv");
 
-// ---------- Style sheet (src/lib/workbook-template-css.ts) ----------
-
-
-// ---------- Icons ----------
 
 const svg = (body: string) => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">${body}</svg>`;
 const ICONS = {
@@ -296,8 +210,6 @@ const CHIPS: Partial<Record<SlotName, Chip>> = {
 const NEW_IDEA: Chip = { label: "New idea", cls: "c-ni", icon: ICONS.book };
 const PRACTICE: Chip = { label: "Practice", cls: "c-pr", icon: ICONS.target };
 const NOTES: Partial<Record<SlotName, string>> = {
-  // The Challenge page's subtitle says "One (or two) to stretch you."; its chip has no note. The warm-up's instruction
-  // says what it is (WARM_UP_INSTRUCTION): its chip has no note either, never a counting one.
   "spot-the-error": "One move is wrong. Find it, then write the fix.",
   "mixed-set": "Tick the operation, then write the answer.",
   "friday-5": "5 from earlier days.",
@@ -308,8 +220,6 @@ const NOTES: Partial<Record<SlotName, string>> = {
 const chipHtml = (chip: Chip, note?: string) =>
   `<div class="chiprow"><span class="chip ${chip.cls}">${chip.icon ?? ""}<span>${escape(chip.label)}</span></span>${note ? `<span class="side">${escape(note)}</span>` : ""}</div>`;
 
-// ---------- Figures (drawn by code, DESIGN.md section 4 visual models) ----------
-
 const COUNTER = ["#FF6A3D", "#3366F0", "#16A06A"];
 
 export function figureSvg(f: Figure, scale = 1, cell = 30): string {
@@ -319,7 +229,6 @@ export function figureSvg(f: Figure, scale = 1, cell = 30): string {
     case "dots": {
       let x = 0;
       let body = "";
-      // The last `takenAway` dots, counted from the end, are crossed out.
       const total = f.groups.reduce((a, b) => a + b, 0);
       let seen = 0;
       f.groups.forEach((n, g) => {
@@ -336,9 +245,7 @@ export function figureSvg(f: Figure, scale = 1, cell = 30): string {
       return out(Math.max(18, x - 18), rows * 18, body);
     }
     case "ten-frame": {
-      // A second frame beside the first when more than 10 are filled.
       const frames = f.frames ?? (f.filled > 10 ? 2 : 1);
-      // Each part in its own colour, as dots are (orange, then blue); with no parts, every counter blue.
       const colourAt = (i: number) => {
         if (!f.parts) return COUNTER[1];
         let seen = 0;
@@ -355,7 +262,6 @@ export function figureSvg(f: Figure, scale = 1, cell = 30): string {
       return out(cell===40 ? 202 : 152+(frames-1)*166, cell===40 ? 82+(frames-1)*96 : 62, body);
     }
     case "number-line": {
-      // Labels are HTML over the drawing, not SVG text, so the print engine can check them like any text.
       const n = Math.round((f.to - f.from) / f.step);
       const w = cell===40 ? Math.max(320,n*40+20) : 320;
       const at = (v: number) => 10 + ((v - f.from) / (f.to - f.from)) * (w - 20);
@@ -373,7 +279,6 @@ export function figureSvg(f: Figure, scale = 1, cell = 30): string {
       return `<div class="nl" style="width:${Math.round(w * scale)}px;height:${Math.round(76 * scale)}px">${out(w, 74, body)}${labels}</div>`;
     }
     case "blocks": {
-      // Hundreds as 100-squares (a 10 by 10 grid), then tens as rods, then ones.
       let body = "";
       const hundreds = f.hundreds ?? 0;
       for (let h = 0; h < hundreds; h++) {
@@ -388,7 +293,6 @@ export function figureSvg(f: Figure, scale = 1, cell = 30): string {
       return out(x0 + f.tens * 14 + 8 + 3 * 14, 100, body);
     }
     case "pattern": {
-      // Each shape in a 30 px cell; the blank is an empty dashed box to draw in.
       let body = "";
       for (let i = 0; i < f.length; i++) {
         const x = i * 38;
@@ -408,7 +312,6 @@ export function figureSvg(f: Figure, scale = 1, cell = 30): string {
   }
 }
 
-/** One pattern shape, about 26 px across, centred at (x, y). */
 function shapeSvg(shape: string, x: number, y: number, fill: string): string {
   switch (shape) {
     case "circle": return `<circle cx="${x}" cy="${y}" r="12" fill="${fill}"/>`;
@@ -417,7 +320,6 @@ function shapeSvg(shape: string, x: number, y: number, fill: string): string {
     case "diamond": return `<path d="M${x} ${y - 13}L${x + 11} ${y}L${x} ${y + 13}L${x - 11} ${y}Z" fill="${fill}"/>`;
     case "heart": return `<path d="M${x} ${y + 11}C${x - 18} ${y - 1} ${x - 8} ${y - 15} ${x} ${y - 5}C${x + 8} ${y - 15} ${x + 18} ${y - 1} ${x} ${y + 11}Z" fill="${fill}"/>`;
     default: {
-      // A star: five points.
       const pts = Array.from({ length: 10 }, (_, k) => {
         const r = k % 2 === 0 ? 13 : 5.5;
         const a = -Math.PI / 2 + (k * Math.PI) / 5;
@@ -428,29 +330,20 @@ function shapeSvg(shape: string, x: number, y: number, fill: string): string {
   }
 }
 
-/** A worked line, its [given] numbers in blue. */
-/** BC prints numbers from 10 000 up in groups of three with a space (4 digits together, decimals untouched). */
-/** (The BC spaces are gone, D-230: numbers print with commas through `escape`.) */
 export const bcNumbers = (t: string) => t;
-/** Remove a second copy only when the displayed equation already has that exact numeric answer. */
 const singleWorkedAnswer = (line: WorkedLine) => line.replace(/(=\s*)(-?\d[\d, \u00a0]*)([.!?]?)\s+Answer:\s*\[([^\]]+)\]/g,
   (whole, equals: string, result: string, punctuation: string, answer: string) =>
     result.replace(/[,\s]/g, "") === answer.replace(/[,\s]/g, "") ? `${equals}[${answer}]${punctuation}` : whole);
-/** Keep mixed-case names as supplied. Display an all-capitals name in normal title case on the cover. */
 const coverName = (name: string) => name === name.toLocaleUpperCase() ? name.toLocaleLowerCase().replace(/\p{L}+/gu, word => word[0].toLocaleUpperCase() + word.slice(1)) : name;
 
 const worked = (line: WorkedLine) => bcNumbers(escape(printedMinus(singularPlaces(line)))).replace(/\[([^\]]*)\]/g, `<span class="blue">$1</span>`);
 
-// ---------- Questions and their answer regions ----------
-
-/** The characters an answer box must hold, without its separately printed unit. */
 function answerChars(v: AnswerValue | null): number {
   if (!v) return 3;
   if (v.type === "quantity") return valueText({ type: "number", value: v.value }).length;
   return valueText(v).length;
 }
 
-/** Minimum width for longer numeric answers, including signs, decimal points and grouping commas (#1241). */
 function longNumberWidth(v: AnswerValue | null): number {
   if (v?.type !== "number" && v?.type !== "quantity") return 0;
   const written = v.type === "quantity" && v.unit === "$" ? valueText(v).slice(1) : valueText({ type: "number", value: v.value });
@@ -466,7 +359,6 @@ function answerBox(v: AnswerValue | null, band: Band, name: string, minimum = 0)
   return `<span class="ab${numericWidth ? " long-number" : ""}" ${measureAttr(name)} style="width:${width}px${numericWidth ? `;min-width:${numericWidth}px` : ""}"></span>`;
 }
 
-/** The unit word after an answer box ("tiles", "cm"), or "". */
 function unitAfter(p: QuestionPackage): string {
   const v = p.answer?.value;
   if (v?.type === "quantity" && v.unit !== "$") return v.unit;
@@ -478,27 +370,17 @@ export { regionNames };
 const measureAttr = (name: string) => `data-measure="${name}"`;
 
 interface RegionOpts {
-  band: Band; fact?: boolean; // fact: a one-line fact row keeps lettered options in its sentence (#1215)
-  /** Work box height: a number, or "fill" for the rest of a card. */
+  band: Band; fact?: boolean;
   work?: number | "fill";
-  /** Calculation space in a practice or review grid. */
   compactWork?: boolean;
   minimumWork?: number;
-  /** Show a box region's label before it ("ANSWER", "a)"). */
   labels?: boolean;
-  /** Leave out the unit word after a box (a parent-led card has no room; its question names the unit). */
   noUnits?: boolean;
-  /** Writing lines with no label (the item's text is their prompt). */
   bare?: boolean;
-  /** A picture region drawn as this figure (a parent-led card's squares to colour). */
   figure?: Figure | null;
-  /** Leave out the "Tick one" hint beside a tick strip (Spot the error at U1 to U9). */
   noTick?: boolean;
-  /** Only the choice regions ("only"), or everything but them ("skip"): a Challenge card prints its choices beside its question. */
   choices?: "only" | "skip";
-  /** A region printed elsewhere (a comparison's box sits between its two numbers). */
   skip?: string;
-  /** A card's action row: a long word answer's box comes after the work space, at the right (#1212). */
   answerLast?: boolean;
 }
 
@@ -513,15 +395,10 @@ function regionHtml(q: DraftQuestion, r: AnswerRegion, name: string, o: RegionOp
     }
     case "choice": {
       if (r.mark === "circle") {
-        // A pattern's choices are its shapes: drawn, not written (a word such as "triangle" at the fact size is too wide
-        // for a card, and a child circles the shape).
         const shapes = r.choices.every((c) => (PATTERN_SHAPES as readonly string[]).includes(c));
         const choice = (c: string) => (shapes ? `<svg class="pic" width="30" height="30" viewBox="0 0 32 32" aria-label="${escape(c)}">${shapeSvg(c, 16, 16, "#44444C")}</svg>` : escape(c));
-        // Choices in words ("less than 5", "not equal", "cats") stack in the body type: a card has no room for them in
-        // a row at the size of a fact.
         const words = !shapes && r.choices.some((c) => /[a-z]{2}/i.test(c));
         const circled = (o.fact ? null : letteredHtml(q.package.text, r, at, (w) => keepHyphens(bcNumbers(escape(printedMinus(singularPlaces(w))))))) ?? `<span class="circ${words ? " words" : ""}${likelihood(r) ? " likelihood" : ""}" ${at}>${r.choices.map((c) => `<span class="co">${choice(c)}</span>`).join("")}</span>`;
-        // (Unless the question says it: "Circle yes or no.")
         return o.band.cueChoices && !/\bcircle\b/i.test((o.fact ? null : letteredRegion(q.package.text, r))?.stem ?? q.package.text) ? `<span class="rg"><span class="t1" data-measure="cue-${q.number}-${r.id}"><span>Circle one</span></span>${circled}</span>` : circled;
       }
       const choices = r.choices.map((c) => `<span class="ch"><i class="tb"></i><span>${escape(c)}</span></span>`).join("");
@@ -532,13 +409,10 @@ function regionHtml(q: DraftQuestion, r: AnswerRegion, name: string, o: RegionOp
     case "work": {
       if (o.compactWork && o.band.consistentLayout) return `<div class="work-space" ${at} style="min-height:${Math.max(32, questionWorkSpace(q.package))}px"></div>`;
       const h = o.minimumWork !== undefined ? `height:${o.minimumWork}px;--work-min:${o.minimumWork}px` : o.work === "fill" ? "" : `height:max(${o.work ?? 80}px,var(--work-min,64px))`;
-      // The page's instruction names this question: its own "Show your work" says it again (Savar, book 1 review).
       const repeated = !!o.band.instructed?.has(q.number) && /^show your work$/i.test(r.label.trim());
       return `<div class="wb" ${at} style="${h}">${repeated ? "" : `<span class="lab">${escape(r.label)}</span>`}</div>`;
     }
     case "lines": {
-      // A written-reason item's prompt is its question text; the lines need no label of their own, nor a label the
-      // question already asks ("... How do you know?").
       const bare = o.bare || q.package.text.toLowerCase().includes(r.label.toLowerCase());
       return `<div class="ln" ${at}>${bare ? "" : `<div class="lp">${escape(r.label)}</div>`}${"<i></i>".repeat(LINES)}</div>`;
     }
@@ -551,15 +425,11 @@ function regionHtml(q: DraftQuestion, r: AnswerRegion, name: string, o: RegionOp
   }
 }
 
-/** The three likelihood words ("never", "sometimes", "always"), circled in a row. */
 const likelihood = (region: AnswerRegion) => region.kind === "choice" && region.choices.join(",") === "never,sometimes,always";
 
-/** A box or choice in the question's row; a long word answer ("the square root") and the three likelihood words take
- * their own row under the question, never a narrow column of text. */
 const inRow = (region: AnswerRegion) => (region.kind === "box" || region.kind === "choice")
   && !(region.kind === "box" && region.answer?.type === "text" && region.answer.value.length > 8) && !likelihood(region);
 
-/** The regions of a question in a count or an order: printed among its terms, not beside its text. */
 function termRegions(q: DraftQuestion): Set<string> {
   const checks = packageItem(q.package).checks;
   const ids = new Set<string>();
@@ -570,25 +440,16 @@ function termRegions(q: DraftQuestion): Set<string> {
   return ids;
 }
 
-/** A line item's shape: a count under its sentence, a count or a places grid across both columns. */
 function lineShape(q: DraftQuestion, band: Band) {
   const checks = packageItem(q.package).checks;
   const sequence = checks.some((c) => c.kind === "sequence");
   const places = checks.some((c) => c.kind === "places");
   const placesWide = !!band.consistentLayout && places && packageItem(q.package).regions.length > 4;
-  // A sequence under a sentence ("Count on. What are the next two numbers?") prints on its own line under it, so the
-  // sentence keeps the width (never a narrow column of one word a line).
   const below = sequence && !!band.consistentLayout && q.package.text.length > 16;
-  // Four boxes or more do not fit half a page's width: the count takes the whole row.
   const wide = below && wideSequence(q);
   return { sequence, places, placesWide, below, wide };
 }
 
-/**
- * The regions of a question that sit in a row (boxes, choices) and those that take the full width (work, lines,
- * pictures). A sequence prints its terms in order, its boxes in the blanks: "3, 4, [ ], 6". An order item prints the
- * numbers to put in order before its boxes: "4, 9, 2 → [ ] [ ] [ ]".
- */
 function regionsSplit(q: DraftQuestion, o: RegionOpts): { inline: string; full: string } {
   let inline = "";
   let full = "";
@@ -608,7 +469,6 @@ function regionsSplit(q: DraftQuestion, o: RegionOpts): { inline: string; full: 
   }
   const order = packageItem(q.package).checks.find((c) => c.kind === "order");
   if (order && o.choices !== "only") {
-    // The numbers, then the boxes in one row that never breaks: a parent-led card has room for 4 (the generator's limit).
     const boxes = order.regions.flatMap((id) => names.filter((n) => n.region.id === id)).map((x) => regionHtml(q, x.region, x.name, o)).join("");
     order.regions.forEach((id) => inSequence.add(id));
     inline += `<span class="seq"><span class="qm">${escape(order.numbers.map(valueText).join(", "))}</span><span class="qm">→</span></span><span class="obx">${boxes}</span>`;
@@ -627,26 +487,18 @@ function regionsSplit(q: DraftQuestion, o: RegionOpts): { inline: string; full: 
   return { inline, full };
 }
 
-/** The question's text, marked as its content. */
-/** A word with a hyphen ("ten-frame") never breaks at it: the line breaks before the word. */
 const keepHyphens = (html: string) => html.replace(/\b([A-Za-z]+(?:-[A-Za-z]+)+)\b/g, `<span style="white-space:nowrap">$1</span>`);
 const text = (q: DraftQuestion, cls = "qt", more = "", whole = false) => `<span class="${cls}" ${mark.questionContent(q.number)}>${keepHyphens(bcNumbers(escape(printedMinus(singularPlaces(whole ? q.package.text : letteredStem(q.package.text, packageItem(q.package).regions))))))}${more ? ` ${escape(more)}` : ""}</span>`;
 const isMath = (s: string) => /^[\d\s+−×÷=?.,()/$¢a-z]*$/i.test(s) && /\d/.test(s) && !/[a-z]{3,}/i.test(s);
 const qtext = (q: DraftQuestion) => text(q, isMath(q.package.text) ? "qm" : "qt");
 
-/**
- * A comparison written "Write < or >: 278 ? 578" with one answer box (#1212): the box prints between the two numbers
- * ("278 [ ] 578"), so a child sees which number each side of the symbol means. Null for any other question.
- */
 export function comparisonOf(q: DraftQuestion): { prefix: string; left: string; right: string; region: string } | null {
   const m = /^([^?:]*[<>][^?:]*:)\s*(\S+)\s*\?\s*(\S+)$/.exec(q.package.text.trim());
   const boxes = packageItem(q.package).regions.filter((r) => r.kind === "box");
   return m && boxes.length === 1 ? { prefix: m[1], left: m[2], right: m[3], region: boxes[0].id } : null;
 }
 
-/** A comparison's question with its answer box between the two numbers: the box is inside the question's content. */
 function comparisonHtml(q: DraftQuestion, band: Band): { html: string; region: string } | null {
-  // (A saved legacy page keeps its layout and its printed answer order.)
   const cmp = band.consistentLayout ? comparisonOf(q) : null;
   const named = cmp && regionNames(q).find((x) => x.region.id === cmp.region);
   if (!cmp || !named) return null;
@@ -655,32 +507,26 @@ function comparisonHtml(q: DraftQuestion, band: Band): { html: string; region: s
   return { region: cmp.region, html: `<span class="qt" ${mark.questionContent(q.number)}>${escape(cmp.prefix)} <span class="cmp">${num(cmp.left)}${box}${num(cmp.right)}</span></span>` };
 }
 
-/** A count with five terms or more (four boxes): half a page's width does not hold it. */
 const wideSequence = (q: DraftQuestion) => ((packageItem(q.package).checks.find((c) => c.kind === "sequence") as { terms?: unknown[] } | undefined)?.terms?.length ?? 0) >= 5;
 
-/** A question in a line: its number, its text, its boxes at the right, then any work box or writing lines under it. */
 function lineItem(q: DraftQuestion, band: Band, hint?: WorkedLine | null, work = 80, figure?: Figure | null): string {
   const pictured = packageItem(q.package).regions.some((r) => r.kind === "picture");
   const { sequence, places, placesWide, below, wide } = lineShape(q, band);
   const columns = Math.min(placesWide ? 9 : 4,packageItem(q.package).regions.length);
   const compare = comparisonHtml(q, band);
   const split = regionsSplit(q, { band, work, compactWork: true, labels: true, bare: packageItem(q.package).format === "written-reason", figure: pictured ? figure : null, skip: compare?.region });
-  // A picture the child reads (dots to count, a pattern) sits under the question, before any work box.
   const inline = split.inline;
   const full = (figure && !pictured ? `<div class="picr">${figureSvg(figure,1,band.consistentLayout ? 40 : 30)}</div>` : "") + split.full;
   return `<div class="q${compare ? " cmp-item" : ""}${sequence ? " seq-item" : ""}${below ? " seq-below" : ""}${wide ? " seq-wide" : ""}${places ? " places-item" : ""}${placesWide ? " places-wide" : ""}" ${mark.question(q.number)}><span class="n">${questionNumber(q.number)}</span><span class="qb">${compare?.html ?? qtext(q)}${hint ? ` <span class="qm">${worked(hint)}</span>` : ""}</span>`
     + `<span class="rgs"${places ? ` style="--places:${columns}"` : ""}>${inline}</span>${full ? `<div class="full">${full}</div>` : ""}</div>`;
 }
 
-/** A fact in a grid: small grey number, the fact, the box. */
 function factItem(q: DraftQuestion, band: Band): string {
-  const { inline } = regionsSplit(q, { band, fact: true }); // (a fact row keeps its lettered question whole, #1215)
-  // (The measured layout: the number in the page's number style, on the fact's baseline.)
+  const { inline } = regionsSplit(q, { band, fact: true });
   if (band.consistentLayout) return `<div class="q" ${mark.question(q.number)}><span class="fl"><span class="n">${questionNumber(q.number)}</span>${text(q, "qm", "", true)}</span>${inline}</div>`;
   return `<div class="q" ${mark.question(q.number)}><span class="gn">${questionNumber(q.number)}</span>${text(q, "qm", "", true)}${inline}</div>`;
 }
 
-/** A sum in columns (whole-number add, subtract and multiply), the answer box under the rule. */
 function columnItem(q: DraftQuestion, band: Band): string {
   const op = q.package.operation;
   if (!op || !(op.kind === "add" || op.kind === "subtract" || op.kind === "multiply")) return lineItem(q, band);
@@ -693,13 +539,10 @@ function columnItem(q: DraftQuestion, band: Band): string {
 }
 
 function wideColumn(q: DraftQuestion, band: Band): boolean {
-  // Two 328px tracks on measured pages, four 160px tracks on legacy pages.
-  // Leave 22px for the question number, 10px for the gap and room for an optional block border.
   const available = (band.consistentLayout ? 328 : 160) - 34;
   return packageItem(q.package).regions.some(r => r.kind === "box" && longNumberWidth(r.answer) > available);
 }
 
-/** A question in a card: number badge, text, its boxes, then work or lines. */
 function cardItem(q: DraftQuestion, band: Band, work: number | "fill" = 80, cls = "card", figure?: Figure | null): string {
   const pictured = packageItem(q.package).regions.some((r) => r.kind === "picture");
   const split = regionsSplit(q, { band, work, labels: true, figure: pictured ? figure : null });
@@ -708,13 +551,7 @@ function cardItem(q: DraftQuestion, band: Band, work: number | "fill" = 80, cls 
   return `<div class="${cls}" ${mark.question(q.number)}><div class="q"><span class="badge">${questionNumber(q.number)}</span><span class="qb">${qtext(q)}</span><span class="rgs">${inline}</span></div>${full ? `<div class="q" style="margin-top:10px">${full}</div>` : ""}</div>`;
 }
 
-/**
- * A parent-led item: the short instruction the parent reads (up to 3 lines, D-201), a picture, the big answer. A
- * question the child answers by circling has a pencil; there is no read-aloud mark (D-201: the grown-up line already
- * says to read each line aloud).
- */
 function parentItem(q: DraftQuestion, band: Band, figure: Figure | null | undefined): string {
-  // A picture region is the figure itself (squares to colour); any other figure sits beside the answer.
   const pictured = packageItem(q.package).regions.some((r) => r.kind === "picture");
   const { inline, full } = regionsSplit(q, { band, work: 80, noUnits: true, figure: pictured ? figure : null });
   const icon = packageItem(q.package).regions.some((r) => r.kind === "choice") ? `<span class="ico">${ICONS.pencil}</span>` : "";
@@ -722,29 +559,21 @@ function parentItem(q: DraftQuestion, band: Band, figure: Figure | null | undefi
     + `<div class="pb">${figure && !pictured ? figureSvg(figure,1,band.consistentLayout ? 40 : 30) : ""}<div class="q">${inline}${full}</div></div></div>`;
 }
 
-// ---------- Slots ----------
-
 interface Ctx {
   page: DraftPage;
   c: DayContent;
   band: Band;
   q: (n: number) => DraftQuestion;
   six: boolean;
-  /** The page's one Review heading, block by block (reviewLayout, which pagePlan reads too). */
   review: ReviewLayout[];
 }
 
-/** Each block's part in the page's one Review heading (reviewLayout). */
 export interface ReviewLayout {
-  /** The page has not said "Review" yet when the block starts. */
   open: boolean;
-  /** The block prints the Review pill (a "remember-these" block that is not the page's first). */
   pill: boolean;
-  /** Where the block's review questions start a grid of their own under a Review label; -1 for one grid. */
   at: number;
 }
 
-/** Slots whose questions print through blockHtml's `list`, the one place a block's review questions can take their own grid. */
 function listsQuestions(slot: SlotName, parent: boolean): boolean {
   switch (slot) {
     case "warm-up": case "remember-these": case "finish-these": case "on-your-own": case "practice-row": case "unit-b-practice":
@@ -757,12 +586,6 @@ function listsQuestions(slot: SlotName, parent: boolean): boolean {
   }
 }
 
-/**
- * The page's one Review heading (Savar, 2026-11-09: "Remember these" reads "Review", and never twice on a page), decided
- * once for the printed page (blockHtml) and the fit check's plan (pagePlan): the heading is open until a label or pill
- * prints it, or closed from the start when the page title already says it ("Review", "Mixed review"). A block whose
- * review questions come after the heading was said keeps them in its one grid.
- */
 export function reviewLayout(page: DraftPage): ReviewLayout[] {
   const c = page.content;
   if (c?.kind !== "day") return [];
@@ -781,7 +604,6 @@ export function reviewLayout(page: DraftPage): ReviewLayout[] {
   });
 }
 
-/** A block's teaching strips (#1214): a method pair worked on one question, or the words a question uses. */
 function introHtml(b: Block, i: number): string {
   const way = (m: { label: string; lines: string[] }, n: number) => `<div class="in"><div class="lab">Method ${n + 1} · ${escape(m.label)}</div><div class="wk">${m.lines.map((l) => worked(l.replace(/\.$/, ""))).join(" · ")}</div></div>`;
   return (b.intro ?? []).map((s, k) => `<div class="panel p-ni intro" data-measure="panel-intro-${i}-${k}">${s.kind === "methods"
@@ -794,17 +616,13 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
   const qs = b.items.map(ctx.q);
   const prev = c.blocks[i - 1]?.slot;
   const parent = band.name === "parent";
-  // A step page's review questions print under their own "Remember these" label (the U16 review: earlier steps mixed into
-  // the page's practice read as off-topic).
   const finalCheckItem = ["friday-5", "mini-test"].includes(b.slot) ? qs.at(-1)?.number : undefined;
-  // Each grid carries its row count (--rows): a page that grows its rows to fill it gives every row the same share.
   const grid = (cls: string, part: DraftQuestion[]) => {
     const wide = (n: number) => cls === "cols" ? wideColumn(ctx.q(n), band)
       : cls === "two" && (n === finalCheckItem || ((s) => s.wide || s.placesWide)(lineShape(ctx.q(n), band)));
     return `<div class="${cls}" style="--rows:${gridRows(part.map((q) => q.number), cls === "list" ? 1 : 2, wide).length}">`;
   };
   const list = (render: (q: DraftQuestion, k: number) => string, cls = "list") => {
-    // (With the page's Review heading already said, the block's review questions continue its grid.)
     const at = ctx.review[i]?.at ?? -1;
     const part = (start: number, end?: number) => {
       const questions = qs.slice(start, end);
@@ -837,7 +655,6 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
       if (parent) return chip() + items();
       return chip() + `<div class="panel p-fx"><div class="inner">${qs.map((q, k) => cardItem(q, band, 80, "card", b.figures?.[k])).join("")}</div></div>`;
     case "in-your-head":
-      // (Savar, 2026-11-04: "In your head" said nothing; mental math says what to do.)
       return `<div class="panel p-hd"><div class="lab">${escape(b.label && !/^in your head$/i.test(b.label) ? b.label : "Mental math")}</div><div class="note-mm" data-measure="note-${i}">Work it out without writing it down.</div><div class="list" style="margin-top:10px">${qs.map((q) => lineItem(q, band)).join("")}</div></div>`;
     case "remember-these": {
       const pill = !!ctx.review[i]?.pill;
@@ -849,7 +666,6 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
     case "worked-example": {
       const head = prev === "try-first" ? "" : chipHtml(NEW_IDEA, b.note);
       const label = `<div class="lab">Worked example${b.label && !/^example$/i.test(b.label) ? ` · ${escape(b.label)}` : ""}</div>`;
-      // A Watch out line is a note under the example: smaller and lighter (Savar, 2026-11-04).
       const note = (t: string) => `<span class="${/^Watch out:/.test(t) ? "wo" : ""}">${escape(t)}</span>`;
       const ways = b.methods && b.methods.length > 0
         ? `<div class="ways" style="grid-template-columns:repeat(${b.methods.length},minmax(0,1fr))">${b.methods.map((m, k) => `<div class="in"><div class="lab">Method ${k + 1}${m.label ? ` · ${escape(m.label)}` : ""}</div><div class="wk">${m.lines.map(worked).join("<br>")}</div></div>`).join("")}</div>`
@@ -868,7 +684,6 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
         + (isWarmUpPage(c) ? `<span class="t1"><span>Tick one</span><i>✓</i></span>` : "");
       if (!c.consistentLayout) {
 
-      // Full width at every level: Sam's work, the yes/no strip and the fix box do not fit a half-width parent card.
       return `<div class="lab">SPOT THE ERROR</div><div class="outl">`
         + qs.map((q) => {
           const names = regionNames(q);
@@ -882,7 +697,6 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
 
       }
 
-      // Full width at every level: Sam's work, the yes/no strip and the fix box do not fit a half-width parent card.
       return `<div class="lab">SPOT THE ERROR</div><div class="outl">`
         + qs.map((q) => {
           const names = regionNames(q);
@@ -894,19 +708,15 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
     }
 
     case "watch-one": {
-      // The chip above already says "Read the example, then try it.": the box does not say it again (Cedric and Savar,
-      // 2026-11-09); a box label of its own ("Increasing rule") stays.
       const own = b.label && !/^example$/i.test(b.label) ? escape(b.label) : "";
       const said = /^read the example/i.test(b.note ?? "");
       const exampleLabel = said ? (own ? `<div class="lab">${own}</div>` : "") : `<div class="lab">Read the example${own ? ` · ${own}` : ""}</div>`;
       return chipHtml(PRACTICE, b.note) + `<div class="panel p-pr" data-measure="panel-${i}" style="display:flex;flex-direction:column;gap:8px">${exampleLabel}<div class="wk">${(b.lines ?? []).map(worked).join("<br>")}</div>${b.explain ? `<span class="${/^Watch out:/.test(b.explain) ? "wo" : ""}">${escape(b.explain)}</span>` : ""}</div>`;
     }
     case "finish-these":
-      // (A block of review only prints "Remember these" alone, never under "Getting started" as the page's skill.)
       return (allReview && !!ctx.review[i]?.open ? "" : `<div class="lab" data-measure="heading-${i}">Getting started</div>`) + items(c.consistentLayout || ctx.six ? "two" : "list");
     case "on-your-own": {
       const head = prev === "finish-these" ? (allReview && !!ctx.review[i]?.open ? "" : `<div class="lab" data-measure="heading-${i}">On your own</div>`) : chipHtml(PRACTICE, b.note);
-      // Column sums on the 8-page day; the 6-page practice page lists them, as in the sample (DESIGN.md 7.2).
       const columns = band.name === "mid" && !parent && !ctx.six && qs.length > 0 && !b.figures?.some(Boolean) && qs.every((q) => ["add", "subtract", "multiply"].includes(q.package.operation?.kind ?? "") && packageItem(q.package).regions.length === 1 && !questionWorkSpace(q.package));
       return head + (columns ? list((q) => columnItem(q, band), "cols") : items(c.consistentLayout || ctx.six ? "two" : "list"));
     }
@@ -920,7 +730,6 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
     case "solve-it-two-ways":
       return qs.map((q) => {
         const names = regionNames(q);
-        // Each work area names a way to do it (#482 review at db3b1a0: two methods asked, none shown).
         const ways = twoWaysMethods(q.package);
         const works = names.filter((x) => x.region.kind === "work").map((x, k) => regionHtml(q, ways && x.region.kind === "work" ? { ...x.region, label: `Method ${k + 1}: ${ways[k] ?? ""}`.trim() } : x.region, x.name, { band, work: 110, ...(c.consistentLayout ? { minimumWork: Math.max(102, questionWorkSpace(q.package) + 38) } : {}) })).join("");
         const boxes = names.filter((x) => x.region.kind === "box").map((x) => regionHtml(q, x.region, x.name, { band, labels: true })).join("");
@@ -932,8 +741,6 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
         const work = names.filter((x) => x.region.kind === "work").map((x) => regionHtml(q, x.region, x.name, { band, work: c.consistentLayout ? workMinimum(c.level) : band.name === "early" && qs.length===2 ? 120 : 88 })).join("");
         const boxes = names.filter((x) => x.region.kind === "box" || x.region.kind === "choice").map((x) => regionHtml(q, x.region, x.name, { band, labels: true })).join("");
         const fig = b.figures?.[k];
-        // A question with nothing to work out (true or false, a choice) circles its answer beside its text: no empty
-        // work area (the U4 review).
         if (!work && c.consistentLayout) return `<div class="story nowork" ${mark.question(q.number)}><div class="head"><span class="sn">${questionNumber(q.number)}</span><span class="qb">${text(q)}</span>${fig ? figureSvg(fig,1,40) : ""}${boxes}</div></div>`;
         return `<div class="story" ${mark.question(q.number)}><div class="head"><span class="sn">${questionNumber(q.number)}</span><span class="qb">${text(q)}</span>${fig ? figureSvg(fig,1,c.consistentLayout ? 40 : 30) : ""}</div><div class="act">${work}${boxes}</div></div>`;
       }).join("");
@@ -946,7 +753,6 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
       if (b.label === "Likelihood words") return chip(undefined, b.note) + `<div class="panel p-ni" data-measure="panel-${i}"><div class="lab">Likelihood words</div><div>${escape(b.explain ?? "")}</div></div>`;
       const fig = b.figure ? figureSvg(b.figure,1,c.consistentLayout ? 40 : 30) : "";
       const why = b.explain?.trim() ? `<div class="why"><div class="lab">What's going on</div><span>${escape(b.explain)}</span></div>` : "";
-      // The chip above says "Remember": a box label that says it again is left out (Savar, 2026-11-09).
       const label = (b.label ?? "").trim() && b.label!.trim().toLowerCase() !== CHIPS.reminder!.label.toLowerCase() ? `<div class="lab">${escape(b.label!)}</div>` : "";
       return chip(undefined, b.note) + `<div class="panel p-ni" data-measure="panel-${i}"><div class="fig2"><div style="display:flex;flex-direction:column;gap:8px">${label}${fig}<div class="wk">${(b.lines ?? []).map(line => worked(singleWorkedAnswer(line))).join("<br>")}</div></div>${why}</div></div>`;
     }
@@ -968,12 +774,8 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
     case "friday-5": case "unit-check": case "mini-test": case "already-know-it":
       return chip() + items(parent ? "pcards" : c.consistentLayout || qs.length>5 ? "two" : "list");
     case "show-what-you-know": case "level-test": {
-      // The test and the celebration fill their page: each item is a card in a grid whose rows share the room left
-      // under the chip, and its work area grows into its card (an item with no work region gets a plain one).
       if (parent) return chip() + list((q, k) => parentItem(q, band, b.figures?.[k]), `pcards fill`);
       const cols = qs.length <= 3 ? 1 : 2;
-      // Every row is full: a wide card takes its row, and a half card left alone in its row takes the row too (the real U4
-      // sample: rows with one half card and an empty half).
       const wide = qs.map((q) => cols > 1 && c.consistentLayout && wideSequence(q));
       const full = new Set<number>();
       if (cols > 1 && c.consistentLayout) {
@@ -988,12 +790,8 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
         const compare = comparisonHtml(q, band);
         const measured = !!c.consistentLayout;
         const { inline, full: area } = regionsSplit(q, { band, work: "fill", labels: true, skip: compare?.region, answerLast: measured, choices: measured ? "skip" : undefined });
-        // A work area only for an item that needs working (the U4 review, item 10), on the measured layout. It carries no
-        // label: the page's work line says it (#1212).
         const work = area || (measured ? "" : `<div class="wb"></div>`);
         if (!measured) return `<div class="tc"${wide[k] || full.has(k) ? ` style="grid-column:1/-1"` : ""} ${mark.question(q.number)}><div class="q"><span class="badge">${questionNumber(q.number)}</span><span class="qb">${qtext(q)}</span><span class="rgs">${inline}</span></div>${work}</div>`;
-        // Measured layout: the question, any choices at its right, then every answer box at the bottom right of the card,
-        // beside the work space when it has one (#1212: one place for the boxes of every card).
         const choices = regionsSplit(q, { band, labels: true, choices: "only" });
         const act = work + inline;
         return `<div class="tc"${wide[k] || full.has(k) ? ` style="grid-column:1/-1"` : ""} ${mark.question(q.number)}><div class="q"><span class="badge">${questionNumber(q.number)}</span><span class="qb">${compare?.html ?? qtext(q)}</span>${choices.inline + choices.full ? `<span class="rgs">${choices.inline}${choices.full}</span>` : ""}</div>${act ? `<div class="act">${act}</div>` : ""}</div>`;
@@ -1002,7 +800,6 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
     case "challenge": {
       const side = ctx.six && qs.length === 2;
       if (!c.consistentLayout) {
-        // A saved legacy page keeps its layout (its printed answer order is what the parent answer key reads).
         return chip() + `<div class="chs${side ? " side2" : ""}">${qs.map((q) => {
           const { inline, full } = regionsSplit(q, { band, work: "fill" });
           return `<div class="chc" ${mark.question(q.number)}><div class="top"><span class="badge">${questionNumber(q.number)}</span><span class="qb">${text(q)}</span>${inline}</div>${full}</div>`;
@@ -1026,50 +823,30 @@ function blockHtml(b: Block, i: number, ctx: Ctx): string {
   }
 }
 
-/**
- * A Challenge card (#1212): the question at the top, any yes or no and true or false choices at its right, then the
- * work space with the answer box at the bottom right. The box carries no label ("Show your work" is on the page's work
- * line), and a written reason's prompt ("How do you know?") is part of the question, never a label inside the card.
- */
 function challengeCard(q: DraftQuestion, band: Band, work: number | "fill"): string {
   const asked = q.package.text.toLowerCase();
   const prompts = regionNames(q).flatMap((x) => x.region.kind === "lines" && !asked.includes(x.region.label.toLowerCase()) ? [x.region.label] : []);
   const beside = regionsSplit(q, { band, work, choices: "only" });
   const { inline, full } = regionsSplit(q, { band, work, choices: "skip", bare: true, answerLast: true });
-  // A card whose work the instruction asks for: its question shaded, its work space white (Savar, book 1 review).
   const plain = full && band.instructed?.has(q.number) ? " plain" : "";
   const choices = beside.inline + beside.full;
   const act = full + inline;
   return `<div class="chc${full ? plain : " nowork"}" ${mark.question(q.number)}><div class="top"><span class="badge">${questionNumber(q.number)}</span><span class="qb">${text(q, "qt", prompts.join(" "))}</span>${choices ? `<span class="rgs">${choices}</span>` : ""}</div>${act ? `<div class="act">${act}</div>` : ""}</div>`;
 }
 
-// ---------- The page plan (what the layout checks know from the template) ----------
-
-/** A question's answer regions printed beside its first line: how they line up with it, and how far in from the
- * question's right edge their column's edge is. */
 export interface BesideAnswers {
-  /** The measured names of the regions, by their role (never by where they printed). */
   regions: string[];
-  /** Longer numeric boxes may wrap below the stem when the line is too narrow. */
   wrap?: string[];
-  /** "top": each box's top at the first line's top, each circle target on its baseline; "centre": a one-line fact's box
-   * centred on it. */
   align: "top" | "centre";
-  /** CSS pixels from the question's measured right edge to its column's edge (a card's border and padding). */
   inset: number;
 }
 
-/** A day page as its template lays it out (src/lib/workbook-layout-check.ts reads it). */
 export interface PagePlan {
-  /** The questions of each printed row with more than one question in it, in reading order. */
   rows: number[][];
-  /** The questions whose answers print beside their first line. */
   beside: Map<number, BesideAnswers>;
-  /** A half-width question with no partner in its grid row. */
   incomplete?: number[];
 }
 
-/** Items placed in a grid of `cols` columns, `wide` ones across the whole row (CSS grid's auto-placement). */
 function gridRows(items: number[], cols: number, wide: (n: number) => boolean = () => false): number[][] {
   const rows: number[][] = [];
   let row: number[] = [];
@@ -1082,10 +859,6 @@ function gridRows(items: number[], cols: number, wide: (n: number) => boolean = 
   return rows;
 }
 
-/**
- * The plan of a day page on the measured layout: which questions share a printed row (each slot's grid, as blockHtml
- * lays it out) and which answers print beside each question's first line, by their role. Null for any other page.
- */
 export function pagePlan(page: DraftPage): PagePlan | null {
   const c = page.content;
   if (!c || c.kind !== "day" || !c.consistentLayout) return null;
@@ -1098,7 +871,6 @@ export function pagePlan(page: DraftPage): PagePlan | null {
   const incomplete: number[] = [];
   const answers = (n: number, align: BesideAnswers["align"], inset: number, kind?: AnswerRegion["kind"]) => {
     const q = byNumber.get(n);
-    // (A comparison prints its box between its numbers: it is not beside its first line.)
     if (!q || comparisonOf(q)) return;
     const terms = termRegions(q);
     const inline = regionNames(q).filter((x) => !terms.has(x.region.id) && inRow(x.region) && !letteredRegion(q.package.text, x.region) && (!kind || x.region.kind === kind));
@@ -1108,15 +880,12 @@ export function pagePlan(page: DraftPage): PagePlan | null {
   const line = (n: number) => {
     const q = byNumber.get(n);
     const shape = q ? lineShape(q, band) : null;
-    // (A count under its sentence or a places grid prints its answers under the text.)
     if (shape && !shape.below && !shape.places) answers(n, "top", 0);
   };
   const wideLine = (n: number) => { const q = byNumber.get(n); return !!q && (lineShape(q, band).wide || lineShape(q, band).placesWide); };
   const review = reviewLayout(page);
   for (const [i, b] of c.blocks.entries()) {
     const items = b.items.filter((n) => byNumber.has(n));
-    // A block's review questions print in a grid of their own under "Review", unless the page said it already (the
-    // printed page's decision, reviewLayout).
     const at = review[i]?.at ?? -1;
     const parts = at <= 0 ? [items] : [items.slice(0, at), items.slice(at)];
     const grid = (cols: number, wide?: (n: number) => boolean) => parts.forEach(p => {
@@ -1139,7 +908,6 @@ export function pagePlan(page: DraftPage): PagePlan | null {
         else { grid(2, wideLine); items.forEach(line); }
         break;
       case "on-your-own": case "practice-row": {
-        // (blockHtml: column sums, their boxes under the rule, when every question is one sum to work.)
         const qs = items.map((n) => byNumber.get(n)!);
         const sums = band.name === "mid" && !(six && b.slot === "on-your-own") && qs.length > 0 && !b.figures?.some(Boolean)
           && qs.every((q) => ["add", "subtract", "multiply"].includes(q.package.operation?.kind ?? "") && packageItem(q.package).regions.length === 1 && !questionWorkSpace(q.package));
@@ -1153,16 +921,13 @@ export function pagePlan(page: DraftPage): PagePlan | null {
         if (parent) cards(); else if (items.length >= 2) lines(); else items.forEach(line);
         break;
       case "mixed-set":
-        // The operation and answer print in numbered steps under the story, not beside its first line.
         grid(2);
         break;
       case "picture-stories": cards(); break;
       case "show-what-you-know": case "level-test": {
         if (parent) { cards(); break; }
         const cols = items.length <= 3 ? 1 : 2;
-        // (blockHtml: a wide count takes its row, and a half card left alone in its row takes the row too.)
         rows.push(...gridRows(items, cols, (n) => wideSequence(byNumber.get(n)!)));
-        // (Every answer box is at the foot of its card; only choices print beside the first line.)
         items.forEach((n) => answers(n, "top", 15, "choice"));
         break;
       }
@@ -1182,10 +947,7 @@ export function pagePlan(page: DraftPage): PagePlan | null {
   return { rows: rows.filter((r) => r.length > 1), beside, incomplete };
 }
 
-/** Slots that take the free room of their page: their cards and work areas grow into it. */
 const GROW = new Set<SlotName>(["challenge", "show-what-you-know", "level-test"]);
-
-// ---------- Pages ----------
 
 const bindingSide = (page: DraftPage) => page.number % 2 ? "left" : "right";
 const scanMarks = `<i class="scan tl" ${mark.scanMark("tl")}></i><i class="scan tr" ${mark.scanMark("tr")}></i><i class="scan bl" ${mark.scanMark("bl")}></i><i class="scan br" ${mark.scanMark("br")}></i>`;
@@ -1196,8 +958,6 @@ function footer(page: DraftPage, parts: PageParts, id: string): string {
 }
 
 function dayPage(page: DraftPage, parts: PageParts, c: DayContent): string {
-  // (`page` is the printed page: its subtitle is the instruction printedInstruction prints; its work line names the
-  // questions to show work for.)
   const work = workbookWorkLine(page);
   const band:Band = {...bandOf(c.level),consistentLayout:c.consistentLayout,
     instructed: new Set(work ? workQuestionNumbers(page) : []), cueChoices: isWarmUpPage(c)};
@@ -1218,57 +978,37 @@ function dayPage(page: DraftPage, parts: PageParts, c: DayContent): string {
     + `<p class="st" ${mark.slot("subtitle")}>${escape(c.subtitle)}</p>`
     + (work ? `<p class="sw"><b ${mark.slot("work-line")}>${escape(work)}</b></p>` : "")
     + (c.level <= 3 && c.grownUp ? `<p class="gu" ${mark.slot("grown-up")}><b>For the grown-up:</b> ${escape(c.grownUp)}</p>` : "") + `</header>`;
-  // A Challenge block takes the free room of its page: its work boxes grow into it (DESIGN.md section 4).
-  // (A block's rows: the sum of its grids' --rows, so blocks grow by their rows too.)
   const blockRows = (html: string) => [...html.matchAll(/class="(?:two|cols|list|facts|pcards|pcards fill|mxs)" style="--rows:(\d+)"/g)].reduce((n, m) => n + Number(m[1]), 0) || 1;
   const blocks = c.blocks.map((b, i) => {
     let html = blockHtml(b, i, ctx);
     const partialExtra = b.extra && !wholePageExtra;
     if (partialExtra) {
-      // Label the visible optional group, never the shared page-type chip row.
       const badge = `<span data-measure="chipbadge-extra-${i}" class="chip c-rv c-extra-inline"><span>Extra</span></span>`;
       if (/<(?:div|span) class="lab"[^>]*>/.test(html)) html = html.replace(/(<(div|span) class="lab"[^>]*>[\s\S]*?)(<\/\2>)/, `$1${badge}$3`);
       else if (html.includes('<div class="chiprow">')) html = html.replace(/(<div class="chiprow"><span)( class="chip [^"]+">[\s\S]*?<span>)([^<]*)(<\/span>)/,
         (_tag, open: string, body: string, title: string, close: string) => `${open} data-measure="chipbadge-extra-${i}"${body}Extra block: optional · ${title}${close}`);
       else html = `<div class="lab">${badge}</div>${html}`;
     }
-    // Teaching panels already enclose their content. Other optional blocks need a visible boundary around all sections.
     const outline = partialExtra && !["worked-example", "watch-one", "reminder"].includes(b.slot);
     return [b, i, introHtml(b, i) + html, outline] as const;
   }).map(([b, i, html, outline]) => `<section class="blk${outline ? " optional-block" : ""}${GROW.has(b.slot) || c.consistentLayout && b.slot === "word-problems" ? " grow" : ""}" style="--rows:${blockRows(html)}${b.slot === "in-your-head" ? `;flex:0 0 auto` : ""}" data-slot="${b.slot}" data-measure="block-${i}">${html.replace(/<div class="chiprow">([\s\S]*?)<\/div>/g, (_row, inner: string, at: number) => `<div class="chiprow" data-measure="chip-${i}-${at}">${inner.replace('<span class="chip ', `<span data-measure="chipbadge-${i}-${at}" class="chip `).replace('<span class="side">', `<span data-measure="chipnote-${i}-${at}" class="side">`)}</div>`).replace(/<div class="lab"([^>]*)>/g, (tag, attrs: string, at: number) => attrs.includes("data-measure") ? tag : `<div class="lab" data-measure="label-${i}-${at}"${attrs}>`).replace(NUMBER_SPAN, (_tag, cls: string, n: string) => `<span class="${cls}" data-measure="number-${n}">${n}.</span>`).replace(FRAME, (_tag, cls: string, at: number) => `<div class="${cls}" data-measure="frame-${i}-${at}"`)}${missingHtml(b)}</section>`).join("");
-  // Finished rows share the remaining page space. Two-method pages keep their explicit writing allocation unless
-  // their existing plan requires stretching. No new question or answer enters this rendering step.
   const stretch = c.consistentLayout && c.fillingComplete && (c.atMaximum || !c.blocks.some(b => b.slot === "solve-it-two-ways")) ? " stretch" : "";
   return `<div data-spine="${bindingSide(page)}" class="pg ${band.name}${c.consistentLayout ? " consistent" : ""}${stretch} f-${familyOf(page, c)}" data-page-type="${page.type}" style="--work-min:${c.consistentLayout ? workMinimum(c.level) : 64}px">${scanMarks}<div class="frame">${header}<main class="ct" style="--extra-gap:${Math.max(0,Math.min(48,c.extraGap ?? 0))}px" ${mark.slot("content")}>${blocks}</main></div>${footer(page, parts, c.id)}</div>`;
 }
 
-/** Each question's printed number ("3."), marked for the layout checks (src/lib/workbook-layout-check.ts). */
 const NUMBER_SPAN = /<span class="(n|gn|badge|sn)">(\d+)\.<\/span>/g;
 
-/** The outlined and shaded boxes that hold questions (Now it's your turn, Spot the error, Mental math, Fix it). */
 const FRAME = /<div class="(outl|panel p-hd|panel p-fx)"/g;
 
-/** A failed question with nothing to print: a red placeholder with its number and why (review drafts only). */
 const missingHtml = (b: Block) => (b.missing ?? []).map((m) =>
   `<div class="qfail" data-failed-question="${m.number}" style="border:2px dashed #B42318;background:#FDECEA;color:#B42318;border-radius:8px;padding:8px 12px;font:600 13px/1.4 Helvetica,Arial,sans-serif;margin-top:8px">Question ${m.number} failed: ${escape(m.reason)}</div>`).join("");
 
 const UNICA_MARK = `<div class="mk"><i class="y"></i><i></i><i class="b"></i><i></i><i class="o"></i><i></i><i class="g"></i><i></i><i class="k"></i></div>`;
 
-/**
- * The level's plain name from the curriculum data ("Big numbers and multiplication facts" for U16), printed on the cover
- * after "Level U16" (Savar, 2026-11-09). A cover stores no curriculum key: BC is the only curriculum, so a stored book
- * gets the name at its next layout redraw.
- */
 export const coverLevelName = (level: number): string | null => curriculumFor("bc")?.level(`U${level}`)?.title ?? null;
 
-/**
- * The longest "Made for" line that keeps the level's name: two lines of `.cv .for` (688 px at 22 px) held 101 characters
- * of a name of m and w in Chromium, and 117 of real names (2026-11-09, U18). A longer line leaves the name out, so a long
- * child's name (the database takes 60 characters) never needs a third line; the fit check stays the backstop.
- */
 export const COVER_FOR_CHARS = 96;
 
-/** The cover's "Made for" line: "Made for {child} · Level U{n} · {level name}", without the name when it would not fit. */
 export function coverForLine(child: string, level: number): string {
   const short = `Made for ${child} · Level U${level}`, levelName = coverLevelName(level);
   const full = levelName ? `${short} · ${levelName}` : short;
@@ -1296,7 +1036,7 @@ function howPlanPage(page: DraftPage, parts: PageParts, c: Extract<PageContent, 
     return [[r.day, generatedDayTime(pages)] as const];
   }));
   const extra = [...times.values()].some(t => t.hasExtra);
-  // Match the gate's tolerance: floating-point noise at 20 minutes must not print 21.
+  // External (IEEE 754): subtract 1e-9 before Math.ceil so float noise (e.g., 20.000000000000004) does not round up to 21.
   const roundedMinutes = (minutes: number) => Math.ceil(minutes - 1e-9);
   const rows = c.rows.map((r) => {
     const time = times.get(r.day);
@@ -1319,15 +1059,11 @@ function blankPage(page: DraftPage, parts: PageParts, c: Extract<PageContent, { 
   return `<div data-spine="${bindingSide(page)}" class="pg mid">${scanMarks}${footer(page, parts, c.id)}</div>`;
 }
 
-// ---------- The fit check ----------
-
 const bottomOf = (m: MeasuredElement) => m.y + m.height;
-/** The area two rects share, in square CSS pixels. */
 const overlap = (a: MeasuredElement, b: MeasuredElement) =>
   Math.max(0, Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x)) * Math.max(0, Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y));
 const where = (page: DraftPage, c: DayContent) => `day ${c.day} page ${c.page} (${page.type})`;
 
-/** Union of occupied vertical intervals. Gaps never count as content. */
 export function pageSpace(page: DraftPage, measured: ReadonlyMap<string, MeasuredElement>): { fraction: number; empty: number; largestGap: number; bottom: number; span: number } | null {
   const area = measured.get("slot-content");
   const bounds = page.questions.map(q => measured.get(`question-${q.number}`));
@@ -1356,34 +1092,26 @@ export function fullnessProblem(page: DraftPage, measured: ReadonlyMap<string, M
   const use=pageSpace(page,measured);
   if (!use) return "The page fullness could not be measured.";
   if (use.largestGap>60.5) return `The page has a ${Math.round(use.largestGap)} px unoccupied gap; allow 12 px plus at most 48 px extra.`;
-  // Never a gap at the bottom (Savar, 2026-11-04: "space for another question"): a page fills, or spreads its rows.
-  // (60 px, or less where the page's rows are shorter: room for another row is never left, src/lib/workbook-layout-check.ts.)
   if (page.content?.kind==="day" && use.bottom>bottomGapLimit(page,measured)+.5) return `The page leaves ${Math.round(use.bottom)} px empty at the bottom; add a question, or spread the rows evenly.`;
   if (use.fraction>=.85) return null;
-  // At the page maximum, Cedric permits evenly distributed spacing. Report the
-  // true occupied fraction separately; never relabel a gap as occupied space.
   if (page.content?.kind==="day" && page.content.fillingComplete && use.span>=.92) return null;
   return `Questions and teaching panels occupy ${Math.round(100*use.fraction)}% of the page height; add an item up to the page maximum, then spread gaps by at most 48 px.`;
 }
 
-/** The template's fit check of a laid-out day page (see the header). */
 export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, MeasuredElement>): FitProblem[] {
   const c = page.content;
   if (!c || c.kind !== "day") return [];
   const band = bandOf(c.level);
   const at = where(page, c);
   const problems: FitProblem[] = [];
-  // A chip never covers its note (#482 review at db3b1a0: the Practice badge over "Read the example").
   for (const [name, badge] of measured) {
     if (!name.startsWith("chipbadge-")) continue;
     const note = measured.get(name.replace("chipbadge-", "chipnote-"));
-    // (The note starting inside the badge's width; an unmeasured pair sits at one point.)
     if (note?.visible && badge.visible && badge.width > 0 && note.x > badge.x && note.x < badge.x + badge.width - 0.5) problems.push({ question: null, slot: null, reason: `${at}: a chip covers its note` });
   }
   if(c.consistentLayout) c.blocks.forEach((b,i)=>{
     if (!["worked-example","watch-one","reminder"].includes(b.slot)) return;
     const panel=measured.get(`panel-${i}`);
-    // (U4 to U9 print larger: a worked example with its method line takes up to 320 px there.)
     const max=b.slot === "reminder" ? 160 : c.level <= 9 ? 320 : 260;
     if(!panel?.visible || panel.height>max+.5) problems.push({question:null,slot:b.slot,reason:`${at}: the ${b.slot} panel must fit ${max} px`});
   });
@@ -1392,7 +1120,6 @@ export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, Measu
     if (b.items.length > max) problems.push({ question: null, slot: b.slot, reason: `${at}: the ${b.slot} slot holds ${b.items.length} items; it takes at most ${max}` });
   });
 
-  // Overflow: the first question pushed past the bottom of the content area in each slot, or the slot itself.
   const area = measured.get("slot-content");
   if (area) {
     const limit = area.y + area.clientHeight + 0.5;
@@ -1407,10 +1134,8 @@ export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, Measu
     });
   }
 
-  // The title (D-201): at most 4 words, on one line, measured on the page. A title that breaks it is never printed.
   const wordy = titleProblem(c.title);
   if (wordy) problems.push({ question: null, slot: "title", reason: `${at}: ${wordy}` });
-  // It never wraps (white-space: nowrap), so a title too long for one line runs past the column's width.
   const title = measured.get("slot-title");
   if (!title || !title.visible || !title.textPrinted || title.clientWidth <= 0 || title.clientHeight <= 0) {
     problems.push({ question: null, slot: "title", reason: `${at}: the page title was not printed or measured` });
@@ -1423,7 +1148,6 @@ export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, Measu
     problems.push({ question: null, slot: "subtitle", reason: `${at}: the page instruction is missing or does not fit` });
   if (c.level === 16 && c.consistentLayout && instruction?.text.trim() !== c.subtitle)
     problems.push({ question: null, slot: "subtitle", reason: `${at}: the printed instruction does not match the page's answer and work regions` });
-  // The work line prints in full on its one line, naming the page's questions with work space.
   const workText = workbookWorkLine(page), workLine = measured.get("slot-work-line");
   if (workText && (!workLine?.visible || !workLine.textPrinted || workLine.text.trim() !== workText
     || workLine.scrollHeight > workLine.clientHeight + 1 || workLine.scrollWidth > workLine.clientWidth + 1))
@@ -1431,7 +1155,6 @@ export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, Measu
   if (c.level > 3 && c.grownUp) problems.push({ question: null, slot: "grown-up", reason: `${at}: grown-up text is only for Kindergarten` });
   if (c.page !== 1 && measured.has("slot-name-date")) problems.push({ question: null, slot: "name-date", reason: `${at}: name and date belong only on the first page` });
 
-  // A card's question text (D-201): at most CARD_LINES lines, so a story in full sentences never runs over its card.
   for (const b of c.blocks) {
     if (!(band.name === "parent" || ["picture-stories", "fix-it", "show-what-you-know", "level-test", "challenge"].includes(b.slot))) continue;
     for (const n of b.items) {
@@ -1441,7 +1164,6 @@ export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, Measu
     }
   }
 
-  // Writing space: answer boxes by the band, work boxes, writing lines; and no box or choice over its own text.
   const slotOf = (n: number) => c.blocks.find((b) => b.items.includes(n))?.slot ?? null;
   for (const q of page.questions) {
     const feedback = feedbackItemProblem(q.package);
@@ -1459,7 +1181,6 @@ export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, Measu
       if (region.kind === "box") {
         const minimum=c.consistentLayout ? c.level<=3 ? 56 : 48 : band.box;
         if (m.height < minimum - 0.5) small("answer box height", m.height, minimum);
-        // The fake engine supplies placeholder rectangles. Only the real layout measures the answer's ink space.
         const numericWidth = content?.firstLine ? longNumberWidth(region.answer) : 0;
         const width = Math.max(numericWidth, c.consistentLayout ? 48 : ANSWER_MIN);
         if (m.width < width - 0.5) small("answer box width", m.width, width);
@@ -1476,9 +1197,6 @@ export function fitProblems(page: DraftPage, measured: ReadonlyMap<string, Measu
   return problems;
 }
 
-// ---------- The template ----------
-
-/** The workbook templates (see the header), with Geist and Geist Mono embedded when given. */
 export function workbookTemplate(fonts?: TemplateFonts): WorkbookTemplate {
   return {
     css: (fonts ? fontFace("Unica Sans", "300 700", fonts.sans) + fontFace("Unica Mono", "400 500", fonts.mono) : "") + CSS,
@@ -1494,8 +1212,6 @@ export function workbookTemplate(fonts?: TemplateFonts): WorkbookTemplate {
         case "blank": return blankPage(page, parts, c);
       }
     },
-    // (With the layout checks of Savar's page reviews: spacing, alignment, one number style, no repeated instruction,
-    // no clipped text.)
     fit: (page, measured) => {
       const printed = printedPage(page);
       const address = measured.get("slot-scan-address");

@@ -15,12 +15,6 @@ import { sampleWorkbook } from "@/lib/workbook-sample";
 import { workbookStore } from "@/lib/workbook-store";
 import { memoryWorkbookStore } from "@/lib/workbook-store-memory";
 
-// The workbook store (#299): the Supabase store and the in-memory store pass the same tests, through the store's
-// interface. A whole workbook is written as one unit and read back; a question is read by workbook, page number and
-// question number as its question package (#298); numbering rules and conflicts are refused, and a refused write
-// stores nothing. The Supabase store talks to a fake PostgREST that keeps the three tables and runs write_workbook the
-// way the migration's function does (add_workbooks): every row or none, with the same refusals.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const OTHER_PARENT = "33333333-3333-4333-8333-333333333333";
@@ -34,12 +28,9 @@ const tokens = (prefix: string) => [1, 2, 3].map((n) => `${prefix}-page-token-${
 const sample = (o: Partial<{ workbookId: string; childId: string; parentId: string; number: number; prefix: string }> = {}): WorkbookInput =>
   sampleWorkbook({ workbookId: o.workbookId ?? WORKBOOK, childId: o.childId ?? CHILD, parentId: o.parentId ?? PARENT, number: o.number, qrTokens: tokens(o.prefix ?? "first") });
 
-// ---------- A fake PostgREST for the Supabase store ----------
-
 type Row = Record<string, unknown>;
 interface Tables { workbooks: Row[]; workbook_pages: Row[]; workbook_questions: Row[] }
 
-/** Unique keys of each table, with the reason write_workbook gives when one is taken. */
 const UNIQUE: Record<keyof Tables, [string[], (r: Row) => string][]> = {
   workbooks: [[["id"], () => "the workbook id is already used"], [["child_id", "number"], (r) => `the child already has workbook ${r.number}`]],
   workbook_pages: [[["workbook_id", "page_number"], () => "a page number is used twice"], [["qr_token"], () => "a QR token is already used"]],
@@ -49,7 +40,6 @@ const UNIQUE: Record<keyof Tables, [string[], (r: Row) => string][]> = {
 let counter = 0;
 const uuid = () => `00000000-0000-4000-8000-${String(++counter).padStart(12, "0")}`;
 
-/** write_workbook as the migration writes it: every row, or none and a refusal. */
 function writeWorkbook(tables: Tables, w: WorkbookInput): unknown {
   const child = CHILDREN.find((c) => c.id === w.childId);
   if (!child) return { status: "refused", reason: "the child is not known" };
@@ -83,7 +73,6 @@ function writeWorkbook(tables: Tables, w: WorkbookInput): unknown {
   return { status: "written", workbookId: w.id };
 }
 
-/** save_workbook_rendering as the migration writes it: every file path and box of the workbook, or nothing. */
 function saveRendering(tables: Tables, r: WorkbookRendering): unknown {
   const book = tables.workbooks.find((b) => b.id === r.workbookId);
   if (!book) return { status: "refused", reason: "the workbook is not known" };
@@ -101,7 +90,6 @@ function saveRendering(tables: Tables, r: WorkbookRendering): unknown {
   if (![r.pdfPath, ...r.pages.map((p) => p.image.path)].every((path) => path.startsWith(folder))) {
     return { status: "refused", reason: "a file is not in the family's folder" };
   }
-  // As the migration workbook_print_contract: new bytes end the printed revision; a caller with no contract clears it.
   Object.assign(book, { pdf_path: r.pdfPath, pdf_sha256: r.pdfSha256 ?? null, printed_revision: null });
   for (const p of r.pages) {
     const row = pages.find((x) => x.page_number === p.number)!;
@@ -114,10 +102,8 @@ function saveRendering(tables: Tables, r: WorkbookRendering): unknown {
   return { status: "written", workbookId: r.workbookId };
 }
 
-/** The most rows PostgREST gives in one response (the project's max rows): a longer read is cut with no error. */
 const MAX_ROWS = 1000;
 
-/** Applies a GET's eq filters, order, offset and limit to a table, the way PostgREST does, at most MAX_ROWS rows. */
 function select(rows: Row[], params: URLSearchParams, counted = false, maxRows = MAX_ROWS): Row[] {
   let out = rows.filter((r) => [...params].every(([k, v]) => ["select", "order", "limit", "offset"].includes(k) || (v.startsWith("eq.") && String(r[k]) === v.slice(3))));
   const order = params.get("order");
@@ -145,7 +131,6 @@ function supabase(tables: Tables = { workbooks: [], workbook_pages: [], workbook
     const table = url.pathname.replace("/rest/v1/", "") as keyof Tables;
     if (method !== "GET" || !(table in tables)) throw new Error(`unexpected ${method} ${url.pathname}`);
     const rows = select(tables[table], url.searchParams, false, maxRows);
-    // maybeSingle asks for one object.
     if (new Headers(init?.headers).get("accept") === "application/vnd.pgrst.object+json") {
       return rows.length ? Response.json(rows[0]) : Response.json({ code: "PGRST116", message: "no rows" }, { status: 406 });
     }
@@ -253,7 +238,6 @@ describe.each(stores)("the %s workbook store", (_name, make) => {
     ["a QR token used twice", (w: WorkbookInput) => { w.pages[2].qrToken = w.pages[1].qrToken; }, /a QR token is used twice/],
     ["a level outside U1 to U30", (w: WorkbookInput) => { w.levels = [31]; }, /levels/],
     ["no pages", (w: WorkbookInput) => { w.pages = []; }, /no pages/],
-    // One read gives a whole workbook, and PostgREST stops a read at 1000 rows without an error.
     ["more than 1000 questions", (w: WorkbookInput) => { w.pages[1].questions = Array.from({ length: 1001 }, () => w.pages[1].questions[0]); }, /more than 1000 questions/],
     ["an image outside the workbook's folder", (w: WorkbookInput) => { w.pages[0].image!.path = `${PARENT}/${SECOND}/page-1.png`; }, /a file is not in the workbook's folder/],
   ])("refuses %s and stores nothing", async (_case, change, reason) => {
@@ -324,7 +308,6 @@ describe.each(stores)("the %s workbook store", (_name, make) => {
       version: 1, curriculum: { key: "bc", version: "v1" }, practiceType: "now-you", part: "new-idea", slot: "1.1", extra: false, track: "A",
       plannedStep: { unit: "2.4", skill: "2.4-add", step: 3 }, itemStep: { unit: "2.4", skill: "2.4-add", step: 3 }, reviewSteps: [], eligibility: { format: "write-number", scorable: true, parentChecked: false, mastery: true, reason: null },
     };
-    /** The sample with a whole contract: every page, every question, the manifest, the PDF's fingerprint and the revision. */
     const contracted = (): WorkbookInput => {
       const base = sample();
       const pages = base.pages.map((p, i) => ({
@@ -411,7 +394,6 @@ describe.each(stores)("the %s workbook store", (_name, make) => {
       expect(after.pages[1].questions[0].regions).toEqual([{ id: "answer", kind: "box", box: null }]);
       expect(after.pages[1].questions[0].teaching).toEqual(TEACHING);
       expect(after.printManifest).toEqual(before.printManifest);
-      // An old photo cannot use the new geometry: the book has no revision until it is approved again.
       expect(printContractForPhoto(after, after.pages[1], { printedRevision: before.printedRevision })).toEqual({ status: "unavailable", reason: "no-contract" });
     });
 
@@ -433,7 +415,6 @@ describe.each(stores)("the %s workbook store", (_name, make) => {
 
   describe("saving a new rendering of a stored workbook", () => {
     const folder = `${PARENT}/${WORKBOOK}`;
-    /** The sample rendered again: new file names and new boxes for every page and question. */
     const rendering = (w: WorkbookInput): WorkbookRendering => ({
       workbookId: w.id,
       pdfPath: `${PARENT}/${w.id}/workbook-r2.pdf`,
@@ -495,7 +476,6 @@ describe("the Supabase workbook store reading a Calc book's level (UNI-335)", ()
 
 describe("the Supabase workbook store reading a stored print contract (#536)", () => {
   it("reads a contract or regions it cannot trust as none, and the page and its question still read", async () => {
-    // Disproved if a stored value of another version reaches a caller as a usable contract.
     const { store, tables } = supabase();
     await store.write(sample());
     const page = tables.workbook_pages.find((p) => p.page_number === 2)!;
@@ -512,7 +492,6 @@ describe("the Supabase workbook store reading a stored print contract (#536)", (
 });
 
 describe("the Supabase workbook store reading a book of more than 1000 questions (UNI-141)", () => {
-  // A v2 book holds about 2,000 questions; PostgREST cuts a response at 1000 rows with no error, so every read pages.
   async function bigBook() {
     const { store, tables } = supabase();
     await store.write(sample());
@@ -589,7 +568,6 @@ describe("the Supabase workbook store reading stored packages", () => {
   });
 });
 
-/** Page 2, question 1 (268 + 157) as a Mixed set item: tick the operation, write the answer, show your work. */
 const MIXED_SET_ITEM: Item = {
   format: "tick-and-number", scorable: true, parentChecked: false,
   regions: [
@@ -601,7 +579,6 @@ const MIXED_SET_ITEM: Item = {
   error: null,
 };
 
-/** A "How do you know?" item with no operation: not scored, so code does not check it. */
 const WRITTEN_REASON = {
   text: "Is 18 even? How do you know?",
   answer: null, operation: null, steps: [], wrongAnswers: [], easierExample: null,

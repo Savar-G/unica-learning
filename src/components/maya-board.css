@@ -1,5 +1,3 @@
-/* Maya's board (#319): white dotted paper, as the child's whiteboard on the test (whiteboard.css). Pen colours are the
-   site's colours (src/ds/styles/base.css), deep enough to read on white; the yellow highlight sits under the math. */
 .maya-board {
   --board-blue: #3366f0;
   --board-red: #e0322b;

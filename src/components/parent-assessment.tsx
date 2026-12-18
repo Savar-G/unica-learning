@@ -15,12 +15,6 @@ import type { ReportSrc } from "@/lib/next-step";
 import { SupportPage } from "@/components/support-page";
 import "./report.css";
 
-// The Assessment tab's two pages (#552, spec #544): the report with the action beside it, and the test before there is a
-// report. Round r544, set 1, option B, which Savar has not chosen yet: the layout is these two components and the
-// `.pd-split` and `.pd-go` rules of parent-shell.css. In the column, the action part never scrolls; the rest scrolls in
-// `.pd-rail-more`, so the button stays in view in a short window. The action is the report's own ReportNextActions on
-// the current card route, with no new form (D-249).
-
 export function ParentAlerts({ password, pin, deskError, existing }: { password: boolean; pin: boolean; deskError: boolean; existing: boolean }) {
   return (
     <>
@@ -47,13 +41,10 @@ export function ParentReport({ view, child, next, newTest, learning, alerts, tra
   newTest: NewTestOffer | null;
   learning: LearningAnswers | null;
   alerts: Parameters<typeof ParentAlerts>[0];
-  /** False when the parent came back from the payment page: not a new report open. */
   tracked: boolean;
   src: ReportSrc;
   nextActions?: ReactNode;
-  /** The first pages of workbook 1, when ready (docs/first-pages.md). */
   firstPages?: FirstPagesView | null;
-  /** The progress preview, computed by the page on the server (src/lib/progress-preview.ts). */
   progress?: ProgressPreview | null;
 }) {
   const name = view.childName;
@@ -62,7 +53,6 @@ export function ParentReport({ view, child, next, newTest, learning, alerts, tra
   const card = action && view.model.callToAction === "card";
   const tests = otherTests(child, view.id, (at) => formatInZone(at, zone, { dateStyle: "long" }));
   const opens = newTest?.state.kind === "opens" ? newTest.state.at : null;
-  // Past work reads after a plan ended, and nothing new starts (spec #544).
   const startable = newTest?.state.kind === "open" && !child.readOnly;
   return (
     <SupportPage label="Assessment" title={`${name}'s report`} wide>
@@ -108,13 +98,11 @@ export function ParentTestStart({ childId, name, state, when, report, late = fal
   state: StartState;
   when: string;
   report?: string;
-  /** #771: the report of the test just done is late. */
   late?: boolean;
   phone: boolean;
   sent: boolean;
   parentEmail: string;
   alerts: Parameters<typeof ParentAlerts>[0];
-  /** Once the child has a report. */
   learning: { path: string; answered: boolean } | null;
   children?: ReactNode;
 }) {

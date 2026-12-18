@@ -54,10 +54,6 @@ function missingPagesOf(map: TopicMap, entry: TopicMapEntry, side: Side, ladderI
   return out;
 }
 
-// Every step with no method, every missing opener and every missing front and back side, each with what is needed.
-// reviewTopics: the topics that review an earlier level, which Cedric may skip.
-// ladder: optional validated ladder so missing-page actions cite the actual ladder line kind.
-// Approved examples and confirmed skips move their steps out of the outstanding list.
 export function buildMissingReport(
   map: TopicMap,
   methods: readonly TopicMethodRecord[],
@@ -124,9 +120,6 @@ export function buildMissingReport(
   };
 }
 
-// The rules of every report, also of one that a person edited: each list complete against the topic map and the
-// method records, expected review policy matched when provided, each entry with an action, and step resolutions
-// backed by the level's approved examples or confirmed skips.
 export function checkMissingReport(
   report: MissingReport,
   map: TopicMap,

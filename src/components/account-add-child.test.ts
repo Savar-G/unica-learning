@@ -6,12 +6,9 @@ import type { Region } from "@/lib/assessment-v2-attempt/regions";
 import { AddChild } from "./account-add-child";
 import { ParentAccountSettings } from "./parent-account-settings";
 
-// Add child (UNI-346) starts with the family's current region (familyRegion), until the parent chooses one: a sibling's
-// region saved since, and a refresh, moves the start with it, so a new child is not saved with the old one.
 const nav = vi.hoisted(() => ({ refresh: vi.fn(), push: vi.fn(), track: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: nav.refresh, push: nav.push }) }));
 vi.mock("@/lib/track", () => ({ track: nav.track, collectSource: () => ({}) }));
-// The Account tab's other parts, which this test does not use.
 vi.mock("@/components/referral-card", () => ({ ReferralCard: () => null }));
 vi.mock("@/components/family-delete", () => ({ FamilyDelete: () => null }));
 vi.mock("@/components/support-page", () => ({ SupportPage: ({ children }: { children: ReactNode }) => createElement("main", null, children) }));
@@ -62,16 +59,13 @@ describe("Add child's region", () => {
     await render({ country: "CA", subdivision: "BC" });
     await click("Add another child");
     expect(shown()).toEqual({ country: "CA", subdivision: "BC" });
-    // The hint claims nothing the region does not do (the v2 test starts at the grade; the workbooks follow BC).
     expect(host.querySelector("#h-k-country")?.textContent).toBe("Choose where your child lives.");
-    // A sibling moved to the United States, and the page refreshed: the start moves with it.
     await render({ country: "US", subdivision: "WA" });
     expect(shown()).toEqual({ country: "US", subdivision: "WA" });
     await choose("country", "CA");
     await choose("subdivision", "QC");
     await render({ country: "CA", subdivision: "ON" });
     expect(shown()).toEqual({ country: "CA", subdivision: "QC" });
-    // Cancel drops the choice: the form opens again on the family's region.
     await click("Cancel");
     await click("Add another child");
     expect(shown()).toEqual({ country: "CA", subdivision: "ON" });
@@ -100,8 +94,6 @@ describe("Add child's region", () => {
   });
 });
 
-// Form state follows useFormSave (form-save.tsx): while the create is on its way the whole form is locked, so the child
-// stored is the child the form shows, and a refresh does not move it.
 describe("while the create is on its way", () => {
   const BC: Region = { country: "CA", subdivision: "BC" };
   let answer: (body: object) => void = () => undefined;
@@ -114,7 +106,6 @@ describe("while the create is on its way", () => {
     pending();
     await submit();
   }
-  /** Every field and button of the form sits in its one lock; whether the lock is on. */
   function locked() {
     const controls = [...host.querySelectorAll("form input, form select, form button")];
     const lock = host.querySelector<HTMLFieldSetElement>("form fieldset")!;
@@ -190,12 +181,8 @@ describe("while the create is on its way", () => {
   });
 });
 
-// A create whose answer was lost: the retry keeps the creation id, so it never makes a second child. When the parent
-// changed the form in between and the route says the child already existed, the form must not say the change was saved.
 describe("a retry after a lost answer", () => {
   const BC: Region = { country: "CA", subdivision: "BC" };
-  // Parent home mounts the form alone, with or without the Account tab open to the family; the Account tab mounts it
-  // inside its settings page. The note links to the Account tab only when the family can use it.
   const SUPPORT = "mailto:contact@unicalearning.com";
   const mounts = {
     "Parent home, Account tab closed": { mount: () => act(async () => root.render(form(BC))), link: SUPPORT },
@@ -229,9 +216,7 @@ describe("a retry after a lost answer", () => {
         expect(host.querySelector<HTMLAnchorElement>("[role=status] a")?.getAttribute("href")).toBe(link);
         expect(nav.refresh).toHaveBeenCalledOnce();
         expect(nav.push).not.toHaveBeenCalled();
-        // Analytics does not name a region the child may not have.
         expect(nav.track).toHaveBeenCalledWith("child_added", {});
-        // A new child starts fresh: the note goes, and the next send has a new creation id.
         await click("Add another child");
         expect(host.querySelector("[role=status]")).toBeNull();
         await type("first", "Leo");

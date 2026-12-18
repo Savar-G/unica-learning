@@ -134,7 +134,6 @@ it('R408-15 obsolete worker cleanup cannot issue a client disconnect for the liv
   finally {await b.run.hangUp();}
 });
 
-// These controls use the real call and its in-memory stores. Only the media session and clock are supplied.
 function closeLog(callId: string, scopeId = "close-job", sink?: () => void) {
   const events: Emitted[] = [];
   setTelemetry(new CallTelemetry({ callId, scopeId, sink: e => { sink?.(); events.push(e); } }));
@@ -214,8 +213,6 @@ it("a transport drop keeps grace and a reconnect does not create an initiating c
   await r.run.hangUp();
 });
 
-// #1029 review: a child who leaves, comes back without the microphone (no childJoined), and leaves again. The second
-// leave starts its own wait; the first wait's generation is old, so it alone would leave the call live to the deadline.
 it.each([["hang_up", "hang_up"], ["hang_up", "dropped"], ["dropped", "hang_up"], ["dropped", "dropped"]] as const)("ends after two leaves with no microphone rejoin between: %s then %s", async (first, second) => {
   const f = await fixture(); await f.call.start(); const r = f.makeRun();
   await r.run.agentJoined(); await r.run.childJoined();
@@ -254,7 +251,6 @@ it.each(["deadline", "silence"])("records %s separately from an RPC without chan
   if (path === "deadline") {
     f.setNow(TIME_LIMITS.endAtMs); await r.run.tick();
   } else {
-    // Drive the public clock and tick seams through check-in, then no-response close.
     f.setNow(15_000); await r.run.tick();
     f.setNow(45_000); await r.run.tick();
     await flush();

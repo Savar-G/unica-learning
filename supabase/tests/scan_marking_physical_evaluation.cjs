@@ -1,4 +1,3 @@
-// Root runs this probe after review, in a new disposable local database only.
 const { Client } = require('pg');
 const { readFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');

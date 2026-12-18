@@ -2,12 +2,8 @@ import "server-only";
 import type Stripe from "stripe";
 import type { BookingLink, CustomerPayments, SubscriptionFact } from "@/lib/assessment";
 
-// Read-only Stripe facts for the retention rules (#191). The restricted key `unica-retention-worker` reads Checkout
-// Sessions, Payment Methods and Subscriptions. These reads change nothing, so dry mode can use them too.
-
 type Options = () => Stripe.RequestOptions;
 
-/** More subscriptions than this on one customer is not a state the rules know: the read fails, so the family stays. */
 const SUBSCRIPTION_PAGES = 10;
 
 const customerOf = (value: string | { id: string } | null | undefined) => (typeof value === "string" ? value : value?.id ?? null);
@@ -20,7 +16,6 @@ async function subscriptionsOf(s: Stripe, customer: string, options: Options): P
     if (typeof list.has_more !== "boolean") throw new Error("Subscription pagination unreadable");
     for (const sub of list.data) {
       if (customerOf(sub.customer) !== customer) throw new Error("Subscription scope changed");
-      // Stripe's `ended_at`, in seconds. A canceled subscription without one is unknown to the rules.
       facts.push({ status: sub.status, endedAt: typeof sub.ended_at === "number" ? new Date(sub.ended_at * 1000).toISOString() : null });
     }
     if (list.has_more === false) return facts;
@@ -31,10 +26,6 @@ async function subscriptionsOf(s: Stripe, customer: string, options: Options): P
   throw new Error("Too many subscriptions");
 }
 
-/**
- * What Stripe holds for one customer now: every subscription, and whether a card is saved (an attached payment
- * method, or a finished Checkout). Every started read is awaited; any failure rejects, which the rules treat as unknown.
- */
 export async function readCustomerPayments(s: Stripe, customer: string, options: Options): Promise<CustomerPayments> {
   const [complete, methods, subscriptions] = await Promise.allSettled([
     (async () => s.checkout.sessions.list({ customer, status: "complete", limit: 1 }, options()))(),
@@ -48,8 +39,6 @@ export async function readCustomerPayments(s: Stripe, customer: string, options:
   return { savedCard: complete.value.data.length > 0 || methods.value.data.length > 0, subscriptions: subscriptions.value };
 }
 
-/** Resolve only customers with the confirmed account email and the exact old booking reference.
- * A complete list with no match is unresolved, not evidence that the booking never saved a card. */
 export async function readBookingCustomers(s: Stripe, booking: BookingLink, options: Options): Promise<string[]> {
   if (!booking.email || !booking.ref) throw Error("Booking link unavailable");
   const customers = new Set<string>();
@@ -74,7 +63,6 @@ export async function readBookingCustomers(s: Stripe, booking: BookingLink, opti
   throw Error("Too many booking customers");
 }
 
-/** Authenticate the real live-mode key through the read permissions the rules need, before any claim. */
 export async function verifyRetentionKey(s: Stripe): Promise<void> {
   const options = { timeout: 30_000, maxNetworkRetries: 0 };
   const [sessions, subscriptions] = await Promise.allSettled([

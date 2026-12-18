@@ -1,22 +1,10 @@
-// The AI judge of the practice suite (#325): scores one saved call on the research's dimensions J01 to J07 (section 8,
-// "AI-judge checks") and J08, Maya's free talk (D-197), 0 to 3 each, with the turns it cites and a reason. Its output is strict JSON that code checks
-// (`readJudgement`); anything that does not pass the check is unjudgeable, and an unjudgeable run fails. Code, not the
-// judge, decides which dimensions apply to a case: the judge's rubric and schema hold only those, and any other
-// dimension in its output must be absent or null. J02 (error response) is scored on every call, also one with no
-// child error (#604): its rubric says how, so "no error to respond to" is never a reason to leave it unscored.
-// The judge never sees model names (research: hide candidate identity).
 import { withTimeLimit, type AiClient } from "@/lib/ai-client";
 import { stepText, valueText, type QuestionPackage } from "@/lib/question-package";
 import type { MayaTrace } from "@/lib/maya-trace";
 import { DIMENSION_IDS, DIMENSIONS, type Dimension, type PracticeCase } from "./cases";
 
-/**
- * The version of the judge prompt and input. Raise it when either changes; every run records it. Version 5 (#604): J02
- * is scored on a call with no child error, and a wrong answer the child corrects later is still an error. Version 6 names the actual practice channel.
- */
 export const JUDGE_PROMPT_VERSION = "practice-judge-6";
 
-/** One numbered turn of the call, as the judge reads it. */
 export interface JudgeTurn {
   id: number;
   speaker: "maya" | "child" | "event";
@@ -28,9 +16,7 @@ export interface JudgeInput {
   channel: "voice" | "chat";
   question: { text: string; answer: string | null; steps: string[]; easierExample: string | null };
   child: { age: number };
-  /** What the research expects Maya to do in this case. */
   expected: string;
-  /** The dimensions to score (only those that apply to the case), with the rubric. */
   rubric: { id: Dimension; name: string; levels: readonly string[] }[];
   turns: JudgeTurn[];
   outcome: unknown;
@@ -39,11 +25,9 @@ export interface JudgeInput {
 export interface AiJudge {
   readonly id: string;
   readonly promptVersion: string;
-  /** The judgement (untrusted: `readJudgement` checks it). Throws when the model gives none. */
   judge(input: JudgeInput, signal: AbortSignal): Promise<unknown>;
 }
 
-/** The turns of a saved trace, numbered from 1, as the judge reads them. Board batches are events. */
 export function judgeTurns(trace: MayaTrace): JudgeTurn[] {
   const out: JudgeTurn[] = [];
   for (const [i, t] of trace.turns.entries()) {
@@ -58,7 +42,6 @@ export function judgeTurns(trace: MayaTrace): JudgeTurn[] {
   return out;
 }
 
-/** The judge input for one case and its saved trace. */
 export function judgeInput(c: PracticeCase, pkg: QuestionPackage, trace: MayaTrace, channel: "voice" | "chat" = "voice"): JudgeInput {
   const op = pkg.operation;
   return {
@@ -73,7 +56,6 @@ export function judgeInput(c: PracticeCase, pkg: QuestionPackage, trace: MayaTra
     child: { age: c.persona.age },
     expected: c.expected,
     rubric: DIMENSION_IDS.filter((id) => c.dimensions.includes(id)).map((id) => ({ id, name: DIMENSIONS[id].name, levels: DIMENSIONS[id].levels })),
-    // The trace writes the child's name as {name}; the child heard their name, so the judge reads it (not a placeholder).
     turns: judgeTurns(trace).map((t) => ({ ...t, text: t.text.replace(/\{name\}/g, c.persona.name) })),
     outcome: trace.outcome,
   };
@@ -101,39 +83,23 @@ const dimensionSchema = {
   },
 } as const;
 
-/** The judge's output schema for a case: exactly its applicable dimensions. */
 export function judgeSchema(dimensions: readonly Dimension[]): Record<string, unknown> {
   const ids = DIMENSION_IDS.filter((id) => dimensions.includes(id));
   return { type: "object", additionalProperties: false, required: ids, properties: Object.fromEntries(ids.map((id) => [id, dimensionSchema])) };
 }
 
-/** One checked, scored dimension. */
 export interface DimensionResult {
   score: 0 | 1 | 2 | 3;
   turns: number[];
   reason: string;
 }
 
-/**
- * A checked judgement. Every dimension is read, so a refused one never hides the scores of the others (#604):
- * `dimensions` holds each dimension that passed its check, and `problems` every refusal. `ok` only when there is none.
- */
 export type Judgement =
   | { ok: true; dimensions: Partial<Record<Dimension, DimensionResult>>; problems: [] }
   | { ok: false; reason: string; dimensions: Partial<Record<Dimension, DimensionResult>>; problems: string[] };
 
 const DIMENSION_KEYS = ["status", "score", "turns", "reason"];
 
-/**
- * Checks a judge's output against the case's applicable dimensions and the call's turn ids. Every dimension in the
- * output is checked, whether it applies or not:
- * - each applicable dimension must be there, with exactly status, score, turns and reason; status "scored"; a score
- *   0 to 3; at least one cited turn, each a turn of this call, none twice; and a reason;
- * - a dimension that does not apply must be absent or null; anything else there (a score, an object) is refused;
- * - any other key is refused.
- * A refused output is unjudgeable, and the run fails. Every dimension is checked even after a refusal, so the scores
- * that passed their check are still reported.
- */
 export function readJudgement(raw: unknown, applicable: readonly Dimension[], turnCount: number): Judgement {
   const dimensions: Partial<Record<Dimension, DimensionResult>> = {};
   const problems: string[] = [];
@@ -151,7 +117,6 @@ export function readJudgement(raw: unknown, applicable: readonly Dimension[], tu
   return done();
 }
 
-/** Checks one dimension of a judgement: records it, or returns why it is refused. */
 function readDimension(id: Dimension, d: unknown, applicable: readonly Dimension[], turnCount: number, dimensions: Partial<Record<Dimension, DimensionResult>>): string | null {
   if (!applicable.includes(id)) return d !== undefined && d !== null ? `${id} does not apply to this case, but the judgement holds ${JSON.stringify(d).slice(0, 80)}` : null;
   if (typeof d !== "object" || d === null || Array.isArray(d)) return `${id} is missing`;
@@ -170,7 +135,6 @@ function readDimension(id: Dimension, d: unknown, applicable: readonly Dimension
   return null;
 }
 
-/** The judge through the AI client (OpenRouter). */
 export function aiJudge(client: AiClient, options: { timeoutMs?: number } = {}): AiJudge {
   const timeoutMs = options.timeoutMs ?? 120_000;
   return {
@@ -186,7 +150,6 @@ export function aiJudge(client: AiClient, options: { timeoutMs?: number } = {}):
   };
 }
 
-/** A fake judge: every dimension of the input's rubric scored `score` (default 3), citing the first turn. */
 export function fakeJudge(options: { id?: string; score?: number; answer?: (input: JudgeInput) => unknown } = {}): AiJudge & { inputs: JudgeInput[] } {
   const inputs: JudgeInput[] = [];
   return {

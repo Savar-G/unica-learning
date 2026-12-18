@@ -1,22 +1,20 @@
-// Reads what a book is made for: the child, the sheets and the QR text of each page. All of it comes from the caller;
-// the engine makes no id, no token and no date of its own.
+import { explicitDayPlanProblem, type DayPlan } from "../assemble/physical-schedule";
 import { FieldReader } from "../bank/fields";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
 import type { Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { interestsOf } from "../themes/bind";
 import { DEFAULT_INTEREST, type StoryChoice } from "../themes/types";
+import { readPinnedQuestions, type PinnedQuestion } from "./pinned-questions";
 import { readHistory, type BookHistory } from "./book-history";
 
-/** `startsDay` says that the sheet is the first of a day of the book, so that its front page has the time log. */
-export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<Side, string>; startsDay: boolean }
-/**
- * `stories` is the theme and the region of the word problems, or null for a snapshot with none. `history` is what the child
- * met in earlier books, or null when the request has none.
- */
-export interface BookRequest { bookId: string; childId: string; sheets: BookSheet[]; stories: StoryChoice | null; history: BookHistory | null }
+export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<Side, string>; startsDay: boolean; pins?: Record<Side, PinnedQuestion[]>; practice?: true }
+export const LEVEL_5_PAGE_LAYOUT = "level-5-compact" as const;
+export const REFERENCE_PAGE_ALIGNMENT = "reference-alignment" as const;
+export type BookPageLayout = typeof LEVEL_5_PAGE_LAYOUT | typeof REFERENCE_PAGE_ALIGNMENT;
 
-/** The published identity of a plain book request and its snapshot. */
+export interface BookRequest { pageLayout?: BookPageLayout; bookId: string; childId: string; sheets: BookSheet[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
+
 export const bookInputHash = (snapshot: string, book: unknown): string => sha256(canonicalJson({ snapshot, book }));
 
 const isName = (value: unknown): value is string => typeof value === "string" && /^[A-Za-z0-9-]{1,64}$/.test(value);
@@ -24,8 +22,10 @@ const isQrText = (value: unknown): value is string => typeof value === "string" 
 
 function readSheet(r: FieldReader, raw: unknown, index: number, snapshot: Snapshot): BookSheet | null {
   const place = `The book, sheet ${index + 1}`;
-  const fields = r.object(place, raw, ["sheetId", "attempt", "qr"], ["startsDay"]);
+  const fields = r.object(place, raw, ["sheetId", "attempt", "qr"], ["startsDay", "pins", "practice"]);
   if (!fields) return null;
+  const practice = Object.hasOwn(fields, "practice");
+  if (practice && fields.practice !== true) r.problem(place, "practice must be true when it is given");
   const startsDay = Object.hasOwn(fields, "startsDay") ? fields.startsDay : false;
   if (typeof startsDay !== "boolean") r.problem(place, "startsDay must be true or false");
   const sheet = typeof fields.sheetId === "string" ? snapshot.sheets.get(fields.sheetId) : undefined;
@@ -35,13 +35,20 @@ function readSheet(r: FieldReader, raw: unknown, index: number, snapshot: Snapsh
   if (!qr) return null;
   for (const side of ["front", "back"]) if (!isQrText(qr[side])) r.problem(place, `the QR text of the ${side} must be printable text with no space`);
   const { front, back } = qr;
-  return sheet && attempt !== null && isQrText(front) && isQrText(back) && typeof startsDay === "boolean" ? { sheet, attempt, qr: { front, back }, startsDay } : null;
+  const composed = sheet?.front.exampleSource !== undefined;
+  const hasPins = Object.hasOwn(fields, "pins");
+  if (hasPins && !composed) r.problem(place, "only a composed sheet accepts question pins");
+  if (composed && !hasPins) r.problem(place, "a composed sheet needs the approved pins for both faces");
+  const rawPins = hasPins ? r.object(`${place}, pins`, fields.pins, ["front", "back"]) : null;
+  const pins = rawPins && {
+    front: readPinnedQuestions(r, `${place}, front pins`, rawPins, "front"),
+    back: readPinnedQuestions(r, `${place}, back pins`, rawPins, "back"),
+  };
+  return sheet && attempt !== null && isQrText(front) && isQrText(back) && typeof startsDay === "boolean"
+    ? { sheet, attempt, qr: { front, back }, startsDay, ...(pins && { pins }), ...(practice ? { practice: true as const } : {}) }
+    : null;
 }
 
-/**
- * The region and the theme of the word problems: the default region of the snapshot and the default interest when the book
- * says none. An unknown one stops the book, and so does one for a snapshot with no word problems.
- */
 function readStoryChoice(r: FieldReader, fields: Record<string, unknown>, { stories }: Snapshot): StoryChoice | null {
   const [hasRegion, hasScenario] = [Object.hasOwn(fields, "region"), Object.hasOwn(fields, "scenario")];
   if (!stories) {
@@ -57,7 +64,7 @@ function readStoryChoice(r: FieldReader, fields: Record<string, unknown>, { stor
 export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest | string[] {
   const r = new FieldReader();
   const place = "The book";
-  const fields = r.object(place, raw, ["bookId", "childId", "sheets"], ["region", "scenario", "history"]);
+  const fields = r.object(place, raw, ["bookId", "childId", "sheets"], ["region", "scenario", "history", "dayPlan", "compositionHash", "pageLayout"]);
   if (!fields) return r.problems;
   const history = Object.hasOwn(fields, "history") ? readHistory(r, fields.history) : null;
   const stories = readStoryChoice(r, fields, snapshot);
@@ -65,8 +72,29 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
   for (const name of ["bookId", "childId"]) if (!isName(fields[name])) r.problem(place, `${name} must use only letters, digits and dashes`);
   if (history?.childId !== undefined && history.childId !== childId) r.problem(place, "the history belongs to another child");
   const sheets = r.list(place, fields, "sheets").map((s, i) => readSheet(r, s, i, snapshot)).filter((s) => s !== null);
+  const { compositionHash, ...request } = fields;
+  const composed = sheets.some(({ sheet }) => sheet.front.exampleSource);
+  if (composed && compositionHash !== sha256(canonicalJson(request))) {
+    r.problem(place, "the composed request no longer matches its approved face binding");
+  }
+  if (!composed && compositionHash !== undefined) r.problem(place, "only a composed book has a face binding");
   r.unique("sheet and attempt", sheets.map((s) => `${s.sheet.id}, attempt ${s.attempt}`), place);
-  // Two pages with one QR text would send the scan of one page to the answers of the other.
+  sheets.forEach((s, i) => {
+    if (!s.practice) return;
+    if (i !== sheets.length - 1) r.problem(`${place}, sheet ${i + 1}`, "a practice-only sheet must be the last sheet of the book");
+    if (s.attempt < 2) r.problem(`${place}, sheet ${i + 1}`, "a practice-only sheet must be attempt 2 or later");
+  });
   r.unique("QR text", sheets.flatMap((s) => [s.qr.front, s.qr.back]), place);
-  return r.problems.length === 0 && isName(bookId) && isName(childId) ? { bookId, childId, sheets, stories, history } : r.problems;
+  const { dayPlan, pageLayout } = fields;
+  const supportedLayout = pageLayout === LEVEL_5_PAGE_LAYOUT || pageLayout === REFERENCE_PAGE_ALIGNMENT;
+  if (pageLayout !== undefined && (!supportedLayout || composed)) {
+    r.problem(place, "the book must use a supported layout, and composed books keep their approved layout");
+  }
+  if (Object.hasOwn(fields, "dayPlan")) {
+    const problem = explicitDayPlanProblem(dayPlan, sheets.map((s) => s.startsDay));
+    if (problem) r.problem(place, problem);
+  }
+  return r.problems.length === 0 && isName(bookId) && isName(childId)
+    ? { bookId, childId, sheets, stories, history, ...(supportedLayout && { pageLayout }), ...(dayPlan === undefined ? {} : { dayPlan: dayPlan as DayPlan }) }
+    : r.problems;
 }

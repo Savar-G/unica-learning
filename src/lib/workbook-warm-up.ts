@@ -1,6 +1,3 @@
-// Warm-up progression (#1213): rises through the 10-day book from early fluency steps to harder fluency steps and
-// eligible earlier-taught steps of the book, while staying a little below the day's main practice and never introducing
-// a new skill first in a warm-up. Pure TypeScript: no Next.js, React, network, database, clock or Math.random.
 import type { Curriculum, CurriculumStep, TemplateDifficulty } from "@/lib/workbook-curriculum";
 import { isChallengeOnly, isTwoStep, templateAtLevel } from "@/lib/workbook-curriculum/house-templates";
 import { prepareTemplate, seededRandom } from "@/lib/workbook-curriculum/template";
@@ -18,7 +15,6 @@ import { commaNumbers } from "@/lib/workbook-template";
 const DIFFICULTY_RANK: Record<TemplateDifficulty, number> = { easy: 0, medium: 1, hard: 2 };
 const DIFFICULTY_SCORE: Record<TemplateDifficulty, number> = { easy: 1, medium: 2, hard: 3 };
 
-/** Maximum printed characters (with commas) for a one-line equation in a warm-up `.facts` grid. */
 export function warmUpMaxChars(level: number): number {
   return level >= 10 ? 20 : 12;
 }
@@ -35,14 +31,12 @@ export interface WarmUpPrintableStep {
   step: number;
   minDifficulty: number;
   maxDifficulty: number;
-  /** Minimum difficulty among templates that require no written column work (null if none). */
   mentalMinDifficulty: number | null;
   rank: number;
 }
 
 const PRINTABLE_CACHE = new WeakMap<Curriculum, Map<string, readonly WarmUpPrintableStep[]>>();
 
-/** Inspect which short, numeric, single-box bare/missing templates of `step` fit `.facts`. */
 function probeWarmUpStep(
   curriculum: Curriculum,
   step: CurriculumStep,
@@ -98,11 +92,6 @@ function probeWarmUpStep(
     : { minDifficulty, maxDifficulty, mentalMinDifficulty };
 }
 
-/**
- * Printable warm-up steps of a skill at `level`, ordered from easiest to hardest (minimum printable template
- * difficulty, then maximum difficulty so easy-only steps like 4.7-addition-facts-fluency#3 come before steps with
- * hard 3-term templates, then step number). Returns a fresh array copy so callers cannot mutate the cache.
- */
 export function warmUpPrintableSteps(
   curriculum: Curriculum,
   skill: string,
@@ -160,7 +149,6 @@ function eligibleEarlierTaught(
   fluencySkills: readonly string[],
 ): WarmUpTarget[] {
   if (day <= 1) return [];
-  // Keep personal Days 1-5 on fluency skills only when G1 fact-family balancing is active for this day.
   if (plan.personal?.hasAssessment && day <= 5 && warmUpSkill(curriculum, plan, day, fluencySkills, 0) !== null) return [];
   const fluencySet = new Set(fluencySkills);
   const todaySteps = activeStepsOnDay(plan, day);
@@ -168,15 +156,12 @@ function eligibleEarlierTaught(
   const eligible: { target: WarmUpTarget; rank: number; taughtDay: number }[] = [];
   for (const s of plan.newSteps) {
     if (s.day >= day || fluencySet.has(s.skill)) continue;
-    // Never pull a step that is currently being taught/repeated on `day` (including multi-day or held steps),
-    // nor any step at or above today's step of the same skill.
     if (todaySteps.some((m) => m.skill === s.skill && s.step >= m.step)) continue;
     const key = `${s.skill}#${s.step}`;
     if (seen.has(key)) continue;
     const rank = stepRank(curriculum, s.skill, s.step);
     if (rank === null) continue;
     const printable = warmUpPrintableSteps(curriculum, s.skill, plan.level).find((p) => p.step === s.step);
-    // Earlier-taught warm-ups must have a mental (no-column-work) easy or medium short template.
     if (!printable || printable.mentalMinDifficulty === null || printable.mentalMinDifficulty > 1) continue;
     seen.add(key);
     eligible.push({
@@ -202,10 +187,6 @@ function earlierShare(day: number, slotCount: number): number {
   return Math.min(4, Math.floor(slotCount / 3));
 }
 
-/**
- * Planned warm-up targets for each slot on `day` (length `slotCount`), ordered from easier fluency items
- * at the start of the page to harder fluency items and eligible earlier-taught book steps at the end.
- */
 export function warmUpDayTargets(
   curriculum: Curriculum,
   plan: PlanLike,
@@ -224,7 +205,6 @@ export function warmUpDayTargets(
 
   const targets: WarmUpTarget[] = [];
   if (fluencyCount > 0) {
-    // Build fluency slots in ascending step tier (lo steps across skills, then higher steps up to hi).
     const tiers: WarmUpTarget[][] = [];
     for (const { skill, steps } of fluencyBySkill) {
       const { lo, hi } = fluencyWindow(steps.length, day);
@@ -239,7 +219,6 @@ export function warmUpDayTargets(
       const tier = orderedTiers[0];
       for (let i = 0; i < fluencyCount; i++) targets.push(tier[i % tier.length]);
     } else {
-      // Split fluency slots evenly across tiers, giving any extra slot to the highest (hardest) tier.
       const base = Math.floor(fluencyCount / orderedTiers.length);
       let rem = fluencyCount - base * orderedTiers.length;
       const counts = orderedTiers.map(() => base);
@@ -251,7 +230,6 @@ export function warmUpDayTargets(
   }
 
   if (effectiveEarlier > 0) {
-    // Draw from the most recent eligible earlier-taught steps so late days pull later book steps, ordered ascending.
     const recent = earlierAll.slice(-Math.min(effectiveEarlier, Math.max(2, Math.min(3, earlierAll.length))));
     for (let i = 0; i < effectiveEarlier; i++) {
       const idx = Math.floor((i * recent.length) / effectiveEarlier);
@@ -262,10 +240,6 @@ export function warmUpDayTargets(
   return targets.slice(0, slotCount);
 }
 
-/**
- * Target step for one warm-up slot on `day`. Early attempts stay on the slot's planned target; later retries
- * cycle across the day's targets and lower-or-equal fluency steps so unique fills never exhaust without jumping ahead.
- */
 export function warmUpStepForSlot(
   curriculum: Curriculum,
   plan: PlanLike,
@@ -289,7 +263,6 @@ export function warmUpStepForSlot(
     seen.add(key);
     fallback.push(t);
   };
-  // Other targets planned for this day first, then any fluency step at or below today's window hi.
   for (let i = 1; i < targets.length; i++) push(targets[(start + i) % targets.length]);
   for (const skill of fluencySkills) {
     const steps = warmUpPrintableSteps(curriculum, skill, plan.level);
@@ -301,7 +274,6 @@ export function warmUpStepForSlot(
   return fallback[round % fallback.length];
 }
 
-/** A warm-up slot's place among the page's warm-up slots and its target step (#1213). */
 export function warmUpSlotTarget(
   curriculum: Curriculum,
   plan: PlanLike,
@@ -315,7 +287,6 @@ export function warmUpSlotTarget(
   return { ordinal, target: warmUpStepForSlot(curriculum, plan, day, warmUps.length, ordinal, attempt, slot.part.skills) };
 }
 
-/** The easiest warm-up slot on a page (preserving harder fluency and earlier-taught slots when trimming). */
 export function easiestWarmUpSlot<S extends { place?: string | null; part: { skills: readonly string[] }; contract?: { template?: { skill: string } } | null }>(slots: readonly S[]): S | undefined {
   const warmUps = slots.filter((s) => s.place === "warm-up");
   if (!warmUps.length) return undefined;
@@ -323,7 +294,6 @@ export function easiestWarmUpSlot<S extends { place?: string | null; part: { ski
   return warmUps.find((s) => !s.contract?.template || fluency.has(s.contract.template.skill)) ?? warmUps[0];
 }
 
-/** Every `<skill>#<step>` a warm-up slot on `day` is allowed to print (for `expected.steps` validation). */
 export function warmUpAllowedSteps(
   curriculum: Curriculum,
   plan: PlanLike,
@@ -374,12 +344,10 @@ export interface WarmUpDaySummary {
   steps: string[];
 }
 
-/** Extract prompt numbers after stripping thousands commas ("5,000 − ? = 4,000" -> [5000, 4000]). */
 function promptNumbersOf(text: string): number[] {
   return printedNumbersOf(text.replace(/(\d),(\d)/g, "$1$2")).map(Math.abs);
 }
 
-/** Day-by-day summary of warm-up difficulty (step, rank, difficulty 1-3, magnitude) across a generated book. */
 export function warmUpProgression(pages: readonly WarmUpPageView[]): WarmUpDaySummary[] {
   const byDay = new Map<number, { page: number; qs: WarmUpPageView["questions"][number][] }>();
   for (const p of pages) {
@@ -403,7 +371,6 @@ export function warmUpProgression(pages: readonly WarmUpPageView[]): WarmUpDaySu
           return t ? DIFFICULTY_SCORE[t.difficulty] : (q.package!.difficulty ?? 1);
         }),
       );
-      // Compare prompt numbers symmetrically across templated and non-templated warm-ups.
       const averageMagnitude = avg(
         qs.map((q) => {
           const nums = promptNumbersOf(q.package!.text);
@@ -429,10 +396,6 @@ export function warmUpProgression(pages: readonly WarmUpPageView[]): WarmUpDaySu
     });
 }
 
-/**
- * Flags a book whose template-backed warm-ups fail to rise in difficulty between early days (<= 3) and
- * late days (>= 8). Returns null when the book has no template warm-ups or does not span early and late days.
- */
 export function warmUpProgressionProblem(pages: readonly WarmUpPageView[]): { page: number; reason: string } | null {
   const days = warmUpProgression(pages);
   const early = days.filter((d) => d.day <= 3 && d.count > 0);

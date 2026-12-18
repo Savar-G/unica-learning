@@ -17,15 +17,10 @@ import {
   type WorkbookPlan,
 } from "@/lib/workbook-plan";
 
-// The two-week curriculum plan (#308, spec #296) through its public interface, on the BC workbook curriculum (G0) and
-// fake child profiles. The rules: .design/workbooks/CONTEXT.md sections 1, 2, 4 and 5, DESIGN.md section 7. Tests
-// named R356-nn reproduce the cases of the independent review of PR #356.
-
 const BC = curriculumFor("bc")!;
 const level = (id: string) => planLevel(BC, id)!;
 const [U1, U2, U4, U5, U9, U10, U19, U22] = ["U1", "U2", "U4", "U5", "U9", "U10", "U19", "U22"].map(level);
 const ALL = BC.levels.map((l) => level(l.id));
-/** The BC school grade of a level (three levels a grade from Kindergarten). */
 const gradeOf = (l: PlanLevel) => Math.floor((l.number - 1) / 3) as Grade;
 
 const standard = (code: string, status: StrandStatus) => ({ code, status });
@@ -42,11 +37,9 @@ const input = (over: Partial<PlanInput> = {}): PlanInput => ({
   pausedWeeks: 0,
   support: null,
   unassessedUnits: [],
-  // These cases pin the unit A and B schedule from before #489; the step progression has its own tests.
   progression: "units",
   ...over,
 });
-/** The first workbook of a level, for a child at its grade with no profile. */
 const at = (l: PlanLevel, over: Partial<PlanInput> = {}) => input({ level: l, grade: gradeOf(l), profile: { standards: [] }, ...over });
 
 const plan = (i: PlanInput): WorkbookPlan => {
@@ -60,13 +53,11 @@ const parts = (p: WorkbookPlan) => pages(p).flatMap((page) => page.parts.map((pa
 const types = (list: PlannedPage[]) => list.map((x) => x.type);
 const kinds = (page: PlannedPage) => page.parts.map((x) => x.kind);
 const items = (page: PlannedPage) => page.parts.reduce((n, x) => n + x.items, 0);
-/** The day's A and B, each page split evenly among its parts. */
 const aToB = (list: PlannedPage[]) => {
   const sum = (t: "A" | "B") => list.reduce((n, page) => n + page.parts.filter((x) => x.unit === t).length / page.parts.length, 0);
   return { A: sum("A"), B: sum("B") };
 };
 
-/** Every step of a level passed: the level is done, and its test workbook is due. */
 const allPassed = (l: PlanLevel) =>
   Object.fromEntries(l.units.flatMap((u) => u.skills.filter((s) => s.delivery !== "warm-up").map((s) => [s.id, s.delivery === "activity" ? 1 : s.steps.length || DEFAULT_STEPS])));
 
@@ -88,28 +79,23 @@ describe("the curriculum adapter", () => {
       expect(adapted).toMatchObject({ number: l.number, workbooks: l.workbooks, pagesPerDay: l.pagesPerDay, reviewShare: l.reviewShare, lead: l.lead });
       expect(adapted.units.map((u) => u.code)).toEqual(l.units);
       expect(adapted.units.flatMap((u) => u.skills.map((s) => s.id)).sort()).toEqual(BC.levelSkills(l.id)!.map((s) => s.id).sort());
-      // R356-02: a fluency skill for the warm-up at every level from U8, from the level or an earlier one.
       if (l.number >= 8) expect(adapted.fluency.length, l.id).toBeGreaterThan(0);
       for (const over of [{}, { workbook: { number: 4, inLevel: 2 } }, { passed: allPassed(adapted), workbook: { number: 5, inLevel: 3 } }]) {
         const result = planWorkbook(at(adapted, over));
         expect(result.ok ? "ok" : result.reason, l.id).toBe("ok");
       }
     }
-    // The drafted step pages come through (Grade 3).
     expect(U10.units[0].skills[0].steps.map((s) => s.pages)).toEqual([8, 8, 8, 9]);
     expect(planLevel(BC, "U31")).toBeNull();
   });
 
   it("R356-02: aims every part with items at a skill: warm-up from an earlier level, U1's first review an Already know it? check", () => {
-    // U9 has no fluency skill of its own: the warm-up uses U8's.
     expect(parts(plan(at(U9))).find((x) => x.kind === "warm-up")?.skills).toEqual(["2.3-facts-to-10"]);
     for (const l of ALL) {
       for (const x of parts(plan(at(l)))) if (x.items > 0) expect(x.skills.length, `U${l.number} day ${x.day} ${x.kind}`).toBeGreaterThan(0);
     }
-    // U1, nothing behind the child: Remember these? comes back to the level's units.
     const first = parts(plan(at(U1, { workbook: { number: 2, inLevel: 1 } }))).find((x) => x.kind === "remember-these" && x.day === 1)!;
     expect(first.skills.every((id) => U1.units.some((u) => u.skills.some((s) => s.id === id)))).toBe(true);
-    // A level with no fluency skill: the warm-up has nothing to aim at, and the plan is refused.
     expect(planWorkbook(input({ level: { ...U10, fluency: [] } }))).toEqual({ ok: false, reason: "day 1 page 1: warm-up has no skill to aim at" });
   });
 });
@@ -162,7 +148,6 @@ describe("the two-week curriculum plan: the day", () => {
         expect(day.pages).toHaveLength(6);
         expect(day.pages[2].type, `U${l.number} day ${day.day}`).toBe(world ? "math-in-the-world" : "practice");
         expect(day.pages[3].type).toBe("word-problems");
-        // Solve it two ways stays every day.
         expect(day.pages.flatMap((x) => x.parts).filter((x) => x.kind === "solve-it-two-ways"), `day ${day.day}`).toHaveLength(1);
       }
     }
@@ -212,11 +197,9 @@ describe("the two-week curriculum plan: the day", () => {
           expect(day.pages.length).toBeGreaterThanOrEqual(4);
           expect(day.pages.length).toBeLessThanOrEqual(6);
         }
-        // Answers are a circle, a match, a colour, a line or one numeral: no Solve it two ways below U4.
         expect(parts(p).some((x) => x.kind === "solve-it-two-ways")).toBe(false);
       }
     }
-    // From U4, one Solve it two ways a teaching day.
     for (const l of [U4, U10, U19]) {
       for (const day of plan(at(l)).days.filter((d) => d.kind === "teach")) {
         expect(day.pages.flatMap((x) => x.parts).filter((x) => x.kind === "solve-it-two-ways"), `U${l.number} day ${day.day}`).toHaveLength(1);
@@ -270,7 +253,6 @@ describe("the two-week curriculum plan: units and steps", () => {
       const aSkills = q.newSteps.filter((s) => s.track === "A").map((s) => s.skill);
       for (const b of q.newSteps.filter((s) => s.track === "B")) for (const a of aSkills) expect(prerequisites(b.skill).has(a), `U${l.number}: ${b.skill} needs ${a}`).toBe(false);
     }
-    // U5: 1.5 needs 1.3, so there is no unit B and its slot is Remember these?.
     const early = plan(at(U5));
     expect(early.units.B).toBeNull();
     expect(early.days[0].pages[5]).toMatchObject({ type: "remember-these", unit: null });
@@ -290,7 +272,6 @@ describe("the two-week curriculum plan: units and steps", () => {
       }
     }
     expect(checked).toBeGreaterThan(300);
-    // U10 keeps its Unit B page every day.
     expect(plan(input()).days.map((d) => d.pages[5].type)).toEqual(Array(10).fill("unit-b"));
   });
 
@@ -305,7 +286,6 @@ describe("the two-week curriculum plan: units and steps", () => {
         expect(s.day).toBeGreaterThan(steps[i].day);
       });
     }
-    // One-page steps would start a step every day on both tracks: the cap stops at 8.
     const quick: PlanLevel = { ...U10, units: U10.units.map((u) => ({ ...u, skills: u.skills.map((s) => ({ ...s, steps: s.steps.map(() => ({ pages: 1 })) })) })) };
     const capped = plan(input({ level: quick }));
     expect(capped.newSteps).toHaveLength(8);
@@ -314,13 +294,9 @@ describe("the two-week curriculum plan: units and steps", () => {
   });
 
   it("R356-07: reads each drafted step's pages; with none drafted, splits the skill's pages evenly", () => {
-    // U10's first skill: steps of 8, 8, 8 and 9 pages, 4 A pages a day: step 2 starts on Day 3, step 3 on Day 5.
     expect(plan(input()).newSteps.filter((s) => s.track === "A").slice(0, 3).map((s) => [s.step, s.day])).toEqual([[1, 1], [2, 3], [3, 5]]);
-    // The same 33 pages as 30, 1, 1 and 1: step 1 takes eight days.
     const heavy: PlanLevel = { ...U10, units: U10.units.map((u, i) => (i > 0 ? u : { ...u, skills: u.skills.map((s, j) => (j > 0 ? s : { ...s, steps: [30, 1, 1, 1].map((pages) => ({ pages })) })) })) };
     expect(plan(input({ level: heavy })).newSteps.filter((s) => s.track === "A").map((s) => [s.step, s.day]).slice(0, 2)).toEqual([[1, 1], [2, 9]]);
-    // A skill with no drafted steps (U19's 6.1-place-value with its steps removed): 16 pages over 3 steps, 6, 5 and 5;
-    // 3 A pages a day.
     const undrafted: PlanLevel = { ...U19, units: U19.units.map((u, i) => (i > 0 ? u : { ...u, skills: u.skills.map((s, j) => (j > 0 ? s : { ...s, steps: [] })) })) };
     expect(undrafted.units[0].skills[0]).toMatchObject({ id: "6.1-place-value", pages: 16, steps: [] });
     expect(plan(at(undrafted)).newSteps.filter((s) => s.track === "A").slice(0, 3).map((s) => [s.step, s.day])).toEqual([[1, 1], [2, 3], [3, 5]]);
@@ -334,7 +310,6 @@ describe("the two-week curriculum plan: review", () => {
       expect(p.reviewShare.target).toBe(l.reviewShare);
       expect(p.reviewShare.planned, `U${l.number}`).toBeGreaterThanOrEqual(l.reviewShare);
     }
-    // U10 at 25%: spare room on teaching pages takes Remember these? blocks, last days first; Unit B stays.
     const blocks = parts(plan(input())).filter((x) => x.kind === "remember-these" && ["practice-2", "word-problems", "challenge"].includes(x.type));
     expect(blocks.length).toBeGreaterThan(0);
     expect(Math.min(...blocks.map((x) => x.day))).toBeGreaterThan(5);
@@ -348,7 +323,6 @@ describe("the two-week curriculum plan: review", () => {
     expect(nextReview({ ...review, interval: 3 }, 63, true)).toBeNull();
     expect(nextReview({ ...review, interval: 2 }, 23, false)).toMatchObject({ interval: 0, due: 25 });
 
-    // This workbook's first step comes back 2 days after its last day.
     const p = plan(input());
     const first = p.newSteps[0];
     const next = p.newSteps.find((s) => s.track === first.track && s.day > first.day)!;
@@ -357,7 +331,6 @@ describe("the two-week curriculum plan: review", () => {
   });
 
   it("R356-03: keeps each spaced review's step and interval, and loses none", () => {
-    // The four steps of 3.1-place-value-1000, all due on Day 2, and one due after Day 10.
     const due = [1, 2, 3, 4].map((step) => ({ skill: "3.1-place-value-1000", step, interval: 1, due: 2 }));
     const later = { skill: "2.1-count-to-100", step: 1, interval: 2, due: 12 };
     const p = plan(input({ passed: { "3.1-place-value-1000": 4 }, reviews: [...due, later] }));
@@ -369,12 +342,10 @@ describe("the two-week curriculum plan: review", () => {
       if (found[0]) expect(found[0].day).toBeGreaterThanOrEqual(2);
     }
     expect(p.reviewsAfter).toContainEqual({ ...later, due: 2 });
-    // Each placed review holds 2 items of its part.
     for (const x of parts(p).filter((y) => y.kind === "remember-these")) expect((x.reviews ?? []).length * 2).toBeLessThanOrEqual(x.items);
   });
 
   it("R356-04: leaves out a carried review above the school grade that is not secure, and keeps a secure one", () => {
-    // A Grade 2 child: 3.2 is developing (a weakness above the grade); 3.5 is secure.
     const fraction = { skill: "3.2-name-fraction-region", step: 1, interval: 0, due: 1 };
     const groups = { skill: "3.5-equal-groups", step: 1, interval: 0, due: 1 };
     const p = plan(input({ grade: 2, profile: { standards: [standard("3.2", "developing"), standard("3.5", "secure")] }, reviews: [fraction, groups] }));
@@ -385,7 +356,6 @@ describe("the two-week curriculum plan: review", () => {
   });
 
   it("R356-04: applies the school-grade rule to the child's own level too: no remedial review or Fix it above the grade", () => {
-    // A Grade 2 child working ahead in U10 (Grade 3): 3.1 is developing. A carried review and a miss on its skill.
     const review = { skill: "3.1-place-value-1000", step: 1, interval: 1, due: 1 };
     const ahead = (status: StrandStatus) => input({
       grade: 2, profile: { standards: [standard("3.1", status)] }, passed: { "3.1-place-value-1000": 1 },
@@ -395,9 +365,7 @@ describe("the two-week curriculum plan: review", () => {
     expect(parts(p).some((x) => x.kind === "fix-it")).toBe(false);
     expect(parts(p).flatMap((x) => x.reviews ?? [])).not.toContainEqual({ skill: review.skill, step: 1, interval: 1 });
     expect(p.reviewsSkipped).toEqual([review]);
-    // The child still learns the level: teaching ahead of the grade is not a weakness.
     expect(p.newSteps[0]).toMatchObject({ skill: "3.1-place-value-1000", step: 2 });
-    // Once 3.1 is secure, the review and the Fix it come back.
     const secure = plan(ahead("secure"));
     expect(parts(secure).find((x) => x.kind === "fix-it")?.fixIt?.map((f) => f.skill)).toEqual(["3.1-place-value-1000"]);
     expect(secure.reviewsSkipped).toEqual([]);
@@ -419,14 +387,11 @@ describe("the two-week curriculum plan: Fix it, pauses and support", () => {
       skill: "2.1-count-to-100", standard: "2.1", mistakes: ["O3"], stuckSteps: ["tens"],
       avoid: { questions: [misses[0].question], events: ["e-0"] }, reviews: [],
     });
-    // The warm-up makes room for the box.
     expect(parts(p).find((x) => x.day === 1 && x.kind === "warm-up")?.items).toBe(15);
 
-    // A profile full of old weak standards and no unresolved miss: no Fix it.
     const weak = { standards: ["2.1", "2.3", "2.4", "2.5"].map((code) => standard(code, "needs-attention")) };
     expect(parts(plan(input({ profile: weak, workbook: { number: 2, inLevel: 1 } }))).some((x) => x.kind === "fix-it")).toBe(false);
 
-    // More than 15 skills: the rest wait.
     const many = BC_SKILL_MAP.standards.filter((s) => s.grade === 2).flatMap((s) => s.skills).slice(0, 18).map((k, i) => miss(k.id, i));
     const full = plan(input({ misses: many, workbook: { number: 2, inLevel: 1 } }));
     expect(parts(full).filter((x) => x.kind === "fix-it").flatMap((x) => x.fixIt!)).toHaveLength(15);
@@ -466,7 +431,6 @@ describe("the two-week curriculum plan: Fix it, pauses and support", () => {
     expect(parts(second).filter((x) => x.kind === "mini-test").map((x) => [x.day, x.items, x.hints])).toEqual([[6, 5, false]]);
     expect(parts(second).find((x) => x.kind === "mini-test")!.skills.every((id) => id.startsWith("2.4-"))).toBe(true);
 
-    // R356-06: after a pause, the support unit keeps its page on both Remember these? days.
     for (const inLevel of [0, 1]) {
       const paused = plan(input({ support: "2.4", pausedWeeks: 2, workbook: { number: 6 + inLevel, inLevel } }));
       expect(paused.days.slice(0, 2).map((d) => d.kind)).toEqual(["remember", "remember"]);
@@ -476,12 +440,10 @@ describe("the two-week curriculum plan: Fix it, pauses and support", () => {
       }
     }
 
-    // From the third workbook, unit B is back.
     expect(plan(input({ support: "2.4", workbook: { number: 8, inLevel: 2 } })).units).toMatchObject({ B: "3.6", support: null });
   });
 
   it("never plans a standard above the child's school grade as a weakness", () => {
-    // A strong Grade 2 child in a Grade 3 level: a miss on 3.2 (above the grade, not secure) is not fixed; 2.4 is.
     const p = plan(input({
       grade: 2,
       profile: { standards: [standard("3.2", "developing"), standard("3.5", "secure")] },
@@ -520,17 +482,14 @@ describe("the two-week curriculum plan: the test workbook", () => {
       expect([...units].sort(), `U${l.number}`).toEqual([...l.units.map((u) => u.code)].sort());
     }
 
-    // Day 8 light; Days 9 and 10 mixed; Day 10 still Show what you know; Days 1 to 6 review every unit.
     expect(p.days[7].pages).toHaveLength(4);
     expect(p.days[7].pages.flatMap((x) => x.parts).some((x) => x.kind === "new-idea")).toBe(false);
     expect(p.days.slice(8).map((d) => d.kind)).toEqual(["mixed", "mixed"]);
     expect(parts(p).filter((x) => x.kind === "show-what-you-know").map((x) => x.day)).toEqual([10]);
     const remembered = parts(p).filter((x) => x.day <= 6 && x.kind === "remember-these").flatMap((x) => x.skills);
     for (const unit of U10.units.map((u) => u.code)) expect(remembered.some((id) => id.startsWith(`${unit}-`)), unit).toBe(true);
-    // With no new step, Show what you know takes one of each skill passed (12), and the hardest again.
     expect(parts(p).find((x) => x.kind === "show-what-you-know")).toMatchObject({ items: 15 });
 
-    // Parent-led levels sit the test in two parts.
     const early = plan(at(U2, { passed: allPassed(U2), workbook: { number: 3, inLevel: 2 } }));
     expect(early.days[6].pages.flatMap((x) => x.parts).every((x) => x.test?.sittings === 2)).toBe(true);
   });
@@ -585,7 +544,6 @@ describe("the two-week curriculum plan: input", () => {
 
 describe("the two-week curriculum plan: placement checks (CONTEXT 2)", () => {
   it("R356-13: checks each unit with no assessment evidence with 4 items in the first workbook, before it counts as secure", () => {
-    // 2.4 is a unit of an earlier level: the placement checks cover the starting level only.
     const p = plan(input({ unassessedUnits: ["3.6", "3.13", "2.4"] }));
     expect(p.checks).toEqual([
       { unit: "3.6", kind: "unit-check", day: 1 },
@@ -596,14 +554,11 @@ describe("the two-week curriculum plan: placement checks (CONTEXT 2)", () => {
       const found = parts(p).filter((x) => x.kind === "unit-check" && x.check?.unit === c.unit);
       expect(found).toHaveLength(1);
       expect(found[0]).toMatchObject({ day: c.day, items: 4, hints: false, skills: unitSkills(c.unit) });
-      // On the day's Remember these? page.
       expect(found[0].type).toBe("remember-these-mixed-set");
     }
-    // A unit the profile calls secure but the assessment never asked is not placed as secure: it is checked and taught.
     const unproven = plan(input({ profile: { standards: [standard("3.1", "secure")] }, unassessedUnits: ["3.1"] }));
     expect(unproven.units.A[0]).toBe("3.1");
     expect(unproven.checks).toEqual([{ unit: "3.1", kind: "unit-check", day: 1 }]);
-    // Only the first workbook checks.
     expect(plan(input({ unassessedUnits: ["3.6"], workbook: { number: 2, inLevel: 1 } })).checks).toEqual([]);
   });
 
@@ -623,13 +578,10 @@ describe("the two-week curriculum plan: placement checks (CONTEXT 2)", () => {
         expect(new Set(checked)).toEqual(new Set(l.units[i].skills.map((s) => s.id)));
         expect(day.pages.slice(0, 2).every((x) => x.parts[0].hints === false && x.instructions === "icons")).toBe(true);
       }
-      // Ruling 2026-10-30: the Already know it? pages are Kindergarten's thin-evidence check, so exactly one check a
-      // unit, even with every unit named as unassessed.
       const named = plan(at(l, { unassessedUnits: units }));
       expect(named.checks.map((c) => c.unit)).toEqual(units);
       expect(named.checks.every((c) => c.kind === "already-know-it")).toBe(true);
       expect(parts(named).some((x) => x.kind === "unit-check")).toBe(false);
-      // Only the first workbook checks.
       expect(plan(at(l, { workbook: { number: 2, inLevel: 1 } })).checks).toEqual([]);
     }
   });
@@ -650,7 +602,6 @@ describe("the two-week curriculum plan: placement checks (CONTEXT 2)", () => {
           expect(A / B, `${id} day ${c.day}`).toBeGreaterThanOrEqual(A_TO_B.min);
           expect(A / B, `${id} day ${c.day}`).toBeLessThanOrEqual(A_TO_B.max);
         }
-        // Unit B starts its steps on the check days too.
         expect(p.newSteps.some((s) => s.track === "B" && s.day === 1), id).toBe(true);
       }
     }
@@ -674,7 +625,6 @@ describe("the two-week curriculum plan: placement checks (CONTEXT 2)", () => {
       }
     }
     expect(days).toBeGreaterThan(140);
-    // The reviewer's case: U3 Day 5 checks a unit, starts a step of A and has the Friday 5.
     const day5 = plan(at(level("U3"))).days[4];
     expect(day5.pages.flatMap((x) => x.parts).map((x) => x.kind)).toEqual(expect.arrayContaining(["already-know-it", "new-idea", "picture-stories", "friday-5", "challenge"]));
   });

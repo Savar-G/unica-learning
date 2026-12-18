@@ -18,11 +18,6 @@ function count(r: { count: number | null; error: unknown }): number {
   return r.count;
 }
 
-/**
- * Read-only service adapter. Credentials DO NOT authorize a caller. The server caller must check the live
- * parent/admin session, then supply trusted frozen packages, sample, issuance and prior-mastery proof.
- * All queries use generated table/column/relationship types. No RPC, Auth, Storage, image, profile or job read occurs.
- */
 export function workbookProgressHistoryStore(db: SupabaseClient<Database>): WorkbookProgressHistoryStore {
   function items(i: WorkbookProgressHistoryInput, b: HistoryBook) {
     return db.from("scan_marking_items").select(MARK_COLUMNS, { count: "exact" })
@@ -35,7 +30,6 @@ export function workbookProgressHistoryStore(db: SupabaseClient<Database>): Work
       .eq("scan_marking_items.workbook_id", b.workbookId).eq("scan_marking_items.printed_revision", b.printedRevision);
   }
   function events(i: WorkbookProgressHistoryInput, b: HistoryBook) {
-    // All retained workbook events, including late rows, are read and validated. No photo-age window applies.
     return db.from("learning_events").select(EVENT_COLUMNS, { count: "exact" })
       .eq("parent_id", i.snapshot.parentId).eq("child_id", i.snapshot.childId)
       .eq("question_source", "workbook").eq("workbook_id", b.workbookId);
@@ -84,7 +78,6 @@ export function workbookProgressHistoryStore(db: SupabaseClient<Database>): Work
         const r = result.data;
         if (!r || r.id !== b.workbookId || r.parent_id !== i.snapshot.parentId || r.child_id !== i.snapshot.childId
           || r.status !== "shipped" || r.printed_revision !== b.printedRevision || !r.print_manifest || !same(r.print_manifest, b.manifest)) return null;
-        // Check catalog page identity and frozen printed-day context without loading images or page content.
         const pageIds = b.pages.map(p => p.pageId);
         if (new Set(pageIds).size !== pageIds.length || pageIds.some(p => !uuid(p)) || pageIds.length > 2000) return null;
         for (let n = 0; n < pageIds.length; n += 100) {
@@ -110,7 +103,6 @@ export function workbookProgressHistoryStore(db: SupabaseClient<Database>): Work
         books.push({ workbookId: r.id, printedRevision: b.printedRevision, manifest: r.print_manifest,
           counts: { items: itemCount, changes: changeCount, events: eventCount } });
       }
-      // Each fence itself must be stable while its scoped tables are checked.
       if (await revision(i) !== markingRevision) throw new Error("history_fence_changed");
       return { parentId: i.snapshot.parentId, childId: i.snapshot.childId, markingRevision, books };
     },

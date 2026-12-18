@@ -1,4 +1,3 @@
-/* One section per child on the Account tab (#555). */
 .acd { margin: 32px 0 24px; }
 .support-page .acd h2 { margin: 0 0 14px; font-size: 22px; }
 .acd-child { display: grid; gap: 14px; padding: clamp(18px, 2.6vw, 24px); border: 1px solid var(--line); border-radius: 12px; background: #fff; min-width: 0; overflow-wrap: anywhere; }

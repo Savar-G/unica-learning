@@ -22,16 +22,17 @@ vi.mock("@supabase/ssr", () => ({
 const request = (path: string, method = "GET") => new NextRequest(`https://example.invalid${path}`, { method });
 afterEach(() => { family.unavailable = false; vi.unstubAllEnvs(); });
 
-it("sends stale account and placement links to signup confirmation, and stops legacy assessment APIs", async () => {
+it("routes paused signup links to confirmation and lets attempt routes check access and resume state", async () => {
   vi.stubEnv("SIGNUP_PAUSE_FROM", family.at);
-  for (const path of ["/account", "/account/goals", "/account/start/sam?via=link", "/account/test/sam", "/start/test", "/start/resume?attempt=synthetic"]) {
+  for (const path of ["/account", "/account/goals", "/account/start/sam?via=link"]) {
     expect((await proxy(request(path))).headers.get("location")).toBe("https://example.invalid/signup/thanks");
   }
   for (const [method, path] of [
+    ["GET", "/account/test/sam"], ["GET", "/start/test"], ["GET", "/start/resume?attempt=synthetic"],
     ["POST", "/api/account/assessments"], ["GET", "/api/account/assessments/attempt"],
     ["POST", "/api/account/assessments/attempt/answers"], ["POST", "/api/account/assessments/attempt/finish"],
   ]) {
-    expect((await proxy(request(path, method))).status).toBe(403);
+    expect((await proxy(request(path, method))).headers.get("x-middleware-next")).toBe("1");
   }
 
   for (const path of ["/start", "/account/report/existing-report", "/account/plan", "/api/account/finish", "/api/account/card-update/return"]) {
@@ -48,8 +49,8 @@ it("keeps existing families' assessment access and performs no cohort read with 
   expect(family.reads).toBe(before);
 });
 
-it("refuses a direct legacy assessment when the session could not be checked during the pause", async () => {
+it("fails closed on a signup redirect when the session could not be checked", async () => {
   vi.stubEnv("SIGNUP_PAUSE_FROM", family.at);
   family.unavailable = true;
-  expect((await proxy(request("/api/account/assessments", "POST"))).status).toBe(503);
+  expect((await proxy(request("/account/start/sam"))).status).toBe(503);
 });

@@ -7,7 +7,6 @@ import {
 } from "@/lib/admin-home";
 import type { Book } from "@/lib/admin-production";
 
-// Tuesday 2026-11-10, 13:00 Pacific (BC keeps UTC-7 all year from 2026; see family-time.ts)
 const NOW = new Date("2026-11-10T20:00:00Z");
 const DAY = 86_400_000;
 const ago = (days: number, hours = 0) => new Date(NOW.getTime() - days * DAY - hours * 3_600_000).toISOString();
@@ -40,14 +39,13 @@ describe("days", () => {
   });
 
   it("knows how far into the week today is, Monday first", () => {
-    expect(thisWeekDays("2026-11-09")).toBe(1); // Monday
-    expect(thisWeekDays("2026-11-10")).toBe(2); // Tuesday
-    expect(thisWeekDays("2026-11-15")).toBe(7); // Sunday
+    expect(thisWeekDays("2026-11-09")).toBe(1);
+    expect(thisWeekDays("2026-11-10")).toBe(2);
+    expect(thisWeekDays("2026-11-15")).toBe(7);
   });
 
   it("counts events per Pacific day and leaves out the future and the days outside", () => {
     const days = lastDays(NOW, 3);
-    // 2026-11-10 06:30 UTC is still Nov 9 in Pacific time
     expect(perDay(days, ["2026-11-10T06:30:00Z", ago(0, 1), ago(0, 2), ago(20), new Date(NOW.getTime() + 60_000).toISOString(), null], NOW.toISOString())).toEqual([0, 1, 2]);
   });
 
@@ -78,7 +76,6 @@ describe("the range and its change", () => {
     expect(s.inCur(ago(0, 1))).toBe(true);
     expect(s.inCur(ago(1, 1))).toBe(false);
     expect(s.inPrev!(ago(1, 1))).toBe(true);
-    // yesterday, but later in the day than now: not in the comparison
     expect(s.inPrev!(ago(0, 23))).toBe(false);
     expect(spanOf(dash(rows(), "all")).inPrev).toBeNull();
   });
@@ -102,14 +99,14 @@ describe("new customers", () => {
 
   it("counts real families whose first card was saved in the range, against the span before", () => {
     const c = customersPanel(dash(base));
-    expect(c.count).toBe(2); // a and b; t is a test family, c saved 9 days ago
-    expect(c.prev).toBe(1); // c, in the 7 days before
-    expect(c.active).toBe(2); // c in its free month, o paying (past due is still paying)
+    expect(c.count).toBe(2);
+    expect(c.prev).toBe(1);
+    expect(c.active).toBe(2);
   });
 
   it("draws one dot per card of a real family, the test family's card left out", () => {
     const c = customersPanel(dash(base));
-    expect(c.cards14).toBe(4); // a twice, b, c; o saved 25 days ago
+    expect(c.cards14).toBe(4);
     expect(c.days.at(-1)).toMatchObject({ day: "2026-11-10", n: 2, dots: 2 });
     expect(c.days.filter((d) => d.thisWeek).map((d) => d.day)).toEqual(["2026-11-09", "2026-11-10"]);
   });
@@ -184,7 +181,6 @@ describe("the plan link (review #837 finding 1)", () => {
       expect(never.size).toBe(0);
       expect(customerAction(b, [delivered()], { neverStarted: never })).toBeNull();
     }
-    // Production's current plan: not a candidate at all.
     expect(planCandidates([delivered({ planStarted: true })])).toEqual([]);
   });
 
@@ -192,9 +188,7 @@ describe("the plan link (review #837 finding 1)", () => {
     const candidates = planCandidates([delivered()]);
     expect(neverStartedChildren(candidates, { ...none, starts: [{ cardSetupId: "card-kb", state: "refused" }] }).has("kb")).toBe(true);
     expect(neverStartedChildren(candidates, { ...none, states: [{ childId: "kb", parentId: "b", kind: "not_started" }] }).has("kb")).toBe(true);
-    // A stored row of another parent is unknown: no link.
     expect(neverStartedChildren(candidates, { ...none, states: [{ childId: "kb", parentId: "x", kind: "not_started" }] }).has("kb")).toBe(false);
-    // A failed read: no link.
     expect(customerAction(b, [delivered()], { neverStarted: null })).toBeNull();
   });
 
@@ -219,7 +213,7 @@ describe("signups", () => {
     expect(s.count).toBe(4);
     expect(s.prev).toBe(1);
     expect(s.total14).toBe(5);
-    expect(s.days.at(-1)?.n).toBe(1); // d today; t is a test family
+    expect(s.days.at(-1)?.n).toBe(1);
   });
 
   it("shows the funnel as shares of those who signed up", () => {
@@ -229,7 +223,6 @@ describe("signups", () => {
   });
 
   it("calls a completed test with no report sent \"Finished the test\" (review #837 finding 5)", () => {
-    // a and c completed their tests; no report exists for either.
     const d = dash(base);
     expect(d.funnel.find((f) => f.stage === "finished")?.inRange).toBe(2);
     const step = signupsPanel(d).funnel.find((f) => f.stage === "finished")!;
@@ -259,7 +252,7 @@ describe("workbook production", () => {
     ], NOW);
     expect([p.needYou, p.review, p.none, p.total]).toEqual([3, 1, 2, 4]);
     expect(p.line).toEqual({ bold: "3 books need you.", rest: "Review a draft or start a first workbook." });
-    expect(p.next?.childId).toBe("1"); // a draft first
+    expect(p.next?.childId).toBe("1");
   });
 
   it("says when nothing needs the team, and when there are no books", () => {
@@ -291,7 +284,6 @@ describe("workbook production", () => {
     expect(productionPanel(books, NOW, { incomplete: true })).toMatchObject({ offerPrepare: false, note: incompleteNote(1) });
     expect(incompleteNote(1)).toBe("Some books could not be loaded. Showing the first 1.");
     expect(productionPanel(books, NOW)).toMatchObject({ offerPrepare: true, note: null });
-    // A test book shown with the switch on does not change the count in the note.
     const withTest = [...books, book({ parentId: "t", childId: "9", stage: "none", test: true })];
     expect(productionPanel(withTest, NOW, { incomplete: true }).note).toBe(incompleteNote(1));
   });

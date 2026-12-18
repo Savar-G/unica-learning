@@ -4,10 +4,7 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { CONSENT_OPEN_EVENT, getConsent, isConsentPersisted, openConsentSettings, setConsent, subscribeConsent } from "@/lib/consent";
 import "./cookie-consent.css";
 
-// Mount once, globally. It shows on a first visit and whenever CookieSettingsButton is pressed.
-// The site's mobile CTA hides while this banner is open.
 export function CookieConsent({ privacyHref = "/privacy" }: { privacyHref?: string }) {
-  // null on the server and during hydration, so a returning visitor never sees a flash of the banner.
   const consent = useSyncExternalStore(subscribeConsent, getConsent, () => null);
   const [reopened, setReopened] = useState(false);
   const root = useRef<HTMLElement>(null);
@@ -19,7 +16,6 @@ export function CookieConsent({ privacyHref = "/privacy" }: { privacyHref?: stri
       setReopened(true);
     };
     window.addEventListener(CONSENT_OPEN_EVENT, onOpen);
-    // A change here or in another tab settles the question, so the settings view closes.
     const off = subscribeConsent(() => setReopened(false));
     return () => {
       window.removeEventListener(CONSENT_OPEN_EVENT, onOpen);
@@ -43,8 +39,6 @@ export function CookieConsent({ privacyHref = "/privacy" }: { privacyHref?: stri
     };
   }, [reopened]);
 
-  // While it is open, the banner tells the page how much room it takes at the bottom (--ck-space), so a fixed button
-  // can sit above it (the parent dashboard's .pd-go, #552).
   useEffect(() => {
     const el = root.current;
     if (!open || !el) return;
@@ -98,7 +92,6 @@ export function CookieConsent({ privacyHref = "/privacy" }: { privacyHref?: stri
   );
 }
 
-// Footer trigger: opens the banner again so the visitor can change the choice.
 export function CookieSettingsButton({ className = "ck-link", children = "Cookie settings" }: { className?: string; children?: React.ReactNode }) {
   return (
     <button type="button" className={className} onClick={openConsentSettings}>

@@ -1,6 +1,5 @@
 export type TutoringCostInput = { hourlyRate: number; hoursPerWeek: number; weeks: number; extraFees: number };
 
-/** One child's quote over the selected weeks. Fees apply once, not once per week. */
 export function tutoringCost({ hourlyRate, hoursPerWeek, weeks, extraFees }: TutoringCostInput): { lessons: number; total: number } | null {
   if (![hourlyRate, hoursPerWeek, weeks, extraFees].every(Number.isFinite)
     || hourlyRate < 0 || hourlyRate > 1000 || hoursPerWeek < 0.25 || hoursPerWeek > 40 || !Number.isInteger(hoursPerWeek * 4)

@@ -1,9 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AdminSession } from "@/lib/admin-store";
 
-// What to fix on the server (UNI-360): one call to admin_health_v2 with the "Show test families" switch, and the old
-// function while the new one is not applied yet. Test families are left out inside the database unless the switch is on.
-
 vi.mock("server-only", () => ({}));
 const { loadHealth } = await import("@/lib/admin-health-server");
 

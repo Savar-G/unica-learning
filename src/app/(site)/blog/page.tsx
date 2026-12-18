@@ -5,7 +5,6 @@ import { pageMetadata } from "@/lib/metadata";
 import { blogCard, blogPath, BLOG_POSTS } from "@/lib/blog";
 import { hubJsonLd } from "@/lib/structured-data";
 
-// Indexable; listed in sitemap.ts. Linked from the footer. Posts are added by the weekly routine (docs/blog-automation.md).
 export const metadata = pageMetadata({
   path: "/blog",
   title: "Blog: math help for parents",

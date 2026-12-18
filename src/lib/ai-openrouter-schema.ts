@@ -1,6 +1,4 @@
-// Claude rejects some strict output schemas before generation. Select the format before the only HTTP request;
-// keep the complete contract in trusted instructions and leave output validation to each existing caller.
-// https://platform.claude.com/docs/en/build-with-claude/structured-outputs (read 2026-11-06).
+// External (Anthropic / OpenRouter): Claude rejects overly complex strict JSON schemas before generation, requiring upfront format selection.
 import type { AiJsonRequest } from "@/lib/ai-client";
 
 const UNSUPPORTED_BOUNDS = [
@@ -8,7 +6,6 @@ const UNSUPPORTED_BOUNDS = [
   "minLength", "maxLength", "maxItems", "uniqueItems",
 ] as const;
 
-/** The documented explicit limits and common unsupported bounds, not a complete JSON Schema validator. */
 function needsInstructions(schema: Record<string, unknown>): boolean {
   let unions = 0;
   let optional = 0;
@@ -22,7 +19,6 @@ function needsInstructions(schema: Record<string, unknown>): boolean {
     const required = Array.isArray(s.required) ? s.required : [];
     if (properties) optional += Object.keys(properties).filter((key) => !required.includes(key)).length;
     if (unions > 16 || optional > 24) return true;
-    // Visit schema positions only. Property names, descriptions, examples and enum values are not constraints.
     for (const key of ["properties", "$defs", "definitions", "patternProperties"]) {
       const map = s[key];
       if (map && typeof map === "object" && Object.values(map).some(visit)) return true;
@@ -36,7 +32,6 @@ function needsInstructions(schema: Record<string, unknown>): boolean {
   return visit(schema);
 }
 
-/** Supported schemas keep their existing wire format. No retry or provider setting changes here. */
 export function openRouterJsonOutput(model: string, request: AiJsonRequest) {
   if (model.startsWith("anthropic/claude-") && needsInstructions(request.schema)) {
     return {

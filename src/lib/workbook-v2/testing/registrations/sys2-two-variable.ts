@@ -32,7 +32,6 @@ const work = (f: Fixture) => [
 ].map(said);
 const rows = (system: string) => [`${system}:□`];
 const all = [...fixtures.keys()].sort();
-// These variants remain valid when the harness changes a sign or drops a coefficient.
 record("x+y=2; x-2y=0", "1 1/3", "2/3", -3, -4, -2);
 record("-2x+y=2; x-2y=0", "-1 1/3", "-2/3", 3, -4, -2);
 record("2x-y=2; x-2y=0", "1 1/3", "2/3", -3, -4, -2);

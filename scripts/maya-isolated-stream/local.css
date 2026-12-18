@@ -1,4 +1,3 @@
-/* Only the harness frame. The desk and board retain their production CSS. */
 :root { --tang:#c34f20; --sky:#426bce; --ink:#222; --ink-2:#444; --ink-3:#666; --line:#ddd; --line-soft:#eee; --accent-soft:#fff1e9; --sans:Arial,sans-serif; font-family:Arial,sans-serif; color:#222; }
 * { box-sizing:border-box; }
 body { margin:0; }

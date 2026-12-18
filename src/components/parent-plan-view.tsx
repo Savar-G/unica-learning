@@ -16,7 +16,6 @@ type PlanRow = NonNullable<Awaited<ReturnType<typeof familyPlans>>>[number];
 export function ParentPlanView({ plans, zone, controls, pending, control, cancellation, note, closed }: {
   plans: Awaited<ReturnType<typeof familyPlans>>; zone: FamilyZone; controls: boolean;
   note?: ReactNode;
-  /** What `note` says, when it shows. */
   closed?: ClosedPlan | null;
   control?: (row: PlanRow) => ReactNode;
   cancellation?: (row: PlanRow) => ReactNode;

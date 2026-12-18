@@ -7,7 +7,7 @@ export function referralDraft(store?: ReferralDraftStorage | null): string {
 }
 export function keepReferralDraft(value: string, store?: ReferralDraftStorage | null): void {
   volatileDraft = value.slice(0,64);
-  try { if (value) store?.setItem(KEY, value.slice(0,64)); else store?.removeItem(KEY); } catch { /* Manual entry still works. */ }
+  try { if (value) store?.setItem(KEY, value.slice(0,64)); else store?.removeItem(KEY); } catch { }
 }
 export function captureReferral(search: string, store?: ReferralDraftStorage | null): void {
   const code = referralCode(new URLSearchParams(search).get("referral"));

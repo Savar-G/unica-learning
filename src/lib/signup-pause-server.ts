@@ -3,7 +3,6 @@ import type { Database } from "@/lib/database";
 
 type PauseState = "open" | "paused" | "unavailable";
 
-/** An unset switch restores access. An invalid cutoff must not admit a new signup. */
 export function signupPauseCutoff(env: Readonly<Record<string, string | undefined>> = process.env): number | null {
   const value = env.SIGNUP_PAUSE_FROM;
   if (!value) return null;
@@ -11,6 +10,10 @@ export function signupPauseCutoff(env: Readonly<Record<string, string | undefine
   const timestamp = Date.parse(value);
   const canonical = value.length === 20 ? value.replace("Z", ".000Z") : value;
   return Number.isFinite(timestamp) && new Date(timestamp).toISOString() === canonical ? timestamp : NaN;
+}
+
+export function assessmentStartsPaused(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return signupPauseCutoff(env) !== null;
 }
 
 export function signupPauseAt(cutoff: number | null, createdAt: string | null): PauseState {
@@ -21,7 +24,6 @@ export function signupPauseAt(cutoff: number | null, createdAt: string | null): 
   return created >= cutoff ? "paused" : "open";
 }
 
-/** Only the saved parent row decides cohort membership. A verified account can exist before it has a family. */
 export async function signupPauseState(
   parent: string | null,
   { db, cutoff = signupPauseCutoff(), requireFamily = true }: {

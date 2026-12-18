@@ -12,7 +12,6 @@ vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => f
 vi.mock("@/lib/parent-view-server", () => ({ parentViewReader: () => fake.reader }));
 vi.mock("@/lib/scan-pages-access", () => ({ scanChildAccess: async () => fake.scans }));
 vi.mock("@/lib/scan-marking-server", () => ({ markingAccess: async () => { fake.access(); return fake.marking; } }));
-// The live day list loads over the network: here it renders the same presentation with no pages and no loader.
 vi.mock("@/components/workbook-days", async importOriginal => {
   const actual = await importOriginal<typeof import("@/components/workbook-days")>();
   return { ...actual, WorkbookDays: (props: { parent: string; child: string; book: string; open: boolean; openDay?: number | null; checking?: number; weeks: import("@/lib/workbook-days").DayRow[][] }) => {
@@ -20,12 +19,10 @@ vi.mock("@/components/workbook-days", async importOriginal => {
     return createElement(actual.WorkbookDaysView, { book: props.book, weeks: props.weeks as never, openDay: props.openDay, state: props.open ? "ready" : "unavailable", pages: [], checking: props.checking });
   } };
 });
-// The plain page list a book falls back to when its plan cannot be read: here a marker with the props it got.
 vi.mock("@/components/scan-history", async importOriginal => {
   const actual = await importOriginal<typeof import("@/components/scan-history")>();
   return { ...actual, ScanHistory: (props: { parent: string; child: string; books?: readonly string[] }) => { fake.history(props); return createElement("section", { className: "scan-history" }, "Page history"); } };
 });
-// The pages our team is checking: one server read, with the largest limit.
 vi.mock("@/lib/scan-history-reader", () => ({ scanHistoryStore: () => ({}) }));
 vi.mock("@/lib/scan-history", async importOriginal => ({ ...await importOriginal<typeof import("@/lib/scan-history")>(),
   readScanHistory: async (...args: unknown[]) => { fake.review(...args); return fake.reviewCount === null ? null : { pages: Array.from({ length: fake.reviewCount }, () => ({})) }; } }));
@@ -51,11 +48,9 @@ beforeEach(() => {
 });
 it("shows the current book's 10 days for only the selected child, with the older and in-the-mail books as rows", async () => {
   const html = renderToStaticMarkup(await page());
-  // The current book is the newest delivered one (Workbook 1): Workbook 2 is still in the mail.
   expect(fake.days).toHaveBeenLastCalledWith({ parent: "parent", child: "child", book: "past-book", open: true, openDay: null });
   expect(html).toContain("Workbook 1");
   expect(html).toContain("Day 1 · Hundreds, tens and ones");
-  // The scan screen's "See all pages" link lands here (#915).
   expect(html).toMatch(/id="page-history"[^>]*>[^]*Day 10 · Review/);
   expect(html).toContain('href="/account/workbooks/child/answers/past-book"');
   expect(html).not.toContain('href="/account/workbooks/child/answers/own-book"');
@@ -94,7 +89,6 @@ it("a book whose plan cannot be read keeps its page results as the plain list sc
   expect(fake.history).toHaveBeenLastCalledWith({ parent: "parent", child: "child", books: ["past-book"] });
   renderToStaticMarkup(await bookPage("child", "own-book"));
   expect(fake.history).toHaveBeenLastCalledWith({ parent: "parent", child: "child", books: ["own-book"] });
-  // With the page results closed to the family there is nothing to list, and no link to it.
   fake.history.mockClear(); fake.marking = false;
   expect(renderToStaticMarkup(await page())).not.toContain("page-history");
   expect(fake.history).not.toHaveBeenCalled();
@@ -126,7 +120,6 @@ it("the current book's cover says the number Home says: saved, unexpired photos 
     pages: [{ ...own, id: "a", dayLabel: "Day 1" }, { ...own, id: "b", dayLabel: "Day 1" }, { ...own, id: "c", dayLabel: "Day 2" }, { ...own, id: "cover", dayLabel: null }],
     scans: [{ parentId: "parent", childId: "child", workbookId: "past-book", pageId: "a", state: "saved", expiresAt: "2099-01-01T00:00:00Z" }],
   }).parent("parent");
-  // The printed plan's own count is 8 of 80; Home's is 1 of 3.
   const html = renderToStaticMarkup(await page());
   expect(html).toContain("1 of 3 pages scanned");
   expect(html).toContain('aria-valuenow="33"');
@@ -150,7 +143,6 @@ it("preserves sign-in and dashboard access", async () => {
   expect(fake.days).not.toHaveBeenCalled();
 });
 
-// Retain the pre-existing route regressions through the current session seam.
 const own = { parentId: "parent", childId: "child" };
 const render = async (extra: Partial<MemoryParentViewTables> = {}, child = "child") => {
   fake.reader = memoryParentViewReaders({ children: [{ ...own, id: "child", firstName: "Leah", grade: 3, createdAt: "2026-01-01" }], cards: [{ ...own, cardSavedAt: "2026-10-01" }], ...extra }).parent("parent");

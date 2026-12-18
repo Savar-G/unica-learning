@@ -1,4 +1,3 @@
-// Reads a page image for tests.
 import jsQR from "jsqr";
 import sharp from "sharp";
 import type { Rect } from "../contract";
@@ -14,13 +13,11 @@ export async function readImage(png: Uint8Array): Promise<PageImage> {
 
 export const qrText = (image: PageImage): string | null => jsQR(image.data, image.width, image.height)?.data ?? null;
 
-/** Whether every pixel is a grey, from black to white, and none is see-through. */
 export function isGrey({ data }: PageImage): boolean {
   for (let i = 0; i < data.length; i += 4) if (data[i] !== data[i + 1] || data[i] !== data[i + 2] || data[i + 3] !== 255) return false;
   return true;
 }
 
-/** The darkest pixel in a rectangle given in points: 0 is black, 255 is paper white. */
 export function darkest(image: PageImage, rect: Rect): number {
   let found = 255;
   const [left, top] = [Math.ceil(rect.x * PIXELS_PER_POINT), Math.ceil(rect.y * PIXELS_PER_POINT)];

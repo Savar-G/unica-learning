@@ -1,4 +1,3 @@
-// What the two shapes that reduce a fraction register in the same way; only their worked steps differ.
 import { evaluate, expressionIn, fractionAnswer, line as slashLine, lowest, said, simplest } from "./fraction-facts";
 import { rangeLimit, type Limits, type Printed, type Rows, type ShapeRegistration } from "./shape-registration";
 
@@ -7,10 +6,8 @@ const line = (expression: string) => slashLine(expression.replaceAll("/", "⁄")
 const WIDE: Limits = { bottom: { min: 4, max: 100 }, factor: { min: 2, max: 50 } };
 const each = (texts: string): Rows[] => texts.split(", ").map(line);
 const span = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
-/** The greatest common factor: the bottom over the bottom in lowest terms. */
 const factorOf = (top: number, bottom: number) => bottom / Number(lowest([BigInt(top), BigInt(bottom)])[1]);
 
-/** `working` gives the lines before the answer from the printed top and bottom and their greatest common factor. */
 export function reduceRegistration(id: string, working: (top: number, bottom: number, factor: number) => string[], example: readonly string[]): ShapeRegistration {
   function read(rows: Rows): Printed | null {
     const expression = expressionIn(rows)?.replaceAll("⁄", "/") ?? "";

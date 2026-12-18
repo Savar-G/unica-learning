@@ -24,7 +24,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/workb
       admin.db.rpc("admin_children").select("id, province, country, subdivision, created_at").eq("parent_id", book.data.parent_id),
     ]);
     if (parent.error || children.error || !parent.data) throw new Error("Family unavailable");
-    // Preserve the saved zone when retrying, even if the family later moves.
     const store = workbookDeliveryStore(admin.db);
     const saved = await store.receipt(id);
     const timeZone = saved?.timeZone ?? familyZone({ timeZone: parent.data.time_zone, postal: parent.data.postal, ...oldestChildRegion(children.data) });
@@ -37,7 +36,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/workb
     if (result.status === "confirmed") {
       try { after(() => refreshWorkbookScanClock(id)); }
       catch {
-        // Delivery already committed. Its durable request survives a failed callback registration.
         console.warn("[scan progress] delivery callback registration deferred");
       }
     }

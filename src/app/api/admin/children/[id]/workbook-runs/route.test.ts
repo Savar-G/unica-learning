@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-// "Prepare next workbook": the v1 run, and the next v2 book of a test family while WORKBOOK_V2_NEXT_BOOK is on (UNI-260).
-const h = vi.hoisted(() => ({ start: vi.fn(), route: vi.fn(), v2: vi.fn(), handles: vi.fn(), make: vi.fn() }));
+const h = vi.hoisted(() => ({ start: vi.fn(), route: vi.fn(), v2: vi.fn(), handles: vi.fn(), make: vi.fn(), lower: vi.fn() }));
+vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: h.lower }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", async (load) => ({ ...await load<typeof import("next/server")>(), after: () => {} }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: async () => ({ db: "admin-db", userId: "admin", email: "admin@example.invalid" }) }));
@@ -20,6 +20,7 @@ const post = () => POST(new Request(`https://test.invalid/api/admin/children/${C
 
 beforeEach(() => {
   vi.clearAllMocks();
+  h.lower.mockReset().mockResolvedValue(null);
   h.start.mockResolvedValue({ status: "started", runId: "run-1" });
   h.v2.mockReturnValue({ handles: h.handles, make: h.make });
   h.make.mockResolvedValue({ status: "published", requestKey: "k", workbookIds: [BOOK], notice: "none" });
@@ -60,8 +61,6 @@ it("answers a refused v2 book in plain words, and starts no v1 run for it", asyn
   expect(h.start).not.toHaveBeenCalled();
 });
 
-// UNI-260 review: a test child with no level in the bank (and no reserved book) is not in the v2 program: the button
-// starts the v1 run, as with the switch off. A seeded child with a v2 fault is still refused, never sent to v1.
 it.each([
   ["an unseeded test child", { status: "refused", reason: "not-enrolled", problems: [] }, 200, { ok: true, runId: "run-1", runner: "mac" }, 1],
   ["a seeded test child with several open levels", { status: "refused", reason: "several-levels", problems: [] }, 409, { ok: false, generator: "v2", reason: "several-levels" }, 0],
@@ -74,4 +73,22 @@ it.each([
   expect(res.status).toBe(status);
   expect(await res.json()).toMatchObject(body);
   expect(h.start).toHaveBeenCalledTimes(v1Runs);
+});
+
+it.each(["", "test-only"])("starts no run for a child placed in Level 2, with the v2 switch %j", async (value) => {
+  vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", value);
+  h.handles.mockResolvedValue(false);
+  h.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
+  const res = await post();
+  expect(res.status).toBe(409);
+  expect(await res.json()).toEqual({ ok: false, reason: "placed-lower", error: "This child was placed in Level 2. Level 2 workbooks aren't ready yet." });
+  expect(h.lower).toHaveBeenCalledWith("service-db", CHILD);
+  expect(h.start).not.toHaveBeenCalled();
+});
+
+it("starts no run when the newest test cannot be read", async () => {
+  h.lower.mockRejectedValue(new Error("down"));
+  vi.spyOn(console, "error").mockImplementation(() => {});
+  expect((await post()).status).toBeGreaterThanOrEqual(500);
+  expect(h.start).not.toHaveBeenCalled();
 });

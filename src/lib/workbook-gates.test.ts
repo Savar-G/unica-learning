@@ -6,10 +6,7 @@ import { evaluateGateFolds, gateCatchesByKind, splitGateQuestions, type GateRow 
 import results from "../../docs/workbook-gate-set-results.json";
 import set from "../../docs/workbook-gate-set.json";
 
-// The copies of #857's run, whose stored answers these results hold. #858 added copies of other kinds (kind other than
-// "either-instruction") that are measured once the decision model has answered them.
 const firstCopies = set.changed.filter((q) => q.gate === "reading_level" || q.kind === "either-instruction");
-// The stored answers of #857's run: the originals and the first copies.
 const firstIds = new Set([...set.originals.map((q) => q.id), ...firstCopies.map((q) => q.id)]);
 const firstRows = (results.rows as GateRow[]).filter((r) => firstIds.has(r.id));
 
@@ -37,7 +34,6 @@ describe("question gates", () => {
   });
 
   it("uses the enabled threshold and leaves unmeasured and failed gates off", () => {
-    // (Version 3, #858: every Jev gate is off, so nothing is flagged and nothing is asked.)
     expect(gateFlags("typesafe/jev-1.14", { one_right_answer: 0.98, reading_level: 1, picture_matches: 1, uses_interest: 1 })).toEqual([]);
     expect(gateFlags("typesafe/jev-1.14", {})).toEqual([]);
     expect(gateFlags("google/gemini-decision-1", {})).toEqual([]);
@@ -92,7 +88,6 @@ describe("question gates", () => {
       for (const gate of ["reading_level", "one_right_answer"] as const) {
         const folds = evaluateGateFolds(set.originals, firstCopies, firstRows, model, gate);
         expect(folds.map((f) => f.caught)).toEqual(expected[model][gate]);
-        // (On #857's copies only Jev's one-right-answer gate passed; #858's copies turned it off, below.)
         expect(folds.every((f) => f.passed)).toBe(model === "typesafe/jev-1.14" && gate === "one_right_answer");
         expect(folds.map((f) => f.changed)).toEqual([15, 15]);
         expect(folds.map((f) => f.unchanged)).toEqual([54, 54]);
@@ -128,7 +123,6 @@ describe("#858: multiple-answer copies of other kinds", () => {
     expect(new Set(originals).size).toBe(originals.length);
     const earlier = new Set(firstCopies.filter((q) => q.gate === "one_right_answer").map((q) => q.originalId));
     expect(originals.filter((id) => earlier.has(id))).toEqual([]);
-    // (None says outright that two answers are right: that is the pattern the first 30 share.)
     for (const q of added) expect(q.question.text).not.toMatch(/both answers|either/i);
   });
 
@@ -148,7 +142,6 @@ describe("#858: multiple-answer copies of other kinds", () => {
       expect([...byKind.keys()]).toEqual(["either-instruction"]);
       expect(byKind.get("either-instruction")).toEqual({ caught: folds[0].caught + folds[1].caught, total: 30 });
     }
-    // A copy of a new kind that the model thinks has one right answer (a failure probability near 0) is a miss in its kind.
     const copy = added[0];
     const sure = [...rows.filter((r) => r.model === "typesafe/jev-1.14"), { model: "typesafe/jev-1.14", id: copy.id, gate: "one_right_answer" as const, changed: true, probability: 0.01 }];
     const withCopy = gateCatchesByKind(set.originals, [...firstCopies, copy], sure, "typesafe/jev-1.14", "one_right_answer");

@@ -21,15 +21,12 @@ describe("buildMissingReport", () => {
     const { map, methods, report } = build(demoLevel({ withoutOpener: [7, 20], statuses: { "demo:Z:25a": "machine_read" } }), [1, 2]);
     const gaps = methods.flatMap((m) => m.evidence.gaps);
     expect(gaps.length).toBeGreaterThan(0);
-    // 40 fronts minus the two missing openers have a photo, and one of them is machine_read.
     expect(report.counts).toEqual({ noMethod: gaps.length, stepNotKnown: 0, openers: 2, aSides: 200 - (40 - 2 - 1), bSides: 200 });
-    // Topic 7 has no opener, so no worked example: every step of its other page has no method.
     expect(report.steps.filter((s) => s.topic === 7).map((s) => s.pages)).toEqual([["demo:Z:65a"]]);
     expect(report.openers.map((o) => o.ref)).toEqual(["demo:Z:61a", "demo:Z:191a"]);
     expect(report.aSides.find((p) => p.ref === "demo:Z:25a")).toMatchObject({ state: "not_verified", neededToFill: expect.stringMatching(/Check the record of 25a/) });
     expect(report.bSides.every((p) => /Photograph \d+b to see the back side/.test(p.neededToFill))).toBe(true);
     expect(report.openers[0].neededToFill).toMatch(/Photograph 61a, the first page of the topic, or approve a Unica opener/);
-    // Without a ladder, front actions do not guess a ladder kind.
     expect(report.aSides.find((p) => p.ref === "demo:Z:2a")?.neededToFill).not.toMatch(/interpolated or own/);
     expect(checkMissingReport(report, map, methods, [1, 2])).toEqual([]);
   });

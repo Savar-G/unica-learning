@@ -1,6 +1,3 @@
-// The admin flyers page (door-to-door A/B test): the verdict on top, flyer A against flyer B as two bars per measure,
-// then the numbers side by side with the "handed out" counts to type in. How the test is set up and run sits in a closed
-// section. Server component; only the "handed out" number is a form (admin-flyers-form.tsx).
 import type { ReactNode } from "react";
 import { SectionHead } from "@/components/admin-blocks";
 import { at } from "@/lib/admin-dashboard";

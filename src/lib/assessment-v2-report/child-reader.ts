@@ -3,9 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { childNameOf } from "./view";
 
-/** The child and family facts the report needs, read for this parent only. */
 export interface V2ReportChild {
-  /** Trimmed; null when the stored name is missing or blank (the report still loads and says "your child"). */
   firstName: string | null;
   province: string | null;
   country: string | null;
@@ -16,7 +14,6 @@ export interface V2ReportChild {
 
 export type V2ChildReader = (parentId: string, childId: string) => Promise<V2ReportChild | null>;
 
-/** Reads the child (filtered on this parent) and the parent's postal code and time zone. */
 export function supabaseV2ChildReader(db: SupabaseClient<Database>): V2ChildReader {
   return async (parentId, childId) => {
     const [child, parent] = await Promise.all([

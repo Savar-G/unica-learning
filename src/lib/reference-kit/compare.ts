@@ -108,7 +108,6 @@ export function meetsAgreementThreshold(agreed: number, compared: number): boole
 
 export function agreementPercentage(agreed: number, compared: number): number | null {
   if (compared <= 0) return null;
-  // Floor to 1 decimal place so < 90% never rounds up to 90% and < 100% never rounds up to 100%.
   return Math.floor((agreed * 1000) / compared) / 10;
 }
 
@@ -345,9 +344,7 @@ export function emptyAnswerDiffs(
   a: ReferenceRecord | null,
   b: ReferenceRecord | null,
 ): RecordDifference[] {
-  // The same rule as reference:check: answer places are judged after computed answers are applied.
   const computed = finalRecord ? applyComputedAnswers(finalRecord).record : null;
-  // The answer of a reader at that place; undefined when the place cannot be found in its reading.
   const answerOf = (reader: ReferenceRecord | null, path: string): unknown => {
     const match = /^sections\[(\d+)\]\.items\[n=(\d+)\]\.responses\[(\d+)\]$/.exec(path);
     if (!match || finalRecord?.kind !== "page" || reader?.kind !== "page") return undefined;
@@ -406,7 +403,6 @@ export interface DecideStatusInput {
   hasPrintedConflict?: boolean;
   needsPersonRead?: boolean;
   editedByPerson?: boolean;
-  // Why the check of a page that a person checked does not count now.
   checkProblems?: readonly CheckProblemReason[];
   recordA?: ReferenceRecord | null;
   recordB?: ReferenceRecord | null;

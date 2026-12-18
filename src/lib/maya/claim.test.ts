@@ -12,7 +12,6 @@ import { workedSteps, type Operation, type OperationPackage } from "@/lib/questi
 
 const TF = ["true", "false"] as const;
 const YN = ["yes", "no"] as const;
-/** The child's own work each claim checks a reason against (claim.ts, ownWork). */
 const GT = { value: 1440, shown: 1450, operation: { kind: "multiply", operands: [360, 4] } as Operation };
 const TFW = { value: 48, shown: 48, operation: { kind: "multiply", operands: [6, 8] } as Operation };
 const GT2 = { value: 1440, shown: 1436, operation: { kind: "multiply", operands: [360, 4] } as Operation };
@@ -20,14 +19,12 @@ const DEC = { value: 5.83, shown: 5.93, operation: { kind: "decimal-add", operan
 
 describe("reading the circled word (A4): an allow-list over the whole turn", () => {
   it.each([
-    // Bare words: never the claim's answer (controller rule 4). Maya says the word back before it counts.
     ["True.", TF, { word: "true", committed: false }],
     ["false!", TF, { word: "false", committed: false }],
     ["Yeah.", YN, { word: "yes", committed: false }],
     ["Nope.", YN, { word: "no", committed: false }],
     ["No, 1440 is less than 1450.", YN, { word: "no", committed: false }, GT],
     ["Yes, because 1440 is more.", YN, { word: "yes", committed: false }, GT2],
-    // Committed forms.
     ["It's true.", TF, { word: "true", committed: true }],
     ["I circle no.", YN, { word: "no", committed: true }],
     ["The answer is yes.", YN, { word: "yes", committed: true }],
@@ -37,7 +34,6 @@ describe("reading the circled word (A4): an allow-list over the whole turn", () 
     ["48, so it's true.", TF, { word: "true", committed: true }, TFW],
     ["1450 minus 1440 is 10, so it's no.", YN, { word: "no", committed: true }, GT],
     ["Um, it is no.", YN, { word: "no", committed: true }],
-    // Unsure, or both words: Maya asks which word.
     ["Maybe true?", TF, { unclear: true }],
     ["true?", TF, { unclear: true }],
     ["Maybe yes.", YN, { unclear: true }],
@@ -46,7 +42,6 @@ describe("reading the circled word (A4): an allow-list over the whole turn", () 
     ["true and false", TF, { unclear: true }],
     ["True or false.", TF, { unclear: true }],
     ["Yes, it's true.", TF, { unclear: true }],
-    // No answer at all, or a word that is not one of the two.
     ["No idea.", YN, null],
     ["I don't know.", YN, null],
     ["Yes.", TF, null],
@@ -54,8 +49,6 @@ describe("reading the circled word (A4): an allow-list over the whole turn", () 
     ["Yes, it is not greater.", YN, null],
     ["No, I want to stop.", YN, null],
     ["48.", TF, null],
-    // Another person's work or a copy is never the child's answer (#737 and #743 reviews): an allow-list for what comes
-    // before ", so" and after "because".
     ["My mom said 48, so it's true.", TF, null, TFW],
     ["I copied 48, so it's true.", TF, null, TFW],
     ["My teacher said it's 48, so it's true.", TF, null, TFW],
@@ -66,7 +59,6 @@ describe("reading the circled word (A4): an allow-list over the whole turn", () 
     ["It's yes, because I copied 1440.", YN, null, GT],
     ["Yes, because my friend said 1440.", YN, null, GT],
     ["6 times 9 is 54, so it's true.", TF, null, TFW],
-    // The child's own work is checked against the true numbers (#737 review, round 2): the order, equal or not, the result.
     ["1440 is more than 1436, so it's yes.", YN, { word: "yes", committed: true }, GT2],
     ["1436 is less than 1440, so it's yes.", YN, { word: "yes", committed: true }, GT2],
     ["1440 is more, so it's yes.", YN, { word: "yes", committed: true }, GT2],
@@ -85,7 +77,6 @@ describe("reading the circled word (A4): an allow-list over the whole turn", () 
     ["5.83 is 5.93, so it's false.", TF, null, DEC],
     ["1436 minus 1440 is 4, so it's yes.", YN, null, GT2],
     ["1440 minus 1436 is 5, so it's yes.", YN, null, GT2],
-    // No work to check against: only a word with nothing beside it counts.
     ["6 times 8 is 48, so it's true.", TF, null],
   ] as const)("%j (%j)", (text, choices, want, work?: { value: number; shown: number; operation: Operation }) => {
     expect(readClaimWord(text, choices, work ?? null)).toEqual(want);
@@ -106,7 +97,6 @@ describe("a claim question's session (A4)", () => {
 
   it("holds a stored claim with no operation, and a teaching package whose operation is not the printed one", () => {
     expect(heldReason(CLAIM_TRUE_FALSE)).toBe("Maya cannot teach items with no operation yet");
-    // 8 × 6 checks as a package, but the page prints 6 × 8: code's operation must be the printed one.
     const swapped: Operation = { kind: "multiply", operands: [8, 6] };
     expect(heldReason({ ...tf, operation: swapped, steps: workedSteps(swapped) })).toBe("Maya cannot teach this circle question yet");
   });
@@ -114,7 +104,6 @@ describe("a claim question's session (A4)", () => {
   it("never gives the word: give_answer leaves the acts, and the honest close takes its place where it was the only way on", () => {
     const pkg = claimView(tf);
     expect(claimActs(pkg, ["accept_answer", "guide", "give_answer"])).toEqual(["accept_answer", "guide"]);
-    // The way out is the honest close, never another top hint (lesson 7).
     expect(claimActs(pkg, ["give_answer", "confirm"])).toEqual(["confirm", "close"]);
     expect(claimActs(pkg, ["accept_answer", "guide"], true)).toEqual(["close"]);
     expect(claimActs(FIXTURES.A as OperationPackage, ["give_answer"])).toEqual(["give_answer"]);
@@ -141,15 +130,12 @@ describe("a claim question's session (A4)", () => {
 
   it("asks the child to circle the word, never to write a number", () => {
     const l = packageLines(claimView(tf));
-    // No line gives the claim word for the child (D-326: give_answer is off).
     expect(l.answerGive()).toEqual([]);
     expect(l.answerParts()).toEqual([]);
     for (const o of [...l.writeAnswer(), ...l.writeYours()]) for (const t of o.texts) expect(t).toMatch(/\bcircle\b/i);
     expect(l.writeAnswer()[0].texts.every((t) => /\btrue\b/.test(t) && !/\d/.test(t))).toBe(true);
     const texts = allLineTexts(tf);
     expect(texts).toContain("Please circle true on your page.");
-    // No line asks for the answer on paper: the only number written is a column's digit ("Write the carried 4 at the front."),
-    // and the other way to answer is the board ("You can write your answer on the board instead.").
     expect(texts.filter((t) => /\bwrite (?:48|true|false|your answer)\b(?! on the board)/i.test(t))).toEqual([]);
   });
 
@@ -157,18 +143,15 @@ describe("a claim question's session (A4)", () => {
     const l = packageLines(claimView(FIXTURES.CLAIM_GT as OperationPackage));
     expect(l.question()[0].texts[0]).toBe("4 × 360 is the same as 360 × 4.");
     expect(l.help("result")[0].texts[0]).toBe("Is 360 × 4 greater than 1436? Circle yes or no.");
-    // "Yes!" about a step could sound like the answer of a yes/no claim.
     for (const id of l.stepIds) for (const t of l.rightStep(id)[0].texts) expect(t).not.toMatch(/^yes\b/i);
   });
 
-  /** A call opened with the hello and the question's first line. */
   function opened(pkg: unknown): Session {
     let s = createSession({ callId: "claim-flow", package: pkg });
     s = step(s, { type: "start", at: 0 }).session;
     return step(s, { type: "proposal", at: 1, proposal: { version: 2, act: "open", parts: [{ line: "open.hello" }, { line: "assess.ask" }] } }).session;
   }
 
-  /** A call where the child gave 6 × 8 = 48 and Maya then asked the claim itself (the final step's invite). */
   function afterClaimQuestion(): Session {
     const s = step(opened(tf), { type: "child_turn", at: 2, text: "6 times 8 is 48." }).session;
     const r = step(s, { type: "proposal", at: 3, proposal: { version: 2, act: "guide", step: "result", level: 0,
@@ -189,7 +172,6 @@ describe("a claim question's session (A4)", () => {
     const wrong = step(step(opened(FIXTURES.CLAIM_GT), { type: "child_turn", at: 2, text: "It's no." }).session, { type: "proposal", at: 3, proposal: accept });
     expect(wrong.refusal?.code).toBe("accepts_wrong_answer");
 
-    // Before Maya asks the claim, "Maybe true?" is no claim turn; after, it gets the which-word question.
     expect(lineOffers(step(opened(tf), { type: "child_turn", at: 2, text: "Maybe true?" }).session).confirm?.map((o) => o.line) ?? []).not.toContain("confirm.claim");
     const unsure = step(afterClaimQuestion(), { type: "child_turn", at: 4, text: "Maybe true?" }).session;
     expect(lineOffers(unsure).confirm?.map((o) => o.line)).toEqual(["confirm.claim"]);
@@ -198,7 +180,6 @@ describe("a claim question's session (A4)", () => {
 
   it("never takes a bare word as the answer: Maya says it back, and a plain yes to that commits it", () => {
     const accept = { version: 2, act: "accept_answer", parts: [{ line: "answer.right" }] };
-    // Before Maya asks the claim, "True." is no claim turn at all: no say-back.
     const early = step(opened(tf), { type: "child_turn", at: 2, text: "True." }).session;
     expect(lineOffers(early).confirm ?? []).toEqual([]);
     const bare = step(afterClaimQuestion(), { type: "child_turn", at: 4, text: "True." }).session;
@@ -226,7 +207,6 @@ describe("a claim question's session (A4)", () => {
       s = r.session;
     }
     s = step(s, { type: "child_turn", at: at++, text: "I'm stuck." }).session;
-    // No endless top hint and no answer: the only way on is the close.
     expect(nextActs(s).acts.filter((a) => a !== "confirm")).toEqual(["close"]);
     const offers = lineOffers(s).close ?? [];
     expect(offers.map((o) => o.line)).toEqual(["close.honest"]);
@@ -235,7 +215,6 @@ describe("a claim question's session (A4)", () => {
       expect(t).toMatch(/\b(?:stop|stopping)\b/i);
       expect(t).toMatch(/\b(?:easier one|smaller one|grown-up)\b/i);
     }
-    // A warm-only close is refused; the honest close ends the call.
     expect(step(s, { type: "proposal", at: at, proposal: { version: 2, act: "close", parts: [{ warm: "closing" }] } }).refusal?.code).toBe("line_not_offered");
     const r = step(s, { type: "proposal", at: at++, proposal: { version: 2, act: "close", parts: [{ line: "close.honest" }] } });
     expect(r.refusal).toBeNull();
@@ -273,7 +252,6 @@ describe("a claim question's session (A4)", () => {
   it("does not take a plain yes to 'Did you say ...?', or a yes after another act, as the claim's word", () => {
     const gt = FIXTURES.CLAIM_GT as OperationPackage;
     const accept = { version: 2, act: "accept_answer", parts: [{ line: "answer.right" }] };
-    // No confirm before it: "Yes." is a bare word, not an answer.
     const yes = step(opened(gt), { type: "child_turn", at: 2, text: "Yes." }).session;
     expect(step(yes, { type: "proposal", at: 3, proposal: accept }).refusal?.code).toBe("accepts_wrong_answer");
   });
@@ -291,7 +269,6 @@ describe("claim lines fit the word limits and the scope check (A4, lessons from 
         ...l.which(), ...l.said(said), ...l.rightStep("claim"), ...pkg.easierExample.steps.flatMap((st) => l.exampleStep(st.id)),
       ].filter((o) => o.line !== "question.read" && o.line !== "step.show");
       for (const o of lines) for (const t of o.texts) expect(speechWords(t), `${pkg.id}: ${t}`).toBeLessThanOrEqual(25);
-      // H3 of the compare step: at least one wording fits.
       expect(l.help("claim").filter((o) => o.line === "step.show").every((o) => o.texts.some((t) => speechWords(t) <= 25)), pkg.id).toBe(true);
       const shortest = (texts: string[]) => Math.min(...texts.map(speechWords));
       expect(shortest(l.hello()[0].texts) + shortest(l.question()[0].texts), pkg.id).toBeLessThanOrEqual(25);
@@ -359,7 +336,6 @@ describe("the compare step's credit (A4, review of #737): a whole-turn allow-lis
 });
 
 
-// A spot-the-error question asks the child to tick (F4 review of #1013, 2026-11-15): "I tick no" commits the word.
 describe("tick answers", () => {
   const YES_NO = ["yes", "no"] as const;
   it.each([["I tick yes", "yes"], ["I tick no.", "no"], ["I ticked no", "no"], ["Tick yes", "yes"]] as const)("reads %j as committed %s", (text, word) => {

@@ -7,7 +7,6 @@ import { markingAccess, processScanMarking, publishMarkChange, readScanMarking, 
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
-// The profile subsystem is outside this gate. Exercise both successful rebuild and durable retry handoff.
 const profile = vi.hoisted(() => ({ failed: false, calls: 0 }));
 vi.mock("@/lib/child-profile", () => ({ rebuildChildProfile: async () => {
   profile.calls++;
@@ -16,8 +15,6 @@ vi.mock("@/lib/child-profile", () => ({ rebuildChildProfile: async () => {
   return { built: false, reason: "nothing_to_build" };
 } }));
 
-// UNI-243: the v2 sheet-result rebuild after each profile rebuild. Its own store and rules are tested in
-// src/lib/workbook-v2-results; here only the hand-off, pending tracking, and retry trigger.
 const v2 = vi.hoisted(() => ({ calls: [] as string[], fail: null as null | "throw" | "refused" | "problems" | "lookup", hasBooks: false }));
 vi.mock("@/lib/workbook-v2-results/server", () => ({ hasV2Books: async () => v2.hasBooks, rebuildV2SheetResults: async (_db: unknown, c: string) => {
   v2.calls.push(c);
@@ -37,7 +34,6 @@ function persisted() {
   return { id: "item-row", expected, observation: state.mark, original_event: null, event_id: null,
     evidence_at: "2026-11-01T00:00:00.000Z", model: null, prompt: null };
 }
-// (#706: one committed mark waiting in the outbox, published as a learning event.)
 const outboxBook = "44444444-4444-4444-8444-444444444444";
 const outboxEvent = { key: "marking:book:item:p:a", parentId: parent, childId: child, source: "marking",
   question: { source: "workbook", workbookId: outboxBook, page: 1, question: 1 }, skill: { standard: "2.4", skills: ["2.4-add-within-100"] },
@@ -155,7 +151,6 @@ it("refuses unlisted direct work and already-sent recovery work without dispatch
   ]);
   expect(direct).toBe("off");
   expect(recovery).toEqual({ status: "processed", results: ["off"] });
-  // The second list answer is the same photo again (the fake never ends), so the run stops there.
   expect(state.queries.map(q => q.pathname)).toEqual(["/rest/v1/rpc/recover_scan_marking_oldest", "/rest/v1/rpc/recover_scan_marking_oldest"]);
   expect(state.commands).toEqual([]); expect(profile.calls).toBe(0);
 });
@@ -225,7 +220,6 @@ it("reads expired-photo history while marking is off, without image access or fa
   expect(state.queries.some((q) => /test_accounts|admin_users|storage/.test(q.pathname))).toBe(false);
 });
 
-// #706: an admitted photo with no marking client tells the caller, so a recovery run can stop.
 it("tells the caller when an admitted photo has no marking client", async () => {
   state.test = true;
   const onNoClient = vi.fn();
@@ -233,7 +227,6 @@ it("tells the caller when an admitted photo has no marking client", async () => 
   expect(onNoClient).toHaveBeenCalledOnce();
 });
 
-// #706: a closed-plan photo in families mode publishes its committed marks; with nothing in the outbox it rebuilds no profile.
 it("rebuilds no profile for a closed-plan photo whose outbox is empty", async () => {
   state.photo = true;
   const closed = async () => ({ open: false, reason: "ended" as const });
@@ -246,7 +239,6 @@ it("rebuilds the profile once when a closed-plan photo really publishes a commit
   state.photo = true; state.outbox = true;
   const closed = async () => ({ open: false, reason: "ended" as const });
   expect(await processScanMarking(db, parent, "33333333-3333-4333-8333-333333333333", { SCAN_MARKING_ENABLED: "families" }, closed as never)).toBe("off");
-  // (The reader pages the outbox until an empty page, then the published mark is acknowledged.)
   expect(state.commands).toEqual(["outbox", "outbox", "ack"]);
   expect(profile.calls).toBe(1);
   expect(v2.calls).toEqual([child]);

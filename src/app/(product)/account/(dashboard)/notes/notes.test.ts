@@ -8,7 +8,6 @@ import { sessionClient } from "@/lib/supabase-auth";
 import type { NoteFacts } from "@/lib/maya-call-note";
 
 vi.mock("server-only", () => ({}));
-// The Maya tab (#553): the dashboard's facts and the chat count, as the server reads them.
 const tab = vi.hoisted(() => ({
   dashboard: null as import("@/lib/parent-dashboard-server").ParentDashboard | null,
   chats: new Map<string, import("@/lib/maya-chat").ChatUsage>(),
@@ -49,7 +48,6 @@ const other = "33333333-3333-4333-8333-333333333333";
 const chat = "44444444-4444-4444-8444-444444444444";
 const call = "55555555-5555-4555-8555-555555555555";
 
-// This reader has no RLS. Page and reader ownership predicates must work independently of the hosted policy.
 vi.mock("@/lib/supabase-auth", () => ({
   parentId: async () => state.user,
   sessionClient: async () => ({
@@ -205,9 +203,7 @@ it.each([false, true])("keeps all original notes when a new note arrives between
   const firstHtml = html(await list());
   expect(firstHtml).toContain(`?cursor=${first.older}`);
   expect(first.newer).toBeNull();
-  // A newly completed session must not move the boundary of the older page.
   state.rows.push({ ...row(call), call_ended_at: "2026-11-09T01:06:00Z" });
-  // These rows must not enter this child's pages, even when their keys pass the cursor.
   state.rows.push(row(other, other, "p2"), row(chat, sibling));
   const second = await listParentMayaNotes(db, "p1", child, first.older!);
   const third = await listParentMayaNotes(db, "p1", child, second.older!);
@@ -257,8 +253,6 @@ it.each([
   expect(html(await ParentNotes({ params: Promise.resolve({ child }), searchParams: Promise.resolve({ cursor: input }) }))).toBe(html(await list()));
 });
 
-// The golden files were written from these pages before the Maya tab existed (#553). A family the dashboard's switch does
-// not open to keeps them byte for byte.
 it("gives a family without the dashboard today's notes pages, byte for byte", async () => {
   await expect(html(await list())).toMatchFileSnapshot("./notes-list.golden.html");
   await expect(html(await session())).toMatchFileSnapshot("./notes-session.golden.html");
@@ -289,7 +283,6 @@ describe("the Maya tab (#553)", () => {
     expect(out).toContain(`href="/account/notes/${child}/${call}"`);
     expect(out).not.toContain("Shall we get going?");
     expect(state.projections.some((p) => p.includes("transcript"))).toBe(false);
-    // The tabs are the way back.
     expect(out).not.toContain("Back to your account");
     expect(out).not.toMatch(/\b(?:she|her|companion)\b/i);
   });

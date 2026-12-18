@@ -11,6 +11,8 @@ import { repeatFindings } from "../checks/repeat-rule";
 import { rowMembership } from "../checks/membership";
 import { canonicalJson, sha256 } from "../hash";
 import factsSnapshotFixture from "../fixtures/snapshot-facts.json";
+import factsBookFixture from "../fixtures/book-facts.json";
+import { checkImages } from "../checks/images";
 import { validateSnapshot } from "../bank/snapshot";
 import { historyFromBooks, planNextBook } from "../assemble/plan-book";
 import { levelOrder, position, type SheetResultRecord } from "../assemble/position";
@@ -25,13 +27,14 @@ import { pagesPdf } from "../testing/fake-pdf";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { drawPage, paint, pagePng, toPng } from "../testing/raster";
 import { goldenInput, SYNTHETIC_LEVELS } from "../testing/golden-books";
-import { stackOf } from "../testing/sample";
+import { shortFactsInput, stackOf } from "../testing/sample";
 import type { StoryQuestion } from "../shapes/story";
 import { skipTypstTests, testAssets } from "../testing/typst";
+import { drawnRowProblems, fitDrawnRows, ROW_FIT, rowTargets } from "../layout/row-fit";
+import { placeTexts } from "../checks/texts";
 import { STACK_DIGIT_PITCH } from "../type-roles";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "./build-book";
 
-// A hook between the layout and the checks: the layout of the engine makes no wrong page, and one must still stop a book.
 const layout = vi.hoisted(() => ({ change: (pages: PageModel[]) => pages }));
 vi.mock("../layout/build-pages", async (original) => {
   const real = await original<typeof import("../layout/build-pages")>();
@@ -48,7 +51,6 @@ const input = (change: (i: Input) => unknown = () => {}): Input => {
 const put = (target: object, key: string, value: unknown) => { Reflect.set(target, key, value); };
 
 const IDENTITY = fakeRenderer().identity;
-/** A renderer that draws exactly the model. `drawn` are the books that it drew. */
 function fake(change: Partial<Renderer> = {}): Renderer & { drawn: PageModel[][] } {
   const fake = fakeRenderer();
   return { ...fake, ...change, drawn: fake.drawn.render };
@@ -60,10 +62,8 @@ async function built(i: Input, renderer: Renderer = fake()): Promise<BuiltBook> 
   return result;
 }
 
-/** The book of the plain input, built one time for all the tests that compare with it. */
 let plainBook: Promise<BuiltBook> | undefined;
 const plain = () => (plainBook ??= built(input()));
-/** A book whose bytes are hashes, because a list of bytes takes long to compare. */
 const hashed = (book: BuiltBook) => ({ ...book, pdf: sha256(book.pdf), pages: book.pages.map((p) => ({ ...p, image: sha256(p.image) })) });
 
 it("uses the last eligible numbers across sheets, then the least recent number after exhaustion", async () => {
@@ -224,7 +224,6 @@ describe("a good input", () => {
   });
 
   it("is the same book when a sheet says that it does not start a day, and has a time log on its front page when it does", async () => {
-    // The drawing is made from the page models alone, so the same models are the same book.
     const one = await plain();
     const [two, three] = [false, true].map((startsDay) => planBook(input((i) => put(i.book.sheets[0], "startsDay", startsDay))));
     if (!two.ok || !three.ok) throw new Error("no plan");
@@ -267,6 +266,7 @@ describe("a good input", () => {
 describe("a build stops, draws nothing and says why", () => {
   it.each<[string, (i: Input) => unknown, string]>([
     ["a bad snapshot", (i) => put(i.snapshot.sheets[0].front, "rows", []), 'Sheet "column-multiplication-1", front side: rows must have at least 1 entry.'],
+    ["a proof-only side in a new book", (i) => put(i.snapshot.sheets[0].back, "proofOnly", true), 'Sheet "column-multiplication-1", back side: unknown field "proofOnly".'],
     ["no child", (i) => put(i.book, "childId", ""), "The book: childId must use only letters, digits and dashes."],
     ["a child of the wrong type", (i) => put(i.book, "childId", 7), "The book: childId must use only letters, digits and dashes."],
     ["no book id", (i) => put(i.book, "bookId", " "), "The book: bookId must use only letters, digits and dashes."],
@@ -323,7 +323,6 @@ describe("a build stops, draws nothing and says why", () => {
     const renderer = fake();
     const result = await buildBook(input(), renderer, PART_OF_BOOK, shapeLibrary([{ ...mul, solveAgain: (rows) => { const r = mul.solveAgain(rows); return r && { ...r, answer: wholeNumber(7) }; } }]));
     if (result.status !== "failed") throw new Error("the book was built");
-    // Stopped before the drawing, with the place of the question: the source check, its sheet, page and slot.
     expect(result.findings?.[0]).toMatchObject({ check: "source", rule: "answer-twice", sheet: "column-multiplication-1", page: 381, slot: "slot-1" });
     expect(result.problems[0]).toMatch(/^Source check, sheet "column-multiplication-1", page 381, slot "slot-1": question 1 .* by one computation and "7" by another\.$/);
     expect(renderer.drawn).toEqual([]);
@@ -341,7 +340,6 @@ describe("a build stops, draws nothing and says why", () => {
     const shape: Shape = { ...mul, generate: (l, seed) => bad(mul.generate(l, seed)), solveAgain: (rows) => { const r = mul.solveAgain(rows); return r && bad(r); } };
     const result = await buildBook(input(), renderer, PART_OF_BOOK, shapeLibrary([shape]));
     if (result.status !== "failed") throw new Error("the book was built");
-    // Each one names the source check, the sheet, the page and the slot of its question, before a page is made.
     expect(result.findings).toHaveLength(16);
     expect(result.findings?.[0]).toMatchObject({ check: "source", rule: "answer-form", sheet: "column-multiplication-1", page: 381, slot: "slot-1" });
     expect(result.findings?.at(-1)).toMatchObject({ page: 382, slot: "slot-8" });
@@ -385,7 +383,6 @@ describe("a build stops, draws nothing and says why", () => {
     if (!goodWithLog.ok) throw new Error("no plan");
     const [frontWithLog] = goodWithLog.pages;
     const captureRegion = frontWithLog.regions.find((r) => r.role === "capture")!;
-    // The heading line of the first page of a day ends before its time field; on other pages it runs across the page.
     const plain = planBook(input());
     if (!plain.ok) throw new Error("no plan");
     const headingOf = (page: PageModel) => structuredClone(page.regions.find((r) => r.role === "heading")!);
@@ -573,7 +570,6 @@ describe("rows in order that choose among the runs of their tables", () => {
   const mul = (id: string, tables: number[], items: number, order: string, second = { min: 1, max: 9 }) =>
     ({ id, shape: "fact.mul", items, limits: { tables, second, result: { min: 0, max: 100 }, order } });
   const ADD_SIDE = { instruction: "Add or take away.", template: "facts-2x10", rows: structuredClone(factsSnapshotFixture.sheets[1].front.rows) };
-  /** Fills a side of 20 places with sums to 10, after the rows of the test. */
   const side = (rows: ReturnType<typeof mul>[]) => {
     const left = 20 - rows.reduce((sum, row) => sum + row.items, 0);
     const fill = { id: `fill-${rows[0].id}`, shape: "fact.add", items: left, limits: { tables: [1, 2, 3, 4, 5, 6, 7, 8, 9], second: { min: 1, max: 9 }, result: { min: 2, max: 10 }, order: "mixed" } };
@@ -661,7 +657,6 @@ describe("rows in order that choose among the runs of their tables", () => {
 
     const plan = planBook(input);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
-    // Both assignments are legal and distinct. Only the second uses a seen fact.
     const assignment = (last: number) => plan.items.map((item) => {
       if (item.sheetId !== "current" || item.shape !== "fact.add") return item;
       const row = Number(item.rowId.slice("row-".length));
@@ -720,9 +715,6 @@ describe("rows in order that choose among the runs of their tables", () => {
       return [bySide.reduce((sum, side) => sum + repeats(side), 0), repeats(keys),
         keys.filter((k) => recency.has(k)).length, Number(same), keys.reduce((sum, k) => sum + (recency.get(k) ?? -1) + 1, 0)];
     };
-    // The back can cover 12 middle facts and one outer fact. The front adds ten outer facts.
-    // Mixed age is 279. The cheapest ordered age is 305, plus 12 if both 9 and 10 are
-    // required, or plus 30 if the second domain needs all five tables from 6 to 10.
     const optimum = [7, 17, 40, unchanged, age];
     const work = { states: 0 };
     const asked = [front, back].map((side) => side.map((r): AskedRow => ({
@@ -793,7 +785,6 @@ describe("rows in order that choose among the runs of their tables", () => {
     const result = await buildBook({ snapshot, book: { ...book, sheets: [...book.sheets, current] } }, fake(), PART_OF_BOOK);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     expect(run(result, "forced")).toEqual([{ a: 3, b: 1 }]);
-    // Without the field the costs are 4+1 and 3+3. With book 10 issued, they are 11+1 and 3+3.
     expect(run(result, "choice")).toEqual([{ a: table, b: 1 }, { a: table, b: 2 }]);
   });
 
@@ -870,7 +861,6 @@ describe("rows in order that choose among the runs of their tables", () => {
         const keys = [...chosen.values()].flat().map((q) => questionKey(shape, q));
         expect(new Set(keys).size).toBe(count + 15);
         if (recency.size > 0) {
-          // The cheapest run on each table uses 1 and 2. A second run on one table must use 2 and 3.
           const cheapest = limits.tables.reduce((age, a) => age + 6 * a + 3, 0);
           expect(keys.reduce((age, key) => age + recency.get(key)! + 1, 0)).toBe(cheapest + (count === 14 ? 5 : 0));
         }
@@ -899,7 +889,6 @@ describe("rows in order that choose among the runs of their tables", () => {
         const work = { states: 0 };
         const chosen = chooseQuestions([rows, [mixed]], { selection: 2, recency, lastOfRow: new Map() }, work);
         expect(chosen.size).toBe(11);
-        // Every ordered run consumes a middle fact. Only the spare tables can avoid sharing one with the front.
         const keys = [...chosen.values()].flat().map((q) => questionKey(shape, q));
         expect(new Set(keys).size).toBe(20 + spare);
         if (recency.size > 0) {
@@ -929,7 +918,6 @@ describe("rows in order that choose among the runs of their tables", () => {
     expect(new Set(first).size).toBe(20);
     expect(new Set(second).size).toBe(12);
     expect(new Set([...first, ...second]).size).toBe(22);
-    // Cover both spare tables and keep the two largest shared ranks in at least one back row.
     const frontAge = 300;
     const backAge = 2 * 155 + (30 + 33 - 24 - 27);
     expect([...first, ...second].reduce((age, key) => age + recency.get(key)! + 1, 0)).toBe(frontAge + backAge);
@@ -1018,8 +1006,6 @@ describe("rows in order that choose among the runs of their tables", () => {
   });
 
   it("give the row that can take another table that table when two rows can take only one table", async () => {
-    // Front: a row of the 3s or the 5s, then two rows of the 3s only. The 3s have 9 questions, so the two rows of the 3s
-    // share some; the first row must print the 5s and share none.
     const snapshot = snapshotOf([{ id: "column-multiplication-1", front: side([mul("flexible", [3, 5], 6, "up"), mul("threes-a", [3], 6, "up"), mul("threes-b", [3], 6, "up")]) }]);
     for (const child of CHILDREN) {
       const result = await buildBook({ snapshot, book: bookOf("ordered-book", child, "column-multiplication-1", 1) } as unknown as Input, fake(), PART_OF_BOOK);
@@ -1029,8 +1015,6 @@ describe("rows in order that choose among the runs of their tables", () => {
   });
 
   it("give a repeat of a row in order the run with the fewest seen questions, also when they were seen in a newer book", async () => {
-    // Book 1 prints 5 × 1 and 5 × 2, Book 2 prints 6 × 1. The repeat of a row of the 5s or the 6s must print the 6s: one
-    // seen question, not two that were seen longer ago.
     const snapshot = snapshotOf([
       { id: "seen-fives", front: side([mul("two-fives", [5], 2, "mixed", { min: 1, max: 2 })]) },
       { id: "seen-six", front: side([mul("one-six", [6], 1, "mixed", { min: 1, max: 1 })]) },
@@ -1047,8 +1031,6 @@ describe("rows in order that choose among the runs of their tables", () => {
   });
 
   it("keep a sheet or a side all different before they avoid a seen question or the front's questions", async () => {
-    // A row of the 3s or the 5s on the front and of the 5s on the back: the repeat keeps the front on its seen 3s, as the
-    // 5s would repeat the back. A back row of the 8s or the 9s beside three 9s of a mixed row takes the front's 8s.
     const fivesBack = snapshotOf([{ id: "repeat-sheet", front: side([mul("threes-or-fives", [3, 5], 9, "up")]), back: side([mul("fives", [5], 7, "down")]) }]);
     const ninesBack = snapshotOf([{
       id: "repeat-sheet", front: side([mul("sevens", [7], 8, "up"), mul("sevens-to-nines", [7, 8, 9], 8, "up")]),
@@ -1064,7 +1046,6 @@ describe("rows in order that choose among the runs of their tables", () => {
   });
 
   describe("do not take a run with fewer seen questions when the side or the sheet then repeats more", () => {
-    /** How many products a side (or the sheet, with no side) prints more than once. */
     const copies = (book: BuiltBook, side?: "front" | "back") => {
       const keys = book.items.filter((i) => i.shape === "fact.mul" && (!side || i.side === side)).map((i) => canonicalJson(i.question));
       return keys.length - new Set(keys).size;
@@ -1097,14 +1078,12 @@ describe("rows in order that choose among the runs of their tables", () => {
       expect(run(book, "fives-or-eights")).toEqual([{ a: 5, b: 6 }, { a: 5, b: 7 }]);
       expect([copies(book, "back"), copies(book)]).toEqual([0, 1]);
     });
-    // The front prints 5 × 1 to 5 × 3 and 7 × 6. An earlier book showed 5 × 1, 3 × 1 and 3 × 2.
     const FRONT = side([mul("front-fives", [5], 3, "mixed", { min: 1, max: 3 }), mul("front-seven", [7], 1, "mixed", { min: 6, max: 6 })]);
     const PAST = side([mul("seen-five", [5], 1, "mixed", { min: 1, max: 1 }), mul("seen-three", [3], 2, "mixed", { min: 1, max: 2 })]);
     const repeatOf = async (snapshot: ReturnType<typeof snapshotOf>, child: string, books: BuiltBook[]) =>
       built({ snapshot, book: bookOf("replay", child, "current", 2, historyFromBooks(books)) } as unknown as Input);
 
     it("keep the 3s on a back that can be all different, as the 5s would repeat the front three times more", async () => {
-      // The back's 7s must repeat 7 × 6, so only each side is all different. The 5s have one seen question and the 3s two.
       const snapshot = snapshotOf([{ id: "past", front: PAST }, { id: "current", front: FRONT, back: side([mul("three-or-five", [3, 5], 9, "up"), mul("back-sevens", [7], 9, "up")]) }]);
       for (const child of CHILDREN.slice(0, 4)) {
         const book = await repeatOf(snapshot, child, [await built({ snapshot, book: bookOf("earlier", child, "past", 1) } as unknown as Input)]);
@@ -1113,7 +1092,6 @@ describe("rows in order that choose among the runs of their tables", () => {
       }
     });
 
-    /** One sum between the 7s and the 5s, so the easier 5s do not follow the 7s. */
     const separator = { id: "separator", shape: "fact.add", items: 1, limits: { tables: [2], second: { min: 1, max: 1 }, result: { min: 0, max: 20 }, order: "mixed" } };
     const repeatingBack = (tables: number[]) => side([
       mul("three-or-five", tables, 8, "up", { min: 1, max: 8 }), mul("sevens-a", [7], 3, "up", { min: 6, max: 8 }),
@@ -1121,7 +1099,6 @@ describe("rows in order that choose among the runs of their tables", () => {
     ]);
 
     it("keep the 3s on a back that must repeat, as the 5s would repeat the back and the sheet more", async () => {
-      // The two rows of 7 × 6 to 7 × 8 repeat three questions; the 5s would also repeat 5 × 4, 5 × 5 and the front's fives.
       const snapshot = snapshotOf([{ id: "past", front: PAST }, { id: "current", front: FRONT, back: repeatingBack([3, 5]) }]);
       for (const child of CHILDREN.slice(0, 4)) {
         const book = await repeatOf(snapshot, child, [await built({ snapshot, book: bookOf("earlier", child, "past", 1) } as unknown as Input)]);
@@ -1149,9 +1126,6 @@ describe("rows in order that choose among the runs of their tables", () => {
     });
 
     it("give the back the 5s when the front's 5 × 4 of the last attempt prints as 4 × 5, with the history of real books", async () => {
-      // The front's one product is 4 × 5 or 5 × 4. Both sides print 7 × 6, so only each side is all different. The last
-      // attempt printed 5 × 4 and the 6s; a later book printed 5 × 4, 4 × 5, 3 × 4 and 3 × 5. The front's 5 × 4 prints as
-      // 4 × 5 on the repeat, so the 5s (one seen question) repeat nothing and the 3s (two seen) must not print.
       const pair = { ...mul("four-or-five", [4, 5], 1, "mixed"), limits: { tables: [4, 5], second: { min: 4, max: 5 }, result: { min: 20, max: 20 }, order: "mixed" } };
       const seven = (id: string) => mul(id, [7], 1, "mixed", { min: 6, max: 6 });
       const snapshot = snapshotOf([
@@ -1221,7 +1195,6 @@ it.each(["unseen", "oldest"])("finds the uniquely %s question in a 505-item skip
 
 describe("a book of word problems", () => {
   type StoryInput = { snapshot: typeof inventedSnapshotFixture; book: typeof inventedBookFixture & Record<string, unknown> };
-  /** The sheet of word problems alone, for a child, with a change of the book. */
   const storyBook = (change: (book: StoryInput["book"]) => unknown = () => {}, childId = "story-child"): StoryInput => {
     const book = { ...structuredClone(inventedBookFixture), childId, sheets: [structuredClone(inventedBookFixture.sheets[2])] } as StoryInput["book"];
     change(book);
@@ -1325,7 +1298,6 @@ describe("a book of word problems", () => {
   });
 
   it("takes the phrasings and the questions that the child has not read first, and is built when the child has read all", () => {
-    // The back row asks for 2 of its 3 questions of the region, so a repeat can print the one that the child has not seen.
     const twoOfThree = (i: StoryInput) => { i.snapshot = structuredClone(i.snapshot); i.snapshot.sheets[2].back.rows[0].items = 2; return i; };
     for (const child of children) {
       const one = planned(twoOfThree(storyBook(() => {}, child)));
@@ -1348,7 +1320,112 @@ describe("a book of word problems", () => {
   });
 });
 
+describe("balanced print rows", () => {
+  it("moves the entire paired quotient reach below the instruction and still rejects ink inside it", async () => {
+    const raw = structuredClone(factsSnapshotFixture);
+    const first = raw.sheets[0];
+    const snapshot = { ...raw, sheets: [{ ...first, front: {
+      template: "division-review-2x3", instruction: "Calculate. Show your work.", rowFit: "balanced",
+      rows: [{ id: "brackets", shape: "div.mental-bracket", items: 6, limits: {
+        dividend: { min: 120, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any",
+      } }],
+    } }, ...raw.sheets.slice(1)] };
+    const book = { ...factsBookFixture, sheets: [factsBookFixture.sheets[0]] };
+    const plan = planBook({ snapshot, book });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const renderer = fakeRenderer();
+    const [front] = await fitDrawnRows(renderer, plan.pages);
+    const ink = placeTexts([front], (await renderer.report([front])).texts);
+    const instructionBottom = Math.max(...ink.texts.filter(({ region }) => region.role === "instruction")
+      .map(({ drawn }) => drawn.start.y + drawn.natural.below));
+    const reach = front.regions.find(region => region.id.endsWith("/reach-1-quotient"))!.rect;
+    const answer = front.regions.find(region => region.id.endsWith("/answer-1-quotient"))!.rect;
+    expect(reach.y - instructionBottom).toBeGreaterThanOrEqual(0.49);
+    expect(answer.y - reach.y).toBeCloseTo(9.6);
+    const image = drawPage(front);
+    expect(checkImages([front], [toPng(image)]).some(problem => problem.includes('"reach-1-quotient"'))).toBe(false);
+    paint(image, { x: reach.x + 1, y: reach.y + 1, w: 2, h: 2 });
+    expect(checkImages([front], [toPng(image)]).some(problem =>
+      problem.includes("ink that the model does not have") && problem.includes('"reach-1-quotient"'))).toBe(true);
+  });
+
+  it("holds the empty gaps equal when the middle row is taller", () => {
+    const bounds = (height: number) => ({ top: 0, bottom: height, clearAbove: 5, clearBelow: 5 });
+    const rows = [bounds(20), bounds(75), bounds(35)];
+    expect(rowTargets(rows, 90, 280, 23)).toEqual({ tops: [90, 137.5, 240] });
+    expect(rowTargets(rows, 90, 250, 23)).toEqual({ problem: "the rows leave 12.50 points between them and need at least 23.00" });
+    expect(rowTargets([bounds(20)], 90, 112, 23)).toEqual({ problem: "the row does not fit above the footer" });
+  });
+  it.skipIf(skipTypstTests())("rejects a moved single row beneath a worked example", async () => {
+    const input = shortFactsInput("example-facts-2x7", 1);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const planned = planBook(input);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const engine = await openRenderer(testAssets());
+    const [front] = await fitDrawnRows(engine, [planned.pages[0]]);
+    expect(front.regions.some((region) => region.role === "example")).toBe(true);
+    expect(front.regions.filter((region) => region.role === "slot")).toHaveLength(1);
+    const problems = async (page: PageModel) => {
+      const report = await engine.report([page]);
+      return drawnRowProblems([page], placeTexts([page], report.texts)).map((finding) => finding.problem);
+    };
+    expect(await problems(front)).toEqual([]);
+
+    const move = <R extends { y: number }>(rect: R) => ({ ...rect, y: rect.y + 2 * ROW_FIT.measuredTolerance });
+    const shifted = { ...front, regions: front.regions.map((region) => region.item
+      ? { ...region, rect: move(region.rect), ink: region.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : region) };
+    expect(await problems(shifted)).toEqual(["row 1 misses its measured vertical placement"]);
+  });
+
+  it.skipIf(skipTypstTests())("fits a drawn sheet and rejects a moved middle row", async () => {
+    const input = shortFactsInput("facts-2x8", 8);
+    const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" } }[] };
+    const engine = await openRenderer(testAssets());
+    const baseline = await buildBook(input, engine, PART_OF_BOOK);
+    snapshot.sheets[0].front.rowFit = "balanced";
+    const result = await buildBook(input, engine, PART_OF_BOOK);
+    expect(result.status === "built" ? [] : result.problems).toEqual([]);
+    expect(baseline.status, baseline.status === "failed" ? baseline.problems.join("\n") : undefined).toBe("built");
+    if (baseline.status !== "built" || result.status !== "built") return;
+    const [front, back] = result.pages.map((p) => p.model);
+    expect(back).toEqual(baseline.pages[1].model);
+    expect(result.items).toEqual(baseline.items);
+    expect(front.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y).not.toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/answer-1"))?.rect.y);
+    expect(front.regions.find((r) => r.id.endsWith("/footer"))).toEqual(baseline.pages[0].model.regions.find((r) => r.id.endsWith("/footer")));
+    const slots = front.regions.filter((r) => r.role === "slot");
+    const secondY = [...new Set(slots.map((slot) => slot.rect.y))][1];
+    const shifted = new Set(slots.filter((slot) => slot.rect.y === secondY).map((slot) => slot.item));
+    const move = <R extends { y: number }>(r: R) => ({ ...r, y: r.y + 2 * ROW_FIT.measuredTolerance });
+    const tampered = { ...front, regions: front.regions.map((r) => shifted.has(r.item)
+      ? { ...r, rect: move(r.rect), ink: r.ink.map((ink) => ({ ...ink, rect: move(ink.rect) })) }
+      : r) };
+    const report = await engine.report([tampered]);
+    expect(drawnRowProblems([tampered], placeTexts([tampered], report.texts)).map((p) => p.problem)).toEqual(["row 2 misses its measured vertical placement"]);
+  });
+});
+
 describe.skipIf(skipTypstTests())("with the real Typst", () => {
+  it.each([
+    ["Count each value in 3 -> 7 -> 11", ["Count each value", "in 3 -> 7 -> 11"]],
+    ["Dividing by any 2-digit number", ["Dividing by any 2-digit number"]],
+  ])("uses the drawn day-title width for %s", async (title, lines) => {
+    const request = input(({ snapshot, book }) => {
+      snapshot.topics[0].title = title;
+      put(book.sheets[0], "startsDay", true);
+    });
+    const planned = planBook(request);
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const result = await buildBook(request, await openRenderer(testAssets()), PART_OF_BOOK);
+    if (result.status !== "built") throw new Error(result.problems.join("\n"));
+    const [front, back] = result.pages.map(page => page.model);
+    const heading = front.regions.find(region => region.role === "heading");
+    expect(heading?.ink.slice(1).map(mark => mark.kind === "text" ? mark.text : null)).toEqual(lines);
+    expect(front.regions.filter(region => region.role !== "heading")).toEqual(planned.pages[0].regions.filter(region => region.role !== "heading"));
+    expect(back).toEqual(planned.pages[1]);
+  });
+
   it("builds Book 1, takes invented marks, builds Book 2 from the position with every check, and replays Book 1 to the same bytes", async () => {
     const renderer = await openRenderer(testAssets());
     const bank = validateSnapshot(structuredClone(factsSnapshotFixture));
@@ -1360,7 +1437,6 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     const one = await built(JSON.parse(saved) as Input, renderer);
     expect(one.pages.map((p) => p.model.attempt)).toEqual(Array(8).fill(1));
 
-    // Invented marks: A all right, B five wrong (of 40: four are allowed), C and D unmarked. Three of the eight pages are scanned.
     const itemsOf = (sheetId: string) => one.items.filter((i) => i.sheetId === sheetId);
     const marks: Record<string, ItemMark[]> = {
       [A]: itemsOf(A).map((i) => ({ itemId: i.id, firstTry: "right" })),
@@ -1391,7 +1467,6 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     const footer = (p: PageModel) => p.regions.find((r) => r.role === "footer")?.ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
     expect(footer(two.pages[0].model)).toEqual([`Page ${pagesOf(B)[0]} · #2`]);
     expect(footer(two.pages[6].model)).toEqual([`Page ${two.pages[6].model.page}`]);
-    // The repeat of B prints questions that B did not print, where its rows have them.
     const printed = (book: BuiltBook, sheetId: string) => book.items.filter((i) => i.sheetId === sheetId).map((i) => `${i.shape} ${canonicalJson(i.question)}`);
     expect(printed(two, B).filter((k) => printed(one, B).includes(k)).length).toBeLessThan(printed(two, B).length / 2);
 

@@ -24,11 +24,6 @@ import { VoiceCallRun, voiceSession, type Timers } from "./agent";
 import { FakeTTS } from "./fake-providers";
 import { makeProviders } from "./providers";
 
-// The tuning of a voice call for children (docs/maya-voice.md, "Tuning for children"): the greeting, the longer wait for a
-// number, and the extra wait after a number word that can go on. Through LiveKit's own pipeline with the fake voice and
-// a speech-to-text the test drives one event at a time. The system clock is frozen and only the test moves it. The fakes
-// prove the order of events. They prove nothing about how the real speech-to-text ends a turn.
-
 initializeLogger({ pretty: false, level: "silent" });
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
@@ -51,7 +46,6 @@ class SilentMicrophone extends voice.AudioInput {
   push() { this.controller.enqueue(new AudioFrame(new Int16Array(320), 16_000, 1, 320)); }
 }
 
-/** The child's speaker: it plays at once and reports each playback. */
 class Speaker extends voice.AudioOutput {
   private captured = 0;
   private pendingStarts = 0;
@@ -73,7 +67,6 @@ class Speaker extends voice.AudioOutput {
   override clearBuffer() { this.finish(true); }
 }
 
-/** A speech-to-text the test drives one event at a time. */
 class ProbeSTT extends stt.STT {
   label = "probe.STT";
   events = new EventEmitter();
@@ -100,7 +93,6 @@ class ProbeStream extends stt.SpeechStream {
   }
 }
 
-/** Timers on the frozen system clock. `advance` moves it and runs what is due. */
 function handClock() {
   let next = 0;
   const due = new Map<number, { at: number; run: () => void }>();
@@ -142,7 +134,6 @@ afterEach(async () => {
 });
 
 const GREETED = { greeting: GREETING_TEXT } as const;
-/** The voice gets each sentence on its own, so the greeting reaches it in three pieces; the pieces joined are the words. */
 const heard = (said: readonly string[]) => said.join(" ");
 const times = (text: string, part: string) => text.split(part).length - 1;
 
@@ -157,7 +148,6 @@ async function voiceCall(options: { greeting?: boolean; numberContinueMs?: numbe
     history: memoryWordingHistoryStore(),
     events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [{ id: TEST, childId: CHILD }] })),
     rebuild: vi.fn(async () => true),
-    // The worker speaks the opening itself only in a conversational call (D-341), as every real call is now.
     model: (id) => (id === null || id === "fake" ? options.model ?? (options.workerOpening ? ruleConversationalModel() : ruleMayaModel()) : null),
     isTestFamily: async (p) => p === PARENT,
     clock: () => Date.now(),
@@ -180,7 +170,6 @@ async function voiceCall(options: { greeting?: boolean; numberContinueMs?: numbe
   const sender = createBoardSender({ sessionId: started.view.id, senderId: "worker", transport: createMemoryTransport(receiver) });
   const board = createBoardSpeech({ sender, now: () => Date.now(), observe: (snapshot) => opened.call.observeBoard(snapshot) });
   const stage = vi.spyOn(board, "stage");
-  // A string is the worker's own line in place of code's (the run reads the words it says, not the start's).
   const workerOpening = typeof options.workerOpening === "string" ? options.workerOpening : options.workerOpening ? voiceOpening(opened.call.session) : null;
   const run = new VoiceCallRun(session, opened.call, {
     board, timers: clock.timers, notify: () => {},
@@ -238,20 +227,15 @@ describe("the greeting", () => {
   it("is said once, after the opening, with no board batch, and is not in the transcript", async () => {
     const c = await voiceCall({ greeting: true });
     await waitFor(() => heard(c.said()).includes(GREETING_TEXT), "the greeting");
-    // The opening is Maya's first sound (Savar, 2026-11-13), and the greeting follows it.
     expect(heard(c.said()).startsWith(GREETING_TEXT)).toBe(false);
     expect(heard(c.said()).endsWith(GREETING_TEXT)).toBe(true);
     expect(times(heard(c.said()), GREETING_TEXT)).toBe(1);
-    // It has an empty plan (as an acknowledgement does), staged after the opening's own plan.
     expect(c.stage.mock.calls.at(-1)![1]).toEqual([]);
     expect(c.stage.mock.calls.length).toBeGreaterThan(1);
-    // It is saved before it is said, in the call's acknowledged list, as the acknowledgement phrases are.
     expect(c.call.acknowledged).toContain(GREETING_ID);
     expect((await c.store.get(c.id))!.live!.acknowledged).toContain(GREETING_ID);
-    // It is not in the call's record of what was said.
     const view = (await c.calls.view(c.id))!;
     expect(view.transcript.map((l) => l.text).join(" ")).not.toContain("computer helper");
-    // A turn after it does not say it again.
     c.providers.fakeSpeech!.say("I got 56.");
     const opened = c.said().length;
     await waitFor(() => c.said().length > opened && c.session.agentState === "listening", "the answer");
@@ -267,7 +251,6 @@ describe("the greeting", () => {
     const c = await voiceCall({ greeting: true });
     await waitFor(() => heard(c.said()).includes(GREETING_TEXT), "the greeting");
     await c.call.settled();
-    // The first worker is gone. A new one opens the saved call: the greeting is saved as said, and the call has started.
     const opened = await c.calls.openVoice(c.id, { speechToText: "fake", voice: "fake" }, null);
     if (!opened.ok) throw new Error(opened.error);
     expect(opened.call.acknowledged).toContain(GREETING_ID);
@@ -297,7 +280,6 @@ describe("the greeting", () => {
 });
 
 describe("the worker's own opening (the opening's speed, Savar 2026-11-13)", () => {
-  /** Holds the call's start until `release`, or makes it fail. Records the words the start gave. */
   const heldStart = (fail = false) => {
     let release!: () => void;
     const gate = new Promise<void>((resolve) => { release = resolve; });
@@ -318,10 +300,8 @@ describe("the worker's own opening (the opening's speed, Savar 2026-11-13)", () 
   it("is the first words in the voice, said once, and the start's own words are not said again", async () => {
     const start = heldStart();
     const c = await voiceCall({ workerOpening: true, opening: false, beforeJoin: start.hold });
-    // The worker's line is code's own opening line (D-341), the one the start records.
     expect(c.workerOpening).toBe(openingLine(PKG as Parameters<typeof openingLine>[0]));
     const opening = spokenMath(c.workerOpening!);
-    // Said before the call's start is saved: the start is still held.
     await waitFor(() => heard(c.said()).length >= opening.length, "the opening");
     expect(heard(c.said())).toBe(opening);
     expect(c.call.session.startedAt).toBeNull();
@@ -332,12 +312,9 @@ describe("the worker's own opening (the opening's speed, Savar 2026-11-13)", () 
     await pause();
     expect(heard(c.said())).toBe(opening);
     expect(times(heard(c.said()), opening)).toBe(1);
-    // D-341: the start is told the worker spoke the line (`openingSpoken`), so it gives no words to say again.
     expect(start.started).toEqual([[]]);
-    // The stored call's first Maya line is the line the child heard.
     const view = (await c.calls.view(c.id))!;
     expect(view.transcript.find((l) => l.speaker === "maya")?.text).toBe(c.workerOpening);
-    // The question's batch is on the child's board, shown under the opening's own plan: one plan was staged, the opening's.
     expect(c.call.session.batches).toBe(1);
     const shown = c.receiver.snapshot().events.flatMap((e) => (e.kind === "batch" ? [e.batchId] : []));
     expect(shown).toEqual([`${c.id}-b1`]);
@@ -346,7 +323,6 @@ describe("the worker's own opening (the opening's speed, Savar 2026-11-13)", () 
   });
 
   it("does not cut the opening's audio to show the question's batch", async () => {
-    // A start that comes back while the opening still plays: the batch shows and the opening is heard whole.
     const start = heldStart();
     const c = await voiceCall({ workerOpening: true, opening: false, beforeJoin: start.hold });
     const opening = spokenMath(c.workerOpening!);
@@ -376,7 +352,6 @@ describe("the worker's own opening (the opening's speed, Savar 2026-11-13)", () 
     c.providers.fakeSpeech!.say("I got 56.");
     await pause();
     await pause();
-    // The turn waits for the start: nothing goes to the call's session, and Maya says nothing more.
     expect(asked).not.toHaveBeenCalled();
     expect(heard(c.said())).toBe(opening);
     start.release();
@@ -429,31 +404,22 @@ describe("the speech-to-text's silence limit while Maya asks for a number", () =
   it("is raised when she asks the child to try the question, and put back when the child's turn arrives", async () => {
     const log = patienceLog();
     const speech = new ProbeSTT();
-    // The rule model's first proposal for "Yes." is refused. A voice call has no time for a second model request
-    // (`modelRepair: false`), so the refusal goes straight to code's own line, which asks the child a question to work on.
     const inner = ruleMayaModel();
     const repairs: unknown[] = [];
     const model: MayaModel = { ...inner, propose: (input, signal) => { if (input.repair) repairs.push(input.repair); return inner.propose(input, signal); } };
     const c = await voiceCall({ patience: log.patience, speech, model });
-    // The opening ends with "Shall we get going?": a question to answer yes or no, so the limit stays as it is.
     expect(c.said().at(-1)).toBe("I'm Maya, an AI math helper.");
     expect(log.sets).toEqual([]);
-    // The child agrees, and Maya's first refused proposal falls back to code's line "What can you do there?". It asks for
-    // the child's own work, so the next turn may wait longer.
     speech.says("Yes.");
     await waitFor(() => log.sets.length === 1 && c.session.agentState === "listening", "her request");
     expect(log.sets).toEqual([number]);
     expect(c.said().at(-1)).toBe("What can you do there?");
-    // No repair request was made for the refusal.
     expect(repairs).toEqual([]);
-    // The child's turn arrives: the limits go back to the normal ones at once, before Maya's answer is known.
     speech.says("I got 56.");
     await waitFor(() => log.sets.length >= 2, "the turn");
     expect(log.sets[1]).toEqual(normal);
     await waitFor(() => c.session.agentState === "listening", "the answer");
-    // Every long limit is followed by the normal one at the next child turn: the long wait is for one turn only.
     for (let i = 1; i < log.sets.length; i++) expect(log.sets[i]).not.toEqual(log.sets[i - 1]);
-    // After her answer, the limits are the number ones only if her last words ask for a number.
     const asks = asksForNumber(c.said().join(" "), c.call.session.state);
     expect(log.sets.at(-1)).toEqual(asks ? number : normal);
   });
@@ -462,7 +428,6 @@ describe("the speech-to-text's silence limit while Maya asks for a number", () =
     const log = patienceLog();
     const speech = new ProbeSTT();
     const c = await voiceCall({ patience: log.patience, speech, workerOpening: true, opening: false });
-    // The opening ends "What part is confusing, or where do you need help?": it asks for no number.
     expect(c.workerOpening!.trim().endsWith("What part is confusing, or where do you need help?")).toBe(true);
     await waitFor(() => c.call.session.startedAt !== null && c.session.agentState === "listening" && c.said().length > 0, "the opening");
     await c.call.settled();
@@ -473,7 +438,6 @@ describe("the speech-to-text's silence limit while Maya asks for a number", () =
     await waitFor(() => c.session.agentState === "listening" && c.said().length > 1, "the answer");
     await c.call.settled();
     await pause();
-    // No long limit was set before or during the child's first turn: only Maya's answer can ask for a number.
     const last = c.call.session.turns.filter((t) => t.speaker === "maya").at(-1)!.text;
     expect(log.sets).toEqual(asksForNumber(last, c.call.session.state) ? [number] : []);
   });
@@ -484,7 +448,6 @@ describe("the speech-to-text's silence limit while Maya asks for a number", () =
     const opening = "Hi Leah, I'm Maya. What is 27 plus 39?";
     const c = await voiceCall({ patience: log.patience, speech, workerOpening: opening, opening: false });
     await waitFor(() => c.call.session.startedAt !== null && log.sets.length >= 1, "the opening's limits");
-    // The session is in OPEN, so the rule on Maya's words reads the opening as words only.
     expect(c.call.session.state).toBe("OPEN");
     expect(openingAsksForNumber(opening)).toBe(true);
     expect(log.sets).toEqual([number]);
@@ -510,10 +473,8 @@ describe("a number word that can go on", () => {
     speech.says("I think it is fifty");
     await waitFor(() => c.run.agent !== undefined && c.session.agentState === "thinking", "the wait");
     await pause();
-    // Maya has not answered, and the turn has not gone to the controller.
     expect(asked).not.toHaveBeenCalled();
     expect(c.said().length).toBe(before);
-    // The child goes on within the wait.
     await c.clock.advance(600);
     speech.send(stt.SpeechEventType.START_OF_SPEECH);
     speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "six");
@@ -539,7 +500,6 @@ describe("a number word that can go on", () => {
     await waitFor(() => asked.mock.calls.length === 1, "the turn after the wait");
     expect(asked.mock.calls[0][0]).toBe("fifty");
     await waitFor(() => c.session.agentState === "listening" && c.said().length > before, "the answer");
-    // The next answer that ends the same way waits once more: one extension for each answer.
     speech.says("twenty");
     await pause();
     expect(asked).toHaveBeenCalledTimes(1);

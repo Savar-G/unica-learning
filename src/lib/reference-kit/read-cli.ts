@@ -56,7 +56,6 @@ export function assertModelMatchesFamily(family: ReaderFamily, model?: string): 
   }
 }
 
-// No settings, tool servers, skills or saved session: the model sees only its prompt.
 export const CLAUDE_ISOLATION_ARGS = [
   "-p",
   "--output-format",
@@ -77,7 +76,6 @@ export function buildCliInvocation(opts: {
   codexLastMessagePath?: string;
 }): CliInvocation {
   assertModelMatchesFamily(opts.family, opts.model);
-  // Always hand the CLI the fixed name "page.jpg" so no original filename leaks.
   const photoPath = join(opts.photoDir, READER_PHOTO_FILE);
 
   if (opts.family === "claude") {
@@ -130,21 +128,17 @@ export function buildCliInvocation(opts: {
 
 const activeReaders = new Set<ChildProcess>();
 
-// Sends the signal to the reader and to every process of its group. Falls back to the reader alone.
 function killReaderTree(child: ChildProcess, signal: NodeJS.Signals): void {
   if (typeof child.pid === "number") {
     try {
       process.kill(-child.pid, signal);
       return;
     } catch {
-      // the group is gone or cannot be signalled; try the process itself
     }
   }
   child.kill(signal);
 }
 
-// Stops every reader process at once. A stopped reader cannot read anything that the kit puts
-// back on disk afterwards.
 export function killActiveReaders(): void {
   for (const child of activeReaders) killReaderTree(child, "SIGKILL");
   activeReaders.clear();
@@ -152,7 +146,6 @@ export function killActiveReaders(): void {
 
 export const spawnCli: RunCli = (cmd, args, opts) => {
   return new Promise((resolveRun) => {
-    // The reader gets its own process group, so that a stop also ends every helper it started.
     const child = spawn(cmd, args, {
       cwd: opts.cwd,
       stdio: ["pipe", "pipe", "pipe"],
@@ -165,7 +158,6 @@ export const spawnCli: RunCli = (cmd, args, opts) => {
     let settled = false;
     let timedOut = false;
 
-    // When this process stops (also after Ctrl-C), a reader that still runs is stopped too.
     const killOnExit = (): void => {
       killReaderTree(child, "SIGKILL");
     };

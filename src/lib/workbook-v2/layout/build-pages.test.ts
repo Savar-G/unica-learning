@@ -1,7 +1,9 @@
+import { RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE } from "./rational-story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE } from "./story-place";
 import { roleTextWidth } from "./text-width";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
-import { answerLine, CONTENT_WIDTH, contentLeft, PRINT_RULES, SCAN_LAYOUTS, templateFamily, tokenText, V3_SCAN_LAYOUT_VERSION, type Answer, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
+import { answerLine, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, SCAN_LAYOUTS, templateFamily, tokenText, V3_SCAN_LAYOUT_VERSION, type Answer, type BookItem, type BracketFace, type Face, type FaceToken, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import wideBook from "../fixtures/book-4-digits.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import { canonicalJson, sha256 } from "../hash";
@@ -18,10 +20,12 @@ import factsRequest from "../fixtures/book-facts.json";
 import carrySnapshot from "../fixtures/snapshot.json";
 import carryRequest from "../fixtures/book.json";
 import { buildPages } from "./build-pages";
+import { DIVISION_REVIEW_TEMPLATE } from "./division-continuations";
 import { answerLine as printedLine, ANSWER_KINDS } from "../contract";
 import { exampleInk, workedExample } from "./example";
 import { carryPlaceOf } from "./carry-place";
-import { fitProblem, LAYOUTS, needsOf, questionText, TEMPLATES, type ColumnPlace, type ItemPlace } from "./templates";
+import { GUIDED_FRACTION_TEMPLATE } from "./guided-fraction";
+import { fitProblem, LAYOUTS, needsOf, questionText, sidePlaces, TEMPLATES, type ColumnPlace, type ItemPlace } from "./templates";
 import { LINE_BOX_EMS, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
 const pages = () => goodPages();
@@ -35,6 +39,71 @@ const one = (page: PageModel, role: RegionRole): Region => {
 const r = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
 describe("the two pages of a sheet", () => {
+  it("wraps an overwide day-start title without moving the Time field, instruction or questions", () => {
+    const loaded = validateSnapshot(carrySnapshot);
+    if (!loaded.ok) throw new Error(loaded.problems.join("\n"));
+    const request = carryRequest.sheets[0];
+    const sheet = loaded.snapshot.sheets.get(request.sheetId)!;
+    const items = sheetItems(sheet, carryRequest.childId, request.attempt);
+    const input = { sheet, items, attempt: request.attempt, qr: request.qr, levelName: "3", startsDay: true };
+    const baseline = buildPages([input]);
+    const topic = { ...sheet.topic, title: "Multiplication strategies with regrouping" };
+    const result = buildPages([{ ...input, sheet: { ...sheet, topic } }]);
+    expect(result.ok && baseline.ok).toBe(true);
+    if (!result.ok || !baseline.ok) return;
+    const [front, back] = result.pages;
+    const heading = one(front, "heading");
+    const titleLines = texts(heading).slice(1);
+    expect(titleLines).toHaveLength(2);
+    expect(titleLines.join(" ")).toBe(topic.title);
+    expect(texts(one(back, "heading"))).toEqual([topic.code, topic.title]);
+    expect(front.captures).toEqual(baseline.pages[0].captures);
+    expect(front.regions.filter((r) => r.role !== "heading")).toEqual(baseline.pages[0].regions.filter((r) => r.role !== "heading"));
+    expect(checkPage(front, items.filter((i) => i.side === "front"))).toEqual([]);
+  });
+
+  it("plans a day-start division review with both the title and instruction on two lines", () => {
+    const title = "Long division with quotient and remainder";
+    const instruction = "Divide. For (3)–(6), write the quotient above the number and the remainder in the R box.";
+    const snapshot = {
+      ...carrySnapshot,
+      topics: carrySnapshot.topics.map(topic => ({ ...topic, title })),
+      sheets: carrySnapshot.sheets.map(sheet => ({
+        ...sheet,
+        front: {
+          instruction, template: DIVISION_REVIEW_TEMPLATE, rows: [
+            { id: "division-facts", shape: "div.fact", items: 2, limits: {
+              divisors: [7, 8, 9], quotient: { min: 2, max: 9 }, order: "mixed", form: "line",
+            } },
+            { id: "division-brackets", shape: "div.mental-bracket", items: 4, limits: {
+              dividend: { min: 12, max: 99 }, divisor: { min: 2, max: 9 }, remainder: "some",
+            } },
+          ],
+        },
+      })),
+    };
+    const book = { ...carryRequest, sheets: carryRequest.sheets.map(sheet => ({ ...sheet, startsDay: true })) };
+    const baseline = planBook({ snapshot: {
+      ...snapshot, topics: snapshot.topics.map(topic => ({ ...topic, title: "Division review" })),
+    }, book });
+    const result = planBook({ snapshot, book });
+    if (!baseline.ok) throw new Error(baseline.problems.join("\n"));
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const [front] = result.pages;
+    const heading = texts(one(front, "heading")).slice(1);
+    const directions = one(front, "instruction");
+    expect(heading).toHaveLength(2);
+    expect(heading.join(" ")).toBe(title);
+    expect(texts(directions)).toHaveLength(2);
+    expect(texts(directions).join(" ")).toBe(instruction);
+    expect(directions.rect).toEqual(one(baseline.pages[0], "instruction").rect);
+    const firstSlot = Math.min(...regions(front, "slot").map(slot => slot.rect.y));
+    expect(firstSlot - directions.rect.y - directions.rect.h).toBeGreaterThanOrEqual(PRINT_RULES.frame.gap);
+    expect(front.captures).toEqual(baseline.pages[0].captures);
+    expect(front.regions.filter(region => region.item !== null))
+      .toEqual(baseline.pages[0].regions.filter(region => region.item !== null));
+  });
+
   it("print the unit code and the title, the instruction and the page number", () => {
     const [front, back] = pages();
     expect(texts(one(front, "heading"))).toEqual(["3-20", "Multiplying 2 digits by 1 digit"]);
@@ -45,7 +114,6 @@ describe("the two pages of a sheet", () => {
   });
 
   it("print the far anchors of scan layout 3 where its contract says: unit code, Time rule and page number, away from the code", () => {
-    // Disproved if a part the scanner looks for stands outside the zone the contract gives it, or a zone covers the code.
     const inside = (a: Rect, b: Rect) => a.x >= b.x - 0.01 && a.y >= b.y - 0.01 && a.x + a.w <= b.x + b.w + 0.01 && a.y + a.h <= b.y + b.h + 0.01;
     const crosses = (a: Rect, b: Rect) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
     const day = planBook({ snapshot: factsSnapshot, book: { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], startsDay: true }] } });
@@ -100,13 +168,11 @@ describe("the two pages of a sheet", () => {
 
   it("put the fixed rectangles where the template says, mirrored between the sides", () => {
     const [front, back] = pages();
-    // The QR code stands at the outer bottom corner, 20 points in from the content edge (Intro-final).
     expect(one(front, "qr").rect).toEqual(r(505.2, 703.95, 57.6, 57.6));
     expect(one(back, "qr").rect).toEqual(r(49.2, 703.95, 57.6, 57.6));
     const answers = (page: PageModel) => regions(page, "answer").map((a) => [a.rect.x, a.rect.y]);
     expect(answers(front)).toEqual([[148, 173], [376, 173], [148, 313], [376, 313], [148, 453], [376, 453], [148, 593], [376, 593]]);
     expect(answers(back)).toEqual(answers(front).map(([x, y]) => [x - 54, y]));
-    // A stack of 3 digit places is a little wider than the approved one of 74 points, so that its digits keep their pitch.
     expect(regions(front, "answer").every((a) => near(a.rect.w, 80.2075) && a.rect.h === 40)).toBe(true);
   });
 
@@ -140,7 +206,6 @@ describe("the two pages of a sheet", () => {
       expect(own.filter((part) => ofTemplates.has(part)), page.id).toEqual([]);
       expect(new Set(own).size, page.id).toBe(own.length);
     }
-    // The panel of a worked example is a copy of the template's rectangle, and its border has a copy of its own.
     const [front] = shortFactsBook("example-facts-2x7-open").pages;
     const panel = one(front, "example");
     const planned = TEMPLATES.get("example-facts-2x7-open")!.sides.front.example!;
@@ -157,10 +222,8 @@ describe("the two pages of a sheet", () => {
 });
 
 describe("the note of a side", () => {
-  // A page of stacks in two columns, with a note after a row of them.
   const carry = (note?: { text: string; afterRow?: number }) => {
     const snapshot = structuredClone(carrySnapshot);
-    // Six stacks in three rows, as on Carry-final.
     for (const row of snapshot.sheets[0].front.rows) row.items = 3;
     if (note) Object.assign(snapshot.sheets[0].front, { note });
     const plan = planBook({ snapshot, book: carryRequest });
@@ -182,7 +245,6 @@ describe("the note of a side", () => {
     expect(fill).toEqual({ kind: "fill", rect: panel.rect, color: "note-grey", radius: PRINT_RULES.note.radius });
     expect(words.kind === "flow" && words.tokens.map((t) => [tokenText(t), t.role ?? null])).toEqual([["Note:", PRINTED_ROLES.noteLead], ...["Think", "of", "the", "times", "table."].map((w) => [w, null])]);
     expect(panel.rect.h).toBe(PRINT_RULES.note.h);
-    // Rows 1 and 2 stay; every row below moves down by the height of the panel and its room.
     const before = slots(plainFront), after = slots(front);
     const rowTops = [...new Set(before.map((r) => r.y))].sort((a, b) => a - b);
     for (const [i, rect] of after.entries()) {
@@ -244,14 +306,15 @@ describe("a sheet of 4 digits by 1 digit", () => {
     }
   });
 
-  it("uses the only template that 5 digit places fit", () => {
-    expect([...LAYOUTS.values()].filter((t) => t.faces.includes("column")).map((t) => [t.id, t.holds])).toEqual([["columns-2x4", { "digit places": 3 }], ["columns-2x4-wide", { "digit places": 5 }]]);
+  it("keeps five digit places in both wide stack layouts", () => {
+    expect([...LAYOUTS.values()].filter((t) => t.faces.includes("column")).map((t) => [t.id, t.holds])).toEqual([
+      ["columns-2x4", { "digit places": 3 }], ["columns-2x4-wide", { "digit places": 5 }], ["columns-2x3-wide", { "digit places": 5 }],
+      ["decimal-stacks-2x3", { "digit places": 5, "characters in a stack answer": 7 }],
+    ]);
   });
 });
 
 describe("a question with one answer area", () => {
-  // Hashes of the approved Level 3 frame (UNI-181, engine 2.0.0-s30: round answer boxes, the carry places and the carry
-  // boxes of the example) with digit x and width omitted. The pitch tests above verify those fields.
   it.each([["the example sheet", goodPages, "21322adfdf2eea7d1f864ea43cce545602ae9fec65beba317d1e07a487b3083f"], ["the sheet of 4 digits by 1 digit", () => { const plan = planBook({ snapshot: wideSnapshot, book: wideBook }); return plan.ok ? plan.pages : []; }, "823fd5e6d9c9b7f3806fb39c2223ac94e343d83edbf0db9458786b41e2f7356e"]])("keeps the frozen page geometry outside the stack digit pitch: %s", (_name, made, hash) => {
     const before = made().map(({ captures, ...page }) => {
       expect(captures).toEqual([]);
@@ -277,10 +340,11 @@ describe("the templates of tokens", () => {
       ["columns-2x4", 8, 8], ["columns-2x4-wide", 8, 8], ["facts-2x10", 20, 20], ["facts-2x8", 16, 16], ["sums-1x10", 10, 10], ["blanks-1x10", 10, 10], ["sequences-2x2", 4, 4], ["sequences-2x1", 2, 2],
       ["remainders-1x10", 10, 10], ["expressions-1x10", 10, 10], ["expressions-wide-1x10", 10, 10],
       ["fractions-1x4", 4, 4], ["fractions-1x6", 6, 6], ["fractions-1x8", 8, 8],
-      ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3],
-      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3],
+      ["line-graphs-1x3", 3, 3], ["brackets-2x6", 12, 12], ["brackets-2x4", 8, 8], ["brackets-2x3", 6, 6], ["brackets-1x4", 4, 4], ["brackets-1x3", 3, 3], [DIVISION_REVIEW.template, 6, 6],
+      ["places-2x2", 4, 4], ["places-2x3", 6, 6], ["figures-1x4", 4, 4], ["stories-1x3", 3, 3], [FRACTION_STORY_TEMPLATE, 3, 3], [BOOK_STORY_TEMPLATE, 3, 3], [BOOK_FRACTION_STORY_TEMPLATE, 3, 3], [RATIONAL_STORY_TEMPLATE, 3, 3], [RATIONAL_STORY_SEVEN_TEMPLATE, 3, 3], ["columns-2x3-wide", 6, 6], ["decimal-stacks-2x3", 6, 6],
     ]);
-    // One row more would reach the QR code: a row is an answer area with its reach.
+    const guided = TEMPLATES.get(GUIDED_FRACTION_TEMPLATE)!;
+    expect([guided.sides.front.places.length, guided.sides.back.places.length]).toEqual([6, 6]);
     const [qr] = regions(facts, "qr");
     const lowest = Math.max(...regions(facts, "slot").map(({ rect }) => rect.y + rect.h));
     expect(lowest).toBeLessThanOrEqual(qr.rect.y);
@@ -312,7 +376,6 @@ describe("the templates of tokens", () => {
       expect(regions(page, "slot").every(({ rect }) => rect.h === regions(facts, "slot")[0].rect.h)).toBe(true);
       if (count === 1) {
         const slot = one(page, "slot").rect;
-        // The instruction spans the content; the heading line of a front page ends at the time field.
         const instruction = one(page, "instruction").rect;
         expect(slot.x + slot.w / 2).toBeCloseTo(instruction.x + instruction.w / 2);
         continue;
@@ -329,10 +392,9 @@ describe("the templates of tokens", () => {
 
   const factGrids = [...TEMPLATES.keys()].filter((id) => templateFamily(id) === "facts");
   it("know each fact grid by its family: with and without answer boxes, and as an example sheet", () => {
-    expect(factGrids).toEqual(["facts-2x10", "facts-2x8", "example-facts-2x7", "example-facts-2x6", "facts-2x10-open", "facts-2x8-open", "example-facts-2x7-open", "example-facts-2x6-open"]);
+    expect(factGrids).toEqual(["facts-2x10", "facts-2x8", "facts-2x10-wide-answer", "example-facts-2x7", "example-facts-2x6", "facts-2x10-open", "facts-2x8-open", "example-facts-2x7-open", "example-facts-2x6-open"]);
   });
 
-  // A short side has fewer facts than its template has places: 13, or 11 on the example sheet of 12 places.
   const fewer = (template: string) => Math.min(13, TEMPLATES.get(template)!.sides.front.places.length - 1);
   it.each(factGrids.flatMap((template) => [[template, 2], [template, fewer(template)]] as const))("put the facts of a short side of %s (%i facts) in both columns, below any worked example", (template, count) => {
     const shortBook = shortFactsBook(template, count);
@@ -341,8 +403,16 @@ describe("the templates of tokens", () => {
       expect(columnsOf(page)).toHaveLength(2);
       const labels = regions(page, "label");
       expect(labels).toHaveLength(count);
-      // The columns of practice facts stand 230 apart (Practice-final), the other grids of facts 226.
-      expect(labels[Math.ceil(count / 2)].rect.x - labels[0].rect.x).toBe(template.includes("2x8") || template.includes("2x6") ? 230 : 226);
+      if (template === "facts-2x10-wide-answer") {
+        const step = page.side === "front" ? 226 : 223;
+        for (const [i, label] of labels.entries()) {
+          expect(label.rect.x - labels[0].rect.x).toBe(i % 2 === 0 ? 0 : step);
+          if (i % 2 === 1) expect(label.rect.y).toBe(labels[i - 1].rect.y);
+          else if (i > 0) expect(label.rect.y).toBeGreaterThan(labels[i - 2].rect.y);
+        }
+      } else {
+        expect(labels[Math.ceil(count / 2)].rect.x - labels[0].rect.x).toBe(template.includes("2x8") || template.includes("2x6") ? 230 : 226);
+      }
       const [example] = regions(page, "example");
       if (example) expect(regions(page, "slot").every(({ rect }) => rect.y >= example.rect.y + example.rect.h)).toBe(true);
       expect(checkPage(page, shortBook.items)).toEqual([]);
@@ -379,6 +449,9 @@ describe("the templates of tokens", () => {
     ["a line that is too long", "facts-2x10", equation("4", "+", "4", "+", "4", "=", "□"), 12, 'needs 7 places in its line and the template "facts-2x10" has 5'],
     ["a number that is too long", "sums-1x10", equation("100", "+", "100", "=", "□"), 200, 'needs 3 characters in a number and the template "sums-1x10" has 2'],
     ["an answer that is too long", "facts-2x10", equation("5", "×", "7", "=", "□"), 1035, 'needs 4 characters in a number and the template "facts-2x10" has 3'],
+    ["a four-digit product", "facts-2x10-wide-answer", equation("716", "×", "8", "=", "□"), 5728, null],
+    ["a four-digit operand", "facts-2x10-wide-answer", equation("1076", "×", "2", "=", "□"), 2152, 'needs 4 characters in a number and the template "facts-2x10-wide-answer" has 3'],
+    ["a five-digit answer", "facts-2x10-wide-answer", equation("828", "×", "5", "=", "□"), 10000, 'needs 5 characters in an answer and the template "facts-2x10-wide-answer" has 4'],
     ["a stack", "facts-2x10", column, 72, 'is a column question and the template "facts-2x10" has no place for one'],
     ["an equation in a template of stacks", "columns-2x4", equation("5", "×", "7", "=", "□"), 35, 'is an equation question and the template "columns-2x4" has no place for one'],
     ["a sequence in a template of equations", "facts-2x10", { kind: "sequence" as const, tokens: [{ text: "5" }, { blank: "answer" }] }, 10, 'is a sequence question and the template "facts-2x10" has no place for one'],
@@ -393,13 +466,59 @@ describe("the templates of tokens", () => {
     for (const id of ["columns-2x4", "columns-2x4-wide"]) expect(fitProblem(TEMPLATES.get(id)!, column, { parts })).toBe(`has ${count} answer parts and a stack has one answer area`);
   });
 
+  it("lays compact four-digit facts across each row in the original page frame", () => {
+    const base = TEMPLATES.get("facts-2x10")!;
+    const wide = TEMPLATES.get("facts-2x10-wide-answer")!;
+    for (const side of ["front", "back"] as const) {
+      expect(wide.sides[side].frame).toEqual(base.sides[side].frame);
+      expect(wide.sides[side].places).toHaveLength(20);
+      const { places } = sidePlaces(wide, side, 16);
+      expect(places).toHaveLength(16);
+      expect(places.every((place) => "run" in place && place.run === "book")).toBe(true);
+      expect(places[0].slot.y).toBe(places[1].slot.y);
+      expect(places[0].slot.x).toBeLessThan(places[1].slot.x);
+      expect(places[2].slot.y).toBeGreaterThan(places[1].slot.y);
+      expect(places[2].slot.x).toBe(places[0].slot.x);
+    }
+  });
+
+  it("prints regular mono labels and keeps a shared answer line for compact facts in each column", () => {
+    const template = TEMPLATES.get("facts-2x10-wide-answer")!;
+    const spec = { instruction: "Find each answer.", template, rows: [] };
+    const sheet = { id: "compact-facts", firstPage: 1, topic: { id: "t", code: "5-1", title: "Facts" }, front: spec, back: spec };
+    const faces = [
+      equation("231", "×", "5", "=", "□"),
+      equation("75", "×", "4+3", "=", "□"),
+      equation("8", "×", "6", "=", "□"),
+      equation("176", "×", "6", "=", "□"),
+    ];
+    const items: BookItem[] = faces.map((face, i) => ({
+      id: `${sheet.id}/1/front/${i + 1}`, sheetId: sheet.id, side: "front", rowId: "r", number: i + 1, face,
+      shape: "fact.mul", shapeVersion: 1, question: {}, steps: [], difficulty: 0,
+      answer: wholeNumber([1155, 303, 48, 1056][i]),
+    }));
+    const result = buildPages([{ sheet, items, levelName: "5", attempt: 1, qr: { front: "https://example.test/1", back: "https://example.test/2" } }]);
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    const [page] = result.pages;
+    expect(checkPage(page, items)).toEqual([]);
+    const label = regions(page, "label")[0].ink[0];
+    const question = regions(page, "question")[0].ink;
+    expect(label).toMatchObject({ text: "(1)", role: PRINTED_ROLES.tokens });
+    expect(question.every((ink) => ink.kind === "text" && ink.role === PRINTED_ROLES.tokens)).toBe(true);
+    expect(question[0].rect.x - label.rect.x - label.rect.w).toBeGreaterThanOrEqual(4);
+    expect(texts(regions(page, "question")[1])).toEqual(["75", "×", "4", "+", "3", "="]);
+    const answers = regions(page, "answer").map(({ rect }) => rect);
+    expect(answers[0].x).toBeCloseTo(answers[2].x);
+    expect(answers[1].x).toBeCloseTo(answers[3].x);
+    expect(answers.every((answer) => answer.w === 72 && answer.h === 40)).toBe(true);
+  });
+
   it("show a question with its answer, and how large it is", () => {
     expect(questionText(equation("5", "×", "□", "=", "35"), wholeNumber(7))).toBe("5 × [7] = 35");
     expect(questionText(column, wholeNumber(72))).toBe("24 × 3 = 72");
     expect(needsOf({ kind: "sequence", tokens: [{ text: "5" }, { text: "10" }, { blank: "blank-1" }] }, { parts: [{ name: "blank-1", kind: "whole-number", value: "115" }] })).toEqual({ terms: 3, "characters in a number": 3 });
   });
 
-  // A division as the layout sees it: tokens, with no math.
   const value = (name: string, text: string) => ({ name, kind: "whole-number" as const, value: text });
   const both = { parts: [value("quotient", "73"), value("remainder", "5")] };
   const rest = [{ text: "R" }, { blank: "remainder" }];
@@ -411,7 +530,7 @@ describe("the templates of tokens", () => {
     ["a bracket with no work", bracket("10", "100", 0), wholeNumber(10), ["brackets-2x6", "brackets-2x4", "brackets-2x3"]],
     ["a bracket with two lines of work", bracket("4", "36", 2), wholeNumber(9), ["brackets-2x4", "brackets-2x3"]],
     ["a bracket with six lines of work", bracket("2", "998", 6), wholeNumber(499), ["brackets-2x3"]],
-    ["a bracket with a remainder and two lines", bracket("4", "37", 2, ...rest), both, ["brackets-1x4", "brackets-1x3"]],
+    ["a bracket with a remainder and two lines", bracket("4", "37", 2, ...rest), both, ["brackets-1x4", "brackets-1x3", DIVISION_REVIEW.template]],
     ["a bracket with a remainder and six lines", bracket("2", "999", 6, ...rest), both, ["brackets-1x3"]],
     ["seven lines of work", bracket("2", "999", 7, ...rest), both, []],
     ["four characters inside", bracket("2", "1998", 2), wholeNumber(9), []],
@@ -423,6 +542,43 @@ describe("the templates of tokens", () => {
     ["a text in the place of the area", { ...bracket("2", "998", 6), above: [{ text: "R" }] }, wholeNumber(9), []],
   ])("of divisions take only their own form: %s", (_name, face, answer, wanted) => {
     expect([...LAYOUTS.values()].filter((t) => fitProblem(t, face, answer) === null).map((t) => t.id)).toEqual(wanted);
+  });
+
+  it("reserves the small remainder box for one digit and keeps full rows of paired places", () => {
+    const template = TEMPLATES.get(DIVISION_REVIEW.template)!;
+    const face = bracket("4", "327", 0, ...rest);
+    expect(fitProblem(template, face, both)).toBeNull();
+    expect(fitProblem(template, face, { parts: [both.parts[0], value("remainder", "12")] })).toContain("one-digit remainder");
+    const { places } = template.sides.front;
+    expect(places.map((p) => p.slot.y)).toEqual([places[0].slot.y, places[0].slot.y, places[2].slot.y, places[2].slot.y, places[4].slot.y, places[4].slot.y]);
+    expect(places[0].slot.x).toBeLessThan(places[1].slot.x);
+  });
+
+  it("builds a native sheet with six separate quotient and remainder pairs on both sides", () => {
+    const snapshot = structuredClone(factsSnapshot);
+    const sheet = snapshot.sheets[0];
+    const limits = { dividend: { min: 120, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any" };
+    const side = (id: string, items = 6) => ({
+      template: DIVISION_REVIEW.template, instruction: "Divide and write the remainder.",
+      rows: [{ id, shape: "div.mental-bracket", limits, items }],
+    });
+    const input = { ...snapshot, sheets: [{ ...sheet, front: side("review-f"), back: side("review-b") }, ...snapshot.sheets.slice(1)] };
+    const book = { ...factsRequest, sheets: [factsRequest.sheets[0]] };
+    const odd = validateSnapshot({ ...input, sheets: [{ ...input.sheets[0], front: side("review-f", 5) }, ...snapshot.sheets.slice(1)] });
+    expect(odd.ok).toBe(false);
+    if (!odd.ok) expect(odd.problems.join(" ")).toContain("long-division review questions must come in pairs");
+    const result = planBook({ snapshot: input, book });
+    if (!result.ok) throw new Error(result.problems.join("\n"));
+    for (const page of result.pages) {
+      expect(checkPage(page, result.items)).toEqual([]);
+      expect(regions(page, "label").map(texts).flat()).toEqual(["(1)", "(2)", "(3)", "(4)", "(5)", "(6)"]);
+      expect(regions(page, "answer").map((region) => [region.part, region.rect.w, region.rect.h])).toEqual(
+        Array.from({ length: 6 }, () => [["quotient", 78, 48], ["remainder", 42, 34]]).flat(),
+      );
+      const regionsWithMovedRemainder = page.regions.map((region) => region.id.endsWith("/answer-2-remainder")
+        ? { ...region, rect: { ...region.rect, x: region.rect.x + 6 } } : region);
+      expect(checkPage({ ...page, regions: regionsWithMovedRemainder }, result.items).some((problem) => problem.includes("must centre R"))).toBe(true);
+    }
   });
 
   it("say what is wrong with a division that does not fit, and show it with its answer", () => {
@@ -448,7 +604,6 @@ describe("the templates of tokens", () => {
     const pages = buildPages([{ sheet: both, levelName: "2", attempt: 1, qr: { front: "f", back: "b" }, items: sheetItems(both, "child", 1) }]);
     const page = side === "front" ? 125 : 126;
     const problem = `Page ${page}: question 4 has its blanks where the template "blanks-1x10" has no answer area.`;
-    // The problem names its sheet, page and the slot of the question, for the finding of the build.
     expect(pages).toEqual({ ok: false, problems: [problem], failures: [{ problem, sheet: "equal-groups", page, slot: "slot-4" }] });
   });
 
@@ -558,7 +713,6 @@ describe("the template of bar models", () => {
         outlines.forEach((o, i) => { expect(o.w).toBeCloseTo(288 / parts.length, 9); expect(o.x).toBeCloseTo(outlines[0].x + i * o.w, 9); expect(o.y).toBe(outlines[0].y); });
         expect(texts(question)).toEqual([...parts, "?", "Total ="]);
         const words = question.ink.filter((i) => i.kind === "text");
-        // The parts stand in their line, the label of the total and the prompt in the line of the area, apart from it.
         const [area] = page.regions.filter((g) => g.item === item.id && g.role === "answer");
         for (const word of words.slice(0, parts.length)) expect(word.rect.y + word.rect.h).toBeLessThan(area.rect.y);
         for (const word of words.slice(parts.length)) expect(word.rect.y + word.rect.h / 2).toBeCloseTo(area.rect.y + area.rect.h / 2, 9);
@@ -597,7 +751,6 @@ describe("the template of bar models", () => {
 });
 
 describe("the template of word problems", () => {
-  // Pages 5 and 6 of the invented book: three word problems a side, each with its flow text, its work area and one area.
   const book = inventedBook();
   const [front, back] = book.pages.slice(4);
   const own = (page: PageModel, number: number, role: RegionRole) => page.regions.filter((r) => r.role === role && r.id.endsWith(`/${role}-${number}`));
@@ -606,7 +759,6 @@ describe("the template of word problems", () => {
 
   it("has three places a side that end above the time log and the QR code, one below the other", () => {
     expect([front, back].map((p) => p.template)).toEqual(["stories-1x3", "stories-1x3"]);
-    // The stories of Word-final start at 113.43 and stand 198 apart, across the content.
     expect(regions(front, "slot").map((s) => s.rect)).toEqual([r(112, 113.43, 442, 190), r(112, 311.43, 442, 190), r(112, 509.43, 442, 190)]);
     expect(regions(back, "slot").map((s) => s.rect)).toEqual([r(58, 113.43, 442, 190), r(58, 311.43, 442, 190), r(58, 509.43, 442, 190)]);
     const lowest = Math.max(...regions(front, "slot").map(({ rect }) => rect.y + rect.h));
@@ -619,20 +771,15 @@ describe("the template of word problems", () => {
     for (const [page, x] of [[front, 112], [back, 58]] as const) {
       [113.43, 311.43, 509.43].forEach((y, i) => {
         const n = i + 1;
-        // The letters of the number stand on the line of the letters of the first line: 1.005 of 13 points below the top of the flow.
         closeTo(own(page, n, "label")[0].rect, r(x, y + 3.305, 29.6, 15));
         expect(flowOf(page, n)).toMatchObject({ kind: "flow", role: "body-large" });
         closeTo(flowOf(page, n)?.rect, r(x + 29.6, y + 2, 412.4, 91.9));
         expect(own(page, n, "work").map((w) => w.ink)).toEqual([[]]);
         expect(unitOf(page, n)).toMatchObject({ kind: "text", role: "answer-unit", align: "left" });
-        // The unit always stands right of the box, to the content edge: a unit wider than 68 points moves the box, its
-        // reach and the end of the work area left by the difference.
-        // The boxes of a side stay in one column: the widest unit of the side moves them all.
         const unit = unitOf(page, n);
         const over = Math.max(0, ...[1, 2, 3].map((k) => { const u = unitOf(page, k); return roleTextWidth(u?.kind === "text" ? u.text : "", PRINTED_ROLES.unit) - 68; }));
         closeTo(own(page, n, "work")[0].rect, r(x + 29.6, y + 99.9, 240.9 - over, 88));
         closeTo(own(page, n, "answer")[0].rect, r(x + 282 - over, y + 103.57, 83, 51));
-        // The reach ends 8 points right of the box, before the unit, and 9 points above it, below a fifth line of the story.
         closeTo(own(page, n, "reach")[0].rect, r(x + 274.5 - over, y + 94.57, 98.5, 69.6));
         closeTo(unit?.rect, r(x + 374 - over, y + 106.07, 68 + over, 51));
         closeTo(own(page, n, "question")[0].rect, r(x + 29.6, y, 412.4, 190));
@@ -641,8 +788,6 @@ describe("the template of word problems", () => {
   });
 
   it("gives the text room for five lines of the story role, more than the three lines of 12 points of engine s24", () => {
-    // Four line heights of 18.75 points and a line box of 1.3 of 13 points: 91.9. The approved page is narrower, so a long
-    // story of a frozen bank takes a fifth line.
     const role = TYPE_ROLES[PRINTED_ROLES.story];
     const { flow } = PRINT_RULES.story;
     expect((flow.lines - 1) * role.lineHeight + LINE_BOX_EMS * role.size).toBeLessThanOrEqual(flow.h);
@@ -663,8 +808,19 @@ describe("the template of word problems", () => {
     const stories = TEMPLATES.get("stories-1x3")!;
     expect(fitProblem(stories, story.face, story.answer)).toBeNull();
     expect(fitProblem(stories, stack.face, stack.answer)).toBe('is a column question and the template "stories-1x3" has no place for one');
-    for (const template of LAYOUTS.values()) if (template.id !== "stories-1x3") expect(fitProblem(template, story.face, story.answer)).toMatch(/is a story question and the template .* has no place for one/);
+    const fractionStories = TEMPLATES.get(FRACTION_STORY_TEMPLATE)!;
+    for (const template of LAYOUTS.values()) if (!template.faces.includes("story")) expect(fitProblem(template, story.face, story.answer)).toMatch(/is a story question and the template .* has no place for one/);
     expect(fitProblem(stories, story.face, { parts: [{ ...story.answer.parts[0], value: "12345" }] })).toBe('needs 5 characters in an answer and the template "stories-1x3" has 4');
+    expect(fitProblem(fractionStories, story.face, { parts: [{ ...story.answer.parts[0], value: "1 2/11" }] })).toBeNull();
+    for (const { places } of Object.values(fractionStories.sides)) {
+      for (const place of places) {
+        if (!("flow" in place)) throw new Error("expected a story place");
+        expect([place.answer.w, place.answer.h]).toEqual([100.8, 42]);
+        expect(place.unit.x - (place.answer.x + place.answer.w)).toBeCloseTo(9.6);
+        expect(place.unit.x).toBeGreaterThan(place.reach.x + place.reach.w);
+        expect(place.unit.y + place.unit.h / 2).toBeCloseTo(place.answer.y + place.answer.h / 2);
+      }
+    }
   });
 });
 
@@ -784,8 +940,7 @@ describe("the place of the time log", () => {
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
-    // The 11 Level 3 example sheets and 27 open variants have their own frames too.
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38);
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 38 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 4 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 5);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;
@@ -798,23 +953,19 @@ describe("the place of the time log", () => {
         expect(rect.y + rect.h, template.id).toBeLessThanOrEqual(log.rect.y + log.rect.h);
         expect(rect.x + rect.w, template.id).toBeLessThanOrEqual(554.01);
       }
-      // The heading line of a page with a time log ends before it (buildPage), so only the rest of the frame is apart.
       const others = [frame.instruction, frame.footer, frame.qr, ...places.flatMap(rectsOf), ...(example ? [example] : [])];
       expect(others.length, template.id).toBeGreaterThan(10);
       for (const other of others) expect(overlap(log.rect, other), `${template.id} ${JSON.stringify(other)}`).toBe(false);
-      // No text of the time field stands in the clear space of a field but the colon it stands round.
       for (const t of log.texts) for (const field of log.fields) if (t.text !== ":") expect(overlap(t.rect, field.reach), `${template.id} "${t.text}"`).toBe(false);
     }
   });
 
 });
 
-// The worked example is one more question of the first row: it must never show a question of the page or its answer.
 describe("the worked example of a side", () => {
   it("never shows a question of the page or its answer: a row that allows only that question prints the box alone", () => {
     const input = exampleSheetInput();
     const [row] = (input.snapshot as typeof carrySnapshot).sheets[0].front.rows;
-    // Only 11 x 2 = 22 is possible in the first row.
     Object.assign(row, { items: 1, limits: { ...row.limits, a: { min: 11, max: 11 }, b: { min: 2, max: 2 }, product: { min: 22, max: 22 } } });
     const plan = planBook(input);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
@@ -832,7 +983,6 @@ describe("the worked example of a side", () => {
     const first = workedExample(sheet, "front")!;
     const [part] = first.answer.parts;
     const other = ANSWER_KINDS.find((k) => k !== part.kind && k !== "quantity")!;
-    // Another question of the page whose answer prints as the example's answer, stored as another kind.
     const asked = [{ face: { ...first.face, kind: "other" } as unknown as Face, answer: { parts: [{ ...part, kind: other }] } }];
     const next = workedExample(sheet, "front", asked);
     expect(next === null || printedLine(next.answer) !== printedLine(first.answer)).toBe(true);
@@ -843,7 +993,6 @@ describe("the worked example of a side", () => {
     if (!read.ok) throw new Error(read.problems.join("\n"));
     const sheet = [...read.snapshot.sheets.values()][0];
     expect(workedExample(sheet, "front")).not.toBeNull();
-    // A panel too narrow for the stacks and for the question line: no seed fits, so the panel prints no worked question.
     const { template } = sheet.front;
     const example = template.sides.front.example!;
     const narrow = { ...sheet, front: { ...sheet.front, template: { ...template, sides: { ...template.sides, front: { ...template.sides.front, example: { ...example, w: 60 } } } } } };
@@ -858,8 +1007,6 @@ describe("the worked example of a side", () => {
 });
 
 describe("the parts of FigJam section 09 (engine s30)", () => {
-  // Disproved if a worked example that carries prints no carry box or no place names, a page prints carry places when its
-  // example makes no carry or under its first row, or a note with a worked pair prints anything but its words and stacks.
   const METHOD = "Multiply the ones, then the tens, and add the carry.";
   const carrying = (method?: string) => {
     const input = exampleSheetInput();
@@ -883,9 +1030,7 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
     const plan = carrying(METHOD);
     const [front] = plan.pages;
     const ink = one(front, "example").ink;
-    // The border of a carry box stands half its width inside the outer edge of the print rules.
     const boxes = ink.filter((i) => i.kind === "outline" && near(i.rect.w, E.carry.w - E.carry.outline) && near(i.rect.h, E.carry.h - E.carry.outline));
-    // The carry that a step makes has a dashed border; the grey box of the carry that a step adds has a solid one.
     expect(boxes.map((b) => b.kind === "outline" && [b.color, b.radius, b.dash])).toEqual([["black", E.radius, E.carry.dash], ["rule-grey", E.radius, undefined]]);
     const [made, added] = boxes;
     expect(ink.some((i) => i.kind === "fill" && i.color === "note-grey" && canonicalJson(i.rect) === canonicalJson(added.rect))).toBe(true);
@@ -907,14 +1052,12 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
     for (const square of squares) {
       expect(square).toMatchObject({ color: "carry-paper", rect: { w: PRINT_RULES.carry.size, h: PRINT_RULES.carry.size } });
       expect(carry.ink.some((i) => i.kind === "outline" && i.color === "carry-grey" && canonicalJson(i.dash) === canonicalJson(PRINT_RULES.carry.dash) && canonicalJson(i.rect) === canonicalJson(square.rect))).toBe(true);
-      // Above the first row: never over a question of a lower row.
       expect(square.rect.y + square.rect.h).toBeLessThan(Math.min(...slots.filter((s) => !firstRow.includes(s)).map((s) => s.y)));
     }
     const labels = carry.ink.filter((i) => i.kind === "text");
     const first = squares.reduce((a, b) => (a.rect.x < b.rect.x ? a : b));
     expect(labels).toEqual([expect.objectContaining({ text: PRINT_RULES.carry.label, role: PRINTED_ROLES.exampleLabel })]);
     expect(labels[0].rect.x).toBeCloseTo(first.rect.x + first.rect.w + PRINT_RULES.carry.gap, 6);
-    // The back has no worked example: no carry places.
     expect(regions(back, "carry")).toEqual([]);
     expect(checkPage(front, plan.items)).toEqual([]);
   });
@@ -934,7 +1077,6 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
     expect(withCarry(carry.ink.map((i) => (i.kind === "outline" ? { ...i, dash: undefined } : i)))).toMatch(/each with its dashed grey border/);
     expect(withCarry(carry.ink.map((i) => (i.kind === "outline" ? { ...i, dash: [3, 3] as const } : i)))).toMatch(/has a dashed outline, and only the carry boxes of a worked example and the carry places have them, with dashes of 4\.5 and 2\.25 points/);
     expect(withCarry(carry.ink, front.regions.filter((r) => r.id !== carry.id && r.role !== "example"))).toMatch(/needs a worked example on its page/);
-    // Only the carry boxes and the carry places are dashed: an answer box with the dashes of a carry box is refused.
     const answers = front.regions.map((r) => (r.role === "answer" ? { ...r, ink: r.ink.map((i) => (i.kind === "outline" ? { ...i, dash: PRINT_RULES.carry.dash } : i)) } : r));
     expect(checkPage({ ...front, regions: answers }, plan.items).join("\n")).toMatch(/"answer-1" has a dashed outline/);
   });
@@ -952,7 +1094,6 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
   });
 
   it("is refused by the level check when the working or the carry places are not those of the worked question of the side", () => {
-    // Disproved if a page with a wrong carry digit in its example, or with no carry places, passes the level check.
     const input = exampleSheetInput();
     const front = (input.snapshot as typeof carrySnapshot).sheets[0].front as { rows: { limits: Record<string, unknown> }[]; method?: string };
     for (const row of front.rows) row.limits = { ...front.rows[1].limits };
@@ -992,11 +1133,9 @@ describe("the parts of FigJam section 09 (engine s30)", () => {
   });
 
   it("takes a note of more than 120 characters when its words fit on two lines of the panel of its side", () => {
-    // The note of a page with a worked example stands across the example box, wider than the note of a page of stacks.
     const text = "Write the ones of each answer in the box first. Then multiply the tens, add any carry to them, and write the tens before the ones.";
     expect(text.length).toBeGreaterThan(120);
     const input = exampleSheetInput();
-    // Two rows of stacks: a note between the rows of a full page takes the third row past the bottom of the rows.
     const front = (input.snapshot as typeof carrySnapshot).sheets[0].front;
     front.rows[0].items = 2;
     Object.assign(front, { note: { text, afterRow: 1 } });
@@ -1071,7 +1210,6 @@ describe("a note with a worked pair", () => {
   });
 
   it("measures its words by the note panel of its own template", () => {
-    // Disproved if words that fit the wide panel of an example sheet are refused there, or fit the narrow panel of 8 stacks.
     const text = "Two times a number is that number added to itself. Both methods agree.";
     const on = (template: string) => {
       const snapshot = structuredClone(carrySnapshot);

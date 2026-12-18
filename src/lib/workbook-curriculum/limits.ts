@@ -1,4 +1,3 @@
-/** Shared admission limits. Check these before retaining syntax trees or compiling a template. */
 export const INPUT_LIMITS = Object.freeze({ expressionCharacters: 500, expressionTokens: 256, expressionDepth: 32, derivedEntries: 30, slotEntries: 16, templateBytes: 4096, identifierCharacters: 64, stringLength: 1024, collectionLength: 256, integerBits: 256 });
 export class ExpressionError extends Error {
   constructor(message: string) { super(message); this.name = "ExpressionError"; }
@@ -15,7 +14,6 @@ function entriesWithin(value: unknown, maximum: number, label: string): void {
     if (key.length > INPUT_LIMITS.identifierCharacters || ["__proto__", "prototype", "constructor"].includes(key)) limitError(`${label} has an invalid key`);
   }
 }
-/** The walk stops at the first cap. Never stringify a complete unchecked template. */
 export function assertTemplateInput(input: unknown): void {
   entriesWithin(input, 7, "Template");
   const t = input as Record<string, unknown>;
@@ -50,7 +48,6 @@ export function assertTemplateInput(input: unknown): void {
   };
   walk(input, 0);
 }
-/** The fill API also checks context inputs, including callers that did not use the JSON loader. */
 export function assertContextInput(input: unknown): void {
   entriesWithin(input, 11, "Contexts");
   const c = input as Record<string, unknown>;

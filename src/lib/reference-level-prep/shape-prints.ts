@@ -6,7 +6,6 @@ import { STORY_SHAPE_ID, storyItem, storyShape, type BoundQuestion } from "@/lib
 import { readExpr, solve } from "@/lib/workbook-v2/themes/solver";
 import type { ShapeTry } from "./types";
 
-// What each B2 shape prints, in the words of its own code (src/lib/workbook-v2/shapes). A reason names these bounds.
 export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "add.column": "two numbers of 1 to 4 digits in columns, the top one not shorter than the other",
   "sub.column": "two numbers of 1 to 4 digits in columns, with a difference of 0 or more",
@@ -18,6 +17,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "fact.add": "a + b = □ on one line, each number and the sum up to 20",
   "fact.sub": "a - b = □ on one line, numbers up to 20",
   "fact.mul": "a × b = □ on one line, each number up to 10",
+  "mul.line-recall": "mental recall of a two- or three-digit number times a one-digit number, with one answer on the line",
   "mul.line": "a two- or three-digit number times a one-digit or whole tens factor, with one answer on the line",
   "add.repeated": "2 to 9 equal numbers from 1 to 10 added on one line",
   "count.skip": "5 to 10 terms down the page (vertical sequence) by a step of 2 to 10, a start up to 100, 1 to 5 blanks and two printed neighbours",
@@ -38,12 +38,16 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "frac.add-mostly-carrying-review": "ordered unlike-denominator proper and mixed sums, three carrying in each four-question row",
   "frac.add-mixed-addition-pairs": "ordered addition review pairing stacked proper-fraction, mixed-number and whole-number forms",
   "frac.add": "two whole, proper-fraction or mixed operands added with stacked fractions and answered in simplest form",
+  "frac.add-guided": "add two fractions with one missing numerator in the equivalent fractions and one finished answer",
+  "frac.add-both-guided": "add two fractions with both equivalent numerators missing and one finished answer",
   "frac.add-carry-or-reduce": "stacked fraction sums that carry into another whole or require reduction",
   "frac.add-whole-then-fractions": "a whole number plus a mixed number, followed by two proper fractions with unlike denominators",
   "frac.to-mixed": "a stacked improper fraction, a bottom of 2 to 20 and a whole number of 1 to 12, answered as a mixed or a whole number",
   "frac.to-improper": "a mixed number with a stacked fraction in lowest terms, a bottom of 2 to 20 and a whole number of 1 to 12, answered as an improper fraction",
   "frac.reduce": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced one common prime a step",
   "frac.reduce-once": "a stacked proper fraction that is not in lowest terms, a bottom of 4 to 100, reduced by the greatest common factor at once",
+  "frac.rewrite-three": "rename three fractions using their least common denominator",
+  "frac.rewrite": "rewrite one fraction over a given multiple or two fractions over their least common denominator",
   "frac.signed-numerator": "fill in the numerator of a fraction equivalent to a fraction with a negative numerator",
   "frac.reduce-selected": "a stacked proper fraction with a selected greatest common factor, reduced one common prime a step",
   "frac.reduce-selected-once": "a stacked proper fraction with a selected greatest common factor, simplified in one step",
@@ -73,9 +77,13 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "poly.factor-gcf": "take the greatest common monomial factor from two or three unlike terms in x",
   "alg.polynomial": "collect two terms or multiply monomials or two linear factors",
   "word.expression": "translate prose comparisons into a symbolic expression",
+  "word.one-equation": "translate a number puzzle into an equation and solve it",
+  "word.count-and-total": "use count and price totals to find two labelled quantities from a story",
+  "alg.column-binomial": "align binomials and add or subtract their like terms in columns",
   "alg.collect-terms": "expand grouped algebra and collect like terms with signed or fractional coefficients",
   "sys2.solve": "solve a pair of equations and write the ordered pair",
   "sys2.two-variable": "solve a pair of linear equations with exact coefficients and write the ordered pair",
+  "system.linear": "solve two to four integer-coefficient equations and write each exact value in its labelled box",
   "root.simplify": "simplify a square root by extracting its square factor",
   "root.product": "multiply square roots and accept equivalent radical forms",
   "ineq.linear": "solve a strict or inclusive linear inequality with a signed coefficient",
@@ -85,6 +93,13 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "line.model": "write a line from fractional slope or parallelism",
   "line.vertical": "find the constant abscissa of a vertical line",
   "graph.parabola-grid": "graph a quadratic and write its vertex",
+  "graph.read-slope": "read the slope of a graphed line through two marked grid points",
+  "graph.read-y-intercept": "read the y-intercept of a graphed line on a grid",
+  "graph.read-x-intercept": "find where the line through two marked grid points crosses the x-axis",
+  "graph.read-meet": "read where two graphed lines meet on a grid",
+  "graph.read-vertex": "read the vertex of a graphed upward parabola",
+  "graph.read-turning-point": "read the vertex of a graphed downward parabola",
+  "graph.read-line-parabola": "read where a graphed line meets a parabola, at the point of greater x",
   "parabola.vertex": "find the integer coordinates of a vertex from expanded quadratic coefficients",
   "parabola.zeros": "set a quadratic function to zero and use the quadratic formula to find its exact irrational zeros",
   "parabola.feature": "find an extremum or the axis of symmetry of a parabola",
@@ -107,6 +122,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "quadratic.formula": "solve a quadratic equation using its discriminant",
   "quadratic.formula-monic-surds": "use the quadratic formula and give both exact irrational roots",
   "quadratic.factor": "solve a quadratic equation by factoring",
+  "poly.factoring-coefficients": "find the missing coefficients or write a complete factorization",
+  "poly.factor-bracket-extended": "factor a common bracket and monomial powers or a further difference of squares",
   "poly.factor-common-bracket": "factor a shared binomial from two terms, including a common number or letter",
   "geometry.intersection-distance": "find an exact distance using intersections of printed equations",
   "geometry.intersection-area": "find the area of a triangle with the origin and the crossings of a parabola",
@@ -124,6 +141,7 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "graph.line-grid": "graph two lines and write their intersection",
   "eq.rational-roots": "solve a scaled square equation with opposite unit-fraction roots",
   "poly.factor-completely": "take out a common integer factor and factor the remaining difference of squares",
+  "poly.factor-power-difference": "factor a difference of higher powers until every factor is complete",
   "poly.factor-quadratic": "factor a quadratic into primitive integer binomials, with a common number or letter when present",
   "poly.factor-monic": "factor a monic trinomial by sum and product, or rewrite a difference of two squares and factor it",
   "eq.quadratic": "solve a monic quadratic with one repeated or two distinct integer roots",
@@ -142,6 +160,8 @@ export const SHAPE_PRINTS: Readonly<Record<string, string>> = {
   "eq.brackets": "divide out the factor of a bracket, then solve for x",
   "eq.linear": "solve a linear equation for x",
   "eq.fraction": "clear two denominators, then solve for x",
+  "eq.fraction-inverse": "undo fraction operations to find one missing value, or substitute a given value",
+  "decimal.stack": "add, subtract or multiply exact decimals using written columns",
   "eq.linear-exact": "solve a linear equation for x, including grouped terms and exact fractional coefficients",
   "quad.rational-solve": "solve a quadratic with whole or fractional solutions by factoring: a monic equation written out of order, a leading number of 2 to 5, or fraction and decimal coefficients to clear",
   "eq.common-base": "solve an exponential equation by writing both sides as powers of 2 or 3, including a square or cube root on the right",
@@ -164,7 +184,6 @@ export interface SourceResponseInfo {
   responseUnit: string | null;
 }
 
-// Inspects the source item's own responses rather than inferring across a section.
 export function responseInfoOf(expr: Expr, responses: unknown): SourceResponseInfo {
   const list = Array.isArray(responses) ? responses.filter(isPlainObject) : [];
   const answer = computeExprAnswer(expr);
@@ -212,7 +231,6 @@ function arithPrints(op: Op, nums: number[], form: ItemForm, parts: 1 | 2): Prin
   return [];
 }
 
-// The prints of one question that some shape could read. None: no shape prints questions of this kind.
 export function printsOf(expr: Expr, form: ItemForm, parts: 1 | 2): Print[] {
   switch (expr.kind) {
     case "arith":
@@ -230,7 +248,6 @@ export function printsOf(expr: Expr, form: ItemForm, parts: 1 | 2): Print[] {
   }
 }
 
-// The answer parts that a shape must give back for the reference question to be the same question.
 export function expectedParts(expr: Expr, parts: 1 | 2): string[] | null {
   const answer = computeExprAnswer(expr);
   if (!answer) return null;
@@ -239,10 +256,6 @@ export function expectedParts(expr: Expr, parts: 1 | 2): string[] | null {
   return [answer.value];
 }
 
-// Compares the real face returned by `shape.face(question)` against the reference layout, response parts, and work lines.
-// Answer-area contract: single-box combined remainder responses (e.g. "4 R1", nonWorkResponses=1, wantParts=2) and
-// separate quotient/remainder boxes (nonWorkResponses=2, wantParts=2) both map cleanly to a 2-blank face; any item
-// with more non-work answer areas than expected answer parts (e.g. two boxes for a 1-part sum) is a face gap.
 function faceMismatch(face: Face, expr: Expr, form: ItemForm, info: SourceResponseInfo, wantParts: number): string | null {
   if (expr.kind === "chain") {
     if (face.kind !== "sequence") return `its face is ${face.kind}, not sequence`;
@@ -251,7 +264,6 @@ function faceMismatch(face: Face, expr: Expr, form: ItemForm, info: SourceRespon
     if (info.nonWorkResponses > wantParts) {
       return `its sequence face prints ${blanks} blank(s), while the reference asks for ${info.nonWorkResponses} answer areas`;
     }
-    // `templates.ts` renders SequenceFace vertically down the page, not horizontally or in a bracket.
     if (form === "horizontal") return "its sequence face prints vertically down the page, while the reference prints a horizontal chain";
     if (form !== "vertical") return `its sequence face prints vertically down the page, while the reference prints in ${form} layout`;
     return null;
@@ -293,7 +305,6 @@ export interface Tried {
   tries: ShapeTry[];
 }
 
-// Asks each shape to read the print (`solveAgain`) and compares its real `face(question)` with the source layout & responses.
 export function tryShapes(expr: Expr, form: ItemForm, info: SourceResponseInfo): Tried {
   const want = expectedParts(expr, info.parts);
   const tries: ShapeTry[] = [];
@@ -322,7 +333,6 @@ export interface StoryVerdict {
   faceGap: string | null;
 }
 
-// Proves a word problem end-to-end through the real story solver, bound StoryQuestion, unit check, and StoryFace.
 export function tryStory(expr: Expr, info: SourceResponseInfo): StoryVerdict {
   if (expr.kind !== "word" || typeof expr.expr !== "object" || expr.expr === null || expr.expr.kind !== "arith") {
     return { try: { shape: STORY_SHAPE_ID, result: "refuses" }, faceGap: null };
@@ -355,7 +365,6 @@ export function tryStory(expr: Expr, info: SourceResponseInfo): StoryVerdict {
       faceGap: `the source expression unit "${unit}" differs from its printed response unit "${info.responseUnit}"`,
     };
   }
-  // Bind a minimal synthetic question through the real `storyItem` + `storyShape.face` + `storyShape.answer`.
   const bound: BoundQuestion = {
     question: {
       id: "probe",

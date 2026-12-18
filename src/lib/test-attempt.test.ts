@@ -19,10 +19,6 @@ import { memoryAttemptStore, type MemoryTest } from "@/lib/test-attempt-memory";
 import { answerFact, readFacts, startFacts } from "@/lib/test-attempt";
 import { createFacts, FACTS_SECONDS } from "@/lib/assessment";
 
-// The test attempt module (#146) against the in-memory store, which keeps the database's guards: one open test per
-// child (a unique index), updates that only change a test while it is still open (guarded updates), and reads that
-// return only the parent's own rows. Every store call yields first, so two requests started together interleave.
-// A scripted child from the assessment core gives the answers already stored.
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
 const T0 = Date.UTC(2026, 9, 10, 18, 0);
@@ -30,10 +26,8 @@ const T0 = Date.UTC(2026, 9, 10, 18, 0);
 const P1 = "parent-1";
 const C1 = "child-1";
 const ASHA = { grade: 4, province: "BC" } as const;
-/** Asha, grade 4 in BC: parent 1's child. */
 const asha = { id: C1, parentId: P1, ...ASHA };
 
-/** The answers a scripted child gives to the first `count` questions of a stored test. */
 function answersOf(test: StoredTest, count: number, script: Script = allRight): Submission[] {
   let session = restoreSession(test, []);
   const answers: Submission[] = [];
@@ -45,26 +39,21 @@ function answersOf(test: StoredTest, count: number, script: Script = allRight): 
   return answers;
 }
 
-/** Asha's stored test (or another grade 4 child's), drawn from `seed`, with the first `answered` answers of a scripted child. */
 function stored(attempt: Attempt, { seed = 7, parent = P1, child = C1, answered = 0 }: { seed?: number; parent?: string; child?: string; answered?: number } = {}): MemoryTest {
   const test = beforeThirdStage(storedTest(createSession(ASHA, seed)));
   return { ...attempt, parentId: parent, childId: child, seed, test, answers: answersOf(test, answered) };
 }
 
-/** Parent 1's family: Asha and her stored tests. */
 const family = (...tests: MemoryTest[]) => memoryAttemptStore({ children: [asha], tests });
 
 const open = (id: string, at: number) => startAttempt(id, at);
 const done = (id: string, at: number) => ({ ...startAttempt(id, at), status: "completed" as const, completedAt: at + HOUR });
 
-/** Seeds in a fixed order, so a test can make the first draw repeat an old seed. */
 const seeds = (...list: number[]) => () => list.shift() ?? 999;
 
-/** Keeps the expected store failures out of the test output, and lets a test read what was logged. */
 const logs = () => vi.spyOn(console, "error").mockImplementation(() => {});
 afterEach(() => vi.restoreAllMocks());
 
-/** Parent 1 presses Start (or Continue, or Start again with `restart`) for Asha. */
 const start = (store: Parameters<typeof startTest>[0], now: number, options: Parameters<typeof startTest>[4]) => startTest(store, P1, C1, now, options);
 
 describe("starting a child's test", () => {
@@ -238,14 +227,9 @@ describe("the next step of a test", () => {
   });
 });
 
-// Asha's test drawn from seed 7 (grade 4): questions 1 and 2 need shown work; question 3 is a choice question that
-// does not, and question 4 a number question that does not.
-/** The question the scripted child answers next on a stored test. */
 const current = (row: MemoryTest) => nextQuestion(restoreSession(row.test, row.answers, row.route ?? null))!;
-/** The answer a child sends: the right response in 20 seconds, with an empty board unless `work` is given. */
 const sent = (row: MemoryTest, work: Partial<AnswerInput["work"]> = {}): AnswerInput =>
   ({ questionId: current(row).id, response: current(row).answer, timeMs: 20_000, work: { png: null, text: "", ...work } });
-/** A small PNG drawing: the PNG signature and one byte. */
 const DRAWING = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]);
 
 describe("answering a question", () => {
@@ -269,15 +253,12 @@ describe("answering a question", () => {
       workRequired: false,
       workPath: null,
       workText: null,
-      // #184: no serve was recorded for this question and the screen sent no events.
       timeline: { shownAt: null, answeredAt: at, events: null },
     });
   });
 });
 
-// #189 (spec #181): a very fast answer takes under 3 seconds. After 3 in a row, the next question says "Take your time".
 describe("Take your time", () => {
-  /** Answers the current question right in `timeMs`, with a drawing when the question needs shown work. */
   const answerIn = async (memory: ReturnType<typeof family>, timeMs: number, at: number) => {
     const row = memory.tests[0];
     const input = { ...sent(row, { png: current(row).showWork ? DRAWING : null }), timeMs };
@@ -330,7 +311,6 @@ describe("the work on the whiteboard (#67)", () => {
   it("refuses typed working in grades 1 and 2, which draw only, and stores nothing; a drawing is taken", async () => {
     const ben = { grade: 2, province: "BC" } as const;
     const test = storedTest(createSession(ben, 7));
-    // Ben's test drawn from seed 7 (grade 2): question 2 needs no shown work.
     const memory = memoryAttemptStore({
       children: [{ id: C1, parentId: P1, ...ben }],
       tests: [{ ...open("a1", T0), parentId: P1, childId: C1, seed: 7, test, answers: answersOf(test, 1) }],
@@ -346,7 +326,6 @@ describe("the work on the whiteboard (#67)", () => {
 });
 
 describe("the whiteboard strokes (#186)", () => {
-  /** A stroke recording as the answer route passes it on: checked JSON text. */
   const STROKES = '{"v":1,"width":800,"height":600,"events":[{"kind":"stroke","erase":false,"w":3.2,"pts":[[0.1,0.1,400],[0.2,0.15,480]]}]}';
 
   it("stores the strokes with the answer, in the parent's folder but not as a drawing, and the answer points to them", async () => {
@@ -354,7 +333,6 @@ describe("the whiteboard strokes (#186)", () => {
     const first = current(memory.tests[0]);
     expect(await answerQuestion(memory.store, P1, "a1", sent(memory.tests[0], { png: DRAWING, strokes: STROKES }), T0 + HOUR)).toMatchObject({ ok: true, step: { number: 2 } });
     const [path] = [...memory.strokes.keys()];
-    // The parent's folder: a family deletion removes it. Not a .png: parents read only the drawings (storage policy).
     expect(path).toMatch(new RegExp(`^${P1}/a1/${first.id}-`));
     expect(path).not.toMatch(/\.png$/);
     expect(memory.strokes.get(path)).toBe(STROKES);
@@ -405,7 +383,6 @@ describe("a child who answers every question", () => {
     let step = first.step;
     for (let n = 1; step.status === "question" || (step.status === "check" && step.section === "stage1"); n++) {
       const at = T0 + n * 60_000;
-      // #253: the stage 1 grid; the child presses "Done checking" at once.
       const result = step.status === "check"
         ? await doneChecking(store, P1, "a1", "stage1", at)
         : await answerQuestion(store, P1, "a1", sent(memory.tests[0], current(memory.tests[0]).showWork ? { png: DRAWING } : {}), at);
@@ -416,11 +393,9 @@ describe("a child who answers every question", () => {
     }
     expect(step).toMatchObject({ status: "check", section: "stage2", total: 42 });
     expect(memory.tests[0].answers).toHaveLength(42);
-    // A child with every answer right goes up when stage 1 is locked, after its 18 questions: not at the last answer.
     expect(routeAfter.slice(0, 18).every((r) => r == null)).toBe(true);
     expect(routeAfter.slice(18)).toEqual(Array(25).fill("up"));
     expect(routes).toEqual(["up"]);
-    // Seven questions needed shown work; each drawing is stored with its answer.
     expect(memory.tests[0].answers.filter((a) => a.workRequired).map((a) => a.workPath)).toEqual([...memory.drawings.keys()]);
     expect(memory.drawings.size).toBe(7);
   });
@@ -569,14 +544,13 @@ describe("one answer per question", () => {
   });
 
   it("refuses a response that does not fit the question, or a time that is not one, and stores nothing", async () => {
-    // A seed whose third question is a choice and whose fourth is a number, whatever the bank holds.
     const seed = Array.from({ length: 200 }, (_, i) => i + 1).find((s) => {
       const { stage1 } = createSession(ASHA, s);
       return stage1[2].format === "choice" && stage1[3].format === "number";
     });
     const memory = family(stored(open("a1", T0), { answered: 2, seed }));
-    const third = sent(memory.tests[0]); // a choice question
-    const fourth = { ...third, questionId: memory.tests[0].test.stage1[3].id }; // a number question
+    const third = sent(memory.tests[0]);
+    const fourth = { ...third, questionId: memory.tests[0].test.stage1[3].id };
     const refused = [
       { ...third, response: "not one of the choices" },
       { ...third, response: "  " },
@@ -586,7 +560,6 @@ describe("one answer per question", () => {
     for (const answer of refused) expect(await answerQuestion(memory.store, P1, "a1", answer, T0 + HOUR)).toEqual({ ok: false, error: "invalid" });
     expect(memory.tests[0]).toMatchObject({ resumeUntil: T0 + DAY, lastAnswerAt: null });
     expect(memory.tests[0].answers).toHaveLength(2);
-    // A number answer up to 12 characters, after trimming.
     await answerQuestion(memory.store, P1, "a1", third, T0 + HOUR);
     expect(await answerQuestion(memory.store, P1, "a1", { ...fourth, response: "1234567890123" }, T0 + HOUR)).toEqual({ ok: false, error: "invalid" });
     expect(await answerQuestion(memory.store, P1, "a1", { ...fourth, response: " 123456789012 ", timeMs: 3 * HOUR }, T0 + HOUR)).toMatchObject({ ok: true });
@@ -616,8 +589,6 @@ describe("an answer after the test ran out of time", () => {
     expect(memory.tests[0].answers).toHaveLength(2);
   });
 
-  // The answer reads the test on its last open moment; another request, a moment later, finds it ran out of time and
-  // marks it expired. The store's guards let only one of the two writes win.
   it("racing an expire, loses when the expire is stored first: nothing is stored and the test stays expired", async () => {
     const memory = family(stored(recordAnswer(open("a1", T0), T0 + HOUR), { answered: 2 }));
     const answer = sent(memory.tests[0]);
@@ -651,7 +622,6 @@ describe("an answer after the test ran out of time", () => {
 });
 
 describe("what each child's start screen offers", () => {
-  /** Parent 1's five children at T0 + 2 hours, and one child of another family. */
   const families = () => memoryAttemptStore({
     children: [1, 2, 3, 4, 5, 6].map((n) => ({ ...asha, id: `child-${n}`, parentId: n === 6 ? "parent-2" : P1 })),
     tests: [
@@ -666,14 +636,13 @@ describe("what each child's start screen offers", () => {
 
   it("is read for every child of the parent, by the start request's rules, and writes nothing", async () => {
     const memory = families();
-    const states = await startStates(memory.store, P1, at);
+    const states = (await startStates(memory.store, P1, at))!;
     expect(states).toEqual(new Map<string, StartState>([
       ["child-1", { kind: "resume", attemptId: "a1", resumeUntil: T0 + HOUR + DAY, afterBreak: false }],
       ["child-2", { kind: "wait", completedAt: T0 - 3 * DAY + HOUR, opensAt: T0 - 3 * DAY + HOUR + 30 * DAY }],
       ["child-3", { kind: "finish", attemptId: "a3", checkGrid: true }],
       ["child-4", { kind: "expired", attemptId: "a4" }],
     ]));
-    // A child with no test starts one.
     expect(stateFor(states, "child-5")).toEqual({ kind: "start", retake: false });
     expect(memory.tests.map((t) => t.status)).toEqual(["in_progress", "completed", "in_progress", "in_progress", "in_progress"]);
   });
@@ -692,20 +661,23 @@ describe("what each child's start screen offers", () => {
     expect(await pressStart("child-5")).toEqual({ ok: true, id: "a6", resumed: false });
   });
 
-  it("offers Start test to every child when the store fails", async () => {
+  it("answers null (the account pages offer Start test) when the store fails", async () => {
     const log = logs();
     const memory = families();
     memory.fail.attempts = new StoreError("attempts load failed", "timeout");
-    expect(await startStates(memory.store, P1, at)).toEqual(new Map());
+    expect(await startStates(memory.store, P1, at)).toBeNull();
     expect(log.mock.calls).toEqual([["[test]", "attempts load failed: timeout"]]);
   });
 
-  it("offers Start test to every child when an open test cannot be read, logged as before", async () => {
+  it("tells a failed read (null) apart from a family with no test yet, for a caller that acts on the state (UNI-333)", async () => {
+    expect(await startStates(memoryAttemptStore({ children: [] }).store, P1, at)).toEqual(new Map());
+  });
+
+  it("answers null when an open test cannot be read, logged as before", async () => {
     const log = logs();
     const memory = families();
     memory.fail.load = new StoreError("load failed", "timeout");
-    expect(await startStates(memory.store, P1, at)).toEqual(new Map());
-    // One line for each of the three open tests, then the request's own.
+    expect(await startStates(memory.store, P1, at)).toBeNull();
     expect(log.mock.calls).toEqual([...Array(3).fill(["[test] load failed", "timeout"]), ["[test]", "open test read failed"]]);
   });
 });
@@ -764,7 +736,6 @@ describe("when the store fails", () => {
 });
 
 describe("the timed facts section", () => {
-  /** Asha's open test at the halfway break: the 18 questions of stage 1 are answered. */
   const atBreak = () => memoryAttemptStore({ children: [asha], tests: [stored(open("a1", T0), { answered: 18 })] });
 
   it("is ready before it starts, and reading it stores nothing", async () => {
@@ -836,14 +807,12 @@ describe("the timed facts section", () => {
     const first = await answerFact(memory.store, P1, "a1", T0 + HOUR + 2_500, { factId: f0.id, response: String(f0.answer) });
     expect(first).toMatchObject({ ok: true, step: { status: "running", remainingMs: 57_500, answered: 1 } });
     expect(first.ok && first.step.status === "running" && first.step.facts[0].id).toBe(f1.id);
-    // A skip is stored too, but does not count as answered.
     expect(await answerFact(memory.store, P1, "a1", T0 + HOUR + 6_000, { factId: f1.id, response: "" }))
       .toMatchObject({ ok: true, step: { status: "running", remainingMs: 54_000, answered: 1 } });
     expect(memory.facts[0].answers).toEqual([
       { position: 0, factId: f0.id, response: String(f0.answer), correct: true, atMs: 2_500, serverMs: 2_500, browserMs: null },
       { position: 1, factId: f1.id, response: "", correct: false, atMs: 6_000, serverMs: 3_500, browserMs: null },
     ]);
-    // A reload goes on from the third fact.
     const reread = await readFacts(memory.store, P1, "a1", T0 + HOUR + 9_000);
     expect(reread).toMatchObject({ ok: true, step: { status: "running", remainingMs: 51_000, answered: 1 } });
     expect(reread.ok && reread.step.status === "running" && reread.step.facts[0].id).toBe(f2.id);
@@ -868,7 +837,6 @@ describe("the timed facts section", () => {
     const [won, lost] = await Promise.all([send(), send()]);
     expect(memory.facts[0].answers).toHaveLength(1);
     expect(won).toMatchObject({ ok: true, step: { status: "running", answered: 1 } });
-    // Both requests marked the same fact before either stored it; the store took one, and the other reads again.
     expect(lost).toMatchObject({ ok: false, error: "conflict", step: { status: "running", remainingMs: 58_000, answered: 1 } });
     expect(!lost.ok && lost.error === "conflict" && lost.step?.status === "running" && lost.step.facts[0].id).toBe(f1.id);
   });
@@ -1001,7 +969,6 @@ describe("when the facts store fails", () => {
   it("a start or an answer that lost a race, when the winner's section cannot be read, is store_failed", async () => {
     const log = logs();
     const memory = atBreak();
-    // The store fails every read of the section after an insert reports "taken".
     const store: typeof memory.store = {
       ...memory.store,
       insertFacts: async (...args) => taken(await memory.store.insertFacts(...args)),
@@ -1027,13 +994,6 @@ describe("when the facts store fails", () => {
   });
 });
 
-// Finish (#150): the child's last answer is in, and the parent's screen sends the test with the answer to "Did anyone
-// help?". The module scores it once with the assessment core, together with the timed facts section, and stores it.
-/**
- * A scripted child takes Asha's whole test through the module's answer step, one minute apart: each answer is right
- * when the script says so, with a drawing on each question that needs shown work. With `facts`, at the halfway break
- * the child does the first five facts of the timed section. Returns the time of the last answer.
- */
 async function takeWholeTest(memory: ReturnType<typeof family>, script: Script, { facts = false, timeMs = () => 20_000 }: { facts?: boolean; timeMs?: (n: number) => number } = {}): Promise<number> {
   let at = T0;
   for (;;) {
@@ -1043,7 +1003,6 @@ async function takeWholeTest(memory: ReturnType<typeof family>, script: Script, 
     const q = nextQuestion(session);
     if (!q && session.route) return at;
     if (!q) {
-      // #253: the stage 1 grid; the child presses "Done checking" at once.
       const locked = await doneChecking(memory.store, P1, row.id, "stage1", (at += 60_000));
       if (!locked.ok) throw new Error(`stage 1 lock: ${locked.error}`);
       continue;
@@ -1056,7 +1015,6 @@ async function takeWholeTest(memory: ReturnType<typeof family>, script: Script, 
   }
 }
 
-/** The first five facts of the section from `start`: right, wrong, skipped, right and right, at 2, 4, 5, 7 and 10 seconds. */
 async function quickFacts(memory: ReturnType<typeof family>, start: number): Promise<void> {
   const [f0, f1, f2, f3, f4] = createFacts(ASHA, 7).facts;
   const id = memory.tests[0].id;
@@ -1067,7 +1025,6 @@ async function quickFacts(memory: ReturnType<typeof family>, start: number): Pro
   }
 }
 
-/** The facts part of the placement after quickFacts: four answered (three right), one skipped, 2 seconds each in the middle. */
 const QUICK_FACTS = { seconds: 60, answered: 4, correct: 3, skipped: 1, medianMs: 2_000 };
 
 describe("finishing a test", () => {
@@ -1082,7 +1039,6 @@ describe("finishing a test", () => {
     const last = await takeWholeTest(memory, script, { facts });
     const at = last + 5 * 60_000;
     expect(await finishTest(memory.store, P1, "a1", help, at)).toEqual({ ok: true, id: "a1", finished: "now" });
-    // The same child, scored by the assessment core alone.
     const { placement } = takeTest(ASHA, 7, script);
     expect(placement.route).toBe(route);
     expect(memory.tests[0]).toMatchObject({ status: "completed", completedAt: at, lastAnswerAt: last, resumeUntil: last + DAY, route, help });
@@ -1113,7 +1069,6 @@ describe("finishing a test", () => {
     const memory = family(stored(recordAnswer(open("a1", T0), T0 + HOUR), { answered: 35 }));
     const before = structuredClone(memory.tests);
     expect(await finishTest(memory.store, P1, "a1", "no", T0 + 2 * HOUR)).toEqual({ ok: false, error: "incomplete" });
-    // As before the module, the test is checked before the help answer.
     expect(await finishTest(memory.store, P1, "a1", "invalid", T0 + 2 * HOUR)).toEqual({ ok: false, error: "incomplete" });
     expect(memory.tests).toEqual(before);
   });
@@ -1154,14 +1109,13 @@ describe("finishing a test", () => {
   });
 });
 
-// #189 (spec #181): more than 30% very fast answers, and the report offers a new test at once, without the 30-day wait.
 describe("a new test after a rushed one", () => {
   it("opens at once after a test with 14 of 42 answers very fast, and the start screen offers it", async () => {
     const memory = family(stored(open("a1", T0)));
     const last = await takeWholeTest(memory, allRight, { timeMs: (n) => (n % 3 === 0 ? 1_000 : 20_000) });
     expect(await finishTest(memory.store, P1, "a1", "no", last + 60_000)).toMatchObject({ ok: true });
     expect(memory.tests[0].placement?.pace).toMatchObject({ veryFast: 14, answers: 42, unreliable: true });
-    expect(stateFor(await startStates(memory.store, P1, last + 2 * 60_000), C1)).toEqual({ kind: "start", retake: true });
+    expect(stateFor((await startStates(memory.store, P1, last + 2 * 60_000))!, C1)).toEqual({ kind: "start", retake: true });
     expect(await start(memory.store, last + 3 * 60_000, { restart: false, newSeed: seeds(8) })).toEqual({ ok: true, id: "a2", resumed: false });
   });
 
@@ -1174,8 +1128,6 @@ describe("a new test after a rushed one", () => {
   });
 });
 
-// #189, D-108: the report page's retake state. On a read failure it is unknown (null): the report then shows no button
-// and names no time, never "no 30-day wait".
 describe("the retake state the report page reads", () => {
   const rushedDone = (id: string, at: number): MemoryTest => ({
     ...stored(done(id, at), { seed: at === T0 ? 7 : 8 }),
@@ -1192,13 +1144,14 @@ describe("the retake state the report page reads", () => {
     logs();
     const twice = family(rushedDone("a1", T0), rushedDone("a2", T0 + 2 * HOUR));
     twice.fail.attempts = new StoreError("attempts load failed", "timeout");
-    expect(stateFor(await startStates(twice.store, P1, T0 + 4 * HOUR, C1), C1).kind).toBe("start");
+    const states = await startStates(twice.store, P1, T0 + 4 * HOUR, C1);
+    expect(states).toBeNull();
+    expect(stateFor(states ?? new Map(), C1).kind).toBe("start");
     expect(await retakeState(twice.store, P1, C1, T0 + 4 * HOUR)).toBeNull();
   });
 });
 
 describe("when finishing fails in the store", () => {
-  /** Asha's test with every answer in, and her facts section started at T0 + 1 hour. */
   const complete = async () => {
     const memory = family(stored(open("a1", T0), { answered: 42 }));
     await startFacts(memory.store, P1, "a1", T0 + HOUR);
@@ -1250,12 +1203,10 @@ describe("when finishing fails in the store", () => {
 describe("selection changes preserve stored tests (#188)", () => {
   it("resumes and completes stored questions with their original length and break", async () => {
     const row = stored(open("legacy", T0));
-    // A stored form is authoritative, even when today's selector would draw different questions and lengths.
     row.test.stage1 = row.test.stage1.slice(0, 16);
     row.test.stage2.up = row.test.stage2.up.slice(0, 18);
     row.test.stage2.up[0] = { ...row.test.stage2.up[0], prompt: "A question saved before the selection change" };
     row.answers = answersOf(row.test, 16);
-    // #253: stage 1 was locked before the stop: the stored route is its lock record.
     row.route = "up";
     const original = structuredClone(row.test);
     const { store } = family(row);
@@ -1279,7 +1230,6 @@ describe("the facts section reads only what it needs", () => {
     const load = vi.spyOn(memory.store, "load");
     const [f0] = createFacts(ASHA, 7).facts;
     expect(await readFacts(memory.store, P1, "a1", T0)).toEqual({ ok: true, step: { status: "ready", seconds: FACTS_SECONDS } });
-    // The facts are drawn from the test's own profile and seed, as before.
     const started = await startFacts(memory.store, P1, "a1", T0);
     expect(started).toMatchObject({ ok: true, step: { status: "running", answered: 0 } });
     expect(started.ok && started.step.status === "running" && started.step.facts[0].id).toBe(f0.id);

@@ -26,11 +26,10 @@ it("emails the page's address to the parent's own email, naming the child", asyn
   expect(mail.delivered).toHaveLength(1);
   const [email] = mail.delivered;
   expect(email.to).toBe("dana@example.com");
-  expect(email.sender).toEqual({ to: "parent" });
+  expect(email.sender).toEqual({ to: "parent", from: "results-founders" });
   expect(email.subject).toContain("Iris");
   expect(email.text).toContain("Hi Dana,");
   expect(email.text).toContain("Iris's finished workbook pages");
-  // Only the page's address: no token, child or family id.
   const links = [...email.text.matchAll(/https?:\/\/\S+/g)].map((m) => m[0]);
   expect(links).toEqual(["https://unicalearning.com/account/scan"]);
   expect(email.html).toContain('href="https://unicalearning.com/account/scan"');
@@ -58,7 +57,6 @@ it(`sends at most ${SCAN_LINKS_PER_HOUR} links an hour to one parent`, async () 
   for (let i = 0; i < SCAN_LINKS_PER_HOUR; i++) expect(await send()).toBe("sent");
   expect(await send()).toBe("too_many");
   expect(mail.delivered).toHaveLength(SCAN_LINKS_PER_HOUR);
-  // Another family is not held back.
   expect(await send({ parent: "p2", child: "c2" })).toBe("sent");
   clock += HOUR + 1;
   expect(await send()).toBe("sent");

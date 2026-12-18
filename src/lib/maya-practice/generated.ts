@@ -35,7 +35,6 @@ function support(pkg: QuestionPackage): { status: "teachable" | "held"; reason: 
   return { status: s.contentProblem ? "held" : "teachable", reason: s.contentProblem };
 }
 
-/** Select only checked outputs. Keep an explicit row for every rejected or unsupported question. */
 export function casesFromGeneratedBook(book: GeneratedPracticeBook): PracticeCase[] {
   if (book.planHash !== packageHash(book.plan) || book.draftHash !== packageHash(book.draft)
     || book.plan.level !== Number(book.level.slice(1)) || !book.draft.levels.includes(book.plan.level))
@@ -75,7 +74,6 @@ export function casesFromGeneratedBook(book: GeneratedPracticeBook): PracticeCas
   return [...selected.values()];
 }
 
-/** Account for every slot so rejected and unsupported questions stay visible in practice evidence. */
 export function generatedBookCoverage(draft: StoredWorkbook): PackageCoverage[] {
   return draft.pages.flatMap(p => p.questions.map(q => {
     const pkg = q.package;
@@ -91,7 +89,6 @@ export function practiceSetFromBooks(books: GeneratedPracticeBook[]): GeneratedP
   return { kind: "maya-practice-generated", version: 1, evidence: "synthetic inputs; real planner and generator; fake writer, fit and key solver; Day 1 only", books, cases: books.flatMap(casesFromGeneratedBook) };
 }
 
-/** The original synthetic generator output, frozen with its plan, hashes and coverage. */
 export function frozenPracticeSet(): GeneratedPracticeSet {
   return practiceSetFromBooks(structuredClone(frozenBooks) as unknown as GeneratedPracticeBook[]);
 }

@@ -1,6 +1,5 @@
 import type { ScanTeamEmailStore } from "@/lib/scan-team-email";
 
-/** The store in memory, for tests (#718): one row per team day, claimed once, as the table's primary key does. */
 export function memoryScanTeamEmailStore(initialWaiting = 0) {
   const days = new Map<string, { state: "claimed" | "sent"; waiting: number; emailId: string | null; error: string | null }>();
   const state = { waiting: initialWaiting };

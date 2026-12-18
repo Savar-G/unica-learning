@@ -1,16 +1,3 @@
-// Runs the area rule (D-243, #549) on every stored finished test, read-only, and prints counts and anonymous ids.
-//
-// Usage: npm run area-levels:check
-// The token comes from SUPABASE_ACCESS_TOKEN or the macOS Keychain item "supabase-pagewise" and goes only to the Supabase
-// Management API's read-only query endpoint, which refuses any statement that changes data. The queries read no name,
-// email, child id or family id, and the output holds only counts, areas, labels and a hash of each test's id. It leaves
-// out the child's grade: a bar reads as grades from the school grade.
-//
-// What would prove the rule wrong, stated before the first run:
-//   1. "invented-weakness": a Building up bar beside a Secure report (D-108).
-//   2. "overstated": At grade or Ahead beside Needs attention, or Ahead beside Developing.
-//   3. A test in "input mismatches": its answers do not add up to the stored placement, so the check itself is unsound.
-//   4. A finished test the rule could not read, or fewer tests read than the database counts.
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { checkAreaLevels, type CheckGroup, type CheckedTest } from "@/lib/area-level-check";
@@ -76,7 +63,6 @@ const COUNTS = `
   select (select count(*) from public.assessments where status = 'completed')::int as live,
     (select count(*) from public.anonymous_tests where copy ->> 'status' = 'completed')::int as copies`;
 
-/** Why a stored placement can count other answers than today's replay. Both are old rows that nothing rewrites. */
 function storedDifference(placement: Placement, answered: number): string | null {
   if (!placement.pace) return "stored before the rushing rule (#189), so it counts rushed answers";
   if (placement.pace.answers > answered) return `counts ${placement.pace.answers - answered} answers of the removed extra round (D-145)`;
@@ -96,9 +82,7 @@ function liveTest(row: LiveRow, markChanged: string[]): CheckedTest {
 }
 
 function copyTest(row: CopyRow): CheckedTest {
-  // D-145: a copy saved before the extra round's removal (version 1) can still hold the round's questions.
   const questions = [...row.questions].filter((q) => q.correct !== null && !fromRemovedRound(q.questionId)).sort((a, b) => a.position - b.position);
-  // An unknown time does not prove rushing, so it can never count as fast.
   const out = leftOutOfScore(questions.map((q) => ({ questionId: q.questionId, timeMs: q.timeMs ?? Number.MAX_SAFE_INTEGER, correct: q.correct === true })));
   const answers: AreaAnswer[] = questions.flatMap((q, i) => (out[i] ? [] : [{ area: REPORTED_STRAND[q.strand], level: q.level, correct: q.correct === true }]));
   const difference = storedDifference(row.placement, questions.length);
@@ -118,7 +102,7 @@ const tests: CheckedTest[] = [];
 for (const row of live) {
   try {
     const test = liveTest(row, markChanged);
-    checkAreaLevels([test]); // A placement with missing parts is unreadable here, not a stop for the whole check.
+    checkAreaLevels([test]);
     tests.push(test);
   } catch {
     unreadable.push(anonymous(row.id));
@@ -127,7 +111,7 @@ for (const row of live) {
 for (const row of copies) {
   try {
     const test = copyTest(row);
-    checkAreaLevels([test]); // A placement with missing parts is unreadable here, not a stop for the whole check.
+    checkAreaLevels([test]);
     tests.push(test);
   } catch {
     unreadable.push(anonymous(row.id));

@@ -2,17 +2,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { DemoChild, DemoChildStore } from "@/lib/maya-demo-child";
 
-// The demo child store (src/lib/maya-demo-child.ts, #323) in Supabase, with the secret key: public.children,
-// public.assessments, public.test_accounts and the script's marker rows in public.maya_demo_children. Used by
-// `npm run maya:demo-child` (scripts/maya-demo-child.ts). Tests use src/lib/maya-demo-child-memory.ts.
-
-/** The data of a read that must succeed and find something. */
 function must<T>(r: { data: T; error: { message: string } | null }, what: string): NonNullable<T> {
   if (r.error) throw new Error(`${what}: ${r.error.message}`);
   if (r.data === null || r.data === undefined) throw new Error(`${what}: nothing found`);
   return r.data;
 }
-/** The data of a read that must succeed and may find nothing. */
 function maybe<T>(r: { data: T; error: { message: string } | null }, what: string): T {
   if (r.error) throw new Error(`${what}: ${r.error.message}`);
   return r.data;

@@ -6,7 +6,6 @@
 .wbr-progress span { max-width:36ch; }
 @media(max-width:700px) { .wbr-progress { text-align:left; } }
 .wbr-message { padding:12px 22px; margin:0; background:var(--adm-warn); font-size:14px; }
-/* Information, not a warning: keep the yellow for failures. */
 .wbr-message.wbr-note { background:#eef3f8; color:var(--ink); }
 @media (prefers-color-scheme: dark) { .wbr-message.wbr-note { background:#1f2a36; } }
 .wbr-body { display:grid; grid-template-columns:100px minmax(0,1fr) 330px; min-height:680px; max-height:940px; }
@@ -52,7 +51,6 @@
 .wbr button:disabled { cursor:default; opacity:.6; }
 @media(max-width:1100px) { .wbr-body { grid-template-columns:72px minmax(0,1fr) 280px; } .wbr-canvas { padding:12px; } .wbr-comments { padding:12px; } }
 @media(max-width:700px) { .wbr-bar { padding:14px; flex-wrap:wrap; } .wbr-body { display:grid; grid-template-columns:1fr; max-height:none; } .wbr-thumbs { display:flex; gap:8px; overflow:auto; max-height:80px; border:0; } .wbr-thumbs button { width:68px; flex-shrink:0; margin:0; } .wbr-thumbs img { display:none; } .wbr-canvas { overflow:visible; } .wbr-comments { border-left:0; border-top:1px solid var(--line); overflow:visible; } .wbr-message { padding:12px; } }
-/* Keep page navigation and comments inside the review window at every desktop width. */
 @media(min-width:701px) {
   .wbr-body { height:780px; min-height:0; max-height:none; grid-template-rows:minmax(0,1fr); }
   .wbr-thumbs,.wbr-canvas,.wbr-comments { min-height:0; }

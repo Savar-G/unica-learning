@@ -122,7 +122,7 @@ describe("the output limit the in-flight need uses", () => {
     const asked: Record<string, number | undefined> = {};
     const client = (role: string): AiClient => ({ model: "x", json: async (request) => { asked[role] = request.maxTokens; throw new Error("no call"); } });
     const stop = new AbortController().signal;
-    const quiet = async (run: () => Promise<unknown>) => { try { await run(); } catch { /* the client always fails */ } };
+    const quiet = async (run: () => Promise<unknown>) => { try { await run(); } catch { } };
     await quiet(() => aiMayaModel(client("maya")).propose({} as never, stop));
     await quiet(() => aiChildSimulator(client("simulator")).next({ persona: {} } as never, stop));
     await quiet(() => aiValidityJudge(client("validity")).check({} as never, stop));

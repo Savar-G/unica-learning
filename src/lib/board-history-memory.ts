@@ -1,16 +1,11 @@
-// The in-memory seams of the board history (#320) and of the one-writer board tab (src/lib/board-tab.ts): the test
-// doubles of the browser's storage, Web Locks, BroadcastChannel and timers. Tabs made from one browser share them.
 import type { DraftStore } from "@/lib/board-history";
 import type { BoardChannel, BoardLocks, BoardMessage, TabTimers } from "@/lib/board-tab";
 
 export interface MemoryDraftStore extends DraftStore {
-  /** From now on every write fails. */
   fill(): void;
-  /** What the store holds, by key. */
   readonly items: ReadonlyMap<string, string>;
 }
 
-/** The browser's storage. It can be full (every write fails, as when storage is full or off in private mode). */
 export function createMemoryDraftStore(initial: Record<string, string> = {}): MemoryDraftStore {
   const items = new Map(Object.entries(initial));
   let full = false;
@@ -28,12 +23,10 @@ export function createMemoryDraftStore(initial: Record<string, string> = {}): Me
   };
 }
 
-/** Web Locks shared by the tabs of one browser. `crash(tab)` frees every lock the tab held, as closing it does. */
 export function createMemoryLocks() {
   const held = new Map<string, string>();
   return {
     held: held as ReadonlyMap<string, string>,
-    /** The locks of one tab. */
     tab(tabId: string): BoardLocks {
       return {
         async tryTake(name) {
@@ -56,7 +49,6 @@ export function createMemoryLocks() {
   };
 }
 
-/** A BroadcastChannel shared by the tabs of one browser: a message reaches every other tab, a moment later. */
 export function createMemoryChannels() {
   const listeners = new Map<string, Set<(m: BoardMessage) => void>>();
   const sent: BoardMessage[] = [];
@@ -79,7 +71,6 @@ export function createMemoryChannels() {
   };
 }
 
-/** Timers on a clock the test moves: `sleep` resolves when `advance` passes its time. `now` reads the clock. */
 export function createFakeTimers(start = 0): TabTimers & { now(): number; advance(ms: number): Promise<void> } {
   let clock = start;
   let waits: { at: number; done: () => void }[] = [];

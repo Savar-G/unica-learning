@@ -1,17 +1,15 @@
-/**
- * Executable repo-policy guardrails converted from prose rules (AGENTS.md, DESIGN.md, docs/supabase-ops.md).
- * Invoked by scripts/repo-guard.mjs and tested in scripts/repo-guard.test.mjs.
- */
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
 
 const EXPECTED_PACKAGE_NAME = "unica-learning-landing-page";
-const ALLOWED_REPO_SKILLS = new Set(["reference-extract"]);
+const ALLOWED_REPO_SKILLS = new Set(["qa", "reference-extract", "verify"]);
 const ALLOWED_BROWSER_AUTOMATION = new Set([
   "src/lib/print-engine-chromium.ts",
   "scripts/workbook-sample-browser.ts",
   "scripts/workbook-page-gate-set.mjs",
+  "scripts/parent-journey/journey.mjs",
 ]);
 const BROWSER_AUTOMATION_PKG = /^(?:@playwright\/|playwright(?:-core)?$|puppeteer(?:-core)?$)/;
 const BANNED_SCHEMA_RE = /["']@type["']\s*:\s*["'](?:FAQPage|HowTo|Review|AggregateRating)["']/;
@@ -24,7 +22,7 @@ const PARENT_CSS_RE = /^(?:src\/ds\/styles\/parent-[^/]+\.css|src\/components\/p
 const HEAVY_WEIGHT_RE = /(?:font-weight\s*:\s*(?:[6-9]00|bold|bolder)\b|(?:^|[;{\s])font\s*:[^;{}]*\b(?:[6-9]00|bold|bolder)\b|var\(\s*--parent-[a-z-]+-weight\s*,\s*(?:[6-9]00|bold|bolder)\s*\))/i;
 const ACCENT_OR_SUN_BG_RE = /background(?:-color)?\s*:[^;]*(?:var\(--(?:accent|tang|sun)\)|#ff6a3d|#ffc93c)/i;
 const WHITE_TEXT_RE = /(?:^|;)\s*color\s*:\s*(?:#fff(?:fff)?\b|white\b|var\(--bg\))/i;
-// Ad-hoc email regex literals outside src/lib/input-validation.ts (use isValidEmail instead).
+const RESERVED_SR_CLASS_RE = /(?:^|[\s,>+~{(])\.sr(?![\w-])/;
 const ADHOC_EMAIL_REGEX_RE = /\/[^\n/]*@[^\n/]*\\\.[^\n/]*\/[a-z]*/g;
 const SKIP_DIRS = new Set(["node_modules", ".next", "dist", "out", "build", "vendor"]);
 
@@ -122,7 +120,7 @@ function checkWorkerSentryImports(rootDir) {
   return violations;
 }
 
-const WORKER_CACHE_ONLY_ENTRIES = new Set([".vite", ".cache"]);
+const WORKER_CACHE_ONLY_ENTRIES = new Set([".vite", ".vite-temp", ".cache"]);
 
 function checkNoWorkerNodeModules(rootDir) {
   const workerDir = join(rootDir, "worker");
@@ -216,7 +214,7 @@ function checkBrowserAutomationImports(rootDir) {
         violations.push({
           rule: "no-browser-automation-import",
           file,
-          message: `${file} imports "${target}". Use aside for browser checks; Playwright/Puppeteer is restricted to print-engine-chromium.ts and workbook sample tools.`,
+          message: `${file} imports "${target}". Use aside for browser checks; Playwright/Puppeteer is restricted to print-engine-chromium.ts, workbook sample tools and the parent-journey CI pilot.`,
         });
       }
     }
@@ -303,8 +301,12 @@ export function scanPolicy(rootDir) {
   const accentContrastCounts = {};
   const cssFiles = walkByExt(rootDir, "src", /\.css$/).sort();
   const parentHeavyWeights = [];
+  const reservedSrClasses = [];
   for (const file of cssFiles) {
     const clean = readFileSync(join(rootDir, file), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
+    if (file !== "src/ds/styles/base.css" && RESERVED_SR_CLASS_RE.test(clean)) {
+      reservedSrClasses.push(file);
+    }
     if (PARENT_CSS_RE.test(file) && HEAVY_WEIGHT_RE.test(clean)) {
       parentHeavyWeights.push({ file, match: clean.match(HEAVY_WEIGHT_RE)?.[0] ?? "font-weight > 500" });
     }
@@ -331,28 +333,67 @@ export function scanPolicy(rootDir) {
     if (matches && matches.length > 0) adhocEmailRegexCounts[file] = matches.length;
   }
 
-  return { accentContrastCounts, parentHeavyWeights, migrationFiles, legacyMigrations, adhocEmailRegexCounts };
+  return { accentContrastCounts, parentHeavyWeights, reservedSrClasses, migrationFiles, legacyMigrations, adhocEmailRegexCounts };
 }
 
 function checkNoThirdPartySkills(rootDir) {
   const violations = [];
-  if (existsSync(join(rootDir, "skills-lock.json"))) {
-    violations.push({
-      rule: "no-third-party-skills",
-      file: "skills-lock.json",
-      message: "Third-party skill packs (skills-lock.json) are forbidden; generic skills degraded eval scores (-3.5 median pts).",
-    });
+  const approved = new Set();
+  const lockPath = join(rootDir, "skills-lock.json");
+  if (existsSync(lockPath)) {
+    const lock = readFileSync(lockPath, "utf8").replaceAll("\r\n", "\n");
+    if (createHash("sha256").update(lock).digest("hex") === "7404ab9e65cd0c8c4ad416fcf26394f0cf90a781aaf606e76a0f717f7e2380b6") {
+      const content = createHash("sha256");
+      for (const name of Object.keys(JSON.parse(lock).skills)) {
+        const dir = join(rootDir, ".agents/skills", name);
+        if (existsSync(dir) && lstatSync(dir).isDirectory()) {
+          for (const path of readdirSync(dir, { recursive: true }).map(toPosix).sort()) {
+            const file = join(dir, path);
+            const stat = lstatSync(file);
+            if (stat.isDirectory()) continue;
+            content.update(`.agents/skills/${name}/${path}\0`);
+            if (stat.isFile()) content.update(readFileSync(file, "utf8").replaceAll("\r\n", "\n"));
+            content.update("\0");
+          }
+        }
+        const config = join(dir, "agents/openai.yaml");
+        if (existsSync(join(dir, "SKILL.md")) && existsSync(config) &&
+            /^policy:\r?\n  allow_implicit_invocation: false$/m.test(readFileSync(config, "utf8"))) {
+          approved.add(name);
+        } else {
+          violations.push({
+            rule: "no-third-party-skills",
+            file: `.agents/skills/${name}`,
+            message: `Restore ${name} with explicit invocation only.`,
+          });
+        }
+      }
+      if (content.digest("hex") !== "2b560acb7b6ed81b29a3ff1028892f2bbb5144abee592164eea9cc6ca1ab1d74") {
+        violations.push({
+          rule: "no-third-party-skills",
+          file: ".agents/skills",
+          message: "The installed third-party skill files differ from the reviewed Codex version.",
+        });
+      }
+    } else {
+      violations.push({
+        rule: "no-third-party-skills",
+        file: "skills-lock.json",
+        message: "Only the pinned Matt Pocock and Tstack skill packs are approved.",
+      });
+    }
   }
   for (const dir of [".agents/skills", ".claude/skills"]) {
     const full = join(rootDir, dir);
     if (!existsSync(full)) continue;
     for (const entry of readdirSync(full, { withFileTypes: true })) {
       if (entry.name.startsWith(".")) continue;
+      if (dir === ".agents/skills" && approved.has(entry.name)) continue;
       if (!ALLOWED_REPO_SKILLS.has(entry.name)) {
         violations.push({
           rule: "no-third-party-skills",
           file: `${dir}/${entry.name}`,
-          message: `${dir}/${entry.name} is not an approved repo skill (allowed: ${[...ALLOWED_REPO_SKILLS].join(", ")}).`,
+          message: `${dir}/${entry.name} is not an approved repo skill.`,
         });
       }
     }
@@ -373,6 +414,14 @@ export function checkPolicy(rootDir, baseline, { pageRoutes, stripComments }) {
     ...checkNoThirdPartySkills(rootDir),
   ];
   const tightenable = [];
+
+  for (const file of scan.reservedSrClasses) {
+    violations.push({
+      rule: "no-reserved-sr-class",
+      file,
+      message: `${file} defines selector ".sr", which is reserved for screen-reader-only text in src/ds/styles/base.css.`,
+    });
+  }
 
   for (const { file, match } of scan.parentHeavyWeights) {
     violations.push({

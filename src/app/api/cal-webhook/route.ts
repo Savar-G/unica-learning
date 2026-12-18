@@ -29,7 +29,6 @@ export async function POST(request: Request): Promise<Response> {
   if (!isRecord(metadata) || !isUuid(metadata.report_key)) return new Response(null, { status: 204 });
   if (typeof uid !== "string" || uid.trim() === "") return new Response(null, { status: 400 });
 
-  // Only the report key and a digest for deduplication cross into the store.
   const bookingHash = createHash("sha256").update(uid).digest("hex");
   const admin = adminClient();
   if (!admin) return new Response(null, { status: 503 });

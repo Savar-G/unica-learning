@@ -13,7 +13,6 @@ await build({
   external: ["posthog-js"], logLevel: "silent",
 });
 
-// ---- consent.ts with a fake window ----
 class FakeStorage {
   constructor() { this.m = new Map(); this.failSet = false; this.failGet = false; }
   getItem(k) { if (this.failGet) throw new Error("blocked"); return this.m.has(k) ? this.m.get(k) : null; }
@@ -40,7 +39,7 @@ await t("consent: set persists, fires change event in this tab", () => {
   let n = 0; const off = subscribeConsent(() => n++);
   setConsent("granted"); assert.equal(getConsent(), "granted"); assert.equal(n, 1); assert.ok(isConsentPersisted());
   assert.equal(JSON.parse(win.localStorage.m.get(CONSENT_KEY)).analytics, "granted");
-  off(); setConsent("denied"); assert.equal(n, 1); // unsubscribed
+  off(); setConsent("denied"); assert.equal(n, 1);
 });
 await t("consent: storage event from another tab notifies (key, null=clear), other keys ignored", () => {
   let n = 0; const off = subscribeConsent(() => n++);
@@ -57,7 +56,7 @@ await t("consent: blocked read falls back to memory", () => {
 });
 await t("consent: later successful write is authoritative again", () => {
   setConsent("denied"); assert.equal(getConsent(), "denied"); assert.ok(isConsentPersisted());
-  win.localStorage.m.clear(); assert.equal(getConsent(), "unset"); // cleared elsewhere, no stale memory
+  win.localStorage.m.clear(); assert.equal(getConsent(), "unset");
 });
 
 await t("consent: failed revoke write overrides an older granted choice", () => {
@@ -70,7 +69,6 @@ await t("consent: failed revoke write overrides an older granted choice", () => 
   setConsent("denied");
 });
 
-// ---- analytics state machine with fakes ----
 function rig({ initial = "unset", autoLoad = false } = {}) {
   const log = []; let state = initial; let subs = []; let idleRun = null;
   const client = {
@@ -105,7 +103,7 @@ await t("denied: track never loads, no capture", async () => {
 });
 await t("startup denied clears leftover storage on the idle check, loads nothing", async () => {
   const r = rig({ initial: "denied", autoLoad: true }); r.a.begin();
-  assert.equal(r.count("clear"), 0); r.runIdle(); // nothing happens before idle
+  assert.equal(r.count("clear"), 0); r.runIdle();
   assert.equal(r.count("clear"), 1); assert.equal(r.loadCount(), 0);
 });
 await t("startup granted: import waits for idle", async () => {
@@ -150,7 +148,7 @@ await t("revoke after init: reset(true) before opt_out, storage cleared, later t
 await t("re-grant after revoke: opt_in once (no event), init not repeated, capture works", async () => {
   const r = rig({ autoLoad: true }); r.a.begin(); r.set("granted"); await tick(); r.set("denied"); r.set("granted");
   r.a.track("again"); r.a.track("again2"); await tick();
-  assert.equal(r.count("init"), 1); assert.equal(r.count("opt_in"), 2); // one at init, one at re-grant
+  assert.equal(r.count("init"), 1); assert.equal(r.count("opt_in"), 2);
   assert.deepEqual(r.log.filter((l) => l[0] === "opt_in").at(-1)[1], { captureEventName: false });
   assert.equal(r.count("capture"), 2);
 });

@@ -1,5 +1,3 @@
-// Synthetic next-book worlds for the step and admin tests (#476): the memory snapshot store, a capture that returns one
-// final mark per book, and a planner that consumes the whole ledger. No customer data.
 import type { NextBookCapture, NextBookDeps, NextBookPlanner, NextBookSnapshotStore } from "./next-book-snapshot";
 import { prepareNextBook } from "./next-book-snapshot";
 import { memoryNextBookSnapshots } from "./next-book-snapshot-memory";
@@ -25,11 +23,9 @@ export function nextBookWorld(start: number) {
     writes.push(k);
     return (m.store[k] as (...a: unknown[]) => unknown)(...args);
   }) as NextBookSnapshotStore[K];
-  /** The store, with every write call counted (a refused write counts too: it reached the store). */
   const store: NextBookSnapshotStore = { ...m.store, claim: counted("claim"), hold: counted("hold"), save: counted("save"),
     savePlan: counted("savePlan"), retake: counted("retake"), admit: counted("admit") };
 
-  /** A family with a shipped, delivered book 1 and one accepted scan whose marking job finished. */
   function family(n: number, job: "finished" | "waiting" = "finished"): Family {
     const f = { n, parentId: uuid(n * 10 + 1), childId: uuid(n * 10 + 2), bookId: uuid(n * 10 + 3) };
     m.state.books.push({ id: f.bookId, parentId: f.parentId, childId: f.childId, number: 1, status: "shipped", printedRevision: REV });

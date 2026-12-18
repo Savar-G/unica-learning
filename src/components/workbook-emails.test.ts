@@ -3,7 +3,7 @@ import { act, createElement } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { WorkbookEmails } from "@/components/workbook-emails";
-import type { WorkbookEmailRecord } from "@/lib/workbook-email";
+import { workbookEmail, type WorkbookEmailRecord } from "@/lib/workbook-email";
 
 const f = vi.hoisted(() => ({ refresh: vi.fn(), fetch: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: f.refresh }) }));
@@ -26,7 +26,7 @@ it("previews ready and hand delivery before sending the stored workbook number",
   await act(async () => root.render(createElement(WorkbookEmails, props)));
   expect(container.querySelector('input[type="number"]')).toBeNull();
   await click("Workbook ready");
-  expect(container.querySelector('[aria-label="Email preview"]')?.textContent).toContain("Your workbook is ready");
+  expect(container.querySelector('[aria-label="Email preview"]')?.textContent).toContain("Asha's workbook is ready and will ship soon.");
   expect(f.fetch).not.toHaveBeenCalled();
   await click("Send workbook ready email");
   expect(button("Workbook ready").disabled).toBe(true);
@@ -53,7 +53,7 @@ it("requires courier tracking and clears a courier preview when a field changes"
     });
   }
   await click("Preview courier email");
-  expect(container.querySelector('[aria-label="Email preview"]')?.textContent).toContain("Tracking number: ABC123");
+  expect(container.querySelector('[aria-label="Email preview"]')?.textContent).toContain("Asha's Workbook 7 is on its way by Carrier. Your tracking number is ABC123.");
   expect(f.fetch).not.toHaveBeenCalled();
 });
 
@@ -82,7 +82,6 @@ it.each(["ready", "dispatch"] as const)("permits a busy %s retry only after refr
   await act(async () => root.render(createElement(WorkbookEmails, { ...props, records })));
   await click(action); await click(confirm);
   expect(button(action).disabled).toBe(true);
-  // The failed row from before the busy response is insufficient evidence for a retry.
   await act(async () => root.render(createElement(WorkbookEmails, { ...props, records })));
   expect(button(action).disabled).toBe(true);
   for (const status of ["sending", "unknown", "sent"] as const) {
@@ -95,14 +94,16 @@ it.each(["ready", "dispatch"] as const)("permits a busy %s retry only after refr
   await click(action); await click(confirm);
   expect(f.fetch).toHaveBeenCalledTimes(2);
   expect(button(action).disabled).toBe(true);
-  // A confirmed send stays held even if an older failed snapshot arrives afterward.
   await act(async () => root.render(createElement(WorkbookEmails, { ...props, records: [{ ...row }] })));
   expect(button(action).disabled).toBe(true);
 });
 
-it("uses the server-provided walkthrough URL in the dispatch preview without sending it from the browser", async () => {
-  await act(async () => root.render(createElement(WorkbookEmails, { ...props, walkthrough: "https://video.invalid/walkthrough" })));
+it("previews the approved one-button dispatch email, the same words the server sends", async () => {
+  await act(async () => root.render(createElement(WorkbookEmails, props)));
   await click("Hand delivery");
-  expect(container.querySelector('[aria-label="Email preview"]')?.textContent).toContain("Watch the 3-minute walkthrough: https://video.invalid/walkthrough");
+  const preview = container.querySelector('[aria-label="Email preview"] pre')?.textContent;
+  expect(preview).toBe(workbookEmail({ parentName: "Priya", childName: "Asha", kind: "dispatch", workbookNumber: 7, delivery: { method: "hand" } }).text);
+  expect(preview).toContain("Open Scan pages: https://unicalearning.com/account/scan\n\nThank you,\nCedric and Savar");
+  expect(preview).not.toContain("walkthrough");
   expect(f.fetch).not.toHaveBeenCalled();
 });

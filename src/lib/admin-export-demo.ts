@@ -1,7 +1,3 @@
-// Made-up families for the admin export in local development only (?demo=1, as the dashboard, D-099), so both formats
-// can be downloaded and opened without an admin sign-in or a database. Each test is a real session of the assessment
-// core, taken by a seeded child; the first two families are test families. Seeded, so every download is the same.
-// No real person is in here, and nothing here reads or writes the database.
 import {
   createFacts,
   createSession,
@@ -20,7 +16,6 @@ import {
 import type { ExportRow } from "@/lib/admin-export";
 import { memoryExportReader, type ExportData } from "@/lib/admin-export-memory";
 
-// mulberry32: a small seeded generator
 function rng(seed: number) {
   let a = seed >>> 0;
   return () => {
@@ -67,7 +62,6 @@ export function demoExportData(families = 24): ExportData {
       const response = right ? q.answer : (q.wrong[0]?.value ?? String(Math.floor(r() * 100)));
       const timeMs = Math.round(r() < 0.08 ? 900 + r() * 1500 : 5000 + r() * 40_000);
       session = submitAnswer(session, { questionId: q.id, response, timeMs });
-      // #253: the child presses "Done checking" on the stage 1 grid at once.
       if (!session.route && session.answers.length === session.stage1.length) session = lockStage1(session);
       clock += timeMs + 400;
       const a = session.answers[position];

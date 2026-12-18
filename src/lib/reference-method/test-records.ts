@@ -1,4 +1,3 @@
-// Invented records for the tests of this folder. No real page is in here.
 import type {
   ArithExpr,
   ContentsRecord,
@@ -85,7 +84,6 @@ export function makeContents(topics?: ContentsTopic[], extra: Partial<ContentsRe
   };
 }
 
-// Every record is double_read unless a status is given.
 export function statusesOf(
   records: Array<{ source_ref: string }>,
   given: Record<string, TranscriptStatus> = {},

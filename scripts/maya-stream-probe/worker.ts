@@ -79,7 +79,7 @@ async function work(config: Config) {
       if (config.role === "writer" && saves === cut) {
         assert.equal(heard.length, mode.startsWith("confirmed") ? 1 : 0);
         send({ kind: "boundary", id, revision, confirmed: heard.length, boardHash: hash(heard.flatMap(h => h.board)), timings, dispatches });
-        await never(); // The controller kills this owned process. No final save or shutdown handler runs.
+        await never();
       }
       ownerRead = true;
       return accepted;
@@ -97,7 +97,6 @@ async function work(config: Config) {
       const whole = JSON.stringify(proposal);
       onText(whole.slice(0, whole.indexOf(',"act"')));
       if (config.index < 6) await never();
-      // Wait for the three real pending/confirmation pairs, without an assumed transport delay.
       await written.promise;
     }
     await spend.settle(reservation, 100);
@@ -138,7 +137,6 @@ async function work(config: Config) {
     assert(original?.live && original.status === "live");
     assert(original.live.text.log!.some(e => e.kind === "part_pending"));
     assert.equal(original.live.text.log!.filter(e => e.kind === "part_confirmed").length, mode.startsWith("confirmed") ? 1 : 0);
-    // A synthetic replacement acquisition uses the real store's revision fence. This is not the admission claim RPC.
     adapter.phase("replacement_acquire");
     assert(await base.update(id, original.revision, {}));
     stage = "settle interrupted";

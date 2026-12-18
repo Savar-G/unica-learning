@@ -2,7 +2,6 @@ import { createHmac } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TOLERANCE_MS, hideAddresses, parseDeliveryEvent, verifySignature } from "@/lib/resend-webhook";
 
-// Resend's delivery webhook (D-104): the Svix signature check, the event parser, and the route that keeps the events.
 const KEY = Buffer.from("synthetic-test-key-0123456789abcdef");
 const SECRET = `whsec_${KEY.toString("base64")}`;
 const NOW = Date.UTC(2026, 9, 16, 1, 0);
@@ -66,7 +65,6 @@ describe("the event", () => {
   });
 });
 
-// The route, with the store a stub that records each write.
 const writes: Record<string, unknown>[] = [];
 let storeError: string | null = null;
 vi.mock("@/lib/supabase-auth", () => ({
@@ -104,7 +102,6 @@ describe("the webhook route", () => {
 
   it("refuses an unsigned or wrongly signed message and keeps nothing", async () => {
     const body = event("email.delivered");
-    // Timestamps are current, so only the signature can refuse these.
     expect((await post(body, { ...headersFor(body, { at: Date.now() }), signature: "v1,AAAA" })).status).toBe(401);
     expect((await post(body, headersFor(body, { at: Date.now(), key: Buffer.from("x") }))).status).toBe(401);
     expect((await post(body, headersFor(body, { at: Date.now() - TOLERANCE_MS - 60_000 }))).status).toBe(401);

@@ -1,11 +1,3 @@
-// A number line on the board (#317): a bounded line with a tick at every exact multiple of `tick` from `min` to `max`,
-// labels under the ticks, and jumps as arcs above it. Values are exact fractions: a tick's position is its index, found
-// by exact division, so 1/3 and 2/6 are one tick and no floating-point sum picks a label. Each tick is a target named by
-// its value in lowest terms, so the names never change when the line is drawn again or at another size.
-//
-// Jumps are annotations the line owns, like a carry in columns. Each goes in the lowest of a fixed set of lanes where its
-// arc and label clear the jumps already there; the lanes are reserved when the line is made, so a jump never moves
-// anything.
 import { clipOutside, curvedArrow, overlaps, polylineHitsRect, polylinesCross, traceTouches, type Trace } from "@/lib/board/geometry";
 import type { Point } from "@/lib/board/glyphs";
 import { layoutNumber, numberChars, numberStrokes, numberText, refuseMissing, type NumberLayout, type NumberParts } from "@/lib/board/fraction";
@@ -16,31 +8,20 @@ import type { Ink, JumpCommand, LineLabels, NumberForm, NumberLineCommand, Rect,
 
 const MAX_TICKS = 25;
 const MAX_UNIT = 100;
-/** Jump lanes above the line. */
 const LANES = 3;
-/** The size of label digits, against a fraction object's. */
 const LABEL_SIZE = rational(3, 5);
 const LINE_WIDTH = 0.06;
 const LABEL_WIDTH = 0.05;
 const ARC_WIDTH = 0.05;
-// Layout distances in cells, exact: sizes and positions are worked out with them before anything is drawn.
-/** How far the lowest arc rises above the line. */
 const RISE = rational(7, 10);
-/** The gap between an arc and its tick, and around labels. */
 const GAP = rational(1, 10);
-/** Half the height of a tick mark. */
 const HALF_TICK = rational(1, 4);
-/** Room above the top lane's label, and below the tick labels. */
 const TOP = rational(1, 5);
 const BOTTOM = rational(1, 10);
-/** Room between ticks beside the widest label, and the narrowest tick spacing. */
 const LABEL_ROOM = rational(2, 5);
 const MIN_SPACING = rational(1);
-/** The narrowest room from the line's end to its end tick. */
 const MIN_END = rational(3, 5);
-/** A lane is a label high and this much more. */
 const LANE_ROOM = rational(1, 2);
-// The same distances as floats, for drawing.
 const FIRST_RISE = toNumber(RISE);
 const INSET = toNumber(GAP);
 const TICK_HALF = toNumber(HALF_TICK);
@@ -55,10 +36,8 @@ interface Jump {
   seq: number;
 }
 
-/** Where the line's parts go, in cells from the object's top-left corner. Tick positions stay exact. */
 interface Geometry {
   spacing: Rational;
-  /** x of tick 0. */
   x0: Rational;
   lineY: number;
   labelH: number;
@@ -67,10 +46,8 @@ interface Geometry {
   h: number;
 }
 
-/** How a line writes its values: the form, and the denominator every fraction label uses. */
 interface LabelStyle {
   form: NumberForm;
-  /** The line counts in these parts: "2/6" on a line in sixths. */
   unit: number;
 }
 
@@ -78,7 +55,6 @@ export interface NumberLineState extends LabelStyle {
   min: Rational;
   tick: Rational;
   count: number;
-  /** Ticks labelled when the line was drawn; `put` labels the others. */
   shown: boolean[];
   put: Record<number, { seq: number; ink: Ink }>;
   jumps: Jump[];
@@ -89,13 +65,11 @@ export interface NumberLineState extends LabelStyle {
 
 const valueAt = (state: Pick<NumberLineState, "min" | "tick">, i: number) => add(state.min, times(state.tick, i));
 
-/** A value's tick on the line, or null when no tick shows it. */
 function tickOf(state: NumberLineState, v: Rational): number | null {
   const k = div(sub(v, state.min), state.tick);
   return isWhole(k) && k.num >= 0 && k.num < state.count ? k.num : null;
 }
 
-/** How the line writes a value: whole numbers plainly, others as a decimal, an improper fraction or a mixed number in the line's unit. */
 function labelOf({ form, unit }: LabelStyle, v: Rational): NumberParts {
   const sign = v.num < 0 ? "−" : "";
   const a = rational(Math.abs(v.num), v.den);
@@ -108,10 +82,8 @@ function labelOf({ form, unit }: LabelStyle, v: Rational): NumberParts {
   return { sign, whole: null, fraction: { numerator: String(a.num * scale), denominator: String(unit) } };
 }
 
-/** A jump's size as the line writes it, with its direction: "+2/6", "−1.5". */
 const stepOf = (style: LabelStyle, size: Rational): NumberParts => ({ ...labelOf(style, size), sign: size.num < 0 ? "−" : "+" });
 
-/** A jump label as the model wrote it, with its direction sign: "1/3" and "+1/3" are both drawn "+1/3". */
 function writtenParts(read: ReadNumber, text: string): NumberParts {
   const body = text.replace(/^[+\-−]/, "");
   const sign = read.value.num < 0 ? "−" : "+";
@@ -124,7 +96,6 @@ function writtenParts(read: ReadNumber, text: string): NumberParts {
 const labelText = (state: NumberLineState, i: number) => numberText(labelOf(state, valueAt(state, i)));
 const tickX = (geo: Geometry, i: number) => toNumber(add(geo.x0, times(geo.spacing, i)));
 const isShown = (state: NumberLineState, i: number) => state.shown[i] || i in state.put;
-/** The height jump arcs start and end at: half way up the tick. */
 const arcY = (geo: Geometry) => geo.lineY - TICK_HALF / 2;
 
 function labelBox(state: NumberLineState, i: number): { layout: NumberLayout; rect: Rect } {
@@ -132,7 +103,6 @@ function labelBox(state: NumberLineState, i: number): { layout: NumberLayout; re
   return { layout, rect: { x: tickX(state.geo, i) - layout.w / 2, y: state.geo.lineY + TICK_HALF + INSET, w: layout.w, h: layout.h } };
 }
 
-/** A number the model wrote, or why it cannot be read: unreadable text is an invalid command, a 0 denominator is not allowed. */
 function readValue(text: string, what: string): ReadNumber | RefusalBody {
   const r = readNumber(text);
   return isRefusal(r) ? { ...r, reason: `${what}: ${r.reason}` } : r;
@@ -167,12 +137,9 @@ function create(cmd: NumberLineCommand, ctx: Ctx): { state: NumberLineState; siz
   const labels: LineLabels = cmd.labels ?? "all";
   const shown = Array.from({ length: count }, (_, i) => labels === "all" || (labels === "ends" && (i === 0 || i === count - 1)) || (labels === "wholes" && isWhole(valueAt(base, i))));
   const layouts = Array.from({ length: count }, (_, i) => layoutNumber(labelOf(style, valueAt(base, i)), LABEL_SIZE));
-  // The labels, and the signs of jump labels.
   const cannot = refuseMissing(ctx.glyphs, Array.from({ length: count }, (_, i) => numberChars(labelOf(style, valueAt(base, i)))).join("") + "+−");
   if (cannot) return cannot;
 
-  // Room for the widest label under each tick, and for the end labels inside the line's box. Exact, so a line that
-  // needs 40 cells takes 40, and its ticks sit where the math puts them.
   const widest = layouts.map((l) => l.exact.w).reduce(max);
   const labelH = layouts.map((l) => l.exact.h).reduce(max);
   const spacing = max(MIN_SPACING, add(widest, LABEL_ROOM));
@@ -188,9 +155,6 @@ function create(cmd: NumberLineCommand, ctx: Ctx): { state: NumberLineState; siz
   return { state, size: { w, h } };
 }
 
-// ---------- jumps ----------
-
-/** A jump's arc (the shaft, then the arrowhead's two strokes) and its label box, in a lane. */
 function jumpShape(state: NumberLineState, j: Pick<Jump, "from" | "to" | "lane" | "label">): { lines: Point[][]; label: Rect | null; layout: NumberLayout | null } {
   const { geo } = state;
   const dir = Math.sign(j.to - j.from);
@@ -198,7 +162,6 @@ function jumpShape(state: NumberLineState, j: Pick<Jump, "from" | "to" | "lane" 
   const from: Point = [tickX(geo, j.from) + dir * INSET, y];
   const to: Point = [tickX(geo, j.to) - dir * INSET, y];
   const apex = geo.lineY - FIRST_RISE - j.lane * geo.laneH;
-  // A quadratic curve peaks halfway between its ends and its control point.
   const lines = curvedArrow(from, [(from[0] + to[0]) / 2, 2 * apex - y], to);
   if (!j.label) return { lines, label: null, layout: null };
   const layout = layoutNumber(j.label, LABEL_SIZE);
@@ -206,17 +169,10 @@ function jumpShape(state: NumberLineState, j: Pick<Jump, "from" | "to" | "lane" 
   return { lines, label: { x, y: apex - INSET - layout.h, w: layout.w, h: layout.h }, layout };
 }
 
-/** How near a tick both jumps start or end at their arcs may touch, in cells: they rise together there, as on paper. */
 const SHARED_REACH = 0.5;
 
-/**
- * True when two jumps' arcs or labels meet. The arcs (shaft and arrowhead) never cross. They may touch only within
- * `SHARED_REACH` of a tick both jumps start or end at, where they fan out of one point. Beyond that every part of one
- * arc keeps off all of the other, and beyond twice that it keeps the usual clearance.
- */
 function jumpsMeet(state: NumberLineState, a: Jump, b: Jump): boolean {
   const pad = (r: Rect): Rect => ({ x: r.x - INSET, y: r.y - INSET, w: r.w + 2 * INSET, h: r.h + 2 * INSET });
-  // Each shared tick, at the height the arcs leave it (they start a little to its side).
   const shared = [a.from, a.to].filter((t) => t === b.from || t === b.to).map((t): Point => [tickX(state.geo, t), arcY(state.geo)]);
   const traces = (lines: Point[][]): Trace[] => lines.map((pts) => ({ pts, width: ARC_WIDTH }));
   const beyond = (lines: Point[][], reach: number) => traces(lines.flatMap((pts) => clipOutside(pts, shared, reach)));
@@ -265,8 +221,6 @@ function jump(state: NumberLineState, cmd: JumpCommand, ctx: Ctx): NumberLineSta
   return refuse("no_room", `The ${LANES} jump lanes over this part of the line are full: remove a jump first, or draw a new line.`);
 }
 
-// ---------- the representation ----------
-
 function targets(state: NumberLineState, objectId: string): LocalTarget[] {
   const { geo } = state;
   const ends = `${labelText(state, 0)} to ${labelText(state, state.count - 1)}`;
@@ -287,7 +241,6 @@ function targets(state: NumberLineState, objectId: string): LocalTarget[] {
       label: `${objectId} at ${labelText(state, i)}`,
       writable: !isShown(state, i),
       value: isShown(state, i) ? labelText(state, i) : null,
-      // A gap under the label, so an arrow that ends below the tick keeps clear of the label it will get.
       rect: { x: tickX(geo, i) - half, y: geo.lineY - TICK_HALF - 0.05, w: 2 * half, h: rect.y + rect.h + INSET - (geo.lineY - TICK_HALF - 0.05) },
     });
   }
@@ -306,10 +259,8 @@ function targets(state: NumberLineState, objectId: string): LocalTarget[] {
   return out;
 }
 
-/** Labels a tick in the line's own form. A value, when given, must be the tick's; with none, the line writes its own. */
 function put(state: NumberLineState, target: Target, value: string | undefined, ink: Ink | undefined, ctx: Ctx): NumberLineState | RefusalBody {
   if (target.part !== "value") return refuse("not_writable", "Put writes a label under a tick: name the tick by its value.");
-  // The target's value is already a name in lowest terms (the parser and the summary give it so).
   const i = Array.from({ length: state.count }, (_, k) => valueKey(valueAt(state, k))).indexOf(target.value);
   if (i < 0) return refuse("unknown_target", `${target.value} is not on a tick of this line.`);
   if (isShown(state, i)) return refuse("already_written", `The tick at ${labelText(state, i)} is already labelled.`);
@@ -351,10 +302,6 @@ function draw(state: NumberLineState, objectId: string, ctx: Ctx): LocalStroke[]
   return out;
 }
 
-/**
- * Later jumps go in the lanes above the line, kept as a box. Later labels are known now, so they are the strokes of the
- * labels not written yet: an arrow to a tick keeps clear of the label it will get, so that label can still be written.
- */
 function reserved(state: NumberLineState, objectId: string, ctx: Ctx): Reserved {
   const { geo } = state;
   const now = new Set(draw(state, objectId, ctx).map((s) => s.key));

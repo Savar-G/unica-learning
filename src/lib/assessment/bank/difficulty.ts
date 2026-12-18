@@ -1,15 +1,3 @@
-// How hard each template in the banks is for a child at that template's grade: easy, medium or hard (D-282). The
-// session uses it to order each stage of the test easy to hard, so a child settles in on the easiest questions of that
-// grade. It never changes a score or a route.
-//
-// These are first ratings, made from sample questions before there were real results (5 finished tests when they were
-// made). Rated against the other templates at the same grade:
-//   easy: one step, the most familiar skill of the grade, friendly numbers, a direct instruction, little reading.
-//   medium: a typical grade-level question: one or two steps, or a short word problem whose operation is obvious.
-//   hard: several steps, choosing the operation, working backward, reasoning about why, or a tempting wrong answer.
-// Correct a rating by moving its id to another list. Replace these with percent correct once there is enough data.
-//
-// 185 easy, 281 medium and 162 hard. A test in bank-coverage.test.ts fails when a template has no rating.
 import type { Difficulty } from "../types";
 import { UPPER_DIFFICULTY } from "./upper-grades";
 

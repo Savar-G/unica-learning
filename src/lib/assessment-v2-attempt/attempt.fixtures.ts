@@ -1,8 +1,3 @@
-// Test fixtures of the attempt tracer: a frozen synthetic bank, and a fake PostgREST server for the two attempt tables
-// (plus children, workbooks and child_bank_state for parent starts and claims) with the migration's unique keys (23505,
-// including one open attempt per child), filters, foreign-key cascades, the two unclaimed-cleanup functions (migration
-// 20261204172500) and the four atomic functions (migration 20261204183500) and the resume-email claim (20261204193500, global window 20261204201200), behind a real supabase-js client, plus a
-// client that marks test families. Each function runs to its end without an await, as its one transaction.
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
@@ -38,7 +33,6 @@ export async function importAndFreeze(store: MemoryBankStore, draft: Rec): Promi
   if (!frozen.ok) throw new Error(frozen.problems.join("\n"));
 }
 
-/** Levels "2" and "3", frozen. Returns the bank and the drafts (to freeze again). */
 export async function frozenBank(): Promise<{ bank: MemoryBankStore; two: Rec; three: Rec }> {
   const bank = memoryBankStore();
   const two = levelDraft("two", "2", { 8: ["2-7"] });
@@ -48,7 +42,6 @@ export async function frozenBank(): Promise<{ bank: MemoryBankStore; two: Rec; t
   return { bank, two, three };
 }
 
-/** Level two again with the test rows of its last topic reversed: a new snapshot with another content hash. */
 export function reorderedLastTopic(draft: Rec): Rec {
   const again = structuredClone(draft);
   const last = recs(again.topics)[19];
@@ -60,17 +53,12 @@ export interface FakeAttemptsDb {
   db: SupabaseClient;
   attempts: Rec[];
   answers: Rec[];
-  /** assessment_v2_resume_sends: one row per resume-link send in the global window (id and claimed_at only). */
   resumeSends: Rec[];
-  /** Rows the parent start reads: children, workbooks, child_bank_state (shares children/workbooks with top-level fields). */
   family: { children: Rec[]; workbooks: Rec[]; child_bank_state: Rec[] };
   children: Rec[];
   workbooks: Rec[];
-  /** Family deletion: the foreign keys remove the parent's children, attempts and answers. */
   deleteParent(parentId: string): void;
-  /** Child deletion: the foreign keys remove the child's attempts and answers. */
   deleteChild(parentId: string, childId: string): void;
-  /** The query of every PATCH sent, in order (filters as PostgREST receives them). */
   patches: { table: string; params: URLSearchParams }[];
 }
 
@@ -78,22 +66,17 @@ const ATTEMPT_DEFAULTS = {
   status: "in_progress", last_answer_at: null, completed_at: null, result: null, flags: null, facts: null, parent_id: null, child_id: null, claimed_at: null, report_only: false, created_child_on_claim: null, resume_email_count: 0,
 };
 
-/** A JSON null stored in a jsonb column: PostgREST sends it as null, `::text` gives "null", and `is.null` never matches it. */
+// External (PostgreSQL / PostgREST): returns both SQL NULL and 'null'::jsonb as JSON null while SQL IS NULL does not match 'null'::jsonb.
 export const JSONB_NULL: Rec = Object.freeze({ jsonbNull: true });
 
-/** A jsonb value stored as this exact text, as Postgres keeps it (a number written `1.0` stays `1.0` in `::text`). */
+// External (PostgreSQL jsonb / JS Number): jsonb compares numbers as exact numeric whereas JSON.parse rounds values like 1.00000000000000001 to 1.
 export class JsonbText {
   constructor(readonly text: string) {}
 }
 
-/** A stored jsonb column as JSON. */
 const jsonOf = (value: unknown): unknown => (value === JSONB_NULL ? null : value instanceof JsonbText ? JSON.parse(value.text) : value);
 const isJsonPath = (col: string) => col.includes("->") && !col.includes("->>");
 
-/**
- * A column, a `column->>key` text field of a JSON column (null when the column or the key is missing), or a
- * `column->key` jsonb field (undefined when missing).
- */
 function valueAt(row: Rec, col: string): unknown {
   if (isJsonPath(col)) {
     const [column, field] = col.split("->");
@@ -108,7 +91,6 @@ function valueAt(row: Rec, col: string): unknown {
   return typeof json === "object" && json !== null && field in json ? String((json as Rec)[field]) : null;
 }
 
-/** A decimal number's text in one form (no sign on 0, no leading zeros, no trailing zeros after the point), or null. */
 function decimalText(text: string): string | null {
   const found = /^(-?)([0-9]+)(?:\.([0-9]*))?$/.exec(text);
   if (!found) return null;
@@ -118,10 +100,7 @@ function decimalText(text: string): string | null {
   return `${sign}${whole}${fraction ? `.${fraction}` : ""}`;
 }
 
-/**
- * A number field of a jsonb value stored as text, as Postgres compares it: exactly (numeric), never rounded as a
- * double (`1.00000000000000001` is not 1; `1.0` is). Undefined when the field is not a number in the stored text.
- */
+// External (PostgreSQL jsonb / JS Number): jsonb compares numbers as exact numeric whereas JSON.parse rounds precision beyond 53 bits.
 function storedNumberEquals(row: Rec, col: string, filter: string): boolean | undefined {
   const [column, field] = col.split("->");
   const stored = row[column];
@@ -132,7 +111,6 @@ function storedNumberEquals(row: Rec, col: string, filter: string): boolean | un
   return want !== null && decimalText(raw) === want;
 }
 
-/** Rows matching every `col=eq.value` filter of the query; a `column->key` filter compares jsonb values (1.0 = 1). */
 function matches(row: Rec, params: URLSearchParams): boolean {
   for (const [col, filter] of params) {
     if (["select", "order", "offset", "limit", "columns"].includes(col)) continue;
@@ -157,7 +135,6 @@ function matches(row: Rec, params: URLSearchParams): boolean {
   return true;
 }
 
-/** One selected column: `column`, `alias:column` or `alias:column::text` (a jsonb column as Postgres prints it). */
 function selected(row: Rec, item: string): [string, unknown] {
   const found = /^(?:(\w+):)?(\w+)(?:::(\w+))?$/.exec(item);
   if (!found || (found[3] !== undefined && found[3] !== "text")) throw new Error(`select ${item} is not modelled`);
@@ -173,7 +150,6 @@ function pick(row: Rec, select: string | null): Rec {
   return Object.fromEntries(select.split(",").map((c) => c.trim()).map((c) => selected(row, c)));
 }
 
-/** Unclaimed attempts started at or before the cutoff, oldest first (the cleanup functions' rows). */
 const expiredUnclaimed = (attempts: Rec[], cutoff: string) =>
   attempts.filter((a) => a.parent_id === null && Date.parse(String(a.started_at)) <= Date.parse(cutoff))
     .sort((a, b) => Date.parse(String(a.started_at)) - Date.parse(String(b.started_at)));
@@ -189,7 +165,6 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
   const childBankState: Rec[] = [];
   const family: FakeAttemptsDb["family"] = { children, workbooks, child_bank_state: childBankState };
   const tables: Record<string, Rec[]> = { assessment_v2_attempts: attempts, assessment_v2_answers: answers, ...family };
-  /** Removes rows in place, then the answers whose attempt went (on delete cascade). */
   const remove = (rows: Rec[], gone: (row: Rec) => boolean) => {
     for (let i = rows.length - 1; i >= 0; i--) if (gone(rows[i])) rows.splice(i, 1);
     const ids = new Set(attempts.map((a) => a.id));
@@ -206,7 +181,6 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
   const hasV2Book = (parentId: unknown, childId: unknown) =>
     workbooks.some((w) => w.parent_id === parentId && w.child_id === childId && w.generator === "v2")
     || childBankState.some((s) => s.parent_id === parentId && s.child_id === childId);
-  /** assessment_v2_attempts_one_open_per_child: true when the row would be a second open attempt of its child. */
   const secondOpen = (row: Rec) => row.child_id !== null && row.child_id !== undefined && row.status === "in_progress"
     && attempts.some((a) => a !== row && a.id !== row.id && a.child_id === row.child_id && a.status === "in_progress");
   const RPC: Record<string, (args: Rec) => unknown> = {
@@ -291,7 +265,10 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
       if (selected !== null) {
         const child = children.find((c) => c.id === selected && c.parent_id === parentId);
         if (!child) return { status: "child_not_found", children: choices() };
-        Object.assign(child, profile);
+        Object.assign(child, profile, {
+          math_feeling: profile.math_feeling ?? child.math_feeling,
+          math_help: profile.math_help ?? child.math_help,
+        });
         childId = child.id;
         reportOnly = hasV2Book(parentId, childId);
       } else {
@@ -386,7 +363,6 @@ export function fakeAttemptsDb(): FakeAttemptsDb {
   return { db, attempts, answers, resumeSends, family, children, workbooks, deleteParent, deleteChild, patches };
 }
 
-/** A secret-key client whose test_accounts holds `testParent` and admin_users holds `admin`. */
 export function markedDb(testParent: string, admin: string): SupabaseClient<Database> {
   const fetch = async (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : String(input));

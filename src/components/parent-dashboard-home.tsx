@@ -22,12 +22,10 @@ import { CURRICULA, type CurriculumId } from "@/lib/signup";
 import { stateFor } from "@/lib/test-attempt";
 import type { WorkbookSummary } from "@/lib/workbook-content";
 
-/** A child row as Parent home reads it, with the learning card's columns. */
 type Kid = { id: string; first_name: string; grade: number; province: CurriculumId } & LearningRow;
 
 export interface DashboardHomeProps {
   dashboard: ParentDashboard;
-  /** The shown child's Overview (#560); null for a stage with no Overview, or when it cannot be read. */
   overview: OverviewView | null;
   kids: readonly Kid[];
   addressChild: string | null;
@@ -37,7 +35,6 @@ export interface DashboardHomeProps {
   timeZone: FamilyZone;
   states: Parameters<typeof stateFor>[0];
   reportFor: (id: string, state: StartState) => string | undefined;
-  /** #771: the report of the test just done is late (reportLate in src/lib/report-late.ts). */
   lateFor: (id: string, state: StartState) => boolean;
   current: ReadonlyMap<string, WorkbookSummary>;
   chats: ReadonlyMap<string, ChatUsage>;
@@ -45,28 +42,18 @@ export interface DashboardHomeProps {
   scansEnabled: boolean;
   noticeDue: boolean;
   alerts: Parameters<typeof ParentAlerts>[0];
-  /** The prediction from each child's newest report, by child id (round r-progress-preview-5). */
   progress?: ReadonlyMap<string, HomeProgress>;
-  /** Why the product is closed, for a family whose plan stopped while the switch keeps this home open (#709). */
   note?: ReactNode;
 }
 
-/**
- * The dashboard's home (#551): before the report (#552), the test beside how it works; once a child's stage opens on the
- * Overview, one child's part of Parent home until #560 fills it. A panel with no data does not appear. A stage that opens
- * on the report never reaches this page: /account sends it there. The family's links are on the Account tab.
- */
 export function ParentDashboardHome({ dashboard, overview, kids, addressChild, phone, sent, parentEmail, timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, alerts, note, progress }: DashboardHomeProps) {
   const view = pickChild(dashboard.children, addressChild, dashboard.remembered);
   const kid = kids.find((k) => k.id === view?.id);
   const links = tabLinks(view);
-  // The tab's own name is the bottom bar and the sidebar's to say, so the Overview shows no label above the name (#1024).
   const tab = activeTab("/account", links);
   const label = tab === "overview" ? "" : (links.find((l) => l.tab === tab)?.label ?? "Your account");
   const state = kid && stateFor(states, kid.id);
-  // A sign-in link goes to the family's first child (Parent home says so too).
   const sentHere = sent && kid?.id === kids[0]?.id;
-  // The Maya tab holds chat usage and saved notes (#553). A child without it keeps them here.
   const mayaHere = !view?.tabs.includes("maya");
   const goal = kid && progress?.get(kid.id);
   const progressCard = goal && <ProgressCard progress={goal} />;
@@ -85,10 +72,6 @@ export function ParentDashboardHome({ dashboard, overview, kids, addressChild, p
       </ParentTestStart>
     );
   }
-  // Option A Home (#1003): the Overview alone. Its own parts replace the test, desk, Maya and goal rows, which the other
-  // tabs hold. Only when the Overview cannot be read, or has no part to show (a first book still in the mail), does the page
-  // keep those rows, as before, so it is never just the child's name. The child's name is the first line (#1024), with the
-  // desk button on its right (the frame's header leaves its own out on a phone by the same rule, `overviewDesk`).
   const shown = !!kid && overview?.child.id === kid.id ? overview : null;
   const home = !!shown && homeHasParts(shown);
   return (

@@ -4,6 +4,8 @@ import { redirect } from "next/navigation";
 import { pageMetadata } from "@/lib/metadata";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isPhone } from "@/lib/account-server";
+import { assessmentV2Access } from "@/lib/assessment-v2-attempt/access-server";
+import { publicStartTarget } from "@/lib/assessment-v2-attempt/cutover";
 import { SAMPLE_CHILDREN, sampleReportView } from "@/lib/sample-children";
 import { AccountSignup } from "@/components/account";
 import { ReportLevelPreview } from "@/components/report";
@@ -17,15 +19,14 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// The signup for the free online math assessment (D-082): no plan question. Every "Take free assessment" link on
-// the public site opens it (#82). The parent proves the email with a one-time code before any account data is written.
-// D-134: the three steps and a piece of the sample report come first, so the parent knows what happens before the
-// form. On a phone the form is short (no password): the test happens later on a laptop or tablet.
 export default async function Start({ searchParams }: PageProps<"/start">) {
+  const query = await searchParams;
   if (await parentId(await sessionClient())) {
-    const code = referralCode((await searchParams).referral);
+    const code = referralCode(query.referral);
     redirect(code ? `${REFERRAL_PATH}?referral=${encodeURIComponent(code)}` : "/account");
   }
+  const v2 = await publicStartTarget(process.env, query, () => assessmentV2Access(process.env, { signedIn: async () => null }));
+  if (v2) redirect(v2);
   const phone = isPhone(await headers());
   const steps = [
     {

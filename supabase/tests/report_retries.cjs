@@ -1,11 +1,3 @@
-// Local synthetic PostgreSQL proof of the report retries' rule (#771). Starts and stops its own disposable cluster. No
-// network or hosted credentials. It loads the production migrations report_retries and report_retry_send_check whole
-// (with the family write fence they use) over a reduced fixture of the tables they read, then:
-//   1. runs report_retries.sql, the hosted probe: send at 47 h 59 min, nothing at 48 h 1 min, a test family, a team
-//      account, a 9-minute test, a family being deleted, the bound and the give-up, and the send-time check;
-//   2. claims one test from two sessions at once: the second waits for the first's row lock, then gets nothing;
-//   3. claims one give-up from two sessions at once: one alert claim.
-// Run: node supabase/tests/report_retries.cjs (REPORT_RETRIES_PG_BIN names another PostgreSQL bin folder).
 const { mkdtempSync, mkdirSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');
@@ -35,7 +27,6 @@ const pending = (promise, ms = 300) => Promise.race([promise.then(() => 'done'),
   execFileSync(join(bin, 'pg_ctl'), ['-D', join(dir, 'data'), '-l', join(dir, 'postgres.log'), '-o', `-k ${socket} -h '' -p 55771`, '-w', 'start'], { stdio: 'ignore' });
   started = true;
   pool = new Pool({ host: socket, port: 55771, database: 'postgres', user: process.env.USER, max: 8 });
-  // The reduced fixture: only the columns the functions and the probe use, with the same keys and cascades.
   await pool.query(`create role anon; create role authenticated; create role service_role bypassrls;
     create schema auth; create table auth.users(id uuid primary key, email text);
     create table public.parents(id uuid primary key references auth.users on delete cascade, name text not null, email text not null, postal text, deletion_requested_at timestamptz);
@@ -58,7 +49,6 @@ const pending = (promise, ms = 300) => Promise.race([promise.then(() => 'done'),
     assert.equal((await pool.query('select count(*)::int n from public.report_retries')).rows[0].n, 0);
   });
 
-  /** A real family's test finished `age` ago, with no report. */
   const finished = async (age) => {
     const { rows: [r] } = await pool.query(`with u as (insert into auth.users(id) values (gen_random_uuid()) returning id),
       p as (insert into public.parents(id, name, email) select id, 'Probe', id::text || '@example.invalid' from u returning id),
@@ -70,7 +60,6 @@ const pending = (promise, ms = 300) => Promise.race([promise.then(() => 'done'),
   const claim = (db, id) => db.query('select * from public.claim_report_retry($1, $2, $3, 4, $4)', [id, ...AGES, DELAYS]);
 
   await test('two sessions claim one test at once: the second waits for the row lock, then gets nothing', async () => {
-    // A test whose first retry is done and whose delay has passed: only the row lock keeps the second claim out.
     const id = await finished('2 hours');
     await claim(pool, id);
     await pool.query("update public.report_retries set next_at = clock_timestamp() - interval '1 second' where assessment_id = $1", [id]);

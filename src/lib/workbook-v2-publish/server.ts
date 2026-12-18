@@ -7,16 +7,12 @@ import { vercelAssets } from "@/lib/workbook-v2/render/vercel";
 import type { JobDeps } from "./job";
 import { v2Files, v2PublishStore } from "./supabase-store";
 
-// The seams of the v2 book job on the server: Supabase with the secret key, the pinned Typst (the staged linux program in
-// a Vercel function, the installed one on a laptop), the clock, and random ids and QR tokens.
-
-/** The job's seams, or null when the secret key is not set. */
-export function serverDeps(): JobDeps | null {
+export function serverDeps(o: { testFamiliesOnly?: boolean } = {}): JobDeps | null {
   const db = adminClient();
   if (!db) return null;
   return {
     historyWriter: process.env.WORKBOOK_V2_COMPACT_HISTORY === "on" ? "compact" : "legacy",
-    store: v2PublishStore(db),
+    store: v2PublishStore(db, { testFamiliesOnly: o.testFamiliesOnly }),
     files: v2Files(db),
     renderer: () => openRenderer(process.env.VERCEL ? vercelAssets(process.cwd()) : projectAssets(process.cwd(), homedir(), process.platform, process.arch)),
     now: () => new Date(),

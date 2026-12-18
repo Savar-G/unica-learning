@@ -2,8 +2,6 @@ import type { Answer } from "../../contract";
 import { expressionIn, line, said } from "../fraction-facts";
 import { choiceLimit, rangeLimit, type Rows, type ShapeRegistration } from "../shape-registration";
 
-// Quadratic equations with rational solutions, read the way a child reads them: every printed equation is solved again
-// from its own text with exact fractions, and the space is made by solving backwards from chosen solutions.
 type Fraction = readonly [top: bigint, bottom: bigint];
 const big = BigInt;
 const gcdOf = (a: bigint, b: bigint): bigint => (b === big(0) ? (a < big(0) ? -a : a) : gcdOf(b, a % b));
@@ -14,7 +12,6 @@ const reduced = (top: bigint, bottom: bigint): Fraction => {
 const plus = ([a, b]: Fraction, [c, d]: Fraction): Fraction => reduced(a * d + c * b, b * d);
 
 interface Parsed { a: number; b: number; c: number }
-/** The whole-number equation that the printed text says, or null. */
 function parse(equation: string): Parsed | null {
   const sides = equation.split("=");
   if (sides.length !== 2) return null;
@@ -35,7 +32,6 @@ function parse(equation: string): Parsed | null {
   return { a, b, c };
 }
 
-/** The solutions of a x^2 + b x + c = 0 as the answer text, or null when they are not rational and distinct. */
 function solve({ a, b, c }: Parsed): string | null {
   const discriminant = b * b - 4 * a * c;
   const root = Math.round(Math.sqrt(discriminant));
@@ -45,7 +41,6 @@ function solve({ a, b, c }: Parsed): string | null {
   return found.map(([top, bottom]) => (bottom === big(1) ? String(top) : `${top}/${bottom}`)).join(", ");
 }
 
-/** The factors of the whole-number equation, one for each solution and the number left in front. */
 function working({ a, b, c }: Parsed, value: string): readonly [string, string] {
   const content = [a, b, c].reduce((n, m) => Number(gcdOf(big(n), big(m))), 0);
   const parts = value.split(", ").map(text => text.split("/").map(Number));
@@ -73,7 +68,6 @@ for (const r of nonzero) for (const s of nonzero.filter(n => n > r)) {
   record(`${lead(signed(c))}${signed(b, "x")}+x^2=0`, "rearranged", size);
   record(b === 0 ? `x^2=${-c}` : `x^2${signed(c)}=${lead(signed(-b, "x"))}`, "rearranged", size);
 }
-// a x^2 + b x + c = 0 with a from 2 to 5: by its solutions, a number of the form n/d with n up to 9 in size.
 const reducedRoots = (a: number, b: number, c: number) => {
   const text = solve({ a, b, c });
   return text?.split(", ").map(part => part.split("/").map(Number) as [number, number?]) ?? null;
@@ -88,7 +82,6 @@ for (let a = 2; a <= 5; a++) for (let b = -30; b <= 30; b++) for (let c = -30; c
   const primitive = content === 1 && denominators[0] * denominators[1] === a;
   if (wholeMultiple || primitive) record(`${lead(signed(a, "x^2"))}${signed(b, "x")}${signed(c)}=0`, "leading", a);
 }
-// A whole-number equation divided by the number that clears what is printed.
 const over = (top: number, clearer: number, letters: string) => {
   if (top === 0) return "";
   const g = Number(gcdOf(big(Math.abs(top)), big(clearer))), [n, d] = [top / g, clearer / g];

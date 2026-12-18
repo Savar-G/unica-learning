@@ -1,4 +1,3 @@
-// B1b: Maya's lines for compare, sum and build, and the honest close. Synthetic numbers only.
 import { describe, expect, it, vi } from "vitest";
 import { allLineTexts, packageLines, spokenOffer, type LineOffer } from "./lines";
 import { createSession, fallbacks, learningEvent, step, turnWordLimit, type Session } from "./session";
@@ -15,7 +14,6 @@ const made = (stored: QuestionPackage): OperationPackage => {
   if (!r || "held" in r) throw new Error(`held: ${stored.text}`);
   return r.package as OperationPackage;
 };
-// The longest real shapes: six digits and the two longest place names.
 const COMPARE = made(storedCompare({ step: 2, n0: 987654, place: "hundred thousands", second: "ten thousands", page: 62, question: 12 }));
 const SUM = made(storedSum({ step: 2, n0: 987654, place: "hundred thousands", second: "ten thousands", page: 62, question: 12 }));
 const BUILD = made(storedBuild({ wholes: 6, tenths: 4, page: 62, question: 12 }));
@@ -41,7 +39,6 @@ describe("B1b's lines", () => {
     for (const p of ALL) {
       const l = packageLines(p);
       const offers = [...l.stepIds.flatMap((id) => [...l.help(id), ...l.rightStep(id), ...l.notYet(id)]), ...l.help("result"), ...l.notYet("result"), ...l.answerRight(), ...l.closeUnsolved(), ...l.exampleIntro(),
-        // The printed sentence read aloud (question.read) is the book's own words, not a new line.
         ...l.question().filter((o) => o.line !== "question.read")];
       const long = offers.flatMap((o) => o.texts).filter((t) => speechWords(t) > turnWordLimit({ grade: 3 }));
       expect(long).toEqual([]);

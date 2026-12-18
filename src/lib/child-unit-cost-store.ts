@@ -1,5 +1,3 @@
-// The Supabase reader of the cost per child (child-unit-cost.ts): two admin-only database functions with the admin's own
-// session (migration admin_child_unit_cost). Server only: the page imports it. Two calls a page load, no polling.
 import type { AdminSession } from "@/lib/admin-store";
 import { parseFamilies, parseSums, type UnitCostReader } from "@/lib/child-unit-cost";
 

@@ -21,7 +21,6 @@ const entries = modes
               : top + "/" + (mode === "scaled" ? `(2${radical})` : radical);
         const denominator = (mode === "scaled" ? 2 : 1) * b;
         const resultSquared = (rootTop ? n : n * n) * b;
-        // Enumerate reduced coefficients. Cross multiplication proves the candidate exactly.
         let value = "";
         for (let d = 1; d <= denominator && !value; d++) {
           for (let c = 12; c >= 1; c--) {

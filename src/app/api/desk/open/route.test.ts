@@ -1,8 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// Opening the desk (#301) and the Maya notice (#529), through the route's POST export. A family with Maya open reads the
-// notice on the parent's side, before the device becomes the child's desk.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const NOTICE = "5f5f5f5f-5f5f-4555-8555-5f5f5f5f5f5f";

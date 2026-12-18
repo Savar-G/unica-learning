@@ -1,4 +1,3 @@
-// An invented level for the tests of this folder: source "demo", level "Z", Unica level 9. No real page is in here.
 import { buildEvidence } from "@/lib/reference-method/evidence";
 import { add, makeContents, makeExample, makeItem, makePage, statusesOf } from "@/lib/reference-method/test-records";
 import type { TopicMethodRecord } from "@/lib/reference-method/types";
@@ -16,8 +15,6 @@ export interface DemoLevel {
   statusByRef: Map<string, TranscriptStatus>;
 }
 
-// Every topic has a page on its fifth sheet. Topics other than `withoutOpener` also have their opener, which shows a
-// worked example of its step.
 export function demoLevel(opts: { withoutOpener?: number[]; statuses?: Record<string, TranscriptStatus>; extra?: PageRecord[]; contents?: ContentsRecord } = {}): DemoLevel {
   const pages: PageRecord[] = [];
   for (let topic = 1; topic <= TOPICS_PER_LEVEL; topic += 1) {
@@ -34,7 +31,6 @@ export function demoLevel(opts: { withoutOpener?: number[]; statuses?: Record<st
   return { records, statusByRef: statusesOf(records, opts.statuses) };
 }
 
-// Method records with the facts of code and a short summary that cites the first page with facts.
 export function demoMethods(level: DemoLevel, topics?: number[]): TopicMethodRecord[] {
   return (topics ?? Array.from({ length: TOPICS_PER_LEVEL }, (_, i) => i + 1)).map((topic) => {
     const built = buildEvidence({ key: { source: DEMO.source, level: DEMO.level, topic }, ...level, includeMachineRead: false });
@@ -45,7 +41,6 @@ export function demoMethods(level: DemoLevel, topics?: number[]): TopicMethodRec
   });
 }
 
-// A ladder that keeps every rule: sheet 1a an example, sheets 9 and 10 word sheets, photographed fronts observed.
 export function validLadder(map: TopicMap): Ladder {
   const lines: LadderLine[] = [];
   for (const entry of map.topics) {
