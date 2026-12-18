@@ -1,5 +1,4 @@
 import { scanContentBounds } from "@/lib/scan-answer-reach";
-// File, calibration, planning, execution, and replay I/O helpers for physical scan-marking evaluation.
 import { constants } from "node:fs";
 import { lstat, mkdir, open, readdir, realpath } from "node:fs/promises";
 import { basename, resolve } from "node:path";
@@ -19,7 +18,6 @@ import { runComparisonPhoto, type EvaluationBudget, type EvaluationJournal } fro
 import { FROZEN_KIT, PHYSICAL_MODELS, PHYSICAL_VERSION, physicalDevices, physicalModels, assertPhysicalFrame, physicalCreditPreflight, physicalEstimate, physicalEstimateLines, physicalFixedReport, physicalFixedSideBySide, physicalPhotoId, physicalReport, reviewedPhysicalStates, physicalScoringInput, physicalSettings, physicalSideBySide, physicalTruth, truthTemplate, validateMapping, writeTruthCsv, type PhysicalMapping, type PhysicalPage, type PhysicalPhoto, type PhysicalDevice, type PhysicalSet, type PhysicalState } from "@/lib/scan-marking-physical";
 import { durableJson, fileJournal, loadComparisonAssets, rpcEvaluationBudget } from "@/lib/scan-marking-comparison-io";
 
-// Paths resolved by the launcher are supplied explicitly because the bundled file lives in a temporary directory.
 export const SOURCE_FILES = ["scripts/scan-marking-physical.mjs", "scripts/scan-marking-physical-cli.ts", "src/lib/scan-marking-physical.ts", "src/lib/scan-marking.ts", "src/lib/scan-marking-ai.ts", "src/lib/scan-marking-comparison.ts", "src/lib/scan-marking-comparison-run.ts", "scripts/scan-marking-comparison-cli.ts", "src/lib/scan-calibration.ts", "src/lib/scan-photo-image.ts", "src/lib/scan-marking-regions.ts", "src/lib/workbook-v2/contract.ts", "src/lib/scan-observation.ts", "src/lib/workbook-print-contract.ts", "src/lib/ai-openrouter.ts", "src/lib/ai-client.ts", "data/scan-marking-models.json", "data/scan-marking-physical-reviewed-evidence-20261107.json", "data/scan-marking-physical-reviewed-evidence-20261114.json", "supabase/migrations/20261107_scan_marking_physical_evaluation.sql", "package-lock.json"];
 export async function regularBytes(path: string, max = 25 * 1024 * 1024): Promise<Buffer> {
   const file = await open(path, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -57,7 +55,6 @@ export async function loadPhysicalKit(path: string) {
   const printed = new Map<number, Raster>();
   for (const [index, page] of book.pages.entries()) {
     if (!page.printContract || !page.image || printContractProblem(page.printContract, { workbookId: book.id, page: page.number, image: page.image })) throw Error("invalid-measured-print-contract");
-    // The original build wrote page-N.png. Never resolve its Storage path or render again.
     const bytes = await regularBytes(resolve(root, `page-${page.number}.png`));
     if (hashBytes(bytes) !== page.printContract.fingerprints.image) throw Error("frozen-print-image-changed");
     const decoded = await raster(bytes);
@@ -73,7 +70,6 @@ export async function loadPhysicalKit(path: string) {
   return { book, pages, revision, printed, draftSha256: hashBytes(draftBytes) };
 }
 
-/** Public geometry interfaces only. There is no rectangular resize to force a page to fit. */
 export async function calibratePhysicalPhoto(raw: Uint8Array, page: WorkbookInput["pages"][number], revision: string, printed: Raster, others: readonly Raster[]) {
   const normalized = await normalizeScanPhoto(raw);
   if (normalized.token !== page.qrToken) throw Error("wrong-page-qr");
@@ -82,7 +78,6 @@ export async function calibratePhysicalPhoto(raw: Uint8Array, page: WorkbookInpu
   const writing = page.questions.flatMap(q => (q.regions ?? []).flatMap(r => r.box ? [r.box] : []));
   const result = calibratePhoto({ photo, printed, contract, pageLink: pageUrl(page.qrToken), writing });
   if (result.status !== "calibrated") throw Error(`calibration:${result.reason}`);
-  // The frozen kit is measured on photos that hold all four marks: a page placed by its QR code (#912) is not one of them.
   if (result.calibration.placedBy === "qr") throw Error("calibration:marks-missing");
   const sheet = sheetChecker({ photo, printed, transform: result.calibration.transform, writing, sheet: result.calibration })(others);
   if (sheet.verdict !== "this-page") throw Error(`sheet:${sheet.verdict}`);
@@ -150,8 +145,6 @@ export async function preparePhysical(options: { kit: string; photos: string; tr
 export async function writeBytes(path: string, bytes: Uint8Array) { const file = await open(path, "wx", 0o600); try { await file.writeFile(bytes); await file.sync(); } finally { await file.close(); } }
 
 export interface PhysicalPlan { version: typeof PHYSICAL_VERSION; owner: string; source: Record<string, string>; setHash: string; settings: ReturnType<typeof physicalSettings>; evidences: EndpointEvidence[]; requests: { photo: string; image: string; request: string }[]; fixed: { manifest: string; photos: { photo: string; image: string; request: string }[] } | null }
-// Import specifiers depend solely on a file's exact content bytes (keyed by SHA-256). Every call still reads and
-// hashes the live bytes from disk, so any on-disk change immediately invalidates the parsed entry.
 const IMPORTS_BY_HASH = new Map<string, readonly string[]>();
 
 async function sourceHashes(root: string) {
@@ -163,7 +156,6 @@ async function sourceHashes(root: string) {
     const contentHash = hashBytes(bytes);
     hashes.set(path, contentHash);
     if (!/\.[cm]?tsx?$/.test(path)) return;
-    // Bind transitive local source too, including the fraction reader and checked-package logic.
     let imports = IMPORTS_BY_HASH.get(contentHash);
     if (!imports) {
       const foundImports: string[] = [];
@@ -191,7 +183,6 @@ async function sourceHashes(root: string) {
   for (const file of SOURCE_FILES) await visit(resolve(root, file));
   return Object.fromEntries([...hashes].map(([p, hash]) => [p.slice(resolve(root).length + 1), hash]).sort(([a], [b]) => a.localeCompare(b)));
 }
-/** The saved v7 photos and frames for prompt v8. The copy is the bound input of this run. */
 export async function prepareFixedSet(source: string, out: string): Promise<ComparisonManifest> {
   const folder = await directory(source), bytes = await regularBytes(resolve(folder, "manifest.json"));
   if (hashBytes(bytes) !== FIXED40_V7_MANIFEST_SHA256) throw Error("fixed-set-identity");
@@ -200,7 +191,6 @@ export async function prepareFixedSet(source: string, out: string): Promise<Comp
   for (const p of manifest.photos) await writeBytes(resolve(target, p.image.path), await regularBytes(resolve(folder, p.image.path)));
   for (const name of ["synthetic-draft.json", "fixture-manifest.json", "rendered-workbook.json"]) await writeBytes(resolve(target, name), await regularBytes(resolve(folder, name)));
   await durableJson(resolve(target, "manifest.json"), manifest, true);
-  // The existing loader checks every image, frame and source hash, and the strict manifest rules.
   return (await loadComparisonAssets(resolve(target, "manifest.json"))).manifest;
 }
 export async function sealPhysicalPlan(out: string, set: PhysicalSet, root: string, maxMicros: number, fixed: ComparisonManifest | null = null, models: readonly ComparisonModel[] = PHYSICAL_MODELS) {
@@ -213,7 +203,6 @@ export async function sealPhysicalPlan(out: string, set: PhysicalSet, root: stri
   await durableJson(resolve(out, "plan-hash.json"), { run: hashValue(plan) }, true);
   return { plan, run: hashValue(plan), states };
 }
-/** No preflight, credential read or reservation can precede these current-run checks. */
 export async function assertPhysicalOwnership(out: string, set: PhysicalSet, plan: PhysicalPlan, root: string, pristine = false) {
   await directory(out);
   const saved = await json<PhysicalPlan>(resolve(out, "plan.json")), owner = await json<{ owner: string }>(resolve(out, "owner.json")), identity = await json<{ run: string }>(resolve(out, "plan-hash.json"));
@@ -243,7 +232,6 @@ export async function assertPhysicalOwnership(out: string, set: PhysicalSet, pla
   }
   return identity.run;
 }
-/** A folder a refused credit check left behind stays usable. It reopens only while no run has started. */
 export async function openPreparedPhysical(out: string, root: string) {
   const folder = await directory(out);
   if ((await readdir(folder)).includes("execution.json")) throw Error("run-already-started-no-resume");
@@ -253,7 +241,6 @@ export async function openPreparedPhysical(out: string, root: string) {
   return { out: folder, set, plan, run, states: reviewedPhysicalStates(plan.settings.models), fixed };
 }
 
-/** Additive RPC owns the aggregate USD 15 lock; existing RPCs own prices, unknowns and settlement. */
 export function physicalBudget(serviceKey: string, base: typeof fetch = fetch, admission?: (value: unknown, attempt: string, run: string) => Promise<void>): EvaluationBudget {
   const budget = rpcEvaluationBudget("https://cdjobwsyzndtltzfpyqa.supabase.co", serviceKey, base);
   return { ...budget, reserve: async i => {
@@ -268,7 +255,6 @@ export function physicalBudget(serviceKey: string, base: typeof fetch = fetch, a
   } };
 }
 
-/** One serial pass over both models and at most one delayed retry of a clean 429. No paid resume. */
 export async function executePhysical(options: { out: string; set: PhysicalSet; plan: PhysicalPlan; root: string; budget: () => EvaluationBudget; env: () => Readonly<Record<string, string | undefined>>; preflight: () => Promise<PhysicalState[]>; fetch?: typeof fetch; creditFetch?: typeof fetch; fixed?: ComparisonManifest | null; now?: () => number; wait?: (ms: number) => Promise<void>; journal?: EvaluationJournal }) {
   const { out, set, plan } = options, models = physicalModels(plan.settings.models);
   const preparationRun = await assertPhysicalOwnership(out, set, plan, options.root, true);
@@ -276,7 +262,6 @@ export async function executePhysical(options: { out: string; set: PhysicalSet; 
   if (set.proofClass !== "physical-input") throw Error("fake-set-cannot-run-paid");
   const fixedManifest = options.fixed ?? null;
   if (!!plan.fixed !== !!fixedManifest || (fixedManifest && hashValue(fixedManifest) !== plan.fixed!.manifest)) throw Error("fixed-set-changed");
-  // The public preflight, the estimate and the credit read come first: a refusal here leaves the prepared folder usable.
   const live = await options.preflight();
   const liveState = (model: ComparisonModel) => live.find(s => s.evidence.model === model.model) ?? (() => { throw Error("endpoint-policy-changed"); })();
   for (const approved of plan.evidences) if (hashValue(endpointPolicy(liveState(models.find(m => m.model === approved.model) ?? (() => { throw Error("endpoint-policy-changed"); })()).evidence)) !== hashValue(endpointPolicy(approved))) throw Error("endpoint-policy-changed");
@@ -287,16 +272,13 @@ export async function executePhysical(options: { out: string; set: PhysicalSet; 
   for (const line of physicalEstimateLines(estimate, credit.remainingMicros)) console.log(line);
   await durableJson(resolve(out, "credit-preflight.json"), credit);
   if (!credit.enough) throw Error(`credit-preflight:${credit.reason}`);
-  // A missing ledger credential and a refused price check stop here too, so neither uses up the folder.
   const budget = options.budget();
   for (const model of models) {
     const state = liveState(model), refreshed = await budget.refresh({ approved: plan.evidences.find(e => e.model === model.model)!, current: state.evidence, maximumMicros: state.maximumMicros });
     if ("refused" in refreshed) throw Error(`price-refresh:${refreshed.refused}`);
   }
-  // Exclusive irreversible execution marker precedes every ledger and provider request. An exit never grants a retry.
   await durableJson(resolve(out, "execution.json"), { run: preparationRun, owner: plan.owner, state: "started" }, true);
   await mkdir(resolve(out, "journal"), { mode: 0o700 });
-  // A second immutable plan binds fresh endpoint evidence, including a changed verified price.
   const dispatchPlan = { ...plan, evidences: models.map(m => liveState(m).evidence) }, run = hashValue(dispatchPlan);
   const dispatchSeal = { preparationRun, run, plan: dispatchPlan, maximums: Object.fromEntries(models.map(m => [m.model, liveState(m).maximumMicros])) };
   await durableJson(resolve(out, "dispatch-plan.json"), dispatchSeal, true);
@@ -354,12 +336,11 @@ export async function executePhysical(options: { out: string; set: PhysicalSet; 
       await durableJson(resolve(out, "fatal.json"), { run, state: "reconciliation-required", reason: result.failure, holdsMustNotBeReleased: true, attempts: result.attempts.map(a => ({ id: a.id, reservedMicros: a.reservedMicros })) }, true);
       throw Error("fatal-journal-or-ledger-stop");
     }
-    assertComparisonResume([], results); // Unknowns stop before the next photo.
+    assertComparisonResume([], results);
     if (!result.attempts.length) throw Error("admission-refused-stop");
     return result;
   };
   try {
-    // Serial: one photo and one model at a time. The same photo goes to both models before the next photo.
     const pairs = [...set.photos.map(entry => ({ photo: entry.photo, fixed: false })), ...(fixedManifest?.photos ?? []).map(photo => ({ photo, fixed: true }))]
       .flatMap(p => models.map(model => ({ ...p, model })));
     for (const pair of pairs) { const result = await dispatch(pair, 0); if (result.status === "deferred") break; }
@@ -369,9 +350,8 @@ export async function executePhysical(options: { out: string; set: PhysicalSet; 
       while (now() < retryAt) { await durableJson(resolve(out, "waiting.json"), { run, retryAt, retainedReservation: deferred.attempts.at(-1)!.reservedMicros }); await (options.wait ?? (ms => new Promise(r => setTimeout(r, ms))))(Math.min(30_000, retryAt - now())); }
       for (const pair of pairs) {
         const prior = (pair.fixed ? fixedResults : results).find(r => r.photo === pair.photo.id && r.model === pair.model.model); if (prior && prior.status !== "deferred") continue;
-        // A delayed retry belongs only to the deferred pair. Undispatched pairs get their initial attempt.
         const result = await dispatch(pair, prior ? 1 : 0, prior);
-        if (result.status === "deferred") break; // No second delay or third request.
+        if (result.status === "deferred") break;
       }
     }
     await durableJson(resolve(out, "exit.json"), { run, state: "finished" }, true);
@@ -403,7 +383,6 @@ export async function replayPhysical(input: string, output: string, root: string
     records.push(record);
   }
   assertComparisonResume(records, [...results, ...fixedResults]);
-  // A model id alone names its first pinned pair, so the run's own pairs are passed.
   const pairs = physicalModels(plan.settings.models);
   assertComparisonResultIdentity(physicalScoringInput(set), results, evidences, run, pairs);
   if (fixed) assertComparisonResultIdentity(fixed, fixedResults, evidences, run, pairs);
@@ -416,9 +395,7 @@ export async function replayPhysical(input: string, output: string, root: string
     if (deferredAttempt(last)) return result;
     if (!last.response || hashValue(transportUsage(last.response.envelope)) !== hashValue(last.usage) || last.response.body === null || hashValue(JSON.parse(last.response.body)) !== hashValue(last.response.envelope)) throw Error("saved-http-envelope-mismatch");
     const envelope = last.response.envelope as { choices?: { message?: { content?: string } }[] };
-    let output: unknown = null; try { output = JSON.parse(envelope.choices?.[0]?.message?.content ?? ""); } catch { /* Report invalid JSON as an observation failure. */ }
-    // The prompt and schema are frozen, so a schema answer cannot change. The method rules can: replay scores the saved
-    // model output through the current rules, so a rule-only change is scored again with no new call.
+    let output: unknown = null; try { output = JSON.parse(envelope.choices?.[0]?.message?.content ?? ""); } catch { }
     const schemaValid = validMarkingOutput(photo.frame, output), observations = schemaValid ? readMarkingOutput(photo.frame, output) : [];
     if (schemaValid !== result.schemaValid) throw Error("saved-schema-validity-changed");
     rescored += observations.filter(o => { const saved = result.observations.find(s => s.identity.itemId === o.identity.itemId); return !saved || saved.result !== o.result || saved.state !== o.state; }).length;
@@ -438,7 +415,6 @@ export async function replayPhysical(input: string, output: string, root: string
   return out;
 }
 
-/** Real production transport and journal, with a local synthetic HTTP response and an in-memory ledger. Both models, no network. */
 export async function fakePhysicalHttp(out: string, set: PhysicalSet, plan: PhysicalPlan, run: string, shape: (photo: ComparisonPhoto, model: ComparisonModel) => unknown = photo => labelledOutput(photo), fixed: ComparisonManifest | null = null) {
   if (set.proofClass !== "local-fake") throw Error("explicit-fake-set-required");
   await mkdir(resolve(out, "journal"), { mode: 0o700 });

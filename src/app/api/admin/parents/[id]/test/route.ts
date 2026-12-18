@@ -1,8 +1,6 @@
 import { adminSession, setTestAccount } from "@/lib/admin-store";
 import { isUuid } from "@/lib/assessment-store";
 
-// Marks or unmarks a family as a test (D-099): the dashboard leaves test families out of its numbers. Same checks as
-// the deletion route: a live admin, the site's own origin, and JSON.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/parents/[id]/test">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

@@ -9,10 +9,6 @@ import { workbookCover } from "@/lib/workbook-v2-cover/server";
 
 export const maxDuration = 60;
 
-// UNI-252: the cover of a stored v2 book, for admins. GET renders its 4 pages (front cover, the plan of the days, the
-// white inside back and back) as one PDF; ?print=1 gives the whole book in reading order instead: cover pages 1 and 2,
-// every page of the stored interior PDF unchanged (checked against workbooks.pdf_sha256 first), then cover pages 3 and 4.
-// A v1 book, or a book with no PDF or saved input, gets 409 with a plain reason. Everyone else gets 404. It writes nothing.
 export async function GET(request: Request, ctx: RouteContext<"/api/admin/workbooks/[id]/cover">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

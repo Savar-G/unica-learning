@@ -66,8 +66,6 @@ test("stopping the wrapper drains both checks before releasing the queue", {
   const { createInterface } = await import("node:readline");
   const dir = temporary(t);
   const log = join(dir, "steps");
-  // Simulate a check that needs time to shut down. Report readiness through
-  // a separate file because the real push runner captures child output.
   const step = cleanupMs => `
     const { appendFileSync } = require("node:fs");
     const mark = event => appendFileSync(${JSON.stringify(log)}, event + "\\n");
@@ -77,8 +75,6 @@ test("stopping the wrapper drains both checks before releasing the queue", {
       setTimeout(() => { mark("drained"); process.exit(0); }, ${cleanupMs});
     });
     mark("ready");`;
-  // One lane has a worker whose parent exits first. Its output is independent
-  // of the parent pipes, so waiting for the parent's close alone is insufficient.
   const nested = `require("node:child_process").spawn(process.execPath,
     ["-e", ${JSON.stringify(step(400))}], {stdio: "ignore"});`;
   const runner = new URL("./pre-push-check.mjs", import.meta.url).href;

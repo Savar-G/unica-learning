@@ -4,7 +4,6 @@ import { deriveWorkbookProgress, type IssuedProgressDecision, type ProgressCause
   type ProgressHistory, type ProgressOriginal, type ProgressSampleItem, type ProgressSnapshot,
   type WorkbookProgressDecision } from "./workbook-progress";
 
-// Every fixture is synthetic. The curriculum references establish causes; no answer text does.
 function fixture(right = 80, total = 100, step = 2) {
   const curriculum: ProgressCurriculum = {
     key: "bc", version: "synthetic-curriculum-v1", skill: { id: "synthetic-skill", unit: "S.1", curriculum: "bc" },

@@ -1,8 +1,3 @@
-// An in-memory AssessmentV2Store with the database's rules: one answer per position and per question of an attempt,
-// every status change guarded on `in_progress`, and the answer insert and the expiry as the SQL functions of migration
-// 20261204183500_assessment_v2_atomic_ops and the resume-email claim of 20261204193500 and 20261204201200 (each call runs to its end without an await, as one transaction).
-// The facts column and the result record go through the same read-time bounds check as in the Supabase store
-// (readStoredFacts), and the completion and facts writes are guarded on the column the same way.
 import { randomUUID } from "node:crypto";
 import { decodeFactsColumn, factsMatch, readStoredFacts } from "./facts-record";
 import type { AssessmentV2Store, AttemptV2AnswerRow, AttemptV2Row } from "./types";
@@ -10,9 +5,7 @@ import type { AssessmentV2Store, AttemptV2AnswerRow, AttemptV2Row } from "./type
 export interface MemoryAssessmentV2Store extends AssessmentV2Store {
   attempts: Map<string, AttemptV2Row>;
   answers: Map<string, AttemptV2AnswerRow[]>;
-  /** resume_email_count of each attempt (0 when absent). */
   resumeEmails: Map<string, number>;
-  /** assessment_v2_resume_sends: the time of each send in the global window, and nothing else. */
   resumeSends: string[];
 }
 

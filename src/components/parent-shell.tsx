@@ -14,13 +14,6 @@ import { BRAND } from "@/lib/site";
 import "@/ds/styles/parent-type.css";
 import "./parent-shell.css";
 
-// The dashboard's frame (#551, spec #544; the cleaner frame of #1024): a sidebar with only the logo and the tabs, and one
-// header with the child's name, Open the desk and the child pill that opens the switcher. On a laptop the header is the top
-// bar above the content, with the name on the left. On a phone it is the sticky top of the page (the logo on the left, the
-// desk and the pill on the right) and the tabs move to a bottom bar (phoneNav in src/lib/parent-shell.ts); the Overview shows
-// the name and the desk on its own first line instead (`overviewDesk`), so the header leaves its desk button out there. The layout renders it
-// once per page load; the address picks the child when it names one, and otherwise the child stays the one in view.
-
 const ICONS: Record<ChildTab | "more", ReactNode> = {
   overview: <><rect x="3.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="3.5" width="7" height="7" rx="1.5" /><rect x="3.5" y="13.5" width="7" height="7" rx="1.5" /><rect x="13.5" y="13.5" width="7" height="7" rx="1.5" /></>,
   progress: <><path d="M3.5 19.5h17" /><path d="M5 15.5l4.5-4.5 3.5 3 6-6.5" /><path d="M15 7.5h4v4" /></>,
@@ -36,7 +29,6 @@ const Icon = ({ name }: { name: ChildTab | "more" }) => (
   <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden="true">{ICONS[name]}</svg>
 );
 
-/** The server reads this on the next load, and checks it against the family's own children. */
 function rememberChild(childId: string) {
   document.cookie = lastChildCookie(childId, window.location.protocol === "https:");
 }
@@ -54,7 +46,6 @@ interface ShellProps {
 export function ParentShell({ kids, remembered, pinSet, timeZoneSaved, children }: ShellProps) {
   const pathname = usePathname();
   const queryChild = useSearchParams().get("child");
-  // The layout stays mounted across pages, so `remembered` is only the value at page load: the child in view is state.
   const [selected, setSelected] = useState(remembered);
   const child = pickChild(kids, addressChild(pathname, queryChild, kids), selected);
   if (child && child.id !== selected) setSelected(child.id);
@@ -81,7 +72,6 @@ export function ParentShell({ kids, remembered, pinSet, timeZoneSaved, children 
         <header className={child ? "pd-top" : "pd-top pd-top-empty"}>
           <div className="pd-top-row">
             <Wordmark />
-            {/* The name is the h1 or the pill's label for a screen reader, so the visible copy here is not read again. */}
             {child && <p className="pd-top-name" aria-hidden="true">{child.firstName}</p>}
             <div className="pd-top-acts">
               <Link className="pd-top-feedback" href={feedbackLink(pathname)} aria-current={pathname === "/account/feedback" ? "page" : undefined}>Feedback</Link>
@@ -102,7 +92,6 @@ export function ParentShell({ kids, remembered, pinSet, timeZoneSaved, children 
   );
 }
 
-/** The child pill: the avatar and the name. With two or more children it opens the switcher, a plain list that works without JavaScript. */
 function ChildPill({ child, kids }: { child: ChildView; kids: ChildView[] }) {
   const name = (
     <>
@@ -112,7 +101,6 @@ function ChildPill({ child, kids }: { child: ChildView; kids: ChildView[] }) {
   );
   if (kids.length < 2) return <div className="pd-kid">{name}</div>;
   return (
-    // A new key closes the list when the child changes.
     <details key={child.id} className="pd-switch">
       <summary className="pd-kid" aria-label={`${child.firstName}. Change child`}>
         {name}
@@ -131,14 +119,12 @@ function TabList({ links, current }: { links: TabLink[]; current: ChildTab | nul
   return links.map((l) => <Link key={l.tab} href={l.href} aria-current={l.tab === current ? "page" : undefined}><Icon name={l.tab} /><span>{l.label}</span></Link>);
 }
 
-/** The phone's bottom bar. More opens a sheet with the other tabs. */
 function BottomBar({ bar, more, current }: { bar: TabLink[]; more: TabLink[]; current: ChildTab | null }) {
   const [open, setOpen] = useState(false);
   const moreButton = useRef<HTMLButtonElement>(null);
   const firstLink = useRef<HTMLAnchorElement>(null);
   const pathname = usePathname();
   const [shownOn, setShownOn] = useState(pathname);
-  // A new page closes the sheet.
   if (pathname !== shownOn) {
     setShownOn(pathname);
     setOpen(false);

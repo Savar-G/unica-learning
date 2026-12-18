@@ -1,6 +1,3 @@
-// The learner profile of one test (#196, spec #181), for admins: when it was built, each fact the code wrote, in the
-// order of the spec, then the parts the AI wrote (#197) with their model ids, then the stored JSON that a workbook
-// generator reads. Server components over the stored profile (getProfile).
 import Link from "next/link";
 import type { ReactNode } from "react";
 import {
@@ -41,10 +38,8 @@ const AI_PARTS: Record<keyof ProfileAi, string> = {
 };
 
 const STANDARD_TEXT = new Map(ASSESSMENT_SKILL_MAP.standards.map((s) => [s.code, s.text]));
-/** A BC standard by its code and its text. */
 const Standard = ({ code }: { code: string }) => <><span className="adm-mono">{code}</span> {STANDARD_TEXT.get(code) ?? ""}</>;
 
-/** The admin page of one test's profile. A profile stored at another schema version shows as its JSON only. */
 export function AdminProfile({ email, detail }: { email: string; detail: ProfileDetail }) {
   const { test: t, stored } = detail;
   const profile = stored ? storedProfile(stored.profile) : null;
@@ -143,10 +138,6 @@ function ProfileFacts({ profile, numbers, name }: { profile: LearnerProfile; num
   </div>;
 }
 
-/**
- * The AI parts (#197), each under its label with the id of the model that wrote it. Code checked every part before it
- * was stored (checkProfileAi); "{name}" in a text is the child's first name.
- */
 function ProfileAiParts({ ai, struggles, name }: { ai: ProfileAi; struggles: string[]; name: string }) {
   const named = (text: string) => text.replaceAll(REPORT_TEXT_NAME, name);
   const byStruggle = (texts: Record<string, string>) => <ul className="adm-list">

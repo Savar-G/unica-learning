@@ -1,5 +1,3 @@
-// Review-only scoring. The caller must bind each group and its marks to a validated frozen printed book first.
-// This function never establishes mastery. It has no clock, store, network or side effects.
 import { observationProblem, type ItemIdentity, type Observation, type TeachingReference } from "./scan-observation";
 import { nextReview, SPACED_INTERVALS, type SpacedReview, type UnresolvedMiss } from "./workbook-plan";
 import type { WorkbookQuestionRef } from "./question-package";
@@ -8,14 +6,11 @@ export interface PrintedReviewQuestion {
   identity: ItemIdentity;
   question: WorkbookQuestionRef;
   teaching: TeachingReference;
-  /** Null means the printed question has no captured mark. */
   mark: null | { firstVersion: number; observation: Observation; event: string };
 }
 export type PrintedReviewEvidence = {
-  /** The day the review was printed, in the next plan's practice-day coordinate system. */
   reviewDay: number;
   questions: readonly PrintedReviewQuestion[];
-  /** A saved scheduled slot had no matching printed question. */
   missingPrinted?: boolean;
 } & ({ review: SpacedReview } | { review: null; skill: string; step: number });
 export interface ReviewHeld {
@@ -37,13 +32,11 @@ const sameTeaching = (a: TeachingReference | null, b: TeachingReference) => !!a 
   && a.curriculum.version === b.curriculum.version && a.part === b.part && a.slot === b.slot && a.practiceType === b.practiceType
   && a.itemStep?.unit === b.itemStep?.unit && a.itemStep?.skill === b.itemStep?.skill && a.itemStep?.step === b.itemStep?.step;
 
-/** Put a source book day in the next book's practice-day coordinates. */
 export function sourceReviewDay(day: number): number {
   if (!Number.isInteger(day) || day < 1 || day > 10) throw Error("invalid source day");
   return day - 10;
 }
 
-/** Score only actual printed questions. Unknown, blank and assisted work never supplies a pass or a miss. */
 export function reviewInputsFromMarks(groups: readonly PrintedReviewEvidence[]): ReviewFromMarksResult {
   const invalid = (): ReviewFromMarksResult => ({ ok: false, reason: "invalid review evidence" });
   try {
@@ -91,7 +84,6 @@ export function reviewInputsFromMarks(groups: readonly PrintedReviewEvidence[]):
       if (incomplete) {
         if (scheduled) reviews.push({ ...scheduled });
       } else if (!scheduled && !wrong) {
-        // A printed review with no stored interval starts at the first interval (lead decision).
         reviews.push({ ...r });
       } else {
         const next = nextReview(r, g.reviewDay, !wrong);

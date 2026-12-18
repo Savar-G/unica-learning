@@ -22,9 +22,6 @@ import { readSavedInput, replayBook } from "./replay";
 import { v2Files, v2PublishStore } from "./supabase-store";
 import type { Allocation, AllocationCandidate, PacedPublishRequest, PaceHistory, PublishPayload, ReadPracticeDay, V2File, V2PublishStore } from "./types";
 
-// The v2 book job (UNI-141): its order, test families only, one book for one input, and a lost answer read before a retry.
-
-/** A store and a file store that log each call, in order. */
 function logged() {
   const { store, files } = memory();
   const log: string[] = [];
@@ -77,7 +74,6 @@ describe("the v2 book job", () => {
     const { store, files } = memory();
     try {
       await started.promise;
-      // A caller still carrying the old publish hook must not join the outstanding worker job.
       const legacyDeps = { ...deps(store, files), indexLookAlikes: async () => { await indexing; } };
       const result = await publishV2Book(legacyDeps, request());
       expect(result.status).toBe("published");
@@ -718,7 +714,6 @@ describe("the v2 book job", () => {
     expect(firstPng).toBe(11);
     expect(log.at(-1)).toBe("store.publish");
     expect(log.filter((l) => l === "store.publish")).toHaveLength(1);
-    // Every file is in the family's folder of this workbook, named by its hash.
     const { workbookId, inputHash } = store.tables.allocations[0];
     expect([...files.files.keys()].every((p) => p.startsWith(`${PARENT}/${workbookId}/`))).toBe(true);
     expect(files.files.has(`${PARENT}/${workbookId}/${inputHash}.json`)).toBe(true);
@@ -777,7 +772,6 @@ describe("the v2 book job", () => {
     };
     const result = await publishV2Book(deps(revokingStore, files), request());
     expect(result).toMatchObject({ status: "refused", reason: "not-test-family" });
-    // Only the pre-build input file was written; neither the PDF nor any page PNG was uploaded.
     expect([...files.files.keys()].every((p) => p.endsWith(".json"))).toBe(true);
     expect(store.tables.books).toHaveLength(0);
   });
@@ -886,7 +880,6 @@ describe("the v2 book job", () => {
   });
 
   it.each([1, 2] as const)("publishes and reopens volume %i of an odd-pace schedule", async part => {
-    // 13 pages x 10 days gives 65 sheets plus one binding sheet. Day 5 ends exactly at the cut.
     const lengths = part === 1 ? [6, 7, 6, 7, 6] : [7, 6, 7, 6, 8];
     const order = FULL_BOOK_SNAPSHOT.topics.flatMap(topic => topic.sheets);
     let index = 0;
@@ -903,9 +896,7 @@ describe("the v2 book job", () => {
   });
 
   it.each<[string, Parameters<typeof request>[0], number]>([
-    // At 2 pages a day, days of 1, 1 and 2 sheets: the last day takes one more sheet so that the book has an even number.
     ["a last day with one more sheet", { sheets: request().sheets.map((s, i) => ({ ...s, startsDay: i < 3, day: Math.min(i, 2) + 1 })) }, 2],
-    // A book of one day: 1 sheet a day and one more, which only the pages a day that the request sets can say.
     ["a book of one day with one more sheet", { pagesPerDay: 2, sheets: request().sheets.slice(0, 2).map((s, i) => ({ ...s, startsDay: i === 0, day: 1 })) }, 2],
   ])("publishes %s, and saves the pages a day of the request", async (_case, change, pagesPerDay) => {
     const { store, files } = memory();
@@ -916,7 +907,6 @@ describe("the v2 book job", () => {
   });
 
   it("publishes a book that ends its level on a short last day, and saves it as a whole book of its pages a day", async () => {
-    // 8 pages a day from topic 18: 7 days of 4 sheets and a last day of 2, the last sheet of the level.
     const { store, files } = memory();
     const result = await publishV2Book(deps(store, files), lateRequest(lateStartQueue(18), [4, 4, 4, 4, 4, 4, 4, 2], 8));
     expect(result.status === "published" ? [] : result).toEqual([]);
@@ -929,7 +919,6 @@ describe("the v2 book job", () => {
     const { store, files } = memory();
     const result = await publishV2Book(deps(store, files), lateRequest(lateStartQueue(18, 19), [3, 3, 3, 3, 3, 3, 2], 6));
     expect(result).toEqual({ status: "invalid", problems: [expect.stringMatching(/^day 7 has 2 sheets, and at 6 pages a day this day needs 3/)] });
-    // The publish allocation holds the same rule: the same days are a book only on the last 20 sheets of the level.
     const source = { workbookId: "book-1", qrTokens: Array.from({ length: 40 }, (_, i) => `token${String(i).padStart(19, "0")}`), allocatedAt: "2026-12-03T00:00:00.000Z", parentId: PARENT };
     expect(allocationOf(lateRequest(lateStartQueue(18, 19), [3, 3, 3, 3, 3, 3, 2], 6), source)).toEqual({ ok: false, problems: [expect.stringMatching(/^day 7 has 2 sheets/)] });
     expect(allocationOf(lateRequest(lateStartQueue(19), [3, 3, 3, 3, 3, 3, 2], 6), source)).toMatchObject({ ok: true, candidate: { allocation: { pagesPerDay: 6 } } });
@@ -946,8 +935,6 @@ describe("the v2 book job", () => {
     const made = allocationOf(practice([{ sheetId: "topic-20-sheet-3", attempt: 2, reason: "repeat" }, { sheetId: "topic-20-sheet-10", attempt: 2, reason: "practice" }]), source);
     expect(made).toMatchObject({ ok: true, candidate: { allocation: { pagesPerDay: 6, reasons: ["repeat", "practice"], days: [1, 1] } } });
     expect(made.ok && made.candidate.allocation.book.sheets.map((s) => s.practice)).toEqual([undefined, true]);
-    // A practice-only sheet only evens a book that ends its level: it is the last sheet (here on a whole day of 4 pages,
-    // so that only this rule refuses it), never attempt 1.
     expect(allocationOf(practice([{ sheetId: "topic-20-sheet-10", attempt: 2, reason: "practice" }, { sheetId: "topic-20-sheet-3", attempt: 2, reason: "repeat" }], 4), source))
       .toEqual({ ok: false, problems: [expect.stringMatching(/a practice-only sheet must be the last sheet of the book/)] });
     expect(allocationOf(practice([{ sheetId: "topic-20-sheet-3", attempt: 2, reason: "repeat" }, { sheetId: "topic-20-sheet-10", attempt: 1, reason: "practice" }]), source))
@@ -960,7 +947,6 @@ describe("the v2 book job", () => {
     ["pages that are not a multiple of 4", { sheets: request().sheets.slice(0, 3) }, /multiple of 4/],
     ["a day that does not start with its first sheet", { sheets: request().sheets.map((s, i) => ({ ...s, startsDay: i === 1 })) }, /each day starts/],
     ["a sheet the snapshot does not have", { sheets: request().sheets.map((s, i) => (i === 0 ? { ...s, sheetId: "no-such-sheet" } : s)) }, /no sheet/],
-    // 60 sheets are 120 pages, and with the 4 of the cover 124: more than a book has.
     ["more than 120 pages with the cover", { sheets: Array.from({ length: 30 }, (_, d) => request().sheets.slice(0, 2).map((s, i) => ({ ...s, startsDay: i === 0, day: d + 1 }))).flat() }, /the pages of a book and the 4 of its cover are a multiple of 4, up to 120, and this book has 124/],
     ["a middle day with more sheets than the pages a day set for the book", { pagesPerDay: 2, sheets: request().sheets.map((s, i) => ({ ...s, startsDay: i === 0 || i === 2, day: i < 2 ? 1 : 2 })) }, /^day 1 has 2 sheets, and at 2 pages a day this day needs 1 \(the last day may have one more/m],
     ["pages a day beyond the database limit", { pagesPerDay: 21 }, /pages a day is a whole number from 2 to 20, and this book has 21/],
@@ -975,7 +961,6 @@ describe("the v2 book job", () => {
   });
 });
 
-/** The frozen scan-progress book of a published payload, delivered on `deliveredAt`: the rows publish_v2_workbook writes. */
 function scanBook(payload: PublishPayload, deliveredAt: string): ScanProgressBook {
   const rows = rowsOf(payload, PARENT), w = payload.workbook;
   const pages = rows.workbook_pages.map((p) => ({ id: String(p.id), number: Number(p.page_number), type: String(p.page_type),
@@ -1067,7 +1052,6 @@ function issuedBook(number: number, days: { pages: number; minutes: number | nul
   return { ...book, print_manifest: { version: SCAN_MANIFEST_VERSION, days: manifestDays }, ...change };
 }
 
-/** Seven days at 17 pages a day: 60 sheets, cut after sheet 30 into two physical books. */
 function splitPaceRequest(): PacedPublishRequest {
   const extra = FULL_BOOK_SNAPSHOT.sheets.slice(0, 4).map((sheet, i) => ({
     ...sheet, id: `extra-${sheet.id}`, firstPage: (FULL_BOOK_SNAPSHOT.sheets.length + i) * 2 + 1,
@@ -1089,7 +1073,6 @@ function splitPaceRequest(): PacedPublishRequest {
   });
 }
 
-/** A reservation of another request, with no input file. */
 function holding(requestKey: string, sheets: { sheetId: string; attempt: number }[]): AllocationCandidate {
   const workbookId = crypto.randomUUID();
   const inputHash = sha256(workbookId);
@@ -1102,7 +1085,6 @@ function holding(requestKey: string, sheets: { sheetId: string; attempt: number 
   };
 }
 
-/** A writer from before pair reservation: it reserved the first volume alone and stopped before the second. */
 function olderWriter<T extends V2PublishStore>(store: T, secondKey: string): T {
   let interrupt = true;
   return {
@@ -1123,7 +1105,6 @@ function olderWriter<T extends V2PublishStore>(store: T, secondKey: string): T {
 
 describe("a paced book through the publish job", () => {
   it("plans a paced book that ends its level on a short last day, and refuses a short last day that does not end it", async () => {
-    // 6 pages a day for 7 days asks for 21 sheets; the 20 sheets from topic 19 end the level on a day of 2.
     const late = (queue: ReturnType<typeof lateStartQueue>) => pacedRequest({
       snapshot: lateStartSnapshot(), position: { ...pacedRequest().position, queue }, levelConfig: { ...levelConfig, pagesPerDay: 6, days: 7 },
     });
@@ -1138,7 +1119,6 @@ describe("a paced book through the publish job", () => {
   });
 
   it("plans one short book that ends the level when a schedule too long for one book has few sheets left", async () => {
-    // 12 pages a day for 10 days asks for 60 sheets, more than one book holds; the 4 sheets left end the level.
     const ending = (secondRequestKey?: string) => pacedRequest({
       snapshot: lateStartSnapshot(), position: { ...pacedRequest().position, queue: lateStartQueue(20).slice(-4) },
       levelConfig: { ...levelConfig, pagesPerDay: 12, days: 10 }, ...(secondRequestKey && { secondRequestKey }),
@@ -1152,7 +1132,6 @@ describe("a paced book through the publish job", () => {
       expect(store.tables.allocations.map((a) => [a.allocation.days, a.allocation.volume]), String(second)).toEqual([[[1, 1, 1, 1], undefined]]);
       expect(store.tables.books.map((b) => b.payload.sheets.map((s) => s.sheetId)), String(second)).toEqual([lateStartQueue(20).slice(-4).map((s) => s.sheetId)]);
     }
-    // 4 sheets that do not end the level are still a two-book schedule, which the queue cannot fill.
     const { store, files } = memory();
     const middle = { ...ending("paced-book-002"), position: { ...pacedRequest().position, queue: lateStartQueue(19, 19).slice(0, 4) } };
     expect(await publishV2Book(deps({ ...store, paceHistory: noHistory }, files), middle)).toMatchObject({ status: "invalid" });
@@ -1255,7 +1234,6 @@ describe("a paced book through the publish job", () => {
     expect(reserved[1].workbookNumber).toBe(reserved[0].workbookNumber + 1);
     expect(store.tables.books).toHaveLength(beforePublish ? 0 : 1);
 
-    // Another request can take neither the second key nor an attempt of the second volume.
     const { sheetId, attempt } = reserved[1].allocation.book.sheets[0];
     expect(await store.allocate(holding("another-request-key", [{ sheetId, attempt }]))).toEqual({ status: "refused", reason: "a sheet attempt was already issued or reserved" });
     expect(await store.allocate(holding(req.secondRequestKey!, []))).toMatchObject({ status: "existing", workbookId: reserved[1].workbookId });
@@ -1272,7 +1250,6 @@ describe("a paced book through the publish job", () => {
     expect(store.tables.allocations.map(pinned)).toEqual(reserved.map(pinned));
     expect(store.tables.books.map(b => b.payload.workbook.id)).toEqual(reserved.map(a => a.workbookId));
     if (historyWriter === "compact") {
-      // The second volume was planned before the first was issued. Its stale history was replaced with one that has the first.
       const [first, second] = store.tables.allocations;
       const firstBook = { workbookId: first.workbookId, number: first.workbookNumber, printedRevision: store.tables.books[0].payload.workbook.printedRevision };
       expect(second.allocation.historyVersion).toBe(issuedVersion([firstBook]));
@@ -1303,7 +1280,6 @@ describe("a paced book through the publish job", () => {
     const d = deps(pacedStore, files, { seed: "b" });
     const firstOnly = olderWriter(pacedStore, req.secondRequestKey!);
     await expect(publishV2Book(deps(firstOnly, files), req)).rejects.toThrow("interrupted before the second reservation");
-    // An older writer saved the same first 30 sheets without the volume marker.
     const [first] = store.tables.allocations;
     delete first.allocation.volume;
     const changed = structuredClone(first);
@@ -1317,8 +1293,6 @@ describe("a paced book through the publish job", () => {
     expect(store.tables.books.flatMap(b => b.payload.sheets.map(s => s.sheetId))).toEqual(req.position.queue.slice(0, 60).map(s => s.sheetId));
   });
 
-  // UNI-260 review: resumeV2Book refuses a corrupted marker-less first volume when a split companion shares its pace
-  // hash (instead of silently skipping volume 2), while unsplit marker-less books still resume cleanly.
   it.each([
     ["a split book, with its companion", "split", "companion", "failed"],
     ["a split book whose companion is gone", "split", "none", "invalid"],
@@ -1384,7 +1358,6 @@ describe("a paced book through the publish job", () => {
   it("requires a distinct second key before starting a split pace request", async () => {
     const { store, files } = memory();
     const pacedStore = { ...store, paceHistory: async () => ({ priorPaces: [15], readDays: [] }) };
-    // 60 sheets left: more than one book holds, so the schedule is split (a queue that ends the level in one book is not).
     const req = { ...splitPaceRequest(), secondRequestKey: undefined };
     const d = deps(pacedStore, files);
     await expect(publishV2Book(d, req)).resolves.toMatchObject({ status: "invalid", problems: [expect.stringContaining("second request key")] });
@@ -1598,9 +1571,9 @@ describe("a paced book through the publish job", () => {
   });
 
   it.each([
-    { minutes: 16, days: 3, maxItemsPerBook: 2000, want: 4 }, // At 6 pages a day, the last day needs a fourth sheet.
+    { minutes: 16, days: 3, maxItemsPerBook: 2000, want: 4 },
     { minutes: 8, days: 2, maxItemsPerBook: 80, want: 2 },
-    { minutes: 4, days: 10, maxItemsPerBook: 2000, want: 10 }, // Twelve pages for ten days leaves no room for a cover.
+    { minutes: 4, days: 10, maxItemsPerBook: 2000, want: 10 },
     { minutes: 1, days: 2, maxItemsPerBook: 2000, want: 20 },
   ])("fits the actual days and the book limits ($want pages)", async ({ minutes, days, maxItemsPerBook, want }) => {
     const { store, files } = memory();

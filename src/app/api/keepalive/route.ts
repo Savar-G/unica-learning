@@ -3,9 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { adminClient } from "@/lib/supabase-auth";
 import { supabase } from "@/lib/supabase";
 
-// Daily Vercel cron (vercel.json). Supabase pauses free projects after 7 days with no
-// database activity; one cheap query a day keeps the signup table reachable.
-// Like every cron route: no CRON_SECRET answers 503 (never open), a wrong header 401, compared in constant time.
+// External (Supabase): free-tier projects pause automatically after 7 days of database inactivity.
 async function run(request: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret) return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
@@ -20,5 +18,4 @@ async function run(request: Request) {
   return Response.json({ ok: true, activityPurged: purged.data });
 }
 
-// Each scheduled call checks in with Sentry (src/lib/sentry-cron.ts).
 export const GET = monitored("keepalive", run);

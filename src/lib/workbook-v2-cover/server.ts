@@ -1,6 +1,3 @@
-// The cover of a stored v2 book for the admin area (UNI-252): its 4 pages as a PDF, or with `print` one PDF of the whole
-// book in reading order (cover pages 1 and 2, the approved interior unchanged, cover pages 3 and 4). It reads the book
-// row, the saved input and the PDF through the given seams, so the route and its tests share it. It writes nothing.
 import { bookLevelName } from "@/lib/workbook-v2-bank/level-names";
 import type { CoverRenderer } from "@/lib/workbook-v2/render/cover";
 import type { WorkbookCoverRow } from "@/lib/admin-workbook-cover";
@@ -20,7 +17,6 @@ export type CoverResult =
 
 const refused = (reason: string): CoverResult => ({ status: "refused", reason });
 
-/** "ava" for a file name: letters and digits only, lower case. */
 const fileWord = (name: string) => name.normalize("NFKD").replace(/[^A-Za-z0-9]+/g, "-").replace(/^-|-$/g, "").toLowerCase() || "child";
 
 export async function workbookCover(deps: CoverDeps, id: string, print: boolean): Promise<CoverResult> {

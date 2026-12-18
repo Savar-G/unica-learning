@@ -66,7 +66,6 @@ function factLines(e: TopicEvidence): string[] {
   ];
 }
 
-// The exact examples that a procedure rests on.
 function exampleLines(sentence: MethodSentence, e: TopicEvidence, views: ReadonlyMap<string, Record<string, unknown>>): string[] {
   const methods = (sentence.steps ?? []).flatMap((id) => e.steps.find((s) => s.id === id)?.methods ?? []);
   return methods
@@ -77,7 +76,6 @@ function exampleLines(sentence: MethodSentence, e: TopicEvidence, views: Readonl
     });
 }
 
-// The whole record in plain words, and the digest that approves exactly this content.
 export function showLines(record: TopicMethodRecord, views: ReadonlyMap<string, Record<string, unknown>>): string[] {
   const { status, approvals } = settleStatus(record);
   const e = record.evidence;
@@ -96,7 +94,6 @@ export function showLines(record: TopicMethodRecord, views: ReadonlyMap<string, 
   ];
 }
 
-// The gaps of one topic.
 export function topicLines(topic: number, e: TopicEvidence): string[] {
   const pages = (facts: string): string => list(e.pages.filter((p) => p.facts === facts).map((p) => p.ref));
   return [

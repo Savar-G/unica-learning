@@ -96,9 +96,7 @@ describe("the daily bound for every readable item format", () => {
     if(a+b>20) expect(rangeProblem(p,bc,6)).toMatch(/at most 20/);
     else expect(rangeProblem(p,bc,6)).toBeNull();
     expect(scheduledItemProblem(p,bc,1,"practice")).toBe("Day 1 uses numbers up to 8.");
-    // No amount appears in this text. The typed operands and computed total must still be checked.
     expect(scheduledItemProblem({...p,text:"How much money?"},bc,1,"practice")).toMatch(/up to 8/);
-    // A named given with the same denomination cannot exempt the computed total.
     const withGivens={...p,text:"A dime is 10¢. A quarter is 25¢. How much money?",item:{...packageItem(p),givens:[
       coinGiven("dime",{kind:"text",index:0}),coinGiven("quarter",{kind:"text",index:1})]}};
     expect(checkQuestionPackage(withGivens).status).toBe("checked");

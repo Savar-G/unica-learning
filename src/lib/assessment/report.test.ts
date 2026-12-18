@@ -190,7 +190,6 @@ describe("report model", () => {
     it("a comment with a number that is not in the question, the answers or the typed working is not sure", () => {
       expect(workReview(wrong, result({ comment: "Wrote 97 in the tens column." })).confidence).toBe("low");
       expect(workReview(wrong, result({ comment: "About 60% of the work is right." })).confidence).toBe("low");
-      // A digit of the answers, such as the 1 that was not carried in 715, counts.
       expect(workReview(wrong, result({ comment: "Added 47 and 38 column by column, but did not carry the 1." })).confidence).toBe("high");
       expect(workReview({ ...wrong, text: "40 + 30 = 70" }, result({ comment: "Added the tens first: 40 and 30 make 70." })).confidence).toBe("high");
     });
@@ -265,7 +264,6 @@ describe("report model", () => {
           "{name} isn't working above this level yet.",
           "{name} never works above this level.",
           "{name} is working at a grade 5 level but is not working above that level.",
-          // A period inside the sentence ("Gr.", initials) does not separate a negation from its claim.
           "The results do not suggest that this Gr. 3 child works above this level.",
           "{name} is not yet ready, at the current Gr. 3 placement, to work above this level.",
           "The results do not suggest that A. J. works above this level.",
@@ -280,7 +278,6 @@ describe("report model", () => {
           "{name} is working at a grade 5 level. Practise Fractions and decimals.",
           "{name} handled the Number questions well and could practise fractions.",
           "Harder fractions questions are the area to practise.",
-          // Allowed by decision (D-133): a rare reworded repeat costs less than a dropped summary.
           "{name} may be ready for more challenging work.",
           "{name} is ready to progress to a higher level.",
           "{name} could handle harder work.",
@@ -377,12 +374,10 @@ describe("report model", () => {
   });
 
   describe("fact speed in the AI report text: hidden for grades 1-4 (#242, D-120)", () => {
-    // 27 of 29 facts right, about 2 seconds a fact: quick and secure.
     const FACTS: FactsResult = { families: ["add20", "sub20"], seconds: 60, answered: 29, correct: 27, skipped: 0, medianMs: 2000, accuracy: "secure", speed: "quick" };
     const withFacts = (grade: Grade, reportText: string | null = null) =>
       reportModel({ ...takeTest({ grade, province: "BC" }, 1, knowsUpTo(grade)).placement, facts: FACTS }, { workReviews: [], reportText });
     const SPEEDY = [
-      // The round's 60 seconds is not among the facts below grade 5 either (a "number" problem): see the next tests.
       "{name} got 27 facts right, accurate and quick.",
       "{name} answered the facts quickly.",
       "{name} was fast on the facts.",
@@ -435,10 +430,8 @@ describe("report model", () => {
           expect(withFacts(grade, text), `grade ${grade}: ${text}`).not.toHaveProperty("summary");
         }
       }
-      // From grade 5 the report shows the speed, so the text may state it.
       expect(reportFacts(withFacts(5)).number_facts).toMatchObject({ round_seconds: 60 });
       expect(withFacts(5, "{name} took 2 seconds to answer each fact.").summary).toBe("{name} took 2 seconds to answer each fact.");
-      // Accuracy and the time each week are not the timing of the facts.
       expect(withFacts(3, "{name} got 27 of the 29 facts right.").summary).toBe("{name} got 27 of the 29 facts right.");
     });
 
@@ -455,8 +448,6 @@ describe("report model", () => {
       expect(withFacts(5, "{name} got 27 facts right in 60 seconds, accurate and quick.").summary).toBe("{name} got 27 facts right in 60 seconds, accurate and quick.");
     });
 
-    // #245: review round 2 of #242 (task-state 242/REVIEW-r2.md, review-r2/probe1.txt) found ordinary text the filters
-    // dropped, and wordings they missed.
     const ORDINARY = [
       "Draw a quick picture of the groups.",
       "Ask {name} to read the word problem a second time.",
@@ -473,8 +464,6 @@ describe("report model", () => {
       "Count the seconds hand on a clock together.",
       "{name} hesitated between the two fractions.",
       "{name} added automatically without regrouping.",
-      // Not "{name} did not check the answer." and the like: main rejected them, so they stay rejected (D-124, #245 r3).
-      // Real likely causes from the production end-to-end test (review-r2/probe3.txt).
       "{name} may have subtracted the smaller number from the larger when the start was unknown.",
       "On 4 × 9 = 3 × ?, {name} wrote 36 and did not balance both sides.",
       "{name} found a second rectangle that did not match the same perimeter.",
@@ -516,11 +505,7 @@ describe("report model", () => {
       }
     });
 
-    // #245 review round 1 (task-state 245/REVIEW-r1.md, review-r1/probe1.txt and probe2.txt): at grade 5, after a facts
-    // round that asked multiplication, every way of saying the test left something out. Main rejected some; the first
-    // narrowed filter passed them. With #242 review round 2's set (242/review-r2/probe1.txt, UNTESTED).
     const UNTESTED_PROBES = [
-      // Main rejected these.
       "Division facts: not tested.",
       "Not tested: the division facts.",
       "The multiplication facts, not tested here, may need work.",
@@ -538,7 +523,6 @@ describe("report model", () => {
       "The multiplication facts were not tested.",
       "{name} was not asked about division.",
       "Fractions were untested.",
-      // Main passed these too.
       "The test did not look at division.",
       "The facts round skipped multiplication.",
       "Multiplication was not part of the facts round.",
@@ -590,7 +574,6 @@ describe("report model", () => {
     it("rejects every wording main's \"not tested\" check rejected in the review probes, new and stored, at every grade (#245 r3)", () => {
       expect(MAIN_REJECTED_UNTESTED.length).toBeGreaterThan(50);
       for (const text of MAIN_REJECTED_UNTESTED) {
-        // From grade 5 nothing else applies; below it a facts sentence may be caught as speed first.
         expect(parentTextProblem(text, 5), text).toMatchObject({ problem: "untested" });
         for (const grade of [1, 3, 4, 7] as const) expect(parentTextProblem(text, grade), `grade ${grade}: ${text}`).not.toBeNull();
         for (const grade of [3, 5] as const) {
@@ -616,12 +599,9 @@ describe("report model", () => {
 
     it("keeps a likely cause main kept about the child's own work, and ordinary words in a facts sentence (#245 r2)", () => {
       const ordinary = [
-        // Main rejected "The remainder was not included in the answer." and "{name} did not check the answer.", so they
-        // stay rejected (MAIN_REJECTED_UNTESTED, D-124). These main kept.
         "Measurement was not tried by {name} on the ruler question.",
         "{name} got no questions wrong in Number and operations.",
         "{name} did not get the multiplication facts right.",
-        // A facts sentence with a word that is not about speed (main kept these).
         "{name} used an efficient strategy for the addition facts.",
         "{name} knows the facts and can read the clock.",
         "When prompted, {name} recalled the facts.",
@@ -632,8 +612,6 @@ describe("report model", () => {
     });
 
     it("rejects the facts timing wordings the reviews found, for grades 1-4 (#245 r2)", () => {
-      // #242 review round 2 (TIMING) and #245 review round 1 (NEW-TIMING), each in a sentence about the facts, the
-      // sums, the number bonds or the round. A timing word with none of these near it is kept (D-124).
       const timing = [
         "{name} answered the facts promptly.",
         "{name} answered the facts briskly.",
@@ -701,8 +679,6 @@ describe("report model", () => {
   });
 });
 
-// #189 (spec #181): the report shows how sure each result is, and a reliability note when more than 30% of the answers
-// were very fast.
 describe("certainty and reliability on the report", () => {
   it("carries the certainty of each area and of the working level", () => {
     const placement = takeTest({ grade: 4, province: "BC" }, 1, (_, i) => i !== 0).placement;
@@ -727,7 +703,6 @@ describe("certainty and reliability on the report", () => {
 
   it("has no reliability note for a test at a steady pace, nor for a placement stored before #189", () => {
     expect(report(grade4()).reliability).toBeUndefined();
-    // As stored before #189: the keys are absent.
     const without = <T extends object>(o: T, ...keys: string[]) => Object.fromEntries(Object.entries(o).filter(([k]) => !keys.includes(k))) as T;
     const older = without(grade4(), "pace", "levelCertainty");
     const model = report({ ...older, strands: older.strands.map((s) => without(s, "certainty")) });

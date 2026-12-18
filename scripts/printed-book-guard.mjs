@@ -10,7 +10,6 @@ const LEGACY_GENERATOR = new Set([
   "workbook-sample", "workbook-sample-book", "workbook-sample-profiles",
 ].map(name => `src/lib/${name}`));
 
-// Keep both the read paths and their fixtures independent of the modules deleted at v2 cutover.
 const PRINTED_BOOK_READERS = [
   /^src\/lib\/(?:scan-|parent-(?:schedule|workbook-answers|problem-explanation)|workbook-scan-)/,
   /^src\/lib\/(?:admin-(?:store|production)|report-(?:book-one|loading|view)|workbook-(?:solve-check|solve-summary|run-progress|ship(?:-store)?))\./,

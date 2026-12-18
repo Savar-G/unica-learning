@@ -1,4 +1,3 @@
-/** Compare side repeats, sheet repeats, seen facts, unchanged runs, then age. */
 export type Cost = readonly [number, number, number, number, bigint];
 export const ZERO: Cost = [0, 0, 0, 0, BigInt(0)];
 
@@ -18,10 +17,6 @@ export interface Demand<T> {
 
 interface Edge { to: number; capacity: number; cost: Cost; reverse: number }
 
-/**
- * Minimum-cost assignment. The first uses of a key have no repeat cost, up to the free capacity
- * for its side and for the sheet. Residual paths can move earlier choices between rows.
- */
 function minimumCost<T>(demands: readonly Demand<T>[], free: (key: number, side?: number) => number, repeats: boolean) {
   const source = 0, sink = 1;
   const graph: Edge[][] = [[], []];
@@ -95,7 +90,6 @@ export function match<T>(demands: readonly Demand<T>[], free: (key: number, side
   return result;
 }
 
-/** Each key denotes one slot. A full assignment must use each slot at most once. */
 export function matchDistinct<T>(demands: readonly Demand<T>[]) {
   return minimumCost(demands, () => 1, false);
 }

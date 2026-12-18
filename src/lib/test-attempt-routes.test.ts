@@ -5,15 +5,11 @@ import { StoreError } from "@/lib/test-attempt";
 import { memoryAttemptStore, type MemoryTest } from "@/lib/test-attempt-memory";
 import { createFacts } from "@/lib/assessment";
 
-// The start route and the next-step route (#146) only translate: each result of the test attempt module maps to the
-// status code and JSON the browser got before the module. The module's store is the in-memory one; the session is a
-// signed-in parent id (or none), and the secret key is there or not.
 vi.mock("server-only", () => ({}));
 
 let signedIn: string | null;
 let secretKey: boolean;
 let memory: ReturnType<typeof memoryAttemptStore>;
-/** The work the finish route left for after the response (#150), and each report job it ran: the test id and the link origin. */
 let afterResponse: (() => unknown)[];
 let reportJobs: [string, string][];
 
@@ -23,7 +19,6 @@ vi.mock("@/lib/supabase-auth", () => ({
   adminClient: () => (secretKey ? {} : null),
 }));
 vi.mock("@/lib/test-attempt-server", () => ({ attemptStore: () => memory.store }));
-// UNI-333: the v2 gate and the family's v2 attempts, which decide whether a brand-new v1 test is refused.
 const v2 = vi.hoisted(() => ({ open: false, attempts: [] as import("@/lib/assessment-v2-attempt/account-state").V2ChildAttempt[], fail: false, gateCalls: 0 }));
 vi.mock("@/lib/assessment-v2-attempt/access-server", () => ({
   assessmentV2Access: async () => { v2.gateCalls++; return { open: v2.open, parentId: null }; },
@@ -53,7 +48,6 @@ const CHILD = "c41d0000-0000-4000-8000-000000000001";
 const TEST = "7e57a000-0000-4000-8000-000000000001";
 const ASHA = { grade: 4, province: "BC" } as const;
 
-/** Asha's test, with the first `answered` answers right. */
 function stored(attempt: Attempt, { parent = P1, answered = 0 } = {}): MemoryTest {
   const test = beforeThirdStage(storedTest(createSession(ASHA, 7)));
   let session = restoreSession(test, []);
@@ -65,7 +59,6 @@ function stored(attempt: Attempt, { parent = P1, answered = 0 } = {}): MemoryTes
   return { ...attempt, parentId: parent, childId: CHILD, seed: 7, test, answers };
 }
 
-/** Parent 1's family, Asha (grade 4, BC) and her tests. */
 const family = (...tests: MemoryTest[]) => {
   memory = memoryAttemptStore({ children: [{ id: CHILD, parentId: P1, ...ASHA }], tests });
   return memory;
@@ -79,7 +72,6 @@ const start = (body: unknown) =>
   }));
 const step = (id: string) => stepRoute(new Request(`https://unica.test/api/account/assessments/${id}`), { params: Promise.resolve({ id }) });
 
-/** The status code and the JSON body. */
 const sent = async (res: Response) => ({ status: res.status, body: await res.json() });
 
 beforeEach(() => {
@@ -149,7 +141,6 @@ describe("POST /api/account/assessments (start or continue)", () => {
   });
 
   it("answers 503 store_failed when other requests keep opening a test first", async () => {
-    // The child's open test is not one the parent can read, so every new test is "taken" and every read finds none.
     family({ ...stored(startAttempt(TEST, T0)), parentId: P2 });
     expect(await sent(await start({ childId: CHILD }))).toEqual({ status: 503, body: { ok: false, error: "store_failed" } });
   });
@@ -243,9 +234,7 @@ describe("POST /api/account/assessments after the v2 cut-over (UNI-333)", () => 
 });
 
 describe("POST /api/account/assessments/[id]/answers (answer a question)", () => {
-  // Asha's test drawn from seed 7: questions 1 and 2 need shown work; question 3 (a choice question) does not.
   const current = () => nextQuestion(restoreSession(memory.tests[0].test, memory.tests[0].answers, memory.tests[0].route ?? null))!;
-  /** A small PNG drawing in base64: the PNG signature and one byte. */
   const DRAWING = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]).toString("base64");
   const answer = (body: unknown, { id = TEST, headers = {} }: { id?: string; headers?: Record<string, string> } = {}) =>
     answerRoute(new Request(`https://unica.test/api/account/assessments/${id}/answers`, {
@@ -253,7 +242,6 @@ describe("POST /api/account/assessments/[id]/answers (answer a question)", () =>
       headers: { "content-type": "application/json", ...headers },
       body: typeof body === "string" ? body : JSON.stringify(body),
     }), { params: Promise.resolve({ id }) });
-  /** The right answer to the current question in 20 seconds, with `work` if given. */
   const right = (work?: unknown) => ({ questionId: current().id, response: current().answer, timeMs: 20_000, ...(work === undefined ? {} : { work }) });
 
   it("stores nothing when the screen stopped waiting for the request", async () => {
@@ -345,7 +333,6 @@ describe("POST /api/account/assessments/[id]/answers (answer a question)", () =>
   it("stores the strokes with the answer (#186), also beside the largest drawing and typed working", async () => {
     family(stored(startAttempt(TEST, T0)));
     const largest = Buffer.concat([Buffer.from(DRAWING, "base64"), Buffer.alloc(1_000_000 - 9)]).toString("base64");
-    // The largest strokes: one stroke of [0, 0, 0] points, 500,000 bytes of JSON.
     const strokes = { v: 1, width: 800, height: 600, events: [{ kind: "stroke", erase: false, w: 3, pts: Array.from({ length: 62_487 }, () => [0, 0, 0]) }] };
     strokes.events[0].pts.push([0, 0, 10_000_000]);
     expect(JSON.stringify(strokes).length).toBe(500_000);
@@ -463,8 +450,6 @@ describe("GET /api/account/assessments/[id] (the next step)", () => {
   });
 });
 
-// The three routes of the timed facts section (#148) only translate too: each result of the module's facts section
-// maps to the status code and JSON the browser got before the module. The clock is the server's (Date.now()).
 const factsUrl = (id: string) => `https://unica.test/api/account/assessments/${id}/facts`;
 const ctxOf = (id: string) => ({ params: Promise.resolve({ id }) });
 const readFactsRoute = (id: string) => factsRoute(new Request(factsUrl(id)), ctxOf(id));
@@ -477,21 +462,15 @@ const answerFactRoute = (id: string, body: unknown) =>
     body: typeof body === "string" ? body : JSON.stringify(body),
   }), ctxOf(id));
 
-/** The facts of Asha's test (seed 7). */
 const FACTS = createFacts(ASHA, 7).facts;
-/** The facts the browser gets from fact `from` on: never the answers. */
 const shown = (from: number) => FACTS.slice(from).map(({ id, a, op, b }) => ({ id, a, op, b }));
-/** The right answer to fact `n`. */
 const rightFact = (n: number) => ({ factId: FACTS[n].id, response: String(FACTS[n].answer) });
-/** Asha's test at the halfway break: the 18 questions of stage 1 are answered. */
 const atBreak = (status: MemoryTest["status"] = "in_progress") => family({ ...stored(startAttempt(TEST, T0), { answered: 18 }), status });
-/** Asha's test at the break, with the facts section started by the server's clock at T0 + 1 hour. */
 const factsStarted = async () => {
   atBreak();
   vi.setSystemTime(T0 + HOUR);
   await startFactsRoute(TEST);
 };
-/** A stored section the assessment core cannot rebuild: its first answer is for another fact. */
 const brokenFacts = () => memory.facts.push({
   assessmentId: TEST,
   startedAt: T0 + HOUR,
@@ -660,7 +639,6 @@ describe("POST /api/account/assessments/[id]/facts/answers (answer one fact)", (
     for (const body of [{ factId: 0, response: "1" }, { factId: FACTS[0].id, response: "1234" }, { factId: FACTS[0].id, response: "a" }, { factId: FACTS[0].id }]) {
       expect(await sent(await answerFactRoute(TEST, body))).toEqual({ status: 400, body: { ok: false, error: "invalid" } });
     }
-    // The body is read before the test: an id that is not a uuid with a body that is not JSON is bad_json.
     expect(await sent(await answerFactRoute("a1", "{not json"))).toEqual({ status: 400, body: { ok: false, error: "bad_json" } });
     expect(memory.facts[0].answers).toEqual([]);
   });
@@ -698,20 +676,15 @@ describe("POST /api/account/assessments/[id]/facts/answers (answer one fact)", (
   });
 });
 
-// The finish route (#150) only translates too: it reads the help answer from the request, and each result of the
-// module's finish maps to the status code and JSON the browser got before the module. Both ok results leave the report
-// job for after the response, so a second finish completes a report step that failed before.
 const finish = (body?: unknown, id = TEST) =>
   finishRoute(new Request(`https://unica.test/api/account/assessments/${id}/finish`, {
     method: "POST",
     headers: { "content-type": "application/json" },
     ...(body === undefined ? {} : { body: typeof body === "string" ? body : JSON.stringify(body) }),
   }), ctxOf(id));
-/** Runs the work the route left for after the response, as Next.js does once the response is sent. */
 const afterTheResponse = async () => {
   for (const task of afterResponse.splice(0)) await task();
 };
-/** Asha's test with every answer in, the last one an hour after the start. */
 const allIn = () => family(stored(recordAnswer(startAttempt(TEST, T0), T0 + HOUR), { answered: 42 }));
 
 describe("POST /api/account/assessments/[id]/finish (score the test)", () => {
@@ -775,7 +748,6 @@ describe("POST /api/account/assessments/[id]/finish (score the test)", () => {
     }
     expect(memory.tests[0]).toMatchObject({ status: "in_progress", completedAt: null });
     expect(afterResponse).toEqual([]);
-    // As before the module, a test already scored answers ok whatever the help answer says.
     await finish({ help: "no" });
     expect(await sent(await finish({ help: "maybe" }))).toEqual({ status: 200, body: { ok: true } });
   });

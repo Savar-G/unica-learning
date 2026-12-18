@@ -5,8 +5,6 @@ import { listChildren, readChild, readMonthlySummary, readOverview, readProgress
 import { bookDays, withHomeCount, type ReadySchedule } from "@/lib/workbook-days";
 import { memoryParentViewReaders, type MemoryParentViewTables, type MemoryResult, type MemoryScan, type MemoryTest, type MemoryWorkbook } from "@/lib/parent-view-memory";
 
-// The parent view module (spec #544), through its public interface, over the in-memory reader, which keeps the
-// database's access rules: a parent reads only their own rows, and only shipped workbooks.
 vi.mock("server-only", () => ({}));
 afterEach(() => vi.restoreAllMocks());
 
@@ -186,7 +184,6 @@ describe("the finished tests of a child", () => {
 describe("the Workbooks tab (#558)", () => {
   const own = { parentId: "parent-1", childId: "child-1" };
   const card = { cards: [{ ...own, cardSavedAt: "2026-10-20T00:00:00Z" }] };
-  // Leah's family has no saved time zone or postal code, so family time comes from Leah's province: BC, Pacific.
   const book = (number: number, over: Partial<MemoryWorkbook> = {}): MemoryWorkbook => ({ ...own, id: `wb-${number}`, number, status: "shipped", shippedAt: "2026-11-02T22:00:00Z", pdfPath: `parent-1/wb-${number}/workbook.pdf`, ...over });
   const mail = { method: "mail", carrier: "Canada Post", trackingNumber: "7023 1234", trackingUrl: "https://www.canadapost-postescanada.ca/track?n=70231234" };
   const read = (tables: Parameters<typeof parent>[0], now = NOW) => readWorkbooks(parent({ ...card, ...tables }), "child-1", now);
@@ -216,16 +213,13 @@ describe("the Workbooks tab (#558)", () => {
       pages: [page("c", null), page("a", "Day 1"), page("b", "Day 1"), page("d", "Day 2"), page("e", "Day 2")],
       scans: [scan("a"), scan("b", { expiresAt: "2026-11-01T00:00:00Z" }), scan("c"), scan("d", { state: "rejected" }), scan("e", { workbookId: "wb-other" })],
     };
-    // One of four day pages: the expired photo, the cover, the rejected photo and another book's photo do not count.
     expect((await read(tables))?.homeScan).toEqual({ bookId: "wb-1", scanned: 1, total: 4 });
     expect((await readOverview(parent({ ...card, ...tables }), "child-1", NOW))?.workbook?.doneDays).toBe(0);
-    // No delivered book: nothing to count. A failed read leaves the count out and the page still reads.
     expect((await read({ workbooks: [book(1)] }))?.homeScan).toBeNull();
     expect((await read({ ...tables, fail: ["scans"] }))?.homeScan).toBeNull();
   });
   it("a shipped book with no confirmed delivery: shipped in family time, tracking, and 14 to 35 days after shipping", async () => {
     const view = await read({ workbooks: [book(1)], dispatches: [{ ...own, number: 1, delivery: mail }] });
-    // 22:00 UTC on November 2 is 14:00 on November 2 in Vancouver.
     expect(view?.current).toEqual({ id: "wb-1", number: 1, shippedOn: "2026-11-02", deliveredOn: null, delivery: { method: "mail", carrier: "Canada Post", trackingNumber: "7023 1234", trackingUrl: mail.trackingUrl } });
     expect(view?.next).toEqual({ kind: "range", earliest: "2026-11-16", latest: "2026-12-07" });
   });
@@ -236,7 +230,6 @@ describe("the Workbooks tab (#558)", () => {
     expect(pacific?.current?.shippedOn).toBe("2026-11-02");
     const late = await read({ workbooks: [book(1, { shippedAt: "2026-11-03T06:30:00Z" })], family: { timeZone: "America/Toronto", postal: null } });
     expect(late?.current?.shippedOn).toBe("2026-11-03");
-    // Today, which the book's calendar day is counted from, is a family-time day too (#1031).
     expect([view?.today, pacific?.today]).toEqual(["2026-11-04", "2026-11-04"]);
     expect((await read({ workbooks: [book(1)], family: { timeZone: "America/Toronto", postal: null } }, Date.parse("2026-11-04T04:30:00Z")))?.today).toBe("2026-11-03");
   });
@@ -326,8 +319,6 @@ describe("the Home (#560, #1003)", () => {
   const own = { parentId: "parent-1", childId: "child-1" };
   const card = { cards: [{ ...own, cardSavedAt: "2026-10-20T00:00:00Z" }] };
   const switches = { progress: false, maya: false, scanPages: true };
-  // The book was delivered on Monday 2026-11-02 in Vancouver. NOW is Wednesday 2026-11-04, so today is Day 3 and the week
-  // is Days 1 to 5.
   const delivered = { ...card, deliveries: [{ ...own, workbookId: "wb-1", deliveredAt: "2026-11-02T20:00:00Z" }], workbooks: [{ ...own, id: "wb-1", number: 1, status: "shipped" }] };
   const page = (id: string, dayLabel: string | null) => ({ parentId: "parent-1", workbookId: "wb-1", id, dayLabel });
   const pages = [page("cover", null), ...[1, 2, 3, 4, 5].flatMap((d) => [page(`d${d}a`, `Day ${d}`), page(`d${d}b`, `Day ${d}`)])];
@@ -336,9 +327,19 @@ describe("the Home (#560, #1003)", () => {
   const question = (pageId: string, standard: string | null) => ({ parentId: "parent-1", workbookId: "wb-1", pageId, standard });
   const read = (tables: Partial<Parameters<typeof parent>[0]> = {}, now = NOW) => readOverview(parent({ children: [leah, omar], ...delivered, pages, switches, ...tables }), "child-1", now);
   const circles = (view: Awaited<ReturnType<typeof read>>) => view?.week?.map((d) => `${d.label}:${d.state}`);
-  // The parent-facing name (src/lib/skill-name.ts): the one Home's lists and sentences both say.
   const nameOf = (code: string) => plainSkillName(BC_SKILL_MAP.standards.find((s) => s.code === code)!.text);
   const textOf = (code: string) => capitalName(nameOf(code));
+
+  it.each([
+    ["Overview", readOverview], ["Workbooks", readWorkbooks], ["Progress", readProgress],
+  ] as const)("reads the family records once for the stage and the %s tab", async (_, readTab) => {
+    const readers = memoryParentViewReaders({ children: [leah], ...delivered, pages, switches: { ...switches, progress: true } });
+    const reader = readers.parent("parent-1");
+    expect((await readTab(reader, leah.id, NOW))?.child.id).toBe(leah.id);
+    expect(readers.reads).toMatchObject({ children: 1, tests: 1, reports: 1, workbooks: 1, deliveries: 1, corrections: 1 });
+    await readTab(reader, leah.id, NOW);
+    expect(readers.reads.deliveries).toBe(2);
+  });
 
   it("is not found for another family's child, and for a stage with no Overview", async () => {
     const readers = memoryParentViewReaders({ children: [leah, omar], cards: [{ parentId: "parent-2", childId: "child-2", cardSavedAt: "2026-10-20T00:00:00Z" }] });
@@ -371,7 +372,6 @@ describe("the Home (#560, #1003)", () => {
   });
 
   describe("while a newer book is in the mail", () => {
-    // Book 1 was delivered on Monday 2 November; Book 2 shipped and has no confirmed delivery.
     const two = { workbooks: [{ ...own, id: "wb-1", number: 1, status: "shipped" }, { ...own, id: "wb-2", number: 2, status: "shipped" }] };
     const twoPages = [...pages, { parentId: "parent-1", workbookId: "wb-2", id: "2-d1a", dayLabel: "Day 1" }];
     it("keeps the newest delivered book's card and week, and says the next one is on its way", async () => {
@@ -446,7 +446,6 @@ describe("the Home (#560, #1003)", () => {
     describe("after the book's last day, or once the plan ended", () => {
       const all = (n: number) => Array.from({ length: n }, (_, i) => i + 1).flatMap((d) => [page(`e${d}a`, `Day ${d}`), page(`e${d}b`, `Day ${d}`)]);
       const full = { pages: all(10), scans: all(9).map((p) => scan(p.id)) };
-      // Delivered Monday 2 November: Day 10 is Friday 13 November. Saturday 14 and Tuesday 17 are after it.
       it("has no Today row and no ringed circle, and the card keeps the book and its completed days", async () => {
         for (const at of ["2026-11-14T20:00:00Z", "2026-11-17T20:00:00Z"]) {
           const view = await read(full, Date.parse(at));
@@ -485,17 +484,14 @@ describe("the Home (#560, #1003)", () => {
       });
     });
     it("reads the delivery day in the family's time zone", async () => {
-      // 02:00 UTC on Tuesday 3 November is Monday 2 November in Vancouver: Day 1 is Monday, so Wednesday is Day 3.
       const view = await read({ deliveries: [{ ...own, workbookId: "wb-1", deliveredAt: "2026-11-03T02:00:00Z" }] });
       expect(view?.workbook?.today?.day).toBe(3);
     });
     describe("the printed title for Today", () => {
       const PLAN = ["Hundreds, tens and ones", "Comparing numbers", "Adding with regrouping", "Subtracting across a zero", "Review"];
       const plan = PLAN.map((topic, i) => ({ ...own, workbookId: "wb-1", day: i + 1, topic }));
-      // Most of Day 3's questions are on 3.1, whose name is not the plan's name for the day.
       const questions = [question("d3a", "3.1"), question("d3a", "3.1"), question("d3b", "3.2")];
       const tables = { scans: scans("d1a", "d1b", "d2a", "d2b", "d3a"), questions, planTopics: plan };
-      /** The Workbooks tab's schedule for the same book: the plan's topics, 8 required pages a day. */
       const schedule = (): ReadySchedule => ({
         kind: "ready", child: { id: "child-1", parentId: "parent-1", firstName: "Leah" }, book: { id: "wb-1", number: 1 }, dailyTime: "about 19 minutes", minutes: { min: 19, max: 19 }, scansUnknown: false,
         rows: PLAN.map((topic, i) => ({ day: i + 1, topic, second: "", pages: [3 + i * 8, 10 + i * 8] as [number, number], requiredMinutes: 19, extra: false,
@@ -548,7 +544,6 @@ describe("the Home (#560, #1003)", () => {
       });
     });
     describe("Needs help also counts a Learning skill the child is struggling with now (#1025)", () => {
-      // NOW is 2026-11-04 10:00 in Vancouver. The window is the family-time days 2026-10-22 to 2026-11-04.
       const answered = (standard: string, rights: boolean[], at = "2026-11-03T18:00:00Z") => rights.map((right) => ({ standard, right, review: false, at }));
       const withMarks = (skillMarks: ReturnType<typeof answered>) => ({ overviewProgress: [{ ...own, marks: [], skillMarks }] });
       const inBook = { questions: [question("d1a", "3.4"), question("d1b", "3.5")] };
@@ -573,11 +568,9 @@ describe("the Home (#560, #1003)", () => {
         const four = [false, false, false, false];
         expect((await skills({ ...inBook, ...withMarks(answered("3.4", four, "2026-10-21T18:00:00Z")) }))?.needsHelp).toEqual([]);
         expect((await skills({ ...inBook, ...withMarks(answered("3.4", four, "2026-10-22T18:00:00Z")) }))?.needsHelp.map((s) => s.code)).toEqual(["3.4"]);
-        // 06:00 UTC on 2026-10-22 is still 2026-10-21 in Vancouver (UTC-7): out of the window there.
         expect((await skills({ ...inBook, ...withMarks(answered("3.4", four, "2026-10-22T06:00:00Z")) }))?.needsHelp).toEqual([]);
       });
       it("blank answers are not wrong: 4 blanks, or 3 wrong and 1 blank, leave it Learning; 4 wrong moves it", async () => {
-        // The skill state rule still reads a blank as not right (skillMarks), so only helpMarks carries the flag.
         const at = "2026-11-03T18:00:00Z";
         const mark = (right: boolean, blank: boolean) => ({ standard: "3.4", right, review: false, at, blank });
         const withHelpMarks = (helpMarks: ReturnType<typeof mark>[]) => ({ overviewProgress: [{ ...own, marks: [], skillMarks: helpMarks.map(({ standard, right, review, at }) => ({ standard, right, review, at })), helpMarks }] });
@@ -599,7 +592,6 @@ describe("the Home (#560, #1003)", () => {
         expect(got?.learning.map((s) => s.code)).toEqual(["3.4", "3.5"]);
       });
       it("never moves a Mastered skill or a skill that is not in the book", async () => {
-        // 3.1: four wrong marks on 2026-10-25, then a test with every answer right on 2026-10-30: Mastered, and it stays so.
         const marks = [...answered("3.1", [false, false, false, false], "2026-10-25T18:00:00Z"), ...answered("3.7", [false, false, false, false])];
         const got = await skills({ ...inBook, skillTests: [tally("3.1", 4, 4)], ...withMarks(marks) });
         expect(got?.mastered.map((s) => s.code)).toEqual(["3.1"]);
@@ -610,14 +602,11 @@ describe("the Home (#560, #1003)", () => {
     it("dates a Mastered skill by the history's changed_at, in family time: today, a weekday within the week, else the date", async () => {
       const got = await skills({
         skillTests: [tally("3.1", 4, 4), tally("3.3", 4, 4), tally("3.5", 4, 4), tally("3.6", 4, 4)],
-        // The child's first batch (3.2) is the starting state; every later row is dated.
         history: [change("3.2", "needs_review", "2026-10-19T20:00:00Z"), change("3.1", "mastered", "2026-11-03T20:00:00Z"), change("3.3", "mastered", "2026-11-04T17:00:00Z"), change("3.5", "mastered", "2026-10-20T20:00:00Z")],
       });
-      // Newest first; a skill with no recorded row has no date and comes last.
       expect(got?.mastered.map((s) => [s.code, s.masteredOn])).toEqual([["3.3", "today"], ["3.1", "Tuesday"], ["3.5", "Oct 20"], ["3.6", null]]);
     });
     it("a skill in the child's first batch of history rows is the starting state: no date; later rows are dated", async () => {
-      // Every row of the first rebuild shares one time, whenever the child started (the table began on 2026-11-04).
       const first = "2026-11-03T20:00:00Z";
       const got = await skills({
         skillTests: [tally("3.1", 4, 4), tally("3.3", 4, 4), tally("3.5", 4, 4)],
@@ -638,8 +627,6 @@ describe("the Home (#560, #1003)", () => {
       expect(got?.mastered).toEqual([{ code: "3.1", name: textOf("3.1"), masteredOn: null, sentence: null }]);
     });
     describe("the sentence under each skill (#989)", () => {
-      // NOW is Wednesday 2026-11-04 in Vancouver. A skill's sentence is written by src/lib/skill-sentences.ts from the rule's
-      // state and the rows behind it; with too little, the row has none.
       const inBook = { questions: [question("d1a", "3.4"), question("d1b", "3.5")] };
       const answered = (standard: string, results: ("r" | "w")[]) => results.map((r, i) => ({ standard, right: r === "r", review: false, at: `2026-10-${String(28 + i).padStart(2, "0")}T18:00:00Z` }));
       const withMarks = (skillMarks: ReturnType<typeof answered>) => ({ overviewProgress: [{ ...own, marks: [], skillMarks }] });
@@ -662,24 +649,19 @@ describe("the Home (#560, #1003)", () => {
       it("Learning: says 'Started' from the child's first marked answer on the skill, not from a history row", async () => {
         const first = "2026-11-02T20:00:00Z";
         const history = [change("3.6", "mastered", first), change("3.4", "working_on", "2026-11-03T20:00:00Z")];
-        // A history row alone, with no marked answer: no start.
         expect(sentences((await skills({ ...inBook, history }))?.learning)).toEqual([["3.4", null], ["3.5", null]]);
-        // One wrong answer and one right one on 3.4, the first on Oct 28: the start is that day, whatever the history says.
         const got = await skills({ ...inBook, history, ...withMarks(answered("3.4", ["w", "r"])) });
         expect(sentences(got?.learning)).toEqual([["3.4", "Started Oct 28"], ["3.5", null]]);
-        // A blank answer is not a start.
         const blankMark = { standard: "3.4", right: false, review: false, at: "2026-11-01T18:00:00Z" };
         const blank = await skills({ ...inBook, overviewProgress: [{ ...own, marks: [], skillMarks: [blankMark], helpMarks: [{ ...blankMark, blank: true }] }] });
         expect(sentences(blank?.learning)).toEqual([["3.4", null], ["3.5", null]]);
       });
       it("Learning: a skill only in a Book 2 that has not been delivered has no start, whatever a rebuild recorded before delivery", async () => {
-        // Book 1 was delivered; Book 2 shipped and is in the mail. 3.5 is only in Book 2, and a rebuild already wrote its working_on row.
         const two = { workbooks: [{ ...own, id: "wb-1", number: 1, status: "shipped" }, { ...own, id: "wb-2", number: 2, status: "shipped" }] };
         const book2 = { ...two, questions: [question("d1a", "3.4"), { parentId: "parent-1", workbookId: "wb-2", pageId: "2-d0", standard: "3.5" }] };
         const rebuilt = [change("3.6", "mastered", "2026-11-02T20:00:00Z"), change("3.5", "working_on", "2026-11-03T20:00:00Z")];
         const before = await skills({ ...book2, history: rebuilt });
         expect(sentences(before?.learning)).toEqual([["3.5", null]]);
-        // Once the child has answered the skill on a marked page, the sentence says that day.
         const after = await skills({ ...book2, history: rebuilt, ...withMarks(answered("3.5", ["w", "r"])) });
         expect(sentences(after?.learning)).toEqual([["3.5", "Started Oct 28"]]);
       });
@@ -688,25 +670,20 @@ describe("the Home (#560, #1003)", () => {
           ...inBook, skillTests: [tally("3.2", 0, 4)],
           mistakes: [mistake("3.2", "O3", "2026-11-02T18:00:00Z"), mistake("3.2", "O3", "2026-11-03T18:00:00Z"), mistake("3.4", "O1", "2026-11-03T18:00:00Z")],
         });
-        // 3.4 has one wrong answer with a cause only: not a habit, and it is not struggling, so it is Learning with no sentence.
         expect(sentences(got?.needsHelp)).toEqual([["3.2", "Forgets to carry when adding."]]);
         expect(sentences(got?.learning)).toEqual([["3.4", null], ["3.5", null]]);
       });
       it("Needs help: says Back in the next workbook only when the book in the mail has the skill", async () => {
         const mailed = { workbooks: [{ ...own, id: "wb-1", number: 1, status: "shipped" }, { ...own, id: "wb-2", number: 2, status: "shipped" }] };
         const twoQuestions = (...standards: string[]) => ({ ...mailed, questions: [question("d1a", "3.4"), ...standards.map((standard, i) => ({ parentId: "parent-1", workbookId: "wb-2", pageId: `2-d${i}`, standard }))] });
-        // 3.2 is struggling (a Learning skill in the newest book) or, in a book without it, weak on the test: Needs help either way.
         const causes = { skillTests: [tally("3.2", 0, 4)], ...withMarks(answered("3.2", ["w", "w", "r", "w"])), mistakes: [mistake("3.2", "O3", "2026-11-02T18:00:00Z"), mistake("3.2", "O3", "2026-11-03T18:00:00Z")] };
         const has = await skills({ ...twoQuestions("3.2", "3.5"), ...causes });
         expect(sentences(has?.needsHelp)).toEqual([["3.2", "Forgets to carry when adding. Back in the next workbook."]]);
         const lacks = await skills({ ...twoQuestions("3.5"), ...causes });
         expect(sentences(lacks?.needsHelp)).toEqual([["3.2", "Forgets to carry when adding."]]);
-        // Book 1 is the book in the mail: nothing comes before it, so it is never "the next workbook".
         const first = await skills({ ...inBook, ...causes, deliveries: [] });
         expect(sentences(first?.needsHelp)).toEqual([["3.2", "Forgets to carry when adding."]]);
-        // No book in the mail: the newest shipped book is the delivered one, so there is no next workbook yet.
         expect(sentences((await skills({ ...inBook, ...causes }))?.needsHelp)).toEqual([["3.2", "Forgets to carry when adding."]]);
-        // A plan that ended has no next workbook.
         const ended = await skills({ ...twoQuestions("3.2"), ...causes, plans: [{ ...own, kind: "ended" }] });
         expect(sentences(ended?.needsHelp)).toEqual([["3.2", "Forgets to carry when adding."]]);
       });
@@ -742,11 +719,8 @@ describe("the Home (#560, #1003)", () => {
   });
 
   describe("the week line and Highlights (#990)", () => {
-    // NOW is Wednesday 2026-11-04, Day 3. The book was delivered on Monday 2 November, so Days 1 and 2 are behind us.
-    // The child started on 2026-10-31; the first batch of history rows is dated before the week.
     const tally = (standard: string, correct: number, total: number) => ({ ...own, assessmentId: "t", standard, correct, total, at: "2026-10-30T18:00:00Z" });
     const change = (standard: string, state: "mastered" | "working_on" | "needs_review", changedAt: string) => ({ ...own, standard, state, changedAt });
-    // A wrong answer marked on `markedOn` (a day, at 6 p.m. UTC) from the page of Day `bookDay` of Book 1 (the page's own label, not the marking day).
     const wrongOn = (standard: string, ...entries: [markedOn: string, bookDay: number][]) => entries.map(([d, bookDay]) => ({ standard, right: false, review: false, at: `${d}T18:00:00Z`, blank: false, day: `wb-1:${bookDay}` }));
     const withMarks = (helpMarks: ReturnType<typeof wrongOn>) => ({ overviewProgress: [{ ...own, marks: [], skillMarks: helpMarks.map(({ standard, right, review, at }) => ({ standard, right, review, at })), helpMarks }] });
     const base = { switches: { progress: true, maya: false, scanPages: true }, tests: [test("t")], reports: [report("t")] };
@@ -798,7 +772,6 @@ describe("the Home (#560, #1003)", () => {
     });
     it("wrong answers on one day, or on a skill that is not Needs help, make no repeated mistake", async () => {
       expect((await story({ scans: scans("d1a", "d1b"), skillTests: [tally("3.2", 0, 4)], ...withMarks(wrongOn("3.2", ["2026-11-03", 2], ["2026-11-03", 2], ["2026-11-03", 2])) })).highlights).toEqual([]);
-      // A Learning skill with 2 wrong answers is too few to be struggling, so it is not Needs help and is not named.
       expect((await story({ scans: scans("d1a", "d1b"), questions: [question("d1a", "3.4")], ...withMarks(wrongOn("3.4", ["2026-11-02", 1], ["2026-11-03", 2])) })).highlights).toEqual([]);
     });
     it("names a skill in the same plain words in the lists and in the sentences: no aside, no prefix", async () => {
@@ -817,7 +790,6 @@ describe("the Home (#560, #1003)", () => {
       expect(mastered?.skills?.mastered.map((m) => m.name)).toEqual([capitalName(long)]);
       const watched = await story({ scans: scans("d1a", "d1b"), skillTests: [tally("3.14", 0, 4)], ...withMarks(wrongOn("3.14", ["2026-11-02", 1], ["2026-11-03", 2])) });
       expect(watched.highlights).toEqual([]);
-      // The skill is still in Needs help, by its whole name.
       expect((await read({ ...base, skillTests: [tally("3.14", 0, 4)], ...withMarks(wrongOn("3.14", ["2026-11-02", 1], ["2026-11-03", 2])) }))?.skills?.needsHelp.map((s) => s.name)).toEqual([capitalName(long)]);
     });
     it("counts the workbook days a skill was tricky on, not the days it was marked: a week of pages scanned at once is several days", async () => {
@@ -825,14 +797,11 @@ describe("the Home (#560, #1003)", () => {
       expect(got.highlights).toEqual([`The one to watch is ${nameOf("3.2")}: it was tricky on 3 workbook days in the last two weeks.`]);
     });
     it("one evening's marking that crosses midnight is one workbook day, so no repeat", async () => {
-      // 11:30 p.m. on 2026-11-02 and 12:30 a.m. on 2026-11-03 in Vancouver, both from Day 2's pages.
       const marks = wrongOn("3.2", ["2026-11-03", 2]).map((m, i) => ({ ...m, at: i === 0 ? "2026-11-03T07:30:00Z" : "2026-11-03T08:30:00Z" }));
       const two = [...marks, { ...marks[0], at: "2026-11-03T08:30:00Z" }];
       expect((await story({ scans: scans("d1a", "d1b"), skillTests: [tally("3.2", 0, 4)], ...withMarks(two) })).highlights).toEqual([]);
     });
     it("a new book delivered mid-week does not hide the pages scanned earlier in the week: no full day yet, not 'nothing scanned'", async () => {
-      // Book 1 was delivered on Monday 2026-10-26; Book 2 on Tuesday 2026-11-03 (Day 1), so on Wednesday Day 1 is behind us and not done.
-      // Some of Book 1's pages were scanned on Monday 2026-11-02, before Book 2 came.
       const page2 = (id: string, dayLabel: string | null) => ({ parentId: "parent-1", workbookId: "wb-2", id, dayLabel });
       const got = await story({
         workbooks: [{ ...own, id: "wb-1", number: 1, status: "shipped" }, { ...own, id: "wb-2", number: 2, status: "shipped" }],
@@ -841,7 +810,6 @@ describe("the Home (#560, #1003)", () => {
         scans: [scan("d1a", { takenAt: "2026-11-02T20:00:00Z" })],
       });
       expect(got.line).toBe("A quiet week so far. No full day done yet. Day 1 is ready when Leah is.");
-      // A sibling's scans, and scans of no book of this child's, do not count.
       const sibling = { parentId: "parent-1", childId: "child-2", workbookId: "wb-s", pageId: "s1", state: "saved", expiresAt: "2027-01-01T00:00:00Z", takenAt: "2026-11-02T20:00:00Z" };
       const alone = await story({
         workbooks: [{ ...own, id: "wb-1", number: 1, status: "shipped" }, { ...own, id: "wb-2", number: 2, status: "shipped" }, { ...own, childId: "child-2", id: "wb-s", number: 1, status: "shipped" }],
@@ -852,7 +820,6 @@ describe("the Home (#560, #1003)", () => {
       expect(alone.line).toBe("A quiet week so far. Nothing scanned yet. Day 1 is ready when Leah is.");
     });
     it("names the earliest open day of the book, the Workbooks tab's orange row, not this week's first missed day", async () => {
-      // Delivered Monday 2026-10-26, so Wednesday 2026-11-04 is Day 8. Day 2 was never finished; Day 6 is done, Day 7 is not.
       const ten = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10].flatMap((d) => [page(`d${d}a`, `Day ${d}`), page(`d${d}b`, `Day ${d}`)]);
       const got = await story({
         deliveries: [{ ...own, workbookId: "wb-1", deliveredAt: "2026-10-26T20:00:00Z" }], pages: ten,
@@ -936,7 +903,6 @@ describe("the Home (#560, #1003)", () => {
 describe("the monthly summary (#562)", () => {
   const own = { parentId: "parent-1", childId: "child-1" };
   const card = { cards: [{ ...own, cardSavedAt: "2026-09-20T00:00:00Z" }] };
-  // Delivered on September 30 at 20:00 in Vancouver (UTC-7): October 1 in UTC, September in family time.
   const delivered = { ...card, deliveries: [{ ...own, workbookId: "wb-1", deliveredAt: "2026-10-01T03:00:00Z" }], workbooks: [{ ...own, id: "wb-1", number: 1, status: "shipped", shippedAt: "2026-09-25T18:00:00Z" }] };
   const level = (over: Partial<ReportModel["level"]> = {}): ReportModel["level"] => ({ working: 3, grade: 3, atCeiling: false, confidence: "normal", certainty: "clear", ...over });
   const result = (assessmentId: string, over: Partial<MemoryResult> = {}): MemoryResult => ({ ...own, assessmentId, level: level(), answers: [], ...over });
@@ -948,9 +914,7 @@ describe("the monthly summary (#562)", () => {
   describe("which months it offers", () => {
     it("the Overview offers the last finished month in family time, from the month after the first delivery", async () => {
       expect((await readOverview(tables(), "child-1", NOW))?.summaryMonth).toBe("2026-10");
-      // On October 31 at 23:30 in Vancouver it is still October: the last finished month is September, the delivery's month.
       expect((await readOverview(tables(), "child-1", Date.parse("2026-11-01T06:30:00Z")))?.summaryMonth).toBe("2026-09");
-      // In the month of the first delivery there is no finished month after it began.
       expect((await readOverview(tables(), "child-1", Date.parse("2026-09-30T12:00:00Z")))?.summaryMonth).toBeNull();
     });
     it("none before a delivery is confirmed, and none for a stage with no Overview", async () => {
@@ -1018,14 +982,12 @@ describe("the monthly summary (#562)", () => {
 
   it("counts month boundaries in family time", async () => {
     const pages = [{ parentId: "parent-1", workbookId: "wb-1", id: "p", dayLabel: "Day 1" }];
-    // 06:30 UTC on November 1 is October 31 in Vancouver.
     const late = "2026-11-01T06:30:00Z";
     const view = await summary({
       workbooks: [{ ...delivered.workbooks[0], shippedAt: "2026-10-01T03:00:00Z" }],
       pages, scans: [{ ...own, workbookId: "wb-1", pageId: "p", state: "saved", expiresAt: "2027-01-01T00:00:00Z", takenAt: late }],
       maya: [{ ...own, kind: "chat", status: "ended", endedAt: late, childTurns: 2 }, { ...own, kind: "chat", status: "ended", endedAt: "2026-10-01T06:30:00Z", childTurns: 2 }],
     });
-    // Shipped on September 30 in Vancouver, so not in October; the late scan and call are October's; the early call is September's.
     expect(view).toMatchObject({ mailed: [], daysScanned: 1, mayaCalls: 1 });
   });
 
@@ -1145,7 +1107,6 @@ describe("the Progress tab (#561, #1004)", () => {
   });
 
   describe("a family with one week of data", () => {
-    // Delivered Monday 2 November; Monday and Tuesday scanned; today is Wednesday 4 November.
     const book = {
       deliveries: [{ ...own, workbookId: "wb-1", deliveredAt: "2026-11-02T20:00:00Z" }], workbooks: [{ ...own, id: "wb-1", number: 1, status: "shipped" }],
       pages: ["d1a", "d1b", "d2a", "d2b", "d3a"].map((id) => ({ parentId: "parent-1", workbookId: "wb-1", id, dayLabel: `Day ${id[1]}` })),
@@ -1161,7 +1122,6 @@ describe("the Progress tab (#561, #1004)", () => {
       const p = view!.progress!;
       expect(p.summary.mastered).toBe(1);
       expect(p.summary.needsHelp).toBe(1);
-      // Since Monday: 3.1 is new and moved up; 3.2 went from Not started to Needs review, which is not up.
       expect(p.summary.week).toMatchObject({ since: "2026-11-02", gain: 1, movedUp: 1 });
       expect(p.summary.all).toMatchObject({ since: "2026-10-30", gain: 1 });
     });
@@ -1172,7 +1132,6 @@ describe("the Progress tab (#561, #1004)", () => {
       expect(p.summary.needsHelp).toBe(2);
       expect(p.summary.mastered).toBe(1);
       expect(p.summary.week).toMatchObject({ gain: 1, movedUp: 1 });
-      // Three answers are too few.
       const few = (await read({ ...data, questions, overviewProgress: [{ ...own, marks: [], skillMarks: [mark, ...struggling.slice(1)] }] }))!.progress!;
       expect(few.summary.needsHelp).toBe(1);
     });
@@ -1182,7 +1141,6 @@ describe("the Progress tab (#561, #1004)", () => {
       const marksOf = (rights: boolean[]) => ({ overviewProgress: [{ ...own, marks: [], skillMarks: rights.map((right) => ({ standard: "3.4", right, review: false, at: "2026-11-03T18:00:00Z" })) }] });
       const calm = (await read({ ...noMastery, ...marksOf([true, true, true, false]) }))!.progress!;
       const struggling = (await read({ ...noMastery, ...marksOf([false, false, false, false]) }))!.progress!;
-      // No state changed: the skill is Learning in both. Only the rule's set differs.
       expect(struggling.summary.needsHelp).toBe(1);
       expect(calm.summary.needsHelp).toBe(0);
       expect(calm.topics.map((t) => t.word)).not.toContain("Needs help");

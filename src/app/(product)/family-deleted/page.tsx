@@ -7,23 +7,12 @@ import { parentId, sessionClient } from "@/lib/supabase-auth";
 
 export const metadata = pageMetadata({ path: FAMILY_DELETED_PATH, title: "Deleting a family's account", description: "What happens after a family asks to delete its account.", index: false });
 
-/**
- * What this page may say. Only the parent's own delete stops the plans, after it read that none can charge.
- *
- * - A signed-in parent: only their own request row counts: "own" once the plans stopped, "queued" before. No request or a
- *   failed read gets the neutral words, and this browser's cookie is never read for them: it may come from another family's
- *   delete.
- * - Signed out: after their own delete the session has ended, so the cookie is all there is ("browser"). It proves only that
- *   a delete was asked for on this browser in the last day and stopped that family's plans, not who is reading, and not
- *   that the deletion finished, so the words speak of "that family" and a request.
- */
 async function deletionState(): Promise<"own" | "queued" | "browser" | null> {
   const db = await sessionClient();
   if (await parentId(db)) {
     const { data, error } = await db.rpc("my_family_deletion_state");
     if (error) console.error("[family-delete] state read failed", error.code);
     if (error) return null;
-    // The generated types never say that a function can answer null.
     const state = data as string | null;
     return state === "plans_stopped" ? "own" : state === "queued" ? "queued" : null;
   }
@@ -32,8 +21,6 @@ async function deletionState(): Promise<"own" | "queued" | "browser" | null> {
 
 const KEPT = "A copy of each test without names stays. It has no names, email, postal code, drawings, typed working or anything written in a parent's own words, and it is not linked to the family. Invoices and payment records stay with our payment provider.";
 
-// Where a parent lands when their family's deletion is queued (#556). It holds no family data. The words are true whether
-// the deletion has finished or the daily job finishes it, and never say that a family the reader may not be is deleted.
 export default async function FamilyDeleted() {
   const help = <p>Questions? Email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</p>;
   const state = await deletionState();

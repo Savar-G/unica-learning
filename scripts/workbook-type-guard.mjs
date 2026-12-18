@@ -1,16 +1,4 @@
 #!/usr/bin/env node
-/**
- * The workbook type table (D-351) has one source: src/lib/workbook-v2/design/tokens.json.
- *
- *   type-table-current:      the type table in .design/workbooks/DESIGN.md is the one that this script writes from the
- *                            token file, between its two marker comments.
- *   workbook-type-literals:  the guard looks for direct font, weight and text size literals in render and layout.
- *                            The Typst source test checks that style expressions use role values.
- *
- * Usage:
- *   node scripts/workbook-type-guard.mjs --write   # write the table into DESIGN.md (npm run design:type-table)
- *   node scripts/workbook-type-guard.mjs           # check both rules
- */
 import { existsSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -22,11 +10,9 @@ export const TABLE_START = "<!-- type-table:start. Written by npm run design:typ
 export const TABLE_END = "<!-- type-table:end -->";
 
 const WEIGHT_NAMES = { 300: "Light", 400: "Regular", 500: "Medium", 600: "SemiBold", 700: "Bold" };
-/** Figma px of the frames: 1 px is 0.75 pt. */
 const PX_PER_PT = 4 / 3;
 const round = (n, places) => Number(n.toFixed(places));
 
-/** The type table and the print grey of each ink, as Markdown, from the token file. */
 export function typeTable(tokens) {
   const rows = Object.values(tokens.roles).map(({ name, font, size, lineHeight, tracking, digitTracking, ink }) => {
     const { family, weight } = tokens.fonts[font];
@@ -45,7 +31,6 @@ export function typeTable(tokens) {
   ].join("\n");
 }
 
-/** The design file with the table between its markers written from the tokens, or null when a marker is missing. */
 export function withTypeTable(design, tokens) {
   const start = design.indexOf(TABLE_START);
   const end = design.indexOf(TABLE_END);
@@ -56,7 +41,6 @@ export function withTypeTable(design, tokens) {
 const STYLED_CODE = ["src/lib/workbook-v2/render", "src/lib/workbook-v2/layout"];
 const CODE = /\.(ts|typ)$/;
 const TEST = /\.test\.ts$/;
-/** A font family by name (not a pinned file name), a weight, or a text size given as a number. */
 const LITERALS = [
   { what: "a font family", pattern: /\b(?:font|fontFamily)\s*:\s*\(?\s*["']/ },
   { what: "a font family", pattern: /\b(?:Geist(?:\s?Mono)?|Helvetica|Arial|Inter|Roboto|Libertinus|New Computer Modern|DejaVu)\b(?![\w-]*\.ttf)/ },
@@ -75,7 +59,6 @@ function codeFiles(rootDir, dir, out = []) {
   return out;
 }
 
-/** Each line of a drawing file without its notes. */
 const typstCode = (text) => text.replace(/\/\/.*$/gm, "");
 
 export function checkWorkbookType(rootDir) {

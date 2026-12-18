@@ -4,16 +4,9 @@ import { takeTest } from "@/lib/assessment/scripted-child";
 import { fakeAiClient } from "@/lib/ai-client-fake";
 import { profileAiClient, writeProfileAi } from "@/lib/learner-profile-ai";
 
-// The switch of the learner profile's AI parts (#197) and the development fake behind AI_REVIEW_FAKE, through the
-// module's public interface. The report job's tests cover the build with the fake client.
-
 const STANDARD = new Map(BANKS["3-5"].map((t) => [t.id, t.standard]));
 const WEAK = new Set(["4.1", "4.3", "4.11"]);
 
-/**
- * A grade 4 child in BC who knows grade 4, except three standards with a coded wrong answer on their questions:
- * struggles to explain, and standards ready for a challenge.
- */
 function struggling(): LearnerProfile {
   const right = (q: { templateId: string; level: number }) => !WEAK.has(STANDARD.get(q.templateId)!) && q.level <= 4;
   const { asked, placement } = takeTest({ grade: 4, province: "BC" }, 101, right);

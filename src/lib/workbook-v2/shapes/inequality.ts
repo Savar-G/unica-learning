@@ -34,7 +34,6 @@ export const inequality: Shape<Limits, Question> = {
     const m = /^(-?2)x \+ 3 (<|<=) (0|-?[1-9]\d?)$/.exec(expressionOf(rows) ?? "");
     if (!m) return null;
     const a = Number(m[1]), rhs = Number(m[3]);
-    // Find the point of equality, then substitute the next integer to determine the correct side.
     for (let n = bounds.min; n <= bounds.max; n++) {
       if (a * n + 3 !== rhs) continue;
       const above = a * (n + 1) + 3 < rhs;

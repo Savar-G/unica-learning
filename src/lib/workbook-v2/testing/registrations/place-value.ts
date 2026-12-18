@@ -1,5 +1,3 @@
-// The facts of place.value. The shape divides the number by powers of ten; this file reads the characters of the printed
-// number, and goes over every number of 2 to 4 digits for each question about some limits.
 import { onlyLimit, rangeLimit, step, type LargeSpace, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
 const r = (min: number, max: number) => ({ min, max });
@@ -8,13 +6,8 @@ const NAMES = ["thousands", "hundreds", "tens", "ones"];
 const ONE: Readonly<Record<string, string>> = { thousands: "thousand", hundreds: "hundred", tens: "ten", ones: "one" };
 const NOUGHTS: Readonly<Record<string, string>> = { thousands: "000", hundreds: "00", tens: "0", ones: "" };
 
-/** The number, then a row for each place, from the highest one. */
 const rowsOf = (n: number | string): Rows => [String(n), ...NAMES.slice(4 - String(n).length).map((name) => `${name}□`)];
 
-/**
- * How hard a number is, from the first difference on: more digits; then the zeros inside it (before the last digit that
- * is not 0), each one more harder, then zeros only at its end, then no zero; then the larger number.
- */
 function keyOf(text: string): number[] {
   const atEnd = /0*$/.exec(text)?.[0].length ?? 0;
   const inside = [...text].filter((c) => c === "0").length - atEnd;
@@ -42,7 +35,6 @@ function read(rows: Rows): Printed | null {
 
 const LIMITS = { digits: rangeLimit(2, 4), number: rangeLimit(10, 9999), zeros: rangeLimit(0, 3), zeroInOnes: onlyLimit(), zeroInTens: onlyLimit(), zeroInHundreds: onlyLimit() };
 
-/** Every number of 2 to 4 digits with its facts, from the easiest to the hardest. */
 const EVERY = Array.from({ length: 9990 }, (_, i) => String(10 + i)).map((text) => ({ text, key: keyOf(text), printed: read(rowsOf(text)) as Printed }))
   .sort((a, b) => { const at = a.key.findIndex((n, i) => n !== b.key[i]); return a.key[at] - b.key[at]; });
 
@@ -54,7 +46,6 @@ function insideOf(limits: Limits): typeof EVERY {
   return last.inside;
 }
 const ends = (limits: Limits, at: number): Rows => { const all = insideOf(limits); return all.length === 0 ? [] : rowsOf(all.at(at)?.text ?? ""); };
-/** The widest: the most rows, and of these the largest number, as any of them prints the same rows. */
 function widest(limits: Limits): Rows {
   const most = insideOf(limits).reduce<string | null>((top, { text }) => (top === null || text.length > top.length || (text.length === top.length && Number(text) > Number(top)) ? text : top), null);
   return most === null ? [] : rowsOf(most);
@@ -110,8 +101,6 @@ export const placeValueRegistration: ShapeRegistration = {
     { limit: "zeroInHundreds", limits: { ...WIDE, zeroInHundreds: "only" }, inside: rowsOf(1037), outside: rowsOf(103) },
     { limit: "zeroInHundreds", limits: { ...WIDE, zeroInHundreds: "never" }, inside: rowsOf(4137), outside: rowsOf(4037) },
   ],
-  // The order: more digits (2 < 3 < 4); then zeros inside before the last digit that is not 0, more of them harder; then
-  // zeros only at the end; then no zero; then the larger number.
   harder: [
     { name: "3 digits, though the number is not much larger", easier: rowsOf(99), harder: rowsOf(100) },
     { name: "4 digits, with no zero, after 3 digits with zeros inside", easier: rowsOf(909), harder: rowsOf(1111) },

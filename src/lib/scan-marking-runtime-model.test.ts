@@ -2,8 +2,6 @@ import { expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
-// Supply complete source-record evidence through the module seam. This does not
-// change the real record, environment, release mode or family admission.
 vi.mock("@/lib/scan-marking-launch", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/scan-marking-launch")>();
   const { MARKING_PROMPT_VERSION } = await import("@/lib/scan-marking");

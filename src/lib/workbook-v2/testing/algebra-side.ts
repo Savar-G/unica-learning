@@ -1,4 +1,3 @@
-// Synthetic algebra practice shared by the engine and publish conformance books.
 export const algebraSide = {
   "instruction": "Work out each answer.",
   "template": "expressions-1x10",

@@ -1,5 +1,3 @@
-// UNI-394: Maya teaches a Workbook v2 question with its topic's approved method, its own worked steps and v2's answer
-// rules. A real v2 item is built from the synthetic conformance snapshot; method text here is synthetic.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { allocationOf } from "@/lib/workbook-v2-publish/input";
@@ -209,7 +207,6 @@ describe("a whole v2 call", () => {
   it("never lets the model say the answer before the child does", async () => {
     const answer = fact.answer.parts[0].value;
     const r = await call([reply(`The answer is ${answer}.`, "guide"), reply("Bye for now.", "close")], ["I don't know"]);
-    // Maya spoke after the child's turn (the opening and her reply), and none of it is the answer the model wrote.
     expect(r.maya.length).toBeGreaterThan(1);
     expect(r.maya.join(" ")).not.toContain(`answer is ${answer}`);
   });

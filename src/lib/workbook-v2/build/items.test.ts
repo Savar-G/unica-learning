@@ -60,7 +60,6 @@ describe("the seed decides the numbers", () => {
       for (const side of ["front", "back"] as const) {
         const onSide = items.filter((i) => i.side === side);
         expect(onSide.map((i) => i.number)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
-        // One look at all the questions of a side, because a look at each takes longer than making them.
         const wrong = onSide.filter((item, i) => {
           const [top, bottom, value] = [Number(stackOf(item).top), Number(stackOf(item).bottom), Number(answerLine(item.answer))];
           const carries = (top % 10) * bottom >= 10;
@@ -111,7 +110,6 @@ it("builds indexed rows in the requested alternating order on each side", () => 
 });
 
 describe("the printed order of a side", () => {
-  // With no carry and no product of 100, the multiplier alone decides the difficulty: 11 × 2 and 13 × 2 are equal.
   const limits = (a: [number, number], b: [number, number]) => ({ ...(SHEET.front.rows[0].limits as object), a: { min: a[0], max: a[1] }, b: { min: b[0], max: b[1] }, product: { min: 20, max: 99 } });
   const sheetOf = (rows: { id: string; items: number; limits: unknown }[]): SnapshotSheet =>
     ({ ...SHEET, front: { ...SHEET.front, rows: rows.map((row) => ({ ...row, shape: SHEET.front.rows[0].shape })) } });
@@ -187,11 +185,8 @@ describe("rows of facts", () => {
   });
 
   it("never print a question twice on a side while the limits have another one, to the last question", () => {
-    // 20 of 20 questions: the last place has one question left.
     const whole = sheetOf([{ id: "row", items: 20, limits: facts("mixed", [3, 4], [1, 10]) }]);
-    // A row in order takes its nine, and the mixed rows before and after it have exactly the others.
     const around = sheetOf([{ id: "wide", items: 9, limits: facts("mixed", [5, 6], [1, 9]) }, { id: "table", items: 9, limits: facts("up", [5], [1, 9]) }]);
-    // The narrow row below has nine questions, all of which the wide row above could take.
     const narrow = sheetOf([{ id: "wide", items: 9, limits: facts("mixed", [5, 6], [1, 9]) }, { id: "narrow", items: 9, limits: facts("mixed", [6], [1, 9]) }]);
     children((child) => {
       for (const [sheet, size] of [[whole, 20], [around, 18], [narrow, 18]] as const) expect(new Set(questions(sheet, child).map((q) => q.split(" ")[1])).size).toBe(size);
@@ -247,7 +242,6 @@ describe("rows of facts", () => {
 });
 
 describe("no question repeats on a side while there are enough different ones", () => {
-  /** A row of 0 + b, so that a question is one number. */
   interface Small { items: number; min: number; max: number; order: "mixed" | "up" | "down" }
   const add = SHAPES.get("fact.add");
   if (!add) throw new Error("no shape");
@@ -309,7 +303,6 @@ describe("no question repeats on a side while there are enough different ones", 
     }
   });
 
-  // Brute force: every run of a row in order and every set of a mixed row, one row after the other.
   const choicesOf = ({ items, min, max, order }: Small): number[][] => {
     const all = Array.from({ length: max - min + 1 }, (_, i) => min + i);
     if (order !== "mixed") return all.slice(0, all.length - items + 1).map((_, start) => all.slice(start, start + items));
@@ -366,13 +359,11 @@ describe("no question repeats on a side while there are enough different ones", 
 describe("the tries of a shape with no list", () => {
   type RowOf = { id: string; items: number; limits: unknown };
   const r = (min: number, max: number) => ({ min, max });
-  /** A small space whose shape does not say its list, and the eight column additions that a review found slow. */
   const unlisted: Shape = { ...(SHAPES.get("fact.mul") as Shape), list: undefined, orderedRuns: undefined };
   const table = (low: number, high: number, tables = [7]) => ({ tables, second: r(low, high), result: r(0, 100), order: "mixed" });
   const EIGHT = table(1, 8);
   const row = (id: string, items: number, limits: unknown = EIGHT): RowOf => ({ id, items, limits });
 
-  /** A sheet, and how many questions its build asks the shape for. */
   function watched(front: RowOf[], back: RowOf[], shape = unlisted) {
     let asked = 0;
     const counting: Shape = { ...shape, generate: (limits, seed) => { asked++; return shape.generate(limits, seed); } };
@@ -380,7 +371,6 @@ describe("the tries of a shape with no list", () => {
     const sheet: SnapshotSheet = { ...SHEET, front: { ...SHEET.front, rows: rows(front) }, back: { ...SHEET.back, rows: rows(back) } };
     return { sheet, askedFor: (child: string) => { asked = 0; sheetItems(sheet, child, 1); return asked; } };
   }
-  /** Each question by asking 500 times, always: the first of those that the fewest of the sheet, the side and the row have. */
   function byAllTries(sheet: SnapshotSheet, child: string): string[] {
     const seed = seedFrom(child, sheet.id, 1);
     const onSheet = new Set<string>();
@@ -448,9 +438,7 @@ describe("a repeat with the history of the child", () => {
     return { ...SHEET, front: { ...SHEET.front, rows: rows(front) }, back: { ...SHEET.back, rows: rows(back) } };
   };
   const OTHER: RowOf = { id: "other", items: 10, limits: facts("mixed", [1, 2, 3, 4, 5, 6, 7, 8, 9], [1, 9]), shape: "fact.add" };
-  /** The history after some books, each the items of one attempt (or more) of the child. */
   const historyOf = (books: BookItem[][], sheetId = SHEET.id) => sheetHistory(historyFromBooks(books.map((items, i) => ({ record: { bookId: `book-${i + 1}` }, items }))), sheetId);
-  /** Repeats of a sheet, each with the history of the attempts before it. */
   function attempts(sheet: SnapshotSheet, child: string, count: number): BookItem[][] {
     const books: BookItem[][] = [];
     for (let attempt = 1; attempt <= count; attempt++) books.push(sheetItems(sheet, child, attempt, attempt === 1 ? null : historyOf(books)));
@@ -476,7 +464,6 @@ describe("a repeat with the history of the child", () => {
       const [one, two, three, four] = attempts(sheet, child, 4).map(keys);
       expect(two.filter((k) => one.includes(k))).toEqual([]);
       expect(three.filter((k) => one.includes(k) || two.includes(k))).toEqual([]);
-      // 64 questions: after 60 seen, the 4 unseen come first and the other 16 are of the oldest book.
       const unseen = four.filter((k) => ![...one, ...two, ...three].includes(k));
       expect(unseen).toHaveLength(4);
       expect(four.filter((k) => !unseen.includes(k)).every((k) => one.includes(k))).toBe(true);
@@ -494,7 +481,6 @@ describe("a repeat with the history of the child", () => {
       fronts.slice(1).forEach((front, i) => {
         const before = fronts.slice(0, i + 1);
         const lastSeen = (k: string) => before.findLastIndex((f) => f.includes(k));
-        // The one question that is unseen or seen longest ago is never left out.
         const oldest = Math.min(...[...all].map((k) => lastSeen(k)));
         for (const k of all) if (lastSeen(k) === oldest) expect(front).toContain(k);
         expect(new Set(front).size).toBe(5);
@@ -511,7 +497,6 @@ describe("a repeat with the history of the child", () => {
       let swaps = 0;
       children((child) => {
         const one = sheetItems(sheet, child, 1);
-        // Every question of the row was seen in one book; the last attempt printed two of them.
         const history: BookHistory = {
           books: [{ bookId: "book-1", items: listed.map((q) => ({ shape, key: canonicalJson(found.identity?.(q) ?? q) })) }],
           lastAttempts: [{ sheetId: SHEET.id, attempt: 1, items: one.filter((i) => i.rowId === "pairs").map((i) => ({ shape, key: canonicalJson(found.identity?.(i.question) ?? i.question), side: i.side, rowId: i.rowId, form: canonicalJson(i.question) })) }],
@@ -523,7 +508,6 @@ describe("a repeat with the history of the child", () => {
         for (const item of two) {
           const key = canonicalJson(found.identity?.(item.question) ?? item.question);
           const turned = found.swapped?.(item.question, limits);
-          // A question of the last attempt prints as it was only when its swapped form is out of the limits, was in the last attempt too, or is on the sheet.
           const turnedKey = turned ? canonicalJson(found.identity?.(turned.question) ?? turned.question) : "";
           if (before.has(key) && turned?.inLimits && !before.has(turnedKey)) expect(printed.has(turnedKey)).toBe(true);
           expect(found.answer(item.question)).toEqual(item.answer);
@@ -544,7 +528,6 @@ describe("a repeat with the history of the child", () => {
       const key = (q: unknown) => canonicalJson(SHAPES.get(shape)?.identity?.(q) ?? q);
       const history: BookHistory = { books: [{ bookId: "book-1", items: [{ shape, key: key(was) }, { shape, key: key(turned) }] }], lastAttempts: [{ sheetId: SHEET.id, attempt: 1, items: [{ shape, key: key(was), side: "front", rowId: "one", form: canonicalJson(was) }] }], seenPhrasings: [] };
       const pinned = { ...sheet, front: { ...sheet.front, rows: sheet.front.rows.map((r) => ({ ...r, shape: { ...r.shape, list: () => [was, turned], generate: () => ({ question: was, answer: r.shape.answer(was) }) } })) } };
-      // Both forms were seen in one book and the seed gives the question of the last attempt: the choice keeps it, the swap turns it.
       const [item] = sheetItems(pinned, "child-a", 2, sheetHistory(history, SHEET.id)).filter((i) => i.rowId === "one");
       expect(item.question).toEqual(turned);
       const [unswapped] = sheetItems(pinned, "child-a", 2, sheetHistory({ ...history, lastAttempts: [] }, SHEET.id)).filter((i) => i.rowId === "one");
@@ -554,7 +537,6 @@ describe("a repeat with the history of the child", () => {
   });
 
   it("does not print a side in the order of the last attempt when another order is valid", () => {
-    // 5 × 5, 5 × 6, 6 × 5 and 6 × 6: 5 × 6 and 6 × 5 are equally hard.
     const sheet = sheetOf([{ id: "four", items: 4, limits: facts("mixed", [5, 6], [5, 6]), shape: "fact.mul" }], [OTHER]);
     children((child) => {
       const [one, two] = attempts(sheet, child, 2);
@@ -618,7 +600,6 @@ describe("a repeat with the history of the child", () => {
   });
 
   it("picks an ordered run that leaves an unseen item for a mixed row, and avoids repeating the last run after another book prints the remaining item", () => {
-    // Mixed [0, 1] (items=1) + ordered up [1, 2, 3] (items=2), with 0 already seen: must choose [1] and [2, 3], never [0] and [1, 2].
     const joint = sheetOf([
       { id: "mix", items: 1, limits: { tables: [0], second: { min: 0, max: 1 }, result: { min: 0, max: 20 }, order: "mixed" }, shape: "fact.add" },
       { id: "ord", items: 2, limits: { tables: [0], second: { min: 1, max: 3 }, result: { min: 0, max: 20 }, order: "up" }, shape: "fact.add" },
@@ -629,7 +610,6 @@ describe("a repeat with the history of the child", () => {
       expect(front.map((item) => [item.rowId, (item.question as { b: number }).b])).toEqual([["mix", 1], ["ord", 2], ["ord", 3]]);
     }
 
-    // Ordered up [1, 2, 3] (items=2): book 1 printed [1, 2] (last attempt), book 2 printed 3 on another sheet -> book 3 must choose [2, 3].
     const orderedOnly = sheetOf([{ id: "ord", items: 2, limits: { tables: [0], second: { min: 1, max: 3 }, result: { min: 0, max: 20 }, order: "up" }, shape: "fact.add" }], [OTHER]);
     const k = (b: number) => canonicalJson({ a: 0, b });
     const afterIntervening: BookHistory = {
@@ -707,7 +687,6 @@ describe("a review of sums over unlike denominators", () => {
     const sheet = checked.snapshot.sheets.get("column-multiplication-1")!;
     for (let seed = 0; seed < 32; seed++) {
       const items = sheetItems(sheet, "review-" + seed, 1);
-      // Rows of one shape print by difficulty, so only the row of the other shape has a fixed place: last on each side.
       const front = items.slice(0, 4), back = items.slice(4);
       expect(front.map((item) => String(item.rowId)).sort()).toEqual(["front-divides", "front-double", "front-last", "front-shared"]);
       expect(back.map((item) => String(item.rowId)).sort()).toEqual(["back-divides", "back-double", "back-last", "back-shared", "recap", "recap"]);

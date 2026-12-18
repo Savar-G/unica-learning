@@ -1,11 +1,9 @@
-// Split questions without reading labels or model answers. Identical printed questions stay together.
 import { calibrateGate } from "@/lib/workbook-gates";
 
 type Gate = "reading_level" | "one_right_answer";
 export type GateCase = { id: string; grade: number; interest: string | null; question: unknown; originalId?: string; gate?: string; kind?: string };
 export type GateRow = { model: string; id: string; gate: Gate; changed: boolean; probability: number };
 
-/** Assign groups in input order, then move the last singleton if needed to equalise the halves. */
 export function splitGateQuestions(originals: readonly GateCase[]): Map<string, 0 | 1> {
   const groups = new Map<string, GateCase[]>();
   const ids = new Set<string>();
@@ -30,7 +28,6 @@ export function splitGateQuestions(originals: readonly GateCase[]): Map<string, 
   return new Map(halves.flatMap((items, side) => items.map((q) => [q.id, side as 0 | 1] as const)));
 }
 
-/** Fit on one half and measure only on the other, then swap. */
 export function evaluateGateFolds(originals: readonly GateCase[], changed: readonly GateCase[], rows: readonly GateRow[], model: string, gate: Gate) {
   const split = splitGateQuestions(originals);
   const caseMap = new Map<string, { side: 0 | 1; changed: boolean }>();
@@ -61,10 +58,6 @@ export function evaluateGateFolds(originals: readonly GateCase[], changed: reado
   });
 }
 
-/**
- * #858: how many changed copies of each kind the held-out folds catch, each copy judged by the threshold its fold chose
- * on the other half (as evaluateGateFolds counts them). Shows whether a gate that passes overall misses one kind.
- */
 export function gateCatchesByKind(originals: readonly GateCase[], changed: readonly GateCase[], rows: readonly GateRow[], model: string, gate: Gate) {
   const folds = evaluateGateFolds(originals, changed, rows, model, gate);
   const split = splitGateQuestions(originals);

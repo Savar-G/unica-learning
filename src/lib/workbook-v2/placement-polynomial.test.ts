@@ -5,6 +5,7 @@ import {
   isCompleteFactorizationKey,
   matchesCollectedPolynomial,
   matchesCompleteFactorization,
+  matchesFactoredResponse,
   polynomialResponse,
 } from "./placement-polynomial";
 
@@ -89,5 +90,40 @@ describe("polynomialResponse", () => {
     expect(polynomialResponse(["x😀"])).toBe("x😀");
     expect(polynomialResponse(["x\u0000"])).toBeNull();
     expect(polynomialResponse(["x".repeat(65)])).toBeNull();
+  });
+});
+
+describe("typed letters and brackets that do not change the answer", () => {
+  it.each([["3X+2", "3x+2"], ["(3x+2)", "3x+2"], [" ( 2 + 3X ) ", "3x+2"], ["X^2-XY", "x^2-xy"]])("credits %s for %s", (text, key) => {
+    expect(matchesCollectedPolynomial(text, key)).toBe(true);
+  });
+
+  it.each([["(X+5)(X+8)", "(x+5)(x+8)"], ["((x+5)(x+8))", "(x+5)(x+8)"], ["(X^2+2X+2)(X^2-2X+2)", "(x^2+2x+2)(x^2-2x+2)"]])("credits the factorization %s", (text, key) => {
+    expect(matchesCompleteFactorization(text, key)).toBe(true);
+  });
+
+  it("credits a bracketed capital product where a factored answer is accepted", () => {
+    expect(matchesFactoredResponse("(X(X+2))", "x^2+2x")).toBe(true);
+    expect(matchesFactoredResponse("(X(X+3))", "x^2+2x")).toBe(false);
+  });
+
+  it.each(["x2+3x-1", "x**2+3x-1", "x^(2)+3x-1", "[x2+3x-1]"])("credits the square typed as %s", text => {
+    expect(matchesCollectedPolynomial(text, "x^2+3x-1")).toBe(true);
+  });
+
+  it("still refuses wrong values and unfinished work", () => {
+    expect(matchesCollectedPolynomial("2x+3x-1", "x^2+3x-1")).toBe(false);
+    expect(matchesCollectedPolynomial("x3+3x-1", "x^2+3x-1")).toBe(false);
+    expect(matchesCompleteFactorization("(x2-4)(x2-9)", "(x-2)(x+2)(x-3)(x+3)")).toBe(false);
+    expect(matchesCompleteFactorization("(2x+x+1)(2x-x+1)", "(x^2+x+1)(x^2-x+1)")).toBe(false);
+    expect(matchesCollectedPolynomial("(3X+1)", "3x+2")).toBe(false);
+    expect(matchesCollectedPolynomial("(X+2X+2)", "3x+2")).toBe(false);
+    expect(matchesCollectedPolynomial("(3x+2", "3x+2")).toBe(false);
+    expect(matchesCompleteFactorization("(X^2+13X+40)", "(x+5)(x+8)")).toBe(false);
+    expect(matchesCompleteFactorization("(x+5)(x+7)", "(x+5)(x+8)")).toBe(false);
+  });
+
+  it("keeps what the child typed", () => {
+    expect(polynomialResponse(["(3X+2)"])).toBe("(3X+2)");
   });
 });

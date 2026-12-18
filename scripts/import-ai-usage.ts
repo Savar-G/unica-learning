@@ -1,4 +1,3 @@
-// Default is read-only. Root may apply retained receipts only after the additive migration is verified.
 import { readFile, stat } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { insertUsageRow, usageImportNeedsOverlapCheck } from "@/lib/ai-usage";

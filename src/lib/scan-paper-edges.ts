@@ -1,6 +1,5 @@
 import type { Point } from "@/lib/workbook-print-contract";
 
-/** A visible paper edge supplies a line constraint when several points agree on its position. */
 export function paperEdges(photo: { width: number; height: number }, grey: (x: number, y: number) => number, at: (p: Point) => Point, page: { width: number; height: number }, options = { contrast: 20, sampleReach: 4 }) {
   const { width, height } = page;
   const sides = [
@@ -72,7 +71,6 @@ const intersection = (a: EdgeLine, b: EdgeLine): Point => {
   return { x: (a.at * b.ny - a.ny * b.at) / det, y: (a.nx * b.at - a.at * b.nx) / det };
 };
 
-/** Long edges in the thumbnail. Luminance finds paper on dark surfaces; chroma finds white paper on warm surfaces. */
 function edgeLines(photo: PaperPixels, grey: Uint8Array) {
   const { step, width, height, luma, chroma } = paperThumbnail(photo, grey);
   const span = Math.ceil(Math.hypot(width, height)), bins = span * 2 + 1, angles = 180;
@@ -107,10 +105,6 @@ function edgeLines(photo: PaperPixels, grey: Uint8Array) {
   return lines.sort((a, b) => b.score - a.score);
 }
 
-/**
- * Assemble edges in clockwise page order. With a decoded code, its orientation and relative position limit
- * each side independently. Paper can extend just outside the image, but every proposed line needs pixel support.
- */
 export function paperEdgeOutlines(photo: PaperPixels, grey: Uint8Array, page: PaperPhoto, qr: readonly PaperPair[]) {
   const [a, b, , d] = qr;
   const s = Math.hypot(b.to.x - a.to.x, b.to.y - a.to.y);
@@ -165,7 +159,6 @@ export function paperEdgeOutlines(photo: PaperPixels, grey: Uint8Array, page: Pa
   return outlines.sort((a, b) => b.score - a.score);
 }
 
-/** Isolated sheet candidates for QR intake, before a decoded code can supply the page orientation. */
 export function isolatedPaperOutlines(photo: PaperPixels, grey: Uint8Array) {
   const minSize = Math.min(photo.width, photo.height), maxOut = minSize * 0.12;
   const lines: EdgeLine[] = [];

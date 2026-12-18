@@ -27,7 +27,6 @@ fixtures.set(scaled, { value: "2x^2-2x+2", expanded: "2x^2-4x+2+2x", printed: "2
 const sixth = "(a^3+2b)(a^3-2b)";
 fixtures.set(sixth, { value: "a^6-4b^2", printed: "(a^3 + 2 b) (a^3 − 2 b)" });
 const all = [...fixtures.keys()].sort();
-// Valid products made by the harness changing the first arithmetic sign.
 fixtures.set("(x-2)(x-3)", { value: "x^2-5x+6" });
 fixtures.set("2((x+1)^2+x)", { value: "2x^2+6x+2", expanded: "2x^2+4x+2+2x" });
 fixtures.set("2((x-1)^2-x)", { value: "2x^2-6x+2", expanded: "2x^2-4x+2-2x" });

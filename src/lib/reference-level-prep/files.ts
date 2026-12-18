@@ -5,9 +5,6 @@ import { assertOutsideRepo, findGitAncestor, isPathInsideDir, prepareSafeOutputD
 import { readRegularFileNoFollow } from "@/lib/reference-record/import-photos";
 import { messageOf, symlinkIn } from "@/lib/reference-method/files";
 
-// Every real file of a reference level is private. The command checks each folder and file that it is given before it
-// reads or writes anything: no path inside the checkout (also through a link or in another letter case), no path in any
-// other git checkout, and no link on the way.
 export function checkPrivatePaths(repoRoot: string, paths: ReadonlyArray<readonly [option: string, path: string | undefined]>): string[] {
   const problems: string[] = [];
   for (const [option, path] of paths) {
@@ -31,24 +28,19 @@ export function checkPrivatePaths(repoRoot: string, paths: ReadonlyArray<readonl
   return problems;
 }
 
-// True when both paths name the same folder on disk (in any letter case).
 function sameFolder(a: string | null, b: string): boolean {
   if (a === null) return false;
   const [x, y] = [statSync(a), statSync(b)];
   return x.dev === y.dev && x.ino === y.ino;
 }
 
-// True when the path is in this checkout (also through another letter case on a case-insensitive volume).
 export const isInCheckout = (path: string, repoRoot: string): boolean => isPathInsideDir(resolve(path), repoRoot);
 
-// The one folder of this checkout that may hold the reports and ladders of a level: one folder `level-<n>` for each
-// Unica level n.
 export const CHECKOUT_LEVELS_DIR = "docs/workbook-v2-levels";
 const LEVEL_FOLDER = /^level-[1-9]\d*$/;
 
 const samePath = (a: string, b: string): boolean => isPathInsideDir(a, b) && isPathInsideDir(b, a);
 
-// The level folder that holds a path, as `level-<n>` directly inside the levels folder, or null.
 function levelFolderOf(path: string, levels: string): string | null {
   for (let at = resolve(path); dirname(at) !== at; at = dirname(at)) {
     if (samePath(dirname(at), levels)) return LEVEL_FOLDER.test(basename(at)) ? at : null;
@@ -56,14 +48,8 @@ function levelFolderOf(path: string, levels: string): string | null {
   return null;
 }
 
-// The Unica level of a reports folder in this checkout (`.../level-3` is "3").
 export const checkoutLevelOf = (out: string): string => basename(resolve(out)).replace(/^level-/, "");
 
-// The reports folder (--out) and the ladder file (--ladders) hold only Unica's own words, so they may be tracked in this
-// checkout: --out is exactly CHECKOUT_LEVELS_DIR/level-<n> (n is --unica-level when it is given), and --ladders is a
-// file inside that folder. They may also stay private. They take no symlink on the way (also at CHECKOUT_LEVELS_DIR or
-// above it), and no path in a git checkout nested inside this one or in any other git checkout. The page and method
-// records stay private (checkPrivatePaths).
 export function checkReportPaths(
   repoRoot: string,
   paths: ReadonlyArray<readonly [option: string, path: string | undefined]>,
@@ -102,14 +88,13 @@ export function checkReportPaths(
   return problems;
 }
 
-// The output folder must not be an input folder, or inside one: a new file there would be read as an input.
 export function checkOutputApart(out: string, inputs: ReadonlyArray<readonly [option: string, path: string | undefined]>): string[] {
   return inputs.flatMap(([option, dir]) =>
     dir !== undefined && isPathInsideDir(out, dir) ? [`Refusing --out ${out}: it must not be the ${option} folder or inside it`] : [],
   );
 }
 
-// Canonical key for collision checks: resolves existing paths, and normalises case on case-insensitive hosts.
+// External (macOS APFS / Windows NTFS): normalize path casing to detect collisions on case-insensitive filesystems.
 function canonicalKey(path: string): string {
   const abs = resolve(path);
   let resolved = abs;
@@ -125,7 +110,6 @@ function canonicalKey(path: string): string {
   return process.platform === "darwin" || process.platform === "win32" ? resolved.toLowerCase() : resolved;
 }
 
-// Reads one regular file while binding the read to its checked parent directory (no symlink on ancestors or leaf).
 async function readBoundRegularFile(path: string): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; message: string }> {
   const abs = resolve(path);
   const link = symlinkIn(abs);
@@ -149,7 +133,6 @@ async function readBoundRegularFile(path: string): Promise<{ ok: true; bytes: Ui
   return read;
 }
 
-// One text file, read with no link followed. Null when it cannot be read.
 export async function readTextFile(path: string): Promise<string | null> {
   const read = await readBoundRegularFile(path);
   return read.ok ? Buffer.from(read.bytes).toString("utf8") : null;
@@ -157,7 +140,6 @@ export async function readTextFile(path: string): Promise<string | null> {
 
 export type JsonRead = { ok: true; value: unknown } | { ok: false; problems: string[] };
 
-// One JSON file, read with no link followed. Never copies parser error text (which can quote private tokens) into diagnostics.
 export async function readJsonFile(path: string, name: string): Promise<JsonRead> {
   const read = await readBoundRegularFile(path);
   if (!read.ok) return { ok: false, problems: [`${name}: ${read.message}`] };
@@ -170,7 +152,6 @@ export async function readJsonFile(path: string, name: string): Promise<JsonRead
   }
 }
 
-// Checks every destination and input-file collision before the first write.
 export function checkWriteTargets(
   outDir: string,
   fileNames: readonly string[],
@@ -203,7 +184,6 @@ export function checkWriteTargets(
   return problems;
 }
 
-// Makes a reports folder in this checkout, with no symlink on the way before or after it is made.
 function prepareCheckoutDir(outDir: string, repoRoot: string, unicaLevel?: string): string {
   const problems = checkReportPaths(repoRoot, [["--out", outDir]], unicaLevel);
   if (problems.length > 0) throw new Error(problems.join("; "));
@@ -221,8 +201,7 @@ interface DirIdentity {
   ino: number;
 }
 
-// The checked directory must still be the same directory on disk, reached with no symlink. Node has no openat() or
-// renameat(), so every write and rename is bound to the directory by this check just before and just after it.
+// External (Node.js fs): lacks POSIX openat()/renameat(), so re-verify dir dev/ino and symlink absence around writes and renames.
 function assertSameDir(dir: DirIdentity, what: string): void {
   const stat = lstatSync(dir.path);
   if (!stat.isDirectory() || stat.dev !== dir.dev || stat.ino !== dir.ino || symlinkIn(dir.path) !== null || realpathSync(dir.path) !== dir.path) {
@@ -230,9 +209,7 @@ function assertSameDir(dir: DirIdentity, what: string): void {
   }
 }
 
-// Stages every report file into an exclusive no-follow temp file inside the checked directory, then renames all into
-// place. Refuses before the first write on any bad target, symlink, or input collision. A private folder gets mode
-// 0700 and files 0600; a folder in this checkout keeps ordinary modes, because git tracks its files.
+// External (Git / POSIX): git tracks only 0644/0755 file modes; use 0700/0600 only for private staging directories.
 export function writeReportFiles(
   outDir: string,
   files: ReadonlyArray<readonly [name: string, content: string]>,
@@ -273,7 +250,6 @@ export function writeReportFiles(
       if (onDisk.isSymbolicLink() || onDisk.dev !== file.dev || onDisk.ino !== file.ino) throw new Error(`Refusing to write ${name}: the staged file changed`);
     }
 
-    // Re-check destinations and directory identity before publishing any file.
     assertSameDir(dir, "publish reports");
     const beforePublish = checkWriteTargets(canonicalDir, files.map(([name]) => name), forbiddenInputs);
     if (beforePublish.length > 0) throw new Error(beforePublish.join("; "));
@@ -295,7 +271,6 @@ export function writeReportFiles(
       try {
         unlinkSync(entry.tmp);
       } catch {
-        // Already renamed or cleaned up.
       }
     }
     throw err;

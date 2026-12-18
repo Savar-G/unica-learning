@@ -8,10 +8,6 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const ZERO_OID = /^0{40,64}$/;
 export const LOCAL_BUDGET_MS = 9_000;
 
-/**
- * Parses git `pre-push` stdin (`<local ref> <local oid> <remote ref> <remote oid>`).
- * Returns true only when at least one ref line is present and every line is a branch/tag deletion.
- */
 export function isDeleteOnlyPush(stdinText) {
   const lines = String(stdinText ?? "")
     .split(/\r?\n/)
@@ -79,7 +75,6 @@ function defaultRunStep({ cmd, args, cwd, signal }) {
   return runCheckProcess(spec.command, spec.args, { cwd, env, signal, capture: true });
 }
 
-// Two pipelines share the machine with the editor. Preserve step order within each pipeline.
 export function runPrePushChecks({ budgetDir, stdin, ...options } = {}) {
   return withLocalBudget(budgetDir, signal => {
     const run = () => runPipelines({ ...options, signal });

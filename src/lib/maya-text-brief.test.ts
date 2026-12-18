@@ -4,8 +4,6 @@ import { createSession, step } from "@/lib/maya";
 import { briefParts, conversationalMayaModel, CONVERSATION_PROMPT, STABLE_BRIEF_KEYS, turnBrief, type ModelInput } from "@/lib/maya-model";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 
-// C1 (prompt caching): the brief's key order and the shape of the conversational request.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"];
 const T0 = Date.UTC(2026, 10, 13, 16, 0, 0);
 

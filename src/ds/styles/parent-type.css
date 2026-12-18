@@ -1,4 +1,3 @@
-/* Parent dashboard type scale. Roles share weights even where their sizes differ. */
 :root {
   --parent-title-size: clamp(30px, 3.4vw, 44px);
   --parent-title-weight: 300;
@@ -14,7 +13,6 @@
   --parent-control-weight: 500;
 }
 
-/* Shared components and browser defaults only take on these roles inside Parent. */
 .pd-shell[data-look="warm"],
 .pd-shell .support-root {
   font-size: var(--parent-body-size);

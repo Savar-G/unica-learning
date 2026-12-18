@@ -13,12 +13,11 @@ declare module "vitest" {
   }
 }
 
-// Exhaust each registered limit space when there are fewer than 60.
 const finiteLimitCounts = new Map([
   ["geometry.intersection-distance", 4],
   ["geometry.intersection-area", 50],
-  ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
-  ["eq.fraction", 28], // All nonempty ranges of seven right sides.
+  ["poly.factor-completely", 15],
+  ["eq.fraction", 28],
 ]);
 const expansionId = "poly.expand-forms";
 const rewriteId = "frac.rewrite";
@@ -34,7 +33,6 @@ describe("registered shapes", () => {
   const tripleTemplate = TEMPLATES.get(TRIPLE_REWRITE_TEMPLATE)!;
   const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
   const blanks = TEMPLATES.get("blanks-1x10")! as PageTemplate<TokenPlace>;
-  // Read two equations in one item before the production pair layout lands.
   const rewriteSide = ({ frame, places }: PageTemplate<TokenPlace>["sides"]["front"]) => {
     const base = places[0];
     const one = base.forms[1];
@@ -50,7 +48,6 @@ describe("registered shapes", () => {
     holds: { "places in its line": 10, "characters in a number": 5, "characters in an answer": 3 },
     sides: { front: rewriteSide(blanks.sides.front), back: rewriteSide(blanks.sides.back) } };
 
-  // Generate only inside a selected test. Collection also runs for --list and focused tests.
   it.each(assigned)("$id passes every check on at least 1,000 seeds", (registration) => {
     const { id } = registration;
     const report = checkShape(SHAPES.get(id)!, registration, {
@@ -66,6 +63,19 @@ describe("registered shapes", () => {
     if (finite === undefined) expect(report.evidence.spaces).toBeGreaterThanOrEqual(60);
     else expect(report.evidence.spaces).toBe(finite);
     expect(SEEDS).toBe(1000);
+  });
+
+  it.each([
+    ["parabola.vertex", "Vertex of y=x^2/2+x+3/2=□", "Vertex of y=x^2/2+1x+3/2=□"],
+    ["parabola.vertex", "Vertex of y=x^2/2-x+3/2=□", "Vertex of y=x^2/2-1x+3/2=□"],
+    ["eq.quadratic", "x^2-x-42=0, x=□", "x^2-1x-42=0, x=□"],
+    ["quadratic.complete-square", "x^2+x=30, x=□", "x^2+1x=30, x=□"],
+    ["quadratic.factor", "2x^2-x-3=0, x=□", "2x^2-1x-3=0, x=□"],
+  ])("%s reads both spellings of a unit coefficient", (id, current, previous) => {
+    const shape = SHAPES.get(id)!;
+    const read = shape.solveAgain([current]);
+    expect(read).not.toBeNull();
+    expect(shape.solveAgain([previous])).toEqual(read);
   });
 
   afterAll(() => {

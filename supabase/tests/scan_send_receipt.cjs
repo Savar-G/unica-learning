@@ -1,5 +1,3 @@
-// Local SQL concurrency probe. Family and active-photo checks are synthetic seams.
-// The real Send and receipt functions execute. No hosted data or provider calls.
 const {Client}=require('pg');
 const {execFileSync}=require('node:child_process');
 const {randomUUID}=require('node:crypto');
@@ -62,7 +60,6 @@ const manualSend = async ids =>
 const calibration = async id =>
   (await db.query("select state,result,lease_token,lease_until,attempts from scan_calibrations where photo_id=$1",[id])).rows[0];
 
-// Reproduce both rollover problems under the old SQL, keeping the change to the sent row inside a rollback.
 assert((await due()).includes(stale));
 await db.query("begin");
 const legacyRecheck = await db.query("select reopen_scan_calibration($1,$2,$3,2) as result",[p,a,randomUUID()]);
@@ -89,7 +86,6 @@ await db.query(`update scan_calibrations set state='ready',result='{"sheetCheck"
 assert((await due()).includes(stale));
 assert.deepEqual(await manualSend([stale]),[stale]);
 
-// A send commits while a recheck waits for the family lock. It must keep the lease even with a newer version requested.
 await db.query("begin");
 assert.deepEqual(await heldSend(db,[fresh]),[fresh]);
 let reopened = false;

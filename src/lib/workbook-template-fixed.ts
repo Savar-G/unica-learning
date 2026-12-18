@@ -1,14 +1,6 @@
-// The fixed test template (#309): one plain layout for each page type of the sample workbook (cover and practice), so
-// the renderer can be built and checked; the real templates are src/lib/workbook-template.ts (#310). It
-// follows the landing page's sample sheets: a green day label, a large title, an instruction, then the questions in
-// bordered boxes. Every page prints its number and its QR code in the footer; each question box prints its number.
-// Its spaces are fixed in size, so content that does not fit overflows and fails the render.
-// Pure TypeScript: no Next.js, React, network, database or clock.
 import type { OperationKind, QuestionPackage } from "@/lib/question-package";
 import { mark, type DraftPage, type PageParts, type WorkbookDraft, type WorkbookTemplate } from "@/lib/workbook-render";
 
-/** Font files to embed (woff2): a sans-serif of weights 300 to 700 and a monospace of 400 to 500. Without them the page
- * uses the system's fonts. */
 export interface TemplateFonts {
   sans: Uint8Array;
   mono: Uint8Array;
@@ -46,7 +38,6 @@ const CSS = `
 .cover .sub{font-size:26px;line-height:34px;color:#4a4a4f;margin:20px 0 0;height:68px;overflow:hidden}
 `;
 
-/** "Level U10" or "Levels U10 and U11". */
 const levelText = (levels: number[]) => `${levels.length > 1 ? "Levels" : "Level"} ${levels.map((l) => `U${l}`).join(levels.length > 2 ? ", " : " and ")}`;
 
 function footer(page: DraftPage, parts: PageParts, book: WorkbookDraft): string {
@@ -61,17 +52,12 @@ function cover(page: DraftPage, parts: PageParts, book: WorkbookDraft): string {
     + footer(page, parts, book) + `</div>`;
 }
 
-/** A practice page's title and instruction, by the kind of its questions; any other page says "Solve". */
 const HEADINGS: Partial<Record<OperationKind, { title: string; instruction: string }>> = {
   add: { title: "Adding big numbers", instruction: "Add. Show your work." },
   subtract: { title: "Taking away big numbers", instruction: "Subtract. Show your work." },
 };
 const MIXED = { title: "Practice", instruction: "Solve. Show your work." };
 
-/**
- * A question's content and answer space: whole-number addition and subtraction in columns, with the rule under them to
- * write on; any other question, or one with no operation, as its text, with a blank space under it.
- */
 function body(p: QuestionPackage, n: number): string {
   const op = p.operation;
   if (!op || (op.kind !== "add" && op.kind !== "subtract")) return `<p class="text" ${mark.questionContent(n)}>${escape(p.text)}</p><div class="space" ${mark.answerSpace(n)}></div>`;

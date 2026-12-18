@@ -1,6 +1,3 @@
-// Column multiplication: 2, 3 or 4 digits by 1 digit. A carry goes into the next written column, so a first number of 4
-// digits has 3 carries at most; what the last column makes is written whole and carries nothing. `zeroInProduct` is a
-// zero between the first digit and the ones of the product (26 × 4 = 104), not the zero of 15 × 2 = 30.
 import { pick } from "../hash";
 import type { Answer, Step, StepMark } from "../contract";
 import { chooseQuestion, countQuestions, mulColumnHas, mulColumnSpace, scoreRange, widestQuestion, type Kind, type MulColumnLimits, type MulColumnQuestion } from "./mul-column-count";
@@ -22,7 +19,6 @@ const product = ({ a, b }: MulColumnQuestion) => a * b;
 const answer = (q: MulColumnQuestion): Answer => productAnswer(q.a, q.b);
 const item = (question: MulColumnQuestion): Item<MulColumnQuestion> => ({ question, answer: answer(question) });
 
-/** One column: what it multiplies, the carry that it adds, what it writes and what it carries. */
 interface Column { digit: number; carry: number; value: number; isLast: boolean }
 
 function columns({ a, b }: MulColumnQuestion): Column[] {
@@ -49,10 +45,6 @@ function columnStep({ digit, carry, value, isLast }: Column, place: number, b: n
 
 const steps = (q: MulColumnQuestion): Step[] => [...columns(q).map((column, place) => columnStep(column, place, q.b)), { text: String(product(q)), marks: [] }];
 
-/**
- * From the first difference on: more digits, then a larger product (one that has a digit more than the first number),
- * then more carries, then a zero in the product, then a larger multiplier. Other numbers of one kind are equally hard.
- */
 const score = ({ digits, passes, carries, zero, b }: Kind): number =>
   digits * 2000 + (passes ? 1000 : 0) + carries * 200 + (zero ? 100 : 0) + b * 10;
 

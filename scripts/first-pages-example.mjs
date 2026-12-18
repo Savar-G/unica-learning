@@ -1,4 +1,3 @@
-// Builds scripts/first-pages-example.ts and runs it with the same arguments. See that file and docs/first-pages.md.
 import { build } from "esbuild";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";

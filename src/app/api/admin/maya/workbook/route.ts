@@ -12,7 +12,6 @@ import { serverMethodSources } from "@/lib/maya-v2-teaching-server";
 export const maxDuration = 60;
 const headers = { "cache-control": "no-store" };
 
-/** Every action resolves the stored reference again. Client packages and family ids are never used. */
 export async function POST(request: Request) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
@@ -22,14 +21,11 @@ export async function POST(request: Request) {
   try {
     const selected = await selectWorkbookQuestion(body, adminWorkbookReader(admin));
     if (!selected.ok) return Response.json(selected, { status: selected.error === "reference_again" ? 400 : 404, headers });
-    // A v2 question shows its printed prompt and every answer area, as Maya confirms it (UNI-393).
     if (body.mode === "select") return Response.json({ ok: true, ref: selected.ref, text: selected.v2 ? v2QuestionText(selected.v2) : selected.package.text }, { headers });
     const project = body.mode === "voice" ? livekitProject(process.env) : null;
     if (body.mode === "voice" && !project) return Response.json({ ok: false, error: "voice_unavailable" }, { status: 503, headers });
-    // This admin slice uses the fake model for both transports, even when the server has a paid model key.
     const calls = serverMayaCalls(new URL(request.url).origin, true);
     if (!calls) return Response.json({ ok: false, error: "unavailable" }, { status: 503, headers });
-    // A v2 question is taught with its topic's approved method and its own worked steps (UNI-394).
     const pkg = await v2TeachingPackage(selected.package, selected.v2, serverMethodSources(admin.db));
     const input = { kind: "admin_test" as const, ...selected, package: pkg, confirmWorkbook: true, startedBy: admin.userId };
     const result = body.mode === "voice" ? await calls.startVoice(input) : await calls.start(input);

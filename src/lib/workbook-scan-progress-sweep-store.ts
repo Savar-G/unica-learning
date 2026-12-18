@@ -51,7 +51,6 @@ function identity(value: unknown, workbookId: string): ScanInactivityIdentity {
       oldestChild } };
 }
 
-/** Service-only RPCs. Unknown or incomplete replies never become an empty recovery set. */
 export async function listWorkbookScanRecoveryBooks(db: SupabaseClient<Database>, kind: ScanRecoveryKind,
   limit: number, after: string | null = null): Promise<ScanRecoveryBook[]> {
   if (!kinds.includes(kind) || !Number.isSafeInteger(limit) || limit < 1 || limit > 100
@@ -83,7 +82,6 @@ export function workbookScanInactivityStore(db: SupabaseClient<Database>): ScanI
       return { status: "read", observedAt: v.observed_at, identity: saved };
     },
     async propose(saved, dueAt, clockVersion) {
-      // Revalidate public inputs before any mutation, including explicit null and the complete clock context.
       identity({ workbook_id: saved.workbookId, parent_id: saved.parentId, child_id: saved.childId,
         number: saved.number, printed_revision: saved.printedRevision, delivery_audit_id: saved.deliveryAuditId,
         delivered_at: saved.deliveredAt, delivery_time_zone: saved.deliveryTimeZone, delivery_zone_override: saved.deliveryZoneOverride,

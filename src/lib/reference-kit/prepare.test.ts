@@ -73,7 +73,6 @@ async function makeTestImage(opts: {
 
 describe("preparePhoto and prepare helpers", () => {
   it("applies EXIF rotation, converts to JPEG 4:4:4 quality 90, strips all metadata, and keeps full dimensions", async () => {
-    // 1800x1200 with EXIF orientation 6 (90 deg CW) -> after rotation must be 1200x1800
     const raw = await makeTestImage({
       width: 1800,
       height: 1200,

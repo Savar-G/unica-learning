@@ -96,9 +96,6 @@ describe("plainProblem", () => {
   });
 });
 
-// One example of every kind of failed-check reason the generator (workbook-generator*.ts), the package and item checks
-// (question-package*.ts), the number gate (number-words.ts), the level ranges and Spot the error (workbook-book.ts),
-// the solve check and the fit check (workbook-template.ts) write (R379-3). A new kind of reason goes here too.
 const KNOWN_REASONS = [
   "the solve check read the printed question another way: x",
   "the solve check could not confirm the answer key: the solve check was late",

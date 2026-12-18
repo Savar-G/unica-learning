@@ -2,9 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { emailConfigProblem, pacedTransport, sendEmail, sendEmailOnce, sendEmailOnceInTime, type EmailMessage, type MailTransport, type ReleasableLedger, type SendLedger } from "@/lib/email-delivery";
 import { memoryLedger, memoryTransport } from "@/lib/email-delivery-memory";
 
-// The parent email delivery module (#149, spec #143), through its public interface only. The in-memory transport stands
-// in for Resend and the in-memory ledger keeps the database's guards. Each step of both waits a tick, so two sends at
-// once really interleave (the style of the start request tests).
 vi.mock("server-only", () => ({}));
 
 const report: EmailMessage = {
@@ -71,7 +68,6 @@ describe("a send once", () => {
 
     expect(await sendEmailOnce(book.ledger, "report-email:r1", report, { transport: mail.transport, claimFields: { unsubscribe_hash: "h2" } })).toEqual({ status: "busy" });
     expect(mail.delivered).toEqual([]);
-    // The claim keeps its first token hash, so a link in an email that may have gone keeps working.
     expect(book.entry("report-email:r1")?.fields).toEqual({ unsubscribe_hash: "h1" });
   });
 
@@ -126,9 +122,6 @@ describe("a send without a key", () => {
   });
 });
 
-// The in-memory ledger can copy a production ledger's take-over rule. Here, the report row's (#151): a run that
-// stopped after its claim left the claim held; only a parent-email claim older than ten minutes with no email id and
-// no unsubscribe token can be taken over, and the alert claim never can.
 describe("taking over a claim that a stopped run left", () => {
   const MIN = 60_000;
   type ReportKey = { report: string; email: "parent" | "alert" };
@@ -188,7 +181,6 @@ describe("taking over a claim that a stopped run left", () => {
   });
 });
 
-// Without a transport, the module sends through Resend: the configuration is read there. The network is a stub.
 describe("missing configuration", () => {
   function resendStub() {
     const calls: string[] = [];
@@ -264,7 +256,6 @@ describe("a transport that throws", () => {
   });
 });
 
-// The admin's email view (D-103): the ledger keeps a copy of the email after each attempt.
 describe("the copy of a sent email", () => {
   beforeEach(() => vi.stubEnv("EMAIL_FROM", "Unica Learning <contact@unicalearning.com>"));
   afterEach(() => vi.unstubAllEnvs());
@@ -311,7 +302,6 @@ describe("the copy of a sent email", () => {
 });
 
 describe("the paced transport (review round 5 of PR #593)", () => {
-  /** A process pause: the event loop stops, so every timer due in this time fires together afterwards. */
   const pause = (ms: number) => { const end = performance.now() + ms; while (performance.now() < end); };
   const GAP = 100;
   const recording = () => {
@@ -327,7 +317,6 @@ describe("the paced transport (review round 5 of PR #593)", () => {
     const sends = [paced.send(report), paced.send(report), paced.send(report)];
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(r.starts).toHaveLength(1);
-    // Past the time the second and the third were due at (100 and 200 ms), so both timers would fire together.
     pause(236);
     await Promise.all(sends);
     expect(r.starts).toHaveLength(3);

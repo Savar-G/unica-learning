@@ -7,13 +7,8 @@ import { FLYER_CODES, flyerRows, flyerVerdict, type FlyerCode, type FlyerRow, ty
 import { adminClient } from "@/lib/supabase-auth";
 import { showTestFamilies } from "@/lib/admin-test-families-server";
 
-// What the admin flyers page (/admin/flyers) reads: the scans and delivered counts of the two flyers, and the signups
-// that carry their tags. Admins only (requireAdmin); the tables are read through the admin's own session. ?demo=1 shows
-// made-up numbers in local development only, like the dashboard.
-
 export interface FlyerPage {
   who: string;
-  /** False until the flyer tables exist (supabase/migrations/20261016_add_flyer_tracking.sql). */
   ready: boolean;
   rows: FlyerRow[];
   verdict: Verdict;
@@ -22,7 +17,6 @@ export interface FlyerPage {
   withTests: boolean;
 }
 
-// Only "no such table" means the migration is not applied. Any other error (a missing grant, say) is a real failure.
 const missingTable = (e: { code?: string }) => e.code === "PGRST205" || e.code === "42P01";
 
 async function flyerTables(a: AdminSession) {
@@ -53,7 +47,6 @@ async function flyerTables(a: AdminSession) {
 export async function loadFlyers(raw: Record<string, string | string[] | undefined>): Promise<FlyerPage> {
   await connection();
   const query = Object.fromEntries(Object.entries(raw).flatMap(([k, v]) => (typeof v === "string" && v ? [[k, v]] : [])));
-  // the "Show test families" switch (D-313): this page is only numbers, so it decides whether test families count
   const withTests = await showTestFamilies();
   const now = new Date();
   const finish = (who: string, demo: boolean, tables: Awaited<ReturnType<typeof flyerTables>>, rows: Awaited<ReturnType<typeof dashboardRows>>): FlyerPage => {
@@ -65,7 +58,6 @@ export async function loadFlyers(raw: Record<string, string | string[] | undefin
   };
   if (query.demo === "1" && process.env.NODE_ENV === "development") {
     const rows = demoRows(now);
-    // Tag every fourth family as coming from flyer A and every fifth from flyer B.
     rows.parents = rows.parents.map((p, i) => (i % 4 === 0 ? { ...p, source: { utm_source: "flyer", utm_content: "a" } } : i % 5 === 0 ? { ...p, source: { utm_source: "flyer", utm_content: "b" } } : p));
     return finish("demo data", true, { delivered: { a: 240, b: 235 }, scans: { a: 61, b: 48 }, lastScan: { a: now.toISOString(), b: now.toISOString() } }, rows);
   }
@@ -73,7 +65,6 @@ export async function loadFlyers(raw: Record<string, string | string[] | undefin
   return finish(admin.email, false, await flyerTables(admin), await dashboardRows(admin));
 }
 
-/** Sets how many of a flyer were handed out (with the secret key; the caller has checked the admin). False when it failed. */
 export async function setDelivered(code: FlyerCode, delivered: number): Promise<boolean> {
   const db = adminClient();
   if (!db) return false;

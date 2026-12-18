@@ -12,11 +12,6 @@ export const EXPRESSION_GRID = LINE;
 const LABEL = PRINT_RULES.label.w + 2;
 const TEXT_HEIGHT = PRINT_RULES.textHeight;
 
-/**
- * A stand-in until the notation drawer (part 2 of UNI-274): a fraction or decimal expression as one text, "=" and an answer
- * area wide enough for a mixed number such as 12 11/12. Ten lines run down one column. The "=" of the horizontal-fact
- * role is 9.9 points wide (Geist Mono, 16.5 points): its place of 12 points leaves the expression the room of engine s28.
- */
 export const EXPRESSION = { sign: 12, characters: 9, line: 40 };
 export function expressionPlace(slot: Rect, answerCharacters: number, align?: TokenCell["align"], opticalGap = false): TokenPlace {
   const { answer, reach } = PRINT_RULES;

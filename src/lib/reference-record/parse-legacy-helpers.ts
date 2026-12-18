@@ -58,9 +58,7 @@ export function parseScoreBands(raw: string | undefined): ScoreBands | typeof NO
 
   const bands: ScoreBand[] = [];
   for (const part of parts) {
-    // Strip leading percentage token like "100%", "~90%", "69%~"
     let cleaned = part.replace(/^~?\d+%~?\s*/, "").trim();
-    // Strip optional "(mistakes)" or "mistakes" prefix inside or outside parens
     cleaned = cleaned.replace(/^\(\s*mistakes\s*\)\s*/i, "").trim();
     if (cleaned.startsWith("(") && cleaned.endsWith(")")) {
       cleaned = cleaned.slice(1, -1).trim();
@@ -319,12 +317,10 @@ export function parseLayoutInfo(clause: string): LayoutInfo {
     defaultForm = "horizontal";
   }
 
-  // An answer written after an equals sign is a layout statement of a horizontal equation.
   if (defaultForm === NOT_STATED && /\banswers?\b[^;.]*\bafter\s*=/.test(sectionClause)) {
     defaultForm = "horizontal";
   }
 
-  // Response position comes ONLY from explicit section-wide position statements
   let defaultPosition: ReaderValue<ResponsePosition> = NOT_STATED;
   if (
     /\banswers?\s*(?:\([^)]*\))?\s*(?:written\s+)?above\s+(?:and\s+(?:to\s+the\s+)?right\s+of\s+)?(?:the\s+)?bracket/.test(
@@ -350,7 +346,6 @@ export function parseLayoutInfo(clause: string): LayoutInfo {
     defaultPosition = "line_with_unit";
   }
 
-  // Block-level evidence that consecutive rows are printed as pairs inside blocks
   const hasPairedBlocks =
     /\b(?:each|per)\s+block\b[^.;]*\b(?:two|2)\s+(?:[a-z-]+\s+)?(?:questions?|items?|prompts?|problems?|equations?)\b|\bpairs?\s+of\s+(?:two\s+)?(?:questions?|items?|prompts?|equations?)\b/.test(
       lower,
@@ -384,7 +379,6 @@ export function parseSimpleExpressionText(
 ): { expr: SimpleExpr; hasBoxBlank: boolean } | null {
   const norm = normalizeOperators(raw).replace(/\s*\(vertical\)\s*$/i, "").trim();
 
-  // Long division bracket syntax: "<divisor>) <dividend>"
   const bracketMatch = /^(\d+)\)\s*(\d+)$/.exec(norm);
   if (bracketMatch) {
     return {
@@ -397,7 +391,6 @@ export function parseSimpleExpressionText(
     };
   }
 
-  // Chain syntax: hyphen-separated sequence of numbers and blanks
   if (norm.includes("[ ]") && !norm.includes("=") && norm.includes(" - ")) {
     const tokens = norm.split(/\s+-\s+/).map((t) => t.trim());
     if (tokens.length >= 3 && tokens.every((t) => t === "[ ]" || /^\d+$/.test(t))) {
@@ -408,7 +401,6 @@ export function parseSimpleExpressionText(
     }
   }
 
-  // Equation with "=" (either arithmetic expression or missing-operand equation)
   const eqMatch = /^(.+?)\s*=\s*(.*)$/.exec(norm);
   if (eqMatch) {
     const lhs = eqMatch[1].trim();
@@ -448,7 +440,6 @@ export function parseSimpleExpressionText(
     }
   }
 
-  // Bare arithmetic expression without '='
   const bareParts = norm.split(/\s+([+\-x/])\s+/);
   if (bareParts.length >= 3 && bareParts.length % 2 === 1) {
     const ops: string[] = [];
@@ -476,7 +467,6 @@ export function parseQuestionCell(rawQuestion: string): ParsedQuestion {
   const trimmed = rawQuestion.trim();
   const cleanedPrinted = trimmed.replace(/\s*\(vertical\)\s*$/i, "").trim();
 
-  // Linked pair separated by "→" or "->" in transcription; connector stays not_stated unless confirmed
   const arrowSplit = cleanedPrinted.split(/\s*(?:→|->)\s*/);
   if (arrowSplit.length === 2) {
     const leftRaw = arrowSplit[0].trim();
@@ -493,7 +483,6 @@ export function parseQuestionCell(rawQuestion: string): ParsedQuestion {
     }
   }
 
-  // Word problem detection: prose with show-work or answer-line markers
   const showWorkMatch = /\(Show your work\.?\)/i.exec(cleanedPrinted);
   const ansMarkerMatch = /\(Ans\.?\)/i.exec(cleanedPrinted);
   if (showWorkMatch || ansMarkerMatch) {

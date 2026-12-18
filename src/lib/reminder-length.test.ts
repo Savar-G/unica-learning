@@ -6,9 +6,6 @@ import { dueReminders, runReminders } from "@/lib/reminders";
 
 vi.mock("server-only", () => ({}));
 
-// The reminder rules and the reminder email use the stored test's own length (stage 1 plus the stored route), not the
-// grade band's length (#214, a regression of #188: the up route has more questions than the band). These tests read a
-// stored test through the reminder store, with an in-memory stand-in for the database.
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const T0 = Date.UTC(2026, 9, 16, 18, 0);
@@ -18,7 +15,6 @@ const ORIGIN = "https://unicalearning.com";
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
 
-/** The part of the Supabase query builder the reminder store uses, over rows in memory. Selecting returns only the named columns. */
 function fakeAdmin(tables: Tables): SupabaseClient {
   const from = (table: string) => {
     let rows = tables[table] ?? [];
@@ -57,7 +53,6 @@ function fakeAdmin(tables: Tables): SupabaseClient {
 const PROFILE = { grade: 4, province: "BC" } as const;
 const lastAnswer = T0;
 
-/** Maya's test, in progress, with `answered` answers stored and the route chosen (or not). */
 function mayaTables(route: Route | null, answered: number): Tables {
   return {
     children: [{ id: "c1", parent_id: "p1", first_name: "Maya", grade: 4, created_at: iso(T0 - 3 * 24 * HOUR) }],
@@ -81,7 +76,7 @@ async function remindersFor(tables: Tables) {
 describe("a stopped test, as the reminder job reads it", () => {
   it("on the up route with 36 of 42 answers is not complete: it gets the continue reminder", async () => {
     const { stage1, stage2 } = storedTest(createSession(PROFILE, 7));
-    expect(stage1.length + stage2.up.length).toBe(42); // the band says 36; this test's own length is 42
+    expect(stage1.length + stage2.up.length).toBe(42);
     const { state, due } = await remindersFor(mayaTables("up", 36));
     expect(due).toMatchObject([{ kind: "continue", childId: "c1", assessmentId: "a1" }]);
     const email = reminderMessage(due[0], "tok", state, ORIGIN);
@@ -120,10 +115,8 @@ it("R425M-3: a younger child's reminder uses the older inactive sibling's provin
   expect(reminderMessage(due[0], "tok", state, ORIGIN)?.text).toContain("2:00 p.m. on Saturday, October 17");
 });
 
-/** Maya's block (adaptive) test, as stored after `blocks` blocks locked, with every drawn question answered; complete when no block follows. */
 function adaptiveTest(blocks: number | "all", rushed = false): { test: StoredTest; answered: number } {
   const created = createAdaptiveSession(PROFILE, rushed ? 1 : 7);
-  // The terminal-without-a-report case exercises the v1 rules. A rushed v2 test produces a retake report.
   let s: Session = rushed ? { ...created, adaptive: { ...created.adaptive!, version: 1 } } : created;
   for (let locked = 0; blocks === "all" ? !s.adaptive!.complete : locked <= blocks; ) {
     const q = nextQuestion(s);
@@ -148,7 +141,7 @@ describe("a block (adaptive) test stopped on a block boundary", () => {
       expect(tables.answers).toHaveLength(6 * (blocks + 1));
       const { state, due } = await remindersFor(tables);
       expect(due).toMatchObject([{ kind: "continue", childId: "c1", assessmentId: "a1" }]);
-      expect(reminderMessage(due[0], "tok", state, ORIGIN)?.text).toContain(`Maya answered ${6 * (blocks + 1)} questions on the free math placement test, and those answers are saved.`);
+      expect(reminderMessage(due[0], "tok", state, ORIGIN)?.text).toContain(`Maya answered ${6 * (blocks + 1)} questions on the free math test, and those answers are saved.`);
     }
   });
 
@@ -176,7 +169,6 @@ it("offers restart for an unscorable terminal test and waits until the usual rem
   const { state, due } = await remindersFor(tables);
   expect(startState(state.tests, lastAnswer + 2 * HOUR)).toEqual({ kind: "expired", attemptId: "a1" });
   expect(due).toEqual([]);
-  // A read may already have stored the early closure: it still must not email before the scheduled time.
   tables.assessments[0].status = "expired";
   expect((await remindersFor(tables)).due).toEqual([]);
   const now = lastAnswer + 25 * HOUR;
@@ -196,7 +188,6 @@ it.each([[24, "start"], [72, "start_followup"]])("skips the paused cohort before
       id: `child-${parent_id}`, parent_id, first_name: "Sam", grade: 4, province: "BC", created_at: iso(T0),
     })),
   };
-  // The delivery fake is the only transport. Use addresses that pass canGetEmail so the schedule is exercised.
   const store = reminderStore(fakeAdmin(tables));
   vi.stubEnv("SIGNUP_PAUSE_FROM", "");
   expect(dueReminders(await store.load(now), now)).toMatchObject([

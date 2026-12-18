@@ -14,7 +14,6 @@ const scope = { parentId: id(1), childId: id(2), workbookId: id(3) }, revision =
 const admin = { db: createClient<Database>("https://synthetic.supabase.co", "fake"), userId: id(4), email: "synthetic@example.invalid" };
 beforeEach(() => {
   vi.clearAllMocks(); fake.filters = [];
-  // UUID order is the reverse of printed page order. This detects the scoped history reader's reordering.
   const pages = [1, 2].map(n => ({ id: id(10+n), number: 3-n, type: "practice", dayLabel: "Day 7", questions: [{}] }));
   fake.snapshot = { book: { ...scope, number: 1, printedRevision: revision, pages, delivery: null,
     manifest: { version: 1, curriculum: { key: "bc", version: "frozen" }, snapshotDay: 7, testWorkbook: false, days: [{ day: 7, pages: [1, 2] }], levelTest: null } },

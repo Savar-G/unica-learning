@@ -61,7 +61,7 @@ jobs:
           fetch-depth: 2
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
       - id: source
         if: github.event_name == 'pull_request'
         run: echo "tree=$(git rev-parse 'HEAD^{tree}')" >> "$GITHUB_OUTPUT"
@@ -131,7 +131,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -160,7 +160,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -203,7 +203,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -281,7 +281,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -313,7 +313,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -349,7 +349,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -379,7 +379,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 2
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --ignore-scripts --no-audit --no-fund
         timeout-minutes: 3
@@ -427,7 +427,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -479,7 +479,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -517,7 +517,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 4
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - run: npm ci --no-audit --no-fund
         timeout-minutes: 5
@@ -568,7 +568,7 @@ jobs:
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         timeout-minutes: 2
         with:
-          node-version: '22.23.1'
+          node-version: '22.23.2'
           cache: npm
       - name: Install dependencies (timed)
         timeout-minutes: 3

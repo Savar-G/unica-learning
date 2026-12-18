@@ -1,12 +1,4 @@
-// The curriculum, for parents (/curriculum). 30 levels from the BC curriculum, Kindergarten to Grade 9. Grades are
-// internal: never map a single level to a grade, on this page or on a workbook. Each group shows a rough range only. Source: the curriculum skeleton
-// (Unica Learning - Curriculum Skeleton.xlsx), built from the skill map in src/lib/assessment/skill-map.
-
 export interface CurriculumLevel { n: number; title: string; points: string[] }
-/**
- * One grade band. `grades`: the rough school-grade range of the whole band, the title parents see first; never shown
- * per level. `short`: the same range for the band's colour square. `gist`: one line on what the band covers.
- */
 export interface CurriculumGroup { name: string; grades: string; short: string; gist: string; levels: CurriculumLevel[] }
 
 export const CURRICULUM_GROUPS: CurriculumGroup[] = [

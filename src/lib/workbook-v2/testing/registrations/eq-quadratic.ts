@@ -4,7 +4,11 @@ import { expressionIn, line, said } from "../fraction-facts";
 import { rangeLimit, type ShapeRegistration } from "../shape-registration";
 
 const signed = (v: number) => v < 0 ? String(v) : `+${v}`;
-const rows = (a: number, b: number) => line(`x^2${signed(-a-b)}x${signed(a*b)}=0, x`);
+const rows = (a: number, b: number) => {
+  const sum = a + b;
+  const linear = sum === -1 ? "+x" : sum === 1 ? "-x" : signed(-sum) + "x";
+  return line(`x^2${linear}${signed(a*b)}=0, x`);
+};
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "quadratic-solutions", value }] });
 const questions = Array.from({ length: 15 }, (_, i) => Array.from({ length: 15-i }, (_, j) => {
   const a = i-7, b = a+j;

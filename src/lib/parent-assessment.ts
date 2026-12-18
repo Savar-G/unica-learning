@@ -5,17 +5,8 @@ import type { ChildStage } from "@/lib/child-stage";
 import type { ChildView } from "@/lib/parent-view";
 import { reportPath } from "@/lib/report-view";
 
-// The Assessment tab's rules and words (#552, spec #544, D-245, D-249). Pure: no database, cookie store or clock. The
-// page's layout is round r544, set 1, option B, which Savar has not chosen yet: it lives only in
-// src/components/parent-assessment.tsx and the `.pd-split` and `.pd-go` rules of parent-shell.css.
-
 const CARRIED: Record<string, string> = { password: "1", pin: "1", existing: "1", desk: "error" };
 
-/**
- * Where /account sends a child whose stage opens on the report; null keeps the home page. The saved messages go along,
- * because another page sends the parent to /account to show them. When v2 attempt state is supplied (UNI-333), an open
- * test keeps the home page so "Continue test" shows, and a newer completed v2 report wins over an older v1 report.
- */
 export function openingPath(
   child: Pick<ChildView, "opensOn" | "reportIds"> & Partial<Pick<ChildView, "finishedTests">>,
   query: Readonly<Record<string, unknown>>,
@@ -34,11 +25,6 @@ export function openingPath(
   return `${target}${qs ? `?${qs}` : ""}`;
 }
 
-/**
- * Whether a report shows the action beside it. Only a report whose own offer fits the child's stage: an older BC report
- * of a family now on the waitlist offers nothing. While a new test is open, the report keeps its offer: the stage says
- * "continue", but a family with no card must not lose the button for up to 24 hours.
- */
 export function reportAction(stage: ChildStage, callToAction: "card" | "waitlist"): boolean {
   if (stage === "report_ready_bc") return callToAction === "card";
   if (stage === "report_ready_waitlist") return callToAction === "waitlist";
@@ -51,7 +37,6 @@ export interface TestLink {
   current: boolean;
 }
 
-/** The child's tests by date, newest first; nothing for one test, which is the report in view. */
 export function otherTests(child: Pick<ChildView, "finishedTests">, reportId: string, date: (at: number) => string): TestLink[] {
   if (child.finishedTests.length < 2) return [];
   return child.finishedTests.map((t) => ({ href: reportPath(t.reportId), date: date(t.finishedAt), current: t.reportId === reportId }));
@@ -60,16 +45,11 @@ export function otherTests(child: Pick<ChildView, "finishedTests">, reportId: st
 export interface FreeMonthWords {
   title: string;
   button: string;
-  /** Under the button beside the report. */
   note: string;
-  /** Under the button fixed at the bottom of a phone. */
   bar: string;
-  /** Back from the payment page with no card. */
   notSaved: string;
 }
 
-// "Nothing is charged today." and "your first workbook arrives at your home" are the words of the Stripe page
-// (cardTerms in src/lib/stripe.ts); a test holds them together.
 export const freeMonthWords = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "new" }): FreeMonthWords => ({
   title: w.reportHeading(name),
   button: w.reportButton,
@@ -83,14 +63,12 @@ export interface Step {
   detail: string;
 }
 
-/** What happens after the button, beside the report. */
 export const whatHappensNext = (name: string, offer: FamilyPlanOffer | null = { monthly: PLANS.one.price, window: "new" }): Step[] => [
   { title: "We make Workbook 1", detail: `From this report, for ${name} only.` },
   { title: "We mail it to your home", detail: "Delivery within Canada is included." },
   { title: w.arrivalHeading, detail: familyWindowWords(offer) },
 ];
 
-/** The words of the page before the report. The button itself is StartTest's or SendLink's, by the start state. */
 export interface TestWords {
   sub: string | null;
   title: string;

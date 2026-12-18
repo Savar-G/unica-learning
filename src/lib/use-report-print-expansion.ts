@@ -1,10 +1,6 @@
 "use client";
 import { useEffect, type RefObject } from "react";
 
-/**
- * While the browser prints, folded sections of the report open so the paper copy shows them, then fold back.
- * Printing starts from `.report-v2-card`; its print mode is cleared again when printing ends or the menu unmounts.
- */
 export function useReportPrintExpansion(menu: RefObject<HTMLElement | null>) {
   useEffect(() => {
     const report = menu.current?.closest<HTMLElement>(".report-v2-card");

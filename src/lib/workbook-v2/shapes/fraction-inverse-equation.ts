@@ -20,12 +20,10 @@ function sidesOf(equation: string) {
   const [left, right, given, ...more] = equation.split(" = ");
   if (!left || !right || more.length || [...left].filter(c => c === "x").length !== 1) return null;
   if (given === undefined) return right.includes("x") ? null : { left, right, given: null };
-  // In a common-value problem both sides are evaluated at the given x.
   const match = /^(.*), x$/.exec(right);
   return match && given && !match[1].includes("x") && !given.includes("x") ? { left, right: match[1], given } : null;
 }
 
-// The existing numeric lexer checks canonical spaces and bounded operands. Restore the single variable after lexing.
 function equationTokens(left: string): string[] | null {
   const sentinel = ["997", "998", "999"].find(value => !left.includes(value));
   if (!sentinel || !/(^|[ (])x($|[ )])/.test(left)) return null;
@@ -94,8 +92,6 @@ function worked(equation: string) {
   }
 }
 
-// An expression with one occurrence of x is a ratio of linear functions. Read three exact values to recover
-// its zero, without using the generator's operand splitting or inverse operations.
 function readAnswer(question: Question): string | null {
   const prompt = sidesOf(question.equation);
   if (!prompt) return null;
@@ -107,7 +103,6 @@ function readAnswer(question: Question): string | null {
     return target && check?.top === BigInt(0) ? simplestOf(target) : null;
   }
   const samples: { x: number; value: NonNullable<ReturnType<typeof valueOf>> }[] = [];
-  // Every division along the path to x can exclude at most one sample.
   const sampleBound = 3 + [...left].filter(token => token === "÷").length;
   for (let x = 0; x < sampleBound && samples.length < 3; x++) {
     const value = difference(String(x));
@@ -116,8 +111,6 @@ function readAnswer(question: Question): string | null {
   const [first, second, third] = samples;
   if (!first || !second || !third || isSame(second.value, third.value)) return null;
 
-  // Put the first sample at the origin. The difference becomes (a + n·x) / (1 + d·x).
-  // Each remaining sample gives n = (value - a) / x + value·d.
   const [a, b, c] = samples.map(({ value }) => `(${improperOf(value)})`);
   const step1 = second.x - first.x;
   const step2 = third.x - first.x;

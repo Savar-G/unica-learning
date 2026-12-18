@@ -9,8 +9,6 @@ afterAll(() => ctx.close());
 
 describe.skipIf(!chromium)("comparison across scale", () => {
   it.each([{ margin: 160 }, { margin: 220 }])("the right page calibrates when it fills less of the photo: margin $margin", async ({ margin }) => {
-    // Disproved if a normal photo is refused because the page is further away. Reproduces the re-review of #610: U16 page 4,
-    // upright, all marks and the QR code readable.
     const pages = await ctx.realPages("U16", ["Day 1"], 2);
     const page4 = pages.find((p) => p.number === 4)!;
     const written4: Raster = { ...page4.grey, data: page4.grey.data.slice() };
@@ -20,11 +18,6 @@ describe.skipIf(!chromium)("comparison across scale", () => {
   }, 120_000);
 
   it("a small QR code that the upload read is read in place too", async () => {
-    // Disproved if a photo the upload took is refused for its code. Whether the upload's own reader finds a code of about
-    // 2 pixels a module depends on how the printer rounded its modules, which differs between machines (the Linux runner's
-    // read none of the 70% photos). So the code is drawn at exactly 2 pixels a module, the same pixels everywhere, and the
-    // page is brought closer, from 70% of the photo's height, until the upload takes it. On macOS it takes both pages from 75%
-    // (about 1.8 photo pixels a module) and at every size above, and calibration reads each of those.
     const pages = (await ctx.realPages("U16", ["Day 1"], 2)).filter((p) => p.number === 3 || p.number === 4);
     expect(pages).toHaveLength(2);
     const taken: string[] = [];
@@ -40,14 +33,10 @@ describe.skipIf(!chromium)("comparison across scale", () => {
         break;
       }
     }
-    // (Each page is taken at some distance, so the check above cannot pass with nothing to check.)
     expect(taken, `taken: ${taken.join(", ")}`).toHaveLength(2);
   }, 240_000);
 
   it("the right page's code reads in place however the printer rounded its modules, from each angle", async () => {
-    // Disproved if the QR check needs this machine's own rounding of the code's modules: the Linux runner's Chromium
-    // rounds them otherwise, and refused page 5 at 7 degrees. Each page, with its code drawn at three other phases, from
-    // the angles the crop test uses.
     const pages = [...await ctx.realPages("U4", ["Day 1"], 4), ...await ctx.realPages("U16", ["Day 1"], 4)].filter((p) => p.plan.crops.length > 0);
     const angles = {
       "straight on": uprightCorners(SIZE, PAGE_SIZE, 60),

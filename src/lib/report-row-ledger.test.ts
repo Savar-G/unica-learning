@@ -3,10 +3,6 @@ import { sendEmailOnce, type EmailMessage } from "@/lib/email-delivery";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { memoryReportLedger } from "@/lib/report-row-ledger-memory";
 
-// The report row ledger's rules (#151, spec #143), through the in-memory ledger that copies them: the claims of the
-// report email and the report alert live on the report row. A run that stopped after its claim leaves the claim held.
-// Only a parent-email claim older than ten minutes with no email id and no unsubscribe token can be taken over; the
-// alert claim never can. Each step waits a tick, so two runs at once really interleave.
 vi.mock("server-only", () => ({}));
 
 const MIN = 60_000;
@@ -24,7 +20,6 @@ describe("the report row ledger's take-over rule", () => {
   it("takes over a parent-email claim with no token and no email id once it is older than ten minutes", async () => {
     const { book, later } = reportRows();
     const mail = memoryTransport();
-    // A run from before the unsubscribe token (#80) claimed the email, then stopped.
     expect(await book.ledger.claim(parent, {})).not.toBeNull();
     later(10 * MIN);
     expect(await sendEmailOnce(book.ledger, parent, email, { transport: mail.transport })).toEqual({ status: "busy" });
@@ -50,7 +45,6 @@ describe("the report row ledger's take-over rule", () => {
   it("never takes over a claim that holds an unsubscribe token, so a delivered link keeps working", async () => {
     const { book, later } = reportRows();
     const mail = memoryTransport();
-    // The email went, then its answer was lost: the outcome is unknown and the claim stays with its token's hash.
     mail.answerNext("lose_answer");
     expect((await sendEmailOnce(book.ledger, parent, email, { transport: mail.transport, claimFields: { unsubscribe_hash: "h1" } })).status).toBe("unknown");
     later(24 * 60 * MIN);

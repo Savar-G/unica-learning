@@ -6,13 +6,6 @@ import { learningEvents } from "@/lib/learning-events";
 import { backfillAssessmentEvents, type BackfillResult } from "@/lib/learning-events-assessment";
 import { learningEventStore } from "@/lib/learning-events-store";
 
-// The reader of one finished test's answers for the assessment backfill (src/lib/learning-events-assessment.ts, #302),
-// with the secret key: it reads public.assessments and public.answers and appends through the learning events' store.
-/**
- * Appends the learning events of one finished test's answers (src/lib/learning-events-assessment.ts), for one family
- * at a time; there is no backfill of every test. Null when the test is not found or not finished: an unfinished test's
- * answers can still change.
- */
 export async function backfillAssessment(admin: SupabaseClient<Database>, assessmentId: string): Promise<BackfillResult | null> {
   if (!isUuid(assessmentId)) return null;
   const test = await admin.from("assessments").select("id, parent_id, child_id, status").eq("id", assessmentId).maybeSingle();

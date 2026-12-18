@@ -3,20 +3,16 @@ import { nextBook } from "@/lib/next-book";
 
 export interface PauseBook { id: string; number: number; shippedAt: string; deliveredAt: string | null }
 export interface PausePlan { id: string; kind: "trial" | "paid"; chargeAt: string }
-/** country and subdivision are absent from quotes built before UNI-361; admit_plan_pause then uses the v1 province rule. */
 export interface PauseLocation { timeZone: string | null; postal: string | null; province: string | null; country?: string | null; subdivision?: string | null }
 export interface PauseQuote {
   location?: PauseLocation;
   weeks: number; year: number; used: number; subscription: string; kind: "trial" | "paid";
   previousCharge: string; chargeAt: string; bookId: string; targetNumber: number; late: boolean;
   earliest: string | null; latest: string | null;
-  /** Server context for atomic admission. This never comes from the browser. */
   shippedAt: string; deliveredAt: string | null; today: string;
 }
-/** A family may pause its plan this many weeks in a calendar year. The SQL side holds the same number. */
 export const PAUSE_WEEKS_PER_YEAR = 8;
 
-/** Whole pause weeks still available this year, matching `pauseQuote`'s `used + weeks <= PAUSE_WEEKS_PER_YEAR` rule. */
 export function pauseWeeksRemaining(used: number): number {
   if (!Number.isFinite(used)) return 0;
   const clamped = Math.max(0, used);
@@ -28,7 +24,6 @@ export function pauseWeeksRemaining(used: number): number {
 
 export type PauseRefusal = "invalid_weeks" | "allowance" | "not_delivered" | "unavailable" | "stale" | "pending" | "unsupported" | "not_found";
 
-/** Whole local calendar weeks retain the charge's local clock time through seasonal changes and dated overrides. */
 export function shiftCharge(at: string, weeks: number, zone: FamilyZone): string {
   const parts = partsInZone(at, zone, { hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" });
   return new Date(localDateTime(addDays(localDay(at, zone), weeks * 7), zone, +parts.hour, +parts.minute, +parts.second)).toISOString();
@@ -60,15 +55,12 @@ export interface PauseContext {
 export interface PauseStore {
   context(parent: string, card: string, now: number): Promise<PauseContext | null>;
   operation(parent: string, card: string, token: string): Promise<PauseOperation | null>;
-  /** Atomically validates current book, quota and holds. Only one caller gets send=true. */
   admit(parent: string, card: string, token: string, quote: PauseQuote): Promise<PauseOperation | null>;
-  /** Applied preserves the quota. Refused releases it. Open retains the deletion hold with no expiry. */
   finish(id: string, state: "applied" | "refused"): Promise<void>;
 }
 export interface PauseProvider {
   plan(parent: string, card: string): Promise<PausePlan | null>;
   apply(parent: string, card: string, operation: PauseOperation): Promise<"applied" | "refused" | "pending">;
-  /** Only matching operation metadata and matching dates can prove this mutation. */
   recover(parent: string, card: string, operation: PauseOperation): Promise<boolean>;
 }
 export interface PauseSeams { store: PauseStore; provider: PauseProvider; token(quote: PauseQuote): string }
@@ -100,7 +92,7 @@ export async function confirmPause(parent: string, card: string, weeks: number, 
   try {
     outcome = operation.send ? await seams.provider.apply(parent, card, operation)
       : await seams.provider.recover(parent, card, operation) ? "applied" : "pending";
-  } catch { /* The request may still land. Keep its hold and quota. */ }
+  } catch { }
   if (outcome === "pending") return { ok: false, error: "pending" };
   await seams.store.finish(operation.id, outcome);
   return outcome === "applied" ? { ok: true, token, state: "applied", quote: operation.quote } : { ok: false, error: "unavailable" };

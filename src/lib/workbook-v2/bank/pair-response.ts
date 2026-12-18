@@ -2,13 +2,9 @@ import { simplestOf } from "../shapes/fraction-read";
 
 const ZERO = BigInt(0);
 const DECIMAL = /^(?:\d+(?:\.\d+)?|\.\d+)$/;
-// A fraction, optionally after a whole number. Leading zeros are the same number. Only a plain fraction's bottom may
-// carry a sign (1/-3 is -1/3); a mixed number with a signed bottom is not an exact number as written.
 const FRACTION = /^(?:(\d+) +)?(\d+) *\/ *([+-]?) *(\d+)$/;
-/** Far longer than any coordinate the test pad takes, so BigInt parsing stays cheap. */
 const MAX_COORDINATE_CHARS = 64;
 
-/** Canonical exact value of a coordinate. Stored retry values may have more digits than their decimal input. */
 export function pairCoordinate(raw: string): string | null {
   if (typeof raw !== "string" || raw.length > MAX_COORDINATE_CHARS) return null;
   const text = raw.trim().replace(/[−–]/g, "-").replace(/[⁄∕]/g, "/").replace(/\s+/g, " ");

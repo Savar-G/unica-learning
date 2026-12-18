@@ -4,7 +4,6 @@ import { reminderEmail } from "@/lib/reminder-email";
 import { reminderLinks } from "@/lib/reminder-store";
 import { newToken } from "@/lib/sign-in-link";
 
-// The email copies (D-103): a copy shows the email the way it was sent, without the secret in its links.
 vi.mock("server-only", () => ({}));
 
 describe("the copy of a reminder", () => {
@@ -21,6 +20,7 @@ describe("the copy of a reminder", () => {
       to_address: "priya@family.ca", reply_to: "help@unicalearning.com", subject: "A quick question about Maya's math test",
     });
     expect(row.text_body).toContain("Maya hasn't had a chance to take the free math test yet");
+    expect(row.text_body).toContain("Cedric and Savar\nCo-founders, Unica Learning");
     expect(row.html_body).toContain("Start Maya&#39;s test");
     expect(row).not.toHaveProperty("report_id");
   });
@@ -32,7 +32,6 @@ describe("the copy of a reminder", () => {
     expect(row.html_body).not.toContain(token);
     expect(row.text_body).toContain("https://unicalearning.com/unsubscribe?t=hidden");
     expect(row.html_body).toContain('href="https://unicalearning.com/unsubscribe?t=hidden"');
-    // The start link has no secret: it stays as sent.
     expect(row.html_body).toContain("https://unicalearning.com/account/start/c1?reminder=start_followup");
   });
 });

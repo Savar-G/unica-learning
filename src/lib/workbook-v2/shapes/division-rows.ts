@@ -14,13 +14,11 @@ function printedOf(rows: readonly string[]): DivisionQuestion | null {
   return bracket && { dividend: Number(bracket[3]), divisor: Number(bracket[2]), form: "bracket", parts: bracket[1] ? 2 : 1 };
 }
 
-/** The question that the rows print and its one answer, or null. `isOfShape` says which questions the shape has. */
 export function solveDivision(rows: readonly string[], isOfShape: (found: Found) => boolean): Item<DivisionQuestion> | null {
   const question = printedOf(rows);
   if (!question) return null;
   const { dividend, divisor, parts } = question;
   if (divisor < 2) return null;
-  // A left-to-right division by repeated subtraction uses at most nine subtractions per digit.
   let quotient = 0, remainder = 0;
   for (const digit of String(dividend)) {
     remainder = remainder * 10 + Number(digit);

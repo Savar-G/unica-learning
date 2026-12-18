@@ -24,23 +24,15 @@ import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 import { registerReportCheckout, ReportCheckoutRefused, reportCheckoutStatus } from "@/lib/report-checkout-store";
 import { recordReportCheckoutFailure, reportEventKey } from "@/lib/report-events-server";
 import { v2Offer } from "@/lib/card-offer-server";
-
-// The report's next step (#66), on the server. The routes pass the signed-in parent from the session cookie, never
-// from the request body, and every read here is filtered by that parent, so a parent can act only on their own report.
-// One row per child in card_setups and in waitlist_joins: a second click updates or finds that row, never a new one.
+import { newestLower } from "@/lib/lower-placement";
 
 type Fail = { ok: false; error: NextStepError; status: number };
 const fail = (error: NextStepError, status: number): Fail => ({ ok: false, error, status });
 
-/** The child's enrolment as the v2 report reads it (readV2ReportEnrolment); passed in by the routes. */
 export type ReadEnrolment = (db: SupabaseClient<Database>, owner: { parentId: string; childId: string }) => Promise<ReportEnrolment>;
 
-/**
- * A v2 report's next step is only for a child with no workbook, saved card or plan yet, as the report reads it. Refused
- * (409) otherwise, and a failed read stops the step (502). A v1 report keeps its stored call to action.
- */
 async function refuseEnrolled(admin: SupabaseClient<Database>, parentId: string, report: ReportRow, readEnrolment: ReadEnrolment, step: "card" | "waitlist"): Promise<Fail | null> {
-  if (!report.v2) return null;
+  if (!report.v2 && !report.lowerWaitlistAttemptId) return null;
   try {
     return await readEnrolment(admin, { parentId, childId: report.child_id }) === "none" ? null : fail("invalid", 409);
   } catch (error) {
@@ -49,23 +41,21 @@ async function refuseEnrolled(admin: SupabaseClient<Database>, parentId: string,
   }
 }
 
-/** The report with what the next step needs, read with the secret key for this parent only. */
 interface ReportRow {
   id: string;
   child_id: string;
-  /** Null for a v2 report, whose id is the attempt's (UNI-324). */
   assessment_id: string | null;
   cta: string | null;
   assessment: { province: Province; grade: number } | null;
   child: { first_name: string } | null;
   v2?: boolean;
   cardOffered?: boolean;
+  lowerWaitlistAttemptId?: string;
 }
 
 interface ParentRow {
   name: string;
   email: string;
-  /** Null when the parent signed up on a phone (D-134). */
   postal: string | null;
 }
 
@@ -90,12 +80,19 @@ async function load(admin: SupabaseClient<Database>, parentId: string, reportId:
     }
   }
   if (!found?.assessment || !found.child) return fail("not_found", 404);
-  // Both routes use the next step offered by this parent's report.
+  if (!found.v2 && found.cta === "card") {
+    try {
+      const lower = await newestLower(admin, found.child_id);
+      if (lower) found = { ...found, cta: "waitlist", lowerWaitlistAttemptId: lower.attemptId };
+    } catch {
+      console.error("[next-step] newest placement read failed");
+      return fail("store_failed", 502);
+    }
+  }
   if (found.cta !== cta) return fail("invalid", 409);
   return { report: found, parent };
 }
 
-/** The owned placement and its launch action. Checkout independently checks current eligibility. */
 async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, attemptId: string): Promise<ReportRow | null> {
   const offer = await v2Offer(admin, parentId, attemptId);
   if (!offer) return null;
@@ -107,11 +104,6 @@ async function v2ReportRow(admin: SupabaseClient<Database>, parentId: string, at
   };
 }
 
-/**
- * The report opened without a stored saved card: asks the saved-card module, which asks Stripe and records a card it
- * finds there. Only for a report of this parent with the card step. It opens no payment page, so it takes no family
- * card operation; the record it may write is guarded by the row's ref and customer.
- */
 export async function checkReportCard(parentId: string, reportId: string): Promise<CardCheckResult | Fail> {
   const admin = adminClient();
   if (!admin) return { state: "unknown" };
@@ -125,7 +117,6 @@ export async function checkReportCard(parentId: string, reportId: string): Promi
   }
   const checked = await checkCard({ parentId, childId: loaded.report.child_id }, savedCards(admin, stripe()));
   if (loaded.report.v2 && checked.state === "saved") {
-    // The card read and this read are not one snapshot. Claim a save only when the second read confirms it.
     const status = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
     if (status?.status === "redirect") return { state: "redirect", reportUrl: reportPath(status.reportId) };
     if (status?.status !== "saved") return { state: "unknown" };
@@ -133,11 +124,6 @@ export async function checkReportCard(parentId: string, reportId: string): Promi
   return checked;
 }
 
-/**
- * A parent chose a plan on the report (a BC v1 report, or a v2 report in any province: UNI-324). Records the choice,
- * then returns Stripe's page to save the card. Without a Stripe key, or when Stripe fails, the choice stays recorded
- * and Savar gets an alert to email a link by hand.
- */
 export async function startCard(parentId: string, reportId: string, plan: PlanId, src: ReportSrc, origin: string, readEnrolment: ReadEnrolment): Promise<CardResult | Fail> {
   const db = adminClient();
   if (!db) return fail("store_failed", 503);
@@ -155,7 +141,6 @@ export async function startCard(parentId: string, reportId: string, plan: PlanId
       async end() { await endCardOperation(db, token); },
     }, () => startCardHeld(parentId, reportId, plan, src, origin, readEnrolment));
   } catch {
-    // Keep an uncertain external result fenced until an operator reconciles it. Do not retry it here.
     return started ? { ok: true, state: "later" } : fail("store_failed", 503);
   }
 }
@@ -167,7 +152,6 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   if ("ok" in loaded) return loaded;
   const { report, parent } = loaded;
   if (report.v2) {
-    // A failed read settles here, before any Stripe work: the hold is released and a retry can start cleanly.
     const decision = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
     if (!decision) return fail("store_failed", 502);
     if (decision.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(decision.reportId) };
@@ -188,14 +172,10 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     });
   };
 
-  // A saved card stays on the plan it was saved for, and a second card is never asked for. Stripe is the record: a
-  // card saved without a visit to /thank-you is found there, before this click changes the plan. When the site cannot
-  // tell, it opens no payment page.
   const s = stripe();
   const chosen = await chooseCardPlan({ parentId, childId: report.child_id }, { reportId: report.v2 ? null : report.id, plan, price: option.price }, savedCards(admin, s));
   if (chosen.state === "saved") {
     if (report.v2) {
-      // Claim a save only when this read confirms it. Anything else is retryable and claims nothing.
       const decision = await reportCheckoutStatus(admin, parentId, reportId).catch(() => null);
       if (!decision) {
         planFailed();
@@ -246,7 +226,6 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
     const customer = await reportCardCustomer(s, setup);
     if (!row.stripe_customer_id) {
       const { error: setError } = await admin.from("card_setups").update({ stripe_customer_id: customer }).eq("id", row.id).is("stripe_customer_id", null);
-      // Never return an untracked Checkout. Retention must be able to find and close every open session.
       if (setError) throw new Error("Customer id save failed");
     }
     const session = await reportCardCheckout(s, customer, setup);
@@ -261,8 +240,6 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
         cardId: row.id, customer, sessionId: session.id, version: report.v2 ? "v2" : "v1", reportId,
       });
     } catch (e) {
-      // The database answered and refused, so the link was never issued. Close it and settle with a retryable error.
-      // A lost answer is uncertain: the fence stays.
       if (e instanceof ReportCheckoutRefused && await closeUnissued(s, session.id)) {
         planFailed();
         return fail("store_failed", 502);
@@ -270,7 +247,6 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
       throw e;
     }
     if (registered.status !== "eligible") {
-      // Not registered, so the link is not issued. Release the hold only once Stripe confirms it is closed.
       if (!await closeUnissued(s, session.id)) throw new Error("Unissued Checkout page was not confirmed closed");
       if (registered.status === "redirect") return { ok: true, state: "redirect", reportUrl: reportPath(registered.reportId) };
       if (registered.status === "saved") return { ok: true, state: "saved", plan };
@@ -286,7 +262,6 @@ async function startCardHeld(parentId: string, reportId: string, plan: PlanId, s
   }
 }
 
-/** Expires a Checkout page whose URL was never returned. True only when Stripe confirms it; any doubt keeps the family fence. */
 async function closeUnissued(s: Stripe, sessionId: string): Promise<boolean> {
   try {
     const closed = await s.checkout.sessions.expire(sessionId);
@@ -296,11 +271,6 @@ async function closeUnissued(s: Stripe, sessionId: string): Promise<boolean> {
   }
 }
 
-/**
- * /thank-you confirmed a saved card with Stripe for a Checkout session from the report: marks the child's row saved,
- * on the plan of that session, so the report shows the saved card. The ref and the customer must both match the row,
- * and the first confirmation stays: a second tab cannot move a saved row to a plan the card was not saved for.
- */
 export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedCard | CardUnavailable> {
   const admin = adminClient();
   if (!admin || !/^[0-9a-f-]{36}$/i.test(evidence.ref)) return { state: "unknown" };
@@ -315,7 +285,6 @@ export async function recordCardSaved(evidence: CardEvidence): Promise<RecordedC
   return recorded;
 }
 
-/** Join from an eligible report. One row per child: a second click finds the first. */
 export async function joinWaitlist(
   parentId: string,
   reportId: string,
@@ -332,20 +301,23 @@ export async function joinWaitlist(
   const enrolled = await refuseEnrolled(admin, parentId, report, readEnrolment, "waitlist");
   if (enrolled) return enrolled;
   const province = report.assessment!.province;
+  const lower = await newestLower(admin, report.child_id).catch(() => {
+    console.error("[next-step] waitlist newest placement read failed");
+    return null;
+  });
+  const v2AttemptId = lower?.attemptId ?? report.lowerWaitlistAttemptId ?? (report.v2 ? report.id : null);
+  const joinedReport = `${origin}${reportPath(v2AttemptId ?? report.id)}`;
   const { data, error } = await admin.from("waitlist_joins")
-    // A v2 report's id is its attempt's: the row keeps the attempt whose report showed the offer, so a report saved later
-    // never takes the credit (admin Assessment > Overview). The first click's row stays (ignoreDuplicates).
-    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: report.v2 ? null : report.id, v2_attempt_id: report.v2 ? report.id : null, province }, { onConflict: "child_id", ignoreDuplicates: true })
+    .upsert({ parent_id: parentId, child_id: report.child_id, report_id: v2AttemptId ? null : report.id, v2_attempt_id: v2AttemptId, province }, { onConflict: "child_id", ignoreDuplicates: true })
     .select("id");
   if (error) {
     console.error("[next-step] waitlist save failed", error.message);
     return fail("store_failed", 502);
   }
   if (!data?.length) return { ok: true, state: "already" };
-  // The founders' note (D-225): once per child, like the row.
   const note = waitlistEmail({
     parentName: parent.name, childName: report.child!.first_name, curriculum: province === "other" ? null : province === "BC" ? "BC" : CURRICULA[province],
-    reportUrl: `${origin}${reportPath(report.id)}`,
+    reportUrl: joinedReport,
   });
   after(() => sendToParent(parent.email, note, "waitlist", { kind: "waitlist_note", parentId, childId: report.child_id }));
   after(() => alertSavar({
@@ -355,13 +327,12 @@ export async function joinWaitlist(
       `Waitlist (${CURRICULA[province]} curriculum), joined from the report: ${parent.name} <${parent.email}>`,
       `Child: ${report.child!.first_name}, school ${gradeName(report.assessment!.grade)}`,
       ...(parent.postal ? [`Postal code: ${parent.postal}`] : []),
-      `Report: ${origin}${reportPath(report.id)}`,
+      `Report: ${joinedReport}`,
     ].join("\n"),
   }, { kind: "waitlist_alert", parentId, childId: report.child_id }));
   return { ok: true, state: "joined" };
 }
 
-/** A founders' email to a parent, sent without a send key: its caller's row is the guard. Never throws. */
 async function sendToParent(to: string, email: { subject: string; text: string; html: string }, label: string, log: SendTag) {
   const outcome = await sendEmail({ sender: { to: "parent", from: "results-founders" }, to, replyTo: SUPPORT_EMAIL, ...email, log });
   if (outcome.status !== "sent") console.error(`[next-step] ${label} email failed`, outcome.status, outcome.error);
@@ -384,10 +355,6 @@ function cardAlert(setup: ReportCardSetup, report: ReportRow, option: PlanOption
   };
 }
 
-/**
- * Emails Savar from EMAIL_FROM (refused when it is not set). Sent
- * without a send key (spec #143): a second click on a plan can alert again, as before.
- */
 async function alertSavar(email: { subject: string; text: string; replyTo: string }, log: SendTag) {
   const to = process.env.SIGNUP_NOTIFY_EMAIL;
   if (!to) return;

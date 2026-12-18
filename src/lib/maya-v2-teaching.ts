@@ -1,9 +1,3 @@
-// Maya's teaching contract for a Workbook v2 question (UNI-394). One brief per selected question, built before the call
-// from four checked sources: the topic's approved method record, the topic's approved worked-example steps, the
-// question's code-computed worked steps and answer parts (its answer row, UNI-393), and v2's answer rules
-// (workbook-v2/answer-kinds.ts). The brief rides on the call's question package (`method`), so it is saved with the
-// session and read again on resume; both model briefs read it (tutor-prompt.ts, maya-model.ts). No model writes or picks
-// a source. A topic with no approved method gets an honest brief that names no method (UNI-32), never an invented one.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { AnswerValue, QuestionPackage } from "@/lib/question-package";
@@ -12,35 +6,22 @@ import type { AnswerKind, AnswerPart } from "@/lib/workbook-v2/contract";
 import type { NewLearningEvent } from "@/lib/learning-events";
 import { v2ItemOf, type V2Item, type V2ItemReader } from "@/lib/maya-workbook-v2";
 
-/**
- * The four sources, as one question's teaching brief. It holds no answer line: the last worked step is dropped. The model
- * briefs already hold the answer, as for every question; the session's gates keep Maya from saying it (D-279, D-341).
- */
 export interface MethodBrief {
   version: 1;
-  /** The v2 identity of the printed question, for evidence (sheet, row and item ids of its answer row). */
   item: { itemId: string; sheetId: string; rowId: string; attempt: number; snapshotId: string };
-  /** The bank topic the sheet belongs to, from the book's frozen snapshot ("3-11"). Null: the snapshot has no such sheet. */
   topic: { code: string; title: string } | null;
-  /** The approved method's sentences, in order (no guesses). Null: no approved record for this topic. */
   method: { sentences: string[] } | null;
-  /** The topic's approved worked-example steps (what each example shows), in order. */
   examples: string[];
-  /** The question's worked steps as code wrote them, without the last (the answer). */
   steps: string[];
   answer: { kind: AnswerKind; parts: string[]; unit: string | null; rule: string };
 }
 
 export interface MethodSources {
-  /** The topic of a sheet in the named frozen snapshot. */
   topicOf(snapshotId: string, sheetId: string): Promise<{ code: string; title: string } | null>;
-  /** The approved method sentences of a topic, by its code. Null when no record of the topic is approved. */
   methodOf(code: string): Promise<string[] | null>;
-  /** The approved worked-example steps of a topic, by its code. */
   examplesOf(code: string): Promise<string[]>;
 }
 
-/** v2's rule for each answer kind, as Maya says it to herself. Marking reads the same rules (ANSWER_RULES). */
 const RULES: Partial<Record<AnswerKind, string>> = {
   "whole-number": "a whole number; digit groups like 2,520 count",
   digit: "one digit, 0 to 9",
@@ -53,7 +34,6 @@ const RULES: Partial<Record<AnswerKind, string>> = {
 };
 const ruleOf = (kind: AnswerKind) => RULES[kind] ?? "the form the question asks for, as printed";
 
-/** Builds the brief. A source that fails gives the honest no-method brief (UNI-32): the call still starts. */
 export async function methodBrief(item: V2Item, sources: MethodSources): Promise<MethodBrief> {
   let topic: MethodBrief["topic"] = null, method: string[] | null = null, examples: string[] = [];
   try {
@@ -74,17 +54,14 @@ export async function methodBrief(item: V2Item, sources: MethodSources): Promise
   };
 }
 
-/** The package Maya teaches: the stored copy with its brief. Credit stays Maya's own (isRightAnswer), unchanged. */
 export function withMethodBrief<P extends QuestionPackage>(pkg: P, brief: MethodBrief): P & { method: MethodBrief } {
   return { ...pkg, method: brief };
 }
 
-/** The package a call starts with: a v2 question's copy carries its brief; any other package comes back unchanged. */
 export async function v2TeachingPackage<P extends QuestionPackage>(pkg: P, item: V2Item | undefined, sources: MethodSources): Promise<P> {
   return item ? withMethodBrief(pkg, await methodBrief(item, sources)) : pkg;
 }
 
-/** The brief a package carries, read defensively: a saved session may predate it. */
 export function methodBriefOf(pkg: unknown): MethodBrief | null {
   const m = pkg && typeof pkg === "object" ? (pkg as { method?: unknown }).method : undefined;
   if (!m || typeof m !== "object") return null;
@@ -92,7 +69,6 @@ export function methodBriefOf(pkg: unknown): MethodBrief | null {
   return b.version === 1 && Array.isArray(b.steps) && Array.isArray(b.examples) && b.item && typeof b.item.itemId === "string" ? b : null;
 }
 
-/** The notes both model briefs add for a v2 question: the method to teach with, or the honest fallback. */
 export function methodNotes(pkg: unknown): string[] {
   const b = methodBriefOf(pkg);
   if (!b) return [];
@@ -102,7 +78,6 @@ export function methodNotes(pkg: unknown): string[] {
     notes.push(`Teach this question only with Unica's approved method for topic ${b.topic!.code} (${b.topic!.title}). Follow it step by step, use its words for each step, and never switch to another method or algorithm: ${b.method.sentences.join(" ")}${steps}`);
     if (b.examples.length) notes.push(`If the child cannot start, work the easier example first with this same method. The topic's approved examples are of these kinds (code's labels, for you only; never say them): ${b.examples.join("; ")}.`);
   } else {
-    // UNI-32: no approved method yet. Teach only what code checked; never present a method as Unica's.
     notes.push(`This topic has no approved Unica method yet. Do not name or invent a method. Walk the child only through code's worked steps, one small step at a time, and say warmly that you will go step by step.${steps}`);
   }
   notes.push(`Code checks the child's answer with the workbook's rule: ${b.answer.rule}.${b.answer.unit ? ` The unit (${b.answer.unit}) is printed.` : ""}`);
@@ -116,7 +91,6 @@ const FEEDBACK: Record<AnswerNote, string> = {
   simplify: "The child's expression has the right value but is not fully simplified: ask them to simplify it. Do not say it is right yet.",
 };
 
-/** A targeted note when the child's turn holds the right value in a form v2 does not accept ("6/8" for 3/4). */
 export function methodTurnNotes(pkg: unknown, turnText: string | null): string[] {
   const b = methodBriefOf(pkg);
   const answer = pkg && typeof pkg === "object" ? (pkg as { answer?: { value?: AnswerValue } }).answer?.value : undefined;
@@ -125,11 +99,9 @@ export function methodTurnNotes(pkg: unknown, turnText: string | null): string[]
   const part: AnswerPart = { name: b.answer.parts[0], kind: b.answer.kind, value, ...(b.answer.unit ? { unit: b.answer.unit } : {}) };
   const said = turnText.match(/-?\d[\d,./ ]*\d|-?\d/g)?.at(-1)?.trim();
   const read = said ? matchAnswer(said, part) : null;
-  // v2 marks an equal form right with a note on paper; Maya's own credit does not take it, so she asks for the printed form.
   return read?.note ? [FEEDBACK[read.note]] : [];
 }
 
-/** An answer value as v2 prints it ("3/4", "1 1/2"), or null for forms v2 has no one-part rule for. */
 function v2Value(v: AnswerValue): string | null {
   if (v.type === "number" || v.type === "quantity") return String(v.value);
   if (v.type === "fraction") return `${v.numerator}/${v.denominator}`;
@@ -137,17 +109,11 @@ function v2Value(v: AnswerValue): string | null {
   return null;
 }
 
-/** The verdict v2 gives one part, for tests and for the levels that teach every kind (UNI-395 to UNI-398). */
 export function v2PartVerdict(part: AnswerPart, text: string): "right" | "wrong" | "unknown" {
   const read = matchAnswer(text, part);
   return read ? read.result : "unknown";
 }
 
-/**
- * The v2 identity of a learning event: its sheet, row and item ids. The event keeps the workbook reference (no migration);
- * a printed book's revision never changes (lock_printed_workbook), so the reference names exactly one answer row.
- * Null: not a v2 workbook question, or the book is not printed.
- */
 export async function v2ItemOfEvent(event: Pick<NewLearningEvent, "parentId" | "childId" | "question">, reader: V2ItemReader): Promise<{ sheetId: string; rowId: string; itemId: string } | null> {
   const q = event.question;
   if (q.source !== "workbook") return null;
@@ -159,13 +125,10 @@ export async function v2ItemOfEvent(event: Pick<NewLearningEvent, "parentId" | "
   return item ? { sheetId: item.sheetId, rowId: item.rowId, itemId: item.itemId } : null;
 }
 
-// ---------- Sources ----------
 
-/** The Level 3 topic map (docs/workbook-v2-levels): bank topic code to the reference topic its method record names. */
 export interface TopicMapFile { source: string; level: string; topics: { topic: number; code: string }[] }
 export interface ExamplesFile { examples: { id: string; topic: number; step: string }[] }
 
-/** Supabase sources. A method counts only when its row and its record are both "approved" (two approvers, record.ts). */
 export function supabaseMethodSources(db: SupabaseClient<Database>, maps: readonly { map: TopicMapFile; examples: ExamplesFile }[]): MethodSources {
   const find = (code: string) => {
     for (const m of maps) { const t = m.map.topics.find(x => x.code === code); if (t) return { ...m, topic: t }; }
@@ -197,7 +160,6 @@ export function supabaseMethodSources(db: SupabaseClient<Database>, maps: readon
   };
 }
 
-/** The sentences of an approved record, in order, without guesses. Null when it is not approved or has none. */
 export function approvedSentences(status: unknown, record: unknown): string[] | null {
   const r = record as { status?: unknown; summary?: unknown } | null;
   if (status !== "approved" || r?.status !== "approved" || !Array.isArray(r.summary)) return null;
@@ -205,7 +167,6 @@ export function approvedSentences(status: unknown, record: unknown): string[] | 
   return out.length ? out : null;
 }
 
-/** Memory sources for tests. */
 export function memoryMethodSources(o: { topics?: Record<string, { code: string; title: string }>; methods?: Record<string, string[]>; examples?: Record<string, string[]> }): MethodSources {
   return {
     topicOf: async (snapshotId, sheetId) => o.topics?.[`${snapshotId}/${sheetId}`] ?? null,

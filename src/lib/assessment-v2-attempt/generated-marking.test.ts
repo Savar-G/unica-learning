@@ -3,8 +3,6 @@ import { checkedRow, type CheckedTestQuestion, type ShapeTestRow } from "@/lib/w
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { boxesProblem, markAnswerV2 } from "./marking";
 
-// Build a reference table from candidate solutions, without calling the generator's
-// arithmetic or solver. Match by the printed question, independently of row order.
 type Answers = Map<string, number[]>;
 const range = (min: number, max = min) => ({ min, max });
 function checkRow(row: ShapeTestRow, expected: Answers, examples: (q: CheckedTestQuestion, answer: number[]) => void) {
@@ -33,7 +31,6 @@ function checkMark(q: CheckedTestQuestion, boxes: string[], right: boolean) {
 describe("from a printed placement question to credit for the submitted boxes", () => {
   it("checks all 432 single-digit quotient and remainder combinations, including zero", () => {
     for (let d = 2; d <= 9; d++) {
-      // A test row returns at most 30 questions. Keep each slice below the cap.
       for (let first = 0; first < 10; first += 3) {
         const last = Math.min(9, first + 2);
         const expected: Answers = new Map();
@@ -75,6 +72,28 @@ describe("from a printed placement question to credit for the submitted boxes", 
         checkMark(item, [String(a), String(b + 1)], false);
       });
     }
+  });
+
+  it("projects both components of a checked complex product into signed number answers", () => {
+    const limits = { real: range(2), imaginary: range(5) };
+    const row = { id: "complex", shape: "complex.product", limits, form: "number" } satisfies ShapeTestRow;
+    checkRow({ ...row, response: "real-part" }, new Map([["(2+5i)×iWhatistherealpart?", [-5]]]), (item) => {
+      checkMark(item, ["5"], false);
+      checkMark(item, ["2"], false);
+    });
+    checkRow({ ...row, response: "imaginary-coefficient" }, new Map([["(2+5i)×iWhatisthecoefficientofi?", [2]]]), (item) => {
+      checkMark(item, ["-5"], false);
+      checkMark(item, ["-2"], false);
+    });
+  });
+
+  it("marks the exact larger root of a quadratic after clearing a fractional coefficient", () => {
+    const limits = { form: "fractional-linear", size: range(5) };
+    const row = { id: "larger-root", shape: "quadratic.formula", limits, form: "number", response: "larger-root" } satisfies ShapeTestRow;
+    checkRow(row, new Map([["x^2+x/2=35/16Whatisthelargersolution?", [1.25]]]), (item) => {
+      checkMark(item, ["1.250"], true);
+      checkMark(item, ["-1.75"], false);
+    });
   });
 
   it("requires reduced mixed answers only when the placement row requests it", () => {

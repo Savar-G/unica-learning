@@ -1,4 +1,3 @@
-// Pure projection for #475. The store adapter must supply admitted durable records, never browser claims.
 import { addDays, localDateTime, localDay, normalizeTimeZone, partsInZone, type FamilyZone } from "@/lib/family-time";
 import { completedPage, type HistoryPage } from "@/lib/scan-history";
 import type { ItemIdentity } from "@/lib/scan-observation";
@@ -12,7 +11,6 @@ export interface ScanProgressIdentity extends Pick<ItemIdentity, "workbookId" | 
   childId: string;
 }
 
-/** This is an admitted record, not an admission API. Photo lifecycle is deliberately absent. */
 export interface AcceptedScanReceipt extends ScanProgressIdentity {
   id: string;
   status: "accepted";
@@ -20,10 +18,6 @@ export interface AcceptedScanReceipt extends ScanProgressIdentity {
   acceptedAt: string;
 }
 
-/**
- * A separate durable admission by the authoritative store. It must prove the accepted retake resolved pending items
- * while preserving finalized results and parent changes. This projection cannot prove those facts from these fields.
- */
 export interface AdmittedScanProgressEvent extends ScanProgressIdentity {
   id: string;
   reason: "pending-evidence-resolved";
@@ -39,9 +33,7 @@ export interface ScanProgressBook {
   number: number;
   printedRevision: string;
   manifest: ScanManifest;
-  /** Frozen page-number to page-ID mapping from the same published revision as the manifest. */
   pages: readonly (Parameters<typeof manifestProblem>[1][number] & { id: string })[];
-  /** The effective per-book receipt, including an authorized correction when present. */
   delivery: DeliveryReceipt | null;
 }
 
@@ -49,7 +41,6 @@ export interface ScanProgressInput {
   book: ScanProgressBook;
   receipts: readonly AcceptedScanReceipt[];
   progressEvents?: readonly AdmittedScanProgressEvent[];
-  /** Already scoped canonical marking history. It never establishes scan acceptance. */
   reviews?: readonly { parentId: string; page: HistoryPage }[];
   now: number;
 }
@@ -77,7 +68,6 @@ export type WorkbookScanProgress =
     unfinished: boolean;
     day7Ready: boolean;
     delivery: DeliveryProgress;
-    /** Readiness only. No durable trigger, arbitration, snapshot, or draft is claimed here. */
     candidate: "day7_scanned" | "delivery_backstop" | null;
     holdReason: "no-accepted-scans-at-backstop" | null;
     lastQualifyingScanAt: string | null;
@@ -88,7 +78,6 @@ const sameBook = (book: ScanProgressBook, row: Omit<ScanProgressIdentity, "pageI
   row.parentId === book.parentId && row.childId === book.childId && row.workbookId === book.workbookId && row.printedRevision === book.printedRevision;
 const positive = (n: number) => Number.isSafeInteger(n) && n > 0;
 
-/** Exact repeats collapse. Conflicting records with one durable ID are all excluded, independent of input order. */
 function uniqueRecords<T extends { id: string }>(rows: readonly T[]): T[] {
   const byId = new Map<string, T>();
   const conflicts = new Set<string>();
@@ -125,7 +114,6 @@ export function workbookScanProgress(input: ScanProgressInput): WorkbookScanProg
   if (!Number.isFinite(now)) return { status: "refused", reason: "invalid-clock" };
   if (!validBook(book)) return { status: "refused", reason: "invalid-workbook" };
   const byNumber = new Map(book.pages.map((p) => [p.number, p.id]));
-  // Extra practice can record work without becoming part of a required printed day.
   const scannable = new Set(book.pages.filter((p) => p.questions.length > 0
     && !["cover", "how-plan", "back-cover", "blank"].includes(p.type)).map((p) => p.id));
   const receipts = uniqueRecords(input.receipts).filter((r) => r.status === "accepted" && sameBook(book, r)
@@ -147,7 +135,6 @@ export function workbookScanProgress(input: ScanProgressInput): WorkbookScanProg
       || new Set(e.resolvedItemIds).size !== e.resolvedItemIds.length
       || !Number.isFinite(instant(e.admittedAt)) || instant(e.admittedAt) > now || instant(e.admittedAt) < instant(r.acceptedAt)
       || instant(r.acceptedAt) <= instant(first.get(r.pageId)!.acceptedAt)) continue;
-    // Use the scan time, not a delayed job's admission time, for the inactivity anchor.
     qualifying.push(instant(r.acceptedAt));
   }
   const pages = [...scannable].map((pageId) => {
@@ -158,7 +145,6 @@ export function workbookScanProgress(input: ScanProgressInput): WorkbookScanProg
     return { pageId, scanned: first.has(pageId), receiptIds: receipts.filter((r) => r.pageId === pageId).map((r) => r.id),
       markingStatus: review?.status ?? null, reviewReady: review ? completedPage(review) : null };
   });
-  // Day 7, or the last day of a book shorter than 7 days (snapshotDayOf).
   const day7Ready = days.find((d) => d.day === book.manifest.snapshotDay)!.complete;
   const delivery = deliveryProgress(book, now);
   const backstopDue = delivery.status === "confirmed" && now >= instant(delivery.backstopAt);
@@ -174,10 +160,6 @@ export type ScanInactivityCandidate =
   | { status: "refused"; reason: "ambiguous-books" | "invalid-input" }
   | { status: "candidate"; workbookId: string; anchorAt: string; dueAt: string; due: boolean };
 
-/**
- * Newer numbered confirmed books suppress older reminders even when the newer book is complete. All books remain
- * independently scannable. Selection and due status are projections only; no episode or send reservation is made.
- */
 export function scanInactivityCandidate(input: Omit<ScanProgressInput, "book"> & {
   parentId: string; childId: string; books: readonly ScanProgressBook[]; timeZone: FamilyZone;
 }): ScanInactivityCandidate {
@@ -194,8 +176,6 @@ export function scanInactivityCandidate(input: Omit<ScanProgressInput, "book"> &
   const deliveryAt = instant(progress.delivery.deliveredAt);
   const scanAt = progress.lastQualifyingScanAt ? instant(progress.lastQualifyingScanAt) : -Infinity;
   const anchor = Math.max(deliveryAt, scanAt);
-  // Delivery-only anchors use the receipt's recorded family zone and the existing delivery deadline.
-  // Later scans use the caller's resolved family zone. Do not substitute a repeat-confirmation record time.
   const p = partsInZone(anchor, input.timeZone, { hour: "numeric", minute: "numeric", second: "numeric", hourCycle: "h23" });
   const due = scanAt <= deliveryAt ? instant(progress.delivery.reminderAt)
     : localDateTime(addDays(localDay(anchor, input.timeZone), 4), input.timeZone, +p.hour, +p.minute, +p.second) + anchor % 1000;

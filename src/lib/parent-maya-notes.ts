@@ -26,7 +26,7 @@ export function sessionWhen(note: ParentNote, zone: FamilyZone): string {
 }
 
 type NoteCursor = { at: string; id: string; direction: "older" | "newer" };
-/** Years PostgreSQL and our data can hold, and real UTC offsets (at most 14 hours), so a changed cursor opens the first page. */
+// External (PostgreSQL / IANA): validate year bounds and UTC offsets <= +-14 h so tampered cursors cannot trigger PostgreSQL timestamp parse errors.
 function cursorTimeInRange(at: string): boolean {
   const year = Number(at.slice(0, 4));
   if (year < 2000 || year > 2999) return false;
@@ -46,7 +46,6 @@ function noteCursor(raw: string | string[] | undefined): NoteCursor | null {
   } catch { return null; }
 }
 
-/** Only safe metadata comes from the session table. The notes and transcripts still use parent-session RLS. */
 async function withSessions<T extends Pick<Row, "call_id">>(db: SupabaseClient<Database>, notes: T[]) {
   if (!notes.length) return [];
   const { data, error } = await db.rpc("parent_maya_note_sessions", { p_calls: notes.map((n) => n.call_id) });
@@ -59,7 +58,6 @@ async function withSessions<T extends Pick<Row, "call_id">>(db: SupabaseClient<D
   });
 }
 
-/** One query per child avoids a busy sibling hiding another child's latest note. No transcript is loaded. */
 export async function latestParentMayaNotes(db: SupabaseClient<Database>, parent: string, children: string[]): Promise<Map<string, ParentNote>> {
   const rows = await Promise.all(children.map(async (child) => {
     const { data, error } = await db.from("maya_call_notes").select(COLUMNS)

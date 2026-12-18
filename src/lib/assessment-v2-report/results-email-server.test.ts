@@ -202,7 +202,8 @@ describe("results email admission and recovery", () => {
     });
     expect(message.text).toMatch(/^Hi,/);
     expect(message.text).toContain(`See Sam's report: https://unicalearning.com/account/report/${owner.attemptId}?src=email`);
-    expect(message.html?.match(/href="/g)).toHaveLength(1);
+    expect(message.html?.match(/<a href="/g)).toHaveLength(1);
+    expect(new Set(message.html?.match(/href="[^"]+"/g)).size).toBe(1);
     expect(f.calls).not.toContain("workbooks");
     expect(f.calls).not.toContain("report_retake_status");
   });
@@ -297,7 +298,7 @@ describe("results email admission and recovery", () => {
     for (const plan of [undefined, "saved-start"] as const) {
       const report = await loadV2ReportView(f.db, owner.parentId, owner.attemptId, undefined, { plan });
       expect(report).toMatchObject({ status: "found", report: {
-        planning: { workbook1: null, plan: null },
+        planning: { workbook1: null, plan: null, retainedStartUnavailable: true },
         view: { headline: "The test recommends Level 3, Topic 1, the first available topic.", whereText: null },
       } });
     }

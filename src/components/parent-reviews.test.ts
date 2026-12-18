@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { PARENT_REVIEWS } from "./parent-reviews";
 
-// D-338: the home page names no competitor brand (D-074) and shows no star ratings or counts.
 describe("parent reviews", () => {
   it("names no competitor brand", () => {
     for (const { quote } of PARENT_REVIEWS) expect(quote).not.toMatch(/kumon|mathnasium|sylvan|oxford learning|ixl|prodigy/i);

@@ -1,6 +1,3 @@
-// What parents wrote to us (D-313, D-315): one card per message, newest first, with the product, the family, the page
-// they wrote from and the status; the product filter as pills. Safe in the browser too: the parent app preview renders
-// it with sample rows.
 import Link from "next/link";
 import { TestTag } from "@/components/admin";
 import { Empty, Pills } from "@/components/admin-blocks";
@@ -10,7 +7,6 @@ import "./admin-pages.css";
 
 const STATUS_TEXT: Record<string, string> = { new: "New", read: "Read", closed: "Closed" };
 
-/** `isTest`: tag a test family's message (only while "Show test families" is on). */
 export function AdminFeedbackList({ rows, product, page = 1, more = false, isTest }: { rows: FeedbackRow[]; product: FeedbackProduct | null; page?: number; more?: boolean; isTest?: (parentId: string) => boolean }) {
   const href = (p: number) => `/admin/feedback?${new URLSearchParams({ ...(product ? { product } : {}), page: String(p) })}`;
   const filter = (p: FeedbackProduct | null) => (p ? `/admin/feedback?${new URLSearchParams({ product: p })}` : "/admin/feedback");

@@ -1,26 +1,14 @@
-// The fake speech-to-text and voice of Maya's voice worker (#326): no account, no network, no audio processing. They
-// let a whole voice call run in tests and on a laptop with LiveKit's own pipeline (AgentSession, turn handling,
-// interruptions, the room) in between.
-//
-// - FakeSTT hears what `FakeSpeech.say` is given, as text: one final transcript per call, between a start and an end of
-//   speech, with the confidence and alternatives given. In a room the child's screen sends the text over LiveKit (the
-//   "maya.fake.say" RPC, worker/maya-voice/src/room.ts), in place of a microphone the fake cannot understand.
-// - FakeTTS speaks silence: 24 kHz mono frames, `msPerChar` of audio per character (60 ms by default, about a calm
-//   speaking pace), and records each text it was given in `spoken`.
 import { AudioFrame } from "@livekit/rtc-node";
 import { normalizeLanguage, stt, tts, voice, type APIConnectOptions } from "@livekit/agents";
 
 export interface Utterance {
   text: string;
-  /** 0 to 1. */
   confidence: number;
   alternatives: string[];
 }
 
-/** The fake microphone: what the child says, as text. */
 export class FakeSpeech {
   private listeners = new Set<(u: Utterance) => void>();
-  /** Says `text`; false when no speech-to-text stream is listening yet. */
   say(text: string, options: { confidence?: number; alternatives?: string[] } = {}): boolean {
     const u: Utterance = { text, confidence: options.confidence ?? 0.95, alternatives: options.alternatives ?? [] };
     for (const l of this.listeners) l(u);
@@ -70,7 +58,6 @@ class FakeSpeechStream extends stt.SpeechStream {
       this.queue.put({ type: stt.SpeechEventType.END_OF_SPEECH });
     });
     try {
-      // The audio is not listened to; it is read so the pipeline never waits on this stream.
       for await (const frame of this.input) {
         void frame;
         if (this.abortSignal.aborted) break;
@@ -86,14 +73,10 @@ const FRAME_MS = 20;
 
 export class FakeTTS extends tts.TTS {
   label = "fake.TTS";
-  /** Every text spoken, in order. */
   readonly spoken: string[] = [];
-  /** For tests: this many next texts give no audio at all (a voice provider that fails quietly). They go to `silenced`. */
   silentNext = 0;
   readonly silenced: string[] = [];
-  /** For tests: near-silent audio at the start of each text, as a real voice can give (ms). Word times include it. */
   leadMs = 0;
-  /** For tests: the sample value of the speech after the lead (0: all silence, as before). */
   amplitude = 0;
   constructor(readonly msPerChar = 60, readonly timestamps = true) {
     super(FAKE_SAMPLE_RATE, 1, { streaming: true, alignedTranscript: timestamps });

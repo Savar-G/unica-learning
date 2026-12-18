@@ -5,10 +5,6 @@ import { serverMayaNotice } from "@/lib/maya-notice-server";
 import { livekitProject } from "@/lib/maya-voice";
 import { mintVoiceToken } from "@/lib/maya-voice-token";
 
-// Starts an admin voice call with Maya (#326) on a supported question of a test family's child. Body: { assessmentId,
-// questionId }. Makes the call's record (not started: Maya's voice worker starts it when the child joins) and returns
-// the token to join its room, for that family's child only. Answers { ok, callId, ticket } or { ok: false, error }.
-// Admins only; a family that is not marked as a test family is refused (not_test_family), here and in the database.
 export const maxDuration = 60;
 
 const noStore = { "cache-control": "no-store" };

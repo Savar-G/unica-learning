@@ -1,5 +1,3 @@
-// Production Next bundle-boundary regression. Uses fake writes; no credentials or provider calls.
-// Optional --source-ref COMMIT runs the same assertion with prior recorder/instrumentation source.
 import { mkdtempSync, mkdirSync, readFileSync, writeFileSync, symlinkSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -29,7 +27,6 @@ export async function GET() {
   recordAiUsage({feature:'other'}, {provider:'openrouter',model:'synthetic'}, async () => {});
   return Response.json({retainedWrites:(globalThis as any).retainedWrites});
 }`);
-  // Explicit minimal environment: never load project credentials into the test server.
   const env = { PATH: process.env.PATH, HOME: tmpdir(), VITEST: '1', NEXT_TELEMETRY_DISABLED: '1' };
   execFileSync(process.execPath, [next, 'build'], { cwd: dir, env, stdio: 'pipe', timeout: 180000 });
   server = spawn(process.execPath, [next, 'start', '-p', '0', '-H', '127.0.0.1'], { cwd: dir, env, stdio: ['ignore', 'pipe', 'pipe'] });

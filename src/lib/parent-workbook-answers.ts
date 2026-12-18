@@ -8,9 +8,7 @@ export interface AnswerKeyDelivery { workbookId: string; childId: string; parent
 export interface ParentWorkbookAnswerSource {
   child(id: string): Promise<{ id: string; parentId: string; firstName: string } | null>;
   workbook(id: string): Promise<BookIdentity | null>;
-  /** The effective receipt, including its latest correction. A retracted receipt is null. */
   delivery(id: string): Promise<AnswerKeyDelivery | null>;
-  /** Read only after the identity and delivery checks. No generation, marking or signing dependency. */
   content(id: string): Promise<Workbook | null>;
 }
 export interface ParentAnswer {
@@ -37,14 +35,12 @@ function written(value: AnswerValue, answer: PackageAnswer | null): string {
   const text = valueText(value);
   return answer?.unit && ["number", "fraction", "mixed", "remainder"].includes(value.type) ? `${text} ${answer.unit}` : text;
 }
-/** Follow stored print semantics without changing the renderer or measuring a book again. */
 function answerRegions(item: Item, practiceType: string | null, measured: WorkbookQuestion["regions"]) {
   const layout = practiceType ?? (item.format === "tick-and-number" ? "mixed-set" : item.format === "spot-the-error" ? "spot-the-error" : null);
   const regions = item.regions.filter(r => r.kind === "box" || r.kind === "choice");
   if (layout === "mixed-set" || layout === "spot-the-error") {
     return [regions.find(r => r.kind === "choice"), regions.find(r => r.kind === "box")].filter(r => r !== undefined);
   }
-  // This layout prints its answer regions directly, rather than through regionsSplit.
   if (layout === "word-problems") return regions;
   if (layout === "solve-it-two-ways") return regions.filter(r => r.kind === "box");
   const boxes = regions.filter(r => r.kind === "box");
@@ -59,7 +55,6 @@ function answerRegions(item: Item, practiceType: string | null, measured: Workbo
   const inline = [...terms, ...rest.filter(inRow)];
   const full = rest.filter(r => !inRow(r));
   if (layout === "warm-up") return inline;
-  // Challenge has two printed layouts. Their frozen positions decide which answer group comes first.
   if ((layout === "challenge" || layout === null) && inline.length > 0 && full.length > 0) {
     const positions = (group: typeof regions) => group.flatMap(r => {
       const saved = measured?.find(m => m.id === r.id && m.kind === r.kind);
@@ -94,7 +89,6 @@ function questionAnswer(question: WorkbookQuestion, workbookId: string, page: nu
     hasOpenWork: item.regions.some(r => r.kind === "work" || r.kind === "lines" || r.kind === "picture" || ((r.kind === "box" || r.kind === "choice") && r.answer === null)) };
 }
 
-/** An answer-only projection, also used by the synthetic Admin view. Never returns raw packages or worksheet text. */
 export function workbookAnswerPages(book: Pick<Workbook, "id" | "pages">): ParentWorkbookAnswers["pages"] | null {
   const ordered = <T extends { number: number }>(rows: readonly T[]) => [...rows].sort((a, b) => a.number - b.number);
   const validPositions = (rows: readonly { number: number }[]) => rows.every(row => Number.isSafeInteger(row.number) && row.number > 0) && new Set(rows.map(row => row.number)).size === rows.length;
@@ -104,7 +98,6 @@ export function workbookAnswerPages(book: Pick<Workbook, "id" | "pages">): Paren
   return pages;
 }
 
-/** Answers only, projected from the frozen stored book. A caller cannot use another family, child or book's receipt. */
 export async function readParentWorkbookAnswers(source: ParentWorkbookAnswerSource, request: ParentWorkbookAnswerRequest, now: number): Promise<ParentWorkbookAnswers | null> {
   const { parentId, childId, workbookId } = request;
   if (![parentId, childId, workbookId].every(isUuid)) return null;
@@ -120,7 +113,6 @@ export async function readParentWorkbookAnswers(source: ParentWorkbookAnswerSour
   if (!owns(content) || !content || content.number !== book.number) return null;
   const pages = workbookAnswerPages(content);
   if (!pages) return null;
-  // A correction or retraction during the content read must apply to this request too.
   if (!delivered(await source.delivery(workbookId))) return null;
   return { childId, childName: child.firstName, workbookId, number: book.number, pages };
 }

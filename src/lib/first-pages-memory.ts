@@ -1,8 +1,3 @@
-// The first pages' store in memory (docs/first-pages.md), for tests: the same rules as the Supabase functions of
-// migration workbook_first_pages (src/lib/first-pages-store.ts). One set per test; every write after the claim held by
-// the lease; the first value stored at a key stays; a claim counts an attempt; a set past its last attempt fails. It also
-// answers what a Workbook 1 run keeps (`forRuns`, as adopt_workbook_first_pages) and the ready set a run's source reads
-// (`ready`, as the Supabase source).
 import type { StoredPage, StoredCall } from "@/lib/stored-workbook";
 import { FIRST_PAGES_ATTEMPTS, type AiCallCost, type FirstPagesRow, type FirstPagesStore } from "@/lib/first-pages";
 import type { ReadyFirstPages, RunSolve, WorkbookRun } from "@/lib/workbook-job";
@@ -21,7 +16,6 @@ const json = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
 export function memoryFirstPagesStore(o: {
   now: () => Date; newId: () => string;
-  /** Whether the child has a Workbook 1 run that is waiting, working or done (finish_workbook_first_pages refuses then). */
   runActive?: (childId: string) => Promise<boolean>;
 }) {
   const sets = new Map<string, Held>();
@@ -146,7 +140,6 @@ export function memoryFirstPagesStore(o: {
     },
   };
 
-  /** Adds a queued set for a finished test, as queue_first_pages does after its checks; the same test twice: the first. */
   function queue(o2: { assessmentId: string; parentId: string; childId: string; workbookId?: string; runner?: "server" | "mac" }): FirstPagesRow {
     const existing = [...sets.values()].find((r) => r.assessmentId === o2.assessmentId);
     if (existing) return view(existing);
@@ -160,7 +153,6 @@ export function memoryFirstPagesStore(o: {
     return view(r);
   }
 
-  /** The ready set of a child that Workbook 1 may keep, newest first, as the run's source reads it. */
   async function ready(childId: string, runs: readonly WorkbookRun[] = []): Promise<ReadyFirstPages | null> {
     const usable = [...sets.values()].filter((r) => r.childId === childId && r.status === "ready" && r.result && r.frame
       && !(r.keptBy && runs.some((x) => x.id === r.keptBy && x.status !== "failed" && x.status !== "stale")))
@@ -173,7 +165,6 @@ export function memoryFirstPagesStore(o: {
     };
   }
 
-  /** The run store's hook (memoryRunStore's `firstPages`), with the rules of adopt_workbook_first_pages. */
   const forRuns = {
     take(firstPagesId: string, run: WorkbookRun, others: readonly WorkbookRun[]) {
       const r = sets.get(firstPagesId);
@@ -196,23 +187,19 @@ export function memoryFirstPagesStore(o: {
     },
   };
 
-  /** The admin's choice after Workbook 1's plan stopped matching. "drop" hides the set. */
   function decide(id: string, decision: "keep-plan" | "drop", runs: readonly WorkbookRun[] = []) {
     const r = sets.get(id);
     if (!r || r.status !== "ready") return false;
-    // A Workbook 1 run that is waiting, working or done keeps the pages: they stay.
     if (r.keptBy && runs.some((x) => x.id === r.keptBy && x.status !== "failed" && x.status !== "stale")) return false;
     r.decision = decision;
     if (decision === "drop") r.status = "hidden";
     return true;
   }
 
-  /** Everything stored for a set, for tests: the AI calls, the attempts and the solve checks. */
   const inside = (id: string) => {
     const r = sets.get(id);
     return r ? { aiCalls: json(r.aiCalls), attempts: new Map(r.attemptsMap), calls: [...r.callsMap.values()].map(json), solves: [...r.solvesMap.values()].map(json), lease: r.lease } : null;
   };
-  /** Sets the clock of a set's last progress, for tests of a stopped holder. */
   const age = (id: string, at: string) => { const r = sets.get(id); if (r) r.heartbeatAt = at; };
 
   return { store, queue, ready, forRuns, decide, inside, age };

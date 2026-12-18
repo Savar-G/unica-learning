@@ -1,4 +1,3 @@
-// npm run workbook:v2:check - checks every sheet and row of a bank snapshot file (docs/workbook-v2-engine.md).
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";

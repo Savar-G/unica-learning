@@ -18,7 +18,6 @@ function table() {
   const mixedSpace = fractionSubtract.space?.(mixed);
   const borrowingSpace = fractionSubtract.space?.(borrowing);
   if (!mixedSpace || !borrowingSpace) throw new Error("The core subtraction shape has no indexed space");
-  // Spread the exercises over both spaces while keeping ordered row selection small.
   const count = Math.min(256, mixedSpace.count, borrowingSpace.count);
   const pairs = Array.from({ length: count }, (_, at): [Question, Question] => [
     mixedSpace.at(Math.floor(at * mixedSpace.count / count), "").question,

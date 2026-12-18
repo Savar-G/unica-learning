@@ -1,6 +1,3 @@
-// The scan stack poll (GET /api/account/scans) reads the family's test mark and the child's plan once per request
-// (scanAccessReads), not once per check, and the next request reads them again: a changed plan or a removed test mark
-// counts at once. Through the real route, with a fake database that counts each read.
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
@@ -54,7 +51,6 @@ it("reads the test mark once and the child's plan once in one poll, with the sam
   const r = await poll();
   expect(r.status).toBe(200);
   expect(await r.json()).toMatchObject({ checks: true, marking: true });
-  // the gate, the child check, the checks and the marking: one test mark read, one family plan read and one child plan read
   expect(state.reads).toMatchObject({ scan_session_active: 1, test_accounts: 1, admin_users: 1, child_plan_states: 2 });
 });
 

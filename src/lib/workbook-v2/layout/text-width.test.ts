@@ -8,13 +8,8 @@ import { ADVANCE_TABLES, GEIST_REGULAR_ADVANCES, GLYPH_OVERHANGS, geistRegularWi
 
 const FONTS = join(__dirname, "../render/fonts");
 
-/** The box of the outline of a letter, from the start of its advance box, in font units. */
 interface Bounds { xMin: number; xMax: number }
 
-/**
- * The advance of each letter in a TrueType font, from its cmap (format 4 or 12) and hmtx tables, and the box of its outline
- * from its loca and glyf tables (null for a letter with no outline, such as a space), in font units.
- */
 function advances(file: string): { unitsPerEm: number; advance: (letter: string) => number | null; bounds: (letter: string) => Bounds | null } {
   const bytes = readFileSync(file);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -64,7 +59,6 @@ function advances(file: string): { unitsPerEm: number; advance: (letter: string)
   };
 }
 
-/** Every character that the fonts can print (contract.ts, `isPrintable`), of the Basic Multilingual Plane. */
 const PRINTABLE_LETTERS = Array.from({ length: 0x10000 - 32 }, (_, i) => String.fromCharCode(i + 32)).filter(isPrintable);
 
 describe("the width of a line of Geist", () => {
@@ -79,12 +73,10 @@ describe("the width of a line of Geist", () => {
     const unit = TYPE_ROLES[PRINTED_ROLES.unit];
     expect(unit.font).toBe("Geist-Medium");
     expect(roleTextWidth("mm", PRINTED_ROLES.unit)).toBeCloseTo(((2 * ADVANCE_TABLES["Geist-Medium.ttf"].m) / 1000) * unit.size * 1.02, 6);
-    // The title of a topic is in Geist SemiBold, which has a table.
     const heading = TYPE_ROLES[PRINTED_ROLES.heading];
     expect(heading.font).toBe("Geist-SemiBold");
     const semibold = ADVANCE_TABLES["Geist-SemiBold.ttf"];
     expect(roleTextWidth("Ab", PRINTED_ROLES.heading)).toBeCloseTo(((semibold.A + semibold.b) / 1000) * heading.size * 1.02, 6);
-    // Geist Light is pinned for the cover only: the book's text has no table for it.
     expect(TYPE_ROLES["cover-topic"].font).toBe("Geist-Light");
     expect(roleTextWidth("Ab", "cover-topic")).toBe(Infinity);
   });
@@ -95,7 +87,6 @@ describe("the width of a line of Geist", () => {
   });
 
   it("is a little more than Typst draws a step line (179.5 points at 10.5)", () => {
-    // checks/fit.ts measured this line at 179.5 points when it did not fit beside two wide stacks.
     const width = geistRegularWidth("9 × 9 = 81, plus 8 is 89, write 9, carry 8", 10.5);
     expect(width).toBeGreaterThanOrEqual(179.5);
     expect(width).toBeLessThan(179.5 * 1.04);
@@ -103,7 +94,6 @@ describe("the width of a line of Geist", () => {
 });
 
 describe("how far a letter prints outside its advance box", () => {
-  // The text fonts a book is drawn with. Geist-Light.ttf sits in the same folder for the cover, which this table does not lay out.
   const bundled = Object.keys(PINS.fonts).filter((file) => file.endsWith(".ttf")).sort();
 
   it("is known for each bundled text font", () => {
@@ -130,7 +120,6 @@ describe("how far a letter prints outside its advance box", () => {
     expect(story.font).toBe("Geist-Regular");
     expect(roleOverhang(PRINTED_ROLES.story)).toBeCloseTo((GLYPH_OVERHANGS["Geist-Regular.ttf"] / 1000) * story.size, 9);
     expect(roleOverhang(PRINTED_ROLES.story)).toBeGreaterThanOrEqual((5 / 1000) * story.size);
-    // Geist Light has no entry, so a role in it counts as the widest.
     expect(roleOverhang("cover-topic")).toBeCloseTo((Math.max(...Object.values(GLYPH_OVERHANGS)) / 1000) * TYPE_ROLES["cover-topic"].size, 9);
   });
 });

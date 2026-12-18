@@ -23,37 +23,6 @@ import { withAnswers } from "@/lib/test-attempt";
 import { attemptStore } from "@/lib/test-attempt-server";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 
-// The parent view module's Supabase reader (src/lib/parent-view.ts).
-//   - The parent's session reads children, reports, card_setups, workbook_delivery_receipts and workbooks: row-level
-//     security returns only the family's rows, and only shipped workbooks.
-//   - The secret key, filtered on the signed-in parent's id, reads the tests: whether every answer of an open test is in
-//     needs the stored test and the answers, which a parent may not read. This is the read the start screen uses.
-//     It also reads test_accounts for the Maya switch; child_plan_states, which a parent may not read (#548): a child
-//     with no row reads as `unknown`, and a load of the Account tab fills the row (src/lib/billing.ts); and the dispatch
-//     emails' delivery details (carrier and tracking, #558), which only admins may read in workbook_emails; it selects
-//     only the child, the workbook number and the delivery. Nothing it reads reaches the output except through
-//     parent-view.ts, which checks the delivery.
-// The Overview (#560): the scored answers of a finished test need the stored test, which only the secret key reads,
-// filtered on the parent's id (the test attempt store's `load`, as the start screen reads an open test); the report's level
-// comes from the parent's session. The scans, the pages of a shipped workbook and the learning card come from the session.
-// The test is replayed by the assessment core (restoreSession, testAreaAnswers), as `npm run area-levels:check` does, and
-// compared with the stored score with the same check, and the stored score with the stored report: a replay that differs
-// from either gives no answers, so no bars. A test scored again after its report was made keeps the report's level and
-// shows no bars, as the bars would rest on the new score.
-// The monthly summary (#562) counts the child's Maya chats with the secret key, filtered on the parent and the child
-// (maya_calls stays closed to parents, #295): a chat counts when it ended in the month and the child sent Maya at least
-// one message. The database counts them, so no row leaves it and no page of rows can hide one.
-// The Progress tab (#561): the skill states read each finished test's stored learner profile with the secret key, filtered
-// on the parent and the child; only each standard's tally leaves this read (profileSkillResults), with whether the test's
-// stored report calls it unreliable (only the report's reliability note is read, not its model). A test with no report
-// yet gives no tally. A shipped workbook's
-// standards come from the session; only the code in each question package leaves that read.
-// The Home's and Progress tab's dates and line (#1003, #1004) read `skill_state_history` the same way (`skillHistory`):
-// the secret key, filtered on the parent and the child; only the standard, the state and `changed_at` leave.
-// A database error throws, and so does a missing secret key: an empty read would show a paying family "Start the test".
-
-/** The reader of this parent, from their session and the secret key. */
-/** The skill standard of each question of the named workbooks, by `<workbook>:<page>:<number>:<question id>`. */
 async function markedQuestions(admin: SupabaseClient<Database>, parent: string, workbooks: readonly string[]): Promise<Map<string, string>> {
   const questions = new Map<string, string>();
   for (const book of workbooks) {
@@ -146,8 +115,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       let answers: AreaAnswer[] | null = null;
       try {
         const replay = testAreaAnswers(restoreSession(loaded.test, loaded.answers, loaded.route ?? null, loaded.stage3Route ?? null));
-        // Bars that count other answers than the report did would tell a second story beside the Level tile: the replay
-        // must add up to the stored score, and the stored report must show that score.
         const placement = stored.data?.placement;
         if (placement && answersAddUp(replay, placement) && reportShowsPlacement(report.data.model, placement)) answers = replay;
       } catch (e) {
@@ -158,7 +125,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
     async savedScans() {
       const { data, error } = await session.from("scan_photos").select("workbook_id, page_id, expires_at, created_at").eq("state", "saved");
       if (error) throw new Error(`scans read: ${error.message}`);
-      // A saved photo always has a page (a check constraint); the workbook is the page's.
       return data.flatMap((s) => (s.workbook_id && s.page_id ? [{ workbookId: s.workbook_id, pageId: s.page_id, expiresAt: s.expires_at, takenAt: s.created_at }] : []));
     },
     async workbookPages(workbookId) {
@@ -176,8 +142,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
     },
     async mayaCalls(childId, from, to) {
       if (!admin) throw new Error("maya calls read: no secret key");
-      // A family chat (never an admin test call) that ended in the window, with at least one message from the child.
-      // child_turns is written when the call ends. Only the count leaves this read.
       const { count, error } = await admin.from("maya_calls").select("id", { count: "exact", head: true })
         .eq("parent_id", parent).eq("child_id", childId).eq("kind", "chat").eq("status", "ended").gt("child_turns", 0)
         .gte("ended_at", new Date(from).toISOString()).lt("ended_at", new Date(to).toISOString());
@@ -195,7 +159,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       if (tests.error) throw new Error(`skill tests read: ${tests.error.message}`);
       if (profiles.error) throw new Error(`learner profiles read: ${profiles.error.message}`);
       if (reports.error) throw new Error(`skill reports read: ${reports.error.message}`);
-      // A test with no report yet has unknown reliability: no tally of it leaves until its report exists.
       const reported = new Set(reports.data.map((r) => r.assessment_id));
       const unreliable = new Set(reports.data.filter(reportCallsUnreliable).map((r) => r.assessment_id));
       const finished = new Map(tests.data.flatMap((t) => (t.completed_at ? [[t.id, new Date(t.completed_at).toISOString()] as const] : [])));
@@ -211,8 +174,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       if (!owner.data) return null;
       const command = markingCommand(admin);
       const reads = scanMarkingReader(admin);
-      // One consistent moment: the marking revision is the same before and after the reads. A marking ack or a correction
-      // in between makes it read again, three times at most, as the profile rebuild does.
       for (let attempt = 0; attempt < 3; attempt++) {
         const revision = await command("revision", parent, null, null, { child: childId });
         if (typeof revision !== "number") throw new Error("overview marking revision unavailable");
@@ -222,7 +183,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
         ]);
         if (books.error) throw new Error("overview progress read failed");
         const shipped = new Map(books.data.map((book) => [book.id, book.printed_revision]));
-        // Only an eligible original of a shipped page of its current print revision counts in the bars.
         const originals = items.flatMap((item) => {
           const id = item.expected.identity, decision = markingEvent(item.expected, item.observation);
           const counts = shipped.has(id.workbookId) && shipped.get(id.workbookId) === id.printedRevision && item.originalEvent && item.eventId && decision.publish;
@@ -246,8 +206,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
           marks.push({ area: REPORTED_STRAND[standard.strand], level: standard.grade, correct: right });
         }
         if (await command("revision", parent, null, null, { child: childId }) !== revision) continue;
-        // The workbook day of each marked page ("Day N"), for the repeated-mistake count. A failed read leaves the days out and
-        // nothing else: only the "one to watch" sentence then has nothing to count.
         const labels = new Map<string, string | null>();
         const markedBooks = [...new Set(items.map((item) => item.expected.identity.workbookId))];
         const pageRows = await Promise.all(markedBooks.map((id) => session.from("workbook_pages").select("id, day_label").eq("workbook_id", id)));
@@ -268,15 +226,11 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
       catch (error) { throw new Error(`workbook standards read: ${error instanceof Error ? error.message : "failed"}`); }
     },
     async planTopics(childId, workbookId) {
-      // Share the Workbooks tab's frozen-plan validation, without its scan receipts or marks. One deadline covers
-      // every request, including ownership checks. Missing, invalid or slow plans leave the title out.
       if (!admin) return null;
       return readScheduleTopics(parentScheduleStore(session, admin, parent, AbortSignal.timeout(1500)), parent, childId, workbookId);
     },
     async skillHistory(childId) {
       if (!admin) throw new Error("skill history read: no secret key");
-      // Parents may not read this table: the secret key reads it, filtered on the parent and the child, and only the
-      // standard, the state and the time leave. A state this code does not know is left out.
       const known = new Set<string>(["mastered", "working_on", "needs_review", "not_started"]);
       const rows: StateChange[] = [];
       for (let from = 0; ; from += 1000) {
@@ -289,10 +243,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
     },
     async recentMistakes(childId, since) {
       if (!admin) throw new Error("recent mistakes read: no secret key");
-      // Parents may not read this table: the secret key reads it, filtered on the parent and the child, and only the
-      // standard, the cause id and the time leave. Only a test's answers count (`source = 'assessment'`): a call or a
-      // marked page records no cause today, and a cause no one reviewed is never named. A wrong answer with no known
-      // cause is not selected.
       const events: { standard: string; cause: string; at: string; assessmentId: string; questionId: string | null }[] = [];
       for (let from = 0; from < 5000; from += 1000) {
         const { data, error } = await admin.from("learning_events").select("skill_standard, mistake, occurred_at, assessment_id, assessment_question_id")
@@ -303,9 +253,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
         if (data.length < 1000) break;
       }
       if (events.length === 0) return [];
-      // The same tests the skill states count (src/lib/assessment/skill-state.ts): a test with no report yet has unknown
-      // reliability, a test the report calls unreliable (D-258) is no evidence, and a rushed wrong answer the placement
-      // left out of the score (#189, `placement.pace.leftOut`, by question id) is not a sign of what the child knows.
       const ids = [...new Set(events.map((e) => e.assessmentId))];
       const [reports, tests] = await Promise.all([
         admin.from("reports").select("assessment_id, reliability:model->reliability").eq("parent_id", parent).eq("child_id", childId).in("assessment_id", ids),
@@ -338,7 +285,6 @@ export function parentViewReader(session: SupabaseClient<Database>, parent: stri
   };
 }
 
-/** The reader of the signed-in parent; null when no one is signed in. */
 export async function signedInParentView(): Promise<ParentViewReader | null> {
   const session = await sessionClient();
   const parent = await parentId(session);

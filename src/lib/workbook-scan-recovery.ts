@@ -2,15 +2,12 @@ import { isUuid } from "@/lib/workbook-content";
 import { recoverWorkbookScanClocks, type ScanClockRecovery, type ScanClockStore } from "@/lib/workbook-scan-clock";
 
 export interface ScanRecoveryBooks {
-  /** Valid confirmed deliveries that have no request for their effective audit. */
   unseeded(limit: number): Promise<readonly string[]>;
-  /** Recorded deadlines due by the database clock, without a claim or a current zero-scan HOLD. */
   due(limit: number): Promise<readonly string[]>;
 }
 
 export interface ScanRecoveryResult {
   selectedBooks: number;
-  /** Books rechecked, including books the database found unavailable after selection. Not a claim count. */
   reconciledBooks: number;
   clocks: ScanClockRecovery | null;
   outOfTime: boolean;
@@ -23,12 +20,6 @@ function checkedBooks(ids: readonly string[], limit: number): readonly string[] 
   return ids;
 }
 
-/**
- * One bounded recovery turn. Successful seeding, HOLD and claim writes remove those books from their selector.
- * A restart therefore advances through the remaining durable work without a browser or an in-memory cursor.
- * SQL owns decision time. This clock controls only the caller's execution budget; the service client must also abort
- * outstanding requests at its deadline. A lost reply cannot undo or duplicate the database's immutable decision.
- */
 export async function runWorkbookScanRecovery(books: ScanRecoveryBooks, clocks: ScanClockStore, options: {
   clockVersion: string;
   limit?: number;

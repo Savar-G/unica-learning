@@ -65,7 +65,6 @@ export const parabolaVertexFormValues: Shape<Limits, Question> = {
     if (!within(shift, magnitudes) || !within(offset, magnitudes)) return null;
     const mode = target === "Vertex" ? "vertex" : "y-intercept";
     if (mode === "vertex" ? innerSign !== "-" || outerSign !== "+" : innerSign !== "+" || outerSign !== "-") return null;
-    // For the vertex, make the printed binomial zero. For the intercept, set x to zero.
     const inner = Number(innerSign + printedShift);
     const x = mode === "vertex" ? -inner : 0;
     const y = (x + inner) ** 2 + Number(outerSign + printedOffset);

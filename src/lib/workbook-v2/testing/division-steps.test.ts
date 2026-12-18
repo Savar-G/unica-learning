@@ -1,4 +1,3 @@
-// The checker of a division on its paper, with steps written by hand. The shapes are not used here.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Answer, Step, StepMark } from "../contract";
 import { divisionProblem } from "./division-steps";
@@ -7,14 +6,12 @@ import { stepProblems, type WorkedQuestion } from "./shape-steps";
 import { linesProblem, marksProblem } from "./step-marks";
 import { readStep } from "./steps-evaluator";
 
-/** Steps as lines: "text | marks". The last line is the answer. */
 const paper = (lines: readonly string[]): Step[] => lines.map((line) => step(...(line.split(" | ") as [string, string?])));
 const answerOf = (line: string): Answer => {
   const [quotient, remainder] = line.split(" R");
   const part = (name: string, value: string) => ({ name, kind: "whole-number" as const, value });
   return { parts: remainder === undefined ? [part("answer", quotient)] : [part("quotient", quotient), part("remainder", remainder)] };
 };
-/** "37÷4" in a line, "4)37" in a bracket; a remainder in the last line asks for two areas. */
 const rowsOf = (question: string, last: string): string[] => {
   const blanks = last.includes("R") ? "□R□" : "□";
   return question.includes(")") ? [blanks, question] : [`${question}=${blanks}`];

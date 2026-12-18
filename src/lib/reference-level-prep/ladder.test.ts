@@ -55,7 +55,6 @@ describe("checkLadder", () => {
     expect(problemsOf(ladder)).toBe("");
   });
 
-  // Each row breaks one rule of one line and must stop with its own message.
   const ROWS: Array<[string, (l: Ladder) => void, RegExp]> = [
     ["a missing side", (l) => void l.lines.splice(l.lines.indexOf(find(l, 4, 6, "b")), 1), /9-4 sheet 6b has no line[\s\S]*has 399 lines/],
     ["a side twice", (l) => void l.lines.push({ ...find(l, 4, 6, "a") }), /9-4 sheet 6a is also lines\[/],

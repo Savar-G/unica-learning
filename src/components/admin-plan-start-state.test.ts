@@ -7,7 +7,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-// The family's free window (service read): "child-unknown" is a sibling in a family with an open window; the rest are first children.
 vi.mock("@/lib/family-plan-offer-server", () => ({
   loadFamilyPlanOffer: async (_parent: string, child: string) => ({ monthly: child === "child-unknown" ? 59.99 : 79.99, window: child === "child-unknown" ? "open" : "new" }),
 }));
@@ -44,7 +43,6 @@ function admin(starts: { card_setup_id: string; state: string; generation: numbe
         kind: c.id === "legacy-state" ? evidence.planKind ?? "paying" : "not_started", monthly_cents: evidence.cents?.states?.[c.id] ?? null,
       })));
       if (name === "admin_card_setups") return Response.json(cards);
-      // Every child has a shipped workbook 1 with its delivery receipt, unless the evidence says otherwise.
       if (name === "workbooks") return Response.json(cards.flatMap((c, i) => evidence.noBook?.includes(c.id) ? []
         : [{ id: bookOf(i), parent_id: parent, child_id: c.child_id, number: 1, status: "shipped" }]));
       if (name === "workbook_delivery_receipts") {
@@ -133,7 +131,6 @@ for (const page of ["next steps", "parent detail"]) {
     }
   });
   it(`${page} offers the first free month for a saved card with no start and no stored plan row (#790 re-review)`, async () => {
-    // A parent saved the first card and never opened the Account tab, so no plan state row exists. startPlan can start it.
     for (const id of ["unknown"]) {
       const html = cardHtml(await readCards(page), id);
       expect(html).toContain("Workbook delivered: start plan");
@@ -234,9 +231,6 @@ it.each(["next steps", "parent detail"])("%s labels the ceiling when both price 
   for (const id of priceCards) expect(cardHtml(cards, id)).toContain("up to CAD 79.99 (price not read)");
 });
 
-// One price read fails (PR #803 review, P3): the ceiling label shows only where the failed read could hold the card's price.
-// "started" is a sibling with a stored price in both reads, "legacy-state" has a stored state price only, "open" is an open start
-// with a price, and "new" has no start and no price.
 const cents = { starts: { started: 5999, open: 5999 }, states: { started: 5999, "legacy-state": 5999 } };
 it.each(["next steps", "parent detail"])("%s labels the ceiling only where a failed price-terms read could hold the price", async (page) => {
   const cards = await readCards(page, { cents, failPrice: "plan_starts" });
