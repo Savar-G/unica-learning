@@ -22,7 +22,6 @@ it("reads pages concurrently up to the worker bound and keeps deterministic matc
     size: { width, height },
     writing: [],
   }));
-  // Three nonblank matching pages (indices 0, 2, 5) whose reads finish in reverse order (5, 2, 0).
   const twinIds = new Set(["page-0", "page-2", "page-5"]);
   let inFlight = 0;
   let maxInFlight = 0;
@@ -35,7 +34,6 @@ it("reads pages concurrently up to the worker bound and keeps deterministic matc
     started.push(id);
     await new Promise<void>((resolve) => {
       resolvers.set(id, resolve);
-      // Release the initial batch in reverse order so page-5 finishes before page-2 before page-0.
       if (resolvers.size === 8) {
         for (const key of [...resolvers.keys()].reverse()) {
           resolvers.get(key)?.();

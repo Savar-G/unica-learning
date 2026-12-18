@@ -3,11 +3,6 @@ import { readAnswer, readNumbers, takenBack, valuesIn, type ReadOptions } from "
 import { READ_REUSE_LIMIT, readReuse, reuseInUse, reuseRead, withReadReuse, type ReadReuse } from "@/lib/maya/read-reuse";
 import { speechWords } from "@/lib/maya/speech";
 
-// Reads kept for one text session (PR #941): with a ReadReuse installed, readNumbers, readAnswer and speechWords give
-// the same result as with none, every caller owns what it gets, and a ReadReuse is used only inside its own
-// synchronous run. A read made with none installed is the reader as it always was.
-
-/** JSON with object identity: an object seen before is written as its first-visit number. */
 function shape(x: unknown): string {
   const ids = new Map<object, number>();
   const walk = (v: unknown): unknown => {
@@ -98,7 +93,6 @@ describe("reads kept for one text session", () => {
     const before = a.numbers.size;
     readNumbers("forty"); readAnswer("I got 40."); speechWords("I got 40.");
     expect(a.numbers.size).toBe(before);
-    // Two sessions whose synchronous steps take turns across awaits.
     const c = readReuse(), d = readReuse(); const seen: boolean[] = [];
     const session = async (own: ReadReuse, texts: string[]) => {
       for (const t of texts) {

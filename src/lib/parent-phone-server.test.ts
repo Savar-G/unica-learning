@@ -3,7 +3,6 @@ import { storeParentPhone } from "./parent-phone-server";
 
 vi.mock("server-only", () => ({}));
 
-/** A Supabase client double that records the update and answers with the row the update matched. */
 function db(result: { data: { id: string } | null; error: unknown }) {
   const calls: unknown[][] = [];
   const chain = {

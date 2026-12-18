@@ -5,18 +5,10 @@ import { sampleDraft } from "@/lib/workbook-sample";
 import { fixedTemplate } from "@/lib/workbook-template-fixed";
 import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 
-// The print engine check (#309): renders the sample workbook (src/lib/workbook-sample.ts) with the fixed test template
-// in this function's Chromium and answers with the time and the file sizes. It stores nothing and reads no family's
-// data: the sample's ids and tokens are fixed placeholders. It shows that rendering works within the function's limits
-// (docs/workbook-rendering.md). Call it with "Authorization: Bearer <CRON_SECRET>". ?pages=<3 to 60> renders a longer
-// book: the cover, then the sample's two practice pages in turn. It is off in production unless RENDER_CHECK=on, and
-// each function instance runs one check at a time (a second call while one runs gets 429).
-
 export const maxDuration = 60;
 
 const PLACEHOLDER = "00000000-0000-4000-8000-000000000000";
 
-/** Whether this instance is rendering a check now. */
 let busy = false;
 
 function authorized(header: string | null, secret: string): boolean {

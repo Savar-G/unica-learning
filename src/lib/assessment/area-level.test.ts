@@ -16,7 +16,6 @@ import {
 } from "@/lib/assessment";
 import { checked } from "@/lib/assessment/scripted-child";
 
-// `right` of `total` answers in one area at one grade.
 const at = (area: ReportedStrand, level: Level, right: number, total: number): AreaAnswer[] =>
   Array.from({ length: total }, (_, i) => ({ area, level, correct: i < right }));
 
@@ -29,7 +28,6 @@ describe("the 70% edge", () => {
   });
 
   it("a grade just under 70% does not count, also when it would round up", () => {
-    // 2 of 3 is 66.7%, and 69 of 100 is 69%: both stay under the bar.
     expect(bar(at("number", 3, 69, 100), 3, 3)?.basis).toBe("estimate");
     expect(bar(at("number", 3, 4, 6), 3, 3)?.basis).toBe("estimate");
   });
@@ -102,10 +100,8 @@ describe("the labels", () => {
   });
 
   it("wrong answers above the school grade never make a weakness (D-108)", () => {
-    // Routed up: every answer above the school grade wrong, and too few at the school grade to clear.
     const answers = [...at("number", 3, 3, 3), ...at("number", 4, 0, 6)];
     expect(bar(answers, 3, 3)?.label).toBe("at-grade");
-    // The same with nothing at the school grade.
     expect(bar(at("number", 4, 0, 6), 3, 3)?.label).toBe("at-grade");
   });
 });
@@ -122,11 +118,8 @@ describe("the certainty", () => {
   });
 
   it("is an Early sign when one more right answer lifts the bar", () => {
-    // 3 of 3 above: one more right makes 4 of 4, so the bar would move up a grade.
     expect(bar([...at("number", 3, 5, 5), ...at("number", 4, 3, 3)], 3, 3)?.certainty).toBe("early-sign");
-    // 2 of 3 above: one more right is 3 of 4, 75%, so it moves up too.
     expect(bar([...at("number", 3, 5, 5), ...at("number", 4, 2, 3)], 3, 3)?.certainty).toBe("early-sign");
-    // 1 of 3 above: one more right is 2 of 4, 50%, so the bar stays.
     expect(bar([...at("number", 3, 5, 5), ...at("number", 4, 1, 3)], 3, 3)?.certainty).toBe("clear");
   });
 

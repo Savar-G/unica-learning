@@ -1,6 +1,3 @@
-// What the steps of a division must be, whatever the shape: it starts from the printed dividend and divisor and works on
-// the paper. Each digit of the dividend is used one time from the left, each quotient digit is the largest that fits, and
-// each step says and draws exactly what comes next.
 import type { Answer, Step, StepMark } from "../contract";
 import { canonicalJson } from "../hash";
 import { hasNames, type Rows } from "./shape-registration";
@@ -14,7 +11,6 @@ function isDivisionMark(mark: StepMark): boolean {
   return mark.mark === "quotient" ? mark.row === 0 : WORK_MARKS.includes(mark.mark) && Number(mark.row) > 0;
 }
 
-/** The printed numbers, and how many answer areas are printed. */
 interface Printed { dividend: string; divisor: number; areas: number }
 
 function printedOf(rows: Rows): Printed | null {
@@ -27,20 +23,14 @@ function printedOf(rows: Rows): Printed | null {
 
 const atRow = (mark: "quotient" | "product" | "rest" | "bring-down", row: number, place: number, digit: string | number): StepMark => ({ mark, row, place, digit: String(digit) });
 
-/** The paper of one division, from the first digit of the dividend to the last one. */
 class Paper {
-  /** How many digits of the dividend are used. */
   private used = 1;
-  /** The number that is divided now. */
   private part: number;
-  /** The product that is written under it, when the digit of the quotient is there and what is left is not. */
   private product: number | null = null;
   private row = 0;
   quotient = "";
-  /** What is left after the last digit, when it is worked. */
   last: number | null = null;
 
-  /** Two digits that are the whole dividend are used together with no word. */
   constructor(private readonly dividend: string, private readonly divisor: number) {
     if (dividend.length === 2 && Number(dividend[0]) < divisor) this.used = 2;
     this.part = Number(dividend.slice(0, this.used));
@@ -48,13 +38,11 @@ class Paper {
 
   private get place(): number { return this.dividend.length - this.used; }
 
-  /** The digits of the dividend must be used, and what is left of the last one must be there. */
   endProblem(): string | null {
     if (this.last !== null) return null;
     return this.product === null ? `the steps end and the digits of ${this.part} are not worked` : `the steps end and no step says what is left of ${this.part}`;
   }
 
-  /** What is wrong with the next step, or null. It changes the paper. */
   next({ clauses }: ParsedStep, marks: readonly StepMark[]): string | null {
     const { part, divisor, dividend } = this;
     if (this.last !== null) return "comes after its last digit";
@@ -101,7 +89,6 @@ class Paper {
     return this.goOn(clauses, marks, digits.map((digit, at) => atRow("rest", this.row, this.place + digits.length - 1 - at, digit)), rest);
   }
 
-  /** After a digit of the quotient is worked: the next digit of the dividend comes down, or the division ends. */
   private goOn(clauses: ParsedStep["clauses"], marks: readonly StepMark[], drawn: StepMark[], rest: number): string | null {
     const down = clauseOf(clauses, "bring-down");
     if (this.used === this.dividend.length) {
@@ -120,7 +107,6 @@ class Paper {
   }
 }
 
-/** What is wrong with the steps of a question that is worked as a division, or null. `rows` are its printed rows, and `read` its steps before the answer. */
 export function divisionProblem(steps: readonly Step[], { parts }: Answer, rows: Rows, read?: readonly ParsedStep[]): string | null {
   for (const step of steps) {
     if (!hasNames(step, ["text", "marks"]) || !Array.isArray(step.marks)) return `the step ${JSON.stringify(step)} is not a text with marks`;

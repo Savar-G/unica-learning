@@ -1,9 +1,7 @@
 import type { OnboardingCheckInLoad } from "@/lib/admin-onboarding";
 import { OnboardingCheckIns } from "@/components/admin-onboarding";
-// Workbooks > Plans and delivery (D-313, D-315): "Needs you" first (free months to start, plan starts Stripe never
-// answered, books on hold, workbook emails to check), then the families by plan state, then every saved card and the
-// waitlist. Each card's plan start and workbook emails are the existing controls (admin-records.tsx), shown once on the
-// page: in Needs you when the card is there, else in its table row. The rules are in src/lib/admin-plans.ts.
+import { PlacedLowerList } from "@/components/admin-placed-lower-list";
+import { isFollowedUp, type PlacedLowerLoad } from "@/lib/admin-placed-lower";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { CardSetupRow, ChildRow, ParentRow, WaitlistRow } from "@/lib/admin-store";
@@ -38,12 +36,9 @@ function Face({ parentId, name, test }: { parentId: string; name: string; test: 
   return <span className={`adm-pl-face${test ? " is-test" : ""}`} style={{ background: faceColor(parentId, test) }} aria-hidden="true">{name.charAt(0).toUpperCase() || "?"}</span>;
 }
 
-/** The price line: the stored monthly price, or the saved amount as a ceiling when the price read failed. */
 function Price({ c }: { c: PlanCard }) {
   return <>{c.plan === "one" ? "Math" : "Math and reading"} · {c.planPriceUnread ? `up to CAD ${c.price} (price not read)` : `CAD ${c.planMonthly ?? c.price} a month`}</>;
 }
-
-// ---------- Needs you ----------
 
 const NEED_TITLE: Record<NeedReason, { title: string; hint: string; chip: string; tone: Tone }> = {
   start_due: { title: "Free months to start", hint: "Book 1 has arrived at the family's home and no plan has started.", chip: "Start the free month", tone: "warn" },
@@ -65,7 +60,6 @@ function NeedCard({ c, reasons, now, isTest }: { c: PlanCard; reasons: NeedReaso
     </div>
     <p className="adm-pl-text"><Price c={c} />{c.card_saved_at ? `. Card saved ${shortWhen(c.card_saved_at, now)}.` : "."}</p>
     {emails.length > 0 && <ul className="adm-pl-lines">{emails.map((r) => <li key={r.id}>{emailName(r)}: {EMAIL_STATUS[r.status === "sending" ? "unknown" : r.status] ?? "check it"}</li>)}</ul>}
-    {/* The card's plan start control lives here, not in its row: the start, the stuck start's recovery, or why it cannot start yet. */}
     {(c.stuckPlanStart || (c.planStarted === false && c.card_saved_at && c.stripe_customer_id)) && <div className="adm-pl-act"><PlanStartAction card={c} /></div>}
     <div className="adm-pl-emails"><CardEmails card={c} /></div>
   </article>;
@@ -83,7 +77,6 @@ function HoldCard({ hold, child, isTest }: { hold: Hold; child: string | null; i
   </article>;
 }
 
-/** A Book 1 starting record the site could not save: the child, the draft and version, and the exact command. */
 function Book1BaselineCard({ item, isTest }: { item: Book1BaselineItem; isTest: boolean }) {
   const child = item.childName ?? "A child";
   return <article className={`adm-pl-card is-you${isTest ? " is-test" : ""}`} aria-label={`${child}: Book 1 starting record`}>
@@ -109,8 +102,6 @@ function NeedGroup({ id, title, hint, count, children }: { id: string; title: st
   </section>;
 }
 
-// ---------- the summary ----------
-
 function Summary({ cards, waitlist, waitMore, cardsMore, isTest }: { cards: PlanCard[]; waitlist: WaitlistRow[]; waitMore: boolean; cardsMore: boolean; isTest: (id: string) => boolean }) {
   const f = familyPlanCounts(cards, isTest);
   const waiting = new Set(waitlist.filter((w) => !isTest(w.parent_id)).map((w) => w.parent_id)).size;
@@ -134,8 +125,6 @@ function Summary({ cards, waitlist, waitMore, cardsMore, isTest }: { cards: Plan
   </section>;
 }
 
-// ---------- the tables ----------
-
 function CardsList({ cards, needs, tag }: { cards: PlanCard[]; needs: Set<string>; tag: (id: string) => boolean }) {
   return <Table label="All saved cards" head={["Family", "Child", "Card saved (Pacific)", "Plan", "Workbook"]} empty="No card setups.">
     {cards.map((c) => {
@@ -150,7 +139,6 @@ function CardsList({ cards, needs, tag }: { cards: PlanCard[]; needs: Set<string
           <span className="adm-sub"><Price c={c} /></span>
           {c.planFirstCharge && <span className="adm-sub">First charge {when(c.planFirstCharge)}</span>}
           {state === "check" && <span className="adm-sub">{c.planStarted === true ? "Plan started." : "Check the plan in Stripe before starting a free month."}</span>}
-          {/* A stuck start is always in Needs you, so here the control is the start's gate (why it cannot start yet). */}
           {!here && c.planStarted === false && c.card_saved_at && c.stripe_customer_id && <div className="adm-pl-cell-act"><PlanStartAction card={c} /></div>}
         </td>
         <td className="adm-pl-wb">{here ? <a href={`#${cardAnchor(c.id)}`}>In Needs you above</a> : <CardEmails card={c} />}</td>
@@ -170,17 +158,15 @@ function WaitList({ waitlist, tag }: { waitlist: (WaitlistRow & People)[]; tag: 
   </Table>;
 }
 
-function GroupHead({ id, title, count, hint }: { id: string; title: string; count: number | string; hint: string }) {
-  return <div className="adm-pl-group-head"><h2 id={id}>{title}</h2><span className="adm-pl-count">{count}</span><p>{hint}</p></div>;
+function GroupHead({ id, title, count, hint }: { id: string; title: string; count?: number | string; hint: string }) {
+  return <div className="adm-pl-group-head"><h2 id={id}>{title}</h2>
+    {count !== undefined && <span className="adm-pl-count">{count}</span>}<p>{hint}</p></div>;
 }
 
-/**
- * The page. `show`: the "Show test families" switch; `isTest`: the test and team families (tagged while shown, never
- * counted). `holds`: the books on hold (loadAdminScanHolds). `baselines`: the Book 1 starting records to save (loadAdminBook1Baselines). `cardsMore`, `waitMore`: the lists stopped at their limit.
- */
-export function PlansView({ cards, waitlist, holds, baselines, checkIns = { rows: [], unavailable: false }, show, isTest, now, cardsMore, waitMore }: {
+export function PlansView({ cards, waitlist, holds, baselines, checkIns = { rows: [], unavailable: false }, placedLower = { rows: [], unavailable: false }, show, isTest, now, cardsMore, waitMore }: {
   cards: PlanCard[]; waitlist: (WaitlistRow & People)[]; holds: { rows: Hold[]; unavailable: boolean; more: boolean }; baselines: Book1BaselineLoad;
   checkIns?: OnboardingCheckInLoad;
+  placedLower?: PlacedLowerLoad;
   show: boolean; isTest: (parentId: string) => boolean; now: Date; cardsMore: boolean; waitMore: boolean;
 }) {
   const tag = (id: string) => show && isTest(id);
@@ -191,18 +177,24 @@ export function PlansView({ cards, waitlist, holds, baselines, checkIns = { rows
   const count = (k: NeedReason) => groups[k].filter((g) => real(g.card.parent_id)).length;
   const holdCount = holds.rows.filter((h) => real(h.parentId, h.testFamily)).length;
   const baselineCount = baselines.rows.filter((b) => real(b.parentId, b.testFamily)).length;
-  const total = count("start_due") + count("start_stuck") + holdCount + baselineCount + count("email") + checkIns.rows.filter((r) => real(r.parentId)).length;
+  const total = count("start_due") + count("start_stuck") + holdCount + baselineCount + count("email") + checkIns.rows.filter((r) => real(r.parentId)).length
+    + placedLower.rows.filter((r) => !isFollowedUp(r) && real(r.parentId)).length;
   const needGroup = (k: NeedReason) => groups[k].length > 0 && <NeedGroup id={`pl-${k}`} title={NEED_TITLE[k].title} hint={NEED_TITLE[k].hint} count={count(k)}>
     {groups[k].map((g) => <NeedCard key={g.card.id} c={g.card} reasons={g.reasons} now={now} isTest={tag(g.card.parent_id)} />)}
   </NeedGroup>;
-  const any = needs.size > 0 || holds.rows.length > 0 || baselines.rows.length > 0 || checkIns.rows.length > 0;
+  const any = needs.size > 0 || holds.rows.length > 0 || baselines.rows.length > 0 || checkIns.rows.length > 0 || placedLower.rows.some((r) => !isFollowedUp(r));
+  const cardChecksUnread = cards.some((c) => real(c.parent_id) && (
+    c.planKind === undefined || c.stuckPlanStart === undefined || c.workbookEmails === undefined || (c.planStarted === false && c.card_saved_at && c.stripe_customer_id && c.firstWorkbook == null)
+  ));
+  const countUnread = cardChecksUnread || holds.unavailable || baselines.unavailable || checkIns.unavailable || placedLower.unavailable;
   return <div className="adm-pl">
     <section aria-labelledby="pl-you">
-      <GroupHead id="pl-you" title="Needs you" count={total} hint="Start each free month only after Book 1 has arrived at the family's home." />
-      {!any && !holds.unavailable && !baselines.unavailable && !checkIns.unavailable && <div className="adm-pl-calm">
+      <GroupHead id="pl-you" title="Needs you" count={countUnread ? undefined : total} hint="Start each free month only after Book 1 has arrived at the family's home." />
+      {!any && !countUnread && <div className="adm-pl-calm">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
         <p><b>Nothing waits for us.</b> A free month to start, a plan start Stripe did not answer, a book on hold, a Book 1 record to save or an email to check shows here.</p>
       </div>}
+      <PlacedLowerList load={placedLower} isTest={tag} />
       <OnboardingCheckIns load={checkIns} isTest={tag} />
       {needGroup("start_due")}
       {needGroup("start_stuck")}

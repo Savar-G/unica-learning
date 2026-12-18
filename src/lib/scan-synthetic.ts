@@ -1,6 +1,3 @@
-// Synthetic scan pages for tests and test scripts only: a page drawn from a contract's own geometry, answers "written" as
-// seven-segment digits, and a "photo" of it through a perspective map. This ink proves geometry. It says nothing about
-// reading real handwriting. Never used for a family.
 import QRCode from "qrcode";
 import sharp from "sharp";
 import { applyTransform, perspectiveTransform, type Raster } from "@/lib/scan-calibration";
@@ -15,14 +12,12 @@ export function fillBox(r: Raster, x: number, y: number, w: number, h: number, v
   }
 }
 
-/** A scan mark with its outer corner at `p`. */
 export function drawMark(r: Raster, m: ScanMark, p: Point, arm = 28, stroke = 5) {
   const left = m === "tl" || m === "bl", top = m === "tl" || m === "tr";
   fillBox(r, left ? p.x : p.x - arm, top ? p.y : p.y - stroke, arm, stroke);
   fillBox(r, left ? p.x : p.x - stroke, top ? p.y : p.y - arm, stroke, arm);
 }
 
-/** Printed content that differs in each way up: heading blocks, lines of text and a code block low on the right. */
 export function drawPrintedContent(r: Raster) {
   const w = r.width, h = r.height;
   fillBox(r, w * 0.07, h * 0.055, w * 0.49, h * 0.036);
@@ -32,10 +27,6 @@ export function drawPrintedContent(r: Raster) {
   for (let i = 0; i < 12; i++) fillBox(r, w * 0.07 + i * w * 0.031, h * 0.957, w * 0.02, h * 0.0073);
 }
 
-/**
- * Printed content as real text sets it: lines of words of uneven length, so no part of the page repeats another a word
- * or a line away. `seed` picks the words. Heading blocks, then the lines, then a code block low on the right.
- */
 export function drawTextContent(r: Raster, seed = 7) {
   const w = r.width, h = r.height;
   let s = seed;
@@ -58,7 +49,6 @@ export function drawBoxOutline(r: Raster, b: Box) {
   fillBox(r, b.x, b.y, 2, b.height, 150); fillBox(r, b.x + b.width - 2, b.y, 2, b.height, 150);
 }
 
-/** A real QR code of `text`, as a page prints it. */
 export function drawQr(r: Raster, b: Box, text: string) {
   const { size, data } = QRCode.create(text, { errorCorrectionLevel: "M" }).modules;
   fillBox(r, b.x, b.y, b.width, b.height, 252);
@@ -70,7 +60,6 @@ export function drawQr(r: Raster, b: Box, text: string) {
 
 export const DIGIT_SEGMENTS = ["abcdef", "bc", "abdeg", "abcdg", "bcfg", "acdfg", "acdefg", "abc", "abcdefg", "abcdfg"];
 
-/** Where each segment sits, as a box in parts of the digit's box. */
 const SEGMENT: Record<string, [number, number, number, number]> = {
   a: [0.25, 0.1, 0.5, 0.08], b: [0.72, 0.15, 0.08, 0.32], c: [0.72, 0.53, 0.08, 0.32], d: [0.25, 0.82, 0.5, 0.08],
   e: [0.2, 0.53, 0.08, 0.32], f: [0.2, 0.15, 0.08, 0.32], g: [0.25, 0.46, 0.5, 0.08],
@@ -83,7 +72,6 @@ export function drawDigit(r: Raster, b: Box, digit: number, ink = 30) {
   }
 }
 
-/** A "photo": the page seen through a map onto `corners`, on a darker surface, with shade across it. */
 export function photographed(source: Raster, size: { width: number; height: number }, corners: Point[], o: { background?: number; shade?: number; onto?: Raster } = {}): Raster {
   const W = source.width, H = source.height;
   const out = o.onto ? o.onto.data : new Uint8Array(size.width * size.height).fill(o.background ?? 96);
@@ -101,7 +89,6 @@ export function photographed(source: Raster, size: { width: number; height: numb
 
 export const rasterSharp = (r: Raster) => sharp(Buffer.from(r.data), { raw: { width: r.width, height: r.height, channels: r.channels } });
 
-/** A raster as stored JPEG bytes, slightly soft as a phone photo is. */
 export const photoJpeg = (r: Raster) => rasterSharp(r).blur(0.6).jpeg({ quality: 82 }).toBuffer();
 export const pagePng = (r: Raster) => rasterSharp(r).png().toBuffer();
 
@@ -110,7 +97,6 @@ export async function greyRaster(bytes: Uint8Array): Promise<Raster> {
   return { width: info.width, height: info.height, channels: 1, data: new Uint8Array(data) };
 }
 
-/** Which digit is in `box`, of a crop that shows `cut`: by the darkness of each segment's place. Null when none reads. */
 export function readDigit(crop: Raster, cut: Box, box: Box): number | null {
   const sx = crop.width / cut.width, sy = crop.height / cut.height;
   const lit = new Set<string>();
@@ -128,13 +114,11 @@ export function readDigit(crop: Raster, cut: Box, box: Box): number | null {
   return found < 0 ? null : found;
 }
 
-/** The part of the page a crop of `box` shows: cropBox's margin rule, for a box well inside the page. */
 export function cropCut(box: Box): Box {
   const margin = Math.min(10, 0.1 * Math.min(box.width, box.height));
   return { x: box.x - margin, y: box.y - margin, width: box.width + 2 * margin, height: box.height + 2 * margin };
 }
 
-/** The corners of an upright page on a photo, centred, `margin` from the top and bottom. */
 export function uprightCorners(size: { width: number; height: number }, page: { width: number; height: number }, margin: number, centre = { x: size.width / 2, y: size.height / 2 }): Point[] {
   const h = size.height - 2 * margin, w = (h * page.width) / page.height;
   return [
@@ -148,17 +132,11 @@ export function rotatedCorners(corners: Point[], degrees: number, about: Point):
   return corners.map((p) => ({ x: about.x + (p.x - about.x) * c - (p.y - about.y) * s, y: about.y + (p.x - about.x) * s + (p.y - about.y) * c }));
 }
 
-/**
- * A sheet held up in the hand (#912): near one edge the paper curls toward the camera, so the print there moves inward
- * and down by up to `amount` photo pixels, most at the middle of that edge and fading over `reach` of the photo's width.
- * The corners stay where they are. `edge`: which side the hand holds.
- */
 export function curled(r: Raster, amount: number, o: { edge?: "left" | "right"; reach?: number } = {}): Raster {
   const out = new Uint8Array(r.width * r.height * r.channels);
   const reach = (o.reach ?? 0.25) * r.width, right = o.edge === "right";
   for (let y = 0; y < r.height; y++) for (let x = 0; x < r.width; x++) {
     const from = right ? r.width - 1 - x : x, fade = Math.exp(-from / reach), along = Math.sin((Math.PI * y) / r.height);
-    // A curl rolls the paper: the print moves toward the held edge and a little along it, more as the paper bends away.
     const sx = x + (right ? 1 : -1) * amount * fade * along, sy = y - 0.4 * amount * fade * Math.sin((2 * Math.PI * y) / r.height);
     const x0 = Math.max(0, Math.min(r.width - 2, Math.floor(sx))), y0 = Math.max(0, Math.min(r.height - 2, Math.floor(sy)));
     const fx = Math.max(0, Math.min(1, sx - x0)), fy = Math.max(0, Math.min(1, sy - y0));
@@ -170,10 +148,6 @@ export function curled(r: Raster, amount: number, o: { edge?: "left" | "right"; 
   return { ...r, data: out };
 }
 
-/**
- * A phone's or an arm's shadow: every pixel to the right of the line from `from` to `to` (walking from one to the other)
- * is `darkness` darker (0.5 keeps half its light), with an edge that softens over `soft` pixels.
- */
 export function shadowed(r: Raster, from: Point, to: Point, darkness: number, soft = 6): Raster {
   const out = new Uint8Array(r.data);
   const len = Math.hypot(to.x - from.x, to.y - from.y) || 1, nx = -(to.y - from.y) / len, ny = (to.x - from.x) / len;
@@ -185,14 +159,12 @@ export function shadowed(r: Raster, from: Point, to: Point, darkness: number, so
   return { ...r, data: out };
 }
 
-/** The part of a raster inside a box: a photo whose frame cuts the page. */
 export function cutOut(r: Raster, b: Box): Raster {
   const out = new Uint8Array(b.width * b.height * r.channels);
   for (let y = 0; y < b.height; y++) out.set(r.data.subarray(((b.y + y) * r.width + b.x) * r.channels, ((b.y + y) * r.width + b.x + b.width) * r.channels), y * b.width * r.channels);
   return { width: b.width, height: b.height, channels: r.channels, data: out };
 }
 
-/** A printed coordinate grid as a scan shows it: grey rules (as `GRAPH_GREY`) on paper, inside `box`, with the thicker axes. */
 export function drawLineGrid(r: Raster, box: Box, graph: LineGraph, rule = 184) {
   const step = box.width / graph.cells, perPoint = box.width / GRID_SIZE, thin = RULE_WIDTH * perPoint;
   for (let i = 0; i <= graph.cells; i++) {
@@ -202,17 +174,14 @@ export function drawLineGrid(r: Raster, box: Box, graph: LineGraph, rule = 184) 
   }
 }
 
-/** The image pixel of a grid point of `graph` drawn in `box`. */
 export const gridPixel = (box: Box, graph: LineGraph, p: Point): Point =>
   ({ x: box.x + (p.x - graph.left) * box.width / graph.cells, y: box.y + (graph.bottom + graph.cells - p.y) * box.height / graph.cells });
 
-/** A pencil stroke from `a` to `b` in grid coordinates, `width` pixels wide. */
 export function drawGridStroke(r: Raster, box: Box, graph: LineGraph, a: Point, b: Point, width = 3, ink = 25) {
   const [p, q] = [gridPixel(box, graph, a), gridPixel(box, graph, b)], steps = Math.ceil(Math.hypot(q.x - p.x, q.y - p.y) * 2);
   for (let k = 0; k <= steps; k++) fillBox(r, p.x + (q.x - p.x) * k / steps - width / 2, p.y + (q.y - p.y) * k / steps - width / 2, width, width, ink);
 }
 
-/** A handwritten circled label: the digit with a ring around it, centred on the grid point `at`. */
 export function drawGridLabel(r: Raster, box: Box, graph: LineGraph, at: Point, digit: number) {
   const c = gridPixel(box, graph, at);
   drawDigit(r, { x: c.x - 4, y: c.y - 5, width: 8, height: 10 }, digit);

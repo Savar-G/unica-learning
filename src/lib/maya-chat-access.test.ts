@@ -11,7 +11,6 @@ vi.mock("@/lib/stripe", () => ({ stripe: () => ({ subscriptions: { list: ({ cust
 import { chatAccess, chatGate, parentChatChildren } from "@/lib/maya-chat-server";
 
 type Row = Record<string, unknown>;
-/** PostgREST in memory: eq filters, one object for maybeSingle, and a failure for a table named in `broken`. */
 const planRow = (child_id: string, kind: string, ends_at: string | null = null) => ({ parent_id: "parent", child_id, kind, next_charge_at: kind === "free_month" ? "2099-01-01T00:00:00Z" : null, ends_at, monthly_cents: 7999, ending_free: false });
 const db = ({ test = false, listed = false, broken = "", plans = [] as Row[] } = {}) => {
   const tables: Record<string, Row[]> = {

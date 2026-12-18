@@ -1,7 +1,3 @@
-// The Supabase access token for the scripts that read the live schema (db:types, db:checks). In this order:
-// SUPABASE_ACCESS_TOKEN, then the macOS Keychain item "supabase-pagewise". Undefined when neither has one; db:types
-// then falls back to the CLI's own login. To store the token once:
-//   security add-generic-password -a "$USER" -s supabase-pagewise -w
 import { execFileSync } from "node:child_process";
 
 export const PROJECT = "cdjobwsyzndtltzfpyqa";

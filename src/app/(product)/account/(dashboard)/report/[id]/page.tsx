@@ -6,6 +6,7 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { fromRow, LEARNING_COLUMNS, type LearningAnswers } from "@/lib/learning-style";
 import { pageMetadata } from "@/lib/metadata";
+import { lowerPlacementForReport } from "@/lib/lower-placement-server";
 import { loadReportView } from "@/lib/report-loading";
 import { parentReportReader } from "@/lib/report-loading-server";
 import { reportPath, reportReturnPath, type NextStepKey } from "@/lib/report-view";
@@ -38,6 +39,9 @@ import { parentDashboard } from "@/lib/parent-dashboard-server";
 import { startPath } from "@/lib/sign-in-link";
 import { parentRetakeState } from "@/lib/test-attempt-server";
 import { ReportNextActions, type NextStepStart } from "@/components/report-next";
+import { readV2ReportEnrolment } from "@/lib/assessment-v2-report/planning-store";
+import { ReportPlanWaitlist } from "@/components/report-plan-waitlist";
+import { fillWording, fixedWording } from "@/lib/report-wording";
 import { SupportPage } from "@/components/support-page";
 
 export const metadata = pageMetadata({
@@ -47,64 +51,62 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// One child's report (#65), read with the parent's own session through the report-loading module (#161): row-level
-// security returns only their reports, so another family's report id finds nothing, and the work drawings (#67, in a
-// private bucket) are signed with the parent's session, so storage checks that each file is in their folder. The report
-// email links here; a signed-out parent signs in and comes back. The child sees it with the parent, on the same account
-// (D-082).
 export default async function ReportPage({ params, searchParams }: PageProps<"/account/report/[id]">) {
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const query = await searchParams;
-  // "email" when the parent came from the report email, for the report_open event.
   const src = query.src === "email" ? "email" : "account";
-  // The email's next step link (#66): the plan choice or the waitlist. Sign-in comes back to the same step.
   const step = query.step === "plan" || query.step === "waitlist" ? query.step : null;
   const db = await sessionClient();
   const parent = await parentId(db);
   if (!parent) redirect(`/sign-in?next=${encodeURIComponent(reportReturnPath(id, { src, step }))}`);
 
-  // #198: the learner profile is read with the secret key, filtered on this parent's own test; only its parent's part
-  // (strengths, struggles, the workbook 1 preview) reaches the page.
   const [report, pause] = await Promise.all([
     loadReportView(parentReportReader(db, { admin: adminClient(), parentId: parent }), id),
     signupPauseState(parent, { db }),
   ]);
   const paused = pause !== "open";
   if (!report) return v2Report(db, parent, id, { src, step, cancelled: query.card === "cancelled", ready: query.ready === "1", paused });
-  if (paused) {
-    return <SupportPage label="" title="" wide>
-      <ReportCard view={report.view} readOnly actionBeside />
-    </SupportPage>;
-  }
-  const { childId } = report;
-  const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
-  const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
-
-  // The dashboard (#551, #552), for the families its switch opens to; everyone else gets the page below, as it was.
-  const shown = (await parentDashboard())?.children.find((c) => c.id === childId) ?? null;
-  const [start, learning, newTest, pages] = await Promise.all([
-    nextStepStart(db, childId),
-    learningStart(db, childId),
-    view.model.reliability || shown ? newTestOffer(parent, childId) : null,
-    // The v1 first-pages preview does not use the v2 starting point.
-    offersPlan && !view.model.workbookStart ? firstPagesForReport(parent, report.assessmentId) : null,
-  ]);
-  const firstPages = pages ? { pages } : null;
-  // Back from the payment page without a card: not a new report open.
+  const readOnly = <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly actionBeside /></SupportPage>;
+  if (paused) return readOnly;
   const cancelled = query.card === "cancelled";
-  // The click on the report email's button (D-105), counted after the page is sent. Only for this parent's own report.
   if (src === "email" && !cancelled) {
     after(async () => {
       const admin = adminClient();
       if (admin) await recordReportEmailClick(admin, parent, id);
     });
   }
+  const { childId } = report;
+  const offersPlan = report.view.model.level.working !== null && report.view.model.callToAction === "card";
+  const lower = offersPlan ? await lowerPlacementForReport(childId) : "none";
+  if (lower === "unread") return readOnly;
+  if (lower === "lower") {
+    const admin = adminClient();
+    const enrolment = admin && await readV2ReportEnrolment(admin, { parentId: parent, childId }).catch(() => null);
+    if (enrolment !== "none") return readOnly;
+    const child = report.view.childName;
+    const nextSlot = <ReportPlanWaitlist
+      state={{ reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) }}
+      id="legacy-report-waitlist" title={null}
+      heading={fillWording("next.head", { child })} label={fillWording("next.start", { child }) ?? "Start Plan"}
+      joinedTitle={fixedWording("next.waitlistJoined")} joinedMessage={fillWording("next.waitlistAvailability", { child })}
+    />;
+    return <SupportPage label="" title="" wide><ReportCard view={report.view} readOnly nextSlot={nextSlot} /></SupportPage>;
+  }
+  const view = { ...report.view, planOffer: offersPlan ? await loadFamilyPlanOffer(parent, childId) : null };
+
+  const shown = (await parentDashboard())?.children.find((c) => c.id === childId) ?? null;
+  const [start, learning, newTest, pages] = await Promise.all([
+    nextStepStart(db, childId),
+    learningStart(db, childId),
+    view.model.reliability || shown ? newTestOffer(parent, childId) : null,
+    offersPlan && !view.model.workbookStart ? firstPagesForReport(parent, report.assessmentId) : null,
+  ]);
+  const firstPages = pages ? { pages } : null;
   const next: ReportNextContext = {
     src,
     asked: step !== null,
     start: { ...start, cancelled },
-    // #126: how the child learns, asked above the plan choice; the parent can skip it.
     learning: { childId, start: learning },
   };
   if (shown) {
@@ -120,18 +122,6 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   );
 }
 
-/**
- * UNI-323: an id that is no v1 report may be a v2 attempt this parent claimed; any other id is not found. A read that
- * failed is not a missing report: the parent sees a calm note to try again, never a 404.
- * UNI-324: a child with a start topic in any province or state gets the card step when the report offers Workbook 1
- * (src/lib/assessment-v2-report/purchase.ts). A "Clear" child gets no step and no sample pages, except that a verified
- * Level 8 Clear gets the same workbook waitlist step as other reports; the v2 report never shows the v1 first pages.
- * UNI-345: `ready` (?ready=1) confirms the report has opened. The legacy screen uses a banner and the redesigned
- * screen announces the same confirmation to assistive technology without adding a second visual heading.
- * UNI-346: a child whose region is not known (no country and province "other", from Add child before it asked) gets the
- * region form, whatever the result: Clear, report only, or a start topic. A saved region reloads the report, with the
- * card step when the report offers Workbook 1 in Canada.
- */
 async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, id: string, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean; ready: boolean; paused: boolean }) {
   const admin = adminClient();
   const reportEnabled = process.env.REPORT_V2_ENABLED === "on";
@@ -179,7 +169,6 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   const card = candidateCard?.next.plan && (checkoutFailed || checkoutStatus?.status !== "eligible")
     ? { ...candidateCard, next: { ...candidateCard.next, plan: null } }
     : candidateCard;
-  // No planning or dispatch while a failed set waits for its retry delay or the account is at the limit.
   const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
     after(async () => { await recordReportEvent(admin, parent, reportKey, "report_viewed"); });
@@ -218,10 +207,6 @@ function v2WaitlistStep(report: LoadedV2Report, src: ReportSrc, asked: boolean, 
     province={province} src={src} asked={asked} start={{ saved: null, joined, cancelled: false }} />;
 }
 
-/**
- * Ask for a region independently of purchase eligibility. With a known region, checkout
- * decides whether the report can offer a card step or show an already-saved card.
- */
 async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent: string, report: LoadedV2Report, ctx: { src: ReportSrc; step: NextStepKey | null; cancelled: boolean }) {
   if (!report.regionKnown) {
     const name = report.view.childName ?? "your child";
@@ -234,10 +219,8 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   const admin = adminClient();
   if (!admin) return null;
   const details = () => Promise.all([nextStepStart(db, report.childId), loadFamilyPlanOffer(parent, report.childId)]);
-  // A failed read is not a refusal: Checkout stays off, and the parent can ask again.
   const checkout = reportCheckoutStatus(admin, parent, report.attemptId).catch(() => "failed" as const);
   const prefetched = opensCardPage(report.purchase) ? details() : null;
-  // The checkout decision can leave the speculative read unused.
   void prefetched?.catch(() => undefined);
   const status = await checkout;
   if (status === "failed") return checkoutRetry(report.attemptId, ctx);
@@ -248,18 +231,13 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
     return ctx.step === "plan" ? checkoutUnavailable() : null;
   }
   const [start, offer] = await (prefetched ?? details());
-  const name = report.view.childName ?? "your child"; // UNI-343: a blank first name reads "your child", as the report does
+  const name = report.view.childName ?? "your child";
   const step = cardStep(name, offer);
   return <ReportNextActions reportId={report.attemptId}
     step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}
     src={ctx.src} asked={ctx.step !== null} start={{ ...start, saved: status.status === "saved" ? start.saved : null, cancelled: ctx.cancelled }} />;
 }
 
-/**
- * #189: when the child's next test opens after a result that may not be reliable, by the same start rules as the start
- * screen: at once (at most once per 30 days, D-108), with the button; otherwise the day it opens. Null when that cannot
- * be read: the note then shows no button and names no time.
- */
 async function newTestOffer(parent: string, childId: string): Promise<NewTestOffer | null> {
   const state = await parentRetakeState(parent, childId);
   if (!state) return null;
@@ -268,13 +246,11 @@ async function newTestOffer(parent: string, childId: string): Promise<NewTestOff
   return { state: { kind: "open" }, href, label: state.resume ? "Continue the new test" : "Start a new test" };
 }
 
-/** The parent's answers about how this child learns (#126), read with the parent's session; null when none. */
 async function learningStart(db: Awaited<ReturnType<typeof sessionClient>>, childId: string): Promise<LearningAnswers | null> {
   const { data } = await db.from("children").select(LEARNING_COLUMNS).eq("id", childId).maybeSingle();
   return data ? fromRow(data) : null;
 }
 
-/** A card saved or a waitlist join for this child, read with the parent's session (#66). */
 async function nextStepStart(db: Awaited<ReturnType<typeof sessionClient>>, childId: string): Promise<Omit<NextStepStart, "cancelled">> {
   const [card, wait] = await Promise.all([
     db.from("card_setups").select("plan, card_saved_at").eq("child_id", childId).maybeSingle(),

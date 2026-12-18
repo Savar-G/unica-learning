@@ -1,6 +1,3 @@
-// The way out of a missing number (review of #732, lessons 7 and 10): after the top hint, a copy or a request for help
-// brings the easier example, then the honest close. No answer, no given answer, and the stuck step is the call's
-// learning event. Driven through the text adapter with the gate's scripted model.
 import { describe, expect, it, vi } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { scenarioModel } from "@/lib/maya-gate/gate";

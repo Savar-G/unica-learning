@@ -1,5 +1,3 @@
-// The generator evaluates bounded operands as reduced rational numbers. The independent
-// reader in fraction-read.ts uses a recursive-descent parser and bigint arithmetic.
 import { add, divide, fraction, multiply, subtract, type Fraction } from "./fraction";
 
 const integer = "(?:0|[1-9][0-9]{0,2})";
@@ -28,7 +26,6 @@ const operations = { "+": add, "-": subtract, "×": multiply, "÷": divide };
 type Operator = keyof typeof operations;
 const priority = (op: string) => op === "(" ? 0 : op === "+" || op === "-" ? 1 : 2;
 
-/** Bound every literal and preserve the written operand spacing used by the question and reader. */
 export function expressionTokens(text: string): string[] | null {
   if (!text || text.length > 100) return null;
   const tokens: string[] = [];
@@ -43,7 +40,6 @@ export function expressionTokens(text: string): string[] | null {
   return tokens.join(" ").replace(/\( /g, "(").replace(/ \)/g, ")") === text ? tokens : null;
 }
 
-/** Evaluate with two stacks. Reject malformed expressions, unsafe arithmetic and zero divisors. */
 export function evaluateExpression(text: string, onOperation?: (left: Fraction, op: Operator, right: Fraction, value: Fraction) => void): Fraction | null {
   const tokens = expressionTokens(text);
   if (!tokens) return null;
@@ -80,12 +76,10 @@ export function evaluateExpression(text: string, onOperation?: (left: Fraction, 
     while (operators.length) if (!apply()) return null;
     return values.length === 1 && values[0].top >= 0 ? values[0] : null;
   } catch {
-    // A bounded operand chain can still exceed the safe integer range.
     return null;
   }
 }
 
-/** Print a terminating value in plain decimal notation, using at most six fractional places. */
 export function terminatingDecimal({ top, bottom }: Fraction): string | null {
   let rest = top % bottom;
   const digits: number[] = [];

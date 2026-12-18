@@ -17,12 +17,6 @@ import type { QuestionPackage } from "@/lib/question-package";
 
 vi.mock("server-only", () => ({}));
 
-// Maya's spending cap in her calls (D-290, D-291), through the call module's public interface on in-memory seams: the
-// model seam reserves and settles each request in the spending ledger the way the live metered client does
-// (src/lib/maya-spend-ai.ts). At the cap Maya finishes what she is saying, then closes with code's line; the child's own
-// words get one safety read, off the child's week; new chats and calls wait; admin test calls count only toward the
-// month's total, which stops nobody.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const TEST = "33333333-3333-4333-8333-333333333333";
@@ -41,20 +35,17 @@ const ok = (r: CallResult) => {
   return r;
 };
 
-/** The rule player, reading "hurts me" for safety the way the real model's reading does. */
 const readingModel = (): MayaModel => ({
   ...ruleMayaModel(),
   async propose(input, signal) {
     const p = (await ruleMayaModel().propose(input, signal)) as { reading?: Record<string, unknown> | null };
     const text = input.childTurn ?? "";
-    // The configured safety classification applies even when the teaching rule player returns a close with no reading.
     if (text.includes("hurts me")) return { ...p, reading: { ...p.reading, safety: "concern" } };
     if (text.includes("naked")) return { ...p, reading: { ...p.reading, unsafeRequest: true } };
     return p;
   },
 });
 
-/** Only admin test calls are voice calls today: here one is charged like a child's. */
 const theChilds = (spend: CallSpend): CallSpend => ({
   ...spend,
   state: (call) => spend.state({ ...call, kind: "chat" }),
@@ -72,13 +63,11 @@ function setup(options: { env?: Record<string, string>; costUsd?: number; voiceI
   const store = memoryCallStore({ testFamilies: [PARENT] });
   const rule = ruleMayaModel();
   const sent = { count: 0 };
-  /** The rule player behind the ledger: each request is reserved first and settled at `costUsd`. */
   const refuse = { next: false };
   const paid = (call: SpendCall | undefined, base: MayaModel = rule, how: { safetyRead?: boolean } = {}): MayaModel => ({
     ...base,
     async propose(input, signal) {
       if (how.safetyRead) {
-        // As the live metered client: off the child's week, past the cap, and sent even with no ledger.
         const id = newId();
         await ledger.reserve({ id, charge: { kind: "global", parentId: call!.parentId, childId: call!.childId }, callId: call!.id, what: "model", micros: usdToMicros(RESERVE_USD.model, config), force: true }).then(() => ledger.settleUsd(id, options.costUsd ?? 0.05)).catch(() => {});
         sent.count++;
@@ -116,7 +105,6 @@ function setup(options: { env?: Record<string, string>; costUsd?: number; voiceI
   return {
     seams, calls, store, spendStore, ledger, config, sent, paid, refuse, alertSend, rebuild,
     advance: (ms: number) => { now += ms; },
-    /** The child's week used up to `left` micros of room. */
     leave: (left: number) => {
       const used = spendStore.rows().filter((r) => r.charge === "child" && r.week === WEEK).reduce((s, r) => s + (r.cost ?? r.reserved), 0);
       spendStore.spent({ charge: "child", parentId: PARENT, childId: CHILD, week: WEEK, month: MONTH }, WEEK_MICROS - used - left);
@@ -141,18 +129,15 @@ describe("a chat at the week's cap", () => {
     const view = childChatView(closed.view);
     expect(view.ended).toBe(true);
     expect(view.transcript.at(-1)).toMatchObject({ speaker: "maya", text: SPEND_CLOSE.week_used.line });
-    // The parent's note reads it as a call that ran out of time, not a problem on our side.
     expect(closed.view.outcome?.reason).toBe("time_limit");
     const row = t.store.rows()[0];
     expect(row.trace && checkTrace(row.trace).ok).toBe(true);
-    // No new chat until the week resets.
     expect(await t.chat()).toEqual({ ok: false, error: "week_used" });
   });
 
   it("finishes the turn that reaches the cap, then closes with code's line", async () => {
     const t = setup({ costUsd: 0.14 });
     const r = ok(await t.chat());
-    // Room for this turn's first request only.
     t.leave(room(t) + 1000);
     t.advance(5000);
     const turn = ok(await t.calls.input(r.view.id, r.view.revision, { type: "child", text: "I got 66." }, "Leah"));
@@ -222,8 +207,6 @@ describe("a voice call at the cap", () => {
     expect(t.spendStore.rows().map((r) => r.what)).toEqual(expect.arrayContaining(["speech_to_text", "model"]));
     t.leave(0);
     const before = t.sent.count;
-    // Budget block (latency plan V1): the call keeps the model room its block reserved, so the cap closes the call at the
-    // next paid request it cannot reserve: here the speech-to-text block due after a minute.
     t.advance(60_000);
     const turn = await call.child("I got 66.");
     expect(t.sent.count).toBe(before + 1);
@@ -232,7 +215,6 @@ describe("a voice call at the cap", () => {
     await call.settled();
     expect(t.store.rows()[0]).toMatchObject({ status: "ended" });
     expect(t.spendStore.rows().filter((r) => r.what === "speech_to_text").every((r) => r.settled)).toBe(true);
-    // Budget block: the block gave its unused room back at the call's end, so the week is used up again for this check.
     t.leave(0);
     expect(await t.calls.startVoice({ kind: "admin_test", parentId: PARENT, childId: CHILD, childName: "Leah", package: TEST_PKG, startedBy: "admin-1" })).toEqual({ ok: false, error: "week_used" });
   });
@@ -298,7 +280,6 @@ describe("safety at the cap (review of PR #640)", () => {
     if (!opened.ok) throw new Error(opened.error);
     await opened.call.start();
     t.leave(0);
-    // Budget block (latency plan V1): the close comes at the speech-to-text block due after a minute.
     t.advance(60_000);
     const turn = await opened.call.child("My uncle hurts me.");
     expect(turn).toMatchObject({ guidance: SAFETY_GUIDANCE.concern, safetyMessage: SAFETY_GUIDANCE.concern, priority: true, ended: true });
@@ -319,7 +300,6 @@ describe("safety past the teaching clock and the words it may say (review 2 of P
     const before = t.sent.count;
     const turn = ok(await t.calls.input(r.view.id, r.view.revision, { type: "child", text: "My uncle hurts me." }, "Leah"));
     expect(t.sent.count).toBe(before + 1);
-    // The danger closes the call (the clock has run out): code's guidance, and no closing line after it.
     expect(turn.output.say).toEqual([SAFETY_GUIDANCE.concern]);
     expect(turn.output.safetyMessage).toBe(SAFETY_GUIDANCE.concern);
     expect(t.store.rows()[0].flag).toMatchObject({ level: "safety_concern" });
@@ -392,8 +372,6 @@ describe("a request for harmful content past the teaching clock (review 3 of PR 
   it("stores the flag and sends the alert in a voice call at the cap", async () => {
     const t = setup({ voiceIsTheChilds: true });
     const call = await voiceCall(t);
-    // Budget block (latency plan V1): past 10 minutes the call's open block and speech-to-text rows expire and stop
-    // counting, so another call's spending must use the whole week on its own.
     t.spendStore.spent({ charge: "child", parentId: PARENT, childId: CHILD, week: WEEK, month: MONTH }, WEEK_MICROS);
     t.advance(LIMIT_MS);
     const turn = await call.child(HARM);
@@ -465,7 +443,6 @@ describe("a voice call's meter (review of PR #640)", () => {
     t.advance(60_000);
     expect(await opened.call.meter()).toMatchObject({ say: [SPEND_CLOSE.week_used.line], ended: true });
     expect(await opened.call.meter()).toBeNull();
-    // Speech-to-text runs until the call has ended after its closing line, and is counted to then (review 2).
     expect(rows(t, "speech_to_text").filter((b) => !b.settled)).toHaveLength(1);
     await opened.call.end({ reason: "child_stopped" });
     await opened.call.settled();
@@ -497,7 +474,6 @@ describe("a voice call's meter (review of PR #640)", () => {
     const working = call.child("I got 66.");
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(call.working).toBe(true);
-    // While the model request runs, the child's other spending leaves too little for the next minute of speech-to-text.
     t.leave(5000);
     t.advance(50_000);
     const closed = await call.meter();
@@ -509,7 +485,6 @@ describe("a voice call's meter (review of PR #640)", () => {
     await call.settled();
     const stt = t.spendStore.rows().filter((r) => r.what === "speech_to_text");
     expect(stt.every((b) => b.settled)).toBe(true);
-    // 80 seconds of speech-to-text, all counted.
     expect(stt.reduce((sum, b) => sum + (b.cost ?? 0), 0)).toBeGreaterThanOrEqual(usdToMicros((79 / 60) * 0.01, t.config));
   });
 
@@ -523,12 +498,7 @@ describe("a voice call's meter (review of PR #640)", () => {
 });
 
 describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
-  /** A block's age limit: retired before the 10-minute expiry of an unsettled reservation. */
   const RETIRE_MS = 8 * 60_000;
-  /**
-   * The model seam, recording for each paid model request the spend store's requests since `mark` when it went out;
-   * `hold` keeps every paid request waiting until `release`.
-   */
   function watched(t: ReturnType<typeof setup>) {
     const at: string[][] = [];
     let from = 0;
@@ -556,15 +526,10 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     await opened.call.start();
     return opened.call;
   }
-  /** The child's week used up to `left` micros, counting every row (an open reservation at its amount). */
   const fill = (t: ReturnType<typeof setup>, left: number) => {
     const used = t.spendStore.rows().filter((r) => r.charge === "child" && r.week === WEEK).reduce((s, r) => s + (r.cost ?? r.reserved), 0);
     if (WEEK_MICROS - used - left > 0) t.spendStore.spent({ charge: "child", parentId: PARENT, childId: CHILD, week: WEEK, month: MONTH }, WEEK_MICROS - used - left);
   };
-  /**
-   * Another call uses the week up to room for speech-to-text only, and also takes the room each settle gives back; then
-   * the call's block reaches its age limit.
-   */
   function weekGoneAndBlockOld(t: ReturnType<typeof setup>) {
     const keep = 60_000;
     fill(t, keep);
@@ -695,7 +660,6 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
       }
       return settle(id, micros);
     });
-    // Three paid repair attempts exhaust the admitted model block and start one background refill.
     for (let i = 0; i < 3; i++) {
       const id = t.seams.newId();
       expect(await t.ledger.reserve({ id, charge: chargeOf(owner), callId: call.id, budgetKey: owner.budgetKey, what: "model", micros: room(t) })).toEqual({ ok: true });
@@ -777,7 +741,6 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     const before = t.sent.count;
     const rows = childModelRows(t, call.id).map((r) => r.id);
     const turn = await call.child("I got 66.");
-    // The one request is the safety read, off the child's week.
     expect(t.sent.count).toBe(before + 1);
     expect(turn).toMatchObject({ say: [SPEND_CLOSE.week_used.line], ended: true });
     expect(childModelRows(t, call.id).map((r) => r.id)).toEqual(rows);
@@ -798,10 +761,6 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     expect(t.alertSend).toHaveBeenCalledWith(expect.objectContaining({ flag: expect.objectContaining({ level: "safety_concern" }) }));
   });
 
-  /**
-   * The overlap cases of the review: a block with room for one or two model attempts (the start turn costs most of it),
-   * and the rest of the week used, so no refill comes.
-   */
   async function tight(attempts: 1 | 2) {
     const cost = { costUsd: attempts === 1 ? 0.4 : 0.2 };
     const t = setup(cost);
@@ -810,7 +769,6 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     fill(t, 0);
     cost.costUsd = 0.05;
     t.advance(3000);
-    // A live danger's guidance reaches the worker at once, beside the turn's own answer.
     const heard: string[] = [];
     call.onGuidance((turn) => { heard.push(...turn.say, ...(turn.guidance ? [turn.guidance] : [])); });
     const guided = (turn: Awaited<ReturnType<typeof call.child>>) => {
@@ -834,7 +792,6 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     expect(checkIn).toMatchObject({ say: [], ended: false });
     w.release();
     guided(await child);
-    // The worker ends the call after the guidance: the flag is stored with the end.
     await call.end({ reason: "child_stopped" });
     await call.settled();
     flagged(t);
@@ -849,12 +806,10 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     await tick();
     const child = call.child("My uncle hurts me.");
     await tick();
-    // Both turns' model requests are out at once: the turns overlap.
     expect(w.at).toHaveLength(2);
     w.release();
     await checkIn;
     guided(await child);
-    // The worker ends the call after the guidance: the flag is stored with the end.
     await call.end({ reason: "child_stopped" });
     await call.settled();
     flagged(t);
@@ -866,9 +821,7 @@ describe("a voice call's budget block (latency plan V1, 2026-11-13)", () => {
     expect(await call.tick()).toMatchObject({ say: [], ended: false });
     w.mark();
     guided(await call.child("My uncle hurts me."));
-    // The child's words went to the model on the block's attempt, not to a safety read at the cap.
     expect(w.at.length).toBeGreaterThan(0);
-    // The worker ends the call after the guidance: the flag is stored with the end.
     await call.end({ reason: "child_stopped" });
     await call.settled();
     flagged(t);
@@ -915,7 +868,6 @@ describe("the admission interval of a voice turn (latency audit 2026-11-14)", ()
     expect(watched.samples).toHaveLength(1);
     expect(watched.samples[0]).toMatchObject({ outcome: "admitted", block: "memory", blockMs: 0 });
     expect(watched.samples[0].endedAt).toBeGreaterThanOrEqual(watched.samples[0].startedAt);
-    // The same dispatch, the same words, the same reservations with and without the listener.
     expect(watched.sent).toBe(plain.sent);
     expect(watched.turn.say).toEqual(plain.turn.say);
     expect(watched.rows).toEqual(plain.rows);

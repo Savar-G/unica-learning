@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The learning route (#126, #195) and the learner profile (#196): the card is on the report, so the parent answers it
-// after the report job built the profile. Once the answers are saved, the route builds the profile of the child's
-// latest finished test again, after the response. The parent's session is a fake that updates the parent's own child
-// only, as row-level security does; the rebuild is recorded.
 vi.mock("server-only", () => ({}));
 
 const CHILD = "7f1c2a4e-1b2c-4d3e-8f90-123456789abc";
@@ -31,7 +27,6 @@ vi.mock("@/lib/supabase-auth", () => ({
 }));
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void afterResponse.push(task) }));
 vi.mock("@/lib/learner-profile", () => ({ rebuildLatestProfile: async (childId: string) => void rebuilt.push(childId) }));
-// #303: the child's profile reads the test's profile, so it is built after it.
 vi.mock("@/lib/child-profile-server", () => ({ rebuildChildProfileNow: async (childId: string) => void rebuilt.push(`child profile ${childId}`) }));
 
 const { POST } = await import("@/app/api/account/learning/route");
@@ -51,7 +46,6 @@ describe("the learning route and the learner profile", () => {
   it("builds the profile of the child's latest finished test again after the answers are saved, after the response", async () => {
     const response = await save({ child: CHILD, ...ANSWERS });
     expect(await response.json()).toEqual({ ok: true });
-    // D-325: the card never writes the feeling or the goal; they come from the goals step after signup.
     expect(updates.map((u) => [u.id, u.row.math_feeling, u.row.learning_goal, u.row.weekly_time])).toEqual([[CHILD, undefined, undefined, "1_to_2h"]]);
     expect(rebuilt).toEqual([]);
     await Promise.all(afterResponse.map((task) => task()));

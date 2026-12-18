@@ -67,6 +67,5 @@ it.each([
   expect(failures(10, text)).toContainEqual(expect.objectContaining({ code: "accepted_wrong_answer" }));
 });
 it("keeps an unverified multi-addend working form on the strict path", () => {
-  // A known checker gap: this repair verifies two-term past-tense working only.
   expect(failures(10, "I got 10. I added 7 and 9 and 1 to get 17.")).toContainEqual(expect.objectContaining({ code: "accepted_wrong_answer" }));
 });

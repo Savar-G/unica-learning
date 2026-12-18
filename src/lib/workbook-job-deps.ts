@@ -1,9 +1,3 @@
-// The job's live deps (#312, D-200), shared by the two places that make a run: the site on the server
-// (src/lib/workbook-job-server.ts: the API, Vercel's time limit and the hand-over to the resume route) and the workbook
-// worker on Savar's Mac (scripts/workbook-worker.ts: the subscription first, no time limit). Both use the secret key's
-// stores, headless Chromium, the real page templates (#310) with their strict fit check, and log each AI call of the
-// run with its provider and cost (public.workbook_run_ai_calls). In development WORKBOOK_AI_FAKE gives the fakes.
-// No "server-only" import: the worker is plain Node.
 import { runWorkbookEditWith } from "@/lib/workbook-edit-deps";
 import { isFirstPages, runFirstPagesWith } from "@/lib/first-pages-deps";
 import { randomBytes, randomUUID } from "node:crypto";
@@ -23,28 +17,20 @@ import { decisionGateChecker } from "@/lib/workbook-run-gates";
 import { decisionPageGateChecker } from "@/lib/workbook-page-gates";
 import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 
-/** A QR token: 22 URL-safe characters from 16 random bytes. */
 const qrToken = () => randomBytes(16).toString("base64url");
 
 export interface RunPlace {
-  /** Whether `claude -p` may run here (the Mac). */
   subscription: boolean;
-  /** Overrides WORKBOOK_AI_PRIMARY. */
   primary?: WorkbookAiOptions["primary"];
-  /** The code's version: a run goes on only on the code it started on (R379-8-2). */
   build: string;
-  /** How long one job call works before it hands the run on. */
   budgetMs?: number;
-  /** The time limit of one AI call. */
   timeLimitMs: number;
   handOff?: WorkbookJobDeps["handOff"];
   env?: Record<string, string | undefined>;
 }
 
-/** Whose run it is, for the AI usage ledger (D-330). A read that fails gives no family: the calls are still stored. */
 export async function runUsage(admin: SupabaseClient<Database>, runId: string): Promise<{ parentId: string | null; childId: string | null; runId: string }> {
   try {
-    // At most 3 seconds: the ledger is never worth holding a run for.
     const { data } = await admin.from("workbook_runs").select("parent_id, child_id").eq("id", runId).abortSignal(AbortSignal.timeout(3_000)).maybeSingle();
     return { parentId: data?.parent_id ?? null, childId: data?.child_id ?? null, runId };
   } catch {
@@ -52,9 +38,7 @@ export async function runUsage(admin: SupabaseClient<Database>, runId: string): 
   }
 }
 
-/** Makes one job call of a run with the live deps. Throws only when the deps cannot be made (fonts, the template). */
 export async function runWorkbookJobWith(admin: SupabaseClient<Database>, runId: string, place: RunPlace, o: { resume?: boolean } = {}): Promise<JobOutcome> {
-  // The first pages of Workbook 1 (docs/first-pages.md) share the worker's queue.
   if (await isFirstPages(admin, runId)) {
     const outcome = await runFirstPagesWith(admin, runId, place);
     return outcome === "ready" ? "done" : outcome === "stale" || outcome === "not-claimed" ? outcome : "failed";

@@ -3,17 +3,11 @@ import { adminClient } from "@/lib/supabase-auth";
 import { parentPins, type CheckResult, type ForgotResult, type ParentPins, type ProvePassword } from "@/lib/parent-pin";
 import { pinStore } from "@/lib/parent-pin-store";
 
-/** The PIN module over the database, or null when the server has no secret key. */
 export function serverPins(): ParentPins | null {
   const admin = adminClient();
   return admin && parentPins(pinStore(admin));
 }
 
-/**
- * The exit check for the child's desk (P4, spec #295): is this the PIN of the signed-in parent? The caller passes the
- * parent id from the session, never from the request. `unavailable`: the server cannot reach the store, so the desk
- * stays closed to leaving. A wrong PIN costs an attempt; see PIN_POLICY.
- */
 export async function checkParentPin(parentId: string, pin: string, pins: ParentPins | null = serverPins()): Promise<CheckResult | { ok: false; error: "unavailable" }> {
   if (!pins) return { ok: false, error: "unavailable" };
   try {
@@ -24,14 +18,12 @@ export async function checkParentPin(parentId: string, pin: string, pins: Parent
   }
 }
 
-/** What the account page's PIN form gets back, from the route (src/app/api/account/pin/route.ts). */
 export type PinFormResult =
   | { ok: true }
   | { ok: false; error: "invalid" | "current_required" | "unavailable" | "signed_out" | "bad_json" }
   | { ok: false; error: "wrong"; attemptsLeft: number }
   | { ok: false; error: "locked"; retryAt: number };
 
-/** Set or change the signed-in parent's PIN from the account page: body `{ pin, current? }` (`current` when a PIN is set). */
 export async function savePin(parentId: string, body: unknown, pins: ParentPins | null = serverPins()): Promise<{ status: number; result: PinFormResult }> {
   const { pin, current } = (body ?? {}) as { pin?: unknown; current?: unknown };
   if (typeof pin !== "string" || (current !== undefined && typeof current !== "string")) return { status: 400, result: { ok: false, error: "invalid" } };
@@ -46,7 +38,6 @@ export async function savePin(parentId: string, body: unknown, pins: ParentPins 
   }
 }
 
-/** Whether the parent has a PIN; null when the server cannot tell (no secret key, or the read failed). */
 export async function pinIsSet(parentId: string, pins: ParentPins | null = serverPins()): Promise<boolean | null> {
   if (!pins) return null;
   try {
@@ -57,14 +48,8 @@ export async function pinIsSet(parentId: string, pins: ParentPins | null = serve
   }
 }
 
-/** What the desk's "Forgot PIN?" form gets back, from src/app/api/desk/forgot-pin/route.ts. */
 export type ForgotPinResult = ForgotResult | { ok: false; error: "signed_out" | "bad_json" };
 
-/**
- * Forgot PIN (#301, review R349-1): body `{ password, pin }`. The request itself carries the account password, which
- * `prove` checks (src/lib/desk-server.ts, passwordProver), so a session that signed in earlier proves nothing. Each
- * try counts against the reset limit before the password is checked. Then the new PIN replaces the old one.
- */
 export async function resetForgottenPin(parentId: string, body: unknown, prove: ProvePassword, pins: ParentPins | null = serverPins()): Promise<{ status: number; result: ForgotPinResult }> {
   const { password, pin } = (body ?? {}) as { password?: unknown; pin?: unknown };
   if (typeof password !== "string" || typeof pin !== "string") return { status: 400, result: { ok: false, error: "invalid" } };

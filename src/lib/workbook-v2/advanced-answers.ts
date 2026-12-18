@@ -1,7 +1,5 @@
 import { compoundInequality } from "./interval-answer";
 import { greatestCommonDivisor } from "./contract";
-// Exact written answers used by upper-level algebra. Restrict each reader to
-// the notation it can interpret unambiguously.
 const normalized = (text: string) => text.trim().replace(/[−–]/g, "-");
 const integer = (text: string) => /^[+-]?\d{1,9}$/.test(text) ? Number(text) : null;
 
@@ -55,7 +53,6 @@ export function quadraticSolutions(raw: string): { value: string; reduce: boolea
 const reverse: Record<string, string> = { "<": ">", "<=": ">=", ">": "<", ">=": "<=" };
 const BOUND = "([+-]?)(?:(\\d{1,9})\\s+)?(\\d{1,9})(?:\\s*/\\s*([1-9]\\d{0,5}))?";
 interface Bound { sign: string; whole: string | undefined; top: string; bottom: string | undefined }
-/** One comparison with one endpoint, as written: the comparison read with x first, and the endpoint's parts. */
 function singleInequality(raw: string): { relation: string; bound: Bound } | null {
   const text = normalized(raw).replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[⁄∕]/g, "/");
   const right = new RegExp(`^x\\s*(<=|>=|<|>)\\s*${BOUND}$`).exec(text);
@@ -65,7 +62,6 @@ function singleInequality(raw: string): { relation: string; bound: Bound } | nul
   const [sign, whole, top, bottom] = found.bound;
   return whole !== undefined && bottom === undefined ? null : { relation: found.relation, bound: { sign, whole, top, bottom } };
 }
-/** The canonical text of an endpoint: a whole number, or a fraction in lowest terms (an improper one stays improper). */
 function boundText({ sign, whole, top, bottom }: Bound): string {
   const d = Number(bottom ?? 1);
   const n = (sign === "-" ? -1 : 1) * (Number(whole ?? 0) * d + Number(top));
@@ -77,10 +73,6 @@ export function inequalityValue(raw: string): string | null {
   const single = singleInequality(raw);
   return single ? `x${single.relation}${boundText(single.bound)}` : compoundInequality(normalized(raw).replace(/≤/g, "<=").replace(/≥/g, ">=").replace(/[⁄∕]/g, "/"));
 }
-/**
- * Why a right endpoint is not in the form of the key: "whole" (a fraction where a whole number was expected), "mixed"
- * (a mixed number where an improper fraction was expected) or "reduce" (not in lowest terms). A whole number keeps no note.
- */
 export function inequalityNote(raw: string, key: string): "reduce" | "mixed" | "whole" | null {
   const written = singleInequality(raw), expected = singleInequality(key);
   if (!written || !expected || written.bound.bottom === undefined) return null;

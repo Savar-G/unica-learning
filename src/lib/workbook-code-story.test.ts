@@ -54,13 +54,11 @@ describe("a story's numbers and question are code's (Codex at e6d79b6a, B1)", ()
 
   it("holds every code take-away frame: its verb removes the counted things, or its question names the rest", () => {
     let frames = 0, templates = 0;
-    // Code's own wordings.
     for (const f of FRAMES.filter((x) => x.op === "subtract")) {
       const text = f.f.replace(/\{name\}/g, "Mia").replace(/\{He\}/g, "She").replace(/\{he\}/g, "she").replace(/\{thing\}/g, "shells").replace(/\{other\}/g, "Ben").replace(/\{t\}/g, "9").replace(/\{b\}/g, "4");
       expect(takeAwayProblem(text, 5), text).toBeNull();
       frames++;
     }
-    // Every step template of the U4 and U16 books whose answer takes one of its numbers from another.
     const levels = new Set(["U4", "U16", ...BC.levels.filter((l) => l.number < 16).map((l) => l.id)]);
     for (const skill of BC.levels.filter((l) => levels.has(l.id)).flatMap((l) => BC.levelSkills(l.id) ?? [])) for (const step of BC.skillSteps(skill.id) ?? []) for (const t of step.templates ?? []) {
       if (t.format !== "story" || !/^\s*\w+\s*-\s*\w+\s*$/.test(t.answer)) continue;

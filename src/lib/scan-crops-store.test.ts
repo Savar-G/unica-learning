@@ -12,10 +12,6 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/scan-photo-server", () => ({ SCAN_BUCKET: "scan-photos", scanPath: (parent: string, photo: string) => `${parent}/${photo}/photo.jpg` }));
 import { scanCropStore } from "@/lib/scan-crops-store";
 
-// Which of the child's other pages the crop job compares with. A page left out of the list is a near twin that nobody
-// checks, so a sheet of that page can pass as this one. The fake answers as PostgREST does: at most `maxRows` rows, with no
-// word that it cut the answer short.
-
 const PARENT = "11111111-1111-4111-8111-111111111111", CHILD = "22222222-2222-4222-8222-222222222222", PHOTO = "33333333-3333-4333-8333-333333333333";
 const BOOK = "44444444-4444-4444-8444-444444444444", PAGE = "55555555-5555-4555-8555-555555555555";
 const SIZE = { image_width: 1275, image_height: 1650 };
@@ -167,7 +163,6 @@ describe("the child's other pages", () => {
   });
 
   it("finds the only near twin when it is candidate 1,001 of 1,001", async () => {
-    // Disproved if the answer stops at the database's 1,000-row limit.
     const pages = Array.from({ length: 1000 }, (_, i) => other(i + 1));
     const { db } = fakeDb(family([...pages, other(1001, "the-twin.png")]));
     const found = await othersOf(db);
@@ -176,7 +171,6 @@ describe("the child's other pages", () => {
   });
 
   it("gets every page in the same order, whatever order the database holds them in", async () => {
-    // Disproved if pages are repeated or skipped between one read and the next.
     const pages = Array.from({ length: 1203 }, (_, i) => other(i + 1));
     const a = await othersOf(fakeDb(family(pages)).db), b = await othersOf(fakeDb(family([...pages].reverse())).db);
     expect(new Set(a).size).toBe(1203);
@@ -184,7 +178,6 @@ describe("the child's other pages", () => {
   });
 
   it("gets every page when the database's limit is smaller than a read asks for", async () => {
-    // A shorter answer than asked for does not mean the last one.
     const { db } = fakeDb(family(Array.from({ length: 250 }, (_, i) => other(i + 1))), { maxRows: 100 });
     expect(await othersOf(db)).toHaveLength(250);
   });

@@ -5,33 +5,16 @@ vi.mock("server-only", () => ({}));
 import { dueWeeklyEmails, type WeeklyState } from "@/lib/maya-weekly-email";
 import type { CallNote } from "@/lib/maya-call-note";
 
-// What this proves: no email sender, and no module a sender imports, reaches a module that holds a gate, except the edges named
-// below. It follows TypeScript imports only, so it cannot see a path through the database: a write to child_plan_states can make a scan
-// reminder due through _workbook_scan_reminder_program (see "The daily re-read" in docs/stripe-webhook.md). A sender is a file that imports a delivery module or calls Resend's address itself. It does not walk up to the routes
-// that call a sender: a route can sit behind a gate and call one, as the scan link's route does, which is asserted on its own.
-//
-// The one allowed exception, for an email no one asked for: the monthly summary imports only `dashboardSwitchOpen` from
-// parent-dashboard-access.ts, the dashboard's switch with no plan (its own test: parent-dashboard-access.test.ts).
-//
-// The second exception, for words only: the plan start email (workbook-email-server.ts) imports only `markingAccess` from
-// scan-marking-access.ts, to pick step 3's words (marks now, or marks later). It sends either way, and a failed read gives the
-// "marks later" words (workbook-email-server.test.ts). Every sender that reaches workbook-email-server.ts gets its two edges.
-//
-// Three emails only a signed-in parent's own press sends sit behind the gate, and each goes to that parent: the two delete codes
-// (behind planManagementAccess, so a closed family can leave) and "Email me the link" (the route's scanSession reads
-// scanPagesAccess, and the sender itself reads no gate). Opening a plan sends none of them.
-
-/** Every module that holds a gate function, or reads one to decide who gets a page or a chat. */
 const GATE_MODULES = new Set([
-  "src/lib/plan-access.ts", // childPlanAccess, familyPlanAccess, familyOpenPlanChildren, familyHasPlanHistory, familyClosedPlan
-  "src/lib/parent-dashboard-access.ts", // parentDashboardAccess, planManagementAccess
-  "src/lib/parent-dashboard-server.ts", // parentDashboard()
-  "src/lib/parent-view-server.ts", // parentViewReader().switches()
-  "src/lib/scan-pages-access.ts", // scanPagesAccess, scanChildAccess
-  "src/lib/scan-photo-server.ts", // scanSession
-  "src/lib/maya-chat-server.ts", // chatAccess, chatGate
-  "src/lib/maya-notice-server.ts", // mayaNoticeDue
-  "src/lib/parent-problem-explanation-server.ts", // explanationPlanOpen
+  "src/lib/plan-access.ts",
+  "src/lib/parent-dashboard-access.ts",
+  "src/lib/parent-dashboard-server.ts",
+  "src/lib/parent-view-server.ts",
+  "src/lib/scan-pages-access.ts",
+  "src/lib/scan-photo-server.ts",
+  "src/lib/maya-chat-server.ts",
+  "src/lib/maya-notice-server.ts",
+  "src/lib/parent-problem-explanation-server.ts",
   "src/lib/desk-chat-request.ts",
   "src/lib/plan-control-request.ts",
   "src/components/plan-closed-note.tsx",
@@ -43,7 +26,6 @@ function resolve(from: string, spec: string): string | null {
   return [`${base}.ts`, `${base}.tsx`, path.posix.join(base, "index.ts"), base].find((c) => existsSync(c) && statSync(c).isFile()) ?? null;
 }
 
-/** The code imports of a file, with the names taken. `import type` carries no code. A dynamic import is named "dynamic". */
 function imports(file: string): { to: string; names: string }[] {
   const source = readFileSync(file, "utf8");
   const found: { to: string; names: string }[] = [];
@@ -58,7 +40,6 @@ function imports(file: string): { to: string; names: string }[] {
   return found;
 }
 
-/** Each edge from a file reachable from `start` into a gate module. It does not walk on through a gate module. */
 function gateEdges(start: string): string[] {
   const seen = new Set([start]), queue = [start], edges = new Set<string>();
   while (queue.length) {
@@ -73,7 +54,6 @@ function gateEdges(start: string): string[] {
 
 const DELIVERY = new Set(["src/lib/email-delivery.ts", "src/lib/email-resend.ts", "src/lib/workbook-email-server.ts"]);
 
-/** A file that sends email: it imports a delivery module (`import type` too: a transport passed in is still a send), or fetches Resend's address. */
 function sends(file: string, source: string): boolean {
   if (/\bfetch\(\s*["'`]https:\/\/api\.resend\.com/.test(source)) return true;
   for (const m of source.matchAll(/(?:\bfrom\s+|\bimport\s+|\bimport\(\s*)["']([^"']+)["']/g)) {
@@ -94,7 +74,6 @@ function sourceFiles(dir: string): string[] {
 const senders = sourceFiles("src").filter((file) => !["src/lib/email-delivery.ts", "src/lib/email-resend.ts"].includes(file) && sends(file, readFileSync(file, "utf8")));
 
 const MONTHLY = 'src/lib/monthly-summary-email-store.ts -> src/lib/parent-dashboard-access.ts { dashboardSwitchOpen }';
-/** The edges each sender may have. Anything else fails. */
 const ALLOWED: Record<string, string[]> = {
   "src/lib/monthly-summary-email-store.ts": [MONTHLY],
   "src/app/api/reminders/route.ts": [MONTHLY],
@@ -102,13 +81,11 @@ const ALLOWED: Record<string, string[]> = {
   "src/app/api/account/children/[id]/delete/code/route.ts": ["src/app/api/account/children/[id]/delete/code/route.ts -> src/lib/parent-dashboard-access.ts { planManagementAccess }"],
 };
 
-/** The marking rule's own edges into the gate, reached only through the plan start email's words. */
 const PLAN_START_EMAIL = "src/lib/workbook-email-server.ts";
 const MARKING_WORDS = [
   "src/lib/scan-marking-access.ts -> src/lib/plan-access.ts { childPlanAccess as sharedChildPlanAccess }",
   "src/lib/scan-marking-access.ts -> src/lib/scan-pages-access.ts { markedFamily }",
 ];
-/** Every module `start` imports, directly or through modules that hold no gate (a gate module is reached, not passed). */
 const reachable = new Map<string, Set<string>>();
 function reachedFrom(start: string): Set<string> {
   let found = reachable.get(start);
@@ -124,7 +101,6 @@ function reachedFrom(start: string): Set<string> {
   reachable.set(start, found);
   return found;
 }
-/** Whether `start` imports `target`, directly or through modules that hold no gate. */
 const reaches = (start: string, target: string): boolean => reachedFrom(start).has(target);
 const allowed = (file: string) => [...(ALLOWED[file] ?? []), ...(file === PLAN_START_EMAIL || reaches(file, PLAN_START_EMAIL) ? MARKING_WORDS : [])].sort();
 
@@ -168,7 +144,11 @@ describe("no email sender reaches the plan gate", () => {
     const edges = imports("src/lib/monthly-summary-email-store.ts").filter((i) => i.to === "src/lib/parent-dashboard-access.ts");
     expect(edges.map((e) => e.names)).toEqual(["{ dashboardSwitchOpen }"]);
     const source = readFileSync("src/lib/parent-dashboard-access.ts", "utf8");
-    const body = source.slice(source.indexOf("export async function dashboardSwitchOpen"), source.indexOf("/** Server-only gate of the dashboard"));
+    const start = source.indexOf("export async function dashboardSwitchOpen");
+    const end = source.indexOf("export async function parentDashboardAccess");
+    expect(start).toBeGreaterThanOrEqual(0);
+    expect(end).toBeGreaterThan(start);
+    const body = source.slice(start, end);
     expect(body).toContain("markedFamily(parent, db, signal)");
     expect(body).not.toMatch(/familyPlanAccess|childPlanAccess|familyHasPlanHistory|parentDashboardAccess/);
   });
@@ -191,9 +171,6 @@ describe("the weekly recap", () => {
   const finished = { callId: "call-1", parentId: "p1", childId: "c1", endedAt, notePending: false, kind: "chat" };
   const state: WeeklyState = { parents: [parent], children: [child], notes: [note], calls: [finished], log: [] };
 
-  // A recap depends on a finished call, not on the gate. Its state has no plan and no access field, so an open plan alone makes
-  // nothing due, and a closed plan does not stop a recap of a call that finished. A real recap can go only after a real plan
-  // exists, a parent agreed to the Maya notice (which promises the recap) and a child chatted.
   it("is due for a finished call, whatever the plan: the rule reads no plan", () => {
     expect(dueWeeklyEmails(state, monday).map((d) => d.parentId)).toEqual(["p1"]);
     expect(Object.keys(state).sort()).toEqual(["calls", "children", "log", "notes", "parents"]);

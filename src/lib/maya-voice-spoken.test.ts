@@ -3,7 +3,6 @@ import { speechWords } from "@/lib/board-speech";
 import { spokenMath, spokenStream, spokenWords } from "@/lib/maya-voice-spoken";
 
 const CASES: [string, string][] = [
-  // Signs between numbers, with or without spaces.
   ["We're doing 52 − 28 today.", "We're doing 52 minus 28 today."],
   ["52−28", "52 minus 28"],
   ["52 - 28", "52 minus 28"],
@@ -26,13 +25,11 @@ const CASES: [string, string][] = [
   ["52 − __ = 24", "52 minus blank equals 24"],
   ["Fill in the __.", "Fill in the blank."],
   ["(3 + 4) × 2", "(3 plus 4) times 2"],
-  // Negative numbers.
   ["−5", "negative 5"],
   ["It is -5 outside.", "It is negative 5 outside."],
   ["x = −5", "x equals negative 5"],
   ["3 - -5", "3 minus negative 5"],
   ["(−5)", "(negative 5)"],
-  // Fractions.
   ["3/4", "three quarters"],
   ["1/2", "one half"],
   ["2/3", "two thirds"],
@@ -50,19 +47,16 @@ const CASES: [string, string][] = [
   ["2 ½", "two and one half"],
   ["1/2 - 1/4", "one half minus one quarter"],
   ["Is 3/4 bigger?", "Is three quarters bigger?"],
-  // Comparison.
   ["3 < 5", "3 less than 5"],
   ["5 > 3", "5 greater than 3"],
   ["3<5", "3 less than 5"],
   ["x ≤ 5", "x less than or equal to 5"],
   ["x ≥ 5", "x greater than or equal to 5"],
   ["4 ≠ 5", "4 is not equal to 5"],
-  // Decimals and thousands stay.
   ["2.5", "2.5"],
   ["0.5", "0.5"],
   ["1,081", "1,081"],
   ["It costs 2.5 times more.", "It costs 2.5 times more."],
-  // Percent and exponents.
   ["25%", "25 percent"],
   ["25% off.", "25 percent off."],
   ["3²", "3 squared"],
@@ -75,7 +69,6 @@ const CASES: [string, string][] = [
   ["5cm²", "5 square centimetres"],
   ["90°", "90 degrees"],
   ["20°C", "20 degrees Celsius"],
-  // Units after a number.
   ["5 cm", "5 centimetres"],
   ["1 cm", "1 centimetre"],
   ["5cm", "5 centimetres"],
@@ -90,7 +83,6 @@ const CASES: [string, string][] = [
   ["3 m, 4 m.", "3 metres, 4 metres."],
   ["5 cm + 3 cm", "5 centimetres plus 3 centimetres"],
   ["5 cm - 3 cm", "5 centimetres minus 3 centimetres"],
-  // Money.
   ["$5", "5 dollars"],
   ["$1", "1 dollar"],
   ["$3.25", "3 dollars and 25 cents"],
@@ -103,7 +95,6 @@ const CASES: [string, string][] = [
   ["1¢", "1 cent"],
   ["$5 - $3", "5 dollars minus 3 dollars"],
   ["-$5", "negative 5 dollars"],
-  // Times of day.
   ["3:30", "three thirty"],
   ["3:05", "three oh five"],
   ["3:00", "three o'clock"],
@@ -114,11 +105,9 @@ const CASES: [string, string][] = [
   ["3 pm", "3 p.m."],
   ["7 AM,", "7 a.m.,"],
   ["3pm", "3 p.m."],
-  // Ratio (one minute digit) and the time rule that wins.
   ["2:3", "2 to 3"],
   ["2 : 3", "2 to 3"],
   ["2:30", "two thirty"],
-  // Remainder.
   ["26 R 1", "26 remainder 1"],
   ["26R1", "26 remainder 1"],
   ["√9", "the square root of 9"],

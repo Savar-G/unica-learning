@@ -1,16 +1,9 @@
-// An in-memory WorkbookStartStore with the database's rules (migration 20261205230338_workbook_start_once): each commit
-// runs to its end without an await, as one transaction under the per-child and bank locks; at most one open start row per
-// child; the attempt's decision is stored with the row and read back by a retry; and a freeze that drops an open start
-// sheet of its level is refused (bank_snapshot_keeps_open_starts), and so is taking a level an open start depends on out
-// of live (bank_level_keeps_open_starts). A stored 'not-test-family' decision is decided again once the family is in the
-// v2 group (UNI-408). Tests use it through the WorkbookStartStore seam.
 import type { PlacementResult } from "@/lib/assessment-v2";
 import { hashOf } from "@/lib/workbook-v2-bank/snapshot-items";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import type { ChildBankState } from "@/lib/workbook-v2-results/types";
 import { startDecision, startRule, startSheetOf, type StartCommit, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
 
-/** The columns of assessment_v2_attempts the commit reads and writes. */
 export interface MemoryStartAttempt {
   completed: boolean;
   childId: string | null;
@@ -21,19 +14,13 @@ export interface MemoryStartAttempt {
 
 export interface MemoryWorkbookStartStore extends WorkbookStartStore {
   attempts: Map<string, MemoryStartAttempt>;
-  /** Parent ids in the v2 group (public.is_v2_family: test_accounts or workbook_v2_families). */
   testFamilies: Set<string>;
-  /** Each child's books by generator. */
-  books: Map<string, { v1: number; v2: number }>;
-  /** Children with a saved card waiting for its first workbook. */
+  books: Map<string, { v1: number; v2: number; voided?: number }>;
   savedCards: Set<string>;
   rows: ChildBankState[];
-  /** Each level's snapshots, oldest first, and the live levels. */
   snapshots: Map<string, Record<string, unknown>[]>;
   live: Set<string>;
-  /** bank_freeze_level: a new newest snapshot of the level, refused when it drops an open start sheet of that level. */
   freeze(levelId: string, snapshot: Record<string, unknown>): { ok: true } | { ok: false; problem: string };
-  /** bank_write_level's status change: a live level leaves live only when no open start depends on it. */
   setStatus(levelId: string, status: "draft" | "live" | "retired"): { ok: true } | { ok: false; problem: string };
 }
 
@@ -44,14 +31,18 @@ const sheetIds = (snapshot: Record<string, unknown>): Set<string> =>
 export function memoryWorkbookStartStore(): MemoryWorkbookStartStore {
   const attempts = new Map<string, MemoryStartAttempt>();
   const testFamilies = new Set<string>();
-  const books = new Map<string, { v1: number; v2: number }>();
+  const books = new Map<string, { v1: number; v2: number; voided?: number }>();
   const savedCards = new Set<string>();
   const rows: ChildBankState[] = [];
   const snapshots = new Map<string, Record<string, unknown>[]>();
   const live = new Set<string>();
   const newest = (levelId: string) => snapshots.get(levelId)?.at(-1);
-  // UNI-408: a 'not-test-family' decision is decided again once the family is in the v2 group; every other one is final.
-  const stale = (attempt: MemoryStartAttempt) => attempt.decision?.outcome === "not-test-family" && !!attempt.parentId && testFamilies.has(attempt.parentId);
+  const stale = (attempt: MemoryStartAttempt) => {
+    if (!attempt.parentId || !testFamilies.has(attempt.parentId)) return false;
+    if (attempt.decision?.outcome === "not-test-family") return true;
+    const own = attempt.childId ? books.get(attempt.childId) : undefined;
+    return attempt.decision?.outcome === "v1-child" && !!own && (own.voided ?? 0) > 0 && own.v1 === 0 && own.v2 === 0;
+  };
   const decide = (attempt: MemoryStartAttempt, outcome: StartOutcome): StartCommit => {
     attempt.decision = startDecision(outcome);
     return { status: "decided", already: false, ...attempt.decision };

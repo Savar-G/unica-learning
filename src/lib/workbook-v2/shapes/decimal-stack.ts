@@ -10,7 +10,6 @@ const decimalStackFace = ({ expression }: { expression: string }): ColumnFace =>
   return { kind: "column", top, sign, bottom };
 };
 
-// Keep the saved horizontal decimal shape's faces and fingerprints. This shape presents the same exact arithmetic in a stack.
 export const decimalStack = {
   ...decimalColumn,
   id: "decimal.stack",

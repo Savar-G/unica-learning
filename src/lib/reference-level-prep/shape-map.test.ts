@@ -18,7 +18,6 @@ const one = (expr: Expr | null, form: ItemForm = "horizontal", responses?: PageI
 };
 
 describe("buildShapeMap", () => {
-  // Each row is one question form and what the real B2 shapes + faces do with it.
   const ROWS: Array<[string, Expr | null, ItemForm, string, string | null, PageItem["responses"]?]> = [
     ["column addition", arith("add", 23, 4), "vertical", "mapped", "add.column"],
     ["an addition fact", arith("add", 3, 4), "horizontal", "mapped", "fact.add"],

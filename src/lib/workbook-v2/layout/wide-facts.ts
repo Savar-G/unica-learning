@@ -11,7 +11,6 @@ const COLUMN_STEP = 226;
 const COLUMN_INSET_AT_SPINE = 3;
 type FactPlace = (layout: EndBlankLayout, x: number, y: number) => TokenPlace;
 
-/** Across each row, the left question is read before the right question. */
 export function wideFactPlaces(side: Side, count: number, place: FactPlace): TokenPlace[] {
   const rows = Math.ceil(count / COLUMNS);
   const pitch = (ROWS_BOTTOM - TOP) / rows;

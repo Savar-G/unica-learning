@@ -1,6 +1,3 @@
-// Starts the disposable backend: PostgreSQL 17 with every migration, PostgREST, and the Auth/mail gateway.
-// Locally it makes its own socket-only cluster with PG_BIN. On CI it uses the job's PostgreSQL 17 service
-// (PARENT_JOURNEY_PGHOST=127.0.0.1). All processes listen on loopback and stop with the returned stop().
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { writeFileSync } from "node:fs";
@@ -16,7 +13,7 @@ async function waitFor(url, child, label, ms = 15_000) {
     if (child.exitCode !== null) throw Error(`${label} exited with ${child.exitCode}`);
     try {
       if ((await fetch(url)).ok) return;
-    } catch { /* not listening yet */ }
+    } catch { }
     await new Promise(resolve => setTimeout(resolve, 150));
   }
   throw Error(`${label} did not start within ${ms} ms`);

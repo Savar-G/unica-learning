@@ -1,12 +1,8 @@
-// One print PDF of a v2 book with its cover (UNI-252), in reading order: the front cover and the inside front with the plan,
-// every page of the stored interior PDF copied as it is, then the inside back and the back. The interior is the approved
-// file: its bytes must have the SHA-256 that the book row holds, or nothing is made.
 import { PDFDocument } from "pdf-lib";
 import { LEADING_COVER_PAGES } from "@/lib/workbook-v2/assemble/physical-schedule";
 import { sha256 } from "@/lib/workbook-v2/hash";
 import { COVER_PAGE_COUNT } from "@/lib/workbook-v2/render/cover";
 
-/** A saddle-stitched book is folded sheets of 4 pages. */
 export const PRINT_PAGE_MULTIPLE = 4;
 
 export type PrintPdf = { ok: true; pdf: Uint8Array; pages: number } | { ok: false; reason: string };

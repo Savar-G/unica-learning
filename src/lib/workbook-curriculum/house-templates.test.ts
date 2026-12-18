@@ -39,7 +39,6 @@ describe("Unica Challenge templates", () => {
   it("fill 200 times each with valid fields, checked answer kinds and numbers in the step's range", () => {
     for (const h of HOUSE_TEMPLATES) {
       const step = c.skillSteps(h.skill)![h.step - 1];
-      // (Cedric's source rule of four to six templates a step is his files' shape; Unica's are added after them.)
       expect(stepFieldProblems(step, c.contexts).filter((p) => !/needs four to six templates/.test(p))).toEqual([]);
       for (const t of h.templates) {
         const prepared = prepareTemplate(step, t, c.contexts);
@@ -53,7 +52,6 @@ describe("Unica Challenge templates", () => {
           expect(stepRangeProblem(step, item.text), item.text).toBeNull();
           expect(stepRangeProblem(step, item.answer), item.text).toBeNull();
           expect(takeAwayProblem(item.text, Number(item.answer)), item.text).toBeNull();
-          // (More than one step: an equation prints two operations; a story, digit or pattern question works two.)
           if (item.text.includes("=") || /^What is \d/.test(item.text)) expect((item.text.match(/[+×-]/g) ?? []).length, item.text).toBeGreaterThanOrEqual(2);
         }
         expect(filled, `${h.skill}#${h.step}: ${t.text}`).toBeGreaterThan(100);
@@ -216,7 +214,6 @@ describe("code's two-step Challenge cards (U4)", () => {
     }
     expect(c.skillSteps("1.1-count-to-20")![0].templates!.filter(isTwoStep)).toHaveLength(5);
     expect(c.skillSteps("1.10-likelihood-words")![0].templates!.filter(isTwoStep)).toHaveLength(3);
-    // (No two-step card outside U4.)
     expect(c.skillSteps("5.9-multiply-tens")![0].templates!.some(isTwoStep)).toBe(false);
   });
 });

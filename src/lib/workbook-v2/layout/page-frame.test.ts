@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
 import { checkPage } from "../checks/page-rules";
@@ -15,7 +15,7 @@ interface Topic { code: string; title: string }
 
 const levelDocs = new URL("../../../../docs/workbook-v2-levels/", import.meta.url);
 const publishedTopics = readdirSync(levelDocs)
-  .filter(name => /^level-\d+$/.test(name))
+  .filter(name => /^level-\d+$/.test(name) && existsSync(new URL(`${name}/topic-map.json`, levelDocs)))
   .flatMap(name => (JSON.parse(readFileSync(new URL(`${name}/topic-map.json`, levelDocs), "utf8")) as { topics: Topic[] }).topics);
 const width = (line: string) => roleAdvanceWidth(line, PRINTED_ROLES.heading);
 const roomFor = (code: string) => headingTexts(frame("front").heading, code, true).title.w;

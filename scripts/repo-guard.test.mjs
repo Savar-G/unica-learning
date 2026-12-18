@@ -102,14 +102,12 @@ test("ratchet freezes legacy files and only lowers ceilings, never raises them",
     assert.deepEqual(buildRatchetedBaseline(grown, initial).maxLines, {});
     assert.equal(checkRepo(root, initial).ok, true);
 
-    // Growing legacy file past baseline fails.
     writeFileSync(
       join(root, "src/components/legacy.tsx"),
       "import { useEffect } from 'react';\nexport function L() { useEffect(() => {}, []); useEffect(() => {}, []); useEffect(() => {}, []); return null; }\n",
     );
     assert.equal(checkRepo(root, initial).ok, false);
 
-    // Shrinking legacy file passes and reports a tightenable ceiling; ratcheting lowers it to 1.
     writeFileSync(
       join(root, "src/components/legacy.tsx"),
       "import { useEffect } from 'react';\nexport function L() { useEffect(() => {}, []); return null; }\n",
@@ -199,7 +197,7 @@ const ENGINE_CLEAN = {
   [`${ENGINE}/layout/pages.ts`]: "import QRCode from 'qrcode';\nimport { EDGE, type Rect } from '../contract';\nimport raw from '../fixtures/a.json';\nexport const p = (r: Rect, level: { name: string } | null) => (level === null ? raw : [QRCode, r.x + EDGE, Math.max(1, 2), `Level ${level.name}`, { date: 1, errorCorrectionLevel: 'M' }]);\n",
   [`${ENGINE}/renderer.ts`]: "export interface Renderer { render(): Promise<void> }\n",
   [`${ENGINE}/render/typst.ts`]: "import { execFile } from 'node:child_process';\nimport { readFile } from 'node:fs/promises';\nimport type { Renderer } from '../renderer';\nexport const r: Renderer = { render: async () => { execFile('typst'); await readFile('a'); } };\n",
-  [`${ENGINE}/render/page.typ`]: "// Draws a level page.\n#let model = json(\"pages.json\")\n",
+  [`${ENGINE}/render/page.typ`]: "// External (Typst): draws a level page model.\n#let model = json(\"pages.json\")\n",
   [`${ENGINE}/testing/sample.ts`]: "import { existsSync } from 'node:fs';\nexport const ci = existsSync('a') && process.env.CI;\n",
   [`${ENGINE}/layout/pages.test.ts`]: "import { expect, it } from 'vitest';\nimport fc from 'fast-check';\nimport { p } from './pages';\nimport { ci } from '../testing/sample';\nit('x', () => expect([p, fc, ci, new Date()]).toBeTruthy());\n",
 };
@@ -377,10 +375,10 @@ test("a drawing file of the workbook engine depends on nothing but the pages and
     '#eval("datetime.today()")',
     "#let seed = random()",
     '#raw(read("x"))',
-    "/* a note */ #datetime.today()",
-    'http: #link("x") \n// a note\n#datetime.today()',
+    "/* External (Typst): a note here */ #datetime.today()",
+    'http: #link("x") \n// External (Typst): a note here\n#datetime.today()',
     '#let a = "//" + str(datetime.today())',
-    '#let a = 1 /* a note */ + datetime.today().day()',
+    '#let a = 1 /* External (Typst): a note here */ + datetime.today().day()',
     '#json("pages.json").at(sys.inputs.name)',
   ];
   for (const line of bad) assert.deepEqual(engineViolations({ [file]: `${line}\n` }), [`engine-purity ${file}`], line);
@@ -388,7 +386,7 @@ test("a drawing file of the workbook engine depends on nothing but the pages and
     '#let model = json("pages.json")',
     '#assert(str(sys.version) == model.typst)',
     '#let reports = "report" in sys.inputs',
-    "// datetime.today() and read and sys are words of a note",
+    "// External (Typst): datetime.today() and read and sys are words of a note",
     "#let already = ready + spread",
     "#let reading = thread.read-only",
   ];
@@ -546,7 +544,7 @@ test("wizard preserves spaces, backslashes and apostrophes for Node dotenv reade
   }
 });
 
-test("the pinned Matt Pocock pack requires explicit invocation for every skill", () => {
+test("the pinned Matt Pocock and Tstack packs require explicit invocation for every skill", () => {
   const root = makeTempRepo(CLEAN_FILES);
   try {
     for (const path of ["skills-lock.json", ".agents/skills"]) {
@@ -554,6 +552,11 @@ test("the pinned Matt Pocock pack requires explicit invocation for every skill",
     }
     const violations = () => checkRepo(root, {}).violations.filter(v => v.rule === "no-third-party-skills");
     assert.deepEqual(violations(), []);
+    const config = join(root, ".agents/skills/full-send/agents/openai.yaml");
+    const original = readFileSync(config, "utf8");
+    writeFileSync(config, original.replace("allow_implicit_invocation: false", "allow_implicit_invocation: true"));
+    assert.ok(violations().some(v => v.file === ".agents/skills/full-send"));
+    writeFileSync(config, original);
     const build = join(root, ".agents/skills/tdd/build");
     mkdirSync(build);
     writeFileSync(join(build, "extra.sh"), "exit 0");
@@ -693,7 +696,6 @@ test("the type table in the workbook design file is the one that the token file 
   const stale = { ...TOKENS, roles: { instruction: { ...TOKENS.roles.instruction, size: 13 } } };
   assert.deepEqual(engineViolations({ ...files, [TOKENS_FILE]: JSON.stringify(stale) }), [`type-table-current ${DESIGN_FILE}`]);
   assert.deepEqual(engineViolations({ ...files, [DESIGN_FILE]: DESIGN.replace(TABLE_END, "") }), [`type-table-current ${DESIGN_FILE}`]);
-  // Writing the table keeps the hand-written text around it and makes the file current again.
   const written = withTypeTable(DESIGN, stale);
   assert.match(written, /\| 13 \(17\.33\) \|/);
   assert.ok(written.endsWith("\n\nWhere each role is used.\n"));
@@ -713,7 +715,7 @@ test("the render and layout code of the workbook engine names no font, weight or
     [`${ENGINE}/render/typst.ts`, "export const font = { fontWeight: 700 };"],
   ]) assert.deepEqual(engineViolations({ [file]: `${line}\n` }), [`workbook-type-literals ${file}`], line);
   for (const [file, line] of [
-    [`${ENGINE}/render/page.typ`, "// Each text is Geist of the size of its role.\n#let style = style-of(ink.role)"],
+    [`${ENGINE}/render/page.typ`, "// External (Typst): each text is Geist of the size of its role.\n#let style = style-of(ink.role)"],
     [`${ENGINE}/render/page.typ`, "#text(font: style.family, size: points(style.size), weight: style.weight, ink.text)"],
     [`${ENGINE}/render/pins.ts`, 'export const fonts = { "Geist-Regular.ttf": "2c46", "GeistMono-Bold.ttf": "8e4d" };'],
     [`${ENGINE}/layout/pages.ts`, "export const page = { size: { w: 612, h: 792 } }; // Geist"],
@@ -777,4 +779,21 @@ test("skill-local guides resolve from the owning skill and both skill directorie
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const files = checkRepo(root, {}).violations.filter(v => v.rule === "missing-guide").map(v => v.file);
   assert.deepEqual(files, [".claude/skills/reference-extract/SKILL.md"]);
+});
+
+test("policy-guard forbids redefining .sr outside src/ds/styles/base.css and engine-guard keeps contract leaves node-free", t => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "src/ds/styles/base.css": ".sr { position: absolute; }\n",
+    "src/components/bad-sr.css": ".sr { display: block; }\n",
+    "src/components/ok-sr-prefix.css": ".sr-review { display: grid; }\n",
+    "src/lib/workbook-v2/fields.ts": "export const isRecord = (v: unknown) => typeof v === 'object';\n",
+    "src/lib/workbook-v2/line-graph.ts": "import { createHash } from 'node:crypto';\nexport const h = createHash;\n",
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const res = checkRepo(root, {});
+  const sr = res.violations.filter(v => v.rule === "no-reserved-sr-class").map(v => v.file);
+  assert.deepEqual(sr, ["src/components/bad-sr.css"]);
+  const eng = res.violations.filter(v => v.rule === "engine-imports").map(v => v.file);
+  assert.deepEqual(eng, ["src/lib/workbook-v2/line-graph.ts"]);
 });

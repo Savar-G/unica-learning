@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bookOver, bookToday, dayNumber, doneStreak, earliestOpenDay, weekCircles, weekProgress, workbookDay } from "@/lib/parent-week";
 
-// The Home week circles and the workbook day (#1003), through the module's public interface. 2026-11-02 is a Monday.
-
 const states = (today: string, start: string | null, done: number[]) => weekCircles(today, start, new Set(done)).map((d) => `${d.label}:${d.state}`);
 
 describe("the workbook day of a calendar day", () => {
@@ -40,7 +38,6 @@ describe("a page's day label", () => {
 });
 
 describe("this week's circles", () => {
-  // Book delivered Monday 2026-11-02: the week of 2026-11-09 holds Days 6 to 10.
   it("mid-week: finished days are done, today is ringed, the rest are open", () => {
     expect(states("2026-11-12", "2026-11-02", [6, 7, 8])).toEqual(["Mon:done", "Tue:done", "Wed:done", "Thu:today", "Fri:open"]);
   });
@@ -76,7 +73,6 @@ describe("this week's circles", () => {
 });
 
 describe("the Home's day row", () => {
-  // Book delivered Monday 2026-11-02: Day 10 is Friday 2026-11-13. 2026-11-07 is a Saturday.
   it("is Today on a Monday-to-Friday day, with that day's number", () => {
     expect(bookToday("2026-11-02", "2026-11-04")).toEqual({ day: 3, label: "Today" });
     expect(bookToday("2026-11-02", "2026-11-13")).toEqual({ day: 10, label: "Today" });
@@ -99,7 +95,6 @@ describe("the Home's day row", () => {
 });
 
 describe("how the week is going (#990)", () => {
-  // The book was delivered on Monday 2026-11-02: Day 1 is that Monday, Day 6 is Monday the 9th.
   const week = (today: string, done: number[], start: string | null = "2026-11-02", opts: Parameters<typeof weekProgress>[3] = {}) => weekProgress(today, start, new Set(done), opts);
 
   it("on track: every day behind us is done", () => {
@@ -165,7 +160,6 @@ describe("days done in a row (#990)", () => {
 });
 
 describe("the earliest open day of the book (#990)", () => {
-  // Ten days of two pages each: "1a", "1b" to "10a", "10b".
   const pages = new Map(Array.from({ length: 10 }, (_, i) => [i + 1, [`${i + 1}a`, `${i + 1}b`]] as const));
   const open = (today: string, saved: string[], opts: Parameters<typeof earliestOpenDay>[4] = {}) => earliestOpenDay("2026-11-02", today, pages, new Set(saved), opts);
   const all = (...days: number[]) => days.flatMap((d) => [`${d}a`, `${d}b`]);
@@ -173,7 +167,6 @@ describe("the earliest open day of the book (#990)", () => {
   it("is the first day the calendar has reached that still has a page to scan", () => {
     expect(open("2026-11-04", all(1))).toBe(2);
     expect(open("2026-11-04", all(1, 2))).toBe(3);
-    // Day 2 has one page left: still open.
     expect(open("2026-11-04", [...all(1), "2a"])).toBe(2);
   });
   it("names an earlier day than this week's first missed one: last week's Day 2 is still open", () => {

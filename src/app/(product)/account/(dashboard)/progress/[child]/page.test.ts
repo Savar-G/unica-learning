@@ -8,8 +8,6 @@ import type { ParentViewReader } from "@/lib/parent-view";
 import { memoryParentViewReaders, type MemoryParentViewTables } from "@/lib/parent-view-memory";
 import Progress from "./page";
 
-// The page through its render, with the in-memory reader. It proves the two switches, the empty state, the words a parent
-// reads, and that the desk lock and the ad block cover this address.
 vi.mock("server-only", () => ({}));
 
 const state = vi.hoisted(() => ({ signedIn: true, dashboard: true, reader: null as unknown }));
@@ -36,7 +34,6 @@ const tables = (over: Partial<MemoryParentViewTables> = {}): MemoryParentViewTab
     { parentId: "p1", childId: "c1", assessmentId: "t1", standard: "3.1", correct: 2, total: 2, at: "2026-10-30T18:00:00Z" },
     { parentId: "p1", childId: "c1", assessmentId: "t1", standard: "3.2", correct: 0, total: 4, at: "2026-10-30T18:00:00Z" },
   ],
-  // A marked page: without one, the tab says progress starts after the first marked pages.
   overviewProgress: [{ parentId: "p1", childId: "c1", marks: [], skillMarks: [{ standard: "3.3", right: true, review: false, at: "2026-11-02T18:00:00Z" }] }],
   history: [{ parentId: "p1", childId: "c1", standard: "3.1", state: "mastered", changedAt: "2026-11-02T18:00:00Z" }],
   ...over,
@@ -102,12 +99,10 @@ describe("what a parent reads", () => {
     for (const word of ["Strong", "Getting there", "Needs help"]) if (word !== "Needs help") expect(html).toContain(word === "Strong" ? "pp-topic-row" : word);
   });
   it("draws one point per week on Week, labelled by Monday, never one per day", async () => {
-    // The page reads the clock: Wednesday 4 November is in the week of Monday 2 November.
     vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-11-04T18:00:00Z") });
     try {
       const html = await render();
       expect(html).toContain('aria-label="Skills mastered over time, per week: Oct 26 0, Nov 2 1"');
-      // Two points in each of the two drawings (a phone's and a laptop's).
       expect(html.match(/<circle /g)!.length).toBe(4);
     } finally {
       vi.useRealTimers();

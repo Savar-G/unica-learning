@@ -12,7 +12,6 @@ const checked = <T>(r: { data: T; error: { message: string } | null }): T => {
   return r.data;
 };
 
-/** Session proves ownership. The service key reads frozen approval records, always with explicit family filters. */
 export function parentScheduleStore(session: SupabaseClient<Database>, service: SupabaseClient<Database>, signedInParent: string, signal: AbortSignal = new AbortController().signal): ScheduleStore {
   const scope = (parent: string) => { if (parent !== signedInParent) throw new Error("Schedule family refused"); };
   return {
@@ -50,15 +49,12 @@ export function parentScheduleStore(session: SupabaseClient<Database>, service: 
       const draft = checked(await service.from("workbook_drafts").select("parent_id,child_id,number,draft,schema_version").abortSignal(signal)
         .eq("parent_id", parent).eq("child_id", child).eq("id", book).maybeSingle());
       if (!draft || ![1, 2].includes(draft.schema_version)) return null;
-      // A revision has no parent column. The explicitly owned draft above is its only read admission.
       const saved = checked(await service.from("workbook_draft_revisions").select("content,rendering").abortSignal(signal).eq("draft_id", book).eq("revision", revision).maybeSingle());
       if (!saved || (!saved.content && revision !== 1)) return null;
       return { parentId: draft.parent_id, childId: draft.child_id, number: draft.number, draft: saved.content ?? draft.draft, rendering: saved.rendering };
     },
     async pages(parent, child, book) {
       scope(parent);
-      // `book` was read with both family and child by readSchedule. Pages also carry the family key.
-      // Question ids, geometry and teaching participate in printedRevision. No question text leaves this adapter.
       const rows = checked(await service.from("workbook_pages").select("id,page_number,qr_token,print_contract,workbook_questions(question_number,package,box_x,box_y,box_width,box_height,regions,teaching)").abortSignal(signal)
         .eq("parent_id", parent).eq("workbook_id", book).eq("workbook_questions.parent_id", parent).order("page_number").limit(500));
       if (rows?.length === 500) throw new Error("Schedule page list incomplete");
@@ -73,7 +69,6 @@ export function parentScheduleStore(session: SupabaseClient<Database>, service: 
     async receipts(parent, child, book, revision) {
       scope(parent);
       const result: Awaited<ReturnType<ScheduleStore["receipts"]>> = [];
-      // Read immutable accepted facts only. Calibration and photo lifecycle cannot retract them.
       for (let after: string | null = null; ;) {
         const query = service.from("workbook_scan_receipts").select("id,parent_id,child_id,workbook_id,page_id,printed_revision,status").abortSignal(signal)
           .eq("parent_id", parent).eq("child_id", child).eq("workbook_id", book).eq("printed_revision", revision).eq("status", "accepted");
@@ -88,8 +83,6 @@ export function parentScheduleStore(session: SupabaseClient<Database>, service: 
     },
     async marks(parent, child, book, revision) {
       scope(parent);
-      // The rows of the effective marking projection (scan_marking_command 'effective' returns these rows whole), only for
-      // this book and print, validated by the same parser as page results. Only the status leaves readSchedule.
       const rows = await readCountedPages((from, to) => service.from("scan_marking_items")
         .select("id,expected,observation,original_event,event_id,evidence_at,model,prompt", { count: "exact" }).abortSignal(signal)
         .eq("parent_id", parent).eq("child_id", child).eq("workbook_id", book).eq("printed_revision", revision)

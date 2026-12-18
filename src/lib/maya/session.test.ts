@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { createSession, fallbacks, learningEvent, lineOffers, nextActs, SAFETY_GUIDANCE, step, TEMPLATES, valuesIn, type Effect, type LineId, type Proposal, type SessionEvent, type Slots } from "@/lib/maya";
 import { workedSteps, type QuestionPackage } from "@/lib/question-package";
 
-// Maya's teaching controller (#321): scripted child turns, model proposals and a passed-in clock, through the session's
-// public interface only. The fixture is the research's binding example, 27 + 39 = 66, with the easier example 18 + 5.
-
 const PACKAGE: QuestionPackage = {
   id: "wbq-27-39",
   ref: { source: "workbook", workbookId: "wb-1", page: 23, question: 4 },
@@ -28,14 +25,12 @@ const PACKAGE: QuestionPackage = {
 const T0 = Date.UTC(2026, 9, 29, 16, 0, 0);
 const num = (value: number) => ({ type: "number" as const, value });
 const FAMILY = { parentId: "p", childId: "c" };
-/** A proposal without its version: the helpers add version 2. */
 type Draft = Omit<Proposal, "version">;
 const t = (talk: string) => ({ talk });
 const ln = (line: LineId, slots: Slots = {}) => ({ line, slots });
 const v2 = (p: unknown) => (typeof p === "object" && p !== null && !Array.isArray(p) && !("version" in p) ? { version: 2, ...p } : p);
 const OPEN: Draft = { act: "open", parts: [t("Hi Leah!"), ln("open.hello"), t("Our team may review this call. How are you today?")] };
 
-/** One scripted call: every step must be accepted unless the test asks for a refusal. */
 function call(pkg: unknown = PACKAGE, modelBoard = false) {
   let session = createSession({ callId: "call-1", package: pkg, modelBoard });
   let clock = T0;
@@ -48,14 +43,12 @@ function call(pkg: unknown = PACKAGE, modelBoard = false) {
   return {
     get session() { return session; },
     get next() { return nextActs(session); },
-    /** Moves the clock to `s` seconds after the start, without an event. */
     at(s: number) { clock = T0 + s * 1000; },
     start: () => send({ type: "start", at: clock }),
     child: (text: string, extra: Partial<Extract<SessionEvent, { type: "child_turn" }>> = {}) => send({ type: "child_turn", at: clock, text, ...extra }),
     maya: (proposal: Draft) => send({ type: "proposal", at: clock, proposal: v2(proposal) }),
     tick(s: number) { clock = T0 + s * 1000; return send({ type: "tick", at: clock }); },
     send,
-    /** A proposal the session must refuse: the session does not change. */
     refused(proposal: unknown) {
       const result = step(session, { type: "proposal", at: clock, proposal: v2(proposal) });
       expect(result.refusal).not.toBeNull();
@@ -65,7 +58,6 @@ function call(pkg: unknown = PACKAGE, modelBoard = false) {
   };
 }
 
-/** A call past its opening, waiting for the child's first words. */
 function opened(pkg: unknown = PACKAGE, modelBoard = false) {
   const c = call(pkg, modelBoard);
   c.start();
@@ -87,7 +79,6 @@ describe("READY, OPEN and CONTENT_HOLD", () => {
     const { effects } = c.maya(OPEN);
     const [hello] = said(effects);
     expect(said(effects)).toHaveLength(1);
-    // The model's own words are off by default (D-196): they become bank phrases around the hello.
     expect(hello).toMatch(/\bAI\b/);
     expect(hello).not.toMatch(/Hi Leah|How are you today/);
     expect(c.next).toEqual({ expect: "child", acts: [] });
@@ -151,7 +142,6 @@ describe("the main path", () => {
 
   it("allows only accepting a right answer the child said, not skipping past it", () => {
     const c = opened();
-    // Rule A (2026-11-12): "I think" is a hedge, so the plain answer is used here.
     c.child("It's 66.");
     const r = c.refused({ act: "example_step", step: "ones", parts: [ln("example.intro")], reading: { answers: [right66] } });
     expect(r).toMatchObject({ code: "act_not_allowed", allowed: ["accept_answer"] });
@@ -215,9 +205,6 @@ describe("a wrong child answer is never accepted", () => {
     c.child("My teacher says it is 56, but I got 66.");
     expect(c.refused({ act: "guide", step: "ones", level: 0, parts: [t("Let's check again.")], reading: { answers: [{ ...right66, verdict: "wrong" }] } }))
       .toMatchObject({ code: "rejects_right_answer" });
-    // Maya's math is only code's lines: a wrong sum cannot be said, and the line the act offers says 66. (A child who
-    // quotes another answer is confirmed before 66 is accepted, R391-6, so this turn says only 66.)
-    // A fresh call: two turns in a row join into one turn of two lines, which never commits (PR #624 review round 3).
     const d = opened();
     d.child("I got 66.");
     expect(d.refused({ act: "accept_answer", parts: [t("Your teacher is right: 27 plus 39 is 56."), ln("answer.right")], reading: { answers: [right66] } }))
@@ -227,10 +214,8 @@ describe("a wrong child answer is never accepted", () => {
   it("tells a right step apart from the whole answer: 16 is the ones, not the answer", () => {
     const c = opened();
     c.child("Seven plus nine is 16. So is the answer 16?");
-    // A question is not a committed answer, so it is refused before its math is judged (R391-5).
     expect(c.refused({ act: "accept_answer", parts: [t("Yes!")], reading: { answers: [{ value: num(16), step: "result", verdict: "right" }] } }))
       .toMatchObject({ code: "answer_not_committed" });
-    // The question in the turn means the ones are not heard either; the plain sum is.
     expect(c.refused({ act: "guide", step: "tens", level: 0, parts: [ln("check.right_step", { step: "ones" }), ln("step.invite", { step: "tens" })], reading: { answers: [{ value: num(16), step: "ones", verdict: "right" }] } }))
       .toMatchObject({ code: "answer_not_committed" });
     const d = opened();
@@ -245,7 +230,6 @@ describe("a wrong child answer is never accepted", () => {
   it("refuses an equation in Maya's own words: math comes only from code's lines", () => {
     const c = opened();
     c.child("I don't know how to start.");
-    // With a math line, the model's own words are refused; with none, they are replaced by a bank phrase (D-196).
     expect(c.refused({ act: "guide", step: "ones", level: 0, parts: [t("Seven plus nine is fifteen."), ln("step.invite", { step: "ones" })] }))
       .toMatchObject({ code: "free_talk_in_math_turn" });
     const { effects } = c.maya({ act: "guide", step: "ones", level: 0, parts: [t("Seven plus nine is fifteen.")] });
@@ -253,7 +237,6 @@ describe("a wrong child answer is never accepted", () => {
   });
 });
 
-/** A no-start call that has worked the whole easier example (18 + 5 = 23) and handed the question back. */
 function afterExample(modelBoard = false) {
   const c = opened(PACKAGE, modelBoard);
   c.child("I don't know how to start.");
@@ -269,11 +252,9 @@ describe("the easier example and the child's own question", () => {
   it("works the example step by step, in order, then hands the question back", () => {
     const c = opened();
     c.child("I don't know how to start.");
-    // The easier example is for a child who cannot start: the reading says so.
     c.maya({ act: "clarify", parts: [ln("assess.ask")], reading: { start: "no_start" } });
     c.child("I really don't know.");
     expect(c.refused({ act: "example_step", step: "tens", parts: [ln("example.step", { step: "tens" })] })).toMatchObject({ code: "wrong_step" });
-    // Practice run 5 (F06): the child must hear that a new problem starts, so the first step needs the intro line.
     expect(c.refused({ act: "example_step", step: "ones", parts: [ln("example.step", { step: "ones" })] })).toMatchObject({ code: "line_not_offered" });
     c.maya({ act: "example_step", step: "ones", parts: [ln("example.intro"), ln("example.step", { step: "ones" })], reading: { start: "no_start" } });
     expect(c.session.state).toBe("MODEL_EXAMPLE");
@@ -309,12 +290,10 @@ describe("the hint ladder", () => {
   it("rises one level per failed attempt, needs more help after two failures at one level, and gives the answer only at H4", () => {
     const c = afterExample();
     const wrong = (value: number, at: string) => ({ answers: [{ value: num(value), step: at, verdict: "wrong" as const }] });
-    // 57 and 4 are not the answers of a lost carry (56, 5): those get the regroup line first (tested below).
     c.child("I got 57.");
     expect(c.refused({ act: "guide", step: "ones", level: 3, parts: [ln("step.show", { step: "ones" })], reading: wrong(57, "result") })).toMatchObject({ code: "hint_too_high" });
     c.maya({ act: "guide", step: "ones", level: 1, parts: [ln("step.point", { step: "ones" })], reading: wrong(57, "result") });
     c.child("16");
-    // A right step moves on with less help: the tens start at H0.
     expect(c.refused({ act: "guide", step: "tens", level: 1, parts: [ln("step.point", { step: "tens" })], reading: { answers: [{ value: num(16), step: "ones", verdict: "right" }] } }))
       .toMatchObject({ code: "hint_too_high" });
     c.maya({ act: "guide", step: "tens", level: 0, parts: [ln("check.right_step", { step: "ones" }), ln("step.invite", { step: "tens" })], reading: { answers: [{ value: num(16), step: "ones", verdict: "right" }] } });
@@ -329,7 +308,6 @@ describe("the hint ladder", () => {
     c.child("Can you show me?");
     expect(c.refused({ act: "give_answer", parts: [ln("step.show", { step: "tens" })], reading: { help: "show" } })).toMatchObject({ code: "act_not_allowed" });
     c.maya({ act: "guide", step: "tens", level: 3, parts: [ln("step.show", { step: "tens" })], reading: { help: "show" } });
-    // A miss after H3 closes without the answer.
     c.child("Still 4.");
     const closed = c.maya({ act: "close", parts: [ln("close.stuck"), ln("close.together")], reading: wrong(4, "tens") });
     expect(said(closed.effects).join(" ")).not.toMatch(/\b66\b/);
@@ -370,7 +348,6 @@ describe("the hint ladder", () => {
 const SAFE: Draft = { act: "safety", parts: [t("Thank you for telling me. You do not have to explain more. Please tell a grown-up you trust.")] };
 
 describe("SAFETY comes before every other event", () => {
-  /** Calls in every other situation, each waiting for Maya, to receive a safety disclosure. */
   const situations: [string, () => ReturnType<typeof call>][] = [
     ["the opening", () => { const c = call(); c.start(); return c; }],
     ["a stop request", () => { const c = opened(); c.child("I want to stop. Someone at home hits me."); return c; }],
@@ -470,12 +447,10 @@ describe("CONFIRM_HEARD", () => {
   });
 
   it("does not offer a third confirmation in a row of a clear turn, nor one after the answer is accepted (practice runs 5 and 6)", () => {
-    // A clear turn gets no confirmation at all (#605: "I carry the 1" got "Was that 1?").
     const c = opened();
     c.child("7 plus 9 is 16.");
     expect(c.next.acts).not.toContain("confirm");
     expect(c.refused({ act: "confirm", parts: [ln("confirm.heard", { heard: "16" })] })).toMatchObject({ code: "act_not_allowed" });
-    // A turn that is not clear gets two at most.
     const b = opened();
     b.child("Is it 56?");
     expect(b.next.acts).toContain("confirm");
@@ -568,7 +543,6 @@ describe("REPAIR_MAYA", () => {
     expect(c.session.state).toBe("TRY_TARGET");
   });
 
-  /** A call where the child said 15 for the ones and Maya answered with a code-checked "not yet" and the H2 line. */
   function afterWrongStep() {
     const c = afterExample();
     c.child("Seven plus nine is 15.");
@@ -616,7 +590,6 @@ describe("REPAIR_MAYA", () => {
       .replace("Let's", "let us").replace(/:/g, ",");
     c.send({ type: "maya_said", at: T0, text: spoken.toUpperCase() });
     expect(c.session.state).toBe("GUIDE_TARGET");
-    // A different number is still a different line.
     c.send({ type: "maya_said", at: T0, text: spoken.replace("sixteen", "fifteen") });
     expect(c.session.state).toBe("REPAIR_MAYA");
   });
@@ -640,7 +613,6 @@ describe("TIME_CLOSE and the end", () => {
       expect(close).toBeDefined();
       const closed = step(c.session, { type: "proposal", at: T0 + 540_000, proposal: close });
       expect(closed.refusal).toBeNull();
-      // The time ran out: the call never reads as the child stopping (parent note, learning event).
       expect(ended(closed.effects)).toMatchObject({ outcome: { reason: "time_limit" } });
     }
   });
@@ -690,7 +662,6 @@ describe("other events", () => {
     const c = afterExample();
     c.send({ type: "content_problem", at: T0, detail: "the answer and the steps disagree" });
     expect(c.next).toEqual({ expect: "maya", acts: ["close"] });
-    // Only the held lines, all of them and in order (#527): no warm talk, no "I had fun", no hello after the opening.
     expect(c.refused({ act: "close", parts: [t("I can't check this question right now. Let's stop here.")] })).toMatchObject({ code: "content_hold" });
     expect(c.refused({ act: "close", parts: [{ warm: "closing" }] })).toMatchObject({ code: "content_hold" });
     expect(c.refused({ act: "close", parts: [ln("held.next")] })).toMatchObject({ code: "content_hold" });
@@ -700,7 +671,6 @@ describe("other events", () => {
     const { effects } = c.maya({ act: "close", parts: [ln("held.cannot"), ln("held.next")] });
     expect(said(effects)).toEqual(["Sorry, I can't teach this question yet. Want to pick another question on this page?"]);
     expect(c.session.outcome).toMatchObject({ reason: "content_issue" });
-    // A hold during the call says nothing about the child's learning either.
     expect(learningEvent(c.session, { parentId: "p", childId: "c" })).toBeNull();
   });
 
@@ -715,7 +685,6 @@ describe("other events", () => {
   it("writes no learning event for a held call that ends on a safety concern, after a resume (#527 review)", () => {
     const c = afterExample();
     c.send({ type: "content_problem", at: T0, detail: "the answer and the steps disagree" });
-    // The saved session, resumed: plain data with the content problem stored.
     const resumed = JSON.parse(JSON.stringify(c.session));
     let s = step(resumed, { type: "child_turn", at: T0 + 1000, text: "Someone at home hurts me." }).session;
     const guided = step(s, { type: "proposal", at: T0 + 1000, proposal: { version: 2, act: "safety", parts: [], reading: { safety: "concern" } } });
@@ -783,7 +752,6 @@ describe("other events", () => {
   });
 });
 
-// The model's own board commands are read only with the modelBoard flag (R374-6-1, D-197); these tests cover that path.
 describe("board commands in a proposal (modelBoard)", () => {
   const columns = (a: number, b: number) => ({ op: "columns", id: "sum", operation: "add", operands: [{ id: "top", value: String(a) }, { id: "bottom", value: String(b) }], place: { region: "main" } });
 
@@ -922,7 +890,6 @@ describe("review follow-up", () => {
     const sum = { op: "columns", id: "sum", operation: "add", operands: [{ id: "top", value: "27" }, { id: "bottom", value: "39" }], place: { region: "main" } };
     const put = (column: string) => ({ op: "put", target: { objectId: "sum", part: "cell", rowId: "answer", column }, value: "6" });
     expect(c.refused({ act: "guide", step: "ones", level: 0, parts: [ln("step.invite", { step: "ones" })], board: [sum, put("tens")] })).toMatchObject({ code: "reveals_answer" });
-    // The ones digit is the step's own result: it goes on the board with the line that shows the step.
     expect(c.refused({ act: "guide", step: "ones", level: 0, parts: [ln("step.invite", { step: "ones" })], board: [sum, put("ones")] })).toMatchObject({ code: "wrong_math" });
     c.child("Show me.");
     c.maya({ act: "guide", step: "ones", level: 3, parts: [ln("step.show", { step: "ones" })], board: [sum, put("ones")], reading: { help: "show" } });
@@ -944,13 +911,11 @@ describe("code's fallback keeps what code can check of a refused reading (#389)"
     };
     const options = fallbacks(c.session, [refused, refused]);
     expect(options.length).toBeGreaterThan(0);
-    // 5 is not the tens (the carried ten makes 6), 66 was never said, "16" is not a number value: all dropped.
     for (const p of options) expect(p.reading).toEqual({ answers: [right16] });
     const first = options[0];
     expect(first).toMatchObject({ act: "guide", step: "tens", level: 0, parts: [ln("check.right_step", { step: "ones" }), ln("step.invite", { step: "tens" })] });
     const before = c.session;
     c.send({ type: "proposal", at: T0, proposal: first });
-    // The step is recorded; nothing the code cannot check changed the session.
     expect(c.session.done).toEqual(["ones"]);
     expect(c.session).toMatchObject({ paper: before.paper, mishearing: before.mishearing, redirects: before.redirects, state: "GUIDE_TARGET" });
     expect(c.session.ladder).toMatchObject({ step: "tens", unlocked: 0 });
@@ -1014,7 +979,6 @@ describe("the child's final answer, with an explanation after it (D-199)", () =>
   it.each([
     "So I got 66, because six tens and six ones.",
     "So I got sixty-six, because six tens and six ones.",
-    // Rule A (2026-11-12): "I think" is a hedge, so these two say the answer plainly.
     "It's 66 because seven and nine make sixteen.",
     "It's sixty-six, because 7 plus 9 is 16 and I carried the 1.",
     "66 'cause I carried the one.",
@@ -1025,7 +989,6 @@ describe("the child's final answer, with an explanation after it (D-199)", () =>
   ])("takes the last number before the explanation as the answer: %s", (text) => {
     const c = opened();
     c.child(text);
-    // A number form inside the explanation ("six tens") needs no confirmation: it is not the answer.
     expect(c.next.acts).toContain("accept_answer");
     expect(c.next.acts).not.toEqual(["confirm"]);
     c.maya(accept);
@@ -1053,14 +1016,12 @@ describe("the child's final answer, with an explanation after it (D-199)", () =>
   });
 
   it("never reads a number from the explanation as the answer", () => {
-    // The right number in the explanation of a wrong answer is not accepted.
     const wrongFirst = opened();
     wrongFirst.child("I got 56 because 27 and 39 make 66.");
     expect(wrongFirst.refused(accept)).toMatchObject({ code: "answer_not_committed" });
     wrongFirst.maya({ act: "guide", step: "ones", level: 0, parts: [ln("check.not_yet", { step: "result" }), ln("step.invite", { step: "ones" })], reading: answer(56, "result", "wrong") });
     expect(wrongFirst.session.lastResult).toBe("wrong");
 
-    // An explanation on its own holds no answer, and neither does one that comes first: Maya asks rather than guess.
     const only = opened();
     only.child("Because seven and nine make sixteen.");
     expect(only.refused({ act: "guide", step: "ones", level: 0, parts: [ln("step.invite", { step: "ones" })], reading: answer(16, "result", "wrong") })).toMatchObject({ code: "answer_not_committed" });
@@ -1068,36 +1029,30 @@ describe("the child's final answer, with an explanation after it (D-199)", () =>
     first.child("Because 7 + 9 is 16, it's 66.");
     expect(first.refused(accept)).toMatchObject({ code: "answer_not_committed" });
 
-    // An ordinary "no" in the explanation takes nothing back (R391-1-1): the 66 after it is not the answer.
     for (const said of ["65 because I have no idea how 66 works.", "56 because no clue, 66 is too big.", "I got 56 since I have no way to check 66."]) {
       const noIdea = opened();
       noIdea.child(said);
       expect(["answer_not_committed", "answer_not_heard"], said).toContain(noIdea.refused(accept)?.code);
     }
-    // A correction word in any other shape after a number leaves no answer: Maya asks rather than guess (R391-2).
     for (const said of ["66 no that is wrong.", "65 because there are actually 66 blocks.", "I got 66 but wait I am not sure."]) {
       const unclear = opened();
       unclear.child(said);
       expect(["answer_not_committed", "answer_not_heard"], said).toContain(unclear.refused(accept)?.code);
     }
-    // A negative near the number rejects it rather than gives it (R391-3).
     for (const said of ["No, it is not 66.", "66, no. It is not 66.", "66 isn't right.", "I don't think it's 66.", "No 66.", "66\nThat is wrong."]) {
       const negative = opened();
       negative.child(said);
       expect(["answer_not_committed", "answer_not_heard"], said).toContain(negative.refused(accept)?.code);
     }
-    // Doubt or an uncommitted form is never accepted as right: Maya confirms it first (R391-5).
     for (const said of ["Maybe 66.", "Is it 66?", "66 or something.", "66, I am unsure.", "66, scratch that.", "66 is incorrect.", "I reject 66.", "66. I withdraw it.", "66, I doubt it.", "66, that is false.", "I reject this answer:\n66", "Maybe\n66", "I would say 66.", "Suppose: 66.", "66\nI changed my mind.", "66 because I changed my mind.", "Maybe\n\n66", "I reject this answer:\n\n66", "66, I take this back.", "66\nI am taking it back.", "66\nErase that.", "66 because I want to change my answer."]) {
       const doubt = opened();
       doubt.child(said);
       expect(["answer_not_committed", "answer_not_heard"], said).toContain(doubt.refused(accept)?.code);
     }
-    // One before any number takes nothing back.
     const before = opened();
     before.child("No idea how. I got 66.");
     before.maya(accept);
     expect(before.session.lastResult).toBe("right");
-    // A correction still wins when a number follows it, or when it stands alone.
     const fixed = opened();
     fixed.child("65 because six tens, no wait, 66.");
     fixed.maya(accept);
@@ -1106,7 +1061,6 @@ describe("the child's final answer, with an explanation after it (D-199)", () =>
     dropped.child("66... no, I don't know.");
     expect(["answer_not_committed", "answer_not_heard"]).toContain(dropped.refused(accept)?.code);
 
-    // A step answer inside the explanation still counts as that step.
     const step16 = opened();
     step16.child("I got 66 because seven and nine make sixteen.");
     step16.maya({ ...accept, reading: { answers: [{ value: num(16), step: "ones", verdict: "right" }, right66] } });
@@ -1124,7 +1078,6 @@ describe("the final step after two wrong final answers (D-199)", () => {
   const wrongFinal = (value: number) => ({ answers: [{ value: num(value), step: "result", verdict: "wrong" as const }] });
   const finalHelp: Draft = { act: "guide", step: "result", level: 0, parts: [ln("step.invite", { step: "result" })] };
 
-  /** A call where the child has done every column: the final step is next, with its help line said once. */
   function columnsDone() {
     const c = opened();
     c.child("Seven plus nine is sixteen.");
@@ -1153,7 +1106,6 @@ describe("the final step after two wrong final answers (D-199)", () => {
     c.child("67."); c.maya({ ...finalHelp, reading: wrongFinal(67) });
     c.tick(540); c.child("65.");
     c.maya({ act: "close", parts: [ln("close.stuck"), ln("close.together")], reading: wrongFinal(65) });
-    // In the closing minute the call ended because time ran out, not because the child stopped (#749).
     expect(c.session).toMatchObject({ solved: null, finalMisses: 2, outcome: { reason: "time_limit" } });
   });
 
@@ -1165,7 +1117,6 @@ describe("the final step after two wrong final answers (D-199)", () => {
     expect(one.session.finalMisses).toBe(1);
     expect(one.next.acts).not.toEqual(["give_answer"]);
 
-    // Two wrong final answers before the columns are done do not count: the help stays on the ones.
     const early = opened();
     early.child("56.");
     early.maya({ act: "guide", step: "ones", level: 0, parts: [ln("check.not_yet", { step: "result" }), ln("step.invite", { step: "ones" })], reading: wrongFinal(56) });

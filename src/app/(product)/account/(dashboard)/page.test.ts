@@ -62,7 +62,6 @@ const start = vi.hoisted(() => ({
 vi.mock("@/lib/test-attempt-server", () => ({
   parentStartStates: async () => new Map([["c1", start.state]]),
 }));
-// UNI-333: the family's own v2 attempts, folded in by the real rules (account-state.ts).
 const v2 = vi.hoisted(() => ({ attempts: [] as import("@/lib/assessment-v2-attempt/account-state").V2ChildAttempt[], resumable: true }));
 vi.mock("@/lib/assessment-v2-attempt/account-state-server", async () => {
   const { foldV2States } = await import("@/lib/assessment-v2-attempt/account-state");
@@ -76,12 +75,10 @@ vi.mock("@/lib/supabase-auth", () => {
   const client = {
     from: (table: string) => ({
       select: (columns: string) => {
-        // Return only selected fields, so a missing postal projection fails this test.
         const rows: Record<string, Record<string, unknown>[]> = {
           parents: [{ name: "Alex Family", email: "alex@example.com", postal: family.postal, time_zone: family.timeZone }],
           children: [{ id: "c1", parent_id: "p1", created_at: "2021-01-01", first_name: "Asha", grade: 3, province: "BC", country: null, subdivision: null }, ...(family.olderChild ? [{ id: "z-old", parent_id: "p1", created_at: "2020-01-01", first_name: "Sam", grade: 4, province: "ON", country: null, subdivision: null }] : [])],
           reports: family.report ? [{ id: "r1", child_id: "c1", adaptive_version: family.reportVersion }] : [],
-          // Both children have a test, so the goals step (D-325) does not stop the start screen.
           assessments: [{ child_id: "c1" }, { child_id: "z-old" }],
           card_setups: family.card ? [{ card_saved_at: "2026-11-01T00:00:00Z" }] : [{ card_saved_at: null }],
           child_plan_states: plan.ended ? [{ parent_id: "p1", child_id: "c1", kind: "ended", next_charge_at: null, ends_at: null, monthly_cents: 7999, ending_free: false }] : [],
@@ -247,7 +244,6 @@ it("shows no goal sentence once the child has a shipped workbook, and reads only
   } finally {
     mayaNotice.books = [];
   }
-  // The loader is told to skip a child with a shipped workbook (the real one is never called for it).
   expect(loadProgress.mock.lastCall?.[2]).toEqual([]);
   expect(out).not.toContain("We can help");
 });
@@ -298,13 +294,10 @@ it.each([
   }
 });
 
-// The golden file was written from the page before the dashboard existed (#551). It may change only with a change to
-// Parent home itself.
 it("gives a family the switch does not open to today's Parent home, byte for byte", async () => {
   family.card = true;
   family.olderChild = true;
   scanning.enabled = true;
-  // Half an hour after Asha's test: her report is not late yet (#771).
   vi.useFakeTimers({ toFake: ["Date"], now: Date.parse("2026-10-19T04:59:00Z") });
   let out: string;
   try {
@@ -315,12 +308,10 @@ it("gives a family the switch does not open to today's Parent home, byte for byt
   await expect(out).toMatchFileSnapshot("./parent-home.golden.html");
   expect(out).toContain('href="/account/referrals">Family referrals</a>');
   expect(out).not.toContain("pd-");
-  // #560: the Overview is never read or shown for this family.
   expect(overview.reads).toBe(0);
   expect(out).not.toContain("po-");
 });
 
-// #771: with no report an hour after the test, the line under the child says it is late, and asks the parent to write.
 it("says the report is late on today's Parent home an hour after the test, with no report", async () => {
   const render = async (at: string) => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.parse(at) });
@@ -365,7 +356,6 @@ describe("a child's v2 test on the account pages (UNI-333)", () => {
     const html = await account();
     expect(html).toContain("Continue test");
     expect(html).toContain('href="/account/test/c1"');
-    // The older v1 report stays reachable under the button.
     expect(html).toContain('href="/account/report/r1"');
   });
 
@@ -395,7 +385,6 @@ describe("a family the switch opens to", () => {
   };
   beforeEach(() => { family.olderChild = true; });
 
-  // #709: with the switch on, a stopped plan keeps this home; it still says why, in both of its views.
   it("tells a stopped family why, with the dashboard open, on the test-start view and the overview", async () => {
     try {
       planNote.closed = { reason: "payment_failed", child: "Asha" };
@@ -407,7 +396,6 @@ describe("a family the switch opens to", () => {
     } finally { planNote.closed = null; dashboard.value = null; }
   });
 
-  // #529: the notice card is for a family with Maya open, no agreement and a desk to open.
   it("shows the Maya notice card only when it is due and a child has a workbook, in both homes", async () => {
     const render = async () => renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({}) })));
     const card = 'href="/account/maya-notice">Read the notice';
@@ -419,7 +407,6 @@ describe("a family the switch opens to", () => {
       mayaNotice.due = false;
       expect(await render()).not.toContain(card);
       mayaNotice.due = true;
-      // The dashboard's test-start view returns early, so check it and the overview.
       dashboard.value = { children: [view("c1", "Asha")], remembered: null, pinSet: true, timeZoneSaved: true };
       expect(await render()).toContain(card);
       dashboard.value = { children: [{ ...view("c1", "Asha"), opensOn: "overview" }], remembered: null, pinSet: true, timeZoneSaved: true };
@@ -469,7 +456,6 @@ describe("a family the switch opens to", () => {
     expect(out).not.toContain("Latest note from Maya");
     expect(out).not.toContain("Maya this week");
     expect(out).not.toContain("Try Maya");
-    // Without the tab the same facts stay on the home page.
     dashboard.value = { children: [view("z-old", "Sam"), { ...asha, tabs: tabs.filter((t) => t !== "maya") }], remembered: null, pinSet: true, timeZoneSaved: true };
     const kept = renderToStaticMarkup(createElement("div", null, await Account({ params: Promise.resolve({}), searchParams: Promise.resolve({ child: "c1" }) })));
     expect(kept).toContain("Latest note from Maya");
@@ -601,13 +587,11 @@ describe("a family the switch opens to", () => {
       expect(out).not.toContain("po-ring");
       expect(out).toContain("Hundreds, tens and ones");
       expect(out).toContain("Since Asha started");
-      // The three counts, each number once, on its own button; the list opens on Needs help.
       expect(out).toMatch(/<b>2<\/b><span>Mastered<\/span>/);
       expect(out).toMatch(/<b>1<\/b><span>Learning<\/span>/);
       expect(out).toMatch(/<b>2<\/b><span>Needs help<\/span>/);
       expect(out).toContain("Needs help with");
       expect(out).toContain("Subtracting across a zero");
-      // One short line under a skill that has a sentence (#989), and nothing under one that has none: no filler, no icon beside it.
       expect(out).toContain("<small>Forgets to carry when adding. Back in the next workbook.</small>");
       expect(out).toContain("Subtracting across a zero</b></span></li>");
       expect(out).not.toMatch(/\b(?:she|her|hers|he|his|him)\b/i);
@@ -659,9 +643,7 @@ describe("a family the switch opens to", () => {
       expect(out).toContain('<div class="pa-sh"><h2>Highlights</h2></div>');
       expect(out.match(/class="po-hl-dot"/g)).toHaveLength(2);
       expect(out).toContain("Asha mastered even and odd this week.");
-      // After the skills list, so it is the last part of the Home.
       expect(out.indexOf("po-skill-list")).toBeLessThan(out.indexOf("Highlights"));
-      // No icon, pill or extra section beside them.
       const hl = out.slice(out.indexOf('class="pa-card po-hl"'));
       expect(hl).not.toMatch(/<svg|pa-tag|pill|badge/);
     });
@@ -702,7 +684,6 @@ describe("a family the switch opens to", () => {
       mayaNotice.books = [{ id: "w1", childId: "c1", number: 1, status: "shipped" }];
       try {
         const out = await render({ ...full(), week: null, workbook: null, scanPrompt: null, skills: null }, ["overview", "workbooks", "assessment", "account"]);
-        // The desk is on the name line here too, the one place the frame's header leaves its own out for (overviewDesk).
         expect(out).toContain('<div class="pd-name-row"><h1>Asha</h1><form class="pd-desk-form" action="/api/desk/open"');
         expect(out.match(/action="\/api\/desk\/open"/g)).toHaveLength(1);
         expect(out).toContain('id="pd-test"');

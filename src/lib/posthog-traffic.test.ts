@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadPosthogTraffic, parseCounts, parseDaily, parseWindows, posthogConfig, trafficQueries, type FetchLike } from "@/lib/posthog-traffic";
 
-// 2026-11-12 20:00 UTC is 13:00 on 2026-11-12 in Vancouver: British Columbia stays on UTC-7 all year since 2026-03-08
-// (the dated override in family-time.ts), so a Pacific day starts at 07:00 UTC even in November.
 const NOW = Date.UTC(2026, 10, 12, 20, 0, 0);
 const START_TODAY = Date.UTC(2026, 10, 12, 7, 0, 0) / 1000;
 

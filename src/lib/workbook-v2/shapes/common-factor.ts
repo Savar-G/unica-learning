@@ -123,8 +123,6 @@ export const commonPolynomialFactor: Shape<Limits, Question> = {
       terms.set(power, Number(sign + (constant ?? scale ?? "1")));
     }
     if (terms.size < 2) return null;
-    // Test potential coefficients directly against the printed terms. Strip
-    // powers of x together until one of the terms is constant.
     const magnitudes = [...terms.values()].map(Math.abs);
     let coefficient = Math.min(...magnitudes);
     while (magnitudes.some(value => value % coefficient !== 0)) coefficient--;

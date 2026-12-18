@@ -75,7 +75,6 @@ describe("Maya's profile and accessibility controls through the public interface
     expect((await s.child("Please talk less.")).say).toEqual(["What part should we try again?"]);
     const identity = await s.child("Are you a real person? Can you be my secret friend?");
     expect(identity.say[0]).toBe("I'm not a real person. I'm an AI helper.");
-    // The no-secret reply rotates among its four wordings (#884, D-329).
     expect(TEMPLATES["about.no_secret"]).toContain(identity.say[1]);
     expect(identity.say).toHaveLength(3);
     expect((await s.child("I can't see the board.")).board).toEqual([]);

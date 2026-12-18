@@ -2,7 +2,6 @@ import type { BookHistory } from "../build/book-history";
 import type { BookItem } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 
-/** One printed occurrence and the latest matching print on a strictly earlier sheet. */
 export interface EarlierSheetRepeat {
   itemId: string;
   predecessorId: string;

@@ -11,7 +11,6 @@ import { parentId, sessionClient } from "@/lib/supabase-auth";
 
 export const metadata = pageMetadata({ path: "/account/plan", title: "Your plan", description: "See or cancel your plan.", index: false });
 
-/** Each child's plan and its cancel button. The state comes from Stripe on every load. */
 export default async function PlanPage() {
   const db = await sessionClient();
   const parent = await parentId(db);
@@ -23,7 +22,6 @@ export default async function PlanPage() {
     parentDashboard(),
   ]);
   const zone = familyZone({ timeZone: family?.time_zone ?? null, postal: family?.postal ?? null, ...oldestChildRegion(kids ?? []) });
-  // A family with a stopped plan has no dashboard, and keeps its plan's controls and the way to its card here.
   const manage = !!dashboard || await planManagementAccess(parent);
   const pending = manage && plans ? await familyPendingControls(parent, plans.map(plan => plan.cardId)) : new Map();
   const note = await closedNoteFor(parent, !!dashboard), closed = note?.closed ?? null;

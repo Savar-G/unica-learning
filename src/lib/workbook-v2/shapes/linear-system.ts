@@ -39,7 +39,6 @@ function variablesOf(equations: readonly string[]): string[] {
   return SYSTEM_VARIABLE_PAIRS.includes(used.join("")) ? used : conventional;
 }
 
-/** Read integer equations already grouped with variables on the left. */
 function wholeEquations(equations: readonly string[], active: readonly string[]): number[][] | null {
   if (equations.length < 2 || equations.length > VARIABLES.length) return null;
   const matrix: number[][] = [];
@@ -61,9 +60,6 @@ function wholeEquations(equations: readonly string[], active: readonly string[])
   return matrix;
 }
 
-/** For a selected variable, the two-variable reader groups every other
- * variable under its other letter. The selected coefficient and constant
- * retain their values. Keep the original equations in the face. */
 function expandedEquation(equation: string, variables: readonly string[]): number[] | null {
   if (!/^[xyz0-9()+\-=]+$/.test(equation)) return null;
   const [left, right, extra] = equation.split("=");
@@ -169,7 +165,6 @@ function rowText(row: readonly Fraction[], variables = VARIABLES): string {
   return `${terms.join("").replace(/^\+/, "")}=${signed(row[row.length - 1])}`;
 }
 
-/** Eliminate using exact row operations. Keep the nonzero pivot rows for the worked answer. */
 function eliminate(matrix: readonly number[][], variables = VARIABLES) {
   const size = matrix.length;
   const rows = matrix.map(row => row.map(value => fraction(value, 1)));
@@ -227,7 +222,6 @@ function twoVariableQuestion(equations: readonly string[]) {
   return system && twoVariableSystem.readLimits({ systems: [system] }).ok ? { system } : null;
 }
 
-/** Recover the coefficients from the printed lines and compute the keys by column replacement. */
 function readPrinted(rows: readonly string[]) {
   const lines = rows.filter(row => !row.includes("□"));
   const guideAt = lines.findIndex(line => printedGuide(line) !== undefined);
@@ -356,7 +350,6 @@ export const linearSystem: Shape<Limits, Question> = {
     list: ({ systems, guide }) => systems.map(equations => ({ equations, ...(guide && { guide }) })),
     item: question => ({ question, answer: answer(question) }),
     difficulty: ({ equations }) => equations.length * 1000 + equations.join("").length,
-    // Every admitted integer-coefficient line fits the full prompt width. Size the answer by its longest key.
     width: question => 1000 * Math.max(...answer(question).parts.map(part => part.value.length)) + question.equations.join(";").length,
     form: ({ equations }) => String(equations.length),
   }),

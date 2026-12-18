@@ -1,5 +1,3 @@
-// Server-only gate of the v2 test (ASSESSMENT_V2_ENABLED, switch.ts): `on` opens it, `off` closes it, and otherwise
-// only a signed-in test family or admin may use it. Read on every request; never cached.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -9,7 +7,6 @@ import { assessmentV2Mode, assessmentV2Open } from "./switch";
 
 export interface AssessmentV2Access { open: boolean; parentId: string | null }
 
-/** The engine access switch. Start routes check the separate signup pause before creating an attempt. */
 export async function assessmentV2Access(
   env: Readonly<Record<string, string | undefined>> = process.env,
   deps: { signedIn?: () => Promise<string | null>; db?: SupabaseClient<Database> | null } = {},

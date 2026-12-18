@@ -3,7 +3,6 @@ import { BANKS, createAdaptiveSession, fillTemplate, MISCONCEPTIONS, submitAnswe
 
 const BANK = BANKS["6-7"].filter(t => t.grades.BC <= 9);
 const SEEDS = Array.from({ length: 400 }, (_, i) => i * 7919 + 3);
-// The number pad types digits and one decimal point, at most 12 keys (ANSWER_MAX in src/lib/test-api.ts).
 const TYPEABLE = /^(?=.{1,12}$)\d+(\.\d+)?$/;
 const valueOfChoice = (text: string): string => {
   const match = text.replace(/ /g, " ").match(/^(?:(\d+) )?(\d+)\/(\d+)$/);
@@ -20,7 +19,6 @@ describe.each(BANK.map((t) => [t.id, t] as const))("%s", (_, template) => {
       expect(q.readAloud.length, `seed ${seed}`).toBeGreaterThan(0);
       expect(q.wrong.length, `seed ${seed}`).toBeGreaterThan(0);
       for (const w of q.wrong) expect(MISCONCEPTIONS[w.misconception], `seed ${seed}: ${w.misconception}`).toBeDefined();
-      // An expression never breaks across lines on screen.
       for (const shown of [q.prompt, ...(q.choices ?? [])]) expect(shown, `seed ${seed}`).not.toMatch(/\d [+−×÷=] | [+−×÷=] \d/);
 
       if (q.format === "number") {
@@ -39,7 +37,6 @@ describe.each(BANK.map((t) => [t.id, t] as const))("%s", (_, template) => {
 
   it("the same seed gives the same question, and different seeds give at least 6 different questions", () => {
     expect(fillTemplate(template, 5)).toEqual(fillTemplate(template, 5));
-    // Same key as the session uses: the prompt and the set of choices.
     const variants = new Set(SEEDS.map((seed) => {
       const q = fillTemplate(template, seed);
       return `${q.prompt} ${[...(q.choices ?? [])].sort()}`;

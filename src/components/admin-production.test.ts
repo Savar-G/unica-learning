@@ -54,7 +54,7 @@ describe("the Production board", () => {
   it("counts real books in the tracker and marks the stages that need the team in words", () => {
     const t = text(html());
     expect(t).toContain("4 books by stage");
-    expect(t.match(/Needs you/g)?.length).toBeGreaterThanOrEqual(3); // two tracker stages and the group heading
+    expect(t.match(/Needs you/g)?.length).toBeGreaterThanOrEqual(3);
     expect(html()).toContain('href="/admin/workbooks?stage=review"');
   });
 

@@ -1,5 +1,3 @@
-// /rewards: the rewards program as a letter to parents (D-078, variant D of round r10 on branch site/rewards-prototype).
-// Linked from the "Daily practice, rewarded" card on the home page and the footer. Uses the site nav and footer.
 import { BRAND } from "@/lib/site";
 import { EARN, POINTS_PER_MONTH, PRIZES, REWARDS_FAQ, points } from "@/lib/rewards";
 import { Eyebrow, Faq, Nav as NavBar } from "@/ds";
@@ -9,7 +7,6 @@ import { Footer, START_LABEL } from "@/components/sections";
 import { Rise } from "./drawn";
 import "./rewards.css";
 
-// Home-page section links, made absolute so they work from this page.
 const LINKS = [
   { label: "How it works", href: "/#how" },
   { label: "Curriculum", href: "/curriculum" },

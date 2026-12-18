@@ -7,8 +7,6 @@ import { resultsDeck, type DeckInput } from "@/lib/results-deck";
 import { ResultsDeckView } from "@/components/results-deck";
 import type { TestRow } from "@/lib/admin-store";
 
-// The deck for a results call: this report's child first, then each sibling's latest finished report, read with the
-// admin's session. Real pages show only from a Workbook 1 draft planned from that report's test.
 async function deckInputs(admin: AdminSession, id: string) {
   const reader = adminReportReader(admin);
   const first = await loadReportView(reader, id);

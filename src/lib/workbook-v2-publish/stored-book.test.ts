@@ -15,8 +15,6 @@ import { PARENT, fullRequest } from "./publish.fixtures";
 import { readSavedInput, STORED_BOOK } from "./replay";
 import { readSealedBook, SEALED_APPROVAL_MISMATCH, SEALED_INPUT_MISMATCH, SEALED_SNAPSHOT_MISMATCH } from "./stored-book";
 
-// An issued book is read as its publisher sealed it: when the snapshot, the input hash and the approval of its saved input
-// match its book row, no print rule runs again. A new book keeps every rule.
 const native = nativeApprovedInput();
 const row = (o: Partial<{ snapshotId: string; snapshotHash: string; inputHash: string }> = {}) =>
   ({ snapshotId: native.snapshotId, snapshotHash: native.snapshotHash, inputHash: native.inputHash, ...o });
@@ -25,7 +23,6 @@ const asSaved = (raw: unknown): SavedInput => {
   if (typeof saved === "string") throw new Error(saved);
   return saved;
 };
-/** The saved input after a change to its snapshot or book, with the hashes of its row still those of the issued book. */
 const changed = (change: (copy: typeof native.saved) => void) => {
   const copy = structuredClone(native.saved);
   change(copy);

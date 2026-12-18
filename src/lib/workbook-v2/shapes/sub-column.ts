@@ -1,6 +1,3 @@
-// Column subtraction: a top number of 1 to 4 digits, and a lower one that is not more. A place that cannot subtract gets
-// ten from the nearest place above it that has something to give. Over zeros the ten is handed down place by place, so
-// each place gives one time at most and 4 digits have 3 borrows at most. No zero in front of the answer is written.
 import { pick } from "../hash";
 import type { Answer, Step, StepMark } from "../contract";
 import {
@@ -11,19 +8,14 @@ import { wholeNumber, type Item, type Range, type Shape } from "./shape";
 
 export interface SubColumnLimits extends NumberLimits {
   difference: Range;
-  /** How many places give a ten. */
   borrows: Range;
   borrowFromTens: Range;
   borrowFromHundreds: Range;
   borrowFromThousands: Range;
-  /** A borrow that a zero of the top number must get first from the place above (302 - 147), and one over two zeros. */
   acrossZero: Word;
   acrossTwoZeros: Word;
-  /** A column with the same printed digit twice. */
   equalDigits: Word;
-  /** The answer 0. */
   zeroAnswer: Word;
-  /** An answer with fewer digits than the top number. */
   shorterAnswer: Word;
 }
 export type SubColumnQuestion = ColumnQuestion;
@@ -42,7 +34,6 @@ const UNITS = ["one", "ten", "hundred", "thousand"];
 const count = (n: number, place: number): string => `${n} ${UNITS[place]}${n === 1 ? "" : "s"}`;
 const onTop = (mark: "cross-out" | "borrow", place: number, n: number): StepMark => ({ mark, row: "top", place, digit: String(n) });
 
-/** The top number of a place and the place that gives to it, after a borrow from `from`. It changes the numbers. */
 function borrow(top: number[], from: number): Step {
   const [shown, given] = [top[from], top[from] - 1];
   top[from] = given;
@@ -53,7 +44,6 @@ function borrow(top: number[], from: number): Step {
   };
 }
 
-/** One column: the borrows before it, what the top place shows then, and its own step. */
 interface Column { borrows: Step[]; top: number; low: number | undefined; value: number }
 
 function columns({ a, b }: SubColumnQuestion): Column[] {
@@ -69,12 +59,10 @@ function columns({ a, b }: SubColumnQuestion): Column[] {
   });
 }
 
-/** The answer is what the columns leave, with no zero in front. */
 const valueOf = (all: readonly Column[]): string => all.map(({ value }) => value).reverse().join("").replace(/^0+(?=\d)/, "");
 const answer = (q: SubColumnQuestion): Answer => wholeNumber(valueOf(columns(q)));
 const item = (question: SubColumnQuestion): Item<SubColumnQuestion> => ({ question, answer: answer(question) });
 
-/** Reads the two printed rows as whole numbers and subtracts these, with no look at a column. */
 function solveAgain(rows: readonly string[]): Item<SubColumnQuestion> | null {
   const [top, low, ...more] = rows;
   if (more.length > 0 || !/^[1-9][0-9]{0,3}$/.test(top ?? "") || !/^-[1-9][0-9]{0,3}$/.test(low ?? "")) return null;
@@ -87,7 +75,6 @@ function steps(q: SubColumnQuestion): Step[] {
   const value = valueOf(all);
   const working = all.flatMap(({ borrows, top, low, value: left }, place): Step[] => {
     const isWritten = place < value.length;
-    // A first digit that became 0 has nothing below it and nothing to write.
     if (!isWritten && low === undefined) return borrows;
     const line = low === undefined ? String(top) : `${top} - ${low} = ${left}`;
     const isBare = isWritten && low !== undefined && place === all.length - 1;

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { ADMIN_NAV, ADMIN_NAV_ITEMS, adminFolderOf, adminSectionForPath, isFolder } from "@/lib/admin-nav";
 
-// The admin sidebar (D-313): its folders in the decided order, and which item every admin address highlights.
-
 describe("the admin sidebar", () => {
   it("has the decided folders and items, in order", () => {
     expect(ADMIN_NAV.map((e) => (isFolder(e) ? [e.folder, e.items.map((i) => i.label)] : e.label))).toEqual([

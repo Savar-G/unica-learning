@@ -1,7 +1,6 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 
-// #556, review of PR #602: only the parent's own delete stopped the plans, so only it promises no more charges.
 const s = vi.hoisted(() => ({ cookie: undefined as string | undefined, parent: null as string | null, state: null as string | null, fail: false }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (s.cookie === undefined ? undefined : { value: s.cookie }) }) }));
@@ -25,7 +24,6 @@ it("after the parent's own delete, a signed-out browser with the cookie says onl
   const html = await text();
   expect(html).toContain(BROWSER);
   expect(html).not.toContain(PROMISE);
-  // Review round 4: the cookie does not prove the deletion finished, nor whose browser session this is.
   expect(html).not.toContain("was deleted");
   expect(html).not.toContain(OWN);
   expect(html).not.toContain("your children");
@@ -42,7 +40,6 @@ it("promises it to a signed-in parent only when their own request row says the p
   expect(queued).toContain(OWN);
 });
 it("never uses another family's cookie for a signed-in parent with no request (review round 3)", async () => {
-  // Family A deleted on this browser; family B signs in on it and opens the page.
   s.cookie = "1";
   s.parent = "b";
   s.state = null;

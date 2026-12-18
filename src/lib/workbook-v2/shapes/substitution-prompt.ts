@@ -1,4 +1,3 @@
-// Parse the assignments in a substitution question and build its numeric expression.
 const assignment = /([a-z]) = (-?(?:[1-9]\d?\/[1-9]\d?|[1-9]\d?)|0)/;
 const promptPattern = new RegExp(`^At ${assignment.source}(?:, ${assignment.source})?, (.+)$`);
 

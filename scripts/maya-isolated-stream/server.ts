@@ -38,7 +38,6 @@ export async function startServer(assets: Map<string, { type: string; data: Uint
       }
       const data = JSON.parse(body || "{}");
       if (url.pathname === "/local/reset") {
-        // Drain the prior synthetic request before replacing its private store.
         await harness.close(); harness = createHarness(); json(res, harness.state()); return;
       }
       if (url.pathname === "/local/arm" && ["normal", "pending", "confirmed"].includes(data.mode)) {
@@ -57,7 +56,6 @@ export async function startServer(assets: Map<string, { type: string; data: Uint
       if (url.pathname !== "/api/desk/chat") { json(res, { error: "not_found" }, 404); return; }
       const action = data as Action;
       active = action.type === "child" ? res : active;
-      // JSON clients use the same adapter without a sentence callback.
       const ran = action.type === "child" && req.headers.accept?.includes(CHAT_STREAM_TYPE)
         ? await chatStream(say => harness.run(action, say)) : { reply: await harness.run(action) };
       if ("failed" in ran) throw ran.failed;
@@ -82,7 +80,6 @@ export async function startServer(assets: Map<string, { type: string; data: Uint
   return { server, url: expected, async close() { await harness.close(); server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); } };
 }
 
-// The launcher passes only paths to its own generated assets. No request can select a filesystem path.
 export async function launch(directory: string, port: number) {
   const assets = new Map<string, { type: string; data: Uint8Array }>();
   for (const [url, name, type] of [["/", "index.html", "text/html"], ["/client.js", "client.js", "text/javascript"], ["/client.css", "client.css", "text/css"], ["/desk/maya.webp", "maya.webp", "image/webp"]]) {

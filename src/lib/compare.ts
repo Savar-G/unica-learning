@@ -1,7 +1,3 @@
-// The comparison facts behind the home "How we compare" section (D-219) and the /compare page (D-114).
-// Categories only, never a competitor name (D-064). Every fact is backed by .design/research/competitors-2026-10.md
-// and .design/research/compare-page-2026-10-16.md; re-check them before editing. A full mark is yes, a half mark is
-// partly, an empty mark is no.
 import { BRAND, PLANS, cad } from "@/lib/site";
 
 export type Mark = "yes" | "part" | "no";
@@ -10,7 +6,6 @@ export type RowId = "personal" | "plan" | "help" | "gaps" | "paper" | "home";
 
 export const MARK_LABEL: Record<Mark, string> = { yes: "Yes", part: "Partly", no: "No" };
 
-/** Column order on /compare. `short` is the phone switch label. */
 export const OPTIONS: { id: OptionId; name: string; short: string }[] = [
   { id: "tutor", name: "Private tutor", short: "Tutor" },
   { id: "centre", name: "Learning centre", short: "Centre" },
@@ -81,8 +76,6 @@ export const ROWS: { id: RowId; label: string; cells: Record<OptionId, [Mark, st
   },
 ];
 
-/** Big number, then its unit, all a month so they compare. Tutors: 1 hour a week at $40-$100 is about $173-$433 a month
- *  (x 4.33). Learning centres: BC centre pages list about $170-$220 per subject a month (2026-10-16). */
 export const COST: Record<OptionId, [string, string]> = {
   tutor: ["About $170-$430", "a month, for 1 hour a week"],
   centre: ["About $200", "a month, per subject"],
@@ -90,7 +83,6 @@ export const COST: Record<OptionId, [string, string]> = {
   us: [`CAD ${cad(PLANS.one.price)}`, "a month, delivery included"],
 };
 
-/** One block per option on /compare: what it does well, what is harder, and what Unica does instead. */
 export const ONE_BY_ONE: { id: Exclude<OptionId, "us">; tag: string; title: string; summary: string; goodTitle: string; good: string[]; hardTitle: string; hard: string[]; us: string[] }[] = [
   {
     id: "tutor",

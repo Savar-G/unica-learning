@@ -1,5 +1,3 @@
-// Disposable checkout cluster only. Install the production tables and lease functions
-// needed here and by workbook_route_lease.sql, without the rest of the publishing stack.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 
@@ -68,7 +66,6 @@ module.exports = async function workbookLease({ db, migration, race: { other, co
     assert.deepEqual(await state(), before, args[0]);
   }
 
-  // A repeated page save acknowledges the request but keeps the first bytes.
   assert.equal(await owner("save_workbook_run_frame", { source: "new" }), true);
   for (const source of ["new", "replayed"]) assert.equal(await owner("save_workbook_run_page", 1, { number: 1, source }), true);
   assert.deepEqual((await db.query("select frame from workbook_run_frames where run_id=$1", [run])).rows, [{ frame: { source: "new" } }]);

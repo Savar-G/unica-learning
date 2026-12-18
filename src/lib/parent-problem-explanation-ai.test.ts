@@ -4,7 +4,6 @@ import { EXPLANATION_MAX_BYTES, EXPLANATION_MAX_TOKENS, EXPLANATION_MODEL } from
 const request = { name: "parent_problem_explanation", system: "Use the stored answer.", content: [{ type: "text" as const, text: "Stored answer: 42" }], schema: { type: "object" }, maxTokens: EXPLANATION_MAX_TOKENS, effort: "low" as const };
 const valid = { steps: ["Add the ones."], say: "Start with the ones." };
 const response = (usage: unknown = { cost: 0.0002, prompt_tokens: 100, completion_tokens: 40 }) => Response.json({ model: EXPLANATION_MODEL, choices: [{ finish_reason: "stop", message: { content: JSON.stringify(valid) } }], usage });
-// Synthetic key, intercepted transport. No provider or credential access.
 const env = { PARENT_EXPLANATION_API_KEY: "synthetic-key-never-network", OPENROUTER_API_KEY: "another-feature-key-must-not-be-used", AI_MODEL: "must-not-be-used" };
 it("uses a separate bounded model and reserves independently before every shared-client retry", async () => {
   const order: string[] = [], costs: (number | null)[] = []; let calls = 0;

@@ -1,4 +1,3 @@
-// Workbook placement uses assessment evidence without changing the assessment report's working level.
 import { GRADE_1_2_BANK } from "@/lib/assessment/bank";
 import { fillTemplate, sameQuestion } from "@/lib/assessment/question-template";
 import type { Answer, Question } from "@/lib/assessment/types";

@@ -1,9 +1,9 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+const newest = vi.hoisted(() => ({ lower: vi.fn() }));
+vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: newest.lower }));
 
-// UNI-408: "Approve" on a v2 draft, through the real ship module and its Supabase store, over a stand-in for the one
-// service function it calls (approve_v2_workbook). Admins only (404), the site's own origin, refusals as 409.
 const h = vi.hoisted(() => ({
   admin: true as boolean,
   answer: { data: null, error: null } as { data: unknown; error: { message: string } | null },
@@ -13,19 +13,20 @@ vi.mock("@/lib/admin-store", () => ({
   adminSession: async () => (h.admin ? { userId: "00000000-0000-4000-8000-0000000000ad", email: "admin@example.com" } : null),
 }));
 vi.mock("@/lib/supabase-auth", () => ({
-  adminClient: () => ({ rpc: async (name: string, args: Record<string, unknown>) => { h.calls.push({ name, args }); return h.answer; } }),
+  adminClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { child_id: "child-1", levels: [3] }, error: null }) }) }) }), rpc: async (name: string, args: Record<string, unknown>) => { h.calls.push({ name, args }); return h.answer; } }),
 }));
 
 import { POST } from "./route";
 
 const BOOK = "00000000-0000-4000-8000-0000000000B2";
 const AT = "2026-12-08T18:00:00.000Z";
-const approve = (o: { origin?: string; id?: string } = {}) => POST(new Request(`https://unicalearning.com/api/admin/workbooks/${o.id ?? BOOK}/approve`, {
-  method: "POST", headers: { origin: o.origin ?? "https://unicalearning.com", "content-type": "application/json" }, body: "{}",
+const approve = (o: { origin?: string; id?: string; body?: string } = {}) => POST(new Request(`https://unicalearning.com/api/admin/workbooks/${o.id ?? BOOK}/approve`, {
+  method: "POST", headers: { origin: o.origin ?? "https://unicalearning.com", "content-type": "application/json" }, body: o.body ?? "{}",
 }), { params: Promise.resolve({ id: o.id ?? BOOK }) } as never);
 
 beforeEach(() => {
   h.admin = true; h.calls = [];
+  newest.lower.mockReset().mockResolvedValue(null);
   h.answer = { data: { status: "approved", workbookId: BOOK.toLowerCase(), at: AT }, error: null };
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -68,4 +69,22 @@ it("answers 503 on a database error or an answer of another shape", async () => 
   expect((await approve()).status).toBe(503);
   h.answer = { data: { status: "approved", workbookId: BOOK.toLowerCase() }, error: null };
   expect((await approve()).status).toBe(503);
+});
+
+it("approves nothing for a child placed lower since, until the placed level is typed", async () => {
+  newest.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
+  for (const body of ["", "{}", "null", JSON.stringify({ placedLevel: "" }), JSON.stringify({ placedLevel: "Level 3" }), JSON.stringify({ placedLevel: true }), JSON.stringify({ confirm: true })]) {
+    const res = await approve({ body });
+    expect(res.status, body).toBe(409);
+    expect(await res.json()).toEqual({ ok: false, confirmLevel: "Level 2" });
+  }
+  expect(h.calls).toEqual([]);
+  expect((await approve({ body: JSON.stringify({ placedLevel: "Level 2" }) })).status).toBe(200);
+  expect(h.calls).toHaveLength(1);
+});
+
+it("approves nothing when the newest test cannot be read, even with the level typed", async () => {
+  newest.lower.mockRejectedValue(new Error("down"));
+  expect((await approve({ body: JSON.stringify({ placedLevel: "Level 2" }) })).status).toBe(503);
+  expect(h.calls).toEqual([]);
 });

@@ -1,5 +1,3 @@
-// Two invented shapes that no book uses: one with a listed space and limits that interact, and one with a space that is
-// too large to list. They show how a shape registers, and the tests of the harness break them.
 import type { Step } from "../contract";
 import { pick } from "../hash";
 import type { Item, Shape } from "../shapes";
@@ -11,17 +9,13 @@ import { neverLimit, rangeLimit, step, wholeAnswer, type Limits, type Rows, type
 const r = (min: number, max: number): Range => ({ min, max });
 const within = (n: number, range: Range) => n >= range.min && n <= range.max;
 
-/** The marks that write the digits of a number, the first of them (the ones of the number) at a place. */
 const writing = (digits: string, place: number): Step["marks"] => [...digits].reverse().map((digit, i) => ({ mark: "write", place: place + i, digit }));
 
-/** Reads limits that are ranges, and "never" or "allowed" for the rest. */
 function readAll(raw: unknown, bounds: Record<string, Range>, words: readonly string[], count: (limits: never) => number): ReturnType<Shape["readLimits"]> {
   const limits = readLimitFields(raw, bounds, Object.fromEntries(words.map((word) => [word, ["never", "allowed"]])));
   if (typeof limits === "string") return { ok: false, problem: limits };
   return count(limits as never) > 0 ? { ok: true, limits } : { ok: false, problem: "no question meets these limits" };
 }
-
-// A 1-digit or 2-digit number plus a 1-digit number. `sum` and `a` limit the same questions.
 
 export interface AddLimits { a: Range; b: Range; sum: Range; carry: Range; roundSum: "never" | "allowed" }
 export interface AddQuestion { a: number; b: number }
@@ -30,7 +24,6 @@ const ADD_BOUNDS = { a: r(1, 30), b: r(1, 9), sum: r(2, 39), carry: r(0, 1) };
 const carries = ({ a, b }: AddQuestion) => (a % 10) + b >= 10;
 export const addItem = ({ a, b }: AddQuestion): Item<AddQuestion> => ({ question: { a, b }, answer: wholeNumber(a + b) });
 
-/** The lists so far: the tests ask for the same few again and again. */
 const listed = new Map<string, readonly Readonly<AddQuestion>[]>();
 
 export function addQuestions(l: AddLimits): readonly Readonly<AddQuestion>[] {
@@ -91,7 +84,6 @@ export const ADD_WIDE = { a: r(1, 30), b: r(1, 9), sum: r(2, 39), carry: r(0, 1)
 export const ADD_SIX: Limits = { ...ADD_WIDE, a: r(21, 22), b: r(2, 4) };
 export const ADD_ONE: Limits = { ...ADD_WIDE, a: r(7, 7), b: r(8, 8) };
 
-/** Counts up, one at a time. */
 function countUp(from: number, steps: number): number {
   let at = from;
   for (let i = 0; i < steps; i++) at += 1;
@@ -149,21 +141,17 @@ export const addRegistration: ShapeRegistration = {
   refusedRows: [{ name: "nothing", rows: [] }, { name: "another sign", rows: ["2", "×3"] }, { name: "a number that is too large", rows: ["31", "+3"] }],
 };
 
-// Subtraction from a 3-digit number: about 90,000 questions, so that nothing lists them.
-
 export interface LessLimits { a: Range; b: Range; left: Range }
 export interface LessQuestion { a: number; b: number }
 
 export const LESS_WIDE = { a: r(100, 999), b: r(1, 99), left: r(1, 998) } as const;
 export const LESS_SMALL = { a: r(500, 503), b: r(40, 60), left: r(440, 460) } as const;
 const lessItem = (a: number, b: number): Item<LessQuestion> => ({ question: { a, b }, answer: wholeNumber(a - b) });
-/** The top numbers that go with one lower number. */
 const topsOf = (l: LessLimits, b: number): Range => r(Math.max(l.a.min, b + l.left.min), Math.min(l.a.max, b + l.left.max));
 const lowersOf = (l: LessLimits) => Array.from({ length: l.b.max - l.b.min + 1 }, (_, i) => l.b.min + i).filter((b) => topsOf(l, b).max >= topsOf(l, b).min);
 const sizeOf = ({ min, max }: Range) => max - min + 1;
 const countLess = (l: LessLimits) => lowersOf(l).reduce((sum, b) => sum + sizeOf(topsOf(l, b)), 0);
 
-/** Questions whose steps are written by hand, so that a mistake in the production writer does not change them. */
 export const BY_HAND = [
   { a: 200, b: 5, steps: [step("borrow 1 hundred, 2 hundreds become 1 hundred", "x2@2 b1@2 b10@1"), step("borrow 1 ten, 10 tens become 9 tens", "x10@1 b9@1 b10@0"), step("10 - 5 = 5, write 5", "w5@0"), step("9, write 9", "w9@1"), step("1, write 1", "w1@2"), step("195")] },
   { a: 501, b: 47, steps: [step("borrow 1 hundred, 5 hundreds become 4 hundreds", "x5@2 b4@2 b10@1"), step("borrow 1 ten, 10 tens become 9 tens", "x10@1 b9@1 b11@0"), step("11 - 7 = 4, write 4", "w4@0"), step("9 - 4 = 5, write 5", "w5@1"), step("4, write 4", "w4@2"), step("454")] },
@@ -192,7 +180,6 @@ export const lessShape: Shape<LessLimits, LessQuestion> = {
     const [a, b] = [Number(top), Number(low.slice(1))];
     return { question: { a, b }, answer: wholeNumber(a + -b) };
   },
-  // The harness works a subtraction in columns on its paper, so the steps and those of the reader come from sub.column.
   steps: (question) => byHand(question.a, question.b) ?? subColumn.steps(question),
   difficulty: ({ b }) => b,
   difficultyRange: (limits) => ({ easiest: lowersOf(limits)[0], hardest: lowersOf(limits).at(-1) ?? 0 }),
@@ -204,7 +191,6 @@ export const lessShape: Shape<LessLimits, LessQuestion> = {
   face: ({ a, b }) => ({ kind: "column", top: String(a), sign: "-", bottom: String(b) }),
 };
 
-/** For each top number in turn: the lower numbers that go with it. The shape goes the other way. */
 function pairsOf(l: Limits): { a: number; low: number; high: number }[] {
   const { a, b, left } = l as unknown as LessLimits;
   const pairs = [];

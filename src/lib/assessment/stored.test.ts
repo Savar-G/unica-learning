@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { checked } from "@/lib/assessment/scripted-child";
 import { createSession, nextQuestion, restoreSession, storedTest, submitAnswer, testStep, type Session, type Submission } from "@/lib/assessment";
 
-// The server keeps the drawn test and the answers in the database, then rebuilds the session on every request (#64).
-// A child who gets every other question right, so the test routes and marks a mix.
 function answerAll(session: Session) {
   const submissions: Submission[] = [];
   for (let step = testStep(session); step.status === "question"; step = testStep(session)) {
@@ -42,7 +40,6 @@ describe("the step the browser receives", () => {
   it("never carries the answer, the coded wrong answers or their misconceptions", () => {
     for (let seed = 1; seed <= 40; seed++) {
       const { session } = answerAll(createSession({ grade: 3 + (seed % 3) as 3 | 4 | 5, province: "BC" }, seed));
-      // Replay to see every step the child saw.
       let s = restoreSession(storedTest(session), []);
       for (const a of session.answers) {
         const step = testStep(s);

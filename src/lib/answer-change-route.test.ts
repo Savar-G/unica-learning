@@ -3,8 +3,6 @@ import { checked } from "@/lib/assessment/scripted-child";
 import { createSession, nextQuestion, restoreSession, startAttempt, storedTest, submitAnswer, type Question, type Submission } from "@/lib/assessment";
 import { memoryAttemptStore } from "@/lib/test-attempt-memory";
 
-// #249: PUT /api/account/assessments/[id]/answers changes an answer the child went back to. The route reads the same
-// body as an answer, with `workChanged`, and only translates the module's result. The module's store is the in-memory one.
 vi.mock("server-only", () => ({}));
 
 let memory: ReturnType<typeof memoryAttemptStore>;
@@ -19,11 +17,9 @@ const P1 = "5e55a000-0000-4000-8000-000000000001";
 const CHILD = "c41d0000-0000-4000-8000-000000000001";
 const TEST = "7e57a000-0000-4000-8000-000000000001";
 const ASHA = { grade: 4, province: "BC" } as const;
-/** A small PNG drawing, as the screen sends it: base64. */
 const DRAWING = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]).toString("base64");
 
 beforeEach(() => {
-  // Asha's test (grade 4, seed 7) with 2 answers in.
   const test = storedTest(createSession(ASHA, 7));
   let session = restoreSession(test, []);
   const answers: Submission[] = [];
@@ -62,7 +58,6 @@ describe("PUT /api/account/assessments/[id]/answers (#249)", () => {
     expect(stored).toBeTruthy();
     expect((await changeRoute(request("PUT", { questionId: third.id, response: wrongTo(third), timeMs: 1_000, work: { text: "ignored" } }), params)).status).toBe(200);
     expect(memory.tests[0].answers[2]).toMatchObject({ workPath: stored, workText: "3 + 4" });
-    // #252: the drawing has no strokes, so its board opened empty; typed working alone changes only the typed working.
     expect((await changeRoute(request("PUT", { questionId: third.id, response: wrongTo(third), timeMs: 1_000, work: { text: "4 + 3" }, workChanged: true }), params)).status).toBe(200);
     expect(memory.tests[0].answers[2]).toMatchObject({ workPath: stored, workText: "4 + 3" });
     expect([...memory.drawings.keys()]).toEqual([stored]);

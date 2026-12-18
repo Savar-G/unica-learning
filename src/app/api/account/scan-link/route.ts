@@ -4,9 +4,6 @@ import { scanLinkStore } from "@/lib/scan-link-store";
 import { scanJson, scanSession } from "@/lib/scan-photo-server";
 import { isUuid } from "@/lib/workbook-content";
 
-// "Email me the link" on the Scan pages tab (#564): emails the page's address to the signed-in parent. The same checks
-// as every scan route (scanSession: a live session, and scanning released to this family, else the 404), then the
-// same-origin check of the scan routes. The email goes only to the parent's own address.
 const STATUS = { sent: 200, not_found: 400, too_many: 429, unsure: 502, failed: 502 } as const;
 
 export async function POST(request: Request) {

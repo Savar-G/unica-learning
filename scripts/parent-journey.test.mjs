@@ -1,4 +1,3 @@
-// Pure checks of the parent-journey pilot's fixture plan (UNI-412). The browser journey itself runs in its CI job.
 import assert from "node:assert/strict";
 import { readdirSync } from "node:fs";
 import test from "node:test";
@@ -14,7 +13,6 @@ test("every migration is applied exactly once, same-day dependencies first", () 
   const at = name => order.indexOf(name);
   assert.ok(at("20261105_card_update_lock.sql") < at("20261105_card_row_reconcile.sql"));
   assert.ok(at("20261010_add_parents_children.sql") < at("20261010_add_assessments.sql"));
-  // A date-only file sorts before timestamped files of the same day.
   assert.ok(at("20261108_plan_start_reread.sql") < at("20261108014727_scan_marking_cron.sql"));
   for (const name of CRON_FILES) assert.ok(order.includes(name), name);
   assert.throws(() => migrationOrder(migrations.filter(name => name !== "20261105_card_update_lock.sql")), /missing/);

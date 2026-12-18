@@ -1,8 +1,3 @@
-// What Maya's board shows for a Workbook v2 question (UNI-395): the printed layout (columns for +, - and ×, the bracket
-// for ÷) and, step by step, the marks code wrote in the question's worked steps (carries, cross-outs and borrows, quotient
-// digits, products, what is left, digits brought down). It is data only: the board draws it (UNI-392). No model writes a
-// mark. The plan is checked against the operation, so the board shows the workbook's own working, 1:1, or nothing.
-// A frame that would complete the answer is never given before the question is solved.
 import type { Operation } from "@/lib/question-package";
 import type { AnswerPart, Step, StepMark } from "@/lib/workbook-v2/contract";
 
@@ -10,15 +5,12 @@ export type V2BoardLayout =
   | { kind: "column"; op: "+" | "-" | "×"; top: string; bottom: string }
   | { kind: "bracket"; divisor: string; dividend: string };
 
-/** One mark on the board. `row` is the mark's own: for a column, the carry row, the top number or the answer line; for the bracket, 0 is the quotient and 1 on the work. */
 export interface V2BoardCell { mark: StepMark["mark"]; row: "carry" | "top" | "answer" | number; place: number; digit: string }
 
 export interface V2BoardPlan {
   version: 1;
   layout: V2BoardLayout;
-  /** The cells each worked step adds, in order. The answer step adds none. */
   steps: V2BoardCell[][];
-  /** The cells of each answer part (the quotient, then what is left): when all cells of a part are on the board, that part is shown. */
   answer: V2BoardCell[][];
 }
 
@@ -31,7 +23,6 @@ const cellOf = (m: StepMark): V2BoardCell =>
   "row" in m ? { mark: m.mark, row: m.mark === "cross-out" || m.mark === "borrow" ? "top" : m.row, place: m.place, digit: m.digit }
     : { mark: m.mark, row: m.mark === "carry" ? "carry" : "answer", place: m.place, digit: m.digit };
 
-/** The number the cells of one row spell, by place. Null when a place is missing or written twice. */
 function spelled(cells: readonly V2BoardCell[]): number | null {
   const byPlace = new Map<number, string>();
   for (const c of cells) {
@@ -49,7 +40,6 @@ function spelled(cells: readonly V2BoardCell[]): number | null {
 }
 
 const BRACKET_MARKS: ReadonlySet<StepMark["mark"]> = new Set(["quotient", "product", "rest", "bring-down"]);
-/** A mark as the contract writes it: column marks with no row, "top" only for cross-outs and borrows, a work row for the bracket. */
 function isMark(m: unknown): m is StepMark {
   if (!m || typeof m !== "object") return false;
   const { mark, place, digit, row } = m as Record<string, unknown>;
@@ -61,10 +51,6 @@ function isMark(m: unknown): m is StepMark {
 
 const sameCell = (a: V2BoardCell, b: V2BoardCell) => a.mark === b.mark && a.row === b.row && a.place === b.place && a.digit === b.digit;
 
-/**
- * The board plan of a v2 question, or null when it has no board form here: an operation other than whole-number
- * +, -, × or ÷, a mark the layout has no place for, or marks that do not spell code's answer.
- */
 export function v2BoardPlan(item: { workedSteps: readonly Step[]; parts: readonly Pick<AnswerPart, "name">[] }, operation: Operation | null): V2BoardPlan | null {
   if (!operation || !(operation.kind in COLUMN_OPS || operation.kind === "divide")) return null;
   const [a, b] = operation.operands as [number, number];
@@ -78,8 +64,6 @@ export function v2BoardPlan(item: { workedSteps: readonly Step[]; parts: readonl
     if (b < 1 || all.some(c => COLUMN_MARKS.has(c.mark))) return null;
     const quotient = all.filter(c => c.mark === "quotient");
     if (spelled(quotient) !== Math.floor(a / b)) return null;
-    // With a remainder area, the last work row is part of the answer too: what is left, and a digit brought down beside it
-    // when the last quotient digit is 0 (81 ÷ 4: "0" left, "1" brought down, so 1 is left).
     const left = all.filter(c => c.mark === "rest" || c.mark === "bring-down");
     const lastRow = Math.max(-1, ...left.map(c => c.row as number));
     const rest = item.parts.some(p => p.name === "remainder") ? left.filter(c => c.row === lastRow) : [];
@@ -96,14 +80,12 @@ export function v2BoardPlan(item: { workedSteps: readonly Step[]; parts: readonl
   return { version: 1, layout: { kind: "column", op, top: String(a), bottom: String(b) }, steps, answer: [answer] };
 }
 
-/** The cells on the board after the first `shown` worked steps. Null when they would complete any answer part before it is solved. */
 export function v2BoardFrame(plan: V2BoardPlan, shown: number, solved = false): V2BoardCell[] | null {
   const cells = plan.steps.slice(0, Math.max(0, shown)).flat();
   if (!solved && plan.answer.some(part => part.length > 0 && part.every(a => cells.some(c => sameCell(a, c))))) return null;
   return cells;
 }
 
-/** How many worked steps the board may show before the question is solved. */
 export function v2BoardSafeSteps(plan: V2BoardPlan): number {
   let shown = 0;
   while (shown < plan.steps.length && v2BoardFrame(plan, shown + 1) !== null) shown++;

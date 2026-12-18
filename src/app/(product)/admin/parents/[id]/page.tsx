@@ -23,30 +23,20 @@ import { PlanCancelRecovery } from "@/components/plan-cancel-recovery";
 import { openFamilyCancels } from "@/lib/plan-cancel-admin-server";
 import { chatFamilyState, chatSwitchText } from "@/lib/admin-maya-chat";
 
-/** Maya chat is for children in Grade 3 and up. */
 const CHAT_GRADE = 3;
 
-// One family (D-313, D-315): a head card (where the family is on the board's stages, the one next step for the team,
-// the contact), one card per child (latest test, current workbook, plan, Maya chat), the family's timeline, the tables
-// still worth comparing, then the team's actions with the deletion in its own danger area. A detail page: test families
-// always show here.
 export default async function ParentPage({ params, searchParams }: PageProps<"/admin/parents/[id]">) {
   const admin = await requireAdmin();
   const id = (await params).id;
-  // the family's stage and payment, the same way the dashboard works them out (D-099), from this family's rows only
-  // (familyDashboardRows: the dashboard's rows for one family, and Stripe asked about its cards only). The related reads
-  // run at once, but the family decides first: an unknown family is a 404 even when another read failed.
   if (!isUuid(id)) notFound();
   const now = new Date();
   const testRead = testAccountState(admin, id);
-  // UNI-408: the v2 list is read beside the test state, which the v2 state takes as it is (no second test_accounts read).
   const others = Promise.all([familyDashboardRows(admin, [id]), testRead, chatFamilyState(admin, id), openFamilyCancels(admin, id), familyProduction(admin, id, now), v2FamilyState(admin, id, testRead.then((t) => t.marked))]);
   others.catch(() => {});
   const family = await getParent(admin, id);
   if (!family) notFound();
   const [rows, test, chat, cancels, production, v2] = await others;
   const p = family.parent;
-  // The dashboard's own families and Needs you list: the next step uses the same rules (real families only).
   const d = buildDashboard(rows, "7d", now, { withTests: true });
   const f = d.families.find((x) => x.id === p.id) ?? null;
   const isTest = f?.test ?? (test.marked || test.admin);

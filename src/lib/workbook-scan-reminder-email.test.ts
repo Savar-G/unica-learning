@@ -22,6 +22,8 @@ describe("one parent scan reminder", () => {
     const first = workbookScanReminderEmail({ ...input, hasScanned: false });
     expect(first.text).toContain("Your workbook arrived a few days ago. Send finished workbook pages");
     for (const body of [first.text, first.html]) expect(body).not.toContain("last scan");
+    expect(workbookScanReminderEmail(input).subject).toBe("Ready to scan your next page?");
+    expect(first.subject).toBe("Ready to scan your first pages?");
   });
 
   it("retains the shared business footer, reason and both unsubscribe routes", () => {

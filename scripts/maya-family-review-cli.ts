@@ -1,8 +1,3 @@
-// The daily review of Maya's family calls (docs/maya-tutor.md, "First-week review and kill switches"). It reads
-// production with the Supabase secret key and only SELECTs: it writes nothing and prints no secret.
-//   npm run maya:family-review -- [--hours 24] [--out <file>] [--json]
-// SUPABASE_SECRET_KEY (or SUPABASE_SECRET_KEY_FILE, a file that holds the key) is the key; SUPABASE_URL overrides the
-// default project URL. Exit 0 on success, 2 when the read fails.
 import { readFileSync, writeFileSync } from "node:fs";
 import { parseArgs } from "node:util";
 import { createClient } from "@supabase/supabase-js";
@@ -11,7 +6,6 @@ import { renderReport, reviewCalls, type ReviewCall } from "@/lib/maya-family-re
 import { SUPABASE_URL } from "@/lib/supabase-public";
 
 function fail(message: string): never {
-  // The message never holds a key: only our own words and the database's error text.
   console.error(`maya:family-review: ${message}`);
   process.exit(2);
 }
@@ -29,7 +23,6 @@ if (!key) fail("no database key: set SUPABASE_SECRET_KEY or SUPABASE_SECRET_KEY_
 const url = process.env.SUPABASE_URL?.trim() || SUPABASE_URL;
 const db = createClient<Database>(url, key, { auth: { persistSession: false } });
 
-/** Reads in groups so a long id list stays inside the URL limit. */
 const chunks = <T,>(list: T[], size: number): T[][] => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, i * size + size));
 const obj = (v: unknown): Record<string, unknown> => (typeof v === "object" && v !== null && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 
@@ -38,7 +31,6 @@ const from = new Date(to.getTime() - hours * 3_600_000);
 const since = from.toISOString();
 
 try {
-  // 1. The family calls that started in the window (a call with no start time counts by when it was made).
   const calls: Database["public"]["Tables"]["maya_calls"]["Row"][] = [];
   for (let offset = 0; ; offset += 100) {
     const page = await db.from("maya_calls").select("*").in("kind", ["chat", "family"]).or(`started_at.gte.${since},and(started_at.is.null,created_at.gte.${since})`).order("created_at", { ascending: true }).range(offset, offset + 99);
@@ -50,7 +42,6 @@ try {
   const ids = calls.map((c) => c.id);
   const parents = [...new Set(calls.map((c) => c.parent_id))];
 
-  // 2. Which families are test families.
   const testParents = new Set<string>();
   for (const part of chunks(parents, 100)) {
     const r = await db.from("test_accounts").select("parent_id").in("parent_id", part);
@@ -58,7 +49,6 @@ try {
     r.data.forEach((t) => testParents.add(t.parent_id));
   }
 
-  // 3. Notes, alerts and learning events of these calls.
   const notes = new Map<string, { finished: string | null; help: string | null; sentences: string[] }>();
   const alerts = new Map<string, { level: string; status: string }[]>();
   for (const part of chunks(ids, 100)) {
@@ -79,7 +69,6 @@ try {
     e.data.forEach((row) => events.set(row.id, { result: row.result, hints: row.hints }));
   }
 
-  // 4. The stored answer of each workbook question, so the help check knows the value Maya must not say early.
   const answers = new Map<string, number>();
   const workbooks = [...new Set(calls.flatMap((c) => (c.workbook_id ? [c.workbook_id] : [])))];
   for (const part of chunks(workbooks, 20)) {
@@ -114,7 +103,6 @@ try {
   const text = values.json ? `${JSON.stringify({ ...review, calls: review.calls.map(({ call, ...r }) => ({ ...r, call: { ...call, trace: undefined } })) }, null, 2)}\n` : renderReport(review);
   if (values.out) writeFileSync(values.out, text);
   else process.stdout.write(text);
-  // One line on stderr when the report goes to a file, so a person sees the totals.
   if (values.out) console.error(`maya:family-review: ${review.totals.calls} calls, ${review.totals.flagged} flagged, written to ${values.out}`);
 } catch (e) {
   fail(e instanceof Error ? e.message : "the read failed.");

@@ -22,7 +22,6 @@ function splitSystem(system: string): [Sides, Sides] | null {
   return [[a[0], a[1]], [b[0], b[1]]];
 }
 
-/** Make scalar products and divisions explicit for the independent numeric reader. */
 function explicit(text: string): string | null {
   const compact = text.replace(/\s+/g, "");
   if (!/^[xy0-9.()+\-/]+$/.test(compact) || /(?:^|\()--|[xy](?=[xy(])/.test(compact)) return null;
@@ -63,7 +62,6 @@ const answer = ({ system }: Question) => {
 const quoted = ({ top, bottom }: Exact) => `(${top}/${bottom})`;
 const zero = BigInt(0);
 
-/** Interpolate each printed equation with exact arithmetic, then eliminate and verify by substitution. */
 function fromPrint(system: string): Answer | null {
   const sides = splitSystem(system);
   if (!sides) return null;

@@ -1,7 +1,6 @@
 import { createHash } from "node:crypto";
 import { EXPLANATION_CAP_MICROS, EXPLANATION_MODEL, EXPLANATION_VERSION, type Explanation, type ExplanationContext, type ExplanationRef, type ExplanationStore } from "@/lib/parent-problem-explanation";
 
-/** Synthetic store. Public methods match the service RPC. Its synchronous mutation blocks model database locks. */
 export function explanationMemory(now: () => number = Date.now) {
   const contexts = new Map<string, ExplanationContext>();
   const claims = new Map<string, { token: string; until: number; result: Explanation | null }>();

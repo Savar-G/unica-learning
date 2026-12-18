@@ -35,7 +35,7 @@
 }
 
 @media print {
-  /* Let the report paginate in normal flow, without the signed-in dashboard frame. */
+  /* External (Browser print engines): switch flex/grid ancestors to display: block in @media print so pages paginate without clipping. */
   .pd-shell.look-root:has(.report-v2-card),
   .pd-shell:has(.report-v2-card) > .pd-main {
     display: block;
@@ -53,7 +53,8 @@
   .support-root:has(.report-v2-card) > :not(main),
   .support-page:has(> .report-v2-card) > :is(.rpt-back, .rpt-ready, .report-v2-dashboard-nav),
   .report-v2-card :is(.report-v2-print-menu, .report-v2-mobile-print, .report-v2-connector, .report-v2-header h1 svg, .report-v2-action, .report-v2-screen-call,
-    .report-v2-screen-topics, .report-v2-fact-examples, .report-v2-included-visual, summary, button, dialog) { display: none !important; }
+    .report-v2-screen-topics, .report-v2-fact-examples, .report-v2-included-visual, button, dialog),
+  .report-v2-card summary:not(.report-v2-catch-up-book > summary) { display: none !important; }
 
   .support-root .support-page:has(> .report-v2-card) { width: 100%; margin: 0; padding: 0; }
   .report-v2-card {
@@ -68,7 +69,6 @@
   .report-v2-card > * { margin-block: 0 .07in; }
   .report-v2-card :is(.report-v2-header, .report-v2-placement, .report-v2-section, .report-v2-questions > li,
     .report-v2-print-topics > div, .report-v2-contents > li) { break-inside: avoid; }
-  /* The found section can run past a page: it breaks between its rows, not inside them. */
   .report-v2-card .report-v2-section[aria-labelledby="report-v2-found"] { break-inside: auto; }
   .report-v2-card [aria-labelledby="report-v2-found"] :is(.report-v2-findings > li, .report-v2-cause) { break-inside: avoid; }
   .report-v2-card :is(h1, h2, h3, h4) { break-after: avoid; }
@@ -90,6 +90,13 @@
   .support-page .report-v2-card li + li { margin-block-start: 0; }
   .report-v2-questions > li { padding: .03in .06in; margin-block-end: .04in; border: 1px solid #ccc; background: white; }
   .report-v2-card details[data-report-print-expand]::details-content { content-visibility: visible; }
+  .report-v2-card .report-v2-catch-up-book > summary {
+    display: block;
+    min-height: 0;
+    padding-block: .05in;
+    text-decoration: none;
+  }
+  .report-v2-catch-up-book > summary::after { display: none; }
   .report-v2-score { margin-top: .12em; font-size: 9pt; }
   .report-v2-segments i { border: 1px solid #777; background: white; }
   .report-v2-card .report-v2-segments i[data-right="true"] { background: #555; print-color-adjust: exact; }

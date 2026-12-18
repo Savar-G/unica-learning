@@ -4,8 +4,6 @@ vi.mock("server-only", () => ({}));
 
 import { alertState, alertStateAt } from "@/lib/maya-call-alert-store";
 
-// The admin call page's view of an alert row (R393-2-1): a claim left "sending" past 10 minutes shows as unknown, also
-// when the rows are mapped straight through alertState (maya-call-server.ts readCall).
 describe("an alert row as the admin call page shows it", () => {
   const row = (claimedAt: string) => ({ level: "safety_concern" as const, status: "sending" as const, claimed_at: claimedAt, error: null });
 

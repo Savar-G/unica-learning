@@ -1,11 +1,3 @@
-// Measurement, money and time in the question package (#307): the units code converts, an amount's exact size, and the
-// operation kinds on amounts. The kinds join the others in question-package-math.ts, and the checker in
-// question-package.ts compares amounts through amountOf.
-//
-// Units: metric length (mm, cm, m, km), mass (mg, g, kg) and capacity (mL, L), time (s, min, h), and Canadian money,
-// written "$4.75" and "75¢". Every amount is worked exactly: a number is read from its written digits and a change of
-// unit is a whole-number factor, so no value goes through floating-point arithmetic.
-// Pure TypeScript: no Next.js, React, network, database or clock.
 import type { AnswerValue, ClockTime, Duration, Quantity, Unit, WorkedStep } from "@/lib/question-package";
 import type { KindRules, Of } from "@/lib/question-package-math";
 import {
@@ -30,10 +22,8 @@ import {
   type Written,
 } from "@/lib/question-package-columns";
 
-/** What a unit measures. */
 export type Dimension = "length" | "mass" | "capacity" | "time" | "money";
 
-/** Each unit's measure and its size in the measure's smallest unit. */
 const UNITS: Record<Unit, { dimension: Dimension; base: number }> = {
   mm: { dimension: "length", base: 1 },
   cm: { dimension: "length", base: 10 },
@@ -53,11 +43,9 @@ const UNITS: Record<Unit, { dimension: Dimension; base: number }> = {
 
 const isUnit = (u: unknown): u is Unit => typeof u === "string" && Object.hasOwn(UNITS, u);
 
-/** What is wrong with a unit: one code does not know is "unsupported", anything not a unit gets `missing`. */
 const unitProblem = (u: unknown, missing: OperationProblem): OperationProblem | null =>
   isUnit(u) ? null : typeof u === "string" ? beyond(`code cannot check the unit ${u}`) : missing;
 
-/** The decimal places an amount may have: cents are whole, dollars have cents, the others go to thousandths. */
 const allowedPlaces = (unit: Unit) => (unit === "¢" ? 0 : unit === "$" ? 2 : 3);
 
 const MAX_AMOUNT = 99999;
@@ -69,34 +57,24 @@ const BELOW_ZERO = fail("the subtraction goes below zero");
 const MAX_SCALED = 9999;
 const MAX_MULTIPLIER = 999;
 const BIG_AMOUNT = beyond(`code checks amounts only up to ${MAX_AMOUNT}.999, with at most 3 decimal places`);
-// An operation with an amount beyond code is unsupported only when the rest of it is right: 1e21 m + 1 kg still fails.
 
-/** A whole number from 0 of any size: one beyond the safe range is beyond code, not wrong. */
 const isWhole = (v: unknown): v is number => Number.isInteger(v) && (v as number) >= 0;
-
-// ---------- Exact sizes ----------
 
 const big = BigInt;
 const ZERO = big(0);
 const ONE = big(1);
 const reduce = ([n, d]: Rational): Rational => rational(n, d);
 
-/** An amount's size in the smallest unit of its measure, exactly; a clock time is minutes after midnight. */
 export interface Size {
   dimension: Dimension | "clock";
   base: Rational;
 }
 
-/**
- * A number from 0 as an exact rational, read from its written digits (2e-7 too), or null. Any number of decimal places:
- * the limit on what code computes (quantityProblem) is not a limit on which amounts are the same.
- */
 function exactAmount(value: unknown): Rational | null {
   const r = decimalRational(value);
   return r !== null && r[0] >= ZERO ? r : null;
 }
 
-/** The size of an amount, or null for a value that is not an amount code can read. */
 export function amountOf(v: AnswerValue): Size | null {
   switch (v.type) {
     case "quantity": {
@@ -116,48 +94,35 @@ export function amountOf(v: AnswerValue): Size | null {
   }
 }
 
-/** A clock time in minutes after midnight: 12:05 a.m. is 5, 12:05 p.m. is 725. */
 const clockMinutes = (t: Pick<ClockTime, "hours" | "minutes" | "period">) =>
   (t.period === null ? t.hours : (t.hours % 12) + (t.period === "p.m." ? 12 : 0)) * 60 + t.minutes;
 
-/** Two sizes are the same amount of the same measure. */
 export const sameSize = (a: Size, b: Size) => a.dimension === b.dimension && a.base[0] * b.base[1] === b.base[0] * a.base[1];
 
 const DIMENSION_NAMES: Record<Size["dimension"], string> = {
   length: "a length", mass: "a mass", capacity: "a capacity", time: "an amount of time", money: "an amount of money", clock: "a clock time",
 };
-/** "a length", "an amount of money". */
 export const dimensionName = (size: Size) => DIMENSION_NAMES[size.dimension];
 
-/** A rational from 0 as a decimal number, or null when it does not end (1/3) or needs more than `maxPlaces` places. */
 function decimalOf(r: Rational, maxPlaces: number): number | null {
   const places = decimalPlaces(r);
   return places === null || places > maxPlaces ? null : Number(decimalDigits(r));
 }
 
-// ---------- Checks ----------
-
-/** What is wrong with an amount in one unit: "failed" for a wrong amount, "unsupported" for one beyond code. */
 function quantityProblem(v: unknown): OperationProblem | null {
   if (!isObject(v) || v.type !== "quantity") return NOT_AMOUNT;
   const size = exactAmount(v.value);
   if (size === null) return NOT_AMOUNT;
   const unit = unitProblem(v.unit, NOT_AMOUNT);
   if (unit) return unit;
-  // The decimal of a number read from its digits ends, written with an exponent or not (1e-7 has 7 places).
   const places = decimalPlaces(size) ?? Infinity;
   if (v.unit === "¢" && places > 0) return fail("an amount in ¢ is a whole number");
   if (v.unit === "$" && places > 2) return fail("an amount in $ has at most 2 decimal places");
   return places <= 3 && size[0] / size[1] <= big(MAX_AMOUNT) ? null : BIG_AMOUNT;
 }
 
-/**
- * A compound amount is whole numbers in units of one measure (not money), largest unit first, each part below one of
- * the unit before it, the first from 1: "1 h 30 min", "2 m 35 cm"; not "0 h 85 min" or "1 h 75 min".
- */
 function compoundFits(v: Fields): boolean {
   if (!Array.isArray(v.parts) || v.parts.length < 2) return false;
-  // Array.from fills a missing position with undefined: every() and map() skip one ([, part]).
   const parts = Array.from(v.parts as unknown[]);
   if (!parts.every((p) => isObject(p) && isWhole(p.value) && isUnit(p.unit))) return false;
   const units = parts.map((p) => UNITS[(p as { unit: Unit }).unit]);
@@ -166,14 +131,12 @@ function compoundFits(v: Fields): boolean {
   return units.every((u, i) => i === 0 || (u.base < units[i - 1].base && values[i] * u.base < units[i - 1].base));
 }
 
-/** A clock time: 1 to 12 with a.m. or p.m., or 0 to 23 on the 24-hour clock; minutes 0 to 59. */
 function timeFits(v: Fields): boolean {
   if (!isCount(v.hours) || !isCount(v.minutes) || v.minutes > 59) return false;
   if (v.period === null) return v.hours <= 23;
   return (v.period === "a.m." || v.period === "p.m.") && v.hours >= 1 && v.hours <= 12;
 }
 
-/** What is wrong with an answer value that is an amount or a clock time, as words after its name ("is not ..."), or null. */
 export function amountValueProblem(v: Fields): string | null {
   switch (v.type) {
     case "quantity": {
@@ -187,7 +150,6 @@ export function amountValueProblem(v: Fields): string | null {
   }
 }
 
-/** The first unit in a value that code does not know, or null. */
 export function unknownUnit(v: unknown): string | null {
   if (!isObject(v)) return null;
   const units = v.type === "quantity" ? [v.unit] : v.type === "compound" && Array.isArray(v.parts) ? v.parts.map((p) => (isObject(p) ? p.unit : null)) : [];
@@ -195,14 +157,9 @@ export function unknownUnit(v: unknown): string | null {
   return typeof unknown === "string" ? unknown : null;
 }
 
-// ---------- Words ----------
-
-/** A number as written. */
 const numberText = (n: number) => String(n);
-/** A sentence with its full stop, once: a time ends in "p.m." already. */
 const sentence = (s: string) => (s.endsWith(".") ? s : `${s}.`);
 
-/** A dollar amount with its cents: 1.5 is "1.50". */
 function dollars(value: number): string {
   const w = written(value, 2);
   if (w === null) return String(value);
@@ -210,7 +167,6 @@ function dollars(value: number): string {
   return `${cents.slice(0, -2)}.${cents.slice(-2)}`;
 }
 
-/** An amount as written: "2.5 km", "$4.75", "75¢", "1 h 30 min". */
 export function amountText(v: AnswerValue): string {
   switch (v.type) {
     case "quantity":
@@ -231,46 +187,34 @@ export function amountText(v: AnswerValue): string {
 const quantity = (value: number, unit: Unit): Quantity => ({ type: "quantity", value, unit });
 const cleanQuantity = (q: Quantity): Quantity => quantity(q.value, q.unit);
 
-/** "1 km = 1000 m" for a factor to a smaller unit, "100 cm = 1 m" for a factor to a larger one. */
 const factorText = (from: Unit, to: Unit, by: "multiply" | "divide", factor: number) =>
   by === "multiply" ? `${amountText(quantity(1, from))} = ${amountText(quantity(factor, to))}` : `${amountText(quantity(factor, from))} = ${amountText(quantity(1, to))}`;
 
-// ---------- Changing a unit ----------
-
-/** The factor between two units of one measure: multiply to a smaller unit, divide to a larger one. */
 function factorOf(from: Unit, to: Unit): { by: "multiply" | "divide"; factor: number } {
   const [a, b] = [UNITS[from].base, UNITS[to].base];
   return a >= b ? { by: "multiply", factor: a / b } : { by: "divide", factor: b / a };
 }
 
-/** An amount as a number of another unit of its measure, exactly: 90 min in h is 3/2. */
 function sizeIn(q: Quantity, to: Unit): Rational {
   const [n, d] = exactAmount(q.value)!;
   return rational(n * big(UNITS[q.unit].base), d * big(UNITS[to].base));
 }
 
-/** Why an amount cannot be written in another unit of its measure, or null. */
 function convertProblem(q: Quantity, to: Unit): OperationProblem | null {
   if (q.unit === to) return fail(`the amount is already in ${to}`);
   if (UNITS[q.unit].dimension !== UNITS[to].dimension) return fail(`${q.unit} and ${to} do not measure the same thing`);
   const size = sizeIn(q, to);
-  // A right amount code cannot write exactly (100 min is 1.666... h) is beyond code, never a failure.
   if (decimalPlaces(size) === null) return beyond(`code cannot write ${amountText(q)} in ${to} exactly: its decimal does not end`);
   const value = decimalOf(size, allowedPlaces(to));
   return value !== null && Math.floor(value) <= MAX_AMOUNT ? null : BIG_AMOUNT;
 }
 
-/** The change of unit, as a step (`same` lets a unit stay as it is). The change must be possible (convertProblem). */
 function convertStep(id: string, q: Quantity, to: Unit, same = false): Extract<WorkedStep, { kind: "convert-unit" }> {
   if (same && q.unit === to) return { id, kind: "convert-unit", from: cleanQuantity(q), by: "multiply", factor: 1, to: cleanQuantity(q) };
   const { by, factor } = factorOf(q.unit, to);
   return { id, kind: "convert-unit", from: cleanQuantity(q), by, factor, to: quantity(decimalOf(sizeIn(q, to), allowedPlaces(to))!, to) };
 }
 
-/**
- * A stored change of unit with the wrong factor, said as the checker's reason: "use 1 km = 100 m, but 1 km = 1000 m".
- * Null when the stored steps have no such step.
- */
 export function conversionProblem(stored: unknown, computed: WorkedStep[]): string | null {
   if (!Array.isArray(stored)) return null;
   for (const step of computed) {
@@ -283,32 +227,25 @@ export function conversionProblem(stored: unknown, computed: WorkedStep[]): stri
   return null;
 }
 
-// ---------- Working amounts in columns ----------
-
-/** An amount as written in columns, lined up on the point: dollars always to the cent ($2.5 is 2.50). */
 function columnsOf(q: Quantity): Written {
   const w = written(q.value, 3) as Written;
   return q.unit === "$" ? { scaled: w.scaled * 10 ** (2 - w.places), places: 2 } : w;
 }
 
-/** Two written numbers lined up on the point: their digits to the same count of places, and that count. */
 function aligned(a: Written, b: Written): [number, number, number] {
   const places = Math.max(a.places, b.places);
   return [a.scaled * 10 ** (places - a.places), b.scaled * 10 ** (places - b.places), places];
 }
 
-/** The value of a column addition or subtraction, from the written numbers. */
 function columnValue(a: Written, b: Written, how: "add" | "subtract"): number {
   const [x, y, places] = aligned(a, b);
   return fromWritten(how === "add" ? x + y : x - y, places);
 }
 
-/** The smaller of two units of one measure. */
 const smallerUnit = (a: Unit, b: Unit): Unit => (UNITS[a].base <= UNITS[b].base ? a : b);
 
 type PairOperation = Of<"quantity-add" | "quantity-subtract">;
 
-/** The two amounts in the smaller unit, with the changes of unit that put them there. */
 function pairWork(op: PairOperation): { steps: WorkedStep[]; operands: [Quantity, Quantity] } {
   const unit = smallerUnit(op.operands[0].unit, op.operands[1].unit);
   const steps: WorkedStep[] = [];
@@ -321,20 +258,17 @@ function pairWork(op: PairOperation): { steps: WorkedStep[]; operands: [Quantity
   return { steps, operands };
 }
 
-/** The value of two amounts added or subtracted, in the smaller unit. */
 function pairValue(op: PairOperation): Quantity {
   const [a, b] = pairWork(op).operands;
   return quantity(columnValue(columnsOf(a), columnsOf(b), op.kind === "quantity-add" ? "add" : "subtract"), a.unit);
 }
 
-/** The amount as the question asks it: the worked value in the asked unit, with the change of unit when there is one. */
 function asked(value: Quantity, unit: Unit | undefined): { steps: WorkedStep[]; value: Quantity } {
   if (unit === undefined || unit === value.unit) return { steps: [], value };
   const step = convertStep("convert", value, unit);
   return { steps: [step], value: step.to };
 }
 
-/** What is wrong with the unit a question asks for, the worked value being `value`. */
 function askedProblem(value: Quantity, unit: unknown): OperationProblem | null {
   if (unit === undefined) return Math.floor(value.value) <= MAX_AMOUNT ? null : BIG_AMOUNT;
   const problem = unitProblem(unit, fail("the unit asked for is not a unit"));
@@ -344,7 +278,6 @@ function askedProblem(value: Quantity, unit: unknown): OperationProblem | null {
   return convertProblem(value, unit);
 }
 
-/** A unit asked for that is not a unit, or measures something else, fails before any limit of code (#354 review R354-3). */
 function askedUnitProblem(valueUnit: Unit, unit: unknown): OperationProblem | null {
   if (unit === undefined) return null;
   const problem = unitProblem(unit, fail("the unit asked for is not a unit"));
@@ -393,17 +326,13 @@ function multiplyProblem(op: Fields): OperationProblem | null {
   return askedProblem(productValue(op as Of<"quantity-multiply">), op.unit);
 }
 
-/** An amount times a whole number, in the amount's unit. */
 function productValue({ operands: [q, n] }: Of<"quantity-multiply">): Quantity {
   const w = columnsOf(q);
   return quantity(fromWritten(w.scaled * n, w.places), q.unit);
 }
 
-/** The amount to find, in the unit the question asks for: "$?", "? cm". */
 const placeholder = (unit: Unit) => (unit === "$" ? "$?" : unit === "¢" ? "?¢" : `? ${unit}`);
 const withAsked = (text: string, unit: Unit | undefined) => (unit === undefined ? text : `${text} = ${placeholder(unit)}`);
-
-// ---------- The kinds ----------
 
 const AMOUNT_RULES = { answer: "amount", accepted: "amount", sameNumberWrong: "never" } as const;
 
@@ -425,17 +354,13 @@ const pairKind = (symbol: string): KindRules<PairOperation> => ({
   },
 });
 
-/** Rounding for cash, to the nearest 5 cents: the change to a last cent digit from 0 to 9. */
 const CASH_ROUNDING = [0, -1, -2, 2, 1, 0, -1, -2, 2, 1];
 
-/** An amount of money rounded for cash. */
 function roundStep(q: Quantity): Extract<WorkedStep, { kind: "round-cash" }> {
   const cents = columnsOf(q).scaled;
   const rounded = cents + CASH_ROUNDING[cents % 10];
   return { id: "round", kind: "round-cash", from: cleanQuantity(q), cents: cents % 10, to: quantity(q.unit === "$" ? fromWritten(rounded, 2) : rounded, q.unit) };
 }
-
-// ---------- Clock times ----------
 
 const MINUTES_IN_DAY = 1440;
 const NOT_TWO_TIMES = fail("the operation needs two clock times");
@@ -444,7 +369,6 @@ const BIG_DURATION = beyond("code adds only whole minutes, less than 24 h, to a 
 
 const isTime = (v: unknown): v is ClockTime => isObject(v) && v.type === "time" && timeFits(v);
 
-/** The clock time at a count of minutes after midnight, on the 12-hour clock or the 24-hour clock. */
 function clockAt(minutes: number, twelveHour: boolean): ClockTime {
   const m = ((minutes % MINUTES_IN_DAY) + MINUTES_IN_DAY) % MINUTES_IN_DAY;
   const hours = Math.floor(m / 60);
@@ -452,25 +376,21 @@ function clockAt(minutes: number, twelveHour: boolean): ClockTime {
   return { type: "time", hours: hours % 12 || 12, minutes: m % 60, period: hours < 12 ? "a.m." : "p.m." };
 }
 
-/** An amount of time as written: "45 min", "2 h", "1 h 30 min". */
 function durationText(minutes: number): string {
   const [h, m] = [Math.floor(minutes / 60), minutes % 60];
   if (h === 0) return `${m} min`;
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }
 
-/** An amount of time in whole minutes, or null when it is not one (90 s). The duration must be an amount of time. */
 function durationMinutes(d: Duration): number | null {
   const size = amountOf(d) as Size;
   const seconds = size.base[0] / size.base[1];
   return size.base[0] % size.base[1] === ZERO && seconds % big(60) === ZERO ? Number(seconds / big(60)) : null;
 }
 
-/** A count on a clock, from minutes after midnight to later minutes, as a step. */
 const countOn = (id: string, from: number, to: number, twelveHour: boolean): WorkedStep =>
   ({ id, kind: "count-on", from: clockAt(from, twelveHour), to: clockAt(to, twelveHour), minutes: to - from });
 
-/** Counting on from one time to a later one: to the next hour, the whole hours, then the minutes. */
 function elapsedLegs(start: number, end: number, twelveHour: boolean): WorkedStep[] {
   const legs: WorkedStep[] = [];
   let at = start;
@@ -488,7 +408,6 @@ function elapsedLegs(start: number, end: number, twelveHour: boolean): WorkedSte
   return legs;
 }
 
-/** Counting on an amount of time from a clock time: the whole hours, then the minutes, through the next hour. */
 function addLegs(start: number, minutes: number, twelveHour: boolean): WorkedStep[] {
   const legs: WorkedStep[] = [];
   let at = start;
@@ -507,10 +426,8 @@ function addLegs(start: number, minutes: number, twelveHour: boolean): WorkedSte
 }
 
 type ElapsedOperation = Of<"elapsed-time">;
-/** The minutes from one clock time to the next time the clock shows the other: an end before the start is the next day. */
 const elapsedMinutes = ({ operands: [a, b] }: ElapsedOperation) => (clockMinutes(b) - clockMinutes(a) + MINUTES_IN_DAY) % MINUTES_IN_DAY;
 
-/** The time from one clock time to another, in the unit the question asks for, or in hours and minutes. */
 function elapsedValue(op: ElapsedOperation): Quantity | Duration {
   const minutes = elapsedMinutes(op);
   if (op.unit !== undefined) return convertStep("value", quantity(minutes, "min"), op.unit, true).to;
@@ -554,10 +471,8 @@ function timeAddProblem(op: Fields): OperationProblem | null {
 type TimeAddOperation = Of<"time-add">;
 const timeAddLegs = ({ operands: [t, d] }: TimeAddOperation) => addLegs(clockMinutes(t), durationMinutes(d) as number, t.period !== null);
 
-/** The same time on the other clock. */
 const otherClock = (t: ClockTime): ClockTime => clockAt(clockMinutes(t), t.period === null);
 
-/** The operation kinds on amounts. */
 type MeasureKind = "convert" | "quantity-add" | "quantity-subtract" | "quantity-multiply" | "money-round" | "elapsed-time" | "time-add" | "clock-convert";
 
 export const MEASURE_KINDS: { [K in MeasureKind]: KindRules<Of<K>> } = {
@@ -639,7 +554,6 @@ export const MEASURE_KINDS: { [K in MeasureKind]: KindRules<Of<K>> } = {
   },
 };
 
-/** The words of a clock change: why the hours change, then the time on the other clock. */
 function clockChangeText(from: ClockTime, to: ClockTime): string {
   const [f, t] = [amountText(from), amountText(to)];
   const h24 = from.period === null ? from.hours : to.hours;
@@ -654,7 +568,6 @@ function clockChangeText(from: ClockTime, to: ClockTime): string {
 
 type MeasureStep = Extract<WorkedStep, { kind: "convert-unit" | "round-cash" | "count-on" | "add-durations" | "clock-change" }>;
 
-/** A step of an amount kind in words, for a board or a voice. `unit` is the unit the question asks for, if any. */
 export function measureStepText(step: MeasureStep, kind: string, unit: Unit | null): string {
   if (step.kind === "count-on") {
     const [from, to, by] = [amountText(step.from), amountText(step.to), durationText(step.minutes)];

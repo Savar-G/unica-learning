@@ -3,11 +3,6 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { runWorkbookJobNow } from "@/lib/workbook-job-server";
 
-// #312: the next job call of a "Prepare next workbook" run. The job calls it near the function's time limit, after it
-// let go of the run, with "Authorization: Bearer <CRON_SECRET>". It answers at once (202) and runs the job after the
-// response; the job takes the run up again only when no one holds it (or its holder made no progress for 6 minutes),
-// so a repeated call does nothing.
-
 export const maxDuration = 300;
 
 function authorized(header: string | null, secret: string): boolean {

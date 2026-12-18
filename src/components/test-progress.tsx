@@ -1,32 +1,15 @@
-// Progress (#69, D-088): one segment per question, done in ink and the current one in tangerine, with a ring between
-// the two halves for the break and quick facts. It shows how far the child is; there is no clock and no countdown.
-// It sits in the test's top bar: the segments in the middle, the label on the right (#79).
 import { ADAPTIVE_QUESTION_LIMIT } from "@/lib/assessment/adaptive";
 import "./test-base.css";
 import "./test-parts.css";
 
-/**
- * Where the child is: on a question, on a "Check your answers" grid (#253), at the halfway ring (the break or quick
- * facts), or past the last question.
- */
 export type ProgressAt = "question" | "check" | "halfway" | "facts" | "help" | "end";
 
 export interface TestProgressProps {
-  /** Questions answered so far. */
   answered: number;
   block?: { first: number; end: number };
   total: number;
-  /** Questions before the halfway ring. */
   breakAfter: number;
-  /**
-   * "question": on question answered + 1. "check": on the grid of the part that ends after `answered` questions.
-   * "halfway" and "facts": at the ring. "help" and "end": every question done.
-   */
   at: ProgressAt;
-  /**
-   * #249: the question on the screen, from 0, when the child went back to an answered one: on "question" (default:
-   * `answered`), and on "check" when the child opened one from the grid (default: none, the grid itself).
-   */
   current?: number;
 }
 
@@ -64,7 +47,6 @@ export function TestProgress({ answered, block, total, breakAfter, at, current: 
   );
 }
 
-/** The next block has not started. Show completed questions against the test's upper limit. */
 export function AdaptiveBreakProgress({ answered }: { answered: number }) {
   const segments = 6;
   const perSegment = ADAPTIVE_QUESTION_LIMIT / segments;

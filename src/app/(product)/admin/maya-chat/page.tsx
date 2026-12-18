@@ -13,9 +13,6 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: `${ADMIN_PATH}/maya-chat`, title: "Admin: Maya chat list", description: "Admin area.", index: false });
 
-// The Maya chat list (#530, D-241): chat opens one family at a time. Since D-313 a family's chat access is set on its
-// own page; this page stays as the one overview of the list, linked from that card, not from the sidebar. Test and team
-// families follow the "Show test families" switch (D-313): left out while it is off, listed with a test tag while on.
 export default async function MayaChatPage() {
   const admin = await requireAdmin();
   const [list, view] = await Promise.all([chatFamilyList(admin), loadTestFamilies(admin)]);

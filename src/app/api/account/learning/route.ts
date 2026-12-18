@@ -7,12 +7,6 @@ import { parentId, sessionClient } from "@/lib/supabase-auth";
 
 const fail = (error: LearningError, status: number) => Response.json({ ok: false, error } satisfies LearningResult, { status });
 
-// The parent saves how their child likes to learn (#126), from the report or the account. Written with the parent's
-// own session: row-level security lets a parent update only these columns, and only on their own children, so another
-// family's child id updates nothing. Empty answers clear what was stored. JSON only: a form on another site cannot
-// send it with the parent's cookies. #196: the answers are part of the learner profile, and the card is answered after
-// the report job built it, so the profile of the child's latest finished test is built again after the response.
-// #303: then the child's profile, which reads that test profile and the card answers. Neither rebuild throws.
 export async function POST(request: Request) {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail("bad_json", 415);
   const db = await sessionClient();

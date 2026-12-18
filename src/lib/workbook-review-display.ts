@@ -2,6 +2,7 @@ import type { ReviewComment } from "@/lib/workbook-edit";
 import type { ReviewSend, ReviewVersion } from "@/lib/admin-store";
 import { NEEDS_A_LOOK, plainReason } from "@/lib/workbook-reason";
 import { workbookCommentRoute, type CommentPage } from "@/lib/workbook-comment-route";
+import type { WorkbookStatus } from "@/lib/workbook-content";
 
 export function author(id: string | null, email: string | null, names: Record<string, string>): string {
   return (id && names[id]?.trim()) || email?.split("@")[0] || "An admin";
@@ -18,7 +19,6 @@ export function commentResult(c: ReviewComment, send?: ReviewSend): string {
   const reason = plainReason(c.error ?? "");
   return `Not applied: ${reason === NEEDS_A_LOOK ? "Please review this comment and try again" : reason}`;
 }
-/** Open: still the admin's to edit, move or send. Every comment is either open or in the history, never both. */
 const isOpen = (c: ReviewComment) => c.status === "pending" || c.status === "failed" || c.status === "stale";
 export function historyGroups(comments: ReviewComment[], sends: ReviewSend[]) {
   const earlier = comments.filter(c => !isOpen(c));
@@ -29,7 +29,6 @@ export function historyGroups(comments: ReviewComment[], sends: ReviewSend[]) {
 export function pendingComments(comments: ReviewComment[]) {
   return comments.filter(isOpen);
 }
-/** What "Send all comments" sends: a comment whose place changed must be placed again first. */
 export function sendableComments(comments: ReviewComment[]) {
   return comments.filter(c => c.status === "pending" || c.status === "failed");
 }
@@ -79,4 +78,10 @@ export function versionStatus(version: ReviewVersion, sends: ReviewSend[], comme
 export function changedPages(current: ReviewVersion, previous: ReviewVersion | undefined): number[] {
   if (!previous?.rendering || !current.rendering) return [];
   return current.rendering.pages.filter(p => { const old = previous.rendering?.pages.find(x => x.number === p.number); return !!old && old.image.path !== p.image.path; }).map(p => p.number);
+}
+
+export function reviewLockLine(status: WorkbookStatus | null | undefined): string | null {
+  if (status === "voided") return "This workbook was voided. It cannot change. You can read its comments.";
+  if (status === "printed" || status === "shipped") return `This workbook is ${status}. It cannot change. You can read its comments.`;
+  return null;
 }

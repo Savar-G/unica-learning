@@ -1,12 +1,9 @@
-// Level 1 (BC grade 1) for the grades 1-2 bank: stage 1 for grade 1, and the "down" form for grade 2.
-// Standards: curriculum map, section 1 (1.1-1.11); example items: section 3, grade 1. Province tags: see ./index.ts.
 import { cap, draw, GAP, NAMES, orderClues, orList, predictShape, row, sayLetters, skipWord, SHAPES, shapeQuestion, twoNames, wrong, type TaggedTemplate } from "../kit";
 import type { Filled } from "../../types";
 
 const THINGS = ["stickers", "marbles", "shells", "crayons", "beads"] as const;
 
 export const LEVEL_1: readonly TaggedTemplate[] = [
-  // ---------- Number ----------
   {
     id: "1-ten-and-more",
     strand: "N", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "1.1",
@@ -25,8 +22,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     id: "1-skip-count",
     strand: "N", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: false, standard: "1.1",
     fill(rng) {
-      // BC 1.1 skip-counts by 2s and 5s (10s come in 2.1). Start at a multiple of the step; by 2s stay within 20,
-      // by 5s go up to 30 (map, grade 1: 5, 10, __, 20).
       const step = rng.pick([2, 5]);
       const start = step * rng.int(1, step === 2 ? 7 : 3);
       const gap = rng.int(2, 3);
@@ -46,7 +41,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     strand: "N", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "1.1",
     fill(rng): Filled {
       if (rng.int(0, 1) === 0) {
-        // Smallest: a one-digit number beside two teens. A child who reads only the first digit thinks the teen is smaller.
         const single = rng.int(5, 9), teen = rng.int(10, 14), big = rng.int(15, 20);
         const list = orList(rng, [single, teen, big].map(String));
         return {
@@ -57,7 +51,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
           wrong: [wrong(teen, "digit-compare"), wrong(big, "more-less")],
         };
       }
-      // Biggest: a big one-digit number tempts a child who compares first digits.
       const single = rng.int(7, 9), small = rng.int(2, 5), teen = rng.int(11, 16);
       const list = orList(rng, [single, small, teen].map(String));
       return {
@@ -77,7 +70,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
       const n = more ? rng.int(5, 18) : rng.int(5, 20);
       const answer = more ? n + by : n - by;
       const coded = [wrong(more ? n - by : n + by, "more-less")];
-      // Counting 2 back from 14 as "14, 13" lands on 13.
       if (by === 2) coded.push(wrong(more ? n + 1 : n - 1, "count-start"));
       return {
         values: { n, by, more: more ? 1 : 0 },
@@ -103,8 +95,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Money (1.11): counting coins of one kind. WNCP has no coin outcomes before grade 4; Ontario counts coins from grade 2.
-    // AB grade 2: coins of one denomination by skip counting; SK N2.1 and MB 2.N.1 skip count by 5s and 10s.
     id: "1-count-coins",
     strand: "N", grades: { BC: 1, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "1.11",
     fill(rng) {
@@ -124,7 +114,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     id: "1-add-to-20",
     strand: "O", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "1.3",
     fill(rng) {
-      // The sum bridges 10, so the child has to make a ten or count on past it.
       const [a, b] = draw(rng, (r) => [r.int(3, 9), r.int(3, 9)], ([a, b]) => a + b >= 11 && a !== b);
       return {
         values: { a, b },
@@ -139,7 +128,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     id: "1-subtract-from-20",
     strand: "O", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "1.3",
     fill(rng) {
-      // Subtracting crosses 10, as in 14 - 6.
       const [a, b] = draw(rng, (r) => [r.int(11, 18), r.int(3, 9)], ([a, b]) => a - b < 10 && a - b >= 2);
       return {
         values: { a, b },
@@ -196,12 +184,10 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Patterns and algebra ----------
   {
     id: "1-pattern-four",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "1.4",
     fill(rng) {
-      // Cores of 4 with repeats, such as A A B B or A B C C.
       const [x, y, z] = rng.shuffle([0, 1, 2, 3]);
       const cores = [[x, x, y, y], [x, y, y, y], [x, x, y, z], [x, y, z, z]];
       const c = rng.int(0, cores.length - 1);
@@ -220,7 +206,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Translating a pattern into letters (1.4 elaboration: letter coding).
     id: "1-pattern-letters",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "1.4",
     fill(rng) {
@@ -233,7 +218,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
       return {
         values: { shown: keys.indexOf(answer) },
         prompt: `Which letters show the part that repeats? ${items.map((s) => s.glyph).join(GAP)}`,
-        // Letters spoken by name, one choice per sentence, so a listener hears where each choice ends.
         readAloud: `Look at the pattern: ${items.map((s) => s.word).join(", ")}. Which letters show the part that repeats?`,
         answer,
         wrong: picks.map((k) => wrong(k, "pattern-core")),
@@ -244,7 +228,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     id: "1-number-pattern",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "1.4",
     fill(rng) {
-      // A repeating core of 3 numbers, such as 2, 4, 6, 2, 4, 6.
       const core = rng.shuffle([1, 2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3);
       const length = rng.int(7, 8);
       const seq = Array.from({ length }, (_, i) => core[i % 3]);
@@ -259,7 +242,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Change in quantity to 20 (1.5): "I can build 7 and make it 10 by adding 3".
     id: "1-build-to",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "1.5",
     fill(rng) {
@@ -275,12 +257,9 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A missing number in an equation (map, grade 1: 5 + __ = 8). WNCP solves equations with a symbol for the unknown in grade 3.
-    // AB grade 1: a missing quantity in a sum or difference within 20.
     id: "1-missing-addend",
     strand: "A", grades: { BC: 1, AB: 1, SK: 3, MB: 3, ON: 1 }, format: "number", whiteboard: true, standard: "1.5",
     fill(rng) {
-      // a is 2 or more, so the counting-start answer (sum - a + 1) never equals the total.
       const sum = rng.int(5, 10), a = rng.int(2, sum - 2);
       return {
         values: { a, sum },
@@ -292,7 +271,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Inequality (1.6): the sum with the bigger first number is the smaller sum.
     id: "1-which-sum-more",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: true, standard: "1.6",
     fill(rng) {
@@ -301,7 +279,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
         (r) => [r.int(4, 9), r.int(1, 5), r.int(2, 8), r.int(3, 9)],
         ([a, b, c, d]) => a > c && a + b < c + d && c + d <= 20,
       );
-      // trap = a + b, the sum with the bigger first number; bigger = c + d. Either may be named first.
       const trap = `${a} + ${b}`, bigger = `${c} + ${d}`;
       const [x, y] = rng.shuffle([trap, bigger]);
       return {
@@ -314,7 +291,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Predicting an item further on (1.4 elaboration: predict an element). Drawing the pattern out is the shown work.
     id: "1-pattern-predict",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: true, standard: "1.4",
     fill(rng) {
@@ -326,7 +302,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Letters to shapes: the reverse of 1-pattern-letters (1.4: translate a pattern between representations).
     id: "1-letters-to-shapes",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "1.4",
     fill(rng) {
@@ -334,7 +309,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
       const keys = Object.keys(codes) as (keyof typeof codes)[];
       const [asked, ...others] = rng.shuffle(keys);
       const shapes = rng.shuffle([...SHAPES]);
-      // Every pattern shows 6 shapes, so no choice stands out by length.
       const show = (k: keyof typeof codes) =>
         Array.from({ length: 6 }, (_, i) => shapes[codes[k][i % codes[k].length]].glyph).join(GAP);
       return {
@@ -347,7 +321,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Change in quantity with the change unknown (1.5).
     id: "1-change-story",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "1.5",
     fill(rng) {
@@ -367,7 +340,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Equality as a balance (1.6; WNCP grade 1 describes equality as a balance).
     id: "1-balance-cubes",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "number", whiteboard: true, standard: "1.6",
     fill(rng) {
@@ -382,12 +354,10 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Equal or not (1.6: meaning of equality and inequality).
     id: "1-equal-or-not",
     strand: "A", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: true, standard: "1.6",
     fill(rng): Filled {
       const equal = rng.int(0, 1) === 1;
-      // The first sum always starts with the bigger number, so "bigger first number, bigger sum" is the trap.
       const [a, b, c, d] = draw(
         rng,
         (r) => [r.int(4, 9), r.int(1, 6), r.int(2, 8), r.int(2, 9)],
@@ -406,9 +376,7 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Shapes, measurement and data ----------
   {
-    // Non-standard units (1.7; map, grade 1). WNCP measures with units in grade 2.
     id: "1-cubes-longer",
     strand: "MG", grades: { BC: 1, AB: 2, SK: 2, MB: 2, ON: 1 }, format: "number", whiteboard: true, standard: "1.7",
     fill(rng) {
@@ -424,7 +392,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Unit size (1.7: non-uniform units vary in size). WNCP and Ontario relate unit size to the count in grade 2.
     id: "1-unit-size",
     strand: "MG", grades: { BC: 1, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "choice", whiteboard: false, standard: "1.7",
     fill(rng) {
@@ -442,7 +409,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Ordering three lengths by comparing (1.7; WNCP grade 1 orders objects by comparing).
     id: "1-order-three",
     strand: "MG", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: true, standard: "1.7",
     fill(rng) {
@@ -450,7 +416,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
       const thing = rng.pick(["ribbon", "rope", "stick", "snake"]);
       const longest = rng.int(0, 1) === 1;
       const word = longest ? "longest" : "shortest";
-      // x is longer than y, and y is longer than z.
       const clues = orderClues(rng, [`the ${x} ${thing}`, `the ${y} ${thing}`, `the ${z} ${thing}`], "longer", "shorter");
       return {
         values: { longest: longest ? 1 : 0 },
@@ -497,7 +462,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Concrete graphs (1.9; map, grade 1). WNCP starts graphs in grade 2.
     id: "1-graph-how-many-more",
     strand: "DP", grades: { BC: 1, AB: 2, SK: 2, MB: 2, ON: 1 }, format: "number", whiteboard: true, standard: "1.9",
     fill(rng) {
@@ -525,7 +489,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
       return {
         values: { a, b },
         prompt: `${about} Each ● is 1 child. ${cap(x)}: ${row(a)}. ${cap(y)}: ${row(b)}. How many children are there in all?`,
-        // The counts are not read out: counting the dots is the task.
         readAloud: `${about} Each dot is one child. Look at the dots for ${x} and the dots for ${y}. How many children are there in all?`,
         answer: String(a + b),
         wrong: [wrong(Math.max(a, b), "one-part"), wrong(Math.abs(a - b), "operation")],
@@ -533,8 +496,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Likelihood words (1.10: never, sometimes, always; map, grade 1). WNCP starts likelihood in grade 5.
-    // AB: likelihood first in grade 6 (MAT6-OI8-GQ1-LO1-KO2-SP).
     id: "1-never-sometimes-always",
     strand: "DP", grades: { BC: 1, AB: 6, SK: 5, MB: 5, ON: 1 }, format: "choice", whiteboard: false, standard: "1.10",
     fill(rng) {
@@ -542,7 +503,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
       const kind = rng.int(0, 2);
       const bag = kind === 2 ? `${x} blocks and ${y} blocks` : `only ${x} blocks`;
       const pick = kind === 1 ? x : y;
-      // kind 0: picking y from only-x is never; kind 1: picking x from only-x is always; kind 2: picking y from x and y is sometimes.
       const answer = ["Never", "Always", "Sometimes"][kind];
       const coded = [
         [wrong("Sometimes", "impossible-possible"), wrong("Always", "opposite-extreme")],
@@ -551,7 +511,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
       ][kind];
       return {
         values: { kind },
-        // "Sometimes" fits many picks, not one, so the child picks again and again.
         prompt: `A bag has ${bag}. You pick a block without looking, put it back, and do this again and again. How often will you pick ${pick}?`,
         readAloud: `A bag has ${bag}. You pick a block without looking, put it back, and do this again and again. How often will you pick ${pick}?`,
         answer,
@@ -560,8 +519,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // More likely, less likely (1.10). WNCP starts likelihood in grade 5.
-    // AB: likelihood first in grade 6 (MAT6-OI8-GQ1-LO1-KO2-SP).
     id: "1-more-likely",
     strand: "DP", grades: { BC: 1, AB: 6, SK: 5, MB: 5, ON: 1 }, format: "choice", whiteboard: false, standard: "1.10",
     fill(rng) {
@@ -575,13 +532,11 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
       ] as const;
       const i = rng.int(0, pairs.length - 1);
       const [likely, unlikely] = pairs[i];
-      // More likely or less likely (1.10 comparative language; #187: the ask varies).
       const more = rng.int(0, 1) === 1;
       const ask = `Which is ${more ? "more" : "less"} likely to happen?`;
       return {
         values: { pair: i, more: more ? 1 : 0 },
         prompt: ask,
-        // Each choice is its own sentence, so the three do not run together when spoken.
         readAloud: ask,
         answer: more ? likely : unlikely,
         wrong: [wrong(more ? unlikely : likely, more ? "chance-reversed" : "likelihood-reversed"), wrong("They are equally likely", "D3")],
@@ -589,8 +544,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Covering an area with units (1.7 elaboration: tile an area). WNCP and Ontario count units in grade 2.
-    // Grade 1 compares area by covering: AB MAT1-OI5-GQ1-LO1-KO2-SP, SK and MB grade 1, ON1 E2.2.
     id: "1-cover-card",
     strand: "MG", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: false, standard: "1.7",
     fill(rng) {
@@ -606,8 +559,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Adding lengths in units (1.7: multiple copies of a unit). WNCP measures with units in grade 2.
-    // ON: length in units starts in grade 2 (E2.1).
     id: "1-length-together",
     strand: "MG", grades: { BC: 1, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "1.7",
     fill(rng) {
@@ -623,7 +574,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Ordering three heights by comparing (1.7; WNCP grade 1 orders objects by comparing).
     id: "1-tallest-child",
     strand: "MG", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: true, standard: "1.7",
     fill(rng) {
@@ -641,7 +591,6 @@ export const LEVEL_1: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Ordering three masses on a balance (1.7; WNCP grade 1 compares mass).
     id: "1-heaviest-box",
     strand: "MG", grades: { BC: 1, AB: 1, SK: 1, MB: 1, ON: 1 }, format: "choice", whiteboard: true, standard: "1.7",
     fill(rng) {

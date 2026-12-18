@@ -3,7 +3,6 @@ import { attemptTokenOf, bodyTooBig, isAttemptId, readBody, readJsonBody, v2Clos
 import type { V2Gate } from "./routes";
 import { refuse } from "./service";
 
-/** The warm-up uses the same switch and attempt token or parent session as the placement questions. */
 export async function factsRoute(
   request: Request, id: string, action: "read" | "start" | "answer" | "end", gate: V2Gate, deps: () => FactsDeps | null,
 ): Promise<Response> {

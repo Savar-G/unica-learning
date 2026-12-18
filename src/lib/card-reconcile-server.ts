@@ -5,8 +5,6 @@ import type { CardRecord, CardRow, CardRows, CardSettle, PlanEmail, PlanStart, P
 import type { Database } from "@/lib/database";
 import { adminClient } from "@/lib/supabase-admin";
 
-// The row's seam on the live site: the service-only functions of migrations card_row_reconcile and plan_starts.
-
 type Answer = Record<string, unknown>;
 const object = (data: unknown): Answer => {
   if (!data || typeof data !== "object" || Array.isArray(data)) throw new Error("Card row answer unreadable");
@@ -77,7 +75,6 @@ function readStart(data: unknown): PlanStart {
   };
 }
 
-// The generator types a function's table columns as not null. The session, the card and the whole start can each be null here.
 type RowColumns = Database["public"]["Functions"]["card_recovery_rows"]["Returns"][number];
 const readRow = (r: RowColumns): CardRow => ({
   cardId: r.card_id, customer: r.customer, session: r.session_id, paymentMethod: r.payment_method_id, needsRepair: r.needs_repair,
@@ -165,7 +162,6 @@ export function supabaseCardRows(db: SupabaseClient<Database>): CardRows {
   };
 }
 
-/** The rows on the live site, or null without the secret key. */
 export function liveCardRows(): CardRows | null {
   const db = adminClient();
   return db && supabaseCardRows(db);

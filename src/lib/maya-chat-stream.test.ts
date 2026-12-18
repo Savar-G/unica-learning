@@ -20,9 +20,6 @@ vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 vi.mock("@/lib/stripe", () => ({ stripe: () => null }));
 import { runChat } from "@/lib/maya-chat-server";
 
-// #1107: the stream contract (chatStream on the server, readChatStream on the desk), and the chat server's admission
-// before any streamed word: the database claim and every refusal come first, with no model call and no stream.
-
 const usage = { used: 1, left: 59, resetsAt: 0, backAt: "tomorrow" };
 const done = (text = "done"): ChatReply => ({ usage, chat: null, error: text });
 const lines = async (stream: ReadableStream<Uint8Array>) => (await new Response(stream).text()).split("\n").filter(Boolean).map((l) => JSON.parse(l) as ChatStreamEvent);
@@ -33,7 +30,6 @@ afterEach(() => { vi.useRealTimers(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
 
 describe("chatStream: the route's answer for a child turn", () => {
   it("answers the reply itself when no sentence came first (the JSON contract of older desks)", async () => {
-    // Falsifier: a stream (a 200 header) for a refusal.
     const keep = vi.fn();
     expect(await chatStream(async () => done("busy"), keep)).toEqual({ reply: done("busy") });
     expect(keep).not.toHaveBeenCalled();
@@ -69,7 +65,6 @@ describe("chatStream: the route's answer for a child turn", () => {
   });
 
   it("a reader that goes away never stops the turn: it finishes, and the kept promise settles with its reply", async () => {
-    // Falsifier: cancelling the stream rejects or abandons the turn.
     let finish: (r: ChatReply) => void = () => {};
     let kept: Promise<unknown> | null = null;
     const ran = await chatStream(async (say) => { say.part("One.", 0); return new Promise<ChatReply>((r) => { finish = r; }); }, (work) => { kept = work; });
@@ -127,7 +122,6 @@ describe("runChat: admission before any streamed word", () => {
     f.books.setStatus(f.ids.workbook, "shipped");
     let held: (() => void) | null = null;
     let hold = false;
-    /** A process: its own model on the shared store (a fresh one after the first goes away). */
     const process = () => {
       const model = conversationalFake({
         answer: () => reply("7 ones and 9 ones make 16 ones. What do we write in the ones place?", "guide"),
@@ -138,18 +132,15 @@ describe("runChat: admission before any streamed word", () => {
     };
     const model = process();
     local.books = f.books;
-    /** The message the claim holds, for its recovery (recover_maya_chat_message), once its lease ran out. */
     let lapsed: { text: string } | null = null;
     const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input, init) => {
       const url = new URL(String(input)), table = url.pathname.split("/").pop()!;
       if (table === "maya_notice_acceptances") return Response.json([{ parent_id: f.ids.parent, notice_version: MAYA_NOTICE_VERSION, accepted_by: f.ids.parent, accepted_at: "2026-11-06T12:00:00Z" }]);
       if (table === "maya_chat_messages") return new Response(null, { status: 200, headers: { "content-range": "*/0" } });
       if (table === "workbook_pages") return Response.json({ id: "page-four" });
-      // The fixture book is a v1 book (UNI-393 reads its generator before any v2 answer row).
       if (table === "workbooks") return Response.json({ parent_id: f.ids.parent, child_id: f.ids.child, generator: "v1", printed_revision: null });
       if (table === "recover_maya_chat_message") {
         if (!lapsed) return Response.json({ status: "none" });
-        // As the database: a new revision for the claim, then the message's own words.
         const old = (await f.store.get(ID))!;
         await f.store.update(ID, old.revision, {});
         const text = lapsed.text;
@@ -175,7 +166,6 @@ describe("runChat: admission before any streamed word", () => {
     ["off", MAYA_CHAT_STREAM_NOT_BEFORE + 1, false],
     ["ON", MAYA_CHAT_STREAM_NOT_BEFORE + 1, false],
   ])("server flag %s at %s controls writes after admission", async (flag, now, enabled) => {
-    // Falsifier: a stream request bypasses the server gate, or the gate bypasses admission.
     const s = await setup(() => null, flag, now);
     const part = vi.fn();
     s.hold();
@@ -197,7 +187,6 @@ describe("runChat: admission before any streamed word", () => {
     ["a conflict", { status: "conflict", admitted: false }, "refused"],
     ["the day's cap", { status: "cap", admitted: false }, "refused"],
   ])("%s at the claim: no model call and no word for the desk", async (_, claim, admission) => {
-    // Falsifier: the ear hears a sentence, or the model is asked, for a message the database did not admit now.
     const s = await setup(() => claim);
     const asked = s.model.briefs.length;
     const part = vi.fn();
@@ -218,7 +207,6 @@ describe("runChat: admission before any streamed word", () => {
   });
 
   it("an admitted turn streams its first checked sentence before the model resolves, and the reply holds the same message", async () => {
-    // Falsifier: runChat does not pass the ear to the admitted turn (nothing until the reply).
     const s = await setup(() => null);
     s.hold();
     const parts: string[] = [];
@@ -235,14 +223,12 @@ describe("runChat: admission before any streamed word", () => {
   });
 
   it("a request after the first process went away recovers the admitted message from its saved parts: same words, no model call, the claim done", async () => {
-    // Falsifier: the recovery asks the model again (a second paid answer) or takes the child's words as a new turn.
     const s = await setup(() => null);
     s.hold();
     const parts: string[] = [];
     void runChat(s.ctx, { type: "child", id: ID, messageId: MSG, revision: s.revision, text: "Is it 56?" }, { say: { part: (t, i) => { parts[i] = t; } } });
     await vi.waitFor(() => expect(parts.length).toBeGreaterThan(0), { timeout: 2000, interval: 5 });
     const heard = [...parts];
-    // The first process goes away; its lease runs out; a fresh process answers the desk's next request.
     const fresh = s.process();
     s.lapse("Is it 56?");
     const r = await runChat(s.ctx, { type: "read", id: ID });
@@ -251,7 +237,7 @@ describe("runChat: admission before any streamed word", () => {
     expect(maya.startsWith(heard.join(" "))).toBe(true);
     expect(r.chat!.transcript.filter((t) => t.speaker === "child" && t.text === "Is it 56?")).toHaveLength(1);
     expect(r.chat!.ended).toBe(true);
-    expect(r.chat!.pending).toBeUndefined(); // Ended replies have no pending field.
+    expect(r.chat!.pending).toBeUndefined();
     expect((await s.f.store.get(ID))!.outcome?.reason).toBe("technical_issue");
   });
 });

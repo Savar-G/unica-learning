@@ -38,7 +38,13 @@ function readBranch(raw: string) {
   return root.radicand === 1 ? null : { root, sign: terms[2] };
 }
 
-/** One compact plus/minus answer or two separately written conjugates, in either order. */
+export function largerQuadraticSurdRoot(value: string): number | null {
+  const branch = readBranch(value);
+  if (branch?.sign !== "±") return null;
+  const { center, scale, radicand, denominator } = branch.root;
+  return (center + scale * Math.sqrt(radicand)) / denominator;
+}
+
 export function quadraticSurdAnswer(raw: string): { value: string; reduce: boolean } | null {
   if (raw.length > 100 || /\d\s+\d/.test(raw)) return null;
   const terms = raw.trim().split(/\s*(?:,|\bor\b)\s*/).map(term => term

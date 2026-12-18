@@ -113,7 +113,7 @@ with connect() as control, connect() as a, connect() as b, ThreadPoolExecutor(2)
         for table, sql in zip(["test_accounts", "maya_chat_families"], old):
             fixture()
             admin(a)
-            # Stage the tuple lock that DELETE/UPDATE takes before its row trigger.
+            # External (PostgreSQL): DELETE/UPDATE acquires the tuple lock before running BEFORE row triggers.
             a.execute("reset role")
             a.execute(f"select parent_id from public.{table} where parent_id='{P}' for update")
             a.execute("set local role authenticated")
@@ -121,7 +121,7 @@ with connect() as control, connect() as a, connect() as b, ThreadPoolExecutor(2)
             deletion = workers.submit(result, b, f"delete from auth.users where id='{P}' returning id")
             blocked(control, b, a)
             change = workers.submit(result, a, sql)
-            # Deadlock detection can abort either session and releases that session's locks.
+            # External (PostgreSQL): deadlock detection can abort either session and release its locks.
             outcomes = (change.result(), deletion.result())
             assert "40P01" in outcomes, (table, outcomes)
             a.execute("rollback")
@@ -130,7 +130,6 @@ with connect() as control, connect() as a, connect() as b, ThreadPoolExecutor(2)
             print(f"PASS baseline: {table} vs Auth deletion = 40P01", flush=True)
     else:
         for sql in fixed:
-            # Deletion owns the parent first. The admin must wait without holding the child row.
             fixture()
             b.execute("begin")
             b.execute(f"select id from public.parents where id='{P}' for update")
@@ -144,7 +143,6 @@ with connect() as control, connect() as a, connect() as b, ThreadPoolExecutor(2)
             a.execute("commit")
             assert control.execute("select count(*) from public.maya_chat_families where parent_id=%s", (P,)).fetchone()[0] == 0
             print(f"PASS deletion first: {sql} -> {answer!r}", flush=True)
-            # The admin owns the parent first. Auth deletion waits, then removes both rows.
             fixture()
             admin(a)
             answer = result(a, sql)
@@ -173,7 +171,6 @@ with connect() as control, connect() as a, connect() as b, ThreadPoolExecutor(2)
             assert control.execute("select count(*) from public.test_accounts where parent_id=%s", (P,)).fetchone()[0] == 0
             print(f"PASS simultaneous test removal/rehearsal change: order {first},{second}", flush=True)
 
-        # Two eligible families compete for the one rehearsal place.
         fixture()
         control.execute("update public.maya_chat_families set rehearsal=false")
         admin(a)

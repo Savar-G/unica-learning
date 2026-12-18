@@ -1,4 +1,3 @@
-// Synthetic saved calls for local screenshots. No database, email, audio or model calls.
 import { mayaCalls, recordView, type CallSeams } from "@/lib/maya-call";
 import { memoryCallStore } from "@/lib/maya-call-memory";
 import { ruleMayaModel } from "@/lib/maya-model-fake";

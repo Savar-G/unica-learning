@@ -1,6 +1,3 @@
-// The position of a child in a level, from what the BookStore holds: the engine's position() over the issued sheets of
-// the child's v2 books, their accepted page scans and the stored sheet results. Nothing here is stored: position is
-// computed each time (architecture spec 9.3).
 import type { Snapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { position, type BookScanCoverage, type IssuedSheet, type PositionOutcome, type PositionSnapshot, type ScanReceipt, type SheetResultRecord } from "@/lib/workbook-v2/assemble/position";
 import { isComposedSheet } from "./composed-history";
@@ -11,21 +8,9 @@ export interface ChildHistory {
   issued: IssuedSheet[];
   receipts: ScanReceipt[];
   results: SheetResultRecord[];
-  /**
-   * Full-book page scan counts computed before filtering out retired sheets no longer in `snapshot`. The pages of a
-   * practice-only sheet (UNI-328) are left out on both sides.
-   */
   bookCoverage: Map<string, BookScanCoverage>;
 }
 
-/**
- * The history of a child for one level, as position() reads it. Full-book scan coverage is computed across every issued
- * sheet of each v2 book (so retiring a sheet never shrinks an old book's page count or drops its scanned pages), while
- * only active snapshot sheets enter the queue. Supplemental faces do not count toward mastery or coverage, and neither do
- * the pages of a practice-only sheet (queue reason "practice", UNI-328): scanning only them never makes the repeat beside
- * them count as passed. Queue reasons come from workbook_sheets.queue_reason when stored, falling back only on
- * pre-migration rows where queue_reason is null.
- */
 export async function childHistory(books: BookStore, childId: string, snapshot: PositionSnapshot): Promise<ChildHistory> {
   const [own, sheets, scans, stored] = await Promise.all([books.books(childId), books.issuedSheets(childId), books.receipts(childId), books.sheetResults(childId)]);
   const numberOf = new Map(own.map((b) => [b.workbookId, b.number]));
@@ -67,7 +52,6 @@ export async function childHistory(books: BookStore, childId: string, snapshot: 
   };
 }
 
-/** A missing start uses the saved start for this level. Explicit null uses the level's default start. */
 type ProgressSource = PositionSnapshot & { level: Pick<Snapshot["level"], "id"> };
 
 export async function childPosition(books: BookStore, childId: string, snapshot: ProgressSource, startSheetId?: string | null): Promise<PositionOutcome> {

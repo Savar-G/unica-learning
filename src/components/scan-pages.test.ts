@@ -10,47 +10,35 @@ vi.mock("@/lib/supabase-browser", () => ({
   } } }),
 }));
 vi.mock("next/image", () => ({ default: ({ unoptimized, ...props }: Record<string, unknown>) => { void unoptimized; return createElement("img", props); } }));
-// The prepared photo carries the file's name, so the fake server knows which page it shows.
 vi.mock("@/lib/scan-photo-browser", () => ({
   prepareScanPhoto: async (file: File, encoding?: { maxSide: number }) => { context.encodings.push(encoding?.maxSide ?? 0); return context.prepare ? context.prepare() : new Blob([file.name]); },
   phoneCodeCheck: async () => context.code ?? null, scanThumbnail: async () => null,
   PHOTO_ENCODING: { maxSide: 2800, qualities: [0.9] }, SMALLER_ENCODING: { maxSide: 2000, qualities: [0.75] },
 }));
 import { CAPTURE_CLASS, CAPTURE_ENTRY, PICK_RETURN_MS, ScanPages } from "./scan-pages";
+import type { RetakeCause } from "@/lib/scan-retake-cause";
+import { PHOTO_PROBLEM_TEXT } from "@/lib/scan-photo-check-text";
 import { refusalCopy } from "@/lib/scan-stack";
 
-// A fake server: Day 4 has pages p10 to p13. A photo named "p11.jpg" shows page p11; "junk.jpg" has no page code;
-// "two-p12.jpg" shows two sheets, which the check refuses.
-type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; sentAt: string | null; createdAt: string; marks?: unknown };
+type Photo = { id: string; pageId: string; workbookId: string; book: number; pageNumber: number; state: "pending" | "saved"; check: string; reason: string | null; retakeCause?: RetakeCause; sentAt: string | null; createdAt: string; marks?: unknown };
 const PAGES = [10, 11, 12, 13].map((n, i) => ({ id: `p${n}`, workbookId: "book", book: 1, pageNumber: n, day: "Day 4", pageOfDay: i + 1, pagesInDay: 4 }));
-// Earlier days of the same book, before Day 4, for the strip's ‹ and › (2026-11-14). Empty unless a test sets them.
 let earlierPages: typeof PAGES = [];
 const allBookPages = () => [...earlierPages, ...PAGES];
 let root: Root, host: HTMLDivElement;
 let checks: boolean, acknowledged: boolean;
 let photos: Map<string, Photo & { two: boolean }>;
 let uploading: number, mostAtOnce: number;
-// While true, every admission answers busy, as the server does when the family has no room.
 let full: boolean;
-// Admission ids in order; how many admissions commit and then lose their answer; how many saves fail; which ids' leases ended.
 let admitted: string[], loseAdmissions: number, saveFailures: number, expired: Set<string>;
-// Uploads that land and lose their answer; status answers lost; the list down; the children on the page; the ids released.
 let losePuts: number, loseStatus: boolean, listDown: boolean, kids: { id: string; first_name: string }[], released: string[];
 const calls: string[] = [];
-// How many sent pages the fake Send says marking started on; null: an answer from before the field existed.
 let marking: number | null;
-// While set, every upload waits for it: a photo stays sending.
 let putGate: Promise<void> | null;
 const UPLOAD_MS = 1;
-// How long the Undo holds a page that passed (#915): long by default, so a test sends only when it says so.
 let undoMs: number;
-// A sibling whose book the next upload's code belongs to (#915), and whether marking is open in the list.
 let filedTo: { child_id: string; child: string } | null, markingOn: boolean;
-// Children whose Workbooks page shows their page history (the server decides, src/lib/workbooks-page-server.ts).
 let allPages: string[];
-// The holds the page wrote on the server (#3): `{ ids, seconds }`, or `{ ids, undo: true }`.
 let holds: { ids: string[]; seconds?: number; undo?: boolean }[];
-// How long a duplicate's note shows (#4): long by default. Hold requests that fail before one succeeds.
 let duplicateMs: number, holdFailures: number, captureRenewMs: number;
 
 const buttons = () => [...document.querySelectorAll("button")];
@@ -104,7 +92,6 @@ beforeEach(() => {
       const sent = [...photos.values()].filter((p) => p.sentAt && ids.includes(p.id)).map((p) => p.id);
       return Response.json(marking === null ? { sent } : { sent, marking: Math.min(marking, sent.length) });
     }
-    // As the database does: only a reservation with no photo yet lets go.
     if (path.endsWith("/release") && id) {
       if (photos.has(id)) return Response.json({ error: photos.get(id)!.state }, { status: 409 });
       released.push(id); return Response.json({ state: "released" });
@@ -124,9 +111,7 @@ beforeEach(() => {
       const name = await (init!.body as Blob).text();
       const page = PAGES.find((p) => name.includes(p.id));
       if (!page) return Response.json({ error: "qr" }, { status: 422 });
-      // As the server does (F5): a new photo of a page whose photo the check refused, never sent, replaces it.
       for (const [old, p] of photos) if (p.pageId === page.id && p.state === "saved" && p.check === "refused" && !p.sentAt) photos.delete(old);
-      // A duplicate names its page, and its photo when that one is ready and not sent (#4); `?replace=` swaps that one.
       const first = [...photos.values()].find((p) => p.pageId === page.id);
       const replace = new URL(path, "https://x").searchParams.get("replace");
       if (first && replace === first.id && first.check === "ready" && !first.sentAt) photos.delete(first.id);
@@ -146,7 +131,7 @@ beforeEach(() => {
   host = document.createElement("div"); document.body.append(host); root = createRoot(host);
 });
 afterEach(async () => { await act(async () => root.unmount()); host.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); try { history.replaceState(null, ""); } catch {} });
-/** A browser whose file input has no `cancel` event (older Safari): the focus return is the only sign of a cancel. */
+// External (Older Safari): file inputs lack a cancel event, so window focus return is the only cancel signal.
 const withoutCancel = () => {
   let owner: object | null = document.createElement("input");
   while (owner && !Object.prototype.hasOwnProperty.call(owner, "oncancel")) owner = Object.getPrototypeOf(owner);
@@ -196,14 +181,12 @@ it("shows the tips on the first visit only, then Scan pages opens the camera aft
   await act(async () => button("Got it")!.click()); await settle();
   expect(opened).toHaveBeenCalledOnce();
   expect(acknowledged).toBe(true);
-  // The capture screen: the shutter, the photos button and Done.
   expect(text()).toContain("Take a photo of the first page.");
   expect(button("Take a photo")).toBeDefined();
   await choose("camera", "p10.jpg");
   expect(text()).toContain("1 photo taken");
   expect(host.querySelector('[aria-label="Photo 1, added"]')).not.toBeNull();
   await act(async () => button("Done")!.click()); await settle();
-  // Every later visit opens on the day strip.
   await act(async () => root.unmount()); root = createRoot(host); await render();
   expect(text()).not.toContain("Fill the photo with the page");
   expect(text()).toContain("Day 4");
@@ -230,7 +213,6 @@ it("takes several chosen photos two at a time, saves each with no confirm, and g
   expect(text()).toContain("Day 4");
   expect(button("Page 11, still to scan")).toBeDefined();
   expect(button("Page 10, ready, not sent yet")).toBeDefined();
-  // Auto-send (#915): the pages that passed are held here with Undo; nothing is sent yet.
   expect(text()).toContain("3 pages send for marking in a moment");
   expect(button("Undo")).toBeDefined();
   expect(calls).not.toContain("POST /api/account/scans/send");
@@ -276,7 +258,6 @@ it("steps through the pages that need another photo while a page that passed is 
   expect(calls).toContain("POST /api/account/scans/send");
   expect([...photos.values()].filter((p) => p.sentAt).map((p) => p.pageId)).toEqual(["p10"]);
   expect(text()).toContain("1 page sent for marking. Marking is not ready yet. The pages wait here.");
-  // The refused pages stay.
   expect(text()).toContain("2 pages need another photo");
 });
 
@@ -349,7 +330,6 @@ it.each([0, 1, 2, 3])("no Send result says \"started\" or \"later\" (%s of 3 sta
   await choose("library", "p10.jpg", "p11.jpg", "p12.jpg");
   await act(async () => button("Undo")!.click());
   await act(async () => button("Send 3 pages for marking")!.click()); await settle();
-  // The whole page after Send, so the message cannot hide a promise anywhere on it.
   expect(text()).toContain("3 pages sent for marking.");
   expect(text()).not.toMatch(/started|later/i);
 });
@@ -433,7 +413,6 @@ it("reuses the reservation when Try again follows a lost admission answer, so no
     await act(async () => button("Try again")!.click());
     await settle();
   }
-  // One id for each photo, however many times it was asked.
   expect(admitted).toHaveLength(4);
   expect(new Set(admitted).size).toBe(2);
   expect([...photos.keys()].sort()).toEqual([...new Set(admitted)].sort());
@@ -463,7 +442,6 @@ it("gives the slot back when a photo with a lost admission answer is deleted", a
   await act(async () => button("Delete this photo")!.click());
   await settle();
   expect(calls).toContain(`DELETE /api/account/scans/${admitted[0]}`);
-  // The parent asked for this delete: it is not the release path.
   expect(calls).not.toContain(`POST /api/account/scans/${admitted[0]}/release`);
 });
 
@@ -500,12 +478,10 @@ it("shows and deletes a sent photo when the only open page is one ready photo", 
   seed("ready", "p11");
   await render();
   expect(button("Page 11, ready, not sent yet")).toBeDefined();
-  // No "Sent earlier" list (2026-11-14): the sent page opens from its strip tile.
   expect(text()).not.toContain("Sent earlier");
   const tile = button("Page 10, sent for marking");
   expect(tile).toBeDefined();
   await act(async () => tile!.click());
-  // The sheet's own Delete: the one page's Delete sits behind the sheet.
   const inSheet = [...document.querySelectorAll("dialog button")].find((b) => b.textContent === "Delete this photo") as HTMLButtonElement;
   await act(async () => inSheet.click());
   await settle();
@@ -513,7 +489,6 @@ it("shows and deletes a sent photo when the only open page is one ready photo", 
   expect(photos.has("ready")).toBe(true);
 });
 
-/** The waits between status requests, without their seconds. */
 const shortWaits = () => { const real = setTimeout; vi.stubGlobal("setTimeout", (run: () => void, ms?: number) => real(run, Math.min(ms ?? 0, 1))); };
 const changeChild = async () => {
   const select = host.querySelector<HTMLSelectElement>(".scan-child select")!;
@@ -556,7 +531,6 @@ it("keeps a saved photo when the child changes after the upload landed and every
   await render();
   await choose("library", "p10.jpg");
   const id = admitted[0];
-  // The next list found the photo and saved it.
   expect(photos.get(id)?.state).toBe("saved");
   await changeChild();
   expect(calls).not.toContain(`DELETE /api/account/scans/${id}`);
@@ -655,14 +629,12 @@ it("keeps photos the server has no room for in their place, says so, and sends t
   await choose("library", "p10.jpg");
   full = true;
   await choose("library", "p11.jpg", "p12.jpg", "p13.jpg");
-  // The tile says only Loading…; the dock says there is no room yet.
   expect(text()).toContain("There is no room for more photos yet");
   expect(text()).not.toContain("Waiting for room");
   expect(button("New photo: Loading…")).toBeDefined();
   expect(text()).not.toContain("Not sent");
   expect(photos.size).toBe(1);
   full = false;
-  // The first page went for marking on its own; the waiting photos ask again and go.
   await settle(); await settle();
   expect(text()).not.toContain("There is no room for more photos yet");
   expect([...photos.values()].map((p) => p.pageId).sort()).toEqual(["p10", "p11", "p12", "p13"]);
@@ -690,7 +662,6 @@ it("a new photo in progress says only Loading…, never a code warning, and the 
   expect(text()).not.toContain("Code may not read");
   expect([...document.querySelectorAll(".scan-tile-s")].map((e) => e.textContent)).toEqual(["Loading…"]);
   await act(async () => { open(); }); await settle();
-  // The server read no code: the photo is refused with the plain refusal copy.
   expect(text()).not.toContain("Code not read");
   await act(async () => button("Open your photo of Unknown page")!.click()); await settle();
   expect(text()).toContain("We couldn't tell which page this is. Take the photo again with the whole page in view, including the small code in the bottom-left corner.");
@@ -807,6 +778,42 @@ it("asks to hold the phone closer, never says cut off, when a page with a read c
   expect(text()).not.toMatch(/cut off/i);
 });
 
+it.each([
+  { cause: "angle", text: "We could not line up this page closely enough to check it. Lay the page flat and hold your phone directly above it." },
+  { cause: "clipped", text: "Take another photo with all four corners in view." },
+  { cause: "shadow", text: PHOTO_PROBLEM_TEXT.shadow },
+  { cause: "dark", text: "Take another photo of the whole page, flat and in good light." },
+  { cause: "blur", text: PHOTO_PROBLEM_TEXT.blurry },
+  { cause: "unknown", text: refusalCopy("retake").action },
+] as const)("shows the parent's own photo beside the good one, with the tip for what is wrong (%j)", async ({ cause, text: instruction }) => {
+  seed("bad", "p11", { check: "refused", reason: "retake", retakeCause: cause });
+  await render();
+  const card = host.querySelector(".scan-need")!;
+  expect(card.textContent).toContain("1 page needs another photo");
+  expect(card.textContent).toContain("Your photo");
+  expect(card.textContent).toContain("Like this");
+  expect(card.querySelector('[aria-label="Open your photo of Page 11 · Day 4"]')).not.toBeNull();
+  expect(card.textContent).toContain(instruction);
+  expect(card.textContent).not.toContain("To check it");
+  expect(card.textContent).toContain("Retake page 11");
+});
+
+it("returns focus to the photo details opener on Escape", async () => {
+  seed("bad", "p11", { check: "refused", reason: "retake" });
+  await render();
+  const opener = button("Open your photo of Page 11 · Day 4")!;
+  opener.focus();
+  await act(async () => opener.click());
+  const dialog = host.querySelector<HTMLDialogElement>("dialog.scan-sheet")!;
+  const close = dialog.querySelector<HTMLButtonElement>(".scan-sheet-x")!;
+  close.focus();
+  expect(document.activeElement).toBe(close);
+
+  await act(async () => dialog.dispatchEvent(new Event("cancel", { cancelable: true })));
+  expect(host.querySelector("dialog.scan-sheet")).toBeNull();
+  expect(document.activeElement).toBe(opener);
+});
+
 it("puts the page that needs another photo above the day, and the dock's main button retakes it (F5)", async () => {
   seed("bad", "p11", { check: "refused", reason: "corner-covered" });
   await render();
@@ -900,7 +907,6 @@ it("has no Page history on the scan screen: one See all pages link opens the chi
   expect(all).toHaveLength(1);
   expect(all[0].getAttribute("href")).toBe("/account/workbooks/child#page-history");
   expect([...host.querySelectorAll("a")].find((a) => a.textContent === "See all progress")?.getAttribute("href")).toBe("/account/workbooks/child#page-history");
-  // Each of today's pages still links to its own results.
   expect(host.querySelector('a[href="/account/scan/results/a"]')).not.toBeNull();
 });
 
@@ -999,7 +1005,6 @@ it("goes straight home when the phone's photos close with no file and the browse
   vi.spyOn(host.querySelector<HTMLInputElement>("input[multiple]")!, "click").mockImplementation(() => {});
   await act(async () => button("Scan pages")!.click());
   await act(async () => button("Choose from Photos")!.click());
-  // A focus with no leave first is not a return from the picker.
   await act(async () => { window.dispatchEvent(new Event("focus")); await new Promise((r) => setTimeout(r, PICK_RETURN_MS + 100)); }); await settle();
   expect(text()).toContain("Take a photo of the first page.");
   await act(async () => { window.dispatchEvent(new Event("blur")); window.dispatchEvent(new Event("focus")); await new Promise((r) => setTimeout(r, PICK_RETURN_MS + 100)); }); await settle();
@@ -1033,7 +1038,6 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   expect(text()).toContain("Take the next page, or tap Done when you've finished.");
   putGate = new Promise<void>((resolve) => { open = resolve; });
   await choose("camera", "p11.jpg");
-  // Still sending: a spinner, never a tick.
   expect(host.querySelector('[aria-label="Photo 2, sending"] .scan-spin')).not.toBeNull();
   await act(async () => { open(); }); await settle();
   putGate = null;
@@ -1044,7 +1048,6 @@ it("shows the photos taken as a calm tray: a count, a thumbnail each, sending th
   expect(shots.map((li) => li.querySelector("[role=img]")?.getAttribute("aria-label"))).toEqual(["Photo 1, added", "Photo 2, added", "Photo 3, added"]);
   expect(shots.every((li) => li.querySelector("button") === null)).toBe(true);
   expect(host.querySelector(".scan-tray-card, .scan-tray-ph")).toBeNull();
-  // Each control's accessible name holds its visible label (WCAG 2.5.3).
   expect(button("Take next page")?.textContent).toContain("Take next page");
   expect(button("Choose from Photos")?.hasAttribute("aria-label")).toBe(false);
 });
@@ -1057,7 +1060,6 @@ it("shows no verdict while capturing, even when a check has already refused a ph
   await choose("camera", "junk.jpg");
   await choose("camera", "p10.jpg");
   await settle();
-  // The server has already refused page 12, and the code of the second photo was not read.
   expect([...photos.values()].find((p) => p.pageId === "p12")?.check).toBe("refused");
   const tray = host.querySelector(".scan-tray")!.textContent ?? "";
   expect(tray).toContain("3 photos taken");
@@ -1152,7 +1154,6 @@ it("a first photo that arrives after 1.2 s opens the capture screen again, with 
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); }); await settle();
   expect(text()).toContain("1 photo taken");
   expect(document.documentElement.classList.contains(CAPTURE_CLASS)).toBe(true);
-  // Auto-send waits for Done.
   expect(calls.some((c) => c === "POST /api/account/scans/send")).toBe(false);
   await act(async () => button("Done")!.click()); await settle();
   await act(async () => { await new Promise((r) => setTimeout(r, 50)); }); await settle();
@@ -1164,14 +1165,12 @@ it("Back while capturing closes the capture screen and stays on Scan pages; Done
   const back = vi.spyOn(history, "back").mockImplementation(() => {});
   await openCapture();
   expect((history.state as Record<string, unknown> | null)?.[CAPTURE_ENTRY]).toBe(true);
-  // The browser's Back: the entry before the capture screen's is current again.
   await act(async () => { history.replaceState(null, ""); window.dispatchEvent(new PopStateEvent("popstate", { state: null })); }); await settle();
   expect(onHome()).toBe(true);
   expect(back).not.toHaveBeenCalled();
   await openCapture();
   await act(async () => button("Done")!.click()); await settle();
   expect(back).toHaveBeenCalledOnce();
-  // An entry that is no longer ours is never taken back.
   await openCapture();
   history.replaceState(null, "");
   await act(async () => button("Close the camera")!.click()); await settle();
@@ -1219,8 +1218,6 @@ it("says on its thumbnail at once when a photo cannot be sent, and offers Choose
   expect([...host.querySelectorAll(".scan-shots [role=img]")].map((e) => e.getAttribute("aria-label"))).toEqual(["Photo 1, added"]);
 });
 
-// Scan edge sweep (2026-11-14): #1 sibling pages, #3 leaving during Undo, #4 duplicates, #5 lost uploads, #6 camera retakes.
-
 it("sends a page the code filed with a sibling together with this child's pages, after its own check (#1)", async () => {
   undoMs = 30;
   const server = global.fetch;
@@ -1252,7 +1249,6 @@ it("keeps the Undo's hold on the server, lets it go on Undo, and asks for due pa
   await choose("library", "p10.jpg");
   const id = [...photos.keys()][0];
   expect(holds).toEqual([{ ids: [id], seconds: 5 }]);
-  // Leaving during the Undo: the phone's hold goes, the server's stays and sends the page when its wait ends.
   await act(async () => button("Undo")!.click()); await settle();
   expect(holds[1]).toEqual({ ids: [id], undo: true });
   expect(text()).toContain("Not sent. The page waits here.");
@@ -1265,7 +1261,6 @@ it("gives each page its own Undo wait: a newer page does not hold back an older 
   await act(async () => { await new Promise((r) => setTimeout(r, 250)); }); await settle();
   await choose("library", "p11.jpg");
   await act(async () => { await new Promise((r) => setTimeout(r, 250)); }); await settle();
-  // p10 waited its own 400 ms; p11 is still in its wait.
   expect([...photos.values()].filter((p) => p.sentAt).map((p) => p.pageId)).toEqual(["p10"]);
   expect(text()).toContain("1 page sends for marking in a moment");
   await act(async () => { await new Promise((r) => setTimeout(r, 400)); }); await settle();
@@ -1331,7 +1326,6 @@ it("sends an upload again when the server says it never arrived, never saying it
   });
   await render();
   await choose("library", "p10.jpg");
-  // A lost answer is asked about after 2 s; a photo still only reserved is sent again a second later.
   await act(async () => { await new Promise((r) => setTimeout(r, 3500)); }); await settle();
   expect(calls.filter((c) => c.startsWith("PUT "))).toHaveLength(2);
   expect(text()).not.toContain(refusalCopy("image").title);
@@ -1356,7 +1350,6 @@ it("after one timeout, sends the photo again encoded smaller (#5)", async () => 
   expect([...photos.values()].map((p) => p.pageId)).toEqual(["p10"]);
 });
 
-// The 10-minute limit no longer refuses: the photo waits for room like `busy` (scan-upload-queue.ts, roomWait).
 it("keeps the photo with Try again when a limit refused it, as the refusal is not about the photo (#5)", async () => {
   const server = global.fetch;
   let limited = true;
@@ -1396,7 +1389,6 @@ it("says a photo the phone could not encode is not sent, with Try again, never t
   expect([...photos.values()].map((p) => p.pageId)).toEqual(["p10"]);
 });
 
-// Review of #981.
 it("tries Undo on the server again when it fails, so the page is never sent on its own (review of #981)", async () => {
   undoMs = 5_000;
   await render();
@@ -1413,7 +1405,6 @@ it("says a page was already sent when Undo comes too late for it on the server (
   undoMs = 5_000;
   await render();
   await choose("library", "p10.jpg");
-  // The recovery run sent it in the meantime.
   photos.get([...photos.keys()][0])!.sentAt = "2026-11-14T10:00:00Z";
   await act(async () => button("Undo")!.click()); await settle();
   expect(text()).toContain("Page 10 was already sent for marking.");
@@ -1483,9 +1474,9 @@ it("shows a retake checking on its tile and card without a gap from upload throu
   };
   checking();
   await act(async () => releasePut()); await settle();
-  checking(); // Upload finished, but the new listing has not arrived.
+  checking();
   await act(async () => releaseList()); await settle();
-  checking(); // The server photo is now here; its placement check has not finished.
+  checking();
   await act(async () => releaseCheck()); await settle();
   expect(host.querySelector(".scan-need")).toBeNull();
   expect(button("Page 11, ready, not sent yet")).toBeDefined();
@@ -1580,7 +1571,7 @@ it("keeps only one polling read in flight when a listing takes longer than 2 s",
     await act(async () => document.dispatchEvent(new Event("visibilitychange")));
     expect(reads).toBe(1);
     await act(async () => release());
-    expect(reads).toBe(2); // Becoming visible queued a fresh snapshot after the slow read.
+    expect(reads).toBe(2);
   } finally { release(); vi.useRealTimers(); }
 });
 

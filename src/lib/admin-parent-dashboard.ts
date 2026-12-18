@@ -6,7 +6,6 @@ import type { ChildView } from "@/lib/parent-view";
 export const PARENT_EXPLORER_PATH = "/admin/dashboard";
 export const SAMPLE_NOW = Date.parse("2026-11-05T20:00:00Z");
 
-// Exhaustive records make a new product stage or plan a compile failure until this catalog covers it.
 export const SAMPLE_STAGE_FACTS = {
   no_test: { test: { state: "none" }, cardSaved: false, delivered: false, plan: "unknown" },
   test_running: { test: { state: "running" }, cardSaved: false, delivered: false, plan: "unknown" },

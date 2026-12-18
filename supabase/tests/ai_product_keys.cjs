@@ -1,4 +1,3 @@
-// Local synthetic PostgreSQL only. No project credentials or hosted connection.
 const { execFileSync } = require('node:child_process');
 const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir, userInfo } = require('node:os');

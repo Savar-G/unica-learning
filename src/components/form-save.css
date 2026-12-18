@@ -1,2 +1,2 @@
-/* FormLock (form-save.tsx): a fieldset only for its `disabled`, so it adds no box and keeps the form's own layout. */
+/* External (Browser UA styles): strip fieldset chrome and min-width so <fieldset disabled> disables controls without changing layout. */
 fieldset.form-lock, .acct-form fieldset.form-lock { display: contents; border: 0; margin: 0; padding: 0; min-width: 0; }

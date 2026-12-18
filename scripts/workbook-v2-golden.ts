@@ -1,16 +1,3 @@
-// npm run workbook:v2:golden - builds the golden books and compares each page with its baseline (docs/workbook-v2-golden-replay.md).
-//   (no option)            the synthetic levels with pinned Typst, against the committed baselines and accepted list
-//   --update               rewrite the committed synthetic baselines; refused while a changed page is not accepted
-//   --renderer typst|fake  the renderer (default: typst)
-//   --out DIR              write a full baseline (hashes, page models, page images) to DIR, outside every git repository
-//   --baseline DIR         compare with a full baseline from --out: exact model paths and pixel differences
-//   --diff-dir DIR         write the expected, new and difference image of each changed page, outside every git repository
-//   --accepted FILE        the accepted list (default: the committed one)
-//   --snapshot FILE        a real level from a private snapshot file outside every git repository, with --out or --baseline
-//   --mastery N            the mastery percent of that level (default 90)
-//   --book NAME            only this golden book
-//   --hashes               print the SHA-256 of the PDF and of each page PNG of each book, and compare nothing
-// It exits 1 when a changed page is not accepted.
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { parseArgs } from "node:util";
@@ -35,7 +22,6 @@ function options(): Record<string, string | boolean | undefined> {
   }
 }
 
-/** A real level: its snapshot file must be outside every git repository, and so must every file the run writes or reads of it. */
 function realLevel(values: Record<string, string | boolean | undefined>): { level: GoldenLevel; safeSnapshot: string } {
   const safeSnapshot = refuseInsideGit(values.snapshot as string, "the real-level snapshot");
   for (const name of ["out", "baseline", "diff-dir"] as const) if (typeof values[name] === "string") refuseInsideGit(values[name], `--${name}`);
@@ -53,7 +39,6 @@ async function rendererOf(name: string): Promise<{ renderer: Renderer; label: st
   return { renderer, label: `typst@${renderer.identity.typst}` };
 }
 
-/** The expected books: from a full baseline, or from the committed baselines of the synthetic levels. */
 function expectedBooks(baselineDir: string | undefined, levels: readonly GoldenLevel[], label: string): Map<string, ExpectedBook> {
   if (baselineDir !== undefined) {
     const full = readFullBaseline(baselineDir);
@@ -141,7 +126,6 @@ async function main(): Promise<void> {
     console.error(`${refused.length} changed ${refused.length === 1 ? "page is" : "pages are"} not accepted: ${refused.join(", ")}.`);
     process.exitCode = 1;
   } else if (values.update) update(levels, builds, label);
-  // A golden book with no baseline yet fails until --update writes its first baseline (a new level: no page changed).
   else if (missing.length > 0) process.exitCode = 1;
 }
 

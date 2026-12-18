@@ -1,8 +1,3 @@
-// #870 The page's read of the Book 1 starting records that need the team (src/lib/admin-book1-baselines.ts), through the
-// admin's own session and one admin-only database function (admin_book1_baseline_items). The database keeps only a
-// revision that is the draft's newest approval and has no baseline, leaves the hidden test families out, and names the
-// child and the newest Book 1 run, all before the limit: a stale row (pending and tries rows are immutable, so an old
-// revision stays in them) cannot crowd out a real one.
 import "server-only";
 import type { AdminSession } from "@/lib/admin-store";
 import type { TestFamilies } from "@/lib/admin-test-families";

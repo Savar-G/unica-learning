@@ -8,38 +8,30 @@ import type { ReferenceRecord } from "./types";
 const PATH_SEGMENT_RE = /^[A-Za-z0-9_-]+$/;
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/i;
 
-// The endings of one type. A new path gets the first one.
 const PHOTO_TYPES: ReadonlyArray<{ endings: readonly string[]; contentType: string }> = [
   { endings: ["jpg", "jpeg"], contentType: "image/jpeg" },
   { endings: ["png"], contentType: "image/png" },
   { endings: ["webp"], contentType: "image/webp" },
 ];
 
-// The limit for a stored key: a page id or a photo path. An object key may have 1024 bytes in S3, and
-// Storage puts its project, bucket and version (about 100 bytes) before and after the path. An index
-// entry of Postgres may have about 2700 bytes.
+// External (S3/R2 / PostgreSQL): object keys cap at 1,024 bytes (~100 used by Supabase Storage) and PostgreSQL B-tree tuples cap around 2,700 bytes.
 const MAX_STORED_KEY_BYTES = 512;
 
-// What is wrong with a key that the import would store, or null.
 export function storedKeyProblem(key: string): string | null {
   const length = Buffer.byteLength(key);
   return length > MAX_STORED_KEY_BYTES ? `the key has ${length} bytes, and at most ${MAX_STORED_KEY_BYTES} are allowed` : null;
 }
 
-// Same limit as the bucket (file_size_limit in the migration). A larger file is refused before any write.
 export const MAX_REFERENCE_PHOTO_BYTES = 20 * 1024 * 1024;
 
 const NOFOLLOW_FLAG = typeof fsConstants.O_NOFOLLOW === "number" ? fsConstants.O_NOFOLLOW : 0;
 const NONBLOCK_FLAG = typeof fsConstants.O_NONBLOCK === "number" ? fsConstants.O_NONBLOCK : 0;
-// A high surrogate with no low surrogate after it, or a low surrogate with no high surrogate before it.
 const UNPAIRED_SURROGATE_RE = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/;
 
 function isUnstorableText(text: string): boolean {
   return text.includes("\u0000") || text.includes("\uFFFD") || UNPAIRED_SURROGATE_RE.test(text);
 }
 
-// Path of the first string (key or value) that the import refuses: U+0000, half of a split
-// character, or U+FFFD (the replacement mark left by a permissive UTF-8 decoder).
 export function findUnstorableTextPath(value: unknown, path = "$"): string | null {
   if (typeof value === "string") return isUnstorableText(value) ? path : null;
   if (Array.isArray(value)) {
@@ -59,7 +51,6 @@ export function findUnstorableTextPath(value: unknown, path = "$"): string | nul
   return null;
 }
 
-// What is wrong with the text of a value that the import cannot store, or null.
 function unstorableTextProblem(value: unknown): string | null {
   const badPath = findUnstorableTextPath(value);
   return badPath === null
@@ -91,7 +82,6 @@ export function parseImportJson(
 
 export const PHOTOS_MANIFEST_FILE = "photos-manifest.json";
 
-// The entries of the photo list, for every command. An entry with no source_ref is not identified yet.
 export function parsePhotoList(raw: unknown): Array<Record<string, unknown>> {
   if (!isPlainObject(raw) || raw.version !== 1 || !Array.isArray(raw.photos)) {
     throw new Error("invalid photos manifest: must be an object with version: 1 and a photos array");
@@ -107,10 +97,7 @@ export function parsePhotoList(raw: unknown): Array<Record<string, unknown>> {
 }
 
 export interface PlannedPhoto {
-  // The path that names the page and the bytes of the photo.
   storagePath: string;
-  // Every path that a row of this page keeps when the object there has the bytes of the photo: also
-  // the older form, and the other ending of the type. They are only read, never written.
   keptPaths: readonly string[];
   contentType: string;
   bytes: Uint8Array;
@@ -134,8 +121,7 @@ export function isPlainFileName(fileName: string): boolean {
   return true;
 }
 
-// Reads a regular file without following a symlink. The size is checked on the open file before any
-// byte is read, so a very large file chosen by mistake never enters memory.
+// External (POSIX): check size via fstat on the open O_NOFOLLOW fd to avoid symlink TOCTOU and OOM on oversized files.
 export async function readRegularFileNoFollow(
   filePath: string,
   maxBytes: number = MAX_REFERENCE_PHOTO_BYTES,
@@ -208,11 +194,8 @@ export async function readRegularFileNoFollow(
   }
 }
 
-// How much of the SHA-256 of a photo its path holds. The bytes at the path are always compared too.
 const PATH_SHA_LENGTH = 16;
 
-// <source>/<level>/<page>.<part of the SHA-256>.<ext>. A page id segment holds no ".", so this is
-// never the older form (<page>.<ext>) of any page, and two pages never share a path.
 export function buildReferencePhotoPath(
   sourceRef: string,
   fileName: string,
@@ -244,15 +227,11 @@ export function buildReferencePhotoPath(
   return { ok: true, path, keptPaths, contentType: type.contentType };
 }
 
-// Where the row of a page gets its photo from.
 export interface PhotoTarget {
   path: string;
-  // The photo is not at the path yet.
   upload: boolean;
 }
 
-// Reads only. A row keeps its path of this page while the object there has the bytes of the photo.
-// Else the photo belongs at its content path: an object there is the photo, or it is a problem.
 export async function findPhotoTarget(
   store: ReferenceStore,
   photo: PlannedPhoto,
@@ -270,9 +249,6 @@ function otherBytesProblem(path: string, sha: string, plannedSha: string): strin
   return `the object at "${path}" has other bytes (sha256 ${sha}) than the photo (${plannedSha}); a person must look at this object and remove it by hand when no row uses it`;
 }
 
-// Just before a row gets the path: uploads the photo when it is not there, and stops unless the
-// object at the path has the bytes of the photo. Never writes over an object. onUploaded runs when the
-// upload has an answer.
 export async function ensurePhotoObject(
   store: ReferenceStore,
   photo: PlannedPhoto,

@@ -3,16 +3,9 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { checkCard, findSavedCard, recordConfirmedCard, recordFoundCards, recordSavedCard, type CardEvidence, type SavedCards } from "@/lib/saved-card";
 
-// UNI-360: a card Stripe saved from a report is recorded only while the report still offers the plan. These tests run the
-// live store (supabaseCardStore) and the live decision (cardDecision, over attemptPurchase) on a database stand-in. The
-// stand-in's record_report_card_v1 keeps the SQL function's rules: one call is one step that nothing can enter (the
-// function's locks), it compares the decision's inputs with the rows and answers 'changed' when they differ, writes the
-// saved mark (with its session) only when offered, and writes one alert per Checkout Session when not. A saved row
-// answers saved at once to the session that saved it; another session's card is checked on its own. A session refused
-// before stays refused. A row saved before the session was kept never changes: a session not offered gets its alert and
-// answers saved, legacy_unverified.
-
 vi.mock("server-only", () => ({}));
+const newest = vi.hoisted(() => ({ lower: vi.fn() }));
+vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: newest.lower }));
 
 interface Child { country: string | null; province: string | null }
 interface Attempt { id: string; status: "completed"; parentId: string; childId: string; reportOnly: boolean; grade: number; result: { status: "placed" | "clear"; start: { levelId: string; topicId: string } | null } }
@@ -32,11 +25,8 @@ const db = {
   alerts: [] as { session: string; detail: string | null; attempt: string | null }[],
   rpcCalls: 0,
   legacyRegistrations: [] as Record<string, unknown>[],
-  /** report_card_methods_in_use_v1: the cards plan starts and card updates recorded for the customer. */
   methodsInUse: [] as string[],
-  /** The family or child is being deleted. */
   deleting: false,
-  /** Runs once, right before the next record call starts: a region write that committed after the decision's read. */
   beforeRecord: null as null | (() => void),
 };
 
@@ -46,6 +36,7 @@ const attempt = (over: Partial<Attempt> = {}): Attempt => ({
 });
 
 function reset() {
+  newest.lower.mockReset().mockResolvedValue(null);
   db.child = { country: "CA", province: "BC" };
   db.attempts = new Map([[ATTEMPT, attempt()]]);
   db.reports = new Map();
@@ -74,7 +65,6 @@ vi.mock("@/lib/assessment-v2-report/child-reader", () => ({
   },
 }));
 
-/** The SQL function's rules, in one synchronous step. */
 function recordReportCard(p: Record<string, unknown>) {
   db.rpcCalls++;
   const before = db.beforeRecord;
@@ -108,7 +98,6 @@ function recordReportCard(p: Record<string, unknown>) {
   return { status: "saved", recorded: true, plan: card.plan, price: card.price };
 }
 
-/** Just the client calls the store and the decision make: card_setups and reports reads, and the record call. */
 const client = {
   from(table: string) {
     const filters: Record<string, unknown> = {};
@@ -149,10 +138,6 @@ const evidence = (over: Partial<CardEvidence> = {}): CardEvidence => ({
   metadata: { ref: CARD, plan: "one", price: "79.99", source: "report", v2_attempt_id: ATTEMPT }, session: "cs_first", setupIntent: "seti_first", paymentMethod: "pm_first", ...over,
 });
 
-/**
- * The saved-card seams on the stand-in: the live store and decision, and a Stripe that holds these sessions. `release`
- * records each removal it is asked for, with the cards the store said a plan uses.
- */
 function seams(stripe: CardEvidence[]) {
   const keepPlan = vi.fn(async () => {});
   const release = vi.fn(async (e: CardEvidence, inUse: readonly string[]) => (e.paymentMethod && !inUse.includes(e.paymentMethod) ? "removed" as const : "kept" as const));
@@ -166,7 +151,6 @@ describe("the region changes to the US while Stripe's page is open", () => {
   it("records nothing when the change lands between the decision's read and the write, and alerts the team once", async () => {
     reset();
     const { cards, keepPlan } = seams([evidence()]);
-    // The decision reads a Canadian child (offered). The region write commits before the record call takes its locks.
     db.beforeRecord = () => { db.child = { ...US }; };
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "refused", savedBefore: false, removed: true });
     expect(db.card.card_saved_at).toBeNull();
@@ -185,12 +169,10 @@ describe("the region changes to the US while Stripe's page is open", () => {
     };
     const [thanks, check, swept] = await Promise.all([recordSavedCard(evidence(), cards), checkCard(KEY, cards), sweep(), recordSavedCard(evidence(), cards)]);
     expect(thanks).toEqual({ state: "refused", savedBefore: false, removed: true });
-    // The report's check opens no second payment page for a card it could not record.
     expect(check).toEqual({ state: "unknown" });
     expect(swept).toEqual({ state: "refused", savedBefore: false, removed: true });
     expect(db.card.card_saved_at).toBeNull();
     expect(db.alerts).toHaveLength(1);
-    // A later sweep finds the same session and writes nothing new.
     expect(await sweep()).toEqual({ state: "refused", savedBefore: false, removed: true });
     expect(db.alerts).toHaveLength(1);
   });
@@ -211,26 +193,21 @@ describe("the region changes to the US while Stripe's page is open", () => {
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "saved", plan: "one" });
     expect(db.card.card_saved_session).toBe("cs_first");
     db.child = { ...US };
-    // The thank-you page loads again for the first session: still saved, and no alert.
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "saved", plan: "one" });
     expect(db.alerts).toEqual([]);
   });
 
   it("refuses a second session's card the report no longer offers, with its alert, and keeps the first card's record", async () => {
     reset();
-    // Two Checkout Sessions opened in Canada for one row. The first completes and is saved.
     const { cards, keepPlan } = seams([evidence()]);
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "saved", plan: "one" });
-    // The child moves to the US, then the second session completes, at another price.
     db.child = { ...US };
     const second = evidence({ session: "cs_second", setupIntent: "seti_second", savedAt: "2026-12-06T19:00:00.000Z",
       savedFor: { plan: "one", price: 99 }, metadata: { ...evidence().metadata, price: "99" } });
     expect(await recordSavedCard(second, cards)).toEqual({ state: "refused", savedBefore: true, removed: true });
     expect(db.alerts).toEqual([{ session: "cs_second", detail: "no-price", attempt: ATTEMPT }]);
-    // The family's plan from the first card is not changed.
     expect(db.card).toMatchObject({ card_saved_at: "2026-12-06T18:00:00.000Z", card_saved_session: "cs_first", plan: "one", price: 79.99 });
     expect(keepPlan).toHaveBeenCalledOnce();
-    // Again (the webhook, a reload): still refused, still one alert.
     expect(await recordSavedCard(second, cards)).toEqual({ state: "refused", savedBefore: true, removed: true });
     expect(db.alerts).toHaveLength(1);
   });
@@ -262,11 +239,9 @@ describe("the region changes to the US while Stripe's page is open", () => {
     const { cards, release, keepPlan } = seams([evidence()]);
     expect(await recordSavedCard(evidence({ session: "cs_new" }), cards)).toEqual({ state: "saved", plan: "one" });
     expect(db.alerts).toEqual([{ session: "cs_new", detail: "no-price", attempt: ATTEMPT }]);
-    // Which session saved the row is not known, so its session is never written and no card is removed.
     expect(db.card).toMatchObject({ card_saved_at: "2026-11-01T00:00:00.000Z", card_saved_session: null });
     expect(release).not.toHaveBeenCalled();
     expect(keepPlan).not.toHaveBeenCalled();
-    // Again (the webhook, a reload): still saved, still one alert.
     expect(await recordSavedCard(evidence({ session: "cs_new" }), cards)).toEqual({ state: "saved", plan: "one" });
     expect(db.alerts).toHaveLength(1);
   });
@@ -303,7 +278,6 @@ describe("the region changes to the US while Stripe's page is open", () => {
     expect(db.alerts.at(-1)).toMatchObject({ detail: "v1-no-card" });
     db.reports.set(REPORT, { child_id: CHILD, cta: "card" });
     db.child = { ...US };
-    // A new session is recorded; the refused one stays refused (its card was removed).
     expect(await recordSavedCard({ ...v1, session: "cs_v1_again" }, cards)).toEqual({ state: "saved", plan: "one" });
   });
 });
@@ -369,7 +343,6 @@ describe("a family or child being deleted", () => {
     const { cards, release, keepPlan } = seams([evidence()]);
     expect(await recordSavedCard(evidence(), cards)).toEqual({ state: "unavailable" });
     expect(await recordConfirmedCard(evidence(), cards)).toEqual({ state: "unavailable" });
-    // The report's check and the sweep open no payment page for it.
     expect(await checkCard(KEY, cards)).toEqual({ state: "unknown" });
     expect(db.card.card_saved_at).toBeNull();
     expect(db.alerts).toEqual([]);
@@ -381,7 +354,6 @@ describe("a family or child being deleted", () => {
 describe("recovery with more than one Checkout Session", () => {
   it("records a newer session the report offers after an older one it refused, so the family is not stranded", async () => {
     reset();
-    // The first card came back from a report that is now a check-in; the parent then bought from a later report.
     db.attempts.set(ATTEMPT, attempt({ reportOnly: true }));
     db.attempts.set(LATER_ATTEMPT, attempt({ id: LATER_ATTEMPT }));
     const older = evidence();
@@ -420,4 +392,41 @@ it("keeps the refusal path for an older v1 report that no longer offers the card
   const { store } = savedCards(client, null);
   expect(await store.record(evidence({ metadata: { source: "report", report_id: REPORT } }))).toMatchObject({ state: "refused" });
   expect(db.legacyRegistrations).toEqual([]);
+});
+
+describe("a child since placed in Level 2", () => {
+  const LOWER = { levelId: "L2", levelName: "2", live: false };
+  const v1 = evidence({ metadata: { ref: CARD, plan: "one", price: "79.99", source: "report", report_id: REPORT } });
+  const unnamed = evidence({ metadata: { ref: CARD, plan: "one", price: "79.99" } });
+
+  it.each([["an earlier v2 report", evidence()], ["an older report", v1], ["a card that names no report", unnamed]])("refuses the card of %s and records nothing", async (_from, saved) => {
+    reset();
+    db.reports.set(REPORT, { child_id: CHILD, cta: "card" });
+    newest.lower.mockResolvedValue(LOWER);
+    const { cards, keepPlan } = seams([saved]);
+    expect(await recordSavedCard(saved, cards)).toEqual({ state: "refused", savedBefore: false, removed: true });
+    expect(db.card.card_saved_at).toBeNull();
+    expect(db.alerts).toMatchObject([{ detail: "waitlist" }]);
+    expect(keepPlan).not.toHaveBeenCalled();
+    expect(newest.lower.mock.calls[0][1]).toBe(CHILD);
+  });
+
+  it.each([["an earlier v2 report", evidence()], ["an older report", v1]])("records nothing for %s when the newest test cannot be read", async (_from, saved) => {
+    reset();
+    db.reports.set(REPORT, { child_id: CHILD, cta: "card" });
+    newest.lower.mockRejectedValue(new Error("down"));
+    const { cards, keepPlan } = seams([saved]);
+    const answer = await recordSavedCard(saved, cards).catch(() => "threw");
+    expect(answer).not.toMatchObject({ state: "saved" });
+    expect(db.card.card_saved_at).toBeNull();
+    expect(keepPlan).not.toHaveBeenCalled();
+  });
+
+  it("refuses the card of the Level 2 result itself", async () => {
+    reset();
+    db.attempts.set(ATTEMPT, attempt({ result: { status: "placed", start: { levelId: "L2", topicId: "2-7" } } }));
+    const { cards } = seams([evidence()]);
+    expect(await recordSavedCard(evidence(), cards)).toMatchObject({ state: "refused" });
+    expect(db.card.card_saved_at).toBeNull();
+  });
 });

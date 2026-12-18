@@ -4,9 +4,6 @@ import type { OperationPackage } from "@/lib/question-package";
 import { checkTutorSay, plainTeaching, childFacts, isTutorQuestion, numberMeaning, stepFacts, tutorDrawings, tutorFallbackText } from "./tutor";
 import { answerReadWhole } from "./session";
 
-// The tutor core's pure parts (D-345): which questions it teaches, the facts in its brief, the whole-message check,
-// code's honest line and the board drawings.
-
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const ADD = SAMPLE_PACKAGES["add-27-39"] as OperationPackage;
 
@@ -47,7 +44,6 @@ describe("the brief's facts", () => {
     expect(numberMeaning(ADD, 56)).toContain("forgot the carried 1");
   });
   it("judges the child's equations", () => {
-    // Final check 12: a number's fact comes from the session's whole-phrase reader.
     expect(childFacts(SUB, "Is 2 minus 8, 6?", (v) => answerReadWhole(SUB, "Is 2 minus 8, 6?", v, true)).join(" ")).toContain("The child said 6:");
     expect(childFacts(SUB, "Is 2 minus 8, 6?").join(" ")).toContain("Code did not read all of the child's words in full");
     expect(childFacts(SUB, "12 minus 8 is 5")).toContain("The child said 12 − 8 = 5: that is false.");
@@ -72,7 +68,6 @@ describe("checkTutorSay: the whole-message check", () => {
     expect(checkTutorSay("So 2 ones become 12 ones.", none)).toMatchObject({ ok: true });
     expect(checkTutorSay("So 2 ones become 11 ones.", none)).toMatchObject({ ok: false, reason: "false_equation" });
     expect(checkTutorSay("The 5 tens become 4 tens.", none)).toMatchObject({ ok: true });
-    // Real run, 2026-11-14: a true regroup said with "is now" was refused before.
     expect(checkTutorSay("So we borrow: we trade 1 ten for 10 ones, and 52 is now 4 tens and 12 ones.", none)).toMatchObject({ ok: true });
     expect(checkTutorSay("52 is now 4 tens and 2 ones.", none)).toMatchObject({ ok: false, reason: "false_equation" });
     expect(checkTutorSay("The 5 tens are now 4 tens.", none)).toMatchObject({ ok: true });
@@ -95,9 +90,6 @@ describe("checkTutorSay: the whole-message check", () => {
   });
   it("sends a plain math message without the talk review, and any other words to it", () => {
     expect(checkTutorSay("What is 12 minus 8?", none)).toEqual({ ok: true, needsReview: false, review: [], math: [] });
-    // Sixth check of #1006: a lead-in that can answer the child ("Good question", "Yes") is reviewed.
-    // The exact-match rule (2026-11-15): a sentence that is no exact match goes to the math review too.
-    // Final check 6: after a sentence that needs the math review, every later sentence of the message needs it too.
     expect(checkTutorSay("Good question. What is 12 minus 8?", none)).toEqual({ ok: true, needsReview: true, review: ["Good question."], math: ["Good question.", "What is 12 minus 8?"] });
     expect(checkTutorSay("You did well. What is 12 minus 8?", none)).toEqual({ ok: true, needsReview: true, review: ["You did well."], math: ["You did well.", "What is 12 minus 8?"] });
     expect(checkTutorSay("I'm an AI, so I don't have a dog. What is 12 minus 8?", none)).toMatchObject({ review: [] });
@@ -116,7 +108,6 @@ describe("code's honest line", () => {
     expect(checkTutorSay(text, { stance: "none" }).ok).toBe(true);
     expect(tutorFallbackText(SUB, ["ones"], false)).toBe("Let me say that another way. What do you get for 4 minus 2?");
     expect(tutorFallbackText(SUB, ["ones", "tens"], false)).toBe("Let me say that another way. So what is 52 minus 28?");
-    // Savar's call 2 (2026-11-15): no explain-back after the right final answer.
     expect(tutorFallbackText(SUB, [], true)).toBe("You solved this one. Do you want to try another one?");
   });
 });
@@ -160,14 +151,11 @@ describe("falseClaims: real sentences of 2026-11-14", () => {
     "12 minus the 8 is 4.",
     "The 2 ones are now 12 ones.",
   ])("passes the true sentence %s", (x) => expect(checkTutorSay(x, none)).toMatchObject({ ok: true }));
-  // Final check 9 (2026-11-15): an "=" code cannot read ("4 apples = 5") leaves its clause unread: the math review judges it.
   it("sends 12 − 8 = 4 apples = 5. to the math review", () => {
     const r = checkTutorSay("12 − 8 = 4 apples = 5.", none);
     expect(r.ok === false || r.math.includes("12 − 8 = 4 apples = 5.")).toBe(true);
   });
   it.each(["12 is 4.", "1 ten is 100 ones.", "12 minus 8 is 5 so we write 5.", "4 is 4 tens.", "1 + 2 + 3 = 7 tens.", "5 tens are now 6 tens."])("refuses %s", (x) => expect(checkTutorSay(x, none)).toMatchObject({ ok: false }));
-  // 2026-11-15 (voice fallbacks, turn 4): a digit named with "the" says what it stands for ("The 1 is 10." is true of the
-  // 1 in 14): never read as 1 = 10. Code cannot tell which digit it names, so the math review reads it.
   it("sends The 1 is 10. to the math review", () => expect(checkTutorSay("The 1 is 10.", none)).toMatchObject({ ok: true, math: ["The 1 is 10."] }));
 });
 
@@ -191,10 +179,7 @@ describe("falseClaims: trades and quantities, both directions (third check of #1
 
 describe("plainTeaching (re-check of #1006)", () => {
   it.each(["12 minus 8 is 4.", "Now the tens: what is 4 minus 2?", "So, 12 minus 8 is 4.", "{name}, what is 12 minus 8?", "I'm an AI helper."])("sends %s with no review", (x) => expect(plainTeaching(x)).toBe(true));
-  // Sixth check of #1006: words that agree with or deny what the child said are reviewed, and so is an approved sentence
-  // whose meaning depends on the child's turn.
   it.each(["Yes.", "No.", "Yes, 12 minus 8 is 4.", "Not quite: 6 is 8 minus 2, the other way around.", "No, 6 is not right.", "Okay.", "Right.", "That sounds fun.", "That sounds nice.", "Thanks for telling me.", "{name}."])("reviews %s", (x) => expect(plainTeaching(x)).toBe(false));
-  // The closed forms of the fourth check of #1006: a teaching sentence in other words is reviewed (in parallel).
   it.each(["Sure, {name}.", "Good question: in the ones, 2 ones is too small to take 8 away."])("reviews %s", (x) => expect(plainTeaching(x)).toBe(false));
   it.each(["No good at math, {name}, not even 2 plus 2.", "Not good at this at all, not even 2 plus 2.", "We are not good at math, not even 2 plus 2.", "You are no good at math, not even 2 plus 2.", "2 is too hard for you.", "Sure, you can't do this.", "That's a fun question.", "I'm proud of you."])("reviews %s", (x) => expect(plainTeaching(x)).toBe(false));
 });

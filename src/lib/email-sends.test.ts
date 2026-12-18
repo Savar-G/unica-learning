@@ -5,9 +5,6 @@ import { memoryLedger, memoryTransport } from "@/lib/email-delivery-memory";
 import { SECRET_SEND_KINDS } from "@/lib/email-send-kinds";
 import { sendRow } from "@/lib/email-sends";
 
-// The send log (public.email_sends): the delivery module writes one row per attempt of a tagged message, so the admin
-// Emails page shows every email. Through the module's public interface, with the in-memory transport and ledger and a
-// recorder that keeps the rows.
 vi.mock("server-only", () => ({}));
 
 const PARENT = "11111111-1111-4111-8111-111111111111";

@@ -2,9 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAYA_NOTICE_VERSION, mayaNotice } from "@/lib/maya-notice";
 import { memoryNoticeStore } from "@/lib/maya-notice-memory";
 
-// The parent's agreement (#529), through the route's POST export. Who agreed comes from the session, and a device with
-// an open desk cannot agree, because the child is at that device.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const FORGED = "99999999-9999-4999-8999-999999999999";
 const CHILD = "22222222-2222-4222-8222-222222222222";

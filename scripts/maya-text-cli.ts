@@ -1,37 +1,3 @@
-// The command line for Maya's text sessions (#322). Run it with `npm run maya:text -- [options]`; scripts/maya-text.mjs
-// bundles this file. A local tool: nothing in src imports it.
-//
-// Options:
-//   --question <id|file>     a sample id (default add-27-39; see --list) or a question package JSON file
-//   --model fake|openrouter|anthropic
-//                            fake: the rule player, no AI (default). openrouter: AI_MODEL through OpenRouter; needs
-//                            MAYA_OPENROUTER_API_KEY (read from the environment, or from .env.local when it is not set).
-//                            anthropic: claude-sonnet-5-5 through the Claude API (src/lib/ai-anthropic.ts), with the key
-//                            in ANTHROPIC_API_KEY or the macOS Keychain item anthropic-unica-tools; local only
-//   --anthropic              the same as --model anthropic
-//   --no-free-talk           every word Maya says from code (D-197 turns free talk on by default here, as in the demo)
-//   --script <file>          child turns, one per line; without it, turns come from stdin (typed when it is a terminal)
-//   --runner livekit|plain   livekit: LiveKit Agents text mode, no room (default). plain: the text adapter alone
-//   --trace <file>           where to write the trace (default traces/maya/<call id>.json)
-//   --seed <n>               the wording seed (default 1)
-//   --name <child name>      the child's name, said now and then by code
-//   --list                   list the sample questions
-//   --real-clock             the real clock with a script, so the trace times each model call
-//   --legacy                 Maya's version 2 model (code-written lines), for a before-and-after comparison
-//   --effort <level>         none, minimal, low (default), medium or high: how much the model thinks first
-//   --tutor                  the tutor core (D-345, docs/maya-tutor.md), as on admin test calls
-//   --voice                  as the voice worker: no repair on a controller turn; prints, for each child turn, the ms
-//                            to Maya's first and last sentence (the adapter's onSayPart; no speech-to-text or voice)
-//   --chat                   as desk chat (maya-call.ts textSession for a chat call): channel "chat", the plain runner,
-//                            no free talk but the safety review still on, no streaming (no onSayPart), the real clock
-//
-// With --model openrouter or anthropic the math-truth review of the tutor core is on, built as the site builds it
-// (callMathReviewer in src/lib/maya-call-seams.ts). Without it every tutor sentence code did not read whole is refused.
-// Every review (safety and math, with the math retry) is timed: the times go to <trace>.reviews.json and a summary prints.
-//
-// Script lines: a child turn, or "/wait <seconds>" (the clock moves on and the pause policy runs), "/write start",
-// "/write done", "/quit" (the child hangs up: child_stopped). "#" starts a comment. With --script or piped input the
-// clock is simulated (4 seconds a turn, plus each /wait); typed input uses the real clock.
 import { flushAiUsage } from "@/lib/ai-usage";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -61,17 +27,11 @@ interface Options {
   seed: number;
   name: string | null;
   list: boolean;
-  /** The real clock with a script, so the trace times each model call (latency checks). */
   realClock: boolean;
-  /** Maya's version 2 model (code-written lines), for a before-and-after comparison. */
   legacy: boolean;
-  /** How much the model thinks first (D-341 latency checks); default CONVERSATION_EFFORT. */
   effort: "none" | "minimal" | "low" | "medium" | "high" | null;
-  /** D-345: the tutor core. */
   tutor: boolean;
-  /** As the voice worker (modelRepair false), with the first-sentence time of each child turn. */
   voice: boolean;
-  /** As desk chat: channel chat, plain runner, free talk off with the safety review on, no streaming, the real clock. */
   chat: boolean;
 }
 
@@ -117,7 +77,6 @@ function parse(argv: string[]): Options {
   return o;
 }
 
-/** KEY=value lines of an env file (vercel env pull writes .env.local). */
 function readEnvFile(path: string): Record<string, string> {
   const out: Record<string, string> = {};
   for (const line of readFileSync(path, "utf8").split("\n")) {
@@ -127,7 +86,6 @@ function readEnvFile(path: string): Record<string, string> {
   return out;
 }
 
-/** The Claude API key: ANTHROPIC_API_KEY, else the Keychain item anthropic-unica-tools. In process.env so traces redact it. */
 function anthropicKey(): string {
   let key = process.env.ANTHROPIC_API_KEY?.trim();
   if (!key) {
@@ -142,10 +100,6 @@ function anthropicKey(): string {
   return key;
 }
 
-/**
- * Maya's model, the free-talk review (D-197) and the tutor core's math-truth review for the chosen model. The math review
- * is the site's own (callMathReviewer); the fake rule player has none, as on the site.
- */
 function models(o: Options, root: string): { maya: MayaModel; reviewer: TalkReviewer; mathReviewer: MathReviewer | null } {
   if (o.model === "fake") return { maya: ruleConversationalModel(), reviewer: fakeTalkReviewer(), mathReviewer: null };
   if (o.model === "anthropic") {
@@ -155,16 +109,13 @@ function models(o: Options, root: string): { maya: MayaModel; reviewer: TalkRevi
       mathReviewer: aiMathReviewer(anthropicClient({ apiKey: key, model: "claude-haiku-5-5" }), undefined, { client: anthropicClient({ apiKey: key, model: "claude-sonnet-5-5" }) }),
     };
   }
-  // The site's own builds: Maya's route (Azure, then Anthropic; mayaAiClient), the review and the math review (callSeams).
   const maya = model(o, root);
   const review = callReviewer(maya.id, process.env);
   return { maya, reviewer: review ?? fakeTalkReviewer(() => ({ verdict: "error", reason: "no review client" })), mathReviewer: callMathReviewer(maya.id, process.env) };
 }
 
-/** One review as the CLI saw it: which, the model, when it started (ms from the session start), how long it took, and its answer. */
 interface ReviewTime { review: "safety" | "math" | "math-retry"; model: string; startMs: number; ms: number; answer: string; input: unknown }
 
-/** The reviewers, each review timed from its start to its answer (or to its end: an error, or the time limit's abort). */
 function timeReviews(reviewer: TalkReviewer, math: MathReviewer | null, times: ReviewTime[], t0: number): { reviewer: TalkReviewer; mathReviewer: MathReviewer | null } {
   async function time<T extends { verdict: string }>(review: ReviewTime["review"], model: string, input: unknown, run: () => Promise<T>, signal: AbortSignal): Promise<T> {
     const start = Date.now();
@@ -188,7 +139,6 @@ function timeReviews(reviewer: TalkReviewer, math: MathReviewer | null, times: R
   };
 }
 
-/** p50, p90 and max of a list of ms. */
 function spread(ms: number[]): string {
   if (!ms.length) return "none";
   const s = [...ms].sort((a, b) => a - b);
@@ -206,7 +156,6 @@ function model(o: Options, root: string): MayaModel {
       if (!env[name]?.trim() && fromFile[name]?.trim()) env[name] = fromFile[name];
       if (env[name]) process.env[name] = env[name];
     }
-    // In process.env too, so traces redact every loaded product credential.
     env.AI_MODEL ??= fromFile.AI_MODEL;
   }
   const client = mayaAiClient(env);
@@ -232,18 +181,14 @@ async function main() {
   let simulated = Date.now();
   const clock = typed || o.realClock ? () => Date.now() : () => simulated;
   const callId = `text-${new Date().toISOString().replace(/[:.]/g, "-")}`;
-  // --voice: the time from each child turn to Maya's first and last sentence.
   let turnStart: number | null = null;
   let firstSay: number | null = null;
   let lastSay: number | null = null;
   const timings: string[] = [];
   const text = createTextSession({
     callId, package: pkg, model: m, clock, random: o.seed, childName: o.name, runner: o.runner === "livekit" ? "livekit-text" : "text",
-    // Desk chat keeps the safety review with free talk off (maya-call.ts textSession).
     freeTalk: o.freeTalk, reviewer: o.freeTalk || o.chat ? reviewer : null, tutor: o.tutor, mathReviewer,
     ...(o.chat ? { channel: "chat" as const } : {}),
-    // D-341: as the voice worker, stream each checked sentence as it arrives; the trace times the first one. Only a voice
-    // session streams (onSayPart also gives a tutor repair the voice budget), so a text or chat run is not timed so.
     ...(o.voice ? {
       modelRepair: false,
       onSayPart: () => {
@@ -277,7 +222,6 @@ async function main() {
     advance: (ms) => (simulated += ms),
     echoChild: !typed,
     log: (line) => console.log(line),
-    // Raw error text: on stderr for local debugging, never in the trace.
     debug: (line) => console.error(line),
     writeTrace: (t) => {
       mkdirSync(dirname(path), { recursive: true });
@@ -292,7 +236,6 @@ async function main() {
     const all = reviewTimes.filter((r) => r.review === kind);
     if (all.length) console.log(`-- review times ${kind}: ${spread(all.map((r) => r.ms))}; time-outs ${all.filter((r) => r.answer === "time-out").length}`);
   }
-  // Each piece of Maya's own words, both checks and what was said (D-197).
   for (const t of trace.turns) {
     if (t.kind !== "maya" || !t.output) continue;
     for (const x of t.attempts.at(-1)?.talk ?? []) console.log(`-- free talk: "${x.proposed}" code ${x.code ?? "pass"}, review ${x.review}${x.rules ? ` (${x.rules.join(", ")})` : ""} -> "${x.shown}"`);

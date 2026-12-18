@@ -1,11 +1,3 @@
-// BC skill map, Grades 6 to 8 (#192). Standard text is exact: grades 6-7 from
-// .design/research/assessment-audit-2026-10-15/bc-math-standards.csv, grade 8 from
-// .design/research/online-assessment/bc-math-curriculum-map.md, checked on 2026-10-27 against the 14 Content items
-// of https://curriculum.gov.bc.ca/curriculum/mathematics/8/core (grade 8 skills follow its elaborations).
-// 8.8 has no equations with brackets (D-153): the BC elaboration shows only forms like 3x - 4 = -12, and BC puts
-// distribution in grade 9 (9.5 "includes distribution", skill 9.5-distribute). Brackets in grade 8 came from the older
-// WNCP course, not BC.
-// Skills and prerequisites: AI draft, for review (#194).
 import { skill, type BcStandard } from "./kit";
 
 export const BC_GRADES_6_8: readonly BcStandard[] = [
@@ -60,7 +52,6 @@ export const BC_GRADES_6_8: readonly BcStandard[] = [
     skill("6.10-preserve-equality", "Keep a balance or an equation equal by doing the same thing to both sides", "3.8-balance-equations"),
     skill("6.10-solve-one-step", "Solve a one-step equation with whole-number coefficients and solutions", "5.11-solve-one-step", "6.10-preserve-equality"),
     skill("6.10-combine-like-terms", "Combine like terms to solve an equation, for example 4x + 5x = 45", "6.10-solve-one-step"),
-    // Added with the skill tags (#193): a template asks for the equation of a story.
     skill("6.10-write-equation", "Write a one-step equation with a variable for a situation", "5.11-write-equation"),
   ] },
   { code: "6.11", grade: 6, strand: "MG", text: "perimeter of complex shapes", skills: [
@@ -104,9 +95,6 @@ export const BC_GRADES_6_8: readonly BcStandard[] = [
     skill("6.19-saving-plan", "Find how long it takes to save for a purchase", "5.19-budget", "4.5-divide-1-digit"),
     skill("6.19-consumer-choice", "Compare prices to make an informed purchase", "6.8-decimal-word-problems"),
   ] },
-  // Grade 7 (D-154 rebalance, 2026-10-27): split into small skills, checked against the Content and elaborations of
-  // https://curriculum.gov.bc.ca/curriculum/mathematics/7/core. Weighted to integers, decimals, fractions and percents,
-  // relations, equations and coordinates, which grades 8 and 9 build on.
   { code: "7.1", grade: 7, strand: "O", text: "multiplication and division facts to 100 (extending computational fluency)", skills: [
     skill("7.1-fact-strategies", "Use fact strategies with larger numbers, for example times 5 as times 10, then halve", "6.2-fact-strategies"),
     skill("7.1-divide-strategies", "Divide with fact strategies, for example divide by 5 as divide by 10, then double", "7.1-fact-strategies"),
@@ -128,7 +116,6 @@ export const BC_GRADES_6_8: readonly BcStandard[] = [
     skill("7.3-multiply-decimals", "Multiply a decimal by a decimal", "6.8-multiply-decimal", "7.3-powers-of-ten"),
     skill("7.3-divide-decimals", "Divide by a decimal", "6.8-divide-decimal", "7.3-powers-of-ten"),
     skill("7.3-estimate-product", "Tell if a product is more or less than a factor when the other factor is less than 1", "7.3-multiply-decimals"),
-    // Added with the skill tags (#193): a template asks the same about a quotient.
     skill("7.3-estimate-quotient", "Tell if a quotient is more or less than the number divided when the divisor is less than 1", "7.3-divide-decimals"),
     skill("7.3-decimal-order-of-operations", "Use the order of operations with decimals, with brackets but no exponents", "7.3-add-subtract-decimals", "7.3-multiply-decimals", "7.3-divide-decimals", "6.3-order-of-operations"),
     skill("7.3-decimal-word-problems", "Solve a word problem with several decimal operations, for example a shopping total", "7.3-add-subtract-decimals", "7.3-multiply-decimals", "7.3-divide-decimals", "6.8-decimal-word-problems"),
@@ -195,10 +182,6 @@ export const BC_GRADES_6_8: readonly BcStandard[] = [
     skill("7.13-sale-price", "Find a sale price after a percent discount", "6.7-discount"),
     skill("7.13-total-cost", "Find the total cost after a discount and then sales tax", "7.13-sales-tax-tip", "7.13-sale-price"),
   ] },
-  // Grade 8: the 14 Content items of Mathematics 8, checked against curriculum.gov.bc.ca on 2026-10-27. Rebalanced on
-  // 2026-10-27: closely related small skills merged into one teachable skill each; every id that the bank tags,
-  // grade-9.ts or a test names is kept. A few merges went too far (a child learns the parts on different days), so
-  // those are split again: the old id keeps the first part, and the bank tags stay on it.
   { code: "8.1", grade: 8, strand: "N", text: "perfect squares and cubes", skills: [
     skill("8.1-squares-cubes", "Find the square and the cube of a whole number, also written as 7 squared (7^2) or 4 cubed (4^3), and show it as a square of tiles or a cube of blocks", "5.9-recall-facts", "5.12-area-rectangle", "6.14-volume-cubes"),
     skill("8.1-identify-perfect", "Recall the perfect squares to 225 and the perfect cubes to 1000, and tell if a number is a perfect square or a perfect cube", "8.1-squares-cubes", "6.4-factors"),

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-import { checkChoices, comparePair, parseBankAction, parseBankQuery } from "@/lib/admin-bank-check";
+import { checkChoices, comparePair, goLiveView, parseBankAction, parseBankQuery } from "@/lib/admin-bank-check";
 import { bankCheckView } from "@/lib/admin-bank-check-server";
 import { copyToken } from "@/lib/workbook-v2-bank/bank-check";
 import { approveAll, editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
@@ -139,5 +139,24 @@ describe("bankCheckView", () => {
     await editSheet(store, imported.levelId, "vw-equal-groups-1", () => {});
     const edited = await bankCheckView(store, { level: imported.levelId });
     expect(typeof edited !== "string" && edited.ready.ready).toBe(false);
+  });
+});
+
+describe("goLiveView (UNI-407)", () => {
+  const AT = "2026-12-13T19:00:00.000Z";
+  it("offers Make live only for a draft level whose newest frozen version is a full freeze", () => {
+    expect(goLiveView("draft", AT, [meta(1), meta(2)])).toEqual({ state: "ready", expected: AT, snapshotId: "snap-2", snapshotVersion: 2 });
+    expect(goLiveView("draft", AT, [{ ...meta(1), scope: "full" }])).toEqual({ state: "ready", expected: AT, snapshotId: "snap-1", snapshotVersion: 1 });
+  });
+
+  it("refuses a level frozen for the placement test only, even with an older full freeze", () => {
+    expect(goLiveView("draft", AT, [meta(1), { ...meta(2), scope: "test" }])).toEqual({ state: "test-only", snapshotVersion: 2 });
+  });
+
+  it("says when the level is not frozen, already live or retired", () => {
+    expect(goLiveView("draft", AT, [])).toEqual({ state: "not-frozen" });
+    expect(goLiveView("draft", null, [meta(1)])).toEqual({ state: "not-frozen" });
+    expect(goLiveView("live", AT, [meta(1)])).toEqual({ state: "live" });
+    expect(goLiveView("retired", AT, [meta(1)])).toEqual({ state: "retired" });
   });
 });

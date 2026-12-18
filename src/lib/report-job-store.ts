@@ -7,13 +7,6 @@ import { parentUnsubscribed } from "@/lib/reminder-store";
 import type { ReviewStore } from "@/lib/work-review";
 import { reviewStore } from "@/lib/work-review-store";
 
-// The report job's own reads and writes (#162), outside the report-loading module: the report insert, the stored AI
-// reviews and the drawings, the parent's contact details, and the unsubscribe check. The job reads its inputs and the
-// view of its emails (#163) through the report-loading module (src/lib/report-loading.ts); these are the rest. With
-// the secret key.
-// Tests use the in-memory copy in src/lib/report-job-memory.ts.
-
-/** A stored report, as the job reads it back. */
 export interface StoredReport {
   id: string;
   model: ReportModel;
@@ -21,7 +14,6 @@ export interface StoredReport {
   minutes: number;
 }
 
-/** A new report: one per test. */
 export interface NewReport {
   assessmentId: string;
   parentId: string;
@@ -31,23 +23,16 @@ export interface NewReport {
   minutes: number;
 }
 
-/** The job's store. A database error throws; a missing row is null. */
 export interface ReportJobStore {
-  /** The report stored for the test; null when there is none yet. */
   report(assessmentId: string): Promise<StoredReport | null>;
-  /** Stores the report. Null when the test has a report already: a run at the same time stored it first. */
   insertReport(report: NewReport): Promise<StoredReport | null>;
-  /** The test's stored AI reviews, and its drawings (#68). */
   reviews(assessment: { id: string; parentId: string }): ReviewStore;
-  /** The parent's name and email; null when there is no parent row. */
   parent(parentId: string): Promise<ParentContact | null>;
-  /** Whether the parent unsubscribed from reminders and emails about our plans (#80). */
   unsubscribed(parentId: string): Promise<boolean>;
 }
 
 const REPORT_COLUMNS = "id, model, questions, minutes";
 
-/** The job's store in Supabase, with the secret key. */
 export function reportJobStore(admin: SupabaseClient<Database>): ReportJobStore {
   return {
     async report(assessmentId) {
@@ -57,7 +42,6 @@ export function reportJobStore(admin: SupabaseClient<Database>): ReportJobStore 
     },
     async insertReport(r) {
       const row = { assessment_id: r.assessmentId, parent_id: r.parentId, child_id: r.childId, model: r.model, questions: r.questions, minutes: r.minutes };
-      // One report per assessment: a second insert adds nothing and returns no row.
       const { data, error } = await admin.from("reports").upsert(row, { onConflict: "assessment_id", ignoreDuplicates: true }).select(REPORT_COLUMNS);
       if (error) throw new Error(`report insert: ${error.message}`);
       return data?.[0] ?? null;

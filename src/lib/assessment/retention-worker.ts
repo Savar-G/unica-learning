@@ -7,7 +7,6 @@ export type WorkerConfiguration = { kind: "help" } | { kind: "disabled" } | {
   kind: "run"; mode: "dry" | "delete"; url: string; secret: string; stripeKey?: string;
 };
 
-/** Format checks are followed by authenticated, read-only transport preflight before any claim. */
 export function workerConfiguration(args: readonly string[], env: Record<string, string | undefined>): WorkerConfiguration {
   if (args.length === 1 && args[0] === "--help") return { kind: "help" };
   if (args.length && (args.length !== 2 || args[0] !== "--mode" || !["dry", "delete"].includes(args[1]))) throw Error("Invalid worker arguments");
@@ -15,43 +14,30 @@ export function workerConfiguration(args: readonly string[], env: Record<string,
   if (mode === "delete" && env.RETENTION_WORKER_ENABLED !== "on") return { kind: "disabled" };
   const invalid = (value: string) => /sensitive|placeholder|changeme|example|dummy|fake/i.test(value);
   const url = env.SUPABASE_URL ?? "", secret = env.SUPABASE_SECRET_KEY ?? "", stripeKey = env.STRIPE_SECRET_KEY ?? "";
-  // Delete mode needs the restricted live key. Dry mode uses it when given (Stripe reads only) and refuses any other key.
   const stripeNeeded = mode === "delete" || stripeKey !== "";
   if (url !== "https://cdjobwsyzndtltzfpyqa.supabase.co" || !/^sb_secret_[A-Za-z0-9_-]{20,200}$/.test(secret) || invalid(secret)
     || (stripeNeeded && (!/^rk_live_[A-Za-z0-9_]{24,200}$/.test(stripeKey) || invalid(stripeKey)))) throw Error("Worker credentials unavailable");
   return { kind: "run", mode, url, secret, stripeKey: stripeNeeded ? stripeKey : undefined };
 }
 
-/** A family the database lists: in the deletion queue, due by the free-test rule, or with Stripe history to check. */
 export interface RetentionCandidate extends RetentionFamily {
   id: string;
-  /** Already in the deletion queue (a request, or a retention check that started earlier). */
   queued: boolean;
 }
 
-/** What the database must check again before it freezes a family. `endedAt`: the former customer's Stripe end date. */
 export interface RetentionClaim { endedAt: string | null }
 
 export interface RetentionWorkerStore {
   candidates(): Promise<RetentionCandidate[]>;
   verifyPayments(): Promise<void>;
-  /** Read-only Stripe facts for one customer. A failure means unknown. */
   customerPayments(customer: string): Promise<CustomerPayments>;
   bookingCustomers?(booking: BookingLink): Promise<string[]>;
   cursor(): Promise<string | null>;
   advance(parent: string): Promise<void>;
   run(parent: string, limitMs: number, claim: RetentionClaim): Promise<FamilyDeletionResult>;
-  /** Dry mode (#201): the family's tests as the copy without names reads them (family_copy_sources). Read only. */
   copySources(parent: string): Promise<unknown[]>;
 }
 
-/**
- * Retry queued work before unrelated Stripe reads. In delete mode, save each candidate's position before reading or
- * claiming it, and finish that candidate before scheduling another. A claim freezes the family; the fresh check
- * after the freeze decides again. Dry mode changes nothing; for each family a delete run would claim, it builds the
- * copy without names that the deletion would write (#201) and shows its counts and field names. Output: counts and
- * field names only, never ids or values.
- */
 export async function runRetentionWorker(config: WorkerConfiguration, store: RetentionWorkerStore, remainingMs: () => number, now: number) {
   if (config.kind !== "run") return { ok: true, disabled: true };
   if (config.stripeKey) await store.verifyPayments();
@@ -68,7 +54,6 @@ export async function runRetentionWorker(config: WorkerConfiguration, store: Ret
   const read = (customer: string) => config.stripeKey ? store.customerPayments(customer) : Promise.reject(Error("No Stripe key"));
   for (const family of order) {
     const remaining = remainingMs();
-    // Reserve a full attempt for later candidates. Do not restart a large read-only scan on every invocation.
     if (budget <= 0 || remaining <= 0 || (!dry && attempted && remaining < budget)) break;
     if (!dry) {
       await store.advance(family.id);
@@ -104,8 +89,6 @@ export async function runRetentionWorker(config: WorkerConfiguration, store: Ret
       } catch { counts.failed++; }
     }
   }
-  // Unknown or unprocessed candidates make an incomplete run visible to the operator. So does a copy that a deletion
-  // could not write: that deletion would stop.
   const ok = decisions.unknown === 0 && counts.failed === 0 && deferred === 0 && copy.failed === 0;
   if (dry) return { ok, dry: true, eligible: counts.eligible, deferred, ...decisions, copy: { ...copy, fields: copyFieldNames() } };
   return { ok, ...counts, deferred, ...decisions };
@@ -117,7 +100,6 @@ export interface DeletionHeartbeatStore {
   abort(): void;
 }
 
-/** The action owns all remote work. Stop and join the renewal loop before releasing its lease. */
 export async function withDeletionHeartbeat<T>(store: DeletionHeartbeatStore, action: () => Promise<T>): Promise<T> {
   const stop = new AbortController();
   let lost = false;

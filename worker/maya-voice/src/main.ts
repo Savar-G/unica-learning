@@ -1,20 +1,3 @@
-// Maya's voice worker (#326): a LiveKit Agents for Node worker, outside the Vercel build (docs/maya-voice.md). LiveKit
-// sends it a job when a child joins a voice call's room with a token from the web server (src/lib/maya-voice-token.ts,
-// agent name maya-voice, the call id in the job's metadata). For each job it:
-//
-// 1. checks that the room is the call's own and the call is a live voice call;
-// 2. waits for the call's own child (checkJoiner: identity and the token's family attributes) and ignores anyone else.
-//    The child is here when their microphone is published (`childPresence`): the screen joins the room before the
-//    Connect tap and turns the microphone on at the tap;
-// 3. opens the call (src/lib/maya-call.ts `openVoice`), which records the speech-to-text and voice ids on it;
-// 4. runs Maya there with the configured speech-to-text and voice (src/lib/maya-voice.ts `voiceProviders`): the child's
-//    microphone only, no typed chat, no recording; stores when the child and Maya join and leave;
-// 5. ends and stores the call on a hang-up, at the session's own end, when the child's connection does not come back,
-//    or when the worker stops.
-//
-// The child's screen calls two RPC methods on Maya: "maya.hang_up", and with the fake speech-to-text "maya.fake.say"
-// ({ text }: what the child "says"). Maya tells the screen on the "maya.call" data topic ({ revision, ended }) after
-// each saved turn; the screen reads the call from the web server then.
 import { randomUUID } from "node:crypto";
 import { flushAiUsage } from "@/lib/ai-usage";
 import { createBoardSender } from "@/lib/board-protocol";
@@ -43,15 +26,12 @@ import { monitorProduct } from "@/lib/product-monitoring";
 
 const log = (...a: unknown[]) => console.log("[maya voice]", ...a);
 
-/** How often a worker that waits for the child reads whether the call was cancelled. */
 const CANCEL_POLL_MS = 5000;
 
-/** The worker's database client: the secret key of the worker's own Supabase key (docs/maya-voice.md). */
 function database() {
   const url = process.env.SUPABASE_URL?.trim();
   const key = process.env.SUPABASE_SECRET_KEY?.trim();
   if (!url || !key) throw new Error("SUPABASE_URL and SUPABASE_SECRET_KEY must be set");
-  // MAYA_DB_TIMING=on logs each database request's time (method, table or function, status, ms): never a body or a key.
   const timed: typeof fetch = async (input, init) => {
     const at = Date.now();
     const response = await fetch(input, init);
@@ -66,10 +46,9 @@ export default defineAgent({
   entry: (ctx: JobContext) => monitoredVoiceJob(ctx, async (monitoring) => {
     process.env.AI_USAGE_CONTEXT = "production";
     const jobAt = Date.now();
-    // Marks on the model provider's requests, for the turn's clock times (./marks.ts).
     globalThis.fetch = markedFetch(globalThis.fetch);
     let selection = null;
-    try { selection = referenceJob(JSON.parse(ctx.job.metadata || "{}").reference); } catch { /* Not a reference job. */ }
+    try { selection = referenceJob(JSON.parse(ctx.job.metadata || "{}").reference); } catch { }
     if (selection) {
       if (ctx.job.room?.name !== referenceRoomName(selection.id)) return ctx.shutdown("wrong reference room");
       return runWorkbookReference(ctx, selection, database());
@@ -87,7 +66,6 @@ export default defineAgent({
       return ctx.shutdown("not a call room");
     }
     configureDelivery({ callId });
-    // This call's telemetry: ids and clock times by turn, request and speech (./telemetry.ts).
     setTelemetry(new CallTelemetry({ callId, scopeId: ctx.job.id }));
     const providers = voiceProviders(process.env);
     if (!providers.ok) {
@@ -104,19 +82,11 @@ export default defineAgent({
     const facts: VoiceCallFacts = { id: record.id, parentId: record.parentId, childId: record.childId, mode: record.mode, status: record.status };
 
     await ctx.connect();
-    // The worker is sent to the room when the ticket is made, before the child connects (src/lib/maya-voice-token.ts),
-    // so the call is opened and the voice session built while the child checks the microphone. Nothing that counts
-    // time, minutes or spend starts before the child is here (in the room with the microphone published): the call
-    // starts (`startedAt`) with the opening.
     const identity = childIdentity(record.childId);
     let childAt = Date.now();
     const marks: Record<string, number> = {};
     const mark = (name: string) => { marks[name] = Date.now() - childAt; };
-    // The opening needs no model call (D-341): the worker speaks code's own line, and the call's start records it
-    // (`start({ openingSpoken: true })`, ./opening.ts).
     const calls = mayaCalls(callSeams(db));
-    // The child's first name from the database, never from the room (a participant's name is the browser's to set).
-    // Maya says the name her session's start was given; this one hides the name in what the call stores (openVoice).
     const childName = await db.from("children").select("first_name").eq("id", record.childId).eq("parent_id", record.parentId).maybeSingle()
       .then(({ data }) => data?.first_name?.trim() || null, () => null);
     const opened = await calls.openVoice(callId, providers.ids, childName);
@@ -126,15 +96,11 @@ export default defineAgent({
     }
     mark("opened");
     const openingText = voiceOpening(opened.call.session);
-    // The call's question is known now: its answer and its likely wrong answers go to the speech-to-text as keyterms
-    // (numbers only, never the question's text or a name).
     const made = await makeProviders(providers, { keyterms: callKeyterms(opened.call.session.package) });
-    // The turn delay and interruption settings are for real providers. The fakes keep LiveKit's defaults, as the tests do.
     mark("providers");
     const { tuning } = providers;
     const session = voiceSession(made, made.fake ? {} : { turn: tuning });
     const patience = made.patience;
-    // The opening's speed: the child's microphone published (or the job, when it was there first) to Maya's first sound.
     let firstSound = false;
     session.on(voice.AgentSessionEventTypes.AgentStateChanged, ev => {
       if (firstSound || ev.newState !== "speaking") return;
@@ -171,7 +137,6 @@ export default defineAgent({
 
     let live = false;
     const local = ctx.room.localParticipant!;
-    // What the child's screen shows: whether to offer the typed stand-in for speech.
     await local.setAttributes({ "maya.speech": made.fakeSpeech ? "fake" : "live", "maya.segment": String(run.segment) });
     local.registerRpcMethod("maya.hang_up", async (data) => {
       if (data.callerIdentity !== identity) throw new RpcError(1403, "not this call's child");
@@ -188,14 +153,9 @@ export default defineAgent({
       });
     }
     ctx.room.on(RoomEvent.ParticipantDisconnected, (p: RemoteParticipant) => {
-      // Before the child was first here (microphone published), a leave changes nothing: the screen joined before the
-      // Connect tap and closed or was cancelled before it. `waitForChild` waits for a join again.
       if (!live || p.identity !== identity) return;
       void run.childLeft(p.disconnectReason === DisconnectReason.CLIENT_INITIATED ? "hang_up" : "dropped", p.disconnectReason);
     });
-    // A child who comes back is here again with the same rule as the first time: in the room with the microphone
-    // published. The first time is taken below, after the session has started. A child who unpublishes the microphone
-    // but stays in the room stays here: the screen never does that during a call, and the call's limits still end it.
     const back = (p: RemoteParticipant) => {
       if (live && presenceOf(ctx.room, facts, p) === "here") void run.childJoined();
     };
@@ -203,22 +163,16 @@ export default defineAgent({
     ctx.room.on(RoomEvent.TrackPublished, (_publication, p: RemoteParticipant) => back(p));
     ctx.room.on(RoomEvent.TrackSubscribed, (_track, _publication, p: RemoteParticipant) => back(p));
 
-    // The session starts before the child is here, so its audio track is published and the voice is connected when
-    // they come. It hears only the call's child, and nothing is said until they connect.
     await session.start({
       agent: run.agent,
       room: ctx.room,
-      // The call's child only, by microphone: no typed chat, no video, and the call (not LiveKit) decides when it ends.
       inputOptions: { participantIdentity: identity, textEnabled: false, closeOnDisconnect: false },
-      // Disable session recording. Direct-provider retention needs separate verified settings (docs/maya-voice.md).
       record: false,
     });
     run.attachBoardAudio();
     run.attachTurnTiming();
     made.tts.prewarm();
     const readyAt = Date.now();
-    // A call cancelled before the tap (the desk cancels its pre-made call after 60 s, or when the child leaves the
-    // microphone check) frees this worker at once: the wait reads the call's status every 5 s.
     let poll: ReturnType<typeof setInterval> | null = null;
     const cancelled = new Promise<"cancelled">((resolve) => {
       poll = setInterval(() => {
@@ -234,33 +188,24 @@ export default defineAgent({
     }
     const waited = outcome;
     if (!waited.child) {
-      // The call stays live for its ticket: a child who connects later gets a new worker through the token. Nothing was
-      // counted: the connection rows, the minutes and the call's start all wait for the microphone.
       const why = waited.why === "no_join" ? "the child did not join" : "the child joined but never turned on the microphone";
       log(why, callId);
       await run.standDown();
       return ctx.shutdown(why);
     }
-    // The child is here: their microphone is published. `sinceChildMs` in "opening first sound" counts from now.
     childAt = Date.now();
     marks.readyBeforeChild = childAt - readyAt;
     ctx.addShutdownCallback(async () => { try { await run.workerShutdown(); } finally { await Promise.all([flushAiUsage(), monitoring.flush()]); } });
-    // The connection rows and the session start do not wait for each other.
     const joined = run.agentJoined().then(() => mark("agentJoined"));
     live = true;
-    // A child who left since opens the call when they are back (the handlers above).
     const stillHere = ctx.room.remoteParticipants.get(identity);
     await Promise.all([joined, stillHere && presenceOf(ctx.room, facts, stillHere) === "here" ? run.childJoined().then(() => mark("childJoined")) : null]);
     if (run.done) { await run.done; return; }
-    // Word timings are asked for, not known to arrive: the "board cue" lines show `word` or `sentence` for each batch.
     log("call running", callId, providers.ids.speechToText, providers.ids.voice, { wordTimings: asksWordTimings(providers.voice) ? "requested" : "sentence ends only", tuning: made.fake ? "fake providers: LiveKit defaults" : tuning });
   }),
 });
 
-// Run as the worker (`node dist/main.mjs start` or `dev`); a job's process imports this file for the agent above.
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1] && process.argv.length > 2) {
-  // MAYA_VOICE_LOAD_LIMIT (0 to 1): the machine load above which the worker takes no new call. LiveKit's default
-  // otherwise; a busy laptop may need 1 to take calls in local runs.
   const limit = Number(process.env.MAYA_VOICE_LOAD_LIMIT);
   cli.runApp(new ServerOptions({ agent: fileURLToPath(import.meta.url), agentName: VOICE_AGENT_NAME, ...(limit > 0 && limit <= 1 ? { loadThreshold: limit } : {}) }));
 }

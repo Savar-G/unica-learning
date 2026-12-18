@@ -3,9 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { AudioFrame } from "@livekit/rtc-node";
 import { countedSynthesis } from "./speech-audio";
 
-// The voice is counted where it is made (review of PR #640): at the voice provider, for every line that goes through
-// the agent's ttsNode (replies, acknowledgement phrases, guidance said again), and only when audio came back.
-
 const frame = {} as AudioFrame;
 const text = (s: string) => new ReadableStream<string>({ start(c) { c.enqueue(s); c.close(); } });
 const frames = (n: number, fail = false) => new ReadableStream<AudioFrame>({

@@ -5,14 +5,16 @@ import { EDIT_LEASE_MS } from "@/lib/workbook-edit";
 import type { RunRunner } from "@/lib/workbook-job";
 import { LAYOUT_REVIEW_MESSAGE, UNCHANGED_COMMENT_MESSAGE, workbookCommentChanged, workbookCommentRoute } from "@/lib/workbook-comment-route";
 
-/** In-memory review store. All mutations use the same revision and active-batch checks as the database. */
-export function memoryWorkbookReview(snapshot: EditSnapshot, options: { now?: () => number; status?: "draft" | "approved" | "printed" | "shipped" } = {}) {
+export const VOIDED_EDIT_MESSAGE = "This workbook was voided. The edit stopped.";
+
+export function memoryWorkbookReview(snapshot: EditSnapshot, options: { now?: () => number; status?: "draft" | "approved" | "printed" | "shipped" | "voided" } = {}) {
   const copy = (s: EditSnapshot): EditSnapshot => ({ ...structuredClone({ ...s, input: undefined }), input: s.input });
-  let current = copy(snapshot), status = options.status ?? "draft", serial = 0;
+  let current = copy(snapshot), status: "draft" | "approved" | "printed" | "shipped" | "voided" = options.status ?? "draft", serial = 0;
   const comments: ReviewComment[] = [], batches = new Map<string, WorkbookEdit>();
   const revisions: EditSnapshot[] = [copy(snapshot)];
   const active = () => [...batches.values()].some((b) => b.status === "queued" || b.status === "running");
-  const locked = () => status === "printed" || status === "shipped";
+  const locked = () => status === "printed" || status === "shipped" || status === "voided";
+  const lockedReason = () => status === "voided" ? "This workbook was voided. It cannot change." : "This workbook is printed or shipped. It cannot change.";
   const refused = (reason: string): { status: "refused"; reason: string } => ({ status: "refused", reason });
   const checkpoints = new Map<string, Map<number, EditCheckpoint>>();
   const now = options.now ?? Date.now;
@@ -83,8 +85,19 @@ export function memoryWorkbookReview(snapshot: EditSnapshot, options: { now?: ()
     },
   };
   return { store, comments, batches, revisions, snapshot: () => copy(current), status: () => status,
+    void(): { status: "voided" | "already" | "refused"; stopped: string[] } {
+      if (status === "voided") return { status: "already", stopped: [] };
+      if (status !== "draft" && status !== "approved") return { status: "refused", stopped: [] };
+      status = "voided";
+      const stopped = [...batches.values()].filter((b) => b.status === "queued" || b.status === "running");
+      for (const b of stopped) {
+        b.status = "failed"; b.error = VOIDED_EDIT_MESSAGE;
+        for (const c of comments.filter((c) => c.batchId === b.id && c.status === "sent")) { c.status = "failed"; c.error = VOIDED_EDIT_MESSAGE; }
+      }
+      return { status: "voided", stopped: stopped.map((b) => b.id) };
+    },
     save(comment: Omit<ReviewComment, "id" | "status" | "error" | "before" | "after" | "batchId"> & { requestKey?: string }) {
-      if (locked()) return refused("This workbook is printed or shipped. It cannot change.");
+      if (locked()) return refused(lockedReason());
       if (comment.revision !== current.revision) return refused("This workbook changed. Reload the page.");
       const existing = comments.find(c => c.requestKey && c.requestKey === comment.requestKey && c.actor.id === comment.actor.id);
       if (existing) return { status: "saved", id: existing.id };
@@ -92,7 +105,7 @@ export function memoryWorkbookReview(snapshot: EditSnapshot, options: { now?: ()
       return { status: "saved", id: comments.at(-1)!.id };
     },
     send(revision: number, runner: RunRunner): EditResult {
-      if (locked()) return refused("This workbook is printed or shipped. It cannot change.");
+      if (locked()) return refused(lockedReason());
       const stalled = [...batches.values()].find(b => (b.status === "queued" || b.status === "running") && Date.parse(b.expiresAt!) <= now());
       if (stalled && revision === current.revision) return { status: "queued", id: stalled.id };
       if (revision !== current.revision || active()) return refused("This workbook changed or has an edit in progress. Reload the page.");

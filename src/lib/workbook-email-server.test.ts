@@ -143,7 +143,6 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
         const body = init?.body ? JSON.parse(String(init.body)) : {};
         if (url.pathname.endsWith("/card_setups")) return json([{ parent_id: "parent-1", child_id: "child-1" }]);
         if (url.pathname.endsWith("/parents")) return json([{ name: "Priya", email: "real-parent@example.com", postal: family ? family.postal : "V3S 1A1", time_zone: null }]);
-        // The family province read: the family's children in the order asked for (created_at, then id), up to the limit.
         if (url.pathname.endsWith("/children") && url.searchParams.get("select")?.includes("created_at")) {
           if (url.searchParams.get("parent_id") !== "eq.parent-1" || url.searchParams.get("order") !== "created_at.asc,id.asc") throw Error(`Unexpected family read: ${url.search}`);
           const rows = [...family?.children ?? [{ id: "child-1", created_at: "2026-10-01T00:00:00Z", province: "BC" }]]
@@ -153,7 +152,6 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
         if (url.pathname.endsWith("/children")) return json([{ first_name: "Asha", province: family?.children.find((c) => c.id === "child-1")?.province ?? "BC", grade }]);
         if (url.pathname.endsWith("/test_accounts")) return json(testFamily ? [{ parent_id: "parent-1" }] : []);
         if (url.pathname.endsWith("/admin_users")) return json([]);
-        // The old ledger's one key, for a head that still uses it: a second send with the same key finds it taken.
         if (url.pathname.endsWith("/rpc/claim_workbook_email")) { legacy.push(body.p_workbook_number); return json(legacy.length === 1 ? [{ id: "e1", claim_token: body.p_token }] : []); }
         if (url.pathname.endsWith("/workbook_emails")) return json(null);
         if (url.pathname.endsWith("/rpc/claim_plan_start_email")) {
@@ -206,8 +204,6 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
   });
 
   it("dates the first charge in the family's zone from its oldest child, not the card's child", async () => {
-    // No browser zone and no postal code: the province decides. The card is for the younger child, in Ontario; the
-    // oldest child is in BC, so the family is on Pacific time. 06:00 UTC on December 10 is still December 9 in Vancouver.
     const f = planFixture(3, false, { postal: null, children: [
       { id: "child-1", created_at: "2026-11-02T00:00:00Z", province: "ON" },
       { id: "child-0", created_at: "2026-10-01T00:00:00Z", province: "BC" },
@@ -291,7 +287,6 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
     expect(sentAndStored(f)).toContain(LATER);
   });
 
-  // Its own short limit: if the read's time limit is gone, this test fails in 2 s instead of hanging.
   it("fails closed when the marking read does not answer in time", async () => {
     vi.useFakeTimers();
     try {
@@ -315,7 +310,6 @@ describe("the plan start email, one per generation (review round 5 of PR #593)",
     f = planFixture();
     await sendPlanStartEmail(f.db, key(1), f.transport);
     expect(sentAndStored(f)).toContain(LATER);
-    // A test family with marking open: without the explanation feature's key, no Explain; with it, the approved step 3.
     vi.stubEnv("PARENT_EXPLANATION_API_KEY", "");
     f = planFixture(3, true);
     await sendPlanStartEmail(f.db, key(1), f.transport);

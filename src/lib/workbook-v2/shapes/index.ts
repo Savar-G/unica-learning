@@ -55,6 +55,7 @@ import { lineTriangleArea } from "./line-triangle-area";
 import { pointSlope, lineIntercept } from "./point-slope";
 import { vertexForm } from "./vertex-form";
 import { parabolaGrid } from "./parabola-grid";
+import { graphReadSlope, graphReadYIntercept, graphReadXIntercept, graphReadMeet, graphReadVertex, graphReadTurningPoint, graphReadLineParabola } from "./graph-reading";
 import { parabolaVertex, parabolaFeature } from "./parabola-features";
 import { parabolaCoefficient } from "./parabola-coefficient";
 import { parabolaVertexFormValues } from "./parabola-vertex-form-values";
@@ -133,7 +134,6 @@ import { polynomialDivision } from "./polynomial-division";
 
 export type { Item, Shape } from "./shape";
 
-/** Every shape that a bank row can name. */
 export type ShapeLibrary = ReadonlyMap<string, Shape>;
 export function shapeLibrary(shapes: readonly Shape[]): ShapeLibrary {
   const library = new Map<string, Shape>();
@@ -202,6 +202,13 @@ export const SHAPES: ShapeLibrary = shapeLibrary([
   lineModel,
   verticalLine,
   parabolaGrid,
+  graphReadSlope,
+  graphReadYIntercept,
+  graphReadXIntercept,
+  graphReadMeet,
+  graphReadVertex,
+  graphReadTurningPoint,
+  graphReadLineParabola,
   parabolaVertex,
   parabolaFeature,
   parabolaCoefficient,
