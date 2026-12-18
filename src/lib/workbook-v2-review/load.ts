@@ -32,7 +32,6 @@ export async function loadSheetReview(deps: SheetReviewDeps, sheetId: string): P
   const view = sheetReviewView(rows, sheetId, reviews, comments);
   if (!view) return { status: "not-found" };
   const plan = view.header.retired ? null : planReview(rows, sheetId);
-  // The edit form (UNI-269): none for a retired sheet.
   const edit = view.header.retired ? null : sheetEditView(rows, sheetId);
   const planned = deps.now();
   const drawn: DrawnReview = plan

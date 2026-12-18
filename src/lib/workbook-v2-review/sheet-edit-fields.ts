@@ -1,10 +1,7 @@
-// The fields of the sheet edit form (UNI-269) that the browser reads too: a row's limits as typed fields and back, and a
-// phrasing as a line of words and back. Pure, with no engine import, so the client form stays small.
 type Rec = Record<string, unknown>;
 const isRec = (value: unknown): value is Rec => typeof value === "object" && value !== null && !Array.isArray(value);
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value);
 
-/** One limit of a row as the form shows it. Anything that is not a range, a list or one value is edited as JSON. */
 export type LimitField =
   | { name: string; kind: "range"; min: number; max: number }
   | { name: string; kind: "numbers"; values: number[] }
@@ -13,7 +10,6 @@ export type LimitField =
   | { name: string; kind: "number"; value: number }
   | { name: string; kind: "json"; value: string };
 
-/** The typed fields of a row's limits, in the order the row holds them. */
 export function limitFields(limits: unknown): LimitField[] {
   if (!isRec(limits)) return [{ name: "", kind: "json", value: JSON.stringify(limits, null, 2) }];
   return Object.entries(limits).map(([name, value]): LimitField => {
@@ -26,10 +22,8 @@ export function limitFields(limits: unknown): LimitField[] {
   });
 }
 
-/** What the form holds for one field: its text as typed. A range holds two texts. */
 export type FieldText = { name: string; kind: LimitField["kind"]; text: string; max?: string };
 
-/** The text of a field as the form first shows it. */
 export function fieldText(field: LimitField): FieldText {
   switch (field.kind) {
     case "range": return { name: field.name, kind: field.kind, text: String(field.min), max: String(field.max) };
@@ -40,14 +34,9 @@ export function fieldText(field: LimitField): FieldText {
   }
 }
 
-/**
- * A typed number as a number. Anything else stays the text it is, so readLimits refuses it with the field's own words
- * ("a.min must be a whole number") rather than the form guessing.
- */
 export const typedNumber = (text: string): number | string => (/^-?\d+(\.\d+)?$/.test(text.trim()) ? Number(text.trim()) : text);
 const listOf = (text: string): string[] => text.split(",").map((part) => part.trim()).filter((part) => part !== "");
 
-/** The limits that the typed fields make, or the first field whose JSON does not read. */
 export function limitsFromFields(fields: readonly FieldText[]): { ok: true; limits: unknown } | { ok: false; problem: string } {
   if (fields.length === 1 && fields[0].name === "" && fields[0].kind === "json") return parseJson("The limits", fields[0].text, (value) => ({ ok: true, limits: value }));
   const limits: Rec = {};
@@ -76,9 +65,7 @@ function parseJson<T>(what: string, text: string, done: (value: unknown) => T): 
   }
 }
 
-/** One word problem phrasing as one line of words, or null when it holds typed math (then the phrasings are edited as JSON). */
 export interface EditPhrasing { id: string; text: string }
 
-/** The phrasings that lines of words make: one word token for each word. */
 export const phrasingsFromLines = (lines: readonly EditPhrasing[]): unknown[] =>
   lines.map(({ id, text }) => ({ id, tokens: text.split(/\s+/).filter((word) => word !== "").map((word) => ({ word })) }));

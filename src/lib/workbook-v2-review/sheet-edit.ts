@@ -1,14 +1,3 @@
-// The edit form of the sheet review page (UNI-269, PS 12.2): a sheet's rows and their limits, the caption of its worked
-// example, and the defined questions that its word problem rows name. A save is the bank import on one sheet: the level's
-// draft is read back from its rows (draftFromRows), the form's values replace this sheet's and its questions' fields,
-// and the whole draft goes through checkDraft and planImport, exactly as `workbook:v2:bank:import` does. So the form
-// and the import share one validation (every shape's readLimits, the fit of each template, the rise of the rows, and the
-// solve check of every defined question, themes/questions.ts), and a changed item gets the next revision and goes back
-// to draft. A review belongs to one exact revision (bank_reviews), so the approval of the earlier revision stays on it.
-//
-// The fields of a row's limits are typed by the form that each shape's readLimits reads (readLimitFields): a range is
-// min and max, a set is a rising list of whole numbers, a word is one of the words a shape allows. A shape declares no
-// other list of its fields, so the form shows the fields the row holds, and readLimits refuses a wrong one in plain words.
 import { checkDraft, draftFromRows } from "@/lib/workbook-v2-bank/draft";
 import { planImport } from "@/lib/workbook-v2-bank/import-draft";
 import { sheetSnapshot } from "@/lib/workbook-v2-bank/sheet-inputs";
@@ -32,20 +21,15 @@ const isRec = (value: unknown): value is Rec => typeof value === "object" && val
 const recs = (value: unknown): Rec[] => (Array.isArray(value) ? value.filter(isRec) : []);
 const isWhole = (value: unknown): value is number => typeof value === "number" && Number.isSafeInteger(value);
 
-/** A worked step of an example or a solved question, as the form shows it. */
 export interface Solved { label: string; lines: string[]; answer: string }
 
-/** `limits` is the row's limits as stored: the form sends them back unchanged when no field of the row was edited. */
 export interface EditRow { id: string; shape: string; items: number; fields: LimitField[]; limits: unknown }
 export interface EditSide {
   side: Side;
   instruction: string;
   template: string;
-  /** The caption of the worked example; null when the side has none. */
   method: string | null;
-  /** Whether the side's template has a worked example, so a method may be set. */
   hasExample: boolean;
-  /** The worked example the side prints (layout/example.ts), or null when it prints none. */
   example: Solved | null;
   rows: EditRow[];
 }
@@ -53,7 +37,6 @@ export interface EditSide {
 export interface EditQuestion {
   id: string;
   revision: number;
-  /** The live sheets that name it: an edit changes their pages too. */
   usedBy: string[];
   slots: { name: string; min: number; max: number; multipleOf: number }[];
   unit: string;
@@ -61,18 +44,15 @@ export interface EditQuestion {
   solver: string;
   phrasings: EditPhrasing[] | null;
   phrasingsJson: string;
-  /** The solver's result with the smallest and the largest numbers of every slot, as checked (themes/questions.ts). */
   results: Solved[];
 }
 
 export interface SheetEditView {
   sheetId: string;
   revision: number;
-  /** The level version the form was read from: a save is refused when the level changed since. */
   version: string | null;
   sides: EditSide[];
   questions: EditQuestion[];
-  /** Why the examples and solver results are missing: the sheet does not read as a snapshot right now. */
   problem: string | null;
 }
 
@@ -80,7 +60,6 @@ const storyIds = (sheet: Rec): string[] =>
   SIDES.flatMap((side) => recs((sheet[side] as Rec | undefined)?.rows).filter((row) => row.shape === STORY_SHAPE_ID).flatMap((row) =>
     (isRec(row.limits) && Array.isArray(row.limits.questions) ? row.limits.questions.filter((id): id is string => typeof id === "string") : [])));
 
-/** The solver's result for one choice of numbers. */
 function solvedWith(question: DefinedQuestion, label: string, values: Record<string, number>): Solved {
   const solved = solveStory(question.solver, values);
   const numbers = Object.entries(values).map(([name, value]) => `${name} ${value}`).join(", ");
@@ -89,7 +68,6 @@ function solvedWith(question: DefinedQuestion, label: string, values: Record<str
     : { label: numbers ? `${label}: ${numbers}` : label, lines: [solved.problem], answer: "" };
 }
 
-/** The solver's results with the smallest and with the largest number of each slot. */
 export function solverResults(question: DefinedQuestion): Solved[] {
   const slots = Object.entries(question.slots);
   const at = (end: "first" | "last") => Object.fromEntries(slots.map(([name, range]) => [name, rangeValue(range, end === "first" ? 0 : rangeCount(range) - 1)]));
@@ -110,7 +88,6 @@ function phrasingLines(phrasings: unknown): EditPhrasing[] | null {
   return lines;
 }
 
-/** The form of one live sheet, or null when the level has no such live sheet. */
 export function sheetEditView(rows: LevelRows, sheetId: string): SheetEditView | null {
   const row = rows.sheets.find((s) => s.sheet_id === sheetId);
   const draft = draftFromRows(rows);
@@ -152,7 +129,6 @@ export function sheetEditView(rows: LevelRows, sheetId: string): SheetEditView |
   return { sheetId, revision: row.revision, version: rows.version, sides, questions, problem };
 }
 
-/** What a save sends: the level version and sheet revision the form was read from, both sides, and the questions. */
 export interface SheetEdit {
   version: string | null;
   revision: number;
@@ -160,12 +136,10 @@ export interface SheetEdit {
   questions: { id: string; slots: unknown; unit: unknown; difficulty: unknown; solver: unknown; phrasings: unknown }[];
 }
 
-/** The largest body the edit route reads. A sheet with its questions is a few kilobytes. */
 export const MOST_EDIT_BYTES = 256 * 1024;
 
 const only = (body: Rec, keys: readonly string[]) => Object.keys(body).every((k) => keys.includes(k));
 
-/** The form of a save, checked before any read; the content itself is checked by checkDraft. */
 export function parseSheetEdit(body: unknown): { ok: true; edit: SheetEdit } | { ok: false; error: string } {
   const bad = (error: string) => ({ ok: false as const, error });
   if (!isRec(body) || !only(body, ["version", "revision", "sides", "questions"])) return bad("The request is not a sheet edit.");
@@ -191,11 +165,6 @@ export type SheetEditResult =
 
 export const CHANGED_SINCE = "This sheet or its level changed since the form was opened, so nothing was saved. Reload the page and make the edit again.";
 
-/**
- * Saves the form of one sheet as the import would save a draft with these values: one check, one write of only the
- * items that changed, each at its next revision, with the level version the form was read from. Nothing is written when
- * any check fails, or when the write would touch an item outside this sheet and the questions it names.
- */
 export async function saveSheetEdit(store: BankStore, levelId: string, sheetId: string, edit: SheetEdit): Promise<SheetEditResult> {
   const refused = (...problems: string[]): SheetEditResult => ({ status: "refused", problems });
   const rows = await store.readLevel(levelId);
@@ -203,7 +172,6 @@ export async function saveSheetEdit(store: BankStore, levelId: string, sheetId: 
   if (!stored) return { status: "unknown-sheet" };
   if (stored.status === "retired") return refused("This sheet is retired: it takes no edit.");
   if (rows.version !== edit.version || stored.revision !== edit.revision) return refused(CHANGED_SINCE);
-  // draftFromRows shares objects with the rows it reads: the edit works on a copy, so the rows stay what was read.
   const read = draftFromRows(rows);
   const draft = read ? structuredClone(read) : null;
   const sheet = recs(draft?.sheets).find((s) => s.id === sheetId);
@@ -232,7 +200,6 @@ export async function saveSheetEdit(store: BankStore, levelId: string, sheetId: 
     ...write.topics.map((t) => `topic ${t.id}`), ...write.scenarios.map((s) => `scenario ${s.id}`), ...write.regionPacks.map((p) => `region pack ${p.id}`),
     ...write.sheets.filter((s) => s.sheet_id !== sheetId).map((s) => `sheet ${s.sheet_id}`), ...write.questions.filter((q) => !cited.has(q.id)).map((q) => `question ${q.id}`),
   ];
-  // The level row is written with every import; a sheet save must not change it.
   if (canonicalJson(write.level) !== canonicalJson(rows.level)) outside.push(`the level ${levelId}`);
   if (outside.length > 0 || counts.added > 0 || counts.retired > 0) {
     return refused(`This save would also change ${outside.join(", ") || "items outside this sheet"}, so nothing was saved. Import the level's draft to settle it.`);

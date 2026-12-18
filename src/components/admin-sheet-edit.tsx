@@ -1,8 +1,4 @@
 "use client";
-// The edit form of the sheet review page (UNI-269): each side's instruction, the caption of its worked example, its rows
-// (how many questions, and each limit as the field its shape reads), and the defined questions of its word problem rows
-// with their solver results. A save posts to the sheet's edit route, which checks it with the bank import's own check
-// and writes a new revision of what changed; the page then reads again and shows the new revision, not reviewed.
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { fieldText, limitsFromFields, phrasingsFromLines, typedNumber, type EditPhrasing, type FieldText } from "@/lib/workbook-v2-review/sheet-edit-fields";
@@ -31,11 +27,6 @@ export function startState(view: SheetEditView): { sides: SideState[]; questions
   };
 }
 
-/**
- * The edit the form sends, or the first field that does not read as JSON. A row whose limit fields were not edited sends
- * its limits as stored, and only the questions that were edited are sent, so a save never rewrites what nobody touched
- * (a typed field reads back in a canonical form: a word without spaces at its ends, a slot step of 1 left out).
- */
 export function editOf(view: SheetEditView, sides: SideState[], questions: QuestionState[]): { ok: true; edit: SheetEdit } | { ok: false; problem: string } {
   const start = startState(view);
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -106,9 +97,7 @@ export function SheetEditForm({ view }: { view: SheetEditView }) {
   const [{ sides, questions }, setState] = useState(() => startState(view));
   const [problems, setProblems] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
-  // A save refreshes the page with the new revision and level version: the form starts again from what was saved, and
-  // keeps the message of the save (state set while rendering, as React advises for a prop that changes).
-  const formKey = `${view.revision}-${view.version}`;
+  const formKey = String(view.revision);
   const [shownKey, setShownKey] = useState(formKey);
   if (shownKey !== formKey) {
     setShownKey(formKey);
@@ -154,7 +143,7 @@ export function SheetEditForm({ view }: { view: SheetEditView }) {
       <p className="adm-sub">A save is checked like the bank import, and makes the next revision of what changed. It needs approval again; earlier decisions stay on their own revision.</p>
       {view.problem ? <p className="sr-error" role="status">{view.problem}</p> : null}
       {sides.map((s, i) => (
-        <fieldset key={s.side} className="se-side">
+        <fieldset key={s.side} className="se-side" disabled={waiting}>
           <legend>{s.side === "front" ? "Front" : "Back"} <span className="se-hint">template {s.template}</span></legend>
           <label className="sr-label" htmlFor={`se-${s.side}-instruction`}>Instruction</label>
           <input id={`se-${s.side}-instruction`} value={s.instruction} onChange={(e) => setSide(i, { instruction: e.target.value })} />
@@ -182,7 +171,7 @@ export function SheetEditForm({ view }: { view: SheetEditView }) {
         </fieldset>
       ))}
       {questions.length > 0 ? (
-        <fieldset className="se-side">
+        <fieldset className="se-side" disabled={waiting}>
           <legend>Defined questions</legend>
           {questions.map((q, i) => (
             <div key={q.id} className="se-row">

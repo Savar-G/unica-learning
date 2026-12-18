@@ -3,8 +3,6 @@ vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh() {} }) }));
 import type { SheetEditView } from "@/lib/workbook-v2-review/sheet-edit";
 import { editOf, startState } from "./admin-sheet-edit";
 
-// UNI-269: what the edit form sends. A row nobody edited goes back as stored, and only edited questions are sent, so a
-// save never rewrites a limit or a question into another form (a slot step of 1 stored on purpose, say).
 
 const VIEW: SheetEditView = {
   sheetId: "invented-sheet", revision: 3, version: "v-7", problem: null,

@@ -2,14 +2,6 @@ import { adminSession } from "@/lib/admin-store";
 import { MOST_EDIT_BYTES, parseSheetEdit, saveSheetEdit } from "@/lib/workbook-v2-review/sheet-edit";
 import { sheetReviewDeps } from "@/lib/workbook-v2-review/server";
 
-// UNI-269: the edit form of one sheet on the sheet review page. 404 for everyone who is not an admin, and for a sheet
-// that no level has.
-//
-// POST saves the form (sheet-edit.ts): { version, revision, sides: { front, back }, questions }, checked by the bank
-// import's own check (checkDraft) and written as the import writes, each changed item at its next revision. Answers
-// { ok: true, revision, questions, unchanged }; 400 for a bad body, 403 for another origin, 409 with
-// { ok: false, error, problems } for a refusal in plain words (an invalid limit, a question the solver refuses, a
-// level that changed since the form was opened), 503 without the database.
 
 export const maxDuration = 60;
 

@@ -12,8 +12,6 @@ import {
 } from "./sheet-edit";
 import { sheetReviewView } from "./view";
 
-// UNI-269: the edit form of a sheet. A save goes through the import's own check and write, raises the revision of what
-// changed, and leaves every earlier approval on its own revision.
 
 let world: ReviewWorld;
 beforeEach(async () => {
@@ -28,7 +26,6 @@ const view = async (sheetId: string = SYNTH_SHEETS.columns): Promise<SheetEditVi
   return v;
 };
 
-/** The edit the form sends when nothing is changed: every typed field read back from its text. */
 function untouched(v: SheetEditView): SheetEdit {
   const side = (s: SheetEditView["sides"][number]) => ({
     instruction: s.instruction, method: s.method,
@@ -71,7 +68,6 @@ describe("sheetEditView", () => {
     expect(v).toMatchObject({ sheetId: SYNTH_SHEETS.columns, revision: 1, problem: null, questions: [] });
     expect(v.sides.map((s) => [s.side, s.rows.map((r) => r.id)])).toEqual([["front", ["no-carry", "one-carry"]], ["back", ["one-carry-larger", "past-one-hundred"]]]);
     expect(v.sides[0].rows[0].fields.find((f) => f.name === "a")).toEqual({ name: "a", kind: "range", min: 11, max: 43 });
-    // columns-2x4 has no worked example box, so the form shows no example and no method.
     expect(v.sides.map((s) => [s.hasExample, s.example, s.method])).toEqual([[false, null, null], [false, null, null]]);
   });
 

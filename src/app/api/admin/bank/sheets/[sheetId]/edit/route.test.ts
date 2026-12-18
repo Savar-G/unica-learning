@@ -8,14 +8,12 @@ import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS } from "@/lib/workbook-v2-review
 import { fieldText, limitsFromFields, sheetEditView, type SheetEdit } from "@/lib/workbook-v2-review/sheet-edit";
 import { POST } from "./route";
 
-// UNI-269: the edit route of a sheet. Admins only, same origin only; a save is checked as the import checks a draft.
 
 const ORIGIN = "https://test.invalid";
 const ctx = (sheetId: string = SYNTH_SHEETS.columns) => ({ params: Promise.resolve({ sheetId }) });
 const post = (body: unknown, { origin = ORIGIN, sheetId = SYNTH_SHEETS.columns }: { origin?: string; sheetId?: string } = {}) =>
   POST(new Request(`${ORIGIN}/api/admin/bank/sheets/${sheetId}/edit`, { method: "POST", headers: { origin, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }), ctx(sheetId));
 
-/** The columns sheet's form as the page sends it, with nothing changed. */
 async function form(): Promise<SheetEdit> {
   const view = sheetEditView(await fake.world!.bank.readLevel(SYNTH_LEVEL), SYNTH_SHEETS.columns)!;
   const side = (i: number) => ({
