@@ -16,20 +16,16 @@ describe.each(NEW.map((t) => [t.id, t] as const))("%s", (_, template) => {
       expect(q.wrong.length, `seed ${seed}`).toBeGreaterThan(0);
       for (const w of q.wrong) {
         expect(MISCONCEPTIONS[w.misconception], `seed ${seed}: ${w.misconception}`).toBeDefined();
-        // The answers table stores misconception codes with a 20-character limit.
         expect(w.misconception.length, `seed ${seed}: ${w.misconception}`).toBeLessThanOrEqual(20);
       }
-      // A sum or an equation never breaks across lines on screen.
       for (const shown of [q.prompt, ...(q.choices ?? [])]) expect(shown, `seed ${seed}`).not.toMatch(/ [+−×÷=]|[+−×÷=] /);
 
       if (q.format === "number") {
-        // The number pad has digits and a decimal point: at most 4 digits before it (research, grades 3-5) and 3 after.
         expect(q.answer, `seed ${seed}`).toMatch(/^\d{1,4}(\.\d{1,3})?$/);
         const values = [q.answer, ...q.wrong.map((w) => w.value)].map(asNumber);
         expect(values.every((v) => Number.isFinite(v) && v >= 0), `seed ${seed}: ${values}`).toBe(true);
         expect(new Set(values).size, `seed ${seed}: ${values}`).toBe(values.length);
       } else {
-        // Four large targets by default; three where only three make sense.
         expect(q.choices!.length, `seed ${seed}: ${q.choices}`).toBeGreaterThanOrEqual(3);
         expect(q.choices!.length, `seed ${seed}: ${q.choices}`).toBeLessThanOrEqual(4);
         expect(new Set(q.choices).size, `seed ${seed}: ${q.choices}`).toBe(q.choices!.length);

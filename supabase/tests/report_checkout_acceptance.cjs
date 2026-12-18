@@ -1,7 +1,4 @@
 /* eslint-disable @typescript-eslint/no-require-imports -- standalone, like workbook_start_once_locks.cjs */
-// Run with node on a disposable PostgreSQL cluster. No connection URL is used.
-// This fixture loads the real attempt table, R2 start writer with UNI-408's family gates, and R7 SQL. All
-// writes occur in this process's cluster and are discarded after the checks.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { mkdtempSync, readFileSync, rmSync } = require("node:fs");
@@ -82,11 +79,9 @@ async function run() {
   assert(familyFunction && gateSwap?.includes(gateLoop));
   await db.query("create table public.workbook_v2_families (parent_id uuid primary key references public.parents(id))");
   await db.query(familyFunction);
-  // Only the R2 writer is present in this fixture. Apply its exact production substitutions.
   await db.query(gateSwap.replace(gateLoop, `${gateLoop}
     continue when g.fn <> 'public.assessment_v2_commit_start(uuid, text, text)';`));
   const read = async (sql, args, client = db) => (await client.query(sql, args)).rows[0]?.value;
-  // Preserve a concurrent failure for its await after the blocker releases.
   const tracked = (pending) => {
     void pending.catch(() => undefined);
     return pending;
@@ -128,7 +123,6 @@ async function run() {
   const observer = await connect();
   const primaryPid = await pid(db);
   const otherPid = await pid(other);
-  // Force a known serialization order and prove the second session really waited for the first.
   async function contend(first, second) {
     await db.query("begin");
     try {
@@ -161,7 +155,6 @@ async function run() {
   assert(familyFence);
   await db.query(emailTable);
   await db.query(familyFence);
-  // Load the real admission, its lock-taking helper and the tables it writes.
   const controls = migration("20261105234500_plan_controls.sql");
   const pricing = migration("20261109032547_family_plan_pricing.sql");
   const legacy = migration("20261109040516_family_plan_legacy_shape.sql");
@@ -182,8 +175,6 @@ async function run() {
   await db.query("update card_setups set card_saved_at = now() where id = $1", [historical.card]);
   await db.query(migration("20261207192154_report_checkout_acceptance.sql"));
   assert.deepEqual(await billing(historical), { status: "legacy" });
-  // The deployed UNI-360 RPC can record a registered v1 session on a row shared with v2.
-  // Its overlapping old-app v2 write is fenced, while a later R7 refusal remains durable.
   const shared = await family();
   const sharedReport = randomUUID();
   await db.query("insert into reports values ($1,$2,$3)", [sharedReport, shared.parent, shared.child]);
@@ -220,8 +211,6 @@ async function run() {
   assert.equal((await legacyUpdate("cs_signed_next", "pm_new", 2)).recorded, true);
   console.log("PASS legacy dispatch keeps its admitted method and accepts the deferred update after settlement");
 
-  // Stripe metadata is the only evidence for an unregistered old checkout.
-  // A known v2 session must block billing in SQL even if the card has no version.
   await db.query("insert into report_checkout_sessions (session_id, card_setup_id, version, report_key) values ('historical-v2',$1,'v2',$2)",
     [historical.card, historical.attempt]);
   assert.deepEqual(await billing(historical), { status: "refused" });
@@ -247,7 +236,6 @@ async function run() {
   const redirect = { status: "redirect", reportId: markedLater.attempt };
   assert.deepEqual(await status(markedLater), redirect);
   assert.deepEqual(await register(markedLater, "marked-later"), redirect);
-  // Even a stale registered session cannot reopen the immutable start decision.
   await db.query("insert into report_checkout_sessions (session_id, card_setup_id, version, report_key) values ('marked-later',$1,'v2',$2)",
     [markedLater.card, markedLater.attempt]);
   const isDue = () => read("select exists(select from due_report_checkouts(2) where id=$1) as value", [markedLater.card]);
@@ -273,7 +261,6 @@ async function run() {
 
   const noWrite = await family();
   assert.deepEqual(await register(noWrite, "start-not-written"), { status: "eligible" });
-  // A closed start row is not an active start, but R2 will never overwrite that history.
   await db.query("insert into child_bank_state values ($1,$2,'level1','sheet1','passed','same')", [noWrite.child, noWrite.parent]);
   const noWriteRefusal = { status: "refused", reportId: noWrite.attempt, alerted: true, saved_before: false };
   assert.deepEqual(await record(noWrite, "start-not-written", "pm_no_write"), noWriteRefusal);
@@ -294,7 +281,6 @@ async function run() {
   assert.deepEqual(await status(retake), reportOnlyResult);
   assert.deepEqual(await status(reportOnly), reportOnlyResult);
   assert.deepEqual(await register(reportOnly, "report-only-retake"), reportOnlyResult);
-  // A session an older deployment registered cannot bypass the report-only decision.
   await db.query("insert into report_checkout_sessions (session_id, card_setup_id, version, report_key) values ('report-only-retake',$1,'v2',$2)",
     [retake.card, reportOnly.attempt]);
   assert.deepEqual(await record(reportOnly, "report-only-retake", "pm_retake"),
@@ -317,7 +303,6 @@ async function run() {
   assert.equal((await record(staleAcceptance, "stale-report-only", "pm_stale")).status, "saved");
   const latestPlaced = await completeAttempt(staleAcceptance, "placed");
   await db.query("begin");
-  // Simulate a historical pending acceptance that the recheck never saw.
   await db.query("alter table assessment_v2_attempts disable trigger recheck_report_checkout_after_attempt");
   await db.query("update assessment_v2_attempts set report_only = true where id=$1", [latestPlaced]);
   assert.equal(await read("select voided_at as value from report_checkout_acceptance where child_id=$1", [staleAcceptance.child]), null);
@@ -342,7 +327,6 @@ async function run() {
 
   const f = await family();
   assert.deepEqual(await status(f), { status: "eligible" });
-  // An identical checkout returns twice, then the caller loses the response and retries.
   const duplicate = await family();
   await register(duplicate, "duplicate-session");
   const deliver = client => record(duplicate, "duplicate-session", "pm_same", client);
@@ -372,15 +356,12 @@ async function run() {
   await completeAttempt(f, "clear");
   assert.deepEqual(await billing(f), final);
   await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_second','wrong')", [f.card]), /report_checkout_payment_method_changed/);
-  // A card saved by an earlier signed-in update cannot override the accepted method.
-  // Acceptance left the accepted card on the child's row. Put an older update's card there instead.
   assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [f.child]), "pm_first");
   await db.query("update child_card_updates set payment_method_id='pm_old', session_created_at = now() - interval '1 day' where child_id=$1", [f.child]);
   assert.deepEqual(await billing(f), final);
   await assert.rejects(db.query("insert into plan_starts values ($1,1,'initial','open','pm_old',$2)", [f.card, `report-plan-${final.id}-1`]),
     /report_checkout_payment_method_changed/);
   await db.query("insert into plan_starts values ($1,1,'initial','open','pm_first',$2)", [f.card, `report-plan-${final.id}-1`]);
-  // A conflicting update cannot replace the admitted method until the generation settles.
   const updateAfterAcceptance = (client = db) => read("select record_card_update($1,$2,'cs_after_start',now()+interval '1 minute','pm_later') as value",
     [f.parent, f.card], client);
   await assert.rejects(updateAfterAcceptance(), /report_checkout_plan_start_pending/);
@@ -391,7 +372,6 @@ async function run() {
   await assert.rejects(db.query("insert into plan_starts values ($1,2,'restart','open','pm_first','restart-two')", [f.card]),
     /report_checkout_payment_method_changed/);
 
-  // Admission and card updates serialize on the same parent. Test both orders through the real insert trigger and RPC.
   const admitRestart = (generation, paymentMethod, client) => read(
     "select admit_family_plan_start($1,$2,$3,$4,'restart',7999,'') as value",
     [f.card, generation, `restart-${generation}`, paymentMethod], client);
@@ -421,7 +401,6 @@ async function run() {
   console.log("PASS the production admission RPC fences conflicting card updates and refuses a method that lost the race");
   console.log("PASS two tabs, duplicate completion, atomic R2 start, final acceptance and winning billing method");
 
-  // The comparison (#554) follows the card row, so acceptance makes the accepted card the row's newest card.
   const g = await family();
   await db.query("insert into child_card_updates(child_id,parent_id,session_id,session_created_at,payment_method_id,applied_at) values ($1,$2,'cs_old',now()-interval '1 day','pm_old',now())",
     [g.child, g.parent]);
@@ -432,18 +411,14 @@ async function run() {
   await book(g);
   assert.equal((await billing(g)).paymentMethod, "pm_winner");
   const update = (session, created, card) => read("select record_card_update($1,$2,$3,$4,$5) as value", [g.parent, g.card, session, created, card]);
-  // An update that began before the acceptance cannot replace it, even when it returns afterwards.
   const earlier = await update("cs_started_before", new Date(Date.now() - 3600_000).toISOString(), "pm_before");
   assert.deepEqual({ recorded: earlier.recorded, card: earlier.payment_method, repair: earlier.needs_repair }, { recorded: false, card: "pm_winner", repair: false });
-  // A later signed-in update replaces it, in the row and in billing.
   const later = await update("cs_after", new Date(Date.now() + 3600_000).toISOString(), "pm_after");
   assert.deepEqual({ recorded: later.recorded, card: later.payment_method }, { recorded: true, card: "pm_after" });
   assert.equal((await billing(g)).paymentMethod, "pm_after");
-  // With no row at acceptance, an update that began earlier is refused the same way.
   const h = await family();
   await register(h, "tab-h");
   await record(h, "tab-h", "pm_h");
-  // Acceptance gives the child a row holding the accepted card, so the start, the webhook and the sweep can repair Stripe's default.
   assert.deepEqual((await db.query("select session_id, payment_method_id, needs_repair, applied_at from child_card_updates where child_id=$1", [h.child])).rows,
     [{ session_id: "tab-h", payment_method_id: "pm_h", needs_repair: true, applied_at: null }]);
   const none = await read("select record_card_update($1,$2,'cs_h_old',$3,'pm_x') as value", [h.parent, h.card, new Date(Date.now() - 3600_000).toISOString()]);
@@ -451,14 +426,11 @@ async function run() {
   assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [h.child]), "pm_h");
   console.log("PASS the accepted card is the row's newest card, and only a later signed-in update replaces it");
 
-  // An update that started before a report acceptance, and returns while that acceptance is in flight, waits for it and is refused.
   const race = await family();
   await db.query("insert into child_card_updates(child_id,parent_id,session_id,session_created_at,payment_method_id,applied_at) values ($1,$2,'cs_race_old',now()-interval '1 day','pm_race_old',now())",
     [race.child, race.parent]);
   await register(race, "tab-race");
   await db.query("begin");
-  // The acceptance stores its decision time on the card row. The ordinary newest-wins check would also refuse the older
-  // update, but only the acceptance cutoff returns needs_repair false.
   assert.deepEqual(await record(race, "tab-race", "pm_race", db, "v2", race.attempt, 2), { status: "saved", plan: "one", recorded: true });
   const early = tracked(read("select record_card_update($1,$2,'cs_race_early',$3,'pm_race_early') as value",
     [race.parent, race.card, new Date(Date.now() - 3600_000).toISOString()], other));
@@ -470,7 +442,6 @@ async function run() {
   assert.equal(await read("select payment_method_id as value from child_card_updates where child_id=$1", [race.child]), "pm_race");
   console.log("PASS a card update that started earlier cannot overwrite an acceptance that was in flight");
 
-  // An acceptance blocked on the attempt uses the decision time, after the lock wait, for the Stripe cutoff.
   const delayed = await family();
   await register(delayed, "tab-delayed");
   await db.query("begin");
@@ -489,7 +460,6 @@ async function run() {
   assert.deepEqual({ recorded: duringWait.recorded, card: duringWait.payment_method }, { recorded: false, card: "pm_delayed" });
   console.log("PASS an acceptance after a lock wait uses its decision second");
 
-  // Issuance and acceptance use the same clock. Stripe's legacy whole-second value cannot distinguish before/after.
   const sameSec = await family();
   assert.match(String(await read("select card_update_issued_at($1,$2) as value", [sameSec.parent, sameSec.card])), /GMT|UTC/);
   assert.equal(await read("select card_update_issued_at($1,$2) as value", [randomUUID(), sameSec.card]), null);
@@ -511,8 +481,6 @@ async function run() {
   assert.equal((await billing(sameSec)).paymentMethod, "pm_after");
   console.log("PASS an update issued before acceptance loses within the same second, and an update issued after it wins");
 
-  // A family deletion holds the parent and then waits for the checkout lock. A card update takes the parent first, so it
-  // never holds the checkout lock while it waits for the parent.
   const lockOrder = await family();
   await db.query("begin");
   await db.query("select 1 from parents where id = $1 for update", [lockOrder.parent]);
@@ -528,23 +496,19 @@ async function run() {
   assert.deepEqual(await read("select record_card_update($1,$2,'cs_orphan',now(),'pm_orphan') as value", [lockOrder.parent, orphan]), { state: "no_match" });
   console.log("PASS a card update takes the parent and child locks before the checkout lock");
 
-  // The winning session's browser return after a newer report was placed keeps the card and opens the newer report.
   const newer = await completeAttempt(h, "placed");
   assert.deepEqual(await record(h, "tab-h", "pm_h"), { status: "rejected", reportId: newer });
   assert.equal(await read("select count(*)::int as value from report_checkout_acceptance where child_id=$1 and voided_at is null", [h.child]), 1);
   assert.notEqual(await read("select card_saved_at as value from card_setups where id=$1", [h.card]), null);
   console.log("PASS a stale winning-session return redirects without recording it again");
 
-  // Unmarking a test family voids a pending acceptance; a finalized one stays.
   const pending = await family();
   await register(pending, "tab-pending");
   await record(pending, "tab-pending", "pm_pending");
   await db.query("delete from test_accounts where parent_id=$1", [pending.parent]);
   assert.equal(await read("select count(*)::int as value from report_checkout_acceptance where child_id=$1 and voided_at is null", [pending.child]), 0);
   assert.equal(await read("select card_saved_at as value from card_setups where id=$1", [pending.card]), null);
-  // The voided acceptance's card leaves the card row, so the sweep and a later start cannot bring it back.
   assert.equal(await read("select count(*)::int as value from child_card_updates where child_id=$1", [pending.child]), 0);
-  // A signed-in update made after the acceptance replaced the row, and stays through a void.
   const keeps = await family();
   await register(keeps, "tab-keeps");
   await record(keeps, "tab-keeps", "pm_keeps");
@@ -643,7 +607,6 @@ async function run() {
       await record(mixed, `mixed-${first}-${version}`, `pm_mixed_${version}`, db, version, version === "v1" ? report : mixed.attempt);
     }
     assert.equal(await read("select checkout_version as value from card_setups where id=$1", [mixed.card]), first);
-    // A recorded v1 save is authoritative: billing needs no Stripe metadata check. An unversioned save still does (above).
     const legacy = { status: "legacy", explicit: true, excludedMethods: ["pm_mixed_v2"] };
     assert.deepEqual(await billing(mixed), first === "v1" ? legacy : { status: "refused" });
     await book(mixed);

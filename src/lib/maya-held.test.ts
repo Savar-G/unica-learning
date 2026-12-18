@@ -12,18 +12,10 @@ import { ruleMayaModel } from "@/lib/maya-model-fake";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { checkTrace, PRE_D314_HELD, TRACE_VERSION, type MayaTrace } from "@/lib/maya-trace";
 
-// A question Maya cannot teach yet (#527, D-327), through the call module's public interface on the in-memory seams:
-// chat, an admin test call and a voice call each give code's held turn (hello, that Maya is an AI, plainly that she
-// cannot teach this question yet, and an invitation to pick another question on the page), ask the model nothing,
-// write no learning event and rebuild no profile. The parent's note says the same in plain words.
-
 const TEST_PARENT = "11111111-1111-4111-8111-111111111111";
 const PARENT = "44444444-4444-4444-8444-444444444444";
 const CHILD = "55555555-5555-4555-8555-555555555555";
 const T0 = Date.UTC(2026, 10, 4, 16, 0, 0);
-// The held lines by id and wording, in order (D-327). A hold from the start: held.hello.0, held.cannot.0,
-// held.next.0. A hold found during the call does not repeat the hello (Maya said she is an AI at the opening):
-// held.cannot.0 then held.next.0 only, as PR #581 did.
 const text = (id: "held.hello" | "held.cannot" | "held.next" | "redirect.back", n = 0) => TEMPLATES[id][n];
 const START_IDS = [["held.hello", 0], ["held.cannot", 0], ["held.next", 0]] as const;
 const MID_IDS = [["held.cannot", 0], ["held.next", 0]] as const;
@@ -94,7 +86,6 @@ describe("the pre-check (#527)", () => {
       "I don't know how to teach this question.",
     ]));
     expect(TALK_REVIEW_SYSTEM).toContain("held_limit:");
-    // Safety and privacy disclosures keep their separate rules.
     expect(TALK_REVIEW_SYSTEM).toContain("I can't keep secrets");
   });
 });
@@ -155,7 +146,6 @@ describe("a held question in a call (#527)", () => {
     expect(turn.say.join(" ")).toBe([text("held.hello", 0), text("held.cannot", 0), text("held.next", 0)].join(" "));
     for (const line of TEMPLATES["redirect.back"]) expect(turn.say.join(" ")).not.toContain(line);
     expect(turn.ended).toBe(true);
-    // The worker ends the call once the final turn is spoken (a final voice turn stays live until then).
     await opened.call.end({ reason: "child_stopped" });
     await opened.call.settled();
     expect(s.propose).not.toHaveBeenCalled();
@@ -187,7 +177,6 @@ describe("a hold found during the call (#527, D-327)", () => {
     const [held] = fallbacks(s);
     const parts = held.parts as { line?: string }[];
     expect(parts.map((p) => p.line)).toEqual(["held.cannot", "held.next"]);
-    // The model may not add the hello again or lead back with redirect.back.
     for (const extra of ["held.hello", "redirect.back"]) {
       const r = step(s, { type: "proposal", at: T0 + 250, proposal: { ...held, parts: [{ line: extra, slots: {} }, ...held.parts] } as typeof held });
       expect(r.refusal).toMatchObject({ code: "content_hold" });
@@ -209,7 +198,6 @@ describe("a hold found during the call (#527, D-327)", () => {
 });
 
 describe("stored held traces stay readable (D-327, trace version 9)", () => {
-  // A held chat's real trace, rewritten to a version and a held text: the text is in the controller turn's output.
   async function heldTrace(): Promise<MayaTrace> {
     const s = setup();
     const r = ok(await s.calls.start({ kind: "chat", parentId: PARENT, childId: CHILD, childName: "Leah", startedBy: PARENT, package: PKG }));

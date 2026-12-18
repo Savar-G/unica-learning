@@ -1,4 +1,3 @@
-// The full result record of UNI-305: status, start, gap topics, and what the test found about each level and topic.
 import type { Assessed } from "./root-cause";
 import type { Search } from "./steps";
 import type { TopicLine } from "./topic-line";
@@ -26,20 +25,17 @@ export function resultRecord(ladder: Ladder, line: TopicLine, search: Search, as
     rulesVersion: search.rules.version,
     status,
     start: start < line.end ? ref(start) : null,
-    // From the final start: only a Clear has none, and a stop in step 2 gives the start topic's level.
     workingLevel: start >= line.end ? null : ladder[(cutStep === 2 ? line.rungOf(start) : workingRung) - 1].id,
     cutStep,
     rootCauseStatus: rootCause,
     gapTopics,
     levelEvidence: levelEvidence(ladder, line, search, rungOf),
     topicStates: topicStates(line, search, answers, ref),
-    // A copy: the search's own list belongs to a run that may be remembered and asked for its result again.
     levels: search.outcomes.map((outcome) => ({ ...outcome })),
     answers: answers.map((given) => ({ ...given, levelId: ladder[rungOf(given.topicId) - 1].id })),
   };
 }
 
-/** One state per level. Levels above the highest one the test asked about, probed or tried to probe are not reached. */
 function levelEvidence(ladder: Ladder, line: TopicLine, search: Search, rungOf: (topicId: string) => number): LevelEvidence[] {
   const askedSteps = new Map<number, Set<number>>();
   for (const { topicId, step } of search.asked) {
@@ -101,7 +97,6 @@ function topicStates(
   return out;
 }
 
-/** The answers the test asked in one level, and how many of them were right. */
 export interface LevelAnswerCount {
   correct: number;
   asked: number;
@@ -111,12 +106,6 @@ type Stored = Record<string, unknown>;
 const isStored = (value: unknown): value is Stored => typeof value === "object" && value !== null && !Array.isArray(value);
 const isId = (value: unknown): value is string => typeof value === "string" && value !== "";
 
-/**
- * Level id to its correct and asked counts, from the answers the result stored (root-cause answers included). A level
- * with no answer has no entry. The whole list is checked first: null when it is missing or any entry is damaged (not
- * an object, a missing question or topic id, a level that is not one of the result's levels, a right/wrong that is not
- * true or false, or a question id seen twice), so a caller never shows numbers made from a damaged record.
- */
 export function levelAnswerCounts(result: Pick<PlacementResult, "answers" | "levelEvidence">): ReadonlyMap<string, LevelAnswerCount> | null {
   const stored: unknown = result.answers;
   const evidence: unknown = result.levelEvidence;

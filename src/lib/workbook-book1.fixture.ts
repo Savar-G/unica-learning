@@ -1,6 +1,3 @@
-// Synthetic Book 1 for #472: a real first book from the job with the fake AI, the fake print engine and the real
-// templates; its final revision, baseline, approved and shipped rows, marks, learning events and second tries. No family,
-// provider, image, Storage or credential is read.
 import { expect } from "vitest";
 import { fakeAiClient } from "./ai-client-fake";
 import { fakePrintEngine } from "./print-engine-fake";
@@ -34,7 +31,6 @@ const json = (v: unknown): Json => JSON.parse(JSON.stringify(v));
 const template: WorkbookTemplate = { ...workbookTemplate(), fit: undefined };
 const fits: FitCheck = { fits: async () => ({ ok: true }) };
 
-/** A first book made by the real job, with the planning capture its frame stores. */
 export async function jobBook(grade: 1 | 5 = 1) {
   let clock = new Date(NOW), ids = 0, tokens = 0;
   const newId = () => id(++ids);
@@ -45,7 +41,7 @@ export async function jobBook(grade: 1 | 5 = 1) {
     ai: fakeAiClient({ answer: r => { clock = new Date(clock.getTime() + 1000); return fakeWorkbookItems(r); } }),
     template, fit: () => fits, engine: fakePrintEngine(), solver: keySolver(),
     source: { inputs: async c => (c === CHILD ? { parentId: PARENT, name: "Leah", grade, province: "BC", profile: null, workbooks: [] } : null),
-      prepareProfile: async () => ({ ok: true, profile: null }) },
+      prepareProfile: async () => ({ ok: true, profile: null }), placedLower: async () => null },
     newId, qrToken: () => `token-${String(++tokens).padStart(12, "0")}`, fileKey: () => `k${ids}`, now: () => clock.getTime(), concurrency: 4, budgetMs: 1e9,
   };
   const start = await startWorkbookRun(runs, CHILD, ADMIN);
@@ -54,7 +50,6 @@ export async function jobBook(grade: 1 | 5 = 1) {
   const run = (await runs.run(start.runId))!;
   const draft = (await drafts.draft(run.draftId!))!;
   const frame = (await runs.frame(start.runId))! as RunFrame;
-  // Every question passes, as an approvable final revision does (the fake's chance failures are not under test here).
   const sound: GeneratedWorkbook = structuredClone(draft);
   const storable = (p: QuestionPackage) => ["checked", "not-checked"].includes(checkQuestionPackage(p).status);
   for (const p of sound.pages) {
@@ -80,7 +75,6 @@ export function baselineOf(b: Awaited<ReturnType<typeof jobBook>>): { baseline: 
   return made;
 }
 
-/** The approved book as the shipped rows the source store reads. */
 export function shippedBook(w: WorkbookInput, runId: string, frame: RunFrame, revision = 2): FrozenSourceBook {
   const pageId = (n: number) => id(10_000 + n);
   return {
@@ -98,7 +92,6 @@ export function shippedBook(w: WorkbookInput, runId: string, frame: RunFrame, re
   };
 }
 
-/** Every printed item, with its day, from the shipped rows. */
 export function printedItems(b: FrozenSourceBook): (ExpectedItem & { day: number; page: number })[] {
   return b.pages.flatMap(p => {
     const day = (p.print_contract as unknown as { day: number | null }).day;
@@ -108,7 +101,6 @@ export function printedItems(b: FrozenSourceBook): (ExpectedItem & { day: number
   });
 }
 
-/** Adds a scored mark and its learning event for an item. */
 export function mark(b: FrozenSourceBook, e: ExpectedItem & { page: number }, result: "right" | "wrong" | "blank", at = MARKED) {
   const n = b.items.length, reading = result === "right" ? "13" : result === "wrong" ? "56" : "";
   const q = b.questions.find(x => x.page_id === e.identity.pageId && x.question_number === e.number)!;
@@ -128,7 +120,6 @@ export function mark(b: FrozenSourceBook, e: ExpectedItem & { page: number }, re
   return row;
 }
 
-/** A parent's "Change this mark": an original adjudication, journaled in scan_mark_changes. */
 export function parentChange(b: FrozenSourceBook, row: HistoryMarkRow, result: "right" | "wrong" | "blank", at: string) {
   const previous = structuredClone(row), o = row.observation as unknown as Observation;
   const next: Observation = { ...o, state: "parent-checked", method: "parent", actor: "parent", result, resultVersion: row.result_version + 1 };
@@ -138,7 +129,6 @@ export function parentChange(b: FrozenSourceBook, row: HistoryMarkRow, result: "
   row.observation = json(next); row.result_version++; row.evidence_at = at;
 }
 
-/** A child's written second try, as the ledger seam records it. */
 export function secondTry(rows: SecondTryRow[], b: FrozenSourceBook, row: HistoryMarkRow, result: SecondTryRow["result"], at: string, version = row.result_version): SecondTryRow {
   const t: SecondTryRow = { id: id(60_000 + rows.length), baseline_id: BASELINE, parent_id: PARENT, child_id: CHILD, workbook_id: b.book.id, printed_revision: b.book.printed_revision!,
     item_row_id: row.id, page_id: row.page_id, item_id: row.item_id, based_on_version: version, source: "child-written-answer", result, help: "none",

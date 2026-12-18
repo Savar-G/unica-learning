@@ -10,7 +10,6 @@ vi.mock("@/lib/track", () => ({ track: () => undefined }));
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 const question = (n: number) => ({ id: `q-${n}`, format: "number", prompt: `Question text ${n}`, templateId: "t", skill: "s" });
-/** The place of the family's test: question 15 is the newest, and questions 13 and 14 can be changed. */
 const step = {
   status: "question",
   question: question(15),
@@ -26,7 +25,6 @@ let host: HTMLElement;
 let puts: { release: (r: Response) => void; aborted: () => boolean }[];
 let posts: number;
 
-/** The server: the start and the step answer at once, an answer is stored, and each change waits until the test answers it. */
 function server() {
   puts = [];
   posts = 0;
@@ -60,7 +58,6 @@ const onScreen = () => host.querySelector(".test-prompt")?.textContent;
 const alertShown = () => host.querySelector('[role="alert"]')?.textContent ?? null;
 const answerShown = () => host.querySelector(".test-display")?.textContent;
 
-/** From the newest question to question 14, and Next: its change goes out in the background, and question 15 shows. */
 async function changeQuestion14() {
   await click(".test-back");
   expect(onScreen()).toBe("Question text 14");
@@ -95,7 +92,6 @@ describe("a save that hangs", () => {
     await changeQuestion14();
     await pad("5");
     await pressNext();
-    // The newest answer waits for the change before it, as the saves go in order.
     expect(next().disabled).toBe(true);
     expect(posts).toBe(0);
 
@@ -104,12 +100,10 @@ describe("a save that hangs", () => {
 
     await act(async () => vi.advanceTimersByTime(1_000));
     expect(puts[0].aborted()).toBe(true);
-    // The question whose save failed opens with the error, and the child can press Next again.
     expect(onScreen()).toBe("Question text 14");
     expect(alertShown()).toMatch(/Something went wrong/);
     expect(next().disabled).toBe(false);
 
-    // The server is back: the change saves, and the answer the child gave to question 15 is still there.
     await pressNext();
     await act(async () => puts[1].release(json({ ok: true, step })));
     expect(onScreen()).toBe("Question text 15");
@@ -148,7 +142,6 @@ describe("a failed save of the question on the screen", () => {
     expect(onScreen()).toBe("Question text 13");
     expect(puts).toHaveLength(1);
 
-    // Each save that fails: questions 14, 14 and 13 (the visits the child made, and no more).
     const failNext = async (i: number) => act(async () => puts[i].release(json({ ok: false, error: "store_failed" }, 503)));
     await failNext(0);
     await failNext(1);
@@ -159,7 +152,6 @@ describe("a failed save of the question on the screen", () => {
     expect(onScreen()).toBe("Question text 13");
     expect(alertShown()).toMatch(/Something went wrong/);
 
-    // The server is back. Next saves question 13, then question 14 opens, and its Next saves it too.
     await pressNext();
     expect(puts).toHaveLength(4);
     await act(async () => puts[3].release(json({ ok: true, step })));

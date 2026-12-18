@@ -108,8 +108,6 @@ function answerOf(polynomial: string): Answer | null {
   return value && validExpression(value) ? key(value) : null;
 }
 
-/** Recover primitive factors from the two rational roots of the printed
- * polynomial. Their coefficient product must reconstruct the quadratic. */
 function readAnswer(polynomial: string): Answer | null {
   const form = readQuadratic(polynomial);
   if (!form) return null;

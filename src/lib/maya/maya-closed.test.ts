@@ -1,7 +1,3 @@
-// Maya's own close of an unsolved question gets its own outcome reason, maya_closed (2026-11-12). Before, the D-199 close
-// after two wrong final answers and the "This one is hard" close ended as child_stopped, so the parent note said the child
-// ended the call and the practice suite counted the run as early_stop. A close the child asked for stays child_stopped;
-// the timer close stays time_limit.
 import { describe, expect, it } from "vitest";
 import { codeSentences, type NoteFacts } from "@/lib/maya-call-note";
 import { memoryTraceStore, runBehaviour, type Behaviour, type Plan, type Step } from "@/lib/maya-gate/gate";

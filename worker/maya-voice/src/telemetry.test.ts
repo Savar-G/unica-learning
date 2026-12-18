@@ -2,11 +2,6 @@ import { describe, expect, it } from "vitest";
 import { withRequestContext } from "@/lib/maya-request-trace";
 import { CallTelemetry, LIMITS, type Emitted } from "./telemetry";
 
-// The turn-bound telemetry of the latency audit (2026-11-14), through its public interface: the falsifiers are an earlier
-// turn that gets a later final's marks, two requests that share an id, a prepared request that loses its marks at the
-// final, a repair or review that vanishes, an acknowledgement labelled as the answer, and a log that holds child or
-// provider text.
-
 function harness() {
   let at = 1_000;
   const events: Emitted[] = [];
@@ -14,7 +9,6 @@ function harness() {
   return { t, events, tick: (ms = 10) => { at += ms; return at; }, now: () => at };
 }
 
-/** A model provider whose answer is held by the test: headers first, then body chunks. */
 function provider() {
   const calls: { release: () => void }[] = [];
   const fetchFake = ((_input: unknown, init?: RequestInit) => {
@@ -36,13 +30,11 @@ describe("a turn's clock", () => {
     const f1 = h.t.final({ at: h.now(), detectorEndAt: 900, levelEndAt: 880 });
     const t1 = h.t.turn([f1]);
     h.tick(500);
-    // A second final arrives while the first turn is still open: nothing of the first changes.
     const f2 = h.t.final({ at: h.now(), detectorEndAt: 1_300, levelEndAt: 1_290 });
     const joined = h.t.turn([f1, f2]);
     const first = h.t.turnClock(t1) as { finals: { id: string; sttFinal: number }[] };
     expect(first.finals.map((f) => f.id)).toEqual([f1]);
     expect(JSON.stringify(first)).not.toContain(f2);
-    // The paused answer lists both finals, each with its own time, and its own marks are the last final's.
     const both = h.t.turnClock(joined) as { finals: { id: string; sttFinal: number }[]; sttFinal: number; detectorEnd: number };
     expect(both.finals.map((f) => f.id)).toEqual([f1, f2]);
     expect(both.finals[1].sttFinal - both.finals[0].sttFinal).toBe(500);
@@ -76,7 +68,6 @@ describe("model requests", () => {
     expect(c1.requests).toHaveLength(1);
     expect(c2.requests).toHaveLength(1);
     expect(c1.requests[0].id).not.toBe(c2.requests[0].id);
-    // The second request's chunk came first, the first request's after: each request has its own mark.
     expect(c2.requests[0].firstBodyChunk).toBeLessThan(c1.requests[0].firstBodyChunk);
     expect(h.events.filter((e) => e.ev === "request_end")).toHaveLength(2);
   });
@@ -96,10 +87,8 @@ describe("model requests", () => {
     const turnId = h.t.turn([finalId]);
     const request = h.events.find((e) => e.ev === "request") as Extract<Emitted, { ev: "request" }>;
     expect(request).toMatchObject({ source: "prepared_interim", turnId: null, binding: "unbound", prepareId, handleId: null });
-    // The final lists it as a candidate, never as the turn's own: selection is the controller's to report.
     expect(h.events.find((e) => e.ev === "prepare_candidates")).toMatchObject({ finalId, prepareIds: [prepareId], requestIds: [request.requestId], selection: "unreported" });
     expect((h.t.turnClock(turnId) as { requests: unknown[] }).requests).toEqual([]);
-    // Its marks are still there, under its own id.
     const marks = h.events.filter((e) => e.ev === "mark" && e.scope === "request" && e.id === request.requestId).map((e) => (e as { name: string }).name);
     expect(marks).toEqual(["sent", "headers", "firstBodyChunk", "end"]);
   });
@@ -158,7 +147,6 @@ describe("speeches", () => {
     expect(spoken.map((u) => u.kind)).toEqual(["ack", "answer"]);
     expect(new Set(spoken.map((u) => u.utteranceId)).size).toBe(2);
     const clock = h.t.turnClock(turnId) as { ttsRequest: number; ttsFirstFrame: number; ackTtsRequest: number; ackTtsFirstFrame: number; utterances: { kind: string; playbackStarted: number; published: number }[] };
-    // The legacy first-only names are the answer's; the acknowledgement's audio is under its own names.
     expect(clock.ackTtsRequest).toBeLessThan(clock.ttsRequest);
     expect(clock.ttsRequest - clock.ackTtsRequest).toBe(423);
     expect(clock.ttsFirstFrame - clock.ttsRequest).toBe(30);

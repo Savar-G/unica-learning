@@ -1,5 +1,3 @@
-// Materialize an approved front/back plan using only the authored faces of a snapshot candidate.
-// The native planner builds the result as ordinary sheets, with fresh page IDs and QR joins in physical order.
 import { FieldReader, isId } from "../bank/fields";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot } from "../bank/snapshot";
@@ -121,7 +119,6 @@ function topicProblems(r: FieldReader, plan: TopicPlan, topic: SourceTopic, shee
   }
 }
 
-/** Validate both sides before pairing and validate the native sheets again after pairing. */
 export function composeWorkbookFaces(rawSnapshot: unknown, rawPlan: unknown): FaceComposition {
   const source = plainCopy("The source snapshot", rawSnapshot);
   if (!source.ok) return source;
@@ -144,7 +141,6 @@ export function composeWorkbookFaces(rawSnapshot: unknown, rawPlan: unknown): Fa
   const plans = r.list(place, fields, "topics").map((raw, i) => readTopicPlan(r, raw, i)).filter((topic) => topic !== null);
   r.unique("topic", plans.map((topic) => topic.id), place);
 
-  // validateSnapshot has checked these exact plain objects. Keep the raw fields, including the topic's test rows.
   const snapshot = source.value as Record<string, unknown> & { topics: SourceTopic[]; sheets: SourceSheet[] };
   const topics = new Map(snapshot.topics.map((topic) => [topic.id, topic]));
   const sheets = new Map(snapshot.sheets.map((sheet) => [sheet.id, sheet]));
@@ -168,7 +164,6 @@ export function composeWorkbookFaces(rawSnapshot: unknown, rawPlan: unknown): Fa
   const outputSheets = snapshot.sheets.map((sheet) => {
     const pair = pairsById.get(sheet.id);
     if (!pair) return sheet;
-    // Supplemental faces belong to the authored sheet, even when its regular front prints elsewhere.
     const { supplementalFaces } = sheet.front;
     return {
       ...sheet, id: pair.composedSheetId,
@@ -181,10 +176,6 @@ export function composeWorkbookFaces(rawSnapshot: unknown, rawPlan: unknown): Fa
   return checked.ok ? { ok: true, snapshot: output, sourceHash: bank.hash, requestHash, pairs } : checked;
 }
 
-/**
- * Bind the selected proofs to the exact approved request, including the child, book, ordered sheets and attempts.
- * The issuance caller must authorize that request against the frozen source and store the approver before binding it.
- */
 export function bookForComposition(raw: unknown, composition: Extract<FaceComposition, { ok: true }>): unknown {
   if (!isRecord(raw) || !Array.isArray(raw.sheets) || sha256(canonicalJson(raw)) !== composition.requestHash) {
     throw new Error("The face proof belongs to another book request.");

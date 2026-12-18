@@ -5,8 +5,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { useFormSave, type FormSave } from "./form-save";
 
-// useFormSave (UNI-346) is the one pattern for form state during and after a save, for Add child and the region form.
-// The snapshot token changes with every server render, including refreshes that return the same region.
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 interface Page { region: string }
 let root: Root;
@@ -60,12 +58,10 @@ describe("useFormSave", () => {
       requests = 0;
       let snapshot = crypto.randomUUID();
       await load(start, snapshot);
-      // The model. `held`: page data that arrived while the save was out, taken in after the reply.
       let base = start, page = start;
       let draft: string | null = null;
       let held = false;
       let flight: string | null = null;
-      // Set by a successful reply only; the events listed in the test name clear it.
       let savedSinceReply = false;
       let lastReply: string | null = null;
       const takeIn = () => {
@@ -95,7 +91,6 @@ describe("useFormSave", () => {
           const shown = form.value.region;
           await press();
           if (flight === null) {
-            // Save always sends, also a value equal to the page's data.
             expect(requests).toBe(before + 1);
             flight = shown;
             savedSinceReply = false;
@@ -122,7 +117,6 @@ describe("useFormSave", () => {
         expect(form.busy).toBe(flight !== null);
         expect(form.value.region).toBe(flight ?? draft ?? base);
         expect(form.saved).toBe(savedSinceReply);
-        // "Saved." always sits next to the value the server last said it saved.
         if (form.saved) expect(form.value.region).toBe(lastReply);
       }
     }), { numRuns: 200 });
@@ -134,7 +128,6 @@ describe("useFormSave", () => {
     await press();
     await answer("ON");
     expect(form.saved).toBe(true);
-    // Another tab stores QC, and the page shows it.
     await load("QC");
     expect(form.value.region).toBe("QC");
     expect(form.saved).toBe(false);

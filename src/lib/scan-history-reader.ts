@@ -10,11 +10,9 @@ const str = (v: unknown): string => { if (typeof v !== "string") throw new Error
 const num = (v: unknown): number => { if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("history_shape"); return v; };
 const nullable = (v: unknown) => v === null ? null : str(v);
 export type HistoryScope = { parent: string } | { admin: string };
-/** The live server reader owns the clock. Pure projections receive a fixed time. */
 export function readScanHistoryNow(db: SupabaseClient<Database>, scope: HistoryScope, filter: HistoryFilter, skipChildren?: ReadonlySet<string>, uncounted?: ReadonlySet<string>) {
   return readScanHistory(scanHistoryStore(db, scope), filter, Date.now(), 25, skipChildren, uncounted);
 }
-/** Same authorized RPC and persisted-mark validation as the lean S4 reader. No image/model imports. */
 export function scanHistoryStore(db: SupabaseClient<Database>, scope: HistoryScope): HistoryStore {
   const command = markingCommand(db);
   return { async read(filter) {
@@ -26,7 +24,6 @@ export function scanHistoryStore(db: SupabaseClient<Database>, scope: HistorySco
       const r = object(v);
       const photos: HistoryPhoto[] = list(r.photos).map((p) => { const x = object(p); return { id: str(x.id), state: str(x.state), at: str(x.at), expiresAt: str(x.expiresAt), sentAt: nullable(x.sentAt) }; });
       const jobs: HistoryJob[] = list(r.jobs).map((j) => { const x = object(j);
-        // #868: an older database sends no lastDispatch; then no deferral reads as fresh.
         const last = x.lastDispatch === undefined || x.lastDispatch === null ? null : object(x.lastDispatch);
         return { photo: str(x.photo), state: str(x.state), blocked: nullable(x.blocked), dispatches: num(x.dispatches),
           lastDispatch: last && { cleanFailure: nullable(last.cleanFailure), settledAt: nullable(last.settledAt) } }; });

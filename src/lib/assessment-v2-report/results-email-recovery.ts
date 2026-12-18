@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { DeliveryOptions } from "./results-email-server";
 
-/** The reminders cron lists a bounded batch, including attempts with no request callback. */
 export async function recoverV2ResultsEmails(db: SupabaseClient<Database>, options: DeliveryOptions) {
   if (process.env.REPORT_V2_ENABLED !== "on" || options.signal?.aborted) return { due: 0 };
   try {

@@ -1,4 +1,3 @@
-// Optional v1 producer for local comparison with frozen practice inputs.
 import { fakeAiClient } from "@/lib/ai-client-fake";
 import { fakeWorkbookItems } from "@/lib/workbook-ai-fake";
 import { curriculumFor } from "@/lib/workbook-curriculum";
@@ -11,7 +10,6 @@ import { keySolver } from "@/lib/workbook-solve-check";
 import { packageHash } from "@/lib/maya-trace";
 import { generatedBookCoverage, practiceSetFromBooks, type GeneratedLevel, type GeneratedPracticeBook, type GeneratedPracticeSet } from "@/lib/maya-practice/generated";
 
-/** Fixed local inputs make --report reproduce the same package identities without a live call. */
 export async function generatedPracticeSet(): Promise<GeneratedPracticeSet> {
   const curriculum = curriculumFor("bc")!;
   const books: GeneratedPracticeBook[] = [];

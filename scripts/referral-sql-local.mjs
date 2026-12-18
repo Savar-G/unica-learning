@@ -1,4 +1,3 @@
-// Local PostgreSQL semantics only. Hosted schema and trigger behavior require the separate rolled-back probe.
 import { readFile } from "node:fs/promises";
 import { referralSqlFixture } from "./referral-sql-fixture.mjs";
 const db = await referralSqlFixture();

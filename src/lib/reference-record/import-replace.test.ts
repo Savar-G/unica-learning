@@ -8,11 +8,9 @@ import { contentPath, MemoryReferenceStore } from "./import-store.fixtures";
 import { sha256Hex } from "./read-file";
 import type { PageRecord } from "./types";
 
-// What one page is: its text, its status and its photo. A row must never hold a mix of two of these.
 interface Page {
   title: string;
   status: "machine_read" | "double_read";
-  // The stored photo in a row; the file to send in a run (none: the run sends no photo).
   photo: Uint8Array | null;
 }
 
@@ -21,7 +19,6 @@ const OLD = new Uint8Array([1, 2, 3, 4]);
 const NEW = new Uint8Array([5, 6, 7, 8]);
 const START: Page = { title: "Old text", status: "double_read", photo: OLD };
 
-// Each kind of run against a stored page START. The photo null keeps the stored photo.
 const KINDS: Record<string, Page> = {
   "text and photo": { title: "New text", status: "machine_read", photo: NEW },
   "photo only": { ...START, photo: NEW },
@@ -59,7 +56,6 @@ function makePage(sourceRef: string, title: string): PageRecord {
 const pageText = (page: Page, photo = page.photo): string =>
   JSON.stringify([page.title, page.status, photo && sha256Hex(photo)]);
 
-// The page that each row of the store holds now. A photo that is not in the bucket is "missing".
 function pagesOf(store: MemoryReferenceStore): Map<string, string> {
   return new Map(
     [...store.rows].map(([ref, row]) => {
@@ -90,7 +86,6 @@ function startStore(form: StartForm): MemoryReferenceStore {
   return store;
 }
 
-// The same store with a step before and after each call.
 function watched(
   store: MemoryReferenceStore,
   step: { before?: (n: number) => Promise<void> | void; after?: (n: number) => Promise<void> | void },
@@ -112,7 +107,6 @@ function watched(
   });
 }
 
-// At the end of a run: a photo that it names is in the bucket, and no row uses it. A later run can use it again.
 function expectNoNamedPhotoInUse(store: MemoryReferenceStore, result: ImportResult, label: string): void {
   const usedPaths = [...store.rows.values()].map((row) => row.path);
   for (const path of [...result.leftoverPhotos, ...(result.unreferencedPhotos ?? [])]) {
@@ -123,7 +117,6 @@ function expectNoNamedPhotoInUse(store: MemoryReferenceStore, result: ImportResu
 
 const callCount = (store: MemoryReferenceStore): number => store.calls.length;
 
-// Rows without the clock columns, and every object of the bucket.
 const endState = (store: MemoryReferenceStore) => ({
   rows: [...store.rows].map(([ref, row]) => [ref, { ...row, updated_at: undefined, created_at: undefined }]),
   objects: [...store.objects],
@@ -142,7 +135,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
     rmSync(root, { recursive: true, force: true });
   });
 
-  // The folders of one run that sends these pages (by default, both pages alike).
   function writeRun(page: Page, refs: string[] = REFS, ext = "jpg") {
     folders += 1;
     const recordsDir = join(root, `run-${folders}`, "records");
@@ -182,7 +174,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
         const label = `${fault}, call ${at + 1} of ${steps}`;
         const store = startStore(form);
         let stopped = false;
-        // The import catches an error of a call, so a wrong page is kept here and not thrown.
         const wrongPages: string[] = [];
         const checkPages = () => {
           for (const [ref, held] of pagesOf(store)) if (!allowed.has(held)) wrongPages.push(`${label}, ${ref}: ${held}`);
@@ -203,7 +194,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
         });
         const failed = await run(failing).catch((err: Error) => err);
         if (!(failed instanceof Error)) {
-          // A process that stops after its last call had already finished its work.
           const lastCall = fault === "the process stops after the call" && at === steps - 1;
           expect(failed.ok, label).toBe(lastCall);
           if (!lastCall) expect(formatImportResult(failed), label).toContain("problem:");
@@ -216,12 +206,10 @@ describe("a replace never pairs the text of a page with another photo", () => {
           const sent = page.photo ?? OLD;
           const uploads = clean.calls.includes(`uploadObject:${newPathOf(REFS[0], sent)}`);
           const rowCallFailed = /^(insertRow|updateRow):/.test(call) && fault === "the call fails";
-          // An upload with an answer, and a row that was not written.
           if (ref && uploads && rowCallFailed) {
             expect(failed.unreferencedPhotos, label).toEqual([newPathOf(ref, sent)]);
             expect(formatImportResult(failed), label).toContain("unreferenced_photo:");
           }
-          // An upload with no answer.
           if (call.startsWith("uploadObject:")) {
             expect(failed.unreferencedPhotos, label).toEqual([]);
             expect(failed.problems.join(), label).toContain("may be in storage");
@@ -281,7 +269,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
     expect([...store.objects]).toEqual(before.objects);
   });
 
-  // What happens at the path of the photo after the plan and before the row gets it.
   const atThePath: Array<{ name: string; form: StartForm; page: Page; path: string; change: (store: MemoryReferenceStore, path: string) => void; problem: RegExp | null }> = (
     [
       { name: "other bytes", bytes: OLD, problem: /has other bytes/ },
@@ -305,7 +292,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
     const run = writeRun(page, [REFS[0]]);
     const clean = startStore(form);
     await run(clean);
-    // The last read of the object before the row write (and before an upload).
     const lookups = clean.calls.flatMap((call, i) => (call === `objectSha256:${path}` ? [i] : []));
     const at = clean.calls.findIndex((call) => call.startsWith("uploadObject:")) - 1;
     const store = startStore(form);
@@ -366,7 +352,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
     expect(writeCalls(store)).toEqual([]);
   });
 
-  // Every way in which the run would use a path: an upload, or a photo that is there already.
   const takers: Array<{ name: string; form: StartForm; kind: keyof typeof KINDS; path: string; objectIsThere: boolean; stops: boolean }> = [
     ...([true, false] as const).flatMap((objectIsThere) =>
       (["no row", "today's path", "new path"] as const).map((form) => ({
@@ -470,7 +455,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
 
   describe("two runs that overlap", () => {
     const REF = REFS[0];
-    // The photo and the text of each run are its own, also when both runs are of one kind.
     const pageOfRun = (kind: string, name: string): Page => {
       const page = KINDS[kind];
       return {
@@ -480,8 +464,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
       };
     };
     const wantedText = (page: Page): string => pageText(page, page.photo ?? START.photo);
-    // What a run can make of the page. With no photo it keeps the photo of the row: that of the start, or
-    // the photo that the other run gave to this same text.
     const outcomesOf = (page: Page, other: Page): string[] =>
       page.photo
         ? [pageText(page)]
@@ -524,7 +506,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
         expect(wrongPages).toEqual([]);
 
         if (at <= updateAt) {
-          // Run B wrote the row after run A read it: run A does not write the row and says so.
           expect(resultB?.problems, label).toEqual([]);
           expect(heldOf(store), label).toBe(wantedText(pageB));
           expect(resultA, label).toMatchObject({ ok: false, counts: { replaced: 0 }, replacedRefs: [], newPhotoPaths: [], statusLowered: [] });
@@ -533,7 +514,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
           expect(resultA.unreferencedPhotos, label).toHaveLength(uploaded);
           if (uploadAt > 0 && at > uploadAt) expect(uploaded, label).toBe(1);
         } else {
-          // Run A wrote the row first, so run B replaced the row of run A, or refused to.
           expect(resultA.ok, label).toBe(true);
           expect(heldOf(store), label).toBe(resultB?.ok ? outcomesOf(pageB, pageA).at(-1) : wantedText(pageA));
         }
@@ -575,7 +555,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
           }),
           { replace },
         );
-        // Run B wrote the row first. Run A writes nothing over it and names its own photo.
         expect(heldOf(store)).toBe(wantedText(pages[1]));
         expect(resultA.counts.inserted).toBe(0);
         expect(resultA.unreferencedPhotos).toEqual([newPathOf(REF, pages[0].photo ?? OLD)]);
@@ -606,7 +585,6 @@ describe("a replace never pairs the text of a page with another photo", () => {
             if (held === undefined ? form !== "no row" : !allowed.includes(held)) wrongPages.push(held);
           };
 
-          // Each call waits until it is the turn of its run. A run that has ended has no turns.
           const waiting = new Map<number, () => void>();
           const live = new Set([0, 1]);
           const turn = [...order];

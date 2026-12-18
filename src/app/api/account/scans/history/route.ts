@@ -11,7 +11,6 @@ export async function GET(request: Request) {
   try {
     const result = await readScanHistory(scanHistoryStore(session.admin, { parent: session.parent }), { child, workbook, after, status: status as "all" | "review" | "failed", scannedOnly: true }, Date.now());
     if (!result || !await session.active()) return scanJson({ error: "refused" }, 404);
-    // Parent projection has no dispatch ledger, global budget, raw marks or answer text.
     return scanJson({ pages: result.pages, counts: result.counts, after: result.after });
   } catch { return scanJson({ error: "unavailable" }, 503); }
 }

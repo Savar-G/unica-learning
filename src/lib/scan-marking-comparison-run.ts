@@ -10,7 +10,6 @@ export interface EvaluationBudget {
   settle(id: string, costMicros: number | null): Promise<void>;
   defer?(input: { run: string; key: string; attempt: ComparisonAttempt }): Promise<void>;
 }
-/** One fixed matrix. Availability blocks are local; unresolved charged liability stops every model. */
 export async function runComparisonMatrix(options: {
   run: string; manifest: ComparisonManifest; preflight: readonly ComparisonPreflight[]; history: readonly EndpointEvidence[];
   results: ComparisonResult[]; records: readonly AttemptRecord[]; maxRunMicros: number; maxAttempts: 1 | 2;
@@ -18,7 +17,6 @@ export async function runComparisonMatrix(options: {
   save(blocks: ReadonlyMap<string, string>, projection: unknown): Promise<void>;
   now?: () => number;
   wait?: (ms: number) => Promise<void>;
-  /** The run's selected pairs. Without it a model id names its first pinned pair. */
   models?: readonly ComparisonModel[];
 }) {
   const { manifest, results } = options, blocks = new Map<string, string>();
@@ -41,9 +39,8 @@ export async function runComparisonMatrix(options: {
     const result = await options.dispatch(model, photo, state.evidence, state.maximumMicros, batch, prior);
     if (prior) results.splice(results.indexOf(prior), 1, result); else results.push(result);
     assertComparisonResultIdentity(manifest, results, options.history, options.run, options.models);
-    spent(); // Unknown usage stops here, before another model can dispatch.
+    spent();
     if (result.attempts.length === (prior?.attempts.length ?? 0)) {
-      // Only a verified price rejection has no charged liability and is local to this model.
       if (result.failure === "price-unverified") blocks.set(state.model, result.failure);
       else throw new Error("admission-refused-stopped-run");
     }
@@ -55,7 +52,6 @@ export async function runComparisonMatrix(options: {
   for (let index = 1; index < manifest.photos.length; index++) {
     const first = new Map(results.filter(r => r.photo === manifest.photos[0].id && r.attempts.length).map(r => [r.model, r.attempts.at(-1)!.usage]));
     const remaining = new Map(ready.map(s => [s.model, manifest.photos.length - results.filter(r => r.model === s.model).length]));
-    // Admit complete remaining model sets in ascending projected cost. An expensive model cannot stop cheaper pairs.
     const candidates = ready.filter(s => !blocks.has(s.model) && !deferred(s.model).length).map(s => ({ state: s, cost: projectMatrix([s.evidence], first, 0, remaining, options.maxAttempts) }));
     candidates.sort((a, b) => (a.cost ?? Infinity) - (b.cost ?? Infinity) || a.state.model.localeCompare(b.state.model));
     let projected = spent();
@@ -66,7 +62,6 @@ export async function runComparisonMatrix(options: {
     await options.save(blocks, { projectedMicros: projected, maxMicros: options.maxRunMicros, spentOrHeldMicros: spent(), remaining: Object.fromEntries(remaining), firstPhotoUsage: Object.fromEntries(first), deferralPolicy: COMPARISON_DEFERRAL_POLICY });
     for (const state of ready) if (!blocks.has(state.model)) await dispatch(state, manifest.photos[index]);
   }
-  // All initial model passes finish before any final batch. The saved first response owns the timer.
   const now = options.now ?? Date.now;
   for (const state of ready) {
     if (blocks.has(state.model)) continue;
@@ -91,11 +86,9 @@ export async function runComparisonMatrix(options: {
   return blocks;
 }
 export interface EvaluationJournal {
-  /** Exclusive durable creation. An existing attempt, including an unknown one, never grants dispatch. */
   begin(key: string): Promise<boolean>;
   save(key: string, value: unknown): Promise<void>;
 }
-/** One synthetic photo through the public production job. No family, photo or event rows are written. */
 export async function runComparisonPhoto(options: {
   run: string; photo: ComparisonPhoto; image: Uint8Array; model: ComparisonModel; evidence: EndpointEvidence;
   maximumMicros: number; maxRunMicros: number; budget: EvaluationBudget; journal: EvaluationJournal;
@@ -141,8 +134,8 @@ export async function runComparisonPhoto(options: {
     try {
       const response = await base(input, init);
       let body: string | null = null, envelope: unknown = null;
-      try { body = await response.clone().text(); } catch { /* Unknown cost retains its hold. */ }
-      try { if (body !== null) envelope = JSON.parse(body); } catch { /* Keep a non-JSON error body verbatim. */ }
+      try { body = await response.clone().text(); } catch { }
+      try { if (body !== null) envelope = JSON.parse(body); } catch { }
       const parsed = envelope !== null && typeof envelope === "object" && !Array.isArray(envelope) ? envelope as Record<string, unknown> : null;
       const errorMetadata = parsed?.error !== null && typeof parsed?.error === "object" && "metadata" in parsed.error ? parsed.error.metadata : null;
       responseEvidence = { status: response.status, body, openrouter_metadata: parsed?.openrouter_metadata ?? errorMetadata, envelope };
@@ -154,7 +147,6 @@ export async function runComparisonPhoto(options: {
         const receivedAt = now();
         current!.deferral = { policy: "clean429-v1", receivedAt, retryAt: receivedAt + COMPARISON_DEFERRAL_POLICY.delayMs, reservedMicros: options.maximumMicros, batch, key: currentKey!, run: options.run, model: model.model, photo: photo.id };
       }
-      // Persist transport evidence before the production parser can reject the answer.
       await journal.save(currentKey!, { state: "response", attempt: current, ...responseEvidence });
       return response;
     } catch {
@@ -185,7 +177,6 @@ export async function runComparisonPhoto(options: {
     },
     settle: async (id) => {
       const attempt = attempts.find(a => a.id === id)!;
-      // Ignore model JSON and the adapter's convenience cost. Only the captured HTTP envelope is authoritative.
       await financial(() => budget.settle(id, attempt.usage.costMicros));
       if (deferredAttempt(attempt) && !journalFailed && !budgetFailed) {
         await financial(async () => { if (!budget.defer) throw new Error("deferral-ledger-required"); await budget.defer({ run: options.run, key: currentKey!, attempt }); });
@@ -201,7 +192,6 @@ export async function runComparisonPhoto(options: {
       const transport = factory(before);
       if (!transport) return null;
       const client = transport.client;
-      // The evaluation keeps its own clean429-v1 deferral: no production failure, wait or deferral (#868) enters it.
       return { costMicros: transport.costMicros, client: { model: client.model, json: async (request, signal) => {
         let output: unknown;
         try { output = await client.json(request, signal); }
@@ -218,7 +208,6 @@ export async function runComparisonPhoto(options: {
   } catch { status = "failed"; failure ??= "reservation-or-settlement-failed"; }
   if (attempts.some(a => a.usage.provider !== model.providerName || a.usage.model !== model.model || !a.usage.generationId)) failure ??= "served-provider-model-or-generation-mismatch";
   if (attempts.some(a => a.usage.costMicros === null || a.usage.inputTokens === null || a.usage.outputTokens === null || a.usage.reasoningTokens === null)) failure ??= "unknown-usage";
-  // An all-blank page ends `unfinished` (no marks), but its reading was extracted: the evaluation scores readings.
   if ((status !== "finished" && status !== "unfinished") || !schemaValid || !attempts.length) failure ??= status;
   const isDeferred = !journalFailed && !budgetFailed && attempts.length > 0 && deferredAttempt(attempts.at(-1)!);
   if (journalFailed) failure = "journal-failure";
@@ -226,7 +215,6 @@ export async function runComparisonPhoto(options: {
   else if (isDeferred) failure = null;
   const result: ComparisonResult = { run: options.run, model: model.model, photo: photo.id, status: isDeferred ? "deferred" : failure ? "failed" : "complete", failure, batch, attempts: [...options.prior?.attempts ?? [], ...attempts], observations, schemaValid,
     requestHash: hashValue(markingRequest(photo.frame, new Uint8Array())), photoHash: photo.image.sha256, evidenceHash: hashValue(evidence) };
-  // A terminal journal also closes the crash window before the separate result file is written.
   const finalAttempt = attempts.at(-1);
   if (currentKey && finalAttempt) {
     try { await journal.save(currentKey, { state: isDeferred ? "deferred" : finalAttempt.usage.costMicros === null ? "unknown" : "settled", attempt: finalAttempt, response: responseEvidence, ...(responseEvidence ?? {}), result }); }

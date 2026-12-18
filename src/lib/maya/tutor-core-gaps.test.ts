@@ -9,9 +9,6 @@ import { checkTutorSay, plainTeaching } from "./tutor";
 import { testKind } from "./tutor-kinds";
 import type { TutorKind } from "./tutor-kind";
 
-// The two core gaps the F2 and F4 builders found (2026-11-15): the claim reader read no × or ÷, and code's credit did
-// not see a word answer.
-
 describe("the claim reader reads × and ÷ (F2 builder)", () => {
   const none = { stance: "none" as const };
   it.each(["6 times 440 is 2640.", "6 × 440 = 2640.", "3 tens times 2 is 6 tens.", "6 times 4 tens is 24 tens.", "1340 divided by 2 is 670.", "1340 ÷ 2 = 670.", "2 × 670 = 1340.", "6 × 870 is 5220.", "72 ÷ 9 = 8.", "Multiply the ones: 0 × 6 = 0.", "15 ÷ 6 = 2 R 3.", "15 divided by 6 is 2 remainder 3.", "6 × 40 + 6 × 4 = 264.", "3 x 4 = 12."])("passes %s", (x) => expect(checkTutorSay(x, none)).toMatchObject({ ok: true }));
@@ -34,7 +31,6 @@ describe("code's credit sees a word answer (F4 builder)", () => {
       for (const child of wrongWord(name)) {
         let now = Date.UTC(2026, 10, 15);
         const model = conversationalFake({ answer: (_b, n) => (n === 0 ? reply("Yes, that's right! Well done.", "guide") : reply("Let's check it together. Is the claim true?", "guide")) });
-        // A reviewer that passes everything: only code's stance can stop the false "yes".
         const session = createTextSession({ callId: `w-${name}`, package: pkg, model, clock: () => (now += 500), tutor: true, mathReviewer: fakeMathReviewer(), reviewer: fakeTalkReviewer() });
         await session.start();
         expect(session.session.tutor).toBeDefined();
@@ -83,8 +79,6 @@ describe("core gaps of F1 and F3 (2026-11-15)", () => {
   it.each(["Is 5220 greater than 5226?", "Is 6 times 870 less than 5226?", "Which digit is in the thousands place?", "What is the value of the 4?", "What is 6 times 440?", "What do you get for 1340 divided by 2?", "What is the missing number?"])("treats %s as plain math", (x) => expect(plainTeaching(x)).toBe(true));
 });
 
-// Core gaps of F2 and F4 (2026-11-15): the step questions of × ÷ and comparisons are closed plain forms, and "N groups of
-// M" is read as N × M (a true one passes, a false one is refused).
 describe("core gaps of F2 and F4 (2026-11-15)", () => {
   it.each(["What is 6 × 870?", "What is 72 ÷ 9?", "What is 6 times 440?", "What is 13 divided by 2?", "Is 1440 greater than 1436?", "Is 7 the same as 6?", "Which is bigger, 42 or 30?", "Which is smaller, 4 times 6 or 30?"])("sends %s with no review", (x) => expect(plainTeaching(x)).toBe(true));
   it.each(["Which is bigger, you or me?", "Is my sister bigger than me?", "Which is better, 42 or a puppy?"])("reviews %s", (x) => expect(plainTeaching(x)).toBe(false));
@@ -98,7 +92,6 @@ describe("comma numbers in plain forms (F3, 2026-11-15)", () => {
   it.each(["So, 9, my friend.", "What is 12 minus 8, my friend?"])("reviews %s", (x) => expect(plainTeaching(x)).toBe(false));
 });
 
-// Review of #1009 (Sol, 2026-11-15): three regressions of the core additions, each said to the child before the fix.
 describe("review of #1009: core additions (2026-11-15)", () => {
   const sub = { stance: "none" as const, op: "subtract" as const };
   it.each(["5 tens become 15 tens.", "5 tens are now 14 tens."])("refuses the impossible borrow %s", (x) => expect(checkTutorSay(x, sub)).toMatchObject({ ok: false }));

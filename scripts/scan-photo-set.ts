@@ -1,17 +1,3 @@
-// The synthetic photo set for the marking evaluation (#537). No AI, no database, no child data. See
-// docs/scan-photo-set.md for what it makes and what it does not prove.
-//
-// Usage: node scripts/scan-photo-set.mjs [--out /tmp/ui-review/scan-photo-set] [--seed 537] [--levels U4,U16]
-//          [--pages 20] [--books <folder>]
-// 1. The fake books: <books>/<level>-draft.json from the workbook sample tool with a fake AI and a fixed book id
-//    (WORKBOOK_SAMPLE_ID), days 1, 3, 5, 8 and 10. Without --books it makes them in <out>/books, or reuses them there.
-// 2. Each level's printed day pages are rendered once with the real template and the production print engine
-//    (Chromium), which captures each page's print contract: its scan marks and every question's answer regions. The
-//    render is kept in <books>/rendered and reused, as Chromium's anti-aliasing can differ a little between renders.
-// 3. --pages pages per level with at least two whole-number write-number questions are picked by the seed; each gets
-//    synthetic handwriting and one camera effect (src/lib/scan-photo-set.ts), and one truth file.
-// 4. Out: photos/<id>.jpg, truth/<id>.json, pages/<id>.png (the clean page), manifest.json with every file's SHA-256,
-//    SHA256SUMS, contact-<level>.png, crops.png (answers up close) and index.html (every photo with its truth).
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { access, mkdir, readFile, rm, writeFile } from "node:fs/promises";
@@ -40,11 +26,8 @@ import {
   type RawImage,
 } from "@/lib/scan-photo-set";
 
-/** The fake books' fixed id: the item seed of the sample tool, so the same books come back every time. */
 const BOOK_ID = "5ca70000-0000-4000-8000-000000000537";
-/** Rendering needs a child id; the fake book's own is random, so a fixed one keeps the pages the same. */
 const CHILD_ID = "00000000-0000-4000-8000-000000000537";
-/** The printed days of the fake books: enough pages with whole-number answers at U4, which has the fewest. */
 const DAYS = [1, 3, 5, 8, 10];
 
 const { values } = parseArgs({
@@ -63,8 +46,6 @@ const books = resolve(values.books ?? `${out}/books`);
 const sha = (bytes: Uint8Array) => createHash("sha256").update(bytes).digest("hex");
 const exists = (p: string) => access(p).then(() => true, () => false);
 
-// ---------- 1. The fake books ----------
-
 const missing = [];
 for (const level of levels) if (!(await exists(`${books}/${level}-draft.json`))) missing.push(level);
 if (missing.length) {
@@ -77,8 +58,6 @@ if (missing.length) {
   if (run.status !== 0) throw new Error(`the sample tool failed (exit ${run.status})`);
 }
 
-// ---------- 2. Render each level's day pages with their print contracts ----------
-
 const template = workbookTemplate(await fixedTemplateFonts());
 const engine = chromiumPrintEngine();
 
@@ -89,11 +68,7 @@ async function raw(png: Uint8Array): Promise<RawImage> {
 
 interface Rendered { photoPage: PhotoPage; png: Uint8Array; mistakes: Map<number, number[]> }
 
-/**
- * What a render keeps beside the books: each page's image file and the parts of its print contract the photos use.
- * Chromium's anti-aliasing can differ by a few pixels from one render to the next, so the first render is kept and
- * every later run reuses it: the photos are then the same bytes for the same seed.
- */
+// External (Chromium): Chromium anti-aliasing varies by a few pixels across renders, so cache rendered pages to keep synthetic photo bytes deterministic.
 interface KeptRender {
   bookSha256: string;
   pages: {
@@ -166,8 +141,6 @@ async function renderLevel(level: string): Promise<Rendered[]> {
   return result;
 }
 
-// ---------- 3. Pick the pages and make the photos ----------
-
 await rm(`${out}/photos`, { recursive: true, force: true });
 await rm(`${out}/truth`, { recursive: true, force: true });
 await rm(`${out}/pages`, { recursive: true, force: true });
@@ -192,7 +165,6 @@ for (const entry of plan) {
   const { photo, truth } = makeScanPhoto(page.photoPage, {
     seed, id: entry.id, effect: entry.effect, submittedAs: entry.submittedAs ?? undefined, mistakes: page.mistakes,
   });
-  // JPEG quality as a phone saves it: a little different on each photo, by the seed.
   const quality = seededRandom(`${seed}:${entry.id}:jpeg`).int(74, 90);
   const jpg = new Uint8Array(await sharp(Buffer.from(photo.data), { raw: { width: photo.width, height: photo.height, channels: 3 } }).jpeg({ quality }).toBuffer());
   const json = new TextEncoder().encode(`${JSON.stringify({ ...truth, photo: { ...truth.photo, file: `photos/${entry.id}.jpg`, jpegQuality: quality } }, null, 2)}\n`);
@@ -200,7 +172,6 @@ for (const entry of plan) {
   await writeFile(`${out}/truth/${entry.id}.json`, json);
   await writeFile(`${out}/pages/${entry.id}.png`, page.png);
   files.push({ path: `photos/${entry.id}.jpg`, sha256: sha(jpg) }, { path: `truth/${entry.id}.json`, sha256: sha(json) }, { path: `pages/${entry.id}.png`, sha256: sha(page.png) });
-  // Fail closed: a truth that names an answer a reader could fairly be unsure of never enters the set.
   const problems = truthProblems(truth);
   if (problems.length) throw new Error(`the truth of ${entry.id} cannot be trusted:\n${problems.join("\n")}`);
   truths.push(truth);
@@ -208,8 +179,6 @@ for (const entry of plan) {
   const c = truth.counts;
   console.log(`  ${entry.id} ${entry.effect.padEnd(11)} right ${c.right}, wrong ${c.wrong}, blank ${c.blank}, not visible ${c["not-visible"]}, not marked ${c["not-marked"]}`);
 }
-
-// ---------- 4. Manifest, contact sheets and index ----------
 
 const tally = (keys: string[]) => keys.reduce<Record<string, number>>((acc, k) => ({ ...acc, [k]: (acc[k] ?? 0) + 1 }), {});
 const written = truths.flatMap((t) => t.questions.filter((q) => q.scope === "write"));
@@ -253,18 +222,15 @@ async function contactSheet(level: string, mine: PhotoTruth[]) {
 }
 for (const level of levels) await contactSheet(level, truths.filter((t) => t.level === level));
 
-// Answers up close: written answers of the photos with the whole page in frame, cropped from the photo with all their ink.
 async function crops() {
   const cw = 260, ch = 130, cap = 22, cols = 6, gap = 6;
   const tiles: { input: Buffer; left: number; top: number }[] = [];
   let n = 0;
-  // Every crossed-out answer first, then the messy ones, then the rest, as far as the sheet goes.
   const rank = (c: string | null) => (c?.startsWith("crossed-out") ? 0 : c?.startsWith("messy") ? 1 : 2);
   const answers = truths.filter((x) => x.effect !== "cut-off")
     .flatMap((t) => t.questions.filter((q) => q.scope === "write" && q.written.length).map((q) => ({ t, q })))
     .sort((a, b) => rank(a.q.case) - rank(b.q.case));
   for (const { t, q } of answers) {
-    // (The crop holds the box and all of the answer's ink: a correction beside the box too.)
     const crop = n < 96 ? answerCrop(q) : null;
     if (!crop) continue;
     const { x: left, y: top, width, height } = crop;

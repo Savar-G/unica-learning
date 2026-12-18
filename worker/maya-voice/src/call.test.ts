@@ -28,11 +28,6 @@ import { VoiceCallRun, voiceSession, type CallUpdate, type Timers } from "./agen
 import { FakeTTS } from "./fake-providers";
 import { makeProviders } from "./providers";
 
-// A whole voice call through LiveKit Agents for Node with the fake speech-to-text and voice (#326): no room, no
-// account, no network. The child's "speech" goes in through the fake speech-to-text, LiveKit's pipeline (turns,
-// speech, playout) carries it to Maya's agent, the call module stores every turn, and the fake voice records what
-// Maya said. The audio in and out are LiveKit's own interfaces (AudioInput, AudioOutput), as its tests use them.
-
 initializeLogger({ pretty: false, level: "silent" });
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
@@ -48,7 +43,6 @@ const PKG: QuestionPackage = {
   skill: { standard: "2.4", skills: templateSkills("2-add-2-digit").map((k) => k.id) },
 };
 
-/** The child's microphone: silence, as frames. The fake speech-to-text hears the text given to FakeSpeech instead. */
 class SilentMicrophone extends voice.AudioInput {
   private controller!: ReadableStreamDefaultController<AudioFrame>;
   constructor() {
@@ -61,7 +55,6 @@ class SilentMicrophone extends voice.AudioInput {
   }
 }
 
-/** The child's speaker: plays each segment at once. */
 class Speaker extends voice.AudioOutput {
   private captured = 0;
   constructor() {
@@ -83,7 +76,6 @@ class Speaker extends voice.AudioOutput {
   }
 }
 
-/** A clock and timers the test moves by hand. */
 function handTimers() {
   let now = T0;
   let next = 0;
@@ -114,7 +106,6 @@ function handTimers() {
   };
 }
 
-/** A child's reply is a stream that returns at once (#532); it is done, and its board staged, when the stream ends. */
 const readReply = async (reply: Awaited<ReturnType<VoiceCallRun["agent"]["llmNode"]>>) => {
   if (reply) for await (const chunk of reply) void chunk;
 };
@@ -145,7 +136,6 @@ async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["
   const seams: CallSeams = {
     store,
     connections,
-    // These calls raise no flag; the safety flag and its alert have their own tests (src/lib/maya-call-safety.test.ts).
     alerts: { send: async () => {}, list: async () => [] },
     history: memoryWordingHistoryStore(),
     events: learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [{ id: TEST, childId: CHILD }] })),
@@ -188,7 +178,6 @@ async function voiceCall(options: { spend?: (clock: () => number) => CallSeams["
   };
   const voiceOut = providers.tts as FakeTTS;
   const said = () => voiceOut.spoken;
-  /** The child says `text`, and Maya answers (her next words are spoken). */
   const childSays = async (text: string, options?: { confidence?: number; alternatives?: string[] }) => {
     const before = said().length;
     expect(providers.fakeSpeech!.say(text, options)).toBe(true);
@@ -203,7 +192,6 @@ describe("a voice call through LiveKit with the fake providers", () => {
   it("confirms a spoken workbook reference before teaching through fake audio and board transport", async () => {
     const c = await voiceCall({ workbookReference: "page four, number three", board: true });
     await c.run.childJoined();
-    // The voice is given the sign as a word (spokenMath); the board and the transcript keep "27 + 39".
     await waitFor(() => c.said().join(" ").includes("27 plus 39."), "the workbook confirmation");
     expect(c.said().join(" ")).toBe("Hi, I'm Maya, an AI helper. Let's do page 4, number 3: 27 plus 39.");
     expect(c.store.rows()[0].question).toMatchObject({ source: "workbook", page: 4, question: 3 });
@@ -214,8 +202,6 @@ describe("a voice call through LiveKit with the fake providers", () => {
     expect(c.said().join(" ").indexOf("Let's do page 4, number 3")).toBeLessThan(c.said().join(" ").lastIndexOf(reply));
   });
   it("opens when the child joins, carries each spoken turn to Maya and her words back, and stores the call", async () => {
-    // The model every real call has now (D-341, src/lib/maya-call-seams.ts): its fake is the conversational rule player,
-    // which does not check a number it heard badly. The two hearing turns are scripted as a real model answers them.
     const rule = ruleConversationalModel();
     const model: MayaModel = { ...rule, propose: async (input, signal, onText) => {
       const turn = (input as { childTurn?: string | null }).childTurn;
@@ -233,7 +219,6 @@ describe("a voice call through LiveKit with the fake providers", () => {
     const reply = await c.childSays("I got 56.");
     expect(reply).not.toMatch(/66/);
     await c.clock.advance(5);
-    // An unsure number: Maya checks what she heard.
     await c.childSays("I got sixty six", { confidence: 0.3, alternatives: ["sixty", "fifty six"] });
     await c.clock.advance(5);
     await c.childSays("No, I said 66.");
@@ -241,10 +226,7 @@ describe("a voice call through LiveKit with the fake providers", () => {
 
     const live = (await c.calls.view(c.id))!;
     expect(live.transcript.filter((l) => l.speaker === "child").map((l) => l.text)).toEqual(["I got 56.", "I got sixty six", "No, I said 66."]);
-    // Every word Maya spoke is a word the call stored for her, in order (the easier example's steps are one reply). The
-    // stored text keeps its math signs; the voice was given them as words.
     const stored = live.transcript.filter((l) => l.speaker === "maya").map((l) => l.text.replaceAll("{name}", "Leah"));
-    // D-341: the opening is code's own line, which names the question in spoken words (openingLine, spokenQuestion).
     expect(stored[0]).toBe(openingLine(PKG as Parameters<typeof openingLine>[0]));
     expect(stored.some((l) => l.includes("27 + 39"))).toBe(true);
     expect(c.said().join(" ")).toBe(spokenMath(stored.join(" ")));
@@ -308,8 +290,6 @@ describe("a voice call through LiveKit with the fake providers", () => {
   });
 });
 
-// #992: a LiveKit full reconnect (livekit-client 2.23.0) leaves with CLIENT_INITIATED, which main.ts reads as "hang_up",
-// and joins again about 2 s later. A leave like that is a hang-up only when the child stays away; the button is the RPC.
 describe("a leave the child's screen sent (#992)", () => {
   it("goes on when the child joins again 2 s after the leave, as a full reconnect does", async () => {
     const c = await voiceCall();
@@ -374,7 +354,6 @@ describe("a leave the child's screen sent (#992)", () => {
 });
 
 
-// preflight.ts: a speculative transcript differs from the completed turn.
 class ProbeSTT extends stt.STT {
   label = "probe.STT";
   events = new EventEmitter();
@@ -707,9 +686,6 @@ it.each([true, false])("#329 carries accepted controller batches through AgentSe
 });
 
 
-// Call 01f456de (2026-11-13): an answer whose voice gave no audio left its batch staged and unseen, and the next plan,
-// built on that batch, was refused, which ended the call. Now the batch is shown, the worker log says so, and the words
-// are said once more.
 it("a reply with no audio shows its board, is said once more, and the call goes on", async () => {
   const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
   try {
@@ -726,7 +702,6 @@ it("a reply with no audio shows its board, is said once more, and the call goes 
     const stored = (await c.calls.view(c.id))!.transcript.filter(l => l.speaker === "maya").at(-1)!.text.replaceAll("{name}", "Leah");
     expect(c.said().join(" ").split(spokenMath(stored)).length - 1).toBe(1);
     expect(warn).toHaveBeenCalledWith("[maya voice] speech had no audio", c.id, expect.objectContaining({ heardAny: false, repeat: false }));
-    // The reply's batches are on the child's board, as Maya's saved board says, and none is left waiting.
     const saved = c.store.rows()[0].live!.text.board.map(b => b.transactionId);
     expect(saved.length).toBeGreaterThan(0);
     const shown = c.receiver.snapshot().events.flatMap(e => e.kind === "batch" ? [e.batchId] : []);
@@ -761,7 +736,6 @@ it("a reply whose words are silent twice is said again only once, and the call g
     await c.board.settled();
     const before = c.said().length;
     c.tts.silentNext = 2;
-    // The reply and its one repeat both give no audio.
     expect(c.speech.say("I don't know.")).toBe(true);
     await waitFor(() => c.tts.silenced.length === 2 && warn.mock.calls.some(call => (call[2] as { repeat?: boolean } | undefined)?.repeat === true), "the second silence");
     await waitFor(() => c.session.agentState === "listening", "the repeat's end");
@@ -770,7 +744,6 @@ it("a reply whose words are silent twice is said again only once, and the call g
     expect(c.said().length).toBe(before);
     expect(c.receiver.staged()).toEqual([]);
     expect((await c.calls.view(c.id))!.status).toBe("live");
-    // The child is answered as usual after it.
     await c.childSays("Is it 66?");
   } finally { warn.mockRestore(); }
 });
@@ -784,7 +757,6 @@ it("R450-2 keeps a dropped call recoverable when the board stop cannot reach the
   const context = new llm.ChatContext();
   context.addMessage({ role: "user", content: "I don't know." });
   await readReply(await run.agent.llmNode(context, {} as Parameters<VoiceCallRun["agent"]["llmNode"]>[1], {}));
-  // The words go to the voice while the plan goes out; the plan is on the receiver before any of their audio plays.
   await c.board.settled();
   const pending = c.receiver.staged();
   expect(pending).toHaveLength(3);
@@ -919,7 +891,6 @@ describe("Maya's spending in a voice call (review of PR #640)", () => {
     const meter = vi.spyOn(c.call, "meter");
     await c.run.childJoined();
     await waitFor(() => c.said().length === 1, "Maya's opening");
-    // Less than the silence the session allows: no input and no turn in this time would be enough on its own.
     await c.clock.advance(45);
     expect(meter.mock.calls.length).toBeGreaterThanOrEqual(4);
     expect(s.store.rows().filter((r) => r.what === "speech_to_text").length).toBeGreaterThanOrEqual(2);

@@ -12,13 +12,8 @@ import {
   type QuestionPackage,
 } from "@/lib/question-package";
 
-// Workbook item formats (#362): one numbered item on a page, its answer regions (each one box the renderer measures)
-// and how code checks each scored region. A package is checked only when every scored region is what code computes;
-// unscorable and parent-checked items are "not checked by code", never a guess.
-
 const add = (a: number, b: number): Operation => ({ kind: "add", operands: [a, b] });
 
-/** A package of `operation` at page 4, question 9, with an easier example and a wrong answer at the given step. */
 function withOperation(text: string, operation: Operation, easier: Operation, wrong: { value: number; step: string | null }, item?: Item): QuestionPackage {
   return {
     id: "wbq-0409",
@@ -37,7 +32,6 @@ function withOperation(text: string, operation: Operation, easier: Operation, wr
   };
 }
 
-/** A package with no operation: the item's checks hold every answer. */
 function withoutOperation(text: string, item: Item): QuestionPackage {
   return {
     id: "wbq-0409",
@@ -56,14 +50,12 @@ function withoutOperation(text: string, item: Item): QuestionPackage {
   };
 }
 
-/** A copy with one change. */
 const changed = <T,>(p: T, change: (p: T) => void): T => {
   const copy = structuredClone(p);
   change(copy);
   return copy;
 };
 
-/** The same data as jsonb gives it back: through JSON, with every object's keys in another order. */
 const roundTrip = (v: unknown): unknown => {
   const reorder = (x: unknown): unknown => Array.isArray(x) ? x.map(reorder)
     : x && typeof x === "object" ? Object.fromEntries(Object.entries(x).reverse().map(([k, y]) => [k, reorder(y)])) : x;
@@ -72,7 +64,6 @@ const roundTrip = (v: unknown): unknown => {
 
 const failed = (reason: string) => ({ ok: false, status: "failed", reason });
 
-/** Mateo's Mixed set item 12: "A shop sold 126 books on Monday and 158 books on Tuesday. How many books is that in all?" */
 const MIXED_SET = withOperation(
   "A shop sold 26 books on Monday and 58 books on Tuesday. How many books is that in all?",
   add(26, 58), add(14, 7), { value: 74, step: "tens" },
@@ -197,7 +188,6 @@ describe("items code does not mark: not checked by code, never a guess", () => {
     expect(checkQuestionPackage(p)).toEqual(notChecked(p, "the item is not scored"));
   });
 
-  /** "Share 12 counters into 3 equal groups. How many in each group?", with the parent's answer key checked by code. */
   const HANDS_ON = withOperation("Share 12 counters into 3 equal groups. How many in each group?",
     { kind: "divide", operands: [12, 3] }, { kind: "divide", operands: [6, 3] }, { value: 9, step: null }, {
       format: "hands-on", scorable: false, parentChecked: true,
@@ -245,7 +235,6 @@ describe("versions", () => {
   });
 });
 
-/** Ava's item 3: "Solve 7 + 5 two ways. Use a picture, a number line or numbers." */
 const TWO_WAYS = withOperation("Solve 7 + 5 two ways. Use a picture, a number line or numbers.", add(7, 5), add(3, 4), { value: 11, step: "ones" }, {
   format: "two-ways", scorable: true, parentChecked: false,
   regions: [
@@ -271,7 +260,6 @@ describe("Solve it two ways: Method 1, Method 2, then the answer", () => {
   });
 });
 
-/** Ava's Spot the error: "Mia says 9 + 4 = 12. Is it right? Tick yes or no. Write the right answer: 9 + 4 = [ ]" */
 const SPOT_THE_ERROR = withOperation("Mia says 9 + 4 = 12.", add(9, 4), add(3, 4), { value: 12, step: "ones" }, {
   format: "spot-the-error", scorable: true, parentChecked: false,
   regions: [
@@ -347,10 +335,8 @@ describe("Spot the error: a wrong worked solution, its wrong step, and the fix",
 
 const n = (value: number) => ({ type: "number" as const, value });
 const box = (id: string, value: number | null, label: string | null = null) => ({ id, kind: "box" as const, label, answer: value === null ? null : n(value) });
-/** A scorable item of several boxes, with no operation. */
 const boxes = (regions: Item["regions"], checks: Item["checks"], format: Item["format"] = "boxes") =>
   withoutOperation("Fill in the boxes.", { format, scorable: true, parentChecked: false, regions, checks, error: null });
-/** The item with its box `id` holding `value`. */
 const holding = (p: QuestionPackage, id: string, value: number) => changed(p, (q) => {
   const r = q.item!.regions.find((x) => x.id === id);
   if (r?.kind === "box") r.answer = n(value);
@@ -358,10 +344,8 @@ const holding = (p: QuestionPackage, id: string, value: number) => changed(p, (q
 const checked = (p: unknown) => ({ ok: true, status: "checked", package: p });
 
 describe("tens and ones: each box holds the digit of its place", () => {
-  /** "47 = [ ] tens [ ] ones" */
   const TENS_AND_ONES = boxes([box("tens", 4, "tens"), box("ones", 7, "ones")],
     [{ kind: "places", number: 47, parts: [{ region: "tens", place: "tens" }, { region: "ones", place: "ones" }] }]);
-  /** Mateo's "0.846 = [ ] tenths + [ ] hundredths + [ ] thousandths" */
   const DECIMAL = boxes([box("a", 8), box("b", 4), box("c", 6)],
     [{ kind: "places", number: 0.846, parts: [{ region: "a", place: "tenths" }, { region: "b", place: "hundredths" }, { region: "c", place: "thousandths" }] }]);
 
@@ -390,7 +374,6 @@ describe("tens and ones: each box holds the digit of its place", () => {
 });
 
 describe("ordering: the boxes hold the numbers in order", () => {
-  /** "Put 0.5, 0.45 and 0.405 in order from least to greatest." */
   const ORDER = boxes([box("first", 0.405), box("second", 0.45), box("third", 0.5)],
     [{ kind: "order", numbers: [n(0.5), n(0.45), n(0.405)], direction: "up", regions: ["first", "second", "third"] }]);
 
@@ -416,7 +399,6 @@ describe("ordering: the boxes hold the numbers in order", () => {
 });
 
 describe("missing numbers in equations", () => {
-  /** Mateo's "8: 6 × [ ] = 54" and "9: [ ] × 7 = 56", and Ava's "8 + [ ] = 10, 10 + [ ] = [ ]" (8 + 6). */
   const MISSING = boxes([box("a", 9), box("b", 8), box("c", 2), box("d", 4), box("e", 14)], [{
     kind: "equations", different: false, numbers: "whole", equations: [
       { left: n(6), op: "×", right: { region: "a" }, result: n(54) },
@@ -443,7 +425,6 @@ describe("missing numbers in equations", () => {
 });
 
 describe("two ways to make 12: more than one right answer set", () => {
-  /** "Show two ways to make 12: [ ] + [ ] = 12, [ ] + [ ] = 12", in whole numbers unless `numbers` says otherwise. */
   const make12 = (a: number, b: number, c: number, d: number, numbers: "any" | "whole" | "counting" = "whole") => boxes([box("a", a), box("b", b), box("c", c), box("d", d)], [{
     kind: "equations", different: true, numbers, equations: [
       { left: { region: "a" }, op: "+", right: { region: "b" }, result: n(12) },
@@ -483,7 +464,6 @@ describe("two ways to make 12: more than one right answer set", () => {
     expect(checkQuestionPackage(make12(5, 7, 5, 7))).toEqual(failed("two equations are 5 + 7 = 12: the ways must differ"));
   });
 
-  /** Mateo's Try this first: 12 square tiles in a rectangle, "[ ] × [ ] = 12" three times: rows and tiles are counts. */
   it("checks factor pairs the same way, in counting numbers (review R366-2)", () => {
     const pairs = (values: number[]) => boxes(values.map((v, i) => box(`f${i}`, v)), [{
       kind: "equations", different: true, numbers: "counting",
@@ -499,8 +479,6 @@ describe("two ways to make 12: more than one right answer set", () => {
 });
 
 describe("trades through equations, from Leah's sample (review R366)", () => {
-  // A trade changes the counts of two places, so the places check (one digit per place) does not fit: each count after
-  // the trade is its own equation from the printed counts.
   const eq = (left: number, op: "+" | "−", right: number, region: string) => ({ left: n(left), op, right: n(right), result: { region } });
   const trade = (regions: [string, number][], equations: ReturnType<typeof eq>[]) =>
     boxes(regions.map(([id, v]) => box(id, v)), [{ kind: "equations", different: false, numbers: "whole", equations }], regions.length > 1 ? "boxes" : "write-number");
@@ -533,7 +511,6 @@ describe("trades through equations, from Leah's sample (review R366)", () => {
 });
 
 describe("missing numbers in a sequence", () => {
-  /** "Fill in the missing numbers: 23, 25, [ ], 29, [ ]" */
   const SEQUENCE = boxes([box("x", 27), box("y", 31)],
     [{ kind: "sequence", step: n(2), terms: [n(23), n(25), { region: "x" }, n(29), { region: "y" }] }]);
 
@@ -623,7 +600,6 @@ describe("every format", () => {
     withoutOperation("Do it.", { format, scorable: false, parentChecked, regions, checks: [], error: null });
   const picture = { id: "picture", kind: "picture" as const, label: null };
 
-  /** One item of each format, as a workbook page prints it, and what the checker says. */
   const EXAMPLES: Record<ItemFormat, { p: QuestionPackage; status: string }> = {
     "write-number": { p: withOperation("26 + 58 = ?", add(26, 58), add(14, 7), { value: 74, step: "tens" }), status: "checked" },
     "write-words": {
@@ -635,7 +611,6 @@ describe("every format", () => {
     },
     boxes: { p: boxes([box("tens", 4), box("ones", 7)], [{ kind: "places", number: 47, parts: [{ region: "tens", place: "tens" }, { region: "ones", place: "ones" }] }]), status: "checked" },
     "fill-table": {
-      // In: 2, 4, 5. Out: in × 3.
       p: boxes([box("out-2", 6), box("out-4", 12), box("out-5", 15)], [{
         kind: "equations", different: false, numbers: "whole",
         equations: [2, 4, 5].map((k) => ({ left: n(k), op: "×" as const, right: n(3), result: { region: `out-${k}` } })),
@@ -687,7 +662,6 @@ describe("every format", () => {
   });
 });
 
-/** Ava's spot-the-error tick on its own: "Mia says 9 + 4 = 12. Is it right? Tick yes or no." as a printed equation. */
 function SPOT_THE_ERROR_TICK(): QuestionPackage {
   return withoutOperation("Mia says 9 + 4 = 12. Is it right? Tick yes or no.", {
     format: "tick-one", scorable: true, parentChecked: false,
@@ -727,7 +701,6 @@ describe("junk", () => {
   const JUNK: unknown[] = [null, undefined, 0, -1, 1.5, "", "x", [], {}, [null], { type: "number" }, { region: 3 }, Number.NaN, true];
   const PACKAGES = [MIXED_SET, TWO_WAYS, SPOT_THE_ERROR, SPOT_THE_ERROR_TICK()];
 
-  /** Every path to a field of an item, down to the leaves. */
   function paths(v: unknown, at: (string | number)[] = []): (string | number)[][] {
     if (v === null || typeof v !== "object") return [at];
     const keys: (string | number)[] = Array.isArray(v) ? v.map((_, i) => i) : Object.keys(v);
@@ -764,7 +737,6 @@ describe("an item with no word on its shown error", () => {
 describe("an answer box holds the question's answer or one of its accepted forms (review R366-1)", () => {
   const frac = (numerator: number, denominator: number) => ({ type: "fraction" as const, numerator, denominator });
   const qty = (value: number, unit: "m" | "cm") => ({ type: "quantity" as const, value, unit });
-  /** 1/2 + 3/4 = 1 1/4, accepting 5/4; its box holds `key`. */
   const fractions = (key: AnswerValue) => {
     const p = withOperation("1/2 + 3/4 = ?", { kind: "fraction-add", operands: [frac(1, 2), frac(3, 4)] },
       { kind: "fraction-add", operands: [frac(1, 4), frac(1, 4)] }, { value: 4, step: null }, {
@@ -775,7 +747,6 @@ describe("an answer box holds the question's answer or one of its accepted forms
     p.skill = { standard: "6.5", skills: [] };
     return p;
   };
-  /** 1 m + 50 cm = 150 cm, accepting 1.5 m; its box holds `key`. */
   const lengths = (key: AnswerValue) => {
     const p = withOperation("1 m + 50 cm = ?", { kind: "quantity-add", operands: [qty(1, "m"), qty(50, "cm")] },
       { kind: "quantity-add", operands: [qty(1, "m"), qty(5, "cm")] }, { value: 51, step: null }, {

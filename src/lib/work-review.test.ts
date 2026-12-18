@@ -36,7 +36,6 @@ describe("the AI switch (#68, #183): on only with ASSESSMENT_OPENROUTER_API_KEY"
   });
 });
 
-// A grade 4 child who works at grade 4, and the work they showed.
 const placement = takeTest({ grade: 4, province: "BC" }, 1, knowsUpTo(4)).placement;
 const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 1, 2, 3]);
 
@@ -238,7 +237,6 @@ describe("the AI step on OpenRouter (#183), fetch faked: a failed request leaves
   const ok = (content: string, extra: Record<string, unknown> = {}) =>
     new Response(JSON.stringify({ id: "gen-test", choices: [{ finish_reason: "stop", native_finish_reason: "end_turn", message: { role: "assistant", content }, ...extra }] }), { status: 200 });
 
-  /** A fetch that answers each request by its output name (work_review or report_text). */
   function openRouter(reply: (name: string, init: RequestInit) => Response | Promise<Response>) {
     const calls: string[] = [];
     const fetch = vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {

@@ -8,9 +8,7 @@ export function localBudgetDir(root) {
   return process.env.GITHUB_ACTIONS === "true" ? null : gitCommonDir(root);
 }
 
-// Each command already limits itself to two workers. Reserve both for its
-// lifetime, including discovery. SQLite drops the lock even on abrupt exit.
-// The shared Git directory keeps linked worktrees together. No rows are stored.
+// External (SQLite): SQLite releases its BEGIN IMMEDIATE lock automatically on process crash.
 export async function withLocalBudget(dir, work) {
   if (!dir) return work();
   const { DatabaseSync } = await import("node:sqlite");
@@ -22,7 +20,7 @@ export async function withLocalBudget(dir, work) {
         db.exec("BEGIN IMMEDIATE");
         break;
       } catch (error) {
-        if (error.errcode !== 5) throw error; // SQLITE_BUSY
+        if (error.errcode !== 5) throw error;
         if (!waiting) console.error("Waiting for local checks in another worktree. Press Ctrl+C to cancel.");
         waiting = true;
         await delay(250);
@@ -43,8 +41,7 @@ export async function withLocalBudget(dir, work) {
   }
 }
 
-// On POSIX give each check its own process group so a targeted cancellation
-// reaches workers too. Keep the queue reserved through asynchronous cleanup.
+// External (POSIX): spawning each check in its own process group (detached: true) lets cancellation signals reach nested worker processes.
 export function runCheckProcess(command, args, { signal, capture = false, ...options } = {}) {
   if (signal?.aborted) return Promise.resolve({ code: 1, output: "Cancelled" });
   const group = Boolean(signal) && process.platform !== "win32";
@@ -72,8 +69,6 @@ export function runCheckProcess(command, args, { signal, capture = false, ...opt
     child.on("error", error => { output += error.message; });
     child.on("close", async code => {
       signal?.removeEventListener("abort", cancel);
-      // The group leader can exit before its workers. Allow their cleanup
-      // until the same deadline, even if they inherited the terminal.
       if (timer && group) {
         while (!forced && send(0)) await delay(25);
       }

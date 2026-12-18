@@ -3,8 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, expect, it, vi } from "vitest";
 import LearningPage from "./page";
 
-// The learning card page (#126) that the Account tab links to (#555). A family without the dashboard must get the page
-// it had: `learning-page.golden.html` was written from the page before #555 changed anything.
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/account/learning/sample-child",
   useRouter: () => ({}),

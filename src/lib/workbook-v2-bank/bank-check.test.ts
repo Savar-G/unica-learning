@@ -1,6 +1,3 @@
-// The bank check of the admin tool: the steps of a whole level, the check of a sheet or a topic (the freeze's content
-// checks, then checkBank), the level step (every check of a full level that draws nothing), and when a level may freeze.
-// The drawings use the fake renderer, which draws the page model; the pinned Typst runs in freeze-level.test.ts.
 import fc from "fast-check";
 import { beforeEach, describe, expect, it } from "vitest";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
@@ -12,7 +9,6 @@ import { synthDraft } from "./store.fixtures";
 
 type Rec = Record<string, unknown>;
 const recs = (value: unknown) => value as Rec[];
-/** One seed and no sampled figures: the check runs every rule, on fewer questions. */
 const QUICK = { seeds: 1, figureSamples: 0 };
 
 let store: MemoryBankStore;

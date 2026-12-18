@@ -45,10 +45,6 @@ import { memoryWorkbookFiles, memoryWorkbookStore } from "@/lib/workbook-store-m
 import { fixedTemplate } from "@/lib/workbook-template-fixed";
 import { workbookTemplate } from "@/lib/workbook-template";
 
-// The print contract (#536) through public interfaces, with the fake print engine and the real page templates. Each
-// test names what would disprove it: a field lost on the way from render to store, a contract that survives a change, a
-// bad mark that still gives a contract, or a legacy book that gets one.
-
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
 const PARENT = "00000000-0000-4000-8000-0000000000f1";
 const ADMIN = { id: "00000000-0000-4000-8000-0000000000ad", email: "admin@example.com" };
@@ -57,10 +53,8 @@ const SCALE = 150 / 96;
 
 const answer = (r: AiJsonRequest) => fakeWorkbookItems(r);
 const fits: FitCheck = { fits: async () => ({ ok: true }) };
-// (The template's fit check reads real measurements, which the fake engine does not make. The Chromium test runs it.)
 const template: WorkbookTemplate = { ...workbookTemplate(), fit: undefined };
 
-/** A whole draft made by the real job, with its stored plan and revision 1 as the job stored it. */
 async function jobRun() {
   let clock = new Date(NOW), ids = 0, tokens = 0;
   const newId = () => `00000000-0000-4000-8000-${String(++ids).padStart(12, "0")}`;
@@ -72,7 +66,7 @@ async function jobRun() {
     template, fit: () => fits, engine: fakePrintEngine(), solver: keySolver(),
     source: {
       inputs: async (id) => (id === CHILD ? { parentId: PARENT, name: "Leah", grade: 1, province: "BC", profile: null, workbooks: [] } : null),
-      prepareProfile: async () => ({ ok: true, profile: null }),
+      prepareProfile: async () => ({ ok: true, profile: null }), placedLower: async () => null,
     },
     newId, qrToken: () => `token-${String(++tokens).padStart(12, "0")}`, fileKey: () => `k${ids}`,
     now: () => clock.getTime(), concurrency: 4, budgetMs: 1e9,
@@ -87,17 +81,12 @@ async function jobRun() {
 
 const engine = () => fakePrintEngine();
 
-/** The draft rendered whole with every question passing, as approval needs: the job's own proofs are for the failed ones. */
 async function rendered(draft: GeneratedWorkbook, key: string): Promise<DraftRendering> {
   const result = await renderWorkbook({ draft: renderableDraft(draft), parentId: PARENT, template, engine: engine(), fileKey: key });
   if (result.status !== "rendered") throw new Error(JSON.stringify(result.problems.slice(0, 3)));
   return { pdfPath: result.workbook.pdfPath, pdfSha256: result.workbook.pdfSha256, pages: renderedPages(result) };
 }
 
-/**
- * The fake engine with real page images, drawn only from what it measured: each mark at its rect, printed content, and each
- * question at its own place on a grid. The image is real, so its fingerprint and a photo of it are real too.
- */
 function drawingEngine(): PrintEngine {
   const rects = new Proxy({}, {
     get: (_t, key) => {
@@ -145,21 +134,17 @@ let editable: { page: number; question: number };
 
 beforeAll(async () => {
   made = await jobRun();
-  // Every question passes, so the book can be approved. The fake's chance repeats are not what this file tests.
   sound = structuredClone(made.draft);
   for (const p of sound.pages) {
     p.fit = p.fit.status === "failed" ? { status: "fits" } : p.fit;
     const good = p.questions.find((q) => q.package && storable(q.package));
     for (const q of p.questions) {
       if (q.check.status === "failed") q.check = { status: "checked" };
-      // (A package the store would refuse takes a sound one's content, in its own place.)
       if (!q.package || !storable(q.package)) {
         q.package = { ...structuredClone(good!.package!), id: `${good!.package!.id}:${q.number}`, ref: { source: "workbook", workbookId: sound.id, page: p.number, question: q.number } };
       }
     }
   }
-  // Seed a checked legacy writer task before the initial rendering and approval. Its small sum fits the day.
-  // Exercise the public manual editor with a real wording change instead of a code-owned story no-op.
   const plannedPages = workbookCapacityPlan(curriculumFor("bc")!, made.frame.plan).days.flatMap((day) => day.pages);
   const candidates = sound.pages.flatMap((page) => page.content?.kind !== "day" ? [] : page.questions
     .filter((q) => q.itemPlan?.source === "code" && q.package?.item?.format === "write-number"
@@ -198,7 +183,6 @@ beforeAll(async () => {
 
 describe("render, job, approval and store", () => {
   it("the job keeps each rendered page's contract and regions in revision 1, and a proof has none", () => {
-    // Disproved if the job maps pages to number, image and boxes only, as it did before #536.
     const pages = made.revision.rendering!.pages;
     const real = pages.filter((p) => !p.proof);
     expect(real.length).toBeGreaterThan(0);
@@ -209,7 +193,6 @@ describe("render, job, approval and store", () => {
   });
 
   it("every page of the book has a contract in declared units: the marks, their order, the image and the fingerprints", async () => {
-    // Disproved by a page with no contract, or a coordinate not at the template's 22 px corner in image pixels.
     expect(rendering.pages).toHaveLength(sound.pages.length);
     const c = rendering.pages[0].printContract!;
     expect(c.coordinates).toEqual({
@@ -232,7 +215,6 @@ describe("render, job, approval and store", () => {
   });
 
   it("approval keeps every field through the store, as one unit with a revision", async () => {
-    // Disproved if a field is lost on approval or in the store, or the revision is absent or a timestamp.
     const { workbooks, ship } = setupShip(approval);
     expect(await approveDraft(ship, { runId: made.runId, revision: 1, actor: ADMIN })).toEqual({ status: "approved", workbookId: sound.id });
     const w = (await workbooks.workbook(sound.id))!;
@@ -243,7 +225,6 @@ describe("render, job, approval and store", () => {
     expect(w.pages.flatMap((p) => p.questions.map((q) => q.regions))).toEqual(rendering.pages.flatMap((p) => p.questions.map((q) => q.regions)));
     const questions = w.pages.flatMap((p) => p.questions);
     expect(questions.length).toBeGreaterThan(0);
-    // Every question's plan is frozen, and its regions are the package's regions by id: item and region stay distinct.
     const planned = w.pages.filter((p) => !sound.pages.find((x) => x.number === p.number)?.content || !(sound.pages.find((x) => x.number === p.number)!.content as DayContent).extraPractice);
     expect(planned.flatMap((p) => p.questions).filter((q) => !q.teaching)).toEqual([]);
     for (const q of questions) {
@@ -254,7 +235,6 @@ describe("render, job, approval and store", () => {
   });
 
   it("teaching context keeps the planned step and the step the item really tests apart, each complete", () => {
-    // Disproved by a reference that mixes two steps: a unit or number of the planned part with a skill of the item.
     const w = approvedWorkbook(approval);
     const curriculum = curriculumFor("bc")!;
     const plan = made.frame.plan;
@@ -269,7 +249,6 @@ describe("render, job, approval and store", () => {
         expect(t).toMatchObject({ part: part.kind, slot: q.slot, practiceType: q.place ?? null, curriculum: { key: "bc", version: curriculumVersion("bc") } });
         expect(t.plannedStep).toEqual(part.step ? { unit: part.step.unit, skill: part.step.skill, step: part.step.step } : null);
         if (template) {
-          // The step the question tests, whole: its unit is its own skill's, never the planned part's.
           expect(t.itemStep).toEqual({ unit: curriculum.skill(template.skill)!.unit, skill: template.skill, step: template.step });
           if (part.step && template.skill !== part.step.skill) counts.otherSkill++;
           if (!part.step) counts.earlierReview++;
@@ -279,11 +258,9 @@ describe("render, job, approval and store", () => {
         }
         if (part.step) counts.planned++;
         expect("unit" in t || "skill" in t).toBe(false);
-        // The practice type is the block the question printed in.
         expect(t.practiceType).toBe((p.content as DayContent).blocks.find((b) => b.items.includes(q.number))!.slot);
       }
     }
-    // Each case above must have run on this book.
     expect(counts.planned).toBeGreaterThan(0);
     expect(counts.otherSkill).toBeGreaterThan(0);
     expect(counts.earlierReview).toBeGreaterThan(0);
@@ -301,7 +278,6 @@ describe("render, job, approval and store", () => {
 });
 
 describe("the units a teaching context reads", () => {
-  // The contract is permanent, so its units are those of the curriculum the run was planned on, not today's.
   const plan = {} as WorkbookPlan;
   const curriculumNow = curriculumVersion("bc")!;
 
@@ -322,7 +298,6 @@ describe("the units a teaching context reads", () => {
 
 describe("the Supabase ship store", () => {
   it("reads the run's stored plan and sends the whole contract to approve_workbook_draft", async () => {
-    // Disproved if the store drops the plan (no teaching context or manifest), or the request loses a contract field.
     const sent: Record<string, unknown>[] = [];
     const rows: Record<string, unknown> = {
       workbook_runs: { status: "done", draft_id: sound.id },
@@ -355,7 +330,6 @@ describe("the Supabase ship store", () => {
 });
 
 describe("a changed revision changes its contract as one unit", () => {
-  /** An edit of one page through the real edit job, then approval of the new revision. */
   async function edited(o: { engine?: () => PrintEngine; base?: DraftRendering; files?: Map<string, Uint8Array> } = {}) {
     const snapshot: EditSnapshot = {
       draft: structuredClone(sound), rendering: structuredClone(o.base ?? rendering), problems: [], revision: 1, parentId: PARENT,
@@ -401,7 +375,6 @@ describe("a changed revision changes its contract as one unit", () => {
   }
 
   it("the edited page's contract and the revision change; other pages keep theirs; re-approval replaces them together", async () => {
-    // Disproved if a new revision keeps the old identity, or if the book keeps part of an old contract.
     const { workbooks, drafts, ship } = setupShip(approval);
     await approveDraft(ship, { runId: made.runId, revision: 1, actor: ADMIN });
     const first = (await workbooks.workbook(sound.id))!;
@@ -418,7 +391,6 @@ describe("a changed revision changes its contract as one unit", () => {
       else expect(p.printContract).toEqual(before.get(p.number));
     }
 
-    // The database's finish_workbook_edit takes the stored workbook back to draft, which ends the revision.
     workbooks.setStatus(sound.id, "draft");
     expect((await workbooks.workbook(sound.id))!.printedRevision).toBeNull();
 
@@ -431,15 +403,11 @@ describe("a changed revision changes its contract as one unit", () => {
     const pageAfter = second.pages.find((p) => p.number === page)!;
     expect(pageAfter.printContract).toEqual(after.rendering!.pages.find((p) => p.number === page)!.printContract);
 
-    // A photo identified against the first revision cannot use the second's calibration.
     expect(printContractForPhoto(second, pageAfter, { printedRevision: first.printedRevision })).toEqual({ status: "unavailable", reason: "other-revision" });
     expect(printContractForPhoto(second, pageAfter, { printedRevision: second.printedRevision })).toMatchObject({ status: "available", revision: second.printedRevision, contract: { page } });
   }, 60_000);
 
   it("render, edit, approval, store, crop: a photo of each revision is read from what the store kept, and an old photo cannot use the new revision", async () => {
-    // Disproved if a crop needs a field the store lost (a mark, its order, a unit, an image size, a region box or a
-    // fingerprint), if a crop holds another question's written answer, or if a photo of revision 1 reads through revision 2.
-    // (The fake engine's geometry, on page images drawn from it: real pages are in scan-crops-chromium.test.ts.)
     const files = new Map<string, Uint8Array>();
     const first = await renderWorkbook({ draft: renderableDraft(sound), parentId: PARENT, template, engine: drawingEngine(), fileKey: "crop1" });
     if (first.status !== "rendered") throw new Error(JSON.stringify(first.problems.slice(0, 3)));
@@ -484,11 +452,9 @@ describe("a changed revision changes its contract as one unit", () => {
       const crop = await greyRaster(read1.m.objects.get(scanPartPath(PARENT, PHOTO, "00000000-0000-4000-8000-0000000000e1", saved.part))!);
       expect(readDigit(crop, saved.displayBox ?? cropCut(saved.box), c.box), `question ${c.number}`).toBe(digit(i));
     }
-    // The contract kept every declared field through the store.
     expect(supported.printContract).toMatchObject({ marks: { anchor: "outer-corner", order: ["tl", "tr", "br", "bl"] }, coordinates: { units: "image-px", origin: "top-left", x: "right", y: "down", orientation: "portrait", image: { width: 1275, height: 1650 } } });
     expect(supported.printContract!.fingerprints.image).toBe(await sha256Hex(files.get(supported.image!.path)!));
 
-    // The edit makes revision 2, and approval replaces the whole contract.
     const { after } = await edited({ engine: drawingEngine, base, files });
     workbooks.setStatus(sound.id, "draft");
     drafts.set(made.runId, { ...approval, revision: 2, draft: { ...after.draft }, rendering: after.rendering });
@@ -501,14 +467,12 @@ describe("a changed revision changes its contract as one unit", () => {
     expect(old.m.filesOf(PHOTO)).toEqual([]);
     expect(await readScanPreview(old.m.store, { parent: PARENT, photo: PHOTO })).toEqual({ status: "unavailable", reason: "other-revision" });
 
-    // Positive control: a photo of revision 2's own printed page reads through revision 2.
     const page2 = two.pages.find((p) => p.number === number)!;
     const read2 = await run(two, two.printedRevision, await photoOf(files.get(page2.image!.path)!));
     expect(read2.preview.status).toBe("ready");
   }, 300_000);
 
   it("a page rendered with changed content has a new content fingerprint, and the book a new revision", async () => {
-    // Disproved if a content change leaves the contract or the revision as it was.
     const number = sound.pages.find((p) => p.day !== null && p.questions.length > 0)!.number;
     const changed = structuredClone(sound);
     changed.pages.find((p) => p.number === number)!.questions[0].package!.text += " Changed.";
@@ -523,7 +487,6 @@ describe("a changed revision changes its contract as one unit", () => {
   }, 120_000);
 
   it("a page whose content is not what its contract printed takes the whole book's contract away", () => {
-    // Disproved if approval trusts a stored contract without comparing the content it names.
     const changed = structuredClone(approval);
     changed.draft.pages.find((p) => p.questions.length > 0)!.questions[0].package!.text += " Changed.";
     const w = approvedWorkbook(changed);
@@ -534,7 +497,6 @@ describe("a changed revision changes its contract as one unit", () => {
   });
 
   it("a contract whose printed day is not the draft page's day gives no contract", () => {
-    // Disproved if the day identity comes only from a stored contract, never compared with the page it describes.
     const moved = structuredClone(approval);
     const number = moved.draft.pages.find((p) => p.day !== null)!.number;
     moved.rendering!.pages.find((p) => p.number === number)!.printContract!.day = 99;
@@ -542,7 +504,6 @@ describe("a changed revision changes its contract as one unit", () => {
   });
 
   it("only a draft takes a contract, and only with all its pages and questions: a printed book never changes", async () => {
-    // The memory store keeps the database's rule (migration workbook_print_contract_lock, probed on the hosted database).
     const { workbooks, ship } = setupShip(approval);
     await approveDraft(ship, { runId: made.runId, revision: 1, actor: ADMIN });
     const whole = approvedWorkbook(approval);
@@ -554,7 +515,6 @@ describe("a changed revision changes its contract as one unit", () => {
     }
     const after = (await workbooks.workbook(sound.id))!;
     expect([after.printedRevision, after.pdfSha256, after.printManifest]).toEqual([before.printedRevision, before.pdfSha256, before.printManifest]);
-    // A draft: a call with no pages or no questions changes nothing either.
     workbooks.setStatus(sound.id, "draft");
     const draft = (await workbooks.workbook(sound.id))!;
     expect(() => workbooks.applyPrintContract({ ...whole, pages: [] })).toThrow(/pages/);
@@ -575,7 +535,6 @@ describe("a changed revision changes its contract as one unit", () => {
 });
 
 describe("a book from before #536", () => {
-  /** A revision stored before the contract: number, image and boxes only. */
   const legacy = (): DraftForApproval => ({
     ...structuredClone(approval),
     frame: null,
@@ -586,7 +545,6 @@ describe("a book from before #536", () => {
   });
 
   it("stays approvable and stored, with no revision and no automatic marking", async () => {
-    // Disproved if the old book is refused, or if it gets any invented contract.
     const { workbooks, ship } = setupShip(legacy());
     expect(await approveDraft(ship, { runId: made.runId, revision: 1, actor: ADMIN })).toMatchObject({ status: "approved" });
     const w = (await workbooks.workbook(sound.id))!;
@@ -594,12 +552,9 @@ describe("a book from before #536", () => {
     expect(w.printManifest).toBeNull();
     expect(w.pages.every((p) => p.printContract === null && p.questions.every((q) => q.regions === null && q.teaching === null))).toBe(true);
     expect(w.pages[0].image).toEqual(rendering.pages[0].image);
-    // A photo keeps its old timestamp identity as evidence, and automatic marking stays unavailable.
     expect(printContractForPhoto(w, w.pages[0], { printedRevision: "2026-11-01 00:00:00+00" })).toEqual({ status: "unavailable", reason: "no-contract" });
   });
 });
-
-// ---------- The scan marks ----------
 
 const draftOf = (book = sampleBook({ level: "U12", workbookId: "55555555-5555-4555-8555-000000000021", childId: CHILD, child: "Mateo", number: 1 }).draft): WorkbookDraft => ({
   ...book, pages: book.pages.filter((p) => p.content?.kind === "day").slice(0, 1),
@@ -634,7 +589,6 @@ describe("scan mark validation", () => {
     expect(r.pages[0].contractProblem).toMatch(reason);
   });
 
-  /** The real template with its marks changed. */
   const withMarks = (change: (html: string) => string): WorkbookTemplate => ({
     ...template, page: (page, parts, book) => { const html = template.page(page, parts, book); return html === null ? null : change(html); },
   });
@@ -652,7 +606,6 @@ describe("scan mark validation", () => {
   });
 
   it("a template with no marks renders with no contract, and its other paths keep working", async () => {
-    // Disproved if a path with no marks crashes, or if it gets a contract anyway.
     const sample = sampleDraft({ workbookId: "55555555-5555-4555-8555-000000000022", childId: CHILD, qrTokens: [1, 2, 3].map((n) => `fixed-page-token-${n}`.padEnd(20, "x")) });
     const r = await renderWorkbook({ draft: sample, parentId: PARENT, template: fixedTemplate(), engine: fakePrintEngine() });
     if (r.status !== "rendered") throw new Error(JSON.stringify(r.problems));
@@ -669,7 +622,6 @@ describe("scan mark validation", () => {
   });
 
   it("the layout checks ignore scan-* names, even with a clipped line", () => {
-    // Disproved by the negative control: the same clip on a question's text is a problem.
     const page = draftOf().pages[0];
     const content: PageContent = { ...(page.content as DayContent), consistentLayout: true };
     const at = (name: string): MeasuredElement => ({
@@ -702,7 +654,6 @@ describe("answer regions as printed", () => {
     expect(r.workbook.pages[0].printContract?.coordinates.content).toBeUndefined();
   });
   it("each region has its measured box in image pixels; a region the page did not measure has none", async () => {
-    // Disproved if a missing region is dropped or given a box it never printed in.
     const draft = draftOf();
     const q = draft.pages[0].questions.find((x) => x.package.item || x.package.answer)!;
     const number = draft.pages[0].number;
@@ -712,7 +663,6 @@ describe("answer regions as printed", () => {
     if (r.status !== "rendered") throw new Error(JSON.stringify(r.problems));
     const out = r.workbook.pages.find((p) => p.number === number)!.questions.find((x) => x.number === q.number)!;
     expect(out.regions!.length).toBeGreaterThan(0);
-    // The fake lays an answer space over the question's lower 70%.
     const answerRegion = out.regions!.find((x) => x.box)!;
     expect(answerRegion.box).toEqual({ x: 100 * SCALE, y: 230 * SCALE, width: 300 * SCALE, height: 70 * SCALE });
 
@@ -727,8 +677,6 @@ describe("answer regions as printed", () => {
     expect(again.regions!.filter((x, i) => x.box === null && i > 0).length).toBe(out.regions!.length - 1);
   });
 });
-
-// ---------- Teaching context and eligibility ----------
 
 describe("teaching context", () => {
   const item = (o: Partial<Item>): Item => ({ format: "write-number", scorable: true, parentChecked: false, regions: [{ id: "a", kind: "box", answer: null } as unknown as Item["regions"][number]], checks: [], error: null, ...o });
@@ -751,7 +699,6 @@ describe("teaching context", () => {
   });
 
   it("an item from another skill keeps both steps whole: Codex's K5-take-away-change on a counting part", () => {
-    // The bug: unit and step of the planned part, skill of the item. Each reference must be one step.
     const t = teachingContext(frame, page, { slot: "1.1", part: "new-idea", place: "word-problems", package: pkg(item({}), ["K5-take-away-change", "2.4-add"]), itemPlan: { template: { skill: "K5-take-away-change", step: 3 } } })!;
     expect(t.plannedStep).toEqual({ unit: "2.4", skill: "2.4-add", step: 3 });
     expect(t.itemStep).toEqual({ unit: "K.5", skill: "K5-take-away-change", step: 3 });
@@ -805,7 +752,6 @@ describe("teaching context", () => {
 
   it("keeps a code-selected hand-built step without borrowing the review list", () => {
     const q = { slot: "2.1", part: "remember-these" as const, package: pkg(item({}), ["2.1-count"]), itemStep: { unit: "2.1", skill: "2.1-count", step: 1 } };
-    // The older bare reference is not a declaration and must not enter a new permanent contract.
     expect(teachingContext(frame, page, q)!.itemStep).toBeNull();
     const t = teachingContext(frame, page, { ...q, stepDeclaration: { source: "code", reference: q.itemStep } })!;
     expect(t).toMatchObject({ plannedStep: null, itemStep: q.itemStep, reviewSteps: ["2.1-count#2"], eligibility: { mastery: true } });
@@ -820,8 +766,6 @@ describe("teaching context", () => {
     expect(teachingContext(frame, { content: { kind: "cover" } as unknown as PageContent }, { slot: "1.1", part: "new-idea", package: pkg(item({})) })).toBeNull();
   });
 });
-
-// ---------- The scan manifest ----------
 
 describe("the scan manifest", () => {
   const dayPage = (number: number, day: number, pageOfDay: number, questions: { slot: string; part: string }[] = [{ slot: "1.1", part: "practice" }]) =>
@@ -854,7 +798,6 @@ describe("the scan manifest", () => {
   });
 
   it("takes the real planner's test workbook: all of Day 7 is the level test", () => {
-    // Disproved if the plan's own test workbook does not satisfy the manifest's rule.
     const curriculum = curriculumFor("bc")!;
     const level = planLevel(curriculum, "U10")!;
     const passed = Object.fromEntries(level.units.flatMap((u) => u.skills.filter((k) => k.delivery !== "warm-up").map((k) => [k.id, k.delivery === "activity" ? 1 : k.steps.length || 3])));
@@ -901,7 +844,6 @@ describe("the scan manifest", () => {
 
 describe("the fingerprints", () => {
   it("a stored value gives the same content fingerprint: jsonb changes key order, not meaning", () => {
-    // Disproved if approval would mistake a jsonb round trip for changed content, and lose the book's contract.
     const page = { number: 3, dayLabel: "Day 1", type: "practice", qrToken: "t", questions: [{ number: 1, package: { b: 1, a: { d: [1, { y: 2, x: 1 }], c: null } } }], content: { z: 1, a: "é" } };
     const shuffled = { content: { a: "é", z: 1 }, questions: [{ package: { a: { c: null, d: [1, { x: 1, y: 2 }] }, b: 1 }, number: 1 }], qrToken: "t", type: "practice", dayLabel: "Day 1", number: 3 };
     expect(pageContentFingerprint(shuffled)).toBe(pageContentFingerprint(page));

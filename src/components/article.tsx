@@ -1,6 +1,3 @@
-// Resources and Blog sections: the page shell, the article layout and the blocks that content files use.
-// Writers import blocks from "@/components/article": Section, KeyFacts, DataTable, Callout,
-// AssessmentCta, Cite. ArticleLayout, ArticleCard and ResourcesShell are used by the routes only.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { BRAND } from "@/lib/site";
@@ -13,7 +10,6 @@ import { articleJsonLd, jsonLdHtml } from "@/lib/structured-data";
 import { Rise } from "./drawn";
 import "./article.css";
 
-// Home-page section links, made absolute so they work from these pages.
 const LINKS = [
   { label: "How it works", href: "/#how" },
   { label: "Curriculum", href: "/curriculum" },
@@ -23,9 +19,6 @@ const LINKS = [
 
 type Tone = "sun" | "peach" | "sky" | "mint";
 
-/* ------------------------------------------------------------- page shell */
-
-/** Site nav, frame, footer and motion. Used by /resources, /blog and every article. */
 export function ResourcesShell({ jsonLd, navSrc, children }: { jsonLd: unknown; navSrc: string; children: ReactNode }) {
   return (
     <div className="look-root" data-look="warm" id="top">
@@ -40,15 +33,11 @@ export function ResourcesShell({ jsonLd, navSrc, children }: { jsonLd: unknown; 
   );
 }
 
-/* --------------------------------------------------------- article layout */
-
-/** One article: breadcrumb, header, body, FAQ, closing CTA, related reading and sources. */
 export function ArticleLayout({ meta, section, related, children }: { meta: ArticleBase; section: ArticleSection; related: CardItem[]; children: ReactNode }) {
   const sec = ARTICLE_SECTIONS[section];
   const path = articlePath(section, meta.slug);
   const src = `${sec.src}-${meta.slug}`;
   const jsonLd = articleJsonLd({ section, path, title: meta.title, description: meta.description, published: meta.published, updated: meta.updated });
-  // A blog post shows its publish date, plus the update date once it changes. A guide shows the update date only.
   const dates = meta.published ? (
     <>
       Published <time dateTime={meta.published}>{formatResourceDate(meta.published)}</time>
@@ -120,7 +109,6 @@ export function ArticleLayout({ meta, section, related, children }: { meta: Arti
 
 const TONES: Tone[] = ["sun", "sky", "peach", "mint"];
 
-/** Hub, blog and related-reading card: the whole card is one link. A blog card shows its date and topic above the title. */
 export function ArticleCard({ item, index = 0 }: { item: CardItem; index?: number }) {
   return (
     <li className="res-card" data-tone={TONES[index % TONES.length]}>
@@ -139,14 +127,8 @@ export function ArticleCard({ item, index = 0 }: { item: CardItem; index?: numbe
   );
 }
 
-/* ------------------------------------------------------- blocks for writers */
-
 const slugify = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-/**
- * A titled part of the article. The h2 gets an id for anchor links (#id).
- * Pass `id` to fix the anchor; otherwise it is made from the title.
- */
 export function Section({ title, id, children }: { title: string; id?: string; children: ReactNode }) {
   const hid = id ?? slugify(title);
   return (
@@ -157,7 +139,6 @@ export function Section({ title, id, children }: { title: string; id?: string; c
   );
 }
 
-/** Soft grey card with a short list of facts (3-6 short lines). */
 export function KeyFacts({ title = "Key facts", items, tone = "sun" }: { title?: string; items: ReactNode[]; tone?: Tone }) {
   return (
     <aside className="res-card-box res-facts" data-tone={tone} aria-label={title}>
@@ -169,14 +150,9 @@ export function KeyFacts({ title = "Key facts", items, tone = "sun" }: { title?:
   );
 }
 
-/**
- * Simple table. The first cell of each row is the row header.
- * Scrolls sideways on phones; keyboard users can focus it to scroll.
- */
 export function DataTable({ caption, columns, rows, note }: { caption: string; columns: string[]; rows: ReactNode[][]; note?: ReactNode }) {
   return (
     <figure className="res-table">
-      {/* Visible title sits outside the scroll box so it never clips on phones; the caption names the table for screen readers. */}
       <p className="res-table-title" aria-hidden="true">{caption}</p>
       <div className="res-table-scroll" role="region" aria-label={caption} tabIndex={0}>
         <table>
@@ -198,7 +174,6 @@ export function DataTable({ caption, columns, rows, note }: { caption: string; c
   );
 }
 
-/** Soft grey note with a coloured square: a tip, a note or a "what this means for you". */
 export function Callout({ label = "Tip", tone = "sky", children }: { label?: string; tone?: Tone; children: ReactNode }) {
   return (
     <aside className="res-card-box res-callout" data-tone={tone} aria-label={label}>
@@ -208,7 +183,6 @@ export function Callout({ label = "Tip", tone = "sky", children }: { label?: str
   );
 }
 
-/** Inline call to action: one line of text and the "Take free assessment" link to /start (#82). */
 export function AssessmentCta({ slug, children }: { slug: string; children?: ReactNode }) {
   return (
     <div className="res-cta">
@@ -221,7 +195,6 @@ export function AssessmentCta({ slug, children }: { slug: string; children?: Rea
   );
 }
 
-/** Superscript citation that links to the n-th entry of meta.sources: <Cite n={2} /> renders [2]. */
 export function Cite({ n }: { n: number }) {
   return (
     <sup className="res-cite">

@@ -1,6 +1,3 @@
-// Question quality gates on a workbook run (spec #850, slice D). The generator asks them beside the solve check.
-// A failed gate rewrites the question once. After that, or when the request errors, the question stays and is flagged.
-// After 10 requests, more than 20% errors stop later requests for that run.
 import { decisionClient } from "@/lib/decision-client";
 import type { AiUsageTag } from "@/lib/ai-usage";
 import { activeQuestionGates, GATE_THRESHOLDS, GATE_THRESHOLD_VERSION, gateFlags, questionGateProbabilities, type GateInput, type QuestionGate } from "@/lib/workbook-gates";
@@ -8,7 +5,6 @@ import { activeQuestionGates, GATE_THRESHOLDS, GATE_THRESHOLD_VERSION, gateFlags
 export const GATE_OUTCOMES = ["pass", "flag", "unknown"] as const;
 export type GateOutcome = (typeof GATE_OUTCOMES)[number];
 
-/** One stored gate result. The first row at a call key stays. */
 export interface StoredQuestionGate {
   callKey: string;
   questionId: string;
@@ -20,7 +16,6 @@ export interface StoredQuestionGate {
   reason: string | null;
 }
 
-/** What the admin run page shows on a question that did not pass. */
 export interface QuestionGateMark {
   outcome: "flag" | "unknown";
   flags: string[];
@@ -34,9 +29,7 @@ export interface QuestionGateChecker {
 
 export interface QuestionGateRun {
   readonly model: string;
-  /** True once this run has stopped asking because too many requests errored. */
   readonly unavailable: boolean;
-  /** The stored row, a new row, or null when this run has stopped asking. */
   ask(key: string, input: GateInput, signal: AbortSignal): Promise<StoredQuestionGate | null>;
 }
 
@@ -50,13 +43,11 @@ const FLAG_REASON: Record<QuestionGate, string> = {
   uses_interest: "it does not use the child's interest",
 };
 
-/** The redo's reason for a flagged question. */
 export function gateReason(flags: readonly QuestionGate[]): string {
   const named = flags.map((flag) => FLAG_REASON[flag]);
   return `A quality gate flagged this question: ${named.join("; ")}. Write it again so it has exactly one right answer at this grade.`;
 }
 
-/** A flag on the page's first call is the one check redo. An error, or a flag after that call, keeps the question. */
 export function gateNeedsRewrite(callName: string, row: StoredQuestionGate): boolean {
   return row.outcome === "flag" && callName === "workbook_page";
 }
@@ -70,10 +61,6 @@ export function gateMark(row: StoredQuestionGate): QuestionGateMark | null {
   };
 }
 
-/**
- * The live checker: the decision client, asking only the gates the report marks on for its model. Null when decisions
- * are off or no gate is on. An errored request is `unknown`, not a throw, so the run can flag it and go on.
- */
 export function decisionGateChecker(env: Record<string, string | undefined>, usage?: AiUsageTag): QuestionGateChecker | null {
   if (usage && usage.feature !== "workbook_gate") return null;
   const client = decisionClient(env, undefined, { usage: { ...usage, feature: "workbook_gate" } });
@@ -102,7 +89,6 @@ export function decisionGateChecker(env: Record<string, string | undefined>, usa
   };
 }
 
-/** A run's gate results. Stored keys are not asked again. The outage guard counts every request of the run. */
 export function openQuestionGateRun(
   checker: QuestionGateChecker,
   stored: readonly StoredQuestionGate[],

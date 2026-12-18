@@ -8,11 +8,6 @@ import { stripe } from "@/lib/stripe";
 import { adminClient } from "@/lib/supabase-auth";
 import { sendQueuedWorkbookWelcome } from "@/lib/workbook-email-server";
 
-/**
- * The webhook's checkout seams (card-checkout.ts) on the live site, or null without the secret key or the Stripe key.
- * A saved card queues its welcome after the answer, as the thank-you page does (recordCardSaved); the welcome's send
- * key makes it once only.
- */
 export function liveCheckoutCards(): CheckoutCardSeams | null {
   const admin = adminClient();
   const client = stripe();

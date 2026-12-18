@@ -4,8 +4,6 @@ import { initializeLogger, type JobContext } from "@livekit/agents";
 import { DisconnectReason, RoomEvent } from "@livekit/rtc-node";
 import { childIdentity, voiceRoom } from "@/lib/maya-voice";
 
-// Run main's public job entry with fake storage, providers, SDK session and run. This binds the transport callbacks
-// to the public run methods. recovery.test.ts binds those same methods to the real call and close-origin records.
 const f = vi.hoisted(() => ({
   hangUp: vi.fn(async () => {}), childLeft: vi.fn(async () => {}), shutdown: vi.fn(async () => {}),
   get: vi.fn(), open: vi.fn(), session: vi.fn(),

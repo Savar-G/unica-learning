@@ -10,9 +10,6 @@ import { createSpendLedger, spendConfig, usdToMicros } from "@/lib/maya-spend";
 import { memorySpendStore } from "@/lib/maya-spend-memory";
 import { MAYA_PROVIDER } from "@/lib/maya-ai-route";
 
-// D-337: every OpenRouter request that carries a child's words for Maya (her model, the safety read, the free-talk review
-// and the call note) goes only to Anthropic and Azure, never to Google. Other AI features use the client's default route, which also leaves Google out (#900).
-
 const env = { MAYA_OPENROUTER_API_KEY: "test-key", AI_MODEL: "anthropic/claude-sonnet-5.5", NODE_ENV: "test" };
 const request = { name: "t", system: "s", content: [{ type: "text" as const, text: "x" }], schema: { type: "object" } };
 const P = "00000000-0000-4000-8000-0000000000a1", C = "00000000-0000-4000-8000-0000000000c1";
@@ -37,7 +34,6 @@ function meter() {
   return { ledger, store, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}` };
 }
 const signal = () => new AbortController().signal;
-/** The provider block of the one request a step sent. The answer's shape is not this test's concern. */
 async function sent(step: () => Promise<unknown>) {
   bodies = [];
   await step().catch(() => {});
@@ -47,7 +43,6 @@ async function sent(step: () => Promise<unknown>) {
 
 describe("Maya's OpenRouter route (no Google endpoints, D-337)", () => {
   it("sends Maya only to Anthropic and Azure (the companies the privacy page names), never to Google", () => {
-    // Azure is tried first (measured once, 2026-11-13); the order names no company outside `only`.
     expect(MAYA_PROVIDER).toEqual({ only: ["anthropic", "azure"], order: ["azure", "anthropic"], require_parameters: true });
     expect(MAYA_PROVIDER.order!.every((p) => MAYA_PROVIDER.only!.includes(p))).toBe(true);
   });

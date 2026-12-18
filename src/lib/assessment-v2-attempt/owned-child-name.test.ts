@@ -1,4 +1,3 @@
-// UNI-411: the resume page's saved-child name for a signed-in parent's own attempt, read only through that parent.
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -14,7 +13,6 @@ const CHILD = "44444444-4444-4444-8444-444444444444";
 type Row = Record<string, unknown>;
 type Tables = Record<string, Row[]>;
 
-/** A PostgREST stand-in for select().eq()...maybeSingle(), with an optional failure per table. */
 function fakeDb(tables: Tables, failing: string | null = null) {
   return {
     from(table: string) {

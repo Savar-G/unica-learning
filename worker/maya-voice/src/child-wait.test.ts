@@ -4,10 +4,6 @@ import { describe, expect, it } from "vitest";
 import { ATTR, childIdentity, JOIN_WAIT_MS, MIC_WAIT_MS, voiceRoom, type VoiceCallFacts } from "@/lib/maya-voice";
 import { waitForChild, type PresenceParticipant, type PresenceRoom } from "./child-wait";
 
-// When the worker counts the call's child as here (docs/maya-voice.md, "The child joins the room before the Connect
-// tap"): the child's microphone is published. A fake room with rtc-node's event names and timers the test moves. It
-// proves the rule and the waits; it does not prove what a real LiveKit room sends.
-
 const CALL = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -28,7 +24,6 @@ class FakeRoom extends EventEmitter {
 const child = (): PresenceParticipant => ({ identity: childIdentity(CHILD), attributes: { [ATTR.call]: CALL, [ATTR.parent]: PARENT, [ATTR.child]: CHILD }, trackPublications: new Map() });
 const stranger = (): PresenceParticipant => ({ identity: "child-somebody", attributes: {}, trackPublications: new Map([["TR_x", { source: TrackSource.SOURCE_MICROPHONE }]]) });
 
-/** Timers the test moves by hand. */
 function handTimers() {
   let now = 0;
   const due = new Map<number, { at: number; run: () => void }>();
@@ -63,7 +58,6 @@ describe("the child is here for the worker", () => {
     expect(await w.result()).toBeUndefined();
     room.publish(c, TrackSource.SOURCE_MICROPHONE);
     expect(await w.result()).toEqual({ child: c });
-    // The wait is over: no timer and no listener is left behind.
     expect(w.timers.pending()).toBe(0);
     expect(room.listenerCount(RoomEvent.TrackPublished) + room.listenerCount(RoomEvent.ParticipantConnected)).toBe(0);
   });
@@ -108,7 +102,6 @@ describe("the worker's waits", () => {
     const w = watch(room);
     w.timers.advance(JOIN_WAIT_MS - 1000);
     room.join(child());
-    // Past the join wait: the child is in the room, so the longer wait runs.
     w.timers.advance(MIC_WAIT_MS - 1);
     expect(await w.result()).toBeUndefined();
     w.timers.advance(1);
@@ -122,7 +115,6 @@ describe("the worker's waits", () => {
     room.join(c);
     w.timers.advance(MIC_WAIT_MS - 10);
     room.leave(c);
-    // The microphone wait is over; the join wait runs from the leave.
     w.timers.advance(JOIN_WAIT_MS - 1);
     expect(await w.result()).toBeUndefined();
     const again = child();

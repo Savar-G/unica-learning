@@ -5,13 +5,6 @@ import { afterEach, expect, it, vi } from "vitest";
 import { PREMADE_LIFE_MS, useDeskVoice, VoiceControls, VoiceLimit } from "./desk-voice";
 import type { DeskVoiceCall, DeskVoiceReply, VoiceUsage } from "@/lib/maya-voice-desk";
 
-// The desk makes the call when the microphone check opens, and joins its room before "Start the call"
-// (docs/maya-voice.md, "The child joins the room before the Connect tap"). Driven through the desk's hook and screen,
-// with a fake LiveKit room and a fake route that keeps the server's one rule that matters here: one live call per child
-// (index maya_calls_one_live_family_call), "busy" for a second one. What it proves: when the call is made, joined,
-// taken and cancelled, and what is sent. What it does not prove: real audio, a real microphone, a real tab that the
-// browser freezes, or the real route (src/lib/maya-voice-desk-server.test.ts covers the server).
-
 type Participant = { identity: string; kind: number; attributes: Record<string, string> };
 interface TestRoom {
   remoteParticipants: Map<string, Participant>;
@@ -22,7 +15,6 @@ interface TestRoom {
   localParticipant: { setMicrophoneEnabled: ReturnType<typeof vi.fn>; performRpc: ReturnType<typeof vi.fn> };
 }
 const rooms = vi.hoisted(() => [] as TestRoom[]);
-/** How the next room's connect behaves: at once, or not until the test lets it go. */
 const lk = vi.hoisted(() => ({ connect: [] as Array<"ok" | "hold">, held: [] as Array<() => void> }));
 vi.mock("livekit-client", () => {
   class Room {
@@ -46,24 +38,19 @@ vi.mock("livekit-client", () => {
 
 const USAGE: VoiceUsage = { usedSeconds: 600, leftSeconds: 1200, limitSeconds: 600, resetsAt: "2026-11-17T03:00:00.000Z", zone: "America/Vancouver" };
 
-/** The route in memory: the calls it made, which are live, and every request with its keepalive flag. */
 const server = {
   live: new Set<string>(),
   ended: new Set<string>(),
   tickets: 0,
   sent: [] as Array<{ type: string; id: string; keepalive: boolean }>,
-  /** Requests that get no answer (the network failed), by type. */
   lose: [] as string[],
-  /** Requests whose answer waits until the test lets it go, by type. */
   hold: [] as string[],
   held: [] as Array<() => void>,
-  /** The start's answer when the week is used or the server refuses. */
   refuse: null as DeskVoiceReply | null,
 };
 const view = (id: string, over: Partial<DeskVoiceCall> = {}): DeskVoiceCall => ({ id, revision: 1, ended: server.ended.has(id), transcript: [], batches: [], hint: 0, safetyMessage: null, mode: "voice", started: false, status: server.live.has(id) ? "live" : "ended", ...over });
 function route(body: { type: string; id: string }): DeskVoiceReply {
   const ticket = () => ({ url: "ws://fake", token: `t${++server.tickets}`, room: `maya-call-${body.id}`, identity: "child", expiresAt: "x" });
-  // The server counts a live call at its whole limit (10 minutes).
   const counted = { ...USAGE, usedSeconds: 1200, leftSeconds: 600 };
   switch (body.type) {
     case "start":
@@ -142,7 +129,6 @@ async function mount(opts: { strict?: boolean; mic?: "ok" | "none"; usage?: Voic
   const click = async (label: string) => { const b = button(label); expect(b, label).toBeDefined(); await act(async () => b!.click()); await settle(); };
   return { click, button, render };
 }
-/** Rooms still joined: every room the screen made and has not left. */
 const joined = () => rooms.filter((r) => r.connected.length > 0 && r.disconnect.mock.calls.length === 0);
 
 it("makes the call and its ticket when the microphone check opens, and joins the room with the microphone off", async () => {
@@ -153,12 +139,9 @@ it("makes the call and its ticket when the microphone check opens, and joins the
   expect(rooms[0].connected).toEqual(["ws://fake", "t1"]);
   expect(rooms[0].localParticipant.setMicrophoneEnabled).not.toHaveBeenCalled();
   expect(rooms[0].startAudio).not.toHaveBeenCalled();
-  // The screen is still the microphone check, and the minutes are the week before the call, not the server's count of
-  // the call made for the check at its whole limit.
   expect(host.textContent).toContain("Your microphone works.");
   expect(host.textContent).toContain("Calls20 minutes left this week");
 
-  // "Start the call" only goes live: no new start, no new ticket, no new room.
   await f.click("Start the call");
   expect(server.sent.map((s) => s.type)).toEqual(["start"]);
   expect(rooms).toHaveLength(1);
@@ -179,11 +162,9 @@ it("cancels a call made for the check after 60 s with no tap; Start the call the
   expect(rooms[0].disconnect).not.toHaveBeenCalled();
   await act(async () => { vi.advanceTimersByTime(1); });
   await settle();
-  // Cancel = leave the room and the route's cancel: the server holds no live call.
   expect(sentOf("cancel")).toEqual([{ type: "cancel", id: first, keepalive: false }]);
   expect(rooms[0].disconnect).toHaveBeenCalledOnce();
   expect(server.live.size).toBe(0);
-  // The screen still lets the child start.
   expect(host.textContent).toContain("Your microphone works.");
   expect(f.button("Start the call")?.hasAttribute("disabled")).toBe(false);
 
@@ -208,7 +189,6 @@ it("cancels the call made for the check when the child taps Not now, and opening
   expect(sentOf("cancel").map((s) => s.id)).toEqual([first]);
   expect(host.textContent).toContain("Call Maya");
 
-  // Opening the check again at once: no start goes until the cancel answered, so the second start is not "busy".
   await f.click("Call Maya");
   expect(sentOf("start")).toHaveLength(1);
   await act(async () => { server.held.forEach((go) => go()); });
@@ -227,7 +207,6 @@ it("reads and cancels this screen's own live call when a start answers busy, the
   const first = sentOf("start")[0].id;
   server.lose.push("cancel");
   await f.click("Not now");
-  // The cancel got no answer: the first call is still live on the server.
   expect(server.live).toEqual(new Set([first]));
 
   await f.click("Call Maya");
@@ -350,7 +329,6 @@ it("cancels it when the microphone fails, and Check again makes a new one once t
   expect(starts[1].id).not.toBe(first);
   expect(server.live).toEqual(new Set([starts[1].id]));
   expect(joined()).toHaveLength(1);
-  // Check again while that call is ready makes no other call.
   await f.click("Check again");
   expect(sentOf("start")).toHaveLength(2);
 });
@@ -415,14 +393,12 @@ it("joins the next call's room before Start the call after Back to my page, thou
   rooms[0].remoteParticipants.set(maya.identity, maya);
   await act(async () => rooms[0].emit("ParticipantConnected", maya));
   expect(host.textContent).toContain("On the call");
-  // The worker saved the end and left; its end message never came. The child's room is still joined.
   server.live.delete(first); server.ended.add(first);
   rooms[0].remoteParticipants.delete(maya.identity);
   await act(async () => rooms[0].emit("ParticipantDisconnected", maya));
   await settle();
   await f.click("Back to my page");
   await f.click("Call Maya");
-  // The first call's room is left, and the new call's room joins before the tap, with the microphone off.
   expect(rooms[0].disconnect).toHaveBeenCalled();
   expect(rooms).toHaveLength(2);
   expect(rooms[1].connected).toEqual(["ws://fake", "t2"]);
@@ -443,7 +419,6 @@ it("joins the next call's room before Start the call after a call that ended nor
   rooms[0].remoteParticipants.set(maya.identity, maya);
   await act(async () => rooms[0].emit("ParticipantConnected", maya));
   server.live.delete(first); server.ended.add(first);
-  // The worker's end message: the screen leaves the room itself.
   await act(async () => rooms[0].emit("DataReceived", new TextEncoder().encode(JSON.stringify({ ended: true, segment: 1 })), maya, 0, "maya.call"));
   await settle();
   expect(rooms[0].disconnect).toHaveBeenCalled();

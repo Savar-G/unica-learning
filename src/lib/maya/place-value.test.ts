@@ -1,4 +1,3 @@
-// B1a: the place-value derivation and the template evaluator, through their public interfaces. Synthetic numbers only.
 import { describe, expect, it } from "vitest";
 import { compileExpression, formatValue, EvaluationBudget } from "@/lib/workbook-curriculum/expression";
 import { checkQuestionPackage, type QuestionPackage } from "@/lib/question-package";
@@ -9,10 +8,8 @@ import { placeValueTeachingPackage } from "@/lib/maya-teaching/place-value";
 
 const int = (n: number | bigint): ExprValue => ({ num: BigInt(n), den: BigInt(1) });
 const names = (o: Record<string, number>) => new Map(Object.entries(o).map(([k, v]) => [k, int(v)] as const));
-/** As the generator's evaluator writes a value: Python's True and False for booleans. */
 const text = (v: ExprValue): string => (typeof v === "object" ? (v.den === BigInt(1) ? v.num.toString() : `${v.num}/${v.den}`) : typeof v === "boolean" ? (v ? "True" : "False") : v);
 
-/** A small seeded random number source, so the property tests are the same each run. */
 function seeded(seed: number) {
   let x = seed >>> 0;
   return () => ((x = (Math.imul(x, 1664525) + 1013904223) >>> 0) / 2 ** 32);
@@ -117,7 +114,6 @@ describe("placeValueTeachingPackage", () => {
     const made = placeValueTeachingPackage(stored);
     if (!("package" in made)) throw new Error(made.held);
     const p = made.package;
-    // Only Maya's own check knows the place-value kind; the default check leaves it "beyond code", as before (review of #738).
     expect(checkQuestionPackage(p).status).toBe("unsupported");
     expect(mayaPackageCheck(p).status).toBe("checked");
     expect(p.operation).toEqual({ kind: "place-value", operands: [785243], ask: "value", place: "ten thousands" });
@@ -126,7 +122,6 @@ describe("placeValueTeachingPackage", () => {
     for (const k of Object.keys(stored) as (keyof QuestionPackage)[]) {
       if (!["operation", "answer", "steps", "wrongAnswers", "easierExample"].includes(k)) expect(p[k]).toEqual(stored[k]);
     }
-    // The easier example: same ask, fewer digits, never the question's digit or answer.
     expect(p.easierExample?.operation).toMatchObject({ kind: "place-value", ask: "value" });
     expect(String((p.easierExample!.operation.operands as number[])[0]).length).toBeLessThanOrEqual(3);
     expect(p.easierExample!.answer).not.toEqual(p.answer!.value);
@@ -161,7 +156,6 @@ describe("the easier example never gives the answer away (brief lesson 11)", () 
       const answer = (p.answer!.value as { value: number }).value;
       const exNumber = (p.easierExample!.operation.operands as number[])[0];
       const exAnswer = (p.easierExample!.answer as { value: number }).value;
-      // Computed here, apart from the builder's own check.
       for (let j = 0; j <= 7; j++) {
         expect(exAnswer * 10 ** j, p.text).not.toBe(answer);
         expect(answer * 10 ** j, p.text).not.toBe(exAnswer);

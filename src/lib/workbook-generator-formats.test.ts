@@ -8,10 +8,6 @@ import { curriculumFor } from "@/lib/workbook-curriculum";
 import { generateWorkbook, type GeneratedQuestion, type GeneratedWorkbook } from "@/lib/workbook-generator";
 import { planLevel, planWorkbook, type WorkbookPlan } from "@/lib/workbook-plan";
 
-// The generator's formats with no operation and its pictures (#377), through generateWorkbook with the fake AI client:
-// places, order, compare, sequence, count, pattern, number-line and draw, and pictures beside stories. The AI gives
-// numbers and a picture kind; code computes every answer and every picture's numbers, and the checker runs.
-
 const BC = curriculumFor("bc")!;
 const WORKBOOK = "00000000-0000-4000-8000-0000000000a1";
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
@@ -35,7 +31,6 @@ const op = (kind: string, a: number, b: number) => ({ kind, operands: [num(a), n
 interface SlotAsked { slot: string; skills: string[] }
 const read = (r: AiJsonRequest) => JSON.parse((r.content[0] as { text: string }).text) as { slots: SlotAsked[] };
 
-/** An AI item with every field at its empty value: a format with no operation fills only its own fields. */
 function item(s: SlotAsked, format: string, over: Record<string, unknown> = {}) {
   return {
     slot: s.slot, skill: s.skills[0], difficulty: 1, text: "Look at the picture.", format, operation: null, wrongAnswers: [], easier: null,
@@ -43,7 +38,6 @@ function item(s: SlotAsked, format: string, over: Record<string, unknown> = {}) 
   };
 }
 
-/** An item with an operation, one wrong answer and an easier example. */
 function withOp(s: SlotAsked, format: string, operation: unknown, wrong: number, easier: unknown, over: Record<string, unknown> = {}) {
   return item(s, format, {
     operation, wrongAnswers: [{ value: num(wrong), cause: "count", description: "Counts one too many.", step: null }],
@@ -51,7 +45,6 @@ function withOp(s: SlotAsked, format: string, operation: unknown, wrong: number,
   });
 }
 
-/** A sound item for any slot: a carry addition. */
 const plain = (s: SlotAsked) => withOp(s, "write-number", op("add", 268, 157), 315, op("add", 48, 37));
 
 function deps(answer: (s: SlotAsked, r: AiJsonRequest) => unknown) {
@@ -71,7 +64,6 @@ async function draft(p: WorkbookPlan, answer: (s: SlotAsked, r: AiJsonRequest) =
   return result.draft;
 }
 
-/** Question 1 of the first day page of a U10 draft, from this AI item; every other slot gets a sound item. */
 async function first(make: (s: SlotAsked) => unknown, p = U10): Promise<GeneratedQuestion> {
   const d = await draft(p, (s) => (s.slot === "1.1" ? make(s) : plain(s)));
   return d.pages.find((x) => x.questions.length > 0)!.questions[0];
@@ -107,7 +99,6 @@ describe("places", () => {
     expect(blocks.check).toEqual({ status: "checked" });
     expect(blocks.package!.item!.figure).toEqual({ kind: "base-ten", hundreds: 0, tens: 4, ones: 7 });
     const frame = await first((s) => item(s, "places", { numbers: [num(14)], figure: "ten-frame" }));
-    // One number is one part, in one colour (round 6); the second frame fills past 10.
     expect(frame.package!.item!.figure).toEqual({ kind: "ten-frame", counters: [14] });
     expect(regions(frame)).toEqual([box("tens", 1, "tens"), box("ones", 4, "ones")]);
   });
@@ -269,7 +260,6 @@ describe("draw", () => {
 });
 
 describe("a full draft for the early levels", () => {
-  /** A teacher's pick for each skill of the U1, U4 and U7 plans; a slot's skills take turns by the item's number. */
   function teacher(slot: SlotAsked) {
     const skill = slot.skills[(Number(slot.slot.split(".")[1]) - 1) % slot.skills.length];
     const s = { ...slot, skills: [skill] };
@@ -282,7 +272,6 @@ describe("a full draft for the early levels", () => {
     if (is(/ten-and-ones/)) return item(s, "places", { numbers: [num(14)], figure: "ten-frame" });
     if (is(/order-numerals/)) return item(s, "order", { text: "Put them in order, least first.", numbers: [num(7), num(2), num(9)], direction: "up" });
     if (is(/compare|benchmarks/)) return item(s, "compare", { numbers: [num(3), num(8)], figure: "dots" });
-    // Even numbers count by 2s (the U7 plan spreads its skills over the days, #489).
     if (is(/even-odd/)) return item(s, "sequence", { sequence: { start: num(2), step: num(2), terms: 5, blanks: [3] } });
     if (is(/rote-count|number-sequence|count-to-20|skip-count|count-by-ones|count-on-back/)) {
       return item(s, "sequence", { sequence: { start: num(5), step: num(is(/skip/) ? 2 : 1), terms: 5, blanks: [3] } });
@@ -291,7 +280,6 @@ describe("a full draft for the early levels", () => {
     throw new Error(`the test has no item for ${skill}`);
   }
 
-  /** What a draft holds: its check kinds, item formats and picture kinds, and every not-checked reason. */
   function holds(d: GeneratedWorkbook) {
     const qs = d.pages.flatMap((p) => p.questions);
     const items = qs.map((q) => q.package!.item!);

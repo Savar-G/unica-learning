@@ -21,18 +21,19 @@ interface Equation {
 const bounds = { min: 1, max: 8 };
 const signed = (n: number) => n < 0 ? String(n) : `+${n}`;
 const factor = ([k, c]: Linear) => c === 0 ? "x" : `(${k === 1 ? "" : k}x${signed(c)})`;
-const polynomial = (a: number, b: number, c: number) => `${a === 1 ? "" : a}x^2${b === 0 ? "" : signed(b) + "x"}${c === 0 ? "" : signed(c)}`;
+const linear = (b: number) => b === 0 ? "" : b === 1 ? "+x" : b === -1 ? "-x" : signed(b) + "x";
+const polynomial = (a: number, b: number, c: number) => `${a === 1 ? "" : a}x^2${linear(b)}${c === 0 ? "" : signed(c)}`;
 
 function equation({ mode, size: n }: Question): Equation {
   switch (mode) {
     case "nonmonic":
-      return { prompt: `2x^2${signed(1 - 2 * n)}x-${2 * n + 1}=0`, first: [1, 1], second: [2, -2 * n - 1], common: 1 };
+      return { prompt: `2x^2${linear(1 - 2 * n)}-${2 * n + 1}=0`, first: [1, 1], second: [2, -2 * n - 1], common: 1 };
     case "square":
       return { prompt: `x^2+${2 * n}x+${n * n}=0`, first: [1, n], second: [1, n], common: 1 };
     case "mixed-signs":
       return { prompt: `x^2+x-${n * (n + 1)}=0`, first: [1, n + 1], second: [1, -n], common: 1 };
     case "zero-constant":
-      return { prompt: `x^2-${n}x=0`, first: [1, 0], second: [1, -n], common: 1 };
+      return { prompt: `x^2${linear(-n)}=0`, first: [1, 0], second: [1, -n], common: 1 };
     case "move-terms":
       return { prompt: `x^2=2x+${n * (n + 2)}`, first: [1, n], second: [1, -n - 2], common: 1 };
     case "expand":
@@ -60,10 +61,9 @@ function list({ mode, size }: Limits): Question[] {
   );
 }
 
-// Read the authored form and its size directly from the printed coefficients.
 const readers: Record<Mode, { pattern: RegExp; size(values: number[]): number }> = {
   nonmonic: {
-    pattern: /^2x\^2-([1-9]\d*)x-([1-9]\d*)=0$/,
+    pattern: /^2x\^2-([1-9]\d*)?x-([1-9]\d*)=0$/,
     size: ([linear, constant]) => constant === linear + 2 ? (linear + 1) / 2 : NaN,
   },
   square: {
@@ -75,7 +75,7 @@ const readers: Record<Mode, { pattern: RegExp; size(values: number[]): number }>
     size: ([constant]) => (Math.sqrt(1 + 4 * constant) - 1) / 2,
   },
   "zero-constant": {
-    pattern: /^x\^2-([1-9]\d*)x=0$/,
+    pattern: /^x\^2-([1-9]\d*)?x=0$/,
     size: ([linear]) => linear,
   },
   "move-terms": {
@@ -101,7 +101,7 @@ function readQuestion(equation: string): Question | null {
     const { pattern, size } = readers[mode];
     const match = pattern.exec(equation);
     if (!match) continue;
-    const n = size(match.slice(1).map(Number));
+    const n = size(match.slice(1).map(value => Number(value ?? 1)));
     return Number.isInteger(n) && n >= bounds.min && n <= bounds.max ? { mode, size: n } : null;
   }
   return null;
@@ -109,7 +109,7 @@ function readQuestion(equation: string): Question | null {
 
 export const quadraticFactor: Shape<Limits, Question> = {
   id: "quadratic.factor",
-  version: 1,
+  version: 2,
   answerKind: "quadratic-solutions",
   readLimits: (raw) =>
     readLimitsThat<Limits>(readLimitFields(raw, { size: bounds }, { mode: [...modes, "any"] }), (l) => list(l).length),
@@ -145,7 +145,6 @@ export const quadraticFactor: Shape<Limits, Question> = {
     const at = (x: number) => valueOf(explicit.replaceAll("x", `(${x})`));
     const zero = at(0), one = at(1), minus = at(-1);
     if (!zero || !one || !minus || [zero, one, minus].some((v) => v.bottom !== BigInt(1))) return null;
-    // The longest root of the generated forms is twice the largest size.
     const limit = 4 * bounds.max;
     const c = Number(zero.top);
     const b = Number(one.top - minus.top) / 2;

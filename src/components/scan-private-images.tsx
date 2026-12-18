@@ -3,7 +3,6 @@ import { useEffect, useState } from "react";
 import Image from "next/image";
 import { browserClient } from "@/lib/supabase-browser";
 
-/** Authenticated bytes only. No URLs or image bytes are stored in persistent browser storage. */
 export function ScanPrivateImages({ photo, numbers, cropsOnly = false }: { photo: string; numbers: number[]; cropsOnly?: boolean }) {
   const [images, setImages] = useState<Record<string, string>>({});
   const key = numbers.join(",");
@@ -25,7 +24,7 @@ export function ScanPrivateImages({ photo, numbers, cropsOnly = false }: { photo
         if (!r.ok) return;
         const bytes = await r.blob(); if (!live) return;
         const url = URL.createObjectURL(bytes); urls.push(url); setImages((current) => ({ ...current, [part]: url }));
-      } catch { /* An ended session or photo clears the private view. */ }
+      } catch { }
     }));
     return () => { clear(); auth.data.subscription.unsubscribe(); window.removeEventListener("pagehide", clear); };
   }, [photo, key, cropsOnly]);

@@ -1,6 +1,3 @@
-// Column addition: two numbers of 1 to 4 digits, the top one with at least as many digits as the other. A carry goes into
-// the next written column, so 4 digits have 3 carries at most. What the last column makes is written whole: its carry is
-// written, not carried. `zeroInSum` is a zero between the first digit and the ones of the sum (58 + 47 = 105).
 import { pick } from "../hash";
 import type { Answer, Step, StepMark } from "../contract";
 import {
@@ -11,12 +8,10 @@ import { wholeNumber, type Item, type Range, type Shape } from "./shape";
 
 export interface AddColumnLimits extends NumberLimits {
   sum: Range;
-  /** How many columns get a carry. */
   carries: Range;
   carryIntoTens: Range;
   carryIntoHundreds: Range;
   carryIntoThousands: Range;
-  /** A carry that a column makes only because it gets one (195 + 8). */
   carryChain: Word;
   zeroInSum: Word;
 }
@@ -30,7 +25,6 @@ export const addColumnRules = (l: AddColumnLimits): ColumnRules => ({
   ...numberRules(l), sign: "+", result: l.sum, passes: l.carries, passAt: [l.carryIntoTens, l.carryIntoHundreds, l.carryIntoThousands], chain: l.carryChain, zeroInside: l.zeroInSum,
 });
 
-/** One column: its digits (the lower number may have none there), the carry that it gets and what it makes. */
 interface Column { top: number; low: number | undefined; carry: number; value: number; isLast: boolean }
 
 function columns({ a, b }: AddColumnQuestion): Column[] {
@@ -44,12 +38,10 @@ function columns({ a, b }: AddColumnQuestion): Column[] {
   });
 }
 
-/** The answer is what the columns write. */
 const valueOf = (q: AddColumnQuestion): string => columns(q).map(({ value, isLast }) => String(isLast ? value : value % 10)).reverse().join("");
 const answer = (q: AddColumnQuestion): Answer => wholeNumber(valueOf(q));
 const item = (question: AddColumnQuestion): Item<AddColumnQuestion> => ({ question, answer: answer(question) });
 
-/** Reads the two printed rows as whole numbers and adds these, with no look at a column. */
 function solveAgain(rows: readonly string[]): Item<AddColumnQuestion> | null {
   const [top, low, ...more] = rows;
   if (more.length > 0 || !/^[1-9][0-9]{0,3}$/.test(top ?? "") || !/^\+[1-9][0-9]{0,3}$/.test(low ?? "") || low.length - 1 > top.length) return null;
@@ -60,7 +52,6 @@ function columnStep({ top, low, carry, value, isLast }: Column, place: number): 
   const first = low === undefined ? String(top) : `${top} + ${low} = ${top + low}`;
   const line = carry > 0 ? `${first}, plus ${carry} is ${value}` : first;
   const write = (digit: string, at: number): StepMark => ({ mark: "write", place: at, digit });
-  // A last column that only has its top digit says what it writes: a line with one number is the answer.
   if (isLast) return { text: line === String(top) ? `${line}, write ${top}` : line, marks: [...String(value)].reverse().map((digit, i) => write(digit, place + i)) };
   const ones = value % 10;
   return {
@@ -71,7 +62,6 @@ function columnStep({ top, low, carry, value, isLast }: Column, place: number): 
 
 const steps = (q: AddColumnQuestion): Step[] => [...columns(q).map(columnStep), { text: valueOf(q), marks: [] }];
 
-/** Two questions that differ only by the order of their numbers are equally hard: the longer number goes on top. */
 function difficulty(q: AddColumnQuestion): number {
   const all = columns({ a: Math.max(q.a, q.b), b: Math.min(q.a, q.b) });
   const carrying = all.filter(({ carry }) => carry > 0);

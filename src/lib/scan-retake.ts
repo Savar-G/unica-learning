@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { scanChecksAccess } from "@/lib/scan-marking-access";
 import { scanCropStore } from "@/lib/scan-crops-store";
+import type { RetakeCause } from "@/lib/scan-retake-cause";
 import { runScanCrops, type StoredScanCalibration } from "@/lib/scan-crops";
 
 type ScanDb = SupabaseClient<Database>;
@@ -32,11 +33,10 @@ export async function retakeCandidate(
   return { id: old.id, child: old.child_id, page: page.data.id, kind: check.data.state };
 }
 
-/** Run the placement check against the old photo's print, with only the new bytes and no durable crop writes. */
 export async function retakePlacement(
   db: ScanDb, parent: string, old: { id: string; child: string }, photo: string, bytes: Uint8Array,
-): Promise<"accepted" | "flat" | "unavailable"> {
-  if (!await scanChecksAccess(db, parent, process.env, { child: old.child })) return "accepted";
+): Promise<{ status: "accepted" | "unavailable" } | { status: "flat"; retakeCause?: RetakeCause }> {
+  if (!await scanChecksAccess(db, parent, process.env, { child: old.child })) return { status: "accepted" };
   const store = scanCropStore(db);
   let frame: ReturnType<typeof store.frame> | undefined;
   let calibration: StoredScanCalibration | null = null;
@@ -55,7 +55,9 @@ export async function retakePlacement(
       return state;
     },
   }, { parent, photo }, randomUUID());
-  if (preview.status === "ready" && preview.original) return "flat";
-  if (preview.status === "ready" || (preview.status === "unavailable" && preview.reason === "no-contract")) return "accepted";
-  return preview.status === "refused" && preview.reason !== "check-timeout" ? "flat" : "unavailable";
+  if (preview.status === "ready" && preview.original) return { status: "flat" };
+  if (preview.status === "ready" || (preview.status === "unavailable" && preview.reason === "no-contract")) return { status: "accepted" };
+  return preview.status === "refused" && preview.reason !== "check-timeout"
+    ? { status: "flat", retakeCause: preview.retakeCause }
+    : { status: "unavailable" };
 }

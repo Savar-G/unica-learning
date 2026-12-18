@@ -8,7 +8,6 @@ import { prepareFirstBookIssueBinding, type FirstBookAuthorityRecords } from "./
 import { REQUEST_KEY } from "./input";
 import type { FirstBookBinding, SavedFirstBook } from "./job";
 
-/** One checked-out connection to the primary database, held through commit. */
 export interface FirstBookConnection {
   query<Row extends object>(sql: string, values?: unknown[]): Promise<{ rows: Row[] }>;
 }
@@ -31,9 +30,6 @@ function grantMatches(db: FirstBookConnection, releaseId: string, ref: string, a
   ]);
 }
 
-/** Private reader for the explicit decision before allocation, and again under the binding fence.
- * Its connection and release come from the trusted server. Binding supplies a locked connection.
- */
 export function storedFirstBookAuthority(db: FirstBookConnection, releaseId: string): FirstBookAuthorityRecords {
   return {
     async plan(id) {
@@ -86,7 +82,6 @@ async function verifiedActor(session?: SessionIdentity) {
   return !error && isUuid(actor) ? actor : null;
 }
 
-/** A trusted operator verifies this session before reading decisions or reserving a book. */
 export async function verifiedFirstBookPublisherActor(operator: PublisherOperator): Promise<string | null> {
   const actor = await verifiedActor(operator.session);
   if (!actor || !operator.matchesDesignatedActor(actor)) return null;
@@ -118,7 +113,6 @@ function matchesSaved(candidate: NonNullable<Awaited<ReturnType<typeof prepareFi
     && inputPath === saved.inputPath && canonicalJson(candidate.approval) === canonicalJson(saved.approval);
 }
 
-/** The structural subset of pg.Pool used to check out and release the dedicated login. */
 interface PublisherPool {
   connect(): Promise<FirstBookConnection & { release(destroy?: boolean): void }>;
 }
@@ -137,7 +131,7 @@ function publisherRecords(db: FirstBookConnection, evidence: PublisherEvidence):
       && evidence.issue.childId === keys.childId && evidence.issue.requestKey === keys.requestKey ? evidence.issue : null,
     async freeze(id, version) {
       if (id !== evidence.freeze.release_id) return null;
-      // Postgres timestamps retain microseconds. A JS Date would round both versions.
+      // External (PostgreSQL / JS Date): PostgreSQL timestamptz preserves microseconds whereas JS Date truncates to milliseconds.
       return await yes(db, "select $1::timestamptz <= $2::timestamptz as ok",
         [evidence.freeze.level_version, version]) ? evidence.freeze : null;
     },
@@ -146,9 +140,6 @@ function publisherRecords(db: FirstBookConnection, evidence: PublisherEvidence):
   };
 }
 
-/** Supply a pg pool authenticated as workbook_first_book_publisher to the same primary
- * as the job's bank and reservation adapters. Wire this port into bindFirstBook.
- */
 export function firstBookPublisher(
   deps: Preparation & { pool: PublisherPool },
   grantRef: string,
@@ -163,7 +154,6 @@ export function firstBookPublisher(
     let discard = true;
     try {
       const result = await firstBookTransaction(db, async connection => {
-        // Reject an accidental owner or replica connection before opening the scoped records.
         if (!await yes(connection, `select session_user = 'workbook_first_book_publisher'
           and current_user = session_user and not pg_catalog.pg_is_in_recovery()
           and pg_catalog.current_setting('transaction_read_only') = 'off' as ok`, [])) return false;
@@ -183,10 +173,6 @@ export function firstBookPublisher(
   };
 }
 
-/** Owner-side operations. There is no default connection, public handler or service-role RPC.
- * The bank and reservation read adapters must use the same primary as the connection. The
- * family, bank and authority locks stay held while those reads and the immutable object read run.
- */
 export function firstBookOperations(deps: Preparation & {
   withConnection(run: (db: FirstBookConnection) => Promise<boolean>): Promise<boolean>;
 }) {
@@ -215,7 +201,6 @@ export function firstBookOperations(deps: Preparation & {
 
   return {
     bind,
-    /** Withdraw or supersede a grant. A successor to a withdrawn decision uses a fresh request. */
     async revoke(targetRef: string, grantRef: string): Promise<boolean> {
       if (!targetRef.trim() || !grantRef.trim()) return false;
       const actor = await verifiedActor();

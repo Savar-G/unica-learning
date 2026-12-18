@@ -3,12 +3,8 @@ import { BANKS, fillTemplate, type Question } from "@/lib/assessment";
 import { checkQuestionPackage } from "@/lib/question-package";
 import { SUPPORTED_ASSESSMENT_TEMPLATES, assessmentQuestionPackage, templateSkillName } from "@/lib/question-package-assessment";
 
-// The assessment adapter (#298): a stored assessment question becomes a question package only for the supported
-// templates; every other template is "content unavailable". Expected values are worked by hand.
-
 const TEST = "00000000-0000-4000-8000-000000000001";
 
-/** A stored question as the test keeps it, with the drawn numbers. */
 const stored = (templateId: string, values: Record<string, number>, prompt: string, answer: string, wrong: Question["wrong"]): Question => ({
   id: "s1-3", templateId, level: 2, strand: "O", format: "number", whiteboard: true,
   prompt, readAloud: prompt, values, answer, wrong,
@@ -87,7 +83,6 @@ describe("assessmentQuestionPackage", () => {
   });
 
   it("picks an easier example whose ones differ from the question's", () => {
-    // 36 + 17 has the ones 6 and 7, as the first example 26 + 7 does.
     const question = stored("2-add-2-digit", { a: 36, b: 17 }, "36 + 17 = ?", "53", [{ value: "43", misconception: "O3" }]);
     const result = assessmentQuestionPackage({ source: "assessment", assessmentId: TEST, questionId: "s1-3" }, question);
     expect(result.status === "found" && result.package.easierExample?.text).toBe("38 + 5 = ?");

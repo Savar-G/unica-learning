@@ -1,4 +1,3 @@
-// Builds scripts/assessment-bars.ts and runs it (UNI-311). See that file for what it simulates and checks.
 import { build } from "esbuild";
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";

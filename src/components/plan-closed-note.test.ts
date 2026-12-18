@@ -100,13 +100,11 @@ describe("the card leaves out the reason only when the note on the same page giv
   const failed: ParentPlan = { kind: "payment_failed" };
   const SENTENCE = "Your last payment did not go through.";
   const times = (html: string) => (text(html).match(/did not go through/g) ?? []).length;
-  /** The plan page: the note and the cards inside one view. */
   const planPage = (closed: ClosedPlan | null, plans: { name: string; plan: ParentPlan }[] = [{ name: "Leo", plan: failed }]) => renderToStaticMarkup(createElement(ParentPlanView, {
     zone, controls: true, pending: new Map(), closed,
     plans: plans.map(({ name, plan }, i) => ({ cardId: `${CARD}${i}`, childName: name, plan })),
     note: closed ? createElement(PlanClosedNote, { closed, on: "plan" }) : undefined,
   }));
-  /** The account page: the note, then the section that streams in with the same `closed`. */
   const accountPage = (closed: ClosedPlan | null, plans: { name: string; plan: ParentPlan }[] = [{ name: "Leo", plan: failed }]) => (closed ? words(closed, "account") : "") + renderToStaticMarkup(createElement(AccountBilling, {
     zone, closed, billing: { state: "loaded", invoices: { state: "loaded", invoices: [] }, plans: plans.map(({ name, plan }, i) => ({ childId: `c${i}`, firstName: name, cardId: `${CARD}${i}`, plan })) },
   }));
@@ -176,8 +174,6 @@ describe("planClosedFamily", () => {
   });
 });
 
-// #709: with PARENT_DASHBOARD_ENABLED on, a family whose plan stopped keeps the dashboard frame while Scan pages and Maya
-// close. It still reads why, in words that leave the dashboard out.
 describe("a stopped plan with the dashboard switch on (#709)", () => {
   const open = (closed: ClosedPlan, on: "home" | "plan" | "account") => text(renderToStaticMarkup(createElement(PlanClosedNote, { closed, on, dashboardOpen: true })));
   it("says Scan pages and Maya are closed, and never names the dashboard, on each page", () => {
@@ -195,7 +191,6 @@ describe("a stopped plan with the dashboard switch on (#709)", () => {
     f.marked = true;
     expect(await closedNoteFor("p", true)).toBeNull();
     f.closed = null; f.marked = false;
-    // (An open plan or no plan: planClosedFamily answers null, so no note with the switch either way.)
     expect(await closedNoteFor("p", true)).toBeNull();
     expect(await closedNoteFor("p", false)).toBeNull();
   });

@@ -1,4 +1,3 @@
-// #870 The Book 1 starting record (the baseline) of the approved version, on the admin run page.
 import { book1PendingText } from "@/lib/admin-book1-baselines";
 export type Book1BaselineStatus = { revision: number } & ({ state: "saved" | "not-yet" } | { state: "pending"; reason: string });
 

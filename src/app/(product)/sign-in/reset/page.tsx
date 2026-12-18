@@ -9,7 +9,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// Password reset by email (#63). Supabase sends the email through Resend; its link opens /auth/confirm.
 export default async function ResetPassword({ searchParams }: PageProps<"/sign-in/reset">) {
   const { expired } = await searchParams;
   return (

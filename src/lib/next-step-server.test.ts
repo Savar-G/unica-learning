@@ -2,12 +2,10 @@ import { storedPlacementFixture } from "./assessment-v2-attempt/stored-placement
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The card-link alert to Savar (#66, moved to the delivery module in #149). A BC parent chose a plan on the report, but
-// the card page cannot open (here: no Stripe key), so Savar gets an alert to email a link by hand. Supabase and Resend
-// are the system boundaries: a fake Supabase answers the reads and writes, and a stubbed network stands in for Resend.
 vi.mock("server-only", () => ({}));
+const newest = vi.hoisted(() => ({ lower: vi.fn() }));
+vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: newest.lower }));
 let db: SupabaseClient;
-/** Overrides for the fake database in the v2 card tests: the status answers in turn (an Error throws as a failed read), and every rpc seen. */
 let statusAnswers: (Record<string, unknown> | Error)[] = [];
 let registerAnswer: { status: number; body: unknown } | null = null;
 let rpcCalls: string[] = [];
@@ -28,7 +26,6 @@ vi.mock("@/lib/stripe", async (original) => {
   };
 });
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => db, sessionClient: async () => ({}), parentId: async () => PARENT }));
-/** Work the route schedules with after(); the test runs it when the route has answered. */
 let afterResponse: (() => unknown)[] = [];
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void afterResponse.push(task) }));
 
@@ -42,18 +39,17 @@ const PARENT = "5e55-parent";
 const REPORT = "7d9f3c4e-1111-4a2b-9c3d-0000000000aa";
 let familyPostal: string | null;
 let parentName: string;
-/** The v1 report row the fake answers for REPORT; null when the id is a v2 attempt's. */
 let v1Report: Record<string, unknown> | null;
-/** The v2 attempt row and the child row (UNI-324). */
 let attemptRow: Record<string, unknown> | null;
 let childRow: Record<string, unknown> | null;
-/** The card_setups writes, in order. */
 let currentReport: string | null;
 let cardWrites: Record<string, unknown>[];
 let cardRequests: string[];
 let parentCreatedAt: string;
 let waitlistRows: Map<string, Record<string, unknown>>;
 let waitlistFailNext: boolean;
+let newestAttempt: Record<string, unknown> | null;
+const NEWER = "9a1b2c3d-3333-4b2b-9c3d-0000000000ee";
 let existingBook: boolean;
 
 function fakeSupabase() {
@@ -86,6 +82,8 @@ function fakeSupabase() {
         if (url.pathname.endsWith("/rpc/report_event_key_for")) return json(checkoutEventKey);
         if (url.pathname.startsWith("/rest/v1/rpc/")) return json(null);
         if (url.pathname === "/rest/v1/reports") return json(v1Report ? [v1Report] : []);
+        if (url.pathname === "/rest/v1/assessment_v2_attempts" && !url.searchParams.has("id")) return json(newestAttempt ? [newestAttempt] : []);
+        if (url.pathname === "/rest/v1/bank_levels") return json([{ status: "draft" }]);
         if (url.pathname === "/rest/v1/assessment_v2_attempts") return json(attemptRow && url.searchParams.get("id") === `eq.${attemptRow.id}` ? [attemptRow] : []);
         if (url.pathname === "/rest/v1/children") return json(childRow && url.searchParams.get("parent_id") === `eq.${PARENT}` ? [childRow] : []);
         if (url.pathname === "/rest/v1/parents") return json([{ name: parentName, email: "priya@family.ca", postal: familyPostal, time_zone: null, created_at: parentCreatedAt }]);
@@ -129,6 +127,7 @@ async function chooseThePlan() {
 }
 
 beforeEach(() => {
+  newest.lower.mockReset().mockResolvedValue(null);
   afterResponse = [];
   statusAnswers = [];
   registerAnswer = null;
@@ -144,6 +143,7 @@ beforeEach(() => {
   cardWrites = [];
   waitlistRows = new Map();
   waitlistFailNext = false;
+  newestAttempt = null;
   existingBook = false;
   currentReport = null;
   cardRequests = [];
@@ -222,8 +222,27 @@ describe("the card-link alert to Savar", () => {
   });
 });
 
-// UNI-324: the card step of a v2 report. The id is the attempt's; the step opens in every Canadian province for a child
-// with a start topic, never for a "Clear" child, a check-in, or a US family while no USD price exists (R4).
+describe("an older report of a child since placed in Level 2", () => {
+  it("keeps an older report on the waitlist and saves its child's latest start with no card", async () => {
+    newestAttempt = { id: NEWER, result: { status: "placed", start: { levelId: "level-2", topicId: "2-1" } } };
+    expect(await startCard(PARENT, REPORT, "one", "email", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "invalid", status: 409 });
+    expect(await checkReportCard(PARENT, REPORT)).toEqual({ ok: false, error: "invalid", status: 409 });
+    const response = await waitlistRoute.POST(new Request("https://unica.test/api/account/waitlist", {
+      method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ report: REPORT }),
+    }));
+    expect(await response.json()).toEqual({ ok: true, state: "joined" });
+    expect(waitlistRows.get("child-1")).toMatchObject({ parent_id: PARENT, v2_attempt_id: NEWER, report_id: null });
+    expect(cardWrites).toEqual([]);
+  });
+
+  it("opens no card step when the newest test cannot be read", async () => {
+    newestAttempt = { id: NEWER, result: {} };
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    expect(await startCard(PARENT, REPORT, "one", "email", "https://unica.test", readV2ReportEnrolment)).toEqual({ ok: false, error: "store_failed", status: 502 });
+    expect(cardWrites).toEqual([]);
+  });
+});
+
 describe("the card step of a v2 report", () => {
   const ATTEMPT = "9a1b2c3d-2222-4b2b-9c3d-0000000000bb";
   const start = { levelId: "lvl-4", topicId: "4-7" };
@@ -264,6 +283,17 @@ describe("the card step of a v2 report", () => {
     expect(cardWrites).toEqual([]);
   });
 
+  it("writes no card for a Level 2 start, or for an earlier Level 4 report of a child since placed in Level 2 (UNI-383)", async () => {
+    v2("placed", BC, { result: { status: "placed", start: { levelId: "lvl-2", topicId: "2-7" }, gapTopics: [] } });
+    await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment);
+    expect(cardWrites).toEqual([]);
+    v2("placed", BC);
+    newest.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
+    await startCard(PARENT, ATTEMPT, "one", "account", "https://unica.test", readV2ReportEnrolment);
+    expect(newest.lower).toHaveBeenCalled();
+    expect(cardWrites).toEqual([]);
+  });
+
   it.each([
     ["another family's attempt", { parent_id: "other-parent" }],
     ["an unclaimed attempt", { parent_id: null, child_id: null }],
@@ -274,7 +304,6 @@ describe("the card step of a v2 report", () => {
     expect(cardWrites).toEqual([]);
   });
 
-  /** Both card routes, as the report page calls them: the status and body of each. */
   async function routes(report: string) {
     const post = (body: unknown) => new Request("https://unica.test/api/account/card", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const card = await cardRoute.POST(post({ report, plan: "one" }));
@@ -282,8 +311,6 @@ describe("the card step of a v2 report", () => {
     return { card: { status: card.status, body: await card.json() }, check: { status: check.status, body: await check.json() } };
   }
 
-  // R6: every country x v1 province pair through both routes. CAD needs positive evidence; (null, "other") is the
-  // reviewer's case: a US family's child added through Add child must not reach the Canadian card page.
   const grid = (["CA", "US", null] as const).flatMap((country) => (["BC", "AB", "SK", "MB", "ON", "other", null] as const).map((province) => [
     country, province, country === "CA" || (country === null && province !== null && province !== "other"),
   ] as const));
@@ -450,7 +477,6 @@ describe("the card step of a v2 report", () => {
     v2("placed", region, { id: newer });
     expect(await postWaitlist(newer)).toEqual({ status: 200, body: { ok: true, state: "already" } });
     expect(waitlistRows.size).toBe(1);
-    // The row keeps the attempt whose report showed the offer; a newer report's click finds it and changes nothing.
     expect(waitlistRows.get("child-9")).toEqual({ parent_id: PARENT, child_id: "child-9", report_id: null, v2_attempt_id: ATTEMPT, province: region.province });
     expect(afterResponse).toHaveLength(2);
     const routed = await routes(newer);
@@ -458,6 +484,36 @@ describe("the card step of a v2 report", () => {
     expect(routed.check.status).toBe(409);
     expect(rpcCalls).not.toContain("report_checkout_status");
     expect(cardWrites).toEqual([]);
+  });
+
+  it.each(["", "on"])("joins from an older report with the child's newest start, and never opens the card page (waitlist setting %j)", async (setting) => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", setting);
+    vi.stubEnv("EMAIL_FROM", "help@example.invalid");
+    vi.stubEnv("SIGNUP_NOTIFY_EMAIL", "team@example.invalid");
+    v2("placed", BC);
+    newestAttempt = { id: NEWER, result: { status: "placed", start: { levelId: "level-2", topicId: "2-20" } } };
+    newest.lower.mockImplementation((...args) => vi.importActual<typeof import("@/lib/lower-placement")>("@/lib/lower-placement").then((actual) => actual.lowerPlacement(args[0], args[1])));
+    resendAnswers(200, { id: "re_waitlist" });
+    const routed = await routes(ATTEMPT);
+    expect([routed.card.status, routed.check.status]).toEqual([409, 409]);
+    expect(await postWaitlist(ATTEMPT)).toEqual({ status: 200, body: { ok: true, state: "joined" } });
+    expect([...waitlistRows.values()]).toEqual([{ parent_id: PARENT, child_id: "child-9", report_id: null, v2_attempt_id: NEWER, province: "BC" }]);
+    for (const task of afterResponse) await task();
+    expect(resend).toHaveLength(2);
+    for (const { body } of resend) {
+      expect(String(body.text)).toContain(NEWER);
+      expect(String(body.text)).not.toContain(ATTEMPT);
+    }
+    expect(cardWrites).toEqual([]);
+  });
+
+  it("keeps the join with the report's own test when the newest one can't be read", async () => {
+    vi.stubEnv("REPORT_V2_WORKBOOK_WAITLIST", "on");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    v2("placed", BC);
+    newestAttempt = { id: NEWER, result: { status: "placed" } };
+    expect(await postWaitlist(ATTEMPT)).toEqual({ status: 200, body: { ok: true, state: "joined" } });
+    expect(waitlistRows.get("child-9")).toMatchObject({ child_id: "child-9", v2_attempt_id: ATTEMPT });
   });
 
   it.each([

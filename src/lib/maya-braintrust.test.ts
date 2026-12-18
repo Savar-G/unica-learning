@@ -3,7 +3,6 @@ import { composeAiObservers, observeAiCall, setAiObserver, type AiObserver } fro
 import { braintrustConfig, createMayaTracer, mayaTraceEnvironment, mayaTracerFromEnv, NOOP_TRACER, sampleRateOf, type BraintrustEvent, type BraintrustTarget, type BraintrustTransport, type TracerOptions } from "@/lib/maya-braintrust";
 import { braintrustHttpTransport } from "@/lib/maya-braintrust-http";
 
-// Maya's Braintrust traces with an in-memory sink: no network, no key.
 
 function memorySink(fail?: () => Promise<void>) {
   const sent: { target: BraintrustTarget; events: BraintrustEvent[] }[] = [];

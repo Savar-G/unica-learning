@@ -2,9 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { COPY_FIELDS, COPY_VERSION, anonymousTestCopy, type AnonymousTestCopy } from "@/lib/assessment";
 import { anonymousCopiesCsv, anonymousCopiesHref, anonymousCopiesJson, type AnonymousTestRow } from "@/lib/anonymous-copy-export";
 
-// The admins' export of the copies without names (#201, spec #181 story 18): CSV and JSON, test families left out unless
-// asked (D-099). The route answers 404 to anyone who is not a live admin.
-
 const copy = (over: Partial<AnonymousTestCopy> = {}): AnonymousTestCopy => ({
   ...anonymousTestCopy({
     id: "source-test", copied: false, testFamily: false, grade: 4, province: "BC", status: "completed", route: "stay", help: "no",
@@ -40,14 +37,12 @@ describe("the export of the copies without names", () => {
     expect(lines[0]).toContain('"Which is ""biggest"", 7, 70 or 700?"');
     expect(lines[0]).toContain('"[""7"",""70"",""700""]"');
     expect(lines[0]).toContain(",70,false,place-value,8000,");
-    // The question shown with no answer has empty cells for what the child did.
     expect(lines[1]).toContain(",1,s1-1,");
   });
 
   it("CSV: UTF-8 with a byte order mark, so Excel reads the bank's signs (D-118)", () => {
     const csv = anonymousCopiesCsv([{ id: "copy-a", copy: copy({ questions: [{ ...copy().questions[0], prompt: "6 × 4 − 3 ÷ 1" }] }) }], { includeTestFamilies: false });
     expect(csv.startsWith("\uFEFF")).toBe(true);
-    // Read back as a spreadsheet does: the bytes as UTF-8, the mark dropped.
     const read = new TextDecoder("utf-8").decode(new TextEncoder().encode(csv));
     expect(read.startsWith("copy_id,")).toBe(true);
     expect(read).toContain(",6 × 4 − 3 ÷ 1,");

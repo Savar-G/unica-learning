@@ -1,6 +1,3 @@
-// Day 7 page 4 (Practice 2) of the full U4 books of seeds ed6ecc9f and 19bacf2a, as generated at bfdae35 (the content
-// lane's seed audit): at its maximum, its practice in two grids of 3 and 2 rows. Their rows grew unevenly, 35 to 51 px and
-// 30 to 44 px apart. Regression pages for src/lib/workbook-layout-check-chromium.test.ts.
 import type { DraftPage, WorkbookDraft } from "@/lib/workbook-render";
 
 export const STRETCHED_BOOK: Omit<WorkbookDraft, "pages"> = {"id":"55555555-5555-4555-8555-000000000054","childId":"22222222-2222-4222-8222-222222222222","number":1,"levels":[4],"profileBuild":null};

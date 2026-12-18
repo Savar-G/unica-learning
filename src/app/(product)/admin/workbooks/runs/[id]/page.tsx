@@ -7,9 +7,6 @@ import { Book1Baseline } from "../../[id]/book1-baseline";
 import { InstructionsUsed } from "../../[id]/instructions-used";
 import { WhyThisBook } from "../../[id]/why-this-book";
 
-// #312: one "Prepare next workbook" run: its progress or its error, then its draft page by page (the page image beside
-// each question's data), then the audit log. ?only=attention shows only the pages that need attention; ?version=N shows
-// that saved version in the review (only the version on screen is loaded).
 export default async function WorkbookRunPage({ params, searchParams }: PageProps<"/admin/workbooks/runs/[id]">) {
   const admin = await requireAdmin();
   await connection();

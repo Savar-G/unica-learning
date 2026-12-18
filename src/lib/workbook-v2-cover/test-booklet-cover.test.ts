@@ -41,7 +41,6 @@ describe("the cover of the level test booklet (UNI-254)", () => {
     expect(plan.rows).toHaveLength(20);
     expect(plan.rows.map((r) => r.pages)).toEqual(Array.from({ length: 20 }, (_, i) => `${i + 1}`));
     expect(plan.rows[0].topic).toBe("2-1 · Invented topic 1");
-    // The cover's own layout places every part, going on to the inside back when the 20 rows need it.
     expect(planLayout(plan).tables.reduce((a, b) => a + b, 0)).toBe(20);
   });
 

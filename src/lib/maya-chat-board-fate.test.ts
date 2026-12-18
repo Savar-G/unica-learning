@@ -15,11 +15,6 @@ import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { checkTrace } from "@/lib/maya-trace";
 
-// B1 ("shown means shown") end to end, with the in-memory seams: the desk's own board session (src/lib/board-session.ts)
-// takes Maya's batches, the child's ink makes it skip one, the desk reports each batch's fate with the next message
-// (chatBoardFates), and the call's next brief counts only what the child saw. Voice: the worker's board log and a core
-// refusal reach the session the same way. A fake model; no network.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const WORKBOOK = "44444444-4444-4444-8444-444444444444";
@@ -49,7 +44,6 @@ const ok = (r: CallResult) => {
 };
 const isTrade = (b: Batch) => b.commands.some((c) => (c as { op?: string }).op === "regroup");
 
-/** The desk's board for a chat: the real board session, holding the board (no draft store). */
 function deskBoard() {
   let t = 0;
   return createBoardSession({ initial: createHistory(), restored: false, clock: () => (t += 50), wall: () => T0 + t, noStore: true });
@@ -60,7 +54,6 @@ describe("a chat counts only the drawings the child's board showed (B1)", () => 
     const s = setup();
     let view = ok(await s.calls.start({ kind: "chat", parentId: PARENT, childId: CHILD, childName: "Leah", grade: 3, package: PKG, startedBy: PARENT })).view;
     const board = deskBoard();
-    // The question goes on the desk's board, then the child writes across the whole board.
     expect(board.mayaReply(view.batches)).toBe(view.batches.length);
     board.handBack();
     expect(board.penDown([0.01, 0.01], false, 1000)).toBe(true);
@@ -70,14 +63,12 @@ describe("a chat counts only the drawings the child's board showed (B1)", () => 
     view = ok(await s.calls.input(view.id, view.revision, { type: "child", text: "I don't get 2 minus 8.", fates: chatBoardFates(board.view().history) }, "Leah")).view;
     const trade = view.batches.find(isTrade)!;
     expect(trade).toBeDefined();
-    // The desk refuses the trade: it would cover the child's ink. The board records it as skipped.
     board.mayaReply(view.batches);
     const fates = chatBoardFates(board.view().history);
     expect(fates).toContainEqual({ batchId: trade.transactionId, fate: "skipped" });
     expect(fates.filter((f) => f.fate === "shown").map((f) => f.batchId)).toEqual(view.batches.filter((b) => !isTrade(b)).map((b) => b.transactionId));
     s.advance(5);
     view = ok(await s.calls.input(view.id, view.revision, { type: "child", text: "I still don't get it.", fates }, "Leah")).view;
-    // The brief for that turn: the trade is neither drawn nor sent, so the kind offered it again, and it was drawn again.
     const brief = s.briefs.at(-1)!;
     expect(brief.drawn).not.toContain("trade:ones");
     expect(brief).not.toHaveProperty("sent");
@@ -98,11 +89,9 @@ describe("a chat counts only the drawings the child's board showed (B1)", () => 
     board.mayaReply(view.batches);
     s.advance(5);
     view = ok(await s.calls.input(view.id, view.revision, { type: "child", text: "I don't get 2 minus 8." }, "Leah")).view;
-    // No report: the next brief lists the trade as sent.
     s.advance(5);
     view = ok(await s.calls.input(view.id, view.revision, { type: "child", text: "12?" }, "Leah")).view;
     expect(s.briefs.at(-1)!.sent).toEqual(["trade:ones"]);
-    // The desk shows it: the next brief lists it as drawn.
     board.mayaReply(view.batches);
     s.advance(5);
     ok(await s.calls.input(view.id, view.revision, { type: "child", text: "12.", fates: chatBoardFates(board.view().history) }, "Leah"));
@@ -152,7 +141,6 @@ describe("a voice call counts only the drawings the child's screen showed (B1)",
     s.advance(5);
     const next = await call.child("I still don't get it.");
     const again = (next.boardCues ?? []).map((c) => c.batch).find(isTrade);
-    // Shown, so the trade is not drawn twice.
     expect(again).toBeUndefined();
     const second = await voice(setup());
     second.call.boardRefused?.([second.trade.transactionId]);

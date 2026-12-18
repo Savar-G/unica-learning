@@ -1,11 +1,5 @@
-// The width of a line of text, from the advance of each letter in the bundled font files (render/fonts/Geist-Regular.ttf,
-// Geist-Medium.ttf, Geist-SemiBold.ttf and Geist-Bold.ttf, 1000 units an em). The layout uses it where a line of words has
-// a place that it cannot make wider: the step lines of a worked example, the unit after the answer box of a word problem
-// and the title of a topic. The typesetter still measures every text it draws (checks/fit.ts); this only chooses a layout
-// that fits. text-width.test.ts reads the font files and fails when a letter here has another advance.
 import { FONT_FILES, PRINTED_ROLES, TYPE_ROLES, type FontFile, type TypeRoleName } from "../type-roles";
 
-/** The advance of each letter, in units of 1/1000 em, in the four Geist fonts that the layout measures. */
 export const GEIST_REGULAR_ADVANCES: Readonly<Record<string, number>> = {
   " ": 250, "!": 213, "\"": 346, "#": 478, "$": 629, "%": 802, "&": 620, "'": 178, "(": 274, ")": 274, "*": 430, "+": 558, ",": 201, "-": 419, ".": 201, "/": 480,
   "0": 663, "1": 384, "2": 619, "3": 613, "4": 615, "5": 626, "6": 593, "7": 524, "8": 604, "9": 593, ":": 297, ";": 297, "<": 544, "=": 540, ">": 544, "?": 559, "@": 906,
@@ -38,27 +32,18 @@ export const GEIST_BOLD_ADVANCES: Readonly<Record<string, number>> = {
   c: 598, d: 634, e: 605, f: 447, g: 634, h: 611, i: 281, j: 331, k: 647, l: 313, m: 900, n: 611, o: 618, p: 634, q: 634, r: 425, s: 570, t: 445, u: 607,
   v: 609, w: 849, x: 650, y: 586, z: 583, "{": 408, "|": 294, "}": 408, "~": 523, "×": 540, "÷": 564, "−": 544, "→": 794, "·": 236,
 };
-/** The tables by font file. */
 export const ADVANCE_TABLES: Readonly<Record<string, Readonly<Record<string, number>>>> = {
   "Geist-Regular.ttf": GEIST_REGULAR_ADVANCES, "Geist-Medium.ttf": GEIST_MEDIUM_ADVANCES, "Geist-SemiBold.ttf": GEIST_SEMIBOLD_ADVANCES, "Geist-Bold.ttf": GEIST_BOLD_ADVANCES,
 };
 
-/**
- * The most that a letter which the fonts can print (contract.ts, `isPrintable`) draws outside its advance box, to the left
- * or to the right, in units of 1/1000 em, in each bundled text font. The "j" of Geist Regular starts 5 units left of its
- * box, so a line that starts with it prints a little left of its rectangle. text-width.test.ts reads the glyph bounds of
- * the font files and fails when a number here differs from them.
- */
+// External (Geist TTF font metrics): glyphs such as 'j' have negative left sidebearings extending outside their advance box.
 export const GLYPH_OVERHANGS: Readonly<Record<string, number>> = {
   "Geist-Regular.ttf": 10, "Geist-Medium.ttf": 7, "Geist-SemiBold.ttf": 7, "Geist-Bold.ttf": 7,
   "GeistMono-Regular.ttf": 0, "GeistMono-SemiBold.ttf": 1, "GeistMono-Bold.ttf": 7,
 };
-/** A letter that a table does not hold counts as wide as one em: wider than every letter in it. */
 const UNKNOWN = 1000;
-/** Room for the kerning that Typst applies and this sum does not (a pair can add width), and for rounding. */
 const ROOM = 1.02;
 
-/** The width in points of `text` in the font of a table at `size` points, a little more than Typst draws it (`room`). */
 function tableWidth(table: Readonly<Record<string, number>>, text: string, size: number, room = ROOM): number {
   let units = 0;
   for (const letter of text) units += table[letter] ?? UNKNOWN;
@@ -67,13 +52,11 @@ function tableWidth(table: Readonly<Record<string, number>>, text: string, size:
 
 export const geistRegularWidth = (text: string, size: number): number => tableWidth(GEIST_REGULAR_ADVANCES, text, size);
 
-/** How far in points a letter of a role can print outside the advance boxes of its line: a font that is not bundled counts as the widest. */
 export function roleOverhang(role: TypeRoleName): number {
   const { font, size } = TYPE_ROLES[role];
   return ((GLYPH_OVERHANGS[`${font}.ttf`] ?? Math.max(...Object.values(GLYPH_OVERHANGS))) / 1000) * size;
 }
 
-/** A font of the family of the stacks, whose every letter has the advance of 600 units (type-roles.ts, STACK_DIGIT_PITCH). */
 const isMonospaced = (font: FontFile) => FONT_FILES[font].family === FONT_FILES[TYPE_ROLES[PRINTED_ROLES.stack].font].family;
 
 function roleWidth(text: string, role: TypeRoleName, room: number): number {
@@ -84,17 +67,6 @@ function roleWidth(text: string, role: TypeRoleName, room: number): number {
   return Infinity;
 }
 
-/**
- * The width in points of a line in a role, a little more than Typst draws it: a font of a table from its advances, a
- * monospaced font at 600 units a letter, each with the tracking of the role. A role in another font cannot be measured:
- * Infinity.
- */
 export const roleTextWidth = (text: string, role: TypeRoleName): number => roleWidth(text, role, ROOM);
 
-/**
- * The same with no room: the advances and the tracking alone. Typst drew each approved title of Level 3 from 1% to 2.5%
- * narrower than this, because the kerning of Geist mostly takes width away. A check that refuses content before the
- * drawings uses it, so that the room does not refuse a line that fits; the typesetter still measures every line that it
- * draws, and finds a line that a wider pair pushes out of its place.
- */
 export const roleAdvanceWidth = (text: string, role: TypeRoleName): number => roleWidth(text, role, 1);

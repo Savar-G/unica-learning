@@ -62,7 +62,6 @@ export const lineXIntercept: Shape<Limits, Question> = {
     const [x1, y1, x2, y2] = match.slice(1).map(Number);
     const run = x2 - x1;
     if (run < runs.min || run > runs.max || y1 - y2 !== run) return null;
-    // Solve y=0 directly by interpolating between the two printed points.
     const intercept = (x1 * y2 - x2 * y1) / (y2 - y1);
     return { question: { start: x1, run, tail: y2 }, answer: key(intercept) };
   },

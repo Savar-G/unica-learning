@@ -1,17 +1,10 @@
-// The practice suite's report as Braintrust experiment records (docs/maya-braintrust.md). One record per run: the
-// AI judge's dimensions (J01 to J09) and the teaching judge's (T01 to T10) as scores from 0 to 1 (the 0 to 3 score over
-// 3), pass as 1 or 0, the validity and failure codes, the versions, and the trace metrics. Never a turn's words or a
-// judge's reason: only codes, ids, numbers and model names. It reads the saved report, so the local report and the
-// exit code are as before. A --fake run is never exported.
 import type { BraintrustEvent, MayaTracer } from "@/lib/maya-braintrust";
 import type { PracticeReport } from "@/lib/maya-practice";
 
 type Run = PracticeReport["runs"][number];
 
 export interface PracticeExportOptions {
-  /** The experiment's name, such as the run folder's name. */
   name: string;
-  /** A --fake run: never exported. */
   fake: boolean;
   tracer: MayaTracer;
   now?: () => number;
@@ -45,7 +38,6 @@ function metricsOf(run: Run, start: number): Record<string, number> {
   return metrics;
 }
 
-/** The report's runs as experiment records. Pure. */
 export function practiceExperimentEvents(report: PracticeReport, createdAt: number): BraintrustEvent[] {
   const start = createdAt / 1000;
   return report.runs.map((run) => {
@@ -78,17 +70,12 @@ export function practiceExperimentEvents(report: PracticeReport, createdAt: numb
   });
 }
 
-/**
- * Queues the report's records and sends them within the tracer's time limit ("queued": a failed send is only counted in
- * tracer.dropped()). "skipped" for a --fake run or with tracing off. Never throws.
- */
 export async function exportPracticeReport(report: PracticeReport, options: PracticeExportOptions): Promise<"skipped" | "queued"> {
   if (options.fake || !options.tracer.enabled) return "skipped";
   try {
     options.tracer.logExperiment(options.name, practiceExperimentEvents(report, (options.now ?? Date.now)()));
     await options.tracer.flush();
   } catch {
-    // Export is never the run's problem.
   }
   return "queued";
 }

@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { alertReasonText, readCardAlerts } from "@/lib/card-alerts";
 
-// The admin's card alerts (UNI-360): plain words for each reason code, and the function's rows as the page reads them.
-
 describe("card alerts", () => {
   it("says what happened in plain words, with the reason when it is known", () => {
     expect(alertReasonText("no-price")).toBe("The report no longer offered a plan when the card came back: the child's region has no price yet (for example a US state).");

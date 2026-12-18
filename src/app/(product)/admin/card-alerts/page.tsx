@@ -11,9 +11,6 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: "/admin/card-alerts", title: "Admin: card alerts", description: "Admin area.", index: false });
 
-// Card alerts (UNI-360): a parent added a card after the report stopped offering a plan, so the site did not record it
-// and no plan starts from it. Every open alert first, then up to 200 resolved in the last 30 days. One admin-only call per load,
-// no polling. Test families follow the "Show test families" switch (D-313).
 export default async function CardAlertsPage() {
   const admin = await requireAdmin();
   const view = await loadTestFamilies(admin);

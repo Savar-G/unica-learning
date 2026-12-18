@@ -15,7 +15,6 @@ export const PARENT = "11111111-1111-4111-8111-111111111111";
 export const CHILD = "22222222-2222-4222-8222-222222222222";
 export const REVISION = "c".repeat(28);
 export const PAGE_SIZE = { width: 1275, height: 1650 };
-/** The full page matrix, written to SCAN_MATRIX_OUT: more pages and page sizes, and much slower. */
 export const FULL = !!process.env.SCAN_MATRIX_OUT;
 export const SIZE = { width: 1500, height: 1900 };
 
@@ -39,8 +38,6 @@ const tokenOf = (level: string, n: number) => `matrix${level}${String(n).padStar
 export function createScanBindingContext() {
   const engine = sharedChromiumPrintEngine();
   const templatePromise = fixedTemplateFonts().then((fonts) => workbookTemplate(fonts));
-  // Cache rendered pages by (level, days, count), and reuse a larger cached prefix for the same (level, days)
-  // so repeated tests in the same file never re-render the exact same workbook pages.
   const cache = new Map<string, Promise<Real[]>>();
 
   async function renderPages(level: ScanBindingLevel, days: string[], count: number): Promise<Real[]> {
@@ -91,7 +88,6 @@ export function createScanBindingContext() {
 export const available = (p: Real) => printContractForPhoto({ printedRevision: REVISION }, { printContract: p.contract }, { printedRevision: REVISION });
 export const calibrate = (photo: Raster, p: Real) => calibratePhoto({ photo, printed: p.grey, contract: available(p), pageLink: pageUrl(p.token), writing: p.writing });
 
-/** Calibration, then the sheet check among other pages, as the crop job asks them. */
 export function calibrateAmong(photo: Raster, p: Real, among: Raster[]) {
   const r = calibrate(photo, p);
   if (r.status !== "calibrated") return r;
@@ -105,18 +101,11 @@ export function written(p: Real, digit: (i: number) => number): Raster {
   return copy;
 }
 
-/** Paints over the page's printed QR code, wherever it really printed. */
 export function coverQr(r: Raster, p: Real): Raster {
-  // The footer's left corner in the real template, found from the image's own marks would be overkill: a test of the
-  // template as printed, so a generous box over the bottom left is enough.
   fillBox(r, p.contract.marks.points.bl.x + 20, p.contract.marks.points.bl.y - 150, 150, 120, 248);
   return r;
 }
 
-/**
- * The page with its QR code drawn again from the code's exact modules, each module edge rounded to whole pixels at
- * another phase: what another printer or another Chromium does with the template's crisp edges (Linux and macOS differ).
- */
 export function rounded(p: Real, phase: number, pitch?: number): Raster {
   const r = p.grey;
   const rgba = new Uint8ClampedArray(r.width * r.height * 4);
@@ -126,7 +115,6 @@ export function rounded(p: Real, phase: number, pitch?: number): Raster {
   const printed = found.location.topLeftCorner, printedPitch = (found.location.topRightCorner.x - printed.x) / size;
   const out: Raster = { ...r, data: r.data.slice() };
   for (let y = Math.floor(printed.y - 2 * printedPitch); y < Math.ceil(printed.y + (size + 2) * printedPitch); y++) for (let x = Math.floor(printed.x - 2 * printedPitch); x < Math.ceil(printed.x + (size + 2) * printedPitch); x++) out.data[y * r.width + x] = 255;
-  // With a whole number of pixels a module, the code is the same pixels on any machine, centred where it printed.
   const m = pitch ?? printedPitch;
   const tl = pitch ? { x: Math.round(printed.x + (size * (printedPitch - pitch)) / 2), y: Math.round(printed.y + (size * (printedPitch - pitch)) / 2) } : printed;
   const edge = (k: number, from: number) => Math.round(from + k * m + phase);

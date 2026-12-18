@@ -14,7 +14,6 @@ const photo: Omit<StackPhoto, "check"> = {
 
 describe("the stack's sheet-check version", () => {
   it.each([undefined, null, 0, "2", 1, 2])("counts a ready result with version %s only if it passed the current check", (sheetCheck) => {
-    // Disproved if an old or malformed ready result appears in Send's ready ids.
     const check = stackCheck({ state: "ready", printed_revision: REVISION, sheetCheck }, REVISION, true);
     const stack = buildStack({ photos: [{ ...photo, check }], pages: [], uploads: [], checks: true });
     expect(check).toBe(sheetCheck === 2 ? "ready" : "checking");

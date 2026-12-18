@@ -14,9 +14,6 @@ import { beforeThirdStage, checked } from "@/lib/assessment/scripted-child";
 import { answerQuestion, changeAnswer, doneChecking, finishTest, nextStep, recordBreak, startStates, type AttemptStore, type ChangeInput } from "@/lib/test-attempt";
 import { memoryAttemptStore, type MemoryTest } from "@/lib/test-attempt-memory";
 
-// The stage 2 lock and the third stage (D-282) through the test attempt module, against the in-memory store with the
-// clock passed in. Asha, grade 4 in BC, seed 7: stage 1 has 18 questions; the up form has 24, the down form 18; each third
-// stage has 8. Stage 2 of an up or down route waits on its grid; "Done checking" stores the record and goes on.
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const DAY = 24 * HOUR;
@@ -28,7 +25,6 @@ const ASHA = { grade: 4, province: "BC" } as const;
 type Script = (q: Question) => boolean;
 const wrongTo = (q: Question) => (q.format === "choice" ? q.choices!.find((c) => c !== q.answer)! : "9999");
 
-/** Asha's open test with every stage 1 and stage 2 answer in, stage 1 locked, and no stage 2 record: on the stage 2 grid. */
 function onGrid(script: Script, over: Partial<MemoryTest> = {}): MemoryTest {
   const test: StoredTest = storedTest(createSession(ASHA, 7));
   let session = restoreSession(test, []);
@@ -50,7 +46,6 @@ const rightBelowGrade: Script = () => false;
 const revisit = (q: Question, response: string): ChangeInput => ({ questionId: q.id, response, timeMs: 4_000, work: { png: null, text: "" }, workChanged: false });
 const at = T0 + 2 * HOUR;
 
-/** Answers the third stage, all right or all wrong, one by one through the module. */
 async function answerThird(memory: ReturnType<typeof family>, stage3Route: "up" | "down", isRight: boolean) {
   for (const [i, q] of memory.tests[0].test.stage3![stage3Route].entries()) {
     const done = await answerQuestion(memory.store, P1, "a1", { questionId: q.id, response: isRight ? q.answer : wrongTo(q), timeMs: 20_000, work: { png: null, text: "" } }, at + (i + 1) * MINUTE);
@@ -106,7 +101,6 @@ describe("a child who aces stage 2", () => {
 
   it("sets the third stage from the final stage 2 answers", async () => {
     const memory = family(onGrid(right));
-    // On the grid the child changes every higher-grade answer to a wrong one: no third stage.
     const form = memory.tests[0].test.stage2.up;
     for (const [i, q] of form.entries()) {
       if (q.level === 5) expect(await changeAnswer(memory.store, P1, "a1", revisit(q, wrongTo(q)), at + i * 1_000)).toMatchObject({ ok: true });
@@ -174,7 +168,6 @@ describe("the lock under real conditions", () => {
       ...memory.store,
       lockStage2: async (id, lock) => {
         tries++;
-        // Another tab changes answers in the gap: enough of them that the child no longer goes up.
         if (tries === 1) {
           for (const [i, q] of memory.tests[0].test.stage2.up.entries()) {
             if (q.level === 5) memory.tests[0].answers[18 + i] = { ...memory.tests[0].answers[18 + i], response: wrongTo(q), correct: false };

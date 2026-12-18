@@ -48,7 +48,6 @@ it("gives a closed family with a failed payment the way to pay, the cancel butto
   expect(out).toContain('Please <a href="/account/settings">update your card</a>.');
   expect(out).toContain("Cancel plan");
   expect(out).not.toContain("To update your card, email");
-  // The note gives the reason. The note is mocked here, so only the card's own sentence could say it.
   expect(out).not.toContain("did not go through");
 });
 

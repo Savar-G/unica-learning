@@ -2,7 +2,6 @@ import { answer, bad, budgetCaller } from "@/lib/budget-route";
 import { renameCategory } from "@/lib/budget-store";
 import { isUuid, parseCategoryName } from "@/lib/budget";
 
-// Renames one budget category (D-333). A category is never deleted. Admins only.
 export async function PATCH(request: Request, ctx: RouteContext<"/api/admin/budget/categories/[id]">) {
   const caller = await budgetCaller(request, { json: true });
   if (caller instanceof Response) return caller;

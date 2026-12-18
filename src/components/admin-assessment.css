@@ -1,8 +1,3 @@
-/* Assessment > Overview (admin-assessment.tsx), option B "Funnel first". Layout and the placement colours only: the type
-   comes from the admin's tiles, section heads, tables and chips (admin.css, admin-blocks.css). Spacing scale and 1 px
-   lines with 8 px corners, as everywhere in the admin. */
-
-/* ---------- the funnel: three tiles in one panel, then a line of what did not finish ---------- */
 .aa-funnel { margin: 0 0 var(--s5); padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
 .aa-funnel-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--s5); margin: 0; }
 .aa-funnel .aa-step { padding: 0; border: 0; border-radius: 0; box-shadow: none; }
@@ -14,7 +9,6 @@
 .aa-funnel-foot b { font-weight: 500; color: var(--ink); }
 .aa-funnel-time { margin-left: auto; }
 
-/* ---------- the placement colours ---------- */
 .aa-c-floor { background: var(--g2); }
 .aa-c-l1 { background: var(--g1); }
 .aa-c-l2 { background: var(--g4); }
@@ -26,7 +20,6 @@
 .aa-legend > span, .aa-grade-places li > span { display: inline-flex; align-items: center; gap: 6px; }
 .aa-legend i, .aa-grade-places i { flex: none; width: 10px; height: 10px; border-radius: 2px; }
 
-/* ---------- one card per grade ---------- */
 .aa-grades { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr)); gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .aa-grade { display: grid; align-content: start; gap: var(--s3); min-width: 0; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: #fff; font-size: 14px; }
 .aa-grade-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--s1) var(--s2); }
@@ -41,9 +34,7 @@
 .aa-grade-places li { display: flex; align-items: center; justify-content: space-between; gap: var(--s2); }
 .aa-grade-places b { font-weight: 500; font-variant-numeric: tabular-nums; }
 
-/* ---------- the two lists: side by side on a wide screen, stacked below ---------- */
 .aa-lists { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 0 var(--s5); align-items: start; margin-top: var(--s6); }
-/* stacked, the second list keeps a section gap above its head (the head is its section's first child, so it has none) */
 .aa-lists > section + section { margin-top: 0; }
 .aa-lists .adm-table td .adm-sub.aa-inline, .aa-inline { display: inline; }
 .aa-lists .aa-placed { min-width: 11em; }

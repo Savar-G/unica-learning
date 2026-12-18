@@ -1,39 +1,24 @@
-// Reads the outlines of a CFF font program: the one that a PDF embeds for the math font (FontFile3), and the pinned STIX Two
-// Math file that it is cut from. Typst embeds a subset of the font with its glyphs numbered anew (a CID-keyed CFF), so the
-// PDF check reads each glyph's outline itself: its painted extent, which no table of the PDF gives (the FontBBox is one box
-// for the whole font), and a print of its outline, which names the glyph of the pinned font that it is.
+// External (PDF / CFF / Typst): Typst embeds subsetted CID-keyed CFF math fonts with renumbered glyphs and PDF exposes only font-wide FontBBox, requiring CFF outline parsing.
 import { createHash } from "node:crypto";
 
-/** What is wrong with a font program, in plain words. */
 export class CffError extends Error {}
 const refuse = (what = "has a font program that cannot be read"): never => { throw new CffError(what); };
 
-/** The painted extent of a glyph in units of its em, with y up from its baseline. */
 export interface GlyphBounds { xMin: number; yMin: number; xMax: number; yMax: number }
 
-/**
- * A glyph of the font: its painted extent (null when it paints nothing) and the print of its outline. The print is the same
- * for the same outline, however the program writes it: with or without hints, widths or subroutines.
- */
 export interface CffGlyph { bounds: GlyphBounds | null; print: string }
 
 export interface CffFont {
-  /** How many units make the em: 1000 for STIX Two Math. */
   unitsPerEm: number;
-  /** The glyph that a PDF shows for a code of an Identity encoding (its CID), or null when the font has no such glyph. */
   glyphOfCode(code: number): CffGlyph | null;
-  /** The glyph with this number in the font program. */
   glyph(gid: number): CffGlyph | null;
-  /** The outline of the glyph with this number, as its program draws it. */
   segments(gid: number): Segment[] | null;
   glyphCount: number;
 }
 
-/** A point of an outline, and the parts of a path: each segment from the end of the one before it. */
 type P = readonly [number, number];
 export type Segment = { kind: "move"; to: P } | { kind: "line"; to: P } | { kind: "curve"; c1: P; c2: P; to: P };
 
-/** Reads bytes with bounds checks: a short program is refused, never read past its end. */
 class Bytes {
   constructor(readonly data: Uint8Array) {}
   u8(at: number): number { return at >= 0 && at < this.data.length ? this.data[at] : refuse(); }
@@ -48,7 +33,6 @@ class Bytes {
   slice(from: number, to: number): Uint8Array { return from >= 0 && to <= this.data.length && from <= to ? this.data.subarray(from, to) : refuse(); }
 }
 
-/** An INDEX of a CFF: its items and where it ends. */
 function readIndex(b: Bytes, at: number): { items: Uint8Array[]; end: number } {
   const count = b.u16(at);
   if (count === 0) return { items: [], end: at + 2 };
@@ -63,7 +47,6 @@ function readIndex(b: Bytes, at: number): { items: Uint8Array[]; end: number } {
 type Dict = Map<number, number[]>;
 const ESCAPED = 1200;
 
-/** A DICT of a CFF: each operator (12 x as 1200 + x) with its operands. */
 function readDict(data: Uint8Array): Dict {
   const b = new Bytes(data);
   const dict: Dict = new Map();
@@ -78,7 +61,6 @@ function readDict(data: Uint8Array): Dict {
     } else if (b0 === 28) { operands.push(b.i16(at + 1)); at += 3; }
     else if (b0 === 29) { operands.push(b.u32(at + 1) | 0); at += 5; }
     else if (b0 === 30) {
-      // A real number in nibbles: digits, a point, an exponent and a minus, to the end nibble.
       let text = "";
       for (at++; ; at++) {
         const byte = b.u8(at);
@@ -103,7 +85,6 @@ function readDict(data: Uint8Array): Dict {
 const one = (dict: Dict, op: number): number | undefined => dict.get(op)?.[0];
 const subrBias = (count: number) => (count < 1240 ? 107 : count < 33900 ? 1131 : 32768);
 
-/** The local subroutines of a Private DICT, which starts at `at`. */
 function privateSubrs(b: Bytes, dict: Dict): Uint8Array[] {
   const [size, at] = dict.get(18) ?? refuse();
   const own = readDict(b.slice(at, at + size));
@@ -114,7 +95,6 @@ function privateSubrs(b: Bytes, dict: Dict): Uint8Array[] {
 const DEFAULT_MATRIX = [0.001, 0, 0, 0.001, 0, 0];
 const multiply = (a: readonly number[], m: readonly number[]) => [a[0] * m[0] + a[1] * m[2], a[0] * m[1] + a[1] * m[3], a[2] * m[0] + a[3] * m[2], a[2] * m[1] + a[3] * m[3], a[4] * m[0] + a[5] * m[2] + m[4], a[4] * m[1] + a[5] * m[3] + m[5]];
 
-/** The em of a font matrix that only scales, the same on both axes; any other matrix is refused. */
 function unitsOf(matrix: readonly number[]): number {
   const [a, b, c, d, e, f] = matrix;
   const close = (x: number, y: number) => Math.abs(x - y) <= 1e-9 * Math.max(1, Math.abs(y));
@@ -122,7 +102,6 @@ function unitsOf(matrix: readonly number[]): number {
   return Math.round(1 / a);
 }
 
-/** Reads a CFF font program (a FontFile3 of a PDF, or the CFF table of an OpenType file). */
 export function readCff(data: Uint8Array): CffFont {
   const b = new Bytes(data);
   if (b.u8(0) !== 1) refuse();
@@ -138,7 +117,6 @@ export function readCff(data: Uint8Array): CffFont {
   const topMatrix = top.get(ESCAPED + 7);
   const isCid = top.has(ESCAPED + 30);
 
-  // The subroutines and the em of each glyph: one Private DICT for a font with names, and one per font DICT for a CID font.
   let fdOf: (gid: number) => number = () => 0;
   let fonts: { subrs: Uint8Array[]; units: number }[];
   if (isCid) {
@@ -164,7 +142,6 @@ export function readCff(data: Uint8Array): CffFont {
   const units = fonts[0]?.units ?? refuse();
   if (fonts.some((f) => f.units !== units)) refuse("has a font program whose glyphs have ems of more than one size");
 
-  // The CID of each glyph of a CID font, from its charset; glyph 0 is CID 0.
   const gidOfCid = new Map<number, number>();
   if (isCid) {
     const at = one(top, 15) ?? refuse();
@@ -203,12 +180,10 @@ export function readCff(data: Uint8Array): CffFont {
     glyphCount: count,
     glyph,
     segments,
-    // A PDF shows the glyphs of a CID font by their CIDs, and those of a font with names by their numbers.
     glyphOfCode: (code) => glyph(isCid ? gidOfCid.get(code) ?? -1 : code),
   };
 }
 
-/** The CFF table of an OpenType file with CFF outlines. */
 export function openTypeTable(data: Uint8Array, tag: string): Uint8Array | null {
   const b = new Bytes(data);
   const tables = b.u16(4);
@@ -223,14 +198,9 @@ export function openTypeTable(data: Uint8Array, tag: string): Uint8Array | null 
   return null;
 }
 
-/** How deep subroutines may call each other: 10 in the Type 2 specification. */
 const MAX_DEPTH = 10;
 const MAX_OPERANDS = 48;
 
-/**
- * The outline that a Type 2 charstring draws: its segments, from (0, 0). Hints, the width and subroutines are read and
- * left out. An operator that no outline of a book needs (arithmetic, an accent from two glyphs) is refused.
- */
 export function runCharString(program: Uint8Array, globals: readonly Uint8Array[], locals: readonly Uint8Array[]): Segment[] {
   const segments: Segment[] = [];
   let stack: number[] = [];
@@ -239,7 +209,6 @@ export function runCharString(program: Uint8Array, globals: readonly Uint8Array[
   let widthRead = false;
   let ended = false;
   let open = false;
-  /** The first operator that clears the stack may have the width of the glyph before its operands: one more than it takes. */
   const width = (extra: boolean) => { if (!widthRead && extra) stack.shift(); widthRead = true; };
   const moveTo = (dx: number, dy: number) => { x += dx; y += dy; segments.push({ kind: "move", to: [x, y] }); open = true; };
   const lineTo = (dx: number, dy: number) => { if (!open) refuse(); x += dx; y += dy; segments.push({ kind: "line", to: [x, y] }); };
@@ -269,7 +238,6 @@ export function runCharString(program: Uint8Array, globals: readonly Uint8Array[
       switch (b0) {
         case 1: case 3: case 18: case 23: width(s.length % 2 === 1); stems += s.length >> 1; stack = []; break;
         case 19: case 20: {
-          // A mask after stems with no operator of their own: the operands are vertical stems.
           if (s.length > 0) { width(s.length % 2 === 1); stems += stack.length >> 1; }
           widthRead = true;
           at += (stems + 7) >> 3;
@@ -304,7 +272,6 @@ export function runCharString(program: Uint8Array, globals: readonly Uint8Array[
           break;
         }
         case 26: case 27: {
-          // vvcurveto and hhcurveto: an odd first operand moves the first curve across.
           let i = 0;
           let first = 0;
           if (s.length % 4 === 1) { first = s[0]; i = 1; }
@@ -318,7 +285,6 @@ export function runCharString(program: Uint8Array, globals: readonly Uint8Array[
           break;
         }
         case 30: case 31: {
-          // vhcurveto and hvcurveto: curves that start upright and flat by turns; a last odd operand ends the last curve across.
           const n = s.length;
           if (n < 4 || !(n % 8 === 0 || n % 8 === 1 || n % 8 === 4 || n % 8 === 5)) refuse();
           let vertical = b0 === 30;
@@ -339,7 +305,6 @@ export function runCharString(program: Uint8Array, globals: readonly Uint8Array[
         }
         case 11: return false;
         case 14: {
-          // An endchar with four operands draws an accented glyph from two others (seac), which no notation needs.
           if (stack.length === 1 || stack.length === 5) { if (!widthRead) stack.shift(); }
           if (stack.length !== 0) refuse();
           ended = true;
@@ -373,9 +338,7 @@ export function runCharString(program: Uint8Array, globals: readonly Uint8Array[
   return segments;
 }
 
-/** The values of t in (0, 1) where one coordinate of a cubic Bézier curve turns: where its derivative is zero. */
 function turns(p0: number, p1: number, p2: number, p3: number): number[] {
-  // The derivative is 3 (a t² + b t + c).
   const a = -p0 + 3 * p1 - 3 * p2 + p3;
   const b = 2 * (p0 - 2 * p1 + p2);
   const c = p1 - p0;
@@ -392,10 +355,6 @@ const at = (p0: number, p1: number, p2: number, p3: number, t: number) => {
   return u * u * u * p0 + 3 * u * u * t * p1 + 3 * u * t * t * p2 + t * t * t * p3;
 };
 
-/**
- * The painted extent of an outline: the ends of its segments and the turning points of its curves. A move that no segment
- * follows paints nothing. Control points off the curve are not ink, so they are not in it.
- */
 export function boundsOf(segments: readonly Segment[]): GlyphBounds | null {
   let box: GlyphBounds | null = null;
   const add = (px: number, py: number) => {
@@ -418,10 +377,6 @@ export function boundsOf(segments: readonly Segment[]): GlyphBounds | null {
 
 const show = (n: number) => String(Math.round(n * 1000) / 1000);
 
-/**
- * The print of an outline: a hash of its segments, in its own units, with each move that a segment follows. Two programs
- * that draw one outline give one print, and another outline gives another.
- */
 export function printOf(segments: readonly Segment[]): string {
   const parts: string[] = [];
   let pending: P | null = null;

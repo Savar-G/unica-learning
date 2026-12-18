@@ -18,7 +18,6 @@ const ERRORS: Record<string, string> = {
   correction_conflict: "This correction was already sent with different details. Reload before you correct it.",
   time_unchanged: "Enter a different delivery time to make a correction.",
 };
-/** `heading`: the level of its heading, h3 inside the workbook page's print and ship steps. */
 export function WorkbookDelivery({ workbookId, childId, number, timeZone, receipt, actor, heading: Heading = "h2" }: {
   workbookId: string; childId: string; number: number; timeZone: FamilyZone; receipt: DeliveryReceipt | null; actor?: string | null; heading?: "h2" | "h3";
 }) {

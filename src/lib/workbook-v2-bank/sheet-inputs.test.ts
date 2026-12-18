@@ -3,8 +3,6 @@ import { addToday, editQuestions, reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type R
 import { editSheet } from "./freeze.fixtures";
 import { sheetInputsOf, sheetSnapshot } from "./sheet-inputs";
 
-// The inputs hash of a sheet's pages: it follows what the pages show, word problems included, and not the sheet's place.
-
 let world: ReviewWorld;
 beforeEach(async () => { world = await reviewWorld(); });
 const hashes = async () => {

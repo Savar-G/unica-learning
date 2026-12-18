@@ -42,7 +42,6 @@ it.each(["child", "parent", "route"])("removes old results at the %s boundary an
   await showHistory();
   await act(async () => pending[0](Response.json(listing())));
   expect(host.textContent).toContain("Workbook 2");
-  // A filter starts another old-context request without waiting for a timer.
   await act(async () => { const select = host.querySelector("select")!; select.value = "review"; select.dispatchEvent(new Event("change", { bubbles: true })); });
   if (boundary === "route") fake.pathname = "/account/scan";
   await act(async () => root.render(createElement(ScanHistory, { parent: boundary === "parent" ? "new-parent" : "parent", child: boundary === "child" ? "new-child" : "child" })));

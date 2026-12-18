@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { applyBatch, boardPaths, boardView, createScene, type BoardPath, type Scene, type TimedPath } from "@/lib/board";
 import { finishedFrame, fitView, frameAt, pageAt, pathData, reveal, timeline, type PlayStep } from "@/lib/board-svg";
 
-// The web renderer's pure part (#319): Maya's board paths as SVG path data, and the playback of drawn strokes as a pure
-// function of the time since playing started. No DOM: the React component only paints what these return.
-
 describe("SVG path data", () => {
   it("draws a stroke as one open polyline, in thousandths of the board width", () => {
     expect(pathData([[0.1, 0.2], [0.35, 0.2], [0.3504, 0.41234]])).toBe("M100 200L350 200L350.4 412.3");
@@ -15,7 +12,6 @@ describe("SVG path data", () => {
   });
 });
 
-/** A stroke of Maya's, as the core returns it: only what the playback reads matters here. */
 let painted = 0;
 function stroke(id: string, startMs: number, durationMs: number, layer: BoardPath["layer"] = "math"): TimedPath {
   return {
@@ -43,7 +39,6 @@ function stroke(id: string, startMs: number, durationMs: number, layer: BoardPat
 const shown = (frame: ReturnType<typeof frameAt>) => frame.map((f) => [f.path.id, f.progress]);
 
 describe("playback", () => {
-  // Two batches as the core returns them: times start at 0 in each batch.
   const steps = [{ drawn: [stroke("a", 0, 100), stroke("b", 140, 100)] }, { drawn: [stroke("c", 0, 200)] }];
 
   it("plays batches one after another, with a pause between them", () => {
@@ -73,7 +68,6 @@ describe("playback", () => {
 
   it("takes strokes away when a later batch erases them (an undo or a clear)", () => {
     const t = timeline([...steps, { drawn: [], erased: ["c"] }, { drawn: [stroke("d", 0, 100)] }], { gapMs: 300 });
-    // The erasing batch starts at 740 + 300 = 1040; the next one at 1340.
     expect(shown(frameAt(t, 1039))).toEqual([["a", 1], ["b", 1], ["c", 1]]);
     expect(shown(frameAt(t, 1040))).toEqual([["a", 1], ["b", 1]]);
     expect(shown(frameAt(t, Infinity))).toEqual([["a", 1], ["b", 1], ["d", 1]]);
@@ -130,7 +124,6 @@ describe("27 + 39 from the board core", () => {
     const end = frameAt(t, t.durationMs);
     expect(end.every((f) => f.progress === 1)).toBe(true);
     expect(end.map((f) => f.path.id)).toEqual(finishedFrame(boardPaths(scene), boardView(scene).page).map((f) => f.path.id));
-    // The highlight came and went: it is not on the finished board.
     expect(end.some((f) => f.path.objectId === "ones")).toBe(false);
   });
 
@@ -171,7 +164,6 @@ describe("paint order after an undo", () => {
     const end = frameAt(t, t.durationMs).map((f) => f.path.id);
     const reload = finishedFrame(boardPaths(scene), boardView(scene).page).map((f) => f.path.id);
     expect(end).toEqual(reload);
-    // The red circle came first, so the blue one is painted over it.
     const circles = end.filter((id) => id.startsWith("red") || id.startsWith("blue"));
     expect(circles.map((id) => id.split(":")[0])).toEqual(["red", "blue"]);
   });
@@ -179,7 +171,6 @@ describe("paint order after an undo", () => {
 
 describe("board pages", () => {
   const sum = (id: string, top: string, place: unknown) => [{ op: "columns", id, operation: "add", operands: [{ id: "top", value: top }, { id: "bottom", value: "39" }], place }];
-  // Three stacked sums fill page 1; the fourth goes to page 2. Then Maya points back at the first sum.
   const BATCHES = [
     sum("a", "27", { region: "main" }),
     sum("b", "28", { below: "a" }),
@@ -221,7 +212,6 @@ describe("board pages", () => {
     expect(pages(frameAt(t, pageTwoStarts + 1))).toEqual([2]);
   });
 
-  /** Applies batches, each with the board's view after it, as the preview and the call screen give them to playback. */
   function apply(batches: unknown[][]): { scene: Scene; steps: PlayStep[] } {
     let scene = createScene();
     const steps: PlayStep[] = [];
@@ -233,7 +223,6 @@ describe("board pages", () => {
     });
     return { scene, steps };
   }
-  /** The middle of a stroke's drawing time. */
   const midway = (t: ReturnType<typeof timeline>, match: (p: BoardPath) => boolean) => {
     const s = t.strokes.find((x) => match(x.path))!;
     return (s.startMs + s.endMs) / 2;

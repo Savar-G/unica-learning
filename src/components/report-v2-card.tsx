@@ -4,6 +4,7 @@ import { ReportPrintMenu } from "@/components/report-print-menu";
 import { ReportPrintQr } from "@/components/report-print-qr";
 import { ReportWorkbookPreview } from "@/components/report-workbook-preview";
 import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
+import { reportSampleWorksheets } from "@/lib/report-sample-worksheets";
 import { fillWording, fixedWording } from "@/lib/report-wording";
 import type { ReactNode } from "react";
 import type { ReportCardView } from "@/lib/assessment-v2-report/card-view";
@@ -12,20 +13,6 @@ import { ReportCardLayout, ReportRoadTopics } from "@/components/report-v2-card-
 import { ReportCardSection } from "@/components/report-v2-section";
 import { ReportPlanWaitlist, type ReportPlanWaitlistState } from "@/components/report-plan-waitlist";
 import "./report-v2-print.css";
-
-// Generic exercises from the report illustration, separate from the owned workbook preview.
-const SAMPLE_WORKSHEETS = [
-  {
-    title: "Adding three fractions",
-    example: "1/2 + 1/4 + 1/8 = 7/8",
-    exercises: ["1/3 + 1/6 + 1/2", "1/4 + 1/8 + 1/2", "2/5 + 1/10 + 1/2", "1/6 + 1/3 + 1/4", "3/8 + 1/4 + 1/8"],
-  },
-  {
-    title: "Adding mixed numbers",
-    example: "1 1/2 + 2 1/4 = 3 3/4",
-    exercises: ["1 1/3 + 2 1/6", "2 1/4 + 1 3/8", "3 1/2 + 1 1/3", "1 2/5 + 2 1/10", "2 3/4 + 1 1/2"],
-  },
-];
 
 function SampleExpression({ expression }: { expression: string }) {
   return <span className="report-v2-sample-expression">
@@ -38,9 +25,9 @@ function SampleExpression({ expression }: { expression: string }) {
   </span>;
 }
 
-function SampleWorksheets() {
+function SampleWorksheets({ level }: { level: string }) {
   return <div className="report-v2-paper-stack">
-    {SAMPLE_WORKSHEETS.map(({ title, example, exercises }) => <div className="report-v2-sample-sheet" key={title}>
+    {reportSampleWorksheets(level).map(({ title, example, exercises }) => <div className="report-v2-sample-sheet" key={title}>
       <div className="report-v2-sample-heading">Workbook 1</div>
       <div className="report-v2-sample-title">{title}</div>
       <div className="report-v2-sample-example"><SampleExpression expression={example} /></div>
@@ -51,11 +38,11 @@ function SampleWorksheets() {
   </div>;
 }
 
-function IncludedVisual({ item }: { item: string }) {
+function IncludedVisual({ item, sampleLevel }: { item: string; sampleLevel: string }) {
   switch (item) {
     case "workbook":
       return <div className="report-v2-included-visual" data-product="workbook" aria-hidden="true">
-        <SampleWorksheets />
+        <SampleWorksheets level={sampleLevel} />
       </div>;
     case "marking":
       return <div className="report-v2-included-visual" data-product="marking" aria-hidden="true">
@@ -77,7 +64,6 @@ function IncludedVisual({ item }: { item: string }) {
   }
 }
 
-/** The existing report actions share the site header, or sit beneath the parent dashboard header. */
 export function ReportAccountNavigation({ view, dashboard = false }: { view: ReportCardView; dashboard?: boolean }) {
   const { plan } = view.next;
   return <nav className={dashboard ? "report-v2-nav report-v2-dashboard-nav" : "report-v2-nav"} aria-label="Report">
@@ -87,7 +73,6 @@ export function ReportAccountNavigation({ view, dashboard = false }: { view: Rep
   </nav>;
 }
 
-/** `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews). */
 export function PlacementReportCard({ view, notice, previewPages, reading, reportCallHref, waitlist }: {
   view: ReportCardView;
   notice?: ReactNode;
@@ -127,7 +112,7 @@ export function PlacementReportCard({ view, notice, previewPages, reading, repor
         </ReportCardSection>}
         {included && <ReportCardSection id="report-v2-included" name="included" title={included.title} tone="quiet">
           <ul className="report-v2-contents">{included.items.map(({ id, title, description }) => <li key={id}>
-            <IncludedVisual item={id} />
+            <IncludedVisual item={id} sampleLevel={included.sampleLevel} />
             <h3>{title}</h3><p>{description}</p>
             {id === "workbook" && (previewPages?.length && included.previewLabel
               ? <ReportWorkbookPreview view={{

@@ -5,7 +5,6 @@ vi.mock("server-only", () => ({}));
 import { AdminSnapshotPlan } from "./admin-snapshot-plan";
 import type { SnapshotPlanView } from "@/lib/next-book-plan-view";
 
-// #473: the admin section renders a synthetic frozen plan (no admin sign-in in tests).
 const ready: SnapshotPlanView = {
   state: "ready", revision: 2, reason: "Day 7 was scanned", frozenAt: Date.parse("2026-11-10T18:20:00Z"), matchesSaved: true,
   days: { used: [1, 2, 3, 4, 5, 6, 7], later: [8, 9, 10] }, used: 14, pending: 2,

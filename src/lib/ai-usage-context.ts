@@ -1,4 +1,3 @@
-// Server and worker metadata. Only these labels and a one-way identity can leave the process, never a credential.
 import { createHash } from "node:crypto";
 
 export const AI_USAGE_CONTEXTS = ["production", "practice", "evaluation", "test", "unknown"] as const;

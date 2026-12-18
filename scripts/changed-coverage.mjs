@@ -1,5 +1,3 @@
-// V8 reports are scoped to the changed modules. Keep the suite list small so
-// agents can reproduce the same check without running every related test.
 import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { join, resolve } from "node:path";
@@ -64,7 +62,6 @@ export function gaps(changed, report) {
 }
 
 export function coverageGroups(changed) {
-  // A second edit must never bring in extra tests that hide a gap in the first.
   return Map.groupBy(changed, ([file]) => testsFor(file));
 }
 

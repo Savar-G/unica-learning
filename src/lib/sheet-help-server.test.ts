@@ -77,7 +77,6 @@ describe("sheet help email", () => {
       idempotencyKey: `sheet-help/${notice.id}`,
     });
     expect(f.state()).toBe("sent");
-    // The approved format: the founders send it and greet the parent by first name.
     expect(f.mail.delivered[0].sender).toEqual({ to: "parent", from: "results-founders" });
     expect(f.mail.delivered[0].text.startsWith(`Hi Jordan,\n\n${child} has worked on`)).toBe(true);
   });

@@ -54,7 +54,6 @@ function benchmarkRow(over: Record<string, unknown> = {}) {
 
 type Answer = { data: unknown; error: { code?: string; message: string } | null };
 
-/** The `from` seam of a Supabase client: records each call and answers `answer`. */
 function fakeDb(answer: Answer) {
   const calls: unknown[][] = [];
   const db = {
@@ -94,7 +93,6 @@ describe("the timing migration", () => {
 
   it("counts the facts step only as a whole number of ms within the facts step's own bound", () => {
     expect(MAX_FACTS_ELAPSED_MS).toBe(600_000);
-    // The digit check must admit the bound itself, and must stop a cast that overflows integer.
     expect(String(MAX_FACTS_ELAPSED_MS)).toMatch(/^[0-9]{1,7}$/);
     expect(MIGRATION).toContain("jsonb_typeof(t.result) = 'object'");
     expect(MIGRATION).toContain("jsonb_typeof(t.result->'facts') = 'object'");

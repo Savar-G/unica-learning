@@ -6,8 +6,6 @@ import { getChild, requireAdmin } from "@/lib/admin-store";
 import { snapshotPlanView } from "@/lib/next-book-plan-view";
 import { snapshotRecord } from "@/lib/next-book-snapshot-store";
 
-// #473 (S10b): the plan the next-book snapshot froze (#476), per skill. It reads the child's latest snapshot row with the
-// admin's session and writes nothing.
 export default async function SnapshotPlanPage({ params }: PageProps<"/admin/children/[id]/snapshot-plan">) {
   const admin = await requireAdmin();
   const { id } = await params;

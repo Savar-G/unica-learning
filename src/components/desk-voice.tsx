@@ -13,26 +13,11 @@ import {
 import type { DeskVoiceCall, DeskVoiceReply, VoiceTicket, VoiceUsage } from "@/lib/maya-voice-desk";
 import { voiceStartTrace } from "@/lib/maya-voice-start-trace";
 
-// The child's voice call with Maya on the desk (D-197 voice MVP). One call control beside chat: the child picks a
-// question, taps Call Maya, checks the microphone, and the call starts on the server (POST /api/desk/voice). The room
-// itself (LiveKit, the microphone, Maya's board over RPC) is the shared hook in maya-voice-room.ts, the same one the
-// admin test call uses. During a call Maya's board shows in the desk's board area, read-only: the child's pen is not
-// part of a voice call. The screen to show is decided by src/lib/desk-voice-screen.ts.
-//
-// The call is made when the microphone check opens (docs/maya-voice.md, "The child joins the room before the Connect
-// tap"): its start (with the weekly check) and its ticket come while the child checks the microphone, and the room
-// joins in the background with the microphone off. "Start the call" then only goes live. A call made for the check is
-// cancelled (the room left, and the route's "cancel") when the child leaves the check, when the microphone does not
-// work, when the page is closed, and PREMADE_LIFE_MS after it was made with no tap. After that, "Start the call" starts
-// in full, with a new call and a new ticket, as before. Maya never joined a cancelled call, so it counts nothing.
-
 const MAYA_TEXT: Record<Exclude<MayaState, null>, string> = { listening: "Maya is listening", thinking: "Maya is thinking", speaking: "Maya is speaking" };
 const EMPTY_BOARD = { steps: [] as PlayStep[], viewBox: "0 0 1000 1000" };
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-/** How long a call made for the microphone check waits for "Start the call" before it is cancelled (ms). */
 export const PREMADE_LIFE_MS = 60_000;
-/** The longest a new start waits for the last cancel to answer (ms), so the child's one live call is free first. */
 const CANCEL_WAIT_MS = 5000;
 
 type VoiceQuestion = { source: "workbook"; workbookId: string; page: number; question: number };
@@ -40,11 +25,9 @@ type VoiceRequest =
   | { type: "start"; id: string; question: VoiceQuestion }
   | { type: "token" | "read" | "cancel"; id: string };
 
-/** A call made when the microphone check opened, until "Start the call" takes it or the check drops it. */
 interface Premade {
   id: string;
   state: "starting" | "ready" | "taken" | "dropped";
-  /** The start was sent: the call can exist on the server. */
   sent: boolean;
   answer: Promise<DeskVoiceReply | null>;
   reply: DeskVoiceReply | null;
@@ -52,10 +35,6 @@ interface Premade {
   timer: ReturnType<typeof setTimeout> | null;
 }
 
-/**
- * One request to the desk's voice route. Null when the server cannot be reached or does not answer in JSON. `keepalive`
- * lets a request finish after the page is gone (a cancel on pagehide); the route takes it as any other POST.
- */
 async function post(body: VoiceRequest, keepalive = false): Promise<DeskVoiceReply | null> {
   try {
     const res = await fetch("/api/desk/voice", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), ...(keepalive ? { keepalive: true } : {}) });
@@ -74,27 +53,19 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const [hungUp, setHungUp] = useState(false);
   const [board, setBoard] = useState(EMPTY_BOARD);
   const [shown, setShown] = useState(0);
-  // The week as it was before this call: the server counts a live call at its whole limit, so the time left during
-  // the call is this minus the call's own seconds, never the server's count minus them again.
   const [base, setBase] = useState<VoiceUsage | null>(null);
   const mic = useMicCheck();
   const { release: releaseMic } = mic;
   const ticket = useRef<VoiceTicket | null>(null);
   const live = useRef({ id: "", hungUp: false });
   const drawn = useRef(-1);
-  /** The call made for the microphone check (see the top of this file). */
   const premade = useRef<Premade | null>(null);
-  /** The call whose room joins before the tap. */
   const [joinEarly, setJoinEarly] = useState<string | null>(null);
-  /** The last cancel this screen sent: a new start waits for it, so the child's one live call is free first. */
   const cancelling = useRef<Promise<unknown>>(Promise.resolve());
-  /** Calls this screen made whose end it has not seen: a "busy" start asks about them. */
   const loose = useRef(new Set<string>());
-  /** The question the microphone check was opened for. */
   const opened = useRef("");
   const questionKey = `${at.book}:${at.page}:${at.question}`;
 
-  /** Reads the saved call again: its transcript, whether it ended, and the week's time left. */
   const read = useCallback(async () => {
     const id = live.current.id;
     if (!id) return;
@@ -108,7 +79,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
   const room = useMayaVoiceRoom({
     callId,
     async getTicket() {
-      // The first join uses the ticket the start gave; a later join (after a drop) asks for a new one.
       const first = ticket.current;
       ticket.current = null;
       if (first) return first;
@@ -118,7 +88,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     },
     onUpdate: read,
     async onEnded() {
-      // The worker stores the end a moment after the room closes.
       for (const ms of [300, 1200, 3000]) {
         await wait(ms);
         await read();
@@ -149,7 +118,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     setBase(null);
   };
 
-  /** A new id for the screen's call: the next start makes a new call. */
   const renew = useCallback(() => {
     const id = crypto.randomUUID();
     live.current.id = id;
@@ -157,7 +125,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     return id;
   }, []);
 
-  /** Cancels a call this screen made, which Maya never joined. It is remembered until the server says it ended. */
   const cancel = useCallback((id: string, keepalive = false) => {
     loose.current.add(id);
     const sent = post({ type: "cancel", id }, keepalive).then((r) => {
@@ -168,10 +135,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     return sent;
   }, []);
 
-  /**
-   * Drops the call made for the microphone check: leaves its room and cancels it. A start that has not answered yet is
-   * cancelled when it answers, and at once too on pagehide (`keepalive`), since the page may be gone by then.
-   */
   const drop = useCallback((keepalive = false) => {
     const p = premade.current;
     if (!p) return;
@@ -188,11 +151,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     cancelling.current = p.answer.then((r) => (!r || r.call?.status === "live" ? cancel(p.id, keepalive) : null));
   }, [cancel, leave]);
 
-  /**
-   * Starts the call `id` on the server, after the last cancel has answered. "busy" with no call means another call of
-   * this child is live: when it is one this screen made and Maya never joined, it is read, cancelled, and the start is
-   * asked once more. Otherwise the answer is the refusal.
-   */
   const startCall = useCallback(async (id: string, question: VoiceQuestion) => {
     await Promise.race([cancelling.current, wait(CANCEL_WAIT_MS)]);
     try { voiceStartTrace().mark(id, null, "call_start_begin"); } catch {}
@@ -211,7 +169,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     return freed ? post({ type: "start", id, question }) : r;
   }, [cancel]);
 
-  /** A start the server refused or did not answer: its words, and back to the Call Maya control. */
   const refuse = (r: DeskVoiceReply | null) => {
     releaseMic();
     if (r?.usage) setUsage(r.usage);
@@ -220,7 +177,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     setFlow("idle");
   };
 
-  /** Makes the call for the microphone check: its start and ticket now; its room joins early once they come. */
   const premake = (id: string, question: VoiceQuestion) => {
     const p: Premade = { id, state: "starting", sent: false, answer: Promise.resolve(null), reply: null, readyAt: 0, timer: null };
     premade.current = p;
@@ -231,17 +187,14 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
       return startCall(id, question);
     })();
     void p.answer.then((r) => {
-      // Dropped, or taken by "Start the call", which reads the answer itself.
       if (p.state !== "starting") return;
       premade.current = null;
       p.state = "dropped";
       if (!r) {
-        // No answer: the call may exist, so ask it to end. "Start the call" then starts in full.
         void cancel(id);
         renew();
         return;
       }
-      // Refused (the week is used, another call is live, ...): the words and the screen of a refused start.
       if (!r.call || !r.ticket) return refuse(r);
       premade.current = p;
       p.state = "ready";
@@ -263,7 +216,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     setJoinEarly(null);
   };
 
-  /** Opens the microphone check, and makes the call. `before` runs first (the desk ends an open chat); false from it stops here. */
   const open = async (before?: () => Promise<boolean>) => {
     if (at.child) recordActivity("maya_voice_attempt", "desk", at.child, at.book);
     const q = at.question;
@@ -278,7 +230,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     premake(id, { source: "workbook", workbookId: at.book, page: at.page, question: q });
   };
 
-  /** The microphone check again. A call the check cancelled (the microphone did not work, or no tap came) is made again. */
   const recheck = () => {
     void mic.check();
     if (flow === "mic" && !premade.current && at.question !== null) premake(callId, { source: "workbook", workbookId: at.book, page: at.page, question: at.question });
@@ -291,10 +242,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     setFlow("idle");
   }, [drop, releaseMic]);
 
-  /**
-   * The microphone works. A call made for the check and ready goes live at once: the room joined before the tap (or
-   * joins now, with its ticket). Else the server starts the call (or the start under way answers), then the room joins.
-   */
   const begin = async () => {
     if (flow !== "mic" || mic.state !== "working" || at.question === null) return;
     const id = callId;
@@ -314,12 +261,10 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     if (p) take(p);
     const r = p ? await p.answer : await startCall(id, { source: "workbook", workbookId: at.book, page: at.page, question: at.question });
     if (live.current.id !== id) {
-      // The child left while it started (the desk closed): the call is not needed.
       if (!r || r.call?.status === "live") void cancel(id);
       return;
     }
     if (!r?.call || !r.ticket) {
-      // No answer: the call may exist on the server, so ask it to end.
       if (!r) void cancel(id);
       return refuse(r);
     }
@@ -330,14 +275,12 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     void room.connect();
   };
 
-  // The room of the call made for the check joins early, with the microphone off (maya-voice-room.ts, `prepare`).
   useEffect(() => {
     if (flow !== "mic" || !joinEarly || joinEarly !== callId) return;
     void prepare();
     return leave;
   }, [flow, joinEarly, callId, prepare, leave]);
 
-  // A microphone that does not work cancels the call made for the check; "Check again" makes a new one.
   const micBad = mic.state === "blocked" || mic.state === "none" || mic.state === "failed";
   useEffect(() => {
     if (flow !== "mic" || !micBad || !premade.current) return;
@@ -345,13 +288,10 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     renew();
   }, [flow, micBad, drop, renew]);
 
-  // Another question leaves the check.
   useEffect(() => {
     if (flow === "mic" && opened.current !== questionKey) closeMic();
   }, [flow, questionKey, closeMic]);
 
-  // The page closed or put away (pagehide) cancels the call made for the check. A tab hidden so long that its timer
-  // could not run (a hidden tab's timers can be slowed or stopped) cancels it as soon as it shows again.
   useEffect(() => {
     if (flow !== "mic") return;
     const hide = () => {
@@ -373,7 +313,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     };
   }, [flow, drop, renew]);
 
-  // The desk closes: the call made for the check is cancelled, and a start still under way is cancelled when it answers.
   useEffect(() => {
     const current = live.current;
     return () => {
@@ -388,7 +327,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     void room.hangUp("button");
   };
 
-  /** Joins again after a drop, with a new ticket. */
   const tryAgain = () => {
     room.markTap("try_again");
     live.current.hungUp = false;
@@ -396,7 +334,6 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     void room.connect();
   };
 
-  /** Ends a call Maya never joined. */
   const stop = () => {
     const id = callId;
     live.current.hungUp = true;
@@ -407,28 +344,21 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
     setFlow("idle");
   };
 
-  /** Back to the page after a call. */
   const done = () => {
     const id = live.current.id;
-    // Until the server has saved the call's end, it counts the call at its whole limit: show the week before the call
-    // minus the call's own time, and take the server's count only once it says the call ended.
     if (base) setUsage({ ...base, usedSeconds: base.usedSeconds + room.seconds, leftSeconds: leftWhileLive(base, room.seconds) });
     forget();
     setFlow("idle");
     if (id) void post({ type: "read", id }).then((r) => { if (r?.usage && r.call?.ended) setUsage(r.usage); });
   };
 
-  // Also on the after-call screen: a read made as the call ended can still count it at its whole limit.
   const counting = base !== null && (flow === "starting" || flow === "call" || flow === "after");
-  /** Seconds of the week left now, while this call runs (null when no call runs: then `usage` holds the week). */
   const liveLeft = counting && base ? leftWhileLive(base, room.seconds) : null;
   const screen = voiceScreen({ flow, phase: room.phase, callEnded: call?.ended === true, hungUp, error: room.error });
   return {
     enabled: initial !== null, usage, liveLeft, flow, screen, call, mic, room: { phase: room.phase, maya: room.maya, error: room.error, seconds: room.seconds, fakeSpeech: room.fakeSpeech, sending: room.sending, hearing: room.hearing, say: room.say },
     audioHost: room.audioHost, startError, board, shown,
-    /** A call is under way or just ended: the desk's own controls give way to the call's. */
     engaged: flow !== "idle",
-    /** Maya's board shows for the call and until the child is back on the page. */
     showBoard: flow === "call" || flow === "after",
     picked: at.question !== null,
     open, recheck, closeMic, begin, hangUp, tryAgain, stop, done,
@@ -436,17 +366,11 @@ export function useDeskVoice(initial: { usage: VoiceUsage } | null, at: { book: 
 }
 export type DeskVoiceState = ReturnType<typeof useDeskVoice>;
 
-/** The Calls limit in the desk header: the minutes left this week, or that the week is used. */
 export function VoiceLimit({ state }: { state: DeskVoiceState }) {
   if (!state.enabled || !state.usage) return null;
   return <div><dt><Icon name="phone" size={14} />Calls</dt><dd>{voiceLeftLine(state.liveLeft ?? state.usage.leftSeconds) ?? "Used this week"}</dd></div>;
 }
 
-/**
- * The call's talk, as chat shows it: Maya's lines and the child's, in order. While Maya hears the child, their words
- * show as the last bubble in light text, until the saved turn takes its place. That line is for this screen only: it is
- * not saved, and a screen reader reads the saved turn instead.
- */
 export function VoiceTranscript({ state }: { state: DeskVoiceState }) {
   const { call } = state;
   if (!call) return null;
@@ -459,7 +383,6 @@ export function VoiceTranscript({ state }: { state: DeskVoiceState }) {
   {hearing && <p className="desk-bubble desk-child-bubble desk-hearing" aria-hidden="true">{hearing}</p>}</>;
 }
 
-/** Maya's board during a call: read-only. The child's pen is not part of a voice call. */
 export function VoiceBoard({ state, still }: { state: DeskVoiceState; still: boolean }) {
   const { board, shown } = state;
   return (
@@ -478,12 +401,10 @@ export function VoiceBoard({ state, still }: { state: DeskVoiceState; still: boo
   );
 }
 
-/** The hidden element Maya's voice plays from. */
 function AudioHost({ attach }: { attach: (el: HTMLDivElement | null) => void }) {
   return <div ref={attach} hidden />;
 }
 
-/** The call control and every screen of a call, in Maya's column. While a call is under way the desk's other controls are hidden (desk.css). */
 export function VoiceControls({ state, beforeOpen }: { state: DeskVoiceState; beforeOpen?: () => Promise<boolean> }) {
   const { screen, usage, mic, room, call } = state;
   const [said, setSaid] = useState("");

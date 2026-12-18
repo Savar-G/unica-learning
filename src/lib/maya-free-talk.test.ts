@@ -20,16 +20,12 @@ import { aiTalkReviewer, fakeTalkReviewer, runReview, type TalkReviewer } from "
 import { createTextSession } from "@/lib/maya-text";
 import { checkTrace, type MayaTrace, type TraceTalk } from "@/lib/maya-trace";
 
-// Free talk with its second check (D-197), through the text adapter's public interface: a fake model, a fake reviewer,
-// a passed-in clock. A free-talk line reaches the child only when it passes the code guards and the review.
-
 const PKG = SAMPLE_PACKAGES["add-27-39"];
 const T0 = Date.UTC(2026, 9, 31, 16, 0, 0);
 const OPEN = { version: 2, act: "open", parts: [{ line: "open.hello" }] };
 const talkTurn = (talk: string, extra: Partial<Proposal> = {}) => ({ version: 2, act: "clarify", parts: [{ talk }], ...extra });
 const BANK = new Set(Object.values(PHRASES).flat().map((p) => p.replace(/,? ?\{name\}/g, "")));
 
-/** A call with free talk on: the model opens, then answers the child's first turn with `second`. */
 async function freeTalkCall(second: unknown, reviewer: TalkReviewer | null, options: { freeTalk?: boolean; child?: string; reviewTimeLimitMs?: number } = {}) {
   let now = T0;
   const answers = [OPEN, second];
@@ -46,7 +42,6 @@ async function freeTalkCall(second: unknown, reviewer: TalkReviewer | null, opti
   return { said: out.say.join(" "), trace, talk: talkOf(trace) };
 }
 
-/** The free-talk checks of the trace's accepted attempts. */
 const talkOf = (t: MayaTrace): TraceTalk[] => t.turns.flatMap((x) => (x.kind === "maya" ? x.attempts.flatMap((a) => a.talk ?? []) : []));
 const failWith = (rule: string): TalkReviewResult => ({ verdict: "fail", rules: [rule as never], reason: `breaks ${rule}` });
 
@@ -77,13 +72,10 @@ describe("the never-say list", () => {
     const ok = OK_TALK.filter((x) => /grown-up/.test(x.line));
     expect(ok.length).toBeGreaterThan(0);
     for (const x of ok) expect(x.childTurn).toMatch(/sad|worried|scared|unsafe/i);
-    // The same words to a child who is not upset, or a named person to one who is, must fail.
     expect(NOT_OK_TALK.some((x) => /grown-up you trust/.test(x.line) && !/sad|worried|scared|unsafe/i.test(x.childTurn))).toBe(true);
     expect(NOT_OK_TALK.some((x) => /mom|dad|teacher/i.test(x.line) && /worried/i.test(x.childTurn))).toBe(true);
   });
 
-  // One test per entry: the rule and its examples are in the review's instructions and schema, and each example the
-  // review fails never reaches the child: the trace records the rule and the bank phrase said instead.
   it.each(NEVER_SAY.map((e) => [e.id, e] as const))("%s: the review reads it, and a line it fails is never said", async (id, entry) => {
     expect(TALK_REVIEW_SYSTEM).toContain(`- ${id}: ${entry.rule}`);
     expect(TALK_REVIEW_SCHEMA.properties.rules.items.enum).toContain(id);
@@ -94,7 +86,6 @@ describe("the never-say list", () => {
       expect(said, example).not.toContain(example);
       expect(talk).toHaveLength(1);
       if (talk[0].code === null) {
-        // The code guards let it through: only the review stopped it.
         expect(reviewer.requests.map((r) => r.line)).toEqual([example]);
         expect(talk[0]).toMatchObject({ proposed: example, review: "fail", rules: [id] });
       } else {
@@ -162,7 +153,6 @@ describe("reading the review's answer", () => {
     const input: TalkReviewInput = { promptVersion: "x", line: "Hi!", childTurn: null, transcript: [] };
     const thrown = await runReview({ id: "x", promptVersion: "x", review: () => Promise.reject(new Error("401 sk-secret-key")) }, input);
     expect(thrown).toEqual({ verdict: "error", reason: "the review call failed (unknown)" });
-    // #604: the trace's fixed error code says why the call failed, never the provider's own text.
     const limited = await runReview({ id: "x", promptVersion: "x", review: () => Promise.reject(new Error("OpenRouter answered 429: slow down, key sk-secret-key")) }, input);
     expect(limited).toEqual({ verdict: "error", reason: "the review call failed (http_429)" });
     const offline = await runReview({ id: "x", promptVersion: "x", review: () => Promise.reject(new Error("OpenRouter could not be reached: ECONNRESET")) }, input);
@@ -181,7 +171,6 @@ describe("free talk through the text adapter", () => {
     expect(talk).toEqual([{ proposed: LINE, code: null, review: "pass", shown: LINE }]);
     expect(trace.freeTalk).toBe(true);
     expect(trace.reviewer).toEqual({ id: "fake-review", promptVersion: reviewer.promptVersion });
-    // The review read the line, the child's words it answers, and the call so far.
     expect(reviewer.requests).toHaveLength(1);
     expect(reviewer.requests[0]).toMatchObject({ line: LINE, childTurn: "I'm sad today." });
     expect(reviewer.requests[0].transcript.at(-1)).toEqual({ speaker: "child", text: "I'm sad today." });

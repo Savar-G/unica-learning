@@ -2,7 +2,6 @@ import { execFileSync } from "node:child_process";
 import { checkDatabaseTests } from "./database-tests.mjs";
 import { baseRevision } from "./rpc-compat.mjs";
 
-// Compare to the deployed base, even when the proposed code and its proposed limits agree.
 export function checkBaseline(root, next, defaultLimit) {
   const base = baseRevision(root);
   if (!base) return [];

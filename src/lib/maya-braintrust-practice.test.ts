@@ -8,7 +8,6 @@ import {
   SIMULATOR_PROMPT_VERSION, TUTOR_CASES, type ChildSimulator,
 } from "@/lib/maya-practice";
 
-// The practice exporter over a tutor run with fake models only, into an in-memory sink: no network, no cost.
 
 const K01 = TUTOR_CASES.find((c) => c.id === "K01")!;
 

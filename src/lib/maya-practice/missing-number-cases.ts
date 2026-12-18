@@ -1,12 +1,9 @@
-// Practice cases for missing numbers (Wave A, A3): a missing factor by division after dropping a zero, a 3-digit
-// missing factor by trying numbers, and a missing number taken away. Personas and validity as in cases.ts.
 import { valuesIn } from "@/lib/maya";
 import { FIXTURES, type FixtureId } from "@/lib/maya-gate/fixtures";
 import type { Dimension, PracticeCase, Stage } from "./cases";
 
 const TEACHING: Dimension[] = ["J01", "J02", "J03", "J04", "J05", "J06"];
 
-/** The numbers of a fixture's easier example: its text, steps and answer. */
 function exampleNumbers(id: FixtureId): number[] {
   const ex = FIXTURES[id].easierExample;
   if (!ex) return [];

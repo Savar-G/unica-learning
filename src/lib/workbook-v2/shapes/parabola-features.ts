@@ -22,7 +22,7 @@ const offsets = (n: number) => n === 0 ? "" : n > 0 ? `+${n}` : String(n);
 const half = (twice: number) => twice % 2 === 0 ? String(twice / 2) : `${twice}/2`;
 const signedHalf = (twice: number) => twice === 0 ? "" : (twice > 0 ? "+" : "") + half(twice);
 const axis = (x: number) => x === 0 ? "x^2" : `(x${offsets(-x)})^2`;
-const linear = (x: number) => x === 0 ? "" : offsets(x) + "x";
+const linear = (x: number) => x === 0 ? "" : x === 1 ? "+x" : x === -1 ? "-x" : offsets(x) + "x";
 const t = (x: number | string) => `(${x})`;
 const twiceA = (mode: string) => mode === "scaled" ? 4 : mode === "downward" ? -2 : 1;
 const twiceExtremeA = (y: number) => y % 2 === 0 ? 2 : -2;
@@ -55,10 +55,11 @@ function vertexWork(x: number, y: number, a2: number) {
 const parseTerm = (v: string | undefined) => v ? (v.endsWith("/2") ? Number(v.slice(0, -2)) : 2 * Number(v)) : 0;
 
 function vertexOf(expression: string): { x: number; y: number; a2: number } | null {
-  const match = /^(2x\^2|-x\^2|x\^2\/2|x\^2)(?:([+-][1-9]\d*)x)?([+-][1-9]\d*(?:\/2)?)?$/.exec(expression);
+  const match = /^(2x\^2|-x\^2|x\^2\/2|x\^2)(?:([+-](?:[1-9]\d*)?)x)?([+-][1-9]\d*(?:\/2)?)?$/.exec(expression);
   if (!match) return null;
   const a2 = match[1] === "2x^2" ? 4 : match[1] === "-x^2" ? -2 : match[1] === "x^2/2" ? 1 : 2;
-  const b2 = parseTerm(match[2]), c2 = parseTerm(match[3]);
+  const linearTerm = match[2];
+  const b2 = parseTerm(linearTerm?.length === 1 ? linearTerm + "1" : linearTerm), c2 = parseTerm(match[3]);
   if (match[3]?.endsWith("/2") && (a2 !== 1 || c2 % 2 === 0)) return null;
   const height = (x: number) => a2 * x * x + b2 * x + c2;
   for (let x = coordinates.min; x <= coordinates.max; x++) {
@@ -136,7 +137,7 @@ function parabola(form: Form): Shape<Limits, Question> {
   }
   return {
     id,
-    version: id === "parabola.feature" ? 2 : 1,
+    version: 2,
     answerKind: kind,
     readLimits: (raw) => readLimitsThat<Limits>(
       readLimitFields(raw, { x: coordinates, y: coordinates }, { mode: [...modes, "any"] }),

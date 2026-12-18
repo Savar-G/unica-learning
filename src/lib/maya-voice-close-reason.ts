@@ -1,4 +1,4 @@
-// LiveKit protocol DisconnectReason values at the installed SDK pin. Never log enum reverse lookups or raw text.
+// External (LiveKit protocol): array indices mirror LiveKit wire-protocol DisconnectReason enum values at the pinned SDK version.
 const DISCONNECT_REASONS = [
   "unknown", "client_initiated", "duplicate_identity", "server_shutdown", "participant_removed", "room_deleted",
   "state_mismatch", "join_failure", "migration", "signal_close", "room_closed", "user_unavailable", "user_rejected",

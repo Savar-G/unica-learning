@@ -22,7 +22,6 @@ const expressions = examples.map(([, expression]) => expression);
 function read(rows: readonly string[]) {
   const known = cases.find(example => example.rows.length === rows.length && example.rows.every((row, i) => row === rows[i]));
   if (known || rows.length !== 2) return known ?? null;
-  // The same arithmetic remains valid when a printed sign changes.
   const first = /^\((-?(?:1[0-2]|[2-9])?)x([+-](?:1[0-2]|[1-9]))\)$/.exec(rows[0]);
   const second = /^([+-])\((-?(?:1[0-2]|[2-9])?)x([+-](?:1[0-2]|[1-9]))\)$/.exec(rows[1]);
   if (!first || !second || first[2].length !== second[3].length) return null;

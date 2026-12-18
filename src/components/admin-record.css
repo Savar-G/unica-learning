@@ -1,9 +1,3 @@
-/* The family and child pages and the profile pages (D-313, D-315), on the admin's tokens (admin.css): a head card with
-   a stage track, the next step and the contact, then sections with a count and one quiet line. The spacing scale is
-   4 8 12 16 24 32 48; cards have a 1 px line and 8 px corners. The stage track is vertical in a narrow box and a row
-   in a wide one (a container query), so a phone never scrolls sideways. */
-
-/* ---------- the head card ---------- */
 .rec-head { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: var(--s5) var(--s6); margin: 0 0 var(--s6); padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
 .rec-head-track { container-type: inline-size; min-width: 0; }
 [data-look="warm"] .adm-main .rec-kicker { margin: 0 0 var(--s3); font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); }
@@ -30,7 +24,6 @@
 .rec-contact dd { margin: var(--s1) 0 0; font-size: 14px; overflow-wrap: anywhere; }
 .rec-contact .adm-sub { display: block; }
 
-/* ---------- the stage track ---------- */
 .rec-steps { position: relative; display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; }
 .rec-steps::before { content: ""; position: absolute; left: 15px; top: 16px; bottom: 16px; width: 2px; background: color-mix(in srgb, var(--ink) 12%, transparent); }
 .rec-step { display: grid; grid-template-columns: 32px minmax(0, 1fr); align-items: center; gap: var(--s3); min-height: 40px; }
@@ -50,7 +43,6 @@
   .rec-step-text { justify-items: center; }
 }
 
-/* ---------- sections ---------- */
 .rec-sec { margin: 0 0 var(--s6); }
 .rec-sec-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
 [data-look="warm"] .adm-main .rec-sec-head h2 { margin: 0; font: 400 20px/1.2 var(--sans); letter-spacing: -0.02em; }
@@ -60,12 +52,10 @@
 .adm-main .rec-sec h3 { margin: var(--s5) 0 var(--s2); }
 .rec-sec > .adm-scroll + .adm-row, .rec-sec > .adm-row { margin-top: var(--s3); }
 
-/* a closed fold for the long or older part of a section */
 .rec-fold { margin-top: var(--s3); font-size: 14px; }
 .rec-fold > summary { display: flex; align-items: center; min-height: 40px; color: var(--ink-2); cursor: pointer; }
 .rec-fold[open] > summary { margin-bottom: var(--s2); }
 
-/* ---------- a child's card ---------- */
 .rec-children { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: var(--s4); }
 .rec-child { display: flex; flex-direction: column; gap: var(--s3); min-width: 0; padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
 .rec-child-head { display: flex; align-items: center; gap: var(--s3); }
@@ -82,7 +72,6 @@
 .rec-book-act { display: flex; }
 .rec-book-act .adm-row { justify-content: flex-end; }
 
-/* ---------- the timeline ---------- */
 .rec-tl { position: relative; display: grid; gap: 0; margin: 0; padding: 0 0 0 var(--s5); list-style: none; }
 .rec-tl::before { content: ""; position: absolute; left: 5px; top: 10px; bottom: 10px; width: 1px; background: var(--line); }
 .rec-tl li { position: relative; display: grid; grid-template-columns: 9.5em minmax(0, 1fr); gap: var(--s3); padding: 6px 0; font-size: 14px; }
@@ -96,7 +85,6 @@
 .rec-tl-dot.is-cancelled, .rec-tl-dot.is-bad { background: var(--tang); }
 .rec-tl-dot.is-email { background: #c9c9cf; }
 
-/* ---------- team actions ---------- */
 .rec-team-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: var(--s4); }
 .rec-team-grid .adm-card { margin: 0; }
 .adm-main .rec-team-grid h3 { margin: 0 0 var(--s2); }
@@ -104,7 +92,6 @@
 [data-look="warm"] .adm-main .rec-danger h2 { margin: 0 0 var(--s2); font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: #a8380f; }
 .rec-danger .adm-delete { margin-top: 0; background: #fff; }
 
-/* ---------- the child page ---------- */
 .rec-learns { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: var(--s5); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
 .rec-learns .rec-kv > div:first-child, .rec-kv.is-grid > div { border-top: 0; padding-top: 0; }
 .adm-main .rec-mix h3 { display: flex; align-items: center; gap: var(--s2); margin: 0 0 var(--s3); }
@@ -126,7 +113,6 @@
 .rec-scan-bar .rec-bar { flex: 0 1 240px; min-width: 120px; }
 .rec-tools { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s4); }
 
-/* ---------- the profile pages ---------- */
 .rec-summary { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--s3); margin: 0 0 var(--s5); }
 .rec-tile { display: grid; gap: var(--s1); padding: var(--s3) var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
 .rec-tile span { font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-2); }
@@ -146,7 +132,6 @@
 .rec-struggle { display: grid; gap: var(--s3); padding: var(--s4); border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
 .adm-main .rec-struggle h3 { margin: 0; }
 
-/* ---------- phone ---------- */
 @media (max-width: 859.98px) {
   .rec-head, .rec-learns { grid-template-columns: minmax(0, 1fr); padding: var(--s4); }
   .rec-children { grid-template-columns: minmax(0, 1fr); }
@@ -157,11 +142,9 @@
   .rec-bars li { grid-template-columns: minmax(0, 1fr) 72px 3.2em; }
 }
 
-/* The first pages of Workbook 1 on the child page (docs/first-pages.md). */
 .adm-fp { display: grid; gap: 12px; }
 .adm-fp-set { display: grid; gap: 6px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; }
 .adm-fp-set p { margin: 0; }
 .adm-fp-pages { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px; }
 .adm-fp-pages img { display: block; width: 120px; height: auto; border: 1px solid var(--line); border-radius: 4px; background: #fff; }
-/* D-325: the parent goals on a family child card, one answer a line. */
 .rec-goals { display: grid; gap: 2px; }

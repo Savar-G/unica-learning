@@ -18,7 +18,6 @@ export function record(n = 1, result: "right" | "wrong" | "blank" | null = "righ
       originalEvent: { key: "marking:original", parentId: P, childId: C, source: "marking", question: { source: "workbook", workbookId: W, page: n, question: 1 }, skill: { standard: "2.4", skills: [] }, result: "wrong", stuckStep: "tens", mistake: "O3", hints: 0, timeMs: null, occurredAt: "2026-07-01T00:00:00Z", evidence: { kind: "scan", id: id(500 + n) } },
       eventId: id(900 + n), at: "2026-11-05T00:00:00Z", model: "synthetic-model", prompt: "synthetic-v1" }] };
 }
-/** A mark the AI has not read yet: no model, no reading. */
 const unread = (r: HistoryRecord) => { r.marks[0].model = null; Object.assign(r.marks[0].observation, { certainty: "not-read", readAnswerText: null, regions: [] }); return r; };
 const source = (records: HistoryRecord[], batch = 2): HistoryStore => ({ read: async (f) => ({ pages: records.filter((r) => !f.after || r.id > f.after).slice(0, batch), budget: null }) });
 it("uses canonical parent-corrected results after expiry and does not count retakes", async () => {
@@ -46,10 +45,8 @@ it("a waiting job whose photo expired can no longer be marked: Could not mark, a
   const pages = [expired(1, "saved", "2026-11-05T00:00:00Z"), expired(2, "expired", "2026-11-05T00:00:00Z"), expired(3, "saved", "2026-11-06T00:00:00Z")];
   for (const r of pages) expect(historyPage(r, now)).toMatchObject({ status: "failed", label: "Could not mark", failedJob: true });
   expect((await readScanHistory(source(pages, 100), { status: "failed" }, now))!.pages.map((p) => p.pageNumber)).toEqual([1, 2, 3]);
-  // A job still running on an expired photo cannot finish either.
   const running = expired(4, "saved", "2026-11-05T00:00:00Z"); running.jobs[0].state = "running"; running.jobs[0].blocked = null;
   expect(historyPage(running, now).status).toBe("failed");
-  // A live retake of the same page can still mark it: Not marked yet.
   const retake = expired(5, "expired", "2026-11-05T00:00:00Z");
   retake.photos.push({ ...retake.photos[0], id: id(990), state: "saved", expiresAt: "2027-01-01T00:00:00Z" });
   expect(historyPage(retake, now)).toMatchObject({ status: "pending", failedJob: false });
@@ -59,7 +56,6 @@ it("a never-sent retake cannot mark the page: the stranded job still reads Could
   r.photos[0].state = "expired";
   r.photos.push({ ...r.photos[0], id: id(991), state: "saved", expiresAt: "2027-01-01T00:00:00Z", sentAt: null });
   expect(historyPage(r, now)).toMatchObject({ status: "failed", failedJob: true });
-  // Once sent (or claimed by a job) the retake can still mark it.
   r.photos[1].sentAt = "2026-11-05T23:00:00Z";
   expect(historyPage(r, now)).toMatchObject({ status: "pending", failedJob: false });
 });
@@ -74,9 +70,7 @@ it("admins see a waiting job in the failed filter unless its own latest dispatch
   const old = waiting(2, "pending", { cleanFailure: "rate-limit", settledAt: at(now - DEFERRAL_FRESH_MS - 1) });
   const timedOut = waiting(3, "pending", { cleanFailure: null, settledAt: null });
   const neverCalled = waiting(4, "pending", null);
-  // A closed plan is no failure, as before #868.
   const closed = waiting(5, "off", null);
-  // Freshness is the job's own: a fresh clean 429 on another job of the page does not cover a stuck one.
   const mixed = waiting(6, "pending", { cleanFailure: null, settledAt: null });
   mixed.photos.push({ ...mixed.photos[0], id: id(992) });
   mixed.jobs.push({ ...mixed.jobs[0], photo: id(992), lastDispatch: { cleanFailure: "rate-limit", settledAt: at(now - 60_000) } });
@@ -85,7 +79,6 @@ it("admins see a waiting job in the failed filter unless its own latest dispatch
   expect(all.map((r) => historyPage(r, now, "admin").failedJob)).toEqual([false, true, true, true, false, true]);
   const admin: HistoryStore = { read: async (f) => ({ pages: all.filter((r) => !f.after || r.id > f.after), budget: null, admin: true }) };
   expect((await readScanHistory(admin, { status: "failed" }, now))!.pages.map((p) => p.pageNumber)).toEqual([2, 3, 4, 6]);
-  // The parent scope has no dispatch data: a waiting job on a live sent photo is never in its "could not mark" filter.
   expect(all.map((r) => historyPage(r, now).failedJob)).toEqual([false, false, false, false, false, false]);
   expect((await readScanHistory(source(all, 100), { status: "failed" }, now))!.pages).toEqual([]);
 });
@@ -94,16 +87,13 @@ it("an unsure page says our team is checking it; a page not read yet says Not ma
   notRead.jobs = []; notRead.photos[0].state = "saved"; notRead.photos[0].expiresAt = "2027-01-01";
   expect(historyPage(unsure, now)).toMatchObject({ status: "review", label: "Our team is checking", counts: { teamChecks: 1, pending: 0 } });
   expect(historyPage(notRead, now)).toMatchObject({ status: "pending", label: "Not marked yet", counts: { teamChecks: 0, pending: 1 } });
-  // Some answers marked and others not read yet: the page says so, as the results page does.
   const partly = record(3);
   partly.marks.push({ ...structuredClone(unread(record(3, null)).marks[0]), expected: { ...partly.marks[0].expected, identity: { ...partly.marks[0].expected.identity, itemId: "q2" }, number: 2 } });
   partly.marks[1].observation.identity = partly.marks[1].expected.identity;
   partly.jobs = []; partly.photos[0].state = "saved"; partly.photos[0].expiresAt = "2027-01-01";
   expect(historyPage(partly, now)).toMatchObject({ status: "pending", label: "Some answers not marked yet", counts: { scored: 1, pending: 1 } });
-  // One rule with the results page and the team list: an answer our team is checking wins, even while a job waits.
   const queued = record(4, null); queued.jobs[0].state = "queued"; queued.jobs[0].blocked = null;
   expect(historyPage(queued, now)).toMatchObject({ status: "review", label: "Our team is checking" });
-  // Photo gone and never read: still not marked, never a team claim.
   notRead.photos[0].expiresAt = "2026-01-01";
   expect(historyPage(notRead, now)).toMatchObject({ status: "pending", label: "Not marked yet" });
 });
@@ -153,7 +143,6 @@ it("the real RPC adapter uses parent/Admin scopes and shared persisted-mark vali
 });
 
 it("lists every photographed page of a book in printed order, however the stored page ids sort (#920)", async () => {
-  // 60 printed pages whose ids run against page order; pages 3 to 22 have photos and marks.
   const book = Array.from({ length: 60 }, (_, n) => {
     const r = record(n + 1); r.id = id(1000 - n);
     if (n + 1 < 3 || n + 1 > 22) { r.marks = []; r.photos = []; r.jobs = []; r.spend = []; }
@@ -162,7 +151,6 @@ it("lists every photographed page of a book in printed order, however the stored
   const all = (await readScanHistory(source(book, 100), { child: C, workbook: W, scannedOnly: true }, now))!;
   expect(all.pages.map((p) => p.pageNumber)).toEqual(Array.from({ length: 20 }, (_, n) => n + 3));
   expect(all.pages.every((p) => p.status === "ready")).toBe(true); expect(all.after).toBeNull();
-  // Without the photo filter the first 25 are the first 25 printed pages, not the first 25 ids, and the cursor continues in page order.
   const first = (await readScanHistory(source(book), { child: C, workbook: W }, now))!;
   expect(first.pages.map((p) => p.pageNumber)).toEqual(Array.from({ length: 25 }, (_, n) => n + 1));
   const second = (await readScanHistory(source(book), { child: C, workbook: W, after: first.after! }, now))!;
@@ -178,7 +166,6 @@ it.each(["review", "failed", "scanned"] as const)("keeps the printed cursor when
   const filter = { child: C, workbook: W, ...(kind === "scanned" ? { scannedOnly: true } : { status: kind }) };
   const first = (await readScanHistory(source(book), filter, now))!;
   expect(first.after).toBe(id(25));
-  // A team mark or a removed last photo changes the cursor page, while its printed position stays the same.
   book[24] = record(25);
   if (kind === "scanned") { book[24].marks = []; book[24].photos = []; book[24].jobs = []; }
   const second = (await readScanHistory(source(book), { ...filter, after: first.after! }, now))!;
@@ -200,7 +187,6 @@ it("the RPC adapter reads each job's latest dispatch and the monitor's deferred 
   expect(admin.pages).toEqual([]);
   const all = (await readScanHistory(scanHistoryStore(db, { admin: P }), {}, now))!;
   expect(all.costs.split).toEqual([expect.objectContaining({ outcome: "deferred", reported: 0, reserved: 0 })]);
-  // An older database (no lastDispatch): admins see the waiting job in the failed filter; the parent never does.
   answer = old;
   expect((await readScanHistory(scanHistoryStore(db, { admin: P }), { status: "failed" }, now))!.pages).toHaveLength(1);
   expect((await readScanHistory(scanHistoryStore(db, { parent: P }), { child: C, status: "failed" }, now))!.pages).toEqual([]);
@@ -210,7 +196,6 @@ it("a page whose every answer read blank looks unfinished until a later photo of
   r.photos[0].state = "saved"; r.photos[0].expiresAt = "2027-01-01";
   expect(historyPage(r, now)).toMatchObject({ status: "unfinished", label: "Looks unfinished: scan it when it's done", failedJob: false });
   expect(historyPage(r, now, "admin").failedJob).toBe(false);
-  // A new photo of the page, sent: its job has not started yet, then it runs.
   r.photos.push({ ...r.photos[0], id: id(992), sentAt: "2026-11-05T23:00:00Z" });
   expect(historyPage(r, now).status).toBe("pending");
   r.jobs.push({ photo: id(992), state: "running", dispatches: 1, blocked: null });

@@ -1,7 +1,6 @@
 import { LEGACY_TOP_LEVEL, TOP_LEVEL, UP_ROUTE_TOP, comparedGrade, type Province, type ReportModel } from "@/lib/assessment";
 import type { ReportView } from "@/lib/report-view";
 
-/** "grade 3", or "kindergarten" for level 0. */
 export const levelName = (level: number | null) => level === null ? "no level" : level === 0 ? "kindergarten" : `grade ${level}`;
 
 export function workbookStartNotes(start: ReportModel["workbookStart"]): string[] {
@@ -24,10 +23,6 @@ const HELP_TITLE: Record<ReportModel["howWeHelp"], string> = {
   ahead: "Go further",
 };
 
-/**
- * What the books do for this child (D-084): behind = catch up, then move ahead; on grade = get ahead; ahead = go further.
- * Extra practice is named only when an area measured below Secure: never invent a weakness.
- */
 export function howWeHelp(v: ReportView): { title: string; text: string } {
   const { working, grade } = v.model.level;
   const name = v.childName;
@@ -40,11 +35,8 @@ export function howWeHelp(v: ReportView): { title: string; text: string } {
   if (start?.level === 3 && working === 2) {
     return { title: "Start at Level 3", text: `${name} showed the addition and subtraction skills this level builds on.` };
   }
-  // D-153, D-156: a Grade 8 child (and a Grade 9 child tested before D-158) gets grade 9 topics only through the level
-  // tests, never straight from this test.
   const compared = comparedGrade(v.model.level);
   const gradeNine = `grade 9 topics one level at a time, each after ${name} passes the level test on the grade 8 skills it builds on`;
-  // Keep the Grade 9 wording (D-158) and use the same wording at the upper endpoint.
   if ((grade === LEGACY_TOP_LEVEL && compared === grade) || grade === TOP_LEVEL) {
     const top = levelName(grade);
     switch (v.model.howWeHelp) {

@@ -56,6 +56,19 @@ it("counts /start/test as /start opening only from the page that renders", async
   expect(page.props.children.some((child) => isValidElement(child) && child.type === StartTestVisit)).toBe(true);
 });
 
+it.each([9, 10])("uses the admission cap on the direct waitlist URL for Grade %i", async (grade) => {
+  access.mockResolvedValue({ open: true, parentId: null });
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-10");
+  vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", "3-9");
+  const page = (await start({ "waitlist-grade": String(grade) })) as ReactElement<{
+    children: ReactElement<{ liveGrades: { lower: number; upper: number }; waitlistGrade?: number }>[];
+  }>;
+  expect(page.props.children[1].props).toMatchObject({
+    liveGrades: { lower: 3, upper: 9 },
+    waitlistGrade: grade === 10 ? 10 : undefined,
+  });
+});
+
 describe.each([7, 8])("direct waitlist URL for Grade %i", (grade) => {
   it.each([["3-6", true], ["3-8", false]] as const)("checks the server's current %s range", async (setting, closed) => {
     access.mockResolvedValue({ open: true, parentId: null });

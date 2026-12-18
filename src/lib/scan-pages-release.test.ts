@@ -11,7 +11,6 @@ import ScanPage from "@/app/(product)/account/(dashboard)/scan/page";
 vi.mock("server-only", () => ({}));
 vi.mock("@/components/scan-pages", () => ({ ScanPages: () => null }));
 const requestAuth = vi.hoisted(() => ({ db: null as SupabaseClient<Database> | null, signedIn: true, claimsMatch: true }));
-// The Scan pages tab (#564) reads the device and the dashboard: a phone, outside the dashboard frame.
 vi.mock("next/headers", () => ({ headers: async () => new Headers({ "user-agent": "Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) Mobile/15E148", host: "unicalearning.com" }) }));
 vi.mock("@/lib/parent-dashboard-server", () => ({ parentDashboard: async () => null }));
 vi.mock("@/lib/supabase-auth", () => ({
@@ -71,7 +70,6 @@ beforeEach(() => {
   state.env = {}; state.test = false; state.admin = false; state.sessionActive = true;
   state.photo = false; state.revokeOnDownload = false; state.effects = []; state.plans = []; state.kids = []; state.photoChild = child;
   requestAuth.db = db; requestAuth.signedIn = true; requestAuth.claimsMatch = true;
-  // Inject configuration at the release helper's public seam. Never change process or deployment variables.
   vi.spyOn(access, "scanPagesAccess").mockImplementation((parent, client) => realAccess(parent, client, state.env));
   vi.spyOn(access, "scanChildAccess").mockImplementation((parent, kid, client) => realChild(parent, kid, client, state.env));
 });
@@ -114,7 +112,6 @@ it.each(["signed-out", "mismatched claims", "revoked session"])("on still refuse
   state.env = { SCAN_PAGES_ENABLED: "on" };
   requestAuth.signedIn = kind !== "signed-out"; requestAuth.claimsMatch = kind !== "mismatched claims"; state.sessionActive = kind !== "revoked session";
   for (const [, run] of endpoints) await expect(run()).rejects.toMatchObject(notFound);
-  // A signed-out visitor signs in and comes back (#564), so the QR code works on a phone; nothing is read before.
   await expect(page()).rejects.toMatchObject(kind === "signed-out" ? { digest: expect.stringContaining("/sign-in?next=%2Faccount%2Fscan") } : notFound);
   expect(state.effects).toEqual([]);
 });

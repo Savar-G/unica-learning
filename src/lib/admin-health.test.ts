@@ -72,7 +72,6 @@ describe("What to fix: the measures", () => {
     expect(get([], "card_refused")).toMatchObject({ tone: "ok", text7: "0 waiting", href: "/admin/card-alerts", why: "None open in the last 30 days." });
     expect(get([row("card_refused", { n7: 1, d7: 1, n30: 1, d30: 1, at: at(1) })], "card_refused")).toMatchObject({ tone: "warn", rate7: null, text7: "1 waiting", atLabel: "Oldest open" });
     expect(get([row("card_refused", { n7: 2, d7: 0, n30: 2, d30: 3, at: at(30) })], "card_refused").tone).toBe("bad");
-    // Resolved alerts leave the open count, so a window with alerts and none open is fine.
     expect(get([row("card_refused", { n7: 0, d7: 2, n30: 0, d30: 4 })], "card_refused").tone).toBe("ok");
     expect(readHealthRows([{ key: "card_refused", n7: "1", d7: "1", n30: "1", d30: "2", at: at(1) }])).toEqual([row("card_refused", { n7: 1, d7: 1, n30: 1, d30: 2, at: at(1) })]);
   });

@@ -6,10 +6,8 @@ import { familyPlanWindow } from "@/lib/family-plan-offer-server";
 import { keepsOldFreeMonth } from "@/lib/referral-free-month";
 import { legacyReportCardStatus, reportCheckoutBilling } from "@/lib/report-checkout-store";
 
-/** The live reads for keepsOldFreeMonth: card_setups, report_checkout_billing, Stripe's customer, family_plan_offer. */
 export function oldOfferFreeMonth(db: SupabaseClient<Database>, client: Stripe) {
   return (parent: string) => {
-    // One Stripe read per customer, even when two old-offer cards share it.
     const customers = new Map<string, Promise<string>>();
     return keepsOldFreeMonth(parent, {
       async savedCards(id) {

@@ -19,7 +19,6 @@ import {
 const PROVINCES: Province[] = ["BC", "AB", "SK", "MB", "ON", "other"];
 const TAGGED: TaggedProvince[] = ["BC", "AB", "SK", "MB", "ON"];
 const SEEDS = Array.from({ length: 400 }, (_, i) => i * 7919 + 3);
-// Symbols a browser voice reads badly, and the "?" that marks a blank in a prompt.
 const NOT_SPOKEN = /[=+−×÷●■▲★◆▼▬$]|\s\?/;
 
 describe("grade 1-2 tests from the default bank", () => {
@@ -41,13 +40,11 @@ describe("a grade 1-2 test, every route, every province", () => {
   const sessions = (grade: Grade, province: Province, count: number) =>
     Array.from({ length: count }, (_, i) => createSession({ grade, province }, i * 7919 + 11));
 
-  // D-156: Kindergarten takes this band, so its routes keep the same counts.
   it.each([0, 1, 2] as Grade[])("grade %i: each route offers at least 5 drawing questions, so the core can require 5", (grade) => {
     expect(band.whiteboardRequired).toBe(5);
     for (const province of PROVINCES) {
       for (const s of sessions(grade, province, 400)) {
         const drawing = (qs: Question[]) => qs.filter((q) => q.whiteboard).length;
-        // The stage 1 picks are made before the route is known, so they must work with the poorest form.
         const poorestForm = Math.min(drawing(s.stage2.up), drawing(s.stage2.stay), drawing(s.stage2.down));
         expect(drawing(s.stage1) + poorestForm, `${province} seed ${s.seed}`).toBeGreaterThanOrEqual(band.whiteboardRequired);
       }
@@ -60,7 +57,6 @@ describe("a grade 1-2 test, every route, every province", () => {
         for (const route of ["up", "stay", "down"] as const) {
           const required = [...s.stage1, ...s.stage2[route]].filter((q) => q.showWork);
           expect(required, `${province} seed ${s.seed} ${route}`).toHaveLength(band.whiteboardRequired);
-          // The bank supplies enough suited questions, so the core never has to fall back to an unsuited one.
           expect(required.every((q) => q.whiteboard), `${province} seed ${s.seed} ${route}`).toBe(true);
         }
       }
@@ -78,7 +74,6 @@ describe("a grade 1-2 test, every route, every province", () => {
     }
   });
 
-  // D-158: Kindergarten too, now that level K has enough templates for a 24-question test without a repeat.
   it("siblings and retakes in the same grade share few templates and almost no questions", () => {
     for (const grade of [0, 1, 2] as Grade[]) {
       let sharedTemplates = 0, templates = 0, sharedQuestions = 0, questions = 0;
@@ -95,7 +90,6 @@ describe("a grade 1-2 test, every route, every province", () => {
           if (bPrompts.has(q.prompt)) sharedQuestions++;
         }
       }
-      // Rotation must include small standard pools. It increases template overlap while numbers still vary.
       expect(sharedTemplates / templates, `grade ${grade} templates`).toBeLessThan(0.5);
       expect(sharedQuestions / questions, `grade ${grade} questions`).toBeLessThan(0.1);
     }
@@ -185,7 +179,6 @@ describe("the grades 1-2 bank", () => {
   });
 
   describe.each(GRADE_1_2_BANK.map((t) => [t.id, t] as const))("%s", (_, template) => {
-    // A typed answer at level 2 or below is at most 2 digits (research: grades 1-2 number pad).
     const youngest = Math.min(...TAGGED.map((p) => template.grades[p]));
 
     it("gives a valid question for every seed: coded wrong answers, none equal to the answer", () => {
@@ -196,7 +189,6 @@ describe("the grades 1-2 bank", () => {
         expect(q.readAloud.length, `seed ${seed}`).toBeGreaterThan(0);
         expect(q.wrong.length, `seed ${seed}`).toBeGreaterThan(0);
         for (const w of q.wrong) expect(MISCONCEPTIONS[w.misconception], `seed ${seed}: ${w.misconception}`).toBeDefined();
-        // A sum never breaks across lines on screen.
         for (const shown of [q.prompt, ...(q.choices ?? [])]) expect(shown, `seed ${seed}`).not.toMatch(/ [+−×=]|[+−×=] /);
 
         if (q.format === "number") {
@@ -206,7 +198,6 @@ describe("the grades 1-2 bank", () => {
           expect(values.every((v) => Number.isInteger(v) && v >= 0), `seed ${seed}: ${values}`).toBe(true);
           expect(new Set(values).size, `seed ${seed}: ${values}`).toBe(values.length);
         } else {
-          // Three large targets: the most a grade 1 child should choose from.
           expect(q.choices, `seed ${seed}`).toHaveLength(3);
           expect(new Set(q.choices).size, `seed ${seed}: ${q.choices}`).toBe(3);
           expect(q.choices).toContain(q.answer);
@@ -222,7 +213,6 @@ describe("the grades 1-2 bank", () => {
 
     it("when the text names the choices, the answer is not always in the same place among them", () => {
       if (template.format !== "choice") return;
-      // A choice as words: no glyphs, lower case, and spaces that do not break read as spaces.
       const words = (s: string) => s.replace(/[●■▲★◆▼▬▮]/g, "").replace(/ /g, " ").trim().toLowerCase();
       for (const field of ["prompt", "readAloud"] as const) {
         const ranks = new Set<number>();
@@ -231,7 +221,6 @@ describe("the grades 1-2 bank", () => {
           const text = words(q[field]).replace(/ plus /g, " + ").replace(/ is the same as /g, " = ");
           const named = [q.answer, ...q.wrong.map((w) => w.value)].map(words);
           const positions = named.map((c) => text.indexOf(c));
-          // Glyph-only choices have no words to find.
           if (named.some((c) => !c) || positions.some((p) => p < 0)) continue;
           ranks.add([...positions].sort((a, b) => a - b).indexOf(positions[0]));
         }
@@ -266,8 +255,6 @@ describe("the grades 1-2 bank", () => {
 
     it("the same seed gives the same question, and different seeds give at least 4 different questions", () => {
       expect(fillTemplate(template, 5)).toEqual(fillTemplate(template, 5));
-      // A retake or a sibling should rarely meet the very same question.
-      // Same key as the session uses: the prompt, the set of choices and the drawn figure (#79).
       const variants = new Set(SEEDS.map((seed) => {
         const q = fillTemplate(template, seed);
         return `${q.prompt} ${[...(q.choices ?? [])].sort()} ${q.figure ? JSON.stringify(q.figure) : ""}`;
@@ -284,28 +271,26 @@ describe("the grades 1-2 bank", () => {
   });
 });
 
-// #75 acceptance: review-flag triage against primary curriculum sources (scripts/template-check/triage.md).
 describe("primary-source tag and wording corrections from the #75 checker run", () => {
   const byId = (id: string) => GRADE_1_2_BANK.find((t) => t.id === id)!;
   const levels = (id: string) => PROVINCES.map((p) => fillTemplate(byId(id), 0, p).level);
 
   it.each([
-    // [id, BC, AB, SK, MB, ON, other]. AB current K-6 names likelihood first in grade 6 (MAT6-OI8-GQ1-LO1-KO2-SP).
     ["k-likely-event", [0, 6, 5, 5, 1, 0]],
     ["1-never-sometimes-always", [1, 6, 5, 5, 1, 1]],
     ["1-more-likely", [1, 6, 5, 5, 1, 1]],
-    ["2-spinner", [2, 6, 5, 5, 3, 2]], // more likely and equally likely: ON3 D2.1
+    ["2-spinner", [2, 6, 5, 5, 3, 2]],
     ["2-certain-possible", [2, 6, 5, 5, 1, 2]],
     ["3-bag-likely", [3, 6, 5, 5, 3, 3]],
     ["3-coin-streak", [3, 6, 5, 5, 3, 3]],
-    ["1-count-coins", [1, 2, 2, 2, 2, 1]], // AB grade 2 coins of one kind; SK N2.1, MB 2.N.1
-    ["2-coins-mixed", [2, 3, 2, 2, 2, 2]], // AB grade 3 nickels, dimes, quarters; SK N2.2, MB 2.N.9
-    ["3-money-total", [3, 3, 2, 2, 2, 3]], // AB grade 3 loonies, toonies, bills; ON2 F1.1
-    ["1-missing-addend", [1, 1, 3, 3, 1, 1]], // AB grade 1 missing quantity within 20
-    ["2-true-equation", [2, 3, 2, 2, 2, 2]], // AB MAT3-OI2-GQ1-LO1-KO1-SP
-    ["2-pattern-rows", [2, 2, 2, 2, 1, 2]], // ON1 C1.3
-    ["1-cover-card", [1, 1, 1, 1, 1, 1]], // grade 1 compares area by covering
-    ["1-length-together", [1, 2, 2, 2, 2, 1]], // ON2 E2.1 length in units
+    ["1-count-coins", [1, 2, 2, 2, 2, 1]],
+    ["2-coins-mixed", [2, 3, 2, 2, 2, 2]],
+    ["3-money-total", [3, 3, 2, 2, 2, 3]],
+    ["1-missing-addend", [1, 1, 3, 3, 1, 1]],
+    ["2-true-equation", [2, 3, 2, 2, 2, 2]],
+    ["2-pattern-rows", [2, 2, 2, 2, 1, 2]],
+    ["1-cover-card", [1, 1, 1, 1, 1, 1]],
+    ["1-length-together", [1, 2, 2, 2, 2, 1]],
   ] as const)("%s uses the grade where each province's curriculum teaches it", (id, expected) => {
     expect(levels(id)).toEqual([...expected]);
   });

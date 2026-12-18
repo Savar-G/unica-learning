@@ -331,8 +331,6 @@ describe("compareWorkFolder", () => {
     for (const label of ["1", "2", "3"]) addPreparedPhoto(work, label);
     compareWorkFolder({ workDir: work, repoRoot: repo });
 
-    // Hand-edit 3a (stays in next batch) and 4a (becomes stale in next batch), mark both human_checked.
-    // Leave 5a as double_read (becomes stale in next batch -> should be removed).
     const edited3a = makePage({
       source_ref: "sample:M:3a",
       topic: { title: "Hand Corrected Title", number: 1 },
@@ -341,7 +339,6 @@ describe("compareWorkFolder", () => {
     checkAndMarkPage({ workDir: work, page: "sample:M:3a", repoRoot: repo, photoCompared: true });
     checkAndMarkPage({ workDir: work, page: "sample:M:4a", repoRoot: repo, photoCompared: true });
 
-    // Next batch contains ONLY 3a (with original unedited reader output) and a new 6a.
     const page6a = makePage({ source_ref: "sample:M:6a" });
     rmSync(join(dirA, "sample-M-4a.json"));
     rmSync(join(dirB, "sample-M-4a.json"));
@@ -376,15 +373,12 @@ describe("compareWorkFolder", () => {
 
     compareWorkFolder({ workDir: work, repoRoot: repo });
 
-    // 3a kept hand-edited content and human_checked status
     const kept3a = JSON.parse(readFileSync(join(work, "final", "sample-M-3a.json"), "utf8"));
     expect(kept3a.topic.title).toBe("Hand Corrected Title");
 
-    // 4a (stale human_checked) is kept
     expect(existsSync(join(work, "final", "sample-M-4a.json"))).toBe(true);
     expect(existsSync(join(work, "final-view", "sample-M-4a.md"))).toBe(true);
 
-    // 5a (stale non-human_checked) is removed with its view and status entry
     expect(existsSync(join(work, "final", "sample-M-5a.json"))).toBe(false);
     expect(existsSync(join(work, "final-view", "sample-M-5a.md"))).toBe(false);
 
@@ -414,7 +408,6 @@ describe("compareWorkFolder", () => {
     mkdirSync(dirA, { recursive: true });
     mkdirSync(dirB, { recursive: true });
 
-    // Existing human_checked record for demo-x:M:3a stored in demo-x-M-3a.json
     const checkedRecord = makePage({
       source_ref: "demo-x:M:3a",
       topic: { title: "Checked Record Must Survive", number: 1 },
@@ -425,7 +418,6 @@ describe("compareWorkFolder", () => {
       JSON.stringify({ "demo-x:M:3a": "human_checked" }, null, 2),
     );
 
-    // Incoming batch has colliding source_ref demo:x-M:3a -> also maps to demo-x-M-3a.json!
     const collidingPage = makePage({
       source_ref: "demo:x-M:3a",
       topic: { title: "Colliding New Record", number: 2 },
@@ -473,12 +465,10 @@ describe("compareWorkFolder", () => {
 
     expect(() => compareWorkFolder({ workDir: work, repoRoot: repo })).toThrow(/collid|source_ref|map to/i);
 
-    // The human_checked file on disk MUST remain completely untouched!
     const preserved = JSON.parse(readFileSync(join(finalDir, "demo-x-M-3a.json"), "utf8"));
     expect(preserved.source_ref).toBe("demo-x:M:3a");
     expect(preserved.topic.title).toBe("Checked Record Must Survive");
 
-    // Also refuse when two different source_ref values in the same batch collide on one filename
     const work2 = mkdtempSync(join(tmpdir(), "ref-cmp-col2-work-"));
     tempDirs.push(work2);
     const d2A = join(work2, "reader-a");
@@ -521,7 +511,6 @@ describe("compareWorkFolder", () => {
     writeFileSync(join(dirA, "sample-M-4a.json"), JSON.stringify(page4a, null, 2));
     writeFileSync(join(dirB, "sample-M-4a.json"), JSON.stringify(page4a, null, 2));
 
-    // run.json only lists 3a, while 4a files also exist in reader-a and reader-b
     writeFileSync(
       join(dirA, "run.json"),
       JSON.stringify({
@@ -616,7 +605,6 @@ describe("compareWorkFolder", () => {
     );
 
     const report = compareWorkFolder({ workDir: work, repoRoot: repo });
-    // Photo 2 wins (both agree, first by original name among agreeing photos)
     expect(report.pages).toHaveLength(1);
     expect(report.pages[0].source_ref).toBe("sample:M:3a");
     expect(report.pages[0].original_name).toBe("02_first_both.jpg");
@@ -626,7 +614,6 @@ describe("compareWorkFolder", () => {
     expect(final3a.topic.title).toBe("Photo 2 Both");
     expect(existsSync(join(work, "final", "sample-M-4a.json"))).toBe(false);
 
-    // Losers keep their readings on disk and are reported under "Same page id for two photos"
     expect(existsSync(join(dirA, "sample-M-3a.json"))).toBe(true);
     expect(existsSync(join(dirB, "sample-M-4a.json"))).toBe(true);
     expect(existsSync(join(dirA, `sample-M-3a-${SHA_3.slice(0, 12)}.json`))).toBe(true);
@@ -643,7 +630,6 @@ describe("compareWorkFolder", () => {
     expect(md).toContain("sample:M:4a");
     expect(md).toContain("03_second_both.jpg");
 
-    // Manifest has source_ref ONLY on the winner (Photo 2)
     const manifest = JSON.parse(readFileSync(join(photosDir, "photos-manifest.json"), "utf8"));
     const bySha = new Map(manifest.photos.map((p: { sha256: string; source_ref?: string }) => [p.sha256, p.source_ref]));
     expect(bySha.get(SHA_1)).toBeUndefined();
@@ -689,11 +675,9 @@ describe("compareWorkFolder", () => {
     const first = compareWorkFolder({ workDir: work, repoRoot: repo });
     expect(first.pages.map((p) => p.status)).toEqual(["double_read", "double_read"]);
 
-    // A person corrects page 3a by hand and does not run the check yet.
     const edited = makePage({ source_ref: "sample:M:3a", topic: { title: "Corrected by hand", number: 1 } });
     const editedText = JSON.stringify(edited, null, 2);
     writeFileSync(join(work, "final", "sample-M-3a.json"), editedText);
-    // A person checks page 4a, and a later edit leaves the file broken.
     checkAndMarkPage({ workDir: work, page: "sample:M:4a", repoRoot: repo, photoCompared: true });
     writeFileSync(join(work, "final", "sample-M-4a.json"), "{ not json");
 
@@ -712,7 +696,6 @@ describe("compareWorkFolder", () => {
     expect(reportMd).toContain("A person changed the final record");
     expect(reportMd).toContain("not a valid record now");
 
-    // After the person checks 3a, the corrected record is the checked record.
     checkAndMarkPage({ workDir: work, page: "sample:M:3a", repoRoot: repo, photoCompared: true });
     const afterCheck = compareWorkFolder({ workDir: work, repoRoot: repo });
     expect(afterCheck.pages.find((p) => p.source_ref === "sample:M:3a")?.status).toBe("human_checked");
@@ -803,7 +786,6 @@ describe("compareWorkFolder", () => {
     expect(md).not.toContain("look at the photo; copy an entry");
     expect(md).toContain("Answer places with no answer");
     expect(md).toContain("`sections[0].items[n=1].responses[0]`");
-    // A person edits the final record of 3a: kept records never carry final_path or insert_before.
     const edited = finalOf("sample-M-3a");
     edited.sections[0].scaffolds = [{ kind: "caption", applies_to: "all", text: "Sample caption" }, arrow];
     writeFileSync(join(work, "final", "sample-M-3a.json"), JSON.stringify(edited, null, 2));
@@ -818,7 +800,6 @@ describe("compareWorkFolder", () => {
     const without = compareWorkFolder({ workDir: work, repoRoot: repo }).pages.find((p) => p.source_ref === "sample:M:3a");
     expect(without?.once_read[0].reader).toBe("b");
     expect(without?.once_read[0]).not.toHaveProperty("final_path");
-    // Empty answer places follow the record that stays on disk.
     const page4aOf = () =>
       compareWorkFolder({ workDir: work, repoRoot: repo }).pages.find((p) => p.source_ref === "sample:M:4a");
     const record4a = finalOf("sample-M-4a");
@@ -832,7 +813,6 @@ describe("compareWorkFolder", () => {
     );
 
     checkAndMarkPage({ workDir: work, page: "sample:M:4a", repoRoot: repo, photoCompared: true });
-    // The person clears the answer of the checked record: compare lists it, and check refuses.
     const cleared = finalOf("sample-M-4a");
     cleared.sections[0].items[0].responses[0] = { position: "box", cue: null, answer: null, answer_source: "unchecked" };
     writeFileSync(join(work, "final", "sample-M-4a.json"), JSON.stringify(cleared, null, 2));
@@ -915,12 +895,10 @@ describe("compareWorkFolder", () => {
     );
     expect(readFileSync(join(work, "final-view", "sample-M-3a.md"), "utf8")).toContain("**5** (computed)");
 
-    // Re-running compare recognizes its own written bytes and does not mark the file edited_by_person.
     const second = compareWorkFolder({ workDir: work, repoRoot: repo });
     expect(second.pages[0].edited_by_person).toBeUndefined();
     expect(second.pages[0].status).toBe("double_read");
 
-    // A record edited by a person (even with null answer on a computable item) is never rewritten.
     const edited = makeNullWorkAreaPage("sample:M:3a", "claude:c1");
     const editedText = JSON.stringify(edited, null, 2);
     writeFileSync(finalPath, editedText);
@@ -965,9 +943,7 @@ describe("compareWorkFolder", () => {
     writeFileSync(join(dirB, "reader.json"), JSON.stringify({ family: "codex", model: "x1" }));
     writeFileSync(join(dirA, "sample-M-3a.json"), JSON.stringify(makeWrongWorkAreaPage("sample:M:3a", "claude:c1"), null, 2));
     writeFileSync(join(dirB, "sample-M-3a.json"), JSON.stringify(makeWrongWorkAreaPage("sample:M:3a", "codex:x1"), null, 2));
-    // Page 4a is only in reader B; its note must land on reader_notes.b.
     writeFileSync(join(dirB, "sample-M-4a.json"), JSON.stringify(makeWrongWorkAreaPage("sample:M:4a", "codex:x1"), null, 2));
-    // Page 5a already carries the same note in reader A's run.json; compare must not add it twice.
     writeFileSync(join(dirA, "sample-M-5a.json"), JSON.stringify(makeWrongWorkAreaPage("sample:M:5a", "claude:c1"), null, 2));
     writeFileSync(join(dirB, "sample-M-5a.json"), JSON.stringify(makeWrongWorkAreaPage("sample:M:5a", "codex:x1"), null, 2));
 
@@ -1020,7 +996,6 @@ describe("compareWorkFolder", () => {
     expect(md).toContain(`- reader a: ${expectedNote}`);
     expect(md).toContain(`- reader b: ${expectedNote}`);
 
-    // A second compare run does not add the note twice.
     const second = compareWorkFolder({ workDir: work, repoRoot: repo });
     expect(second.pages.find((p) => p.source_ref === "sample:M:3a")?.reader_notes.a).toEqual([expectedNote]);
     expect(second.pages.find((p) => p.source_ref === "sample:M:4a")?.reader_notes.b).toEqual([expectedNote]);
@@ -1059,18 +1034,15 @@ describe("compareWorkFolder", () => {
       ],
     });
 
-    // 1a: 100% agreement -> double_read (no single_read)
     const p1a = make100FieldPage("sample:M:1a");
     const p1b = structuredClone(p1a);
 
-    // 2a: 90% agreement (10 layout differences out of 100 fields) -> agreement_accepted with single_read
     const p2a = make100FieldPage("sample:M:2a");
     const p2b = structuredClone(p2a);
     for (let i = 0; i < 10; i += 1) {
       p2b.sections[0].items[i].form = "vertical";
     }
 
-    // 3a: 89% agreement (11 diffs out of 100 fields) -> machine_read (sent to a person, below 90%)
     const p3a = make100FieldPage("sample:M:3a");
     const p3b = structuredClone(p3a);
     p3b.topic.title = "Other Title";
@@ -1078,7 +1050,6 @@ describe("compareWorkFolder", () => {
       p3b.sections[0].items[i].form = "vertical";
     }
 
-    // 4a: 100% agreement BUT printed answer conflicts with expression (answer_differs) -> machine_read
     const p4a = make100FieldPage("sample:M:4a");
     p4a.sections[0].items[0].responses[0] = {
       position: "after_equals",
@@ -1088,7 +1059,6 @@ describe("compareWorkFolder", () => {
     };
     const p4b = structuredClone(p4a);
 
-    // 5a: 95% agreement (5 diffs) BUT stored answer conflicts (answer_differs) -> machine_read
     const p5a = make100FieldPage("sample:M:5a");
     p5a.sections[0].items[0].responses[0] = {
       position: "after_equals",
@@ -1144,7 +1114,6 @@ describe("compareWorkFolder", () => {
       "sample:M:5a": "machine_read",
     });
 
-    // Accepted record keeps reader A's values and lists single_read paths that resolve to them.
     const final2a = JSON.parse(readFileSync(join(work, "final", "sample-M-2a.json"), "utf8")) as PageRecord;
     expect(final2a.single_read).toEqual(
       Array.from({ length: 10 }, (_, i) => `sections[0].items[${i}].form`),
@@ -1155,19 +1124,16 @@ describe("compareWorkFolder", () => {
     const view2a = readFileSync(join(work, "final-view", "sample-M-2a.md"), "utf8");
     expect(view2a).toContain("Single-read (not checked)");
 
-    // Non-accepted records omit single_read.
     for (const slug of ["sample-M-1a", "sample-M-3a", "sample-M-4a", "sample-M-5a"]) {
       const rec = JSON.parse(readFileSync(join(work, "final", `${slug}.json`), "utf8")) as PageRecord;
       expect(rec.single_read).toBeUndefined();
     }
 
-    // Re-compare does not treat its own accepted file with single_read as edited_by_person.
     const rerun = compareWorkFolder({ workDir: work, repoRoot: repo });
     const rerun2a = rerun.pages.find((p) => p.source_ref === "sample:M:2a");
     expect(rerun2a?.status).toBe("agreement_accepted");
     expect(rerun2a?.edited_by_person).toBeUndefined();
 
-    // End-of-run list contains 3a (below 90%), 4a (100% + answer_differs), 5a (95% + answer_differs).
     expect(report.pages_sent_to_person).toEqual([
       {
         source_ref: "sample:M:3a",
@@ -1231,7 +1197,6 @@ describe("compareWorkFolder", () => {
 
     const pageA = makeNumberedPage([2, 3]);
     const pageB = makeNumberedPage([2, 3]);
-    // Item 1 is an answer-free action item so omitting it tests single_read without triggering the answer stop rule.
     pageB.sections[0].items.unshift({
       n: 1,
       printed: "Read the chart aloud.",
@@ -1284,7 +1249,6 @@ describe("compareWorkFolder", () => {
     const report = compareWorkFolder({ workDir: work, repoRoot: repo });
     const pageReport = report.pages.find((p) => p.source_ref === "sample:M:8a");
     expect(pageReport?.status).toBe("agreement_accepted");
-    // Report keeps once-read scaffold location and gives reader B's neighbours (no final_path/insert_before) for missing item.
     expect(pageReport?.once_read[0]?.final_path).toBe("sections[0].scaffolds[]");
     expect(pageReport?.differences[0]).toMatchObject({
       path: "sections[0].items[n=1]",
@@ -1399,7 +1363,6 @@ describe("compareWorkFolder", () => {
     expect(accepted.single_read).toEqual(["sections[0].items"]);
     expect(readFileSync(viewPath, "utf8")).toContain("**3**");
 
-    // Person edits item 2's answer from "3" to "999" and leaves single_read in the JSON.
     accepted.sections[0].items[0].responses[0].answer = "999";
     writeFileSync(finalPath, JSON.stringify(accepted, null, 2));
 
@@ -1614,21 +1577,17 @@ describe("compareWorkFolder", () => {
         ],
       });
 
-    // 1a: 100% -> double_read
     const p1a = makeBatchPage("sample:M:1a");
     const p1b = structuredClone(p1a);
 
-    // 2a: 95% non-answer diffs only -> agreement_accepted
     const p2a = makeBatchPage("sample:M:2a");
     const p2b = structuredClone(p2a);
     for (let i = 0; i < 4; i += 1) p2b.sections[0].items[i].form = "vertical";
 
-    // 3a: >= 95% with one item answer value diff (42 vs 43) -> machine_read with reason
     const p3a = makeBatchPage("sample:M:3a");
     const p3b = structuredClone(p3a);
     p3b.sections[0].items[0].responses[0].answer = "43";
 
-    // 4a: >= 95% with a worked-example step answer diff -> machine_read with reason
     const p4a = makeBatchPage("sample:M:4a");
     p4a.examples = [
       {
@@ -1695,7 +1654,6 @@ describe("compareWorkFolder", () => {
 
     const page4a = byRef("sample:M:4a");
     expect(page4a?.status).toBe("machine_read");
-    // Reader B's answer step is also not the computed answer.
     const reason4a = "a reader's answer differs from the computed answer; readers disagree on an answer";
     expect(page4a?.result_reason).toBe(reason4a);
     expect(page4a?.answer_disagreements).toEqual(["examples[0].steps[n=2].printed"]);
@@ -1721,7 +1679,6 @@ describe("compareWorkFolder", () => {
     type RawAnswerKind = "correct" | "wrong" | "unclear" | "null";
     interface FillableShape {
       name: string;
-      // Code fills this shape only when the stored answers are right (wrong ones are not proved).
       fillsOnlyRight?: boolean;
       buildPayload: (answerKind: RawAnswerKind) => Record<string, unknown>;
       checkFilled: (saved: PageRecord) => void;
@@ -1974,8 +1931,6 @@ describe("compareWorkFolder", () => {
       },
       {
         name: "multi_unnamed_same_value",
-        // When both readers write a wrong concrete answer on unnamed multi-place responses,
-        // code intentionally does not fill (places_do_not_fit) because places may be digit boxes.
         fillsOnlyRight: true,
         buildPayload: (kind) => {
           const ans = rawVal(kind, "24", "25");
@@ -2150,8 +2105,6 @@ describe("compareWorkFolder", () => {
       }
     }
 
-    // Legacy run.json without structured note_details falls back to note text format from answers.ts
-    // for answer_differs, and has no text fallback for unclear_filled.
     const singleShape = fillableShapes[0];
     const legacy = await runPair(
       "legacy-fallback",
@@ -2168,7 +2121,6 @@ describe("compareWorkFolder", () => {
       'reader b: `sections[0].items[n=1].responses[0]`: reader gave "3", computed "2"',
     );
 
-    // Same path in both readers (different values or different response positions): neither entry is dropped
     const bothWrongSamePath = await runPair(
       "both-wrong-same-path",
       singleShape.buildPayload("wrong"),
@@ -2198,7 +2150,6 @@ describe("compareWorkFolder", () => {
       'reader b: sections[0].items[n=1].responses[0]: reader gave "88", computed "5"',
     ]);
 
-    // Both readers mark unclear at the same path (e.g. swapped digit places): neither entry is dropped
     const bothUnclearSamePath = await runPair(
       "both-unclear-same-path",
       singleShape.buildPayload("unclear"),
@@ -2347,8 +2298,6 @@ describe("compareWorkFolder", () => {
       }
     };
 
-    // 1. Fresh contents page: reader-B-only topic 11 gives reader B neighbours (after 10, before 12),
-    // reader-A-only topic 13 gives exact final_path.
     const commonTen = Array.from({ length: 10 }, (_, i) => i + 1);
     const topicWork = setupWork(
       "topics",
@@ -2369,8 +2318,6 @@ describe("compareWorkFolder", () => {
       "`topics[n=11]` (value): reader b has it after topic 10 and before topic 12:",
     );
 
-    // 2. Page with all 6 difference lists populated (differences, once_read, wording, both_unclear,
-    // one_unclear, empty_answer): fresh record keeps exact A paths and step/scaffold/mark locations.
     const emptyAnswerItem = {
       n: 4,
       printed: "x + 2 = 5",
@@ -2462,8 +2409,6 @@ describe("compareWorkFolder", () => {
       final_path: "examples[0].marks[]",
     });
 
-    // (a) Person-edited kept record -> no final_path or insert_before anywhere across all 6 lists;
-    // machine_read keeps "find the place in that record"; reader-B item keeps same neighbour text.
     const edited = JSON.parse(readFileSync(pageWork.finalPath, "utf8")) as PageRecord;
     edited.topic.title = "Edited heading";
     writeFileSync(pageWork.finalPath, JSON.stringify(edited, null, 2));
@@ -2477,8 +2422,6 @@ describe("compareWorkFolder", () => {
     expect(editedMd).toContain("`sections[0].items[n=5]` (value): only reader a has it; a person changed the final record, so find the place in that record:");
     expect(editedMd).toContain("`sections[0].scaffolds[0]`: only reader a has it; a person changed the final record, so find the place in that record:");
 
-    // (b) human_checked kept record -> no final_path or insert_before, no review instructions, same reader-B neighbour text.
-    // Fill the empty answer first so reference:check allows marking the page checked.
     edited.sections[0].items[2].responses[0].answer = "3";
     edited.sections[0].items[2].responses[0].answer_source = "reader";
     writeFileSync(pageWork.finalPath, JSON.stringify(edited, null, 2));
@@ -2497,8 +2440,6 @@ describe("compareWorkFolder", () => {
     expect(checkedMd).not.toContain("insert before");
     expect(checkedMd).not.toContain("not in kept final record");
 
-    // (c) Invalid kept record of a checked page -> no final_path or insert_before; the check does
-    // not count now, so the page is machine_read and names the place as one that a person checked.
     writeFileSync(pageWork.finalPath, "{ invalid json");
     const invalidPage = compareWorkFolder({ workDir: pageWork.work, repoRoot: repo }).pages[0];
     expect(invalidPage.status).toBe("machine_read");
@@ -2507,7 +2448,6 @@ describe("compareWorkFolder", () => {
     );
     assertNoKeptLocations(invalidPage, "invalid");
 
-    // Table check for missing_step wording across fresh and all kept kinds in report.json and report.md
     const missingStepTable: Array<{
       label: string;
       prepare: () => string;
@@ -2665,7 +2605,6 @@ describe("compareWorkFolder", () => {
       return { page: report.pages[0], saved, md };
     };
 
-    // 1. A: 2 + 3 shown 6, B: 2 + 4 shown 6 -> final record conflicts, shown_answer preserved
     const aBad = runCase(
       "a-bad",
       makeExPage("sample:M:20a", [
@@ -2685,7 +2624,6 @@ describe("compareWorkFolder", () => {
     expect(aBad.page.reader_answer_conflicts).toBeUndefined();
     expect(Array.isArray(aBad.saved.examples) && aBad.saved.examples[0].parts[0].shown_answer).toBe("6");
 
-    // 2. Only B in conflict: A: 2 + 4 shown 6, B: 2 + 3 shown 6 -> reader-only answer conflict
     const bBad = runCase(
       "b-bad",
       makeExPage("sample:M:21a", [
@@ -2707,7 +2645,6 @@ describe("compareWorkFolder", () => {
       'reader b: `examples[0].parts[0].shown_answer`: shown "6", computed "5"',
     );
 
-    // 2b. Unrelated conflict in B at the same index as A's conflict: both are listed
     const bothDifferentAtIndex0 = runCase(
       "both-diff-same-idx",
       makeExPage("sample:M:21b", [
@@ -2731,7 +2668,6 @@ describe("compareWorkFolder", () => {
       'reader b: `examples[0].parts[0].shown_answer`: shown "10", computed "9"',
     );
 
-    // 2c. A Alpha first, B Beta first, same expr and same wrong answer at index 0: both listed
     const alphaBeta = runCase(
       "alpha-beta-same-idx",
       {
@@ -2777,7 +2713,6 @@ describe("compareWorkFolder", () => {
       'reader b: examples[0].parts[0].shown_answer: shown "6", computed "5"',
     ]);
 
-    // 3. Both readers have the same conflict at 100% agreement -> still stops, final and reader b both listed
     const bothBad = runCase(
       "both-bad",
       makeExPage("sample:M:22a", [
@@ -2798,7 +2733,6 @@ describe("compareWorkFolder", () => {
     ]);
     expect(Array.isArray(bothBad.saved.examples) && bothBad.saved.examples[0].parts[0].shown_answer).toBe("6");
 
-    // 4. Passing cases: thousands separators, remainder forms, notation, absent/null/not_stated
     const okParts: PageRecord["examples"] extends infer E ? (E extends Array<infer Ex> ? Ex extends { parts: infer P } ? P : never : never) : never = [
       { form: "horizontal", expr: { kind: "arith", op: "add", operands: [500, 500] }, shown_answer: "1,000" },
       { form: "horizontal", expr: { kind: "arith", op: "div", operands: [13, 3] }, shown_answer: "4r1" },
@@ -2903,8 +2837,6 @@ describe("compareWorkFolder", () => {
       );
     }
 
-    // Fresh record (= reader A's content): A's printed item conflict and example conflict appear
-    // once under answer_conflicts (labelled final record) and NOT again under reader_answer_conflicts.
     const fresh = compareWorkFolder({ workDir: work, repoRoot: repo });
     expect(fresh.pages[0].answer_conflicts).toEqual([
       'final record: sections[0].items[n=1].responses[0]: page prints "6", computed "5"',
@@ -2912,7 +2844,6 @@ describe("compareWorkFolder", () => {
     ]);
     expect(fresh.pages[0].reader_answer_conflicts).toBeUndefined();
 
-    // Now give reader B its own conflicts and let a person edit the final record to a third wrong value.
     const workEdited = mkdtempSync(join(tmpdir(), "ref-cmp-conflict-edited-work-"));
     tempDirs.push(workEdited);
     const rawA2 = makeRaw({ itemAnswer: "6", itemSource: "printed", exShown: "6" });
@@ -2983,7 +2914,6 @@ describe("compareWorkFolder", () => {
           scaffolds: [],
           items: Array.from({ length: 12 }, (_, idx) => ({
             n: idx + 1,
-            // Words: the printed line of this item is not checked against the expression.
             printed: idx === 0 ? "Find 2 + 3." : `${idx + 1} + 1 =`,
             form: "horizontal" as const,
             expr: {
@@ -3012,17 +2942,14 @@ describe("compareWorkFolder", () => {
       ],
     });
 
-    // 1a: control >= 95% with non-expression diff -> agreement_accepted with single_read
     const p1a = makeSized("sample:M:41a");
     const p1b = structuredClone(p1a);
     p1b.topic.title = "Totals";
 
-    // 2a: printed "Find 2 + 3.", reader A stores 1 x 5, reader B stores 2 + 3, both answers 5 -> machine_read with expression reason
     const p2a = makeSized("sample:M:42a");
     p2a.sections[0].items[0].expr = { kind: "arith", op: "mul", operands: [1, 5] };
     const p2b = makeSized("sample:M:42a");
 
-    // 3a: both answer and expression disagreement on the same page -> shows both reasons
     const p3a = makeSized("sample:M:43a");
     p3a.sections[0].items[0].expr = { kind: "arith", op: "mul", operands: [1, 5] };
     p3a.sections[0].items[1].responses[0] = {
@@ -3039,7 +2966,6 @@ describe("compareWorkFolder", () => {
       answer_source: "reader",
     };
 
-    // 4a: one-sided worked example with an expression and no answer -> machine_read with expression reason only
     const p4a = makeSized("sample:M:44a");
     const p4b = makeSized("sample:M:44a");
     p4b.examples = [
@@ -3244,7 +3170,6 @@ describe("compareWorkFolder", () => {
       expect(work.keptPaths.map((path) => readFileSync(path)), name).toEqual(before);
     }
 
-    // A report that can be read and names no hash does not stop the run.
     const continueCases: Array<[string, unknown]> = [
       ["pages absent", {}],
       ["pages empty", { pages: [] }],
@@ -3257,7 +3182,6 @@ describe("compareWorkFolder", () => {
       expect(work.run().pages[0].edited_by_person, name).toBeUndefined();
     }
 
-    // The control: the valid row keeps the edited record.
     const control = setUpEditedWork();
     writeFileSync(control.reportPath, JSON.stringify({ pages: [control.validRow] }));
     expect(control.run().pages[0].edited_by_person).toBe(true);
@@ -3265,7 +3189,6 @@ describe("compareWorkFolder", () => {
     expect(existsSync(control.stalePath)).toBe(false);
   });
 
-  // One work folder with one photo that both readers read. `edit` runs between two compare runs.
   const runPair = (
     a: PageRecord,
     b: PageRecord,
@@ -3313,7 +3236,6 @@ describe("compareWorkFolder", () => {
     answer_source: answer === null ? "unchecked" : "reader",
     ...more,
   });
-  // 30 correct items, so that one difference leaves the page above 98% agreement.
   const filler = (): PageItem[] =>
     Array.from({ length: 30 }, (_, i) => ({
       n: i + 11,
@@ -3409,8 +3331,6 @@ describe("compareWorkFolder", () => {
       }
     }
 
-    // The place of an answer is the name on the response, or the one that the scaffold gives. A
-    // difference there is an answer disagreement, also when both readers give the same digit.
     const placed = (names: Array<string | undefined>, scaffold: string[] = [], digit = "1"): PageRecord => {
       const page = pageOf([
         sum(names.map((name) => place(digit, name ? { place: name } : {})), { printed: "Work it out.", expr: { kind: "notation", latex: "x" } }),
@@ -3487,7 +3407,6 @@ describe("compareWorkFolder", () => {
       const onlyB = runPair(right, wrong).page;
       expect(who(onlyB[key])).toEqual(["reader b"]);
       expect(onlyB.result_reason).toContain(reason);
-      // Edited by a person: the page stays machine_read, and the final record is the edited one.
       const corrected = runPair(wrong, wrong, save(right)).page;
       expect([corrected.status, corrected.edited_by_person]).toEqual(["machine_read", true]);
       expect(who(corrected[key])).toEqual(["reader a", "reader b"]);
@@ -3499,7 +3418,6 @@ describe("compareWorkFolder", () => {
     const stepOnlyB = runPair(right, wrongStep).page;
     expect([who(stepOnlyB.answer_conflicts), who(stepOnlyB.reader_answer_conflicts)]).toEqual([[], ["reader b"]]);
 
-    // A page that a person checked: the check is not stopped, and the page stays human_checked.
     for (const wrong of [wrongPlaces, wrongPrinted, wrongStep]) {
       const { page, md } = runPair(wrong, wrong, (_path, work, repo) =>
         checkAndMarkPage({ workDir: work, page: wrong.source_ref, repoRoot: repo, photoCompared: true }),
@@ -3534,7 +3452,6 @@ describe("compareWorkFolder", () => {
     readAloud.sections[0].scaffolds = [{ kind: "table_read_aloud", applies_to: [1], has_checkbox: true }];
 
     const stops: Array<[string, PageRecord, RegExp]> = [
-      // F1
       ["a false line", line("2 + 3 = 99", arith("add", 2, 3), "5"), /page prints "2 \+ 3 = 99", computed "5"/],
       ["a false division line", line("17 \u00F7 5 = 3 R9", div, "3 R2"), /page prints "17 \u00F7 5 = 3 R9", computed "3 R2"/],
       ["a solved line with a wrong operand", line("2 + 4 = 6", arith("add", 2, 3), "5"), /page prints "2 \+ 4 = 6"/],
@@ -3543,21 +3460,16 @@ describe("compareWorkFolder", () => {
       ["a wrong answer of notation", line("2 + 3 =", notation("2 + 3"), "99"), /holds "99", computed "5"/],
       ["a false setup line", worked([part(arith("add", 2, 3), "5")], steps(["setup", "2 + 3 = 99"])), /page prints "2 \+ 3 = 99", computed "5"/],
       ["a setup line and no expression", worked([part(null, "99")], steps(["setup", "2 + 3 ="])), /shown "99", computed "5"/],
-      // F2
       ["a vertical question with no expression", line("2 + 3", null, null, { form: "vertical", responses: [] }), /expression is "none"/],
       ["a bracket question with no expression", line("5) 17", null, null, { form: "bracket", responses: [] }), /expression is "none"/],
-      // F3
       ["a setup line of no part", worked([part(arith("add", 2, 3), "5"), part(arith("mul", 2, 3), "6")], [{ n: 1, shows: "other", printed: "2", shows_other: "Hint" }, { n: 2, shows: "setup", printed: "2 + 4 =" }]), /page prints "2 \+ 4 ="/],
       ["a bracket setup line of no part", worked([part(arith("div", 18, 6), "3", "bracket"), part(arith("add", 2, 3), "5")], steps(["setup", "5) 17"], ["setup", "2 + 3 ="])), /page prints "5\) 17"/],
-      // F4
       ["a printed term as the shown answer", worked([part(chain(2, null, 6, null, 10), "6")]), /shown "6", computed "4, 8"/],
       ["a part of a sequence", worked([part(chain(2, null, 6, null, 10), "2, 4, 6")]), /shown "2, 4, 6"/],
       ["R = 9", worked([part(div, "3 R2")], steps(["remainder", "R = 9"])), /step prints "R = 9", computed remainder "2"/],
       ["r9", worked([part(div, "3 R2")], steps(["remainder", "r9"])), /computed remainder "2"/],
       ["two sides", worked([part(arith("add", 2, 3), "5")], steps(["answer", "5 = 99"])), /step prints "5 = 99", computed "5"/],
-      // F5
       ["a wrong remainder box", boxes(div, [place("3", { place: "quotient" }), place("4", { place: "remainder" })]), /page|reader gave "4"|holds "3", "4"/],
-      // F9
       ["work area beside unproved places", boxes(arith("add", 2, 3), [place("7"), place("8"), work("9")]), /answer places hold "7", "8", computed "5"/],
       ["the left side of a false step", worked([part(arith("add", 2, 3), "5")], steps(["answer", "1 + 2 = 5"])), /step prints "1 \+ 2 = 5", computed "3" for its left side/],
     ];
@@ -3615,7 +3527,6 @@ describe("compareWorkFolder", () => {
     ]);
     expect(missingLast.page.once_read[0].reader_b_after).toBeUndefined();
 
-    // An edited page: the section of the edited record has no partner in the readings.
     const open = (instruction: string, n: number, answer: string | null): PageSection => ({
       instruction,
       scaffolds: [],
@@ -3626,7 +3537,6 @@ describe("compareWorkFolder", () => {
       const changed = pageOf([], [], [open("Work it out.", n, null)]);
       return runPair(page, structuredClone(page), (path) => writeFileSync(path, JSON.stringify(changed)));
     };
-    // Item 1 is the only item 1 of the page; item 11 is in two sections.
     expect(edited(1).page.empty_answer).toEqual([
       { path: "sections[1].items[n=1].responses[0]", a: "7", b: "7", kind: "empty_answer" },
     ]);

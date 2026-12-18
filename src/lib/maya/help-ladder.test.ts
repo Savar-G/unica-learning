@@ -19,7 +19,6 @@ function pkgOf(text: string, operation: Operation, answer: number, easier: { tex
   return pkg;
 }
 
-/** The two reproductions of #735: a question with more than one step, and one whose only column is its final step. */
 const DIVIDE = () => pkgOf("8 ÷ 2 = ?", { kind: "divide", operands: [8, 2] }, 4, { text: "6 ÷ 2 = ?", operation: { kind: "divide", operands: [6, 2] }, answer: 3 });
 
 const ADD = () => pkgOf("2 + 1 = ?", { kind: "add", operands: [2, 1] }, 3, { text: "1 + 1 = ?", operation: { kind: "add", operands: [1, 1] }, answer: 2 });
@@ -28,7 +27,6 @@ const FAMILY = { parentId: "p", childId: "c" };
 
 interface Said { act: string; text: string }
 
-/** A call where code's fallbacks say every Maya turn, and the child says `turns` one by one. */
 function byCode(pkg: QuestionPackage, turns: string[]): { said: Said[]; session: Session } {
   let s = createSession({ callId: "help-ladder", package: pkg });
   let at = 1000;
@@ -61,12 +59,10 @@ describe("help requests alone: the easier example, then an honest close (#735, d
     const { said, session } = byCode(pkg, STUCK);
     const acts = said.map((x) => x.act);
     expect(acts).not.toContain("give_answer");
-    // The example follows the guided help, and the close follows the whole example.
     const firstExample = acts.indexOf("example_step");
     expect(firstExample).toBeGreaterThan(acts.indexOf("guide"));
     expect(acts.slice(firstExample, firstExample + pkg.easierExample!.steps.length).every((a) => a === "example_step")).toBe(true);
     expect(acts.at(-1)).toBe("close");
-    // A final-only step does not repeat its top lines: no guide turn says the same words twice.
     const guides = said.filter((x) => x.act === "guide").map((x) => x.text);
     expect(new Set(guides).size).toBe(guides.length);
     expect(session.outcome).toMatchObject({ reason: "maya_closed" });
@@ -84,7 +80,6 @@ describe("help requests alone: the easier example, then an honest close (#735, d
     expect(close).toMatch(/\bstop/);
     expect(close).toMatch(/easier one on paper/);
     expect(close).toMatch(/grown-up/);
-    // The close names the expression, but not its answer.
     expect(close).not.toMatch(new RegExp(`\\b${answer}\\b`));
     for (const c of CLOSES) expect(c).not.toMatch(/\d|\b(?:two|three|four|five|six|seven|eight|nine|ten)\b/i);
   });
@@ -106,7 +101,6 @@ describe("help requests alone: the easier example, then an honest close (#735, d
     send({ type: "child_turn", at: at += 4000, text: "I'm still stuck." });
     const asked = { version: 2, act: "give_answer", parts: [], reading: { help: "more" } } as Proposal;
     expect(send({ type: "proposal", at, proposal: asked }).refusal).toMatchObject({ code: "act_not_allowed", allowed: ["example_step"] });
-    // The example, worked by code (keeping the refused reading's request for help), then the child still only asks for help.
     for (let n = 0; n < 6 && s.expect === "maya"; n++) {
       const r = fallbacks(s, n === 0 ? [asked] : []).map((p) => send({ type: "proposal", at, proposal: p as Proposal })).find((x) => x.refusal === null);
       expect(r?.effects.some((e) => e.kind === "say" && e.act === "example_step")).toBe(true);
@@ -142,7 +136,6 @@ describe("real misses keep D-199", () => {
   });
 
   it.each([["15.", 15], ["Still 4.", 4]] as const)("gives the answer for %s at the shown step after H3", (text, value) => {
-    // The model reads a wrong answer: code's fallback keeps it and gives the answer.
     let s = createSession({ callId: "help-ladder-miss", package: FIXTURES.A });
     let at = 1000;
     const send = (event: SessionEvent) => { const r = step(s, event); s = r.session; return r; };

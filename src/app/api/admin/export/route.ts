@@ -2,10 +2,6 @@ import { EXPORT_TYPES, exportFileName, exportStream, parseExportRequest } from "
 import { demoExportReader } from "@/lib/admin-export-demo";
 import { adminSession, exportReader } from "@/lib/admin-store";
 
-// The raw data export (#200, D-118): one dataset as a CSV or JSON file, streamed a page at a time, so thousands of tests
-// download within the time limit. Admins only, as the other admin routes: everyone else gets 404 and nothing is read.
-// A GET link, so the browser saves the file; it only reads. ?demo=1 in local development exports the made-up families
-// of src/lib/admin-export-demo.ts without a sign-in, as the dashboard (D-099).
 export const maxDuration = 60;
 
 export async function GET(request: Request) {
@@ -15,7 +11,6 @@ export async function GET(request: Request) {
   if (!demo && !admin) return new Response("Not found", { status: 404 });
   const req = parseExportRequest(query);
   if (!req) return new Response("Bad request", { status: 400 });
-  // The dataset and the error only: never a row, so no name or email reaches the logs.
   const failed = (e: unknown) => console.error("[admin] export failed", req.dataset, e instanceof Error ? e.message : e);
   let body: ReadableStream<Uint8Array>;
   try {

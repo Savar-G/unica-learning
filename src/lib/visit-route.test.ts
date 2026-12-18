@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// The ad visit counter: it answers 204 at once, writes one row after the response, never stores a click ID, an IP or
-// a user agent, and fails quietly. The store is a stub that records each insert; `after` runs its callback at once.
 const inserts: { table: string; row: Record<string, unknown> }[] = [];
 let storeError: { code?: string; message: string } | null = null;
 let noClient = false;
@@ -87,7 +85,6 @@ describe("the ad visit route", () => {
   });
 
   it("does not read a body announced as over 2 KB", async () => {
-    // A small body with a large announced length: refused on the header alone, before the body is read.
     const res = await visit({ visitId: ID, utm_source: "meta" }, { ...SAME, "content-length": "3100" });
     expect(res.status).toBe(204);
     expect(inserts).toEqual([]);

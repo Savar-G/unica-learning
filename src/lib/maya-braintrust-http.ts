@@ -1,23 +1,14 @@
-// The Braintrust REST transport for Maya's traces (docs/maya-braintrust.md). fetch only: no SDK, no framework import,
-// so the voice worker can bundle it. Endpoints (Braintrust API reference, read 2026-12-08):
-//   POST /v1/project                          {name}               get or create the project; the answer's `id`
-//   POST /v1/project_logs/{project_id}/insert {events}             the call traces
-//   POST /v1/experiment                       {project_id, name}   get or create an experiment; the answer's `id`
-//   POST /v1/experiment/{experiment_id}/insert {events}            the practice records
-// Every request carries `Authorization: Bearer <key>`. An error names the step and the HTTP status, never the key.
 import type { BraintrustEvent, BraintrustTarget, BraintrustTransport } from "@/lib/maya-braintrust";
 
 export const BRAINTRUST_API_URL = "https://api.braintrust.dev";
 
 export interface HttpTransportOptions {
   apiKey: string;
-  /** The project name; the project is created on the first insert when it does not exist. */
   project: string;
   apiUrl?: string;
   fetch?: typeof fetch;
 }
 
-/** The transport over Braintrust's REST API. Ids are looked up once and kept; a failed lookup is tried again later. */
 export function braintrustHttpTransport(options: HttpTransportOptions): BraintrustTransport {
   const base = (options.apiUrl ?? BRAINTRUST_API_URL).replace(/\/+$/, "");
   const send = options.fetch ?? ((input, init) => globalThis.fetch(input, init));

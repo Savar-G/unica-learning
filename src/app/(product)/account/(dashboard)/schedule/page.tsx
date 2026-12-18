@@ -11,10 +11,6 @@ import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 
 export const metadata = pageMetadata({ path: SCHEDULE_PATH, title: "Schedule", description: "Your child's printed workbook schedule.", index: false });
 
-/**
- * The Schedule page is part of Workbooks now (#1031): a family on the dashboard goes to the child's Workbooks page, or to the
- * book named by `?book=` (an old reminder or email link). The old address keeps working; it only redirects.
- */
 export default async function SchedulePage({ searchParams }: PageProps<"/account/schedule">) {
   const session = await sessionClient();
   const parent = await parentId(session);
@@ -27,8 +23,6 @@ export default async function SchedulePage({ searchParams }: PageProps<"/account
   if (Array.isArray(query.child) || Array.isArray(query.book) || query.book === "") notFound();
   const explicit = query.child ?? null;
   if (explicit !== null && !dashboard.children.some(c => c.id === explicit)) notFound();
-  // A ?book= link with no ?child= belongs to the child who owns that book, whoever the family last looked at. A book that is
-  // not one of the family's shipped books is refused, as before.
   if (query.book && explicit === null) {
     const owner = (await parentViewReader(session, parent, adminClient()).shippedWorkbooks().catch(() => [])).find(w => w.id === query.book)?.childId;
     if (!owner || !dashboard.children.some(c => c.id === owner)) notFound();

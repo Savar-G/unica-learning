@@ -13,7 +13,6 @@ import type { QuestionPackage } from "@/lib/question-package";
 import { childChatView } from "@/lib/maya-chat";
 import { deskVoiceCall } from "@/lib/maya-voice-desk";
 
-// The model never sees the child's name: it writes {name}. No line Maya says, streams or shows may keep that token.
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const TEST = "33333333-3333-4333-8333-333333333333";
@@ -83,7 +82,6 @@ describe("the desk's displayed transcript (the saved trace hides the name as {na
       s.advance(5);
       r = ok(await s.calls.input(r.view.id, r.view.revision, { type: "child", text }, name));
     }
-    // The saved trace itself keeps the placeholder (privacy), so the desk's view must fill it.
     expect(r.view.transcript.some((l) => l.text.includes("{name}"))).toBe(true);
     const shown = (kind === "chat" ? childChatView(r.view, name) : deskVoiceCall(r.view, name)).transcript;
     for (const l of shown) expect(l.text).not.toContain("{name}");

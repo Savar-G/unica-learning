@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { FRAMES, fillFrame, GIRLS, BOYS, storyProblem, quantityStoryProblem, singularPlaces, takeAwayProblem, printedMinus, hyphenMinus, THINGS } from "@/lib/workbook-wording";
 
-// Plain story language (D-201): code's own story wordings keep every rule, and storyProblem refuses a story that breaks
-// one it can check exactly.
-
 const fill = (f: string, name = "Gus", thing = "plums", n = { a: 2, b: 5, t: 7 }) => fillFrame(f, n, name, thing);
 const stories = FRAMES.filter((f) => f.f.includes("{name}"));
 

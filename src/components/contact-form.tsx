@@ -1,6 +1,5 @@
 "use client";
 
-// The contact form on /contact (D-130): name, email and message, sent through /api/contact.
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from "react";
 import Link from "next/link";
 import { EMAIL_MAX, MESSAGE_MAX, NAME_MAX, contactFieldErrors, type ContactField, type ContactResult } from "@/lib/contact-form";

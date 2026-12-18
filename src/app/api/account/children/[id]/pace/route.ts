@@ -7,10 +7,6 @@ type PaceError = "forbidden" | "bad_json" | "too_large" | "signed_out" | "not_fo
 const reply = (status: number, body: { ok: boolean; error?: PaceError; book?: number; pagesPerDay?: number }) => Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 const fail = (error: PaceError, status: number) => reply(status, { ok: false, error });
 
-// A parent saves the choice of more pages, fewer pages or keep as is for one child's next workbook (UNI-225). JSON and
-// the site's origin only. The desk lock (423) is in src/proxy.ts. The release switch is closed until Cedric approves the
-// wording (PACE_CHOICE_ENABLED): closed, the route does not exist (404). The parent comes from the session; the child must
-// be one the parent's session can read. The server's key writes the row (parents have no write right on public.children).
 export async function POST(request: Request, { params }: RouteContext<"/api/account/children/[id]/pace">) {
   if (!paceChoiceOpen()) return fail("not_found", 404);
   if (request.headers.get("origin") !== new URL(request.url).origin) return fail("forbidden", 403);
@@ -32,7 +28,6 @@ export async function POST(request: Request, { params }: RouteContext<"/api/acco
   }
   if (!body) return fail("invalid", 400);
 
-  // The parent filter keeps an admin's own account to their own children.
   const { data: child, error } = await db.from("children").select("id").eq("id", id).eq("parent_id", parent).maybeSingle();
   if (error) return fail("store_failed", 502);
   if (!child) return fail("not_found", 404);

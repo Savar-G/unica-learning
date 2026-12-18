@@ -1,4 +1,3 @@
-/* /whats-included (D-179). From design round r162. Product mockups are fixed-size designs inside <Fit>. */
 .wi { --ui: var(--font-geist), system-ui, sans-serif; --ui-mono: var(--font-geist-mono), ui-monospace, monospace; --muted: #8a8a93; }
 .wi .wi-st { display: grid; gap: 14px; align-content: start; }
 .wi .wi-st h2 { font-size: clamp(32px, 4vw, 46px); line-height: 1.08; }
@@ -9,45 +8,39 @@
 .wi-fit-in { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 .wi-fit-in img { display: block; max-width: none; }
 
-/* hero */
 .wi-hero { text-align: center; padding: clamp(56px, 8vw, 96px) var(--gut) clamp(40px, 5vw, 64px); display: grid; justify-items: center; gap: 18px; }
 .wi-hero h1 { font-size: clamp(40px, 6vw, 68px); line-height: 1.04; max-width: 900px; }
 .wi-hero .lead { max-width: 640px; }
 .wi-cta { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; margin-top: 8px; }
 
-/* rows: text beside the product */
 .wi-row { display: grid; grid-template-columns: minmax(0, 400px) minmax(0, 1fr); gap: clamp(32px, 6vw, 72px); align-items: center; }
 .wi-full > .wi-st { max-width: 640px; margin-bottom: clamp(28px, 4vw, 40px); }
 .wi-full.center > .wi-st { margin-left: auto; margin-right: auto; text-align: center; justify-items: center; }
 
-/* browser frame */
 .wi-browser { border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.08), 0 40px 80px -36px rgba(20,30,60,.45); }
 .wi-browser .bar { height: 34px; background: #f4f4f5; display: flex; align-items: center; gap: 6px; padding: 0 12px; border-bottom: 1px solid #e9e9ec; }
 .wi-browser .bar i { width: 10px; height: 10px; border-radius: 50%; background: #dcdce0; }
 .wi-browser .bar span { margin-left: 14px; font: 400 11px var(--ui-mono); color: var(--muted); background: #fff; border-radius: 6px; padding: 4px 10px; }
 .wi-browser > img { display: block; width: 100%; }
 
-/* assessment */
 .wi-as { position: relative; margin-bottom: 60px; }
 .wi-as .rep { position: absolute; left: -70px; bottom: -60px; width: 380px; border-radius: 14px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px rgba(0,0,0,.06), 0 30px 60px -24px rgba(20,30,60,.45); }
 .wi-as .rep img { display: block; width: 100%; }
 .wi-as .rep span { position: absolute; left: 12px; top: 10px; font: 500 10px var(--ui-mono); letter-spacing: .06em; text-transform: uppercase; background: #0c0c0e; color: #fff; border-radius: 4px; padding: 3px 7px; }
 
-/* workbook band: open book on paper */
 .wi-band { text-align: center; }
 .wi-band > .wi-st { justify-items: center; max-width: 680px; margin: 0 auto 8px; }
 .wi-lvl { display: inline-flex; gap: 4px; background: rgba(0,0,0,.06); border-radius: 999px; padding: 4px; margin-top: 10px; color: #44444c; }
 .wi-lvl button { border: 0; background: transparent; color: inherit; font: 500 14px var(--ui); border-radius: 999px; padding: 9px 16px; cursor: pointer; }
 .wi-lvl button.on { background: #fff; color: #0c0c0e; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 
-/* the 3D book (design size 1104 x 680) */
 .wi-rd { position: relative; width: 1104px; height: 680px; pointer-events: none; font-family: var(--ui); }
 .wi-rd-stage { position: absolute; left: 50%; top: 50%; width: 880px; height: 570px; margin: -285px 0 0 -440px; perspective: 2400px; }
 .wi-rd-body { position: absolute; inset: 0; transform-style: preserve-3d; transform-origin: 660px 285px; pointer-events: none; }
 .wi-lf, .wi-rd-nav { pointer-events: auto; }
 .wi-lf { position: absolute; left: 440px; top: 0; width: 440px; height: 570px; transform-origin: 0 50%; transform-style: preserve-3d; transform: rotateY(0deg) translateZ(var(--z)); cursor: pointer; }
 .wi-lf.flipped { transform: rotateY(-180deg) translateZ(var(--z)); }
-/* At rest: no depth, and only the open spread shows (depth makes the browser resample the pages, so they blur). */
+/* External (Browsers): flatten 3D depth at rest because preserve-3d/translateZ forces texture resampling that blurs text. */
 .wi-rd-body:not(.turning) .wi-lf { transform: none; }
 .wi-rd-body:not(.turning) .wi-lf.flipped { transform: rotateY(-180deg); }
 .wi-rd-body:not(.turning) .wi-lf:not(.shown) { visibility: hidden; }
@@ -85,8 +78,6 @@
 .wi-rd-nav[disabled] { opacity: .35; cursor: default; }
 .wi-rd-cap { position: absolute; left: 0; right: 0; bottom: 6px; text-align: center; font: 400 12px var(--ui-mono); letter-spacing: .04em; color: var(--muted); }
 
-/* the scan photo (design size 1160 x 830, a crop of the 1280 x 960 photo) */
-/* The white table fades into the white page at the edges. */
 .wi-ov { position: relative; width: 1080px; height: 830px; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 7%, #000 93%, transparent); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent, #000 7%, #000 93%, transparent), linear-gradient(180deg, transparent, #000 7%, #000 93%, transparent); mask-composite: intersect; }
 .wi-ov-in { position: absolute; left: 0; top: 0; width: 1280px; height: 960px; }
 .wi-ov-bg { position: absolute; inset: 0; width: 1280px; height: 960px; }
@@ -97,7 +88,6 @@
 .wi-ov-screen { overflow: hidden; border-radius: 20px; }
 .wi-ov-glare { border-radius: 20px; mix-blend-mode: screen; pointer-events: none; background: linear-gradient(125deg, rgba(255,255,255,0) 35%, rgba(255,255,255,.12) 48%, rgba(255,255,255,0) 62%); }
 
-/* the app screens (282 x 564) */
 .wi-ui { position: absolute; inset: 0; font-family: var(--ui); overflow: hidden; }
 .wi-ui .sc { position: absolute; inset: 0; opacity: 0; transition: opacity .45s; }
 .wi-ui .sc.on { opacity: 1; }
@@ -160,7 +150,6 @@
 .wi-ui .r2 .tabs { position: absolute; left: 0; right: 0; bottom: 0; height: 52px; background: #fff; border-top: 1px solid #e4e4e7; display: flex; justify-content: space-around; align-items: center; font-size: 10px; color: var(--muted); }
 .wi-ui .r2 .tabs b { width: 38px; height: 38px; border-radius: 50%; background: #ff6a3d; display: grid; place-items: center; }
 
-/* the dashboard: web and app (design size 1104 x 640) */
 .wi-dv .wi-chips { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; margin: 0 auto 26px; padding: 5px; background: #f1f1f3; border-radius: 999px; width: max-content; max-width: 100%; }
 .wi-chips button { border: 0; background: transparent; font: 500 14px var(--ui); padding: 9px 16px; border-radius: 999px; cursor: pointer; color: #55555e; }
 .wi-chips button.on { background: #fff; color: #0c0c0e; box-shadow: 0 1px 2px rgba(0,0,0,.12), 0 0 0 1px rgba(0,0,0,.04); }
@@ -178,7 +167,6 @@
 .wi-dv-cap { display: flex; justify-content: space-between; gap: 16px; max-width: 1104px; margin: 18px auto 0; font-size: 14px; color: #55555e; }
 .wi-dv-cap b { color: var(--ink); font-weight: 500; }
 
-/* the next workbook: built from three sources */
 .wi-nx { position: relative; display: grid; grid-template-columns: minmax(0, 560px) 1fr; column-gap: 48px; align-items: center; min-height: 600px; background: #f4f2ee; border-radius: 24px; padding: 24px; font-family: var(--ui); }
 .wi-wires { position: absolute; left: 0; top: 0; z-index: 0; overflow: visible; pointer-events: none; }
 .wi-wire { fill: none; stroke: #ff6a3d; stroke-opacity: .45; stroke-width: 2; stroke-dasharray: 6 7; vector-effect: non-scaling-stroke; animation: wi-flow 1.2s linear infinite; }
@@ -217,7 +205,6 @@
 .wi-cvw { position: relative; z-index: 1; display: grid; justify-items: center; gap: 14px; }
 .wi-cvn { font-size: 14px; color: #55555e; margin: 0; max-width: 340px; text-align: center; }
 
-/* closing cards */
 .wi-closing { text-align: center; }
 .wi-closing h2 { font-size: clamp(32px, 4vw, 46px); line-height: 1.08; max-width: 760px; margin: 14px auto 0; }
 .wi-closing .eyebrow { justify-content: center; }
@@ -236,7 +223,6 @@
 .wi-cards .mini-br.wide { width: 300px; }
 .wi-cards .mini-br .bar { height: 12px; background: #f4f4f5; border-bottom: 1px solid #e9e9ec; }
 .wi-cards .mini-br img { width: 100%; }
-/* closing tiles: one clear object each */
 .wi-cards .ct-q { position: absolute; left: 14px; right: 14px; top: 50%; transform: translateY(-50%); background: #fff; border-radius: 12px; padding: 12px 12px 13px; box-shadow: 0 14px 28px -14px rgba(120,60,20,.45); font-family: var(--ui); }
 .wi-cards .ct-q small { display: block; font: 500 9px var(--ui-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin-bottom: 6px; }
 .wi-cards .ct-q b { display: block; font-weight: 500; font-size: 13px; line-height: 1.3; margin-bottom: 9px; }

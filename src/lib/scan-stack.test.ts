@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { replacementVerdict, scanPollDelay, scanWorkPending, spreadNote, addingCount, buildStack, dayPages, duplicateNote, refusalCopy, roomNote, sendLabel, stackSummary, waitingNote, type StackPhoto, type StackUpload } from "@/lib/scan-stack";
 
 const BOOK = "book-1";
-// Workbook 1: a cover, Day 4 with pages 10 to 13, Day 5 with pages 14 to 16.
 const pages = dayPages([
   { id: "cover", workbookId: BOOK, book: 1, pageNumber: 1, day: null },
   ...[10, 11, 12, 13].map((n) => ({ id: `p${n}`, workbookId: BOOK, book: 1, pageNumber: n, day: "Day 4" })),
@@ -35,7 +34,6 @@ describe("buildStack", () => {
     const stack = buildStack({ photos: [photo("a", 10), photo("b", 12, { check: "refused", reason: "ambiguous-page" })], uploads, pages, checks: true });
     expect(stack.refused.map((t) => [t.label, t.reason])).toEqual([["Page 12 · Day 4", "More than one page"], ["Unknown page", null]]);
     expect(stack.days[0].tiles.map((t) => t.label)).toEqual(["Page 10"]);
-    // A refused page still has a photo: it is not a gap.
     expect(stack.days[0].missing).toEqual([11, 13]);
   });
 
@@ -66,7 +64,6 @@ describe("buildStack", () => {
     expect(stack.sent.map((t) => [t.label, t.status])).toEqual([["Page 11 · Day 4", "sent"]]);
     expect(stack.readyIds).toEqual(["a"]);
     expect(stack.days[0].missing).toEqual([12, 13]);
-    // The count is this batch's: the sent page is not counted again.
     expect(stack.counts.photos).toBe(1);
   });
 
@@ -125,7 +122,6 @@ describe("words", () => {
     expect(stackSummary(stack, true)).toBe("2 photos. 1 page is ready to send.");
     const none = buildStack({ photos: [photo("b", 11, { check: "checking" })], uploads: [], pages, checks: true });
     expect(stackSummary(none, true)).toBe("1 photo. No pages are ready to send yet.");
-    // Photos already sent for marking are not counted again: only this batch (#915).
     const withSent = buildStack({ photos: [photo("old", 9, { sentAt: "2026-11-05T11:00:00Z" }), photo("a", 10)], uploads: [], pages, checks: true });
     expect(stackSummary(withSent, true)).toBe("1 photo. 1 page is ready to send.");
     expect(waitingNote(buildStack({ photos: [photo("a", 10)], uploads: [], pages, checks: true }))).toBeNull();
@@ -134,7 +130,6 @@ describe("words", () => {
   it("gives every refusal a short reason, a title and what to do, and fold-the-book-back for two sheets", () => {
     for (const reason of ["marks-missing", "marks-inconsistent", "page-mismatch", "orientation-unclear", "ambiguous-page", "qr-mismatch", "printed-page-changed", "failed", "qr", "page", "duplicate", "image", "size", "frequency", "quota", "unavailable"] as const) {
       const copy = refusalCopy(reason);
-      // An unread code has no short reason: its tile says only "Unknown page" (2026-11-14).
       if (reason === "qr" || reason === "qr-mismatch") expect(copy.short).toBeNull(); else expect(copy.short?.length).toBeGreaterThan(0);
       expect(copy.title).toMatch(/\.$/);
       expect(copy.action).toMatch(/\.$/);
@@ -146,15 +141,11 @@ describe("words", () => {
 });
 
 it("tells the parent what went wrong and the one thing to do, for each photo refusal (#915)", () => {
-  // The code is named by where it is, with the one thing to do (2026-11-14).
   for (const reason of ["qr", "qr-mismatch"] as const) {
     const { short, title, action } = refusalCopy(reason);
     expect(`${title} ${action}`).toBe("We couldn't tell which page this is. Take the photo again with the whole page in view, including the small code in the bottom-left corner.");
     expect(short).toBeNull();
   }
-  // The code was read but the page could not be lined up: the check cannot tell a cut-off edge from glare or a page too
-  // small in the photo, so it says what fixes both, and never "cut off".
-  // A hidden corner whose answers do not show this page's own frame: something lies on the page, so it says so (#977 review).
   expect(refusalCopy("corner-covered").title).toBe("Something covers a corner of the page.");
   for (const reason of ["marks-missing", "marks-inconsistent", "page-mismatch"] as const) {
     const { title, action } = refusalCopy(reason);
@@ -165,7 +156,6 @@ it("tells the parent what went wrong and the one thing to do, for each photo ref
     expect(Object.values(refusalCopy(reason)).join(" ")).not.toMatch(/cut off|check the child|the stack/i);
   }
   expect(refusalCopy("faint").action).toContain("without the flash");
-  // Every refusal ends with what to do, in one sentence the parent can act on.
   for (const reason of ["qr", "qr-mismatch", "marks-missing", "marks-inconsistent", "page-mismatch", "ambiguous-page", "faint", "failed"] as const)
     expect(refusalCopy(reason).action).toMatch(/\.$/);
 });
@@ -184,7 +174,6 @@ describe("photos waiting to send (#915)", () => {
 
   it("shows queued and held photos as waiting, and counts them beside the ones sending", () => {
     const stack = stackOf([{ key: "a", status: "uploading" }, { key: "b", status: "uploading", held: true }, { key: "c", status: "waiting" }]);
-    // A new photo in progress names no reason (2026-11-14): a held one carries only the room hint for its sheet.
     expect(stack.addingTiles.map((t) => [t.status, t.reason, t.hint ?? null])).toEqual([["adding", null, null], ["waiting", null, "room"], ["waiting", null, null]]);
     expect([stack.adding, stack.waiting, stack.held]).toEqual([3, 2, 1]);
     expect(addingCount(stack)).toBe("Sending 1 photo, 2 waiting");
@@ -208,7 +197,6 @@ describe("photos waiting to send (#915)", () => {
 });
 
 it("names the sheet check's refusals in their own words (#456)", () => {
-  // Disproved if a page refused for another page or for glare shows the "cannot line up" words of a failed check.
   expect(refusalCopy("another-page").title).toBe("Part of this photo looks like a different page.");
   expect(refusalCopy("faint").title).toBe("Part of the page is too bright, faint or covered to read.");
   expect(refusalCopy("faint").action).toBe("Use even light without the flash, and keep fingers and objects off the page. Then take another photo.");
@@ -262,7 +250,6 @@ describe("the scan guide", () => {
   });
 
   it("never lists an earlier day the parent did not finish (#915)", () => {
-    // Day 1 has one photo; the parent is now scanning Day 2: only Day 2's pages are counted.
     const later = { ...shot(5), createdAt: "2026-11-06T12:00:00Z" };
     const guide = buildStack({ photos: [shot(2), later], uploads: [], pages: withDay2, checks: true }).guide;
     expect(guide?.day).toBe("Day 2");
@@ -271,7 +258,6 @@ describe("the scan guide", () => {
   });
 
   it("keeps the latest day when an earlier page is retaken afterwards (#915 review)", () => {
-    // Day 2 photographed first, then a Day 1 page added later: the guide stays on Day 2.
     const day2 = { ...shot(5), createdAt: "2026-11-06T09:00:00Z" };
     const retake = { ...shot(2), createdAt: "2026-11-06T12:00:00Z" };
     expect(buildStack({ photos: [day2, retake], uploads: [], pages: withDay2, checks: true }).guide?.day).toBe("Day 2");

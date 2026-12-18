@@ -1,4 +1,3 @@
-// Proper fractions with explicit sets of greatest common factors and allowed last digits.
 import { pick } from "../hash";
 import { fractionAnswer, fractionText, gcd } from "./fraction";
 import { expressionOf, simplestOf, valueOf } from "./fraction-read";

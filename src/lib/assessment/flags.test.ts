@@ -2,13 +2,11 @@ import { describe, expect, it } from "vitest";
 import { checked } from "@/lib/assessment/scripted-child";
 import { createSession, finish, helpLikely, isHelpAnswer, nextQuestion, submitAnswer, type ChildProfile, type HelpAnswer, type Question } from "@/lib/assessment";
 
-/** One answer of a scripted child: right or wrong, and the seconds it took. */
 type Step = { right: boolean; seconds: number };
 type Script = (q: Question, index: number) => Step;
 
 const GRADE_4: ChildProfile = { grade: 4, province: "BC" };
 
-/** A child who takes the whole routed test (42 questions on the grade 4 up route) with the given rights and times. */
 function takeTest(script: Script, help: HelpAnswer | null = null) {
   let session = createSession(GRADE_4, 1);
   for (let q = nextQuestion(session); q; q = nextQuestion(session)) {
@@ -18,7 +16,6 @@ function takeTest(script: Script, help: HelpAnswer | null = null) {
   return finish(session, null, help);
 }
 
-/** Twenty seconds on every question; right on the first 25, wrong after. */
 const clean: Script = (_, i) => ({ right: i < 25, seconds: 20 });
 
 describe("help flags (#71)", () => {
@@ -37,7 +34,6 @@ describe("help flags (#71)", () => {
   });
 
   describe("a long pause, then perfect answers", () => {
-    /** Wrong on questions 10-13, a pause of `seconds` on question 14, right on the rest of stage 1 (then 20 seconds each). */
     const pauseAt14 = (seconds: number, override: (i: number) => boolean | undefined = () => undefined): Script => (q, i) => ({
       right: override(i) ?? (i < 10 || i >= 14),
       seconds: i === 14 ? seconds : 20,

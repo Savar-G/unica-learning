@@ -9,13 +9,10 @@ import { planWorkbook, type PlannedPage, type PlannedPart } from "@/lib/workbook
 import { sampleChild, samplePlanInput } from "@/lib/workbook-sample-profiles";
 import { pageTitle, TITLE_WORDS_MAX, titleProblem, titleWords, UNIT_TITLES, type TitleSkills } from "@/lib/workbook-titles";
 
-// Page titles (D-201): at most 4 words, naming what every card of the page practises, written by code.
-
 const BC = curriculumFor("bc")!;
 
 const part = (kind: PlannedPart["kind"], skills: string[], items = 2): PlannedPart => ({ kind, unit: null, step: null, skills, items, hints: true });
 const page = (parts: PlannedPart[], type = "parent-led"): Pick<PlannedPage, "type" | "parts"> => ({ type: type as PlannedPage["type"], parts });
-/** Skills named "<unit>:<max>": their unit, strand N and largest number. */
 const skills: TitleSkills = {
   unit: (s) => s.split(":")[0],
   strand: (u) => (u.startsWith("F") ? "F" : "N"),

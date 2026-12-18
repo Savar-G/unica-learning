@@ -1,12 +1,3 @@
-// Maya's Braintrust traces (docs/maya-braintrust.md, UNI-301). Off unless BRAINTRUST_API_KEY is set and
-// BRAINTRUST_MAYA_ENABLED is 1 or true: then nothing is built, queued or sent. No framework import (no next, no Sentry),
-// so the voice worker can bundle it.
-//
-// One call is one trace: a root `maya.call`, a `maya.turn` per turn, and under a turn the steps (`maya.llm`,
-// `maya.code_check`, `maya.talk_review`, `maya.math_review`, `maya.repair`, `maya.fallback`, `maya.parent_note`,
-// `maya.error`). Each span becomes one event when it ends. Events wait in a bounded queue (the oldest is dropped when it
-// is full, and counted) and are sent later, in the background, with a hard time limit. Nothing here throws, and the
-// reply path never waits for it.
 import type { AiObserver } from "@/lib/ai-observe";
 import type { OpenRouterUsage } from "@/lib/ai-openrouter";
 import { braintrustHttpTransport } from "@/lib/maya-braintrust-http";
@@ -16,7 +7,6 @@ export type MayaSpanName = "maya.call" | "maya.turn" | "maya.llm" | "maya.code_c
 export type MayaStepName = Exclude<MayaSpanName, "maya.call" | "maya.turn">;
 export type MayaEnvironment = "production" | "preview" | "local";
 
-/** One row of Braintrust's insert API (project logs and experiments share it). */
 export interface BraintrustEvent {
   id: string;
   span_id: string;
@@ -38,52 +28,36 @@ export interface BraintrustTransport {
   insert(target: BraintrustTarget, events: readonly BraintrustEvent[], signal: AbortSignal): Promise<void>;
 }
 
-/** What a span may carry. Every value is scrubbed (src/lib/maya-braintrust-scrub.ts) before it is queued. */
 export interface SpanData {
   input?: unknown;
   output?: unknown;
   metadata?: Record<string, unknown>;
   metrics?: Record<string, number>;
-  /** A failure: only its message is kept, scrubbed and cut. */
   error?: unknown;
 }
 
 export interface MayaSpan {
-  /** False for the no-op span (tracing off, or this call not sampled). */
   readonly active: boolean;
   readonly spanId: string | null;
   turn(data?: SpanData): MayaSpan;
   step(name: MayaStepName, data?: SpanData): MayaSpan;
-  /** Adds to the span's data before it ends. */
   log(data: SpanData): void;
-  /** Ends the span and queues its event. A second end does nothing. */
   end(data?: SpanData): void;
 }
 
 export interface CallMeta {
-  /** Our call id. Child and parent ids are never sent (privacy first): the call id finds them in our own DB. */
   callId: string;
-  /** From the call's own seam (deps.isTestFamily in src/lib/maya-call.ts). */
   isTestFamily: boolean;
   channel?: "voice" | "chat" | "practice";
-  /** The child's name, for scrubbing only: it is never sent. */
   childName?: string | readonly string[] | null;
 }
 
 export interface MayaTracer {
   readonly enabled: boolean;
   startCall(meta: CallMeta): MayaSpan;
-  /**
-   * The AI request observer for Maya's features (maya, maya_review, maya_note, maya_speech); every other feature runs
-   * untouched. Each request becomes a `maya.llm` span under `parent()` when it gives one, else a root of its own.
-   * Never the prompt or the answer: the model, the tokens, the cost, the time and whether it failed.
-   */
   aiObserver(parent?: () => MayaSpan | null): AiObserver;
-  /** Queues finished records for an experiment (the practice suite). */
   logExperiment(name: string, events: readonly BraintrustEvent[]): void;
-  /** Sends what is queued, within the time limit. Never throws. */
   flush(): Promise<void>;
-  /** Events dropped: the queue was full, or a send failed or ran out of time. */
   dropped(): number;
 }
 
@@ -96,15 +70,10 @@ export interface TracerOptions {
   random?: () => number;
   maxQueue?: number;
   batchSize?: number;
-  /** The hard limit of one flush, in ms. */
   flushTimeoutMs?: number;
-  /** How long a queued event waits before the background flush starts, in ms. */
   flushDelayMs?: number;
-  /** Configured secret values that must never leave (the keys this process holds). */
   secrets?: readonly string[];
-  /** The one diagnostic line, at most once per tracer. */
   log?: (line: string) => void;
-  /** Keeps a background flush alive past its request (the web host passes Next.js `after`). */
   retain?: (work: Promise<void>) => void;
 }
 
@@ -126,7 +95,6 @@ const NOOP_SPAN: MayaSpan = {
 
 const passThrough: AiObserver = (_call, run) => run(() => {});
 
-/** The tracer that does nothing: tracing off. */
 export const NOOP_TRACER: MayaTracer = {
   enabled: false,
   startCall: () => NOOP_SPAN,
@@ -140,20 +108,17 @@ type Env = Readonly<Record<string, string | undefined>>;
 
 export interface BraintrustConfig { apiKey: string; project: string; sampleRate: number; environment: MayaEnvironment }
 
-/** production or preview from Vercel (or the voice worker's MAYA_VOICE_MONITORING), else local. */
 export function mayaTraceEnvironment(env: Env): MayaEnvironment {
   const value = env.VERCEL_ENV || env.MAYA_VOICE_MONITORING;
   return value === "production" || value === "preview" ? value : "local";
 }
 
-/** The sample rate: a number from 0 to 1; unset or unreadable gives 1. */
 export function sampleRateOf(value: string | undefined): number {
   if (value === undefined || value.trim() === "") return 1;
   const n = Number(value);
   return Number.isFinite(n) && n >= 0 && n <= 1 ? n : 1;
 }
 
-/** The settings when tracing is on (a key, and BRAINTRUST_MAYA_ENABLED of 1 or true), else null. */
 export function braintrustConfig(env: Env): BraintrustConfig | null {
   const apiKey = env.BRAINTRUST_API_KEY?.trim();
   const enabled = env.BRAINTRUST_MAYA_ENABLED?.trim().toLowerCase();
@@ -161,7 +126,6 @@ export function braintrustConfig(env: Env): BraintrustConfig | null {
   return { apiKey, project: env.BRAINTRUST_PROJECT?.trim() || "maya", sampleRate: sampleRateOf(env.BRAINTRUST_SAMPLE_RATE), environment: mayaTraceEnvironment(env) };
 }
 
-/** The tracer for this process: the no-op one unless the settings turn it on. Never throws. */
 export function mayaTracerFromEnv(env: Env, extra: Pick<TracerOptions, "retain" | "log" | "secrets"> & { fetch?: typeof fetch } = {}): MayaTracer {
   try {
     const config = braintrustConfig(env);
@@ -197,7 +161,7 @@ export function createMayaTracer(options: TracerOptions): MayaTracer {
   const diagnose = (reason: string) => {
     if (logged) return;
     logged = true;
-    try { log(`maya.braintrust.send_failed: ${scrubTraceText(reason, { secrets: options.secrets }).slice(0, 200)} (dropped ${droppedCount})`); } catch { /* never the caller's problem */ }
+    try { log(`maya.braintrust.send_failed: ${scrubTraceText(reason, { secrets: options.secrets }).slice(0, 200)} (dropped ${droppedCount})`); } catch { }
   };
 
   function schedule(): void {
@@ -207,7 +171,7 @@ export function createMayaTracer(options: TracerOptions): MayaTracer {
       const timer = setTimeout(resolve, queue.length >= batchSize ? 0 : delayMs) as unknown as { unref?: () => void };
       timer.unref?.();
     }).then(() => { scheduled = false; return flush(); });
-    try { options.retain?.(work); } catch { /* outside a request: the timer still runs */ }
+    try { options.retain?.(work); } catch { }
   }
 
   function enqueue(item: Queued): void {
@@ -250,7 +214,6 @@ export function createMayaTracer(options: TracerOptions): MayaTracer {
   }
 
   function flush(): Promise<void> {
-    // An event queued while a flush ends is sent by the next one.
     if (flushing) return flushing.then(() => (queue.length > 0 ? flush() : undefined));
     flushing = drain().catch(() => {}).finally(() => { flushing = null; });
     return flushing;
@@ -326,7 +289,6 @@ export function createMayaTracer(options: TracerOptions): MayaTracer {
           const under = parent?.() ?? null;
           if (under?.active) return under.step("maya.llm", { metadata: { feature: call.feature, model: call.model, provider: call.provider } });
           if (!sampled()) return NOOP_SPAN;
-          // A request outside a traced call: its own root, with the environment and an unknown test-family mark.
           return makeSpan("maya.llm", null, null, { secrets: options.secrets }, {
             metadata: { environment: options.environment, is_test_family: null, feature: call.feature, model: call.model, provider: call.provider },
             tags: rootTags(null),
@@ -344,7 +306,6 @@ export function createMayaTracer(options: TracerOptions): MayaTracer {
           span.end({ metrics: usage() });
           return result;
         } catch (e) {
-          // The reason is the client's own short text (a timeout, a refusal, an HTTP status), never the model's output.
           span.end({ metrics: usage(), error: short(e) });
           throw e;
         }
