@@ -1,11 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { contentOf } from "@/lib/workbook-v2/build/freeze-bank";
-import { inventedNewRulesLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
+import { inventedLevelFiveCohort } from "@/lib/workbook-v2/testing/invented-level-five";
 import { failureLine, PATTERNS, topicStarts, twoBooks, type CohortRow, type Pattern } from "./two-book-cohort.fixtures";
 
 const { COHORT_BANK, COHORT_KIDS, COHORT_PATTERNS, COHORT_ONLY } = process.env;
-const snapshot = COHORT_BANK ? contentOf(JSON.parse(readFileSync(COHORT_BANK, "utf8"))) as ReturnType<typeof inventedNewRulesLevelFive> : inventedNewRulesLevelFive();
+const snapshot = COHORT_BANK ? contentOf(JSON.parse(readFileSync(COHORT_BANK, "utf8"))) as ReturnType<typeof inventedLevelFiveCohort> : inventedLevelFiveCohort();
 const starts = topicStarts(snapshot);
 const patterns = COHORT_PATTERNS ? COHORT_PATTERNS.split(",").filter((p): p is Pattern => (PATTERNS as readonly string[]).includes(p)) : undefined;
 

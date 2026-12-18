@@ -84,3 +84,26 @@ export function inventedNewRulesLevelFive() {
   const old = inventedLevelFive();
   return { ...old, level: { ...old.level, contentRules: "source-content-v1" as const } };
 }
+
+const cohortLateCommon: Readonly<Record<string, number>> = { "5-6": 30, "5-10": 28 };
+
+export function inventedLevelFiveCohort() {
+  const fixture = inventedNewRulesLevelFive();
+  const commonBySheet = new Map(fixture.topics.flatMap(({ code, sheets }) => {
+    const common = cohortLateCommon[code];
+    return common === undefined ? [] : sheets.slice(7).map(id => [id, common] as const);
+  }));
+  return {
+    ...fixture,
+    id: "invented-level-five-cohort-v2",
+    sheets: fixture.sheets.map(sheet => {
+      const common = commonBySheet.get(sheet.id);
+      if (common === undefined) return sheet;
+      const updatePractice = (side: typeof sheet.front) => {
+        const [upper, ...lower] = side.rows;
+        return { ...side, rows: [{ ...upper, limits: { ...upper.limits, common: span([common, common]) } }, ...lower] };
+      };
+      return { ...sheet, front: updatePractice(sheet.front), back: updatePractice(sheet.back) };
+    }),
+  };
+}
