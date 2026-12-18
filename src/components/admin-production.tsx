@@ -9,7 +9,7 @@ import { Chip, TestTag, type Tone } from "@/components/admin";
 import { childPath } from "@/components/admin-records";
 import { RunRefresh } from "@/components/admin-run-refresh";
 import { waitingLine } from "@/components/admin-workbook-runs";
-import { StartCheckNote } from "@/components/admin-start-check";
+import { StartCheckNote, StartChecksTimeoutNote } from "@/components/admin-start-check";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import "./admin-production.css";
 
@@ -145,8 +145,8 @@ export function StageTrack({ books, stage = null }: { books: readonly Book[]; st
   </ol>;
 }
 
-export function ProductionBoard({ books, now, stage = null, showOlder = false, worker, runner, incomplete = false }: {
-  books: Book[]; now: Date; stage?: Stage | null; showOlder?: boolean; worker?: WorkerStatus | null; runner: "mac" | "server"; incomplete?: boolean;
+export function ProductionBoard({ books, now, stage = null, showOlder = false, worker, runner, incomplete = false, startChecksTimedOut = false }: {
+  books: Book[]; now: Date; stage?: Stage | null; showOlder?: boolean; worker?: WorkerStatus | null; runner: "mac" | "server"; incomplete?: boolean; startChecksTimedOut?: boolean;
 }) {
   const groups = groupBooks(books, now, { stage, showOlder: showOlder || stage === "delivered" });
   const shown = stage ? groups.filter((g) => g.books.length > 0 || g.older + g.olderTests > 0) : groups;
@@ -154,6 +154,7 @@ export function ProductionBoard({ books, now, stage = null, showOlder = false, w
   return <div className="adm-pd">
     {making && <RunRefresh seconds={REFRESH_SECONDS} />}
     <Tracker books={books} stage={stage} />
+    <StartChecksTimeoutNote timedOut={startChecksTimedOut} />
     {shown.map((g) => <section key={g.key} className="adm-pd-group" aria-labelledby={`pd-${g.key}`}>
       <div className="adm-pd-group-head">
         <h2 id={`pd-${g.key}`}>{g.title}</h2>

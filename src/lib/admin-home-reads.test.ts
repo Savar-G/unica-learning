@@ -156,12 +156,19 @@ describe("what Home shows from the reads", () => {
       vi.spyOn(auth, "adminClient").mockReturnValue(admin.db);
       const extras = await readHomeExtras(admin, off, now);
       expect(count().assessment_v2_attempts).toBe(1);
-      return text(render(dashboard(t), extras));
+      return extras;
     };
-    const shown = await home(CHILD_380);
+    const timeoutNote = "Some children weren't checked in time. Refresh to check them.";
+    const checked = await home(CHILD_380);
+    const partial = text(render(dashboard(t), { ...checked, startChecksTimedOut: true }));
+    expect(partial.split(timeoutNote)).toHaveLength(2);
+    expect(partial.indexOf(timeoutNote)).toBeLessThan(partial.indexOf("ran out of questions"));
+    expect(partial.match(/ran out of questions before it found a topic/g)).toHaveLength(2);
+    const shown = text(render(dashboard(t), checked));
+    expect(shown).not.toContain(timeoutNote);
     expect(shown.match(/ran out of questions before it found a topic/g)).toHaveLength(2);
     expect(shown).toContain("Prepare workbook");
-    expect(await home(PLACED)).not.toContain("ran out of questions");
+    expect(text(render(dashboard(t), await home(PLACED)))).not.toContain("ran out of questions");
     vi.restoreAllMocks();
   });
 
@@ -169,7 +176,7 @@ describe("what Home shows from the reads", () => {
     const t = tables();
     const books = [{ childId: never.child_id as string, parentId: never.parent_id as string, child: "Nico", family: "Never Started", test: false, number: 1,
       stage: "none" as const, at: days(5), tries: [], cardSavedAt: days(5) }];
-    const base: HomeExtras = { books, incomplete: false, neverStarted: new Set(), queue: { items: [], total: 0 }, isTest: () => false, runner: "mac", now };
+    const base: HomeExtras = { books, startChecksTimedOut: false, incomplete: false, neverStarted: new Set(), queue: { items: [], total: 0 }, isTest: () => false, runner: "mac", now };
     expect(text(render(dashboard(t), base))).toContain("Prepare workbook");
     const html = text(render(dashboard(t), { ...base, incomplete: true }));
     expect(html).toContain("Some books could not be loaded. Showing the first 1.");

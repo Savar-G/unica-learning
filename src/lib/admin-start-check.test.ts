@@ -31,6 +31,7 @@ afterEach(() => {
 });
 
 const LINE = "The test ran out of questions before it found a topic this child couldn't do. They may know more than the start shows. Check the start before making a workbook.";
+const TIMEOUT = "Some children weren't checked in time. Refresh to check them.";
 const UNREAD = "The test could not be read, so we can't tell if the start is too low. Reload the page.";
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/&#x27;/g, "'").replace(/\s+/g, " ");
 const now = new Date("2026-12-17T20:00:00.000Z");
@@ -109,11 +110,11 @@ describe("which test the line follows", () => {
   it("a saved start: the test that set it, so a retake neither clears nor raises the line", async () => {
     database({ [KID]: { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }, { at: NEW, result: PLACED, outcome: "has-start" }] },
       [OTHER]: { start: true, tests: [{ at: OLD, result: PLACED, outcome: "written" }, { at: NEW, result: CHILD_380, outcome: "has-start" }] } });
-    expect([...await startChecks([KID, OTHER, KID])]).toEqual([[KID, "check"]]);
+    expect([...(await startChecks([KID, OTHER, KID])).checks]).toEqual([[KID, "check"]]);
   });
   it("a saved start that no test set: nothing", async () => {
     database({ [KID]: { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "has-start" }] }, [OTHER]: { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] } });
-    expect([...await startChecks([KID, OTHER])]).toEqual([]);
+    expect([...(await startChecks([KID, OTHER])).checks]).toEqual([]);
   });
   it("goes once staff set the start of a child whose test left none", async () => {
     const tests = [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }];
@@ -161,7 +162,7 @@ describe("which test the line follows", () => {
   it("one child whose test cannot be read never marks another", async () => {
     const good = { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] }, fine = { tests: [{ at: OLD, result: PLACED, outcome: "not-test-family" }] };
     database({ bad: { tests: [{ at: OLD, result: CHILD_380, outcome: "an outcome this code does not know" }] }, [KID]: good, [OTHER]: fine });
-    expect([...await startChecks(["bad", KID, OTHER])].sort()).toEqual([[KID, "check"], ["bad", "unread"]]);
+    expect([...(await startChecks(["bad", KID, OTHER])).checks].sort()).toEqual([[KID, "check"], ["bad", "unread"]]);
   });
   it("logs a malformed no-start attempt and marks only that child unread", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -169,7 +170,7 @@ describe("which test the line follows", () => {
       [KID]: { tests: [{ at: OLD, result: {}, outcome: "not-test-family" }] },
       [OTHER]: { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] },
     });
-    expect(await startChecks([KID, OTHER])).toEqual(new Map([[KID, "unread"], [OTHER, "check"]]));
+    expect((await startChecks([KID, OTHER])).checks).toEqual(new Map([[KID, "unread"], [OTHER, "check"]]));
     expect(log.mock.calls).toEqual([["[admin] start check malformed assessment result"]]);
   });
   it("log labels distinguish a route lookup failure from malformed assessment data", async () => {
@@ -266,13 +267,24 @@ describe("which test the line follows", () => {
         });
       }
     } });
-    const result = startChecks(ids);
+    const books = ids.map((childId) => ({
+      childId, parentId: FAMILY, child: childId, family: "Made-up family", test: false, number: 1,
+      stage: "none" as const, at: OLD, tries: [],
+    }));
+    const result = booksWithStartChecks(books);
     await vi.advanceTimersByTimeAsync(4999);
     expect(blocked).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
     const expected = new Map([[verified, "check"], [malformed, "unread"], [failed, "unread"]]);
     if (scope === "child") expected.set(anotherVerified, "check");
-    expect(await result).toEqual(expected);
+    const checked = await result;
+    expect(checked.startChecksTimedOut).toBe(true);
+    expect(new Map(checked.books.flatMap(({ childId, startCheck: check }) => check ? [[childId, check] as const] : []))).toEqual(expected);
+    const board = text(renderToStaticMarkup(createElement(ProductionBoard, { ...checked, now, runner: "mac" })));
+    expect(board.split(TIMEOUT)).toHaveLength(2);
+    expect(board).toContain(LINE);
+    expect(board.indexOf(TIMEOUT)).toBeLessThan(board.indexOf(LINE));
+    expect(board.split(UNREAD)).toHaveLength(3);
     expect(timeout.mock.calls).toEqual([[5000]]);
     expect(groups).toEqual([`in.(${ids.slice(0, 100).join(",")})`, `in.(${ids.slice(100, 200).join(",")})`]);
     expect(log.mock.calls.map(([message]) => message).sort()).toEqual([
@@ -285,11 +297,13 @@ describe("which test the line follows", () => {
     const kid = { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] };
     database({ [ids[0]]: kid, [OTHER]: kid }, (table, query) =>
       table === "assessment_v2_attempts" && query.get("child_id") === `in.(${OTHER})`);
-    expect(await startChecks([...ids, OTHER])).toEqual(new Map([[ids[0], "check"], [OTHER, "unread"]]));
+    expect(await startChecks([...ids, OTHER])).toEqual({
+      checks: new Map([[ids[0], "check"], [OTHER, "unread"]]), timedOut: false,
+    });
   });
   it("reads many children in four requests", async () => {
     const asked = database(Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`kid-${i}`, { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] }])));
-    expect((await startChecks(Array.from({ length: 60 }, (_, i) => `kid-${i}`))).size).toBe(60);
+    expect((await startChecks(Array.from({ length: 60 }, (_, i) => `kid-${i}`))).checks.size).toBe(60);
     expect(asked.sort()).toEqual(["assessment_v2_attempts", "child_bank_state", "children", "workbook_v2_allocations"]);
   });
   it("says so when a read fails or the test is damaged, and never throws", async () => {
@@ -321,7 +335,7 @@ describe("the line beside the button", () => {
   it("suppresses the notice after reservation even if another assessment read fails, and leaves Prepare available", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     const asked = database({ [KID]: { reserved: true }, [OTHER]: {} }, "assessment_v2_attempts");
-    const checks = await startChecks([KID, OTHER]);
+    const { checks } = await startChecks([KID, OTHER]);
     expect(asked).toContain("assessment_v2_attempts");
     expect(checks).toEqual(new Map([[OTHER, "unread"]]));
     const markup = head(checks.get(KID) ?? null);
@@ -332,17 +346,43 @@ describe("the line beside the button", () => {
   it("shows on Production for a child with no workbook yet, and only there", async () => {
     database({ [KID]: { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] } });
     const checked = await booksWithStartChecks(books());
-    const board = text(renderToStaticMarkup(createElement(ProductionBoard, { books: checked, now, runner: "mac" })));
+    const board = text(renderToStaticMarkup(createElement(ProductionBoard, { ...checked, now, runner: "mac" })));
     expect(board).toContain(LINE);
+    expect(board).not.toContain(TIMEOUT);
     expect(board).toContain("Prepare workbook");
-    expect(renderToStaticMarkup(createElement(BookAction, { book: checked[0], runner: "mac" }))).not.toContain("disabled");
+    expect(renderToStaticMarkup(createElement(BookAction, { book: checked.books[0], runner: "mac" }))).not.toContain("disabled");
     const made = books().map((book) => ({ ...book, stage: "approved" as const }));
     expect(withStartChecks(made, new Map([[KID, "check"]]))[0].startCheck).toBeUndefined();
   });
+  it("keeps an unread result from a genuine query error without the timeout note", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    database({ [KID]: {} }, "assessment_v2_attempts");
+    const checked = await booksWithStartChecks(books());
+    const board = text(renderToStaticMarkup(createElement(ProductionBoard, { ...checked, now, runner: "mac" })));
+    expect(board).toContain(UNREAD);
+    expect(board).not.toContain(TIMEOUT);
+  });
+  it("shows no timeout note if the page timer fires after the reads completed", async () => {
+    vi.useFakeTimers();
+    const budget = new AbortController();
+    vi.spyOn(AbortSignal, "timeout").mockImplementation((ms) => {
+      setTimeout(() => budget.abort(), ms);
+      return budget.signal;
+    });
+    database({ [KID]: { start: true, tests: [{ at: OLD, result: CHILD_380, outcome: "written" }] } });
+    const checked = await booksWithStartChecks(books());
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(budget.signal.aborted).toBe(true);
+    const board = text(renderToStaticMarkup(createElement(ProductionBoard, { ...checked, now, runner: "mac" })));
+    expect(board).toContain(LINE);
+    expect(board).not.toContain(TIMEOUT);
+  });
   it("reads nothing when every child has a workbook", async () => {
     const asked = database({});
-    await booksWithStartChecks(books().map((book) => ({ ...book, stage: "approved" as const })));
+    const checked = await booksWithStartChecks(books().map((book) => ({ ...book, stage: "approved" as const })));
+    const board = text(renderToStaticMarkup(createElement(ProductionBoard, { ...checked, now, runner: "mac" })));
     expect(asked).toEqual([]);
+    expect(board).not.toContain(TIMEOUT);
   });
 });
 

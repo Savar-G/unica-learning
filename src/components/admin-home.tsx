@@ -4,7 +4,7 @@ import { Delta, RangeTabs, familyHref, type Ctx } from "@/components/admin-dashb
 import { Spark } from "@/components/admin-charts";
 import { TestTag } from "@/components/admin";
 import { BookAction, StageTrack } from "@/components/admin-production";
-import { StartCheckNote } from "@/components/admin-start-check";
+import { StartCheckNote, StartChecksTimeoutNote } from "@/components/admin-start-check";
 import { PrepareWorkbook } from "@/components/prepare-workbook";
 import { dayLabel, since, type Dashboard, type Family } from "@/lib/admin-dashboard";
 import {
@@ -37,6 +37,7 @@ export function HomeView({ d, ctx, extras }: { d: Dashboard; ctx: Ctx; extras: H
         </div>
         <RangeTabs ctx={ctx} range={d.range} />
       </header>
+      <StartChecksTimeoutNote timedOut={extras?.startChecksTimedOut ?? false} />
       <div className="hm-bento">
         <Customers d={d} ctx={ctx} extras={extras} />
         <Production extras={extras} demo={ctx.demo} />

@@ -52,47 +52,68 @@ async function readChildren(db: Db, ids: string[]): Promise<Child[]> {
   });
 }
 
-export async function startChecks(childIds: readonly string[]): Promise<Map<string, StartCheck>> {
-  const ids = [...new Set(childIds)], found = new Map<string, StartCheck>();
-  if (!ids.length) return found;
+export async function startChecks(childIds: readonly string[]): Promise<{ checks: Map<string, StartCheck>; timedOut: boolean }> {
+  const ids = [...new Set(childIds)], checks = new Map<string, StartCheck>();
+  let timedOut = false;
+  if (!ids.length) return { checks, timedOut };
   const budget = AbortSignal.timeout(5000);
   try {
     const db = adminClient(budget, { retry: false });
     if (!db) throw new Error("client");
-    for (let i = 0; i < ids.length && !budget.aborted; i += CHILDREN) {
+    for (let i = 0; i < ids.length; i += CHILDREN) {
+      if (budget.aborted) {
+        timedOut = true;
+        break;
+      }
       let part = ids.slice(i, i + CHILDREN);
       try {
         const reserved = await childrenWithReservedBook(db, part);
         part = part.filter((id) => !reserved.has(id));
-        if (!part.length || budget.aborted) continue;
+        if (!part.length) continue;
+        if (budget.aborted) {
+          timedOut = true;
+          break;
+        }
         const children = await readChildren(db, part);
-        if (budget.aborted) break;
+        if (!children.length) continue;
+        if (budget.aborted) {
+          timedOut = true;
+          break;
+        }
         await Promise.all(children.map(async (child) => {
           const check = await startTest(db, child).then((test): StartCheck => {
             const result = test === "malformed" ? "unread" : test && checkOf(test.result);
             if (result === "unread") console.error("[admin] start check malformed assessment result");
             return result;
           }, (): StartCheck => {
-            if (budget.aborted) return null;
+            if (budget.aborted) {
+              timedOut = true;
+              return null;
+            }
             console.error("[admin] start check read failed");
             return "unread";
           });
-          if (check) found.set(child.id, check);
+          if (check) checks.set(child.id, check);
         }));
       } catch {
-        if (budget.aborted) break;
+        if (budget.aborted) {
+          timedOut = true;
+          break;
+        }
         console.error("[admin] start check read failed");
-        for (const id of part) found.set(id, "unread");
+        for (const id of part) checks.set(id, "unread");
       }
     }
-    return found;
+    return { checks, timedOut };
   } catch {
     console.error("[admin] start check read failed");
-    return new Map(ids.map((id) => [id, "unread"]));
+    return { checks: new Map(ids.map((id) => [id, "unread"])), timedOut: false };
   }
 }
 
-export const startCheck = async (childId: string): Promise<StartCheck> => (await startChecks([childId])).get(childId) ?? null;
+export const startCheck = async (childId: string): Promise<StartCheck> => (await startChecks([childId])).checks.get(childId) ?? null;
 
-export const booksWithStartChecks = async (books: Book[]): Promise<Book[]> =>
-  withStartChecks(books, await startChecks(books.flatMap((book) => (book.stage === "none" ? [book.childId] : []))));
+export async function booksWithStartChecks(books: Book[]): Promise<{ books: Book[]; startChecksTimedOut: boolean }> {
+  const { checks, timedOut } = await startChecks(books.flatMap((book) => (book.stage === "none" ? [book.childId] : [])));
+  return { books: withStartChecks(books, checks), startChecksTimedOut: timedOut };
+}
