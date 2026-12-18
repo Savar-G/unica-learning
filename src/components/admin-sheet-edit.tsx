@@ -96,12 +96,14 @@ export function SheetEditForm({ view }: { view: SheetEditView }) {
   const [busy, setBusy] = useState(false);
   const [{ sides, questions }, setState] = useState(() => startState(view));
   const [base, setBase] = useState(view);
+  const [resync, setResync] = useState(false);
   const [problems, setProblems] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
   const formKey = String(view.revision);
   const [shownKey, setShownKey] = useState(formKey);
-  if (shownKey !== formKey) {
+  if (shownKey !== formKey || (resync && view.version !== base.version)) {
     setShownKey(formKey);
+    setResync(false);
     setBase(view);
     setState(startState(view));
   }
@@ -131,6 +133,7 @@ export function SheetEditForm({ view }: { view: SheetEditView }) {
       const message = data.unchanged === true ? "Nothing changed, so nothing was saved."
         : "Saved. What changed is at its next revision and needs a new review; earlier decisions stay on their own revision.";
       setSaved(message);
+      if (data.unchanged !== true) setResync(true);
       start(() => router.refresh());
     } catch {
       setProblems(["Could not reach the server. Check the connection and try again."]);
