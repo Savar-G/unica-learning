@@ -5,6 +5,10 @@ import { START_OUTCOMES, type ChildAttempt, type ChildBooks, type StartOutcome }
 
 export const PREPARE_ATTEMPT_LIMIT = 50;
 
+export function orderPrepareAttempts<T extends { order(column: "completed_at" | "id", options: { ascending: true }): T }>(query: T): T {
+  return query.order("completed_at", { ascending: true }).order("id", { ascending: true });
+}
+
 export function oneOf<T extends string>(list: readonly T[], value: unknown, what: string): T {
   if (typeof value !== "string" || !(list as readonly string[]).includes(value)) throw new Error(`next v2 book: unexpected ${what}`);
   return value as T;

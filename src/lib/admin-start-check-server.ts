@@ -5,7 +5,7 @@ import { storedResult } from "@/lib/lower-placement";
 import { adminClient } from "@/lib/supabase-auth";
 import { isV2Family } from "@/lib/workbook-v2-family";
 import { v2NextBookEnabled } from "@/lib/workbook-v2-publish/next-book-claims";
-import { allRows, childBooks, childrenWithReservedBook, isRow, prepareAttempt, PREPARE_ATTEMPT_LIMIT } from "@/lib/workbook-v2-publish/prepare-reads";
+import { allRows, childBooks, childrenWithReservedBook, isRow, orderPrepareAttempts, prepareAttempt, PREPARE_ATTEMPT_LIMIT } from "@/lib/workbook-v2-publish/prepare-reads";
 import { prepareTest } from "@/lib/workbook-v2-publish/workbook-start";
 
 
@@ -24,15 +24,13 @@ function checkOf(result: unknown): StartCheck {
   } catch { return "unread"; }
 }
 
-async function startTest(db: Db, { id, parentId, saved, tests }: Child): Promise<Test | null> {
+async function startTest(db: Db, { id, parentId, saved, tests }: Child): Promise<Test | "malformed" | null> {
   const set = tests.find((test) => test.committed_start === true);
   if (set || saved) return set ?? null;
   const attemptWindow = tests.slice(0, PREPARE_ATTEMPT_LIMIT);
-  const attempts = attemptWindow.flatMap((test) => {
-    const parsed = prepareAttempt(test);
-    if (!parsed.length) throw new Error("unreadable placement result");
-    return parsed;
-  });
+  const attempts = attemptWindow.flatMap(prepareAttempt);
+  // External (Product review): Prepare skips malformed attempts, while the advisory deliberately shows unread.
+  if (attempts.length !== attemptWindow.length) return "malformed";
   const found = await prepareTest(attempts, () => childBooks(db, id, parentId));
   if (!("test" in found) || !v2NextBookEnabled({ WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK })) return null;
   if (!(await isV2Family(db, parentId))) return null;
@@ -43,8 +41,8 @@ async function readChildren(db: Db, ids: string[]): Promise<Child[]> {
   const [children, states, tests] = await Promise.all([
     allRows((from, to) => db.from("children").select("id, parent_id").in("id", ids).order("id").range(from, to)),
     allRows((from, to) => db.from("child_bank_state").select("child_id, parent_id").in("child_id", ids).order("child_id").order("level_id").range(from, to)),
-    allRows((from, to) => db.from("assessment_v2_attempts").select("id, child_id, parent_id, result, committed_start, start_outcome")
-      .in("child_id", ids).eq("status", "completed").order("completed_at").order("id").range(from, to)),
+    allRows((from, to) => orderPrepareAttempts(db.from("assessment_v2_attempts").select("id, child_id, parent_id, result, committed_start, start_outcome")
+      .in("child_id", ids).eq("status", "completed")).range(from, to)),
   ]);
   return children.map(({ id, parent_id: parentId }) => {
     const own = (row: { child_id: string | null; parent_id: string | null }) => row.child_id === id && row.parent_id === parentId;
@@ -66,8 +64,14 @@ export async function startChecks(childIds: readonly string[]): Promise<Map<stri
         if (!part.length) continue;
         const children = await readChildren(db, part);
         await Promise.all(children.map(async (child) => {
-          const check = await startTest(db, child).then((test) => test && checkOf(test.result), () => "unread" as const);
-          if (check === "unread") console.error("[admin] start check result unread");
+          const check = await startTest(db, child).then((test): StartCheck => {
+            const result = test === "malformed" ? "unread" : test && checkOf(test.result);
+            if (result === "unread") console.error("[admin] start check malformed assessment result");
+            return result;
+          }, (): StartCheck => {
+            console.error("[admin] start check read failed");
+            return "unread";
+          });
           if (check) found.set(child.id, check);
         }));
       } catch {

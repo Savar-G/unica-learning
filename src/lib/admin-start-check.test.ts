@@ -59,20 +59,29 @@ function database(kids: Record<string, Kid>, down: string | ((table: string, que
   };
   const db = createClient("https://db.example.invalid", "test", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input)), table = url.pathname.split("/").at(-1)!;
+    const fails = typeof down === "function" ? down(table, url.searchParams) : table === down;
     if (url.pathname.endsWith("/rpc/is_v2_family") && init?.method === "GET" && url.searchParams.get("p") === FAMILY) {
       asked.push(table);
-      return Response.json(v2);
+      return fails ? Response.json({ message: "down" }, { status: 500 }) : Response.json(v2);
     }
     if ((init?.method ?? "GET") !== "GET" || !(table in tables)) throw new Error(`the staff line may only read: ${init?.method} ${url.pathname}`);
     asked.push(table);
-    if (typeof down === "function" ? down(table, url.searchParams) : table === down) return Response.json({ message: "down" }, { status: 500 });
+    if (fails) return Response.json({ message: "down" }, { status: 500 });
     let rows = tables[table];
     for (const [key, value] of url.searchParams) {
       if (value.startsWith("eq.")) rows = rows.filter((r) => r[key] === value.slice(3));
       else if (value.startsWith("neq.")) rows = rows.filter((r) => r[key] !== value.slice(4));
       else if (value.startsWith("in.(")) rows = rows.filter((r) => value.slice(4, -1).split(",").includes(String(r[key])));
     }
-    if (url.searchParams.get("order")?.startsWith("completed_at.asc")) rows = [...rows].sort((x, y) => String(x.completed_at).localeCompare(String(y.completed_at)));
+    const order = url.searchParams.get("order")?.split(",") ?? [];
+    rows = [...rows].sort((a, b) => {
+      for (const key of order) {
+        const [column, direction] = key.split(".");
+        const comparison = String(a[column]).localeCompare(String(b[column]));
+        if (comparison) return direction === "desc" ? -comparison : comparison;
+      }
+      return 0;
+    });
     return Response.json(rows);
   } } });
   vi.spyOn(auth, "adminClient").mockReturnValue(db as never);
@@ -145,19 +154,33 @@ describe("which test the line follows", () => {
       [OTHER]: { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] },
     });
     expect(await startChecks([KID, OTHER])).toEqual(new Map([[KID, "unread"], [OTHER, "check"]]));
-    expect(log).toHaveBeenCalledWith("[admin] start check result unread");
+    expect(log.mock.calls).toEqual([["[admin] start check malformed assessment result"]]);
+  });
+  it("log labels distinguish a route lookup failure from malformed assessment data", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    database({ [KID]: { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] } }, "is_v2_family");
+    expect(await startCheck(KID)).toBe("unread");
+    expect(log.mock.calls).toEqual([["[admin] start check read failed"]]);
   });
   it("uses the first 50 attempts without a saved start and looks up a saved start through all history", async () => {
-    const clear = Array.from({ length: 50 }, (_, i) => ({
-      id: `clear-${String(i).padStart(2, "0")}`, at: OLD, result: { status: "clear", start: null }, outcome: "clear",
-    }));
-    const warning = { at: NEW, result: CHILD_380, outcome: "not-test-family" };
-    database({ [KID]: { tests: [...clear, warning] } });
+    const clear = { result: { status: "clear", start: null }, outcome: "clear" };
+    const older = Array.from({ length: 49 }, (_, i) => ({
+      ...clear, id: `old-${String(i).padStart(2, "0")}`, at: OLD,
+    })).reverse();
+    const cutoff = { ...clear, id: "a-tied", at: NEW };
+    const warning = { id: "b-tied", at: NEW, result: CHILD_380, outcome: "not-test-family" };
+    const orders: (string | null)[] = [];
+    const captureOrder = (table: string, query: URLSearchParams) => {
+      if (table === "assessment_v2_attempts") orders.push(query.get("order"));
+      return false;
+    };
+    database({ [KID]: { tests: [warning, ...older, cutoff] } }, captureOrder);
     expect(await startCheck(KID)).toBeNull();
-    database({ [KID]: { tests: [...clear.slice(1), warning] } });
+    database({ [KID]: { tests: [cutoff, ...older, { ...warning, id: "0-tied" }] } }, captureOrder);
     expect(await startCheck(KID)).toBe("check");
-    database({ [KID]: { start: true, tests: [...clear, { ...warning, outcome: "written" }] } });
+    database({ [KID]: { start: true, tests: [{ ...warning, outcome: "written" }, ...older, cutoff] } });
     expect(await startCheck(KID)).toBe("check");
+    expect(orders).toEqual(["completed_at.asc,id.asc", "completed_at.asc,id.asc"]);
   });
   it("predicts a start only when v2 Prepare is enabled for that family", async () => {
     const kids = { [KID]: { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] } };
