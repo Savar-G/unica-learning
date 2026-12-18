@@ -10,6 +10,7 @@ import {
   type Place,
   type WorkedStep,
 } from "@/lib/question-package";
+import { spokenQuestion, v2PrintedPrompt } from "./spoken-question";
 import { patternOf } from "./pattern";
 import { PATTERN_OPENING, PATTERN_TEMPLATES, patternClose, patternExampleShow, patternHelp, patternTopHint } from "./pattern-lines";
 import { simplestWords, teachSteps } from "./fractions";
@@ -804,18 +805,13 @@ function placeParts(value: AnswerValue): { parts: string; total: string } | null
 const sentencesOf = (text: string) => text.split(/(?<=[.?!])\s+/).map((s) => s.trim()).filter(Boolean);
 
 export function workbookOpening(pkg: OperationPackage): string | null {
-  const expr = pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg);
+  const expr = v2PrintedPrompt(pkg) ?? (pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg));
   return pkg.ref.source === "workbook" ? (patternOf(pkg) ? PATTERN_OPENING : WORKBOOK_OPENING)
     .replace("{page}", String(pkg.ref.page)).replace("{number}", String(pkg.ref.question)).replace("{expr}", expr) : null;
 }
 
-export function spokenQuestion(text: string): string {
-  return text.replace(/\s*[\u2212-]\s*(?=\d|\()/g, " minus ").replace(/\s*\+\s*/g, " plus ").replace(/\s*[×x\u00d7]\s*(?=\d|\()/g, " times ")
-    .replace(/\s*÷\s*/g, " divided by ").replace(/\s*=\s*/g, " equals ").replace(/\s+/g, " ").trim();
-}
-
 export function openingLine(pkg: OperationPackage, workbook?: { page: number; number: number }): string {
-  const expr = patternOf(pkg) ? "the pattern" : spokenQuestion(pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg));
+  const expr = v2PrintedPrompt(pkg, true) ?? (patternOf(pkg) ? "the pattern" : spokenQuestion(pkg.operation.kind === "place-value" ? placeOpeningText(pkg.operation) : questionExpr(pkg)));
   const template = workbook ? OPENING_LINES.workbook : OPENING_LINES.plain;
   return template.replace("{page}", String(workbook?.page ?? "")).replace("{number}", String(workbook?.number ?? "")).replace("{question}", expr);
 }

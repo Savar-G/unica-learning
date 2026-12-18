@@ -1,4 +1,6 @@
 import "server-only";
+import { resolveV2Question, supabaseV2ItemReader, type V2ItemReader } from "@/lib/maya-workbook-v2";
+import { mayaTeaches } from "@/lib/maya-workbook-question";
 import { monitorProduct } from "@/lib/product-monitoring";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -59,6 +61,7 @@ export interface VoiceDeps {
   calls: MayaCalls;
   store: Pick<CallStore, "get">;
   books: Pick<WorkbookStore, "workbook" | "question">;
+  v2: V2ItemReader;
   notice: Pick<MayaNotice, "accepted">;
   project: ReturnType<typeof livekitProject>;
   usedSeconds(): Promise<number>;
@@ -68,7 +71,7 @@ export interface VoiceDeps {
 export function serverVoiceDeps(ctx: ChatContext): VoiceDeps {
   const { db, parent, child, zone } = ctx;
   const calls = mayaCalls({ ...callSeams(db), canCallVoice: async (p, c) => p === parent && c === child });
-  return { calls, store: mayaCallStore(db), books: workbookStore(db), notice: mayaNotice(noticeStore(db)), project: livekitProject(process.env), usedSeconds: () => readVoiceUsedSeconds(db, parent, child, zone), now: Date.now };
+  return { calls, store: mayaCallStore(db), books: workbookStore(db), v2: supabaseV2ItemReader(db), notice: mayaNotice(noticeStore(db)), project: livekitProject(process.env), usedSeconds: () => readVoiceUsedSeconds(db, parent, child, zone), now: Date.now };
 }
 
 export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: VoiceDeps = serverVoiceDeps(ctx)): Promise<DeskVoiceReply> {
@@ -143,6 +146,9 @@ export async function runVoice(ctx: ChatContext, action: VoiceAction, deps: Voic
   if (!book || book.childId !== child || book.parentId !== parent || book.status !== "shipped") return reply(null, { error: "not_found" });
   const question = await deps.books.question(ref);
   if (question.status !== "found") return reply(null, { error: "invalid_question" });
+  const v2 = await resolveV2Question(deps.v2, { parent, child, workbook: ref.workbookId, page: ref.page, question: ref.question }, question.package);
+  if (v2.kind === "refused") return reply(null, { error: "invalid_question" });
+  if (v2.kind === "v2" && !mayaTeaches(question.package)) return reply(null, { error: "invalid_question" });
   const limitMs = voiceCallLimitMs(voiceWeekLeft(await deps.usedSeconds()));
   if (limitMs === null) return reply(null, { error: "voice_week_used" });
   let started: Awaited<ReturnType<MayaCalls["startVoice"]>>;
