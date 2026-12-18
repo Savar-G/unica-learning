@@ -70,8 +70,12 @@ describe("the words", () => {
 
 describe("a first workbook stops", () => {
   it("when a newer test starts somewhere else than the test that saved the start", async () => {
-    expect(await check({ start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("5-4"), outcome: "written" }, { id: "b", on: 5, result: at("6-2"), outcome: "has-start" }] }))
-      .toEqual({ reason: "newer-start", problem: newer("6-2", "5-4", "from an older test") });
+    expect(await check({ start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("3-1"), outcome: "written" }, { id: "b", on: 5, result: at("3-2"), outcome: "has-start" }] }))
+      .toEqual({ reason: "newer-start", problem: newer("3-2", "3-1", "from an older test") });
+  });
+  it("by the topic of the saved sheet, not the topic of the test that saved it, so the words name the real start", async () => {
+    const tests: Test[] = [{ id: "a", on: 1, result: at("3-1"), outcome: "written" }, { id: "b", on: 5, result: at("3-2"), outcome: "has-start" }];
+    expect(await check({ start: { on: 1, sheet: "division-brackets-2" }, tests })).toEqual({ reason: "newer-start", problem: newer("3-2", "3-5", "from an older test") });
   });
   it("when no start is saved and Prepare would take the older of two tests", async () => {
     expect(await check({ tests: [{ id: "a", on: 1, result: at("5-4"), outcome: "not-test-family" }, { id: "b", on: 5, result: at("6-2"), outcome: "not-test-family" }] }))
@@ -85,10 +89,9 @@ describe("a first workbook stops", () => {
     expect(await check({ tests: [last] })).toMatchObject({ reason: "level-not-open" });
     expect(await check({ start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("5-4"), outcome: "written" }, last] })).toMatchObject({ reason: "level-not-open" });
   });
-  it("when a newer test disagrees with a start staff set, and not when staff set it after that test", async () => {
+  it("when a newer test disagrees with a start no test saved, whatever the start's date", async () => {
     const tests: Test[] = [{ id: "a", on: 5, result: at("3-2"), outcome: "has-start" }];
-    expect(await check({ start: { on: 3 }, tests })).toEqual({ reason: "newer-start", problem: newer("3-2", "3-1", "which staff set before that test") });
-    expect(await check({ start: { on: 8 }, tests })).toBeNull();
+    for (const on of [3, 8]) expect(await check({ start: { on }, tests }), `saved on day ${on}`).toEqual({ reason: "newer-start", problem: newer("3-2", "3-1", "which staff set before that test") });
   });
   it("when a finished retake starts somewhere else, even a rushed one", async () => {
     rush.rushed.add("b");
@@ -98,19 +101,37 @@ describe("a first workbook stops", () => {
 
 describe("a first workbook goes ahead", () => {
   it.each<[string, World]>([
-    ["with one test", { start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("5-4"), outcome: "written" }] }],
+    ["with one test", { start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("3-1"), outcome: "written" }] }],
     ["with one test and no saved start yet", { tests: [{ id: "a", on: 1, result: at("5-4"), outcome: "not-test-family" }] }],
-    ["when both tests start at the same topic", { start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("5-4"), outcome: "written" }, { id: "b", on: 5, result: at("5-4"), outcome: "has-start" }] }],
+    ["when both tests start at the same topic", { start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("3-1"), outcome: "written" }, { id: "b", on: 5, result: at("3-1"), outcome: "has-start" }] }],
     ["when staff set the same topic before the test", { start: { on: 3, sheet: "add-and-take-away" }, tests: [{ id: "a", on: 5, result: at("3-1"), outcome: "has-start" }] }],
     ["with no test", { start: { on: 1 } }],
   ])("%s", async (_, world) => expect(await check(world)).toBeNull());
 
   it("when the newer test is rushed and can still be taken again, and stops once it cannot", async () => {
-    const world: World = { start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("5-4"), outcome: "written" }, { id: "b", on: 5, result: at("6-2"), outcome: "has-start" }] };
+    const world: World = { start: { on: 1 }, tests: [{ id: "a", on: 1, result: at("3-1"), outcome: "written" }, { id: "b", on: 5, result: at("3-2"), outcome: "has-start" }] };
     rush.rushed.add("b"); rush.retake.add("b");
     expect(await check(world)).toBeNull();
     rush.retake.clear();
     expect(await check(world)).toMatchObject({ reason: "newer-start" });
+  });
+});
+
+describe("the product team clears a stop", () => {
+  const tests: Test[] = [{ id: "a", on: 1, result: at("3-1"), outcome: "written" }, { id: "b", on: 5, result: at("3-2"), outcome: "has-start" }];
+  it("to use the newest test: the saved start moves to the first sheet of its topic, and Prepare goes ahead", async () => {
+    expect(await check({ start: { on: 1 }, tests })).toMatchObject({ reason: "newer-start" });
+    expect(await check({ start: { on: 1, sheet: "division-brackets" }, tests })).toBeNull();
+  });
+  it("to keep the older start: there is no way in this check, so it stays stopped whatever the saved start's date", async () => {
+    for (const on of [1, 9]) expect(await check({ start: { on }, tests })).toMatchObject({ reason: "newer-start" });
+  });
+  it("a Clear, and a level that is not open, stay stopped wherever the start is moved", async () => {
+    for (const result of [CLEAR, at("9-3")]) {
+      for (const sheet of [null, "division-brackets"]) {
+        expect(await check({ start: { on: 1, sheet }, tests: [tests[0], { id: "b", on: 5, result, outcome: "has-start" }] })).toMatchObject({ reason: result === CLEAR ? "newer-clear" : "level-not-open" });
+      }
+    }
   });
 });
 

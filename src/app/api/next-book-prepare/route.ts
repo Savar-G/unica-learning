@@ -73,6 +73,8 @@ async function v2Setup(env: { WORKBOOK_V2_NEXT_BOOK?: string }): Promise<V2Setup
   }
 }
 
+const START_STOPS = ["refused:newer-start", "refused:newer-clear", "refused:level-not-open"];
+
 const reportsPlacedLower = (now: number) => { const at = new Date(now); return at.getUTCHours() === 16 && at.getUTCMinutes() < 15; };
 
 async function v2Phase(setup: V2Setup, endAt: number): Promise<{ v2?: V2PhaseResult | { status: "failed" } }> {
@@ -117,6 +119,8 @@ async function run(request: Request) {
   const v2 = await v2Phase(setup, endAt);
   const left = [v1, v2.v2].some((ran) => ran && "outcomes" in ran && PLACED_LOWER in (ran.outcomes as Record<string, number>));
   if (left && reportsPlacedLower(startedAt)) monitorProduct("workbook.v2_book_failed", { step: "level" });
+  const stopped = v2.v2 && "outcomes" in v2.v2 && START_STOPS.some((key) => key in v2.v2!.outcomes);
+  if (stopped && reportsPlacedLower(startedAt)) monitorProduct("workbook.v2_book_failed", { step: "start" });
   return v1 ? Response.json({ ok: true, ...v1, ...v2 }) : Response.json({ ok: false, error: "run_failed" }, { status: 500 });
 }
 

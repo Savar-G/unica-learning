@@ -183,6 +183,20 @@ describe("the check of the start against the newest test (UNI-383)", () => {
     expect(w.calls).not.toContain("startStop");
   });
 
+  it("stops the day-7 run at a first v2 book that follows a v1 book, and the run cannot start a child with no book", async () => {
+    w.stop = async () => STOP;
+    w.levels = [];
+    w.placement = vi.fn(async () => ({ status: "started" as const }));
+    expect(await makeBook(setup({ policy: SHORT }), CHILD, { sourceWorkbookId: BOOK_1 })).toEqual({ status: "refused", reason: "newer-start", problems: [STOP.problem] });
+    expect(w.calls).toContain("startStop");
+    expect(w.placement).not.toHaveBeenCalled();
+    w.books = [];
+    w.calls = [];
+    expect(await makeBook(setup({ policy: SHORT }), CHILD, { sourceWorkbookId: BOOK_1 })).toEqual({ status: "superseded" });
+    expect(w.calls).not.toContain("startStop");
+    expect(w.store.tables.allocations).toHaveLength(0);
+  });
+
   it("a child placed in Level 2 keeps the Level 2 line", async () => {
     w.lower = { levelId: "level-2", levelName: "2", live: false };
     w.stop = async () => ({ reason: "level-not-open", problem: "Not this line." });

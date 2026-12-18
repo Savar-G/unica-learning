@@ -45,7 +45,7 @@ export async function readStartStop(db: Db, liveSnapshot: (levelId: string) => P
   const [tests, starts] = await Promise.all([
     allRows<Finished>((from, to) => db.from("assessment_v2_attempts").select("id, result, start_outcome, committed_start, completed_at, retake_of")
       .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").order("completed_at").order("id").range(from, to)),
-    db.from("child_bank_state").select("level_id, start_sheet_id, level_test_state, created_at").eq("child_id", childId).eq("parent_id", parentId),
+    db.from("child_bank_state").select("level_id, start_sheet_id, level_test_state").eq("child_id", childId).eq("parent_id", parentId),
   ]);
   if (starts.error || !starts.data) throw new Error("start guard: start read");
   const books = () => childBooks(db, childId, parentId);
@@ -61,21 +61,16 @@ export async function readStartStop(db: Db, liveSnapshot: (levelId: string) => P
   const [saved] = starts.data.filter((start) => start.level_test_state !== "passed");
 
   let used: UsedStart | null = null;
-  const fromTest = (test: Finished | undefined): UsedStart | null => {
-    if (!test || tests.indexOf(test) > at) return null;
-    const { start } = storedResult(test.result);
-    return start && { from: "test", code: start.topicId };
-  };
   const set = tests.find((test) => test.committed_start === true);
-  if (set) used = fromTest(set);
+  if (set && tests.indexOf(set) > at) used = null;
   else if (saved) {
-    if (newest.completed_at === null) throw new Error("start guard: test time");
-    if (Date.parse(saved.created_at) > Date.parse(newest.completed_at)) return null;
     const code = topicOfSheet(await liveSnapshot(saved.level_id), saved.start_sheet_id);
-    used = code === null ? null : { from: "staff", code };
+    used = code === null ? null : { from: set ? "test" : "staff", code };
   } else {
     const found = await prepareTest(tests.flatMap(prepareAttempt), books);
-    used = "test" in found ? fromTest(tests.find((test) => test.id === found.test.id)) : null;
+    const test = "test" in found ? tests.find((one) => one.id === found.test.id) : undefined;
+    const start = test && tests.indexOf(test) <= at ? storedResult(test.result).start : null;
+    used = start ? { from: "test", code: start.topicId } : null;
   }
   return startStop(await guardTest(db, newest), used);
 }
