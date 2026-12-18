@@ -10,23 +10,17 @@ import { pageMetadata } from "@/lib/metadata";
 const PATH = "/admin/parents";
 export const metadata = pageMetadata({ path: PATH, title: "Admin: families", description: "Admin area.", index: false });
 
-// Families (D-313, D-315): a board of every family by how far it got, or the same families as a list (?view=list,
-// narrowed by ?stage=). Both come from the dashboard's one load: the same families, stages and Needs you rules. Team and
-// test families follow the "Show test families" switch: left out, or shown and tagged and never counted. ?q= finds a
-// family by the parent's name or email or a child's name (the sidebar's "Find a family or child").
 export default async function ParentsPage({ searchParams }: PageProps<"/admin/parents">) {
   const query = await searchParams;
   const { who, d, progress } = await loadDashboard(query);
   const view = query.view === "list" ? "list" : "board";
   const q = typeof query.q === "string" ? query.q.trim() : "";
   const found = d.families.filter((f) => familyMatches(f, q));
-  // The search count: real families only (test families are listed while the switch is on, never counted).
   const matches = found.filter((f) => !f.test).length;
   const board = buildBoard(found, { needs: needsByFamily(d), progress, now: d.now });
 
   const stage = view === "list" ? pickStageFilter(query.stage) : null;
   const listed = found.filter((f) => !stage || stage.stages.includes(f.stage)).sort((a, b) => b.createdAt.localeCompare(a.createdAt));
-  // A page past the end (an old link, or fewer families after the switch changed) shows the last page instead.
   const offset = Math.min(listOffset(query, LIST_MAX), Math.max(0, Math.floor((listed.length - 1) / LIST_MAX) * LIST_MAX));
   const rows = listed.slice(offset, offset + LIST_MAX);
   const page = Math.floor(offset / LIST_MAX) + 1;

@@ -4,8 +4,6 @@ import type { Database } from "@/lib/database";
 import { callSeams } from "@/lib/maya-call-seams";
 import { MAYA_CHAT_STREAM_NOT_BEFORE } from "@/lib/maya-chat-stream-activation";
 
-// D-345: the MAYA_TUTOR_FAMILIES switch. Only the exact value "on" lets the tutor core teach family calls.
-
 vi.mock("server-only", () => ({}));
 
 const db = {} as SupabaseClient<Database>;
@@ -14,7 +12,6 @@ beforeEach(() => { vi.clearAllMocks(); });
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals(); });
 
 it.each([-1, 0, 1])("binds the server writer to exact on and deadline offset %s", offset => {
-  // Falsifier: the configured writer opens before the final readers' deadline, or fails to open at it.
   vi.spyOn(Date, "now").mockReturnValue(MAYA_CHAT_STREAM_NOT_BEFORE + offset);
   expect(callSeams(db, { env: { MAYA_CHAT_STREAMING_ENABLED: "on" } }).streamChat).toBe(offset >= 0);
   expect(callSeams(db, { env: {} }).streamChat).toBe(false);

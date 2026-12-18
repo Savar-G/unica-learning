@@ -8,8 +8,6 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: BUDGET_PATH, title: "Admin: Budget", description: "Admin area.", index: false });
 
-// The budget tracker (D-333): the team's money in and out, and who owes whom between Savar and Cedric. Three small reads
-// through the admin's own session, no polling, no prefetch. Admins only: everyone else gets the site's 404.
 export default async function BudgetRoute() {
   const admin = await requireAdmin();
   const today = localDay(new Date().getTime(), PACIFIC_ZONE);

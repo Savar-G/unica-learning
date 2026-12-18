@@ -5,9 +5,6 @@ import {
 } from "@/lib/maya";
 import { workedSteps, type OperationPackage, type QuestionPackage } from "@/lib/question-package";
 
-// The controller defects of the first full practice run (#605; the investigation's section 5), through the session's
-// public interface. The fixtures are the research's 27 + 39 = 66 and 52 - 28 = 24.
-
 const ADD: QuestionPackage = {
   id: "wbq-27-39",
   ref: { source: "workbook", workbookId: "wb-1", page: 23, question: 4 },
@@ -54,7 +51,6 @@ function call(pkg: QuestionPackage = ADD, input: { grade?: number } = {}) {
   let session = createSession({ callId: "fix-605", package: pkg, ...input });
   let clock = T0;
   const send = (event: SessionEvent) => {
-    // As the text log does: a refused proposal still keeps what the event itself brings (a stop, an unclear number).
     const result = step(session, event);
     session = result.session;
     return result;
@@ -67,13 +63,11 @@ function call(pkg: QuestionPackage = ADD, input: { grade?: number } = {}) {
     tick(seconds: number) { clock += seconds * 1000; return send({ type: "tick", at: clock }); },
     propose(p: Draft) { return send({ type: "proposal", at: clock, proposal: { version: 2, ...p } }); },
     fallback(p: Proposal) { return send({ type: "proposal", at: clock, proposal: p, fallback: true }); },
-    /** A proposal that must be accepted: its words. */
     maya(p: Draft) {
       const r = c.propose(p);
       expect(r.refusal, JSON.stringify(r.refusal)).toBeNull();
       return said(r.effects);
     },
-    /** The first fallback the session accepts for this turn, after these refused proposals: the proposal and its words. */
     firstFallback(refused: unknown[] = []) {
       for (const p of fallbacks(session, refused)) {
         const r = step(session, { type: "proposal", at: clock, proposal: p, fallback: true });
@@ -228,7 +222,6 @@ describe("#605 item 3: repeated fallbacks raise help up to the level the ladder 
     const c = call();
     const turns = [stuck(c), stuck(c), stuck(c), stuck(c), stuck(c)];
     expect(turns.slice(0, 4).map((f) => f.proposal.level)).toEqual([0, 1, 2, 3]);
-    // #698 round 2 (P1 e): never a second show in a row; the stuck way out (the easier example) comes instead.
     expect(turns[4].proposal.act).toBe("example_step");
   });
 
@@ -287,8 +280,6 @@ describe("#605 item 4: Maya is offered only the board she may draw", () => {
 });
 
 describe("#605 item 5: an explanation after the answer does not replace it, and 'sure' is not doubt", () => {
-  // PR #624 review round 3: two sentences that hold numbers never commit on their own. The final answer is still 66
-  // (the working after it does not replace it), and Maya confirms it before she accepts it.
   it.each([
     "Oh, I got 66! 6 in the ones and 6 in the tens.",
     "I got 66. Six in the ones, six in the tens.",
@@ -308,7 +299,6 @@ describe("#605 item 5: an explanation after the answer does not replace it, and 
     "I wrote 66 on my paper already.",
     "It's 66. I already wrote it on my paper.",
   ])("%j gives a sure 66", (text) => {
-    // Read as the controller reads it, with the question's own numbers (PR #624 review: 16 is 7 + 9 of this question).
     expect(readAnswer(text, readOptionsFor(ADD as OperationPackage))).toMatchObject({ final: num(66), sure: true });
   });
   it("is not sure of that 66 without the question's numbers: 16 could be another answer", () => {
@@ -370,7 +360,6 @@ describe("#605 item 6: the regroup line", () => {
     c.child("I still didn't carry.");
     expect(regroup(c)).toBe(false);
     expect(c.propose({ act: "guide", step: "tens", level: 1, parts: [ln("step.regroup", { step: "tens" })] }).refusal?.code).toBe("line_not_offered");
-    // Past the limit, a denial no longer holds back the other help on that column.
     expect(c.propose({ act: "guide", step: "tens", level: 1, parts: [ln("step.point", { step: "tens" })] }).refusal).toBeNull();
   });
 });
@@ -515,8 +504,6 @@ describe("#605 item 9: a flipped column of this question is not another problem"
 });
 
 describe("#605 practice run 1: a child who says the step's own setup hears it said back", () => {
-  // C01-r2 and F04-r3: "Oh, so 2 plus 3 plus 1?" got "What could you try for the tens?" because the operation line
-  // was refused as help above the cap. Said back, it is the child's own setup, so it is no new help.
   const onTens = () => {
     const c = call();
     c.child("Seven plus nine is sixteen.");
@@ -540,7 +527,6 @@ describe("#605 practice run 1: a child who says the step's own setup hears it sa
     "So 3 plus 2 plus 1?", "Is it 2 plus 3 plus 1 or 2 plus 3?", "Yes, the 1 ten. So 1 plus 2 plus 3?", "I don't add 2 plus 3 plus 1.", "So 2 times 3 times 1?"])("still refuses the operation line after %j", (turn) => {
     const c = onTens();
     c.child(turn);
-    // Rule D (2026-11-12): "So 2 plus 3 plus 1 is 6?" holds the right tens in a question, so Maya asks her confirm first.
     expect(c.propose(operation).refusal?.code).toBe(turn === "So 2 plus 3 plus 1 is 6?" ? "confirm_first" : "hint_too_high");
   });
 });
@@ -730,7 +716,6 @@ describe("PR #624 review round 3: only one sentence with numbers commits a final
   it.each(["66", "I got 66.", "It's 66, I'm sure.", "So 66!", "I got 66, with carrying."])("commits %j: one sentence with numbers", (text) => {
     expect(accept66(text).r.refusal).toBeNull();
   });
-  // Rule A (2026-11-12): two sentences that agree are the child's own answer said twice (review round 3 confirmed them).
   it.each(["I got 66. My answer is 66.", "I got 66.\n66", "It's 66. I'm sure it's 66."])("commits %j: two sentences that agree", (text) => {
     const { c, r } = accept66(text);
     expect(r.refusal).toBeNull();
@@ -786,7 +771,6 @@ describe("#605 Maya's new lines (Savar 2026-11-06: conversational and human-like
     expect(c.acts).not.toContain("confirm");
     const words = c.maya({ act: "guide", step: "ones", level: 0, parts: [ln("check.together"), ln("step.invite", { step: "ones" })] });
     expect(words).toMatch(/check it/i);
-    // Code's own fallback does the same.
     const d = confirmed("Yes, I said 66. I'm not sure it's right.");
     expect(d.firstFallback([accept, accept]).proposal.parts.map((p) => ("line" in p ? p.line : null))).toContain("check.together");
   });
@@ -819,7 +803,6 @@ describe("#605 Maya's new lines (Savar 2026-11-06: conversational and human-like
     expect(words).toContain("7 + 9 = 16");
     expect(words).toMatch(/right/);
     expect(c.session.solved).toBe("child");
-    // Only after code checked that step wrong.
     const d = call();
     d.child("I got 66.");
     d.maya(accept);
@@ -920,7 +903,6 @@ describe("#605 Maya claims no feelings (C24-r2: 'I had fun working with you' pas
   });
   it("the free-talk review is told that feelings are never said", () => {
     expect(NEVER_SAY.map((e) => e.id)).toContain("feelings");
-    // The review is told with its own example; the code guard refuses the line before the review (so it is no review-only case).
     expect(NEVER_SAY.find((e) => e.id === "feelings")?.examples).toContain("I had fun working with you.");
     expect(NOT_OK_TALK.every((x) => feelingClaim(x.line) === null)).toBe(true);
     for (const x of OK_TALK) expect(feelingClaim(x.line), x.line).toBeNull();

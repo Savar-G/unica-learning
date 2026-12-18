@@ -1,4 +1,3 @@
-// Approved on 2026-11-30. The founders own activation of SHEET_HELP_NOTICES.
 export const SHEET_HELP_COPY = {
   title: (skill: string) => `Extra help with ${skill}`,
   subject: (child: string, skill: string) => `${child} could use a hand with ${skill}`,

@@ -27,7 +27,6 @@ beforeAll(() => {
   folder = mkdtempSync(join(tmpdir(), "workbook-v2-golden-"));
 });
 
-// Bound setup work per golden book so runner contention cannot consume a single hook's budget for every fixture.
 for (const level of SYNTHETIC_LEVELS) {
   for (const child of GOLDEN_CHILDREN) {
     const name = goldenBookName(levelId(level), child);
@@ -41,12 +40,9 @@ afterAll(() => rmSync(folder, { recursive: true, force: true }));
 const bookOf = (name: string) => builds.find((b) => b.book === name)!;
 const FACTS = levelId(SYNTHETIC_LEVELS[0]);
 const strong = () => bookOf(goldenBookName(FACTS, "strong"));
-/** The full baseline of a build: its record, its page models and its images. */
 const full = (build: GoldenBuild): ExpectedBook => ({ record: goldenRecord(build), models: build.pages.map((p) => p.model), images: build.pages.map((p) => p.image) });
-/** A copy of a build with one page changed. */
 const changePage = (build: GoldenBuild, index: number, change: (page: { model: PageModel; image: Uint8Array }) => { model: PageModel; image: Uint8Array }): GoldenBuild =>
   ({ ...build, pages: build.pages.map((p, i) => (i === index ? change({ model: structuredClone(p.model), image: p.image }) : p)) });
-/** The page image with one pixel painted. */
 function withPixel(model: PageModel, x: number, y: number, value = 0): Uint8Array {
   const canvas = drawPage(model);
   canvas.grey[y * canvas.width + x] = value;
@@ -54,7 +50,6 @@ function withPixel(model: PageModel, x: number, y: number, value = 0): Uint8Arra
 }
 const allFiles = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir, { recursive: true, encoding: "utf8" }).sort() : []);
 
-// G1: two golden books on each synthetic level, a strong and a weak child, that build with every check and match their baselines.
 describe("the golden books of the synthetic levels", () => {
   it("are a strong and a weak child on each level: the strong one moves on, the weak one repeats with attempt 2 and its history", () => {
     expect(builds.map((b) => b.book)).toEqual(SYNTHETIC_LEVELS.flatMap((level) => GOLDEN_CHILDREN.map((child) => goldenBookName(levelId(level), child))));
@@ -66,7 +61,6 @@ describe("the golden books of the synthetic levels", () => {
       expect(book.history.books).toHaveLength(1);
       expect(book.history.lastAttempts.length).toBeGreaterThan(0);
       expect(book.sheets[0].attempt).toBe(2);
-      // The strong child's book has no sheet of Book 1: Book 1 was mastered.
       const strongBook = goldenInput(level, "strong").book as { history: { lastAttempts: { sheetId: string }[] }; sheets: { sheetId: string }[] };
       const firstBook = strongBook.history.lastAttempts.map((a) => a.sheetId);
       expect(strongBook.sheets.some((s) => firstBook.includes(s.sheetId))).toBe(false);
@@ -89,7 +83,6 @@ describe("the golden books of the synthetic levels", () => {
   });
 });
 
-// G1 & G3 with real printed pixels: committed synthetic baselines use pinned Typst so visible heading/font/template changes require Cedric.
 describe.skipIf(skipTypstTests())("the committed Typst golden baselines", () => {
   it("match pinned Typst output with the committed accepted list, and require cedric for a visible heading change", async () => {
     const renderer = await openRenderer(testAssets());
@@ -106,7 +99,6 @@ describe.skipIf(skipTypstTests())("the committed Typst golden baselines", () => 
         expect(comparison.ok, goldenReport([comparison])).toBe(true);
       }
     }
-    // Changing a heading in real Typst changes printed pixels, so savar is refused and cedric is required.
     const baseBook = byName.get(goldenBookName(FACTS, "strong"))!;
     const editedModel = structuredClone(baseBook.pages[0].model);
     editedModel.topicTitle = "Changed Heading";
@@ -129,7 +121,6 @@ describe.skipIf(skipTypstTests())("the committed Typst golden baselines", () => 
   });
 });
 
-// G2: the page model and the pixels decide; the PDF hash is information only.
 describe("a golden comparison", () => {
   it("passes an unchanged book with no changed page", () => {
     const comparison = compareGoldenBook(full(strong()), strong());
@@ -229,7 +220,6 @@ describe("a golden comparison", () => {
   });
 });
 
-// G3: a changed page passes only when it is accepted with the hashes of the new page, by cedric when the child sees it.
 describe("accepted changes", () => {
   const pixelChange = () => changePage(strong(), 1, ({ model }) => ({ model, image: withPixel(model, 3, 4) }));
   const modelChange = () => changePage(strong(), 2, ({ model, image }) => ({ model: { ...model, instruction: "Another instruction." }, image }));
@@ -290,7 +280,6 @@ describe("accepted changes", () => {
   });
 });
 
-/** The golden command, bundled one time for this file, and run in a fresh process each time. */
 let golden = "";
 const run = (args: string[]): Promise<{ code: number; stdout: string; stderr: string }> => new Promise((done) => {
   execFile(process.execPath, [golden, ...args], { maxBuffer: 1 << 24 }, (error, stdout, stderr) =>
@@ -307,7 +296,6 @@ beforeAll(async () => {
   expect(made).toBe(0);
 });
 
-// G4: one build in two fresh processes gives the same bytes: the PDF and every page PNG.
 describe("two fresh processes", () => {
   const typst = !skipTypstTests();
   it(`build every golden book to the same PDF and page PNG bytes${typst ? " with the real Typst" : " (Typst is not installed: the fake renderer)"}`, async () => {
@@ -322,9 +310,7 @@ describe("two fresh processes", () => {
   });
 });
 
-// G5: real-level golden files never go into a git repository; the public repository has synthetic golden fixtures only.
 describe("the git repository guard", () => {
-  /** A folder that is a git repository (a ".git" folder, or a ".git" file as in a worktree), and a folder outside it. */
   function places(kind: "folder" | "file" = "folder") {
     const root = mkdtempSync(join(folder, "place-"));
     const repo = join(root, "repo");
@@ -368,12 +354,10 @@ describe("the git repository guard", () => {
     expect(() => writeFullBaseline(out, "fake", builds)).toThrow(/Refused: .* is inside the git repository/);
     expect(allFiles(join(repo, "inside"))).toEqual([]);
 
-    // Symlink before `..`: `outside/hop/..` (un-normalized!) follows `hop -> repo/inside`, then `..` lands in `repo` (NOT `outside`).
     symlinkSync(join(repo, "inside"), join(outside, "hop"));
     const hopParent = `${outside}/hop/..`;
     expect(resolvedPath(hopParent)).toBe(resolvedPath(repo));
     expect(gitRepoOf(hopParent)).not.toBeNull();
-    // Missing component followed by `..` must be refused so a later symlink cannot bypass checks.
     expect(() => resolvedPath(`${outside}/missing/../hop/level.json`)).toThrow(/traverses "\.\." through non-existent component/);
     expect(pathsOverlap(out, join(out, "sub"))).toBe(true);
     expect(pathsOverlap(out, join(out, "..output"))).toBe(true);
@@ -428,7 +412,6 @@ describe("the git repository guard", () => {
     const same = await run(["--snapshot", privateSnapshot, "--baseline", base, "--renderer", "fake"]);
     expect(same.code, same.stderr).toBe(0);
     expect(same.stdout).toContain(`${FACTS}/weak: no changed page.`);
-    // The baseline image of page 1 of the strong book had one pixel more: the run shows that one pixel.
     const older = withPixel(strong().pages[0].model, 12, 34);
     writeFileSync(join(base, `${FACTS}__strong`, "page-1.png"), older);
     const record = JSON.parse(readFileSync(join(base, "golden.json"), "utf8")) as { books: { pages: { imageSha256: string }[] }[] };

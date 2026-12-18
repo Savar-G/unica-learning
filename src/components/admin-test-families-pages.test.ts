@@ -14,10 +14,6 @@ import AdminScans from "@/app/(product)/admin/scans/page";
 import MayaChatPage from "@/app/(product)/admin/maya-chat/page";
 import EmailsPage from "@/app/(product)/admin/emails/page";
 
-// The "Show test families" switch (D-313) across the admin pages: off, test and team families are left out of every
-// list, before any limit; on, they are listed and tagged; either way every count, total, chart and cost is of the real
-// families only. Each page runs against a fake database that answers the way PostgREST does.
-
 const state = vi.hoisted(() => ({ cookie: "", dash: null as unknown }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => (state.cookie ? { value: state.cookie } : undefined) }) }));
@@ -38,7 +34,6 @@ const at = "2026-11-10T20:00:00.000Z";
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 
 type Read = (name: string, req: { params: URLSearchParams; body: Record<string, unknown> | null }) => unknown;
-/** A Supabase client whose every request goes to `read` (the table or function name, the query and the JSON body). */
 function fakeDb(read: Read) {
   return createClient("https://db.example.invalid", "test", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input));
@@ -46,13 +41,11 @@ function fakeDb(read: Read) {
     return Response.json(answer);
   } } });
 }
-/** PostgREST's `parent_id=not.in.(a,b)`: the ids a read leaves out. */
 const notInIds = (params: URLSearchParams, column = "parent_id") => {
   const v = params.get(column);
   return new Set(v?.startsWith("not.in.(") ? v.slice(8, -1).split(",") : []);
 };
 const admin = (db: ReturnType<typeof fakeDb>) => ({ db, userId: TEAM, email: "admin@example.invalid" }) as store.AdminSession;
-/** The test family ids: TEST is marked in test_accounts, TEAM is an admin's own family (no test_accounts row). */
 const familyTables: Read = (name) => {
   if (name === "admin_team_ids") return [TEAM];
   if (name === "test_accounts") return [{ parent_id: TEST }];
@@ -61,7 +54,6 @@ const familyTables: Read = (name) => {
 };
 
 describe("marking: the waiting answers (finding 1)", () => {
-  /** The queue as admin_scan_team_queue_v2 answers it: test rows first (older), the real one last; filtered before the limit. */
   function queueDb(tests: number) {
     const all = Array.from({ length: tests + 1 }, (_, i) => {
       const test = i < tests;
@@ -150,7 +142,6 @@ describe("Home, Activity and Emails count real families only (finding 2)", () =>
     expect(d.families.map((f) => f.name).sort()).toEqual(["Real family", "Test family"]);
     expect(d.kpis.find((k) => k.key === "accounts")?.value).toBe(1);
     const activity = text(renderToStaticMarkup(createElement(ActivityView, { d, ctx: ctx("/admin/activity") })));
-    // The kind pills count the real family's events only; the log lists the test family's events too, tagged.
     expect(activity).toContain("Everything 2");
     expect(activity).toContain("Signups and tests 1");
     expect(activity).toContain("Emails 1");
@@ -159,7 +150,6 @@ describe("Home, Activity and Emails count real families only (finding 2)", () =>
     const home = renderToStaticMarkup(createElement(HomeView, { d, ctx: ctx("/admin"), extras: null }));
     expect(text(home)).toContain("1 family signed up today");
     expect(text(home)).toContain("Where the 1 family who signed up today got to");
-    // The timeline lists the test family, tagged; the real family is there too.
     expect(text(home)).toContain("Test family test");
     expect(home).toContain("Real family");
     const log = text(renderToStaticMarkup(createElement(ActivityView, { d, ctx: ctx("/admin/activity", { view: "emails" }) })));

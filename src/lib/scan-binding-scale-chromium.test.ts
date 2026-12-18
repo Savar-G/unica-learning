@@ -8,7 +8,6 @@ import { describeMatrixPart, matrixBooks, matrixConditions, partOfFile, PARTS, s
 const ctx = describeMatrixPart(import.meta.url);
 
 describe("the plan of the page matrix", () => {
-  // What a photo of the page really looks like, from its corners alone: its label could say one thing and show another.
   const shape = ({ corners: [tl, tr, br, bl] }: { corners: { x: number; y: number }[] }) => {
     const bottom = Math.hypot(br.x - bl.x, br.y - bl.y), top = Math.hypot(tr.x - tl.x, tr.y - tl.y);
     return `fills ${((bottom * 11) / 8.5 / SIZE.height).toFixed(2)}, turned ${((Math.atan2(tr.y - tl.y, tr.x - tl.x) * 180) / Math.PI).toFixed(1)}, top narrower by ${(bottom - top).toFixed(0)}`;
@@ -38,7 +37,6 @@ describe("the plan of the page matrix", () => {
       expect(shown(pages, full), `${pages} pages`).toEqual(Array.from({ length: pages }, (_, i) => i));
     }
     expect([1, 2, 3].map((part) => shownInPart(part, 6, false))).toEqual([[0, 3], [1, 4], [2, 5]]);
-    // 42 photos, and 210 comparisons with another page.
     expect(matrixConditions(false).length * shown(6, false).length).toBe(42);
     expect(matrixConditions(false).length * shown(6, false).length * 5).toBe(210);
   });
@@ -46,7 +44,6 @@ describe("the plan of the page matrix", () => {
 
 describe.skipIf(!chromium)("writing outside the answer boxes", () => {
   it("writing that runs a little past the answer boxes does not refuse the right page", async () => {
-    // Children overrun. Disproved if the comparison needs a spotless page.
     const shown = (await ctx.realPages("U16", ["Day 1"], 4)).filter((p) => p.plan.crops.length > 0);
     for (const p of shown) for (const over of [2, 5, 10]) {
       const r: Raster = { ...p.grey, data: p.grey.data.slice() };

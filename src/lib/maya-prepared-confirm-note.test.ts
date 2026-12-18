@@ -1,5 +1,3 @@
-// Combined C2 (980571e0): the key relaxation drops the confirm offer and only the one note that binds a confirm
-// (`confirmNote`, from the say rule `mustAsk`). Public interfaces only; anonymized words of the captured 52 - 28 calls.
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";
@@ -20,7 +18,6 @@ describe("the relaxed key strips no note but the one code owes a confirm now", (
     expect(keys(session, other)).not.toContain(prepared.preparedKey(session, base));
   });
   it("never strips a confirm-looking note by its words: with no confirm owed by the session, the note stays", () => {
-    // The session owes no confirm (no question), so the note is not code's own for it now and stays in the key.
     const looks = { ...base, acts: ["accept_answer", "guide", "confirm"], notes: [NOTE(4)] } as unknown as TurnBrief;
     expect(keys(session, looks)).not.toContain(prepared.preparedKey(session, base));
     expect(keys(session, looks)[1]).toBe(prepared.preparedKey(session, { ...looks, acts: ["accept_answer", "guide"] } as unknown as TurnBrief));
@@ -61,7 +58,6 @@ describe("the real brief of the captured turn carries the note; the prepared bar
 describe("a relaxed-key reply is still checked on the real turn (no guard is loosened)", () => {
   it("a prepared bare '5' reply that uses confirm (not offered to it) without the number is refused missing_number on the real turn, and the child never hears it", async () => {
     const spend = memorySpendSeam(100);
-    // The model obeys the note when it has one; with none it asks a confirm that never names the number.
     const { session } = await captured((brief) => {
       const asked = brief.notes.join(" ").match(/Did you say (\d+)\?/);
       return asked ? reply(`Did you say ${asked[1]}?`, "confirm", { reading: { unclear: true } }) : reply("Take your time. What is 12 minus 8?", "confirm", { reading: { unclear: true } });
@@ -69,10 +65,7 @@ describe("a relaxed-key reply is still checked on the real turn (no guard is loo
     session.prepare({ text: "5", reason: "expected" });
     const out = await session.child("12 minus 8 is 5.");
     const attempts = session.trace().turns.filter((t) => t.kind === "maya").at(-1)!.attempts!;
-    // Whatever binds, a refused proposal never reaches the child; the strict say rule still decides.
     for (const a of attempts.filter((x) => x.refusal)) expect(out.say.join(" ")).not.toContain(String((a.proposal as { say?: string }).say ?? "\u0000"));
-    // The bare "5" binds by the relaxed key (same context, only the confirm offer and its note differ); its confirm
-    // without the number is refused by the strict rule, and the repair, which sees the note, asks it.
     expect([out.prepared, out.preparedKind]).toEqual(["hit", "expected"]);
     expect(attempts.map((a) => [a.source, a.refusal?.say ?? null])).toEqual([["model", "missing_number"], ["repair", null]]);
     expect(out.say).toEqual(["Did you say 5?"]);

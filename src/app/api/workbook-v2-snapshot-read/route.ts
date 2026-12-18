@@ -3,20 +3,11 @@ import { isUuid } from "@/lib/workbook-content";
 import { bankServerStore } from "@/lib/workbook-v2-bank/server";
 import { timedBookRead } from "@/lib/workbook-v2-bank/snapshot-read";
 
-// The snapshot read check (UNI-242, architecture spec 9.1): reads what one book needs of a frozen snapshot from Supabase
-// inside this function (the header, topics, word problems and the book's sheets) and answers with the timing record of the
-// round trip: { httpStatus, snapshotId, sheetCount, rowCount, payloadBytes, totalMs, parts }, where the parts add up to
-// totalMs. Call it with "Authorization: Bearer <CRON_SECRET>" and the body {"snapshotId": "<uuid>", "sheetIds": [...]}
-// (1 to 60 different sheet ids). It writes nothing. It is off in production unless WORKBOOK_V2_TEST_PUBLISH=on. A body
-// over 8 KB is refused before it is parsed, and a read that takes more than 10 seconds is aborted and answers 504.
-
 const SHEET_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const MAX_SHEETS = 60;
-/** 60 sheet ids of 64 characters and a UUID fit in about 4 KB. */
 const MAX_BODY_BYTES = 8 * 1024;
 const READ_DEADLINE_MS = 10_000;
 
-/** The body as text, or null when it is longer than `max` bytes: no more than `max` + 1 bytes are read. */
 async function cappedText(request: Request, max: number): Promise<string | null> {
   if (Number(request.headers.get("content-length") ?? 0) > max) return null;
   if (!request.body) return "";
@@ -76,7 +67,6 @@ export async function POST(request: Request) {
 
   const store = bankServerStore();
   if (!store) return new Response("Not configured", { status: 503 });
-  // At the deadline the reads are aborted: the request that runs stops, and no further page is read.
   const stop = new AbortController();
   const started = performance.now();
   let timer: ReturnType<typeof setTimeout> | undefined;

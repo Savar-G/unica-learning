@@ -1,5 +1,3 @@
-/* The admin dashboard and activity log (D-099), on the warm look's tokens. Wide admin pages (AdminFrame wide) get the
-   soft background; cards are white on it. */
 .adm-root { --dash-r: 12px; --dash-ok: color-mix(in srgb, var(--leaf) 20%, #fff); --dash-warn: color-mix(in srgb, var(--tang) 16%, #fff); --dash-sun: color-mix(in srgb, var(--sun) 32%, #fff); --dash-info: color-mix(in srgb, var(--sky) 16%, #fff); }
 .adm-root.is-wide { background: var(--soft); }
 .dash-page { max-width: 1320px; margin: 0 auto; padding: 24px clamp(14px, 3vw, 32px) 120px; }
@@ -30,7 +28,6 @@
 .dash-card { margin-top: 18px; padding: 18px 20px; border: 1px solid var(--line); border-radius: var(--dash-r); background: #fff; }
 .dash-card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; margin-bottom: 14px; }
 
-/* stage chip */
 .dash-stage { display: inline-block; padding: 3px 9px; border-radius: 999px; font: 500 12.5px/1.25 var(--sans); white-space: nowrap; background: var(--card); }
 .dash-stage.is-muted { background: var(--card); color: var(--ink-2); }
 .dash-stage.is-info { background: var(--dash-info); }
@@ -39,7 +36,6 @@
 .dash-stage.is-ok { background: var(--dash-ok); }
 .dash-stage.is-deep { background: var(--leaf); color: #fff; }
 
-/* KPIs */
 .dash-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 12px; margin-top: 20px; }
 .dash-kpi { position: relative; display: grid; gap: 4px; padding: 14px 16px 12px; border: 1px solid var(--line); border-radius: var(--dash-r); background: #fff; }
 .dash-kpi-label { font: 400 12px/1.2 var(--mono); letter-spacing: 0.02em; color: var(--ink-2); }
@@ -56,7 +52,6 @@
 .dash-two { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 0 18px; }
 @media (max-width: 960px) { .dash-two { grid-template-columns: 1fr; } }
 
-/* charts */
 .dash-chart { margin: 0; }
 .dash-chart svg { display: block; width: 100%; height: auto; }
 .dash-grid { stroke: var(--line-soft); }
@@ -84,7 +79,6 @@
 .dash-steps i[data-on] { background: var(--ink); }
 .dash-steps i[data-wait] { background: var(--sky); }
 
-/* needs you */
 .dash-needs ul { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .dash-needs li { display: flex; gap: 12px; padding: 12px 14px; border-radius: 10px; background: var(--soft); border-left: 3px solid var(--ink-3); }
 .dash-needs li.is-warn { border-color: var(--tang); background: var(--dash-warn); }
@@ -95,7 +89,6 @@
 .dash-needs .dash-muted { display: block; font-size: 13px; }
 .dash-names { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 13px; }
 
-/* table */
 .dash-scroll { overflow-x: auto; }
 .dash-table { width: 100%; border-collapse: collapse; font-size: 14px; line-height: 1.35; }
 .dash-table th { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
@@ -118,7 +111,6 @@
 .dash-dot.is-pending { background: var(--sun); }
 
 
-/* the activity log */
 .dash-inbox { display: grid; grid-template-columns: 230px minmax(0, 1fr) 300px; min-height: calc(100dvh - 60px); }
 @media (max-width: 1100px) { .dash-inbox { grid-template-columns: 200px minmax(0, 1fr); } .dash-side { grid-column: 1 / -1; } }
 @media (max-width: 720px) { .dash-inbox { grid-template-columns: 1fr; } .dash-rail { position: static; display: flex; flex-wrap: wrap; gap: 4px; max-height: none; border-right: 0; border-bottom: 1px solid var(--line); } .dash-rail .dash-kicker { width: 100%; margin: 10px 4px 2px; } .dash-rows a { grid-template-columns: 1fr; gap: 6px; } .dash-feed li { grid-template-columns: 28px 1fr; } .dash-feed time { grid-column: 2; } }
@@ -171,13 +163,12 @@
 .dash-need h2 span { margin-left: 6px; color: var(--ink-3); }
 .dash-need ul { margin: 8px 0 0; padding-left: 18px; font-size: 14px; }
 
-/* drawer */
 .dash-scrim { position: fixed; inset: 0; z-index: 40; background: rgb(12 12 14 / 0.28); }
 .dash-drawer { position: fixed; top: 0; right: 0; bottom: 0; z-index: 41; width: min(520px, 100vw); overflow-y: auto; padding: 22px 24px 60px; background: #fff; box-shadow: -12px 0 40px rgb(0 0 0 / 0.12); }
 .dash-drawer header { display: flex; justify-content: space-between; gap: 12px; }
-.adm-root .dash-drawer h2 { font-size: 22px; }
-.dash-drawer h3 { margin: 22px 0 8px; font: 500 13px/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
-.dash-drawer p { margin: 4px 0; }
+.adm-root .dash-drawer h2, [data-look="warm"] .adm-main .dash-drawer h2 { margin: 0; font: 500 22px/1.25 var(--sans); letter-spacing: -0.01em; }
+.dash-drawer h3, .adm-main .dash-drawer h3 { margin: 22px 0 8px; font: 500 13px/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
+.dash-drawer p, .adm-main .dash-drawer p { margin: 4px 0; }
 .dash-x { font-size: 26px; line-height: 1; text-decoration: none; color: var(--ink-2) !important; }
 .dash-drawer-stage { margin-top: 14px; padding: 12px 14px; border-radius: 10px; background: var(--soft); font-size: 14px; }
 .dash-journey { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
@@ -191,11 +182,7 @@
 .dash-kid { margin-bottom: 10px; font-size: 14px; }
 .dash-kid ul { margin: 4px 0 0; padding-left: 18px; }
 
-/* the prototype bar */
-
-/* team and test families */
 .dash-tests { margin-top: 10px; }
-/* a test or team family while the switch is on: the same dashed tag as .adm-chip.is-test */
 .dash-test { display: inline-block; margin-left: 6px; padding: 2px 8px; border: 1px dashed #c9c9cf; border-radius: 999px; background: #fff; font: 400 11px/1.3 var(--mono); color: var(--ink-2); vertical-align: 1px; }
 .dash-note + .dash-top, .dash-tests + .dash-top { margin-top: 18px; }
 .dash-top + .dash-pills { margin-top: 14px; }
@@ -204,7 +191,6 @@
 .dash-how dt { font: 500 14px/1.3 var(--sans); }
 .dash-how dd { margin: 3px 0 0; font-size: 13.5px; color: var(--ink-2); }
 
-/* One email, the way the parent got it (D-103): laid out like a mail app. */
 .mail { max-width: 860px; margin: 0 auto; }
 .mail-back { margin: 0 0 14px; font-size: 13.5px; }
 .mail-back a::before { content: "\2190\00a0"; }
@@ -227,8 +213,6 @@
 .mail-plain summary { padding: 10px 18px; cursor: pointer; font-size: 13.5px; }
 .mail-plain .mail-text { border-top: 1px solid var(--line-soft); }
 .mail-none { border: 1px dashed var(--line); border-radius: var(--dash-r); background: #fff; }
-/* Resend's delivery events of the email (D-104), under its result line. */
 .mail-events { margin: 0; padding: 8px 18px 10px 36px; border: 1px solid var(--line); border-top: 0; background: #fff; font-size: 13px; line-height: 1.6; }
 .mail-events li.is-bad b { color: #c2410c; }
-/* The parent's clicks on the email's button (D-105). */
 .mail-clicks { margin: 0; padding: 9px 18px; border: 1px solid var(--line); border-top: 0; background: #fff; font-size: 13.5px; }

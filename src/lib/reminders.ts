@@ -1,21 +1,13 @@
-// Reminder emails (#73, D-085): who gets which reminder, and when. The rules are pure: no clock and no database. The
-// cron route (src/app/api/reminders/route.ts) passes `now` and the stored state, as epoch milliseconds from its own
-// clock. The job sends each reminder through the parent email delivery module (src/lib/email-delivery.ts, #152).
 import { startState, type Attempt } from "@/lib/assessment";
 import { sendEmailOnce, type EmailMessage, type MailTransport, type SendLedger } from "@/lib/email-delivery";
 import { LATE_LIMIT_MS, canGetEmail, startTurn } from "@/lib/reminder-schedule";
 import type { LogKind, LogStatus, ReminderKind } from "@/lib/email-log-kinds";
 
-// When the start reminders go, and the late limit, live in the pure schedule module, which the admin page uses too.
 export { LATE_LIMIT_MS, START_AFTER_MS, START_FOLLOWUP_AFTER_MS, START_FOLLOWUP_GAP_MS, START_WINDOW_MS } from "@/lib/reminder-schedule";
 
-/** "Continue your test" goes this long after the last answer (or the start, before any answer). */
 export const CONTINUE_AFTER_MS = 60 * 60_000;
-/** Sends of one reminder before it is given up: Resend refused it this often. */
 export const MAX_SEND_ATTEMPTS = 3;
 
-// The email log's kinds and send states are one list each, in a module with no imports, so the admin pages and tests
-// can read them without the delivery code.
 export { LOG_KINDS, LOG_STATUSES, REMINDER_KINDS, isReminderKind, type LogKind, type LogStatus, type ReminderKind } from "@/lib/email-log-kinds";
 
 export interface LogEntry {
@@ -24,11 +16,8 @@ export interface LogEntry {
   parentId: string;
   childId: string | null;
   assessmentId: string | null;
-  /** Null for an unsubscribe. */
   status: LogStatus | null;
-  /** Send attempts so far. */
   attempts: number;
-  /** When the row was written. */
   at: number;
 }
 
@@ -43,14 +32,11 @@ export interface ReminderChild {
   createdAt: number;
 }
 
-/** One of a child's tests. A test in progress comes with `answeredAll`. */
 export type ReminderTest = Attempt & { childId: string };
 
-/** What the decision reads. The store may pass more than it needs; every rule is checked here. */
 export interface ReminderState {
   parents: readonly ReminderParent[];
   children: readonly ReminderChild[];
-  /** Every test of each child listed: the start screen's rules need all of them. */
   tests: readonly ReminderTest[];
   log: readonly LogEntry[];
 }
@@ -59,20 +45,13 @@ export interface DueReminder {
   kind: ReminderKind;
   parentId: string;
   childId: string;
-  /** The test it is about; null for "start" and "start_followup". */
   assessmentId: string | null;
-  /** When it became due. */
   dueAt: number;
-  /** A send that failed before: the log row to take again. */
   retry: { logId: string; attempts: number } | null;
 }
 
 type RuleReminder = Omit<DueReminder, "retry">;
 
-/**
- * The reminder this child could get at `now` by the rules alone, before the log is checked. `firstStartAt` is when the
- * first start reminder was logged, if it was.
- */
 function ruleReminder(child: ReminderChild, tests: readonly ReminderTest[], now: number, firstStartAt: number | null): RuleReminder | null {
   if (tests.length === 0) {
     const turn = startTurn(child.createdAt, firstStartAt, now);
@@ -84,8 +63,6 @@ function ruleReminder(child: ReminderChild, tests: readonly ReminderTest[], now:
     const dueAt = (test.lastAnswerAt ?? test.startedAt) + CONTINUE_AFTER_MS;
     if (now >= dueAt) return { kind: "continue", parentId: child.parentId, childId: child.id, assessmentId: test.id, dueAt };
   }
-  // The start screen offers Start again. A terminal unscorable test can close early; its reminder still waits
-  // until the normal resume deadline. A scorable test awaiting its report never gets here.
   if (screen.kind === "expired") {
     const test = tests.find((t) => t.id === screen.attemptId)!;
     const dueAt = test.resumeUntil;
@@ -94,50 +71,27 @@ function ruleReminder(child: ReminderChild, tests: readonly ReminderTest[], now:
   return null;
 }
 
-/**
- * The store the job runs against. The real one (src/lib/reminder-store.ts) keeps its claims in the email log, whose
- * unique indexes are the guard.
- */
 export interface ReminderStore<S extends ReminderState> {
-  /** The state the rules read at `now`: every child and test that could be due, and their log rows. */
   load(now: number): Promise<S>;
-  /**
-   * The send ledger, keyed by the reminder (kind K for test or child Y). A claim inserts its log row with the hash of
-   * the unsubscribe token, or takes a failed row back for a retry; null when another run took it first.
-   */
   ledger: SendLedger<DueReminder, string>;
 }
 
 export interface RunResult {
   due: number;
   sent: number;
-  /** Refused (Resend said no, a 4xx other than 408): a later run tries again, up to MAX_SEND_ATTEMPTS. */
   failed: number;
-  /** Another run took them first. */
   busy: number;
-  /**
-   * The email may have gone: a 5xx or 408 answer, a timeout, or no answer. They stay claimed and are never sent again:
-   * one lost reminder, never two.
-   */
   unknown: number;
 }
 
-/** Reminders one run sends at most; the next run sends the rest. Keeps a run well inside the function's time limit. */
 export const RUN_LIMIT = 40;
 
-/**
- * One run of the job at `now`: decides, then sends each reminder once through the delivery module, which claims it in
- * the store's ledger before it sends, so two runs at once never send the same email. The unsubscribe token goes in the
- * email; only its hash is stored, in the claim's own write.
- */
 export async function runReminders<S extends ReminderState>(
   store: ReminderStore<S>,
   now: number,
   deps: {
-    /** The email for a reminder, with this unsubscribe token in its links and headers. Null when the state lacks its data. */
     message(reminder: DueReminder, unsubscribeToken: string, state: S): EmailMessage | null;
     newToken(): { token: string; hash: string };
-    /** Default: Resend. */
     transport?: MailTransport;
     limit?: number;
   },
@@ -165,10 +119,6 @@ export async function runReminders<S extends ReminderState>(
   return result;
 }
 
-/**
- * The reminders to send at `now`, oldest first. Each goes once: one "continue" and one "come back" per test (so at
- * most 2 per test), and one "start" and one "start_followup" per child. None for a parent who unsubscribed.
- */
 export function dueReminders(state: ReminderState, now: number): DueReminder[] {
   const unsubscribed = new Set(state.log.filter((e) => e.kind === "unsubscribe").map((e) => e.parentId));
   const reachable = new Set(state.parents.filter((p) => !unsubscribed.has(p.id) && canGetEmail(p.email)).map((p) => p.id));
@@ -179,7 +129,6 @@ export function dueReminders(state: ReminderState, now: number): DueReminder[] {
     const next = ruleReminder(child, state.tests.filter((t) => t.childId === child.id), now, firstStart?.at ?? null);
     if (!next) continue;
     const logged = state.log.find((e) => e.kind === next.kind && (next.assessmentId ? e.assessmentId === next.assessmentId : e.childId === next.childId));
-    // A send that failed is tried again, up to MAX_SEND_ATTEMPTS. One sent, or held by a run, is done.
     if (!logged) due.push({ ...next, retry: null });
     else if (logged.status === "failed" && logged.attempts < MAX_SEND_ATTEMPTS) due.push({ ...next, retry: { logId: logged.id, attempts: logged.attempts } });
   }

@@ -7,7 +7,6 @@ const print = (c: number, x: number) => `lim(x→${x}) (x^2 + ${c})⁄(x + ${c})
 const rows = (c: number, x: number) => line(print(c, x));
 const known = new Map<string, { shift: number; input: number; den: number; value: string }>();
 for (let c = 1; c <= 9; c++) for (let x = 1; x <= 9; x++) {
-  // Subtract the denominator from the numerator once, then add one to the residual quotient.
   const den = x + c;
   const rem = BigInt(x) * BigInt(x - 1);
   known.set(print(c, x), { shift: c, input: x, den, value: simplest([BigInt(den) + rem, BigInt(den)]) });

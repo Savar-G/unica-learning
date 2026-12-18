@@ -9,7 +9,6 @@ export interface FamilyPaymentStore {
   reconcile(operation: PaymentOperation): Promise<RetentionCardState>;
   openSessions(customer: string): Promise<string[]>;
   expire(customer: string, id: string): Promise<RetentionCardState>;
-  /** Fresh reads of what Stripe holds for one customer now. A failure means unknown. */
   current(customer: string): Promise<CustomerPayments>;
   progress(customer: string): Promise<PaymentProgress | null>;
   intents(customer: string, after: string | null): Promise<{ data: { id: string; status: string }[]; more: boolean }>;
@@ -18,10 +17,8 @@ export interface FamilyPaymentStore {
 }
 
 const UNKNOWN: RetentionDecision = { action: "unknown" };
-/** A card was saved during the check (a Checkout finished, or a setup succeeded): the family stays. */
 const SAVED_NOW: RetentionDecision = { action: "keep", reason: "customer" };
 
-/** Stop scheduling after an uncertainty or saved result. Await every operation already started. */
 async function checkTogether<T>(items: readonly T[], check: (item: T) => Promise<RetentionCardState>): Promise<RetentionCardState> {
   let next = 0, stopped = false;
   const results: RetentionCardState[] = [];
@@ -39,7 +36,6 @@ async function checkTogether<T>(items: readonly T[], check: (item: T) => Promise
 
 const customersOf = (cards: readonly FamilyCard[]) => [...new Set(cards.flatMap((c) => (c.customer ? [c.customer] : [])))];
 
-/** Resolve booking references on every decision. An absent reader, missing link or incomplete result is unknown. */
 async function resolveCards(cards: readonly FamilyCard[], resolve?: (booking: BookingLink) => Promise<string[]>): Promise<FamilyCard[] | "unknown"> {
   const result: FamilyCard[] = [];
   try {
@@ -54,16 +50,11 @@ async function resolveCards(cards: readonly FamilyCard[], resolve?: (booking: Bo
   } catch { return "unknown"; }
 }
 
-/** Every Stripe customer of the family, once each, old bookings too. "unknown" when a booking cannot be resolved. */
 export async function familyCustomers(cards: readonly FamilyCard[], resolve: (booking: BookingLink) => Promise<string[]>): Promise<string[] | "unknown"> {
   const linked = await resolveCards(cards, resolve);
   return linked === "unknown" ? "unknown" : customersOf(linked);
 }
 
-/**
- * Read every Stripe customer of the family, four at a time, and add the site's record of a saved card. One failed read
- * makes the whole family unknown: no later customer is started, and every started read is awaited.
- */
 export async function readFamilyPayments(cards: readonly FamilyCard[], read: (customer: string) => Promise<CustomerPayments>, resolve?: (booking: BookingLink) => Promise<string[]>): Promise<CustomerPayments[] | "unknown"> {
   const linked = await resolveCards(cards, resolve);
   if (linked === "unknown") return "unknown";
@@ -84,18 +75,12 @@ export async function readFamilyPayments(cards: readonly FamilyCard[], read: (cu
       const f = facts.get(customer)!;
       return { savedCard: f.savedCard || siteSaved(customer), subscriptions: [...f.subscriptions] };
     }),
-    // The site saw a saved card, but the row has no Stripe customer: count it as a card that waits.
     ...cards.filter((c) => !c.customer && c.saved).map((): CustomerPayments => ({ savedCard: true, subscriptions: [] })),
   ];
 }
 
-/**
- * Card setups that can no longer change are progress. A canceled setup is always settled. A succeeded setup is a card
- * saved in the past: settled history for a former customer, and a saved card for any other family.
- */
 const settledBy = (history: boolean) => (status: string) => status === "canceled" || (history && status === "succeeded");
 
-/** Only settled intents are checkpointed. A customer/card clear result is never persisted. */
 async function checkIntents(store: FamilyPaymentStore, customer: string, history: boolean): Promise<RetentionCardState> {
   const settled = settledBy(history);
   const first = await store.intents(customer, null);
@@ -123,7 +108,6 @@ async function checkIntents(store: FamilyPaymentStore, customer: string, history
   return "clear";
 }
 
-/** A cleanup checkpoint only skips settled history. Every customer needs fresh open/head and payment reads. */
 async function verifyPrepared(store: FamilyPaymentStore, customer: string, history: boolean): Promise<RetentionCardState> {
   const settled = settledBy(history);
   const progress = await store.progress(customer);
@@ -143,18 +127,12 @@ async function verifyPrepared(store: FamilyPaymentStore, customer: string, histo
   return "clear";
 }
 
-/** Uncertain remote mutations from an earlier attempt. Any unresolved one blocks every decision, including a request. */
 export async function settlePaymentOperations(store: FamilyPaymentStore): Promise<RetentionCardState> {
   try {
     return await checkTogether(await store.pending(), operation => store.reconcile(operation));
   } catch { return "unknown"; }
 }
 
-/**
- * The retention decision for a frozen family, from fresh Stripe reads. It reads first and changes nothing in Stripe
- * unless the rules say delete. Then it closes open card setups (resumable across attempts), checks that none came
- * back, and decides again from a second complete set of fresh reads. No clear result is stored between attempts.
- */
 export async function checkFamilyPayments(store: FamilyPaymentStore, family: RetentionFamily, now: number): Promise<RetentionDecision> {
   const decide = async (cards: FamilyCard[]) => retentionDecision({ lastTestAt: family.lastTestAt, payments: await readFamilyPayments(cards, c => store.current(c)) }, now);
   try {
@@ -183,7 +161,6 @@ export async function checkFamilyPayments(store: FamilyPaymentStore, family: Ret
     if (freshCards === "unknown") return UNKNOWN;
     const final = await decide(freshCards);
     if (final.action === "delete" && customersOf(freshCards).sort().join("\n") !== [...customers].sort().join("\n")) return UNKNOWN;
-    // The cleanup above followed the first rule. A different rule now is a state change: decide on a later attempt.
     if (final.action === "delete" && final.rule !== first.rule) return UNKNOWN;
     return final;
   } catch { return UNKNOWN; }

@@ -4,8 +4,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { buildPlacementCheck, type PlacementCheckInput } from "@/lib/admin-placement-check";
 
-// Families > Placement check (UNI-334): the page in its empty and populated states, the admin gate, and no polling.
-
 const state = vi.hoisted(() => ({ load: null as unknown, admin: true }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/server", () => ({ connection: async () => {} }));
@@ -23,7 +21,6 @@ const { default: PlacementCheckPage, metadata } = await import("@/app/(product)/
 const text = (html: string) => html.replace(/<!-- -->/g, "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ");
 const render = async () => renderToStaticMarkup(await PlacementCheckPage());
 
-/** The input with plain arrays, so a test can add rows. */
 type Input = { [K in keyof PlacementCheckInput]: PlacementCheckInput[K] extends readonly (infer E)[] ? E[] : PlacementCheckInput[K] };
 const REAL = "33333333-3333-4333-8333-333333333333";
 const empty: PlacementCheckInput = { excludedParentIds: [], children: [], attempts: [], answers: [], workbooks: [], sheets: [], results: [], sheetTopics: [] };
@@ -78,7 +75,6 @@ describe("the placement check page", () => {
     expect(t).toContain("Started right");
     expect(t).toContain("No Workbook 1 yet");
     expect(t).toContain("Test questions that disagree with Workbook 1");
-    // The question id sits in the closed technical details, beside its topic and counts.
     expect(html).toMatch(/<details class="adm-tech"><summary>Technical details<\/summary><p>Question: q-secret-id-17<\/p>/);
     expect(html).toContain("<p>Topic id: topic-fractions</p>");
     expect(html).toContain('href="/admin/children/c1"');

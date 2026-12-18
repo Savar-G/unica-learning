@@ -1,5 +1,3 @@
-// Resource article: /resources/kumon-vs-mathnasium
-// Writers: replace `meta` and `Body` only. Blocks: see src/components/article.tsx.
 import Link from "next/link";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";
@@ -168,7 +166,7 @@ export default function Body() {
           math from $38-$40 an hour,<Cite n={8} /> and a Vancouver tutoring blog gives a range of about $30-$100.<Cite n={9} />
         </p>
         <p>
-          Workbooks at home are another route. Unica mails personalized math workbooks for ages 5 to 14 that follow
+          Workbooks at home are another route. Unica mails personalized math workbooks for Grades 3 to 12 that follow
           the BC curriculum at your child&apos;s level, with a free online math assessment first and about 15-30 minutes a day, 5
           days a week. Math costs CAD 79.99 a month, delivery included, with the first month
           free and cancel anytime. More options are in our{" "}

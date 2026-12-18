@@ -1,19 +1,25 @@
-// The v2 publish store and file store in Supabase (migration 20261127023500_workbook_v2_publish). Pass a client with the
-// secret key: allocate_v2_workbook and publish_v2_workbook are service-only, and parents and admins cannot write the
-// bucket. Both functions refuse a family that is not in public.test_accounts, as family() does here first.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database, type Json } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
+import { isTestAccount, isV2Family } from "@/lib/workbook-v2-family";
+import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { workbookRegionForPostal } from "./input";
 import { readPaceHistory } from "./pace-history";
+import { V2FileDownloadError } from "./saved-approved-input";
 import { historyFold, issuedVersion } from "./printed-history";
 import { readIssuedBooks, verifiedAnswers } from "./verify-history";
-import type { AllocatePairResult, AllocateResult, Allocation, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
+import type { AllocatePairResult, AllocateResult, Allocation, AllocationCandidate, AllocationRecord, FamilyCheck, PublishResult, StoredV2Book, V2PublishStore, V2Storage } from "./types";
 
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === "string";
 
-/** One reservation in an allocator answer. */
+function allocationJson(candidate: AllocationCandidate): Json {
+  if (!candidate.allocation.approval) return candidate as unknown as Json;
+  const copied = plainCopy("The allocation", candidate);
+  if (!copied.ok) throw new Error(copied.problems.join("\n"));
+  return copied.value as Json;
+}
+
 function readAllocation(data: Record<string, unknown>): Allocation {
   const { parentId, childId, workbookId, workbookNumber, requestKey, inputHash, inputPath, allocatedAt, allocation } = data;
   if (![parentId, childId, workbookId, requestKey, inputHash, inputPath, allocatedAt].every(isText) || !Number.isInteger(workbookNumber) || !isObject(allocation)) {
@@ -26,14 +32,12 @@ function readAllocation(data: Record<string, unknown>): Allocation {
   };
 }
 
-/** allocate_v2_workbook's answer, checked: a change of its shape fails here, not in a caller. */
 export function allocateAnswer(data: unknown): AllocateResult {
   if (isObject(data) && data.status === "refused" && isText(data.reason)) return { status: "refused", reason: data.reason };
   if (!isObject(data) || (data.status !== "allocated" && data.status !== "existing")) throw new Error("v2 allocation: unexpected answer");
   return { status: data.status, ...readAllocation(data) };
 }
 
-/** allocate_v2_workbook_pair's answer, checked. Each volume has the shape of allocate_v2_workbook's answer. */
 export function allocatePairAnswer(data: unknown): AllocatePairResult {
   if (isObject(data) && data.status === "refused" && isText(data.reason)) return { status: "refused", reason: data.reason };
   const volume = (v: unknown, status: "allocated" | "existing"): Allocation => {
@@ -45,7 +49,6 @@ export function allocatePairAnswer(data: unknown): AllocatePairResult {
   throw new Error("v2 pair allocation: unexpected answer");
 }
 
-/** publish_v2_workbook's answer, checked. */
 export function publishAnswer(data: unknown): PublishResult {
   if (isObject(data) && data.status === "refused" && isText(data.reason)) return { status: "refused", reason: data.reason };
   if (isObject(data) && (data.status === "published" || data.status === "existing") && isText(data.workbookId) && (data.printedRevision === null || isText(data.printedRevision))) {
@@ -57,7 +60,6 @@ export function publishAnswer(data: unknown): PublishResult {
 const fontMap = (v: unknown): Record<string, string> =>
   (isObject(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => isText(e[1]))) : {});
 
-/** A batch shares its slots across every book and page. The first failure closes admission. */
 function historyReadBatch(limit: number) {
   let active = 0;
   const waiting: (() => void)[] = [];
@@ -85,15 +87,13 @@ function historyReadBatch(limit: number) {
   return { read, stop };
 }
 
-export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
+export function v2PublishStore(db: SupabaseClient<Database>, o: { testFamiliesOnly?: boolean } = {}): V2PublishStore {
   return {
     async family(childId): Promise<FamilyCheck> {
       const { data: child, error } = await db.from("children").select("parent_id").eq("id", childId).maybeSingle();
       if (error) throw new Error(`v2 family check: ${error.message}`);
       if (!child) return { status: "unknown-child" };
-      const { data: test, error: testError } = await db.from("test_accounts").select("parent_id").eq("parent_id", child.parent_id).maybeSingle();
-      if (testError) throw new Error(`v2 family check: ${testError.message}`);
-      if (!test) return { status: "not-test" };
+      if (!(await (o.testFamiliesOnly ? isTestAccount : isV2Family)(db, child.parent_id))) return { status: "not-test" };
       const { data: parent, error: parentError } = await db.from("parents").select("postal").eq("id", child.parent_id).single();
       if (parentError) throw new Error(`v2 family region: ${parentError.message}`);
       const region = workbookRegionForPostal(parent.postal);
@@ -125,13 +125,13 @@ export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
     paceHistory: (childId, parentId) => readPaceHistory(db, childId, parentId),
 
     async allocate(candidate) {
-      const { data, error } = await db.rpc("allocate_v2_workbook", { p_allocation: toJson(candidate) });
+      const { data, error } = await db.rpc("allocate_v2_workbook", { p_allocation: allocationJson(candidate) });
       if (error) throw new Error(`v2 allocation: ${error.message}`);
       return allocateAnswer(data);
     },
 
     async allocatePair(first, second) {
-      const { data, error } = await db.rpc("allocate_v2_workbook_pair", { p_first: toJson(first), p_second: toJson(second) });
+      const { data, error } = await db.rpc("allocate_v2_workbook_pair", { p_first: allocationJson(first), p_second: allocationJson(second) });
       if (error) throw new Error(`v2 pair allocation: ${error.message}`);
       return allocatePairAnswer(data);
     },
@@ -156,10 +156,20 @@ export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
     },
 
     async publish(payload) {
-      // (The payload is plain JSON that contract-writer.ts builds; its type is too deep for toJson's check.)
-      const { data, error } = await db.rpc("publish_v2_workbook", { p_payload: payload as unknown as Json });
+      const { data, error } = await db.rpc("publish_v2_workbook", { p_payload: toJson(payload) });
       if (error) throw new Error(`v2 publish: ${error.message}`);
       return publishAnswer(data);
+    },
+
+    async confirmApproved(payload) {
+      const { data, error } = await db.rpc("publish_v2_workbook", { p_payload: { ...payload } });
+      if (error) throw new Error(`v2 approved completion: ${error.message}`);
+      const result = publishAnswer(data);
+      if (result.status === "refused") return result;
+      if (result.status !== "existing" || !isObject(data) || data.confirmedApproved !== true) {
+        throw new Error("v2 approved completion: unexpected answer");
+      }
+      return result;
     },
 
     async storedBook(workbookId): Promise<StoredV2Book | null> {
@@ -183,11 +193,9 @@ export function v2PublishStore(db: SupabaseClient<Database>): V2PublishStore {
   };
 }
 
-/** True for Storage's answer to a path that is taken. */
 const isTaken = (error: { message: string; statusCode?: unknown; status?: unknown }) =>
   String(error.statusCode) === "409" || error.status === 409 || /already exists|duplicate/i.test(error.message);
 
-/** The workbook bucket. A path that is taken holds the same bytes (its name is their hash), so it counts as stored. */
 export function v2Files(db: SupabaseClient<Database>): V2Storage {
   const bucket = () => db.storage.from(WORKBOOK_FILES_BUCKET);
   return {
@@ -200,8 +208,11 @@ export function v2Files(db: SupabaseClient<Database>): V2Storage {
     async get(path) {
       const { data, error } = await bucket().download(path);
       if (error) {
-        if (/not found/i.test(error.message) || (error as { status?: unknown }).status === 404) return null;
-        throw new Error(`v2 file download: ${error.message}`);
+        const { status, statusCode, name } = error as { status?: number; statusCode?: string; name?: string };
+        if (status === 404 || statusCode === "404" || /not found/i.test(error.message)) return null;
+        const retryable = status === 408 || status === 429 || (status !== undefined && status >= 500)
+          || name === "StorageUnknownError";
+        throw new V2FileDownloadError(`v2 file download: ${error.message}`, retryable);
       }
       return new Uint8Array(await data.arrayBuffer());
     },

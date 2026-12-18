@@ -22,7 +22,6 @@ import {
 } from "./answers";
 import { compareLineWithExpr, exprWithExactAnswer, itemLine } from "./printed-line";
 
-// The computed answer of an item, when code knows every value of it.
 export function completeAnswer(expr: PageItem["expr"]): ComputedAnswer | null {
   const computed = computeExprAnswer(expr);
   return computed?.kind === "multi" && computed.values.includes(null) ? null : computed;
@@ -37,8 +36,6 @@ interface RoleValue {
   role: ReturnType<typeof divisionRole>;
 }
 
-// Every way to write the answers of an expression into places in order: one place for each answer,
-// or two places (quotient, remainder) for an answer of a division.
 function answerForms(expr: PageItem["expr"]): RoleValue[][] {
   if (expr?.kind === "linked") {
     const [left, right] = expr.pair.map(answerForms);
@@ -61,9 +58,6 @@ function holds(resp: ItemResponse, value: string): boolean {
   return isConcreteAnswer(resp.answer) && sameValue(resp.answer, value);
 }
 
-// True when the stored answers of an item that the placing rules do not fit are right all the same:
-// they are its answers in order (see answerForms), or, for one answer, each place with no decimal
-// name holds the whole value, each named one holds its digit, and together they hold the value.
 function answersAreProved(
   expr: PageItem["expr"],
   responses: readonly ItemResponse[],
@@ -81,7 +75,6 @@ function answersAreProved(
   if (responses.length > 0 && inOrder && !boxScaffolds.some(isMultiBox)) return true;
   if (computed.kind !== "single" || responses.length === 0) return false;
   if (boxScaffolds.some(isMultiBox)) return false;
-  // The places of a division with no decimal name can be a quotient and a remainder.
   if (isDivisionExpr(expr) && responses.some((resp) => placePower(resp.place) === null)) return false;
   const powers = new Map<number, number>();
   const whole: ItemResponse[] = [];
@@ -103,8 +96,6 @@ function answersAreProved(
   );
 }
 
-// An item whose question is stored as notation, with the expression of its printed line when that
-// has one exact answer and every stored answer is a number.
 function withLineExpr(item: PageItem, section: PageSection): PageItem | null {
   const stored = item.expr?.kind === "word" && typeof item.expr.expr === "object" ? item.expr.expr : item.expr;
   const line = stored?.kind === "notation" ? itemLine(item, section) : null;
@@ -130,7 +121,6 @@ function unprovedItemAnswers(stored: PageItem, section: PageSection, path: strin
     if (inPlaces.length === 0) add(path, `no answer place for the computed answer ${values}`);
     else add(path, `answer places hold ${held}, computed ${values}`);
   }
-  // Code writes no answer into an item that stores notation, so its answers are compared here.
   const placed = new Map(fromLine && plan.kind === "fill" ? [...plan.unreached.map((idx) => [idx, "0"] as const), ...plan.values] : []);
   const right = answerForms(item.expr).flat().map((form) => form.value);
   item.responses.forEach((resp, idx) => {
@@ -138,7 +128,6 @@ function unprovedItemAnswers(stored: PageItem, section: PageSection, path: strin
     const at = `${path}.responses[${idx}]`;
     const value = placed.get(idx);
     if (value !== undefined && !sameValue(resp.answer, value)) add(at, `holds "${resp.answer}", computed "${value}"`);
-    // A number in a checkbox or in the working space beside an answer place is an answer too.
     if (isAnswerBearingResponse(item, resp) || resp.answer_source === "printed") return;
     if (plainNumber(resp.answer) === null || right.some((v) => holds(resp, v))) return;
     add(at, `holds "${resp.answer}", computed ${values}`);
@@ -146,8 +135,6 @@ function unprovedItemAnswers(stored: PageItem, section: PageSection, path: strin
   return out;
 }
 
-// Stored answers of items that code can compute but cannot prove: they do not fit the computed
-// answer, so no computed value was written.
 export function findUnprovedAnswers(record: ReferenceRecord | null | undefined): AnswerNote[] {
   if (!record || record.kind !== "page") return [];
   return record.sections.flatMap((section, si) =>

@@ -3,10 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { SCAN_LINK_WINDOW_MS, SCAN_LINKS_PER_HOUR, type ScanLinkStore } from "@/lib/scan-link";
 
-// The scan link store on Supabase, with the secret key: the parent and child reads scoped to the parent, and the
-// hourly count in public.scan_link_emails through claim_scan_link_email (migration scan_link_emails), which counts
-// under a per-parent lock. The writes after a claim never throw: a failed write leaves the row counted.
-
 export function scanLinkStore(admin: SupabaseClient<Database>): ScanLinkStore {
   const mark = async (id: string, fields: Database["public"]["Tables"]["scan_link_emails"]["Update"]) => {
     const { error } = await admin.from("scan_link_emails").update(fields).eq("id", id);

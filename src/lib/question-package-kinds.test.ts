@@ -11,16 +11,11 @@ import {
   type WorkedStep,
 } from "@/lib/question-package";
 
-// The answer checker (#306): whole-number multiplication and division, decimals and fractions, through the one
-// package check. Each kind has one problem worked by hand (the expected steps are written out here, not computed), then
-// the check is driven with a right package, a wrong answer, a wrong step and a wrong easier example.
-
 const num = (value: number): AnswerValue => ({ type: "number", value });
 const frac = (numerator: number, denominator: number) => ({ type: "fraction" as const, numerator, denominator });
 const mixed = (whole: number, numerator: number, denominator: number) => ({ type: "mixed" as const, whole, numerator, denominator });
 const parts = (numerator: number, denominator: number) => ({ numerator, denominator });
 
-/** A package for an operation, with a hand-written answer; the steps come from workedSteps, pinned below by hand. */
 function packageOf(operation: Operation, answer: AnswerValue, easier: Operation, easierAnswer: AnswerValue, standard: string): OperationPackage {
   return {
     id: "wbq-1",
@@ -42,12 +37,10 @@ interface Kind {
   name: string;
   operation: Operation;
   answer: AnswerValue;
-  /** The steps, worked by hand, without the result step. */
   steps: WorkedStep[];
   easier: Operation;
   easierAnswer: AnswerValue;
   standard: string;
-  /** A wrong answer a child could give. */
   wrong: AnswerValue;
 }
 
@@ -528,7 +521,6 @@ describe("step words", () => {
     for (const operation of generatedOperations()) {
       for (const step of workedSteps(operation)) {
         const said = stepText(step, operation);
-        // "15 ÷ 6 is 2" hides a remainder as well as "15 ÷ 6 = 2" does; every calculation is said with "=".
         if (/[+−×÷] \d+ is /.test(said)) failures.push(said);
         const equalities = [...said.matchAll(EQUALITY)];
         if (step.kind === "divide-digit" && !equalities.some((m) => m[1] === `${step.current} ÷ ${operation.operands[1]}`)) failures.push(`no division said: ${said}`);
@@ -576,18 +568,13 @@ describe("a broken package", () => {
   });
 });
 
-// ---------- An independent check of the step words ----------
-
-/** A number as written in the words: "1 5/12", "17/12", "0.25", "157". */
 const TERM = String.raw`\d+ \d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?`;
 const EXPRESSION = String.raw`(?:${TERM})(?: [+−×÷] (?:${TERM}))*`;
-/** An equality in the words: its left side, its right side, and a remainder ("15 ÷ 6 = 2 R 3"). */
 const EQUALITY = new RegExp(String.raw`(${EXPRESSION}) = (${EXPRESSION})(?: R (\d+))?`, "g");
 
 type Rational = [bigint, bigint];
 const ten = BigInt(10);
 
-/** A written number as an exact rational, read from its digits. */
 function readTerm(term: string): Rational {
   const mixedTerm = /^(\d+) (\d+)\/(\d+)$/.exec(term);
   if (mixedTerm) return [BigInt(mixedTerm[1]) * BigInt(mixedTerm[3]) + BigInt(mixedTerm[2]), BigInt(mixedTerm[3])];
@@ -597,7 +584,6 @@ function readTerm(term: string): Rational {
   return [BigInt(whole + decimals), ten ** BigInt(decimals.length)];
 }
 
-/** An expression's exact value, × and ÷ before + and −; null for a division by 0. */
 function evaluate(expression: string): Rational | null {
   const tokens = expression.split(/ ([+−×÷]) /);
   const sums: { sign: string; value: Rational | null }[] = [];
@@ -623,7 +609,6 @@ function evaluate(expression: string): Rational | null {
   return total;
 }
 
-/** An equality is exactly true; "a ÷ b = q R r" means a = q × b + r with r below b. */
 function isTrue(left: string, right: string, remainder: string | undefined): boolean {
   if (remainder !== undefined) {
     const division = /^(\d+) ÷ (\d+)$/.exec(left);
@@ -636,7 +621,6 @@ function isTrue(left: string, right: string, remainder: string | undefined): boo
   return x !== null && y !== null && x[0] * y[1] === y[0] * x[1];
 }
 
-/** Valid operations of every kind, from a fixed seed. */
 function generatedOperations(): Operation[] {
   let seed = 306;
   const random = (n: number) => {
@@ -702,7 +686,6 @@ describe("a missing part (missing-addend)", () => {
       const p = packageOf(op(7, 10), num(3), easier, operationResult(easier), "K2");
       return checkQuestionPackage(p).status === "checked" ? "checked" : (checkQuestionPackage(p) as { reason: string }).reason;
     };
-    // How far is 7 from 10? counts 3; How far is 9 from 10? counts 1.
     expect(check(op(9, 10))).toBe("checked");
     expect(check(op(2, 4))).toBe("checked");
     expect(check(op(5, 10))).toBe("the easier example is not smaller than the question");

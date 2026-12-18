@@ -1,11 +1,10 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { pageContentFingerprint, printedRevision, storedPrintContract, type ScanManifest } from "@/lib/workbook-print-contract";
-import { planBook } from "@/lib/workbook-v2/build/build-book";
 import { canonicalJson } from "@/lib/workbook-v2/hash";
 import { allKeysetPages, BOOK_PAGE_ROWS, KeysetCountGrew, type RunPage } from "@/lib/workbook-v2-results/supabase-store";
 import { answerFingerprint, itemAnswer, type AnswerMembership } from "./contract-writer";
-import { readSavedInput } from "./replay";
+import { planStoredBook, readSavedInput } from "./replay";
 import type { IssuedBook } from "./printed-history";
 import type { V2Storage } from "./types";
 
@@ -50,19 +49,18 @@ function packageId(packageData: unknown): string {
   return typeof id === "string" && id ? id : failed("a printed question has no package id");
 }
 
-async function legacyPlan(book: PriorBook, childId: string, files: V2Storage) {
+export async function legacyPlan(book: PriorBook, childId: string, files: V2Storage) {
   const { inputPath, parentId, workbookId, inputHash } = book;
   if (!inputHash || inputPath !== `${parentId}/${workbookId}/${inputHash}.json`) return failed("the legacy book has no saved input");
   const bytes = await files.get(inputPath);
   if (!bytes) return failed("the legacy book has no saved input");
   const saved = readSavedInput(JSON.parse(new TextDecoder().decode(bytes)));
   if (typeof saved === "string" || saved.book.bookId !== workbookId || saved.book.childId !== childId) return failed("the saved input belongs to another book");
-  const plan = planBook(saved);
+  const plan = planStoredBook(saved);
   if (!plan.ok || plan.inputHash !== inputHash) return failed("the saved input does not match the issued book");
   return plan;
 }
 
-/** Read one issued revision. The contract supplies membership for new books. Older contracts need their saved input. */
 export async function verifiedAnswers(
   db: SupabaseClient<Database>, files: V2Storage, childId: string, book: PriorBook,
   read: RunPage,

@@ -30,9 +30,6 @@ export function sha256OfFile(filePath: string): string {
 
 const FINAL_META_FILES: ReadonlySet<string> = new Set(["status.json", "report.json"]);
 
-// A damaged final record stays when its page is checked, or is in this run as an edited page. Else
-// compare would write over it or remove it as a file of no page, so it stops. A name in other letter
-// case is another file on some disks.
 function assertNoLostRecords(pairs: readonly PairedPage[], finalDir: string): void {
   const { refs, reported } = loadCheckedPages(finalDir);
   const inRun = pairs.map(pairSourceRef).filter((ref) => ref !== null);
@@ -83,7 +80,6 @@ export function assertNoFileCollisions(
     const fileName = finalFileName(existingRef);
     const key = finalFileKey(existingRef);
     const prior = fileToRef.get(key);
-    // In other letter case, a page whose record file is gone has nothing to lose.
     if (
       prior &&
       prior !== existingRef &&
@@ -97,9 +93,6 @@ export function assertNoFileCollisions(
   }
 }
 
-// The manifest gives a page id only to the photo whose readings made the final record, so it holds
-// at most one entry for each page id. A kept page of a person with no current readings keeps the
-// page id it already has.
 export function planManifestSourceRefs(
   before: PhotosManifest,
   winners: readonly PairedPage[],

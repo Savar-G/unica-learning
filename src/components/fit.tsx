@@ -1,7 +1,5 @@
 "use client";
 
-// Shows a fixed-size design (w x h px) scaled down to the width of its column, never up.
-// The box keeps the design's aspect ratio, so the page does not jump when the scale is set.
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 
 export function Fit({ w, h, className = "", children }: { w: number; h: number; className?: string; children: ReactNode }) {

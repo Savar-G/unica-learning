@@ -114,7 +114,6 @@ describe("authenticated bounded delivery", () => {
   it("bounds a stalled request stream", async () => {
     vi.useFakeTimers();
     const request = new Request("http://local", { method: "POST", headers: { authorization: `Bearer ${secret}`, "content-type": "application/json" }, body: new ReadableStream({ start() {} }), duplex: "half" } as RequestInit);
-    // AbortSignal.timeout uses a native timer, so replace only that boundary for a deterministic local deadline.
     const controller = new AbortController();
     vi.spyOn(AbortSignal, "timeout").mockImplementation(() => controller.signal);
     const write = vi.fn();

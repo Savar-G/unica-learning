@@ -1,5 +1,3 @@
-// The skills of each question on the admin page for one test (#193): the BC skill map skills its template is tagged
-// with, main skill first. A server component with no JavaScript; each skill links to its row in the skill map.
 import { BC_SKILL_MAP, templateSkills } from "@/lib/assessment";
 import { ADMIN_PATH, type AnswerLine } from "@/lib/admin-view";
 import { Chip, Table } from "@/components/admin";

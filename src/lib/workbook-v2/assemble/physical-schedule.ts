@@ -1,14 +1,34 @@
-/** The pages of a cover: front, inside front with the plan, inside back, back. */
+import { MOST_PAGES_A_DAY } from "./level-config";
+
 export const COVER_PAGES = 4;
-/** The most pages of a printed book, its cover included (product spec 7.2). */
+export const LEADING_COVER_PAGES = 2;
+export const physicalPageNumber = (interiorIndex: number): number => LEADING_COVER_PAGES + interiorIndex + 1;
 export const MAX_TOTAL_PAGES = 120;
-/** The most sheets of a book: 58 sheets are 116 pages, and with the cover 120. */
 export const MAX_SHEETS = (MAX_TOTAL_PAGES - COVER_PAGES) / 2;
 
-/** A physical volume's place in the full practice schedule. */
+export type DayPlan = readonly number[];
+
+export function explicitDayPlanProblem(raw: unknown, starts: readonly boolean[]): string | null {
+  if (!Array.isArray(raw) || raw.length === 0 || raw.length > MAX_SHEETS) {
+    return "the day plan must list the number of whole sheets for each day";
+  }
+  const limits = MOST_PAGES_A_DAY / 2;
+  const boundaries = new Set<number>();
+  let total = 0;
+  for (const count of raw) {
+    if (!Number.isSafeInteger(count) || count < 1 || count > limits) {
+      return `each day in the day plan needs 1 to ${limits} whole sheets`;
+    }
+    boundaries.add(total);
+    total += count;
+  }
+  if (total !== starts.length) return `the day plan covers ${total} sheets but the book has ${starts.length}`;
+  const mismatch = starts.findIndex((start, i) => start !== boundaries.has(i));
+  return mismatch === -1 ? null : `sheet ${mismatch + 1} does not match the first sheet of its day in the day plan`;
+}
+
 export interface Volume { days: number; part: 1 | 2 }
 
-/** Cumulative half sheets round down. A binding sheet beyond the target belongs to the last day. */
 export const dayOf = (index: number, pagesPerDay: number, days: number): number =>
   Math.min(Math.ceil((index + 1) * 2 / pagesPerDay), days);
 

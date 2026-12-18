@@ -13,7 +13,6 @@ afterEach(() => { vi.clearAllMocks(); vi.unstubAllEnvs(); vi.unstubAllGlobals();
 
 
 it.each(["raw", "input"] as const)("reconciliation retains 70 deferred ticks at compaction under %s priority", async kind => {
-  // Falsifier: rollback loses an intervening tick/priority, retains an unsent part, or corrupts recovery at 64 events.
   const saved = deferred(), release = deferred(), finish = deferred(), raw = deferred();
   const proposal = reply(`${TRADE} ${SECOND}`, "guide", {gate:"none", reading: kind === "raw" ? {safety:"concern"} : {}});
   const model = conversationalFake({answer:()=>proposal});

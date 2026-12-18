@@ -11,7 +11,6 @@ const powers = [
 const all = { form: "any", solution: "any", rightExponent: { min: 1, max: 7 } };
 const rootWhole = { ...all, form: "root", solution: "whole" };
 
-// Independently read the printed questions by looking up both numbers in the same power table.
 const facts = new Map<string, ReturnType<typeof fact>>();
 function fact(rows: Rows, prime: number, leftExp: number, rightExp: number, rootIndex: number) {
   const [n, d] = lowest([BigInt(rightExp), BigInt(leftExp * rootIndex)]);

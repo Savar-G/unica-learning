@@ -1,6 +1,3 @@
-// Runs simulated children through the real placement engine (start, next, answer, result) on the simulation ladder (the
-// real structure of every frozen level, invented elsewhere: ladder.ts) and counts what the launch bars read. One cell is
-// one (band, child type, seed); every cell is checked on its own.
 import {
   DEFAULT_PLACEMENT_RULES,
   answer,
@@ -16,30 +13,24 @@ import {
 import { BANDS, CHILD_TYPES, Random, drawChild, fitsBand, rightChance, trueStart, type Band, type ChildType, type SimChild } from "./child";
 import { INVENTED, MOST_ON_KEY, MOST_ON_OTHER, launchLadder, type SimLadder } from "./ladder";
 
-/** A test that has not finished after this many questions is broken. */
 export const MOST_QUESTIONS = 60;
 
-/** The ladder and rules sealed by one start, so every simulated test shares them, and the ladder's line numbers. */
 export interface Setup {
   ladder: Ladder;
   rules: PlacementRules;
   sim: SimLadder;
 }
 
-/** The launch-bar setup: the real structure of every level in real-ladder.json, invented elsewhere. */
 export function simSetup(rules: PlacementRules = DEFAULT_PLACEMENT_RULES, sim: SimLadder = launchLadder()): Setup {
   const state = start({ grade: 1, ladder: sim.ladder, rules, seed: 0 });
   return { ladder: state.ladder, rules: state.rules, sim };
 }
 
-/** The invented ladder alone, which the fixed answer sequences are pinned on. */
 export const inventedSetup = (rules: PlacementRules = DEFAULT_PLACEMENT_RULES): Setup => simSetup(rules, INVENTED);
 
 export interface Taken {
-  /** The start topic's line number; the ladder's top for a Clear. */
   start: number;
   questions: number;
-  /** The most questions on one key topic, and on one other topic. */
   onKey: number;
   onOther: number;
   asked: ServedQuestion[];
@@ -47,7 +38,6 @@ export interface Taken {
   result: PlacementResult;
 }
 
-/** One whole test. `answerOf` gets the topic's line number and how many questions it had before. */
 export function takeTest(setup: Setup, grade: number, seed: number, answerOf: (t: number, before: number) => boolean): Taken {
   let state = start({ grade, ladder: setup.ladder, rules: setup.rules, seed });
   const times = new Map<number, number>();
@@ -70,7 +60,6 @@ export function takeTest(setup: Setup, grade: number, seed: number, answerOf: (t
   return { start: outcome.start ? setup.sim.topicIndex(outcome.start.topicId) : setup.sim.top, questions: asked.length, onKey, onOther, asked, state, result: outcome };
 }
 
-/** The UNI-305 Clear-in-error check: Grade 12 children whose frontier is 1 to 3 topics short of the top. */
 export const CLEAR_IN_ERROR = "clear-in-error";
 export type CellKind = ChildType | typeof CLEAR_IN_ERROR;
 
@@ -83,26 +72,21 @@ export interface Cell {
 
 export interface CellStats {
   cell: Cell;
-  /** Children whose start is at most 1 topic above the true start, at least 3 above, and at most 3 below. */
   within1: number;
   high3: number;
   low3: number;
   earlySign: number;
   clear: number;
-  /** `questions[n]` children took n questions. */
   questions: number[];
   mostOnKey: number;
   mostOnOther: number;
-  /** Children with a 16th question on a key topic or a 9th on another topic. */
   overCeiling: number;
-  /** Children whose test threw, and the first message. */
   errors: number;
   firstError?: string;
 }
 
 export const KEY_BANDS: readonly Band[] = Object.keys(BANDS) as Band[];
 
-/** Every cell of a run: each band and child type that fits it, then the Clear-in-error check, for every seed. */
 export function cellsFor(children: number, seeds: readonly number[]): Cell[] {
   const cells: Cell[] = [];
   for (const seed of seeds) {

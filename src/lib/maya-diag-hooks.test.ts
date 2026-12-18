@@ -1,5 +1,3 @@
-// Controller diagnostic hooks (voice audit follow-up): prepareHandleId, onPreparation, withModelAttempt and the trace
-// field diagnosticHandleId (version 11). Public interfaces only: createTextSession, checkTrace. Fake models and spend.
 import { describe, expect, it } from "vitest";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createTextSession } from "@/lib/maya-text";
@@ -14,7 +12,6 @@ const pkg = SAMPLE_PACKAGES["subtract-52-28"];
 const good = () => reply("Let's look at the ones. What is 12 minus 8?", "guide", { step: "ones", level: 2 });
 const leak = () => reply("The answer is 24.", "guide", { step: "ones", level: 0 });
 
-/** The one call-local getter the voice worker supplies: a WeakMap on the handle object (no Handle mutation). */
 function idGetter() {
   const ids = new WeakMap<SpendHandle, string>();
   let n = 0;
@@ -28,7 +25,6 @@ function setup(more: Opts = {}) {
   return { session, model, spend };
 }
 const settledAll = (spend: ReturnType<typeof memorySpendSeam>) => expect(spend.settled.length + spend.givenBack.length).toBe(spend.taken.length);
-/** A prepareModel factory that tags the physical request with the same getter result, as the voice worker's does. */
 function factory(idOf: (h: SpendHandle) => string, seen: { handle: SpendHandle; id: string }[]) {
   return (handle: SpendHandle): MayaModel => { seen.push({ handle, id: idOf(handle) }); return conversationalFake({ answer: good }); };
 }
@@ -203,8 +199,6 @@ describe("defaults and the trace contract", () => {
   it("writes the current version and still reads versions 9 to 12", async () => {
     const { session } = setup(); await session.start(); session.prepare("6"); await session.child("6");
     const trace = session.trace();
-    // Version 12 (two-layer true math, #1044) adds the math reviews, version 13 the voice repair's thinking phrase,
-    // version 14 (B1) the board fates and version 15 (B2) the sentence ties; this file's own field came in version 11.
     expect(TRACE_VERSION).toBe(15); expect(trace.version).toBe(15);
     expect(checkTrace(trace).ok).toBe(true);
     for (const v of [9, 10, 11, 12]) expect(checkTrace({ ...trace, version: v } as never).ok).toBe(true);

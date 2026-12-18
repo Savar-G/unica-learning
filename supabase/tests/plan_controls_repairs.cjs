@@ -1,4 +1,3 @@
-// Run after plan_controls.cjs --bootstrap on the repair-only disposable socket.
 if(process.env.PD559_SOCKET!=='/tmp/pd-controls-bf76-pg')throw Error('Disposable repair socket required');
 const {Client}=require('pg');const {readFileSync}=require('node:fs');const {randomUUID}=require('node:crypto');const assert=require('node:assert/strict');
 const sql=n=>readFileSync(process.cwd()+'/supabase/migrations/'+n,'utf8');
@@ -7,7 +6,6 @@ const connect=async()=>{const d=new Client({host:'/tmp/pd-controls-bf76-pg',port
 (async()=>{const db=await connect();
 await db.query(fn(sql('20261105_family_delete_hold.sql'),'begin_family_card_operation'));
 await db.query(fn(sql('20261011_add_family_deletion.sql'),'end_family_card_operation'));
-// Replace the reduced trigger with the exact production definitions. Restore matching-key recovery.
 await db.query(fn(sql('20261105_child_delete.sql'),'child_delete_row_child'));
 await db.query(fn(sql('20261105_child_delete_plan_recovery.sql'),'fence_child_delete_write'));
 await db.query(fn(sql('20261105210902_plan_start_recovery_matching_key.sql'),'fence_plan_start_write'));
@@ -68,7 +66,6 @@ await test('P3 dated eight-week late pause retires on paid Restart and retains a
  const f=await family(100),q={...await quote(f,8),targetNumber:3,late:true};
  const op=await rpc('admit_plan_pause',[f.p,f.k,'historic-valid',q]);await rpc('finish_plan_control',[op.id,'applied']);
  await db.query("update plan_control_operations set created_at=now()-interval '90 days',finished_at=now()-interval '90 days',quote=quote||jsonb_build_object('today',((now()-interval '90 days') at time zone 'America/Vancouver')::date::text,'previousCharge',now()-interval '69 days','chargeAt',now()-interval '13 days') where id=$1",[op.id]);
- // Provider-ended plan: there need not be a local cancellation record.
  await rpc('admit_plan_start_terms',[f.k,1,'paid-'+f.k,'pm','restart',7999,op.id]);await rpc('finish_plan_start',[f.k,1,'started','new-paid',null,false]);
  const run=await rpc('start_workbook_run',[f.c,randomUUID(),'synthetic@invalid',3,360]);assert.equal(run.status,'started');
  const b2=randomUUID();await db.query("insert into workbooks(id,parent_id,child_id,number,status) values($1,$2,$3,2,'printed')",[b2,f.p,f.c]);await rpc('mark_workbook',[b2,'shipped',randomUUID(),'synthetic@invalid']);await db.query("update workbook_runs set status='done' where id=$1",[run.run]);
@@ -81,7 +78,6 @@ await test('matching paid recovery after family fence closes without a workbook 
  assert.equal(await rpc('finish_plan_start',[f.k,1,'started','matching-sub',null,false]),true);
  assert.equal((await db.query('select count(*)::int n from workbook_restart_requests where child_id=$1',[f.c])).rows[0].n,0);
 });
-// Simultaneous public Pause admission and mark_workbook. The first holder wins. Use exact production trigger bodies.
 for(const first of ['pause','ship'])await test('concurrent Pause/public shipment: '+first+' first',async()=>{
  const f=await family(),b2=randomUUID(),other=await connect();await db.query("insert into workbooks(id,parent_id,child_id,number,status) values($1,$2,$3,2,'printed')",[b2,f.p,f.c]);const q=await quote(f);
  try{await db.query('begin');
@@ -122,8 +118,6 @@ await test('mailing helper is private, the ownership-filtered read is service on
  assert.equal((await db.query("select has_function_privilege('service_role','plan_mailing_weeks(uuid,uuid,integer)','EXECUTE') v")).rows[0].v,true);
  const f=await family(),op=await rpc('admit_plan_pause',[f.p,f.k,'private',await quote(f)]);await rpc('finish_plan_control',[op.id,'applied']);assert.equal(await rpc('plan_mailing_weeks',[randomUUID(),f.c,2]),0);
 });
-// Cross-check the parent-first admin lock from the already merged, fixed PR656 object.
-// The repair base predates that migration. Read the exact cached commit; do not fetch or merge it here.
 await db.query(`create or replace function public.is_admin() returns boolean language sql as $$select true$$;
 create or replace function auth.uid() returns uuid language sql as $$select '${randomUUID()}'::uuid$$;
 create table if not exists test_accounts(parent_id uuid primary key references parents(id) on delete cascade,marked_by uuid);

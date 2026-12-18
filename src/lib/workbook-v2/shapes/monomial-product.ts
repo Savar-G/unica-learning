@@ -16,7 +16,6 @@ function readFactors(product: string): Factors | null {
   if (parts.length < 2 || parts.length > 3) return null;
   const terms: Monomial[] = [];
   for (const [i, part] of parts.entries()) {
-    // Without brackets, a minus sign after a times sign would print "2a × −3b".
     if (!grouped && i > 0 && /^[-−+]/.test(part)) return null;
     const term = readMonomial(part);
     if (!term) return null;
@@ -38,8 +37,6 @@ function answerOf({ product }: Question): Answer {
   return key(writtenMonomial({ coefficient, powers: [...powers].sort() }));
 }
 
-/** Multiplying with every letter set to one gives the coefficient. Setting
- * one letter to two then gives its exponent as the power of two left over. */
 function answerFromPrint(product: string): Answer | null {
   const expanded = product.replace(/([a-z])\^([2-8])/g, (_, letter, exponent) => letter.repeat(Number(exponent)))
     .replaceAll(")(", ")×(").replace(/([0-9a-z])(?=[a-z])/g, "$1×");

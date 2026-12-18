@@ -1,6 +1,3 @@
-// Run: node supabase/tests/workbook_start_resume.cjs
-// Requires pg (the repository dev dependency) and local initdb/pg_ctl.
-// No connection URL or existing database is accepted. Every run owns its cluster.
 const assert = require('node:assert/strict');
 const { randomUUID } = require('node:crypto');
 const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
@@ -69,7 +66,7 @@ const outcome = promise => promise.then(value => ({ value }), error => ({ error 
   console.log(command('pg_ctl', ['--version']));
   directory = mkdtempSync('/tmp/pd612-pg-');
   command('initdb', ['-D', path.join(directory, 'data'), '-A', 'trust', '--no-locale', '-U', 'fixture_owner']);
-  started = true; // Also attempt cleanup if pg_ctl starts a server but fails to report success.
+  started = true;
   command('pg_ctl', ['-D', path.join(directory, 'data'), '-l', path.join(directory, 'postgres.log'),
     '-o', `-F -k ${directory} -p 5432 -c listen_addresses=''`, '-w', '-t', '10', 'start']);
   const db = await open();
@@ -93,7 +90,6 @@ const outcome = promise => promise.then(value => ({ value }), error => ({ error 
   const supportedZones = sql('20261102172026_supported_family_zones.sql');
   for (const name of ['_maya_normalize_zone', '_maya_zone_at']) await db.query(functionSql(supportedZones, name));
   const plans = sql('20261105234500_plan_controls.sql');
-  // Load the exact plan tables and write-boundary functions. Unrelated billing RPCs are outside this fixture.
   await db.query(plans.slice(plans.indexOf('create table'), plans.indexOf('alter table public.plan_starts')));
   for (const name of ['plan_mailing_obligations', 'assert_plan_workbook_allowed', 'fence_plan_workbook',
     'fulfil_paid_restart_request']) await db.query(functionSql(plans, name));
@@ -120,7 +116,6 @@ const outcome = promise => promise.then(value => ({ value }), error => ({ error 
       const row = (await db.query(`select wait_event_type, pg_blocking_pids(pid) blockers
         from pg_stat_activity where pid=$1`, [waiter.processID])).rows[0];
       if (row?.wait_event_type === 'Lock' && row.blockers.includes(holder.processID)) return;
-      // Poll database state. Elapsed time never releases a barrier or proves a lock.
       await new Promise(resolve => setImmediate(resolve));
     } while (Date.now() < deadline);
     throw Error(`Required lock barrier not reached: ${waiter.processID} waits for ${holder.processID}`);
@@ -137,9 +132,9 @@ const outcome = promise => promise.then(value => ({ value }), error => ({ error 
       await a.query("begin; set local fixture.resume_barrier='on'");
       await b.query('begin');
       pendingA = outcome(legacy ? rpc(a, 'resume_workbook_run', [f.run, randomUUID(), 360]) : resume(a, f.run));
-      await blocked(a, db); // Resume owns the run and reached its UPDATE.
+      await blocked(a, db);
       pendingB = outcome(start(b, f.c));
-      await blocked(b, a); // Start owns the child and waits to update that same run.
+      await blocked(b, a);
       if (expectDeadlock) {
         await assert.rejects(() => db.query('select id from children where id=$1 for key share nowait', [f.c]), e => e.code === '55P03');
       } else {
@@ -167,7 +162,7 @@ const outcome = promise => promise.then(value => ({ value }), error => ({ error 
       assert.equal(Boolean(resultA.error), expectDeadlock, 'Candidate deadlock result');
       assert.equal((await active(f.c)).length, 1);
       const old = await runRow(f.run);
-      assert.equal(old.status, 'stale'); // Keep the existing start result after it waited.
+      assert.equal(old.status, 'stale');
       assert.equal(old.lease, null);
       assert.equal(old.resumes, 30);
       assert(old.finished_at);
@@ -175,7 +170,6 @@ const outcome = promise => promise.then(value => ({ value }), error => ({ error 
       assert.deepEqual(audit, expectDeadlock ? ['run-stopped'] : ['run-failed', 'run-stopped']);
     } finally {
       await db.query('select pg_advisory_unlock_all()');
-      // Roll back A first to release the run if a barrier assertion fails.
       if (pendingA) await pendingA;
       await a.query('rollback');
       if (pendingB) await pendingB;

@@ -1,5 +1,3 @@
-// Cost per child per month (docs/child-unit-cost.md, /admin/ai/children): does each family make money? Server rendered, no
-// JavaScript: the month pills are links. It copies the look of the AI usage page; no new visual design.
 import Link from "next/link";
 import { Table } from "@/components/admin";
 import { Empty, Pills, SectionHead, Tiles } from "@/components/admin-blocks";

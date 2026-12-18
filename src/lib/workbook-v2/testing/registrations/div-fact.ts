@@ -18,7 +18,6 @@ function read(rows: Rows): Printed | null {
   };
 }
 
-/** The tables one after the other, each with its quotients rising. */
 const space = (["line", "bracket"] as const).flatMap((form) => span(2, 10).flatMap((divisor) => span(0, 10).map((n) => rowsOf({ dividend: Array.from({ length: n }, () => divisor).reduce((sum, d) => sum + d, 0), divisor, form, parts: 1 }))));
 const inside = new Map<string, readonly Rows[]>();
 const line = (...texts: string[]) => texts.map((text) => step(text));

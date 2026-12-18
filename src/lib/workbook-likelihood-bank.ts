@@ -1,4 +1,3 @@
-// Review candidates. Each event has a distinct action or condition.
 export const LIKELIHOOD_EVENTS = [
   "Will a stone grow legs?", "Will a bird land here today?", "Will a ball fall when Mia drops it?",
   "Will Ben see a dog today?", "Will a fish read a book?", "Will a cup hold water when Ava fills it?",

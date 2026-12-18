@@ -1,4 +1,3 @@
-// Pure checks shared by the offline writer, tests and page titles. No title may silently fall back to its unit.
 import { BC_SKILL_MAP } from "@/lib/assessment/skill-map";
 import { titleProblem } from "@/lib/workbook-title-rules";
 

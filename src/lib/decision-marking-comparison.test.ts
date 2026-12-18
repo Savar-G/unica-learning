@@ -32,8 +32,6 @@ import {
   type TruthResult,
 } from "@/lib/decision-marking-comparison";
 
-// The synthetic second-opinion comparison (#851) through its public interface: made-up Robin packages, fake decisions.
-
 const JEV = "typesafe/jev-1.14", GEMINI = "google/gemini-decision-1";
 const pkg = (name: keyof typeof fixtures.packages) => structuredClone(fixtures.packages[name]) as unknown as QuestionPackage;
 const box = (id: string, kind: PrintedRegion["kind"], x: number): PrintedRegion => ({ id, kind, box: { x, y: 100, width: 100, height: 80 } }) as PrintedRegion;
@@ -123,7 +121,6 @@ describe("the comparison report (#851)", () => {
     }));
 
   it("confirms an item only when every region is at or above the threshold; the lowest 0-false-Right threshold and its confirm rate", () => {
-    // Right items: 0.97, except one region of the spot-the-error item at 0.9. A wrong item reaches 0.95, a blank 0.6.
     const r = modelReport("m", items, results((result, region) => (result === "right" ? (region === "right" ? 0.9 : 0.97) : result === "wrong" ? 0.95 : result === "blank" ? 0.6 : 0.2)), 3);
     expect(r.rightItems).toBe(3);
     expect(r.falseRightCandidates).toEqual({ wrong: 3, blank: 2, uncertain: 1 });
@@ -217,7 +214,6 @@ describe("an incomplete comparison (#851 review, finding 1)", () => {
       { photo: wrong.photo, itemId: wrong.itemId, regionId: "answer", yes: null, error: "timeout", message: "time is up", ms: 20_000, usd: null, costKnown: false, provider: null },
     ];
     const r = modelReport("m", [right, wrong], results, 2);
-    // The numbers alone look perfect: 0 false Right and 100% confirmed at 0.50.
     expect(r.lowestZeroFalseRight).toBe(0.5);
     expect(r.confirmRateAtLowest).toBe(1);
     expect(r.failedRequests).toEqual({ right: 0, wrong: 1, blank: 0, uncertain: 0 });
@@ -226,7 +222,6 @@ describe("an incomplete comparison (#851 review, finding 1)", () => {
     const md = reportMarkdown(comparisonReport({ items: [right, wrong], leftOut: [], photos: 2, fake: false, results: { m: results } }));
     expect(md).toContain("| m | 0.50 | 100.0% | no (incomplete: 1 non-right requests failed) |");
 
-    // An errored right row is not confirmed and does not make the comparison incomplete.
     const rightFailed = modelReport("m", [right, wrong], [{ ...results[0], yes: null, error: "timeout" }, { ...results[1], yes: 0.1, error: null }], 2);
     expect(rightFailed).toMatchObject({ failedRequests: { right: 1, wrong: 0, blank: 0, uncertain: 0 }, incomplete: null, confirmRateAtLowest: 0, passes: false });
   });
@@ -234,14 +229,9 @@ describe("an incomplete comparison (#851 review, finding 1)", () => {
 
 describe("the cost cap (#851 review, finding 3 and re-check A and B)", () => {
   const { items } = comparisonItems(manifest());
-  /** The most one Jev attempt can cost: 262,144 tokens at USD 0.042 per million. */
   const B = 262_144 * 0.042 / 1e6;
   const image = async () => new Uint8Array([1]);
 
-  /**
-   * A Jev client with `maxAttempts` attempts whose request number n reports cost costs[n] and `unpriced` attempts with no
-   * cost, and answers after `delayMs`; it records the cap at each call and the most requests in flight.
-   */
   function costedClient(cap: ReturnType<typeof costCap>, o: { costs: (number | null)[]; unpriced?: number; maxAttempts?: number; delayMs?: number; model?: string }) {
     const calls: { spent: number; reserved: number }[] = [];
     let inFlight = 0;
@@ -271,7 +261,6 @@ describe("the cost cap (#851 review, finding 3 and re-check A and B)", () => {
     const cap = costCap(0.1);
     const client = costedClient(cap, { costs: [B] });
     const out = await askAll({ items, client, image, cap, concurrency: 1 });
-    // 9 bounds fit under USD 0.10 (9 x 0.011010048 = 0.0991); the 10th does not, so it is never sent.
     expect(client.calls).toHaveLength(9);
     for (const c of client.calls) expect(c.spent + c.reserved).toBeLessThanOrEqual(0.1);
     expect(cap.spentUsd).toBeLessThanOrEqual(0.1);
@@ -285,7 +274,6 @@ describe("the cost cap (#851 review, finding 3 and re-check A and B)", () => {
     const client = costedClient(cap, { costs: [B], delayMs: 10 });
     await askAll({ items, client, image, cap, concurrency: 4 });
     expect(client.seen.peak).toBe(4);
-    // At each call, the money spent plus every reservation in flight (this one included) is at most the cap.
     for (const c of client.calls) expect(c.spent + c.reserved).toBeLessThanOrEqual(0.1);
     expect(client.calls).toHaveLength(9);
     expect(cap.spentUsd).toBeLessThanOrEqual(0.1);
@@ -296,7 +284,6 @@ describe("the cost cap (#851 review, finding 3 and re-check A and B)", () => {
     const cap = costCap(0.1);
     const client = costedClient(cap, { costs: [0.001], maxAttempts: 2, delayMs: 10 });
     await askAll({ items, client, image, cap, concurrency: 8 });
-    // 4 reservations of 2 x 0.011010048 fit under USD 0.10 at once (0.0881); a 5th does not.
     expect(client.seen.peak).toBe(4);
     for (const c of client.calls) expect(c.spent + c.reserved).toBeLessThanOrEqual(0.1);
   });
@@ -318,7 +305,6 @@ describe("the cost cap (#851 review, finding 3 and re-check A and B)", () => {
 
   it("settles an attempt with no cost at its whole bound, and the report counts the request under missing cost", async () => {
     const cap = costCap(0.1);
-    // One request of two attempts: one gave USD 0.003, one gave no cost.
     const client = costedClient(cap, { costs: [0.003], unpriced: 1, maxAttempts: 2 });
     const out = await askAll({ items: items.slice(0, 1), client, image, cap, concurrency: 1 });
     expect(out[0]).toMatchObject({ usd: 0.003, costKnown: false });
@@ -359,7 +345,6 @@ describe("the real-photo set (#853)", () => {
   });
 
   it("refuses anything but the real photos of the Robin kit before a key is read (#853 review)", () => {
-    // A local fake control only with a fake run; the proof class is kept for the report.
     expect(() => physicalComparisonSet({ ...file(), proofClass: "local-fake" })).toThrow(/physical-set-proof-class/);
     expect(physicalComparisonSet({ ...file(), proofClass: "local-fake" }, { allowFake: true }).proofClass).toBe("local-fake");
     expect(physicalComparisonSet(file()).proofClass).toBe("physical-input");
@@ -400,7 +385,6 @@ describe("the real-photo set (#853)", () => {
 });
 
 describe("the winner (#853)", () => {
-  // A model whose false Right is 0 from `zeroFrom` up, and whose confirm rate falls from `confirm` by 0.01 a step.
   const model = (name: string, zeroFrom: number, confirm: number, incomplete: string | null = null) => ({
     model: name, incomplete,
     thresholds: THRESHOLDS.map((threshold) => ({ threshold, confirmed: 0, confirmRate: Math.round((confirm - (threshold - 0.5)) * 100) / 100, falseRight: threshold >= zeroFrom ? 0 : 1, falseRightBy: { wrong: 0, blank: 0, uncertain: 0 } })),
@@ -410,7 +394,6 @@ describe("the winner (#853)", () => {
 
   it("takes the lowest threshold that passes on both sets, and the higher real-photo confirm rate between models", () => {
     const syn = report(false, [model(JEV, 0.6, 0.99), model(GEMINI, 0.55, 0.99)]);
-    // Gemini's real photos reach 0 false Right at 0.62, where it confirms only 73%: below the bar.
     const real = report(true, [model(JEV, 0.65, 0.99), model(GEMINI, 0.62, 0.85)]);
     const w = comparisonWinner(syn, real);
     expect(w.winner).toEqual({ model: JEV, threshold: 0.65, syntheticConfirmRate: 0.84, physicalConfirmRate: 0.84 });

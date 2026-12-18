@@ -72,7 +72,6 @@ describe("openVoice preparation diagnostics", () => {
     }
     const saved = t.store.rows()[0].trace?.preparations;
     expect(saved?.length).toBeGreaterThan(0);
-    // Costs can settle after the decision. End also reports discards outside the last durable child turn.
     for (const record of saved!) {
       expect(record.leadMs).toBeGreaterThanOrEqual(0);
       expect(record).toMatchObject(got.find((r) => r.diagnosticHandleId === record.diagnosticHandleId)!);

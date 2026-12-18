@@ -1,6 +1,5 @@
 type Page<T> = PromiseLike<{ data: T[] | null; count: number | null; error: { message: string } | null }>;
 
-/** Read an immutable, uniquely ordered row set. A shorter server page is allowed. A missing page is an error. */
 export async function readCountedPages<T>(read: (from: number, to: number) => Page<T>, size = 1000): Promise<T[]> {
   const rows: T[] = [];
   let total: number | null = null;

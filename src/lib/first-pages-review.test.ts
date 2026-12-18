@@ -14,10 +14,6 @@ import { workbookTemplate } from "@/lib/workbook-template";
 import { keySolver } from "@/lib/workbook-solve-check";
 import { firstCustomerProfile } from "@/lib/workbook-sample-profiles";
 
-// Regressions from the independent review of the first pages (docs/first-pages.md, review of 1c16268b): a lost finish
-// answer, a set that finishes after Workbook 1 started, the email checks after the PDF read, the due list past sent
-// sets, a sibling's card saved in Stripe, and the admin's choices after the keeping run failed.
-
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
 const PARENT = "00000000-0000-4000-8000-0000000000f1";
 const OTHER_CHILD = "00000000-0000-4000-8000-0000000000c2";
@@ -44,6 +40,7 @@ function setup(o: { inputs?: ChildInputs; itemPolicy?: "approved-v1" | "legacy";
   const source: WorkbookJobDeps["source"] = {
     inputs: async (id) => (inputs[id] ? structuredClone(inputs[id]) : null),
     prepareProfile: async (id) => ({ ok: true, profile: inputs[id]?.profile ?? null }),
+    placedLower: async () => null,
   };
   const deps: FirstPagesJobDeps = {
     store: first.store, runner: "mac", source, files, ai, solver: keySolver(), template: workbookTemplate(), fit: () => fits, engine: fakePrintEngine(),
@@ -282,7 +279,6 @@ it("removes the files of a finish whose answer was lost before it was stored, an
   let late: (() => Promise<boolean>) | null = null;
   const finish = s.first.store.finish;
   s.deps.store = { ...s.first.store, finish: async (...args) => {
-    // Still on its way when the connection drops.
     late = () => finish(...args);
     throw new Error("finish connection lost before commit");
   } };

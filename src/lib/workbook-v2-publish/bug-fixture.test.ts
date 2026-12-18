@@ -1,5 +1,5 @@
 import { execFile } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -22,7 +22,6 @@ let folder = "";
 beforeAll(() => { folder = mkdtempSync(join(tmpdir(), "workbook-v2-bug-fixture-")); });
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-/** A git repository (a ".git" folder, or the ".git" file of a worktree) and a folder outside every repository. */
 function places(kind: "folder" | "file" = "folder") {
   const root = mkdtempSync(join(folder, "place-"));
   const repo = join(root, "repo");
@@ -35,9 +34,7 @@ function places(kind: "folder" | "file" = "folder") {
 }
 const allFiles = (dir: string): string[] => (existsSync(dir) ? readdirSync(dir, { recursive: true, encoding: "utf8" }).sort() : []);
 
-/** An invented book: the weak golden child, with its invented snapshot, ids and history. */
 const invented = () => structuredClone(goldenInput(SYNTHETIC_LEVELS[0], "weak")) as { snapshot: { id: string }; book: { bookId: string; childId: string; history: { books: { bookId: string }[] } } };
-/** The same book as a real family's would be: a UUID child id. */
 const realLooking = () => {
   const input = invented();
   input.book.childId = "4b1f2c3d-5e6f-4a7b-8c9d-0e1f2a3b4c5d";
@@ -57,18 +54,16 @@ async function expectedOf(input: ReturnType<typeof invented>): Promise<ReplayExp
   };
 }
 
-// G7: one command makes a failing fixture of a synthetic bug, and never writes a real family's book into a git repository.
 describe("a bug fixture", () => {
   it("is written for an invented book, as one file that reproduces the failure", async () => {
     const { fixtures } = places();
     const { file, actual } = await createBugFixture(request(fixtures), fakeRenderer());
-    expect(file).toBe(join(fixtures, "missing-page-number.json"));
+    expect(file).toBe(join(realpathSync(fixtures), "missing-page-number.json"));
     expect(actual).toBe("page 1 does not print \"Page Nine\"");
     const fixture = readBugFixture(JSON.parse(readFileSync(file, "utf8")));
     if (typeof fixture === "string") throw new Error(fixture);
     expect(fixture).toMatchObject({ format: 1, name: "missing-page-number", failure: "The footer does not print the page number.", input: { format: 1 } });
     expect(await runBugFixture(fixture, fakeRenderer())).toEqual({ ok: false, actual });
-    // Once the page prints what the fixture expects, the fixture passes.
     expect(await runBugFixture({ ...fixture, expect: { kind: "page-text", page: 1, text: "Page 123", present: true } }, fakeRenderer())).toMatchObject({ ok: true });
   });
 
@@ -93,7 +88,6 @@ describe("a bug fixture", () => {
 
   it("keeps the checks of a whole book, so that a fixture reproduces a failure of a whole book only", async () => {
     const { fixtures } = places();
-    // The weak child's Book 2 with its new sheet before its repeat: a whole book is refused, a part of a book builds.
     const input = invented() as ReturnType<typeof invented> & { book: { sheets: { sheetId: string; attempt: number }[] } };
     const [a, b] = input.book.sheets;
     [input.book.sheets[0], input.book.sheets[1]] = [{ ...a, sheetId: b.sheetId, attempt: b.attempt }, { ...b, sheetId: a.sheetId, attempt: a.attempt }];
@@ -103,7 +97,6 @@ describe("a bug fixture", () => {
     if (typeof fixture === "string") throw new Error(fixture);
     expect(fixture.input.checks).toEqual(wholeBook(4));
     expect(await runBugFixture(fixture, fakeRenderer())).toMatchObject({ ok: false });
-    // A fixture of a file written before it kept checks is a part of a book, as before.
     const older = { ...fixture.input };
     Reflect.deleteProperty(older, "checks");
     expect(await runBugFixture({ ...fixture, input: older }, fakeRenderer())).toEqual({ ok: true, actual: "the book builds" });
@@ -211,7 +204,6 @@ describe("the privacy guard of a bug fixture", () => {
   });
 });
 
-/** The fixture command, bundled one time for this file. */
 let command = "";
 const run = (args: string[]): Promise<{ code: number; output: string }> => new Promise((done) => {
   execFile(process.execPath, [command, ...args], (error, stdout, stderr) => done({ code: typeof error?.code === "number" ? error.code : error ? 1 : 0, output: stdout + stderr }));
@@ -256,7 +248,6 @@ async function openFixtureRenderer(name: "fake" | "typst", cache: { typst: Rende
   return (cache.typst ??= await openRenderer(testAssets()));
 }
 
-// The committed fixtures (including nested subdirectories): each one fails until its bug is fixed, and its raw JSON is invented.
 const committed = existsSync(join(process.cwd(), BUG_FIXTURES_DIR))
   ? readdirSync(join(process.cwd(), BUG_FIXTURES_DIR), { recursive: true, encoding: "utf8" }).filter((f) => f.endsWith(".json")).sort()
   : [];
@@ -275,7 +266,6 @@ describe.skipIf(committed.length === 0)("the committed bug fixtures", () => {
   });
 });
 
-// Explicit private fixture outside the default folder, run via WORKBOOK_V2_FIXTURE=<path>.
 const privateFixture = process.env.WORKBOOK_V2_FIXTURE;
 describe.skipIf(!privateFixture)("the selected private bug fixture", () => {
   const cache: { typst: Renderer | null } = { typst: null };

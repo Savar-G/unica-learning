@@ -4,17 +4,6 @@ import { readMonthlySummary, type ParentViewReader } from "@/lib/parent-view";
 import type { PrintEngine } from "@/lib/workbook-render";
 import type { TemplateFonts } from "@/lib/workbook-template-fixed";
 
-// The monthly summary route's answer (#562): one child's month as a one-page PDF, made now and never stored. The route
-// (src/app/api/account/children/[id]/monthly-summary/route.ts) gives the session, the desk lock, the print engine, the
-// instance's render slots and the shared count of tries; this module decides. In order:
-//   - the child's desk is open on this device: 423, as the proxy answers every account API then;
-//   - no one signed in: to sign-in, since the parent opened the link in the browser;
-//   - a family the dashboard switch does not open to, another family's child, a month the Overview does not offer: 404;
-//   - too many renders in this function now: 429 with Retry-After, and the try is not counted;
-//   - too many tries by this parent in the shared count (every instance): 429 with Retry-After;
-//   - the count, a read, the engine or the one-page check fails: 503.
-// Every answer is private and never stored by a shared cache. A failure answers in plain words.
-
 export interface SummaryRequest {
   deskOpen: boolean;
   parent: string | null;

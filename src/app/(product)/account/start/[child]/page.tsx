@@ -29,20 +29,14 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// One child's start screen: the phone-to-laptop sign-in link opens it (#63), so the parent can hand the device over.
-// Its button opens the test (#64) at /account/test/<child>.
 export default async function StartScreen({ params, searchParams }: PageProps<"/account/start/[child]">) {
   const { child: id } = await params;
   const { via, reminder, a } = await searchParams;
-  // A reminder email (#73) links here: "continue", "come_back", "start" or "start_followup", with its test (`a`) for
-  // the first two.
   const fromReminder = isReminderKind(reminder) ? reminder : null;
   const reminderTest = fromReminder && typeof a === "string" && isUuid(a) ? a : null;
   const db = await sessionClient();
   const parent = await parentId(db);
-  // Signed out (a reminder or another device): sign in, then come back to this child's start screen.
   if (!parent) redirect(`/sign-in?next=${encodeURIComponent(`${startPath(id)}${fromReminder ? `?reminder=${fromReminder}${reminderTest ? `&a=${reminderTest}` : ""}` : ""}`)}`);
-  // Row-level security returns only this parent's children; an id that is not a uuid finds nothing.
   const [{ data: child }, states, { data: family }, v2Prefetched] = await Promise.all([
     db.from("children").select("id, first_name, grade, province").eq("id", id).maybeSingle(),
     parentStartStates(parent, id),
@@ -50,22 +44,18 @@ export default async function StartScreen({ params, searchParams }: PageProps<"/
     prefetchV2ChildAttempts(parent, id),
   ]);
   if (!child) notFound();
-  // D-325: a child with no test yet starts only after the parent's goals; then back to this screen with its query.
   if (await childNeedsGoals(db, parent, child.id)) {
     const query = new URLSearchParams(Object.entries(await searchParams).flatMap(([k, v]) => (typeof v === "string" ? [[k, v]] : []))).toString();
     redirect(goalsPath(`${startPath(child.id)}${query ? `?${query}` : ""}`, child.id));
   }
-  // The click on the reminder's button (D-105), counted after the page is sent, so it never slows or stops the page.
   if (fromReminder) {
     after(async () => {
       const admin = adminClient();
       if (admin) await recordReminderClick(admin, parent, child.id, fromReminder, reminderTest);
     });
   }
-  // Start, continue, start again after 24 hours, or wait 30 days after a completed test (#72), v1 or v2 (UNI-333).
   const { states: merged, v2Reports } = await accountTestStates(parent, [child.id], states, undefined, v2Prefetched);
   const state = stateFor(merged, child.id);
-  // A v2 report is ready as soon as the test ends: the wait after it links to it.
   const v2Report = v2Reports.get(child.id);
   const report = state.kind === "wait" && v2Report?.completedAt === state.completedAt ? v2Report.path : undefined;
   const region = await loadFamilyRegion(db, parent);
@@ -76,9 +66,7 @@ export default async function StartScreen({ params, searchParams }: PageProps<"/
       {via === "link" && <TrackOnce event="sign_in" props={{ channel: "link" }} />}
       {fromReminder && <TrackOnce event="reminder_open" props={{ status: fromReminder }} />}
       <p className="small">{gradeLabel(child.grade)} · {CURRICULA[child.province]}</p>
-      {/* D-156: Kindergarten hears the questions. */}
       {gradeTestNote(child.grade) && <p className="small">{gradeTestNote(child.grade)}</p>}
-      {/* Inside the 30 days after a test there is nothing to start, on any device (#72): the screen gives the date. */}
       {phone && state.kind !== "wait" ? (
         <div className="acct-card acct-phone">
           <TrackOnce event="phone_screen" />

@@ -1,7 +1,3 @@
-// Synthetic stored place-value questions for B1b, shaped as the generator stores the 5.1-place-value-million compare
-// (#x.5) and sum (#x.7) templates and the 4.2-tenths build (#3.1): the printed text, the template key, and the item's
-// template check with its slots, derived values, check and answer expression. The numbers are made up here, never a
-// customer's. For tests, the behaviour gate and the practice suite. Pure TypeScript.
 import type { Place, QuestionPackage } from "@/lib/question-package";
 import { digitAt, placeIndex } from "@/lib/question-package-place-value";
 import { ZERO_DERIVED, zeroPrinted } from "./place-value-samples";
@@ -21,10 +17,6 @@ const base = (id: string, templateId: string, text: string, page: number, questi
   easierExample: null,
 });
 
-/**
- * A stored compare: "True or false: in N, the digit in the P1 place is bigger than the digit in the P2 place." `step` is
- * the template's step (1: five digits, 2: six, 3: six with a zero placeholder made by ZERO_DERIVED from `n0`).
- */
 export function storedCompare(input: { step: 1 | 2 | 3; n0: number; place: Place; second: Place; page?: number; question?: number }): QuestionPackage {
   const { step, n0, place, second } = input;
   const n = step === 3 ? zeroPrinted(n0) : n0;
@@ -49,7 +41,6 @@ export function storedCompare(input: { step: 1 | 2 | 3; n0: number; place: Place
   } as unknown as QuestionPackage;
 }
 
-/** A stored sum: "In N, what is the value of the P1 digit plus the value of the P2 digit?" (form "of" is #2.7's wording). */
 export function storedSum(input: { step: 1 | 2 | 3; n0: number; place: Place; second: Place; page?: number; question?: number }): QuestionPackage {
   const { step, n0, place, second } = input;
   const n = step === 3 ? zeroPrinted(n0) : n0;
@@ -76,7 +67,6 @@ export function storedSum(input: { step: 1 | 2 | 3; n0: number; place: Place; se
   } as unknown as QuestionPackage;
 }
 
-/** A stored tenths build: "W wholes and T tenths is ? as a decimal." */
 export function storedBuild(input: { wholes: number; tenths: number; page?: number; question?: number }): QuestionPackage {
   const { wholes: w, tenths: t } = input;
   return {

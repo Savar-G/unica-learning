@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// With the plan gate closed, a family that has or had a plan still reaches its card, its plan's controls and the deletes.
-// The dashboard's gate is closed in every case here: `manage` is planManagementAccess. A family with neither gets the same
-// not-found answer as before. No downstream work runs: each route stops at its next step (no secret key, no Stripe), which
-// proves that the access check let the request through.
 const f = vi.hoisted(() => ({ manage: false, admin: null as unknown }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/parent-dashboard-access", () => ({ parentDashboardAccess: async () => false, planManagementAccess: async () => f.manage }));
@@ -35,7 +31,6 @@ const child = { params: Promise.resolve({ id }) };
 
 beforeEach(() => { f.manage = false; f.admin = null; });
 
-// A route's answer when the access check passed: its next step, with no key, answers 503, never 404.
 const ROUTES: [string, () => Promise<Response>][] = [
   ["card update", () => cardUpdate(post("/api/account/card-update", { card: id }))],
   ["family delete", () => familyDelete(post("/api/account/family/delete", { code: "123456", confirm: "DELETE" }))],

@@ -14,7 +14,6 @@ export const metadata = pageMetadata({
 
 export default async function SignInPage({ searchParams }: PageProps<"/sign-in">) {
   const { error, next: nextParam } = await searchParams;
-  // Where to go after sign-in, for example the report a parent opened from the email (#65). Only paths on this site.
   const next = safeNext(typeof nextParam === "string" ? nextParam : null);
   if (await parentId(await sessionClient())) redirect(next);
   return (

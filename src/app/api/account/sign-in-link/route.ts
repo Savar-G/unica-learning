@@ -3,10 +3,6 @@ import { linkOrigin, sendSignInLink } from "@/lib/account-server";
 import { canResend, hashToken } from "@/lib/sign-in-link";
 import { adminClient, parentId, sessionClient } from "@/lib/supabase-auth";
 
-// Emails a new sign-in link (#63). Two callers:
-// - the phone screen, signed in: { childId }. The child must belong to the signed-in parent.
-// - a used or expired link, signed out: { token } of that old link, for 7 days after it was made. The new link goes to
-//   the same parent and child, so the email only ever reaches the inbox that got the first one.
 export async function POST(request: Request) {
   let body: { childId?: unknown; token?: unknown };
   try {

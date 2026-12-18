@@ -2,14 +2,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { checked } from "@/lib/assessment/scripted-child";
 import { REPORTED_STRAND, bankFor, bandFor, createSession, nextQuestion, submitAnswer, testStep, type Grade, type Session } from "@/lib/assessment";
 
-// D-156: Kindergarten (0) to Grade 9. Each grade starts at its own level (D-158: Grade 9 at level 9).
 const GRADES: Grade[] = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9];
 const ROUTES = ["up", "stay", "down"] as const;
 
 describe.each(GRADES)("BC selection through the public assessment interface, grade %i", (grade) => {
   let sessions: Session[];
   beforeAll(() => {
-    // Both checks read the same 200 sessions. Neither check changes them.
     sessions = Array.from({ length: 200 }, (_, seed) => createSession({ grade, province: "BC" }, seed * 7919 + 3));
   });
   afterAll(() => { sessions = []; });
@@ -28,7 +26,6 @@ describe.each(GRADES)("BC selection through the public assessment interface, gra
   it("uses each template once and spreads each level and area across its available standards on both stages", () => {
     const bank = bankFor(grade);
     const byId = new Map(bank.map((t) => [t.id, t]));
-    // D-282: a stage is shown easy to hard, so the draw order is gone; the spread it made is what this holds.
     for (const [seed, session] of sessions.entries()) {
       for (const route of ROUTES) {
         const asked = [...session.stage1, ...session.stage2[route]];
@@ -42,7 +39,6 @@ describe.each(GRADES)("BC selection through the public assessment interface, gra
         for (const q of asked) {
           const strand = REPORTED_STRAND[q.strand];
           const free = bank.filter((t) => t.grades.BC === q.level && REPORTED_STRAND[t.strand] === strand && !used.has(t.id));
-          // A standard with an unused template at this level was never passed over twice for this question's standard.
           const least = Math.min(...free.map((t) => counts.get(`${strand}:${t.standard}`) ?? 0));
           const mine = counts.get(`${strand}:${byId.get(q.templateId)!.standard}`)!;
           if (free.length) expect(mine, `grade ${grade} ${route} seed ${seed} ${q.templateId}`).toBeLessThanOrEqual(least + 1);
@@ -64,11 +60,8 @@ it.each(GRADES)("grade %i never repeats a BC template on any seeded route", (gra
 
 describe("BC route lengths sent to the child", () => {
   it.each(GRADES)("grade %i reports the stored length at every step and on completion", (grade) => {
-    // Grade 8 routes up to level 8 (D-153 rule 2) and Grade 9 to level 9, their start levels, so the up route adds no
-    // school-grade questions (D-156, D-158).
     const lengths = grade <= 2 ? { up: 30, stay: 24, down: 24 } : grade <= 5 ? { up: 42, stay: 36, down: 36 } : grade <= 7 ? { up: 45, stay: 42, down: 42 } : { up: 42, stay: 42, down: 42 };
     for (const route of ROUTES) {
-      // A test with no third stage: the third stage has its own tests (third-stage.test.ts).
       let session: Session = { ...createSession({ grade, province: "BC" }, 123), stage3: undefined };
       let answered = 0;
       while (nextQuestion(session)) {

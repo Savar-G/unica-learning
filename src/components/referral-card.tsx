@@ -1,11 +1,10 @@
 "use client";
 import Link from "next/link";
 import { useEffect, useId, useImperativeHandle, useRef, useState, type Ref } from "react";
-import { REFERRAL_API, REFERRAL_MESSAGES, REFERRAL_OFFER, REFERRAL_SCOPE, type ReferralOverview, type ReferralResult } from "@/lib/referral-contract";
+import { REFERRAL_API, REFERRAL_MESSAGES, REFERRAL_OFFER, referralBenefit, referralConfirmed, referralScope, type ReferralOverview, type ReferralResult } from "@/lib/referral-contract";
 import { browserReferralStorage, keepReferralDraft, referralDraft } from "@/lib/referral-draft";
 
 export interface ReferralEntryHandle { confirm(): Promise<boolean> }
-/** The same input serves plan choice and Account. Errors retain the parent's exact text. */
 export function ReferralCard({ entryOnly = false, ref, className = "" }: { entryOnly?: boolean; ref?: Ref<ReferralEntryHandle>; className?: string }) {
   const [overview, setOverview] = useState<ReferralOverview | null>(null);
   const [input, setInput] = useState("");
@@ -34,7 +33,7 @@ export function ReferralCard({ entryOnly = false, ref, className = "" }: { entry
       const response = await fetch(REFERRAL_API, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ code: input }) });
       const result: ReferralResult = await response.json();
       if (result.ok) {
-        setOverview(result.overview); setMessage("Referral code confirmed. Your free month stays.");
+        setOverview(result.overview); setMessage(referralConfirmed(result.overview.keepsFreeMonth));
         keepReferralDraft("", browserReferralStorage()); setInput(""); return true;
       }
       setMessage(REFERRAL_MESSAGES[result.error]); return false;
@@ -48,7 +47,7 @@ export function ReferralCard({ entryOnly = false, ref, className = "" }: { entry
   }
   return <section className={`acct-card acct-saved ${className}`.trimEnd()} aria-label="Family referrals">
     <h2>{entryOnly ? "Have a referral code?" : "Family referrals"}</h2>
-    {!entryOnly && <><p>{REFERRAL_OFFER}</p><p>{REFERRAL_SCOPE} <Link href="/terms#referrals">Referral rules</Link>.</p></>}
+    {!entryOnly && <><p>{REFERRAL_OFFER}</p><p>{referralScope(overview?.keepsFreeMonth)} <Link href="/terms#referrals">Referral rules</Link>.</p></>}
     {loading && <p role="status">Loading referral details...</p>}
     {!loading && !overview && <p><Link href="/account/referrals">Check referral details again</Link></p>}
     {overview && <>
@@ -59,7 +58,7 @@ export function ReferralCard({ entryOnly = false, ref, className = "" }: { entry
         <p>{overview.pendingReferrals} pending referrals. {overview.rewardsEarned} rewards earned. {overview.rewardsRemaining} rewards remaining.</p>
         {overview.rewardsRemaining > 0 ? <p>Your unused rewards wait for eligible paid renewals.</p> : <p>No reward is waiting yet.</p>}
       </>}
-      {overview.appliedCode || overview.benefitApplied ? <p role="status">{overview.appliedCode ? `Referral code confirmed: ${overview.appliedCode}.` : "Your family's referral is confirmed."} {overview.benefitApplied !== false ? "Your family gets 50% off one paid month for each enrolled child. Your free month stays." : "Your referral attribution is recorded."}</p>
+      {overview.appliedCode || overview.benefitApplied ? <p role="status">{overview.appliedCode ? `Referral code confirmed: ${overview.appliedCode}.` : "Your family's referral is confirmed."} {overview.benefitApplied !== false ? referralBenefit(overview.keepsFreeMonth) : "Your referral attribution is recorded."}</p>
         : overview.canApply ? <form className="acct-form" aria-busy={pending} onSubmit={e => { e.preventDefault(); void confirm(); }}>
           <div className="fld">
           <label htmlFor={field}>Referral code</label>

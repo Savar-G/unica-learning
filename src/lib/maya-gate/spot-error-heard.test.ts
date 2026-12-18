@@ -1,7 +1,3 @@
-// Review of #743, P1b: another person's or a copied conclusion on a spot-the-error question is never the child's
-// answer. A model that proposes accept_answer on every turn (and reads the fix as heard) meets code: the word stays
-// unanswered and nothing is accepted, before and after the fix step is done. The root is claim.ts's ", so it's no" form
-// (#737), which uses an allow-list for the child's own work.
 import { describe, expect, it, vi } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { scenarioModel } from "./gate";
@@ -20,7 +16,6 @@ const TURNS = [
   "I copied it, so it's wrong.",
 ] as const;
 
-/** The model accepts on every turn, and reads the fix as heard when the turn names it. */
 const accepting = (text: string, read: Read = {}): Step => ({
   child: text, read: { ...read, ...(text.includes("4480") ? { answers: [[4480, "claim", "right"]] } : {}) } as Read, maya: [{ act: "accept_answer" }],
 });

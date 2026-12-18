@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setProductObserver } from "@/lib/product-monitoring";
+import { memoryV2ItemReader } from "@/lib/maya-workbook-v2";
 import { createClient } from "@supabase/supabase-js";
 import { TokenVerifier } from "livekit-server-sdk";
 import type { Database } from "@/lib/database";
@@ -28,7 +29,6 @@ const LIVEKIT = { LIVEKIT_URL: "wss://unica-test.livekit.cloud", LIVEKIT_API_KEY
 const PROJECT = { url: LIVEKIT.LIVEKIT_URL, apiKey: LIVEKIT.LIVEKIT_API_KEY, apiSecret: LIVEKIT.LIVEKIT_API_SECRET };
 
 type Row = Record<string, unknown>;
-/** PostgREST in memory: eq, gte and lt filters, one object for maybeSingle, and a failure for a table named in `broken`. */
 const planRow = (child_id: string, kind: string) => ({ parent_id: "parent", child_id, kind, next_charge_at: kind === "free_month" ? "2099-01-01T00:00:00Z" : null, ends_at: null, monthly_cents: 7999, ending_free: false });
 function fakeDb({ test = false, listed = false, broken = "", plans = [] as Row[], calls = [] as Row[] } = {}) {
   const requests: URL[] = [];
@@ -93,7 +93,6 @@ describe("the voice gate", () => {
 
   it("opens another family only with the exact switch and chat open to the child (its plan gate)", async () => {
     expect(await voiceGate(fakeDb({ plans }), "parent", 4, "child", open)).toBe("open");
-    // A plan child of another id, a stopped plan and no plan at all stay closed.
     expect(await voiceGate(fakeDb({ plans }), "parent", 4, "sibling", open)).toBe("closed");
     expect(await voiceGate(fakeDb({ plans: [planRow("child", "ended")] }), "parent", 4, "child", open)).toBe("closed");
     expect(await voiceGate(fakeDb(), "parent", 4, "child", open)).toBe("closed");
@@ -169,8 +168,6 @@ describe("the voice week read", () => {
   });
 });
 
-// ---------- one desk voice request, on the call module's in-memory seams ----------
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const BOOK = "44444444-4444-4444-8444-444444444444";
@@ -202,12 +199,12 @@ function setup(over: { used?: number; accepted?: boolean; project?: typeof PROJE
       workbook: async () => (over.book === undefined ? { childId: CHILD, parentId: PARENT, status: "shipped" } : over.book) as never,
       question: async () => (over.found === false ? { status: "not-found" as const } : { status: "found" as const, package: PKG }),
     },
+    v2: memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v1", printedRevision: null }]]), []),
     notice: { accepted: async () => accepted.value },
     project: over.project === undefined ? PROJECT : over.project,
     usedSeconds: async () => used.seconds,
     now: () => now,
   };
-  /** The child's learning events of the whole call day: a cancelled call must write none. */
   const events = () => eventStore.range(CHILD, { from: "2026-11-01T00:00:00Z", to: "2026-12-01T00:00:00Z" });
   return { deps, store, calls, used, accepted, alerts, events, run: (action: Parameters<typeof runVoice>[1], c = ctx()) => runVoice(c, action, deps) };
 }
@@ -229,8 +226,6 @@ describe("a desk voice request", () => {
     expect(claims.video).toMatchObject({ room: voiceRoom(ID), roomJoin: true });
     expect(claims.attributes).toMatchObject({ "maya.call": ID, "maya.parent": PARENT, "maya.child": CHILD });
     expect(r.usage).toMatchObject({ usedSeconds: 0, leftSeconds: 1800, limitSeconds: 600 });
-    // Nothing of the model, the saved session or the family is in what the child's screen gets.
-    // `question` is the workbook question the child picked (the conversational build shows it as a card on the desk).
     expect(Object.keys(r.call!).sort()).toEqual(["batches", "ended", "hint", "id", "mode", "question", "revision", "safetyMessage", "started", "status", "transcript"]);
   });
 
@@ -247,6 +242,15 @@ describe("a desk voice request", () => {
       expect(s.store.rows()).toHaveLength(0);
     }
     const s = setup({ found: false });
+    expect(await s.run(start())).toMatchObject({ call: null, error: "invalid_question" });
+    expect(s.store.rows()).toHaveLength(0);
+  });
+
+  it("starts a Workbook v2 question only when it is the copy of its printed answer row (UNI-393)", async () => {
+    const s = setup();
+    s.deps.v2 = memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v2", printedRevision: "a".repeat(28) }]]), []);
+    expect(await s.run(start())).toMatchObject({ call: null, error: "invalid_question" });
+    s.deps.v2 = memoryV2ItemReader(new Map([[REF.workbookId, { parentId: PARENT, childId: CHILD, generator: "v2", printedRevision: null }]]), []);
     expect(await s.run(start())).toMatchObject({ call: null, error: "invalid_question" });
     expect(s.store.rows()).toHaveLength(0);
   });
@@ -283,7 +287,6 @@ describe("a desk voice request", () => {
   });
 
   it("ends a call that read the week before another call ended, when the week is now over (review R904-1)", async () => {
-    // B read 1680 s used (120 s left), waited, and inserted after a 10 s call ended: the week is now 1690 + 120 = 1810 s.
     const late = setup({ used: 1680 });
     const reads = [1680, 1810];
     late.deps.usedSeconds = async () => reads.shift() ?? 1810;
@@ -291,7 +294,6 @@ describe("a desk voice request", () => {
     expect(r).toMatchObject({ error: "busy", call: { status: "ended" } });
     expect(r.ticket).toBeUndefined();
     expect(late.store.rows().filter((row) => row.status === "live")).toHaveLength(0);
-    // The same start with no call in between: 1680 + 120 = 1800 s, exactly the week, so it starts.
     const ontime = setup({ used: 1680 });
     const reads2 = [1680, 1800];
     ontime.deps.usedSeconds = async () => reads2.shift() ?? 1800;
@@ -302,12 +304,10 @@ describe("a desk voice request", () => {
     const note = vi.fn(async () => "done" as const);
     const s = setup({ used: 1680, note });
     expect((await s.run(start())).ticket).toBeTruthy();
-    // Another call ended while this start waited: the week is now over with this call counted at its limit.
     s.used.seconds = 1810;
     expect(await s.run({ type: "token", id: ID })).toMatchObject({ error: "busy", call: { status: "ended" } });
     expect(await s.run(start())).toMatchObject({ call: { status: "ended" } });
     expect((await s.run(start())).ticket).toBeUndefined();
-    // A call Maya never joined writes no parent note (third review, P2).
     expect(note).not.toHaveBeenCalled();
     expect(s.store.rows()[0]).toMatchObject({ status: "ended", learningEventId: null, notePending: null });
   });
@@ -345,7 +345,6 @@ describe("a desk voice request", () => {
     expect(again.call).toEqual(first.call);
     expect(again.ticket?.token).toBeTruthy();
     expect(await s.run(start(ID, { ...REF, page: 2 }))).toMatchObject({ call: null, error: "conflict" });
-    // A second tab that starts at once: the insert of the same id fails once, and that call is the answer.
     const racing = setup();
     const real = racing.deps.calls.startVoice;
     racing.deps.calls = { ...racing.deps.calls, startVoice: async (input) => { await real(input); throw Error("duplicate key"); } };
@@ -437,10 +436,8 @@ describe("a desk voice request", () => {
   describe("a call made for the microphone check and cancelled before the tap (docs/maya-voice.md)", () => {
     const NEXT = "66666666-6666-4666-8666-666666666666";
     const PROVIDERS = { speechToText: "fake-stt", voice: "fake-voice" };
-    /** What a cancelled call must not leave: minutes, an event, a note, an alert, a start. */
     async function nothingCounted(s: ReturnType<typeof setup>, note: ReturnType<typeof vi.fn>, id = ID) {
       const row = s.store.rows().find((r) => r.id === id)!;
-      // The session's finish stamps a start time on the ended row, so `startedAt` is not the mark; the connected time is.
       expect(row).toMatchObject({ status: "ended", connectedSeconds: 0, learningEventId: null, notePending: null, live: null, profileRebuiltAt: null });
       expect(await s.events()).toEqual([]);
       expect(note).not.toHaveBeenCalled();
@@ -451,12 +448,10 @@ describe("a desk voice request", () => {
       const note = vi.fn(async () => "done" as const);
       const s = setup({ note });
       expect((await s.run(start())).ticket).toBeTruthy();
-      // While the first call is live, a second one is refused: the one-live-call rule the cancel must free.
       expect(await s.run(start(NEXT))).toMatchObject({ call: null, error: "busy" });
       const cancelled = await s.run({ type: "cancel", id: ID });
       expect(cancelled).toMatchObject({ call: { status: "ended", ended: true } });
       expect(cancelled.error).toBeUndefined();
-      // The week is whole again: the cancelled call has no connected time.
       expect(cancelled.usage).toMatchObject({ usedSeconds: 0, leftSeconds: 1800 });
       await nothingCounted(s, note);
 
@@ -472,8 +467,6 @@ describe("a desk voice request", () => {
       const s = setup({ note });
       await s.run(start());
       const before = s.store.rows()[0].revision;
-      // The worker opens the call as soon as the room is made (main.ts): the providers are set and the revision rises,
-      // but the call has not started.
       const opened = await s.calls.openVoice(ID, PROVIDERS, null);
       expect(opened.ok).toBe(true);
       expect(s.store.rows()[0]).toMatchObject({ speechToText: "fake-stt", voice: "fake-voice", startedAt: null });

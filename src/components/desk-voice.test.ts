@@ -6,10 +6,6 @@ import { voiceStartMarks, voiceStartTrace } from "@/lib/maya-voice-start-trace";
 import { useDeskVoice, VoiceBoard, VoiceControls, VoiceLimit, VoiceTranscript } from "./desk-voice";
 import type { DeskVoiceCall, DeskVoiceReply, VoiceUsage } from "@/lib/maya-voice-desk";
 
-// The child's voice call on the desk, driven through its public pieces (the hook and the screens) with a fake LiveKit
-// room and a fake route. What it proves: the order of the screens, what is sent to the route, and the words shown. What
-// it does not prove: real audio, a real microphone, or the real route (the server side is another branch).
-
 type Participant = { identity: string; kind: number; attributes: Record<string, string> };
 interface TestRoom { remoteParticipants: Map<string, Participant>; emit(event: string, ...args: unknown[]): void; disconnect: ReturnType<typeof vi.fn>; localParticipant: { performRpc: ReturnType<typeof vi.fn> } }
 const rooms = vi.hoisted(() => [] as TestRoom[]);
@@ -31,7 +27,6 @@ vi.mock("livekit-client", () => {
 });
 
 const USAGE: VoiceUsage = { usedSeconds: 600, leftSeconds: 1200, limitSeconds: 1800, resetsAt: "2026-11-17T03:00:00.000Z", zone: "America/Vancouver" };
-/** The route answers with the call id the browser made. */
 let lastId = "c1";
 const call = (over: Partial<DeskVoiceCall> = {}): DeskVoiceCall => ({ id: lastId, revision: 1, ended: false, transcript: [], batches: [], hint: 0, safetyMessage: null, mode: "voice", started: false, status: over.ended ? "ended" : "live", ...over });
 
@@ -113,7 +108,6 @@ it("says the week is used, with the day it starts again, and offers no call", as
 });
 
 it("counts the live call once: the week before the call minus the call's own time, not the server's reserved count", async () => {
-  // The server counts a live call at its whole limit (10 minutes), so its usage during the call is 1200 - 600 = 600.
   answer = (body) => body.type === "start"
     ? { call: call(), ticket: { url: "ws://fake", token: "t-start", room: "r", identity: "child", expiresAt: "x" }, usage: { ...USAGE, usedSeconds: 1200, leftSeconds: 600 } }
     : { call: call({ started: true }), usage: { ...USAGE, usedSeconds: 1200, leftSeconds: 600 } };
@@ -126,7 +120,6 @@ it("counts the live call once: the week before the call minus the call's own tim
   expect(host.textContent).toContain("20 minutes left this week");
   expect(host.textContent).not.toContain("10 minutes left this week");
 
-  // Hang up while the server has not saved the end yet: it still counts the call at its whole limit.
   await f.click("Hang up");
   await act(async () => { await new Promise((r) => setTimeout(r, 4700)); });
   expect(host.textContent).toContain("The call is over.");
@@ -163,7 +156,6 @@ it("goes from the microphone check to a live call and back to the page", async (
   expect(host.querySelector("footer")?.className).toBe("is-calling");
 
   await f.click("Start the call");
-  // The route got the picked question, with an id the browser made, and the room joined with the ticket the start gave.
   expect(sent[0]).toMatchObject({ type: "start", question: { source: "workbook", workbookId: "wb1", page: 3, question: 2 } });
   expect(String(sent[0].id)).toMatch(/^[0-9a-f-]{36}$/);
   expect((rooms[0] as unknown as { connected: unknown[] }).connected).toEqual(["ws://fake", "t-start"]);
@@ -175,18 +167,15 @@ it("goes from the microphone check to a live call and back to the page", async (
   expect(host.textContent).toContain("Hang up");
   expect(host.querySelector("#voice-board")).not.toBeNull();
 
-  // The worker says the call ended: the saved call is read again, and its lines show.
   await act(async () => rooms[0].emit("DataReceived", new TextEncoder().encode(JSON.stringify({ segment: 1, ended: true })), worker(), undefined, "maya.call"));
   expect(host.textContent).toContain("The call is over. Look at our board.");
   await act(async () => { await new Promise((r) => setTimeout(r, 450)); });
   expect(sent.some((b) => b.type === "read" && b.id === sent[0].id)).toBe(true);
   expect(host.textContent).toContain("Hi! Let us start.");
-  // Until the child is back on the page, the time left counts from the week before the call.
   expect(host.textContent).toContain("20 minutes left this week");
 
   await f.click("Back to my page");
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-  // Back on the page, the week is read again: the ended call counts its real time.
   expect(host.textContent).toContain("Calls18 minutes left this week");
   expect(host.textContent).toContain("Call Maya");
   expect(host.textContent).not.toContain("Hi! Let us start.");
@@ -218,7 +207,6 @@ it("lets the child try again after a drop with a new ticket, and stop a call May
     : { call: call(), usage: USAGE };
   const f = await mount();
   await f.click("Call Maya"); await f.click("Start the call");
-  // The room drops before Maya joined.
   await act(async () => rooms[0].emit("Disconnected"));
   expect(host.textContent).toContain("The call was cut off. Tap Try again.");
   expect(f.button("Stop the call")).toBeDefined();
@@ -232,8 +220,6 @@ it("lets the child try again after a drop with a new ticket, and stop a call May
 });
 
 it("tells a child whose microphone is blocked how to allow it, and leaves no live call", async () => {
-  // The call is made when the check opens; a blocked microphone cancels it (the server side, that a cancelled call
-  // counts nothing and the parent sees nothing: src/lib/maya-voice-desk-server.test.ts).
   answer = (body) => ({ call: call({ ended: body.type === "cancel" }), ...(body.type === "start" ? { ticket: { url: "ws://fake", token: "t", room: "r", identity: "child", expiresAt: "x" } } : {}), usage: USAGE });
   const f = await mount({ mic: "blocked" });
   await f.click("Call Maya");
@@ -243,7 +229,6 @@ it("tells a child whose microphone is blocked how to allow it, and leaves no liv
   expect(f.button("Start the call")?.hasAttribute("disabled")).toBe(true);
   expect(sent.map((b) => b.type)).toEqual(["start", "cancel"]);
   expect(sent[1].id).toBe(sent[0].id);
-  // No room is left joined, and none turned the microphone on.
   for (const r of rooms) expect(r.disconnect).toHaveBeenCalled();
   for (const r of rooms) expect((r.localParticipant as unknown as { setMicrophoneEnabled: ReturnType<typeof vi.fn> }).setMicrophoneEnabled).not.toHaveBeenCalled();
   await f.click("Not now");
@@ -258,7 +243,6 @@ it("says a missing microphone plainly", async () => {
 });
 
 it("shows the refusal of a start in plain words as the check opens, and returns to the control", async () => {
-  // The start (and its weekly check) runs when the microphone check opens, so the refusal shows then.
   answer = () => ({ call: null, usage: { ...USAGE, leftSeconds: 5 }, error: "voice_week_used" });
   const f = await mount();
   await f.click("Call Maya");
@@ -271,7 +255,6 @@ it("shows the refusal of a start in plain words as the check opens, and returns 
 });
 
 it("shows the busy refusal of the weekly check after the insert in today's words", async () => {
-  // The server ends a call that is over the week after its insert (admit) and answers busy with the ended call.
   answer = () => ({ call: call({ ended: true }), usage: USAGE, error: "busy" });
   const f = await mount();
   await f.click("Call Maya");
@@ -287,13 +270,11 @@ it("asks the server to end a call whose start got no answer, then lets the child
   const f = await mount();
   answer = () => { calls++; throw new Error("offline"); };
   vi.stubGlobal("fetch", vi.fn(async (_url: string, init: { body: string }) => { sent.push(JSON.parse(init.body)); throw new Error("offline"); }));
-  // The start made for the check gets no answer: it is cancelled, and the check stays.
   await f.click("Call Maya");
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   expect(sent.map((b) => b.type)).toEqual(["start", "cancel"]);
   expect(sent[1].id).toBe(sent[0].id);
   expect(host.textContent).toContain("Your microphone works.");
-  // "Start the call" then starts in full, with a new call, and that start gets no answer either.
   await f.click("Start the call");
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   expect(sent.map((b) => b.type)).toEqual(["start", "cancel", "start", "cancel"]);

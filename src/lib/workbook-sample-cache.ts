@@ -7,7 +7,6 @@ import { aiSolver, type Solver } from "@/lib/workbook-solve-check";
 export interface CacheEntry {
   version: 1;
   hash: string;
-  /** This request's position among identical requests in its run, taken when it was sent, not when it finished. */
   occurrence?: number;
   model: string;
   request: AiJsonRequest;
@@ -18,7 +17,6 @@ export function requestHash(model: string, request: AiJsonRequest): string {
   return createHash("sha256").update(JSON.stringify({ version: 1, model, request })).digest("hex");
 }
 
-/** A cache is local to one book. Only a supplied replay folder can supply old answers. */
 export async function sampleAiCache(file: string, replay?: string) {
   const entries = new Map<string, CacheEntry[]>();
   const used = new Map<string, number>();
@@ -38,11 +36,9 @@ export async function sampleAiCache(file: string, replay?: string) {
         entries.set(entry.hash, records);
       }
     }
-    // Lines are written in completion order; replay follows the order the requests were sent.
     for (const records of entries.values()) records.sort((a, b) => (a.occurrence ?? 0) - (b.occurrence ?? 0));
   }
   let writes = Promise.resolve();
-  // Truncate only after the replay source has been read and checked.
   await appendFile(file, "", { flag: "w" });
   const wrap = (client: AiClient, kind: "write" | "solve"): AiClient => ({
     model: client.model,
@@ -70,8 +66,6 @@ export async function sampleAiCache(file: string, replay?: string) {
       return {
         model: live.model,
         async solve(request, signal) {
-          // Use the public solver adapter to capture its exact current prompt and schema.
-          // The answer key is never part of this request or a live solver's input.
           let exact: AiJsonRequest | undefined;
           await aiSolver({ model: live.model, json: async input => { exact = input; return null; } }).solve(request, signal);
           if (!exact) throw new Error("The solver did not produce an AI request.");

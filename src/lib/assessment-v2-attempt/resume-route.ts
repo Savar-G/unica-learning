@@ -1,6 +1,3 @@
-// The handler behind POST /api/assessment-v2/attempts/[id]/resume-link ("email me a link to finish later"), with the
-// gate, the deps, the link origin and the delivery seam passed in so it is tested without Next. The body is `{ email }`
-// and nothing else; the response never holds the token or the address.
 import type { EmailMessage, SendResult } from "@/lib/email-delivery";
 import { attemptTokenOf, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
 import { sendResumeLinkEmail } from "./resume-email";

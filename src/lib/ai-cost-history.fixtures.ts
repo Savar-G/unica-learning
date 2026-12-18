@@ -1,4 +1,3 @@
-// Synthetic only. The controller's exports and app snapshots are never test inputs.
 import { HISTORY_WORKSPACE, historySum, type HistoryView } from "./ai-cost-history";
 import { HISTORY_HEADERS, historyHash, inspectHistoryCsv, type HistoryManifest } from "./ai-cost-history-package";
 

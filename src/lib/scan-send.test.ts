@@ -5,7 +5,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { sendDuePhotos, sendFamilyPhotos, type SendDecide } from "@/lib/scan-send";
 
-// A fake database: the due list, each photo's child, and every call made.
 function fakeDb(o: { due?: { id: string; parent_id: string; child_id: string }[]; filed?: Record<string, string>; failSend?: string[]; failDue?: boolean } = {}) {
   const calls: { name: string; args: Record<string, unknown> }[] = [];
   const db = {
@@ -19,7 +18,7 @@ function fakeDb(o: { due?: { id: string; parent_id: string; child_id: string }[]
       return { data: args.p_ids, error: null };
     },
   };
-  return { db: db as unknown as SupabaseClient<Database>, calls };
+  return { db: db as unknown as SupabaseClient<Database>, calls, rpcTarget: db };
 }
 const decide = (open: Record<string, string>): SendDecide => async (_parent, child) => ({ open: open[child] === "open", reason: open[child] ?? "child_unknown" });
 
@@ -47,9 +46,7 @@ it("sends the held pages whose Undo passed, per family and child, and lets go of
   const sent = await sendDuePhotos(db, { decide: decide({ leah: "open", omar: "open", aisha: "ended", zoe: "read_failed" }) });
   expect(sent).toEqual([{ parent: "p1", byChild: [{ child: "leah", sent: ["a"] }] }, { parent: "p2", byChild: [{ child: "omar", sent: ["c"] }] }]);
   expect(calls[0]).toEqual({ name: "due_scan_sends", args: { p_parent: null, p_limit: 100 } });
-  // The send rechecks the due rule under the family lock (review of #981), never the plain Send.
   expect(calls.filter((c) => c.name.startsWith("send_")).map((c) => c.name)).toEqual(["send_due_scan_photos", "send_due_scan_photos"]);
-  // A plan that ended lets its page go, with no Undo mark; a failed read waits an hour, so it never fills the limit.
   expect(calls.filter((c) => c.name === "release_scan_holds")).toEqual([{ name: "release_scan_holds", args: { p_parent: "p1", p_ids: ["b"] } }]);
   expect(calls.filter((c) => c.name === "defer_scan_sends")).toEqual([{ name: "defer_scan_sends", args: { p_parent: "p2", p_ids: ["d"], p_seconds: 3600 } }]);
 });
@@ -72,7 +69,6 @@ it("leaves the holds alone when marking is off for everyone, and defers pages it
     await sendDuePhotos(held.db, { decide: decide({ leah: reason }) });
     expect(held.calls.map((c) => c.name)).toEqual(["due_scan_sends", "defer_scan_sends"]);
   }
-  // A family whose send fails (being deleted) waits an hour too.
   const failing = fakeDb({ due: [{ id: "a", parent_id: "p1", child_id: "leah" }], failSend: ["leah"] });
   await sendDuePhotos(failing.db, { decide: decide({ leah: "open" }) });
   expect(failing.calls.filter((c) => c.name === "defer_scan_sends")).toEqual([{ name: "defer_scan_sends", args: { p_parent: "p1", p_ids: ["a"], p_seconds: 3600 } }]);
@@ -90,8 +86,10 @@ it("reports one failure for a failed due Send and still defers its pages", async
 });
 it("emits Send only for the committed new rows, and reports a caught due-list error", async () => {
   const observer = vi.fn(); setProductObserver(observer);
-  const { db } = fakeDb({ filed: { a: "leah" } });
-  const rpc = vi.spyOn(db, "rpc").mockResolvedValueOnce({ data: [{ sent: ["a"], newly_sent: ["a"] }], error: null } as never).mockResolvedValueOnce({ data: [{ sent: ["a"], newly_sent: [] }], error: null } as never);
+  const { db, rpcTarget } = fakeDb({ filed: { a: "leah" } });
+  const rpc = vi.spyOn(rpcTarget, "rpc")
+    .mockResolvedValueOnce({ data: [{ sent: ["a"], newly_sent: ["a"] }], error: null })
+    .mockResolvedValueOnce({ data: [{ sent: ["a"], newly_sent: [] }], error: null });
   await sendFamilyPhotos(db, "family", ["a"], {}, decide({ leah: "open" }));
   await sendFamilyPhotos(db, "family", ["a"], {}, decide({ leah: "open" }));
   expect(observer).toHaveBeenCalledExactlyOnceWith({ code: "scan.send_accepted", attributes: { count: 1 } });

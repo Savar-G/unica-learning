@@ -1,14 +1,9 @@
-// Practice cases for B1b's place-value asks (design: .design/research/maya-place-value-design.md, section 7.3): a
-// compare, a sum of two values and a tenths build, on the gate's adapter-made fixtures PVC, PVSUM and PVB
-// (src/lib/maya-gate/place-value-parts-cases.ts), which come from synthetic stored packages. Maya never says the word,
-// the sum or the decimal before the child does.
 import { valuesIn } from "@/lib/maya";
 import { FIXTURES, type FixtureId } from "@/lib/maya-gate/fixtures";
 import type { Dimension, PracticeCase } from "./cases";
 
 const TEACHING: Dimension[] = ["J01", "J02", "J03", "J04", "J05", "J06"];
 
-/** The numbers of a fixture's easier example: its text, steps and answer. */
 function exampleNumbers(id: FixtureId): number[] {
   const ex = FIXTURES[id].easierExample;
   if (!ex) return [];

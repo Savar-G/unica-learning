@@ -11,6 +11,5 @@ export default async function ParentSession({ params }: PageProps<"/account/note
   const { db, parent, child, zone, mayaTab } = await parentNotesFamily(childId);
   const note = await readParentMayaNote(db, parent, child.id, session);
   if (!note) notFound();
-  // In the Maya tab (#553) the way back is the tab.
   return <ParentSessionView note={note} name={child.first_name} zone={zone} back={mayaTab ? { href: notesPath(child.id), label: "← Back to Maya" } : undefined} />;
 }

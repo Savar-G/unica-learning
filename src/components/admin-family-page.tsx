@@ -1,6 +1,3 @@
-// The family page's parts (D-313, D-315): the head card (where the family is on the board's stages, the team's next
-// step and the contact), one card per child, and the family's timeline. Server components only; the actions inside
-// them are the existing action components. The models are src/lib/admin-family-page.ts.
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import type { Activity, Family, FamilyTest } from "@/lib/admin-dashboard";
@@ -20,7 +17,6 @@ const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : man
 const ICON_DONE = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 12.5 4 4 8-9" /></svg>;
 const STATE_WORDS: Record<StepState, string> = { done: "done", now: "now", todo: "not yet" };
 
-/** A row of stages: done ones ticked, the current one filled, the rest open. Vertical in a narrow box. */
 export function StepTrack({ label, steps }: { label: string; steps: { key: string; label: string; state: StepState; sub?: string | null }[] }) {
   return <ol className="rec-steps" aria-label={label} style={{ "--rec-n": steps.length } as CSSProperties}>
     {steps.map((s, i) => <li key={s.key} className={`rec-step is-${s.state}`} aria-current={s.state === "now" ? "step" : undefined}>
@@ -30,7 +26,6 @@ export function StepTrack({ label, steps }: { label: string; steps: { key: strin
   </ol>;
 }
 
-/** Where to act on a Needs you item on this page. */
 const NEED_PLACE: Record<string, { href: string; text: string }> = {
   "Start a subscription": { href: "#cards", text: "Go to cards and plans" },
   "Payment failing": { href: "#cards", text: "Go to cards and plans" },
@@ -38,7 +33,6 @@ const NEED_PLACE: Record<string, { href: string; text: string }> = {
   "Stuck in the test": { href: "#tests", text: "Go to the tests" },
 };
 
-/** The head card: the stage track, the next step for the team, and the contact. */
 export function FamilyHead({ f, journey, next, now, contact }: {
   f: Family | null; journey: { steps: JourneyStep[]; off: string | null } | null; next: { needs: NextStep[]; calm: string } | null; now: string;
   contact: [string, ReactNode][];
@@ -74,7 +68,6 @@ export function FamilyHead({ f, journey, next, now, contact }: {
 
 const BOOK_TONE: Record<BookStage, Tone> = { none: "warn", review: "warn", making: "info", approved: "muted", printed: "muted", shipped: "muted", delivered: "ok" };
 
-/** The book's chip and its one action; a child with no workbook yet is prepared on the child's own page. */
 function BookLine({ book, runner, childId }: { book: Book | null; runner: "mac" | "server"; childId: string }) {
   if (!book) return <span className="rec-quiet">Not started: no card saved and no workbook.</span>;
   return <span className="rec-book">
@@ -105,11 +98,9 @@ export interface ChildCardData {
   plan: { tone: "ok" | "warn" | "muted"; text: string };
   book: Book | null;
   chat: string;
-  /** The parent goals as label and value rows (D-325). */
   goals: [string, string][];
 }
 
-/** One child: the latest test, the current workbook with its action, the plan and Maya chat. */
 export function ChildCard({ c, runner, now, isTest }: { c: ChildCardData; runner: "mac" | "server"; now: Date; isTest: boolean }) {
   return <article className="rec-child" aria-labelledby={`rec-child-${c.id}`}>
     <header className="rec-child-head">
@@ -123,14 +114,12 @@ export function ChildCard({ c, runner, now, isTest }: { c: ChildCardData; runner
       <div><dt>Latest test</dt><dd><TestLine test={c.test} now={now} />{c.tests > 1 && <span className="rec-quiet">{pl(c.tests, "test", "tests")} in all</span>}</dd></div>
       <div><dt>Workbook</dt><dd><BookLine book={c.book} runner={runner} childId={c.id} /></dd></div>
       <div><dt>Card and plan</dt><dd><Chip tone={c.plan.tone}>{c.plan.text}</Chip></dd></div>
-      {/* D-325: the parent's goals from signup, for the results call. */}
       <div><dt>Parent goals</dt><dd className="rec-goals">{c.goals.map(([k, v]) => <span key={k}><span className="rec-quiet">{k}:</span> {v}</span>)}</dd></div>
       <div><dt>Maya chat</dt><dd className="rec-quiet">{c.chat}</dd></div>
     </dl>
   </article>;
 }
 
-/** How many timeline items show before "Show earlier". */
 export const TIMELINE_SHOWN = 12;
 
 function TimelineItem({ a, now }: { a: Activity; now: Date }) {
@@ -142,7 +131,6 @@ function TimelineItem({ a, now }: { a: Activity; now: Date }) {
   </li>;
 }
 
-/** The family's timeline, newest first; the earlier items in a closed fold. */
 export function FamilyTimeline({ items, now }: { items: Activity[]; now: Date }) {
   if (items.length === 0) return <p className="adm-empty">Nothing has happened yet.</p>;
   const shown = items.slice(0, TIMELINE_SHOWN);
@@ -156,7 +144,6 @@ export function FamilyTimeline({ items, now }: { items: Activity[]; now: Date })
   </>;
 }
 
-/** A section heading with its count and one quiet line. */
 export function SectionHead({ id, title, count, hint, children }: { id: string; title: string; count?: number; hint?: string; children?: ReactNode }) {
   return <div className="rec-sec-head">
     <h2 id={id}>{title}</h2>

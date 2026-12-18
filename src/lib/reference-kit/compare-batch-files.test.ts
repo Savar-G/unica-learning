@@ -75,7 +75,6 @@ describe("a damaged final record", () => {
     Object.fromEntries(readdirSync(join(workDir, "final")).map((name) => [name, readFileSync(finalPath(name), "base64")]));
 
   const good = JSON.stringify(makePage(REF));
-  // In text that no rule looks at, so that only the byte is wrong.
   const inTitle = good.indexOf("Adding Numbers") + 3;
   const damages: Array<[string, string | Buffer]> = [
     ["a typing mistake", "{ damaged person edit"],
@@ -115,13 +114,11 @@ describe("a damaged final record", () => {
       const result = await importReferenceRecords({ recordsDir: join(workDir, "final"), store: new MemoryReferenceStore() });
       expect(result.ok).toBe(false);
 
-      // Also after the person corrects it, until the check.
       writeFileSync(finalPath(fileOf(REF)), `${good}\n`);
       expect(compare().pages.find((p) => p.source_ref === REF)).toMatchObject({ status: "machine_read", edited_by_person: true });
       const corrected = await importReferenceRecords({ recordsDir: join(workDir, "final"), store: new MemoryReferenceStore() });
       expect(corrected.problems.join("\n")).toContain(`${REF}: the record is not the file`);
 
-      // A person who removes the file lets compare write the page again.
       rmSync(finalPath(fileOf(REF)));
       expect(compare().pages.find((p) => p.source_ref === REF)?.status).toBe("double_read");
     },

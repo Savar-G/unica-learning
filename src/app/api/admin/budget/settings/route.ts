@@ -2,7 +2,6 @@ import { answer, bad, budgetCaller } from "@/lib/budget-route";
 import { setDefaultRate } from "@/lib/budget-store";
 import { parseRate } from "@/lib/budget";
 
-// Sets the USD to CAD rate that a new USD budget entry starts from (D-333). Old entries keep their own rate. Admins only.
 export async function PUT(request: Request) {
   const caller = await budgetCaller(request, { json: true });
   if (caller instanceof Response) return caller;

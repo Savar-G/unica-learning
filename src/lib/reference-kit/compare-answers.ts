@@ -21,13 +21,6 @@ export const READER_ANSWER_CONFLICT_REASON =
 
 const ANSWER_STEP_KINDS: ReadonlySet<ExampleStepKind> = new Set(["answer", "remainder"]);
 
-// Exact paths derived from src/lib/reference-record/types.ts:
-// - ItemResponse.answer (including any sub-part inside an answer value)
-// - ExamplePart.shown_answer (including any sub-part)
-// - ExampleStep.shows / ExampleStep.printed when shows is "answer" or "remainder"
-// - PageItem.expr / ExamplePart.expr (including nested linked.pair, word.expr, notation.figure)
-// Note: none of the 10 Scaffold variants in types.ts has an answer or expr field;
-// printed answers for worked_item scaffolds live in ItemResponse.answer.
 const ITEM_RESPONSE_ANSWER_RE =
   /^sections\[(\d+)\]\.items\[(n=)?(\d+)\]\.responses\[(\d+)\]\.answer(?:$|[.\[])/;
 const EXAMPLE_SHOWN_ANSWER_RE = /^examples\[\d+\]\.parts\[\d+\]\.shown_answer(?:$|[.\[])/;
@@ -36,7 +29,6 @@ const EXAMPLE_STEP_PRINTED_RE = /^(examples\[(\d+)\]\.steps\[(n=)?(\d+)\])\.prin
 const ITEM_EXPR_RE = /^sections\[\d+\]\.items\[(?:n=)?\d+\]\.expr(?:$|[.\[])/;
 const EXAMPLE_PART_EXPR_RE = /^examples\[\d+\]\.parts\[\d+\]\.expr(?:$|[.\[])/;
 
-// Container paths whose diff payload (d.a or d.b) may contain an answer or an expression.
 const SECTIONS_LIST_RE = /^sections$/;
 const SECTION_PATH_RE = /^sections\[(?:b:)?\d+\]$/;
 const ITEMS_LIST_RE = /^sections\[\d+\]\.items$/;
@@ -167,7 +159,6 @@ function lookupPageItem(
   return byKeyN ? section.items.find((it) => it.n === num) : section.items[num];
 }
 
-// The item that a difference path names, in both readings. The path has reader a's section number.
 function lookupItemPair(
   match: RegExpExecArray,
   records?: { a?: ReferenceRecord | null; b?: ReferenceRecord | null },
@@ -252,17 +243,6 @@ const EXPRESSION_CONTAINER_PREDICATES: ContainerPredicates = {
   examplePart: (part) => hasFieldValue(part.expr),
 };
 
-/**
- * Returns the deduplicated diff paths where the two readers disagree on an answer.
- *
- * Covers every answer location in `src/lib/reference-record/types.ts`:
- * - Item response `answer` (including digit boxes, remainders, printed answers, or nested sub-parts)
- * - Worked-example part `shown_answer`
- * - Worked-example step `shows` / `printed` for `"answer"` and `"remainder"` steps
- * - Whole one-sided or unmatched entries (`sections`, `sections[i]`, `items`, `items[n=k]`,
- *   `responses[i]`, `examples`, `examples[i]`, `parts`, `parts[i]`, `steps`, `steps[n=k]`)
- *   that contain an answer
- */
 export function findAnswerDisagreements(
   diffs: readonly RecordDifference[],
   records?: { a?: ReferenceRecord | null; b?: ReferenceRecord | null },
@@ -288,8 +268,6 @@ export function findAnswerDisagreements(
   for (const d of diffs) {
     if (d.kind === "empty_answer" || d.kind === "order") continue;
 
-    // Direct answer fields count for every diff kind (including wording on an answer field),
-    // except non-answer slots (checkbox and secondary work_area per answers.ts).
     const itemAnswerMatch = ITEM_RESPONSE_ANSWER_RE.exec(d.path);
     if (itemAnswerMatch) {
       if (isAnswerBearingSlotDiff(itemAnswerMatch, records)) {
@@ -336,16 +314,6 @@ export function findAnswerDisagreements(
   return out;
 }
 
-/**
- * Returns the deduplicated diff paths where the two readers disagree on an expression.
- *
- * Covers every expression location in `src/lib/reference-record/types.ts`:
- * - `PageItem.expr` and `ExamplePart.expr` (including nested `linked.pair`, `word.expr`, `notation.figure`)
- *   for every difference kind except `empty_answer` and `wording` (`wording` on `notation.figure` means
- *   that both readers describe the same figure with the same numbers and math symbols: it is agreement)
- * - Whole one-sided or unmatched entries (`sections`, `sections[i]`, `items`, `items[n=k]`,
- *   `examples`, `examples[i]`, `parts`, `parts[i]`) that contain a non-null expression
- */
 export function findExpressionDisagreements(diffs: readonly RecordDifference[]): string[] {
   const out: string[] = [];
   const seen = new Set<string>();

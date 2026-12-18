@@ -1,18 +1,5 @@
 #!/usr/bin/env bash
-# Vercel "Ignored Build Step" (vercel.json ignoreCommand).
-# Exit 0 = skip this build. Exit 1 = build.
-#
-# Skips a build when:
-#   - it is a Git-triggered preview deployment for a non-main branch (use
-#     manual `npx vercel@latest deploy` or VERCEL_FORCE_BUILD=1 when a preview
-#     is explicitly needed), or
-#   - every file changed since the branch's last successful deployment is one
-#     the live site never ships: design records, .design-sync/, docs, agent
-#     config, CI config, SQL migrations, standalone scripts, offline curriculum
-#     data, CLI-only reference tools, the Maya voice worker, tests/fixtures
-#     (type-checked and run by GitHub CI), and Markdown outside src/ and public/.
-# Anything else, or any doubt (no earlier deployment, commit missing from the
-# shallow clone, git error), builds.
+# External (Vercel): ignoreCommand exit-code contract is 0 = skip build, 1 = build.
 
 set -u
 
@@ -41,8 +28,7 @@ if ! changed="$(git diff --no-renames --name-only "$prev" HEAD)"; then
 fi
 
 if [ -z "$changed" ]; then
-  # The same commit as the last deployment: a deliberate redeploy (a new
-  # environment variable, or a build that failed outside the code). Build.
+  # External (Vercel): manual redeploys set VERCEL_GIT_PREVIOUS_SHA to HEAD, yielding an empty diff that must still build.
   echo "No file changed since $prev: a redeploy, build."
   exit 1
 fi

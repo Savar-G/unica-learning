@@ -1,4 +1,3 @@
-/** #542 evidence is maintained in source control. Browser input and environment JSON are not evidence. */
 export type MarkingLaunchCandidate = Readonly<{
   model: string;
   prompt: string;
@@ -46,7 +45,6 @@ const sonnetTestCandidate: MarkingLaunchCandidate = {
   printedRevision: "1f5d1520b9f08b125d57d81bf292",
 };
 
-/** Canonical launch record. Pending artifacts do not establish approval or a model pass. See docs/scan-pages.md. */
 export const SCAN_MARKING_LAUNCH_EVIDENCE: MarkingLaunchEvidence = {
   candidate: sonnetTestCandidate,
   items: {
@@ -87,7 +85,6 @@ function timestamp(value: unknown): number {
   return typeof value === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(value) && Number.isFinite(Date.parse(value)) && new Date(value).toISOString() === value ? Date.parse(value) : NaN;
 }
 
-/** A changed model, prompt, photo set or print revision makes the corresponding proof stale. No arbitrary age limit. */
 export function scanMarkingLaunchReadiness(current: unknown, evidence: unknown, now: string): { ready: boolean; blockers: string[] } {
   const blockers: string[] = [];
   const e = record(evidence), items = record(e?.items), clock = timestamp(now);
@@ -95,7 +92,6 @@ export function scanMarkingLaunchReadiness(current: unknown, evidence: unknown, 
   if (!candidate(current) || !sameCandidate(e?.candidate, current)) blockers.push("candidate-missing-or-stale");
   for (const id of MARKING_LAUNCH_ITEMS) {
     const proof = record(items?.[id]);
-    // (Savar delegated marking decisions to Cedric on 2026-11-13; the provider rule may carry that delegation.)
     const savarApproval = id === "sample-approval" || id === "screen-approval" || id === "provider-policy";
     if (!proof || proof.status !== "approved" || !text(proof.owner) || !text(proof.proof)
       || (savarApproval && proof.owner !== "Savar" && !(id === "provider-policy" && /^Cedric \(Savar delegated marking/.test(String(proof.owner))))

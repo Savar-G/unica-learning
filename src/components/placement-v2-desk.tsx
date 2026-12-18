@@ -1,20 +1,16 @@
 "use client";
 
-// The White Desk screens of the v2 test (UNI-321, design UNI-320 "r4-final"): Start, Rules and End on a white page with
-// the content in the middle. No pills in the top bars (D2). The question screens are in placement-v2-question.tsx.
 import Link from "next/link";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { V2_MAX_GRADE, V2_MIN_GRADE } from "@/lib/assessment-v2-attempt/types";
 import { endHeading } from "@/lib/assessment-v2-attempt/test-screen";
 
-/** Focus moves to a screen's main text when it shows, so a keyboard or screen reader user lands on it (D12). */
 export const focusOnShow = (node: HTMLElement | null) => node?.focus({ preventScroll: true });
 import "@/components/placement-v2.css";
 
 const GRADES = Array.from({ length: V2_MAX_GRADE - V2_MIN_GRADE + 1 }, (_, i) => V2_MIN_GRADE + i);
 const GRADE_STEP: Readonly<Record<string, number>> = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
 
-/** The grade buttons are one radio group: arrow keys move the choice (and focus) around, Home and End go to the ends. */
 function onGradeKey(e: KeyboardEvent<HTMLDivElement>, grade: number | null, onGrade: (grade: number) => void) {
   const step = GRADE_STEP[e.key];
   const at = grade === null ? -1 : GRADES.indexOf(grade);
@@ -33,10 +29,8 @@ export const RULES = [
   "Do this on your own, with no help and no outside tools (AI or a calculator). If you do not take this test properly, you will be placed at the wrong level.",
   "Use scrap paper or work it out in your head.",
 ] as const;
-/** Rules row 03: only where a keyboard is likely, so never on a phone (D4). */
 export const KEYBOARD_RULE = "You can also type your answers on a keyboard.";
 
-/** The page around every screen of the v2 test: the warm look, white. */
 export function PlacementFrame({ children, ref }: { children: ReactNode; ref?: Ref<HTMLDivElement> }) {
   return (
     <div className="look-root pv2-root" data-look="warm" ref={ref}>
@@ -86,9 +80,8 @@ function DeviceNote() {
 
 const continueLabel = (name: string) => (name.trim() ? `Continue for ${name.trim()} →` : "Continue →");
 
-/** Start: the child's first name and school grade (they stay in this browser until Rules starts the test), and what comes next (D3). */
-export function StartScreen({ name, onName, grade, onGrade, onContinue }: { name: string; onName: (name: string) => void; grade: number | null; onGrade: (grade: number) => void; onContinue: () => void }) {
-  const ready = name.trim().length > 0 && grade !== null;
+export function StartScreen({ name, onName, grade, onGrade, onContinue, waitlist }: { name: string; onName: (name: string) => void; grade: number | null; onGrade: (grade: number) => void; onContinue: () => void; waitlist?: boolean }) {
+  const ready = grade !== null && (waitlist || name.trim().length > 0);
   return (
     <>
       <DeskTop />
@@ -136,7 +129,6 @@ export function StartScreen({ name, onName, grade, onGrade, onContinue }: { name
   );
 }
 
-/** A resume link opened on another device: the first name is asked again, as it is never stored on the server (D-348). */
 export function NameScreen({ name, onName, onContinue }: { name: string; onName: (name: string) => void; onContinue: () => void }) {
   const ready = name.trim().length > 0;
   return (
@@ -157,7 +149,6 @@ export function NameScreen({ name, onName, onContinue }: { name: string; onName:
   );
 }
 
-/** Rules: one numbered card; row 03 (the keyboard) never on a phone (D4). */
 export function RulesScreen({ name, grade, phone, busy, error, onBack, onStart }: { name: string; grade: number; phone: boolean; busy: boolean; error: string | null; onBack: () => void; onStart: () => void }) {
   const rows: readonly string[] = phone ? RULES : [...RULES, KEYBOARD_RULE];
   return (
@@ -186,6 +177,8 @@ export function RulesScreen({ name, grade, phone, busy, error, onBack, onStart }
   );
 }
 
+export const PARENT_BUTTON = "I'm the parent →";
+
 export function CheckDisc() {
   return (
     <span className="pv2-check" aria-hidden="true">
@@ -196,8 +189,7 @@ export function CheckDisc() {
   );
 }
 
-/** End: a celebration only (D9). The parent's card below it comes through `children` (placement-v2-parent.tsx, UNI-345). */
-export function EndScreen({ name, children }: { name: string | null; children?: ReactNode }) {
+export function EndScreen({ name, onParent }: { name: string | null; onParent?: () => void }) {
   return (
     <>
       <DeskTop />
@@ -206,8 +198,8 @@ export function EndScreen({ name, children }: { name: string | null; children?: 
           <CheckDisc />
           <h1 className="pv2-end-title" tabIndex={-1} ref={focusOnShow}>{endHeading(name)}</h1>
           <p className="pv2-end-copy">Hand the screen back to your parent now.</p>
+          {onParent && <button type="button" className="pv2-btn" onClick={onParent}>{PARENT_BUTTON}</button>}
         </section>
-        {children}
       </main>
     </>
   );
@@ -218,8 +210,6 @@ const NOTICES = {
   missing: { title: "This link does not open a test.", text: "Check that the whole link was copied, or start a new test." },
 } as const;
 
-/** A test that cannot go on: past its 24 hours, or a link that opens no test. */
-/** The test could not be opened (the request failed): one button tries again, nothing is retried by itself. */
 export function OpenFailedScreen({ message, busy, onRetry }: { message: string; busy: boolean; onRetry: () => void }) {
   return (
     <>

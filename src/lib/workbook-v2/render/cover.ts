@@ -1,0 +1,270 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile, chmod } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { IMAGE_PIXELS_PER_INCH } from "../contract";
+import { roleTextWidth } from "../layout/text-width";
+import { RenderError } from "../renderer";
+import { TYPE_ROLES, tokensFile, type TypeRoleName } from "../type-roles";
+import { fontLetters } from "./font-letters";
+import { COVER_FONTS, PINS, type Pins } from "./pins";
+import { checkProgram, COMPILE, EXECUTABLE_MODE, FONT_ARGS, readFonts, runTypst, TIME_LIMIT_MS, type RenderAssets } from "./typst";
+
+export const COVER_PAGE_COUNT = 4;
+
+export interface CoverPlanRow { day: string; topic: string; short: string; pages: string }
+
+export interface CoverModel {
+  child: string;
+  front: {
+    brand: string;
+    headline: { lead: string; mark: string };
+    book: string;
+    topic: string;
+    label: string;
+    paragraph: string;
+    bullets: string[];
+  };
+  plan: {
+    title: string;
+    continued: string;
+    head: { day: string; topic: string; pages: string };
+    rows: CoverPlanRow[];
+    howTitle: string;
+    steps: { title: string; body: string }[];
+    note: { lead: string; body: string };
+  };
+}
+
+export const COVER_ROLES = {
+  brand: "cover-brand", headline: "cover-level", book: "cover-book-number", topic: "cover-topic", label: "small-label", body: "body-large",
+  planTitle: "plan-title", head: "small-label", day: "number-label", cell: "table-cell", pages: "table-number",
+  stepTitle: "small-label", step: "plan-body", noteLead: "lead-in-label", note: "small-body",
+} as const satisfies Record<string, TypeRoleName>;
+
+export const LIGHT_DIGITS: Readonly<Record<string, readonly [advance: number, left: number, right: number]>> = {
+  "0": [658, 53, 605], "1": [373, 43, 260], "2": [618, 63, 555], "3": [612, 53, 558], "4": [610, 33, 557],
+  "5": [622, 63, 558], "6": [591, 53, 548], "7": [512, 20, 512], "8": [603, 43, 559], "9": [591, 43, 538],
+};
+
+export function digitInk(digits: string): { left: number; width: number } {
+  const role = TYPE_ROLES[COVER_ROLES.headline];
+  if (!/^\d+$/.test(digits)) throw new RenderError(`The yellow line of the cover goes under digits, and "${digits}" is not digits.`);
+  const em = (units: number) => (units / 1000) * role.size;
+  let x = 0;
+  let left = 0;
+  let right = 0;
+  [...digits].forEach((digit, i) => {
+    const [advance, inkLeft, inkRight] = LIGHT_DIGITS[digit];
+    if (i === 0) left = x + em(inkLeft);
+    right = x + em(inkRight);
+    x += em(advance) + role.tracking;
+  });
+  return { left, width: right - left };
+}
+
+export interface CoverFit { name: string; used: number; room: number }
+
+const FIT_WORDS: Readonly<Record<string, string>> = {
+  "headline": "the level line", "book": "the book number", "topic-lines": "the cover topic (lines)", "topic-word": "a word of the cover topic",
+  "label-word": "a word of the label of the box", "paragraph-word": "a word of the paragraph", "bullet-word": "a word of a bullet", "box": "the white box (its bottom)",
+  "plan-title": "the plan title", "day": "a day of the plan", "row-word": "a word of a topic of the plan", "pages-word": "the pages of a day",
+  "step-title": "a heading of How each day works", "step-word": "a word of How each day works", "note-word": "a word of the note", "plan": "the plan page (its bottom)",
+  "plan-more": "a later page of the plan (its bottom)",
+};
+
+export function coverFitProblems(fits: readonly CoverFit[]): string[] {
+  const round = (n: number) => Math.round(n * 10) / 10;
+  return fits.filter((f) => !(Number.isFinite(f.used) && Number.isFinite(f.room) && f.used <= f.room + 0.01))
+    .map((f) => `The cover does not fit: ${FIT_WORDS[f.name] ?? f.name} needs ${round(f.used)} and has room for ${round(f.room)}.`);
+}
+
+export const PLAN_BOX = {
+  top: 56,
+  table: 135.3,
+  head: 34.7,
+  bottom: 1008,
+  topicWidth: 455,
+  pagesWidth: 85,
+  stepWidth: 205.3,
+  noteWidth: 646.7 - 2 * 16,
+  approvedPad: 9.335,
+  tightPad: 4,
+  howGap: 56,
+  stepTitles: 36,
+  stepBodies: 64,
+  noteGap: 27,
+  notePad: 10.7,
+} as const;
+
+export interface PlanLayout { pad: number; short: boolean; tables: number[]; steps: 2 | 3 | 4 }
+
+const toPx = (pt: number) => pt / 0.75;
+
+export function linesOf(text: string, role: TypeRoleName, width: number): number {
+  let lines = 1;
+  let line = "";
+  for (const word of text.split(" ")) {
+    // External (Typst): breaks lines after hyphens and dashes with no space inserted when rejoining.
+    (word.match(BREAK_AFTER) ?? [word]).forEach((part, i) => {
+      const next = line ? `${line}${i === 0 ? " " : ""}${part}` : part;
+      if (line && roleTextWidth(next, role) > width) {
+        lines += 1;
+        line = part;
+      } else line = next;
+    });
+  }
+  return lines;
+}
+
+export const BREAK_AFTER = /[^-–—]*[-–—]|[^-–—]+$/gu;
+
+function stepsHeight(plan: CoverModel["plan"]): number {
+  const steps = Math.max(...plan.steps.map((step) => linesOf(step.body, COVER_ROLES.step, 0.75 * PLAN_BOX.stepWidth)));
+  const note = linesOf(`${plan.note.lead} ${plan.note.body}`, COVER_ROLES.noteLead, 0.75 * PLAN_BOX.noteWidth);
+  return PLAN_BOX.stepBodies + steps * toPx(TYPE_ROLES[COVER_ROLES.step].lineHeight) + PLAN_BOX.noteGap + note * toPx(TYPE_ROLES[COVER_ROLES.note].lineHeight) + PLAN_BOX.notePad;
+}
+
+export function planLayout(plan: CoverModel["plan"]): PlanLayout {
+  const line = toPx(TYPE_ROLES[COVER_ROLES.cell].lineHeight);
+  const rowsTop = PLAN_BOX.table + PLAN_BOX.head;
+  const room = PLAN_BOX.bottom - rowsTop;
+  const steps = PLAN_BOX.howGap + stepsHeight(plan);
+  const heights = (pad: number, short: boolean) => plan.rows.map((row) => {
+    const lines = Math.max(linesOf(short ? row.short : row.topic, COVER_ROLES.cell, 0.75 * PLAN_BOX.topicWidth), linesOf(row.pages, COVER_ROLES.pages, 0.75 * PLAN_BOX.pagesWidth));
+    return lines * line + 2 * pad;
+  });
+  const total = (rows: number[]) => rows.reduce((a, b) => a + b, 0);
+  for (const [pad, short] of [[PLAN_BOX.approvedPad, false], [PLAN_BOX.tightPad, false], [PLAN_BOX.tightPad, true]] as const) {
+    if (total(heights(pad, short)) + steps <= room) return { pad, short, tables: [plan.rows.length], steps: 2 };
+  }
+  const rows = heights(PLAN_BOX.tightPad, true);
+  if (total(rows) <= room) return { pad: PLAN_BOX.tightPad, short: true, tables: [plan.rows.length], steps: 3 };
+  const tables: number[] = [];
+  let used = 0;
+  let count = 0;
+  for (const height of rows) {
+    if (count > 0 && used + height > room && tables.length < 2) {
+      tables.push(count);
+      [used, count] = [0, 0];
+    }
+    used += height;
+    count += 1;
+  }
+  tables.push(count);
+  const after = 1 + tables.length;
+  return { pad: PLAN_BOX.tightPad, short: true, tables, steps: (used + steps <= room ? after : Math.min(after + 1, 4)) as PlanLayout["steps"] };
+}
+
+export function coverTexts(model: CoverModel): { key: keyof typeof COVER_ROLES; text: string }[] {
+  const { front, plan } = model;
+  const each = (key: keyof typeof COVER_ROLES, ...texts: string[]) => texts.map((text) => ({ key, text }));
+  return [
+    ...each("brand", front.brand), ...each("headline", front.headline.lead, front.headline.mark), ...each("book", front.book), ...each("topic", front.topic),
+    ...each("label", front.label), ...each("body", front.paragraph, ...front.bullets),
+    ...each("planTitle", plan.title, plan.continued), ...each("head", ...Object.values(plan.head)),
+    ...plan.rows.flatMap((row) => [...each("day", row.day), ...each("cell", row.topic, row.short), ...each("pages", row.pages)]),
+    ...each("stepTitle", plan.howTitle, ...plan.steps.map((step) => step.title)), ...each("step", ...plan.steps.map((step) => step.body)),
+    ...each("noteLead", plan.note.lead), ...each("note", plan.note.body),
+  ];
+}
+
+const shown = (letter: string) => `"${letter}" (U+${letter.codePointAt(0)!.toString(16).toUpperCase().padStart(4, "0")})`;
+
+// External (Typst): with fallback disabled, missing font glyphs render silently as blank space rather than failing.
+export function missingLetterProblems(model: CoverModel, lettersOf: (fontFile: string) => ReadonlySet<number> | undefined): string[] {
+  const name = new Set<string>();
+  const other = new Set<string>();
+  const nameLetters = new Set([...model.child]);
+  for (const { key, text } of coverTexts(model)) {
+    const letters = lettersOf(`${TYPE_ROLES[COVER_ROLES[key]].font}.ttf`);
+    for (const letter of text) {
+      if (letters?.has(letter.codePointAt(0)!)) continue;
+      (nameLetters.has(letter) && text.includes(model.child) ? name : other).add(letter);
+    }
+  }
+  return [
+    ...(name.size > 0 ? [`The cover font cannot print some letters of this name: ${[...name].map(shown).join(", ")} in "${model.child}".`] : []),
+    ...(other.size > 0 ? [`The cover font cannot print some letters of the cover: ${[...other].map(shown).join(", ")}.`] : []),
+  ];
+}
+
+export interface CoverRendering { pdf: Uint8Array; fits: CoverFit[]; problems: string[] }
+
+export interface CoverRenderer {
+  render(model: CoverModel): Promise<CoverRendering>;
+  images(model: CoverModel): Promise<Uint8Array[]>;
+}
+
+const REPORT = "(fits: query(<fit>).map(it => it.value), pages: query(<cover-page>).len())";
+
+function readFits(json: string): CoverFit[] {
+  const report: unknown = JSON.parse(json);
+  const fits = typeof report === "object" && report !== null ? (report as { fits?: unknown; pages?: unknown }) : {};
+  if (fits.pages !== COVER_PAGE_COUNT) throw new RenderError(`Typst drew ${String(fits.pages)} cover pages, and a cover has ${COVER_PAGE_COUNT}.`);
+  if (!Array.isArray(fits.fits)) throw new RenderError("Typst reported fits that cannot be read.");
+  return fits.fits.map((f: unknown) => {
+    const r = (typeof f === "object" && f !== null ? f : {}) as Record<string, unknown>;
+    return { name: String(r.name), used: typeof r.used === "number" ? r.used : Number.NaN, room: typeof r.room === "number" ? r.room : Number.NaN };
+  });
+}
+
+const pagesFile = (model: CoverModel, pins: Pins) =>
+  JSON.stringify({ typst: pins.version, roles: COVER_ROLES, mark: digitInk(model.front.headline.mark), planBox: PLAN_BOX, layout: planLayout(model.plan), ...model });
+
+export async function openCoverRenderer(assets: RenderAssets, pins: Pins = PINS, fonts: Readonly<Record<string, string>> = COVER_FONTS): Promise<CoverRenderer> {
+  const target = pins.targets[assets.target]?.programSha256;
+  const copyIfNotExecutable = assets.copyIfNotExecutable === true;
+  const templatePath = join(dirname(assets.template), "cover.typ");
+  const checked = await checkProgram(assets.program, target, pins.version, assets.target, copyIfNotExecutable);
+  const template = await readFile(templatePath).catch(() => null);
+  if (!template) throw new RenderError(`The drawing file ${templatePath} is not there.`);
+  const fontFiles = await readFonts(assets.fontsDir, fonts);
+  const letters = new Map(fontFiles.map(({ file, bytes }) => [file, fontLetters(bytes)]));
+  const missing = (model: CoverModel) => missingLetterProblems(model, (file) => letters.get(file));
+
+  const inFolder = async <T>(model: CoverModel, work: (run: (args: readonly string[]) => Promise<string>, folder: string) => Promise<T>): Promise<T> => {
+    const again = await checkProgram(assets.program, checked.sha256, pins.version, assets.target, copyIfNotExecutable);
+    const folder = await mkdtemp(join(tmpdir(), "workbook-v2-cover-"));
+    try {
+      let executable = assets.program;
+      if (again.stageBytes) {
+        executable = join(folder, "typst");
+        await writeFile(executable, again.stageBytes, { mode: EXECUTABLE_MODE });
+        await chmod(executable, EXECUTABLE_MODE);
+      }
+      await writeFile(join(folder, "cover.typ"), template);
+      await writeFile(join(folder, "pages.json"), pagesFile(model, pins));
+      await writeFile(join(folder, "tokens.json"), tokensFile());
+      await mkdir(join(folder, "fonts"));
+      for (const { file, bytes } of fontFiles) await writeFile(join(folder, "fonts", file), bytes);
+      return await work((args) => runTypst(executable, folder, args, TIME_LIMIT_MS), folder);
+    } finally {
+      await rm(folder, { recursive: true, force: true });
+    }
+  };
+
+  return {
+    render: async (model) => {
+      const problems = missing(model);
+      if (problems.length > 0) return { pdf: new Uint8Array(0), fits: [], problems };
+      return inFolder(model, async (run, folder) => {
+        const [, report] = await Promise.all([
+          run([...COMPILE, "cover.typ", "cover.pdf"]),
+          run(["eval", ...FONT_ARGS, "--input", "report=yes", REPORT, "--in", "cover.typ"]),
+        ]);
+        const fits = readFits(report);
+        return { pdf: await readFile(join(folder, "cover.pdf")), fits, problems: coverFitProblems(fits) };
+      });
+    },
+    images: (model) => {
+      const problems = missing(model);
+      if (problems.length > 0) throw new RenderError(problems.join(" "));
+      return inFolder(model, async (run, folder) => {
+        await run([...COMPILE, "--ppi", String(IMAGE_PIXELS_PER_INCH), "cover.typ", "cover-{p}.png"]);
+        const drawn = (await readdir(folder)).filter((f) => f.endsWith(".png")).length;
+        if (drawn !== COVER_PAGE_COUNT) throw new RenderError(`Typst drew ${drawn} cover pages, and a cover has ${COVER_PAGE_COUNT}.`);
+        return Promise.all(Array.from({ length: COVER_PAGE_COUNT }, (_, i) => readFile(join(folder, `cover-${i + 1}.png`))));
+      });
+    },
+  };
+}

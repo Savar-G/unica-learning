@@ -4,9 +4,6 @@ import { dueReminders, type LogEntry, type ReminderState } from "@/lib/reminders
 
 vi.mock("server-only", () => ({}));
 
-// The admin page's forecast (nextStartReminder) and the job (dueReminders) read the same schedule. Run the job every
-// 15 minutes and check that each start reminder it sends is the one the forecast named, sent on the first run at or
-// after the forecast time.
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
@@ -26,7 +23,6 @@ function simulate(jobOff: (now: number) => boolean) {
       sentKinds.push(r.kind);
       if (!forecast || forecast.kind !== r.kind || now < forecast.dueAt) mismatches.push(`${r.kind} at ${now - T0}: forecast ${JSON.stringify(forecast)}`);
     }
-    // Nothing went although the forecast time passed: the forecast promised an email the job does not send.
     if (forecast && now >= forecast.dueAt && !log.some((e) => e.kind === forecast.kind && e.at === now)) mismatches.push(`no ${forecast.kind} at ${now - T0}`);
   }
   return { mismatches, sentKinds };

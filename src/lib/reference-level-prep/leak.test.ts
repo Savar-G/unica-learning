@@ -136,7 +136,6 @@ describe("scanCheckout and addedLinesOf", () => {
     const lines = scanCheckout(dir, "main").lines;
     expect(lines).toContainEqual({ path: "docs/level-9/ladders.md", text: "+own ladder line" });
     expect(lines).toContainEqual({ path: "a.txt", text: "+++ counted twice" });
-    // The staged and the working-tree diff both hold each committed line.
     expect(new Set(lines.filter((l) => isPathUnder(l.path, "docs/level-9")).map((l) => l.text))).toEqual(new Set(["[path] docs/level-9/ladders.md", "+own ladder line"]));
   });
 

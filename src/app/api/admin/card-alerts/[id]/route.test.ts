@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// An admin marks a card alert resolved (UNI-360): admins only, same origin, JSON, a real id.
-
 vi.mock("server-only", () => ({}));
 const state = vi.hoisted(() => ({ admin: true, resolved: true, fail: false, ids: [] as string[] }));
 vi.mock("@/lib/admin-store", () => ({ adminSession: async () => (state.admin ? { db: {}, userId: "u", email: "a@example.com" } : null) }));

@@ -1,15 +1,16 @@
-// The checks of a level before it is frozen: every sheet and row of a snapshot is made with many seeds, the widest question
-// of each form is drawn at each place of its template, and every text that a row can print is measured in its place. A
-// sheet that passes makes no book that cannot be printed.
-import { ShapeFault, validateSnapshot, type SnapshotResult, type SnapshotRow, type SnapshotSheet, type TemplateLibrary } from "../bank/snapshot";
+import { fitDrawnDayHeadings, measuredDayHeading } from "../layout/fit-day-heading";
+import { ShapeFault, supplementalPreviewSheet, validateSnapshot, type SnapshotResult, type SnapshotRow, type SnapshotSheet, type TemplateLibrary } from "../bank/snapshot";
 import { checkDrawing } from "../checks/drawn";
 import { flowProblems, mathProblem, textProblem } from "../checks/fit";
 import { checkItemImage } from "../checks/images";
 import { regionName } from "../checks/page-rules";
 import { checkImageFiles, checkReport } from "../checks/rendering";
 import { placeTexts, type FlowInk, type MathInk, type TextInk } from "../checks/texts";
-import { IMAGE_PIXELS_PER_INCH, PAPER, type BookItem, type Ink, type PageModel, type Rect, type Region, type Side } from "../contract";
+import { IMAGE_PIXELS_PER_INCH, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, PAPER, type BookItem, type Ink, type PageModel, type Rect, type Region, type Side } from "../contract";
+import { assignedFractionSlots, type AssignedFractionSlots } from "../layout/authored-fraction-slots";
 import type { PlannedSheet } from "../layout/build-pages";
+import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
+import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
 import { SHAPES, type Item, type ShapeLibrary } from "../shapes";
@@ -28,36 +29,24 @@ import { notationText } from "../notation";
 import { pageCoverageProblems } from "../checks/page-coverage";
 import { eachDigit, storyCombos } from "./story-combos";
 
-/** How many children a level is made for before it is frozen. */
 export const BANK_SEEDS = 200;
-/**
- * A drawn figure is fitted with the widest question of each form, and its other questions are drawn too: this many seeds of
- * each row with a figure, each question one time, at every place of both sides, together and alone.
- */
 export const FIGURE_SAMPLE_SEEDS = 5;
-/** The pages of one drawing. */
 const BATCH = 100;
 const SIDES: readonly Side[] = ["front", "back"];
 const QR: Record<Side, string> = { front: "bank-check-front", back: "bank-check-back" };
 
 export interface BankReport {
-  /** Each names the sheet, the side and the row. */
   problems: string[];
-  /** Full-page findings are also counted on legacy layouts that can still print an approved bank. */
   coverageFindings: string[];
-  /** `samples` are the questions of sampled seeds that are drawn as the widest ones are. */
   checked: { sheets: number; rows: number; seeds: number; questions: number; pages: number; alone: number; texts: number; samples: number };
 }
 
-/** `figureSamples` is how many seeds of each row with a figure are drawn: `FIGURE_SAMPLE_SEEDS` for a freeze. */
 export interface BankOptions { shapes?: ShapeLibrary; templates?: TemplateLibrary; seeds?: number; figureSamples?: number; requireFullPage?: boolean }
 
 interface Planned { pages: PageModel[]; items: BookItem[] }
-/** Pages that are drawn and checked together, for one row. */
 interface Group extends Planned { owner: string }
-/** A question that is drawn alone on a small page. */
+interface CoveragePage { page: PageModel; owner: string; label: string; seed: number }
 interface Alone { owner: string; page: PageModel; slot: Region; number: number; side: Side }
-/** A text, and where each row prints it first. */
 interface Measured { ink: TextInk | FlowInk | MathInk; owners: Map<string, { name: string; side: Side }> }
 
 const rowPlace = (sheet: SnapshotSheet, side: Side, rows: readonly { id: string }[]): string => `Sheet "${sheet.id}", ${side} side, row${rows.length === 1 ? "" : "s"} ${rows.map((r) => `"${r.id}"`).join(", ")}`;
@@ -65,7 +54,6 @@ const messageOf = (error: unknown): string => (error instanceof Error ? error.me
 
 type Made<T> = { ok: true; value: T } | { ok: false; problems: string[] };
 
-/** What a step gives, or why it cannot be done. A shape is code from outside this check, and one that fails is a problem of its row. */
 function attempt<T>(what: string, step: () => T): Made<T> {
   try {
     return { ok: true, value: step() };
@@ -74,7 +62,6 @@ function attempt<T>(what: string, step: () => T): Made<T> {
   }
 }
 
-/** The same for a drawing: only a problem of the typesetter is one of the bank. */
 async function drawing<T>(step: () => Promise<T>): Promise<Made<T>> {
   try {
     return { ok: true, value: await step() };
@@ -84,7 +71,6 @@ async function drawing<T>(step: () => Promise<T>): Promise<Made<T>> {
   }
 }
 
-/** Any sheet can start a day of a book, so the front page of each one is checked with the time log. */
 const planned = (sheet: SnapshotSheet, levelName: string, items: BookItem[], run = 1): PlannedSheet => ({ sheet, levelName, attempt: run, qr: QR, items, startsDay: true });
 
 class BankCheck {
@@ -92,6 +78,7 @@ class BankCheck {
   readonly coverageFindings = new Map<string, string>();
   readonly checked: BankReport["checked"];
   private readonly groups: Group[] = [];
+  private readonly coverageToFit: CoveragePage[] = [];
   private readonly alone: Alone[] = [];
   private readonly aloneKeys = new Set<string>();
   private readonly texts = new Map<string, Measured>();
@@ -105,7 +92,6 @@ class BankCheck {
     for (const problem of problems) this.problems.push(`${owner}: ${problem}`);
   }
 
-  /** The pages of some sides of a sheet for one seed, or why there are none. */
   private plan(sheet: SnapshotSheet, seed: number, sides: readonly Side[]): Made<Planned> {
     const items = attempt("a question cannot be made", () => sheetItems(sheet, `bank-check-${seed}`, 1));
     if (!items.ok) return items;
@@ -114,7 +100,6 @@ class BankCheck {
     return plan.value.ok ? { ok: true, value: { pages: plan.value.pages, items: items.value } } : plan.value;
   }
 
-  /** The first seed that fails, told for each row that fails alone, or for the sides of the sheet. */
   private tellSeed(sheet: SnapshotSheet, seed: number, problems: readonly string[], label: string): void {
     let told = false;
     for (const side of SIDES) {
@@ -133,7 +118,6 @@ class BankCheck {
     if (!told) this.tell(`Sheet "${sheet.id}", both sides${label}, seed ${seed}`, problems);
   }
 
-  /** A text to measure, one time for each size of its place. */
   private measure(owner: string, ink: Ink, name: string, side: Side): void {
     if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return;
     const { w, h } = ink.rect;
@@ -143,10 +127,13 @@ class BankCheck {
     else if (!known.owners.has(owner)) known.owners.set(owner, { name, side });
   }
 
-  /**
-   * The sheet for each seed. `label` names the region and the theme of a sheet of word problems. Flow text is not measured
-   * here: only word problems print it, and `storyRow` measures every text that their numbers can make.
-   */
+  private recordCoverage(owner: string, label: string, seed: number, problems: readonly string[]): void {
+    for (const problem of problems) {
+      const key = `${owner}: ${problem}`;
+      if (!this.coverageFindings.has(key)) this.coverageFindings.set(key, `${owner}${label}, seed ${seed}: ${problem}.`);
+    }
+  }
+
   seeds(sheet: SnapshotSheet, label = ""): void {
     const coverageOnly = this.checked.seeds === 0;
     const seedCount = this.requireFullPage ? Math.max(1, this.checked.seeds) : this.checked.seeds;
@@ -162,17 +149,21 @@ class BankCheck {
       for (const page of pages) {
         const whole = rowPlace(sheet, page.side, sheet[page.side].rows);
         const owner = `${whole}, template "${page.template}"`;
-        for (const problem of pageCoverageProblems(page)) {
-          const key = `${owner}: ${problem}`;
-          if (!this.coverageFindings.has(key)) this.coverageFindings.set(key, `${owner}${label}, seed ${seed}: ${problem}.`);
-        }
+        const coverage = pageCoverageProblems(page);
+        if (page.rowFit === "balanced" && coverage.length > 0) this.coverageToFit.push({ page, owner, label, seed });
+        else this.recordCoverage(owner, label, seed, coverage);
         if (coverageOnly) continue;
-        for (const region of page.regions) for (const ink of region.ink) if (ink.kind !== "flow") this.measure(ownerOf.get(region.item) ?? whole, ink, regionName(region).slice(1, -1), page.side);
+        const measured = measuredDayHeading(page);
+        for (const region of page.regions) {
+          const inkToCheck = region === measured?.heading ? region.ink.slice(0, 1) : region.ink;
+          for (const ink of inkToCheck) {
+            if (ink.kind !== "flow") this.measure(ownerOf.get(region.item) ?? whole, ink, regionName(region).slice(1, -1), page.side);
+          }
+        }
       }
     }
   }
 
-  /** The seeds of a sheet for each region and theme of its word problems, or once for a sheet with none. */
   sheetSeeds(sheet: SnapshotSheet): void {
     const hasStory = SIDES.some((side) => sheet[side].rows.some((row) => row.shape.id === STORY_SHAPE_ID));
     if (!hasStory || !this.stories) return this.seeds(sheet);
@@ -181,13 +172,6 @@ class BankCheck {
     }
   }
 
-  /**
-   * One question at every place of both sides of its template: the widest question of a form, or one of a sampled seed.
-   * A side with fewer questions than places prints its note under its own last row, not under the last place of the
-   * template: so that drawing leaves the note out, and one more drawing puts the question at the places that the side
-   * prints, with its note. A note prints only on its own side (a row that it moves runs beside the QR code of that side,
-   * beside-frame.ts), so the drawing on the other side of the template has the questions and no note.
-   */
   private everywhere(sheet: SnapshotSheet, side: Side, row: SnapshotRow, item: Item<unknown>, label = ""): void {
     const owner = `${rowPlace(sheet, side, [row])}${label}`;
     const { template, note } = sheet[side];
@@ -203,15 +187,34 @@ class BankCheck {
     if (drawn && note && short(side)) this.drawAt(owner, { ...sheet, front: own("front"), back: own("back") }, side, row, item, count);
   }
 
-  /** `item` at the first `count` places of both sides of `both`, each of them a copy of `side`. Whether it was planned. */
+  private drawRowWithPeers(sheet: SnapshotSheet, side: Side, row: SnapshotRow, form: Item<unknown>, owner: string): void {
+    const run = ++this.runs;
+    const { shape } = row;
+    const made = attempt("the widest question cannot be printed at its assigned places", () => {
+      const replacement = { question: form.question, answer: form.answer, face: shape.face(form.question), steps: shape.steps(form.question), difficulty: shape.difficulty(form.question) };
+      const both = sheetItems(sheet, "bank-check-assigned-row", run)
+        .map(item => item.side === side && item.rowId === row.id ? { ...item, ...replacement } : item);
+      return { items: both.filter(item => item.side === side), plan: planPages([planned(sheet, this.levelName, both, run)], this.shapes) };
+    });
+    if (!made.ok) return this.tell(owner, made.problems);
+    const { items, plan } = made.value;
+    if (!plan.ok) return this.tell(owner, plan.problems);
+    const pages = plan.pages.filter(page => page.side === side);
+    this.groups.push({ owner, pages, items });
+    for (const page of pages) for (const item of items) {
+      if (item.rowId === row.id) this.drawAlone(owner, page, item, page.template);
+    }
+  }
+
   private drawAt(owner: string, both: SnapshotSheet, side: Side, row: SnapshotRow, { question, answer }: Item<unknown>, count: number): boolean {
     const run = ++this.runs;
     const { shape } = row;
     const { template } = both[side];
+    const sides = isStackedRewriteFront(template.id, side) ? [side] : SIDES;
     const made = attempt("the widest question cannot be printed", () => {
       const item = { sheetId: both.id, rowId: row.id, shape: shape.id, shapeVersion: shape.version, question, answer, face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question) };
-      const items = SIDES.flatMap((s) => template.sides[s].places.slice(0, count).map((_, i): BookItem => ({ ...item, id: `${both.id}/${run}/${s}/${i + 1}`, side: s, number: i + 1 })));
-      return { items, plan: planPages([planned(both, this.levelName, items, run)], this.shapes) };
+      const items = sides.flatMap((s) => template.sides[s].places.slice(0, count).map((_, i): BookItem => ({ ...item, id: `${both.id}/${run}/${s}/${i + 1}`, side: s, number: i + 1 })));
+      return { items, plan: planPages([planned(both, this.levelName, items, run)], this.shapes, sides) };
     });
     const problems = !made.ok ? made.problems : made.value.plan.ok ? [] : made.value.plan.problems;
     if (!made.ok || !made.value.plan.ok) {
@@ -219,10 +222,43 @@ class BankCheck {
       return false;
     }
     const { items, plan } = made.value;
-    this.groups.push({ owner, pages: plan.pages, items });
-    // A question alone is drawn from the drawing at every place: the drawing with the note has the same questions.
-    if (count === Infinity) for (const page of plan.pages) for (const one of items) if (one.side === page.side) this.drawAlone(owner, page, one, template.id);
+    this.addDrawing(owner, { pages: plan.pages, items }, count === Infinity ? items : []);
     return true;
+  }
+
+  private drawAssigned(sheet: SnapshotSheet, row: SnapshotRow, forms: readonly Item<unknown>[], slots: AssignedFractionSlots): void {
+    const { side, start, end } = slots;
+    const owner = rowPlace(sheet, side, [row]);
+    const peers = attempt("a question cannot be made", () => sheetItems(sheet, "bank-check-assigned", 1));
+    if (!peers.ok) return this.tell(owner, peers.problems);
+    const positions = peers.value.filter((item) => item.side === side).slice(start, end);
+    if (positions.length !== end - start || positions.some((item) => item.rowId !== row.id)) {
+      return this.tell(owner, ["the generated questions do not match the row's assigned places."]);
+    }
+    for (const { question, answer } of forms) for (const position of positions) {
+      const run = ++this.runs;
+      const made = attempt("the widest question cannot be printed", () => {
+        const { shape } = row;
+        const items = peers.value.map((peer): BookItem => ({
+          ...peer,
+          ...(peer === position && { question, answer, face: shape.face(question), steps: shape.steps(question), difficulty: shape.difficulty(question) }),
+          id: `${sheet.id}/${run}/${peer.side}/${peer.number}`,
+        }));
+        const item = items[peers.value.indexOf(position)];
+        return { items, item, plan: planPages([planned(sheet, this.levelName, items, run)], this.shapes) };
+      });
+      if (!made.ok) this.tell(owner, made.problems);
+      else if (!made.value.plan.ok) this.tell(owner, made.value.plan.problems);
+      else this.addDrawing(owner, {
+        pages: made.value.plan.pages.filter((page) => page.side === side),
+        items: made.value.items.filter((item) => item.side === side),
+      }, [made.value.item]);
+    }
+  }
+
+  private addDrawing(owner: string, drawing: Planned, alone: readonly BookItem[]): void {
+    this.groups.push({ owner, ...drawing });
+    for (const page of drawing.pages) for (const item of alone) if (item.side === page.side) this.drawAlone(owner, page, item, page.template);
   }
 
   private drawAlone(owner: string, page: PageModel, item: BookItem, template: string): void {
@@ -235,10 +271,6 @@ class BankCheck {
     else this.tell(owner, [`question ${item.number} of the ${item.side} side has no slot to be drawn in.`]);
   }
 
-  /**
-   * Every combination of a row of word problems, drawn at every place of both sides with every check of a book and alone,
-   * and its text measured with every digit in each place of its numbers. A problem names the combination and the place.
-   */
   private storyRow(sheet: SnapshotSheet, side: Side, row: SnapshotRow): void {
     const owner = rowPlace(sheet, side, [row]);
     const combos = this.stories ? attempt("the word problems cannot be made", () => storyCombos(row, this.stories as StoryBank)) : { ok: false as const, problems: ["the snapshot has no word problems."] };
@@ -261,22 +293,29 @@ class BankCheck {
     }
   }
 
-  private row(sheet: SnapshotSheet, side: Side, row: SnapshotRow): void {
+  private row(sheet: SnapshotSheet, side: Side, row: SnapshotRow, rowIndex: number): void {
     if (row.shape.id === STORY_SHAPE_ID) return this.storyRow(sheet, side, row);
     const owner = rowPlace(sheet, side, [row]);
     const before = this.problems.length;
     const forms = attempt("the widest question cannot be made", () => formsOf(row.shape, row.limits));
     if (!forms.ok) return this.tell(owner, forms.problems);
-    const texts = attempt("the texts of the row cannot be made", () => rowTexts(row, sheet[side].template));
+    const { template, rows } = sheet[side];
+    const mixed = isMixedBookDivision(template.id) || template.id === MIXED_REWRITE_TEMPLATE;
+    const slots = assignedFractionSlots(side, sheet[side], rowIndex);
+    const assigned = mixed || isStackedRewriteFront(template.id, side) ? { side, first: rows.slice(0, rowIndex).reduce((count, prior) => count + prior.items, 0) } : undefined;
+    const texts = attempt("the texts of the row cannot be made", () => rowTexts(row, template, slots ?? assigned));
     if (texts.ok) for (const { ink, name, side: at } of texts.value.texts) this.measure(owner, ink, name, at);
     this.tell(owner, texts.ok ? texts.value.problems : texts.problems);
     const runs = this.runs;
-    for (const form of forms.value) this.everywhere(sheet, side, row, form);
+    if (slots) this.drawAssigned(sheet, row, forms.value, slots);
+    else for (const form of forms.value) {
+      if (mixed) this.drawRowWithPeers(sheet, side, row, form, owner);
+      else this.everywhere(sheet, side, row, form);
+    }
     if (this.runs === runs && this.problems.length === before) this.tell(owner, ["nothing was drawn, because the shape gives no form of its questions."]);
     if (forms.value.some(({ question }) => row.shape.face(question).kind === "figure")) this.samples(sheet, side, row, forms.value);
   }
 
-  /** The questions of some seeds of a row with a figure, each one time, and none that is a widest question already. */
   private samples(sheet: SnapshotSheet, side: Side, row: SnapshotRow, forms: readonly Item<unknown>[]): void {
     const owner = rowPlace(sheet, side, [row]);
     const drawn = new Set(forms.map(({ question }) => questionKey(row.shape, question)));
@@ -293,20 +332,22 @@ class BankCheck {
 
   rows(sheet: SnapshotSheet): void {
     for (const side of SIDES) {
-      for (const row of sheet[side].rows) {
+      for (const [rowIndex, row] of sheet[side].rows.entries()) {
         this.checked.rows++;
-        this.row(sheet, side, row);
+        this.row(sheet, side, row, rowIndex);
       }
     }
   }
 
   private async groupProblems(groups: readonly Group[]): Promise<string[]> {
     const [pages, items] = [groups.flatMap((g) => g.pages), groups.flatMap((g) => g.items)];
-    const drawn = await drawing(() => this.renderer.render(pages));
-    return drawn.ok ? checkDrawing(pages, items, drawn.value) : drawn.problems;
+    const drawn = await drawing(async () => {
+      const fitted = await fitDrawnWorkbookPages(this.renderer, pages);
+      return { pages: fitted, result: await this.renderer.render(fitted) };
+    });
+    return drawn.ok ? checkDrawing(drawn.value.pages, items, drawn.value.result) : drawn.problems;
   }
 
-  /** Each problem of some questions that are drawn alone, or why they could not be drawn. */
   private async aloneProblems(batch: readonly Alone[]): Promise<{ told: [Alone, string][] } | { failed: string[] }> {
     const pages = batch.map((a) => a.page);
     const drawn = await drawing(() => this.renderer.images(pages));
@@ -334,12 +375,10 @@ class BankCheck {
       const problem = mathProblem(one);
       tell(one.region, problem ? [problem] : []);
     }
-    // A measured text stands on a page of its own: the problem names its place on the sheet, not there.
     for (const flow of placed.flows) tell(flow.region, flowProblems(flow, false));
     return { told: [...told, ...batch.flatMap((text): [Measured, string][] => (found.has(text) ? [] : [[text, "was not drawn as the model says it"]]))] };
   }
 
-  /** Draws in batches. A batch that cannot be drawn is drawn again one by one, so that each problem has its row. */
   private async drawBatches<T>(all: readonly T[], size: (one: T) => number, check: (batch: readonly T[]) => Promise<string[]>, tellOne: (one: T, problems: string[]) => void, ownersOf: (one: T) => string[]): Promise<void> {
     for (const batch of batchesOf(all, size)) {
       const together = await check(batch);
@@ -376,7 +415,6 @@ class BankCheck {
     }, tellOne, ({ owners }) => [...owners.keys()]);
   }
 
-  /** Draws what waits, when it fills a drawing or when there is no more. A level has thousands of pages, so they do not all wait. */
   async draw(last: boolean): Promise<void> {
     const pages = this.groups.reduce((sum, g) => sum + g.pages.length, 0);
     if (last || pages >= BATCH) {
@@ -386,6 +424,16 @@ class BankCheck {
     if (last || this.alone.length >= BATCH) {
       this.checked.alone += this.alone.length;
       await this.drawAlones(this.alone.splice(0));
+    }
+    if (last || this.coverageToFit.length >= BATCH) {
+      await this.drawBatches(this.coverageToFit.splice(0), () => 1, async (batch) => {
+        const fitted = await drawing(() => fitDrawnWorkbookPages(this.renderer, batch.map(({ page }) => page)));
+        if (!fitted.ok) return fitted.problems;
+        for (const [i, { owner, label, seed }] of batch.entries()) {
+          this.recordCoverage(owner, label, seed, pageCoverageProblems(fitted.value[i]));
+        }
+        return [];
+      }, ({ owner, label, seed }, problems) => this.tell(`${owner}${label}, seed ${seed}`, problems), ({ owner }) => [owner]);
     }
     if (!last) return;
     this.checked.texts = this.texts.size;
@@ -407,14 +455,11 @@ function batchesOf<T>(all: readonly T[], size: (one: T) => number): T[][] {
   return batches;
 }
 
-/** The clear paper around an item that is drawn alone. */
 const ALONE_EDGE = 48;
-/** The size of one pixel. An item is moved by whole pixels, so that its edges fall in them as they do on its page. */
 const PIXEL = 72 / IMAGE_PIXELS_PER_INCH;
 
 const movedRect = (r: Rect, dx: number, dy: number): Rect => ({ ...r, x: r.x + dx, y: r.y + dy });
 
-/** A small empty page with nothing but the ink of one item. Its size is in whole pixels. */
 function alonePage(page: PageModel, own: readonly Region[]): { page: PageModel; slot: Region } | null {
   const place = own.find((r) => r.role === "slot");
   if (!place) return null;
@@ -422,15 +467,12 @@ function alonePage(page: PageModel, own: readonly Region[]): { page: PageModel; 
   const regions = own.map((r): Region => ({ ...r, rect: movedRect(r.rect, dx, dy), ink: r.ink.map((ink): Ink => ({ ...ink, rect: movedRect(ink.rect, dx, dy) })) }));
   const slot = regions.find((r) => r.role === "slot");
   const size = (length: number) => Math.ceil((length + 2 * ALONE_EDGE) / PIXEL) * PIXEL;
-  // The question is alone: the time log of its page is not drawn, so it has no capture either.
   return slot ? { page: { ...page, size: { w: size(place.rect.w), h: size(place.rect.h) }, regions, captures: [] }, slot } : null;
 }
 
 const MEASURE = { gap: 4, high: 700 };
-/** About how many texts a page of them has. It only decides the size of a batch. */
 const TEXTS_OF_A_PAGE = 50;
 
-/** Pages with nothing but texts, each in a rectangle of its own size. They are measured and not printed. */
 function measurePages(texts: readonly Measured[]): { pages: PageModel[]; textOf: Map<string, Measured> } {
   const pages: PageModel[] = [];
   const textOf = new Map<string, Measured>();
@@ -461,7 +503,6 @@ function readBank(snapshot: unknown, shapes: ShapeLibrary, templates: TemplateLi
   }
 }
 
-/** Every problem of a snapshot, with its sheet, side and row. It changes nothing, and the same snapshot gives the same report. */
 export async function checkBank(snapshot: unknown, renderer: Renderer, { shapes = SHAPES, templates = TEMPLATES, seeds = BANK_SEEDS, figureSamples = FIGURE_SAMPLE_SEEDS, requireFullPage = false }: BankOptions = {}): Promise<BankReport> {
   const bank = readBank(snapshot, shapes, templates);
   if (!bank.ok) return { problems: bank.problems, coverageFindings: [], checked: { sheets: 0, rows: 0, seeds: 0, questions: 0, pages: 0, alone: 0, texts: 0, samples: 0 } };
@@ -471,6 +512,12 @@ export async function checkBank(snapshot: unknown, renderer: Renderer, { shapes 
     check.sheetSeeds(sheet);
     check.rows(sheet);
     await check.draw(false);
+    for (const face of sheet.supplementalFaces ?? []) {
+      const supplemental = supplementalPreviewSheet(sheet, face);
+      check.sheetSeeds(supplemental);
+      check.rows(supplemental);
+      await check.draw(false);
+    }
   }
   await check.draw(true);
   const coverageFindings = [...check.coverageFindings.values()];

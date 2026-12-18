@@ -6,16 +6,10 @@ import { generateWorkbook, prepareWorkbookCapacity, workbookCapacityPlan, type F
 import { planNextWorkbook } from "./workbook-placement";
 import { keySolver } from "./workbook-solve-check";
 
-// #811 (Kai's U10 book 2, run 31757327): a worked example printed its question twice ("Is 240 close to 30 or to 300?"
-// over "Is 240 close to 30 or 300?"), and page 77's worked example repeated page 64's, which failed the whole-book check
-// instead of the generator choosing another example.
-
 const PANELS = new Set(["worked-example", "watch-one", "reminder"]);
 
-/** A question's words, for comparing two wordings of one question: no "to", brackets, case or spaces. */
 const asked = (line: string) => line.toLowerCase().replace(/[[\]]/g, "").replace(/\bto\b/g, "").replace(/[^a-z0-9?]+/g, "");
 
-/** The fake writer, but every worked example it builds itself is the first one it built (Kai's book: page 77's repeated page 64's). */
 function sameExample() {
   let repeated: Record<string, unknown> | null = null;
   return (r: Parameters<typeof fakeWorkbookItems>[0]) => {

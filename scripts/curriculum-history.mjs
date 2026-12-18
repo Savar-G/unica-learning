@@ -1,20 +1,3 @@
-// Adds one entry to the curriculum structure archive (src/lib/workbook-curriculum/history/), which new-book planning
-// reads to compare the curriculum Book 1 was planned on with today's (docs/next-book-curriculum-history.md).
-//
-// Usage: node scripts/curriculum-history.mjs --digest <28 hex> [--key bc] [--commit <sha>]... [--rev HEAD]
-//
-// It walks the Git history of the curriculum (every commit from --rev that changed src/lib/workbook-curriculum/ or
-// src/lib/workbook-digest.ts, newest first; each --commit is tried before them, for example the run frame's
-// versions.build). For each commit it builds that commit's src/lib/workbook-curriculum/index.ts from Git objects only
-// (`git show <commit>:<path>`, never the working tree), takes the curriculum data its curriculumVersion fingerprints, and
-// fingerprints it with today's digestOf (src/lib/workbook-digest.ts, imported, not copied). It writes the archive file
-// only for a commit whose fingerprint equals --digest exactly, with that commit and the Git blob of its bc.ts in the
-// file, and refuses (exit 1, no file) when no commit matches. The structure in the file is made by today's
-// curriculumStructureOf (src/lib/workbook-curriculum/structure.ts). Then register the file in
-// src/lib/workbook-curriculum/history/index.ts (the line to add is printed) and commit both.
-//
-// Read-only on the repository: it reads Git objects and writes only the archive file. It needs esbuild (a dev
-// dependency) and the full Git history, so it never runs on Vercel.
 import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, writeFileSync } from "node:fs";
 import { Module } from "node:module";
@@ -32,7 +15,6 @@ if (!/^[a-z]+$/.test(key)) fail("--key must be a curriculum key, for example bc.
 const git = (...a) => execFileSync("git", a, { cwd: root, encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 function fail(message) { console.error(message); process.exit(1); }
 
-/** Loads CommonJS code built by esbuild, resolving packages from the repository's node_modules. */
 function load(code, name) {
   const file = path.join(root, name), m = new Module(file);
   m.filename = file;
@@ -45,7 +27,6 @@ const empty = (b) => {
   b.onLoad({ filter: /.*/, namespace: "empty" }, () => ({ contents: "", loader: "js" }));
 };
 
-// Today's fingerprint and structure functions, from the working tree.
 const today = load((await build({
   stdin: { contents: 'export { digestOf } from "./src/lib/workbook-digest"; export { curriculumStructureOf, readCurriculumStructureRecord, CURRICULUM_STRUCTURE_FORMAT } from "./src/lib/workbook-curriculum/structure";', resolveDir: root, loader: "ts" },
   bundle: true, platform: "node", format: "cjs", write: false, logLevel: "silent", alias: { "@": path.join(root, "src") }, plugins: [{ name: "empty", setup: empty }],
@@ -54,7 +35,6 @@ const today = load((await build({
 const INDEX = "src/lib/workbook-curriculum/index.ts";
 const EXTENSIONS = ["", ".ts", ".tsx", ".json", "/index.ts", "/index.tsx"];
 
-/** The curriculum data of one commit: what its curriculumVersion fingerprinted (its DATA), or null when it had none. */
 async function dataAt(commit) {
   const files = new Set(git("ls-tree", "-r", "--name-only", commit, "--", "src", "data").split("\n").filter(Boolean));
   if (!files.has(INDEX)) return null;
@@ -76,7 +56,6 @@ async function dataAt(commit) {
       b.onResolve({ filter: /.*/ }, (a) => (a.namespace === "git" ? { path: a.path, external: true } : undefined));
       b.onLoad({ filter: /.*/, namespace: "git" }, (a) => {
         let contents = git("show", `${commit}:${a.path}`);
-        // The commit's own DATA, the object its curriculumVersion fingerprints, exported as it is.
         if (a.path === INDEX) contents += "\nexport const __CURRICULUM_DATA = DATA;\n";
         return { contents, loader: a.path.endsWith(".json") ? "json" : a.path.endsWith(".tsx") ? "tsx" : "ts" };
       });
@@ -107,7 +86,6 @@ const record = { format: today.CURRICULUM_STRUCTURE_FORMAT, key, digest,
   levels: structure.levels };
 if (!today.readCurriculumStructureRecord(JSON.parse(JSON.stringify(record)), key, digest)) fail("The structure does not pass the archive reader. No file written.");
 
-// One skill per line, so a later diff between two entries reads skill by skill.
 const line = (v) => JSON.stringify(v);
 const text = `{\n  "format": ${line(record.format)},\n  "key": ${line(key)},\n  "digest": ${line(digest)},\n  "source": ${line(record.source)},\n  "levels": [\n`
   + record.levels.map((l) => `    {"id": ${line(l.id)}, "number": ${l.number}, "schoolGrade": ${line(l.schoolGrade)}, "units": [\n`

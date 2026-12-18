@@ -8,11 +8,6 @@ import { workbookFiles } from "@/lib/workbook-store";
 import { memoryWorkbookFiles, memoryWorkbookStore } from "@/lib/workbook-store-memory";
 import { fixedTemplate } from "@/lib/workbook-template-fixed";
 
-// The workbook renderer (#309): a workbook's content and a template in; the print PDF, one image per page, each
-// question's box on its page image and each page's QR link out. The print engine is behind a seam: these tests use the
-// fake engine (src/lib/print-engine-fake.ts), which measures what the template marks the way Chromium does, from rects
-// the test gives it. src/lib/print-engine-chromium.test.ts renders the same book with real Chromium.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const WORKBOOK = "55555555-5555-4555-8555-555555555555";
@@ -40,7 +35,6 @@ describe("renderWorkbook", () => {
     ]);
     expect(result.files.every((f) => f.bytes.length > 0)).toBe(true);
 
-    // The workbook to store: the PDF and every page image named, US Letter at 150 dots per inch.
     expect(workbookProblem(result.workbook)).toBeNull();
     expect(result.workbook.pdfPath).toBe(`${PARENT}/${WORKBOOK}/workbook.pdf`);
     expect(result.workbook.pages.map((p) => p.image)).toEqual([1, 2, 3].map((n) => ({ path: `${PARENT}/${WORKBOOK}/page-${n}.png`, width: 1275, height: 1650 })));
@@ -197,9 +191,6 @@ describe("renderWorkbook", () => {
   });
 });
 
-// ---------- Storing a rendered workbook ----------
-
-/** The Supabase file store against a fake Storage API that keeps uploads in a map. `failOn`: a path whose upload fails. */
 function supabaseFiles(failOn?: string): WorkbookFiles & { paths(): string[] } {
   const kept = new Map<string, string>();
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
@@ -225,7 +216,6 @@ const fileStores: [string, (failOn?: string) => WorkbookFiles & { paths(): strin
   ["Supabase", supabaseFiles],
   ["in memory", (failOn) => {
     const files = memoryWorkbookFiles();
-    // A failing upload here is stored but its answer is lost, the hardest case to clean up.
     const put = async (f: Parameters<typeof files.put>[0]) => {
       await files.put(f);
       if (f.path === failOn) throw new Error("upload answer lost");
@@ -284,7 +274,6 @@ describe("replaceRendering", () => {
   const paths = (key: string) => [`${PARENT}/${WORKBOOK}/page-1-${key}.png`, `${PARENT}/${WORKBOOK}/page-2-${key}.png`, `${PARENT}/${WORKBOOK}/page-3-${key}.png`, `${PARENT}/${WORKBOOK}/workbook-${key}.pdf`];
   const moved = { "2 question-1": { x: 60, y: 300, width: 340, height: 320 } };
 
-  /** A stored workbook rendered with key r1, and the same workbook rendered again with key r2 and a moved question. */
   async function setup(failOn?: string) {
     const files = memoryWorkbookFiles();
     const store = memoryWorkbookStore({ children: [{ id: CHILD, parentId: PARENT }], now: () => new Date("2026-10-29T18:00:00.000Z") });
@@ -334,8 +323,6 @@ describe("replaceRendering", () => {
 
   it("keeps both renderings when the swap's answer is lost and the read still names the old one, since the swap may yet commit", async () => {
     const { files, kept, store, second, previous } = await setup();
-    // The swap request is still pending in the database (on a row lock, say) when the client's answer is lost: the
-    // read sees the old rendering, then the swap commits.
     let commit!: () => void;
     const held = new Promise<void>((resolve) => { commit = resolve; });
     let pending: Promise<unknown> | undefined;

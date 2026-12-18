@@ -60,15 +60,11 @@ describe.skipIf(!chromium)("personal cover print fit", () => {
       expect(coverLineProblem(page.content.sentence)).toBeNull();
     }
 
-    // The very same copy must fail when the cover's box clips it.
     const clipped = { ...template, css: `${template.css}\n.made{max-height:60px}` };
     const fit = await renderFitCheck({ template: clipped, engine, parentId: PARENT }).fits(draft.pages[0], draft);
     expect(fit.ok).toBe(false);
     expect(fit.ok ? [] : fit.problems).toContainEqual(expect.objectContaining({ reason: expect.stringMatching(/made-from/) }));
 
-    // #801: a plan card that clips its topics fails too (the Sol review of #800: with this style every cover-topic slot
-    // printed no text, and the fit check still answered ok).
-    // (The card lists the topics of the book's plan page, so the book needs one; the fixture book holds covers only.)
     const result0 = planNextWorkbook({ curriculum: BC, grade: 4, profile: fixtures[0].profile, workbooks: [], number: 1 });
     if (!result0.ok) throw new Error(result0.reason);
     const howPlan = { number: 2, dayLabel: null, type: "how-plan" as const, qrToken: "b1-how-plan-fixture", questions: [],
@@ -76,12 +72,10 @@ describe.skipIf(!chromium)("personal cover print fit", () => {
     const planBook: WorkbookDraft = { ...draft, pages: [draft.pages[0], howPlan] };
     expect(template.page(draft.pages[0], { qr: "", qrUrl: "" }, planBook)).toContain("cover-plan");
     const planClipped = { ...template, css: `${template.css}\n.cv .cover-plan{max-height:60px;overflow:hidden}` };
-    // (The whole book: the fit check prints a page alone, so its cover has no plan page and no card.)
     const planRender = await renderWorkbook({ draft: planBook, parentId: PARENT, template: planClipped, engine });
     expect(planRender.status).toBe("failed");
     expect(planRender.status === "failed" ? planRender.problems : []).toContainEqual(expect.objectContaining({ page: 1, reason: expect.stringMatching(/cover-plan|cover-topic/) }));
 
-    // Local review artifacts are optional. The gate needs no output directory.
     const out = process.env.B1_COVER_EVIDENCE;
     if (out && result.status === "rendered") {
       await mkdir(out, { recursive: true });

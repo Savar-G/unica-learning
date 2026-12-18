@@ -10,8 +10,6 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: `${ADMIN_PATH}/maya`, title: "Admin: Maya call", description: "Admin area.", index: false });
 
-// One call with Maya (#323): the question as the page's title; live, the conversation beside the board; finished, the
-// outcome and the flag at the top, the conversation beside a board replay, and what was saved below.
 export default async function MayaCallPage({ params }: PageProps<"/admin/maya/[id]">) {
   const admin = await requireAdmin();
   const call = await readCall(admin, (await params).id);

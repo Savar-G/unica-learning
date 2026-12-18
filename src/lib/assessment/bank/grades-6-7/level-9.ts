@@ -1,27 +1,14 @@
-// Level 9 (BC Mathematics 9) for the grades 6-7 bank (D-158): only a Grade 9 child's test reaches it. A Grade 7 or 8
-// child never does (D-153 rule 2): their routes stop at level 8, and grade 9 work comes only through the workbook level
-// tests. Standards: the BC skill map, skill-map/grade-9.ts (9.1-9.8, from the BC Mathematics 9 elaborations).
-// Province tags: grade 9 everywhere. The other provinces' grade 9 courses were not checked outcome by outcome, and the
-// later grade wins when a source is unsure (./index.ts), so no other province sees these below its grade 9 test.
 import { draw, wrong, type TaggedTemplate } from "../kit";
 import { distinct, distinctNumbers, frac, fracText, gcd, money, num, sayFrac, sayMoney, sayNum, sup, typed } from "./helpers";
 
 const GRADES = { BC: 9, AB: 9, SK: 9, MB: 9, ON: 9 } as const;
 
-/** A signed fraction in lowest terms on screen: −3/4, 5/2, or a whole number such as −2. */
 const sfrac = (n: number, d: number) => (n * d < 0 ? `−${fracText(Math.abs(n), Math.abs(d))}` : fracText(Math.abs(n), Math.abs(d)));
-/** The value of a fraction, for distinctness checks. */
 const value = (n: number, d: number) => n / d;
 
-/** A power on screen: pow("n", 5) is "n⁵"; pow(-3, 4) is "(−3)⁴". */
 const pow = (base: number | string, e: number) => `${typeof base === "number" && base < 0 ? `(${num(base)})` : base}${sup(e)}`;
-/** A power in words: "3 to the power of 4". */
 const sayPow = (base: number | string, e: number) => `${typeof base === "number" ? sayNum(base) : base} to the power of ${e}`;
 
-/**
- * A polynomial on screen from [coefficient, power] terms, in the order given: [[3, 2], [-2, 1], [5, 0]] in n is
- * "3n² − 2n + 5". A zero term is left out; a coefficient of 1 is not written ("n²", "−n").
- */
 function poly(terms: readonly (readonly [number, number])[], v = "n"): string {
   const shown = terms.filter(([c]) => c !== 0);
   if (!shown.length) return "0";
@@ -31,7 +18,6 @@ function poly(terms: readonly (readonly [number, number])[], v = "n"): string {
     return i === 0 ? `${c < 0 ? "−" : ""}${body}` : ` ${c < 0 ? "−" : "+"} ${body}`;
   }).join("");
 }
-/** poly in words: "3 n squared minus 2 n plus 5". */
 function sayPoly(terms: readonly (readonly [number, number])[], v = "n"): string {
   const shown = terms.filter(([c]) => c !== 0);
   return shown.map(([c, p], i) => {
@@ -42,27 +28,22 @@ function sayPoly(terms: readonly (readonly [number, number])[], v = "n"): string
   }).join("");
 }
 
-/** A whole-number-of-cents money amount for the pad: no dollar sign, no noise. */
 const cents = (n: number) => typed(Math.round(n * 100) / 100);
 
 const LETTERS = ["n", "x", "y", "m", "k"] as const;
 
 export const LEVEL_9: readonly TaggedTemplate[] = [
-  // ---------- Number and operations: rational numbers (9.1) and exponents (9.2) ----------
   {
     id: "g67-9-order-rationals", strand: "O", grades: GRADES, standard: "9.1", format: "choice", whiteboard: true,
     fill(rng) {
       const POOL = [[-3, 4], [-7, 10], [-2, 3], [-3, 5], [-1, 2], [-9, 20], [-4, 5], [-5, 4], [-13, 10], [1, 3], [2, 5], [3, 5], [-1, 4], [-1, 5], [-11, 10], [-3, 2]] as const;
-      // Four numbers, at least three of them negative, no two closer than 0.04, each shown as a fraction or a decimal.
       const picked = draw(rng, (r) => r.shuffle(POOL).slice(0, 4), (p) => p.filter(([n]) => n < 0).length >= 3
         && p.every(([a, b], i) => p.every(([c, d], j) => i === j || Math.abs(a / b - c / d) >= 0.04)));
-      // Thirds are always fractions: as decimals they do not end.
       const shown = picked.map(([n, d]) => (d === 3 || ((d === 4 || d === 2) && rng.int(0, 1) === 1) ? sfrac(n, d) : num(n / d)));
       const values = picked.map(([n, d]) => n / d);
       const least = rng.int(0, 1) === 1;
       const order = values.map((_, i) => i).sort((i, j) => values[i] - values[j]);
       const answer = least ? order[0] : order[3];
-      // Ordered by size without the signs: the least is the one nearest 0, the greatest the one farthest from 0.
       const byAbs = values.map((_, i) => i).sort((i, j) => Math.abs(values[i]) - Math.abs(values[j]));
       const absPick = least ? byAbs[0] : byAbs[3];
       const ask = `Which number is the ${least ? "least" : "greatest"}?`;
@@ -247,7 +228,6 @@ export const LEVEL_9: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Fractions and decimals: rational numbers (9.1) and financial literacy (9.8) ----------
   {
     id: "g67-9-add-negative-fractions", strand: "F", grades: GRADES, standard: "9.1", format: "choice", whiteboard: true,
     fill(rng) {
@@ -422,7 +402,6 @@ export const LEVEL_9: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Patterns and algebra: polynomials (9.3), linear relations (9.4), equations (9.5) ----------
   {
     id: "g67-9-polynomial-degree", strand: "A", grades: GRADES, standard: "9.3", format: "number", whiteboard: false,
     fill(rng) {
@@ -587,7 +566,6 @@ export const LEVEL_9: readonly TaggedTemplate[] = [
   {
     id: "g67-9-collect-terms-equation", strand: "A", grades: GRADES, standard: "9.5", format: "number", whiteboard: true,
     fill(rng) {
-      // Each slip is kept only when the pad can type it: a positive whole number or a short decimal.
       const pad = (v: number) => v > 0 && Number.isFinite(v) && Math.abs(v * 100 - Math.round(v * 100)) < 1e-9;
       const [a, b, c, n] = draw(rng, (r) => [r.int(2, 7), r.int(2, 15), r.int(2, 6), r.int(2, 12)], ([a, b, c, n]) => {
         const d = (a + c) * n - b;
@@ -638,7 +616,6 @@ export const LEVEL_9: readonly TaggedTemplate[] = [
   {
     id: "g67-9-plans-equal", strand: "A", grades: GRADES, standard: "9.5", format: "number", whiteboard: true,
     fill(rng) {
-      // Plan A: a dollars a month plus p dollars per gigabyte. Plan B costs more a month and less per gigabyte.
       const [a, p, q, g] = draw(rng, (r) => { const q = r.int(2, 6); return [r.int(10, 30), q + r.int(2, 5), q, r.int(2, 12)]; },
         ([, p, q, g]) => distinctNumbers([g, (p - q) * g]));
       const bFee = a + (p - q) * g;
@@ -652,7 +629,6 @@ export const LEVEL_9: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Shapes, measurement and data: proportional reasoning (9.6) and statistics (9.7) ----------
   {
     id: "g67-9-metric-convert", strand: "MG", grades: GRADES, standard: "9.6", format: "number", whiteboard: false,
     fill(rng) {

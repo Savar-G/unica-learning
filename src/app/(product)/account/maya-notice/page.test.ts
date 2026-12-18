@@ -3,9 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { MAYA_NOTICE_VERSION } from "@/lib/maya-notice";
 
-// The Maya notice page (#529), through its default export. A parent can always decline, also when the agreement cannot be
-// read, and the confirmation promises no access to chat, because a family with chat closed can agree from Settings.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const BOOK = "33333333-3333-4333-8333-333333333333";
@@ -31,7 +28,6 @@ vi.mock("@/lib/supabase-auth", () => ({
 const { default: Page } = await import("@/app/(product)/account/maya-notice/page");
 const render = async (query: Record<string, string> = {}) => renderToStaticMarkup(createElement("div", null,
   await Page({ params: Promise.resolve({}), searchParams: Promise.resolve(query) } as never)));
-/** The form that opens the desk without Maya, or null. */
 const decline = (html: string) => html.match(/<form action="\/api\/desk\/open" method="post">(?:(?!<\/form>).)*name="maya" value="later"(?:(?!<\/form>).)*<\/form>/)?.[0] ?? null;
 
 describe("the Maya notice page", () => {

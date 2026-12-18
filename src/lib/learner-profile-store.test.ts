@@ -7,10 +7,6 @@ import { memoryLearnerProfileStore } from "@/lib/learner-profile-memory";
 import { learnerProfileStore } from "@/lib/learner-profile-store";
 import type { MemoryReportTables } from "@/lib/report-loading-memory";
 
-// The learner profile's two stores (#196, #197) keep the same rules, through the store's interface: one profile per
-// test, a build replaces the one before, and the AI parts are stored only over the build they were written for (compare
-// and set), so a late AI answer never undoes a later build. The Supabase adapter talks to a fake PostgREST that keeps
-// the rows and applies each request's filters; the in-memory adapter is the tests' (src/lib/learner-profile-memory.ts).
 vi.mock("server-only", () => ({}));
 
 const TEST = "00000000-0000-4000-8000-000000000001";
@@ -25,19 +21,13 @@ const build = (goal: "keep_up" | null): LearnerProfile => learnerProfile({
   help: "no",
   learning: goal ? { styles: [], interests: [], feeling: null, goal, weeklyTime: null } : null,
 })!;
-/** The job's build, before the parent answered the learning card; the card's build, after. */
 const BEFORE = build(null);
 const AFTER = build("keep_up");
 const AI: ProfileAi = { nextChallenge: { model: "fake", value: ["5.1"] } };
 const owned = (profile: LearnerProfile, assessmentId = TEST): NewProfile => ({ assessmentId, parentId: "parent-1", childId: "child-1", profile });
 
-/** A row as both stores keep it. */
 interface Row { assessmentId: string; parentId: string; childId: string; schemaVersion: number; profile: unknown }
 
-/**
- * A fake PostgREST with one table, public.learner_profiles: the upsert on assessment_id, and an update that changes only
- * the rows that match every eq filter, a JSON field (`profile->>key`) too, and returns them.
- */
 function fakePostgrest() {
   const rows: Record<string, unknown>[] = [];
   const value = (row: Record<string, unknown>, column: string) => {
@@ -94,15 +84,12 @@ describe.each([["Supabase", fakePostgrest], ["in-memory", memory]] as const)("th
     const card = await store.save(owned(AFTER));
     const cardRow = rows();
 
-    // The job's AI parts, written from the facts before the card: the row holds the card's build, so nothing changes.
     expect(await store.saveAi(owned({ ...BEFORE, ai: AI }), job)).toBe(false);
     expect(rows()).toEqual(cardRow);
 
-    // The card's AI parts land on the card's build.
     expect(await store.saveAi(owned({ ...AFTER, ai: AI }), card)).toBe(true);
     expect(rows()).toEqual([{ assessmentId: TEST, parentId: "parent-1", childId: "child-1", schemaVersion: 1, profile: { ...AFTER, ai: AI, buildId: card } }]);
 
-    // No stored profile for the test: nothing to store over.
     expect(await store.saveAi(owned({ ...AFTER, ai: AI }, OTHER), card)).toBe(false);
     expect(rows()).toHaveLength(1);
   });

@@ -1,7 +1,6 @@
 import { cropBox, cropInPhoto, type Calibration, type Raster } from "@/lib/scan-calibration";
 import type { Box, PagePrintContract } from "@/lib/workbook-print-contract";
 
-/** Trim only the extension. The existing printed-box cut-off check runs separately. */
 export function limitReachToPhoto(calibration: Calibration, contract: PagePrintContract, box: Box, reach: Box): Box {
   const visible = (area: Box) => cropInPhoto(calibration, contract, area, true);
   if (visible(reach)) return reach;
@@ -25,7 +24,6 @@ export function enclosingBox(boxes: readonly Box[]): Box {
   return { x, y, width: Math.max(...boxes.map(b => b.x + b.width)) - x, height: Math.max(...boxes.map(b => b.y + b.height)) - y };
 }
 
-/** One preview file per question, with the gaps between its individual regions masked. */
 export function renderAnswerCrop(photo: Raster, calibration: Calibration, contract: PagePrintContract, printedBox: Box, display?: { box: Box; areas: readonly Box[] }): Raster {
   const raster = cropBox(photo, calibration, contract, printedBox, display?.box);
   if (!display || display.areas.length === 1) return raster;

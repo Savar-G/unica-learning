@@ -1,5 +1,3 @@
-// What the harness (testing/shape-harness.ts) does not say of mul.column: what version 1 gave, how hard whole kinds of
-// questions are, and which question a seed picks.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { planBook } from "../build/build-book";
@@ -51,7 +49,6 @@ describe("the difficulty", () => {
     expect(all).toEqual({ easiest: mulColumn.difficulty(easiest), hardest: mulColumn.difficulty(hardest) });
   });
 
-  // Each range holds all questions of its kind, so this says it of any limits inside them.
   it("rises with each kind: digits, then a longer product, then carries", () => {
     const kinds = [2, 3, 4].flatMap((digits) => [r(0, 10 ** digits - 1), r(10 ** digits, 99_999)].flatMap((product) =>
       [0, 1, 2, 3].slice(0, digits).map((n) => range({ digits: r(digits, digits), product: r(Math.max(10, product.min), product.max), carries: r(n, n) }))));
@@ -61,7 +58,6 @@ describe("the difficulty", () => {
 });
 
 describe("the question of a seed", () => {
-  // The list is of the registration, which counts in another way.
   it.each(mulColumnRegistration.cases.map((c) => [c.name, c.limits] as const))("is the one at the place that the seed picks in the list: %s", (_name, limits) => {
     const all = mulColumnQuestions(limits);
     const seeds = Array.from({ length: 60 }, (_, i) => seedFrom("place", i));

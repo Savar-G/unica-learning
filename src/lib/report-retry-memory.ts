@@ -3,12 +3,6 @@ import type { MemoryReportTables } from "@/lib/report-loading-memory";
 import type { ReportEmailKey } from "@/lib/report-row-ledger";
 import { REPORT_RETRY, type DueRetry, type ReportRetryPolicy, type ReportRetryStore } from "@/lib/report-retry";
 
-// The retries' store (src/lib/report-retry.ts) in memory, for tests (#771). It keeps the rules of migration
-// report_retries over the report-loading module's in-memory tables and the in-memory report row ledger: what a test
-// needs, its list order, the attempt bound and the delays, and one claim at a time (each claim checks and writes in one
-// step, as under the row lock). Its clock is `now`, as the database's.
-
-/** A row of public.report_retries. */
 export interface MemoryRetryRow {
   assessmentId: string;
   attempts: number;
@@ -21,10 +15,6 @@ export interface MemoryRetryRow {
 
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
-/**
- * `parentEmail`: the report row ledger's entry of a report's parent email (memoryReportLedger().entry). `testFamilies`
- * and `team`: parent ids in public.test_accounts and public.admin_users. `deleting`: parents whose deletion was requested.
- */
 export function memoryReportRetryStore(
   tables: MemoryReportTables,
   {
@@ -45,7 +35,6 @@ export function memoryReportRetryStore(
 ) {
   const rows = new Map<string, MemoryRetryRow>();
 
-  /** report_retry_need: "send", "build" or null at `at`. */
   const need = (assessmentId: string, at: number): "send" | "build" | null => {
     const a = (tables.assessments ?? []).find((x) => x.id === assessmentId);
     if (!a || a.status !== "completed" || !a.completedAt || deleting.includes(a.parentId)) return null;
@@ -53,7 +42,6 @@ export function memoryReportRetryStore(
     if (finished > at - policy.minAgeMs) return null;
     const report = (tables.reports ?? []).find((r) => r.assessmentId === assessmentId);
     const email = report && parentEmail({ report: report.id, email: "parent" });
-    // A claim that is held, sent or unknown: never again. Released (refused) or never claimed: free.
     if (report && email && email.state !== "refused") return null;
     if (finished > at - policy.emailAgeMs && !testFamilies.includes(a.parentId) && !team.includes(a.parentId)) return "send";
     return report ? null : "build";
@@ -127,7 +115,6 @@ export function memoryReportRetryStore(
     },
   };
 
-  /** The row while this claim still holds it. */
   function held(handle: string): MemoryRetryRow | null {
     const [id, at] = handle.split("@");
     const row = rows.get(id);

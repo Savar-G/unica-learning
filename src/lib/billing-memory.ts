@@ -1,10 +1,3 @@
-// The billing module's store and provider (src/lib/billing.ts) in memory, for tests. The store keeps the database's
-// guards: every read is filtered by the signed-in parent, and the card order and the plan record are the rules of
-// record_card_update, settle_card_update, card_check_rows and the plan start functions of migration plan_starts, on the clock of Date.now. The
-// provider keeps Stripe's rules as the live provider reads them: invoices belong to a customer, a read of a whole list either
-// answers or throws, a card update session names the row and the customer it was made for, and only a plan that can still charge
-// takes a new default card. `stripe` is a real Stripe client over the same memory, so startPlan (src/lib/stripe.ts) runs on what a
-// card update left behind.
 import Stripe from "stripe";
 import { CardWriteRefused, PLAN_KEY_MS, type CardRow, type CardState, type PlanStart } from "@/lib/card-reconcile";
 import { RUNNING_PLAN } from "@/lib/parent-plan";
@@ -14,7 +7,6 @@ export interface MemoryBillingChild {
   parentId: string;
   childId: string;
   firstName: string;
-  /** The child's card_setups row, or null when the parent never chose a plan for this child. */
   card: { id: string; customer: string | null; saved: boolean } | null;
 }
 
@@ -26,7 +18,6 @@ export interface MemorySubscription {
   startKey?: string | null;
 }
 
-/** A saved payment method of a customer. Stripe lists the newest first. */
 export interface MemoryPaymentMethod {
   id: string;
   type: string;
@@ -34,16 +25,13 @@ export interface MemoryPaymentMethod {
 
 type Operation = "family" | "card" | "invoices" | "create" | "read" | "state" | "setDefault" | "record" | "settle" | "rows" | "note" | "admit" | "finish" | "planEmail" | "alert";
 
-/** One child_card_updates row. */
 export interface MemoryCardRow {
   sessionId: string | null;
   created: number | null;
   paymentMethod: string | null;
   applied: boolean;
   needsRepair: boolean;
-  /** When the card changed: updated_at. */
   changedAt: number;
-  /** When the sweep last looked: reconciled_at. */
   checkedAt: number | null;
 }
 
@@ -51,30 +39,21 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
   children: MemoryBillingChild[];
   invoices?: Record<string, ProviderInvoice[]>;
   subscriptions?: MemorySubscription[];
-  /** Each customer's saved payment methods, newest first. */
   paymentMethods?: Record<string, MemoryPaymentMethod[]>;
-  /** Each customer's invoice_settings.default_payment_method. */
   customerDefaults?: Record<string, string>;
 }) {
   const sessions = new Map<string, CardUpdateSession>();
   const created: CardUpdateRequest[] = [];
-  /** One row per child: child_card_updates. */
   const updates = new Map<string, MemoryCardRow>();
-  /** public.plan_starts: each card setup's records, oldest generation first. Never cleared. */
   const planStarts = new Map<string, PlanStart[]>();
   const familyWindows = new Map<string, { child: string; key: string; end: string | null; confirmed: boolean }>();
   const childPrices = new Map<string, { monthly: number; key: string; confirmed: boolean }>();
-  /** Who closed a record: plan_starts.ended_by. */
   const endedBy = new Map<string, string>();
   const newestStart = (cardId: string) => planStarts.get(cardId)?.at(-1) ?? null;
   const startOf = (cardId: string, generation: number) => planStarts.get(cardId)?.find((s) => s.generation === generation);
-  /** A Customer's card writes are counted. */
   const calls: Record<Operation, number> = { family: 0, card: 0, invoices: 0, create: 0, read: 0, state: 0, setDefault: 0, record: 0, settle: 0, rows: 0, note: 0, admit: 0, finish: 0, planEmail: 0, alert: 0 };
-  /** Cards whose subscription write Stripe refuses, after the Customer's write landed. */
   const refuseOnSubscription = new Set<string>();
-  /** Payment methods removed from their customer (a refused report card, UNI-360). */
   const detached = new Set<string>();
-  /** A detach that fails: "error" answers 500; "refused" answers Stripe's 400 and the card stays; "raced" removes the method first (another path), then answers Stripe's 400. */
   const failDetach = new Map<string, "error" | "refused" | "raced">();
   const ownerOf = (method: string) => Object.entries(paymentMethods).find(([, list]) => list.some((m) => m.id === method))?.[0] ?? null;
   const detach = (method: string) => {
@@ -82,11 +61,8 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
     if (owner) paymentMethods[owner] = paymentMethods[owner].filter((m) => m.id !== method);
     detached.add(method);
   };
-  /** Set an operation's error to make every call of it throw, as a database or Stripe error would. */
   const fail: Partial<Record<Operation, Error>> = {};
-  /** Customers whose invoice read throws, as one customer's page failing would. */
   const failInvoicesOf = new Set<string>();
-  /** Runs inside the next card write, before it lands, as a second return that overtakes this write would. */
   let duringNextWrite: (() => Promise<void>) | null = null;
   const begin = (operation: Operation) => {
     calls[operation]++;
@@ -364,14 +340,12 @@ export function memoryBilling({ children, invoices = {}, subscriptions = [], pay
     updates,
     planStarts,
     endedBy,
-    /** The parent finishes Stripe's page: the session now holds the card, and it is the customer's newest. */
     complete(id: string, paymentMethod: string, type = "card") {
       const session = sessions.get(id);
       if (!session) throw new Error("No such session");
       session.paymentMethod = paymentMethod;
       (paymentMethods[session.customer] ??= []).unshift({ id: paymentMethod, type });
     },
-    /** A session made by someone else, on another customer. */
     addSession(session: CardUpdateSession) {
       sessions.set(session.id, session);
     },

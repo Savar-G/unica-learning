@@ -21,7 +21,7 @@ it("binds a child's code to that child, and cannot use it to delete the family",
     send: async (message) => { mail.push(message); return { status: "sent", emailId: "sent" }; },
   });
   expect(mail[0].subject).toContain("delete one child");
-  expect(mail[0].text).toContain("Your account and other children stay");
+  expect(mail[0].text).toContain("Your account and your other children stay");
   expect(await codeProof(codes, PARENT, EMAIL)("123456")).toBe("wrong");
   expect(await codeProof(codes, PARENT, EMAIL, { child: PARENT })("123456")).toBe("wrong");
   expect(await codeProof(codes, PARENT, EMAIL, action)("123456")).toBe("ok");
@@ -29,7 +29,6 @@ it("binds a child's code to that child, and cannot use it to delete the family",
 });
 
 function harness(over: Partial<MemoryFamily> = {}, seams: Partial<DeleteCodeSeams> = {}) {
-  // family.time is the database's clock. Asking for a code and checking it use no other clock.
   const family = memoryFamily({ time: 1_000_000, ...over });
   const store = memoryDeleteStore(family);
   const mail: EmailMessage[] = [];
@@ -38,7 +37,6 @@ function harness(over: Partial<MemoryFamily> = {}, seams: Partial<DeleteCodeSeam
   let readDelay = 0;
   const stored = memoryDeleteCodes(family);
   const shared: DeleteCodeSeams = {
-    // The read answers, then the answer takes readDelay to arrive.
     codes: { ...stored, read: async (parent) => { const answer = await stored.read(parent); family.time += readDelay; return answer; } },
     store, configProblem: () => null,
     newCode: () => String(100_000 + ++codes),
@@ -65,7 +63,7 @@ describe("asking for a code", () => {
     expect(await h.ask()).toEqual({ ok: true, sentTo: EMAIL, unsure: false });
     expect(h.mail).toHaveLength(1);
     expect(h.mail[0].to).toBe(EMAIL);
-    expect(h.mail[0].sender).toEqual({ to: "parent" });
+    expect(h.mail[0].sender).toEqual({ to: "parent", from: "results-founders" });
     const code = h.codeIn(h.mail[0]);
     expect(JSON.stringify(h.family.code)).not.toContain(code);
     expect(h.family.code?.hash.startsWith("scrypt$")).toBe(true);
@@ -118,7 +116,6 @@ describe("asking for a code", () => {
     expect(h.mail).toHaveLength(6);
   });
   it("answers with the later time when both limits are full, as the next send needs both to have room", async () => {
-    // Three sends, a gap, three more: the hour has room again 60 minutes after the fourth, but the day has none until the first leaves it.
     const day = harness();
     const start = day.now;
     for (const minutes of [0, 1, 2, 61, 62, 63]) { day.at(start + minutes * MINUTE); expect((await day.ask()).ok).toBe(true); }
@@ -129,7 +126,6 @@ describe("asking for a code", () => {
     day.at(start + DELETE_CODE_POLICY.dayMs);
     expect((await day.ask()).ok).toBe(true);
 
-    // The other order: the day has room first, and the hour is the later time.
     const hour = harness();
     const first = hour.now;
     for (const minutes of [0, 60, 120, 1390, 1400, 1410]) { hour.at(first + minutes * MINUTE); expect((await hour.ask()).ok).toBe(true); }
@@ -168,21 +164,25 @@ describe("asking for a code", () => {
 });
 
 describe("the email", () => {
-  const { subject, text, html } = deleteCodeEmail("123456");
-  it("says what it is for and keeps the code out of the subject", () => {
-    expect(subject).toMatch(/delete/i);
-    expect(subject).not.toContain("123456");
-    expect(text).toContain("123456");
-    expect(html).toContain("123456");
-    expect(text).toMatch(/10 minutes/);
-    expect(text).toMatch(/cannot undo/);
-  });
-  it("says what to do when the parent did not ask, in both versions", () => {
-    for (const body of [text, html]) {
-      expect(body).toMatch(/did not ask/);
-      expect(body).toMatch(/change your password/i);
-      expect(body).toContain("contact@unicalearning.com");
-    }
+  describe.each([["family", false], ["child", true]] as const)("%s deletion", (_label, child) => {
+    const { subject, text, html } = deleteCodeEmail("123456", child);
+    it("says what it is for and keeps the code out of the subject", () => {
+      expect(subject).toMatch(/delete/i);
+      expect(subject).not.toContain("123456");
+      expect(text).toContain("123456");
+      expect(html).toContain("123456");
+      expect(text).toMatch(/10 minutes/);
+      expect(text).toMatch(/can't undo/);
+      expect(text).toContain("It ends in 10 minutes and works once.\n\n123456\n\nThank you,\nCedric and Savar");
+      expect(html).not.toContain('href=');
+    });
+    it("says what to do when the parent did not ask, in both versions", () => {
+      for (const body of [text, html]) {
+        expect(body).toMatch(/If this wasn/);
+        expect(body).toMatch(/change your password/i);
+        expect(body).toContain("contact@unicalearning.com");
+      }
+    });
   });
 });
 
@@ -260,7 +260,6 @@ describe("checking a code", () => {
 });
 
 describe("an app clock that is wrong", () => {
-  // The harness's database clock stays at family.time. Only the app's Date moves.
   const appClockAt = (time: number) => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(time); };
   afterEach(() => { vi.useRealTimers(); });
 

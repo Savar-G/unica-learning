@@ -10,9 +10,6 @@ import { evaluateWorkbookProgressSources, loadWorkbookProgressSources, type Froz
 import { expectedItems } from "./scan-observation";
 import { previewSourceFixture, previewActor } from "./workbook-progress-source.fixture";
 
-// #472 Book 1 baseline to book 2 preview, through the public interfaces, on a synthetic first book made by the real job.
-// Each case names what would disprove it.
-
 const SELECTION = { unit: "1.1", skill: "1.1-count-to-20", step: 1 };
 const STEP2 = { unit: "1.1", skill: "1.1-count-to-20", step: 2 };
 let made: Awaited<ReturnType<typeof jobBook>>;
@@ -26,7 +23,6 @@ beforeAll(async () => {
 const fresh = () => structuredClone(pristine);
 const selected = (b: FrozenSourceBook, s = SELECTION, days = [1, 2, 3, 4, 5, 6, 7]) => printedItems(b)
   .filter(e => e.mastery.eligible && e.teaching?.itemStep && e.teaching.itemStep.skill === s.skill && e.teaching.itemStep.step === s.step && days.includes(e.day));
-/** Marks the selected Day 1-7 items: the first `right` right, the rest wrong; `skip` left unmarked. */
 function marked(right: number, o: { skip?: number; s?: typeof SELECTION } = {}) {
   const b = fresh(), items = selected(b, o.s);
   items.slice(0, items.length - (o.skip ?? 0)).forEach((e, i) => mark(b, e, i < right ? "right" : "wrong"));
@@ -114,7 +110,6 @@ describe("book 2 preview from the baseline", () => {
     expect(r.baseline).toMatchObject({ id: baseline.id, draftRevision: 2, planningKind: "prospective-capture" });
   });
   it("one saved mark changes what the planner sees and plans (#870)", async () => {
-    // Wrong if: the preview plans from anything but the frozen saved marks, so one changed mark leaves the plan the same.
     const { b, items } = marked(0);
     b.items = []; b.events = [];
     const right = Math.ceil(items.length * 0.9);
@@ -200,7 +195,6 @@ describe("book 2 preview from the baseline", () => {
     const r = complete(await preview(b, tries));
     expect(r.held.secondTries.map(h => h.reason).sort()).toEqual(["after-cutoff", "version-after-cutoff"]);
     expect(r.held.changes).toBe(1);
-    // A mark first read after the cutoff cannot prove what the item was at the cutoff: refused, not guessed.
     const lateMark = marked(1000, { skip: 1 }).b;
     mark(lateMark, selected(lateMark).at(-1)!, "right", late);
     expect(reason(await preview(lateMark))).toBe("history-unproved-past-state");
@@ -253,14 +247,12 @@ describe("refusals: any proof incomplete or in conflict", () => {
     expect(other.ok).toBe(true);
     const { b } = marked(1000);
     expect(reason(await preview(b, [], { rec: other.ok ? other.record : record }))).toBe("baseline-owner");
-    // A step the book never printed is refused by the catalog before any baseline proof.
     await expect(preview(b, [], { s: { unit: "1.1", skill: "1.1-count-to-20", step: 4 } })).rejects.toThrow("invalid-source");
     const two = { ...frozenOf(b, record), books: [b, { ...structuredClone(b), book: { ...b.book, id: id(0xbb), number: 2 } }] };
     await expect(evaluateBook1Preview(requestOf(b, SELECTION), two)).rejects.toThrow();
   });
   it("refuses a cutoff before the boundary, an incomplete ledger and unlinked or stale second tries", async () => {
     const { b } = marked(Math.ceil(selected(fresh()).length * 0.8));
-    // A cutoff before the boundary is before delivery too: the catalog refuses it. The ledger refuses it on its own.
     await expect(preview(b, [], { cutoff: Date.parse(BOUNDARY) - 1 })).rejects.toThrow("invalid-source");
     const f = frozenOf(b, record);
     expect(readBook1Corrections({ sources: f.book1!.corrections, baselineId: baseline.id, parentId: PARENT, childId: CHILD, workbookId: b.book.id,

@@ -1,6 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-// The route and the store (src/lib/workbook-instructions-store.ts) together, on a service client in memory.
 const fake = vi.hoisted(() => ({
   admin: true as boolean, fail: false,
   children: new Map<string, { parent_id: string }>(),

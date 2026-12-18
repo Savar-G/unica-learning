@@ -1,5 +1,3 @@
-// A region pack draft can name school conventions for authors. The working copy keeps them; the story filler uses the
-// units, coins and spelling of the frozen pack.
 import { isRecord } from "../shapes/shape";
 import type { StoryBank } from "./types";
 
@@ -32,7 +30,6 @@ export function packConventionProblems(packs: unknown): string[] {
   });
 }
 
-/** Profiles and story units needed by a full level with word problems. */
 export function launchPackProblems(stories: StoryBank | null, packs: unknown): string[] {
   if (!stories) return [];
   const drafts = new Map(packRecords(packs).map((pack) => [pack.id, pack]));

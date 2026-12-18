@@ -1,8 +1,3 @@
-// #856: a labelled set of real phone photos of one printed book, made ready for the photo check the way the app makes
-// them. Each photo goes through the upload's own reading (normalizeScanPhoto: the page code, and an open book split into
-// its two pages, as the upload route does) and then the crop job itself (runScanCrops, with its sheet check against the
-// book's other pages of the same kind) on the in-memory store. Only a page the job makes ready has a straightened page,
-// which is what the photo check is asked about in the app. Nothing here reads or writes a database or Storage.
 import { runScanCrops, scanPartPath, STRAIGHT_PART } from "@/lib/scan-crops";
 import { memoryScanCropStore } from "@/lib/scan-crops-memory";
 import type { CropQuestion } from "@/lib/scan-calibration";
@@ -13,17 +8,11 @@ import { sha256Hex, storedPrintContract } from "@/lib/workbook-print-contract";
 
 export interface BookSetPage {
   number: number;
-  /** Pages of the same kind and size are the near twins the sheet check compares against. */
   pageType: string;
   qrToken: string;
   image: { width: number; height: number };
-  /**
-   * The page's stored print contract, as `workbook_pages.print_contract` holds it. Null for a page that is only a near
-   * twin for the sheet check: a photo of it is refused as "no-contract".
-   */
   printContract: unknown;
   questions: CropQuestion[];
-  /** The printed page image at the stored size. */
   printed: Uint8Array;
 }
 
@@ -32,31 +21,21 @@ export interface BookSetBook { workbookId: string; printedRevision: string; page
 export interface BookSetPhoto { id: string; kind: PhotoKind; bytes: Uint8Array }
 
 export interface BookSetResult {
-  /** The photo's id; a page of a two-page photo adds `-a` or `-b`. */
   id: string;
-  /** The id of the photo it came from. */
   photo: string;
   kind: PhotoKind;
   page: number | null;
   status: "ready" | "refused";
-  /** Why it is refused: the upload's error ("qr", "image", "size", "page": a code that is not this book's) or the crop job's refusal. */
   reason: string | null;
-  /** The straightened page the crop job stored, for a ready page. */
   straight: Uint8Array | null;
 }
 
-/** A label: one of clear, blurry, glare, shadow, faint. */
 export function photoKind(label: string): PhotoKind {
   const k = label.trim().toLowerCase();
   if (k === "clear" || (PHOTO_PROBLEMS as readonly string[]).includes(k)) return k as PhotoKind;
   throw new Error(`unknown label ${JSON.stringify(label)}`);
 }
 
-/**
- * The printed image the stored contract fingerprints is the one the renderer stored. A page image made again from the
- * printed PDF at the stored size is the same print, but not the same bytes, so its fingerprint is taken from those bytes.
- * The contract's marks, coordinates and size stay as stored.
- */
 async function contractFor(book: BookSetBook, page: BookSetPage) {
   const stored = storedPrintContract(page.printContract, { workbookId: book.workbookId, page: page.number, image: page.image });
   if (!stored) throw new Error(`page ${page.number}: the stored print contract does not read`);
@@ -67,8 +46,6 @@ const PARENT = "00000000-0000-4000-8000-000000000856";
 const jobToken = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
 export async function bookSet(book: BookSetBook, photos: readonly BookSetPhoto[], o: { sheetCheckMs?: number } = {}): Promise<BookSetResult[]> {
-  // The fingerprint is taken from the given image (contractFor), so the image must at least be the page it is filed under:
-  // its own code must name that page. A page image filed under the wrong page would otherwise pass unnoticed.
   for (const p of book.pages) {
     const token = await normalizeScanPhoto(p.printed).then((n) => n.token, () => null);
     if (token !== p.qrToken) throw new Error(`page ${p.number}: its printed image shows ${token === null ? "no page code" : "another page's code"}`);

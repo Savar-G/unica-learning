@@ -1,4 +1,3 @@
-// No keychain access, rendering, generator or implicit inference. --estimate is offline.
 import { flushAiUsage } from "@/lib/ai-usage";
 import { mkdir, readFile, readdir } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -67,7 +66,6 @@ export async function main() {
     await durableJson(resolve(out, "report.json"), { run, syntheticOnly: true, realHandwritingProven: false, settings: COMPARISON_SETTINGS, deferralPolicy: COMPARISON_DEFERRAL_POLICY, measuredMicros: reports.reduce((sum, r) => sum + (r.measuredMicros ?? 0), 0), heldMicros: reports.reduce((sum, r) => sum + r.heldMicros, 0), reports, blockedOrIncomplete: reports.filter(r => r.status !== "tested"), cheapestMeasuredPassing: cheapestPassing(reports), selectionScope: "fully-tested-passing-available-pairs-with-fully-measured-cost-only", productionSwitch: "blocked-until-explicit-host-policy-choice", evidence: history });
   };
   if (values.report) { await writeReport(); console.log(resolve(out, "report.json")); return; }
-  // Check unresolved local liability before any configuration or paid dispatch.
   const records = await readRecords();
   const priorResults = recoverComparisonResults(records, await readResults(), manifest, history, run, selected);
   assertSelectedComparisonResults(priorResults, selection ?? selectedIds);
@@ -84,7 +82,6 @@ export async function main() {
   if (values.preflight) { await save(blocks, null); console.log(resolve(out, "preflight.json")); return; }
   const maxUsd = Number(values["max-usd"]);
   if (!Number.isFinite(maxUsd) || maxUsd <= 0 || maxUsd > 15 || !Number.isSafeInteger(maxUsd * 1e6)) throw new Error("--run requires --max-usd greater than 0 and at most 15");
-  // Credential lookup occurs only in explicit --run, after synthetic and resume validation.
   if (!process.env.SCAN_MARKING_OPENROUTER_API_KEY?.trim() || !process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()) throw new Error("dedicated-marking-and-ledger-credentials-required");
   const budget = rpcEvaluationBudget("https://cdjobwsyzndtltzfpyqa.supabase.co", process.env.SUPABASE_SERVICE_ROLE_KEY), journal = fileJournal(journalDir);
   for (let n = 0; n < states.length; n++) {
@@ -93,7 +90,6 @@ export async function main() {
     const refreshed = await budget.refresh({ approved: prior.evidence, current: state.evidence, maximumMicros: state.maximumMicros });
     if ("refused" in refreshed) states[n] = { model: state.model, status: "blocked", reason: refreshed.refused };
   }
-  // A saved model block is persistent for this run. It never authorizes retry of an omitted or refused attempt.
   states = states.map(s => blocks.has(s.model) ? { model: s.model, status: "blocked", reason: blocks.get(s.model)! } : s);
   try {
     await runComparisonMatrix({ run, manifest, preflight: states, history, results: priorResults, records, models: selected, maxRunMicros: Math.floor(maxUsd * 1e6), maxAttempts, save, wait: ms => new Promise(resolve => setTimeout(resolve, ms)),
