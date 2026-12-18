@@ -1,9 +1,10 @@
-import { answerLine, type Answer, type FlowToken, type StoryFace, type Step } from "../contract";
+import { answerLine, tokenText, type Answer, type FlowToken, type StoryFace, type Step } from "../contract";
 import { pick, seedFrom } from "../hash";
 import { choosePhrasing, fill, PLACEHOLDER } from "../themes/fill";
 import { eachChoice, rangeCount, rangeValue, widestValues } from "../themes/ranges";
 import { solveStory, type StoryExpr } from "../themes/fraction-story";
 import { rationalSlot } from "../themes/rational-story";
+import { slashStoryFractions, storyFractionGlyph } from "../themes/solver";
 import type { DefinedQuestion, RegionPack, Scenario, SlotRange } from "../themes/types";
 import { isExactly, isRecord, type Item, type Shape } from "./shape";
 
@@ -125,7 +126,9 @@ export const storyShape: Shape<StoryLimits, StoryQuestion> = {
   steps(question) {
     const solved = solveStory(question.solver, valuesOf(question));
     if (!solved.ok) throw new Error(`the question "${question.question}" cannot be solved: ${solved.problem}`);
-    const lines: Step[] = solved.lines.map((text) => ({ text, marks: [] }));
+    const slash = !("rational" in question.solver || "fractionSum" in question.solver)
+      && question.tokens.some(token => token.kind === "math" && storyFractionGlyph(tokenText(token)));
+    const lines: Step[] = solved.lines.map(text => ({ text: slash ? slashStoryFractions(text) : text, marks: [] }));
     return [...lines, { text: answerLine(answerOf(question)), marks: [] }];
   },
   difficulty: (question) => question.difficulty,

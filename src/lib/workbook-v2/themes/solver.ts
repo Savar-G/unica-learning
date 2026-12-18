@@ -9,6 +9,13 @@ export type Expr =
 
 const OPERATIONS: readonly string[] = ["+", "-", "×", "÷", "remainder"];
 const FRACTIONS: Readonly<Record<string, string>> = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
+
+export const storyFractionGlyph = (token: string): string | undefined =>
+  Object.hasOwn(FRACTIONS, token) ? FRACTIONS[token] : undefined;
+
+export const slashStoryFractions = (line: string): string =>
+  line.replace(/[½¼¾]/g, glyph => Object.keys(FRACTIONS).find(key => FRACTIONS[key] === glyph) ?? glyph);
+
 const MAX_NUMBER = 1000;
 const MAX_OPERATIONS = 4;
 

@@ -4,6 +4,7 @@ import { canonicalJson } from "../hash";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { expressionFace, gcd, lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
+import { isRecord } from "../shapes/shape";
 import type { StoryQuestion } from "../shapes/story";
 import { hasStoryMultiplicationOrDivision } from "../themes/fraction-story";
 import { commonDenominator, commonDenominatorLimit, commonDenominatorProblem } from "./common-denominator";
@@ -271,6 +272,14 @@ export function identityExerciseProblem(face: Face, sameValueDivision = true): s
   return rewriteParts(face, false).some(({ denominator, target }) => denominator === target) ? "has an identity rewrite" : null;
 }
 
+function isLevelSixSimplifyFirst(sheet: SnapshotSheet, side: SnapshotSide, shape: string): boolean {
+  if (sheet.topic.code !== "6-1" || shape !== "frac.to-mixed") return false;
+  const rowId = sheet.id === "l6-t01-s07" ? side === sheet.front ? "a-practice-1" : "b-practice-2"
+    : sheet.id === "l6-t01-s08" && side === sheet.back ? "b-review-1" : null;
+  return rowId !== null && side.rows.some(row => row.id === rowId && row.shape.id === shape
+    && isRecord(row.limits) && row.limits.reduces === "only");
+}
+
 export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape: string, face: Face, question?: unknown): string | null {
   if (face.kind === "story" && face.tokens.some(token => /[¼½¾⅐-⅞]/.test(tokenText(token)))) return "must write story fractions with a slash";
   const identity = identityExerciseProblem(face, sheet.topic.code.startsWith("5-"));
@@ -292,7 +301,7 @@ export function exerciseProblem(sheet: SnapshotSheet, side: SnapshotSide, shape:
   const common = (linked ?? rewriteDenominators)?.reduce(lcm, 1) ?? commonDenominator(face, question);
   const commonProblem = commonDenominatorProblem(sheet, common);
   if (commonProblem) return commonProblem;
-  if (!reductionShapes.has(shape) && hasUnreducedSource(face, expression)) {
+  if (!reductionShapes.has(shape) && hasUnreducedSource(face, expression) && !isLevelSixSimplifyFirst(sheet, side, shape)) {
     return rewrites.length ? "starts a rewrite with a fraction that is not in simplest form" : "starts with a fraction that is not in simplest form";
   }
   if (text) {
