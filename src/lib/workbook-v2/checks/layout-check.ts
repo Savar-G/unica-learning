@@ -6,6 +6,7 @@ import { tailOf } from "./blank";
 import { finder, placeNamer, withoutPage, BOOK_PLACE, NONE, pagePlace, type BookFinding } from "./findings";
 import { flowProblems, mathProblem, textProblem } from "./fit";
 import { pageImageProblems } from "./images";
+import { answerGapProblems } from "./compact-answer-gaps";
 import { checkPage, regionName } from "./page-rules";
 import { checkPdf } from "./pdf";
 import { checkPlaces } from "./place-value";
@@ -20,6 +21,7 @@ export interface LayoutCheckInput {
   items: readonly BookItem[];
   drawn: Rendering;
   wholeBook: boolean;
+  compactAnswerClearance?: true;
 }
 
 export function pageCountFindings(pages: readonly PageModel[], wholeBook: boolean): BookFinding[] {
@@ -36,7 +38,7 @@ function checkPageCount(pages: readonly PageModel[], wholeBook: boolean, tell: R
   if (wholeBook && total % PAGES_A_FOLD !== 0) tell("page-count", BOOK_PLACE, `${counted}, which is not a multiple of ${PAGES_A_FOLD}`);
 }
 
-export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput): BookFinding[] {
+export function checkLayout({ pages, items, drawn, wholeBook, compactAnswerClearance }: LayoutCheckInput): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("layout", found);
   checkPageCount(pages, wholeBook, tell);
@@ -49,6 +51,11 @@ export function checkLayout({ pages, items, drawn, wholeBook }: LayoutCheckInput
   const placed = placeTexts(pages, drawn.texts);
   for (const problem of [...placed.problems, ...checkPositions(pages, drawn.positions)]) tell("fit", named(problem), problem);
   for (const { page, problem } of drawnRowProblems(pages, placed)) tell("fit", pagePlace(page), problem);
+  if (compactAnswerClearance) {
+    for (const { page, region, gap } of answerGapProblems(placed)) {
+      tell("fit", pagePlace(page, tailOf(region.id)), `the equals sign leaves ${gap.toFixed(2)} points before the answer box and needs the compact gap`);
+    }
+  }
   for (const one of placed.texts) {
     const problem = textProblem(one);
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the text "${one.ink.text}" of ${regionName(one.region)} ${problem}`);

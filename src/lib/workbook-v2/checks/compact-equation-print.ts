@@ -8,25 +8,28 @@ export function matchesEquationLabelGap(label: Rect, x: number): boolean {
   return Math.abs(x - right(label) - REFERENCE_LABEL_GAP.equation) <= REFERENCE_LABEL_GAP.tolerance;
 }
 
-export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false): void {
+export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false, stackedWorking = false): void {
   const mark = label?.ink[0];
   const last = question.ink.at(-1);
   if (mark?.kind !== "text" || mark.role !== PRINTED_ROLES.tokens ||
       right(mark.rect) + WORKSHEET_MATH_GAP - EPSILON > question.rect.x ||
-      question.ink.some(mark => mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens)) {
+      question.ink.some(mark => !(stackedWorking && mark.kind === "fill") && (mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens))) {
     tell(`question ${number} must use the worksheet maths type and leave at least four points after its label`);
   }
-  if (leftAnchored && mark && !matchesEquationLabelGap(mark.rect, question.ink[0]?.rect.x ?? Infinity)) {
+  const x = question.ink[0]?.rect.x ?? Infinity;
+  if (leftAnchored && mark && !matchesEquationLabelGap(mark.rect, x)) {
     tell(`question ${number} must start ${REFERENCE_LABEL_GAP.equation} points after its label`);
   }
   const axis = answer && answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const folded = (isWorkingMath(template) || template === WORKING_MIXED) && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
+  const gap = last?.kind === "text" && stackedWorking && last.text.endsWith("=") ? WORKSHEET_MATH_GAP : worksheetAnswerGap(last?.kind === "text" ? last.text : "");
   const legacyMixed = answer && template === MIXED_DIVISION_TEMPLATE && near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x);
   if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !leftAnchored && !near(right(question.rect), right(last.rect))) ||
-      (leftAnchored ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
-        : !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x))))) {
+      (leftAnchored ? right(last.rect) + gap > answer.x + EPSILON
+        : !near(right(last.rect) + gap, answer.x))))) {
     tell(`question ${number} must clear its answer column`);
   }
+  if (stackedWorking && question.ink.some(mark => mark.kind === "fill")) return;
   if (axis !== undefined && folded) {
     if (!mark || !last || !near(worksheetMathBaseline(last.rect), axis) ||
       question.ink.slice(0, -1).some(ink => !near(worksheetMathBaseline(ink.rect), worksheetMathBaseline(mark.rect)))) {

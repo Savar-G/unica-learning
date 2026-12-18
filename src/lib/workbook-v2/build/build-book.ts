@@ -13,13 +13,14 @@ import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { levelFivePages } from "../layout/level-five-pages";
+import { levelSixPages } from "../layout/level-six-pages";
 import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { TEMPLATES } from "../layout/templates";
 import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
-import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
+import { bookInputHash, LEVEL_5_PAGE_LAYOUT, LEVEL_6_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
@@ -63,6 +64,7 @@ async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ 
 export interface BookPlan {
   ok: true;
   levelFiveLayout?: true;
+  compactAnswerClearance?: true;
   bookId: string;
   snapshot: { id: string; hash: string };
   inputHash: string;
@@ -167,7 +169,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
+  const levelSix = book.pageLayout === LEVEL_6_PAGE_LAYOUT;
   const presented = levelFive ? levelFivePages(sheets, templates)
+    : levelSix ? levelSixPages(sheets)
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
   const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
@@ -176,7 +180,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
-    ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
+    ok: true, ...(levelFive && { levelFiveLayout: true as const }), ...(levelSix && { compactAnswerClearance: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
     source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({ sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}) })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
@@ -188,7 +192,7 @@ export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: 
 }
 
 export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCheckOptions, shapes: ShapeLibrary = SHAPES): BookCheckInput {
-  return { ...plan.source, items: plan.items, pages: plan.pages, drawn, shapes, ...options };
+  return { ...plan.source, items: plan.items, pages: plan.pages, drawn, shapes, compactAnswerClearance: plan.compactAnswerClearance, ...options };
 }
 
 export async function buildBook(

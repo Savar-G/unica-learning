@@ -11,7 +11,8 @@ import { readHistory, type BookHistory } from "./book-history";
 export interface BookSheet { sheet: SnapshotSheet; attempt: number; qr: Record<Side, string>; startsDay: boolean; pins?: Record<Side, PinnedQuestion[]>; practice?: true }
 export const LEVEL_5_PAGE_LAYOUT = "level-5-compact" as const;
 export const REFERENCE_PAGE_ALIGNMENT = "reference-alignment" as const;
-export type BookPageLayout = typeof LEVEL_5_PAGE_LAYOUT | typeof REFERENCE_PAGE_ALIGNMENT;
+export const LEVEL_6_PAGE_LAYOUT = "level-6-print" as const;
+export type BookPageLayout = typeof LEVEL_5_PAGE_LAYOUT | typeof REFERENCE_PAGE_ALIGNMENT | typeof LEVEL_6_PAGE_LAYOUT;
 
 export interface BookRequest { pageLayout?: BookPageLayout; bookId: string; childId: string; sheets: BookSheet[]; dayPlan?: DayPlan; stories: StoryChoice | null; history: BookHistory | null }
 
@@ -86,7 +87,8 @@ export function readBookRequest(raw: unknown, snapshot: Snapshot): BookRequest |
   });
   r.unique("QR text", sheets.flatMap((s) => [s.qr.front, s.qr.back]), place);
   const { dayPlan, pageLayout } = fields;
-  const supportedLayout = pageLayout === LEVEL_5_PAGE_LAYOUT || pageLayout === REFERENCE_PAGE_ALIGNMENT;
+  const supportedLayout = pageLayout === LEVEL_5_PAGE_LAYOUT || pageLayout === REFERENCE_PAGE_ALIGNMENT
+    || pageLayout === LEVEL_6_PAGE_LAYOUT;
   if (pageLayout !== undefined && (!supportedLayout || composed)) {
     r.problem(place, "the book must use a supported layout, and composed books keep their approved layout");
   }
