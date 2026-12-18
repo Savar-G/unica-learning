@@ -95,12 +95,14 @@ export function SheetEditForm({ view }: { view: SheetEditView }) {
   const [refreshing, start] = useTransition();
   const [busy, setBusy] = useState(false);
   const [{ sides, questions }, setState] = useState(() => startState(view));
+  const [base, setBase] = useState(view);
   const [problems, setProblems] = useState<string[]>([]);
   const [saved, setSaved] = useState<string | null>(null);
   const formKey = String(view.revision);
   const [shownKey, setShownKey] = useState(formKey);
   if (shownKey !== formKey) {
     setShownKey(formKey);
+    setBase(view);
     setState(startState(view));
   }
   const waiting = busy || refreshing;
@@ -113,7 +115,7 @@ export function SheetEditForm({ view }: { view: SheetEditView }) {
 
   async function save() {
     if (waiting) return;
-    const built = editOf(view, sides, questions);
+    const built = editOf(base, sides, questions);
     setSaved(null);
     if (!built.ok) { setProblems([built.problem]); return; }
     setBusy(true);
@@ -220,7 +222,7 @@ export function SheetEditForm({ view }: { view: SheetEditView }) {
       ) : null}
       <div className="sr-form-row">
         <button type="button" className="adm-btn" disabled={waiting} onClick={() => void save()}>Save</button>
-        <button type="button" className="adm-btn is-quiet" disabled={waiting} onClick={() => { setState(startState(view)); setProblems([]); setSaved(null); }}>Undo my edits</button>
+        <button type="button" className="adm-btn is-quiet" disabled={waiting} onClick={() => { setBase(view); setState(startState(view)); setProblems([]); setSaved(null); }}>Undo my edits</button>
       </div>
       {saved ? <p className="adm-sub" role="status">{saved}</p> : null}
       {problems.length > 0 ? (
