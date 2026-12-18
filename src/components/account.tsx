@@ -1,6 +1,5 @@
 "use client";
 
-// Server writes go through /api/account/*; the browser holds only the publishable key and the parent's own session.
 import { interestPickerOpen } from "@/lib/learning-style";
 import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
@@ -26,24 +25,19 @@ import type { RetryTime } from "@/lib/family-time";
 import { FamilyTime as When } from "@/components/family-time";
 import { DESK_HOME } from "@/lib/desk";
 
-// The tags are kept for the tab on whichever page the visitor lands (VisitTags in the root layout), so a parent who
-// browses first, or signs up with Google (and finishes on /account/finish), keeps them.
-
-/** Referrer, UTM tags, click IDs and ad visit ID of this visit, so we know which channel brought each parent. */
 function collectSource() {
   let stored: string | null = null;
   let visitId: string | null = null;
   try {
     stored = sessionStorage.getItem(SOURCE_STORAGE_KEY);
     visitId = sessionStorage.getItem(VISIT_STORAGE_KEY);
-  } catch { /* storage off */ }
+  } catch { }
   return visitSource({ search: window.location.search, referrer: document.referrer, stored, visitId });
 }
 
 export async function post(url: string, body: unknown): Promise<AccountResult> {
   try {
     const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    // 423: the child's desk is open on this device (#301); an old page goes to the desk.
     if (res.status === 423) window.location.replace(DESK_HOME);
     return (await res.json()) as AccountResult;
   } catch {
@@ -102,10 +96,8 @@ function PromoCodeField({ id, value, onChange }: { id: string; value: string; on
   );
 }
 
-/** A new family's first child: no province until the parent chooses one (D-234). */
 const FIRST_CHILD: ChildInput = { firstName: "", grade: 4, province: "" as CurriculumId };
 
-/** `region`: the country and subdivision fields (Add child, UNI-346) in place of the v1 province select. */
 export function ChildFields({ prefix, value, onChange, bad, badProvince, region }: { prefix: string; value: ChildInput; onChange: (c: ChildInput) => void; bad?: boolean; badProvince?: boolean; region?: ReactNode }) {
   return (
     <>
@@ -147,17 +139,6 @@ export function Submit({ busy, children }: { busy: boolean; children: ReactNode 
 
 type SignupErrors = Partial<Record<"name" | "email" | "telephone" | "password" | "child" | "province", boolean>>;
 
-/** What the email-code step shows under the button (#82). */
-/**
- * Password signup (D-082, #82). The parent fills in the form, then proves the email with the one-time code that we
- * email: no account, child or test exists for an address nobody proved. The code signs the parent in on this tab, then
- * /api/account/finish sets the password from the form and writes the parent and the first child. The answer is the same
- * whether or not the email already has an account: the owner of an existing account gets a code too, the code signs
- * them in, and their account stays as it was.
- *
- * `phone` (D-134): the short phone signup. No password: the test happens later on a laptop or tablet,
- * and the sign-in link that /api/account/finish emails to a phone opens it there.
- */
 export function AccountSignup({ phone = false }: { phone?: boolean }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
@@ -173,21 +154,17 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
   const [errors, setErrors] = useState<SignupErrors>({});
   const [failure, setFailure] = useState<AccountError | null>(null);
   const [busy, setBusy] = useState(false);
-  // "form", then "code" once the email is on its way.
   const [step, setStep] = useState<"form" | "code">("form");
   const [code, setCode] = useState("");
   const [note, setNote] = useState<CodeNote>(null);
   const [resending, setResending] = useState(false);
-  // True once this visit has sent a code. Until then the code step does not say that a code was sent.
   const [sentNow, setSentNow] = useState(false);
-  // The email this tab has already proved. A retry after a failed finish then skips the code.
   const [proved, setProved] = useState<string | null>(null);
   const started = useRef(false);
   const cleanEmail = email.trim().toLowerCase();
 
   useEffect(() => {
     if (step === "code") codeInput.current?.focus();
-    // Back on the form after a password Supabase would not take: that field is the one to change.
     else if (proved) form.current?.querySelector<HTMLInputElement>("#a-password")?.focus();
   }, [step, proved]);
 
@@ -198,7 +175,6 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
     markAdStep("form_start");
   };
 
-  /** Writes the family for the proved email: the password from the form, the parent and the first child. */
   const finish = async () => {
     setBusy(true);
     const res = await post("/api/account/finish", {
@@ -219,7 +195,6 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
         setFailure("signed_out");
         return;
       }
-      // A password Supabase will not take: back to the form to choose another. The email stays proved.
       if (res.error === "weak_password" || res.error === "invalid") {
         setFailure(res.error);
         setErrors(res.error === "weak_password" ? { password: true } : {});
@@ -234,7 +209,6 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
       router.replace(res.paused === true ? SIGNUP_PAUSE_PATH : "/account?existing=1");
     } else {
       track("account_created", { curriculum: child.province });
-      // D-325: the goals step comes first, then Parent home.
       router.replace(res.paused === true ? SIGNUP_PAUSE_PATH : goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
     }
     router.refresh();
@@ -264,7 +238,6 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
       return;
     }
     setCode("");
-    // Bots fill every field; show them the next step and send nothing.
     if (website) {
       setStep("code");
       return;
@@ -371,7 +344,6 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
       {failure && (
         <p role="alert" className="acct-alert">
           {failure === "send_failed" ? codeNoteText("send_failed")
-            // The proof was cleared (#121): a new code signs the parent in again, and the entries are still here.
             : failure === "signed_out" ? "Your session ended before we saved your account. Your details are still here. Select Create account, and we will email you a new code."
             : errorText(failure)}
         </p>
@@ -410,10 +382,7 @@ export function AccountSignup({ phone = false }: { phone?: boolean }) {
   );
 }
 
-/**
- * Supabase cannot tell an unknown email from a wrong password, so the "no_match" text names every common cause: an
- * account made with Google has no password, a forgotten password, or no account yet.
- */
+// External (Supabase Auth): returns the same error for an unknown email and a wrong password to prevent account enumeration.
 function signInFailureText(failure: SignInFailure): ReactNode {
   switch (failure) {
     case "too_many":
@@ -425,10 +394,6 @@ function signInFailureText(failure: SignInFailure): ReactNode {
   }
 }
 
-/**
- * Sign-in (#63): Google, email and password, or a code from the email (D-134). The code is for a parent with no password
- * (the short phone signup) and for anyone who prefers it; it also opens the page that a reminder or report link asked for.
- */
 export function SignIn({ googleFailed, next = "/account" }: { googleFailed: boolean; next?: string }) {
   const router = useRouter();
   const [email, setEmail] = useState("");
@@ -468,7 +433,7 @@ export function SignIn({ googleFailed, next = "/account" }: { googleFailed: bool
 
   return (
     <form className="acct-form" onSubmit={submit}>
-      {/* The default return to /account keeps the plain callback URL that the Supabase redirect list already allows. */}
+      {/* External (Supabase Auth): OAuth redirectTo must match the configured redirect allowlist, so default /account omits query parameters. */}
       <GoogleButton next={next === "/account" ? undefined : next} />
       {googleFailed && !failed && <p role="alert" className="acct-alert">We could not sign you in with Google. Try again, or use your email and password.</p>}
       {failed && <p role="alert" className="acct-alert">{signInFailureText(failed)}</p>}
@@ -486,7 +451,6 @@ export function SignIn({ googleFailed, next = "/account" }: { googleFailed: bool
   );
 }
 
-/** The button and the line under it for each start state (#72). `status` goes with test_start_click. */
 function startView(state: Exclude<StartState, { kind: "wait" }>, name: string, when: string): { label: string; note: ReactNode; status: string } {
   switch (state.kind) {
     case "resume":
@@ -502,20 +466,10 @@ function startView(state: Exclude<StartState, { kind: "wait" }>, name: string, w
   }
 }
 
-/**
- * Opens the child's test (#64), in the state the assessment core gives (#72): start, continue an open test until its
- * deadline, finish a test whose answers are all in, start again after a test ran out of time, or wait 30 days after
- * a completed test. `report` is the path of the child's newest report (#65): while the child waits it is the button,
- * and in every other state it stays reachable under the button (spec #54, story 32). `late` (#771, reportLate in
- * src/lib/report-late.ts): the report of the test just done is more than an hour late. `lateShown`: the page already
- * says so (the dashboard's Overview), so this line does not say it again.
- */
 export function StartTest({ childId, name, state, report, when, late = false, lateShown = false }: { childId: string; name: string; state: StartState; report?: string; when: string; late?: boolean; lateShown?: boolean }) {
   const noteId = useId();
   if (state.kind === "wait") {
     if (!report) {
-      // PENDING for Savar (#771): the late line reuses the Overview's words (src/components/parent-overview.tsx) until
-      // he picks the words for Parent home.
       return (
         <span className="small acct-done">
           {lateShown
@@ -550,7 +504,6 @@ export function SignOut() {
   const router = useRouter();
   return (
     <button className="acct-link" type="button" onClick={async () => {
-      // The desk (#301): a restored or old page must not sign the parent out while the child's desk is open.
       if (!(await mayActAsParent())) return;
       await browserClient().auth.signOut();
       router.replace("/sign-in");
@@ -560,7 +513,6 @@ export function SignOut() {
   );
 }
 
-/** Sends one event when the screen first shows, for example to count how many parents reach the phone screen. */
 export function TrackOnce({ event, props }: { event: string; props?: Record<string, string> }) {
   const sent = useRef(false);
   useEffect(() => {
@@ -571,8 +523,6 @@ export function TrackOnce({ event, props }: { event: string; props?: Record<stri
   return null;
 }
 
-// Google sign-in, the phone-to-laptop link and password reset (#63).
-
 const GOOGLE_G = (
   <svg aria-hidden="true" width="18" height="18" viewBox="0 0 48 48">
     <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
@@ -582,10 +532,6 @@ const GOOGLE_G = (
   </svg>
 );
 
-/**
- * Google sign-in. Google returns the parent to /auth/callback, which then opens `next` (default /account); a new parent
- * finishes their account on /account/finish.
- */
 export function GoogleButton({ next }: { next?: string }) {
   const [busy, setBusy] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -593,7 +539,6 @@ export function GoogleButton({ next }: { next?: string }) {
     setBusy(true);
     setFailed(false);
     track("google_start");
-    // An ad test step only on the signup page, not when a parent signs in with Google.
     if (window.location.pathname === "/start") markAdStep("google_start");
     const callback = `${window.location.origin}/auth/callback${next ? `?next=${encodeURIComponent(next)}` : ""}`;
     const { error } = await browserClient().auth.signInWithOAuth({ provider: "google", options: { redirectTo: callback } });
@@ -612,11 +557,6 @@ export function GoogleButton({ next }: { next?: string }) {
   );
 }
 
-/**
- * A parent who signed in for the first time without the signup form (Google, or a password reset link) gives the rest of
- * the details. Finishing gives the account a new password that nobody knows (#82), so a parent without Google chooses
- * the password here (`needsPassword`); a Google parent signs in with Google.
- */
 export function FinishAccount({ name: googleName, email, needsPassword }: { name: string; email: string; needsPassword: boolean }) {
   const router = useRouter();
   const form = useRef<HTMLFormElement>(null);
@@ -666,7 +606,6 @@ export function FinishAccount({ name: googleName, email, needsPassword }: { name
       return;
     }
     if (!res.existing) track("account_created", { curriculum: child.province, channel });
-    // D-325: the goals step comes first, then Parent home.
     router.replace(res.paused === true ? SIGNUP_PAUSE_PATH : goalsPath(res.linkSent ? "/account?sent=1" : "/account"));
     router.refresh();
   };
@@ -714,7 +653,6 @@ function linkSendText(state: LinkSend): ReactNode {
   return <>We could not send the email. Try again in a moment. If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;
 }
 
-/** Asks the server for a sign-in link email. `body` is { childId } when signed in, or { token } of an old link. */
 function useLinkSend(body: { childId: string } | { token: string }) {
   const [state, setState] = useState<LinkSend>("idle");
   const send = async () => {
@@ -732,7 +670,6 @@ function useLinkSend(body: { childId: string } | { token: string }) {
   return [state, send] as const;
 }
 
-/** On the phone screen: emails the link that opens this child's start screen on a laptop or tablet. */
 export function SendLink({ childId, name, sent }: { childId: string; name: string; sent?: boolean }) {
   const [state, send] = useLinkSend({ childId });
   const shown = state === "idle" && sent ? "sent" : state;
@@ -746,7 +683,6 @@ export function SendLink({ childId, name, sent }: { childId: string; name: strin
   );
 }
 
-/** On a used or expired link: sends a new link to the same parent, for the same child. */
 export function ResendLink({ token }: { token: string }) {
   const [state, send] = useLinkSend({ token });
   if (state === "sent") return <p role="status" className="acct-alert">We sent a new link to your email. Open it on the laptop or tablet your child will use.</p>;
@@ -760,7 +696,6 @@ export function ResendLink({ token }: { token: string }) {
   );
 }
 
-/** Asks Supabase to email a password reset link. The answer is the same whether or not the email has an account. */
 export function ResetRequest({ expired }: { expired: boolean }) {
   const [email, setEmail] = useState("");
   const [state, setState] = useState<"idle" | "busy" | "sent" | "wait" | "bad">("idle");
@@ -776,7 +711,7 @@ export function ResetRequest({ expired }: { expired: boolean }) {
     const { error } = await browserClient().auth.resetPasswordForEmail(email.trim().toLowerCase(), {
       redirectTo: `${window.location.origin}/auth/confirm?next=/account/password`,
     });
-    // Supabase allows one reset email a minute for each address.
+    // External (Supabase Auth): rate-limits password reset emails to one per minute per email address.
     if (error?.status === 429) {
       setState("wait");
       return;
@@ -807,7 +742,6 @@ export function ResetRequest({ expired }: { expired: boolean }) {
   );
 }
 
-/** Sets a new password for the signed-in parent (after the reset link signed them in). */
 export function NewPassword() {
   const router = useRouter();
   const [password, setPassword] = useState("");
@@ -824,7 +758,6 @@ export function NewPassword() {
     }
     setBusy(true);
     setError(null);
-    // The desk (#301): the password change goes straight to Supabase, so it asks first whether the desk is open.
     if (!(await mayActAsParent())) return;
     const { error: updateError } = await browserClient().auth.updateUser({ password });
     if (updateError) {
@@ -856,11 +789,6 @@ export function NewPassword() {
   );
 }
 
-/**
- * Sets or changes the parent's 4-digit PIN (#300). The child's desk asks for it before the child can leave. When a PIN
- * is set (`isSet`), the current one is asked first. The server checks and hashes it; a wrong current PIN counts against
- * the attempt limit, so after five wrong tries the form is refused for 15 minutes.
- */
 export function PinForm({ isSet, next = "/account?pin=1" }: { isSet: boolean; next?: string }) {
   const router = useRouter();
   const [current, setCurrent] = useState("");
@@ -930,7 +858,6 @@ export function PinForm({ isSet, next = "/account?pin=1" }: { isSet: boolean; ne
   );
 }
 
-/** Sends the browser's time zone once when the family has none stored (#330: Maya's week starts on the family's Monday). */
 export function SaveTimeZone() {
   useEffect(() => {
     const timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;

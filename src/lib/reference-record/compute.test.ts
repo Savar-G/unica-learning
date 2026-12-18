@@ -117,7 +117,6 @@ describe("computeExprAnswer", () => {
     expect(
       computeExprAnswer({ kind: "arith", op: "mul", operands: ["unclear", 4] }),
     ).toBeNull();
-    // A decimal operand has no exact binary result, so code gives no answer for it.
     expect(computeExprAnswer({ kind: "arith", op: "add", operands: [0.1, 0.2] })).toBeNull();
     expect(
       computeExprAnswer({
@@ -126,8 +125,6 @@ describe("computeExprAnswer", () => {
         expr: "not_stated",
       }),
     ).toBeNull();
-    // A word problem with a division that is not exact: the wanted form (decimal or remainder)
-    // is not known. An exact division is computed.
     expect(
       computeExprAnswer({ kind: "word", text: "Sample sharing problem", expr: { kind: "arith", op: "div", operands: [7, 2] } }),
     ).toBeNull();

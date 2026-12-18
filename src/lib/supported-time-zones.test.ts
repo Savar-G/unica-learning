@@ -76,7 +76,6 @@ describe("UNI-361 the child's country and subdivision before the v1 province", (
     expect(Object.keys(PROVINCE_ZONES).sort()).toEqual(Object.keys(CA_SUBDIVISIONS).sort());
     expect(Object.keys(US_STATE_ZONES).sort()).toEqual(Object.keys(US_SUBDIVISIONS).sort());
     for (const code of Object.keys(CA_SUBDIVISIONS)) {
-      // The existing Canadian table keeps America/Yellowknife, a supported alias with the same NWT rule as Edmonton.
       expect(normalizeTimeZone(PROVINCE_ZONES[code]), code).not.toBeNull();
       expect(canonical(PROVINCE_ZONES[code]) || PROVINCE_ZONES[code] === "America/Yellowknife", code).toBe(true);
       expect(regionZone("CA", code)).toBe(PROVINCE_ZONES[code]);
@@ -113,7 +112,6 @@ describe("UNI-361 the child's country and subdivision before the v1 province", (
   it("resets a Quebec family's week at its own midnight, not Pacific midnight", () => {
     const quebec = familyZone({ country: "CA", subdivision: "QC", province: "other" });
     expect(quebec).toBe("America/Toronto");
-    // Sunday 9:30 p.m. Pacific is Monday 12:30 a.m. in Quebec: the new week has already started there.
     const at = Date.parse("2026-11-09T05:30:00Z");
     expect(weekOf(at, quebec)).toEqual({ start: "2026-11-09", resetsAt: Date.parse("2026-11-16T05:00:00Z") });
     expect(weekOf(at, familyZone({ province: "other" })).start).toBe("2026-11-02");

@@ -2,9 +2,6 @@ import { contentRulesFor, WORKBOOK_CONTENT_RULES, type WorkbookContentRules } fr
 import { LEVEL_5_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "../workbook-v2/build/book-input";
 import type { CompiledComposition } from "./approved-composition";
 import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
-// What a v2 book job is asked for, checked before anything is written, and the allocation it saves before the build: the
-// workbook id, a QR token for each page and the time, with the engine's input hash. The engine makes no id, token or date;
-// this adapter does, from the clock and random source the job is given.
 import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { isUuid } from "@/lib/workbook-content";
@@ -20,23 +17,17 @@ import { bookLevelName, isLevelName, levelLabel, levelNumber } from "@/lib/workb
 import { approvalForAllocation } from "./allocation-approval";
 import type { AllocationApprovalBinding, AllocationCandidate, AllocationRecord, ApprovalBinding, BookInputJson, PublishRequest } from "./types";
 
-/** The most pages a book may have, and the count a book's pages are a multiple of (architecture 11.3). */
-/** The most pages of a printed book with its cover, and its pages and cover come in sheets of 4 (assemble/plan-book.ts). */
 export const MAX_PAGES = MAX_TOTAL_PAGES;
 export const PAGE_MULTIPLE = 4;
-/** A request key: what the caller keeps to try the same book again. */
 export const REQUEST_KEY = /^[A-Za-z0-9:_-]{8,120}$/;
-/** A QR token of a v2 page: 24 URL-safe characters (18 random bytes). */
 export const V2_QR_TOKEN = /^[A-Za-z0-9_-]{24}$/;
 
-/** Which story pack the publisher requests from the family's mailing address. */
 export function workbookRegionForPostal(postal: string | null): "CA" | "US" | undefined {
   const code = postal?.trim();
   if (code && /^[ABCEGHJ-NPRSTVXY][0-9][A-Z] ?[0-9][A-Z][0-9]$/i.test(code)) return "CA";
   if (code && /^\d{5}(?:-\d{4})?$/.test(code)) return "US";
 }
 
-/** The text of a page's QR code: the desk link of the page, as a v1 page prints it. */
 export const pageLink = (token: string) => `https://unicalearning.com/tutor/p/${token}`;
 
 const hasStoryPacks = (snapshot: unknown): snapshot is Record<string, unknown> =>
@@ -51,7 +42,6 @@ export function familyPackProblem(snapshot: unknown, region: string | undefined)
   }
 }
 
-/** The engine's book request for an allocation. */
 export function bookInput(request: PublishRequest, workbookId: string, qrTokens: readonly string[], history?: BookHistory, familyRegion?: string, composition?: CompiledComposition, contentRules?: WorkbookContentRules): BookInputJson {
   const region = hasStoryPacks(request.snapshot) ? familyRegion ?? request.region : undefined;
   const book: BookInputJson = {
@@ -76,7 +66,6 @@ export function bookInput(request: PublishRequest, workbookId: string, qrTokens:
 
 const isWhole = (v: unknown, min: number, max: number) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 
-/** What is wrong with a request's own fields, or null. The engine checks the snapshot and the sheets. */
 export function requestProblem(r: PublishRequest, legacyMissingReason = false, endsLevel = endsLevelOf(r)): string | null {
   if (typeof r.requestKey !== "string" || !REQUEST_KEY.test(r.requestKey)) return "the request key is not 8 to 120 letters, digits, :, _ or -";
   if (!isUuid(r.childId)) return "the child id is not a UUID";
@@ -110,16 +99,11 @@ export function requestProblem(r: PublishRequest, legacyMissingReason = false, e
     return expected && expected.length === lengths.length && expected.every((n, i) => n === lengths[i])
       ? null : "the days do not match this volume of the schedule";
   }
-  // A book that ends its level may end on a short last day (assemble/plan-book.ts); the level check holds the built book to it too.
   const wrong = wrongDay(lengths, pagesPerDay, endsLevel);
   if (wrong >= 0) return `day ${wrong + 1} has ${lengths[wrong]} ${lengths[wrong] === 1 ? "sheet" : "sheets"}, and at ${pagesPerDay} pages a day this day needs ${sheetsOfDay(wrong, pagesPerDay)} (the last day may have one more, so that the book has an even number of sheets)`;
   return null;
 }
 
-/**
- * Whether a request ends its snapshot's level: its last sheet is the last sheet of the last topic, or the practice-only
- * sheet that only a book that ends its level has (UNI-328), or it takes a queue that has only repeats left.
- */
 function endsLevelOf(r: PublishRequest): boolean {
   const topics = isRecord(r.snapshot) && Array.isArray(r.snapshot.topics) ? r.snapshot.topics : [];
   const ids = topics.flatMap((topic: unknown) => (isRecord(topic) && Array.isArray(topic.sheets) ? topic.sheets : []));
@@ -127,28 +111,21 @@ function endsLevelOf(r: PublishRequest): boolean {
   return last?.reason === "practice" || (r.wholeQueue === true && onlyRepeats(r.sheets)) || (typeof last?.sheetId === "string" && ids[ids.length - 1] === last.sheetId);
 }
 
-/** Only a fixed-pace request may infer its pace from the first day. */
 export const pagesPerDayOf = (r: PublishRequest): number =>
   r.pagesPerDay ?? (r.dayPlan === undefined ? 2 * r.sheets.filter((s) => s.day === 1).length : Number.NaN);
 
-/** Read the configured item limit for the snapshot's level name, including levels that have no pacing policy yet. */
 export function itemsPerBookFor(levelName: string): number {
   return WORKBOOK_1_PACES.find(entry => entry.names.includes(levelName))?.config.maxItemsPerBook ?? DEFAULT_ITEMS_PER_BOOK;
 }
 
 export const reasonsOf = (request: PublishRequest) => request.sheets.map((sheet) => sheet.reason ?? "new");
 
-/**
- * The levels of a snapshot as `workbooks.levels` holds them: a numbered level from 1 to 30 as its number, and Calc 1 or
- * Calc 2, which have no number, as no number (the book then keeps the name, AllocationRecord.levelName). Null otherwise.
- */
 function levelsOf(levelName: string): number[] | null {
   const n = levelNumber(levelName);
   if (n !== null) return n <= 30 ? [n] : null;
   return isLevelName(levelName) ? [] : null;
 }
 
-/** The level name of an allocation: its own name, or the number of its one level (allocations of numbered levels hold no name). */
 export function allocationLevelName(allocation: Pick<AllocationRecord, "levels" | "levelName">): string | null {
   return bookLevelName(allocation.levels, allocation.levelName);
 }
@@ -168,10 +145,6 @@ export interface AllocationSource {
   priorPageLayout?: BookPageLayout | null;
 }
 
-/**
- * The allocation of a request, with every check of the book that needs no drawing: a book that cannot be built is refused
- * here, before anything is written.
- */
 export function allocationOf(request: PublishRequest, source: AllocationSource): { ok: true; candidate: AllocationCandidate; input: Uint8Array } | { ok: false; problems: string[] } {
   const problem = requestProblem(request);
   if (problem) return { ok: false, problems: [problem] };
@@ -212,7 +185,6 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const pagesPerDay = pagesPerDayOf(request);
   const maxItems = itemsPerBookFor(levelName), itemCount = plan.items.length;
   if (itemCount > maxItems) return { ok: false, problems: [`${levelLabel(levelName)} allows ${maxItems} items per book. This book has ${itemCount}.`] };
-  // A published book is a whole book: one that breaks its page count, order or days is refused before it is allocated.
   const whole = wholeBookFindings(plan, pagesPerDay, request.volume);
   if (whole.length > 0) return { ok: false, problems: [...new Set(whole.map(formatFinding))] };
   if (grants) {
@@ -227,7 +199,6 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     ...(approval && { approval }),
   };
   const input = new TextEncoder().encode(canonicalJson(saved));
-  // The saved input keeps the exact pins. The allocation's book just needs the schedule and QR values.
   const pinnedBook = { ...bookInput(request, source.workbookId, source.qrTokens, undefined, familyRegion, undefined, contentRules), ...layout };
   const reservedApproval = approvalForAllocation(approval, source.previousApproval);
   const allocation: AllocationRecord = {
@@ -253,9 +224,4 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   };
 }
 
-/**
- * The saved input of a book: the snapshot and the book request, as canonical JSON, and what the book is for its checks
- * (a whole book with its pages a day). Replay builds from it. An input saved before `checks` was kept has none, and is
- * checked as a part of a book.
- */
 export interface SavedInput { format: 1; snapshot: unknown; book: BookInputJson; checks?: BookCheckOptions; approval?: ApprovalBinding }

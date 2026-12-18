@@ -3,13 +3,11 @@ import { METHOD_TEMPLATES, checkMethodReading, differentStrategies, methodBan, m
 
 const rule = (question: string, answer: string) => methodRuleFor(question, null, answer);
 const check = (text: string, r: ReturnType<typeof rule>, judgment: MethodJudgment | null = "solves") => checkMethodReading(text, r, judgment);
-/** A pair is Right only when both methods are valid and their templates differ. */
 const pairRight = (q: string, answer: string, one: string, two: string) => {
   const r = rule(q, answer), a = check(one, r), b = check(two, r);
   return a.verdict === "valid" && b.verdict === "valid" && differentStrategies(r.shape!, a.kind!, b.kind!);
 };
 
-// The first book's 7 two-ways questions (round 9, contract bfc5542e): page, question, answer.
 const BOOK = [
   ["p14", "8 × ? = 800", "100"], ["p22", "7 × 360 = ?", "2520"], ["p38", "60 × ? = 4800", "80"], ["p46", "70 × ? = 50400", "720"],
   ["p54", "50 × ? = 1000", "20"], ["p70", "20 × ? = 3000", "150"], ["p78", "50 × 80 = ?", "4000"],
@@ -19,7 +17,6 @@ const zerosOf = (n: number) => { let z = 0; while (n % 10 === 0 && n > 0) { n /=
 const parts = (n: number) => [...String(n)].flatMap((d, i, all) => d === "0" ? [] : [Number(d) * 10 ** (all.length - 1 - i)]);
 const product = (q: string) => /^(\d+) × (\d+) = \?$/.exec(q);
 const missing = (q: string) => /^(\d+) × \? = (\d+)$/.exec(q);
-/** A genuine instance of each template for a question, or null when the template cannot exist there. */
 const GENUINE: Record<string, (q: string, answer: number) => string | null> = {
   "split-place": (q, ans) => {
     const m = product(q); if (!m) return null;
@@ -57,7 +54,6 @@ const GENUINE: Record<string, (q: string, answer: number) => string | null> = {
   },
 };
 const ALL_TEMPLATES: readonly string[] = Object.values(METHOD_TEMPLATES).flat();
-/** Skip counting is a build-up in chunks of 1 × k, and repeated subtraction is the same count going down: one template. */
 const TEMPLATE_OF: Record<string, string> = { "build-up": "groups-of-k", "skip-count": "groups-of-k", "repeated-subtraction": "groups-of-k" };
 const FORMS = Object.keys(GENUINE), templateOf = (form: string) => TEMPLATE_OF[form] ?? form;
 
@@ -79,7 +75,6 @@ describe("each template on the book's 7 questions", () => {
     it.each(BOOK)(`${form} (${template}) on %s (%s)`, (_page, q, answer) => {
       const text = GENUINE[form](q, Number(answer)), r = rule(q, answer);
       if (text === null) {
-        // The template cannot exist on this question: the other templates' work is not it.
         for (const other of FORMS) {
           const t = GENUINE[other](q, Number(answer));
           if (t !== null && templateOf(other) !== template) expect(check(t, r).kind).not.toBe(template);
@@ -92,7 +87,6 @@ describe("each template on the book's 7 questions", () => {
       expect(check(text, r, "does-not-solve").verdict).toBe("invalid");
     });
   }
-  // The reviewer's probes at ee52ac98: each book question keeps a genuine Right pair.
   const RIGHT_PAIRS: Record<string, readonly [string, string]> = {
     p14: ["divide", "build-up"], p22: ["split-place", "strip-zeros"], p38: ["divide", "build-up"], p46: ["divide", "build-up"],
     p54: ["divide", "build-up"], p70: ["divide", "build-up"], p78: ["strip-zeros", "round-up"],
@@ -101,7 +95,6 @@ describe("each template on the book's 7 questions", () => {
     const [one, two] = RIGHT_PAIRS[page].map(f => GENUINE[f](q, Number(answer))!);
     expect(pairRight(q, answer, one, two)).toBe(true);
     expect(pairRight(q, answer, two, one)).toBe(true);
-    // The same template twice is never two ways.
     expect(pairRight(q, answer, one, one)).toBe(false);
   });
   it.each(BOOK.filter(([, q]) => q.includes("?") && !q.endsWith("= ?")))("counts build-up, skip counting and repeated subtraction as one template on %s (%s)", (_page, q, answer) => {
@@ -166,14 +159,12 @@ describe("the bans, each by its exact form", () => {
     ["× n then ÷ n", "7 × 360 = ?", "2520", "36 × 7 = 252\n252 × 5 = 1260\n1260 ÷ 5 = 252\n252 × 10 = 2520"],
     ["÷ 1 as a division with tens", "10 × ? = 500", "50", "50 ÷ 1 = 50"],
   ])("bans padding: %s", (_name, q, answer, text) => {
-    // 7 × 360 forbids any division as a reverse check first, so "× n then ÷ n" may report either ban.
     expect(["padding", "reverse-check"]).toContain(methodBan(text, rule(q, answer)));
     expect(check(text, rule(q, answer)).verdict).toBe("unknown");
   });
   it("bans a core of 1: a factor that is a power of ten has no strip, and a division by a core of 1 has no template", () => {
     expect(methodBan("6 × 1 = 6\n6 × 100 = 600", rule("6 × 100 = ?", "600"))).toBe("unsupported-question");
     expect(methodBan("2 × 10 = 20\n20 × 10 = 200", rule("20 × 10 = ?", "200"))).toBe("unsupported-question");
-    // 10 × ? = 500: 500 ÷ 10 is the inverse; "50 ÷ 1" takes the zero off 10 and leaves a core of 1.
     expect(check("500 ÷ 10 = 50", rule("10 × ? = 500", "50")).kind).toBe("divide");
     expect(check("50 ÷ 1 = 50", rule("10 × ? = 500", "50")).verdict).toBe("unknown");
   });
@@ -221,20 +212,16 @@ describe("the bans, each by its exact form", () => {
     const r = rule("7 × 360 = ?", "2520");
     expect(check("10 × 360 = 3600\n3 × 360 = 1080\n3600 - 1080 = 2520", r).kind).toBe("round-up");
     expect(check("7 × 400 = 2800\n7 × 40 = 280\n2800 - 280 = 2520", r).kind).toBe("round-up");
-    // Rounding down is a split written another way.
     expect(check("7 × 300 = 2100\n7 × 60 = 420\n2100 + 420 = 2520", r).kind).toBe("split-place");
     expect(check("7 × 350 = 2450\n7 × 10 = 70\n2450 + 70 = 2520", r).verdict).toBe("unknown");
-    // 50 × 80: rounding 50 up to 100 takes off 50 × 80, the question itself.
     const b = rule("50 × 80 = ?", "4000");
     expect(check("100 × 80 = 8000\n50 × 80 = 4000\n8000 - 4000 = 4000", b).verdict).toBe("unknown");
     expect(check("50 × 100 = 5000\n50 × 20 = 1000\n5000 - 1000 = 4000", b).kind).toBe("round-up");
   });
 });
 
-// Every attack from the five reviews so far. Each is a test that must not be Right: the AI says solves on both.
 describe("the reviews' attacks are never Right", () => {
   it.each([
-    // Review of 9f4fecc5: the same method twice, padding, the answer filled in, a reverse check, lists, hidden steps.
     ["36 + 47 = ?", "83", "36 + 40 + 7 = 83", "36 + 40 = 76\n76 + 7 = 83"], ["36 + 47 = ?", "83", "36 + 40 = 76\n76 + 7 = 83", "36 +40 → 76 +7 → 83"],
     ["36 + 47 = ?", "83", "36 + 40 + 7 = 83", "36 + 40 + 7"], ["36 + 47 = ?", "83", "36 + 40 + 7 = 83", "(36 + 40) + 7 = 83"],
     ["8 × ? = 800", "100", "800 ÷ 8 = 100", "800 ÷ 8"], ["8 × ? = 800", "100", "800 ÷ 8 = 100", "800 ÷ 8 = 100.0"],
@@ -248,7 +235,6 @@ describe("the reviews' attacks are never Right", () => {
     ["36 + 47 = ?", "83", "83, 83, 83", "83, 83, 83, 83"], ["36 + 47 = ?", "83", "85, 84, 83", "81, 82, 83"],
     ["12 500 + 3 400 = ?", "15900", "12500 + 3400 = 15900", "12 500 + 3 400 = 15 900"], ["36 + 47 = ?", "83", "36 + 47 = 999 = ?\n40 + 43 = 83", "36 + 40 = 76\n76 + 7 = 83"],
     ["36 + 47 = ?", "83", "36 + 47 = 83", "83 - 47 = 36"], ["36 + 47 = ?", "83", "47 + 36 = 83", "83 + 0 = 83"],
-    // Review of 17d27f88: round-and-adjust that holds the question, x 1 padding as strip zeros, relabels, arrow tails.
     ["50 × 80 = ?", "4000", "5 × 8 = 40\n40 × 100 = 4000", "80 × 100 = 8000\n80 × 50 = 4000\n8000 - 4000 = 4000"],
     ["5 × 7 = ?", "35", "7 × 10 = 70\n7 × 5 = 35\n70 - 35 = 35", "7 + 7 + 7 + 7 + 7 = 35"],
     ["6 × 100 = ?", "600", "6 × 1 = 6\n6 × 100 = 600", "100 + 100 + 100 + 100 + 100 + 100 = 600"],
@@ -258,7 +244,6 @@ describe("the reviews' attacks are never Right", () => {
     ["8 × ? = 800", "100", "800 ÷ 8 = 100", "80 ÷ 8 = 10\n10 × 10 = 100"], ["8 × ? = 800", "100", "8 × 1 = 8, add two zeros → 800", "800 ÷ 8 = 100"],
     ["8 × ? = 800", "100", "8 × 100 = 800", "800 ÷ 8 = 100"], ["8 × ? = 800", "100", "100 × 8 = 800", "800 ÷ 8 = 100"],
     ["8 × ? = 800", "100", "8 × 100 × 1 = 800", "800 ÷ 8 = 100"], ["8 × ? = 800", "100", "8 × 99 = 792\n8 × 1 = 8\n792 + 8 = 800\n99 + 1 = 100", "800 ÷ 8 = 100"],
-    // Review of 278e3725: the running-total and printed-number exceptions, rounding down, reverse checks with zeros off.
     ["5 × ? = 50", "10", "50 ÷ 5 = 10", "5 × 2 = 10\n10 × 5 = 50\n2 × 5 = 10"], ["2 × ? = 8", "4", "8 ÷ 2 = 4", "2 × 2 = 4\n4 × 2 = 8\n2 × 2 = 4"],
     ["3 × ? = 27", "9", "27 ÷ 3 = 9", "3 × 3 = 9\n9 × 3 = 27\n3 × 3 = 9"], ["5 × ? = 50", "10", "50 ÷ 5 = 10", "5 × 2 → 10 × 5 → 50"],
     ["7 × 365 = ?", "2555", "7 × 300 = 2100\n7 × 60 = 420\n7 × 5 = 35\n2100 + 420 + 35 = 2555", "7 × 300 = 2100\n7 × 65 = 455\n2100 + 455 = 2555"],
@@ -282,7 +267,6 @@ describe("the reviews' attacks are never Right", () => {
     ["8 × ? = 800", "100", "800 ÷ 8 = 100\n100 × 8 = 800", "8 × 50 = 400\n8 × 50 = 400\n400 + 400 = 800\n50 + 50 = 100"],
     ["? - 47 = 36", "83", "36 + 47 = 83", "36 + 40 = 76\n76 + 7 = 83"], ["? - 5 = 3", "8", "3 + 5 = 8", "3, 4, 5, 6, 7, 8"],
     ["36 - ? = 12", "24", "36 - 12 = 24", "36 - 10 = 26\n26 - 2 = 24"],
-    // Fraction and decimal answers have no template.
     ["1 ÷ 2 = ?", "1/2", "5/10", "1 ÷ 2 = 0.5"], ["5 ÷ 4 = ?", "5/4", "5/4 × 1 = 5/4", "10/8"],
   ] as const)("%s: %j / %j", (q, answer, one, two) => {
     expect(pairRight(q, answer, one, two)).toBe(false);

@@ -4,7 +4,6 @@ import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
 import { fitStoryRows } from "./fit-story-rows";
-// Space complete question rows between the heading and footer. Bracket working space is part of the row.
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { bottom } from "../checks/rects";
 import { placeTexts, type PlacedTexts } from "../checks/texts";
@@ -15,7 +14,6 @@ import { isStackedRewriteFront, STACKED_REWRITE_LAST_BOX_BOTTOM } from "./fracti
 export const ROW_FIT = {
   headerGap: 8.5,
   rasterClearance: 0.5,
-  // The final row clears the protected footer band even with a full marking reach.
   bottom: ROWS_BOTTOM - PRINT_RULES.reach.bottom - 0.5,
   minimumGap: 4,
   mixedBracketGap: 23,
@@ -28,7 +26,6 @@ export const ROW_FIT = {
   measuredTolerance: 0.5,
 } as const;
 
-/** The visible extent of a row and the clear space that must travel with it. */
 export interface RowBounds {
   top: number;
   bottom: number;
@@ -36,10 +33,6 @@ export interface RowBounds {
   clearBelow: number;
 }
 
-/**
- * Place rows at equal empty intervals. Clear space can occupy the intervals, but can never overlap the next row's
- * clear space. A caller must change an overfull side's question mix explicitly.
- */
 export function rowTargets(
   rows: readonly RowBounds[],
   first: number,
@@ -64,7 +57,6 @@ export function rowTargets(
 
 const vertically = (r: Rect, dy: number): Rect => ({ ...r, y: r.y + dy });
 
-/** Shift the ink and the marking rectangles together. The slot encloses the translated parts. */
 function moveRow(groups: readonly Region[][], dy: number): Region[][] {
   const parts = groups.flat().filter((part) => part.role !== "slot");
   const y = Math.min(...parts.map((part) => part.rect.y)) + dy;
@@ -81,7 +73,6 @@ const extent = (spans: readonly Span[]): Span => ({
 });
 const paintedText = ({ start, natural }: DrawnText): Span => ({ top: start.y - natural.above, bottom: start.y + natural.below });
 
-/** Ink bounds use drawn text, rather than the often much taller line containers in the template. */
 function paintedRegions(placed: PlacedTexts): ReadonlyMap<Region, Span[]> {
   const ink = new Map<Region, Span[]>();
   const add = (region: Region, drawn: DrawnText) => {
@@ -177,12 +168,11 @@ function rowPlan(
   const referenceBrackets = page.leftAnchored && template === DIVISION_REVIEW.template;
   if (template === DIVISION_REVIEW.template) {
     const quotients = rows[0].groups.flat().filter(region => region.role === "reach" && region.part === "quotient");
-    // Move the whole row when its full reach extends above the normal painted-ink gap.
     for (const { rect } of quotients) {
       const reachOverhang = rows[0].bounds.top - rect.y;
       first = Math.max(first, instructionBottom + reachOverhang + ROW_FIT.rasterClearance);
     }
-    if (referenceBrackets) first += 10.9; // The 21-point bracket pages in the print reference start 10.9 pt lower.
+    if (referenceBrackets) first += 10.9;
   }
   const mixed = rows.some((r) => r.bracketDepth !== null) && rows.some((r) => r.bracketDepth === null);
   const lastRow = rows[rows.length - 1];
@@ -199,14 +189,12 @@ function rowPlan(
   if (finalOutline !== undefined) {
     const current = Math.max(...answers.map(region => bottom(region.rect)));
     if (!Number.isFinite(current)) return { problem: "the final row needs a writing box" };
-    // Align the outline while keeping the text and marking reach attached to its row.
     last = finalOutline + lastRow.bounds.bottom - current + lastRow.bounds.clearBelow;
   }
   const target = rowTargets(rows.map((row) => row.bounds), first, last, mixed ? ROW_FIT.mixedBracketGap : ROW_FIT.minimumGap);
   return "problem" in target ? target : { rows, tops: target.tops, exampleRowTop };
 }
 
-/** Keep two writing lines and shorten the empty question envelope that contains a folded prompt. */
 function reserveWorkingLines(page: PageModel): PageModel {
   if (!isWorkingMath(page.template)) return page;
   const work = new Map<string | null, Rect>();
@@ -227,7 +215,6 @@ function reserveWorkingLines(page: PageModel): PageModel {
   return { ...page, regions };
 }
 
-/** Fit only the authored sides that opt in. The same measured placements feed checks and marking. */
 export async function fitDrawnRows(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
   const originals = pages.filter((page) => page.rowFit);
   if (!originals.length) return pages;
@@ -253,7 +240,6 @@ export async function fitDrawnRows(renderer: Renderer, pages: readonly PageModel
   return pages.map((page) => replacement.get(page) ?? page);
 }
 
-/** The spread of the clear vertical gaps between the drawn rows, in points. */
 export function drawnRowGapSpreads(pages: readonly PageModel[], placed: PlacedTexts): number[] {
   const printed = paintedRegions(placed);
   return pages.map(page => {
@@ -263,7 +249,6 @@ export function drawnRowGapSpreads(pages: readonly PageModel[], placed: PlacedTe
   });
 }
 
-/** Re-measure the finished drawing. A shift of a row with respect to its target fails the production check. */
 export function drawnRowProblems(pages: readonly PageModel[], placed: PlacedTexts): { page: PageModel; problem: string }[] {
   const fitted = pages.filter((page) => page.rowFit);
   if (!fitted.length) return [];
@@ -276,7 +261,6 @@ export function drawnRowProblems(pages: readonly PageModel[], placed: PlacedText
   });
 }
 
-/** Apply the same measured header and body choices for print, bank admission and the admin review. */
 export async function fitDrawnWorkbookPages(renderer: Renderer, pages: readonly PageModel[]): Promise<readonly PageModel[]> {
   const headings = await fitDrawnDayHeadings(renderer, pages);
   return fitDrawnRows(renderer, headings);

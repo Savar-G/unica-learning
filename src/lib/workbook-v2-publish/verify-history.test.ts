@@ -3,8 +3,6 @@ import { nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/nati
 import type { V2Storage } from "./types";
 import { legacyPlan } from "./verify-history";
 
-// The answer history replans an issued book from its saved input when its print contract has no item fingerprint. A book
-// the native publisher made is read with its sealed proof sides, and gives the input hash of its book row.
 const native = nativeSavedInput();
 const PARENT = "invented-parent";
 const bookId = String(native.saved.book.bookId);

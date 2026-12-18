@@ -3,7 +3,6 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import Stripe from "stripe";
 
-/** Both SDKs use this fetch boundary. Work aborts never cancel the separate control client. */
 export function deletionFetch(signal: AbortSignal, requestMs: number): typeof fetch {
   return (input, init) => fetch(input, {
     ...init,

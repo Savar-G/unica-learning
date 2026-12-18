@@ -7,26 +7,15 @@ import type { TalkReviewInput, TalkReviewResult } from "@/lib/maya";
 import type { TurnBrief } from "@/lib/maya-model";
 import type { OperationPackage } from "@/lib/question-package";
 
-// The review path of a plain math reply (live main 9babc50c): the wrong "12 minus 8 is 5" on the tens step had three
-// sentences, each sent to its own external review, all started at once. None was a duplicate: each sentence failed the
-// closed math check. A reply that code can check in full (closed forms, true, inside the number rules) needs no review;
-// every other sentence keeps its review, and a review is shared only by the same input of the same request.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const T0 = Date.UTC(2026, 10, 14, 16, 0, 0);
 const num = (value: number) => ({ type: "number", value });
 const ans = (value: number, step: string, verdict: "right" | "wrong" = "right") => ({ value: num(value), step, problem: "target", verdict });
 const RIGHT_ONES = reply("Yes, 12 minus 8 is 4. What is 4 minus 2?", "guide", { step: "tens", reading: { answers: [ans(4, "ones")] } });
-/** The admin reply of the live call, word for word. */
 const LIVE = "Hmm, I'm not sure I heard that right. 12 minus 8 was the ones step. Did you say 5?";
 const confirm = (say: string) => reply(say, "confirm", { step: "tens", reading: { unclear: true } });
-/** The live admin proposal's reading shape: a wrong 5 for the tens, unclear, a math claim. */
 const liveConfirm = (say: string) => reply(say, "confirm", { reading: { unclear: true, mathClaim: true, answers: [ans(5, "tens", "wrong")] } });
 
-/**
- * A reviewer whose answers wait for the test: it counts physical requests and resolves them by hand. The closing ask
- * ("Did you say 5?") passes at once, so the same test runs on the source before this repair, which reviews it.
- */
 function blockedReviewer() {
   const requests: TalkReviewInput[] = [];
   const pending: { input: TalkReviewInput; resolve: (r: TalkReviewResult) => void }[] = [];
@@ -60,7 +49,6 @@ function call(answer: (b: TurnBrief, n: number) => unknown, options: { stream?: 
   });
   return { session, model, reviewer, parts };
 }
-/** The second answer of the ones step: the child said 4 (right), then says `wrong` on the tens step. */
 const wrongTurn = (say: string) => (b: TurnBrief) => (b.childTurn === "12 minus 8 is 4." ? RIGHT_ONES : confirm(say));
 async function afterRightOnes(c: ReturnType<typeof call>) {
   await c.session.start();
@@ -71,7 +59,6 @@ const lines = (r: TalkReviewer) => ((r as { requests?: TalkReviewInput[] }).requ
 
 describe("a closed plain math reply to a wrong answer needs no external review", () => {
   it.each([false, true])("the live admin reply is said in full with no review request (stream %s)", async (stream) => {
-    // Every review fails: a sentence that still went to the review would be dropped.
     const reviewer = fakeTalkReviewer(() => fail);
     const c = call(wrongTurn(LIVE), { stream, reviewer });
     await afterRightOnes(c);
@@ -117,9 +104,6 @@ describe("a closed plain math reply to a wrong answer needs no external review",
 });
 
 describe("strict negative controls: near-closed sentences keep their review", () => {
-  // Each control sentence is outside the closed forms by its form or its truth. The outcome is pinned per mode: "reviewed"
-  // (it went to the review, and with a passing review it may be said) or "refused" (code's checks kept it out, with no
-  // review). It is never said without a review. False column roles now fail code's truth check before a review.
   it.each([
     ["12 minus 8 was the tens step.", "a false place", "refused"],
     ["4 minus 2 is the tens step.", "a step that is not done", "refused"],
@@ -190,10 +174,8 @@ describe("strict negative controls: near-closed sentences keep their review", ()
   });
 });
 
-/** A reply of two sentences that each need a review, on the plain math turn. */
 const SOCIAL = "Thanks for sticking with it. That one is a bit tricky for everyone. Did you say 5?";
 const ASK = /^Did you say 5\?$/;
-/** The review requests of the two social sentences (the closing ask is a closed form after this repair). */
 const social = (requests: TalkReviewInput[]) => requests.filter((x) => !ASK.test(x.line));
 const S1 = /^Thanks for sticking/;
 const S2 = /^That one is a bit tricky/;
@@ -206,7 +188,6 @@ describe("needed reviews start in parallel, and each is used once", () => {
     await afterRightOnes(c);
     const turn = c.session.child("12 minus 8 is 5.");
     await tick();
-    // The model has not finished; both sentence reviews are already out, unresolved.
     expect(r.requests.map((x) => x.line).filter((x) => !ASK.test(x))).toEqual(["Thanks for sticking with it.", "That one is a bit tricky for everyone."]);
     expect(c.parts).toEqual([]);
     gate.resolve();
@@ -261,7 +242,6 @@ describe("needed reviews start in parallel, and each is used once", () => {
     const outA = await ta;
     expect(outA.say.join(" ")).toContain(SOCIAL);
     await tick(60);
-    // Session b still waits on its own reviews.
     expect(cb.parts).toEqual([]);
     b.settle(/./, fail);
     const outB = await tb;
@@ -284,7 +264,6 @@ describe("needed reviews start in parallel, and each is used once", () => {
     expect(c.parts).toEqual([]);
     const next = c.session.child("12 minus 8 is 5. 12 minus 8 is 5.");
     await tick(60);
-    // The new turn's reviews read another child turn: they are new requests.
     expect(social(r.requests).length).toBeGreaterThan(2);
     r.settle(/./, pass);
     await next;

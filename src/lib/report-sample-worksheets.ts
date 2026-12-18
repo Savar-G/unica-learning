@@ -1,13 +1,12 @@
 import { ladderPosition } from "@/lib/workbook-v2-bank/level-names";
 
-/** One page in the report's "Printed workbooks" picture. `a/b` with no spaces prints as a stacked fraction. */
 export type SampleWorksheet = { title: string; example: string; exercises: readonly string[] };
 
-/**
- * Two pages for each level a report can start in: the back page, then the front one (UNI-428). Made-up questions of the
- * kind the level teaches, separate from the child's own workbook and its preview.
- */
 export const REPORT_SAMPLE_WORKSHEETS: Readonly<Record<string, readonly [SampleWorksheet, SampleWorksheet]>> = {
+  "2": [
+    { title: "Subtracting with borrowing", example: "83 − 46 = 37", exercises: ["54 − 27", "71 − 38", "62 − 29", "45 − 18", "92 − 57", "73 − 56", "81 − 49", "60 − 34", "57 − 28"] },
+    { title: "Adding with carrying", example: "37 + 28 = 65", exercises: ["36 + 48", "25 + 17", "58 + 34", "13 + 59", "27 + 46", "45 + 18", "64 + 27", "17 + 48", "38 + 24"] },
+  ],
   "3": [
     { title: "Division", example: "12 ÷ 3 = 4", exercises: ["15 ÷ 3", "24 ÷ 4", "18 ÷ 6", "16 ÷ 8", "35 ÷ 5", "56 ÷ 7", "81 ÷ 9", "40 ÷ 4", "7 ÷ 7"] },
     { title: "Multiplication", example: "4 × 6 = 24", exercises: ["3 × 7", "5 × 8", "6 × 9", "7 × 5", "9 × 3", "8 × 4", "7 × 7", "9 × 8", "6 × 7"] },
@@ -42,11 +41,11 @@ export const REPORT_SAMPLE_WORKSHEETS: Readonly<Record<string, readonly [SampleW
   ],
 };
 
+const FALLBACK_SAMPLE_LEVEL = 3;
 const SAMPLE_LEVELS = Object.keys(REPORT_SAMPLE_WORKSHEETS).map(Number).sort((a, b) => a - b);
 
-/** The pages for a starting level. A level with no pages of its own gets the nearest lower level's, or the lowest there is. */
 export function reportSampleWorksheets(levelName: string): readonly [SampleWorksheet, SampleWorksheet] {
-  const place = ladderPosition(levelName) ?? SAMPLE_LEVELS[0];
-  const level = SAMPLE_LEVELS.findLast((one) => one <= place) ?? SAMPLE_LEVELS[0];
+  const place = ladderPosition(levelName) ?? FALLBACK_SAMPLE_LEVEL;
+  const level = SAMPLE_LEVELS.findLast((one) => one <= place) ?? FALLBACK_SAMPLE_LEVEL;
   return REPORT_SAMPLE_WORKSHEETS[String(level)];
 }

@@ -16,8 +16,6 @@ import { fontHashes, rendererVersion } from "./contract-writer";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 import { nativeSavedInput, withFirstFront } from "@/lib/workbook-v2/testing/native-saved-input";
 
-// Replay (R1): the same bytes again from the saved input, or the part that differs, named, with no build.
-
 let saved: unknown;
 let expected: ReplayExpected;
 beforeAll(async () => {
@@ -45,8 +43,6 @@ describe("replay", () => {
     const saved = { format: 1, snapshot: first.snapshot, book: bookInput(second, "legacy-second", tokens, history) };
     const result = await buildBook(saved, fakeRenderer(), wholeBook(4), SHAPES, STORED_BOOK);
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
-    // The repeat input is unchanged. The output hashes pin the s30 pages of FigJam section 09 (UNI-181). The fake PDF
-    // also names the circled digits of a two-line grid, so its bytes differ from the page models and images alone.
     expect(result.record.inputHash).toBe("7469b862adfbe5fc81ba5e7475380d96adf00fecb840e1270d08cde7b05597dd");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(canonicalJson(p.model)))))).toBe("a459cf8fecff479bdac9666a645585ccaa19807a8150376863a58c625b31cea4");
     expect(sha256(canonicalJson(result.pages.map((p) => sha256(p.image))))).toBe("0bb7a32fc47d750ba570824bb5c77fcdfd4223b931a1633f9f849b1aa9f7f6a2");
@@ -55,7 +51,6 @@ describe("replay", () => {
 
   it("replays a published book that ends its level on a short last day, checked as the whole book it was saved as", async () => {
     const { store, files } = memory();
-    // 6 pages a day from topic 19: 6 days of 3 sheets and a last day of 2, the last sheet of the level.
     const result = await publishV2Book(deps(store, files), lateRequest(lateStartQueue(19), [3, 3, 3, 3, 3, 3, 2], 6));
     if (result.status !== "published") throw new Error(JSON.stringify(result));
     const book = (await store.storedBook(result.record.workbookId))!;
@@ -127,7 +122,6 @@ describe("replay", () => {
 
   it("checks a published input as the whole book that it was built as, and an input saved with no checks as a part of a book", async () => {
     expect((saved as { checks: unknown }).checks).toEqual(wholeBook(4));
-    // The same sheets with the first two new sheets out of the level order: a part of a book builds, a whole book does not.
     const swapped = structuredClone(saved) as { format: 1; snapshot: unknown; book: { sheets: { sheetId: string; attempt: number }[] }; checks?: unknown };
     const [a, b] = swapped.book.sheets;
     [swapped.book.sheets[0], swapped.book.sheets[1]] = [{ ...a, sheetId: b.sheetId, attempt: b.attempt }, { ...b, sheetId: a.sheetId, attempt: a.attempt }];
@@ -146,7 +140,6 @@ describe("replay", () => {
   });
 });
 
-// The first difference (G6): the first cause in causal order, so a later difference that follows from it is never named first.
 describe("the first difference of a replay", () => {
   type Saved = { format: 1; snapshot: { id: string }; book: { sheets: { sheetId: string }[] } };
   const savedCopy = () => structuredClone(saved) as Saved;
@@ -182,7 +175,6 @@ describe("the first difference of a replay", () => {
     ["a page model", async (e) => ({ ...e, pageModelSha256s: withPage(await modelHashes(), 2) }), "page-model"],
     ["a page's pixels", (e) => ({ ...e, pageSha256s: withPage(e.pageSha256s, 6) }), "page-pixels"],
     ["the PDF alone", (e) => ({ ...e, pdfSha256: zero }), "pdf"],
-    // More than one cause: the first in causal order is named.
     ["a changed snapshot and so its input hash", (e) => ({ ...e, expectedSnapshotHash: snapshotHash() }), "snapshot", otherSnapshot],
     ["the input hash and the engine", (e) => ({ ...e, inputHash: zero, engineVersion: "2.0.0-old" }), "input-hash"],
     ["the engine and a font", (e) => ({ ...e, engineVersion: "2.0.0-old", fontHashes: { ...e.fontHashes, "B.ttf": "z" } }), "engine"],
@@ -227,10 +219,7 @@ describe("the first difference of a replay", () => {
   });
 });
 
-// A book the native publisher made has proof-only sides with sealed recipe IDs. Its replay reads them as the book was made,
-// with the same hashes; planning or building a new book still refuses them.
 describe("a book of the native publisher", () => {
-  // The invented book has 10 pages, so with its cover it is not a whole printed book: it is saved and replayed as a part.
   const native = nativeSavedInput();
   const saved = { ...native.saved, checks: PART_OF_BOOK } as unknown as typeof native.saved;
   const replayOf = async (input: unknown) => {

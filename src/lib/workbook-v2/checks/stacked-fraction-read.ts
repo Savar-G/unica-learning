@@ -12,7 +12,6 @@ const printedText = (ink: Ink | undefined): ink is Text => ink?.kind === "text" 
 const numeral = (ink: Ink | undefined): ink is Text => printedText(ink) && isFractionNumber(ink.text);
 const sizeIs = (rect: Rect, size: Pick<Rect, "w" | "h">) => near(rect.w, size.w) && near(rect.h, size.h);
 
-/** Generated guided rows print each denominator guide just beyond its numerator box. */
 export function guidedDenominatorsAlign(ink: readonly Ink[], blanks: readonly Rect[]): boolean {
   return ink.every((mark) => {
     if (mark.kind !== "text") return mark.kind === "math";
@@ -31,7 +30,6 @@ function lineText(row: Term[]): string | null {
   ).join("");
 }
 
-/** Read the actual ink, fraction bars and blank rectangles before the shape's independent solve. */
 export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Rect[]): string[] | null {
   const aside = ink.findIndex(mark => printedText(mark) && mark.text === BOOK_REWRITE_ASIDE_LABEL);
   if (aside >= 0) {
@@ -91,8 +89,6 @@ function readFractionTerms(ink: readonly Ink[], blanks: readonly Rect[]): string
     result.push(line);
   }
   if (result.length === 1 && guided.size === 2) {
-    // The compact worksheet puts the original and rewritten equations on one line.
-    // Present the two independently decoded segments to the existing two-guide solver.
     const split = result[0].indexOf("=") + 1;
     if (split > 0) return [result[0].slice(0, split), result[0].slice(split)];
   }

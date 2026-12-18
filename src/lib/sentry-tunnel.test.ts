@@ -24,7 +24,6 @@ const recording = `{"segment_id":0}\n${JSON.stringify([
   { type: 5, data: { tag: "breadcrumb", payload: { category: "navigation", data: { to: "/account?reminder=SECRET" } } } },
 ])}`;
 
-/** Items of a cleaned envelope as [header, payload text]. */
 function items(bytes: Uint8Array): [Record<string, unknown>, string][] {
   const lines: [Record<string, unknown>, string][] = [];
   let at = bytes.indexOf(10) + 1;
@@ -129,8 +128,6 @@ describe("tunnel routing", () => {
       ? await (config as (phase: string, ctx: unknown) => Promise<Record<string, unknown>>)("phase-production-build", { defaultConfig: {} })
       : (config as Record<string, unknown>);
     const env = (resolved.env ?? {}) as Record<string, string | undefined>;
-    // @sentry/nextjs 11.14+ hooks node:http Server.emit when _sentryTunnelRoute is injected, swallowing /monitoring
-    // before Next.js/Vercel sees it (bypassing bareRequest and causing 300 s Fluid Compute timeouts after HTTP 200).
     expect(env._sentryTunnelRoute).toBeUndefined();
     const rewritesFn = resolved.rewrites as (() => Promise<unknown>) | undefined;
     const raw = rewritesFn ? await rewritesFn() : [];

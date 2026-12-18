@@ -12,7 +12,6 @@ import { firstCustomerProfile } from "@/lib/workbook-sample-profiles";
 const BC = curriculumFor("bc")!;
 const set = (over: Partial<WorkbookInstructions>): WorkbookInstructions => ({ ...EMPTY_INSTRUCTIONS, ...over });
 
-/** The first customer's profile with these standards (code, right, asked) and this working level. */
 function profileWith(standards: readonly [string, number, number][], working: Grade = 4, grade: Grade = 4): ChildLearnerProfile {
   const original = firstCustomerProfile().assessment!.profile;
   original.level = { working, certainty: "clear", confidence: "normal", atCeiling: false };
@@ -76,7 +75,6 @@ describe("book instructions in the plan", () => {
     expect(outcome(p, "start-level", "U19")).toMatchObject({ applied: true, note: expect.stringContaining("automatic U16") });
     expect(p.instructions?.instructions).toEqual(set({ startLevel: "U19" }));
     expect(captured[0].instructions).toEqual({ teachMore: [], teachLess: [], addReview: [], weakBelowChecks: true });
-    // The cover makes no claim that the assessment showed this level.
     expect(workbookCoverLine(p, "Leah", 1)).toMatch(/^This book gives Leah practice with /);
     expect(workbookWhy(p)!.start).toMatch(/team instruction/);
   });
@@ -118,7 +116,6 @@ describe("book instructions in the plan", () => {
     }
     expect(checks(plan({}), "4.5")).toEqual([]);
     expect(workbookWhy(p)!.pages.flatMap(x => x.choices).some(c => c.startsWith("Review the team asked for"))).toBe(true);
-    // The teaching does not change: same steps on the same days.
     expect(p.newSteps).toEqual(plan({}).newSteps);
   });
 
@@ -198,7 +195,6 @@ describe("book instructions in the plan", () => {
   });
 
   it("teach less: the unit is not taught and keeps its review questions", () => {
-    // The first customer's test found 5.1 secure (early sign), so a first book would teach it; Teach less reviews it instead.
     const auto = plan({});
     expect(auto.newSteps.some(s => s.unit === "5.1")).toBe(true);
     const p = plan({ instructions: set({ teachLess: ["5.1"] }) });
@@ -210,18 +206,15 @@ describe("book instructions in the plan", () => {
   });
 
   it("teach less refuses a unit with nothing to review or no room for its checks, and teaches it as usual", () => {
-    // 5.9 is not secure in the first customer's test and has not been taught: there is nothing to review.
     const all = ["5.1", "5.5", "5.9", "5.10", "5.12", "5.17"];
     const p = plan({ instructions: set({ teachLess: all }) });
     expect(outcome(p, "teach-less", "5.9")).toMatchObject({ applied: false, note: expect.stringMatching(/nothing to review. It is taught as usual/) });
     expect(outcome(p, "teach-less", "5.17")).toMatchObject({ applied: false, note: expect.stringMatching(/^No room.*taught as usual/) });
     for (const o of p.instructions!.outcomes) {
-      // Applied means review questions are in the book; not applied means the unit is taught.
       expect(checks(p, o.value)).toHaveLength(o.applied ? 4 : 0);
       if (o.applied) expect(p.newSteps.some(s => s.unit === o.value)).toBe(false);
     }
     expect(p.instructions!.outcomes.map(o => o.value)).toEqual(all);
-    // Without a test, nothing is known secure: every unit is still taught.
     const noTest = plan({ profile: null, instructions: set({ teachLess: ["5.1"] }) });
     expect(outcome(noTest, "teach-less", "5.1")).toMatchObject({ applied: false });
     expect(noTest.newSteps).toEqual(plan({ profile: null }).newSteps);
@@ -237,7 +230,6 @@ describe("book instructions in the plan", () => {
   });
 
   it("difficulty replaces the automatic stretch", () => {
-    // The first customer is above grade and at the ceiling: the automatic stretch is 2 days and a hard Challenge.
     const usual = plan({ instructions: set({ difficulty: "usual" }) });
     expect(usual.days.map(d => d.difficulty!.numberRange)).toEqual(usual.days.map(d => dayDifficulty(16, d.day).numberRange));
     expect(usual.days.flatMap(d => d.pages.flatMap(p => p.parts)).some(p => p.templateDifficulty === "hard")).toBe(false);

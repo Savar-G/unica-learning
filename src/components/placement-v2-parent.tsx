@@ -1,6 +1,5 @@
 "use client";
 
-// The parent verifies their email, supplies any missing details and opens the report after the claim succeeds.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useId, useRef, useState, type ReactNode } from "react";
@@ -21,7 +20,6 @@ export const CLAIM_FAILED = "We could not save the report. Try again.";
 const ACCOUNT_READ_FAILED = "We could not check your account. Try again.";
 const PHONE_INVALID = "Enter a valid Canadian or US phone number.";
 const FIRST_NAME_MAX = 40;
-// Saved children start their test from Account (2026-12-12): this screen always saves a new child under the typed name.
 type ClaimStep =
   | { kind: "retry"; account: ReportAccount; options: SaveOptions }
   | { kind: "account-full" }
@@ -34,13 +32,11 @@ type SaveOptions = { parentName?: string };
 
 const CLAIM_STEP = GOAL_QUESTIONS.length + 2;
 
-/** The region select's words for each country. */
 const REGION_WORD: Readonly<Record<RegionCountry, string>> = { CA: "Province or territory", US: "State" };
 const regionOptions = (country: RegionCountry) =>
   Object.entries(REGION_SUBDIVISIONS[country]).sort(([, a], [, b]) => a.localeCompare(b));
 
 const possessive = (name: string) => `${name}'s`;
-/** The parent's own screen after the child's End screen: one card, whose heading takes the focus. */
 function ParentScreen({ children }: { children: ReactNode }) {
   return (
     <>
@@ -50,15 +46,10 @@ function ParentScreen({ children }: { children: ReactNode }) {
   );
 }
 
-/**
- * The End screen and the parent's steps. `name`: the first name this device keeps (undefined while the server renders,
- * so the card waits for it). The region comes before the main goal.
- */
 export function ParentFinish({ attempt, name, account = null, phone = false }: { attempt: AttemptRef | null; name: string | null | undefined; account?: ReportAccount | null; phone?: boolean }) {
   const router = useRouter();
   const id = useId();
   const [step, setStep] = useState(0);
-  // The child hands the screen over once. Every later return to the card, such as after an error, stays with the parent.
   const [handedOver, setHandedOver] = useState(false);
   const [email, setEmail] = useState("");
   const [typedName, setTypedName] = useState("");
@@ -80,16 +71,12 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   const childName = kept ?? typedName.trim();
   const current = verified?.account ?? emailAccount;
   const nameReady = !verified?.needsName || parentName.trim().length >= 2;
-  /** The number in its saved form, or null while the field is empty or not a Canadian or US number. */
   const phoneNumber = normalizePhone(typedPhone);
-  // The automatic continue after the account check runs after an await: it reads the number typed most recently, not the one when the check began.
   const latestPhone = useRef(phoneNumber);
-  // Once the account is verified the card stays for what is still missing, so the number field takes the focus as it switches to this ref.
   const focusPhone = useCallback((node: HTMLInputElement | null) => { phoneInput.current = node; node?.focus({ preventScroll: true }); }, []);
   if (!attempt || name === undefined) return <EndScreen name={kept} />;
   if (!handedOver) return <EndScreen name={kept} onParent={() => { window.scrollTo(0, 0); setHandedOver(true); }} />;
   if (!attempt.token) return <ParentScreen><OwnerCard attemptId={attempt.attemptId} name={kept} /></ParentScreen>;
-  /** The parent gave an email here (UNI-332): once per test, never the address. */
   const emailEntered = (src: "code" | "account") => placementFunnel.emailEntered(attempt.attemptId, channelOf(phone), src);
 
   const returnToEmail = () => {
@@ -131,7 +118,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       setError(done.message);
     } else {
       setClaimStep({ kind: "retry", account: confirmed, options });
-      // choose_child answers only an older client: never a list of children here, only a plain error.
       setError(done.error === "choose_child" ? CLAIM_FAILED : done.message ?? CLAIM_FAILED);
     }
   };
@@ -141,7 +127,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     if (!childName || !phone || (confirmed.needsName && parentName.trim().length < 2)) return;
     if (claimFields) {
       const options = confirmed.needsName ? { parentName: parentName.trim() } : {};
-      // Keep the refreshed name and phone, so a child choice or a retry after this claim sends the corrected values.
       const refreshed = { ...claimFields, firstName: childName, phone };
       setClaimFields(refreshed);
       setStep(CLAIM_STEP);
@@ -155,7 +140,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
     setSaving(true);
     setError(null);
     setEmailAccount(confirmed);
-    // This browser check recovers from a stale tab. RLS and the verified claim enforce ownership on the server.
     const stillSignedIn = async () => {
       const { data, error } = await browserClient().auth.getSession();
       if (error && error.status !== 401 && error.code !== "session_not_found" && error.name !== "AuthSessionMissingError") throw error;
@@ -179,7 +163,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
       inFlight.current = false;
       setSaving(false);
     }
-    // A parent who just verified a code has not given a number yet, so the card stays until they do.
     if (checked && !checked.needsName && latestPhone.current) continueWithAccount(checked);
   };
 
@@ -325,7 +308,6 @@ export function ParentFinish({ attempt, name, account = null, phone = false }: {
   );
 }
 
-/** A signed-in parent's own attempt (D11): already saved to the child, so the card only opens the report. */
 function OwnerCard({ attemptId, name }: { attemptId: string; name: string | null }) {
   return (
     <section className="pv2-parent-card" data-part="parent-report">

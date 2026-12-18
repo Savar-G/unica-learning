@@ -3,7 +3,6 @@ import { ArticleLayout } from "@/components/article";
 import { pageMetadata } from "@/lib/metadata";
 import { blogPath, BLOG_POSTS, getBlogPost, relatedForPost } from "@/lib/blog";
 
-// One static page per post in the registry (src/lib/blog.ts). Unknown slugs 404.
 export const dynamicParams = false;
 
 export function generateStaticParams() {

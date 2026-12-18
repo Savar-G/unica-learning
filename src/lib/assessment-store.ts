@@ -3,15 +3,9 @@ import { randomInt } from "node:crypto";
 import type { Attempt } from "@/lib/assessment";
 import type { AssessmentStatus } from "@/lib/test-api";
 
-// Shared pieces of the child's test (#64) on the server. A test attempt's steps (start, the next step, the answer,
-// the facts section and finish) go through the test attempt module (src/lib/test-attempt.ts, spec #144); its Supabase
-// store (src/lib/test-attempt-server.ts) and the reminder store (src/lib/reminder-store.ts) read assessment rows into
-// the core's terms with toAttempt. Every time comes from the server's clock, as epoch ms (#72).
-
-/** A new seed for each test: siblings, and a retake, get different questions. Postgres integer, 0 to 2^31 - 1. */
+// External (PostgreSQL): 32-bit signed integer caps positive values at 2^31 - 1 (2,147,483,647).
 export const newSeed = () => randomInt(0, 2 ** 31 - 1);
 
-/** The assessment columns the resume and retake rules read. */
 export interface AttemptRow {
   id: string;
   status: AssessmentStatus;
@@ -23,7 +17,6 @@ export interface AttemptRow {
 
 const toMs = (time: string) => Date.parse(time);
 
-/** A stored row in the core's terms. `answeredAll` only when the answers were loaded. */
 export function toAttempt(row: AttemptRow, answeredAll?: boolean): Attempt {
   return {
     id: row.id,

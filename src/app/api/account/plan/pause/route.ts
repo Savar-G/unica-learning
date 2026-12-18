@@ -16,7 +16,6 @@ export async function POST(request: Request) {
     const context = await seams.store.context(parent, card, now);
     if (!context) return fail("not_found", 404);
     const q = result.quote, options = { month: "long", day: "numeric", year: "numeric" } as const;
-    // The public response contains display facts only. Keep subscription ids and admission snapshots on the server.
     return Response.json({ ok: true, token: result.token, state: result.state, weeks: q.weeks, remaining: result.state === "applied" ? PAUSE_WEEKS_PER_YEAR - context.used : PAUSE_WEEKS_PER_YEAR - q.used - q.weeks, year: result.state === "applied" ? +localDay(now, context.zone).slice(0, 4) : q.year,
       late: q.late, targetNumber: q.targetNumber,
       charge: formatInZone(q.chargeAt, context.zone, options),

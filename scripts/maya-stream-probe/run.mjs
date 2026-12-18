@@ -22,8 +22,6 @@ export async function buildWorker() {
       plugins: [{ name: "probe-boundaries", setup(b) {
         b.onResolve({ filter: /^server-only$/ }, () => ({ path: "server-only", namespace: "empty" }));
         b.onLoad({ filter: /.*/, namespace: "empty" }, () => ({ contents: "", loader: "js" }));
-        // The core imports its timing helpers from ai-client. Compile only those exact function bodies.
-        // No client factory, provider, usage adapter or credential lookup enters the process.
         b.onLoad({ filter: /[/\\]src[/\\]lib[/\\]ai-client\.ts$/ }, async ({ path }) => {
           const source = ts.createSourceFile(path, await readFile(path, "utf8"), ts.ScriptTarget.Latest, true);
           const helpers = source.statements.filter(s => ts.isFunctionDeclaration(s) && ["hedged", "withTimeLimit"].includes(s.name?.text));
@@ -41,7 +39,6 @@ export async function buildWorker() {
   } catch (e) { await rm(directory, { recursive: true, force: true }); throw e; }
 }
 
-/** One fresh OS process per phase. The writer is killed only after a durable checkpoint response. */
 export async function worker(entry, config, boundary = false) {
   const child = fork(entry, [], { env: {}, execArgv: [], stdio: ["ignore", "ignore", "ignore", "ipc"] });
   owned.add(child);
@@ -65,8 +62,7 @@ export async function worker(entry, config, boundary = false) {
   } finally { clearTimeout(timeout); owned.delete(child); }
 }
 
-/** @param {any} config @param {(result: any) => void} [emit] */
-export async function runProbe(config, emit = () => {}) {
+export async function runProbe(config, emit) {
   if (config.url !== project) throw Error("Wrong probe project URL");
   const built = await buildWorker();
   let expired = false;
@@ -77,7 +73,7 @@ export async function runProbe(config, emit = () => {}) {
     const step = async (role, index = 0, boundary = false) => {
       if (expired) throw Error("Probe run time limit");
       const result = await worker(built.entry, { ...config, role, index }, boundary);
-      emit(result); return result;
+      emit?.(result); return result;
     };
     if (config.cleanup) return { sourceHash: built.sourceHash, cleanup: await step("cleanup") };
     await step("inspect");
@@ -112,7 +108,6 @@ async function main() {
   const dirty = execFileSync("git", ["status", "--porcelain", "--untracked-files=normal"], { cwd: root, encoding: "utf8" }).trim();
   if (source !== actual || dirty) throw Error("Probe source must match a clean, pinned checkout");
   if (process.env.SUPABASE_URL !== project) throw Error("Set the exact reviewed project URL");
-  // Existing secure key/file seam. Nothing reads .env, a keychain or a provider credential.
   const key = process.env.SUPABASE_SECRET_KEY_FILE
     ? (await readFile(process.env.SUPABASE_SECRET_KEY_FILE, "utf8")).trim()
     : process.env.SUPABASE_SECRET_KEY?.trim();

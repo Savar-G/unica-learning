@@ -38,7 +38,6 @@ describe("reports for clearly rushed tests", () => {
     for (let total = 0; total <= 61; total++) {
       for (let wrong = 0; wrong <= total; wrong++) {
         const sample = stored(total, wrong);
-        // At 3999 ms only the wrong answers qualify. Correct answers at the same speed stay in the denominator.
         const expected = total >= 15 && 2 * wrong >= total;
         expect(isClearlyRushed(sample), total + " answers, " + wrong + " fast errors").toBe(expected);
         if (wrong > 0) {

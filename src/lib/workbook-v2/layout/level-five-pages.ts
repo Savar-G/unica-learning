@@ -21,7 +21,6 @@ function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): 
   const expression = worked.face.tokens.slice(0, separator).flatMap(token => "blank" in token ? [] : [faceTokenText(token)]).join("").replace(/\s*([+×÷−-])\s*/g, " $1 ");
   const filled = answerLine({ parts: [finished] });
   const last = worked.face.tokens.at(-1);
-  // A rewrite leaves a printed denominator after its single numerator blank.
   const result = worked.answer.parts.length === 1 && last && !("blank" in last)
     ? worked.face.tokens.slice(separator + 1).map(token => "blank" in token ? filled : faceTokenText(token)).join("")
     : filled;
@@ -37,7 +36,6 @@ function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): 
 }
 
 function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
-  // Level 5 ladder sheet 5-4 9a/9b mixes the two scaffolded rows into the unframed practice.
   if (entry.sheet.topic.code !== "5-4" || entry.sheet.firstPage !== 77) return entry.items;
   return (["front", "back"] as const).flatMap(side => {
     const onSide = entry.items.filter(item => item.side === side);
@@ -51,22 +49,13 @@ function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
   });
 }
 
-/** The page that each practice page becomes when it opens its topic. */
 const OPENER_OF = Object.fromEntries(Object.entries(LEVEL_FIVE_OPENERS).map(([id, { practice }]) => [practice, id])) as Readonly<Record<string, LevelFiveOpener>>;
 
-/**
- * Preserve the questions selected from the bank and choose their print layout together, in book order. `levelSheets`
- * gives the whole level in order with its stories bound: a story page that opens its topic takes its Solution from there.
- * `problems` names each page that opens its topic with no Solution left to show. Without `levelSheets` the
- * book is on the new content rules: a page prints the Solution stored with its sheet, or none.
- */
 export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>, levelSheets?: () => readonly SnapshotSheet[]): { sheets: PlannedSheet[]; problems: string[] } {
   const problems: string[] = [];
   let facts: ReadonlySet<string> | undefined;
   const asked = () => facts ??= new Set(planned.flatMap(({ items }) => items).flatMap(askedFacts));
-  /** The worked story of each topic that a page opened so far. */
   const worked = new Map<string, WorkedStory>();
-  /** The questions of each page, in the order of the book. */
   const pages = () => planned.flatMap(({ items }) => (["front", "back"] as const).map(side => items.filter(item => item.side === side)));
   const sheets = planned.map((entry, i) => {
     const { sheet } = entry;
@@ -128,8 +117,6 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
       const presented: SnapshotSide = { ...value, template, rowFit: "balanced" };
       if (!example || value.authoredExample) return presented;
       const source = { ...sheet, [side]: presented };
-      // A restricted LCM continuation can use every result in its row.
-      // Its example still needs a different pair within the same limits.
       const worked = workedExample(source, side, onSide) ??
         (lcm ? workedExample(source, side, onSide, { allowSharedAnswer: true }) : null);
       const authoredExample = worked && compactExample(worked);

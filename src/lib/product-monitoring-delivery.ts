@@ -1,4 +1,3 @@
-// Shared delivery for the Next server and the standalone voice worker. It imports no platform SDK.
 import { PRODUCT_EVENTS, productEvent, type ProductObserver, type ProductEvent } from "@/lib/product-monitoring";
 
 export const PRODUCT_ALERT_TIMEOUT_MS = 2_000;
@@ -11,11 +10,23 @@ export interface ProductDeliveryDeps {
   suppressTracing: <T>(work: () => T) => T;
 }
 
-/** Slack gets fixed codes, counts, and authenticated admin links. It gets no request or exception object. */
+const lowerPlacementAdvice: Readonly<Record<string, string>> = {
+  plan_found: "Stripe shows a plan for a child placed below Level 3. Deleting the family from admin would not cancel that plan. Check the plan in Stripe.",
+  customer_changed: "The card's saved Stripe customer changed. Correct that mapping before pressing Start or Restart again. The hold is still in place.",
+  retry: "The start hold could not be cleared. Press the same Start or Restart button again to retry the Stripe and card checks.",
+  plan_started: "A plan started for a child placed below Level 3. Check the plan in Stripe.",
+  placement_unread: "Placement could not be read after a plan started. Check the child’s newest placement, then check the plan in Stripe.",
+  restart_refused: "The restart was refused because the child placed below Level 3. This attempt sent no plan start to Stripe. If an earlier start is still open, check it in Stripe.",
+};
+
 export function productAlertText(event: ProductEvent): string {
   const safe = productEvent(event.code, event.attributes);
   if (!safe) return "";
   const a = safe.attributes;
+  if (safe.code === "billing.lower_placement_hold") {
+    const advice = lowerPlacementAdvice[a.reason] ?? lowerPlacementAdvice.retry;
+    return [advice, a.cardId ? `Card setup: ${a.cardId}.` : "", "https://unicalearning.com/admin/next-steps"].filter(Boolean).join(" ");
+  }
   const counts = ["count", "scored", "pending", "total", "oldestMinutes"].flatMap((key) => typeof a[key] === "number" ? [`${key}=${a[key]}`] : []);
   const link = a.callId ? `https://unicalearning.com/admin/maya/${a.callId}`
     : safe.code.startsWith("scan.") ? "https://unicalearning.com/admin/scans"
@@ -30,14 +41,13 @@ export function productAlertsWebhook(value: string | undefined): URL | null {
     const webhook = new URL(value);
     if (webhook.protocol === "https:" && webhook.hostname === "hooks.slack.com" && !webhook.port && !webhook.username
       && !webhook.password && !webhook.search && !webhook.hash && /^\/services\/[A-Za-z0-9/_-]+$/.test(webhook.pathname)) return webhook;
-  } catch { /* Invalid webhook. */ }
+  } catch { }
   return null;
 }
 
-/** Registers delivery in Next after. Nothing waits for Slack on the customer request path. */
 export function productDelivery(deps: ProductDeliveryDeps): ProductObserver {
   const env = deps.env, schedule = deps.schedule;
-  const report = (code: string, attributes: ProductEvent["attributes"]) => { try { deps.issue(code, attributes); } catch { /* Never recurse. */ } };
+  const report = (code: string, attributes: ProductEvent["attributes"]) => { try { deps.issue(code, attributes); } catch { } };
   return (input) => {
     const event = productEvent(input.code, input.attributes);
     if (!event) return;
@@ -60,7 +70,7 @@ export function productDelivery(deps: ProductDeliveryDeps): ProductObserver {
             body: JSON.stringify({ text: productAlertText(event), unfurl_links: false, unfurl_media: false }), signal: controller.signal, redirect: "error" }));
           const response = await Promise.race([delivery, limit]);
           if (!response.ok) throw Error("refused");
-          // Do not consume or log a response body. It can contain provider diagnostics.
+          // External (Node.js Undici / Fetch): cancel response.body to release the underlying HTTP socket without buffering Slack diagnostic text.
           void response.body?.cancel().catch(() => {});
         } catch { report("monitoring.delivery_failed", { count: 1 }); }
         finally { clearTimeout(timer); }

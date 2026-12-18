@@ -9,7 +9,6 @@ try {
   if ("help" in result) console.log("Usage: retention-worker [--mode dry|delete]\nDefault: dry. Delete requires activation and authenticated production credentials.");
   else { console.log(JSON.stringify(result)); if (!result.ok) process.exitCode = 1; }
 } catch {
-  // Provider/SDK errors can contain credentials, URLs and customer data. Never print them.
   console.error(JSON.stringify({ ok: false, error: "worker_unavailable" }));
   process.exitCode = 1;
 } finally {

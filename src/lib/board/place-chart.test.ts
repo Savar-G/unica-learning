@@ -1,4 +1,3 @@
-// The place chart (design: .design/research/maya-place-value-design.md). Synthetic numbers only.
 import { describe, expect, it } from "vitest";
 import { applyBatch, boardTargets, createScene, type Scene } from "@/lib/board";
 
@@ -13,7 +12,6 @@ const refused = (scene: Scene, ...commands: unknown[]) => {
   return r.refusal;
 };
 const chart = (number: string) => ({ op: "place_chart", id: "c", number, place: { region: "main" } });
-/** "5 wholes and 8 tenths": the parts, never the number. */
 const built = (...parts: [string, number][]) => ({ op: "place_chart", id: "c", parts: parts.map(([place, digit]) => ({ place, digit: String(digit) })), place: { region: "main" } });
 const cell = (rowId: string, column: string) => ({ objectId: "c", part: "cell", rowId, column });
 const row = (rowId: string) => ({ objectId: "c", part: "row", rowId });
@@ -80,7 +78,6 @@ describe("place chart", () => {
     expect(marked.ok).toBe(true);
     if (!marked.ok) return;
     const stripe = marked.drawn.find((p) => p.kind === "highlight")!;
-    // It is vertical (one x), and it keeps to the digit's column.
     expect(new Set(stripe.pts.map((p) => p[0])).size).toBe(1);
     expect(stripe.pts[1][1]).toBeGreaterThan(stripe.pts[0][1]);
   });
@@ -100,10 +97,8 @@ describe("place chart", () => {
     if (!r.ok) throw new Error(JSON.stringify(r.refusal));
     const rules = r.drawn.filter((p) => p.kind === "rule").flatMap((p) => p.pts.map((q) => q[0]));
     const width = Math.max(...rules) - Math.min(...rules);
-    // The second line of each name ("thousands", "hundreds", ...): its letters' full height.
     const names = r.drawn.filter((p) => p.kind === "glyph" && /:name\/[a-z_]+\/1\//.test(p.id)).flatMap((p) => p.pts.map((q) => q[1]));
     const letters = Math.max(...names) - Math.min(...names);
-    // The chat board fits the chart to the screen (390 px less two 16 px gutters), with a little padding each side.
     const px = (390 - 32) / (width * 1.12) * letters;
     expect(px).toBeGreaterThanOrEqual(11);
   });

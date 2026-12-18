@@ -1,5 +1,3 @@
-// The mark of the level test (UNI-255, D-392) with invented marks: the pass mark from the level config, blanks counted as
-// wrong, too few marks giving no result, and the missed topics of a failed test (a looser bar below the start sheet).
 import { describe, expect, it } from "vitest";
 import { validateSnapshot } from "../bank/snapshot";
 import type { ItemMark } from "../results/sheet-results";
@@ -14,7 +12,6 @@ const LEVELS_1_TO_6 = { pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 };
 const LEVEL_7_ON = { pagesPerDay: 7, minutesPerPage: 3, masteryPercent: 80 };
 const topicId = (t: number) => `topic-${t}`;
 
-/** The booklet of the invented level: 20 topics, two to a sheet, one side each, 5 questions a topic: 100 questions. */
 const groups: TestBookletGroup[] = Array.from({ length: LATE_START_TOPICS }, (_, i) => ({
   topic: { id: topicId(i + 1), code: `2-${i + 1}`, title: `Invented topic ${i + 1}` },
   sheetId: `test-${Math.floor(i / 2) + 1}`, sides: [i % 2 === 0 ? "front" : "back"], pages: [i + 1], items: 5,
@@ -22,10 +19,6 @@ const groups: TestBookletGroup[] = Array.from({ length: LATE_START_TOPICS }, (_,
 const items: LevelTestItem[] = groups.flatMap((g) => Array.from({ length: 5 }, (_, q) => ({ id: `${g.sheetId}/1/${g.sides[0]}/${q + 1}`, sheetId: g.sheetId, side: g.sides[0] })));
 const itemsOf = (t: number) => items.filter((item) => item.sheetId === groups[t - 1].sheetId && item.side === groups[t - 1].sides[0]);
 
-/**
- * Marks every question right, then marks `wrong` questions of each named topic wrong (from its first) or blank (from its last), and leaves `unmarked`
- * questions with no mark at all, from the last topic back.
- */
 function marked(wrong: Record<number, number> = {}, more: { blank?: Record<number, number>; unmarked?: number } = {}): ItemMark[] {
   const marks = new Map(items.map((item): [string, ItemMark] => [item.id, { itemId: item.id, firstTry: "right" }]));
   for (const [t, n] of Object.entries(wrong)) for (const item of itemsOf(Number(t)).slice(0, n)) marks.set(item.id, { itemId: item.id, firstTry: "wrong" });
@@ -41,7 +34,6 @@ const ok = (outcome: ReturnType<typeof markLevelTest>) => {
   if (!outcome.ok) throw new Error(outcome.problems.join("\n"));
   return outcome;
 };
-/** 13 wrong over 13 topics, one each: 87 of 100 right, and no topic missed. */
 const thirteenWrong = Object.fromEntries(Array.from({ length: 13 }, (_, t) => [t + 1, 1]));
 
 describe("the mark of the level test (UNI-255, D-392)", () => {
@@ -51,7 +43,6 @@ describe("the mark of the level test (UNI-255, D-392)", () => {
     const at80 = ok(markLevelTest(input({ marks: marked(thirteenWrong), levelConfig: LEVEL_7_ON })));
     expect(at80).toMatchObject({ outcome: "pass", passPercent: 80, right: 87, missedTopicIds: [] });
     expect(ok(markLevelTest(input({ marks: marked({ 1: 5, 2: 5 }) }))).outcome).toBe("pass");
-    // A pass mark the config gives replaces the mastery line.
     expect(ok(markLevelTest(input({ marks: marked(thirteenWrong), levelConfig: { ...LEVELS_1_TO_6, testPassPercent: 85 } }))).outcome).toBe("pass");
   });
 
@@ -65,7 +56,6 @@ describe("the mark of the level test (UNI-255, D-392)", () => {
     const outcome = ok(markLevelTest(input({ marks: marked({ 1: 5, 2: 5, 3: 5 }, { unmarked: 21 }), minutesTaken: 64 })));
     expect(outcome).toMatchObject({ outcome: "unknown", marked: 79, missedTopicIds: [], minutesTaken: 64 });
     expect(outcome.teamNotices).toEqual([expect.stringMatching(/79 of its 100 questions marked, under 80%/)]);
-    // 80 marked is enough: the unmarked questions are scanner gaps, never the child's blanks.
     expect(ok(markLevelTest(input({ marks: marked({}, { unmarked: 20 }) })))).toMatchObject({ outcome: "pass", marked: 80, right: 80, mistakes: 0 });
   });
 
@@ -76,7 +66,6 @@ describe("the mark of the level test (UNI-255, D-392)", () => {
     expect(outcome.missedTopicIds).toEqual([topicId(2), topicId(3), topicId(12), topicId(13)]);
     expect(outcome.topics.find((t) => t.topic.id === topicId(1))).toMatchObject({ studied: false, wrong: 2, missed: false, maxMistakes: 2 });
     expect(outcome.topics.find((t) => t.topic.id === topicId(11))).toMatchObject({ studied: true, wrong: 1, missed: false, maxMistakes: 1 });
-    // A blank on a studied topic is its second mistake.
     expect(outcome.topics.find((t) => t.topic.id === topicId(13))).toMatchObject({ studied: true, wrong: 1, blank: 1, missed: true });
     expect(outcome.teamNotices).toEqual([expect.stringMatching(/failed .* missed topics 2-2, 2-3, 2-12 and 2-13/)]);
   });

@@ -222,7 +222,6 @@ describe("a report's finished card setup (checkout.session.completed, UNI-360)",
     metadata, session: id, setupIntent: `seti_${id}`, paymentMethod: `pm_${id}`,
   });
 
-  /** A family whose child is in Canada until `moveToUs`; Stripe holds `sessions`. */
   const world = (sessions = ["cs_r1"]) => {
     const region = { us: false };
     const cards = memorySavedCards({
@@ -267,7 +266,6 @@ describe("a report's finished card setup (checkout.session.completed, UNI-360)",
     expect(thanks).toEqual({ state: "refused", savedBefore: false, removed: true });
     expect(swept).toEqual({ state: "refused", savedBefore: false, removed: true });
     expect(check).toEqual({ state: "unknown" });
-    // Stripe sends the event again: still one alert.
     expect((await POST(signed(completed()))).status).toBe(204);
     expect(w.cards.alerts).toHaveLength(1);
     expect(w.cards.rows[0].card_saved_at).toBeNull();
@@ -289,7 +287,6 @@ describe("a report's finished card setup (checkout.session.completed, UNI-360)",
     expect(w.cards.alerts).toEqual([{ session: "cs_r2", ref: CARD }]);
     expect(w.cards.rows[0]).toMatchObject({ savedSession: "cs_r1", card_saved_at: new Date(created * 1000).toISOString() });
     expect(await recordSavedCard(evidence("cs_r2"), w.cards)).toEqual({ state: "refused", savedBefore: true, removed: true });
-    // Only the second session's card left the customer: the first card stays, for the plan start to charge.
     expect([...w.cards.attached.get("cus_r")!]).toEqual(["pm_cs_r1"]);
   });
 
@@ -298,7 +295,6 @@ describe("a report's finished card setup (checkout.session.completed, UNI-360)",
     w.region.us = true;
     expect((await POST(signed(completed()))).status).toBe(204);
     expect(w.cards.attached.get("cus_r")?.size).toBe(0);
-    // Stripe sends the event again: the card is gone already, and the answer is still 204.
     expect((await POST(signed(completed()))).status).toBe(204);
     expect(w.cards.calls.release).toBe(2);
   });

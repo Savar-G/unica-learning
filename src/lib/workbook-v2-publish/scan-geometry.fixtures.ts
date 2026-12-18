@@ -11,7 +11,6 @@ export const views = [
   { name: "lower edge clipped", scale: 1.01, left: 4, top: 10, skew: -0.008, taper: -0.006 },
 ];
 
-/** Independent camera equation and inverse. No scanner geometry participates in making the photo. */
 function camera(sheet: Raster, { scale, left, top, skew, taper }: (typeof views)[number]) {
   const photo = blankPage(sheet.width, sheet.height);
   const k = taper / sheet.height;
@@ -29,7 +28,6 @@ function camera(sheet: Raster, { scale, left, top, skew, taper }: (typeof views)
   }) };
 }
 
-/** Draw a distinct five-bit mark in each original answer rectangle, before consulting any published boxes. */
 export async function markedFront(book: BuiltBook, view: (typeof views)[number], writeWorking = false, at = 0) {
   const { model, image } = book.pages[at];
   const sheet = await greyRaster(image);
@@ -43,7 +41,6 @@ export async function markedFront(book: BuiltBook, view: (typeof views)[number],
     for (const [i, cx] of bits.entries()) {
       if (question.number & (1 << i)) fillBox(sheet, cx - 5, y - 6, 10, 12);
     }
-    // A crop can keep the number at its centre while losing handwriting near an edge.
     const dx = 0.375 * rect.w * sheet.width / model.size.w;
     const dy = 0.375 * rect.h * sheet.height / model.size.h;
     const corners = [x - dx, x + dx].flatMap(cx => [y - dy, y + dy].map(cy => ({ cx, cy })));

@@ -1,14 +1,3 @@
-// The v2 book job (UNI-141, architecture 10.3 "Book job order"):
-// 1. Check the family and plan the book. Build it in memory and run every check that can refuse it, drawing, PDF and rows
-//    included, so a refused book reserves nothing. Then reserve its allocation before saving the immutable input file.
-//    A split paced book does this for both volumes, then reserves both in one transaction; each is published later from
-//    its reservation. A retry with the same request key reuses them; resumeV2Book publishes them from the saved
-//    reservations alone. A book that is published under that input hash already is given back with no build.
-// 2. For a trusted first book, bind the approved authority to the saved input. Then build with buildBook.
-// 3. Upload the PDF and each page image, each named by its SHA-256; a path that exists already counts as stored.
-// 4. Write all rows in one call to publish_v2_workbook. When that call fails or its answer is lost, read the book by its
-//    input hash before one retry. Approved completions also recheck the exact saved reservation at the SQL fence.
-// The record of each run says the time of each step and the bytes and rows it wrote.
 import { isUuid } from "@/lib/workbook-content";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
 import { buildBook, wholeBook, type BuildResult } from "@/lib/workbook-v2/build/build-book";
@@ -26,17 +15,13 @@ import { matchesSavedApproval, parseSavedBook } from "./saved-approved-input";
 import type { AllocateResult, Allocation, AllocationApprovalBinding, ApprovalBinding, PacedPublishRequest, PublishPayload, PublishRequest, PublishedRef, V2File, V2PublishStore, V2Storage } from "./types";
 
 export interface JobDeps {
-  /** Format for new reservations. Existing keys always resume with their saved format. */
   historyWriter: "legacy" | "compact";
   store: V2PublishStore;
   files: V2Storage;
-  /** Opened only when a book is built. */
   renderer: () => Promise<Renderer>;
   now: () => Date;
-  /** Milliseconds, for the times of the record. */
   clock: () => number;
   uuid: () => string;
-  /** A QR token: 24 URL-safe characters. */
   token: () => string;
 }
 
@@ -45,7 +30,6 @@ export type SavedFirstBook = Pick<Allocation, "parentId" | "workbookId" | "input
   approval: AllocationApprovalBinding;
 };
 
-/** Supplied only by the trusted caller with an explicit bind grant for this request. */
 export type FirstBookBinding = (keys: ApprovedBookKeys, saved: SavedFirstBook) => Promise<boolean>;
 type ApprovedJobDeps = JobDeps & { bindFirstBook?: FirstBookBinding };
 
@@ -57,9 +41,7 @@ export interface TimingRecord {
   inputHash: string;
   inputPath: string;
   counts: { pages: number; questions: number; itemAnswers: number; sheets: number; timeLogs: number };
-  /** pdf + images + input = total. */
   bytes: { pdf: number; images: number; input: number; total: number };
-  /** allocate + build + upload + publish + overhead = total. */
   timingMs: { allocate: number; build: number; upload: number; publish: number; overhead: number; total: number };
 }
 
@@ -96,7 +78,6 @@ async function uploadAll(files: V2Storage, list: readonly V2File[]): Promise<voi
 type PublishOutcome = { status: "published" | "existing"; ref: PublishedRef } | { status: "refused"; reason: string };
 type ConfirmedCompletion = { status: "existing"; ref: PublishedRef } | { status: "refused"; reason: string };
 
-/** On a lost answer, read first. An approved book's reference is only a hint until the fence confirms it. */
 export async function publishOnce(store: V2PublishStore, payload: PublishPayload, approved?: {
   checkAuthority: () => Promise<string | null>;
   confirmExisting: (ref: PublishedRef) => Promise<ConfirmedCompletion>;
@@ -119,10 +100,6 @@ export async function publishOnce(store: V2PublishStore, payload: PublishPayload
   }
 }
 
-/**
- * An allocation that a request key or an input hash already has is reused only for the same book: the same child, sheets,
- * pages per day, region and interest (the ids and tokens are the allocation's), and the same snapshot (its input hash).
- */
 function sameBook(request: PublishRequest, a: Allocation, approval?: ApprovalBinding): boolean {
   if (!sameApproval(a.allocation.approval, approval)) return false;
   if (a.childId !== request.childId || a.allocation.pagesPerDay !== pagesPerDayOf(request)) return false;
@@ -153,7 +130,6 @@ type InputPlan = ReturnType<typeof allocationOf>;
 
 function recordBook(deps: JobDeps, active: Allocation, started: number, status: "published" | "existing", ref: PublishedRef, counts: TimingRecord["counts"], pdf: number, images: number, inputBytes: number, t: Omit<TimingRecord["timingMs"], "overhead" | "total">): TimingRecord {
   const total = Math.max(0, Math.ceil(deps.clock() - started));
-  // (Each step rounds down and the total up, so the overhead is never below 0.)
   const steps = { allocate: Math.floor(t.allocate), build: Math.floor(t.build), upload: Math.floor(t.upload), publish: Math.floor(t.publish) };
   const overhead = total - steps.allocate - steps.build - steps.upload - steps.publish;
   return {
@@ -199,7 +175,6 @@ export async function publishV2Book(deps: JobDeps, request: PublishRequest | Pac
   return publishBook(deps, request);
 }
 
-/** Trusted prepared-book entry. The ordinary request cannot supply its own approval. */
 export async function publishApprovedV2Book(deps: ApprovedJobDeps, source: ApprovedBookSource, keys: ApprovedBookKeys): Promise<JobResult> {
   const resolved = await readApprovedBook(source, keys);
   if (!resolved.ok) return { status: "invalid", problems: [resolved.problem] };
@@ -274,11 +249,6 @@ async function publishBook(deps: JobDeps, request: PublishRequest | PacedPublish
     : second;
 }
 
-/**
- * The second volume's reservation of a split book, or null. A first reservation with a volume marker is split, so any
- * reservation of the second key is its companion (publishing checks its pace identity). One without the marker (an older
- * writer) is split only when the second key holds a reservation of the same pace request.
- */
 export function companionOf(first: Allocation, second: Allocation | null): Allocation | null {
   if (!second) return null;
   if (first.allocation.volume) return second;
@@ -286,15 +256,8 @@ export function companionOf(first: Allocation, second: Allocation | null): Alloc
   return paceHash !== undefined && second.allocation.paceRequestHash === paceHash ? second : null;
 }
 
-/** The keys of a book that may be reserved already: the first volume's, and the second volume's of a split book. */
 export interface ReservedKeys { childId: string; requestKey: string; secondRequestKey: string }
 
-/**
- * Publishes the book that `keys` reserved already, from the saved reservations only (savedRequest), with `snapshot`, the
- * snapshot of the first reservation's saved hash. Nothing of the child's live state is planned again, so a retry after
- * new scans, a changed pace request or changed interests publishes the reserved book. A split book resumes the first
- * volume (given back with no build when it is out) and then the second from its own reservation. Null: no reservation.
- */
 export async function resumeV2Book(deps: JobDeps, keys: ReservedKeys, snapshot: unknown): Promise<JobResult | null> {
   const started = deps.clock();
   const family = await deps.store.family(keys.childId);
@@ -303,9 +266,7 @@ export async function resumeV2Book(deps: JobDeps, keys: ReservedKeys, snapshot: 
   const first = await deps.store.findAllocation(keys.requestKey, keys.childId, family.parentId);
   if (!first) return null;
   if (first.allocation.approval) return { status: "invalid", problems: [APPROVAL_MISMATCH] };
-  // The pace identity of the reservation pins every later replacement of these keys to the same planning request.
   const paceHash = first.allocation.paceRequestHash;
-  // Always read the second key so a corrupted marker-less first volume with a split companion fails loudly instead of skipping volume 2.
   const second = companionOf(first, await deps.store.findAllocation(keys.secondRequestKey, keys.childId, family.parentId));
   if (!first.allocation.volume && second) return { status: "failed", problems: ["the first book of this split book has no volume marker"] };
   const firstRequest = savedRequest(first, snapshot);
@@ -320,7 +281,6 @@ export async function resumeV2Book(deps: JobDeps, keys: ReservedKeys, snapshot: 
 }
 
 async function publishWithRetries(deps: JobDeps, intent: PublishRequest | PaceIntent, family: TestFamily, started: number, companionPaceHash?: string, run?: ApprovedRun): Promise<JobResult> {
-  // A stale plan can lose to another job again. Give the caller its key back if this request cannot converge.
   for (let attempt = 0; attempt < 4; attempt++) {
     const result = await publishAttempt(deps, intent, family, started, companionPaceHash, run);
     if (result) return result;
@@ -329,7 +289,6 @@ async function publishWithRetries(deps: JobDeps, intent: PublishRequest | PaceIn
 }
 
 async function replayLegacyRequest(deps: JobDeps, request: PublishRequest, family: TestFamily, started: number, problem: string): Promise<JobResult> {
-  // Only a matching, published allocation from before queue reasons can use this read-only path.
   if (!requestProblem(request, true)) {
     const prior = await deps.store.findAllocation(request.requestKey, request.childId, family.parentId);
     if (prior && prior.allocation.reasons === undefined && prior.allocation.historyVersion === undefined && sameBook(request, prior)) {
@@ -402,7 +361,6 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     if (companionPaceHash !== undefined && (a.requestKey !== requestKey || a.allocation.paceRequestHash !== companionPaceHash)) return null;
     const request = "position" in intent ? reservedPace(intent, a) : intent;
     if (!request) return null;
-    // An older writer can omit the volume on an exact stale replacement and keep its pace identity.
     const pinned = companionPaceHash !== undefined && !a.allocation.volume ? { ...request, volume: undefined } : request;
     return sameBook(pinned, a, approval) ? pinned : null;
   };
@@ -453,7 +411,6 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     if (trial.status === "failed") return rejectPlan(trial.problems, "failed");
     let allocated: AllocateResult;
     if (companion) {
-      // Reserve the second volume's key and sheet attempts with the first. Each volume is published later from its own reservation.
       const second = await planInput(deps, companion, family, null, compact, { paceRequestHash });
       if (!second.ok) return rejectPlan(second.problems);
       const secondTrial = await buildPlanned(deps, second, family.parentId);
@@ -488,7 +445,6 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   const versioned = pinned.allocation.historyVersion !== undefined;
   if ((versioned && !digest) || (approval && !versioned)) return INPUT_CHANGED;
   if (run && inputPath !== `${parentId}/${workbookId}/${inputHash}.json`) return INPUT_CHANGED;
-  // Recheck the full preflight of an unfinished legacy request before it writes a file.
   if (!versioned && !inputPlan) {
     const planned = await planInput(deps, request, family, pinned, false, { approval });
     if (!planned.ok) return { status: "invalid", problems: planned.problems };
@@ -500,7 +456,6 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   if (input === null) {
     if (!inputPlan) {
       if (hasPairsReference(pinned.allocation.approval)) return INPUT_CHANGED;
-      // A reservation can survive an interrupted upload. Rebuild the exact input from its pinned values.
       const planned = await planInput(deps, request, family, pinned, true, { previousCompactFormat: pinned.allocation.historyFormat === undefined, approval });
       if (!planned.ok) return { status: "invalid", problems: planned.problems };
       if (planned.candidate.allocation.historyVersion !== pinned.allocation.historyVersion) return null;
@@ -535,13 +490,11 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     const denied = await run.checkAuthority();
     if (denied) return { status: "refused", reason: "database", detail: denied };
     const bound = await run.bindSaved({ parentId, workbookId, inputHash, inputPath, inputDigest: digest, approval: reservedApproval });
-    // A competing publisher may have completed during staging. Confirm it under the zero-write fence.
     if (!bound) return await existing(pinned) ?? { status: "refused", reason: "database", detail: ISSUE_AUTHORITY_REQUIRED };
   }
   const allocate = deps.clock() - started - build;
 
   const buildStart = deps.clock();
-  // The drawing made before the reservation is of these same bytes. A resumed reservation is drawn here.
   const built = prebuilt ?? await buildSaved(deps, saved, pinned.allocation);
   if (built.status === "failed") return { status: "failed", problems: built.problems };
   if (built.record.inputHash !== pinned.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };

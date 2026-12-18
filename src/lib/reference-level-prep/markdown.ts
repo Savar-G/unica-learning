@@ -1,6 +1,5 @@
 import type { Ladder, MissingPage, MissingReport, ShapeMap, TopicMap } from "./types";
 
-// The Markdown pages of the private files, for the founders. Every value comes from the checked JSON.
 const cell = (value: unknown): string => String(value).replace(/\|/g, "\\|").replace(/\s+/g, " ");
 const row = (cells: unknown[]): string => `| ${cells.map(cell).join(" | ")} |`;
 const table = (head: string[], rows: unknown[][]): string[] => [row(head), row(head.map(() => "---")), ...rows.map(row)];

@@ -98,7 +98,6 @@ export function guidedFractionPlace(place: ItemPlace, face: EquationFace, answer
   const split = guided && (answer.parts.length === 3 || needsFold)
     ? tokens.findIndex(token => "text" in token && token.text === "=") + 1 : 0;
   const finalLineWidth = widths.slice(split).reduce((sum, part) => sum + part, 0);
-  // Move the whole line ending in the result, so its working stays together.
   const finalLineStart = finalBlank !== undefined && finalColumn !== undefined
     ? finalColumn - finalLineWidth + finalAdvance - reach.left
     : left + (split ? Math.max(0, (available - finalLineWidth) / 2) : 0);
@@ -145,7 +144,6 @@ export function guidedFractionPlace(place: ItemPlace, face: EquationFace, answer
   };
 }
 
-/** Use the widest natural row where possible, reserving enough space for every result and its reach. */
 export function guidedFinalColumn(places: readonly (ItemPlace | undefined)[], items: readonly Pick<BookItem, "face" | "answer">[]): number | undefined {
   let left: number | undefined;
   let limit = Infinity;

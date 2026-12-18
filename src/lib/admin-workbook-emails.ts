@@ -2,7 +2,6 @@ import "server-only";
 import type { AdminSession } from "@/lib/admin-store";
 import type { Workbook } from "@/lib/workbook-content";
 
-/** Read with the admin's session. The stored book, rather than a browser selection, identifies the family and child. */
 export async function getWorkbookEmailPanel(admin: AdminSession, book: Pick<Workbook, "parentId" | "childId" | "number">) {
   const { data: card, error: cardError } = await admin.db.rpc("admin_card_setups").select("id")
     .eq("parent_id", book.parentId).eq("child_id", book.childId).not("card_saved_at", "is", null).maybeSingle();

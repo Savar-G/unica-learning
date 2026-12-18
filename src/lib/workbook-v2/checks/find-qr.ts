@@ -1,5 +1,4 @@
-// Reads the QR codes of a page image with jsqr, the reader that the scan side also uses. jsqr reads one code of a picture
-// and takes about a tenth of a second for a whole page, so it gets only the small parts that can hold a code.
+// External (jsQR): reads only one QR code per image and takes ~100 ms on a full page, so pass only small candidate crops.
 import jsQR from "jsqr";
 import type { Box } from "./blank";
 import type { PageImage } from "./page-image";
@@ -11,7 +10,6 @@ const DARK = 128;
 const isDark = ({ width, height, low }: PageImage, x: number, y: number): boolean =>
   x >= 0 && y >= 0 && x < width && y < height && low[y * width + x] < DARK;
 
-/** The QR code in a part of the image. Pixels outside the image or in `hidden` count as white. */
 export function readQr(image: PageImage, box: Box, hidden: Box | null = null): FoundQr | null {
   const [width, height] = [box.right - box.left, box.bottom - box.top];
   const pixels = new Uint8ClampedArray(width * height * 4).fill(255);
@@ -31,17 +29,14 @@ export function readQr(image: PageImage, box: Box, hidden: Box | null = null): F
 
 const holds = (b: Box, x: number, y: number) => x >= b.left && x < b.right && y >= b.top && y < b.bottom;
 
-/** One of the three corner marks of a QR code: its centre and the size of one square. */
 interface CornerMark { x: number; y: number; square: number }
 
-/** Whether five lengths (dark, light, dark, light, dark) are near 1, 1, 3, 1 and 1 squares. */
 function isCornerPattern(runs: readonly number[]): boolean {
   const square = runs.reduce((sum, n) => sum + n, 0) / 7;
   const room = square / 2 + 0.75;
   return runs.every((n, i) => Math.abs(n - (i === 2 ? 3 : 1) * square) < (i === 2 ? 3 : 1) * room);
 }
 
-/** The five lengths above and below a pixel, from the middle of a corner mark. */
 function runsDown(dark: (y: number) => boolean, y: number): number[] {
   const walk = (step: number) => [true, false, true].map((wanted) => {
     let length = 0;
@@ -58,10 +53,8 @@ function runsDown(dark: (y: number) => boolean, y: number): number[] {
   return [upDark, upLight, up + 1 + down, downLight, downDark];
 }
 
-/** Longer than three squares of the largest code that a page can hold. */
 const MAX_RUN = 400;
 
-/** The first dark pixel in a span. Skip four pixels when their high bits all mark them as light. */
 function nextDark(low: Uint8Array, words: Uint32Array, aligned: number, from: number, end: number): number {
   let at = from;
   while (at < end && ((at - aligned) & 3) !== 0) {
@@ -111,7 +104,6 @@ function cornerMarks(image: PageImage, hidden: Box): CornerMark[] {
   return marks;
 }
 
-/** The other two corner marks of each code that can have this one in the middle: one beside it and one below or above. */
 function partners(mark: CornerMark, marks: readonly CornerMark[]): [CornerMark, CornerMark][] {
   const room = 2 * mark.square;
   const least = 10 * mark.square;
@@ -120,7 +112,6 @@ function partners(mark: CornerMark, marks: readonly CornerMark[]): [CornerMark, 
   return beside.flatMap((b) => along.filter((a) => Math.abs(Math.abs(b.x - mark.x) - Math.abs(a.y - mark.y)) <= room).map((a): [CornerMark, CornerMark] => [b, a]));
 }
 
-/** The texts of the QR codes outside one box. A code that is turned by a part of a quarter turn, or light on dark, is not found. */
 export function strayQrTexts(image: PageImage, expected: Box): string[] {
   const marks = cornerMarks(image, expected);
   const texts = new Set<string>();

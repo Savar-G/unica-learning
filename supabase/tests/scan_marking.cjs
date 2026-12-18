@@ -1,4 +1,3 @@
-// Synthetic, disposable Unix-socket PostgreSQL tests. Never accepts a URL, password or hosted connection.
 const { Client } = require('pg');
 const { readFileSync } = require('node:fs');
 const { randomUUID, createHash } = require('node:crypto');
@@ -152,19 +151,16 @@ const copy = v => JSON.parse(JSON.stringify(v));
  });
  await test('recovery queue gives the oldest sent photo first, restarts after the end, and locks its cursor (#726)',async()=>{
   const fs=[await fixture(),await fixture(),await fixture()];
-  // Sent long before every other fixture, newest id first, so sent_at (not id) sets the order.
   const sorted=[...fs].sort((a,b)=>b.photo.localeCompare(a.photo));
   for(const [n,f] of sorted.entries()) await db.query("update scan_photos set sent_at=timestamptz '2000-01-01'+make_interval(secs=>$2) where id=$1",[f.photo,n]);
   const next=async(c=db)=>(await c.query('select recover_scan_marking_oldest(1) v')).rows[0].v;
   await db.query('update scan_marking_queue_cursor set after_sent_at=null,after_id=null');
   for(const f of sorted){const got=await next();assert.equal(got.length,1);assert.equal(got[0].photo,f.photo);assert.deepEqual(Object.keys(got[0]).sort(),['child','parent','photo']);}
-  // The end of the list: [] and the cursor goes back to the start, so the next call has the oldest again.
   await db.query("update scan_marking_queue_cursor set (after_sent_at,after_id)=(select sent_at,id from scan_photos where sent_at is not null order by sent_at desc,id desc limit 1)");
   assert.deepEqual(await next(),[]);
   assert.deepEqual((await db.query('select after_sent_at,after_id from scan_marking_queue_cursor')).rows[0],{after_sent_at:null,after_id:null});
   assert.equal((await next())[0].photo,sorted[0].photo);
   await db.query('update scan_marking_queue_cursor set (after_sent_at,after_id)=(select sent_at,id from scan_photos where id=$1)',[sorted[0].photo]);
-  // Two runs at once: the second call waits on the cursor lock, then gets the next photo, never the same one.
   const a=await open(),b=await open();
   try{
    await a.query('begin');const first=(await a.query('select recover_scan_marking_oldest(1) v')).rows[0].v;
@@ -252,7 +248,6 @@ const copy = v => JSON.parse(JSON.stringify(v));
   assert.equal(await release(first), false);
   assert.equal(await attempts(), 0);
 
-  // A genuine failure leaves a charged lease to expire.
   assert.equal((await begin(randomUUID())).status, 'started');
   await expire();
   for (let i = 0; i < 2; i++) {
@@ -471,7 +466,6 @@ const copy = v => JSON.parse(JSON.stringify(v));
   assert.equal(after[2].owner_photo, null);
  });
  await test('unbilled OpenRouter 402s release their hold and stop admission without exhausting marking attempts', async () => {
-  // Bring this older scan fixture through the real clean-429 and second-look migrations first.
   const generationCheck = sql('20261107015353_scan_marking_evaluation_clean429.sql')
     .match(/create function public\.scan_marking_evaluation_has_generation\(p jsonb\)[\s\S]*?end \$\$;/);
   assert(generationCheck);

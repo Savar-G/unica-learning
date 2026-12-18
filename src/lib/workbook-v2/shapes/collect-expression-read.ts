@@ -1,4 +1,3 @@
-// Recover the coefficients from printed values at zero, one and minus one.
 import { valueOf, type Exact } from "./fraction-read";
 
 export function normalizeCollectExpression(text: string): string {
@@ -21,7 +20,6 @@ export function collectedFromPrint(text: string): string | null {
   if (source.length > 100 || /\d\s+\d/.test(source)) return null;
   const compact = source.replace(/\s+/g, "");
   if (/(?:^|\D)0(?:\D|$)|(?:^|\()--/.test(compact) || !/^(?:[a-z](?:\^2)?|[0-9()+\-/])+$/.test(compact)) return null;
-  // Put a written rational coefficient on the same footing as a term divided by a number.
   const terms = compact.replace(/(\d+)\/(\d+)([a-z](?:\^2)?)/g, "$1$3/$2");
   if (/[a-z](?:\^2)?(?=[a-z(])|\)(?=[a-z(\d])|\/(?![1-9]\d*(?:[-+)]|$))/.test(terms)) return null;
   const explicit = terms.replace(/(?<!\^)(\d)(?=[a-z(])/g, "$1×").replaceAll("/", "÷");

@@ -1,7 +1,3 @@
-// Assessment > Overview (/admin/assessment), option B "Funnel first" on the Doop canvas (06 Admin): the Started ->
-// Completed -> Waitlist funnel, one card per grade with where its finished tests placed, then the recent completed
-// tests and the waitlist sign-ups side by side (stacked on narrow screens). Server-rendered, no JavaScript. Type comes
-// from the admin's own parts (tiles, section heads, tables, chips), so this file adds layout and the placement colours only.
 import Link from "next/link";
 import { Chip, Table, TestTag } from "@/components/admin";
 import { Empty, SectionHead } from "@/components/admin-blocks";
@@ -11,12 +7,10 @@ import { CURRICULA, curriculumOf } from "@/lib/signup";
 import { when } from "@/lib/admin-view";
 import "./admin-assessment.css";
 
-/** Rows per page in each list. */
 export const ASSESSMENT_LIST_PAGE = 10;
 
 const n = (v: number) => v.toLocaleString("en-CA");
 
-/** A placement's colour: a floor (any level's), then the levels up the ladder in turn, Clear in green, no result grey. */
 export function placementTone(key: string, keys: readonly string[]): string {
   if (key.startsWith("floor:")) return "floor";
   if (key === "clear" || key === "unknown") return key;
@@ -85,7 +79,6 @@ export function AssessmentOverviewView({ overview: o, pages }: { overview: Asses
   );
 }
 
-/** A join from before joins kept their attempt: its test is the child's latest one that offered the waitlist. */
 const Inferred = () => (
   <span className="adm-sub" title="Joined before sign-ups kept their test: this is the child's latest test whose report offered the waitlist.">inferred</span>
 );

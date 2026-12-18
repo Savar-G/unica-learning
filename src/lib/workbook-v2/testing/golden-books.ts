@@ -1,8 +1,3 @@
-// The golden books (architecture 11.1): two synthetic children on each synthetic level. Both get the same Book 1 of the
-// first two sheets of the level. The strong child masters both, and its golden book is Book 2 of the next new sheets. The
-// weak child fails the second sheet, and its golden book is Book 2 that repeats it (attempt 2, with the history of Book 1,
-// so the repeat prefers questions it has not seen and swapped forms) and then the next new sheet. Only invented
-// snapshots live in the repository; a real level comes from a private snapshot file (scripts/workbook-v2-golden.ts).
 import { historyFromBooks, planNextBook } from "../assemble/plan-book";
 import { position, type ChildPosition, type IssuedSheet, type SheetResultRecord } from "../assemble/position";
 import { validateSnapshot, type Snapshot } from "../bank/snapshot";
@@ -20,7 +15,6 @@ import type { Renderer } from "../renderer";
 import { sheetResult, type ItemMark } from "../results/sheet-results";
 import type { GoldenBuild } from "./golden";
 
-/** Canonical SHA-256 hashes of every committed synthetic snapshot, keyed by snapshot id. */
 export const KNOWN_SYNTHETIC_SNAPSHOT_HASHES: ReadonlyMap<string, string> = new Map(
   [baseSnapshot, fourDigitsSnapshot, addSubSnapshot, divisionSnapshot, factsSnapshot, inventedTopicSnapshot, placeValueSnapshot]
     .map((s) => [s.id, sha256(canonicalJson(s))]),
@@ -29,16 +23,13 @@ export const KNOWN_SYNTHETIC_SNAPSHOT_HASHES: ReadonlyMap<string, string> = new 
 export const GOLDEN_CHILDREN = ["strong", "weak"] as const;
 export type GoldenChild = (typeof GOLDEN_CHILDREN)[number];
 
-/** A level for golden books: its snapshot as data, and the share of right first tries that masters a sheet. */
 export interface GoldenLevel { snapshot: unknown; masteryPercent: number }
 
-/** The synthetic levels whose golden books run in public CI. Every snapshot id starts with "invented-". */
 export const SYNTHETIC_LEVELS: readonly GoldenLevel[] = [
   { snapshot: factsSnapshot, masteryPercent: 90 },
   { snapshot: divisionSnapshot, masteryPercent: 90 },
 ];
 
-/** The name of a golden book: the snapshot id and the child, such as "invented-level-2-facts-v1/weak". */
 export const goldenBookName = (snapshotId: string, child: GoldenChild): string => `${snapshotId}/${child}`;
 
 const PAGES_A_DAY = 4;
@@ -70,13 +61,11 @@ function nextRequest(snapshot: Snapshot, childId: string, book: number, where: C
   return saved;
 }
 
-/** Invented first tries: every question right, or just below `masteryPercent` so a weak sheet always fails at any setting (1–100). */
 function marksOf(items: readonly BookItem[], fail: boolean, masteryPercent: number): ItemMark[] {
   const maxRight = fail ? Math.max(0, Math.ceil((items.length * masteryPercent) / 100) - 1) : items.length;
   return items.map((item, i) => ({ itemId: item.id, firstTry: i < maxRight ? "right" : "wrong" }));
 }
 
-/** The input of a golden book: plain JSON for `planBook` and `buildBook`, the same each time. Needs no typesetter. */
 export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput {
   const snapshot = snapshotOf(level);
   const childId = `golden-${child}`;
@@ -110,12 +99,10 @@ export function goldenInput(level: GoldenLevel, child: GoldenChild): BuildInput 
   return { snapshot: level.snapshot, book };
 }
 
-/** A golden book is a whole planned book, so every check of a book runs on it: its page count, order and days too. */
 export function buildGoldenBook(level: GoldenLevel, child: GoldenChild, renderer: Renderer): Promise<BuildResult> {
   return buildBook(goldenInput(level, child), renderer, wholeBook(PAGES_A_DAY), undefined, replayOptions(level, levelId(level)));
 }
 
-/** Every golden book of the levels, strong then weak for each level, built with every check. `only` keeps one book by name. */
 export async function buildGoldenBooks(levels: readonly GoldenLevel[], renderer: Renderer, only?: string): Promise<GoldenBuild[]> {
   const builds: GoldenBuild[] = [];
   for (const level of levels) {

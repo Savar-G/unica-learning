@@ -95,7 +95,6 @@ export {
 
 const FINAL_META_FILES = new Set(["status.json", "report.json"]);
 
-// The final record holds reader a's content. When both readers read the same photo, it names both.
 function withBothReaders(chosen: ReferenceRecord, pair: PairedPage): ReferenceRecord {
   if (!pair.recA || !pair.recB || !pair.sameDigest) return chosen;
   const readers = [...new Set([...(pair.recA.readers ?? []), ...(pair.recB.readers ?? [])])];
@@ -137,15 +136,11 @@ export function compareWorkFolder(opts: {
   const viewDir = prepareSafeOutputDir(join(workDir, "final-view"), repoRoot);
 
   const checked = loadCheckedPages(finalDir);
-  // A kept page that status.json does not list is still an existing page.
   const existingRefs = new Set([...checked.refs, ...checked.status.keys()]);
 
   assertNoFileCollisions(pairs, existingRefs, finalDir);
 
-  // The check of a page counts only for the record on disk and the photo that the manifest gives
-  // the page after this run. Every file is looked at before the first write.
   const keptRefs = keptCheckedRefs(finalDir, checked);
-  // Another photo takes the page id of a kept page only when the readings name it and the photo list has it.
   const listed = new Set(manifest.photos.map((p) => p.sha256));
   const refsWithPhoto = new Set(pairs.filter((pair) => listed.has(pairDigest(pair) ?? "")).map(pairSourceRef));
   const plannedManifest = planManifestSourceRefs(
@@ -205,7 +200,6 @@ export function compareWorkFolder(opts: {
     };
     const unnamedTeachingMarks = collectUnnamedTeachingMarks(pair.recA, pair.recB);
 
-    // A record that a person checked is never written over, also when its check does not count now.
     const keptProblems = checkProblems.get(sourceRef);
     const problems = keptProblems ?? [];
     const existingKept = keptProblems ? loadExistingFinalRecord(finalRecordPath) : null;
@@ -220,7 +214,6 @@ export function compareWorkFolder(opts: {
         differs_from_reader_b: diffsB.length > 0,
         diff_count_a: diffsA.length,
         diff_count_b: diffsB.length,
-        // The file is not a valid record now.
         ...(existingKept ? {} : { invalid: true }),
         ...(problems.length > 0 ? { check_problems: problems } : {}),
       });
@@ -245,7 +238,6 @@ export function compareWorkFolder(opts: {
         once_read: stripKeptRecordLocations(classified.once_read),
         both_unclear: classified.both_unclear,
         one_unclear: classified.one_unclear,
-        // An invalid kept file cannot have its answer places read.
         empty_answer: existingKept ? emptyAnswerDiffs(existingKept, pair.recA, pair.recB) : [],
         needs_person_read: classified.needs_person_read,
         unnamed_teaching_marks: unnamedTeachingMarks,
@@ -254,8 +246,6 @@ export function compareWorkFolder(opts: {
       continue;
     }
 
-    // A final record that a person changed since the last compare is kept until the person
-    // checks it. The page is then not double_read or agreement_accepted.
     const previousHash = checked.reported.get(sourceRef)?.record ?? null;
     const editedByPerson =
       keptProblems === undefined &&
@@ -264,7 +254,6 @@ export function compareWorkFolder(opts: {
       sha256OfFile(finalRecordPath) !== previousHash;
     const keepsRecord = editedByPerson || keptProblems !== undefined;
 
-    // The record that stays on disk: the kept file, or the record that compare writes.
     const rawEditedRecord = keepsRecord ? loadExistingFinalRecord(finalRecordPath) : null;
     let editedRecord = rawEditedRecord;
     let strippedEditedSingleRead = false;
@@ -356,7 +345,6 @@ export function compareWorkFolder(opts: {
     const pageStatus = decision.status;
     statusMap[sourceRef] = pageStatus;
 
-    // Strip any stale single_read; attach single_read paths only on agreement_accepted pages.
     const retained = pageStatus === "agreement_accepted" && !keepsRecord
       ? retainOnceReadWorking(computedRecord, allDiffs) : null;
     const baseRecord: ReferenceRecord = { ...(retained?.record ?? computedRecord) };
@@ -494,7 +482,6 @@ export function compareWorkFolder(opts: {
   }
 
   const names = new Set(readdirSync(finalDir));
-  // The kept records that the disk has under a name with other letter case.
   const renamedKept = new Set(
     [...keptRefs].filter((ref) => !names.has(finalFileName(ref))).map(finalFileKey),
   );

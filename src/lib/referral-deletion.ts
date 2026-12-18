@@ -6,7 +6,6 @@ import { referralStore } from "@/lib/referral-store";
 import { stripeReferrals } from "@/lib/referral-stripe";
 import { recordReferralInvoice, type ReferralInvoice } from "@/lib/referrals";
 
-/** Called after the existing payment settlement, immediately before Auth removal. No provider write or email. */
 export async function preserveReferralBeforeDeletion(db: SupabaseClient<Database>, parent: string, client: Stripe | null) {
   const store = referralStore(db);
   const reply = await store.command({ action: "deletion_history", parent });

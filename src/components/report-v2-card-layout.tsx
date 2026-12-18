@@ -34,12 +34,10 @@ function Cause({ found }: { found: ReportCardView["found"] }) {
   </p>;
 }
 
-// Printed answer slots have no field in a report. Preserve blanks inside the question itself.
 function reportPrompt(text: string) {
   return text.replace(/\s*[=:]\s*[□☐▢](?:\s*[R/⁄]\s*[□☐▢])?\s*$/, "").trimEnd();
 }
 
-/** The question as the child saw it. A graph question stores its graph in words, so draw the graph again. */
 export function QuestionPrompt({ text }: { text: string }) {
   const graph = graphPrompt(text);
   if (!graph) return <PlacementMath text={reportPrompt(text)} />;
@@ -143,7 +141,6 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["ful
   </li>)}</ul>;
 }
 
-/** Shared presentation. The owning route supplies actions and private media after its own checks. */
 export function ReportCardLayout({ view, notice, headerActions, roadLink, afterRoad, children }: {
   view: ReportCardView;
   notice?: ReactNode;
@@ -181,7 +178,6 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
           <h3 className="report-v2-placement-label">{placement.label}</h3>
           <p className="report-v2-value">{placement.level && keepLevelNumber(placement.level)}</p>
           {placement.subline && <p className="report-v2-placement-subline">{placement.subline}</p>}
-          {placement.schoolLine && <p className="report-v2-comparison">{placement.schoolLine}</p>}
           {placement.clearLine && <p className="report-v2-comparison">{placement.clearLine}</p>}
           {placement.earlySign && <p className="report-v2-comparison">{placement.earlySign}</p>}
           {placement.foundations && <p className="report-v2-comparison">{placement.foundations}</p>}
@@ -222,7 +218,6 @@ export function ReportCardLayout({ view, notice, headerActions, roadLink, afterR
           {reach.steps.length > 0 && <ReportRoad reach={reach} goal={placement.goal} />}
           {reach.start && <p className="report-v2-start">{reach.start}</p>}
         </>}
-      {reach.below && <p>{reach.below}</p>}
       {reach.topicGroups.length > 0 && <details className="report-v2-screen-topics" data-report-open="every-topic">
         <summary>{reach.seeEvery}</summary>
         {reach.catchUp

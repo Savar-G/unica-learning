@@ -13,7 +13,6 @@ interface Limits {
   divisor: Range;
   remainder: RemainderLimit;
   quotientDigits?: Range;
-  /** How many quotient places leave a remainder to carry to the next place. */
   leftOver?: Range;
   zeroInside?: ZeroLimit;
   zeroAtEnd?: ZeroLimit;
@@ -50,7 +49,6 @@ function question(dividend: number, divisor: number, parts: 1 | 2): DivisionQues
 }
 
 const item = (q: DivisionQuestion) => ({ question: { ...q }, answer: answerOf(q) });
-// Quotient and remainder use the same mental calculation even when the remainder is zero. Rank by dividend size.
 const difficulty = ({ dividend }: DivisionQuestion) => dividend;
 function width({ dividend, divisor }: DivisionQuestion) {
   return 10 * String(dividend).length + String(Math.floor(dividend / divisor)).length;

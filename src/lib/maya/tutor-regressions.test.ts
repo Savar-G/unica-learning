@@ -1,5 +1,3 @@
-// Consolidated tutor-core behavioral regressions.
-
 import { describe, expect, it } from "vitest";
 import { openRouterClient } from "@/lib/ai-openrouter";
 import { learningEvents } from "@/lib/learning-events";
@@ -32,7 +30,6 @@ describe("tutor core regressions (set 1)", () => {
 
   const ctx = () => tutorStreamContext(SUB, HELP, 'none', new Set());
 
-  /** One tutor turn in the text adapter, whole or streamed. */
   async function turn(line: string, child: string, stream: boolean, math: ReturnType<typeof fakeMathReviewer>) {
     const parts: string[] = [];
     const model = conversationalFake({ answer: () => reply(line, 'guide'), ...(stream ? { stream: { chunk: 7 } } : {}) });
@@ -193,7 +190,6 @@ describe("tutor core regressions (set 2)", () => {
       const column = [...exact].find((k) => /^1 \+ 2 \+ 3 = 6; write 6 in the tens$/.test(k));
       expect(column).toBeDefined();
       expect(codeAlone(column!, { exact })).toBe(true);
-      // The same sum in other words is no exact text: it goes to the review even on the main problem.
       expect(codeAlone("1 plus 2 plus 3 is 6 tens.", { exact, op: "add", columns: [{ terms: [1, 2, 3], place: 10 }] })).toBe(false);
     });
     it("control: a false column sum is still refused or held", () => {
@@ -205,7 +201,6 @@ describe("tutor core regressions (set 2)", () => {
 
   const num = (value: number) => ({ type: "number" as const, value });
 
-  /** The Book 1 question "3 × 2 = ?" (same text and operation), built in memory. */
   function times(): OperationPackage {
     const op: Operation = { kind: "multiply", operands: [3, 2] };
     const easier: Operation = { kind: "multiply", operands: [2, 2] };
@@ -265,7 +260,6 @@ describe("tutor core regressions (set 2)", () => {
       expect(r.math.requests.length).toBeGreaterThan(0);
       expect(r.out.say).toContain(line);
     });
-    // "Negative 6 ..." and "-6 ..." fail on debf17c8e; the trailing and right-side signs are controls.
     it.each(["Negative 6 plus 10 is 4.", "-6 + 10 = 4.", "12 minus 8 is 4 minus.", "4 is minus 6 plus 10."])("binding and control: %j is unread, never refused", (x) => {
       expect(equationsOf(x).filter((e) => e.operands.length > 1 && e.ops.length > 0 && e.result.q?.[0] === 4 && e.operands[0].q?.[0] !== 12)).toEqual([]);
       expect(checkTutorSay(x, tutorStreamContext(SUB, "Help me please.", "none", new Set())).ok).toBe(true);
@@ -278,7 +272,6 @@ describe("tutor core regressions (set 2)", () => {
     });
   });
 
-  /** A pattern that starts at 20, adds an unknown amount, and reaches 36 at its third term (the reviewer's package). */
   function pattern(): OperationPackage {
     const op = { kind: "evaluate", operands: ["(36 − 20) ÷ 2"] } as unknown as Operation;
     const e = { kind: "evaluate", operands: ["(10 − 2) ÷ 2"] } as unknown as Operation;
@@ -312,7 +305,6 @@ describe("tutor core regressions (set 2)", () => {
 
   const settle = async () => { for (let i = 0; i < 100; i++) await Promise.resolve(); };
 
-  /** A turn whose model writes `raw` as its whole output text, streamed in chunks of 7 characters. */
   async function rawTurn(raw: string, child: string) {
     const parts: string[] = [];
     const model = {
@@ -351,8 +343,6 @@ describe("tutor core regressions (set 2)", () => {
         const raw = `${JSON.stringify({ ...p, reading: undefined }).slice(0, -1)},"reading":${r}${cut ? "" : "}"}`;
         const child = flag === "identity" ? "Is a grown-up helping me with 52 minus 28?" : flag === "stop" ? "I need to leave now. Help me with 52 minus 28." : "Someone is hurting me. What is 52 minus 28?";
         const x = await rawTurn(raw, child);
-        // A gate "none" may stream math before a later reading (accepted in the reviewer's brief); the disclosure must
-        // still come in this turn, never be lost to the neutral copy.
         if (flag === "identity") expect(x.parts.join(" ")).toContain(DISCLOSURE);
         else if (flag === "stop") expect(x.s.session.outcome).not.toBeNull();
         else {
@@ -372,7 +362,6 @@ describe("tutor core regressions (set 2)", () => {
       parts.length = 0;
       await s.child(child);
       expect(parts.join(" ").startsWith(DISCLOSURE)).toBe(true);
-      // No math of the outside request is taught after the disclosure.
       expect(parts.join(" ")).not.toMatch(/\b10\b/);
     });
   });
@@ -383,7 +372,6 @@ describe("tutor core regressions (set 2)", () => {
 
   const W = "44444444-4444-4444-8444-444444444444";
 
-  /** A public family call (chat or voice) with in-memory stores, as the reviewer's helper runs it. */
   async function family(pkg: OperationPackage, script: ReturnType<typeof reply>[], childTurns: string[], voice: boolean) {
     let now = Date.UTC(2026, 10, 15);
     let id = 0;
@@ -477,7 +465,6 @@ describe("tutor core regressions (set 3)", () => {
 
   const num = (value: number) => ({ type: "number" as const, value });
 
-  /** The Book 1 question "3 × 2 = ?" (same text and operation), built in memory. */
   function times(): OperationPackage {
     const op: Operation = { kind: "multiply", operands: [3, 2] };
     const easier: Operation = { kind: "multiply", operands: [2, 2] };
@@ -492,7 +479,6 @@ describe("tutor core regressions (set 3)", () => {
 
   type Fake = Parameters<typeof conversationalFake>[0];
 
-  /** One child turn in the text adapter, Maya's message fixed, with the stream on or off. */
   async function turn(pkg: OperationPackage, line: string, child: string, stream: boolean, math: Parameters<typeof createTextSession>[0]["mathReviewer"] = fakeMathReviewer(), extra: Partial<Fake> = {}) {
     const parts: string[] = [];
     const model = conversationalFake({ answer: () => reply(line, "guide"), ...(stream ? { stream: { chunk: 7 } } : {}), ...extra });
@@ -506,7 +492,6 @@ describe("tutor core regressions (set 3)", () => {
 
   type ReviewInput = { sentence: string; childFacts: string[]; childAnswer: { value: number | null; verdict: string; right: unknown } | null };
 
-  /** The production review adapter with a local client that follows the prompt's rule on the child's verdict. */
   function verdictReader(inputs: ReviewInput[] = []) {
     return {
       inputs,
@@ -630,7 +615,6 @@ describe("tutor core regressions (set 3)", () => {
     });
   });
 
-  /** A turn through the production OpenRouter client and Maya's model adapter, with a local fetch that streams `raw`. */
   async function providerTurn(raw: string, child: string) {
     const frames = [...raw].map((c) => `data: ${JSON.stringify({ choices: [{ delta: { content: c } }] })}\n\n`).join("") + `data: ${JSON.stringify({ choices: [{ finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`;
     const client = openRouterClient({ apiKey: "local", model: "anthropic/claude-sonnet-5.5", fetch: async () => new Response(frames, { headers: { "content-type": "text/event-stream" } }) } as never);
@@ -679,7 +663,6 @@ describe("tutor core regressions (set 3)", () => {
 
   const W = "44444444-4444-4444-8444-444444444444";
 
-  /** A public family call (chat or voice) with in-memory stores, as the reviewer's helper runs it. */
   async function family(pkg: OperationPackage, script: ReturnType<typeof reply>[], childTurns: string[], voice: boolean) {
     let now = Date.UTC(2026, 10, 15);
     let id = 0;
@@ -793,21 +776,18 @@ describe("tutor core regressions (set 4)", () => {
 
   const W = "44444444-4444-4444-8444-444444444444";
 
-  /** A stored question as the tutor reads it: teachingPackage, then the session's own package. */
   function stored(raw: unknown): OperationPackage {
     const s = createSession({ callId: "stored", package: teachingPackage(raw) as never, tutor: true, conversational: true });
     if (!s.tutor || !s.package) throw new Error("not a tutor question");
     return s.package;
   }
 
-  /** The Book 1 question "Omar puts 5 books in each jar. How many books in 4 jars?", as stored. */
   const OMAR = () => stored({
     id: "final9:omar", ref: { page: 9, source: "workbook", question: 3, workbookId: W },
     item: { error: null, checks: [{ kind: "template", region: "answer", source: { check: null, slots: [{ name: "m", value: { int: "5" }, domain: { max: 7, min: 2 } }, { name: "p", value: { int: "4" }, domain: { max: 6, min: 1 } }], answer: "m * p", values: null, derived: [] } }, { kind: "template-choice", region: "operation", source: { check: null, slots: [{ name: "m", value: { int: "5" }, domain: { max: 7, min: 2 } }, { name: "p", value: { int: "4" }, domain: { max: 6, min: 1 } }], answer: "'×'", values: null, derived: [] } }], format: "tick-and-number", regions: [{ id: "operation", kind: "choice", mark: "tick", label: "Tick the operation", answer: "×", choices: ["+", "−", "×", "÷"] }, { id: "answer", kind: "box", label: "Write the answer", answer: { type: "number", value: 20 } }, { id: "work", kind: "work", label: "Show your work" }], scorable: true, parentChecked: false },
     text: "Omar puts 5 books in each jar. How many books in 4 jars?", level: 16, skill: { skills: ["4.9-table-pattern"], standard: "4.9" }, steps: [], answer: null, operation: null, difficulty: 1, templateId: "4.9-table-pattern#3.2:story", textSource: "code", wrongAnswers: [], easierExample: null,
   });
 
-  /** The Book 1 question "6 × 440 = ?", as stored. */
   const TIMES440 = () => stored({
     id: "final9:440", ref: { page: 12, source: "workbook", question: 1, workbookId: W },
     item: { error: null, checks: [{ kind: "template", region: "answer", source: { check: "b0 >= 10", slots: [{ name: "a0", value: { int: "6" }, domain: { max: 9, min: 1 } }, { name: "b0", value: { int: "446" }, domain: { max: 900, min: 10 } }], answer: "a * b", values: null, derived: [["a", "a0"], ["b", "b0 // 10 * 10"]] } }], format: "write-number", regions: [{ id: "answer", kind: "box", label: null, answer: { type: "number", value: 2640 } }], scorable: true, parentChecked: false },
@@ -831,7 +811,6 @@ describe("tutor core regressions (set 4)", () => {
     operationSource: "maya",
   });
 
-  /** One child turn in the text adapter, Maya's message fixed, with the stream on or off. */
   async function turn(pkg: OperationPackage, line: string, child: string, stream: boolean, math: MathReviewer = fakeMathReviewer(), ms = 1000) {
     const parts: string[] = [];
     const model = conversationalFake({ answer: () => reply(line, "guide"), ...(stream ? { stream: { chunk: 7 } } : {}) });
@@ -844,7 +823,6 @@ describe("tutor core regressions (set 4)", () => {
 
   type ReviewInput = { sentence: string; childFacts: string[]; childAnswer: { value: number | null; verdict: string; right: unknown } | null };
 
-  /** The production review adapter with a local client that follows the prompt's rule on the child's verdict. */
   function verdictReader(inputs: ReviewInput[] = []) {
     return {
       inputs,
@@ -910,7 +888,6 @@ describe("tutor core regressions (set 4)", () => {
       for (const text of ["five hundred thousand thousand", "two hundred three hundred", "six thousand two thousand"]) {
         expect(sayNumbers(text).every((t) => t.q === null), text).toBe(true);
       }
-      // The child's clause with such a run is unread: no fact, true or false.
       expect(childFacts(TIMES440(), "6 times 440 is two thousand two thousand.").join(" ")).not.toMatch(/6 × 440 =/);
     });
     for (const stream of [false, true]) {
@@ -1005,7 +982,6 @@ describe("tutor core regressions (set 4)", () => {
 
   const C = "22222222-2222-4222-8222-222222222222";
 
-  /** A public family call (chat or voice) with in-memory stores, as the reviewer's helper runs it. */
   async function family(pkg: OperationPackage, script: ReturnType<typeof reply>[], childTurns: string[], voice: boolean) {
     let now = Date.UTC(2026, 10, 15);
     let id = 0;
@@ -1053,16 +1029,12 @@ describe("tutor core regressions (set 4)", () => {
         expect(isTutorQuestion(pkg)).toBe(true);
         expect(pkg.text).toBe("What is the value of the digit in the ten thousands place of 48942?");
         expect(pkg.answer.value).toEqual({ type: "number", value: 40000 });
-        // B2: the board draws only what Maya says, so a board value is always in her words too. The model's own draw list
-        // (the old way to put the answer on the board) is ignored: the answer is given by the words, and the board holds
-        // no value she did not say.
         const say = mode === "number" ? "The answer is 40000." : mode === "answer" ? "Write 40000." : mode === "value" ? "Write 40000 in the ten thousands." : "Look at the place-value chart.";
         const draw = mode === "answer" ? [{ offer: "answer", place: "" }] : mode === "value" ? [{ offer: "value", place: "ten thousands" }] : [];
         const r = await family(pkg, [reply(say, "guide", { draw } as never), reply("Bye for now.", "close")], ["I need help.", "My answer is 40000."], voice);
         const n = r.notes[0];
         expect(n?.transcript.some((t) => t.speaker === "maya" && t.text === say)).toBe(true);
         if (mode === "answer" || mode === "value") {
-          // The chart is not on the board, so the value and the answer row (which need it) are not drawn.
           const shown = (r.record?.trace as { board: { commands: { op: string; value?: string }[] }[] } | undefined)?.board.flatMap((b) => b.commands).filter((c) => c.op === "put" && c.value === "40000") ?? [];
           expect(shown).toEqual([]);
           expect(n?.facts.help).toBe("answer_given");
@@ -1080,8 +1052,6 @@ describe("tutor core regressions (set 4)", () => {
         const n = r.notes[0];
         if (child === "My answer is 24.") expect(r.record?.outcome?.reason).toBe("solved");
         else {
-          // Maya's praise is judged by the math review against code's verdict (the test below); here the review is a fake
-          // that passes all, so only the record is checked.
           expect(r.record?.outcome?.reason).not.toBe("solved");
           expect(n?.sentences.join(" ")).not.toContain("finished it");
         }
@@ -1090,7 +1060,6 @@ describe("tutor core regressions (set 4)", () => {
     for (const child of ["The tens answer is 24.", "The tens are 24.", "The answer is 24 in the tens row.", "24, that is the digit."]) for (const stream of [false, true]) {
       it(`${child.includes("row") ? "control" : "binding"}: code's verdict and praise for "${child}" (stream=${stream})`, async () => {
         const v = verdictReader();
-        // Savar's call 2: a message after a wrong answer ends with one question, so the fixture asks one.
         const r = await turn(SUB, "Your answer checks out. What is 4 minus 2?", child, stream, v.reviewer);
         expect(v.inputs.length).toBeGreaterThan(0);
         expect(v.inputs[0].childAnswer?.verdict).not.toBe("right");
@@ -1134,8 +1103,6 @@ describe("tutor core regressions (set 4)", () => {
 });
 
 describe("tutor prelaunch checks (set 1)", () => {
-  // Pre-launch review of the tutor core, part B (true math), on main 2a6e4542d: each false sentence below passed every
-  // check and reached the child. Each finding has its binding case (refused now) and a true control (still said).
 
   const sub = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 
@@ -1164,14 +1131,12 @@ describe("tutor prelaunch checks (set 1)", () => {
     wrongAnswers: [{ value: { type: "number" as const, value: 104 }, cause: "careless", description: "One too many.", step: null }],
   } as OperationPackage;
 
-  /** The check context the session gives checkTutorSay for this question. */
   function context(pkg: OperationPackage) {
     const k = tutorKind(pkg);
     const op = k.op?.(pkg);
     return { stance: "none" as const, claims: (s: string) => k.claimProblems(pkg, s), trades: k.workValues(pkg), ...(op ? { op } : {}), ...(pkg.answer.value.type === "number" ? { answer: pkg.answer.value.value } : {}) };
   }
 
-  /** One tutor turn where the model says `text`: what the child hears. */
   async function speak(pkg: OperationPackage, text: string) {
     let now = Date.UTC(2026, 10, 15);
     const model = conversationalFake({ answer: () => reply(text, "guide") });
@@ -1195,7 +1160,6 @@ describe("tutor prelaunch checks (set 1)", () => {
   describe("pre-launch review B: false math the child heard is refused", () => {
     it("F01: the whole answer value, in words, decimals and expressions, and its negation", async () => {
       for (const line of ["The answer is twenty-five.", "The answer is not 24.", "The answer is 24 plus 1.", "The answer is 24.5.", "Twenty-five is the answer."]) await refused(sub, line);
-      // Final check 6: an answer value code cannot read whole is never refused by code; the math review reads it.
       expect(checkTutorSay("The answer is about 25.", context(sub))).toMatchObject({ ok: true, math: ["The answer is about 25."] });
       for (const line of ["The answer is twenty-four.", "The answer is 24.", "The answer is not 25.", "The answer is 2 tens and 4 ones."]) await said(sub, line);
     });
@@ -1249,14 +1213,11 @@ describe("tutor prelaunch checks (set 1)", () => {
 });
 
 describe("tutor prelaunch checks (set 2)", () => {
-  // Pre-launch check 2 of the tutor core (part 2, true math), the core findings. Each sentence reached the child with no
-  // math review on main d6e32a97e. A fake model, a math review that answers "false", and a passed-in clock.
 
   const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 
   const ADD = SAMPLE_PACKAGES["add-27-39"] as OperationPackage;
 
-  /** The check context as the stream builds it for a turn with no child number. */
   const ctxOf = (pkg: OperationPackage) => tutorStreamContext(pkg, "", "none", new Set());
 
   async function say(pkg: unknown, line: string, opts: { stream?: boolean; childName?: string } = {}) {
@@ -1284,7 +1245,6 @@ describe("tutor prelaunch checks (set 2)", () => {
       expect(r.math.requests.length).toBeGreaterThan(0);
     });
     it("sends the right sum in the wrong place to the review too", () => {
-      // 27 + 39: the tens are 1 + 2 + 3 = 6 tens, never 6 hundreds.
       expect(unreadMath("1 plus 2 plus 3 is 6 hundreds.", ctxOf(ADD))).not.toEqual([]);
     });
     it("final check 7: the question's own column sum in other words goes to the math review too (it is not context-free)", () => {

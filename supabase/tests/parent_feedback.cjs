@@ -1,4 +1,3 @@
-// Local synthetic PostgreSQL proof. Starts and stops its own disposable cluster. No network or hosted credentials.
 const { mkdtempSync, readFileSync } = require('node:fs');
 const { tmpdir } = require('node:os');
 const { join, resolve } = require('node:path');

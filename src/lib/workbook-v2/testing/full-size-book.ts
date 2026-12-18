@@ -1,10 +1,3 @@
-// A full-size synthetic book for the three checks of each book (architecture 11.3, target under 5 s): Book 2 of a weak
-// child on an invented level of 64 sheets, with 58 sheets (116 pages and the 4 of the cover, 120 in all). It repeats 3
-// sheets of Book 1 with the history of Book 1 (unseen questions first, swapped forms, a new order), then 55 new sheets,
-// at 6 pages a day: 19 days of 3 sheets, and the last day one more sheet so the book has an even number of sheets.
-// All content is invented; the sheets are copies of the sheets of the invented fixtures under new ids, so the book holds
-// every answer kind and layout: one area, a quotient and a remainder, a row of blanks, the digits of places, a quantity,
-// a fraction, an improper fraction, an exact decimal and a decimal place name.
 import { decimalConformanceRows } from "./decimal-conformance";
 import { historyFromBooks, MAX_SHEETS, planNextBook, type BookRequestJson } from "../assemble/plan-book";
 import { levelOrder, position, type ChildPosition, type IssuedSheet, type SheetResultRecord } from "../assemble/position";
@@ -22,16 +15,12 @@ import placeValueSnapshot from "../fixtures/snapshot-place-value.json";
 import type { Renderer } from "../renderer";
 import { sheetResult, type ItemMark } from "../results/sheet-results";
 
-
-/** The pages a day of the full-size book. */
 export const FULL_SIZE_PAGES_A_DAY = 6;
 const SHEETS_OF_LEVEL = 64;
 const TOPICS = 16;
 const CHILD = "synthetic-weak";
-/** Book 1: two days of 4 pages; the child fails the 2nd, 4th and 6th sheets. */
 const BOOK_ONE = { pagesPerDay: 4, days: 3, fails: new Set([1, 3, 5]) };
 
-/** The invented level: 16 topics of 4 sheets, each sheet a copy of an invented sheet, with the word problems of the invented topic. */
 export function fullSizeSnapshot(): unknown {
   const decimalSide = { instruction: "Answer each question.", template: "expressions-wide-1x10", rows: [
     ...decimalConformanceRows,
@@ -82,7 +71,6 @@ function planned(snapshot: unknown, book: BookRequestJson): BookPlan {
   return plan;
 }
 
-/** The input of the full-size book: Book 2 of the weak child, as plain JSON, and its pages a day. Needs no typesetter. */
 export function fullSizeBookInput(): { snapshot: unknown; book: BookRequestJson; pagesPerDay: number } {
   const raw = fullSizeSnapshot();
   const snapshot = snapshotOf(raw);
@@ -113,7 +101,6 @@ export function fullSizeBookInput(): { snapshot: unknown; book: BookRequestJson;
   return { snapshot: raw, book, pagesPerDay: FULL_SIZE_PAGES_A_DAY };
 }
 
-/** The full-size book planned and drawn, as the three checks read it, with what made it. */
 export async function fullSizeCheckInput(renderer: Renderer): Promise<{ input: BookCheckInput; plan: BookPlan }> {
   const { snapshot, book, pagesPerDay } = fullSizeBookInput();
   const plan = planned(snapshot, book);
@@ -121,5 +108,4 @@ export async function fullSizeCheckInput(renderer: Renderer): Promise<{ input: B
   return { input: bookCheckInput(plan, drawn, wholeBook(pagesPerDay)), plan };
 }
 
-/** The ids of the sheets of the full-size level, in level order. */
 export const fullSizeLevelOrder = (): string[] => levelOrder(snapshotOf(fullSizeSnapshot())).map((s) => s.id);

@@ -35,7 +35,6 @@ function parseStatusMap(raw: unknown): Map<string, TranscriptStatus> {
   return status;
 }
 
-// The status of each page, for check, compare, extract and import. Null when there is no status.json.
 export function readStatusMap(finalDir: string): Map<string, TranscriptStatus> | null {
   return readJsonNote(join(finalDir, "status.json"), parseStatusMap);
 }

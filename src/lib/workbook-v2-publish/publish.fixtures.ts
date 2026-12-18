@@ -1,6 +1,3 @@
-// Shared pieces of the v2 publish tests: invented ids, small and full-size requests, deterministic job seams, and a fake
-// Supabase (PostgREST and Storage) whose two functions keep the rules of the memory store, so the Supabase adapter is
-// tested through the wire it really uses.
 import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -27,7 +24,6 @@ export const STORE_OPTIONS: MemoryStoreOptions = {
   numbers: { [CHILD]: [1, 2] },
 };
 
-/** Two days of two new sheets in level order: facts and brackets, then bar models and word problems (8 pages, 78 questions). */
 export const SMALL_PLAN: PlannedBookSheet[] = [
   { sheetId: "times-facts", attempt: 1, startsDay: true, day: 1 },
   { sheetId: "division-brackets", attempt: 1, startsDay: false, day: 1 },
@@ -55,13 +51,11 @@ export const storyRequest = (o: Partial<PublishRequest> = {}): PublishRequest =>
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 
-/** A request of the late-start level (workbook-v2/testing/late-start.ts): the first sheets of `queue`, in days of `lengths` sheets. */
 export function lateRequest(queue: readonly { sheetId: string }[], lengths: readonly number[], pagesPerDay: number): PublishRequest {
   const days = lengths.flatMap((n, d) => Array.from({ length: n }, (_, i) => ({ day: d + 1, startsDay: i === 0 })));
   return request({ requestKey: "test-late-start-0001", snapshot: lateStartSnapshot(), pagesPerDay, region: undefined, sheets: days.map((d, i) => ({ sheetId: queue[i].sheetId, attempt: 1, ...d })) });
 }
 
-/** Exercise decimal answers in the conformance book while preserving the publish route's frozen input. */
 export function scanConformanceRequest(): PublishRequest {
   const sheets = CONFORMANCE_SNAPSHOT.sheets.map(sheet => {
     if (sheet.id !== "add-and-take-away") return sheet;
@@ -73,7 +67,6 @@ export function scanConformanceRequest(): PublishRequest {
   return fullRequest({ snapshot: { ...CONFORMANCE_SNAPSHOT, sheets } });
 }
 
-/** Every page model that a test renderer of `deps` drew, newest last: the layout that the scan fixtures read answers from. */
 export const drawnPages: PageModel[] = [];
 
 function recording(renderer: FakeRenderer): FakeRenderer {
@@ -85,7 +78,6 @@ function recording(renderer: FakeRenderer): FakeRenderer {
   };
 }
 
-/** Job seams with a counter for ids and tokens and a clock that moves 7 ms each time it is read. */
 export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: JobDeps["renderer"]; seed?: string; historyWriter?: JobDeps["historyWriter"] } = {}): JobDeps & { opened: () => number } {
   let n = 0;
   let t = 1000;
@@ -110,7 +102,6 @@ export const stopsBeforeUpload = <T extends V2Storage>(files: T, error: Error): 
 
 export const memory = () => ({ store: memoryPublishStore(STORE_OPTIONS), files: memoryFiles() });
 
-/** Stage check for publisher unit tests. The private operation tests exercise session and grant checks. */
 export function approvedDeps(store: V2PublishStore, files: V2Storage, options?: Parameters<typeof deps>[2]) {
   const bindFirstBook: FirstBookBinding = async (keys, saved) => {
     const a = await store.findAllocation(keys.requestKey, keys.childId, saved.parentId);
@@ -123,11 +114,8 @@ export function approvedDeps(store: V2PublishStore, files: V2Storage, options?: 
   return { ...deps(store, files, options), bindFirstBook };
 }
 
-// ---------- A fake Supabase for the Supabase adapters ----------
-
 type Row = Record<string, unknown>;
 
-/** The rows of today's workbook tables that a published payload becomes, as publish_v2_workbook writes them. */
 export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: Row[]; workbook_pages: Row[]; workbook_questions: Row[] } {
   const w = payload.workbook;
   const pageId = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
@@ -149,7 +137,6 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
   };
 }
 
-/** PostgREST's answer to a read: filters, order by one column, offset and limit, at most 1000 rows. */
 function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   let out = rows.filter((r) => [...params].every(([k, v]) => {
     if (["select", "order", "limit", "offset"].includes(k) || k.includes(".")) return true;
@@ -173,7 +160,6 @@ function selectEmbed(rows: Row[], params: URLSearchParams, alias: string): Row[]
   return select(rows, new URLSearchParams(fields));
 }
 
-/** allocate_v2_workbook_pair answers with each volume in the shape of allocate_v2_workbook's answer. */
 function pairAnswer(result: AllocatePairResult) {
   if (result.status === "refused") return result;
   if (result.status === "existing") return { status: "existing", first: { status: "existing", ...result.first } };
@@ -186,9 +172,7 @@ export interface FakeSupabase {
   db: ReturnType<typeof createClient<Database>>;
   memory: ReturnType<typeof memory>;
   calls: string[];
-  /** Set to make the next call of this RPC write and then lose its answer (a 504 after the write). */
   loseNext: Set<string>;
-  /** Parent ids on the v2 list (public.workbook_v2_families, UNI-408): is_v2_family answers true for them too. */
   v2List: Set<string>;
 }
 
@@ -233,7 +217,6 @@ export function fakeSupabase(
     const method = init?.method ?? "GET";
     const path = decodeURIComponent(url.pathname);
     calls.push(`${method} ${path}`);
-    // is_v2_family, read with GET: a test family (test_accounts) or one on the v2 list. The memory store's gate is testParents.
     if (method === "GET" && path === "/rest/v1/rpc/is_v2_family") {
       const p = url.searchParams.get("p") ?? "";
       return json(200, STORE_OPTIONS.testParents.includes(p) || v2List.has(p));

@@ -1,8 +1,5 @@
 import type { DemoChild, DemoChildStore } from "@/lib/maya-demo-child";
 
-// The demo child store (src/lib/maya-demo-child.ts, #323) in memory, for tests: families with their children and tests,
-// the test families, and the marker rows of the children the script made.
-
 export interface MemoryDemoFamilies {
   testFamilies: string[];
   children: (DemoChild & { parentId: string })[];

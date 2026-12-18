@@ -22,7 +22,6 @@ const zeroAllowed = (present: boolean, mode: (typeof toggle)[number]) => mode ==
 function carries(a: number, b: number) {
   const digit = b < 10 ? b : b / 10;
   let count = 0, carry = 0;
-  // The leading column writes its full result, so only count carries into another column.
   for (let rest = a; rest >= 10; rest = Math.floor(rest / 10)) {
     carry = Math.floor(((rest % 10) * digit + carry) / 10);
     if (carry > 0) count++;

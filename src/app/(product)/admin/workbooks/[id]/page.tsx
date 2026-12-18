@@ -9,8 +9,6 @@ import { getWorkbookEmailPanel } from "@/lib/admin-workbook-emails";
 import { WorkbookEmails } from "@/components/workbook-emails";
 import { loadWorkbookGenerator } from "@/components/admin-generator";
 
-// One workbook as data (#299): its pages, page images, measured question boxes and question packages, read through the
-// workbook store with the admin's session. Each child's workbooks are listed on the admin child page.
 export default async function AdminWorkbookPage({ params }: PageProps<"/admin/workbooks/[id]">) {
   const admin = await requireAdmin();
   const detail = await getWorkbook(admin, (await params).id);
@@ -21,8 +19,6 @@ export default async function AdminWorkbookPage({ params }: PageProps<"/admin/wo
     savedWorkbookInstructions(admin, detail.runId),
     printed ? getWorkbookEmailPanel(admin, detail.workbook) : Promise.resolve(null),
     loadWorkbookGenerator(admin, detail.workbook.id),
-    // UNI-408: the family gets v2 workbooks (on the v2 list, or in test_accounts; a team family alone is not v2): the v2
-    // tag beside the title, and whether a v2 draft can be approved.
     v2FamilyState(admin, detail.workbook.parentId),
   ]);
   const emails = printed ? panel

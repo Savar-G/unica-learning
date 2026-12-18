@@ -5,7 +5,6 @@ import type { TestFamilies } from "@/lib/admin-test-families";
 import { oldestChildRegion } from "@/lib/family-time";
 import { onboardingCheckIns, type OnboardingCheckInLoad } from "@/lib/admin-onboarding";
 
-/** Independent of card-list pagination, using the admin's session and existing admin-only reads. */
 async function allRows<T>(query: { range: (from: number, to: number) => PromiseLike<{ data: T[] | null; error: unknown }> }): Promise<T[]> {
   const rows: T[] = [];
   for (let offset = 0; ; offset += 100) {
@@ -20,7 +19,6 @@ export async function loadOnboardingCheckIns(admin: AdminSession, tests: Pick<Te
   try {
     const starts = [];
     for (let offset = 0; ; offset += 100) {
-      // A broad UTC window includes every family's local day two days ago, including seasonal changes.
       let query = admin.db.from("plan_starts").select("card_setup_id,parent_id,finished_at")
         .eq("state", "started").eq("purpose", "initial")
         .gte("finished_at", new Date(now - 4 * 86400_000).toISOString()).lte("finished_at", new Date(now).toISOString())
@@ -33,7 +31,7 @@ export async function loadOnboardingCheckIns(admin: AdminSession, tests: Pick<Te
       if (data.length < 100) break;
     }
     const rows = [];
-    // Chunk family reads so PostgREST URL limits do not truncate the queue.
+    // External (PostgREST / HTTP): in.(...) filters travel in GET query strings subject to URL length limits, requiring chunked queries.
     const ids = [...new Set(starts.map((s) => s.parent_id))];
     for (let i = 0; i < ids.length; i += 100) {
       const chunk = ids.slice(i, i + 100);

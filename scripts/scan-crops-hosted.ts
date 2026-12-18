@@ -1,8 +1,3 @@
-// Synthetic S2b evidence on the hosted database and Storage: the real fence, the real restrictive policy, the real image
-// routes and the real retention worker key. It changes only this script's freshly made test families. Real Chromium prints
-// the pages; the "written answers" are drawn digits, so this proves geometry and access, not reading handwriting.
-//
-// Run: see docs/scan-pages.md. Phases: prepare, seed, check, deletion, cleanup.
 import { createServerClient } from "@supabase/ssr";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import QRCode from "qrcode";
@@ -61,7 +56,6 @@ async function prepare() {
   }
   const owner = families[0];
   const book = randomUUID();
-  // Saved now, so `cleanup` can remove the families even if a later step fails.
   save({ families, book, pages: [], legacyToken: "", revision: "", photos: {} });
   const draft = frozenDraftPageBook("hostedU16");
   const render = async () => {
@@ -76,7 +70,6 @@ async function prepare() {
     }));
     return renderWorkbook({ draft: { ...draft, id: book, childId: owner.child, pages }, parentId: owner.id, template: workbookTemplate(await fixedTemplateFonts()), engine: chromiumPrintEngine(), fileKey: "qa455" });
   };
-  // (The renderer refuses a printed QR code that it cannot read back. New random tokens print a different code.)
   let result = await render();
   for (let tries = 0; result.status !== "rendered" && tries < 3; tries++) result = await render();
   if (result.status !== "rendered") throw new Error(JSON.stringify(result.problems.slice(0, 3)));
@@ -118,7 +111,6 @@ type Session = Awaited<ReturnType<typeof session>>;
 const SIZE = { width: 2000, height: 2600 };
 const CORNERS = [{ x: 180, y: 90 }, { x: 1830, y: 150 }, { x: 1920, y: 2500 }, { x: 90, y: 2470 }];
 
-/** A photo of a printed page, with drawn answers; `cover` paints over one scan mark. */
 async function photoOf(page: PrintedPage, o: { cover?: boolean } = {}) {
   const { data, error } = await admin.storage.from("workbook-pages").download(page.imagePath);
   if (error) throw new Error(error.message);
@@ -168,7 +160,6 @@ async function check() {
   const bucket = admin.storage.from("scan-photos");
   const page = [...f.pages].sort((a, b) => b.crops.length - a.crops.length)[0];
 
-  // 1. Real pipeline: the routes make crops; each crop read through the image route holds its own digit.
   const ready = f.photos.ready;
   const first = await previewOf(owner, ready);
   assert.equal(first.status, 200);
@@ -190,7 +181,6 @@ async function check() {
   assert.equal(ok(await admin.from("scan_calibrations").select("lease_token").eq("photo_id", ready).single()).lease_token, row.lease_token);
   pass("a repeated POST reuses the stored work under the same lease");
 
-  // A ready result made before the sheet check must pass it before preview, stack or Send can use it (#456).
   const oldResult = { ...row.result };
   delete oldResult.sheetCheck;
   ok(await admin.from("scan_calibrations").update({ result: oldResult }).eq("photo_id", ready));
@@ -210,7 +200,6 @@ async function check() {
   assert.equal((await call(owner, `/api/account/scans/${ready}/preview/straight`)).status, 200);
   pass("old ready result: preview and crops blocked, stack checking, Send empty; POST rechecks under a new lease and restores ready");
 
-  // 2. Refusal and legacy.
   const refused = await previewOf(owner, f.photos.refused);
   assert.deepEqual(refused.body.preview, { status: "refused", reason: "marks-missing" });
   assert.equal(ok(await bucket.list(`${ownerF.id}/${f.photos.refused}`)).filter((o) => o.name !== "photo.jpg").length, 0);
@@ -223,7 +212,6 @@ async function check() {
   assert.equal(ok(await admin.from("scan_calibrations").select("photo_id").eq("photo_id", f.photos.legacy)).length, 0);
   pass("a legacy shipped page keeps its photo, with no calibration row and no derived file");
 
-  // 3. Browser Storage access, through the real policy, on objects a server-only probe proves exist.
   const paths = (ok(await bucket.list(`${ownerF.id}/${ready}`)).map((o) => `${ownerF.id}/${ready}/${o.name}`));
   const crop = paths.find((p) => p.includes("-crop-"))!, straight = paths.find((p) => p.endsWith("-straight.jpg"))!;
   assert(crop && straight && paths.some((p) => p.endsWith("/photo.jpg")));
@@ -245,7 +233,6 @@ async function check() {
   for (const [label, db] of [["owner", owner.db], ["admin", adm.db], ["anonymous", anon]] as const) await denied(label, db);
   pass("owner, admin and anonymous: download, signed URL, batch signed URLs, list, insert and remove denied for crop, straightened page and photo, with each object present");
 
-  // 4. The image route both ways.
   for (const who of [owner, adm]) {
     for (const part of [`preview/crop-${page.crops[0].number}`, "preview/straight", "image"]) {
       const r = await call(who, `/api/account/scans/${ready}/${part}`);
@@ -259,7 +246,6 @@ async function check() {
   assert.notEqual((await previewOf(other, ready)).status, 200);
   pass("the image route serves owner and admin, and refuses another family and anonymous for crop, straightened page and preview");
 
-  // 5. Tables and functions.
   assert.equal(ok(await owner.db.from("scan_calibrations").select("photo_id").eq("photo_id", ready)).length, 0);
   assert.equal(ok(await other.db.from("scan_calibrations").select("photo_id").eq("photo_id", ready)).length, 0);
   assert.equal(ok(await adm.db.from("scan_calibrations").select("photo_id").eq("photo_id", ready)).length, 1);
@@ -268,8 +254,6 @@ async function check() {
   assert((await owner.db.from("scan_calibrations").update({ state: "refused" }).eq("photo_id", ready)).error || ok(await admin.from("scan_calibrations").select("state").eq("photo_id", ready).single()).state === "ready");
   pass("job rows: owner and another family read none, admin reads them; browser sessions cannot call begin or finish, or change a row");
 
-  // 6. Names the fence refuses, and the lease.
-  // The two pages with the most crops hold the ready and refused photos. One photo per page, so each case takes its own.
   const free = [...f.pages].sort((a, b) => b.crops.length - a.crops.length).slice(2);
   const take = () => free.shift()!;
   const stale = await upload(owner, ownerF.child, await photoOf(take()));
@@ -293,14 +277,12 @@ async function check() {
   f.photos.stale = stale; f.lease = t2; save(f);
   pass("the fence refuses other names and a lost lease, even with the secret key; a stale finish changes nothing; finish refuses a file that does not exist");
 
-  // 7. Two callers at once, through the routes.
   const both = await upload(owner, ownerF.child, await photoOf(take()));
   const answers = await Promise.all([previewOf(owner, both), previewOf(owner, both)]);
   assert.deepEqual(answers.map((a) => a.body.preview?.status).sort(), ["busy", "ready"]);
   assert.equal(new Set(ok(await bucket.list(`${ownerF.id}/${both}`)).filter((o) => o.name !== "photo.jpg").map((o) => o.name.slice(0, 36))).size, 1);
   pass("two POSTs at once: one works, one waits, and one set of files exists");
 
-  // 8. Deletion: terminal first, objects still present, late writes refused, then repeatable cleanup.
   const del = await upload(owner, ownerF.child, await photoOf(take()));
   const delToken = randomUUID();
   assert.equal((ok(await admin.rpc("begin_scan_calibration", { p_parent: ownerF.id, p_id: del, p_token: delToken })) as { status: string }).status, "started");
@@ -328,7 +310,6 @@ async function check() {
   assert.equal(after.state, "deleted"); assert.equal(after.stored_bytes, 0); assert(after.terminal_at);
   pass("deletion: with the crop's bytes present, every direct call and the routes fail; late crop, finish and retry are refused; repeated cleanup keeps the terminal state");
 
-  // 9. Clock expiry, with no terminal row recorded.
   const exp = await upload(owner, ownerF.child, await photoOf(take()));
   const expToken = randomUUID();
   assert.equal((ok(await admin.rpc("begin_scan_calibration", { p_parent: ownerF.id, p_id: exp, p_token: expToken })) as { status: string }).status, "started");
@@ -371,7 +352,6 @@ async function deletion() {
   const stored = (await Promise.all(ok(await admin.from("scan_photos").select("id").eq("parent_id", ownerF.id)).map(async (p) => ok(await bucket.list(`${ownerF.id}/${p.id}`)).length))).reduce((a, b) => a + b, 0);
   assert(stored >= 3, `files before deletion: ${stored}`);
 
-  // A live lease, frozen by the deletion request: the same write succeeds before the freeze and is refused after it.
   const open = f.photos.stale, lease = f.lease!;
   ok(await admin.from("scan_calibrations").update({ lease_until: new Date(Date.now() + 300_000).toISOString() }).eq("photo_id", open));
   const write = (n: number) => bucket.upload(`${ownerF.id}/${open}/${lease}-crop-${n}.jpg`, new Uint8Array([255, 216, 255]), { contentType: "image/jpeg" });

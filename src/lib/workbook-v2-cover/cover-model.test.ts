@@ -14,7 +14,6 @@ const day = (n: number, topics: CoverDay["topics"], pages = span(9 * (n - 1) + 1
 const tenDays = (): CoverDay[] => Array.from({ length: 10 }, (_, i) => day(i + 1, [topic(i < 5 ? 2 : 3, i < 5 ? "Times tables up to 3" : "Times tables up to 5")]));
 const input = (o: Partial<CoverInput> = {}): CoverInput => ({ child: "Ava", book: 1, levelName: "3", days: tenDays(), ...o });
 
-/** Every text of a model, for the checks that hold for all of them. */
 const textsOf = (model: ReturnType<typeof coverModel>): string[] => {
   const { front, plan } = model;
   return [front.brand, front.headline.lead, front.headline.mark, front.book, front.topic, front.label, front.paragraph, ...front.bullets,
@@ -48,7 +47,6 @@ describe("the words of the front cover", () => {
     const front = coverModel(input({ levelName: "5" })).front;
     expect(front).toMatchObject({ headline: { lead: "Level ", mark: "5" }, book: "Book 1", topic: "Fractions" });
     expect(coverModel(input({ levelName: "5", book: 2 })).front).toMatchObject({ book: "Book 2", topic: "Fractions" });
-    // A title the caller gives still wins, and a level next to 5 keeps its own fallback.
     expect(coverModel(input({ levelName: "5", levelTitle: "Invented title" })).front.topic).toBe("Invented title");
     expect(coverModel(input({ levelName: "6" })).front.topic).toBe("Level 6");
   });
@@ -74,7 +72,6 @@ describe("the words of the front cover", () => {
     const many = [day(1, [topic(1), topic(2)]), day(2, [topic(2), topic(3), topic(4)]), day(3, [topic(5), topic(6), topic(7)])];
     expect(coverBullets(many)).toEqual(["Invented topic 1", "Invented topic 2", "Invented topic 3", "Invented topic 4", "Invented topic 5"]);
     expect(coverBullets(many)).toHaveLength(MAX_BULLETS);
-    // Two topics with one title are one bullet.
     expect(coverBullets([day(1, [topic(1, "Same title"), topic(2, "Same title")])])).toEqual(["Same title"]);
   });
 
@@ -105,9 +102,7 @@ describe("the plan of the days", () => {
 
   it("prints the page numbers that the pages print: one run, or the runs of a day that jumps", () => {
     expect(pageRuns(span(1, 12))).toBe("1–12");
-    // A book that starts late in the level prints its bank pages.
     expect(pageRuns(span(341, 348))).toBe("341–348");
-    // A repeat of an earlier sheet is a second run.
     expect(pageRuns([...span(41, 48), 13, 14])).toBe("41–48, 13–14");
     expect(pageRuns([13, 14, 41, 42, 43, 44, 7, 8])).toBe("13–14, 41–44, 7–8");
     expect(pageRuns([5])).toBe("5");
@@ -142,7 +137,6 @@ describe("the cover facts of a stored book", () => {
     expect(facts.facts.interiorPages).toBe(108);
     expect(facts.facts.days.map((d) => [d.day, d.startPage, d.endPage])).toEqual(Array.from({ length: 9 }, (_, i) => [i + 1, 12 * i + 1, 12 * i + 12]));
     expect(facts.facts.days[0].topics.map((t) => t.code)).toEqual(["3-1", "3-2", "3-3"]);
-    // This Book 1 starts at bank page 1, so its printed pages are its places in the booklet.
     expect(facts.days.map((d) => [d.day, d.pages[0], d.pages.at(-1)])).toEqual(Array.from({ length: 9 }, (_, i) => [i + 1, 12 * i + 1, 12 * i + 12]));
     const model = coverModel({ child: "Ava", book: 1, levelName: facts.levelName, days: facts.days });
     expect(model.front.bullets).toEqual(["Number facts", "Dividing in brackets", "Multiplying 2 digits by 1 digit"]);
@@ -156,7 +150,6 @@ describe("the cover facts of a stored book", () => {
     const { raw, book } = stored(lateRequest(lateStartQueue(18), [4, 4, 4, 4, 4, 4, 4, 2], 8));
     const facts = storedCoverFacts(raw, book);
     if (!facts.ok) throw new Error(facts.reason);
-    // Topic 18 starts at sheet 171 of the level, on bank page 341; the booklet starts at its page 1.
     expect(facts.facts.days[0]).toMatchObject({ startPage: 1, endPage: 8 });
     const rows = coverModel({ child: "Ava", book: 2, levelName: facts.levelName, days: facts.days }).plan.rows;
     expect(rows.map((r) => r.pages)).toEqual(["341–348", "349–356", "357–364", "365–372", "373–380", "381–388", "389–396", "397–400"]);
@@ -254,7 +247,6 @@ describe("the cover facts of a book the native publisher saved", () => {
     if (!facts.ok) throw new Error(facts.reason);
     expect(facts.levelName).toBe("5");
     expect(facts.facts).toMatchObject({ interiorPages: 10, pagesPerDay: NATIVE_PAGES_PER_DAY });
-    // The days follow the saved day plan [2, 3]: each day's printed pages are its sheets' bank pages.
     const topic = { id: "topic-7", code: "5-7", title: "Number facts" };
     expect(facts.days).toEqual([
       { day: 1, topics: [topic], pages: [121, 122, 123, 124] },
@@ -292,7 +284,6 @@ describe("the cover facts of a book the native publisher saved", () => {
     const unpinned = structuredClone(native.saved);
     delete unpinned.book.sheets[0].pins;
     expect(storedCoverFacts(unpinned, stored())).toEqual({ ok: false, reason: expect.stringMatching(/needs the approved pins/) });
-    // A proof-only side on a sheet that takes no pins can never print its exact questions, so no book is planned.
     expect(storedCoverFacts(proofOnlyWithoutPins(), stored())).toEqual({ ok: false, reason: expect.stringMatching(/the proof-only side needs its exact pins/) });
   });
 });

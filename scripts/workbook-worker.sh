@@ -1,8 +1,4 @@
 #!/bin/bash
-# The LaunchAgent's command for the workbook worker (D-200, docs/workbook-worker.md). It runs in the worker's dedicated
-# checkout: moves it to origin/main, installs packages when package-lock.json changed, then starts the worker with
-# --follow-main. The worker exits between runs when origin/main moves; launchd (KeepAlive) starts this script again,
-# which pulls the new code. A failed fetch keeps the code it has.
 set -u
 cd "$(dirname "$0")/.." || exit 1
 echo "$(date -u +%FT%TZ) workbook-worker.sh: starting in $(pwd)"

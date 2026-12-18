@@ -1,4 +1,3 @@
-// Binary sums of ordered whole numbers, proper fractions and mixed numbers. Printed operands use lowest terms.
 import type { Notation, NumberNode } from "../notation";
 import { pick } from "../hash";
 import { expressionFace, fractionAnswer, fractionText, gcd, lcm, mixedText, simplestText } from "./fraction";
@@ -148,11 +147,9 @@ interface Group {
   end: number;
   a: Part;
   b: Part;
-  /** Positions in this denominator pair's grid of numerators. Whole parts are indexed separately. */
   tops: Uint16Array;
 }
 
-// Regrouping and reduction depend on the fraction parts. Index the whole-number choices inside each matching pair.
 function pool(limits: Limits, carryOrReduce: boolean) {
   const groups: Group[] = [];
   let count = 0;

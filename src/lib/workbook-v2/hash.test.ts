@@ -2,7 +2,6 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { canonicalJson } from "./hash";
 
-/** The definition: JSON of objects whose keys are put in order. Stored hashes depend on each byte of it. */
 const definition = (value: unknown): string => JSON.stringify(value, (_key, v: unknown) =>
   v !== null && typeof v === "object" && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))

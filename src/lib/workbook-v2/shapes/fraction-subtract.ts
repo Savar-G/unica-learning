@@ -1,5 +1,3 @@
-// Binary subtraction keeps the printed operands in order. A borrow is a difference of the aligned fraction
-// parts below zero, so the first operand must have a whole available after subtracting the second whole part.
 import { pick } from "../hash";
 import type { Notation } from "../notation";
 import { expressionFace, fractionAnswer, fractionText, gcd, lcm, mixedText, simplestText, stackedFraction, stackedMixedNumber } from "./fraction";
@@ -116,7 +114,6 @@ interface Block {
   pairs: WholePair[];
 }
 
-/** The whole-part constraints change only with the sign of the difference of the fraction parts. */
 function makePool(limits: Limits) {
   const blocks: Block[] = [];
   const rightParts = parts(limits.right, limits);

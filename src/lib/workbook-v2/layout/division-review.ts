@@ -6,7 +6,6 @@ import type { AnswerArea, BracketPlace, EndBlankLayout, PageTemplate, TokenPlace
 import { fixedMathWidth } from "./worksheet-math-ink";
 import { roleTextWidth } from "./text-width";
 
-// Fit the two-line instruction of the balanced four-fact back at its approved pitch.
 export const MIXED_DIVISION_INSTRUCTION_MAX = 88;
 export function mixedDivisionInstruction(instruction: string, box: Rect) {
   const at = instruction.lastIndexOf(" ", 74);
@@ -31,10 +30,6 @@ function areaAt(answer: Rect, rightClear: number, vertical: { top: number; botto
   };
 }
 
-/**
- * Three pairs of long divisions. The two answer areas share a centre line with the remainder marker. Below a Solution the
- * rows start at `firstRow`, with `rowGap` between the writing space of one row and the next row.
- */
 export function divisionReview(mixed = false, firstRow = TOP, rowGap = 0): PageTemplate<BracketPlace> {
   const { template: id, gap, quotient, remainder, workLines } = DIVISION_REVIEW;
   const workHeight = workLines * PRINT_RULES.workLine;
@@ -94,7 +89,6 @@ function mixedInlinePlaces(side: Side, top: number, pitch: number, count: number
   }));
 }
 
-/** Inline pairs first, then complete bracket pairs with a separate work area. */
 function mixedBookDivision(id: string, columnPitch: number, endBlankPlace: EndBlankPlace, movedDown: MovePlace): PageTemplate {
   const base = divisionReview(true);
   const review = isMixedReview(id) ? MIXED_REVIEW_TEMPLATES[id] : undefined;

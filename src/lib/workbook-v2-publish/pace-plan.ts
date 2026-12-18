@@ -28,7 +28,6 @@ function schedulePace(request: PaceIntent, bank: Snapshot, pagesPerDay: number, 
   const { days, maxItemsPerBook } = request.levelConfig;
   const maxItems = Math.min(maxItemsPerBook, itemsPerBookFor(bank.level.name));
   let books: PaceSchedule["books"];
-  // A schedule too long for one book still prints one short book when the sheets left end the level and fit it.
   const ending = needsTwoBooks(pagesPerDay, days) ? planEndingBook(request.position, pagesPerDay, days, bank, repeatsEnd) : null;
   if (ending) {
     if (!ending.ok) return ending;
@@ -56,7 +55,6 @@ function schedulePace(request: PaceIntent, bank: Snapshot, pagesPerDay: number, 
 }
 
 function underTimeLimit(schedule: PaceSchedule, minutesPerPage: number): boolean {
-  // A day can cross the binding. Count both parts of that day and any last binding sheet.
   const days = schedule.books.flatMap(book => book.days);
   const largestDay = SHEET_PAGES * Math.max(...dayLengths(days.map((day, i) => day !== days[i - 1])));
   return largestDay * minutesPerPage < DAY_MINUTES_LIMIT;
@@ -101,7 +99,6 @@ function planAtPace(request: PaceIntent, bank: Snapshot, history: PaceHistory, r
   return invalid(NO_TIMED_PACE);
 }
 
-/** Identify the caller's fixed inputs before reading the child's time logs. */
 export function preparePace(request: PacedPublishRequest): Checked<PaceIntent> {
   const { requestKey, secondRequestKey, childId, levelConfig, minimumReadDays, position, region, scenario, paceChoice } = request;
   if (typeof requestKey !== "string" || !REQUEST_KEY.test(requestKey)) return invalid("The book request needs a valid request key.");
@@ -141,10 +138,8 @@ function physicalBook(request: PaceIntent, pagesPerDay: number, book: PaceBook, 
     ...(takesWholeQueue(request.position, book.sheets) && { wholeQueue: true as const }) };
 }
 
-/** The planned physical books, in order: the second uses the second request key. */
 export type PacedVolumes = readonly [PublishRequest] | readonly [PublishRequest, PublishRequest];
 
-/** Choose the schedule before reserving a book. A failure leaves the pace decision with the caller. */
 export async function planPace(request: PaceIntent, readHistory: () => Promise<PaceHistory>): Promise<Checked<PacedVolumes>> {
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return invalid(...bank.problems);
@@ -157,36 +152,27 @@ export async function planPace(request: PaceIntent, readHistory: () => Promise<P
   const { pagesPerDay, books: [firstBook, secondBook] } = plan.request;
   const first = physicalBook(request, pagesPerDay, firstBook, request.requestKey);
   if (!secondBook) return { ok: true, request: [first] };
-  // schedulePace refuses a split book without the second key.
   if (!request.secondRequestKey) return invalid("The schedule needs a second physical book and a second request key.");
   return { ok: true, request: [first, physicalBook(request, pagesPerDay, secondBook, request.secondRequestKey)] };
 }
 
-/** The sheets of a saved reservation: each sheet's attempt, day and queue reason, in book order. */
 const savedSheets = ({ book, days, reasons }: Allocation["allocation"]): PublishRequest["sheets"] =>
   book.sheets.map(({ sheetId, attempt, startsDay }, i) => ({ sheetId, attempt, startsDay, day: days[i], reason: reasons?.[i] }));
 
-/** A reservation was compared with the queue when it was made, and a retry publishes it whatever the queue is now. */
 const reservedQueue = ({ book, paceRequestHash }: Allocation["allocation"]): Pick<PublishRequest, "wholeQueue"> =>
   paceRequestHash !== undefined && onlyRepeats(book.sheets) ? { wholeQueue: true } : {};
 
-/**
- * The fixed request of a saved reservation, with the snapshot of its saved hash: its sheets, days, reasons, pages a day,
- * the single-book day plan or volume, region and scenario. A retry publishes this book whatever the child's scans, pace request or interests are now.
- */
 export function savedRequest(active: Allocation, snapshot: unknown): PublishRequest {
   const { book, pagesPerDay, volume, regionFromFamily } = active.allocation;
   return {
     childId: active.childId, snapshot, requestKey: active.requestKey, sheets: savedSheets(active.allocation), pagesPerDay, volume,
     ...reservedQueue(active.allocation),
     ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }),
-    // A family region is pinned by the allocation itself; any other region was the request's.
     ...(book.region !== undefined && !regionFromFamily ? { region: book.region } : {}),
     ...(book.scenario !== undefined ? { scenario: book.scenario } : {}),
   };
 }
 
-/** Both retries and compact history replacements use the schedule already reserved for this intent. */
 export function reservedPace(request: PaceIntent, active: Allocation): PublishRequest | null {
   const { book, pagesPerDay, paceRequestHash, volume } = active.allocation;
   if (active.requestKey !== request.requestKey || paceRequestHash !== request.paceRequestHash) return null;
@@ -198,7 +184,6 @@ export function reservedPace(request: PaceIntent, active: Allocation): PublishRe
   };
 }
 
-/** Whether the saved book is the one short book that ends the level for this schedule (planEndingBook). */
 function endsInOneBook(request: PaceIntent, active: Allocation): boolean {
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return false;
@@ -208,18 +193,15 @@ function endsInOneBook(request: PaceIntent, active: Allocation): boolean {
     && canonicalJson(saved.sheets) === canonicalJson(physicalBook(request, active.allocation.pagesPerDay, ending, request.requestKey).sheets);
 }
 
-/** Resume the second physical book from the first allocation's effective pace. */
 export function secondPaceVolume(request: PaceIntent, active: Allocation): Checked<PublishRequest | null> {
   const { volume, pagesPerDay } = active.allocation;
   const { days } = request.levelConfig;
   const mismatch = "The saved first book does not match this two-book schedule.";
   if (!needsTwoBooks(pagesPerDay, days)) return volume ? invalid(mismatch) : { ok: true, request: null };
-  // A short book that ends the level is the whole schedule: there is no second book.
   if (!volume && endsInOneBook(request, active)) return { ok: true, request: null };
   if (!request.secondRequestKey || (volume && (volume.part !== 1 || volume.days !== days))) return invalid(mismatch);
   const split = planBookVolumes(request.position, pagesPerDay, days);
   if (!split.ok) return split;
-  // Older writers can finish an exact fixed schedule without the volume marker.
   if (!volume) {
     const saved = reservedPace(request, active);
     const first = physicalBook(request, pagesPerDay, split.books[0], request.requestKey);

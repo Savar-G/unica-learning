@@ -27,7 +27,6 @@ function provider(subscriptions: Record<string, unknown[]>, customers: unknown[]
   const client = new Stripe("sk_test_family_delete", { maxNetworkRetries: 0, httpClient: Stripe.createFetchHttpClient(async (input, init) => {
     const url = new URL(String(input)), method = init?.method ?? "GET";
     if (method !== "GET") {
-      // The SDK sends a DELETE's parameters in the query.
       writes.push({ method, path: url.pathname, body: url.search.slice(1) || String(init?.body ?? "") });
       return json({ id: url.pathname.split("/").at(-1), status: "canceled" });
     }

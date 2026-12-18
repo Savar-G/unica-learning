@@ -1,12 +1,7 @@
 import type { AttemptRow, WaitlistRow } from "@/lib/admin-assessment";
 
-// Made-up rows for ?demo=1 in local development (D-099: no sign-in, no family data). Fixed names and numbers, placed
-// relative to `now`, so every part of the page shows: each grade, a floor start, a Clear, rushed, in progress, abandoned,
-// unsaved reports and waitlist joins (one of them inferred, as a join from before joins kept their attempt). `from`: the
-// range start, so the demo honours the range switch as the real read does.
 const NAMES = ["Ava", "Liam", "Maya", "Noah", "Zara", "Ethan", "Leah", "Omar", "Ivy", "Kai", "Nora", "Theo", "Aria", "Ben", "Lena", "Sam"];
 const PARENTS = ["R. Singh", "J. Chen", "M. Lopez", "A. Okafor", "S. Patel", "D. Nguyen", "K. Brown", "F. Haddad"];
-// grade, status, hours ago, start topic (or "clear"), active min, wall min, rushed, saved, waitlist
 type Seed = [number, AttemptRow["status"] | "open", number, string | null, number, number, boolean, boolean, boolean];
 const SEEDS: Seed[] = [
   [3, "completed", 3, "3-1", 17, 21, false, true, true],

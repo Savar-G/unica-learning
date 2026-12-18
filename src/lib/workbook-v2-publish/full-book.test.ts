@@ -11,8 +11,6 @@ import { CHILD, PARENT, deps, fullRequest, memory, request } from "./publish.fix
 import { publishV2Book } from "./job";
 import { readSavedInput } from "./replay";
 
-// The full-size invented book (F1): a valid Level 3 snapshot and a whole book of 112 pages with its cover and 1,166 questions.
-
 const tokens = (count: number) => Array.from({ length: 2 * count }, (_, i) => `token${String(i).padStart(19, "0")}`);
 const planned = (region = "CA", sheets = fullBookPlan()) => {
   const plan = planBook({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT), book: bookInput(request({ snapshot: CONFORMANCE_SNAPSHOT, sheets, region }), "book-1", tokens(sheets.length)) }, undefined, undefined, { legacyContent: true });
@@ -54,7 +52,6 @@ describe("the full-size invented book", () => {
       expect(plan.items).toHaveLength(1166);
       expect(new Set(plan.pages.map((p) => p.template))).toEqual(new Set(["facts-2x10", "brackets-2x6", "remainders-1x10", "sequences-2x2", "columns-2x4", "figures-1x4", "places-2x3", "stories-1x3", "expressions-1x10"]));
       expect(new Set(plan.items.flatMap((i) => i.answer.parts.map((p) => p.kind)))).toEqual(new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "signed-number", "simplified-expression", "solution-pair", "radical", "simplest-radical", "complex-number", "linear-inequality", "quadratic-solutions"]));
-      // One area, a quotient and a remainder (some with the remainder 0), a row of blanks and the digits of places.
       expect(new Set(plan.items.map((i) => i.answer.parts.map((p) => p.name.replace(/[0-9]+$/, "n")).join()))).toEqual(new Set(["answer", "x", "quotient,remainder", "blank-n", "blank-n,blank-n", "blank-n,blank-n,blank-n", "tens,ones"]));
       expect(plan.items.some((i) => i.answer.parts[1]?.name === "remainder" && i.answer.parts[1].value === "0")).toBe(true);
       expect(plan.pages.filter((p) => p.captures.length > 0)).toHaveLength(9);
@@ -120,7 +117,6 @@ it("publishes a third full book from a compact saved history after two 1,306-ite
   if (typeof saved === "string") throw new Error(saved);
   expect(saved.book.history?.selection).toBe(2);
   expect(saved.book.history?.lastAttempts).toHaveLength(FULL_BOOK_SHEETS);
-  // The prior books have the same snapshot, sheets and region. Every printed identity is eligible.
   const expected = new Map<string, RankedHistoryItem>();
   for (const { payload } of store.tables.books.slice(0, 2)) {
     for (const identity of historyItems(payload.itemAnswers.map((answer) => ({ shape: answer.shape, question: answer.params })))) {

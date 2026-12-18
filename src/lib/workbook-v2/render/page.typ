@@ -1,10 +1,5 @@
-// Draws the page model and nothing more. Every position and size comes from the model, in points. Each text has the
-// font, weight, size, grey and line spacing of its role in the type tokens (design/tokens.json, here tokens.json); nothing
-// here sets a style of its own. The run that reports what came out has the input "report"; it draws the same pages, with
-// marks of no size.
 #let model = json("pages.json")
 #let tokens = json("tokens.json")
-// The style of a role: the family and weight of its font file, its size and grey, and the room between two line boxes.
 #let style-of(name) = {
   let role = tokens.roles.at(name)
   let font = tokens.fonts.at(role.font)
@@ -13,13 +8,11 @@
 #assert(str(sys.version) == model.typst, message: "expected Typst " + model.typst + " and this is " + str(sys.version))
 
 #let points(n) = n * 1pt
-// Black is the ink of text and rules. Each other grey comes from the model, from 0 (black) to 255 (paper).
 #let colors = (black: black) + model.greys.pairs().filter(((name, _)) => name != "black").map(((name, grey)) => (name, luma(grey))).to-dict()
 #let sides = (left: left, center: center, right: right)
 #let origin = top + left
 #let reports = "report" in sys.inputs
 
-// Puts a rectangle of the page inside another one that starts at `from`.
 #let corner = (x: 0, y: 0)
 #let put(rect, from, body) = place(
   origin,
@@ -28,7 +21,6 @@
   block(width: points(rect.w), height: points(rect.h), body),
 )
 
-// Says where a region came out, measured on the finished page.
 #let report(id) = layout(size => context {
   let at = here().position()
   place(origin)[#metadata((
@@ -41,14 +33,12 @@
   )) <position>]
 })
 
-// Says where a text starts or ends on its line. A box is part of the line, so this is the place after the alignment.
+// External (Typst): wrapping here().position() in an inline box resolves aligned line position rather than container origin.
 #let end-of(label) = box(context {
   let at = here().position()
   [#metadata((x: at.x / 1pt, y: at.y / 1pt)) #label]
 })
 
-// Says which text came out, where, how large it is, and how large it would be with all the room it wants. It reads the
-// finished text, so it also sees text that is not in the model.
 #let report-text(it) = {
   context {
     let at = here().position()
@@ -79,7 +69,6 @@
   end-of(<end>)
 }
 
-// Notation: each kind of node has one fixed drawing, and nothing in the model is read as markup.
 #let math-font = "STIX Two Math"
 #let signs = (
   "+": sym.plus, "−": sym.minus, "×": sym.times, "÷": sym.div, "·": sym.dot.op, "±": sym.plus.minus,
@@ -112,22 +101,17 @@
 }
 #let equation(n, display) = math.equation(block: false, if display { math.display(note(n)) } else { math.inline(note(n)) })
 
-// The height of a line of text: a box of no width that goes as far above and below the line as the text of a flow. With
-// it, a line of a flow that holds only notation is as high as a line of its text, as the fit check measures it.
+// External (Typst): zero-width strut matches text ascender/descender so notation-only lines keep text line height.
 #let strut = context {
   let line(top, bottom) = measure({ set text(top-edge: top, bottom-edge: bottom); [x] }).height
   box(width: 0pt, height: line("ascender", "descender"), baseline: line("ascender", "descender") - line("ascender", "baseline"))
 }
 
-// Draws notation in one box on the line. For the report it says which notation came out, where its box starts, how large
-// it is, and for a piece of a flow the line that it stands in, measured with the text of the flow.
 #let drawn-math(n, display, in-flow) = {
-  // The box of notation is the ink it draws, so that nothing of it is outside the size that the checks measure.
   let eq = { set text(top-edge: "bounds", bottom-edge: "bounds"); equation(n, display) }
-  // In a flow, the box of notation is inside a box with the strut, so that the box itself still starts at the top of the ink.
   let line-of(body) = if in-flow { box(strut + body) } else { body }
   if not reports { return line-of(box(eq)) }
-  // The marks of the start and the end are in the box with the notation, so a line never breaks between them and it.
+  // External (Typst): keep <start>/<end> marks inside the same box so Typst cannot break a line between them and notation.
   box(end-of(<start>) + line-of(box(context {
     let at = here().position()
     let size = measure(eq)
@@ -151,7 +135,6 @@
   } + eq)) + end-of(<end>))
 }
 
-// A rectangle is square, but for the round corners of the panel of a note and the box of a worked example (`radius`).
 #let radius-of(ink) = points(ink.at("radius", default: 0))
 #let drawers = (
   fill: ink => rect(width: points(ink.rect.w), height: points(ink.rect.h), fill: colors.at(ink.color), stroke: none, radius: radius-of(ink)),
@@ -159,7 +142,6 @@
     width: points(ink.rect.w),
     height: points(ink.rect.h),
     fill: none,
-    // A dashed outline (a carry box) has the length of each dash and of each gap.
     stroke: if "dash" in ink { (paint: colors.at(ink.color), thickness: points(ink.width), dash: ink.dash.map(points)) } else { points(ink.width) + colors.at(ink.color) },
     radius: radius-of(ink),
   ),
@@ -170,8 +152,6 @@
       text(font: style.family, size: points(style.size), weight: style.weight, tracking: points(style.tracking), fill: luma(style.grey), ink.text),
     )
   },
-  // Each piece is a box, which is never broken, so a line ends only between two pieces or two tokens. A token with a role
-  // of its own prints in that role; a flow with `middle` stands in the middle of the height of its rectangle.
   flow: ink => {
     let style = style-of(ink.role)
     set par(leading: points(style.leading), justify: false, linebreaks: "simple")
@@ -188,7 +168,6 @@
     }
     if ink.at("middle", default: false) { align(left + horizon, block(body)) } else { body }
   },
-  // Notation is drawn in the math font, at the size and grey of its role.
   math: ink => align(sides.at(ink.align) + horizon, {
     let style = style-of(ink.role)
     set text(size: points(style.size), fill: luma(style.grey))
@@ -199,9 +178,7 @@
 #set document(date: none)
 #set text(fallback: false, lang: "en", overhang: false, top-edge: "cap-height", bottom-edge: "baseline")
 #show math.equation: set text(font: math-font)
-// Notation reports itself as a whole, so the letters inside it are not texts of their own. Each text is in a context in
-// both runs: in notation a context changes how Typst sets a text (the size of a bracket, the height of an exponent), so the
-// run that reports must set notation as the run that prints does.
+// External (Typst): wrapping text in context alters math layout (bracket sizing, exponent height), so print and report runs must wrap text identically.
 #show text: it => context if text.font == lower(math-font) { it } else if reports { report-text(it) } else { it }
 
 #for (i, sheet) in model.pages.enumerate() {
@@ -214,3 +191,4 @@
     })
   }
 }
+

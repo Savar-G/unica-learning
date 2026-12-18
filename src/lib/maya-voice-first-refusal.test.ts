@@ -7,10 +7,6 @@ import { createTextSession } from "@/lib/maya-text";
 import { checkTrace } from "@/lib/maya-trace";
 import type { TurnBrief } from "@/lib/maya-model";
 
-// Live practice at 980571e0: on a voice call a refused first proposal waited for a model repair (2.2 to 2.3 s) that was
-// refused as well, then code's own line came. On a voice call the first refusal now goes straight to code's line.
-// `modelRepair: false` is the voice call's setting (openVoice); chat and admin text calls keep their repair.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"];
 const T0 = Date.UTC(2026, 10, 13, 16, 0, 0);
 const LEAK = reply("The answer is 24.", "guide", { step: "ones", level: 0 });
@@ -116,7 +112,6 @@ describe("safety stays code's, with or without the repair", () => {
       expect(checkTrace(session.trace()).ok).toBe(true);
     }
     expect(said[0]).toEqual(said[1]);
-    // The text call may repair first; the voice call never asks more often than it.
     expect(asked[0]).toBeLessThanOrEqual(asked[1]);
   });
 });

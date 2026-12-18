@@ -1,8 +1,4 @@
 import "server-only";
-// The sample email's store in Supabase (docs/first-pages.md): the due sets, the checks right before the claim, the PDF
-// from the private bucket, and the email log as the send ledger (kind first_pages, one row per test: the unique index
-// email_log_one_per_test makes a second claim fail). Pass a client with the secret key. Stripe answers the card check
-// for the child; a card saved for any child of the family in card_setups also stops the email.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type Stripe from "stripe";
 import type { Database } from "@/lib/database";
@@ -10,15 +6,14 @@ import { saveEmailCopy } from "@/lib/email-copies";
 import type { SendLedger } from "@/lib/email-delivery";
 import type { DueFirstPagesEmail, FirstPagesEmailStore } from "@/lib/first-pages-email";
 import type { FirstPagesResult } from "@/lib/first-pages";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { parentUnsubscribed } from "@/lib/reminder-store";
 import { MAX_SEND_ATTEMPTS } from "@/lib/reminders";
 import { checkCard } from "@/lib/saved-card";
 import { savedCards } from "@/lib/saved-card-server";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 
-/** A sample email goes only this long after its test finished; later it would be about an old test. */
 export const FIRST_PAGES_EMAIL_DAYS = 7;
-/** Ready sets read at a time, and the most one run looks through. */
 const DUE_PAGE = 100;
 const DUE_SCAN_MOST = 2000;
 
@@ -64,8 +59,6 @@ export function firstPagesEmailStore(admin: SupabaseClient<Database>, stripe: St
   return {
     async due(limit) {
       const out: DueFirstPagesEmail[] = [];
-      // Page through the ready sets, oldest first, past those whose email went: a long tail of sent ones never hides a
-      // newer set. Only sets of tests that finished within FIRST_PAGES_EMAIL_DAYS can still be sent.
       const since = new Date(Date.now() - FIRST_PAGES_EMAIL_DAYS * 86_400_000).toISOString();
       for (let from = 0; out.length < limit && from < DUE_SCAN_MOST; from += DUE_PAGE) {
         const sets = must(await admin.from("workbook_first_pages").select("id, assessment_id, parent_id, child_id, result, decision, kept_by")
@@ -89,8 +82,6 @@ export function firstPagesEmailStore(admin: SupabaseClient<Database>, stripe: St
             parentName: p.name, parentEmail: p.email, childName: c.first_name, pdfPath: result.files.pdf.path,
             retry: log ? { logId: log.id, attempts: log.attempts } : null,
           };
-          // A set the database already stops (unsubscribed, a stored card, an old test, a deletion) takes no place in
-          // the list, so it never keeps a later set out.
           if (await databaseBlocked(admin, d).catch(() => "unreadable")) continue;
           out.push(d);
         }
@@ -100,11 +91,8 @@ export function firstPagesEmailStore(admin: SupabaseClient<Database>, stripe: St
     },
     async blocked(d) {
       try {
-        // Stripe first (its reads can take seconds), then the database checks, the last thing before the claim.
         const setups = must(await admin.from("card_setups").select("child_id, card_saved_at").eq("parent_id", d.parentId), "card load") ?? [];
         if (setups.some((c) => c.card_saved_at)) return "the family saved a card";
-        // Every card setup of the family (a sibling's card may be saved in Stripe before the row says so); an answer
-        // that is not known stops the email too.
         const cards = savedCards(admin, stripe);
         for (const childId of new Set([d.childId, ...setups.map((c) => c.child_id)])) {
           const card = await checkCard({ parentId: d.parentId, childId }, cards);
@@ -126,11 +114,6 @@ export function firstPagesEmailStore(admin: SupabaseClient<Database>, stripe: St
   };
 }
 
-/**
- * The database's reasons an email may not go now, or null: the set is no longer ready (hidden, kept by a run, another
- * family's), the test finished too long ago, the family or the child is being deleted, the parent unsubscribed, or a
- * card of the family is stored as saved. Throws when a read fails.
- */
 async function databaseBlocked(admin: SupabaseClient<Database>, d: DueFirstPagesEmail): Promise<string | null> {
   const [set, test, parent, removing, cards] = await Promise.all([
     admin.from("workbook_first_pages").select("status, decision, kept_by, parent_id").eq("id", d.firstPagesId).maybeSingle(),
@@ -148,5 +131,6 @@ async function databaseBlocked(admin: SupabaseClient<Database>, d: DueFirstPages
   if (!p || p.deletion_requested_at || must(removing, "child deletion load")) return "the family or the child is being deleted";
   if ((must(cards, "card load") ?? []).length) return "the family saved a card";
   if (await parentUnsubscribed(admin, d.parentId)) return "the parent unsubscribed";
+  if (await lowerPlacement(admin, d.childId)) return "the child's newest test placed them below the levels sold";
   return null;
 }

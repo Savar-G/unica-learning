@@ -1,8 +1,5 @@
 import type { QuestionPackage, WorkbookQuestionRef } from "@/lib/question-package";
 
-// A question Maya cannot teach yet (#527), for tests: "Yes or no: 3 and 4 make 6.", a yes-no tick item with no
-// operation, as a workbook prints it. Its package checks; only Maya's teaching holds it.
-
 const n = (value: number) => ({ type: "number" as const, value });
 
 export function heldPackage(ref: WorkbookQuestionRef = { source: "workbook", workbookId: "wb-1", page: 4, question: 9 }): QuestionPackage {

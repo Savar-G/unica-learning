@@ -56,6 +56,29 @@ it.each([
   })).toEqual(expected);
 });
 
+it.each([
+  { levels: "2-8", grades: undefined }, { levels: "2-8", grades: "" }, { levels: "2-8", grades: "off" }, { levels: "2-8", grades: "2-8" },
+  { levels: "2-8", grades: "1-8" }, { levels: "1-8", grades: "1-12" }, { levels: "2-2", grades: "2-2" }, { levels: "2-8", grades: "2" },
+])("never opens a grade below 3 for levels $levels and grades $grades", async ({ levels, grades }) => {
+  const env = { ASSESSMENT_V2_LIVE_LEVELS: levels, ASSESSMENT_V2_LIVE_GRADES: grades };
+  expect(placementLiveGrades(env)?.lower ?? 3).toBe(3);
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", levels);
+  vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", grades);
+  for (const grade of [1, 2]) {
+    const store = memoryAssessmentV2Store();
+    const insertAttempt = vi.spyOn(store, "insertAttempt"), readSnapshots = vi.fn(bank.readSnapshots);
+    const response = await startAttemptRoute(new Request("https://example.invalid/api/assessment-v2/attempts", { method: "POST", body: JSON.stringify({ grade }) }),
+      async () => ({ open: true, parentId: null }), () => ({ ...deps, bankStore: { ...bank, readSnapshots }, store }));
+    expect(response.status).toBe(placementLiveGrades(env) ? 400 : 503);
+    expect(readSnapshots).not.toHaveBeenCalled();
+    expect(insertAttempt).not.toHaveBeenCalled();
+  }
+});
+
+it("opens Grades 3 to 8 when Level 2 joins the levels and the grades setting is missing", () => {
+  expect(placementLiveGrades({ ASSESSMENT_V2_LIVE_LEVELS: "2-8" })).toEqual({ lower: 3, upper: 8 });
+});
+
 it.each(["3-6", "3-8"])("rejects a grade above %s before reading the bank or writing an attempt", async (range) => {
   vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", range);
   const nextGrade = Number(range.at(-1)) + 1;
@@ -121,9 +144,137 @@ describe("new placement on a frozen live range", () => {
       expect(view.headline).toBe("Passed Level 8.");
       expect(view.subline).toBe("Your child passed the highest level checked in this test.");
     } else {
-      expect(view.headline).toBe("Grade 3 work, where your child starts");
+      expect(view.headline).toBe("Level 3 looks like the right place for your child to start.");
       expect(view.startTopicLabel).toBe("Whole numbers");
+      expect(view.whereText).toContain("Your child starts at Level 3 with Whole numbers.");
     }
+  });
+
+  const requestGrade = (store: ReturnType<typeof memoryAssessmentV2Store>, grade: number) => startAttemptRoute(
+    new Request("https://example.invalid/api/assessment-v2/attempts", { method: "POST", body: JSON.stringify({ grade }) }),
+    async () => ({ open: true, parentId: null }),
+    () => ({ ...deps, store }),
+  );
+
+  const startGrade = async (grade: number) => {
+    const store = memoryAssessmentV2Store();
+    const response = await requestGrade(store, grade);
+    expect(response.status).toBe(201);
+    const { attemptId, question } = await response.json();
+    const stored = await store.readAttempt(attemptId);
+    if (!stored) throw new Error("Expected a stored attempt");
+    const read = await readLadderAtVersions(bank, stored.attempt.ladderVersions);
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    return { attempt: stored.attempt, question, read };
+  };
+
+  it.each([undefined, "3-6", "3-8"])("keeps the exact previous start on live range %s", async (range) => {
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", range);
+    const { attempt, question, read } = await startGrade(3);
+    const upper = range === "3-8" ? 8 : 6;
+    const rules = {
+      ...DEFAULT_PLACEMENT_RULES,
+      version: `${DEFAULT_PLACEMENT_RULES.version}/levels-3-${upper}`,
+      liveLevels: { lower: 3, upper },
+    };
+    expect(attempt.rules).toEqual(rules);
+    expect(attempt.rulesVersion).toBe(rules.version);
+    expect(attempt.ladderVersions.map(({ levelName }) => Number(levelName))).toEqual(
+      Array.from({ length: upper - 2 }, (_, index) => index + 3),
+    );
+    const old = next(start({ grade: 3, seed: attempt.seed, rules, ladder: read.ladder }));
+    if (old === "finished") throw new Error("Expected the historical first question");
+    expect(question).toEqual(JSON.parse(JSON.stringify(publicQuestion(old, read))));
+  });
+
+  it.each([3, 4, 5, 6, 7, 8])("keeps Grade %i's first question with Level 2 open", async (grade) => {
+    const today = await startGrade(grade);
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-8");
+    const opened = await startGrade(grade);
+    expect(today.question.levelId).toBe(levelId(Math.max(3, grade - 1)));
+    expect(opened.question).toEqual(today.question);
+  });
+
+  it("does not start an attempt if the live range is invalid", async () => {
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-unknown");
+    const store = memoryAssessmentV2Store();
+    expect((await requestGrade(store, 3)).status).toBe(503);
+    expect(store.attempts.size).toBe(0);
+  });
+
+  const take = (
+    { attempt, read }: Awaited<ReturnType<typeof startGrade>>,
+    right: (topic: string, alreadyAsked: readonly string[]) => boolean,
+  ) => {
+    let state = start({ grade: 3, seed: attempt.seed, rules: attempt.rules, ladder: read.ladder });
+    const asked: string[] = [];
+    for (let served = next(state); served !== "finished"; served = next(state)) {
+      state = answer(state, served, right(served.topicId, asked));
+      asked.push(served.topicId);
+    }
+    return { asked, placement: result(state) };
+  };
+
+  it("saves rule 2 and crosses into Level 2 only after the topic check fails", async () => {
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-8");
+    const started = await startGrade(3);
+    expect(started.question.levelId).toBe(levelId(3));
+    expect(started.attempt.rules).toEqual({
+      ...DEFAULT_PLACEMENT_RULES,
+      version: `${DEFAULT_PLACEMENT_RULES.version}/line-3-topic-check/levels-2-8`,
+      liveLevels: { lower: 2, upper: 8 },
+      lowerLine: { level: 3, crossing: "topic-check" },
+    });
+    expect(started.attempt.rulesVersion).toBe(started.attempt.rules.version);
+    const oneSlip = take(started, (topic, asked) => topic.startsWith("2-") && (topic !== "2-20" || asked.includes(topic)));
+    expect(oneSlip.asked.filter((topic) => topic === "2-20").length).toBeGreaterThanOrEqual(3);
+    expect(oneSlip.placement.start).toEqual({ levelId: levelId(3), topicId: "3-1" });
+    const failedCheck = take(started, (topic, asked) => topic.startsWith("2-") && (topic !== "2-20" || !asked.includes(topic)));
+    expect(failedCheck.asked.filter((topic) => topic === "2-20").length).toBeGreaterThanOrEqual(3);
+    expect(failedCheck.placement.start?.levelId).toBe(levelId(2));
+  });
+
+  it("stays in Level 3 when the safety net interrupts the topic check across the line", async () => {
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-8");
+    const started = await startGrade(3);
+    const child = (topic: string) => topic.startsWith("2-");
+    const normal = take(started, child);
+    const firstAtBoundary = normal.asked.indexOf("2-20");
+    const nextAtBoundary = normal.asked.indexOf("2-20", firstAtBoundary + 1);
+    expect(nextAtBoundary).toBeGreaterThan(firstAtBoundary);
+
+    const safetyNetQuestions = DEFAULT_PLACEMENT_RULES.safetyNetQuestions;
+    DEFAULT_PLACEMENT_RULES.safetyNetQuestions = nextAtBoundary;
+    try {
+      const stopped = await startGrade(3);
+      expect(stopped.attempt.rules.safetyNetQuestions).toBe(nextAtBoundary);
+      expect(take(stopped, child).placement).toMatchObject({
+        status: "early-sign", start: { levelId: levelId(3), topicId: "3-1" },
+      });
+    } finally {
+      DEFAULT_PLACEMENT_RULES.safetyNetQuestions = safetyNetQuestions;
+    }
+  });
+
+  it("resumes a saved Level 2 range that had no line in its pinned rules", async () => {
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-8");
+    const started = await startGrade(3);
+    const version = `${DEFAULT_PLACEMENT_RULES.version}/levels-2-8`;
+    const rules = { ...DEFAULT_PLACEMENT_RULES, version, liveLevels: { lower: 2, upper: 8 } };
+    const store = memoryAssessmentV2Store();
+    const attemptId = await store.insertAttempt({ ...started.attempt, rules, rulesVersion: version });
+    const before = next(start({ grade: 3, seed: started.attempt.seed, rules, ladder: started.read.ladder }));
+    if (before === "finished") throw new Error("Expected the historical first question");
+    expect(before.levelId).toBe(levelId(2));
+    const caller = { ...deps, store, attemptId, token: newToken() };
+    expect(await readAttempt(caller)).toMatchObject({
+      ok: true, view: { status: "in_progress", question: publicQuestion(before, started.read) },
+    });
+    vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "3-6");
+    expect(await readAttempt(caller)).toMatchObject({
+      ok: true, view: { status: "in_progress", question: publicQuestion(before, started.read) },
+    });
+    expect((await store.readAttempt(attemptId))?.attempt).toMatchObject({ rules, rulesVersion: version });
   });
 
   describe("with Levels 3–10 and Grades 3–9", () => {

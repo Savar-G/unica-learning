@@ -36,8 +36,6 @@ import {
   type ConnectionEvent,
 } from "@/lib/maya-voice";
 
-// The rules of Maya's voice calls (#326) shared by the web server and the voice worker, through their public functions.
-
 const CALL = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 const OTHER_CALL = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
 const PARENT = "11111111-1111-4111-8111-111111111111";
@@ -76,7 +74,6 @@ describe("providers by configuration", () => {
   const INFERENCE_OK = "livekit-inference-zdr,child-use-approved";
 
   it("routes speech-to-text and the voice through LiveKit Inference by configuration, with the LiveKit key", () => {
-    // D-338: with no model and no voice, Cartesia Sonic 3.6 with Katie's voice.
     expect(voiceProviders({ ...LK, MAYA_STT: "inference", MAYA_TTS: "inference", MAYA_VOICE_PRIVACY_CONFIRMED: INFERENCE_OK })).toMatchObject({
       ok: true, voice: { provider: "inference", model: "cartesia/sonic-3.6", voice: "f786b574-daa5-4673-aa0c-cbe3e8534c02", modelOptions: { add_timestamps: true } },
     });
@@ -94,7 +91,6 @@ describe("providers by configuration", () => {
     }
     const cartesia = voiceProviders({ ...LK, MAYA_TTS: "inference", MAYA_TTS_MODEL: "cartesia/sonic-3.6", MAYA_VOICE: "a0e99841-438c-4a64-b679-ae501e7d6091", MAYA_STT: "inference", MAYA_STT_MODEL: "deepgram/flux-general-en", MAYA_VOICE_PRIVACY_CONFIRMED: INFERENCE_OK });
     expect(cartesia).toMatchObject({ ok: true, voice: { modelOptions: { add_timestamps: true } }, ids: { speechToText: "inference/deepgram/flux-general-en", voice: "inference/cartesia/sonic-3.6/a0e99841-438c-4a64-b679-ae501e7d6091" } });
-    // Every voice on the allow list asks for word timings.
     for (const options of Object.values(INFERENCE_TTS_MODELS)) expect(Object.keys(options).length).toBeGreaterThan(0);
   });
 
@@ -116,7 +112,6 @@ describe("providers by configuration", () => {
     refused({ MAYA_STT: "inference" }, /LIVEKIT_API_KEY and LIVEKIT_API_SECRET/);
     refused({ MAYA_STT: "inference", LIVEKIT_API_KEY: "k" }, /LIVEKIT_API_KEY and LIVEKIT_API_SECRET/);
     refused({ MAYA_TTS: "inference", MAYA_VOICE: "Ashley", LIVEKIT_API_SECRET: "s" }, /LIVEKIT_API_KEY and LIVEKIT_API_SECRET/);
-    // The default model has a default voice (D-338); another model still needs its own.
     refused({ ...LK, MAYA_TTS: "inference", MAYA_TTS_MODEL: "inworld/inworld-tts-2" }, /MAYA_VOICE/);
   });
 
@@ -125,7 +120,6 @@ describe("providers by configuration", () => {
     expect(voiceProviders(env)).toMatchObject({ ok: false, problems: ["MAYA_VOICE_PRIVACY_CONFIRMED must include livekit-inference-zdr", "MAYA_VOICE_PRIVACY_CONFIRMED must include child-use-approved"] });
     expect(voiceProviders({ ...env, MAYA_VOICE_PRIVACY_CONFIRMED: "livekit-inference-zdr" })).toMatchObject({ ok: false, problems: ["MAYA_VOICE_PRIVACY_CONFIRMED must include child-use-approved"] });
     expect(voiceProviders({ ...env, MAYA_VOICE_PRIVACY_CONFIRMED: "livekit-inference-zdr,child-use-aproved" })).toMatchObject({ ok: false, problems: expect.arrayContaining(['MAYA_VOICE_PRIVACY_CONFIRMED has an unknown marker "child-use-aproved"', "MAYA_VOICE_PRIVACY_CONFIRMED must include child-use-approved"]) });
-    // The fakes need no marker.
     expect(voiceProviders({})).toMatchObject({ ok: true });
     expect(requiredMarkers("fake", "fake")).toEqual([]);
     expect(requiredMarkers("inference", "fake")).toEqual(["livekit-inference-zdr", "child-use-approved"]);
@@ -168,17 +162,14 @@ describe("rooms and joiners", () => {
   });
 
   it("counts the call's child as here only with a microphone published: in the room before the tap is not here", () => {
-    // The SDK's source values (rtc-node: 2 is the microphone, 1 the camera, 3 the screen share).
     const MIC = 2;
     const presence = (tracks: Iterable<{ source?: unknown }>, over: Partial<{ identity: string; attributes: Record<string, string> }> = {}) =>
       childPresence({ room: voiceRoom(CALL), call, identity: childIdentity(CHILD), attributes: attrs, tracks, microphone: MIC, ...over });
     expect(presence([])).toBe("joined");
     expect(presence([{ source: 1 }, { source: 3 }, {}])).toBe("joined");
     expect(presence([{ source: 1 }, { source: MIC }])).toBe("here");
-    // Another joiner is never the child, with or without a microphone.
     expect(presence([{ source: MIC }], { identity: childIdentity(OTHER_CHILD), attributes: { ...attrs, [ATTR.child]: OTHER_CHILD } })).toBe("other");
     expect(presence([{ source: MIC }], { attributes: { ...attrs, [ATTR.parent]: OTHER_PARENT } })).toBe("other");
-    // The tracks may be any iterable, such as a participant's publications.
     expect(presence(new Map([["TR_1", { source: MIC }]]).values())).toBe("here");
   });
 
@@ -205,7 +196,6 @@ describe("connected time", () => {
 
   it("counts only the time the child and Maya were both in the room", () => {
     expect(connectedSeconds([...renew(65), ev("agent_joined", 0), ev("child_joined", 5), ev("child_left", 65), ev("agent_left", 70)], at(70))).toBe(60);
-    // Maya joins after the child.
     expect(connectedSeconds([...renew(40).filter(e => e.at >= at(10)), ev("child_joined", 0), ev("agent_joined", 10), ev("child_left", 40)], at(50))).toBe(30);
   });
 
@@ -266,8 +256,6 @@ it("R408-11: bounds a crashed worker's connection lease and starts a separate se
   ], 80_000)).toBeLessThanOrEqual(25);
 });
 
-// ---------- tuning for children (docs/maya-voice.md, "Tuning for children") ----------
-
 describe("the tuning settings", () => {
   it("default to the documented values, and the providers carry them", () => {
     expect(VOICE_TUNING_DEFAULTS).toEqual({ sttMinSilenceMs: 400, sttMaxSilenceMs: 1600, sttNumberMinSilenceMs: 512, sttNumberSilenceMs: 2500, turnMinDelayMs: 100, numberContinueMs: 1500, interruptMinMs: 300, interruptMinWords: 0, dropSilentPeakDbfs: -50, detectorMinSilenceMs: 250 });
@@ -317,7 +305,6 @@ describe("a number question raises the limits for one turn only", () => {
   it("asks for a number only in a computing state, with a number question or a request to compute", () => {
     expect(asksForNumber("Try 27 + 39 the same way.", "TRY_TARGET")).toBe(true);
     expect(asksForNumber("Good. What is 7 + 9?", "GUIDE_TARGET")).toBe(true);
-    // Not in a computing state, or not a number question: the normal limits stay.
     expect(asksForNumber("What is 7 + 9?", "CLOSE")).toBe(false);
     expect(asksForNumber("Shall we get going?", "TRY_TARGET")).toBe(false);
     expect(asksForNumber("That's right, well done.", "CHECK")).toBe(false);
@@ -326,17 +313,14 @@ describe("a number question raises the limits for one turn only", () => {
   it("normalizes a transcript for the prepare signal: case, spaces and punctuation only", () => {
     expect(normalizeTranscript("Twelve-minus  eight, is FOUR.")).toBe("twelve minus eight is four");
     expect(normalizeTranscript("I don't know.")).toBe(normalizeTranscript("i dont know"));
-    // Digits and number words stay different: a partial says "four" where the formatted final says "4".
     expect(normalizeTranscript("12 minus 8 is 4.")).not.toBe(normalizeTranscript("twelve minus eight is four"));
     expect(normalizeTranscript(" ... ")).toBe("");
   });
 
   it("reads the worker's own opening by its words only, and today's opening asks for no number", () => {
-    // The session is in OPEN while the opening is said, where `asksForNumber` is always false.
     expect(asksForNumber("Hi Leah, I'm Maya. What is 27 + 39?", "OPEN")).toBe(false);
     expect(openingAsksForNumber("Hi Leah, I'm Maya. What is 27 + 39?")).toBe(true);
     expect(openingAsksForNumber("Hi Leah, I'm Maya, an AI math helper. Today we have 27 + 39. Where do you want to start?")).toBe(false);
-    // Savar's call 2 (2026-11-15): the opening asks what part is confusing, which is no number question.
     expect(openingAsksForNumber("Hi there! I'm Maya, your AI math helper. We're doing 27 plus 39 today. What part is confusing, or where do you need help?")).toBe(false);
   });
 });
@@ -347,17 +331,13 @@ describe("keyterms for a call", () => {
 
   it("hold the right answer and the likely wrong answers together, as digits and as words", () => {
     const terms = callKeyterms(add);
-    // The answer 66, the stored wrong answer 56, and the operands 27 and 39: digits and words, none favoured.
     for (const t of ["66", "sixty-six", "56", "fifty-six", "27", "twenty-seven", "39", "thirty-nine"]) expect(terms, t).toContain(t);
-    // Near answers (plus and minus 1 and 10); the answer's digits reversed (66 reads the same, so none is added).
     for (const t of ["67", "65", "76", "sixty-seven", "sixty-five", "seventy-six"]) expect(terms, t).toContain(t);
-    // The stored wrong answer comes before the near answers, so a full list drops the near answers first.
     expect(terms.indexOf("56")).toBeLessThan(terms.indexOf("67"));
   });
 
   it("reverse a number's digits, and read a subtraction's own wrong answers", () => {
     const terms = callKeyterms(SAMPLE_PACKAGES["subtract-83-46"]);
-    // 83 - 46 = 37; wrong answers 43 and 47; reversed digits 73.
     for (const t of ["37", "thirty-seven", "43", "forty-three", "47", "forty-seven", "73", "seventy-three", "83", "46"]) expect(terms, t).toContain(t);
   });
 
@@ -371,7 +351,6 @@ describe("keyterms for a call", () => {
 
   it("read the parts of a fraction answer and its wrong answers", () => {
     const terms = callKeyterms(SAMPLE_PACKAGES["add-fractions-3-4-1-8"]);
-    // 7/8 is the answer, 4/12 the wrong answer: every number in them, and the operands' 3, 4, 1 and 8.
     for (const t of ["seven", "eight", "four", "twelve", "three", "one", "12"]) expect(terms, t).toContain(t);
   });
 

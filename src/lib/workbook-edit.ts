@@ -36,7 +36,6 @@ export interface EditJobDeps {
   handOff?(id: string): Promise<void>;
 }
 
-/** At most 5 writer dispatches per page and 5 solve dispatches per question in one batch. */
 export async function runWorkbookEdit(id: string, deps: EditJobDeps): Promise<"done" | "failed" | "not-claimed" | "handed-on"> {
   const lease = deps.newId();
   const edit = await deps.store.claim(id, lease, deps.runner);
@@ -89,14 +88,10 @@ export async function runWorkbookEdit(id: string, deps: EditJobDeps): Promise<"d
           items: Object.fromEntries(group.filter((c) => c.item && c.question !== null).map((c) => [c.question!, c.item])),
         });
         if (!group.some(c => workbookCommentChanged(page, next, c.question))) throw new Error(UNCHANGED_COMMENT_MESSAGE);
-        // The whole-book check of the candidate book, before it renders (Codex at 09a095cd): its quality is fresh, never the
-        // last revision's "ready".
         const pagesNext = draft.pages.map((p) => p.number === number ? next : p);
-        // G1: an edit may not add a personal book problem (the warm-up's fact families, the interest share).
         const had = new Set(personalBookIssues(snapshot.input, draft.pages).map((i) => i.page));
         const added = personalBookIssues(snapshot.input, pagesNext).filter((i) => !had.has(i.page));
         if (added.length) throw new Error(`This edit was not saved: ${added[0].reason}.`);
-        // A question that would use a method or word no earlier block of the book shows is refused (workbook-taught.ts, #1214).
         const gapAdded = newIntroGaps(draft.pages, pagesNext);
         if (gapAdded.length) throw new Error(`This edit was not saved: ${gapAdded[0].reason}.`);
         const candidate = { ...draft, pages: pagesNext, quality: withPersonalIssues(snapshot.input, pagesNext, workbookQuality(pagesNext)) };
@@ -104,12 +99,10 @@ export async function runWorkbookEdit(id: string, deps: EditJobDeps): Promise<"d
         images.set(number, rendered.page); draft = candidate; changed++;
         result = { number, page: next, image: rendered.page, solves };
       } catch (e) { if (e instanceof WriterPersistenceError && !(e instanceof EditCallLimitError)) { await deps.store.release(id, lease).catch(() => false); return "failed"; } const reason = e instanceof Error ? e.message : String(e); failures.push({ page: number, question: null, reason }); result = { number, error: reason, pending: e instanceof EditCallLimitError }; }
-      // An uncertain checkpoint can be read by another holder. Keep its image until that outcome is known.
       try { if (!await deps.store.checkpoint(id, lease, result)) return "not-claimed"; }
       catch { await deps.store.release(id, lease).catch(() => false); return "failed"; }
     }
     if (!changed) throw new Error("No comments could be applied. The workbook is unchanged.");
-    // (The revision saves the book check of the book it saves.)
     draft = { ...draft, quality: withPersonalIssues(snapshot.input, draft.pages, workbookQuality(draft.pages)) };
     const qs = draft.pages.flatMap((p) => p.questions);
     draft.counts = { pages: draft.pages.length, questions: qs.length, checked: qs.filter((q) => q.check.status === "checked").length,
@@ -121,7 +114,6 @@ export async function runWorkbookEdit(id: string, deps: EditJobDeps): Promise<"d
     try {
       saved = await deps.store.finish(id, lease, { draft, rendering: { pdfPath: pdf.pdfPath, pdfSha256: pdf.pdfSha256 ?? null, pages }, problems: failures });
     } catch {
-      // A lost response can follow a committed revision. Keep its files and let the stored batch settle the outcome.
       return "failed";
     }
     if (saved.status !== "done") { await deps.remove(paths); return "failed"; }

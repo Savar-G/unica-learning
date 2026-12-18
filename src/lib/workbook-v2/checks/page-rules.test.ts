@@ -69,7 +69,6 @@ const FACT_GRIDS = ["facts-2x10", "facts-2x10-open", "facts-2x8", "facts-2x8-ope
 it.each(FACT_GRIDS)("rejects a page of %s with its two facts in one column", (template) => {
   const { pages: [page], items } = shortFactsBook(template);
   expect(checkPage(page, items)).toEqual([]);
-  // The second fact goes from the top of the right column to the row below the first one.
   const [first, second] = page.regions.filter((r) => r.role === "slot");
   const [dx, dy] = [first.rect.x - second.rect.x, first.rect.y + first.rect.h - second.rect.y];
   for (const region of page.regions.filter((r) => r.item === second.item)) move(region, dx, dy);
@@ -79,7 +78,6 @@ it.each(FACT_GRIDS)("rejects a page of %s with its two facts in one column", (te
 describe("a page that breaks a rule", () => {
   it.each<[string, (p: PageModel) => unknown, RegExp]>([
     ["an answer area in the spine zone", (p) => move(find(p, "answer"), -60, 0), /"answer-1" enters the spine zone/],
-    // A blank slot and reach may enter the spine zone, and still keep 0.5 inch from the edge of the paper.
     ["a blank slot and reach that run to the edge of the paper", (p) => { for (const role of ["slot", "reach"] as const) { const g = find(p, role); g.rect = { ...g.rect, x: 20, w: g.rect.x + g.rect.w - 20 }; } }, /"slot-1" enters the 0\.5 inch outer margin[\s\S]*"reach-1" enters the 0\.5 inch outer margin|"reach-1" enters the 0\.5 inch outer margin[\s\S]*"slot-1" enters the 0\.5 inch outer margin/],
     ["a scan mark, which the approved page does not have", (p) => { p.regions.push({ id: `${p.id}/mark-tl`, role: "scan-mark", rect: { x: 112, y: 34.5, w: 13.5, h: 13.5 }, item: null, part: null, ink: [] }); }, /the page prints 1 scan marks, and the approved page has none/],
     ["a work area in the outer margin", (p) => move(find(p, "work", 1), 29, 0), /"work-2" enters the 0.5 inch outer margin/],
@@ -166,7 +164,6 @@ it("lets a blank slot and reach enter the spine zone while they keep 0.5 inch fr
 });
 
 describe("a question with blanks", () => {
-  // Page 8 has four sequences, and the first one has three blanks. Page 6 has a blank inside each line, page 1 one at the end.
   const good = factsBook();
   type Change = (page: PageModel, items: GoodBook["items"]) => unknown;
   const problemsAfter = (index: number, change: Change): string => {
@@ -294,7 +291,6 @@ describe("flow text on a page", () => {
 });
 
 describe("a question in a bracket", () => {
-  // Page 7 has brackets with a remainder and two lines of work, page 5 facts, page 14 six lines of work.
   const good = divisionBook();
   const named = (page: PageModel, name: string): Region => {
     const found = page.regions.find((r) => r.id.endsWith(`/${name}`));
@@ -307,7 +303,6 @@ describe("a question in a bracket", () => {
     change(page, items);
     return checkPage(page, items).join("\n");
   };
-  /** The texts of the question: R, the number outside, the sign and the digits inside. */
   const textAt = (page: PageModel, index: number) => {
     const ink = named(page, "question-1").ink.filter((i) => i.kind === "text")[index];
     if (ink?.kind !== "text") throw new Error("no text");
@@ -363,7 +358,6 @@ describe("a question in a bracket", () => {
 });
 
 describe("a question of fields", () => {
-  // Page 1 has questions of 2 rows, page 3 of 3 rows and page 4 of 4 rows, two of them below another one.
   const good = placesBook();
   const named = (page: PageModel, name: string): Region => {
     const found = page.regions.find((r) => r.id.endsWith(`/${name}`));
@@ -376,7 +370,6 @@ describe("a question of fields", () => {
     change(page, items);
     return checkPage(page, items).join("\n");
   };
-  /** The prompt is the first text of a question, then the label of each row. */
   const textAt = (page: PageModel, name: string, index: number) => {
     const ink = named(page, name).ink.filter((i) => i.kind === "text")[index];
     if (ink?.kind !== "text") throw new Error("no text");
@@ -421,7 +414,6 @@ describe("a question of fields", () => {
 });
 
 describe("a bar model", () => {
-  // Page 3 has 2 or 3 bars, then 4 to 6; page 4 has 2 to 4 bars, then 5 or 6.
   const good = inventedBook();
   const named = (page: PageModel, name: string): Region => {
     const found = page.regions.find((r) => r.id.endsWith(`/${name}`));
@@ -488,7 +480,6 @@ describe("a bar model", () => {
 });
 
 describe("a word problem", () => {
-  // Pages 5 and 6 of the invented book: three word problems a side.
   const good = inventedBook();
   const problemsAfter = (number: 5 | 6, change: (page: PageModel, items: GoodBook["items"]) => unknown): string => {
     const page = structuredClone(good.pages[number - 1]);
@@ -531,7 +522,6 @@ describe("a word problem", () => {
 });
 
 describe("the time log", () => {
-  // Sheet 1 of the invented book starts a day; sheet 2 does not.
   const good = inventedBook();
   const [first, back, other] = good.pages;
   const log = (page: PageModel) => page.regions.find((r) => r.role === "capture");
@@ -540,16 +530,11 @@ describe("the time log", () => {
     change(changed);
     return checkPage(changed, good.items).join("\n");
   };
-  /** The printed texts of the time field: "Time", ":", "to" and ":". */
   const wordOf = (page: PageModel, index: number) => {
     const ink = log(page)!.ink.filter((i) => i.kind === "text")[index];
     if (ink?.kind !== "text") throw new Error("no text");
     return ink;
   };
-  /**
-   * The time log of the first page, put on another page with the names of that page. The heading line of that page then
-   * ends before the time field, as on the first page.
-   */
   const copyTo = (page: PageModel) => {
     const capture = first.captures[0];
     const id = `${page.id}/time-log`;
@@ -616,8 +601,6 @@ describe("the time log", () => {
 });
 
 describe("what a question prints", () => {
-  // One question of each form of a face: the first one on each template, the forms with a blank in another place, and a
-  // sequence that stands below another one.
   const books = [goodBook(), factsBook(), divisionBook(), placesBook(), inventedBook()];
   const formOf = ({ face }: BookItem) => (face.kind === "column" || face.kind === "story" ? face.kind : face.kind === "fields" ? "fields" : face.kind === "figure" ? `figure ${face.figure.parts.length < 4 ? "of few" : "of many"} bars` : `${face.kind} ${(face.kind === "bracket" ? face.above : face.tokens).map((t) => ("text" in t ? "t" : "_")).join("")}`);
   const linesOf = (page: PageModel, item: BookItem) => page.regions.find((r) => r.item === item.id && r.role === "question")!.ink.filter((i) => i.kind === "fill").length;
@@ -634,7 +617,6 @@ describe("what a question prints", () => {
       "places-2x3, fields, 0 lines", "places-2x3, fields, 1 lines", "places-2x2, fields, 0 lines", "places-2x2, fields, 1 lines"]));
   });
 
-  /** Each change of one printed part. A change that leaves the part as it is gives null. */
   const CHANGES: readonly [string, (ink: Ink) => Ink | null][] = [
     ...([["right", 1, 0], ["left", -1, 0], ["down", 0, 1], ["up", 0, -1]] as const).map(([way, dx, dy]): [string, (ink: Ink) => Ink] => [`moved ${way}`, (ink) => ({ ...ink, rect: { ...ink.rect, x: ink.rect.x + dx, y: ink.rect.y + dy } })]),
     ["shorter on the right", (ink) => ({ ...ink, rect: { ...ink.rect, w: ink.rect.w - 1 } })],
@@ -646,13 +628,11 @@ describe("what a question prints", () => {
     ["of another kind", (ink) => (ink.kind === "fill" ? { kind: "outline", rect: ink.rect, color: ink.color, width: 0.75 } : null)],
   ];
 
-  /** The frame of both sides: the rectangle, and the page. */
   const FRAME = [0, 1].flatMap((index) => ["heading", "instruction", "footer"].map((name): [string, string, PageModel] => [goodBook().pages[index].side, name, goodBook().pages[index]]));
   const MORE: typeof CHANGES = [
     ["in another role", (ink) => (ink.kind === "text" ? { ...ink, role: ink.role === "small-body" ? "body-large" : "small-body" } : null)],
     ["at another end", (ink) => (ink.kind === "text" ? { ...ink, align: ink.align === "left" ? "right" : "left" } : null)],
   ];
-  /** The changes of the ink of one rectangle that pass. */
   const passing = (page: PageModel, id: string, items: BookItem[]): string[] => {
     const after = (change: (ink: Ink[]) => Ink[]) => checkPage({ ...page, regions: page.regions.map((r) => (r.id === id ? { ...r, ink: change([...r.ink]) } : r)) }, items);
     const own = page.regions.find((r) => r.id === id)!;
@@ -667,7 +647,6 @@ describe("what a question prints", () => {
   it.each(FRAME)("is looked at in the frame too: %s, %s", (_side, name, page) => {
     const { items } = goodBook();
     expect(passing(page, `${page.id}/${name}`, items)).toEqual([]);
-    // The whole rectangle in another place, or in another size, with its ink.
     for (const change of [(r: Region) => move(r, 1, 0), (r: Region) => move(r, 0, -1), (r: Region) => { r.rect = { ...r.rect, w: r.rect.w + 1 }; }]) {
       const changed = structuredClone(page);
       change(changed.regions.find((r) => r.id === `${page.id}/${name}`)!);
@@ -715,7 +694,6 @@ describe("what a question prints", () => {
       ...(after((all) => [...all, ink]).length === 0 ? [`twice: ${JSON.stringify(ink)}`] : []),
     ]);
     expect(passed).toEqual([]);
-    // Two texts of one size that change places, in the same order of the ink.
     const texts = own.ink.flatMap((ink, at) => (ink.kind === "text" ? [{ ink, at }] : []));
     for (const [i, one] of texts.entries()) for (const two of texts.slice(i + 1)) {
       if (one.ink.text === two.ink.text || one.ink.rect.w !== two.ink.rect.w || one.ink.rect.h !== two.ink.rect.h) continue;
@@ -754,7 +732,6 @@ describe("the answer-box test and the worked example", () => {
     expect(checkPage(page, book.items).join("\n")).toMatch(/"answer-1" must have one outline, which is its rectangle/);
   });
 
-  /** The problems of the first page of an example sheet after a change to it or to its panel. */
   const examplePage = (change: (panel: Region, page: PageModel) => PageModel | void = () => undefined) => {
     const book = exampleSheetBook();
     const page = book.pages[0];
@@ -764,7 +741,6 @@ describe("the answer-box test and the worked example", () => {
     panel.rect = { ...panel.rect, ...size };
     panel.ink = panel.ink.map((i): Ink => (i.kind === "outline" ? { ...i, rect: panel.rect } : i));
   };
-  /** A change to the caption, the second ink of the box: the working below it is the question's. */
   const recaption = (panel: Region, change: Partial<Extract<Ink, { kind: "text" }>>) => {
     panel.ink = panel.ink.map((i, at): Ink => (at === 1 && i.kind === "text" ? { ...i, ...change } : i));
   };
@@ -797,7 +773,6 @@ describe("the answer-box test and the worked example", () => {
 });
 
 describe("the note of a side", () => {
-  // A page of six stacks with a note after its last row: the grey panel with round corners and its words.
   const notePage = (change: (note: Region, page: PageModel) => PageModel | void = () => undefined) => {
     const plan = planBook(notePracticeInput({ text: "Line up the ones first." }));
     if (!plan.ok) throw new Error(plan.problems.join("\n"));

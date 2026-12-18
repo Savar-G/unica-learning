@@ -2,13 +2,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { CallNote, NoteStore } from "@/lib/maya-call-note";
 
-// The parent's call notes (src/lib/maya-call-note.ts, #331) in Supabase: public.maya_call_notes (migration
-// add_maya_call_notes). Writes need a client with the secret key (the service role may only insert and read). Reads work
-// with either client: with the parent's own session, row-level security gives only that family's notes, so the parent
-// home reads with `mayaCallNoteStore(parentSession)`. A second note for a call is "exists" (primary key); every other
-// error throws, also the trigger's refusal of a test call or a test family. Tests use src/lib/maya-call-note-memory.ts.
-// No Next.js or React.
-
 type Row = Database["public"]["Tables"]["maya_call_notes"]["Row"];
 type Insert = Database["public"]["Tables"]["maya_call_notes"]["Insert"];
 

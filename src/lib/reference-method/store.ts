@@ -42,7 +42,6 @@ export function createSupabaseTopicMethodStore(db: SupabaseClient<Database>, now
     },
 
     async updateRow(row, updatedAt) {
-      // Always later than the revision that was read, also when two runs have one clock time.
       const next = new Date(Math.max(now().getTime(), Date.parse(updatedAt) + 1)).toISOString();
       const { data, error } = await db
         .from(TOPIC_METHOD_TABLE)

@@ -1,5 +1,3 @@
-// Builds the Unica Learning design system (src/ds) into dist/ds for design tooling (Claude Design sync).
-// JS: ESM bundle with React external. CSS: base + warm look concatenated. Types: tsc declarations.
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";

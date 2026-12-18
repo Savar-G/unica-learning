@@ -12,9 +12,6 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { checkTrace } from "@/lib/maya-trace";
 import type { OperationPackage, QuestionPackage } from "@/lib/question-package";
 
-// Conversational Maya (D-341) end to end through the call module: an admin test call and a desk chat with a version 3
-// model, on the in-memory seams. The model writes every word after code's opening; code credits and checks.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const TEST = "33333333-3333-4333-8333-333333333333";
@@ -24,7 +21,6 @@ const PKG: QuestionPackage = { ...SAMPLE_PACKAGES["subtract-52-28"], id: `${TEST
 const num = (value: number) => ({ type: "number", value });
 const answer = (value: number, step: string) => ({ answers: [{ value: num(value), step, problem: "target", verdict: "right" }] });
 
-/** A careful tutor, scripted by the child's words. */
 function tutor(brief: TurnBrief) {
   const t = brief.childTurn ?? "";
   if (/hi/i.test(t)) return reply("Hi Leah! Let's start with the ones. What do you see there?", "guide", { step: "ones" });

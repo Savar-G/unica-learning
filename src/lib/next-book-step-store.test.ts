@@ -5,9 +5,6 @@ import type { Database } from "./database";
 import type { NextBookDueCursor } from "./next-book-step";
 import { inBank, isoMicroseconds, microseconds, nextBookDueStore } from "./next-book-step-store";
 
-// #476: the Supabase due reader against a fixture PostgREST. It only reads, it asks for book 1 and the selection's
-// filters, and any error or answer shorter than its own count throws, so the step writes nothing that run.
-
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 type Answer = { rows: unknown[]; total?: number; status?: number };
 
@@ -32,10 +29,8 @@ function fixture(answers: Record<string, Answer | ((url: URL) => Answer)>) {
 
 const chain = { id: id(1), workbook_id: id(4), parent_id: id(2), child_id: id(3), prepare_from: "2026-11-08T18:05:00.000Z" };
 const claimA = { id: id(10), workbook_id: id(11), parent_id: id(12), child_id: id(13), claimed_at: "2026-11-08T18:00:00.000Z", next_book_snapshots: [] };
-/** Its book got an admin chain before the claim: not due. */
 const claimB = { id: id(20), workbook_id: id(21), parent_id: id(22), child_id: id(23), claimed_at: "2026-11-08T17:00:00.000Z", next_book_snapshots: [] };
 const holdA = { workbook_id: id(31), parent_id: id(32), child_id: id(33), delivery_audit_id: 5, held_at: "2026-11-08T18:10:00.000Z", workbook_delivery_receipts: { number: 1 } };
-/** Already recorded: not due. */
 const holdB = { workbook_id: id(41), parent_id: id(42), child_id: id(43), delivery_audit_id: 6, held_at: "2026-11-08T18:20:00.000Z", workbook_delivery_receipts: { number: 1 } };
 
 const healthy = () => ({
@@ -75,7 +70,6 @@ describe("nextBookDueStore", () => {
   });
 
   it("pages strictly after a keyset cursor and returns only the items up to the earliest source that has more", async () => {
-    // Claims have more rows than the page holds, up to 18:00; the chain at 18:05 and the hold at 18:10 wait for the next page.
     const f = fixture({ ...healthy(), workbook_scan_trigger_claims: (url: URL) => url.searchParams.has("workbook_id") ? { rows: [] } : { rows: [claimB, claimA], total: 40 } });
     const cursor: NextBookDueCursor = { anchorUs: us("2026-11-08T16:00:00.000Z") + 250, kind: "claim", id: id(5) };
     const first = await page(f.reader, cursor, null, 2);
@@ -83,7 +77,6 @@ describe("nextBookDueStore", () => {
     expect(first.items.map(i => i.id)).toEqual([id(10)]);
     const [chains, claims, holds] = f.requests;
     const at = "2026-11-08T16:00:00.000250Z";
-    // An earlier kind at the cursor's time came before it; a later kind starts at it; the same kind starts after its id.
     expect(chains.searchParams.get("prepare_from")).toBe(`gt.${at}`);
     expect(claims.searchParams.get("or")).toBe(`(claimed_at.gt."${at}",and(claimed_at.eq."${at}",id.gt.${id(5)}))`);
     expect(holds.searchParams.get("held_at")).toBe(`gte.${at}`);
@@ -119,7 +112,6 @@ describe("nextBookDueStore", () => {
   });
 });
 
-// UNI-260: a test child is in the v2 program only with a row of child_bank_state; the v1 step keeps an unseeded child.
 describe("inBank", () => {
   it.each([[[], false], [[{ child_id: id(3) }], true]] as const)("reads the child's own bank row: %j is %s", async (rows, enrolled) => {
     const { db, requests } = fixture({ child_bank_state: { rows: [...rows] } });

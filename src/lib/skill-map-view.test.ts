@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { BC_SKILL_MAP, REPORTED_STRAND, type SkillState, type SkillTestResult, type StandardSkillState } from "@/lib/assessment";
 import { shownSkillStates, skillMapView, skillWhy, topicBars, type SkillAreaView, type SkillMapViewInput } from "@/lib/skill-map-view";
 
-// What a parent reads on the skill map: which standards show, under which area, and the plain line on each state.
-
 const NEWER = "2026-10-30T18:00:00Z";
 const OLDER = "2026-09-01T18:00:00Z";
 const tally = (standard: string, correct: number, total: number, at = NEWER, unreliable = false): SkillTestResult => ({ standard, correct, total, at, unreliable });
@@ -157,7 +155,6 @@ describe("the panel's sections", () => {
 });
 
 describe("marked pages on the map (#880)", () => {
-  // The same inputs the profile rebuild reads: page results that hold on a later review make a skill mastered.
   const page = (right: boolean, at: string, review = false) => ({ standard: "3.1", right, review, at });
   const marks = [page(true, "2026-11-01T18:00:00Z"), page(true, "2026-11-02T18:00:00Z"), page(true, "2026-11-03T18:00:00Z"),
     page(true, "2026-11-04T18:00:00Z"), page(false, "2026-11-05T18:00:00Z"), page(true, "2026-11-07T18:00:00Z", true)];
@@ -171,12 +168,10 @@ describe("marked pages on the map (#880)", () => {
 });
 
 describe("the math topics of the Progress tab (#1004)", () => {
-  // Each tile has its own code, so the Needs help set (the dashboard's rule, #1025) can name it.
   const tile = (state: SkillState, code: string) => ({ code, name: code, grade: 3 as const, state, why: "", skills: [], workbookLine: null });
   const area = (name: string, ...states: SkillState[]): SkillAreaView => ({ area: "number", name, tiles: states.map((s, i) => tile(s, `${name}${i}`)) });
   const none = new Set<string>();
   it("Strong when every skill is mastered; Needs help when none is and one needs help; else Getting there", () => {
-    // The set holds what the rule counts: B0 and C1 are needs_review skills, as the rule's set holds them.
     expect(topicBars([
       area("A", "mastered", "mastered"),
       area("B", "needs_review", "working_on"),
@@ -187,7 +182,6 @@ describe("the math topics of the Progress tab (#1004)", () => {
   it("a Learning skill in the Needs help set turns its topic to Needs help when none is mastered; the state alone does not", () => {
     const areas = [area("B", "working_on", "not_started"), area("C", "mastered", "working_on")];
     expect(topicBars(areas, none).map((t) => t.word)).toEqual(["Getting there", "Getting there"]);
-    // B0 is struggling: B has none mastered, so it needs help. C1 is too, but C has a mastered skill.
     expect(topicBars(areas, new Set(["B0", "C1"])).map((t) => t.word)).toEqual(["Needs help", "Getting there"]);
   });
   it("a needs_review skill the set does not hold does not count: the set is the one rule", () => {

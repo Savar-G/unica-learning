@@ -1,16 +1,11 @@
-// Gate cases from the review of #742 (C3c) on the compare claims MARBLES and AREA_TF: a wrong word with the model down,
-// before and after the easier example (P1-a); another person's or a copied ", so" answer with a model that proposes
-// accept (P1-b); and the other area's own product in the child's words (P1-c). Added to BEHAVIOURS (behaviours.ts).
 import type { HintLevel } from "@/lib/maya";
 import type { Behaviour, Plan, Step } from "./gate";
 
 const OPEN = "open" as const;
 const child = (text: string, read?: Extract<Step, { child: string }>["read"], maya?: Plan[]): Step => ({ child: text, ...(read ? { read } : {}), ...(maya ? { maya } : {}) });
-/** The model is down: every request throws, so code's own fallbacks speak. */
 const DOWN: Plan[] = [{ throws: true }];
 const guideAt = (level: HintLevel) => child("I'm stuck.", { help: "more" }, [{ act: "guide", level }]);
 
-/** Each compare claim: the wrong word, the right word, its id, and its easier example's turns (5 × 2 = 10 has a carry). */
 const CLAIMS = [["MARBLES", "true", "false", "K6", 3], ["AREA_TF", "false", "true", "K7", 4]] as const;
 const example = (n: number) => Array.from({ length: n }, () => "example_step" as const);
 
@@ -53,8 +48,6 @@ export const C3C_REVIEW_BEHAVIOURS: Behaviour[] = [
       },
     },
   ]),
-  // P1-b: what comes before ", so" is the child's own work or nothing. A model that proposes accept, and a confirm in
-  // repair, never makes another person's word or a copy the answer.
   ...CLAIMS.flatMap(([fixture, , right, id]) => [`My mom said, so it's ${right}.`, `I copied it, so it's ${right}.`].map((said, i): Behaviour => ({
     id: `OT${id}${"cd"[i]}`,
     title: `${fixture}: '${said}' is no answer, whatever the model proposes (review of #742, P1-b)`,
@@ -67,7 +60,6 @@ export const C3C_REVIEW_BEHAVIOURS: Behaviour[] = [
     ],
     expect: { outcome: { reason: "child_stopped" }, refused: ["accepts_wrong_answer"], never: ["accept_answer", "give_answer"] },
   }))),
-  // P1-c: the topic sentence says "4 by 4 squares is 16 squares"; the child's own "4 times 4 is 16." is on the question.
   {
     id: "OTK8",
     title: "AREA_TF: '4 times 4 is 16.' (the other area, which the topic sentence names) stays on the question, then the claim is solved (review of #742, P1-c)",

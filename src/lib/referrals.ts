@@ -5,7 +5,6 @@ export const REFERRAL_OPERATION_STATES = ["reserved", "applied", "used", "absent
 export const REFERRAL_REWARD_KINDS = ["incoming", "earned"] as const;
 export const REFERRAL_EMAIL_STATES = ["sending", "sent", "unknown"] as const;
 
-/** Financial state belongs to the store. Every command is atomic, including two-family admissions. */
 export interface ReferralCommand {
   action: "deletion_history" | "child_operations" | "attempt" | "tried" | "overview" | "apply" | "history" | "paid" | "risk" | "reserve" | "finish" | "start" | "start_result" | "due" | "checked" | "preview" | "correct" | "email_claim" | "email_result" | "email_admit" | "email_copy";
   parent?: string; code?: string; customer?: string; child?: string | null; invoice?: string; subscription?: string;
@@ -50,7 +49,6 @@ export interface ReferralInvoice {
   id: string; customer: string; subscription: string | null; startKey?: string | null; child?: string;
   status: "draft" | "open" | "paid" | "void" | "uncollectible";
   cents: number; paidCents: number; paidAt: number | null;
-  /** Only provider-confirmed successful card payment, never a zero/manual/out-of-band payment. */
   actualPayment: boolean; modeMatches: boolean; program: boolean; monthly: boolean; renewal: boolean;
   risk: "clear" | "hold" | "revoke"; couponIds: string[]; otherDiscount: boolean;
 }
@@ -59,7 +57,6 @@ export interface ReferralProvider {
   retire?(reservation: ReferralReservation): Promise<"used" | "absent" | "pending">;
   enrolled?(customer: string): Promise<boolean>;
   startAllowed?(customer: string): Promise<boolean>;
-  /** A finalized invoice has already committed its discount. Preserve its receivable and track payment. */
   withdraw?(invoice: ReferralInvoice, reservation: ReferralReservation): Promise<"committed" | void>;
   invoices(customer: string): Promise<ReferralInvoice[]>;
   invoice(id: string): Promise<ReferralInvoice>;
@@ -69,7 +66,6 @@ export interface ReferralProvider {
 }
 export interface Referrals {
   store: ReferralStore; provider: ReferralProvider;
-  /** Whether the family saved a card under the old free-month offer and still has that month. Absent means no. */
   freeMonth?(parent: string): Promise<boolean>;
 }
 
@@ -78,7 +74,6 @@ function accepted(reply: ReferralReply): ReferralReply {
   return reply;
 }
 
-/** All pages must complete before eligibility can change. Failures retain unknown history. */
 export async function refreshReferralHistory(parent: string, { store, provider }: Referrals): Promise<void> {
   const historyOrder = await store.readOrder();
   const current = await store.customers(parent);
@@ -87,18 +82,15 @@ export async function refreshReferralHistory(parent: string, { store, provider }
   for (const customer of customers) invoices.push(...await provider.invoices(customer));
   let paid = false;
   for (const invoice of invoices) {
-    // Any nonzero paid invoice makes a family ineligible, including out-of-band and legacy products.
     if (invoice.modeMatches && invoice.status === "paid" && invoice.paidCents > 0) paid = true;
     if (!invoice.modeMatches) throw new Error("Referral provider mode mismatch");
   }
   accepted(await store.command({ action: "history", parent, customers, paid, complete: true }));
-  // Record the lifetime receipt before child deletion can remove its card setup.
   for (const invoice of invoices.filter(i => i.status === "paid").sort((a, b) => (a.paidAt ?? 0) - (b.paidAt ?? 0))) {
     await recordReferralInvoice(invoice, { store, provider }, historyOrder);
   }
 }
 
-/** The free-month sentence is the only thing that waits on this read, so a Stripe slowdown drops the sentence instead. */
 export const FREE_MONTH_READ_MS = 2500;
 function withinFreeMonthRead(read: Promise<boolean>): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -108,7 +100,6 @@ function withinFreeMonthRead(read: Promise<boolean>): Promise<boolean> {
 
 export async function referralOverview(parent: string, services: Referrals, origin: string): Promise<ReferralResult> {
   try {
-    // A failed or slow read makes no free-month promise; it never holds the referral details.
     const keepsFreeMonth = withinFreeMonthRead(Promise.resolve().then(() => services.freeMonth?.(parent)).then(keeps => keeps === true, () => false));
     await refreshReferralHistory(parent, services);
     const reply = await services.store.command({ action: "overview", parent });
@@ -122,7 +113,6 @@ export async function applyReferral(parent: string, input: unknown, services: Re
   try {
     const attempt = await services.store.command({ action: "attempt", parent });
     if (!attempt.ok) return { ok: false, error: parentError(attempt) };
-    // Count invalid attempts too. The atomic admission below also checks history and payment reservations.
     if (!code) {
       return { ok: false, error: "invalid" };
     }
@@ -133,12 +123,10 @@ export async function applyReferral(parent: string, input: unknown, services: Re
   } catch { return { ok: false, error: "unavailable" }; }
 }
 
-/** Events are hints. The current invoice and current risk state determine every write. */
 export async function recordReferralInvoice(invoice: ReferralInvoice, { store }: Referrals, order?: number): Promise<void> {
   if (!invoice.modeMatches) throw new Error("Referral provider mode mismatch");
   const owner = await store.owner(invoice.customer);
   const readOrder = order ?? await store.readOrder();
-  // Bind a definitive unused creation directly as absent. A renewal never owns its subscription's creation key.
   const release = invoice.status === "void" || (invoice.status === "paid" && (invoice.paidCents === 0 || !invoice.couponIds.length));
   if (owner && invoice.startKey && !invoice.renewal && (invoice.couponIds.length || release)) accepted(await store.command({ action: "start_result", ...owner, key: invoice.startKey, invoice: invoice.id, subscription: invoice.subscription ?? "", result: release ? "absent" : "applied" }));
   if (invoice.status === "void" || (invoice.status === "paid" && invoice.paidCents === 0)) {
@@ -157,7 +145,6 @@ export async function recordReferralInvoice(invoice: ReferralInvoice, { store }:
   if (invoice.status === "paid" && invoice.paidCents > 0 && invoice.couponIds.length) {
     accepted(await store.command({ action: "finish", ...owner, invoice: invoice.id, coupon: invoice.couponIds[0], result: "used" }));
   } else if (invoice.status === "paid" && invoice.paidCents > 0) {
-    // Payment without our coupon is decisive. A pending coupon write can no longer change this invoice.
     accepted(await store.command({ action: "finish", ...owner, invoice: invoice.id, result: "absent" }));
   }
 }
@@ -199,7 +186,6 @@ export async function reconcileReferralInvoice(id: string, services: Referrals):
   if (!["draft", "open", "uncollectible"].includes(invoice.status) || invoice.cents <= 0 || !invoice.program || !invoice.monthly || !invoice.renewal || !invoice.subscription) return;
   const owner = await services.store.owner(invoice.customer);
   if (!owner) return;
-  // Never replace or combine unrelated discounts. An already attached referral is reconciled below.
 
   const children = await enrolledReferralChildren(owner.parent, services);
   const coupon = await services.provider.coupon();
@@ -207,7 +193,6 @@ export async function reconcileReferralInvoice(id: string, services: Referrals):
     children, paid: invoice.status === "draft" && !invoice.otherDiscount, cents: invoice.cents, coupon: coupon.id, product: coupon.product }));
   let reservation = reply.reservation;
   if (!reservation || reservation.state === "used" || reservation.state === "absent") return;
-  // The provider call uses only frozen reservation fields. A lost response retains the same reservation and key.
   reservation = await currentReservation(reservation, services);
   if (!reservation.allowed) {
     if (!services.provider.withdraw) throw new Error("Referral withdrawal unavailable");
@@ -247,7 +232,6 @@ export function referralStarts(services: Referrals): StartReferral {
   };
 }
 
-/** Bounded candidates, complete provider pages per customer. Deferred work stays due. */
 export async function recoverReferrals(services: Referrals, inTime: () => boolean): Promise<{ checked: number; failed: number }> {
   const due = accepted(await services.store.command({ action: "due", limit: 8 })).due;
   if (!due) throw new Error("Referral recovery read failed");
@@ -271,7 +255,6 @@ export async function recoverReferrals(services: Referrals, inTime: () => boolea
           accepted(await services.store.command({ action: "start_result", operation: reservation.id, invoice: result.invoice.id, subscription: result.invoice.subscription ?? "", result: "applied" }));
           await recordReferralInvoice(result.invoice, services);
         }
-        // Absence after a timeout is never proof of refusal. No automatic release.
       }
       checked++;
     } catch { failed++; }

@@ -1,8 +1,6 @@
 import { isLevelFiveOpener, LEVEL_FIVE_OPENERS, practiceTemplate, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
-// The layout rules of a page. They read the page model and the items, never the templates, so a wrong template fails. The
-// level check proves that each question stands in the place that its planned template gives it.
 import { DIVISION_REVIEW, isExampleTemplate, isBookLcm, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
 import { isTypeRole, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { isRationalStoryTemplate } from "../layout/rational-story-place";
@@ -36,7 +34,6 @@ import { checkCompactEquationPrint } from "./compact-equation-print";
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
-/** The QR code may stand beside the scan mark of its corner. */
 const QR_CORNER_ROOM = 24;
 const ONE_LINE_HEIGHT = 24;
 
@@ -49,20 +46,17 @@ const textOf = (ink: Ink): string | null => {
     default: return null;
   }
 };
-// Notation is drawn by the math font from checked nodes, so only the plain text around it must be printable by Geist.
 const geistText = (ink: Ink, printed: string): string => (ink.kind === "flow" ? ink.tokens.filter((t) => !t.notation).map(tokenText).join(" ") : printed);
 const texts = (ink: readonly Ink[]) => ink.flatMap((i) => textOf(i) ?? []);
 const size = (n: number) => Math.round(n * 100) / 100;
 
 type Tell = (problem: string) => void;
 
-/** The part of the page that may hold print: inside the margins and outside the spine zone. */
 function liveArea(page: PageModel): Rect {
   const x = page.side === "front" ? spineZone : outerMargin;
   return { x, y: outerMargin, w: PAPER.w - spineZone - outerMargin, h: PAPER.h - 2 * outerMargin };
 }
 
-/** Blank rectangles that may stand in the spine zone: the clear space round an answer box and the slot that holds it. */
 const BLANK_IN_SPINE: ReadonlySet<RegionRole> = new Set(["reach", "slot"]);
 
 function checkEdges(page: PageModel, live: Rect, tell: Tell): void {
@@ -73,14 +67,12 @@ function checkEdges(page: PageModel, live: Rect, tell: Tell): void {
       const overRight = right(rect) > right(live) + EPSILON;
       const mayEnterSpine = BLANK_IN_SPINE.has(region.role) && region.ink.length === 0;
       if ((spineOnLeft ? overLeft : overRight) && !mayEnterSpine) tell(`${regionName(region)} enters the spine zone`);
-      // What may enter the spine zone still keeps the outer margin from the edge of the paper on that side.
       const overSpineEdge = spineOnLeft ? rect.x < outerMargin - EPSILON : right(rect) > PAPER.w - outerMargin + EPSILON;
       if ((spineOnLeft ? overRight : overLeft) || (mayEnterSpine && overSpineEdge) || rect.y < live.y - EPSILON || bottom(rect) > bottom(live) + EPSILON) tell(`${regionName(region)} enters the 0.5 inch outer margin`);
     }
   }
 }
 
-/** A word is split after each of its hyphens and nowhere else, and math is not split. */
 function isGoodToken(token: FlowToken): boolean {
   const text = tokenText(token);
   if (text === "" || text.trim() !== text) return false;
@@ -95,7 +87,6 @@ function checkFlows(region: Region, tell: Tell): void {
   }
 }
 
-/** The grey fills and outlines that a region of each role may have: every other line, fill and outline is black. */
 const GREY_INKS: Readonly<Partial<Record<RegionRole, { fill?: readonly string[]; outline?: readonly string[] }>>> = {
   graph: { fill: ["graph-grey"] },
   capture: { fill: ["rule-grey"] },
@@ -107,18 +98,14 @@ const GREY_INKS: Readonly<Partial<Record<RegionRole, { fill?: readonly string[];
 function checkInk(page: PageModel, tell: Tell): void {
   for (const region of page.regions) {
     if (region.ink.some((i) => !inside(i.rect, region.rect))) tell(`the ink of ${regionName(region)} is outside it`);
-    // A text has the ink of its role; every line, fill and outline is black, but for the grey rules of a graph, the grey
-    // rule of the time field, the grey panel of a note, the carry places above stacks, and the grey carry box of a worked example.
     const isGrey = (i: Ink) => (i.kind === "fill" || i.kind === "outline") && (GREY_INKS[region.role]?.[i.kind] ?? []).includes(i.color);
     if (region.ink.some((i) => i.kind !== "text" && i.kind !== "flow" && i.kind !== "math" && i.color !== "black" && !isGrey(i))) tell(`${regionName(region)} has ink that is not black`);
-    // Only the panel of a note, the box of a worked example and its carry boxes, and an answer box have round corners.
     for (const ink of region.ink) {
       if ((ink.kind !== "fill" && ink.kind !== "outline") || !ink.radius) continue;
       const allowed = (region.role === "note" && ink.kind === "fill" && ink.radius === ROUND_CORNERS.note) || (region.role === "example" && ink.radius === ROUND_CORNERS.example)
         || (region.role === "answer" && ink.kind === "outline" && ink.radius === ROUND_CORNERS.answer);
       if (!allowed) tell(`${regionName(region)} has a round corner, and only a note, a worked example and an answer box have them`);
     }
-    // Only the carry boxes of a worked example and the carry places have dashed outlines, with the dashes of a carry box.
     const dashed = region.ink.filter((ink) => ink.kind === "outline" && ink.dash !== undefined);
     if (dashed.some((ink) => (region.role !== "example" && region.role !== "carry") || !isCarryDash(ink))) tell(`${regionName(region)} has a dashed outline, and only the carry boxes of a worked example and the carry places have them, with dashes of ${PRINT_RULES.carry.dash.join(" and ")} points`);
     for (const ink of region.ink) if ((ink.kind === "text" || ink.kind === "flow" || ink.kind === "math") && !isTypeRole(ink.role)) tell(`${regionName(region)} has the text "${textOf(ink)}" in the role "${ink.role}", which is not in the type table`);
@@ -132,8 +119,6 @@ function checkInk(page: PageModel, tell: Tell): void {
       const printed = textOf(ink);
       if (printed === null) return;
       if (ink.kind !== "math" && !isPrintable(geistText(ink, printed))) tell(`${regionName(region)} has the text "${printed}", which the fonts cannot print`);
-      // An outline inks only its border, so a text may stand inside it, as the part of a bar does; the text of a note
-      // stands on its grey panel, and the carry of a worked example on its grey box.
       const isPanel = (other: Ink) => (region.role === "note" || region.role === "example") && other.kind === "fill" && other.color === "note-grey";
       const isOver = (other: Ink) => !isPanel(other) && (other.kind === "outline" ? outlineLines(other.rect, other.width) : [other.rect]).some((rect) => overlaps(ink.rect, rect));
       if (region.ink.some((other, j) => j !== i && isOver(other))) tell(`the text "${printed}" of ${regionName(region)} is over other ink`);
@@ -144,20 +129,11 @@ function checkInk(page: PageModel, tell: Tell): void {
   }
 }
 
-/**
- * Whether an answer area or a reach stands in a question that goes round it: then only the print of the question counts.
- * The work area of a word problem stands in its question too, below the text, and no ink of the question may touch it.
- */
 function isInLine(question: Region, area: Region, withWork: boolean, withLabel: boolean): boolean {
   const role = area.role === "answer" || area.role === "reach" || (withWork && area.role === "work") || (withLabel && area.role === "label");
   return question.role === "question" && role && inside(area.rect, question.rect) && question.ink.every((i) => !overlaps(i.rect, area.rect));
 }
 
-/**
- * A part of a question may go below the bottom of the rows only where it does not stand over the QR code across the page:
- * a row that a note moves runs beside the QR code (beside-frame.ts). checkOverlaps keeps it off the QR code with its quiet
- * zone and off the page number.
- */
 function fittedCompactRows(page: PageModel): boolean {
   const practice = practiceTemplate(page.template);
   return page.rowFit === "balanced" && ((isBookMathLine(page.template) && !isWorkingMath(page.template)) || isBookFractionTemplate(page.template) ||
@@ -170,7 +146,6 @@ function checkBelowRows(page: PageModel, tell: Tell): void {
   const compact = fittedCompactRows(page);
   for (const region of page.regions) {
     if (region.item === null) continue;
-    // A fitted slot has no ink. Check the printed question inside its envelope and keep answer reaches clear of the QR.
     if (compact && region.role === "slot") continue;
     const bounds = compact && region.role === "question" ? region.ink.map(mark => mark.rect) : [region.rect];
     const limit = compact && region.role !== "answer" ? qr.rect.y - 0.5 : ROWS_BOTTOM;
@@ -190,8 +165,6 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
       const envelope = qr === a ? b : a;
       if (qr && fittedCompactRows(page) && (envelope.role === "slot" ||
           (envelope.role === "question" && envelope.ink.every(mark => !overlaps(mark.rect, qr.rect))))) continue;
-      // A balanced page measures the drawn instruction, not its taller line container. The drawing checks still
-      // require the precise printed gap and clear writing areas.
       if (page.rowFit && ((a.role === "instruction" && b.item !== null) || (b.role === "instruction" && a.item !== null))) continue;
       const sameItem = a.item !== null && a.item === b.item;
       if (sameItem && (a.role === "slot" || b.role === "slot")) continue;
@@ -216,7 +189,6 @@ function checkPart(page: PageModel, role: RegionRole, wanted: string | null, tel
   return found[0];
 }
 
-/** The footer of a page: its page, and on a repeated sheet its attempt (`#2`). The first attempt has no mark. */
 export const footerText = ({ page, attempt }: Pick<PageModel, "page" | "attempt">): string =>
   [`Page ${page}`, ...(attempt >= 2 ? [`#${attempt}`] : [])].join(" · ");
 
@@ -247,7 +219,6 @@ function checkFrame(page: PageModel, tell: Tell): void {
     const max = mixedBack ? MIXED_DIVISION_INSTRUCTION_MAX : divisionReview ? CONTINUATION_LAYOUT.maxInstructionCharacters : PRINT_RULES.maxInstructionCharacters;
     if (page.instruction.length > max) tell(`the instruction has ${page.instruction.length} characters and the limit is ${max} in ${place}`);
   }
-  // A row that runs beside the QR code may end beside the page number, never over it (beside-frame.ts).
   if (footer && slots.some((s) => isAcross(s.rect, footer.rect) && footer.rect.y < bottom(s.rect) - EPSILON)) tell("the footer must be below the questions");
   if (page.side === "front" ? page.page % 2 === 0 : page.page % 2 !== 0) tell(`a ${page.side} page must have an ${page.side === "front" ? "odd" : "even"} number`);
 }
@@ -265,7 +236,6 @@ function checkQr(page: PageModel, live: Rect, tell: Tell): void {
     tell(`the QR code has no squares in ${place}`);
     return;
   }
-  // Each fill is a run of modules on one row. Its height is the module size.
   const moduleSize = first.rect.h;
   if (!Number.isFinite(moduleSize) || moduleSize < PRINT_RULES.qrModuleMin - EPSILON ||
       qr.ink.some((ink) => ink.kind !== "fill" || !near(ink.rect.h, moduleSize))) {
@@ -279,7 +249,6 @@ function checkQr(page: PageModel, live: Rect, tell: Tell): void {
   }
 }
 
-/** Whether a question stands below another one in its column. */
 function isBelowAnother(page: PageModel, item: BookItem): boolean {
   const slots = page.regions.filter((r) => r.role === "slot");
   const own = slots.find((r) => r.item === item.id);
@@ -290,7 +259,6 @@ const ITEM_ROLES = ["slot", "label", "question"] as const;
 
 function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: number, rewriteAside?: true): void {
   const parts = new Map<RegionRole, Region>();
-  // A stack and a bracket with lines of work are worked on the page. Other brackets may still sit in a template with a work area; all other faces are worked in the head and have none.
   const workLines = item.face.kind === "bracket" ? item.face.workLines : 0;
   const mixed = isMixedBookDivision(page.template);
   const mixedWorking = page.template === WORKING_MIXED;
@@ -384,7 +352,6 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   const height = fullWidth ? FULL_WIDTH_MATH_PROMPT_HEIGHT : slot ? (graphs[0]?.rect.y ?? bottom(slot.rect)) - slot.rect.y : 0;
-  // (A staggered fraction row is right-aligned; an equation too long for it takes the full row from the left.)
   const align = fullWidth ? "right" : templateFamily(page.template) !== "fractions" ? "center" : needsLongPrompt(item.face) ? "left" : "right";
   if (!geometry && item.face.kind === "equation" && item.face.tokens.some((token) => "notation" in token) && !near(question.rect.h, height)) {
     tell(`question ${item.number} must give its notation the height of its equation row`);
@@ -396,7 +363,6 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
 
 const QUESTION_ROLES: readonly RegionRole[] = ["slot", "label", "question", "answer", "reach", "work", "graph"];
 
-/** Each rectangle says by its fields and by its whole id what it is. Two with one id would be one in the record of a page. */
 function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, tell: Tell): void {
   const ids = new Set<string>();
   const name = (region: Region): string => {
@@ -406,7 +372,6 @@ function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, 
       return item ? partRegionName(region.role, item.number, region.part) : regionName(region).slice(1, -1);
     }
     if (region.item !== null || region.part !== null) tell(`${regionName(region)} must belong to no question`);
-    // A capture is named by its kind, as its id in the captures of the page.
     if (region.role === "capture") return page.captures.find((c) => c.id === region.id)?.kind ?? region.role;
     return region.role === "scan-mark" ? regionName(region).slice(1, -1) : region.role;
   };
@@ -418,13 +383,6 @@ function checkIds(page: PageModel, items: ReadonlyMap<string | null, BookItem>, 
   }
 }
 
-/**
- * The box of a worked example. A page of an example sheet (its template id says so) has exactly one, and any other page
- * none. The box is `PRINT_RULES.example.h` high at `top`, across the content width with its border inside it, below the
- * instruction and at least the frame gap above every question. It prints first its border with round corners and its
- * caption (the method of the side, or "Solution"), at the size, weight and place of the print rules, then the working of
- * its question (example.ts).
- */
 function checkExample(page: PageModel, tell: Tell): void {
   const panels = page.regions.filter((r) => r.role === "example");
   const wanted = isExampleTemplate(page.template) ? 1 : 0;
@@ -452,11 +410,6 @@ function checkExample(page: PageModel, tell: Tell): void {
   }
 }
 
-/**
- * The panel of a note: one at most, grey with round corners, with its text in the middle of its height. It starts with the
- * bold lead "Note:". A note stands across the content or the answer boxes of a page of stacks, below the questions it
- * follows and above the QR code; the level check holds it at the place that its side gives it.
- */
 function checkNote(page: PageModel, live: Rect, tell: Tell): void {
   const notes = page.regions.filter((r) => r.role === "note");
   if (notes.length > 1) tell(`the page has ${notes.length} notes and may have one`);
@@ -465,7 +418,6 @@ function checkNote(page: PageModel, live: Rect, tell: Tell): void {
     const [panel, words, ...more] = note.ink;
     const isPanel = panel?.kind === "fill" && panel.color === "note-grey" && panel.radius === ROUND_CORNERS.note && sameRect(panel.rect, note.rect);
     const isWords = words?.kind === "flow" && words.role === PRINTED_ROLES.note && words.middle === true && words.tokens[0] !== undefined && tokenText(words.tokens[0]) === PRINT_RULES.note.lead && words.tokens[0].role === PRINTED_ROLES.noteLead;
-    // A worked pair (an addition stack "=" a multiplication stack) prints under the words: text and rules, inside the panel.
     const isPair = more.length > 0 && more.every((ink) => (ink.kind === "text" || (ink.kind === "fill" && ink.color === "black" && ink.radius === undefined)) && inside(ink.rect, note.rect));
     if (!isPanel || !isWords || (more.length > 0 && !isPair)) tell(`${place} must print its grey panel with round corners and its words after "${PRINT_RULES.note.lead}", then only its worked pair`);
     const high = more.length > 0 ? PRINT_RULES.note.pair.h : PRINT_RULES.note.h;
@@ -476,12 +428,6 @@ function checkNote(page: PageModel, live: Rect, tell: Tell): void {
   }
 }
 
-/**
- * The carry places above the first row of stacks of a page with a worked example that carries: one region at most, on a
- * page with an example. It prints squares of the paper of a carry place, each with its grey border on the same square, and
- * at most the one label "← carry". The level check holds each square over the tens of its stack.
- */
-/** Whether an outline has the dashes of a carry box: each dash and each gap as long as the print rules give them. */
 const isCarryDash = (ink: Ink): boolean => ink.kind === "outline" && ink.dash?.length === 2 && ink.dash.every((n, i) => n === PRINT_RULES.carry.dash[i]);
 
 function checkCarry(page: PageModel, tell: Tell): void {
@@ -517,11 +463,6 @@ function checkFrameParts(page: PageModel, live: Rect, tell: Tell): void {
   for (const problem of timeLogProblems(page)) tell(problem);
 }
 
-/**
- * The frame layout rules of a page (paper, edges, ink, QR, no scan marks, heading/instruction/footer, time log, note, overlaps, ids),
- * optionally including template slot rectangles so question-place bounds are checked against edges, instruction, footer, and
- * other frame regions even before items are generated.
- */
 export function checkPageFrame(page: PageModel, slotRects: readonly Rect[] = []): string[] {
   const problems: string[] = [];
   const tell: Tell = (problem) => {
@@ -539,7 +480,6 @@ export function checkPageFrame(page: PageModel, slotRects: readonly Rect[] = [])
   return problems;
 }
 
-/** The problems of one page, in plain words. `items` may hold the items of other pages too. */
 export function checkPage(page: PageModel, items: readonly BookItem[], requireFullPage = templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE): string[] {
   const problems: string[] = [];
   const tell: Tell = (problem) => {

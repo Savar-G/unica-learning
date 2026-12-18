@@ -63,22 +63,18 @@ describe("stageBundledTypst", () => {
     expect(statSync(expectedPath).mode & 0o777).toBe(0o755);
     expect(readFileSync(expectedPath, "utf8")).toBe(payload);
 
-    // Second run reuses staged file with no download.
     const second = await stageBundledTypst({ root, home, pins: fakePins(), download: async () => { throw new Error("fetched again"); } });
     expect(second).toEqual({ path: expectedPath, bytes: Buffer.byteLength(payload), reused: true });
 
-    // Restores execute bit if stripped.
     chmodSync(expectedPath, 0o644);
     await stageBundledTypst({ root, home, pins: fakePins(), download: async () => { throw new Error("fetched again"); } });
     expect(statSync(expectedPath).mode & 0o777).toBe(0o755);
 
-    // Replaces tampered staged binary from verified cache.
     writeFileSync(expectedPath, "tampered");
     const repaired = await stageBundledTypst({ root, home, pins: fakePins(), download: async () => { throw new Error("fetched again"); } });
     expect(repaired.reused).toBe(false);
     expect(readFileSync(expectedPath, "utf8")).toBe(payload);
 
-    // openRenderer with real PINS refuses a binary whose SHA-256 is not the pinned linux x64 Typst.
     const assets = vercelAssets(root);
     await expect(openRenderer({ ...assets, fontsDir: join(process.cwd(), "src/lib/workbook-v2/render/fonts"), template: join(process.cwd(), "src/lib/workbook-v2/render/page.typ") }, PINS))
       .rejects.toThrow(/is not the pinned Typst 0\.15\.1 for x86_64-unknown-linux-musl/);

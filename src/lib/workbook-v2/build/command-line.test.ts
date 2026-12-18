@@ -22,7 +22,6 @@ const run = (args: string[], env: Record<string, string> = {}): Promise<{ code: 
     resolve({ code: typeof error?.code === "number" ? error.code : error ? 1 : 0, output: stdout + stderr }));
 });
 
-/** A snapshot of one question on each side, for the tests that look at the files and not at the pages. */
 let short = "";
 function writeShort(): void {
   const snapshot = structuredClone(rawSnapshot);
@@ -31,11 +30,8 @@ function writeShort(): void {
   writeFileSync(short, JSON.stringify(snapshot));
 }
 
-/** The command as npm runs it, which makes its bundle each time. */
 const WHOLE = "scripts/workbook-v2.mjs";
-/** The same command with a bundle that is made one time for this file: what npm runs, without its first step. */
 let bundled = "";
-/** The bank check and the freeze in the same way. */
 let bundledCheck = "";
 let bundledFreeze = "";
 beforeAll(async () => {
@@ -55,14 +51,12 @@ beforeAll(async () => {
 });
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-/** Runs the command in a process of its own. `hook` is code that runs there first. */
 function command(args: string[], env: Record<string, string> = {}, hook = "", script = bundled) {
   const first = hook ? ["--import", `data:text/javascript,${encodeURIComponent(hook)}`] : [];
   return run([...first, script, ...args], env);
 }
 const build = (out: string, env?: Record<string, string>, { snapshot = fixture("snapshot.json"), book = fixture("book.json"), hook = "", script = bundled } = {}) =>
   command(["--snapshot", snapshot, "--book", book, "--out", join(folder, out)], env, hook, script);
-/** Changes one function of node:fs/promises in the process of the command. */
 const hookOn = (name: string, body: string) =>
   `import fs from "node:fs/promises"; import { existsSync, writeFileSync } from "node:fs"; import { syncBuiltinESMExports } from "node:module"; const real = fs.${name}; fs.${name} = async (...args) => { ${body}; return real(...args); }; syncBuiltinESMExports();`;
 const files = (out: string) => readdirSync(join(folder, out)).sort();
@@ -93,10 +87,6 @@ describe.concurrent("the bank check command, before it checks", () => {
   });
 });
 
-/**
- * A draft of one sheet of long counts with one question a side, in a template of two places, so that little is drawn: the
- * invented level, a topic and a made-up source in a note of the sheet and of a row.
- */
 function writeSmallDraft(name: string, change: (draft: Record<string, unknown>) => unknown = () => {}): string {
   const counts = factsSnapshot.sheets[4];
   const sideOf = (side: typeof counts.front, id: string) => ({ ...side, rows: [{ ...side.rows[0], id, items: 1, limits: { ...side.rows[0].limits, blanks: { min: 1, max: 1 }, places: { min: 3, max: 3 } } }] });
@@ -110,7 +100,6 @@ function writeSmallDraft(name: string, change: (draft: Record<string, unknown>) 
 const freeze = (args: string[]) => command(args, {}, "", bundledFreeze);
 
 describe.concurrent("the freeze command, before it checks", () => {
-  // Its arguments are read as those of the other commands; one case says that they are read.
   it("stops with no output file", async () => expect(await freeze(["--draft", "a.json"])).toEqual({ code: 1, output: "Usage: npm run workbook:v2:freeze -- --draft FILE --out FILE\n" }));
 
   it("does not replace a file that is there, and does not start", async () => {
@@ -181,7 +170,6 @@ describe.skipIf(skipTypstTests()).concurrent("the freeze command, with the real 
 });
 
 describe.skipIf(skipTypstTests()).concurrent("the bank check command, with the real Typst", () => {
-  // A template with two places on each side, and one form: each place and each form costs drawings.
   const counts = factsSnapshot.sheets[4];
   const sideOf = (side: typeof counts.front, id: string, items: number) => ({
     ...side, rows: [{ ...side.rows[0], id, items, limits: { ...side.rows[0].limits, blanks: { min: 1, max: 1 }, places: { min: 3, max: 3 } } }],
@@ -204,7 +192,6 @@ describe.skipIf(skipTypstTests()).concurrent("the bank check command, with the r
 
   it("reports legacy layout findings and fails the command when full-page coverage is required", async () => {
     const file = join(folder, "sequence-coverage.json");
-    // Two short counts in a template of four places do not reach both outer quarters of the page.
     const snapshot = snapshotOf(2);
     for (const side of [snapshot.sheets[0].front, snapshot.sheets[0].back]) {
       side.template = "sequences-2x2";
@@ -222,7 +209,6 @@ describe.skipIf(skipTypstTests()).concurrent("the bank check command, with the r
 });
 
 describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst", () => {
-  /** The example book, made by the whole command in an empty folder and, with other settings, in a folder that is not there yet. */
   let example: Promise<{ code: number; output: string }[]> | undefined;
   const makeExample = () => example ??= (() => {
     const other = join(folder, "other-temporary-folder");
@@ -325,7 +311,6 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
     expect(readdirSync(place)).toEqual(["book"]);
   });
 
-  /** Independent single-process reference books for the race test (one for each book id). */
   let otherBookFile = "";
   let shortRefs: Promise<{ code: number; output: string }[]> | undefined;
   const makeShortRefs = () => shortRefs ??= (() => {
@@ -343,7 +328,6 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
     const place = join(folder, `shared-${kind}`);
     mkdirSync(place);
     if (kind === "empty") mkdirSync(join(place, "book"));
-    // Each process says that it is ready to publish and waits for the other one.
     const meet = (me: string, peer: string) => hookOn("rename", `if (String(args[1]).endsWith("/book")) { writeFileSync(${JSON.stringify(join(folder, `${kind}-${me}`))}, ""); for (let i = 0; i < 1000 && !existsSync(${JSON.stringify(join(folder, `${kind}-${peer}`))}); i++) await new Promise((r) => setTimeout(r, 10)); }`);
     const both = await Promise.all([
       build(`shared-${kind}/book`, {}, { snapshot: short, hook: meet("a", "b") }),

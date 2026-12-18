@@ -24,7 +24,6 @@ beforeEach(() => {
   sent.length = 0;
   boxes.clear();
   vi.stubGlobal("innerHeight", VIEWPORT);
-  // The browser's observer would report a section crossing a ratio; here it never does, as for a section taller than ten screens.
   vi.stubGlobal("IntersectionObserver", class { observe() {} disconnect() {} });
   vi.stubGlobal("requestAnimationFrame", (run: () => void) => { run(); return 1; });
   vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
@@ -34,7 +33,6 @@ beforeEach(() => {
   host = document.createElement("div");
   host.className = "report-v2-card";
   document.body.append(host);
-  // React clears its container, so it renders beside the sections, not over them.
   const mount = document.createElement("div");
   host.append(mount);
   root = createRoot(mount);

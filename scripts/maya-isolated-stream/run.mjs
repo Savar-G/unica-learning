@@ -13,7 +13,6 @@ import { syncBuiltinESMExports } from "node:module";
 
 export const PIN = "b8d7569bf5c5ea78994ea34befdf1b442a8d2822";
 export const root = fileURLToPath(new URL("../..", import.meta.url));
-// Do not read credential values or load an env file. Bundled core code receives an empty environment.
 process.env = {};
 export async function verifySource(files, sourceRoot = root) {
   for (const file of [...new Set([...files, "src/lib/maya-call-seams.ts"])].sort()) {
@@ -35,7 +34,6 @@ export async function bundle() {
     ]);
     const sources = Object.keys({ ...server.metafile.inputs, ...client.metafile.inputs }).map(p => relative(root, resolve(root, p))).filter(p => p.startsWith("src/"));
     await verifySource([...sources, "public/desk/maya.webp"]);
-    // Service SDKs and production adapters must not enter either dependency graph.
     const inputs = Object.keys({ ...server.metafile.inputs, ...client.metafile.inputs });
     if (inputs.some(p => /node_modules\/(?:@supabase|stripe|next)\/|src\/lib\/.*(?:-server|-store)\.ts$/.test(p))) throw Error("A production service adapter entered the bundle");
     for (const output of [...server.outputFiles, ...client.outputFiles]) await writeFile(output.path, output.contents);

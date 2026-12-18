@@ -9,8 +9,6 @@ import { openRouterJsonOutput } from "@/lib/ai-openrouter-schema";
 import type { OperationPackage } from "@/lib/question-package";
 import type { TurnBrief } from "@/lib/maya-model";
 
-// Conversational Maya (D-341) through the text adapter's public interface: a fake version 3 model, a passed-in clock.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const T0 = Date.UTC(2026, 10, 12, 16, 0, 0);
 
@@ -22,7 +20,6 @@ function call(answer: (brief: TurnBrief, n: number) => unknown, more: Partial<Pa
   return { session, model, reviewer };
 }
 
-/** Counts the union fields of a schema the way the OpenRouter safety net counts them (anyOf with more than one branch). */
 function unions(schema: unknown): number {
   if (!schema || typeof schema !== "object") return 0;
   if (Array.isArray(schema)) return schema.reduce((n, x) => n + unions(x), 0);
@@ -92,7 +89,6 @@ describe("Savar's turn: 52 - 28, 'Is 2 minus 8, 6?'", () => {
     expect(out.say).toEqual([say]);
     expect(session.session.done).toEqual([]);
     expect(session.session.ladder.hint).toBe(2);
-    // The question "Is 2 minus 8, 6?" commits to no answer: the model's wrong reading is left out, with no repair.
     const turn = session.trace().turns.filter((t) => t.kind === "maya").at(-1)!;
     expect(turn.kind === "maya" && turn.attempts.map((a) => a.source)).toEqual(["model"]);
     expect(session.session.ladder.failures).toBe(0);
@@ -123,7 +119,6 @@ describe("the review, the time budget and the hooks", () => {
     await session.child("Can we do the ones?");
     expect(reviewer.requests).toHaveLength(0);
     const out = await session.child("I have a dog.");
-    // Round 4: each sentence that is not math-only is reviewed on its own.
     expect(reviewer.requests.map((r) => r.line)).toEqual(["A dog sounds fun.", "What do you see?"]);
     expect(reviewer.requests[0].conversation).toBe(true);
     expect(out.say).toEqual(["A dog sounds fun. Let's look at the ones now. What do you see?"]);

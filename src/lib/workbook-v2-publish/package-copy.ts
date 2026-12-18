@@ -1,10 +1,4 @@
 import { isDiscriminantAnswer, SOLUTION_KINDS } from "../workbook-v2/discriminant";
-// The copy of a v2 question as a question package (#298), for the readers that do not read workbook_item_answers yet
-// (Maya, the parent answer view). The answer of record is the item answer row; this copy is written in the same
-// transaction. Single-answer arithmetic and story items carry a checked Operation, worked steps, and an easier example
-// when checkQuestionPackage accepts them, so Maya can teach them and parent answer keys keep quantity units via
-// answer.unit. Multi-part or minimal items without a smaller example stay "not-checked", with any quantity unit kept in
-// the box answer text so parent answer keys never drop units. v2 marking still reads workbook_item_answers (UNI-253).
 import {
   checkQuestionPackage,
   operationProblem,
@@ -22,12 +16,10 @@ import {
 import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
 import type { Expr } from "@/lib/workbook-v2/themes/solver";
 
-/** The printed blank of an answer area in a prompt. */
 const BLANK = "□";
 
 const tokenLine = (tokens: readonly FaceToken[]): string => tokens.map((t) => ("blank" in t ? BLANK : faceTokenText(t))).join(" ");
 
-/** The question as it prints, in one line of text. */
 export function promptOf(face: Face): string {
   switch (face.kind) {
     case "column": return `${face.top} ${face.sign} ${face.bottom}`;
@@ -39,14 +31,12 @@ export function promptOf(face: Face): string {
   }
 }
 
-/** The BC standard of a shape: facts of + and -, columns of + and -, and multiplication and division. */
 function standardOf(shape: string): string {
   if (shape === "fact.add" || shape === "fact.sub") return "3.4";
   if (shape === "add.column" || shape === "sub.column") return "3.3";
   return "3.5";
 }
 
-/** Stored kind for the complete answer, including the two-part discriminant question. */
 export function answerKindOf(item: BookItem): AnswerKind {
   if (isDiscriminantAnswer(item.answer.parts)) return "solution-kind";
   if (item.shape === "frac.add-guided" || item.shape === "frac.add-both-guided") return "fraction";
@@ -55,7 +45,6 @@ export function answerKindOf(item: BookItem): AnswerKind {
   return kinds[0];
 }
 
-/** Preserve the answer’s written kind in the package used by the parent answer key. */
 function valueOf(value: string, kind: AnswerKind): AnswerValue {
   if (kind === "place-name") return { type: "text", value };
   const written = value.includes("/") ? writtenFraction(value) : null;
@@ -67,19 +56,16 @@ function valueOf(value: string, kind: AnswerKind): AnswerValue {
   return written.whole === null ? { type: "fraction", numerator: top, denominator: bottom } : { type: "mixed", whole: written.whole, numerator: top, denominator: bottom };
 }
 
-/** The region id of a part: an id of small letters, digits and dashes, as an item region needs. */
 const regionId = (name: string): string => name.toLowerCase().replace(/[^a-z0-9-]/g, "-").replace(/^-+/, "").slice(0, 40) || "answer";
 
 const isWhole = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v >= 0;
 
-/** One whole-number value of a story expression leaf, or null for fractions or compound sub-expressions. */
 function exprLeaf(expr: Expr, values: Readonly<Record<string, number>>): number | null {
   if ("number" in expr) return isWhole(expr.number) ? expr.number : null;
   if ("slot" in expr) return Object.hasOwn(values, expr.slot) && isWhole(values[expr.slot]) ? values[expr.slot] : null;
   return null;
 }
 
-/** Formats a whole-number story expression tree for `evaluate`, or null if it uses fractions. */
 function exprText(expr: Expr, values: Readonly<Record<string, number>>, nested = false): string | null {
   const leaf = exprLeaf(expr, values);
   if (leaf !== null) return String(leaf);
@@ -92,7 +78,6 @@ function exprText(expr: Expr, values: Readonly<Record<string, number>>, nested =
   return nested ? `(${text})` : text;
 }
 
-/** The operation of a story's formula tree, or null when no single checked operation fits. */
 function storyOperation(question: Record<string, unknown>): Operation | null {
   const solver = question.solver as Expr | undefined;
   const slots = question.slots as { name: string; value: number }[] | undefined;
@@ -119,7 +104,6 @@ function storyOperation(question: Record<string, unknown>): Operation | null {
   return text ? { kind: "evaluate", operands: [text] } : null;
 }
 
-/** The single checked Operation of a single-part v2 item, or null. */
 function operationOf(item: BookItem): Operation | null {
   if (item.answer.parts.length !== 1) return null;
   const q = (item.question ?? {}) as Record<string, unknown>;
@@ -149,7 +133,6 @@ function operationOf(item: BookItem): Operation | null {
   }
 }
 
-/** Candidate smaller examples of the same operation kind, tried in order until checkQuestionPackage accepts one. */
 function candidateExamples(operation: Operation): Operation[] {
   if (operation.kind === "evaluate") return [{ kind: "evaluate", operands: ["1 + 1"] }, { kind: "evaluate", operands: ["1 + 2"] }];
   if (operation.kind === "fraction-multiply") {
@@ -170,7 +153,6 @@ function candidateExamples(operation: Operation): Operation[] {
   return [];
 }
 
-/** Builds a checked QuestionPackage when an operation and smaller example pass checkQuestionPackage, else null. */
 function checkedCopy(item: BookItem, ref: WorkbookQuestionRef, level: number): QuestionPackage | null {
   const operation = operationOf(item);
   if (!operation || operationProblem(operation) !== null) return null;

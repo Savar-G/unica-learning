@@ -1,18 +1,6 @@
 import type { Rect } from "./contract";
+import { isRecord, wholeFields } from "./fields";
 import type { GraphAxes, GraphLine, GraphPoint as SpecPoint, GraphSpec } from "./graph-spec";
-
-// Inlined (not imported from shapes/shape) so this module, which the print contract reaches, never pulls node:crypto into a client bundle.
-const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
-function wholeFields<K extends string>(given: unknown, names: readonly K[]): Record<K, number> | null {
-  if (!isRecord(given)) return null;
-  const out = {} as Record<K, number>;
-  for (const name of names) {
-    const value = given[name];
-    if (typeof value !== "number" || !Number.isSafeInteger(value)) return null;
-    out[name] = value;
-  }
-  return out;
-}
 
 export interface GridPoint { x: number; y: number }
 export interface LineGraph {
@@ -26,13 +14,10 @@ export interface LineGraph {
 export const LINE_GRAPH_TEMPLATE = "line-graphs-1x3";
 export const DRAWING_REGION = "drawing";
 export const GRAPH_GREY = 184;
-/** The grey of the rule under the time field (#52525B) and of the panel of a note (#F4F4F5), as the approved sheets print them. */
 export const RULE_GREY = 83;
 export const NOTE_GREY = 244;
-/** The grey of the border of a carry place above a stack (#71717A) and of its paper (#FAFAFA), as Carry-final prints them. */
 export const CARRY_GREY = 113;
 export const CARRY_PAPER = 250;
-/** The grey of each ink colour of the model, from 0 (black) to 255 (paper). */
 export const INK_GREYS: Readonly<Record<string, number>> = { black: 0, "graph-grey": GRAPH_GREY, "rule-grey": RULE_GREY, "note-grey": NOTE_GREY, "carry-grey": CARRY_GREY, "carry-paper": CARRY_PAPER };
 export const GRAPH_SHAPES = new Set(["line.point-slope", "line.intercept", "graph.line-slope", "line.equation", "line.intersections", "graph.line-grid"]);
 
@@ -41,10 +26,6 @@ function points(x: number, y: number, slope: number, line: number, run = 1): Spe
 }
 const keyLine = (x: number, y: number, slope: number) => ({ slope, intercept: y - slope * x });
 
-/**
- * The graph a line drawing prints, as the shared graph description: its window, the lines the child draws and the
- * exact lattice points of each (the key), computed from the issued question independent of its boxed key.
- */
 export function drawingSpecOf(shape: string, question: unknown): GraphSpec | null {
   let keys: SpecPoint[][];
   let lines: GraphLine[];
@@ -86,7 +67,6 @@ export function drawingSpecOf(shape: string, question: unknown): GraphSpec | nul
   return { axes: { x: { min: x, max: x + cells }, y: { min: y, max: y + cells }, step: 1 }, lines, parabola: null, points: keys.flat() };
 }
 
-/** The printed key of a line drawing, from its graph description: the window and the key points of each line. */
 export function lineGraphOfSpec({ axes, lines, points: all }: GraphSpec): LineGraph {
   return {
     version: 1, left: axes.x.min, bottom: axes.y.min, cells: axes.x.max - axes.x.min,
@@ -94,11 +74,9 @@ export function lineGraphOfSpec({ axes, lines, points: all }: GraphSpec): LineGr
   };
 }
 
-/** The graph description of a printed key, so the print layout rules the same grid the screen would. */
 export const lineGraphAxes = ({ left, bottom, cells }: LineGraph): GraphAxes =>
   ({ x: { min: left, max: left + cells }, y: { min: bottom, max: bottom + cells }, step: 1 });
 
-/** The exact lattice points are computed from the issued question, independent of its boxed key. */
 export function lineGraphOf(shape: string, question: unknown): LineGraph | null {
   const spec = drawingSpecOf(shape, question);
   return spec && lineGraphOfSpec(spec);
@@ -118,8 +96,6 @@ export function isLineGraph(value: unknown): value is LineGraph {
     (line[1].x - line[0].x) * (line[2].y - line[0].y) === (line[1].y - line[0].y) * (line[2].x - line[0].x));
 }
 
-/** The printed grid, in points: its side between the centres of the outside rules, and the width of each rule and of the two axes. */
 export const GRID_SIZE = 120, RULE_WIDTH = 1.35, AXIS_WIDTH = 2.5;
 
-/** The printed grid spans this rectangle between the centres of its outside rules. */
 export const gridRect = ({ x, y }: Rect): Rect => ({ x: x + 28, y: y + 6, w: GRID_SIZE, h: GRID_SIZE });

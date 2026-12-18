@@ -17,7 +17,6 @@ const CHILD = "33333333-3333-4333-8333-333333333333";
 
 interface Env {
   store: UnclaimedCleanupStore;
-  /** Adds an attempt started `ageMs` before T0 with two answers; claimed when `parentId` is given. */
   add(ageMs: number, parentId?: string): string;
   has(id: string): boolean;
   answerCount(id: string): number;

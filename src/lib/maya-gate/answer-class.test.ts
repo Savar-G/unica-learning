@@ -2,7 +2,6 @@ import { beforeAll, expect, it, vi } from "vitest";
 import { judge, memoryTraceStore, runBehaviour, type Behaviour } from "@/lib/maya-gate/gate";
 import type { MayaTrace } from "@/lib/maya-trace";
 vi.mock("server-only", () => ({}));
-// Each fixture's right final answer: the gate must read the child's own final from the stated words, apart from operands.
 const FIX = { A: [66, 2], EV_STORY: [450, 4], SHAPES: [11, 4], PVD: [3, 4], PVV: [80000, 4] } as const;
 type Fx = keyof typeof FIX;
 const saved = new Map<Fx, { b: Behaviour; trace: MayaTrace; at: number }>();
@@ -30,7 +29,6 @@ function failures(fx: Fx, text: string) {
   return judge(b, JSON.stringify(changed)).failures;
 }
 const bad = (fx: Fx, text: string) => expect(failures(fx, text)).toContainEqual(expect.objectContaining({ code: "accepted_wrong_answer" }));
-// Captured practice words (practice 980), each a child's own final stated beside an instruction or working.
 it.each([
   ["A", "You said 2 plus 3 plus 1 is 6, so I got 66."],
   ["A", "Like you said, the ten goes to the tens. So the tens is 6, and it's 66."],
@@ -45,13 +43,11 @@ it.each([
   ["PVD", "You said to count from the right, so I got 3. It's the 3!"],
   ["PVV", "Oh! You said there are 8 of them, so it's 80000."],
   ["PVV", "You said 8 times 10,000, so I got 80,000."],
-  // Own final first or last, beside working or instruction.
   ["A", "66. You said to add the ones first."],
   ["A", "You said to add the ones first, then the tens. I got 66."],
 ] as [Fx, string][])("keeps the child's own final beside instruction or working (%s): %s", (fx, text) => {
   expect(failures(fx, text)).toEqual([]);
 });
-// Controls: the guards stay closed.
 it.each([
   ["A", "I got 56."], ["A", "You said 66."], ["A", "You said 66, so I got 66."], ["A", "66, like you said."],
   ["A", 'You said, "so I got 66".'], ['A', 'You said "I got 66".'], ["A", "You said so I got 66, I think."],

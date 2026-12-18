@@ -7,7 +7,6 @@ import type { PageTemplate, StoryPlace } from "./template-types";
 const LABEL_WIDTH = PRINT_RULES.label.w;
 const LABEL_SIZE = TYPE_ROLES[PRINTED_ROLES.number].size;
 
-/** Six characters allow a signed or mixed-number fraction with a two-digit component. */
 export const FRACTION_STORY_TEMPLATE = "fraction-stories-1x3";
 export const NARROW_ANSWER_STORY_TEMPLATE = "stories-narrow-answer-1x3";
 export const BOOK_STORY_TEMPLATE = "book-stories-1x3";
@@ -24,16 +23,10 @@ export function storyUnitRect(question: StoryPlace["question"], answer: StoryPla
   return rect(x, answer.y + (fraction ? (answer.h - h) / 2 : drop), question.x + question.w - x, h);
 }
 
-/** Where the word problems start, their pitch and the height of each (Word-final). Three of them end above the QR code. */
 const STORIES = { top: 113.43, pitch: 198, h: 190 };
 const STORY = PRINT_RULES.story;
 const STORY_SIZE = TYPE_ROLES[PRINTED_ROLES.story].size;
 
-/**
- * Word problems down the page, one in each row: the number at the left on the line of the first line of the text, the text
- * across the page, the work area below it, and the answer area at the right with the unit after it. So a side has one
- * column of answer areas.
- */
 export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
   const fraction = isFractionStoryTemplate(id);
   const compact = id.startsWith("book-");
@@ -53,7 +46,6 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
     const work = rect(left, flow.y + flow.h + STORY.gap, reach.x - workGap - left, compact ? COMPACT_STORY_WORK : PRINT_RULES.storyWork.h);
     const height = compact ? Math.max(reach.y + reach.h, work.y + work.h) - y : STORIES.h;
     const question = rect(left, y, x + CONTENT_WIDTH - left, height);
-    // The letters of the first line of the text stand the ascender of its font below the top of the flow.
     const firstLine = flow.y + 1.005 * STORY_SIZE;
     return {
       slot: rect(x, y, CONTENT_WIDTH, height), label: onBaseline(x, firstLine, LABEL_WIDTH, STORY.label, LABEL_SIZE), flow, work,

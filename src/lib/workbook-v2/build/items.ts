@@ -1,6 +1,3 @@
-// Turns the rows of a sheet into the questions of one child. The seed is the child, the sheet and the attempt. With the
-// history of the child, a question that the child has not seen comes first, then one seen longest ago; a question of the
-// last attempt prints in its swapped form when its limits allow it, and a side does not print in the order of last time.
 import { MIXED_REWRITE_TEMPLATE, type BookItem, type Side } from "../contract";
 import { identityExerciseProblem, lcmPairKey, printedExerciseKey, printedExerciseKeys, rewritePairKey } from "../checks/content-rules";
 import { canonicalJson, pick, seedFrom } from "../hash";
@@ -15,31 +12,19 @@ import { chooseQuestions, NOTHING_SEEN, type AskedRow, type SeenBefore } from ".
 
 const SIDES: readonly Side[] = ["front", "back"];
 
-/**
- * How often a place asks for a question that the sheet does not have yet. A sheet has few places, so when a row has more
- * questions than that, most tries succeed; a row that has none left uses one again.
- */
 const TRIES = 500;
-/** Spaces up to this size are scanned exhaustively when history is present so an unseen or oldest-seen item is never missed. */
 const EXHAUSTIVE_LIMIT = 20_000;
 
-/** The seed of one place of a row, and of each next try for that place. */
 export const itemSeed = (sheetSeed: string, side: Side, rowId: string, place: number, attempt: number): string => seedFrom(sheetSeed, side, rowId, place, attempt);
 
 type RowItem = Omit<BookItem, "number" | "id">;
 
-/** The questions that a sheet, a side of it and a row of the side have. */
 type Used = readonly [sheet: Set<string>, side: Set<string>, row: Set<string>];
 
 const keyOf = (shape: Shape, question: unknown): string => `${shape.id} ${questionKey(shape, question)}`;
 
-/** The questions that a sheet has met of some limits so far, to know when there is no other. */
 interface Met { keys: Set<string>; count: number | null }
 
-/**
- * How much a question of a shape with no list is avoided for what the child saw: 0 when unseen, and more the more recent
- * its last book. `weight` is more than any penalty, so one more use on the sheet always counts more.
- */
 interface Penalty { of(key: string): number; weight: number }
 const NO_PENALTY: Penalty = { of: () => 0, weight: 1 };
 
@@ -49,13 +34,7 @@ function penaltyOf(history: SheetHistory | null): Penalty {
   return { of: (key) => ranks.get(history.recency.get(key) ?? -1) ?? 0, weight: ranks.size + 1 };
 }
 
-/**
- * One question of a shape with no list: one that the sheet does not have; when the row has none left, one that the side
- * does not have, and then one that the row does not have. It asks again and again. When it has met every question that
- * the limits allow, it knows how little used the best one is, and stops there: more tries would give the same question.
- */
 function nextItem({ shape, limits }: SnapshotRow, seedOf: (attempt: number) => string, used: Used, met: Met, penalty: Penalty, allows?: AskedRow["allows"]): Item<unknown> {
-  /** How many of the sheet, the side and the row have a question (one that the row has, all three have), then how recently the child saw it. */
   const uses = (key: string) => used.filter((on) => on.has(key)).length * penalty.weight + penalty.of(key);
   const ask = (attempt: number) => {
     const item = shape.generate(limits, seedOf(attempt));
@@ -63,7 +42,6 @@ function nextItem({ shape, limits }: SnapshotRow, seedOf: (attempt: number) => s
     met.keys.add(key);
     return { item, uses: !allows || allows(item.question) ? uses(key) : Infinity };
   };
-  /** How little used a question of the row can be: 0 until all of them are met. */
   const least = () => {
     met.count ??= shape.count(limits);
     return met.keys.size < met.count ? 0 : Math.min(...[...met.keys].map(uses));
@@ -90,10 +68,6 @@ function coprimeStride(seed: string, total: number): number {
   return stride;
 }
 
-/**
- * History-aware selection on a non-listed shape with indexed space access: walks distinct indices with a deterministic
- * coprime stride so unseen items (score 0) are found immediately and small spaces always find the exact oldest-seen item.
- */
 function nextSpaceItem(
   shape: Shape,
   space: ShapeSpace<unknown>,
@@ -142,13 +116,8 @@ function triedItems(row: SnapshotRow, seedOf: AskedRow["seedOf"], sheetUsed: Set
   });
 }
 
-/** The questions of the rows of a side, in the order of the bank. */
 interface SideRow { row: SnapshotRow; asked: AskedRow; items: Item<unknown>[] }
 
-/**
- * What the rows of a table shape need of a history: the keys of that shape, the last questions of each row, and
- * whether this attempt is a repeat.
- */
 function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attempt: number): SeenBefore {
   if (!history) return NOTHING_SEEN;
   const rows = sides.flat();
@@ -188,12 +157,6 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
 const isOrdered = ({ shape, limits, items }: SnapshotRow): boolean =>
   shape.alwaysOrdered === true || (shape.orderedRuns?.(limits, items) ?? null) !== null;
 
-/**
- * A question of the last attempt prints in its swapped form (7 × 5 for 5 × 7) when the limits of its row allow that form,
- * the last attempt did not print that form too, and the sheet does not print it yet. A row in order keeps the order of
- * its table. The rows of a shape with a list have their printed forms from `chooseQuestions` already, which chooses the
- * runs of a later side with them.
- */
 function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?: ReadonlyMap<string, ExposureRank>): void {
   const before = new Set(last.items.map((item) => historyKey(item.shape, item.key)));
   const all = SIDES.flatMap((side) => rows[side]);
@@ -255,13 +218,8 @@ function chooseTableQuestions(rows: Record<Side, SideRow[]>, history: SheetHisto
 
 export interface FixedTableQuestion { side: Side; rowId: string; place: number; question: unknown }
 
-/** Whether a row of a sheet may ask a question, in a book on the content rules of new books. */
 export type RowAllows = (side: Side, row: SnapshotRow, question: unknown) => boolean;
 
-/**
- * The listed or ordered rows under the saved selection rule, before any reordering of equal-difficulty mixed questions.
- * With `allows`, each question is known by its printed exercise, and the rewrites are left out: the plan chooses them apart.
- */
 export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory,
   fixed: readonly FixedTableQuestion[] = [], allows?: RowAllows) {
   const rows = askedRows(sheet, seedFrom(childId, sheet.id, attempt));
@@ -363,12 +321,6 @@ function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history:
   return rows;
 }
 
-/**
- * Easy to hard down the side: the difficulty decides the order and questions of two rows may mix. Questions of equal
- * difficulty keep the row order of the bank (the sort is stable). Scores compare only inside one shape, so only rows of
- * one shape in sequence mix. Authored row order keeps each row together, sorting mixed questions within it.
- * A row in order keeps its own sequence in either mode. Each item names its row.
- */
 function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastForms: readonly string[] | null,
   rowOrder: SnapshotSide["rowOrder"], linkedRewrites: boolean): RowItem[] {
   const runs: { items: RowItem[]; ordered: boolean }[] = [];
@@ -391,11 +343,6 @@ function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastFo
 
 const formsOf = (items: readonly RowItem[]): string[] => items.map((item) => canonicalJson(item.question));
 
-/**
- * A side that would print exactly the questions of the last attempt in the same order changes the order: in the first
- * group of questions of one row with equal difficulty that can change, the first question goes to the end of the group.
- * The order from easy to hard stays. A side whose questions all differ in difficulty keeps its one order.
- */
 function newOrder(runs: readonly { items: RowItem[]; ordered: boolean }[], lastForms: readonly string[]): RowItem[] {
   const items = runs.flatMap((run) => run.items);
   const same = (forms: readonly string[]) => forms.length === lastForms.length && forms.every((form, i) => form === lastForms[i]);
@@ -417,10 +364,6 @@ function newOrder(runs: readonly { items: RowItem[]; ordered: boolean }[], lastF
   return items;
 }
 
-/**
- * The questions of one sheet, with the answers of the first computation (checks/printed-answers.ts has the second). With
- * no history, they are the same as before histories were known.
- */
 export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory | null = null, phrasings?: string[], bookKeys?: ReadonlySet<string>, banIdentities = false, held?: HeldQuestions): BookItem[] {
   const rows = sheetRows(sheet, seedFrom(childId, sheet.id, attempt), attempt, history, phrasings, bookKeys, banIdentities, held);
   const lastForms = (side: Side) => history?.last?.items.filter((item) => item.side === side).map((item) => item.form) ?? null;
@@ -429,7 +372,6 @@ export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: numbe
       !!bookKeys && sheet[side].template.id === MIXED_REWRITE_TEMPLATE).map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 })));
 }
 
-/** The rows of a sheet with a question that the row, an earlier row of the side or the front side has too. A book with them is built. */
 export function repeatNotices(sheet: SnapshotSheet, items: readonly BookItem[]): string[] {
   const notices: string[] = [];
   const front = new Set<string>();

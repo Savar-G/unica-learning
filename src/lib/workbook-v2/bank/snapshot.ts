@@ -1,6 +1,4 @@
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
-// A bank snapshot: the frozen content of one level, as a file. `validateSnapshot` is the only way to get one, so every
-// other module can trust its ids, references, limits and item counts.
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { contentRulesFor } from "../checks/content-rules";
@@ -34,37 +32,13 @@ import { readTestRows, type TestRow } from "./test-rows";
 export const SNAPSHOT_FORMAT = 1;
 
 export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items: number }
-/** One stack of a worked pair: the caption above it, its two numbers and sign, and its result, which is right. */
 export interface PairStack { caption: string; top: string; sign: PairSign; bottom: string; result: string }
 export type PairSign = (typeof PAIR_SIGNS)[number];
-/** The signs of a worked pair: each of them is in every bundled font (`isPrintable`). */
 export const PAIR_SIGNS = ["+", "×"] as const;
-/**
- * A note of a side: its words, printed after the bold "Note:" in a grey panel, after the row of questions `afterRow` (a
- * number from 1), or after the last row when it has none. A note with a worked `pair` (Intro-final) shows two stacks with
- * the same result side by side under its words, and stands after the last row. A side with no note prints no panel.
- */
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
-/** `method` is the caption of the worked example of a side whose template has one: it says the method in one line. */
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-/**
- * `proofOnly` marks a side whose questions are the exact pins of a reviewed proof, written by the native publisher: its
- * rows are the source of the pins and are not fitted to the template, and a book stops when such a side has no pins
- * (build/build-book.ts). `presentationRecipeId` is the SHA-256 of the sealed recipe of that proof's page; only a proof-only
- * side may name one, and the snapshot hash covers it as written. Only a reader of a stored book that passes
- * `sealedProofSides` (`STORED_BOOK` in workbook-v2-publish/replay.ts: replay, the answer history and the admin cover of an
- * input with no approval), and `readSealedSnapshot` (sealed-snapshot.ts), accept either field; every other reader refuses them as unknown fields,
- * so no bank, draft, composition or new book takes a side that skips the fit check.
- */
 export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
-/**
- * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
- * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
- * holds the rows of the placement test (test-rows.ts), and `tested` whether the freeze found enough checked questions
- * in them for the test to use the topic (src/lib/workbook-v2-bank/test-topics.ts).
- */
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
-/** A group of topics in a row: from the topic after the key topic of the group before, to its own key topic (a number from 1). */
 export interface SupplementalFace { id: string; side: SnapshotSide }
 export interface SnapshotSheet {
   id: string;
@@ -75,31 +49,21 @@ export interface SnapshotSheet {
   back: SnapshotSide;
   supplementalFaces?: readonly SupplementalFace[];
 }
-/** `stories` holds the word problems that story rows name, or null for a snapshot with none. */
 export interface Snapshot { id: string; level: SnapshotLevel; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
-/**
- * The library that a snapshot is read with. A supplied one is copied and the copy frozen, so that the plan and the checks
- * that judge its pages read the same templates, and a later change by the caller changes neither; the built-in one is frozen.
- */
 const frozenLibrary = (templates: TemplateLibrary): TemplateLibrary =>
   templates === TEMPLATES ? templates : new Map([...templates].map(([id, template]) => [id, deepFrozen(ownCopy(template))]));
-/** What the rows and the sides of a snapshot name. `stories` is undefined when the word problems have a problem of their own. */
 interface Libraries { shapes: ShapeLibrary; templates: TemplateLibrary; stories: StoryBank | null | undefined; sealedProofSides: boolean }
 
 export type SnapshotResult = { ok: true; snapshot: Snapshot; hash: string } | { ok: false; problems: string[] };
 
-/** The code of a topic anywhere in the ladder: a level name, a dash and the place of the topic, such as 2-18 or Calc 1-20. */
 const TOPIC_CODE = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])-[1-9]\d?$/;
-/** The longest topic code: a level name of 8 characters, a dash and a two-digit place. */
 export const TOPIC_CODE_LENGTH = 12;
 const sheetPlace = (id: string) => `Sheet "${id}"`;
 
-/** How a problem names an entry of a list: by its id when that is readable, else by its place in the list. */
 export const nameOf = (what: string, raw: unknown, index: number) => (isRecord(raw) && isId(raw.id) ? `${what} "${raw.id}"` : `${what} ${index + 1}`);
 
-/** A shape that throws is a fault in its code, and no problem of the file. The message says which row met it. */
 export class ShapeFault extends Error {}
 
 function ofShape<T>(at: string, step: () => T): T {
@@ -117,7 +81,6 @@ function readRow(r: FieldReader, place: string, raw: unknown, index: number, { s
   const id = r.id(at, fields);
   const items = r.count(at, fields, "items");
   if (isStoryRow(fields)) {
-    // Word problems with a problem of their own are told once, where they are.
     const limits = stories === undefined ? null : readStoryRow(r, at, fields.limits, items, stories);
     return limits && id !== null && items !== null ? { id, shape: storyShape as Shape, limits, items } : null;
   }
@@ -137,7 +100,6 @@ function readRow(r: FieldReader, place: string, raw: unknown, index: number, { s
   return { id, shape, limits: limits.limits, items };
 }
 
-/** A row may not have an easier end than the row of the same shape above it (for story rows, in every region pack). */
 function checkRowsRise(r: FieldReader, place: string, rows: readonly SnapshotRow[], stories: StoryBank | null | undefined): void {
   rows.forEach((row, i) => {
     const above = rows[i - 1];
@@ -210,7 +172,6 @@ function checkFit(r: FieldReader, place: string, side: Side, { template, rows, r
       const problem = slots ? fractionRowPlaces(template, face, slots)
         .map(({ place, number }) => placeProblem(template, place, face, answer, number)).find(Boolean) : fitProblem(template, face, answer, rowPlaces);
       if (problem) r.problem(at, template.faces.includes(face.kind) ? `the widest question, ${questionText(face, answer)}, ${problem}` : `the template "${template.id}" has no place for ${face.kind === "equation" ? "an" : "a"} ${face.kind} question`);
-      // One form says what is wrong: a template that is too small is too small for many of them.
       if (problem) break;
     }
   }
@@ -236,7 +197,6 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
   return { sheetId: id, side: fields.side, ...(typeof supplementalFaceId === "string" && { supplementalFaceId }) };
 }
 
-/** The fields of a side: those it must have, those it may have, and those only a sealed side of a stored book may have (also read by sealed-snapshot.ts). */
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
 export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample"] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
@@ -259,7 +219,6 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const rowFit = fields.rowFit === "balanced" ? "balanced" : undefined;
   if (Object.hasOwn(fields, "rowFit") && !rowFit) r.problem(place, 'rowFit must be "balanced"');
   if (rowFit && note) r.problem(place, "balanced rows cannot move the panel of a note");
-  // Keep the sealed input and its hash as written while resolving the old ID for rendering.
   const templateId = sealedProofSides && proofOnly && fields.template === "book-lcm-rewrite-1x8"
     ? MIXED_REWRITE_TEMPLATE : fields.template;
   const template = typeof templateId === "string" ? templates.get(templateId) : undefined;
@@ -296,25 +255,20 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (template && isBookFractionTemplate(template.id) && (!rowOrder || note)) {
     r.problem(place, "the compact guided fraction template requires authored rows and no note panel");
   }
-  // Proof-only sides print exact pins checked against their rows and on the page.
   if (template && !proofOnly) checkFit(r, place, side, { template, rows, rowOrder, note }, stories);
   if (method && template && !template.sides[side].example) r.problem(place, `the method is the caption of a worked example, and the ${side} of the template "${template.id}" has none`);
   if (method && roleTextWidth(method, PRINTED_ROLES.exampleCaption) > METHOD_ROOM) r.problem(place, "the method does not fit on one line of the example box");
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
-  // A worked pair takes the room under the words, so they keep to one line of the panel of this template.
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
     ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 
-/** A sealed presentation recipe is named by its SHA-256, as 64 lower-case hex digits. */
 export const isRecipeId = (value: unknown): value is string => typeof value === "string" && /^[0-9a-f]{64}$/.test(value);
 
-/** The longest method, and the room of its one line: the example box less its border and the room of the caption at each side. */
 export const MAX_METHOD_CHARACTERS = 90;
 const METHOD_ROOM = CONTENT_WIDTH - PRINT_RULES.example.outline - 2 * PRINT_RULES.example.caption.x;
-/** The digits of a number of a worked pair: one to four, with no zero in front. */
 const PAIR_NUMBER = /^(?:0|[1-9]\d{0,3})$/;
 const PAIR_CAPTION_CHARACTERS = 20;
 
@@ -334,7 +288,6 @@ function readPairStack(r: FieldReader, place: string, raw: unknown): PairStack |
   if (!sign) r.problem(place, `sign must be one of ${PAIR_SIGNS.map((one) => `"${one}"`).join(", ")}`);
   const [top, bottom, result] = numbers;
   if (caption === null || top === null || bottom === null || result === null || !sign) return null;
-  // A worked pair shows how to work: a wrong result would teach the mistake.
   if (pairValue(Number(top), sign, Number(bottom)) !== Number(result)) {
     r.problem(place, `${top} ${sign} ${bottom} is not ${result}`);
     return null;
@@ -357,21 +310,14 @@ function readPair(r: FieldReader, place: string, fields: Fields): readonly [Pair
   return [left, right];
 }
 
-/**
- * The longest note that the reader takes before it measures the words. Whether a note fits is a question of its width:
- * its words must take two lines at most of its panel on its side (`noteLines`).
- */
 export const MAX_NOTE_CHARACTERS = 200;
-/** The most lines of words that a note panel holds (PRINT_RULES.note.h). */
 const NOTE_LINES = 2;
 
-/** How many lines the words of a note take in `room` points, after the bold lead, each line broken at a space. */
 function noteLines(words: string, room: number): number {
   const space = roleTextWidth(" ", PRINTED_ROLES.note);
   let lines = 1, used = roleTextWidth(PRINT_RULES.note.lead, PRINTED_ROLES.noteLead);
   for (const word of words.split(/\s+/).filter(Boolean)) {
     const width = roleTextWidth(word, PRINTED_ROLES.note);
-    // A word wider than a line runs past the panel: no number of lines holds it.
     if (width > room) return Infinity;
     if (used + space + width <= room) used += space + width;
     else { lines++; used = width; }
@@ -385,15 +331,10 @@ function readNote(r: FieldReader, place: string, raw: unknown): SnapshotNote | n
   const text = r.text(place, fields, "text", MAX_NOTE_CHARACTERS);
   const afterRow = Object.hasOwn(fields, "afterRow") ? r.count(place, fields, "afterRow") : undefined;
   const pair = Object.hasOwn(fields, "pair") ? readPair(r, place, fields) : undefined;
-  // The pair makes the panel tall: it stands in the room after the last row, and moves no row down.
   if (pair && afterRow !== undefined) r.problem(place, "a note with a worked pair stands after the last row and has no afterRow");
   return text === null || afterRow === null || pair === null || (pair && afterRow !== undefined) ? null : { text, ...(afterRow !== undefined && { afterRow }), ...(pair && { pair }) };
 }
 
-/**
- * Supplemental print faces are stored inside the owner's front-side JSON, which is preserved by the freeze.
- * They are separate from either regular face and are not new members of the topic.
- */
 const MAX_SUPPLEMENTAL_FACES = 4;
 
 function readSupplementalFaces(r: FieldReader, place: string, front: Fields, libraries: Libraries): SupplementalFace[] {
@@ -429,7 +370,6 @@ function readSupplementalFaces(r: FieldReader, place: string, front: Fields, lib
   return faces;
 }
 
-/** A render-only sheet that previews a supplemental face in each possible physical margin. */
 export function supplementalPreviewSheet({ id, topic, firstPage }: SnapshotSheet, face: SupplementalFace): SnapshotSheet {
   return { id: supplementalPreviewId(id, face.id), topic, firstPage, front: face.side, back: face.side };
 }
@@ -493,7 +433,6 @@ function readLinks(r: FieldReader, place: string, fields: Fields): string[] | nu
   return links.length > 0 && bad.length === 0 ? (links as string[]) : null;
 }
 
-/** Joins each sheet to its topic, in the order of the topics and of each topic's sheets. Every sheet is in exactly one. */
 export function joinTopics<S extends { id: string }>(r: FieldReader, topics: readonly ReadTopic[], sheets: readonly S[], knownSheets: ReadonlySet<string>): Map<string, S & { topic: SnapshotTopic }> {
   const owners = new Map<string, SnapshotTopic[]>();
   for (const { sheets: ids, ...topic } of topics) {
@@ -518,16 +457,8 @@ export function joinTopics<S extends { id: string }>(r: FieldReader, topics: rea
   return joined;
 }
 
-/**
- * `allowEmptySheets` reads a test-only snapshot (src/lib/workbook-v2-bank/freeze-level.ts, freezeTestLevel): its sheets,
- * and each topic's sheets, may be empty lists. Every workbook, publish and preview reader leaves it out, so a snapshot
- * with no sheets is never a book. A topic still may name only sheets the snapshot has.
- * `sealedProofSides` reads the snapshot of a book the native publisher already made, whose sides may be `proofOnly` with a
- * `presentationRecipeId` (SnapshotSide). Only readers of a stored book pass it (`STORED_BOOK`, workbook-v2-publish/replay.ts).
- */
 export interface SnapshotOptions { allowEmptySheets?: boolean; sealedProofSides?: boolean }
 
-/** Validates one raw sheet side against the same rules as `validateSnapshot`, returning any problems. */
 export function validateSnapshotSide(
   raw: unknown,
   side: Side,

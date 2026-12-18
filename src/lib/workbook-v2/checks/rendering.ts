@@ -1,5 +1,3 @@
-// What a typesetter must give for a book, before its content is checked. A renderer is code from outside the pure engine,
-// so a part that it does not give must be a problem of the book and not a hole in it.
 import type { PageModel } from "../contract";
 import { isRecord } from "../shapes/shape";
 import type { Rendering, Report } from "../renderer";
@@ -10,7 +8,6 @@ const isBytes = (value: unknown): value is Uint8Array => value instanceof Uint8A
 const listOf = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const hasSheet = (list: unknown, sheet: number) => listOf(list).some((entry) => typeof entry === "object" && entry !== null && "sheet" in entry && entry.sheet === sheet);
 
-/** Whether a report of a text has every part. A part that is no number passes here, and no check that compares it passes. */
 function isText(value: unknown): boolean {
   if (!isRecord(value)) return false;
   const numbers = (of: unknown, names: readonly string[]) => isRecord(of) && names.every((n) => typeof of[n] === "number");
@@ -20,7 +17,6 @@ function isText(value: unknown): boolean {
 
 const told = (problems: readonly string[]): string[] => problems.map((what) => `The typesetter ${what}.`);
 
-/** What the images of some pages must be, before they are read. */
 export function checkImageFiles(pages: readonly PageModel[], given: unknown): string[] {
   const images = listOf(given);
   const count = images.length === pages.length ? [] : [`must give one image for each of the ${pages.length} pages, and it gave ${images.length}`];
@@ -39,7 +35,6 @@ export function checkRendering(pages: readonly PageModel[], drawn: Rendering): s
   return renderingProblems(pages, drawn).map((p) => p.problem);
 }
 
-/** The same problems, each with the page that it names, or null for a problem of the whole drawing. */
 export function renderingProblems(pages: readonly PageModel[], drawn: Rendering): { page: PageModel | null; problem: string }[] {
   const whole = (problem: string) => ({ page: null, problem });
   const images = listOf(drawn.images);

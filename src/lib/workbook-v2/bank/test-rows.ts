@@ -1,9 +1,3 @@
-// Test rows (UNI-313): the questions of the placement test that a topic of a bank snapshot holds. A test row is either
-// a shape row (a shape and its limits), whose every answer the shape computes twice as every v2 row is checked (the
-// answer, then solveAgain on the rows the page prints), or one question with no shape yet, whose answer two people
-// entered with the same result. A question is known by what the child sees: the rows it prints, with no space, so two
-// rows that print the same question give one question. Workbook word sheets never supply test rows. A standalone
-// entered placement story can use the ordered solution-pair form.
 import { MAX_ANSWER_DIGITS } from "./answer-limits";
 import { answerLine, greatestCommonDivisor, type Answer, type AnswerKind, type Face } from "../contract";
 import { questionRows } from "../checks/printed-answers";
@@ -21,7 +15,6 @@ import { numberResponse, readNumberResponse, type NumberResponse } from "./numbe
 import { pairCoordinate } from "./pair-response";
 import { placementPrompt, readPromptStyle, type PromptStyle } from "./placement-prompt";
 
-/** The answer forms and box counts of a test question. */
 export const TEST_FORMS = ["number", "fraction", "quotient_remainder", "mixed_number", "solution_pair", "solution_triple", "collected_polynomial", "complete_factorization"] as const;
 export type TestForm = (typeof TEST_FORMS)[number];
 const BOXES: Readonly<Record<TestForm, number>> = { number: 1, fraction: 2, quotient_remainder: 2, mixed_number: 3, solution_pair: 2, solution_triple: 3, collected_polynomial: 1, complete_factorization: 1 };
@@ -36,7 +29,6 @@ const FORM_WORDS: Readonly<Record<TestForm, string>> = {
   solution_triple: "an ordered solution triple in x, y and z boxes",
 };
 
-/** The answer kinds that are numbers. A topic whose rows give any other kind teaches an expression skill. */
 export const NUMERIC_ANSWER_KINDS: ReadonlySet<AnswerKind> = new Set(["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "signed-number"]);
 const COLLECTED_POLYNOMIAL_SHAPES = new Set([
   "alg.collect-terms", "poly.expand-product", "alg.multiply-monomials", "alg.power-monomials", "poly.expand-identity", "poly.expand-forms", "poly.divide-monomial",
@@ -46,31 +38,24 @@ const COMPLETE_FACTORIZATION_SHAPES = new Set([
 ]);
 const ONE_BOX_KINDS: ReadonlySet<AnswerKind> = new Set(["whole-number", "digit", "decimal", "signed-number"]);
 
-/** The most questions that one shape row gives the test. One wide row may give all the questions of a topic. */
 export const ROW_QUESTIONS = 30;
 
-/** One answer of a question with no shape, and the person who entered it. */
 export interface TestEntry { by: string; answer: string[] }
 interface TestRowBase {
   id: string;
   form: TestForm;
-  /** For fractions and mixed numbers: the fraction must be in lowest terms for placement credit. */
   lowestTerms?: boolean;
-  /** The workbook skill (a shape id of the topic's sheets) that a numeric row of an expression topic stands for. */
   standsFor?: string;
-  /** The sheet of the topic the row was taken from, when it was taken from one. Never a sheet of word problems. */
   fromSheet?: string;
 }
 export interface ShapeTestRow extends TestRowBase { shape: string; limits: unknown; response?: NumberResponse; promptStyle?: PromptStyle }
 export interface EnteredTestRow extends TestRowBase {
   prompt: string;
   entries: TestEntry[];
-  /** Standalone placement prose with explicit x and y, independently checked like other entered rows. */
   presentation?: "story";
 }
 export type TestRow = ShapeTestRow | EnteredTestRow;
 
-/** One checked test question. `key` is what the child sees, with no space: two questions with one key are one question. */
 export interface CheckedTestQuestion { id: string; prompt: string; key: string; form: TestForm; boxes: string[]; lowestTerms: boolean; presentation?: "story" }
 export type CheckedRow = { ok: true; questions: CheckedTestQuestion[] } | { ok: false; problem: string };
 
@@ -81,12 +66,10 @@ const WHOLE = /^\d+$/;
 const NUMBER = /^-?\d+(\.\d+)?$/;
 export { MAX_ANSWER_DIGITS } from "./answer-limits";
 
-// Placement-only questions use the checkable shape contract without joining the workbook bank.
 const testShape = (id: string, shapes: ShapeLibrary): Shape | undefined =>
   shapes.get(id) ?? [placementAlgebra, placementFactoring].find(shape => shape.id === id);
 
 export const isShapeRow = (row: TestRow): row is ShapeTestRow => Object.hasOwn(row, "shape");
-/** What a child sees, as a key: the text with no space. */
 export const seenKey = (prompt: string): string => prompt.replace(/\s+/g, "");
 
 function readEntry(r: FieldReader, place: string, raw: unknown, index: number): TestEntry | null {
@@ -152,7 +135,6 @@ function readTestRow(r: FieldReader, place: string, raw: unknown, index: number,
   return { id, prompt, entries: entries as TestEntry[], form, ...common, ...(presentation && { presentation }) };
 }
 
-/** The test rows of a topic, read for their form only (checkedRow checks their answers), or null after a problem. */
 export function readTestRows(r: FieldReader, place: string, raw: unknown, shapes: ShapeLibrary): TestRow[] | null {
   if (!Array.isArray(raw)) {
     r.problem(place, "test must be a list of test rows");
@@ -164,7 +146,6 @@ export function readTestRows(r: FieldReader, place: string, raw: unknown, shapes
   return r.problems.length > before ? null : (rows as TestRow[]);
 }
 
-/** The boxes of an answer in a form, or why the answer does not take the form. */
 function boxesOf(values: readonly string[], form: TestForm, lowestTerms: boolean): string[] | string {
   if (form === "complete_factorization") {
     return values.length === 1 && isCompleteFactorizationKey(values[0]) ? [values[0]] : "which is not one complete factorization";
@@ -181,7 +162,6 @@ function boxesOf(values: readonly string[], form: TestForm, lowestTerms: boolean
   if (values.length !== BOXES[form] || (form === "number" ? !NUMBER.test(first) : !values.every((value) => WHOLE.test(value)))) {
     return `which is not ${FORM_WORDS[form]}`;
   }
-  // A longer answer could never be typed on the test pad.
   if (values.some((box) => box.replace(/\D/g, "").length > MAX_ANSWER_DIGITS)) return `which has more than ${MAX_ANSWER_DIGITS} digits in a box, more than the test pad takes`;
   if (form === "mixed_number") {
     const [whole, top, bottom] = [Number(first), Number(second), Number(third)];
@@ -195,7 +175,6 @@ function boxesOf(values: readonly string[], form: TestForm, lowestTerms: boolean
   return [...values];
 }
 
-/** The texts of the boxes of a shape's answer in a form, or null when the answer does not take the form. */
 function shapeValues({ parts }: Answer, form: TestForm, shapeId: string, question: unknown): string[] | null {
   if (form === "collected_polynomial" || form === "complete_factorization") {
     return parts.length === 1 && parts[0].kind === "simplified-expression" ? [parts[0].value] : null;
@@ -206,8 +185,6 @@ function shapeValues({ parts }: Answer, form: TestForm, shapeId: string, questio
   if (form === "number") {
     if (parts.length !== 1) return null;
     const [part] = parts;
-    // The authored division-only literal equations can ask for a number.
-    // A parameterized equation stays symbolic even when its parameters cancel.
     const numericLiteral = shapeId === "eq.literal" && part.name === "x" && part.kind === "simplified-expression"
       && isRecord(question) && typeof question.equation === "string" && /^x\/[2-9]=(?:[1-9]|1[0-2])$/.test(question.equation);
     return ONE_BOX_KINDS.has(part.kind) || numericLiteral ? [part.value] : null;
@@ -222,7 +199,6 @@ function shapeValues({ parts }: Answer, form: TestForm, shapeId: string, questio
   return parts.length === 2 && quotient.name === "quotient" && remainder.name === "remainder" ? [quotient.value, remainder.value] : null;
 }
 
-/** The rows that the page prints for a question: in the first place of the first template that takes it. */
 function printedRows(face: Face, answer: Answer, templates: ReadonlyMap<string, PageTemplate>): string[] | null {
   for (const template of templates.values()) {
     for (const place of [...template.sides.front.places, ...template.sides.back.places]) {
@@ -232,7 +208,6 @@ function printedRows(face: Face, answer: Answer, templates: ReadonlyMap<string, 
   return null;
 }
 
-/** Up to ROW_QUESTIONS different questions of the limits, the same ones for the same limits whatever the row. */
 function sampleOf(shape: Shape, limits: unknown): unknown[] {
   if (shape.list) return shape.list(limits).slice(0, ROW_QUESTIONS);
   const found = new Map<string, unknown>();
@@ -290,11 +265,6 @@ function checkedEnteredRow(row: EnteredTestRow): CheckedRow {
   }] };
 }
 
-/**
- * The checked questions of a test row, or why its answers are not checked: a shape answer that a second computation does
- * not give back, an answer that is not in the row's form, or an entered answer that does not come from two different
- * people with the same result. A row that names a word problem or an unknown shape is refused by readTestRows.
- */
 export function checkedRow(row: TestRow, shapes: ShapeLibrary, templates: ReadonlyMap<string, PageTemplate> = TEMPLATES): CheckedRow {
   if (row.form === "collected_polynomial" && (!isShapeRow(row) || !COLLECTED_POLYNOMIAL_SHAPES.has(row.shape))) {
     return { ok: false, problem: "a collected polynomial requires an eligible printed shape" };

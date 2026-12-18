@@ -1,4 +1,3 @@
-// Resource article: /resources/bc-fsa-grade-4-and-7
 import Link from "next/link";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";

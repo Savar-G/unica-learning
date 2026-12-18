@@ -13,7 +13,6 @@ import { generatedDayTime } from "./workbook-feedback-check";
 import { reviewMasteryStep } from "./workbook-review-level";
 import { interestEligible, interestShareProblems } from "./workbook-personal-items";
 
-// A bounded counting seam isolates contract selection. Real seeded samples prove the physical fit separately.
 const capacityFit: FitCheck = { fits: async page => page.questions.length <= (page.type === "warm-up" ? 12 : 10)
   ? { ok: true } : { ok: false, problems: [{ question: null, reason: "test page capacity" }] } };
 
@@ -75,7 +74,6 @@ it("keeps the interest share when capacity adds and replaces story questions", a
     instructions: { version: 1, startLevel: "U19", teachMore: ["6.4", "6.13"], teachLess: [], addReview: ["5.2", "5.7", "5.15", "5.19"], difficulty: null } });
   if (!placed.ok) throw new Error(placed.reason);
   let token = 0;
-  // Five days retain the original 11/24 interest-share failure; later contracts have their own ten-day check.
   const plan = { ...placed.plan, days: placed.plan.days.filter(d => [1, 2, 3, 4, 5].includes(d.day)) };
   const generated = await generateWorkbook({ ...input, plan }, { fit: capacityFit,
     ai: fakeAiClient({ answer: fakeWorkbookItems }), solver: keySolver(), qrToken: () => `token-${String(++token).padStart(12, "0")}`,
@@ -140,7 +138,6 @@ it.each([[2, 1], [6, 2]])("keeps three distinct divisibility Challenge contracts
 
 it("fills all ten U19 days with approved contracts and distinct own-step Challenge questions", async () => {
   const input = customInput(["5.2", "5.7", "5.15"], Array.from({ length: 10 }, (_, i) => i + 1));
-  // Page 6 also holds the five Friday checks, three Challenge cards and four unit checks.
   const prepared = await prepareWorkbookCapacity(input, { fits: async page => page.questions.length <= (page.content?.kind === "day" && page.content.page === 6 ? 14 : page.type === "warm-up" ? 12 : 10)
     ? { ok: true } : { ok: false, problems: [{ question: null, reason: "test page capacity" }] } });
   const missing = prepared.days.flatMap(day => day.pages.flatMap(page => Object.entries(page.itemContracts ?? {}).flatMap(([slot, c]) =>
@@ -159,7 +156,6 @@ it("fills all ten U19 days with approved contracts and distinct own-step Challen
 });
 
 it("keeps the distinct angle task beside its method when practice uses compact reminders", async () => {
-  // Earlier examples must consume the description forms so Day 5 exercises a numeric angle example.
   const source = customInput(["5.2", "5.7", "5.15"], [1, 2, 3, 4, 5]);
   const input = { ...source, plan: { ...source.plan, days: source.plan.days.map(d => ({ ...d,
     pages: d.pages.map(p => d.day === 5 && p.type === "practice" ? { ...p, compactPanel: true } : p) })) } };

@@ -1,4 +1,3 @@
-// Next's offline Google CSS responses use the same Latin files shipped with the design system.
 const responses = {};
 for (const [family, weight, file] of [
   ["Caveat", "600", "Caveat"], ["Gochi Hand", "400", "GochiHand"],
