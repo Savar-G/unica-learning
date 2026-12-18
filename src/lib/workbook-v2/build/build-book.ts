@@ -19,6 +19,7 @@ import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
 import { fitDrawnWorkbookPages } from "../layout/row-fit";
 import { levelFivePages } from "../layout/level-five-pages";
+import { levelSixPages } from "../layout/level-six-pages";
 import { referenceAlignedSheets } from "../layout/reference-label-gap";
 import { sourceLibrary } from "../layout/source-layout";
 import { TEMPLATES } from "../layout/templates";
@@ -26,7 +27,7 @@ import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, historyKey, seenPhrasingIds, type BookHistory } from "./book-history";
-import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
+import { bookInputHash, LEVEL_5_PAGE_LAYOUT, LEVEL_6_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { authoredExampleKeys } from "./content-examples";
 import { heldQuestions, type HeldQuestions } from "./held-questions";
@@ -252,6 +253,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const openers = levelFive ? levelFivePages(sheets, library, sourceContent ? undefined : wholeLevel) : null;
   if (openers?.problems.length) return stop(openers.problems);
   const presented = openers ? openers.sheets
+    : book.pageLayout === LEVEL_6_PAGE_LAYOUT ? levelSixPages(sheets)
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
   const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
