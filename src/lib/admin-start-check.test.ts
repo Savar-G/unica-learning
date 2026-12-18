@@ -196,7 +196,9 @@ describe("which test the line follows", () => {
     expect(await startCheck(KID)).toBe("check");
     database({ [KID]: { start: true, tests: [{ ...warning, outcome: "written" }, ...older, cutoff] } });
     expect(await startCheck(KID)).toBe("check");
-    expect(orders).toEqual(["completed_at.asc,id.asc", "completed_at.asc,id.asc"]);
+    expect(orders).toEqual([
+      "completed_at.asc,id.asc", "completed_at.asc,id.asc", "completed_at.desc.nullslast,id.desc",
+    ]);
   });
   it("predicts a start only when v2 Prepare is enabled for that family", async () => {
     const kids = { [KID]: { tests: [{ at: OLD, result: CHILD_380, outcome: "not-test-family" }] } };
