@@ -5,7 +5,6 @@ import type { ItemPlace, PageTemplate, TemplateSide } from "./templates";
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6;
 
 export const DENSE_FRACTION_PANEL_HEIGHT = 47;
-/** The panel of a worked story: two lines of story, its method, then the sum with its answer sentence. */
 export const STORY_PANEL_HEIGHT = 99;
 const PANEL_HEIGHTS = { fact: 57, fraction: 67, "dense-fraction": DENSE_FRACTION_PANEL_HEIGHT, story: STORY_PANEL_HEIGHT } as const;
 export type CompactPanel = keyof typeof PANEL_HEIGHTS;

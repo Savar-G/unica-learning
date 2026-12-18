@@ -58,7 +58,6 @@ function reached(ready: ReturnType<typeof deferred>, job: Promise<unknown>, step
   return Promise.race([ready.promise, job.then(() => { throw new Error(`publish finished before ${step}`); })]);
 }
 
-/** A drawing that loses one printed text, as a page with a character that the PDF does not name. */
 const brokenDrawing = () => fakeRenderer({ render: (out) => { out.texts = out.texts.slice(1); } });
 
 async function seedLegacyEvidence(fake: ReturnType<typeof fakeSupabase>) {
@@ -116,7 +115,6 @@ describe("the v2 book job", () => {
     }));
     expect(firstBook.history).toMatchObject({ childId: CHILD, exposures: [] });
     expect(secondBook.history?.exposures).toEqual(expect.arrayContaining([
-      // The fixture prints division checks since its facts sheets met the new-book rules (c72088321).
       expect.objectContaining({ shape: "div.check" }),
     ]));
     expect(secondBook.history?.lastAttempts).toHaveLength(4);
@@ -138,7 +136,6 @@ describe("the v2 book job", () => {
     expect(books).toHaveLength(3);
   });
 
-  // Shared workbook rules (2026-12-13): reserve a distinct Solution on the first story page.
   it.each([
     ["V6D 1D1", "CA", "US", "toonie-savings", "nickels-to-pennies", "centimetres"],
     ["02139", "US", "CA", "nickels-to-pennies", "toonie-savings", "inches"],
@@ -207,7 +204,6 @@ describe("the v2 book job", () => {
     expect(stories.map(({ questionId }) => questionId)).toContain("toonie-savings");
     expect(stories.map(({ questionId }) => questionId)).not.toContain("nickels-to-pennies");
 
-    // This control tests a new math-only book, with distinct arithmetic under the shared workbook rules.
     const { format, id, level, sheets, topics } = FULL_BOOK_SNAPSHOT;
     const firstTwo = sheets.slice(0, 2);
     const math = { format, id, level, sheets: firstTwo, topics: [{ ...topics[0], sheets: firstTwo.map(sheet => sheet.id) }] };
@@ -436,7 +432,6 @@ describe("the v2 book job", () => {
 
   it.each([["line", "bracket"], ["bracket", "line"]] as const)("keeps division exposure from %s to %s while checking the printed form", async (before, after) => {
     const variant = (form: typeof before) => {
-      // Shared workbook rules (2026-12-13): retain unused operands for the first Solution.
       const { sheets, topics, ...source } = FULL_BOOK_SNAPSHOT;
       const first = sheets[0];
       const front = {
@@ -507,7 +502,6 @@ describe("the v2 book job", () => {
     const store = v2PublishStore(fake.db);
     const files = v2Files(fake.db);
     const lowReady = deferred(), releaseLow = deferred(), retryReady = deferred(), releaseRetry = deferred();
-    // The book is drawn before its reservation, so each job stops at its first upload.
     const pause = (ready: ReturnType<typeof deferred>, release: ReturnType<typeof deferred>): typeof files => {
       let uploads = 0;
       return { ...files, put: async (file) => {
@@ -746,7 +740,6 @@ describe("the v2 book job", () => {
     expect(store.tables.allocations).toHaveLength(0);
     expect(store.tables.books).toHaveLength(0);
     expect(files.files.size).toBe(0);
-    // The key and the attempts stay free for the corrected book.
     const d = deps(store, files, { seed: "b", historyWriter });
     await expect(publishV2Book(d, request())).resolves.toMatchObject({ status: "published" });
     expect(d.opened()).toBe(1);
@@ -766,10 +759,8 @@ describe("the v2 book job", () => {
     const { store, files } = memory();
     await expect(publishV2Book(deps(store, files), book(1))).resolves.toMatchObject({ status: "published" });
     const before = [...files.files.keys()];
-    // The plan of a book and its repeat check decide with the same rules, so only a fault can make them differ: the check is given one.
     repeatFault.rule = "better complete question assignment";
     const refused = await publishV2Book(deps(store, files, { seed: "b" }), book(2)).finally(() => { repeatFault.rule = null; });
-    // The planner accepts this repeat, and the check of the finished book refuses it.
     expect(refused).toMatchObject({ status: "failed", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]) });
     expect(store.tables.allocations).toHaveLength(1);
     expect([...files.files.keys()]).toEqual(before);
@@ -1296,7 +1287,6 @@ describe("a paced book through the publish job", () => {
     expect(store.tables.allocations).toHaveLength(1);
     expect(store.tables.books).toHaveLength(0);
     expect(files.files.size).toBe(0);
-    // Both volumes passed every check in memory before the store was asked for the pair.
     expect(d.opened()).toBe(2);
   });
 

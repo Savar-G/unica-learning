@@ -61,8 +61,6 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
     const { sheet } = entry;
     const items = orderMixedFractionPractice(entry);
     const opener = planned[i - 1]?.sheet.topic.id !== sheet.topic.id;
-    // A page that opens its topic and has no panel of its own gets a Solution above the same questions, in any book and
-    // also when the child meets it for the first time.
     const opened = (side: Side, value: SnapshotSide): SnapshotSide => {
       if (!levelSheets || !opener || side !== "front" || value.template.sides.front.example) return value;
       const id = OPENER_OF[value.template.id];

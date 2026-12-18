@@ -11,7 +11,6 @@ import { fourEquations, threeEquations } from "../testing/registrations/system-l
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { WORKSHEET_EQUALS_RIGHT_BEARING } from "./worksheet-math-ink";
 
-/** A new book works a different system above the practice one, so each row lists a spare. */
 const spareSystems: Record<number, string[]> = {
   2: ["x+y=9", "x-y=3"],
   3: ["x+y+z=9", "x-y+z=5", "x+y-z=3"],
@@ -87,13 +86,11 @@ describe("subtraction and substitution guides", () => {
   });
 
   it("fits a three-variable elimination frame in each of the three review slots", () => {
-    // Each face takes its own systems, with enough to choose from: a book never prints a system twice.
     const solved = [[1, 2, 3], [2, 3, 4], [3, 4, 1], [4, 1, 2], [2, 5, 3], [5, 2, 4], [3, 3, 5], [4, 4, 2]];
     const all = solved.map(([x, y, z]) => [`x+2y+3z=${x + 2 * y + 3 * z}`, `2x+3y+3z=${2 * x + 3 * y + 3 * z}`, `4x+y+3z=${4 * x + y + 3 * z}`]);
     const side = (id: string, systems: string[][]) => ({ template: SYSTEM_REVIEW, instruction: "Eliminate z from both pairs.", rows: [
       { id, items: 3, shape: "system.linear", limits: { guide: "eliminate-z", systems } },
     ] });
-    // The review follows the sheet that works the form, as the same rules ask: three review slots leave no room for a Solution.
     const review = { id: "review", firstPage: 143, front: side("eliminate-front", all.slice(0, 4)), back: side("eliminate-back", all.slice(4)) };
     const result = planBook({ snapshot: {
       ...guidedSnapshot, topics: [{ ...snapshot.topics[0], sheets: ["systems", "review"] }], sheets: [...guidedSnapshot.sheets, review],
@@ -213,7 +210,6 @@ describe("systems with labelled answer boxes", () => {
 
     const renamed = ["2a+b=8", "a-b=1"];
     const front = side("renamed", renamed);
-    // This check reads the names of one fixed system, so the row lists that system alone.
     const sides = { ...snapshot.sheets[0], front: { ...front, rows: front.rows.map(row => ({ ...row, limits: { systems: [renamed] } })) } };
     const proof = planBook({ snapshot: { ...snapshot, sheets: [sides] }, book: {
       bookId: "renamed-system-book", childId: "test-child",

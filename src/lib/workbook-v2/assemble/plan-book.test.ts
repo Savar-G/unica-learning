@@ -182,7 +182,6 @@ describe("a book that ends its level", () => {
     expect(built).toMatchObject({ status: "failed", findings: [expect.objectContaining({ check: "level", rule: "pages-a-day" })] });
   });
 
-  /** Every fifth sheet again, from a child who met all the others. */
   const again = (from: number, to?: number): QueueEntry[] =>
     lateStartQueue(from, to).filter((_, i) => i % 5 === 2).map(({ sheetId }) => ({ sheetId, attempt: 2, reason: "repeat" }));
 
@@ -201,7 +200,6 @@ describe("a book that ends its level", () => {
     expect(takesWholeQueue(positionOf(repeats), repeats)).toBe(true);
     expect(takesWholeQueue(positionOf([...repeats, ...lateStartQueue(20)]), repeats)).toBe(false);
     expect(takesWholeQueue(positionOf(lateStartQueue(20)), lateStartQueue(20))).toBe(false);
-    // With new sheets left, the same repeats start a book that goes on with them.
     const onward = plan([...again(1, 4), ...lateStartQueue(5)], 9, 46);
     if (!onward.ok) throw new Error(onward.problems.join("\n"));
     expect(onward.request.sheets.slice(7, 10).map((s) => s.attempt)).toEqual([2, 1, 1]);

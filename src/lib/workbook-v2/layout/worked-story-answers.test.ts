@@ -22,7 +22,6 @@ describe("worked story answers across the repeated topics", () => {
     return `${side(solver.left)} ${solver.op} ${side(solver.right)}`;
   };
 
-  // The kind of a sum: its operation, and whole numbers, fractions with equal or different bottoms, or both kinds of number.
   const kindOf = (line: string) => {
     const [, left, sign, right] = /^(\S+) ([+×÷]) (\S+)/.exec(line)!, bottoms = [left, right].map(number => number.split("/")[1]);
     return [sign, bottoms.every(bottom => !bottom) ? "whole" : bottoms.some(bottom => !bottom) ? "fraction and whole" : bottoms[0] === bottoms[1] ? "same bottoms" : "other bottoms"].join(" ");

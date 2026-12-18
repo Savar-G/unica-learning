@@ -56,9 +56,6 @@ function tampered(write: SnapshotWrite, kind: SnapshotItemKind, change: (item: S
 }
 
 freezeContract((makeStore) => {
-  // This proves the app's side only. The database function that writes a real freeze (bank_freeze_level_v2) builds the level
-  // header itself from id, name and groups, so it refuses a level with content rules until it also reads
-  // bank_levels.config -> 'draft' -> 'contentRules', where the import puts them.
   it("app side only, not the database function: keeps the content rules of a version from import to freeze to read", async () => {
     for (const contentRules of [undefined, "source-content-v1"]) {
       const { store } = makeStore();

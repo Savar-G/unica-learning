@@ -39,8 +39,6 @@ const questions = [
     ],
   },
 ];
-// A book never prints a story twice (rules for every workbook, 2026-12-13): the back face takes its own operands,
-// chosen to give the same three answers, and the front row lists one spare for the topic opener's worked story.
 const sameAnswers = (id: string, source: (typeof questions)[number], operands: string[]) =>
   ({ ...source, id, solver: { rational: { ...source.solver.rational, operands } } });
 const backQuestions = [

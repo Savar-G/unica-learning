@@ -50,7 +50,6 @@ function withSolution() {
 
 describe("full-width expression worksheets", () => {
   it("spreads full and partial sides with separate writing space and one scan reach per answer", () => {
-    // Shared workbook rules (2026-12-13) put a Solution on a new opener. This fixture checks the original practice geometry.
     const plan = planBook({ snapshot, book: {
       bookId: "expression-book", childId: "test-child",
       sheets: [{ sheetId: "practice-sheet", attempt: 1, qr: { front: "front", back: "back" } }],
@@ -125,7 +124,6 @@ describe("full-width expression worksheets", () => {
     const [opener] = withSolution().sheets;
     const distinctBack = ["(1/5 + 1/3) × 3/4", "(1/2 + 1/9) ÷ 2/3", "(5/6 - 1/3) × 3/5",
       "(3/5 - 1/5) × (1/2 + 1/6)", "1/5 + (1/7 + 1/14) × 2/3", "4/5 - (1/2 - 1/6)"].sort();
-    // Shared workbook rules (2026-12-13): the first form has a Solution and the other side uses distinct exercises.
     const input = { ...snapshot, sheets: [{
       ...sheet,
       front: { ...opener.front, rowFit: "balanced" },
@@ -176,7 +174,6 @@ const factoringSnapshot = (template: string) => ({
     back: factoringSide("back-factors", template, ["2x^2-xy-y^2", "6x^2+4xy-2y^2"]),
   }],
 });
-// Shared workbook rules (2026-12-13) put a Solution on a new opener. These checks measure the historical key layout.
 const factoringPlan = (template: string) => planBook({ snapshot: factoringSnapshot(template), book: {
   bookId: "factoring-sample-book", childId: "test-child",
   sheets: [{ sheetId: "practice-sheet", attempt: 1, qr: { front: "front", back: "back" } }],

@@ -13,10 +13,6 @@ import { notationText } from "../notation";
 export const WORKBOOK_CONTENT_RULES = "source-content-v1" as const;
 export type WorkbookContentRules = typeof WORKBOOK_CONTENT_RULES;
 
-/**
- * The content rules of the books made from one version of a level: the ones its snapshot names. A version that names none
- * was written before the rules, so its books keep the old ones. A saved book carries the rules it was made with.
- */
 export const contentRulesFor = (version: { name?: unknown; contentRules?: unknown } | null | undefined): WorkbookContentRules | undefined =>
   version?.contentRules === WORKBOOK_CONTENT_RULES ? WORKBOOK_CONTENT_RULES : undefined;
 
@@ -67,7 +63,6 @@ function rewriteParts(face: Face, rewriteOnly = true) {
   }));
 }
 
-/** Each missing-numerator prompt has its own identity, including inside a paired or triple rewrite. */
 export function printedExerciseKeys(face: Face, shape: string, question: unknown): string[] {
   const rewrites = rewriteParts(face);
   if (rewrites.length) return rewrites.map(({ numerator, denominator, target }) => `${numerator}/${denominator}=□/${target}`);
@@ -123,7 +118,6 @@ export function linkedRewriteProblems(sheet: SnapshotSheet, items: readonly Book
   });
 }
 
-/** Uses the printed arithmetic so compatible shapes and guided and plain sums share an identity. */
 export function printedExerciseKey(face: Face, shape: string, question: unknown): string {
   if (face.kind === "bracket") return `${face.inside}÷${face.outside}`;
   if (face.kind === "fields") return canonicalJson(["fields", face.prompt, face.rows.map(row => row.label)]);
@@ -139,7 +133,6 @@ export function printedExerciseKey(face: Face, shape: string, question: unknown)
   return `${shape} ${canonicalJson(question)}`;
 }
 
-/** LCM for adding, subtracting and rewrite work. Products require only the printed operand denominators. */
 export function exerciseDenominator(face: Face): number {
   if (face.kind === "story") {
     const fractions = face.tokens.filter(token => token.kind === "math").map(token => {
@@ -176,7 +169,6 @@ function skillProblem(topic: string, expression: string): string | null {
   }
 }
 
-/** Use the printed operands so n/n and a non-reduced whole-number factor are caught regardless of shape. */
 function unreducedFactor(expression: string): boolean {
   const factors = /(?:^|[ (])(?:[−-]?\d+ )?(\d+)\/(\d+)\s*×|×\s*\(?\s*(?:[−-]?\d+ )?(\d+)\/(\d+)/g;
   return [...expression.matchAll(factors)].some(([, a, b, c, d]) => {

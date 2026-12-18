@@ -41,7 +41,6 @@ const tokens = Array.from({ length: 8 }, (_, i) => `contract${String(i).padStart
 let built: BuiltBook;
 let allocation: Allocation;
 beforeAll(async () => {
-  // The Level 3 scope under D-347 keeps the existing mixed-form scan contracts.
   const planned = allocationOf(request({ snapshot: CONFORMANCE_SNAPSHOT }), { workbookId: WORKBOOK, qrTokens: tokens,
     allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT });
   if (!planned.ok) throw new Error(planned.problems.join("\n"));
@@ -306,7 +305,6 @@ describe("a question's box", () => {
 describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("scanning lines on the frozen Typst grid", () => {
   const fixed = (n: number) => ({ min: n, max: n });
   const base = scanConformanceRequest().snapshot as typeof import("./conformance-book.fixtures").CONFORMANCE_SNAPSHOT;
-  // The Level 3 scope under D-347 keeps the existing mixed-form scan contracts, as above.
   const input = request({ snapshot: {
     ...base,
     sheets: base.sheets.map(sheet => sheet.id !== "times-facts" ? sheet : {

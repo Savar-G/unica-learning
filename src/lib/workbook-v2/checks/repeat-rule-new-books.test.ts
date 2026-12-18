@@ -14,8 +14,6 @@ import { printedExerciseKeys, WORKBOOK_CONTENT_RULES } from "./content-rules";
 import { rowMembership } from "./membership";
 import { repeatFindings } from "./repeat-rule";
 
-// A repeated question is wrong only when its row had another one to ask. In a book on the content rules of new books, that
-// leaves out the questions that those rules forbid on the sheet and the exercises that the book prints elsewhere.
 const childId = "sample-child";
 const side = { instruction: "Work.", template: TEMPLATES.get("book-guided-fractions")! };
 
@@ -29,7 +27,6 @@ const terms = (id: string, ...expressions: string[]) => sheetOf(id, collectTerms
 const rewrites = (items: number, bottom: number, target: number) =>
   sheetOf("practice", SHAPES.get("frac.rewrite")!, { bottom: { min: bottom, max: bottom }, target: { min: target, max: target }, mode: "one" }, items);
 
-/** The items of a sheet that prints exactly these questions, however well a book chose them. */
 const printed = (sheet: SnapshotSheet, questions: readonly unknown[]): BookItem[] => {
   const [row] = sheet.front.rows;
   return sheetItems({ ...sheet, front: { ...sheet.front, rows: [{ ...row, shape: { ...row.shape, list: undefined, orderedRuns: () => [[...questions]] } }] } }, childId, 1);
@@ -75,7 +72,6 @@ describe("the repeat check of a book on the content rules of new books", () => {
     const rewrite = (top: number, bottom: number, target: number) => ({ operands: [{ top, bottom }], target });
     const usable = rewrites(1, 4, 8), one = printed(usable, [rewrite(1, 4, 8)]);
     expect(found([usable], one, seenBefore(...one), NEW)).toEqual([["unseen-first", "practice"]]);
-    // The one unseen question is 2/4 = □/8, which does not start in simplest form.
     const both = rewrites(2, 4, 8), all = printed(both, [rewrite(1, 4, 8), rewrite(3, 4, 8)]);
     expect(found([both], all, seenBefore(...all), NEW)).toEqual([]);
     expect(found([both], all, seenBefore(...all)).length).toBeGreaterThan(0);

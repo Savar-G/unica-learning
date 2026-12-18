@@ -16,17 +16,12 @@ type Mark = Awaited<ReturnType<MarkSource["marks"]>>[number];
 type Snapshot = ReturnType<typeof levelFiveRepeatsSnapshot> | ReturnType<typeof levelFiveStoriesSnapshot>;
 interface FirstBook {
   snapshot?: Snapshot;
-  /** The first sheet of Workbook 1. */
   start?: string;
-  /** The sheets of each book. The planner rounds an odd number up. */
   length?: number;
-  /** The mark of a question of a missed sheet, from its place on the sheet. Without one, every question is wrong. */
   mark?: (place: number) => Mark["firstTry"];
-  /** The pages of Workbook 1 that the family sent no photo of. */
   unscanned?: (sheetId: string, side: "front" | "back") => boolean;
 }
 
-/** A made-up child's first two Level 5 books, made the way the app makes them, after these sheets of Workbook 1 went wrong. */
 async function makeBooks(missed: readonly string[], { snapshot = levelFiveRepeatsSnapshot(), start, length = 11, mark = () => "wrong", unscanned = () => false }: FirstBook = {}) {
   const store = memoryPublishStore({ ...STORE_OPTIONS, numbers: {} }), files = memoryFiles(), results = memoryBookStore();
   results.tables.children.set(CHILD, PARENT);
@@ -70,7 +65,6 @@ async function secondBook(missed: readonly string[], setup?: FirstBook) {
   if (made.second.status !== "published") throw new Error(JSON.stringify(made.second));
   return { ...made, payload: made.store.tables.books[1].payload };
 }
-/** The printed Solution of the first page of this sheet, as its lines of text. */
 const solutionOf = (pages: readonly PageModel[], sheetId: string) => pages.findLast(page => page.sheetId === sheetId && page.side === "front")!
   .regions.filter(({ role }) => role === "example").flatMap(({ ink }) => ink).flatMap(mark => mark.kind === "text" ? [mark.text] : []).join(" ");
 
@@ -89,7 +83,6 @@ describe("Level 5 Workbook 2 after missed sheets", () => {
     expect(levelFivePageMeasurements(firstPages[0])).toMatchObject({ solution: true });
   }, 60_000);
 
-  // Workbook 1 ends in the middle of a topic, and nothing has to come back.
   it.each([
     ["five-long-division", 4, "five-opening"], ["five-mixed-division", 4, "five-multiply"], ["five-whole-stories", 6, "five-opening"],
     ["five-rewrite-one", 8, "five-opening"], ["five-rewrite-pair", 8, "five-multiply"], ["five-fraction-stories", 10, "five-opening"],

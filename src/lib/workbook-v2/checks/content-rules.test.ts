@@ -304,9 +304,7 @@ describe("workbook content rules", () => {
     expect(commonDenominatorLimit({ ...sheet("7-1", 1), maxCommonDenominator: 20 })).toBe(20);
   });
 
-  // .design/decisions.md, "Stored Solutions on new-rules Level 5 pages".
   describe("a stored Solution on a page of questions", () => {
-    /** One front with a stored Solution, and eight questions over 11 beside it. */
     const bookWith = (equation: string | null, childId = "sample", attempt = 1) => {
       const { snapshot, book } = regionalBook("5-2", "1/9 + 1/9 = 2/9");
       const [sheet] = snapshot.sheets;
@@ -338,7 +336,6 @@ describe("workbook content rules", () => {
       const equation = "3/11 + 5/11 = 8/11", worked = { equation, explanation: "Add the top numbers." };
       const clashes = (given: (child: string) => ReturnType<typeof bookWith>) =>
         children.flatMap(child => front(given(child)).questions.filter(question => sharesWithSolution(worked, question)));
-      // Without the Solution the same row asks such questions, so the row is able to clash.
       expect(clashes(child => bookWith(null, child)).length).toBeGreaterThan(0);
       expect(clashes(child => bookWith(equation, child))).toEqual([]);
     });

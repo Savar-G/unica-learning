@@ -22,7 +22,6 @@ it("avoids prior printed exercises on a child-scoped second selection and refuse
   const childId = "sample-child";
   const emptyHistory = { childId, selection: 2 as const, books: [], lastAttempts: [], seenPhrasings: [] };
   const preferred = sheetItems(sheet, childId, 2, bookExposure(emptyHistory).forSheet(sheet.id, 2), undefined, new Set());
-  // The earlier release offered just the run the second selection would prefer without any history.
   const earlier = { ...sheet, front: { ...sheet.front, rows: [{ ...row,
     shape: { ...shape, orderedRuns: () => [preferred.map(item => item.question)] },
   }] } };

@@ -329,21 +329,17 @@ function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash"
     && canonicalJson(a.allocation.volume ?? null) === canonicalJson(b.allocation.volume ?? null);
 }
 
-/** The whole book of a saved input, with every check of its questions, its pages and its drawing. */
 async function buildSaved(deps: JobDeps, saved: SavedInput, { book, pagesPerDay, volume }: Allocation["allocation"]): Promise<BuildResult> {
-  // A published book is a whole book: its page count, order and days are checked at the pages a day of its allocation.
   return buildBook(saved, await deps.renderer(), checksOf(saved, wholeBook(pagesPerDay, volume)), undefined, {
     ...(book.contentRules === undefined && { legacyContent: true as const }),
     approvedEarlierSheetRepeats: saved.approval?.repeatApproval?.occurrences,
   });
 }
 
-/** The build of a planned book before its keys are reserved: a book that a check refuses never holds a reservation. */
 async function buildPlanned(deps: JobDeps, { input, candidate }: InputPlan & { ok: true }, parentId: string): Promise<BuildResult> {
   const saved = parseSavedBook(input);
   if (!saved || typeof saved === "string") return { status: "failed", problems: [saved || SAVED_INPUT_CHANGED], findings: [] };
   const built = await buildSaved(deps, saved, candidate.allocation);
-  // The rows of the book have checks of their own. They throw here too, before the store saves anything. No check reads the number.
   if (built.status === "built") writeBook(built, { ...candidate, parentId, workbookNumber: 1 });
   return built;
 }

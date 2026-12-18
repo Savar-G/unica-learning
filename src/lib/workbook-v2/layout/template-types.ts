@@ -52,7 +52,6 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   endBlankLayout?: EndBlankLayout;
   fractionLayout?: true;
   leftAnchored?: true;
-  /** Only a book on the source content rules has it (source-layout.ts). Without it every position is the one of the books issued before them. */
   sourceLayout?: true;
 }
 

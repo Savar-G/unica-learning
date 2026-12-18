@@ -144,7 +144,6 @@ export async function planPace(request: PaceIntent, readHistory: () => Promise<P
   const bank = validateSnapshot(request.snapshot);
   if (!bank.ok) return invalid(...bank.problems);
   const history = await readHistory();
-  // Days that all fit come first, at every pace. Only when no pace has them may a book of the last repeats end on a short day.
   const whole = planAtPace(request, bank.snapshot, history, false);
   const short = whole.ok ? null : planAtPace(request, bank.snapshot, history, true);
   const plan = short?.ok ? short : whole;

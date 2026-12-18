@@ -89,8 +89,6 @@ export function rowTexts(row: SnapshotRow, template: PageTemplate, assigned?: As
   const printedAsFragments = INLINE_INK_SPACES.has(shape)
     || isGuidedFractionTemplate(template.id);
   const space = !listed && printedAsFragments ? shape.space?.(limits) : undefined;
-  // Each indexed question uses its actual fragment rectangles. A fixed seed only
-  // covers the whole printable range when the index itself fixes the printed form.
   const indexed = space?.seedIndependent && space.count <= MAX_EXACT_INK_CASES ? indexedInk(shape, space) : undefined;
   const exact = listed !== undefined || indexed !== undefined;
   const cases = listed ?? indexed ?? formsOf(shape, limits).map(({ question, answer }) => ({ face: fullest(shape.face(question), answer), answer }));

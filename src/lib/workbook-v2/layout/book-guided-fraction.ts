@@ -60,12 +60,8 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
   const numberInk = monoText(labelText, slot.x, axis + 4);
   const ink: Ink[] = [];
   const areas: (AnswerArea & { part: string })[] = [];
-  // In mixed practice leave the worked rewrite beside the response. A slightly wider
-  // final fraction bar takes up the difference between short and long prompts on the rail.
   const bar = rewriteAside ? terms.findLastIndex(term => term.kind === "fraction") : -1;
   const barExtra = bar >= 0 && rail !== undefined ? Math.max(0, rail - naturalAnswer + optical) : 0;
-  // Keep label positions and natural fraction widths. A left-anchored question starts beside its number and only its
-  // final box uses the rail. On the other pages the line that ends at the result does.
   const finalStart = rewriteAside || place.leftAnchored ? left : alignedLeft;
   let x = folds ? left : finalStart;
   for (const [i, term] of terms.entries()) {

@@ -98,7 +98,6 @@ it("reads early v2 page rows in the crop frame and refuses an explicit unsupport
 
 it("builds and stores a list from published v2 rows and resolves it with answer and time-capture boxes", async () => {
   const { store, files } = memory();
-  // Each side of this book has its own layout. Pages that look alike more than twice have no stored list.
   const result = await publishV2Book(deps(store, files), request({ snapshot: structuredClone(CONFORMANCE_SNAPSHOT) }));
   expect(result).toMatchObject({ status: "published" });
   const [{ payload }] = store.tables.books;

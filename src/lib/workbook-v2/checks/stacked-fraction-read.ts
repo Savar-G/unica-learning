@@ -38,8 +38,6 @@ export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Re
     const rewrite = readFractionTerms(ink.slice(aside + 1), blanks.filter(rect => rect.x >= right(ink[aside].rect)));
     if (main?.length !== 1 || rewrite?.length !== 1 || !main[0].endsWith("=□") || !rewrite[0].includes("□/") ||
         blanks.length !== 1 + (rewrite[0].match(/□/g)?.length ?? 0)) return null;
-    // The printed guide is beside the result. The independent solver reads the same
-    // equivalence as original expression, rewritten expression, then final answer.
     return [main[0].slice(0, -1), rewrite[0] + "=□"];
   }
   return readFractionTerms(ink, blanks);

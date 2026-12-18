@@ -9,7 +9,6 @@ function statesSolutionMethod(text: string): boolean {
 }
 
 export function solutionResultProblem(final: string, shape?: string, sum = false): string | null {
-  // An equivalent-fraction or improper-fraction question asks for its named form.
   if (shape?.startsWith("frac.rewrite") || shape === "frac.to-improper") return null;
   const fraction = /^(?:([-−]?\d+) )?([-−]?\d+)[/⁄](\d+)(?: [A-Za-z][A-Za-z .-]*)?$/.exec(final.trim());
   if (!fraction) return null;

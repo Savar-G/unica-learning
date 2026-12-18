@@ -24,15 +24,12 @@ function sharedInk(ink: PdfInk, rect: Rect): boolean {
 }
 
 function examplePage(level: string) {
-  // The same question form and page template at each level isolate the shared print styles.
   const data = structuredClone(snapshot);
   data.id = `shared-print-level-${level}`;
   data.level = { id: `level-${level}`, name: level };
   data.topics[0].code = `${level}-1`;
   data.sheets[0].front.template = "example-columns-2x3";
   data.sheets[0].front.rows[1].items = 2;
-  // One authored Solution for every level: Level 3 keeps the existing publisher's choice of worked question
-  // ("Level 3 publisher scope", 2026-12-14), and this test compares style, not which question each level works.
   Object.assign(data.sheets[0].front, { authoredExample: { equation: "23 × 4 = 92", explanation: "Multiply the ones, then the tens." } });
   const plan = planBook({ snapshot: data, book });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
@@ -59,7 +56,6 @@ describe.skipIf(skipTypstTests())("the shared worksheet style", () => {
             expect(marks.some(ink => ink.kind === "outline")).toBe(true);
             expect(marks.filter(ink => ink.kind === "text").map(ink => ink.text).join("")).toContain("Solution");
           }
-          // The topic code changes. Preserve its font and geometry in the comparison.
           return marks.map(ink => role === "heading" && ink.kind === "text" && sharedInk(ink, region.ink[0].rect)
             ? { ...ink, text: "" } : ink);
         });

@@ -55,7 +55,6 @@ export const placesBook = (): GoodBook => plannedBook({ snapshot: placesSnapshot
 export const inventedBook = (): GoodBook => plannedBook({ snapshot: inventedSnapshot, book: inventedRequest });
 
 export const inventedSnapshotFile = () => structuredClone(inventedSnapshot);
-/** Shared workbook rules (2026-12-13): the first story page has space for its distinct worked story. */
 export function inventedStoryOpener() {
   const snapshot = inventedSnapshotFile();
   const story = snapshot.sheets.find(sheet => sheet.id === "story-problems-1")!;
@@ -65,10 +64,6 @@ export function inventedStoryOpener() {
   } });
   return snapshot;
 }
-/**
- * The facts level for a new book. A new book prints each exercise once across the book and skips × 1, so its sheets use
- * the large practice pool of the current facts fixture (rules: .design/decisions.md, "Rules for every workbook, every level").
- */
 export const factsSnapshotFile = () => structuredClone(currentFactsSnapshot);
 
 export function inventedTopicSnapshot(): Snapshot {
@@ -89,7 +84,6 @@ export function exampleSheetInput(template = "example-columns-2x3"): BuildInput 
   return { snapshot, book: rawBook };
 }
 export const exampleSheetBook = (template = "example-columns-2x3"): GoodBook => plannedBook(exampleSheetInput(template));
-/** Shared workbook rules (2026-12-13): the opener has a worked Solution. A practice side may carry the note. */
 export function notePracticeInput(note?: Record<string, unknown>): BuildInput {
   const snapshot = structuredClone(rawSnapshot);
   const [{ front, back }] = snapshot.sheets;

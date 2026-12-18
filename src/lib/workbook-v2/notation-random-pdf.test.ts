@@ -27,8 +27,6 @@ describe.skipIf(skipTypstTests())("seeded notation in printed slots", () => {
   });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-  // UNI-356: no check of a painted extent, a tall sign or an exponent may refuse what the pinned Typst draws. At least
-  // 1,000 random notations of every kind (seed 356), each alone in its slot in the three roles, pass where they fit.
   it("passes the PDF check for 1,000 random notations of every kind that fit their slot, with seed 356", async () => {
     const notations = fc.sample(nested(3), { numRuns: 3000, seed: 356 }).filter((n) => read(n).ok);
     const refused: string[] = [];

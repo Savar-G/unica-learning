@@ -30,7 +30,6 @@ const PAGES_A_DAY = 4;
 const TITLES = { source: "Source", layout: "Layout", level: "Level" } as const;
 
 async function goldenBook(child: "weak" | "strong"): Promise<BookCheckInput> {
-  // Shared workbook rules (2026-12-13) apply to new content. The golden input replays an earlier history.
   const plan = planBook(goldenInput(SYNTHETIC_LEVELS[0], child), undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   return bookCheckInput(plan, await fakeRenderer().render(plan.pages), wholeBook(PAGES_A_DAY), SHAPES);
@@ -473,7 +472,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
 
   it("stops a page that prints another template than the plan of its side, though the page breaks no page rule", async () => {
     const planOf = (template: string) => {
-      // The historical facts level, planned under its own rules as in testing/sample.ts.
       const plan = planBook(shortFactsInput(template), undefined, undefined, { legacyContent: true });
       if (!plan.ok) throw new Error(plan.problems.join("\n"));
       return plan;
@@ -490,7 +488,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
   });
 
   describe("each question in the place of its planned template", () => {
-    // These check page places on the historical facts level, planned under its own rules as in testing/sample.ts.
     const HISTORICAL = { legacyContent: true } as const;
     const plannedOf = (input: BuildInput, templates?: TemplateLibrary) => {
       const plan = planBook(input, SHAPES, templates, HISTORICAL);
@@ -622,7 +619,6 @@ describe("the order of the pages and the place of a typesetter's page", () => {
         steps: [{ text: "Subtract the first equation from the other two.", marks: [] }, { text: "8, 2, 3", marks: [] }],
       });
       expect(ink.flatMap(mark => mark.kind === "text" ? [mark.text] : [])).toEqual([
-        // "Solution equation separators" (2026-12-13): independent equations are parted by a visible dot.
         "Solution", "x+2y+3z=21  ·  2x+3y+3z=31  ·  4x+y+3z=43",
         "Subtract the first equation from the other two.", "x = 8  ·  y = 2  ·  z = 3",
       ]);

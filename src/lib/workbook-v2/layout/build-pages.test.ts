@@ -29,7 +29,6 @@ import { GUIDED_FRACTION_TEMPLATE } from "./guided-fraction";
 import { fitProblem, LAYOUTS, needsOf, questionText, sidePlaces, TEMPLATES, type ColumnPlace, type ItemPlace } from "./templates";
 import { LINE_BOX_EMS, PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
-// The shared workbook rules (2026-12-13) require identity-free facts and disjoint printed exercises.
 const factsSnapshot = identityFreeFactsSnapshot();
 
 const pages = () => goodPages();
@@ -164,8 +163,6 @@ describe("the two pages of a sheet", () => {
     };
     const book = structuredClone(factsRequest);
     book.sheets[0].attempt = 2;
-    // Rules for every workbook, every level (2026-12-13) need a wider fact range than this historical facts level has.
-    // This check reads the footer alone.
     const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     expect(texts(one(plan.pages[0], "footer"))).toEqual(["Page 121 · #2"]);
@@ -369,8 +366,6 @@ describe("the templates of tokens", () => {
       side.rows[0].items = count;
     }
     const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], startsDay: true }] };
-    // Rules for every workbook, every level (2026-12-13) put a Solution on a new opener. This check measures
-    // the original practice geometry.
     const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
 
@@ -870,8 +865,6 @@ describe("fraction responses", () => {
       }],
     };
     const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], sheetId: "fraction-conversions", startsDay: true }] };
-    // Rules for every workbook, every level (2026-12-13) put a Solution on a new opener. This check measures
-    // the original practice geometry. The next test covers the opener.
     const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const [front, back] = plan.pages;
@@ -909,7 +902,6 @@ describe("fraction responses", () => {
   });
 
   it.each([4, 5, 6])("keeps %i opening fraction conversions below the stored Solution", (items) => {
-    // Rules for every workbook, every level (2026-12-13): the Solution stands above the questions and works another question.
     const template = "example-book-fractions-1x8";
     const limits = { bottom: { min: 13, max: 16 }, whole: { min: 9, max: 12 } };
     const snapshot = {
@@ -958,8 +950,6 @@ describe("fraction responses", () => {
       }],
     };
     const book = { ...factsRequest, sheets: [{ ...factsRequest.sheets[0], sheetId: sheet.id }] };
-    // Rules for every workbook, every level (2026-12-13) work each form where it first appears. This check reads
-    // the question line and the template of a saved row.
     const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const [front] = plan.pages;

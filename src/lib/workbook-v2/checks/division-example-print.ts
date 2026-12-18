@@ -5,7 +5,6 @@ import { near } from "./rects";
 
 const role = PRINTED_ROLES.exampleMaths;
 
-/** The ones of the quotient and dividend share a column, with the remainder clear to the right. */
 export function divisionExamplePrintProblem(ink: readonly Ink[]): string | undefined {
   const maths = ink.filter((mark): mark is Extract<Ink, { kind: "text" }> => mark.kind === "text" && mark.role === role);
   const bracket = maths.findIndex(mark => mark.text === BRACKET_SIGN);

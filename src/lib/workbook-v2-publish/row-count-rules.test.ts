@@ -10,8 +10,6 @@ import { publishV2Book, resumeV2Book } from "./job";
 import { CHILD, deps, memory, request, stopsBeforeUpload } from "./publish.fixtures";
 import { readSavedInput, STORED_BOOK } from "./replay";
 
-// The print has 8 questions on a page of fraction practice. Books on the old content rules were made, and printed, with
-// fewer on some pages. They must still be made, resumed and rebuilt; a book on the new rules must match the print.
 const SHORT = "invented-12-1";
 const REFUSED = "the page has 4 items and needs 8 to match reference page 28";
 
@@ -37,7 +35,6 @@ function shortBook() {
   return { old: { snapshot, book: old }, marked: { snapshot, book: { ...old, contentRules: "source-content-v1" as const } } };
 }
 
-/** How each path builds a book that has no content rules in its saved input. */
 const OLD_PATHS = [["reserved but not published", { legacyContent: true }], ["published and rebuilt", STORED_BOOK]] as const;
 
 describe("the question count of a Level 5 page", () => {
@@ -60,7 +57,6 @@ describe("the question count of a Level 5 page", () => {
   });
 });
 
-/** The last topic of the level as one book: 10 sheets, two days of 5, with a short first page. */
 function lastTopic(marked: boolean) {
   const snapshot = inventedLevelFive();
   snapshot.sheets.find(sheet => sheet.id === "invented-20-1")!.front.rows[0].items = 4;

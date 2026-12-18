@@ -9,7 +9,6 @@ function practice(id: string, items: number) {
   };
 }
 
-/** Schedule fixtures reuse sheet IDs and counts with a pool large enough for a full book of distinct items. */
 export const currentFactsSnapshot = {
   ...baseline,
   id: "invented-level-2-facts-v2",

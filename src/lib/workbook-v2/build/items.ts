@@ -176,19 +176,13 @@ function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?:
   }
 }
 
-/** A row of one sheet of a book. */
 export interface RowPlace { sheet: SnapshotSheet; attempt: number; side: Side; row: SnapshotRow }
 
-/**
- * Whether a row may ask a question under the content rules of new books: `isUsed` says which printed exercises the book
- * has already, and `held` keeps some for another row. The plan of a book and its repeat check both decide with this.
- */
 export function mayAsk({ sheet, attempt, side, row: { id, shape } }: RowPlace, question: unknown, isUsed: (key: string) => boolean, held?: HeldQuestions): boolean {
   const prompts = exercisesOnSide(sheet, side, shape, question);
   return prompts !== null && !prompts.some(isUsed) && !isHeldFrom(held, { id: sheet.id, attempt }, side, id, prompts);
 }
 
-/** Under those rules, the table selector knows a question by its printed exercise. The authored row and membership checks stay intact. */
 const askedByPrint = (shape: Shape): Shape => ({ ...shape, identity: question => printedExerciseKey(shape.face(question), shape.id, question) });
 
 function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> {
@@ -237,7 +231,6 @@ export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: 
   })));
 }
 
-/** The key and the history of the questions of one table shape as `listedQuestions` with `allows` knows them. */
 export const printedKey = (shape: Shape, question: unknown): string => historyKey(shape.id, questionKey(askedByPrint(shape), question));
 export function printedHistory(sheet: SnapshotSheet, shapeId: string, attempt: number, history: SheetHistory): SheetHistory {
   const rows = askedRows(sheet, "");
@@ -251,7 +244,6 @@ export function printedHistory(sheet: SnapshotSheet, shapeId: string, attempt: n
       item.shape === shapeId ? { ...item, key: forms.get(item.form) ?? item.key } : item) } };
 }
 
-/** The choices that the child has not seen, or else those seen longest ago. */
 function freshest(shape: Shape, choices: unknown[], history: SheetHistory | null): unknown[] {
   if (!history?.recency.size) return choices;
   const rankOf = (question: unknown): ExposureRank => history.recency.get(keyOf(shape, question)) ?? -1;
@@ -326,7 +318,6 @@ function sideItems(sheetId: string, side: Side, rows: readonly SideRow[], lastFo
   const runs: { items: RowItem[]; ordered: boolean }[] = [];
   for (const { row, items: questions } of rows) {
     const { shape } = row;
-    // The first rewrites follow the order of the LCM prompts, even when other rewrites have lower denominators.
     const linked = linkedRewrites && MIXED_REWRITE_ROWS.some(entry => entry.shape === shape.id);
     const ordered = linked || isOrdered(row);
     const items = questions.map(({ question, answer }): RowItem => ({

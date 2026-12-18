@@ -25,7 +25,6 @@ describe("the facts that a question asks", () => {
     ["59 ÷ 8 = 7 R 3", "59 ÷ 7 = 8 R 3"], ["59 ÷ 8 = 7 R 3", "7 × 8 + 3 = 59"], ["3 × 12 = 36", "36 ÷ 12 = 3"],
     ["1/4 + 3/8 = 5/8", "3/8 + 2/8 = 5/8"], ["1/4 + 3/8 = 5/8", "5/8 - 1/4 = 3/8"], ["2/5 × 4 = 8/5 = 1 3/5", "4 × 2/5 = 1 3/5"],
     ["2/5 × 4 = 1 3/5", "1 3/5 ÷ 4 = 2/5"], ["1 1/4 + 1/4 = 1 1/2", "5/4 + 1/4"], ["2/3 = 8/12", "8⁄12 = 2⁄3"],
-    // A mixed number and its improper form.
     ["2/5 × 4 = 8/5 = 1 3/5", "8/5 = 1 3/5"], ["7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", "1 4/10 = 14/10"],
   ])("reads %s and %s as one fact", (one, other) => {
     expect(shares(one, factsIn(other))).toBe(true);
@@ -37,7 +36,6 @@ describe("the facts that a question asks", () => {
 
   it.each([["1/7 + 2/7 = 3/7", "1/7 + 2/7 + 5/7 = 8/7"], ["3/7 + 5/7", "1/7 + 2/7 + 5/7"], ["7 × 37 = 259", "7 × 37 + 5 = 264"], ["259 ÷ 7 = 37", "37 × 7 + 5"], ["259 + 5 = 264", "7 × 37 + 5"]])("reads %s as a step of the question %s", (step, question) => {
     expect(shares(step, factsIn(question, true))).toBe(true);
-    // A Solution that prints the two steps as one line does not print the first result.
     expect(shares(step, factsIn(question))).toBe(false);
   });
 
@@ -56,7 +54,6 @@ describe("the facts that a question asks", () => {
   it.each([
     ["3/6 = 6/12", [1, 2], 12], ["3/6 = 6/12", [2, 4], 12], ["2/4 = 4/8", [1, 2], 8], ["2/6 = 4/12", [1, 3], 12], ["4/6 = 8/12", [2, 3], 12],
     ["1/5 = 4/20 and 3/6 = 6/12", [1, 2], 12], ["3/6 = 6/12 and 1/5 = 4/20", [2, 4], 12],
-    // A pair can keep one of its fractions as it is.
     ["1/3 = 4/12 and 6/12 = 6/12", [1, 2], 12], ["6/12 = 6/12 and 1/3 = 4/12", [2, 4], 12],
   ] as const)("keeps %s off a book that asks %j with %i at the bottom", (equation, [top, bottom], target) => {
     expect(shows(equation, rewrite([top, bottom])(target))).toBe(true);

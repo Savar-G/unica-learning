@@ -23,8 +23,6 @@ const snapshot = {
   sheets: [{ id: "practice-sheet", firstPage: 1, front: side("front-columns"), back: side("back-columns") }],
 };
 
-// The topic opener works a Solution (rules for every workbook, 2026-12-13), which moves its stacks down. An earlier
-// sheet takes the opener, so the sheet measured here is the full six-stack worksheet.
 const opener = { ...snapshot.sheets[0], id: "opener-sheet", firstPage: 101,
   front: { ...side("opener-front", "example-columns-wide-2x3"), authoredExample: { equation: "24 × 13 = 312", explanation: "Multiply by the ones, then the tens, and add." } },
   back: { ...side("opener-back", "example-columns-wide-2x3"), authoredExample: { equation: "32 × 21 = 672", explanation: "Multiply by the ones, then the tens, and add." } } };

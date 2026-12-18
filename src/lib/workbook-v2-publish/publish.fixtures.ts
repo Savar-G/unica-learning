@@ -35,8 +35,6 @@ export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
   requestKey: "test-book-0001", childId: CHILD, snapshot: structuredClone(FULL_BOOK_SNAPSHOT), sheets: SMALL_PLAN, region: "US", ...o,
 });
 
-// The Level 3 scope under D-347 keeps existing story selection. Keep story rows for region tests
-// and the larger arithmetic pools for publisher scheduling and history checks.
 const storySheet = LEGACY_FULL_BOOK_SNAPSHOT.sheets.find(sheet => sheet.id === "story-problems")!;
 export const STORY_BOOK_SNAPSHOT = {
   ...FULL_BOOK_SNAPSHOT,
@@ -94,7 +92,6 @@ export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: Jo
   };
 }
 
-/** Files for a job that reserves its book and saves the input, then stops at its first upload. */
 export const stopsBeforeUpload = <T extends V2Storage>(files: T, error: Error): T => ({ ...files, put: async (file: V2File) => {
   if (file.contentType === "application/pdf") throw error;
   return files.put(file);

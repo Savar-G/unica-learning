@@ -4,7 +4,6 @@ import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "../layout/sto
 import type { SnapshotSheet } from "../bank/snapshot";
 import { finder, pagePlace, type BookFinding } from "./findings";
 
-// Item counts from the sealed print, by physical PDF page.
 const TEMPLATE_EXAMPLES: Readonly<Record<string, { count: number; physical: number }>> = {
   "book-facts-2x8": { count: 16, physical: 24 },
   "example-book-facts-2x8": { count: 16, physical: 3 },
@@ -22,7 +21,6 @@ const TEMPLATE_EXAMPLES: Readonly<Record<string, { count: number; physical: numb
   [MIXED_REWRITE_TEMPLATE]: { count: 8, physical: 98 },
 };
 
-// The guided 5-4 lessons have the six- and seven-item forms as well as the eight-item practice.
 const GUIDED_COUNTS: Readonly<Record<number, readonly [number, number]>> = {
   61: [6, 6], 63: [12, 7], 65: [6, 6], 67: [6, 6], 69: [6, 6],
   71: [7, 8], 73: [8, 7], 75: [8, 8], 77: [7, 7],
@@ -31,7 +29,6 @@ const GUIDED_COUNTS: Readonly<Record<number, readonly [number, number]>> = {
 function referenceCount(page: PageModel, sourcePage: number) {
   if (!isCompactBookFraction(page.template)) return TEMPLATE_EXAMPLES[page.template];
   const guided = page.topicCode === "5-4" && GUIDED_COUNTS[sourcePage];
-  // The equivalent ordinary arithmetic page also sets the count for later topics.
   return guided
     ? { count: guided[page.side === "front" ? 0 : 1], physical: sourcePage + 6 + (page.side === "front" ? 0 : 1) }
     : { count: 8, physical: 28 };

@@ -148,18 +148,11 @@ function orderedRunFindings(rows: ReadonlyMap<string, Printed[]>, own: SheetHist
   return found;
 }
 
-/** What the rows of a book on the content rules of new books could have asked in place of its printed questions. */
 interface Choices {
-  /** Whether a table row may ask a question when every row of its shape on the sheet chooses again. What they print now counts. */
   together: RowAllows;
-  /** Whether the row of one printed question may ask another instead of it, of those whose key is `free`. */
   instead(one: Printed, free: (key: string) => boolean): boolean;
 }
 
-/**
- * The questions that a row may still ask when the rest of the finished book stays: those that the book's rules allow there
- * and that no other question or authored Solution prints. The plan chose each sheet with at least these to choose from.
- */
 function choicesOf({ sheets, items, held }: Pick<BookCheckData, "sheets" | "items" | "held">): (checked: CheckedSheet, printed: readonly Printed[]) => Choices {
   const { keys: solutions } = authoredExampleKeys(sheets.map(({ sheet }) => sheet));
   const owners = new Map<string, BookItem[]>();
@@ -179,7 +172,6 @@ function choicesOf({ sheets, items, held }: Pick<BookCheckData, "sheets" | "item
       instead({ item, row }, free) {
         const { shape, limits } = row, { side } = item;
         const isUsed = usedBeside(other => other === item);
-        // A rewrite that goes with an LCM question keeps its pair of denominators.
         const pair = isRewrite(row) && sheet[side].template.id === MIXED_REWRITE_TEMPLATE ? rewritePairKey(item.face) : undefined;
         const fits = (question: unknown) => free(keyOf(shape, question)) && (pair === undefined || pair === rewritePairKey(shape.face(question)))
           && mayAsk({ sheet, attempt, side, row }, question, isUsed, held);
@@ -237,7 +229,6 @@ function listedComparison(checked: CheckedSheet, allRows: ReadonlyMap<string, Pr
     });
     if (sameRepeatCost(actual, wanted) && actual[2] > wanted[2]) {
       for (const { one, fixed } of seen) {
-        // A grant names the question by its own key, also where the rows are compared by printed exercise.
         if (!offered(original.get(one.item)!)) continue;
         const forced = reference([fixed]);
         if (sameRepeatCost(forced, wanted) && forced[2] > wanted[2]) needed.add(one.item.id);
@@ -300,7 +291,6 @@ export function repeatFindings({ sheets, items, history, contentRules, held, ear
     for (const { key } of printed) onSheet.set(key, (onSheet.get(key) ?? 0) + 1);
     const rows = byRow(printed);
     const choices = choicesFor?.(checked, printed);
-    /** Whether the row of a question has another that the sheet does not print and that `free` allows. */
     const other = (one: Printed, pool: Pool, free: (key: string) => boolean, taken: Iterable<string>) =>
       choices ? choices.instead(one, key => !onSheet.has(key) && free(key)) : hasOther(pool, onSheet, free, taken);
 
@@ -334,7 +324,6 @@ export function repeatFindings({ sheets, items, history, contentRules, held, ear
       for (const one of printed) {
         if (!seen(one.key)) continue;
         const granted = strictEarlierSheetRepeats && claim(one);
-        // The plan of a book on the new content rules chooses each rewrite by itself, so each is compared by itself.
         if (selection === 2 && choices && isRewrite(one.row)) {
           const rank = historyApplies.recency.get(one.key)!;
           if (choices.instead(one, key => !seen(key))) {

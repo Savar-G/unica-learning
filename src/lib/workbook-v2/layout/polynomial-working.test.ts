@@ -16,8 +16,6 @@ const sideOn = (template: string, ...rows: Row[]) => ({
   rows,
 });
 const side = (...rows: Row[]) => sideOn(WORKED_POLYNOMIALS, ...rows);
-// Rules for every workbook, every level (2026-12-13): each form is worked where it first appears. This sheet introduces
-// both forms on the approved example sheet, so the long rows below keep the full page.
 const introduction = { id: "introduction", firstPage: 259,
   front: sideOn(POLYNOMIAL_EXAMPLE, { ...products("first-products", ["(x+2)(3x+5)", "(x+3)(5x+2)", "(x+4)(2x+3)"]), items: 1 }),
   back: sideOn(POLYNOMIAL_EXAMPLE, { id: "first-quotients", shape: "poly.divide-monomial", items: 1,

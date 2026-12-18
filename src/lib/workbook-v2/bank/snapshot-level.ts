@@ -5,10 +5,6 @@ import type { FieldReader, Fields } from "./fields";
 export interface SnapshotGroup { keyTopic: number }
 export interface SnapshotLevel { id: string; name: string; groups?: readonly SnapshotGroup[]; solutionForms?: readonly SolutionFormHook[]; maxCommonDenominator?: number; contentRules?: WorkbookContentRules }
 
-/**
- * The form of a level name: a number from 1 to 99, or a word and a digit, such as "Calc 1". The bank freeze says which
- * names are levels and where each stands in the ladder (src/lib/workbook-v2-bank/level-names.ts); this file reads the form.
- */
 const LEVEL_LABEL = /^(?:[1-9]\d?|[A-Z][a-z]{1,5} [1-9])$/;
 
 function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
@@ -37,7 +33,6 @@ export function readLevel(r: FieldReader, fields: Fields): SnapshotLevel | null 
   if (solutionForms) r.unique("worked Solution form", solutionForms);
   const maxCommonDenominator = Object.hasOwn(level, "maxCommonDenominator")
     ? r.count("The level", level, "maxCommonDenominator") : null;
-  // The rules that books of this version follow. A version without the field keeps the old rules (contentRulesFor).
   const marked = Object.hasOwn(level, "contentRules");
   if (marked && !contentRulesFor(level)) r.problem("The level", `contentRules must be "${WORKBOOK_CONTENT_RULES}"`);
   return id !== null && name !== null && groups !== null

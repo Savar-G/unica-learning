@@ -27,7 +27,6 @@ it("the example book answers what it prints", () => {
 });
 
 it("reads a unitless comparison from the printed prose and detects a changed comparison", () => {
-  // Shared workbook rules (2026-12-13): leave a distinct comparison for the first worked story.
   const side = (id: string, changes: number[][]) => ({
     template: "stories-1x3", instruction: "Write an expression.",
     rows: [{ id, shape: "word.expression", items: 1, limits: { changes } }],

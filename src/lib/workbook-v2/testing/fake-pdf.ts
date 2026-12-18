@@ -47,7 +47,6 @@ export function commandsOf(ink: Ink, height: number): string[] {
     ];
   }
   const roles = ink.kind === "flow" ? ink.tokens.flatMap((t) => t.pieces.map(() => t.role ?? ink.role)) : [ink.role];
-  // A minus sign in a flow is notation, so Typst draws it in the math font.
   const signs = ink.kind === "flow" ? ink.tokens.flatMap((t) => t.pieces.map(() => t.notation?.kind === "sign")) : [];
   return linesOf(ink).map(({ text, start, size }, i) => {
     if (signs[i]) return mathGlyphOf(text, start.x, start.y, size, height, grey);
@@ -64,7 +63,6 @@ export const pdfPageOf = (page: PageModel): FakePage =>
 
 const CMAP = `1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n${Array.from({ length: 4 }, (_, part) => `${64} beginbfchar\n${Array.from({ length: 64 }, (_v, i) => `<${hex(part * 64 + i)}> <${hex(part * 64 + i)}>`).join("\n")}\nendbfchar`).join("\n")}\n9 beginbfchar\n${["2013", "2018", "2019", "201c", "201d", "2190", "2192", "2460", "2461"].map((c) => `<${c}> <${c}>`).join("\n")}\nendbfchar`;
 const MATH_CMAP = `${CMAP}\n4 beginbfchar\n<221a> <221a>\n<2212> <2212>\n<2082> <2082>\n<ff12> <ff12>\nendbfchar`;
-/** A text font names the minus sign only when a page prints one in it, as the Solution panel does. */
 const MINUS = 0x2212;
 const MINUS_CMAP = `${CMAP}\n1 beginbfchar\n<2212> <2212>\nendbfchar`;
 

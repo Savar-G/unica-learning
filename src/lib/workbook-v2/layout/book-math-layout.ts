@@ -5,7 +5,6 @@ import { frame } from "./page-frame";
 import { exampleBox } from "./variants";
 import type { EndBlankLayout, PageTemplate, TokenPlace } from "./template-types";
 
-/** The compact whole-number answer box measured on the reference print, including its LCM pages. */
 export const BOOK_NUMBER_BOX = { w: 72, h: 40 } as const;
 const AREA_CHARACTERS = Math.floor((BOOK_NUMBER_BOX.w - PRINT_RULES.answer.extra) / PRINT_RULES.answer.perCharacter);
 

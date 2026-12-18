@@ -47,7 +47,6 @@ const request = (outDir: string, change: Partial<BugFixtureRequest> = {}): BugFi
 });
 async function expectedOf(input: ReturnType<typeof invented>): Promise<ReplayExpected> {
   const renderer = fakeRenderer();
-  // Shared workbook rules (2026-12-13) govern new books. This comparison reconstructs an unversioned saved input.
   const built = await buildBook(input, renderer, PART_OF_BOOK, SHAPES, STORED_BOOK);
   if (built.status !== "built") throw new Error(built.problems.join("\n"));
   return {
@@ -107,7 +106,6 @@ describe("a bug fixture", () => {
   it("extracts word-problem flow text for both page-text and no-page-text expectations", async () => {
     const storySheet = SMALL_PLAN.find((s) => s.sheetId === "story-problems") ?? SMALL_PLAN[0];
     const storyInput = {
-      // The Level 3 scope under D-347 preserves the story text of this saved synthetic book.
       snapshot: STORY_BOOK_SNAPSHOT,
       book: {
         bookId: "fixture-story-book",

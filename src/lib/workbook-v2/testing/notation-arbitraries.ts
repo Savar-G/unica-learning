@@ -4,10 +4,6 @@ import { NAMED_FUNCTIONS, SIGNS, type Notation } from "../notation";
 const num = (text: string) => ({ kind: "num", text }) as const;
 const x = { kind: "var", name: "x" } as const;
 
-/**
- * Notation of every kind that the reader takes, nested to `depth`: a sign, a function or any other node can stand in an
- * exponent, an index, a numerator or under a root. The reader refuses some (a fraction as the base of a power).
- */
 export const nested = (depth: number): fc.Arbitrary<Notation> => {
   const leaf: fc.Arbitrary<Notation> = fc.oneof(
     fc.stringMatching(/^\d{1,3}(\.\d)?$/).map(num),

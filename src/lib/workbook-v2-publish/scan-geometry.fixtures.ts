@@ -47,7 +47,6 @@ export async function markedFront(book: BuiltBook, view: (typeof views)[number],
     for (const { cx, cy } of corners) fillBox(sheet, cx - 5, cy - 5, 10, 10);
     return { number: question.number, itemId: "v2:" + item, part, x, y, bits, corners };
   });
-  // A question with two boxes has a mark in each, and one crop holds them both.
   const numbers = [...new Set(marks.map(m => m.number))];
   expect(numbers).toEqual(book.items.filter(item => item.id.startsWith(model.id + "/")).map(item => item.number));
   const workStrokes = writeWorking ? model.regions.filter(r => r.role === "work").map(({ rect }) => ({

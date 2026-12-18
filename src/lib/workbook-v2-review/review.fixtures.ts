@@ -15,7 +15,6 @@ export const SYNTH_SHEETS = { columns: "synth-review-columns", bars: "synth-revi
 export function syntheticTopic(): Record<string, unknown> {
   const draft = JSON.parse(readFileSync(join(process.cwd(), "src/lib/workbook-v2-review/fixtures/synthetic-review-topic.json"), "utf8"));
   const story = draft.sheets.find((sheet: { id: string }) => sheet.id === SYNTH_SHEETS.stories);
-  // Shared workbook rules (2026-12-13): the first story page has room to work a distinct story above practice.
   Object.assign(story.front, { template: EXAMPLE_WORKING_STORIES,
     authoredExample: { equation: "28 × 1/2 = 14", explanation: "Multiply the whole amount by the fraction." } });
   return draft;

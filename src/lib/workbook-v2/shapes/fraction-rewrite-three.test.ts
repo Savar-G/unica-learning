@@ -13,8 +13,6 @@ const side = (id: string, sources: readonly string[]) => ({
   template: TRIPLE_REWRITE_TEMPLATE, instruction: "Write each fraction over the given common denominator.",
   rows: [{ id, shape: fractionRewriteThree.id, items: 6, limits: { triples: sources } }],
 });
-// A book never prints a triple twice (rules for every workbook, 2026-12-13): each face takes its own six,
-// and the front lists a spare for the topic opener's Solution.
 const frontTriples = [...triples.slice(0, 6).map(x => x.source), "4/5, 5/7, 9/14"].sort();
 const backTriples = ["1/2, 1/5, 1/7", "1/4, 4/7, 3/8", "1/6, 2/9, 5/12", "2/3, 3/4, 4/5", "2/7, 3/14, 1/4", "3/8, 1/10, 4/15"];
 const snapshot = {

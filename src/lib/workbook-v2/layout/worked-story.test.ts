@@ -42,7 +42,6 @@ describe("the worked story above a repeated story page", () => {
     return `${side(solver.left)} ${solver.op} ${side(solver.right)}`;
   };
 
-  /** The story for a book that also asks `line` as a bare equation. */
   const beside = (code: string, line: string): WorkedStory | null => { const found = tell(code, line); return typeof found === "string" ? null : found; };
   const tell = (code: string, line: string, worked?: ReadonlyMap<string, WorkedStory>): WorkedStory | string => {
     const plan = book(code);
@@ -60,7 +59,6 @@ describe("the worked story above a repeated story page", () => {
     for (const part of ["story", "explanation"] as const) expect(words(next[part])).toBe(words(first[part]));
   });
 
-  // No question of these two pages makes a mixed number, so the lines that make one come last.
   const VARIANTS = {
     "5-3": ["3/10 + 3/10 = 6/10 = 3/5", "5/12 + 5/12 = 10/12 = 5/6", "1/8 + 1/8 = 2/8 = 1/4", "3/14 + 3/14 = 6/14 = 3/7", "5/18 + 5/18 = 10/18 = 5/9", "5/24 + 5/24 = 10/24 = 5/12", "5/22 + 5/22 = 10/22 = 5/11", "5/26 + 5/26 = 10/26 = 5/13",
       "7/10 + 7/10 = 14/10 = 1 4/10 = 1 2/5", "5/8 + 5/8 = 10/8 = 1 2/8 = 1 1/4", "5/6 + 5/6 = 10/6 = 1 4/6 = 1 2/3", "9/10 + 9/10 = 18/10 = 1 8/10 = 1 4/5", "3/4 + 3/4 = 6/4 = 1 2/4 = 1 1/2"],
@@ -72,7 +70,6 @@ describe("the worked story above a repeated story page", () => {
   });
 
   type Sum = { sum?: string[]; multiply?: [string | number, number]; about?: string };
-  /** The Solution for a front that asks only these sums, in a situation of its own. `topicOf` puts the stories of the bank in another topic. */
   const under = (code: string, sums: Sum[], asked = "", topicOf = code): WorkedStory | string => {
     const plan = book(code);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
@@ -88,7 +85,6 @@ describe("the worked story above a repeated story page", () => {
   const shown = (found: WorkedStory | string) => typeof found === "string" ? found : found.equation;
 
   it.each([
-    // 5/6 + 5/6 makes a mixed number and is simplified. One question has to do both.
     ["add fractions with the same bottoms", "5/6 + 5/6", ["4/5 + 3/5", "1/8 + 3/8"], false], ["add fractions with the same bottoms", "5/6 + 5/6", ["4/5 + 3/5", "5/8 + 7/8"], true],
     ["add fractions with the same bottoms", "5/24 + 5/24", ["1/8 + 3/8"], true], ["add fractions with the same bottoms", "2/5 + 3/5", ["4/5 + 3/5"], false],
     ["multiply whole numbers", "9 × 12", ["3 × 12", "9 × 8"], false], ["multiply whole numbers", "9 × 12", ["4 × 13"], true], ["multiply whole numbers", "3 × 12", ["4 × 5"], true], ["multiply whole numbers", "3 × 104", ["4 × 5"], false],
@@ -140,14 +136,12 @@ describe("the worked story above a repeated story page", () => {
     expect(under("5-3", page, "", "5-2")).toEqual({ story: "A bowl has 2/11 kg of flour in it. You add 3/11 kg more. How much flour is in the bowl now?",
       explanation: "More is added, so add. The bottom numbers match, so add the top numbers.", equation: "2/11 + 3/11 = 5/11", result: "The answer is 5/11 kg." });
     expect(shown(under("5-3", page, "2/11 + 3/11", "5-2"))).toBe("3/11 + 4/11 = 7/11");
-    // Every story of this bank is simplified, which only the second page does.
     const ofBank = /^\d+\/(6|8|9|10|12|14) \+ /;
     expect(shown(under("5-3", page, "2/11 + 3/11. 3/11 + 4/11", "5-2"))).toMatch(ofBank);
     expect(shown(under("5-3", [{ sum: ["1/8", "3/8"] }], "", "5-2"))).toMatch(ofBank);
   });
 
   const JUGS = ["1/3 + 2/9 = 3/9 + 2/9 = 5/9", "1/3 + 1/12 = 4/12 + 1/12 = 5/12", "4/5 + 1/10 = 8/10 + 1/10 = 9/10", "1/2 + 5/12 = 6/12 + 5/12 = 11/12", "1/3 + 4/9 = 3/9 + 4/9 = 7/9", "2/3 + 2/9 = 6/9 + 2/9 = 8/9"];
-  /** Every sum of 5-4 in this bank that is no harder than a page that only adds. */
   const EASY = "1/4 + 3/8. 2/5 + 3/10. 1/2 + 1/4. 1/3 + 1/9. 1/5 + 1/10. 1/2 + 1/7. 1/3 + 1/12. 1/5 + 1/15";
   const firstSums = (count: number) => JUGS.slice(0, count).map(line => line.split(" = ")[0]).join(". ");
 
@@ -156,7 +150,6 @@ describe("the worked story above a repeated story page", () => {
     expect(shown(under("5-4", page))).toBe("1/4 + 3/8 = 2/8 + 3/8 = 5/8");
     expect(under("5-4", page, EASY)).toEqual({ story: "A jug has 1/3 L of water in it. You pour in 2/9 L more. How much water does the jug have now?",
       explanation: "More is added, so add. First write both with the same bottom number.", equation: JUGS[0], result: "The answer is 5/9 L." });
-    // A bank story of this topic also adds 1/3 and 1/12, so a book that asks every easy sum skips the second water story.
     for (const at of [2, 3, 4, 5]) expect(shown(under("5-4", page, `${EASY}. ${firstSums(at)}`))).toBe(JUGS[at]);
     expect(shown(under("5-4", page, `${EASY}. ${firstSums(6)}`))).toBe("1/3 + 1/6 = 2/6 + 1/6 = 3/6 = 1/2");
   });
@@ -167,7 +160,6 @@ describe("the worked story above a repeated story page", () => {
   });
 
   it("carries in a multiplication only as the last resort, unless a multiplication of its page carries", () => {
-    /** Whether each story carries, in the order that a page of `groups` × 12 takes them while the book asks the ones before. */
     const order = (groups: number) => {
       const found: string[] = [];
       for (let next = under("5-1", [{ multiply: [groups, 12] }]); typeof next !== "string"; next = under("5-1", [{ multiply: [groups, 12] }], found.join(". "))) found.push(next.equation.split(" = ")[0]);
@@ -194,7 +186,6 @@ describe("the worked story above a repeated story page", () => {
   });
 
   it("takes a story that needs no step that its page does not need, and a harder one only when no other is left", () => {
-    // No front sum of 5-5 has to be simplified. 1/3 + 1/6 comes first in the topic before it, and has to be.
     expect(beside("5-5", "1/4 + 3/8")!.equation).toBe("1/2 + 1/4 = 2/4 + 1/4 = 3/4");
     expect(beside("5-5", `${EASY}. ${PITCHERS.join(". ")}`)!.equation).toBe("1/3 + 1/6 = 2/6 + 1/6 = 3/6 = 1/2");
   });
@@ -203,7 +194,6 @@ describe("the worked story above a repeated story page", () => {
   it("tells the juice stories of 5-5 in order, after its easy stories and before a harder one", () => {
     expect(beside("5-5", EASY)).toEqual({ story: "A pitcher has 1/3 L of juice in it. You pour in 2/9 L more. How much juice is in the pitcher now?",
       explanation: "More is added, so add. First write both with the same bottom number.", equation: "1/3 + 2/9 = 3/9 + 2/9 = 5/9", result: "The answer is 5/9 L." });
-    // The bank asks 1/5 + 1/10 as an easy story of its own, so this book skips the fifth.
     for (const at of [1, 2, 3, 5]) expect(beside("5-5", `${EASY}. ${PITCHERS.slice(0, at).join(". ")}`)!.equation.split(" = ")[0]).toBe(PITCHERS[at]);
   });
 
@@ -257,18 +247,15 @@ describe("the worked story above a repeated story page", () => {
     const plan = book("5-4");
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     const bound = [...plan.source.snapshot.sheets.values()].map(sheet => bindSheet(sheet, plan.source.snapshot.stories!, { region: "CA", interest: "default" }));
-    // The topics up to 5-3 only multiply, divide and add fractions with equal bottoms.
     expect(workedStory("5-2", bound, plan.items, new Set())).toBe("no approved story in a new situation has the operation and the kind of numbers of its front questions");
     expect(tell("5-4", `${EASY}. ${firstSums(6)}`)).toContain("a fact or an answer that the book asks");
   });
 
   it("takes no story of another kind of sum when the fitting stories of a topic are asked", () => {
-    // The topic before 5-4 only adds fractions with equal bottoms, and the ones before that multiply and divide.
     expect(beside("5-4", `${EASY}. ${firstSums(6)}`)).toBeNull();
   });
 
   it("says why a topic has no Solution when no approved story is left", () => {
-    // A page that tells a juice story itself never takes one.
     expect(book("5-5", { codes: ["5-5"], about: "juice" })).toEqual({ ok: false, problems: [
       `Sheet "${storySheetOf("5-5")}" opens topic 5-5 again, and no approved story in a new situation has the operation and the kind of numbers of its front questions.`,
     ] });

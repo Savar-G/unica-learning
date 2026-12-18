@@ -8,9 +8,6 @@ import { inventedLevelFive } from "@/lib/workbook-v2/testing/invented-level-five
 import { CHILD } from "./publish.fixtures";
 import { planStoredBook } from "./replay";
 
-// Level 5 books that were issued before the book-wide content rules have no contentRules in their saved input. Each must
-// plan again with every mark where it was printed, because scans and replays read those places. The hashes come from the
-// code on main before the content rules (ae371167): they change only with a new engine version, never to fit a layout edit.
 const STORED: readonly [start: string, layout: BookPageLayout | undefined, inputHash: string, pagesHash: string][] = [
   ["invented-1-2", undefined, "66075e4ece569dae21453679c0ecc3791b7cd9a18095a23e599f33acf508e402", "66f71a0b3dec9d9a971e1fd1234e5a967e37e9779a52ccb5c91c73c73a678da9"],
   ["invented-1-2", "reference-alignment", "b12e21a5eeff17362783c5502a38a1577316338cb33326db56fb0f165e7b1e53", "b127f7c313e856f24d9102589d4072e4a299f2f5308650a7cc56d20ba8d57a49"],

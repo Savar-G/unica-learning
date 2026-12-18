@@ -29,7 +29,6 @@ export function fullSizeSnapshot(): unknown {
     ] } },
   ] };
   const decimalSheet = { id: "decimal-answers", front: decimalSide, back: fractionsSnapshot.sheets[0].back };
-  // Sequences answer in rows of blanks. Their wide ranges leave every copy distinct questions across the book.
   const sequenceSide = (id: string, step: { min: number; max: number }) => ({ instruction: "The step stays the same. Write the missing numbers.",
     template: "sequences-2x2", rows: [{ id, shape: "count.skip", items: 4, limits: {
       step, direction: "up", start: { min: 0, max: 100 }, offStep: "allowed",

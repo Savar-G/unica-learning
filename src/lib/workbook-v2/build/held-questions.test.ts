@@ -15,7 +15,6 @@ const asked = vi.mocked(held.heldQuestions);
 const EARLIER = ["invented-6-4", "invented-6-5", "invented-6-6"];
 const SHORT = "invented-6-7";
 
-/** Earlier sheets that share 64 sums, and a last sheet whose `short` rows may ask only 32 of them, 8 at a time. */
 function level(earlier = EARLIER, short: readonly ("front" | "back")[] = ["back"]) {
   const snapshot = inventedNewRulesLevelFive();
   const limit = (id: string, side: "front" | "back", limits: Record<string, unknown>) => {
@@ -47,7 +46,6 @@ describe("the questions kept for a row that ran out", () => {
     const { keys, ...place } = asked.mock.results[0].value as held.HeldQuestions;
     expect(place).toEqual({ sheetId: SHORT, attempt: 1, side: "back", rowId: "back-1" });
     expect(keys.size).toBe(8);
-    // Only the short row may print a kept question, and no exercise is printed twice.
     const printed = book.items.map(item => ({ item, keys: printedExerciseKeys(item.face, item.shape, item.question) }));
     for (const { item, keys: own } of printed) if (own.some(key => keys.has(key))) expect([item.sheetId, item.rowId]).toEqual([SHORT, "back-1"]);
     const all = printed.flatMap(one => one.keys);
@@ -61,7 +59,6 @@ describe("the questions kept for a row that ran out", () => {
   });
 
   it.each([[0, "back", "front"], [2, "front", "back"]] as const)("gives both reasons when the second plan of child %i stops at another row", (child, first, second) => {
-    // Both sides of the last sheet run short. Keeping questions for one side leaves the other too few.
     const result = plan(child, EARLIER, ["front", "back"]);
     expect(asked).toHaveBeenCalledTimes(1);
     expect(asked.mock.results[0].value).toMatchObject({ sheetId: SHORT, side: first, rowId: `${first}-1` });
@@ -88,7 +85,6 @@ describe("the questions kept for a row that ran out", () => {
   });
 
   it("keeps the first reason when the earlier sheets have nothing to give", () => {
-    // A fourth earlier sheet uses the last of the 64 sums.
     const result = plan(0, [...EARLIER, "invented-6-3"]);
     expect(asked).toHaveBeenCalledTimes(1);
     expect(asked.mock.results[0].value).toBeNull();

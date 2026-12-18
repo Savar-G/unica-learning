@@ -13,7 +13,6 @@ import { identityFreeFactsSnapshot } from "../testing/identity-free-facts";
 import { SHAPES } from "../shapes";
 import { fixture, skipTypstTests } from "../testing/typst";
 
-/** The facts fixture with in-order tables past × 1 (rule: no identity exercises in a new book). */
 const factsSnapshot = identityFreeFactsSnapshot();
 
 let folder = "";

@@ -166,7 +166,6 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const has = rowMembership();
   const sheets: PlannedSheet[] = [];
   const scopedRules = contentRulesFor(bank.snapshot.level);
-  // Stored replay follows an explicit rule version in the saved request. New books follow the version of the level they are made from.
   if (!sealedProofSides && book.contentRules && !scopedRules) return stop([`The book names content rules that "${bank.snapshot.id}" does not have.`]);
   const sourceContent = sealedProofSides ? book.contentRules === WORKBOOK_CONTENT_RULES
     : scopedRules !== undefined && (book.contentRules === scopedRules || !legacyContent);
@@ -194,7 +193,6 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
       planned = s.pins ? [] : sheetItems(sheet, book.childId, s.attempt, own, own?.bookWide ? seen : undefined, bookKeys, banIdentities, held);
     } catch (error) {
       if (!banIdentities) throw error;
-      // A row that ran out gets one more plan, with its questions kept from the earlier sheets. If that stops too, both reasons stand.
       const kept = bookKeys && !held && heldQuestions(error, sheet, s.attempt, sheets, bookKeys);
       const again = kept && planBook(input, shapes, templates, { sealedProofSides, legacyContent, approvedEarlierSheetRepeats }, kept);
       if (again && again.ok) return again;
@@ -238,8 +236,6 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   }
   if (repeatGrants && grantIndex !== repeatGrants.length) return stop([unmatchedGrants]);
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
-  // Under the old rules a page that opens its topic in the book gets a Solution from the level. Under the new rules a page
-  // prints the Solution stored with its sheet, the same for every child, or none.
   const wholeLevel = () => [...bank.snapshot.sheets.values()].map(sheet => sheetLayout(sheet, sourceContent, library))
     .map(sheet => stories && book.stories ? bindSheet(sheet, stories, book.stories) : sheet);
   const openers = levelFive ? levelFivePages(sheets, library, sourceContent ? undefined : wholeLevel) : null;
@@ -271,7 +267,6 @@ export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: 
   const { snapshot, sheets, dayPlan } = plan.source;
   return [
     ...pageCountFindings(plan.pages, true),
-    // A book on the old content rules keeps the rows it was made with, so only a book on the new rules must match the print.
     ...(plan.levelFiveLayout && plan.pages.some(page => page.sourceLayout) ? levelFiveRowCountFindings(plan.pages, sheets) : []),
     ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume }),
   ];

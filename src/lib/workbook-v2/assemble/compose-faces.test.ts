@@ -10,7 +10,6 @@ import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { bookForComposition, composeWorkbookFaces } from "./compose-faces";
 
-// Rules for every workbook, every level (2026-12-13): use a distinct pool across all composed faces.
 const snapshot = {
   ...currentFactsSnapshot,
   sheets: currentFactsSnapshot.sheets.map(sheet => ({

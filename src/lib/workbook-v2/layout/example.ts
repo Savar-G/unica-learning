@@ -170,7 +170,6 @@ function questionLine(face: Face, answer: Answer): string {
 
 const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
 const TEXT_EQUATION_SEPARATOR = "  ·  ";
-/** Holds a separator together while a line wraps. The bundled fonts do not hold this space, so no line prints it. */
 const UNBROKEN_SPACE = "\u00a0";
 const unbroken = (line: string) => line.replaceAll(TEXT_EQUATION_SEPARATOR, TEXT_EQUATION_SEPARATOR.replaceAll(" ", UNBROKEN_SPACE));
 
@@ -242,7 +241,6 @@ const EQUATION_GAP = 12;
 const EQUATION_SEPARATOR = "·";
 const rewriteEquality = /-?\d+\s*[/⁄]\s*\d+\s*=\s*-?\d+\s*[/⁄]\s*\d+/g;
 
-/** Separate independent equalities while leaving the equals signs of a calculation chain together. */
 function solutionEquations(equation: string): string[] {
   const separator = /\b(?!LCM\b)[a-z]{2,}\b/i.test(equation)
     ? /\s*[;·]\s*|\r?\n/
@@ -307,7 +305,6 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
   return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
 }
 
-/** Whether every line of an authored example ends inside its panel. */
 export function authoredExampleFits(box: Rect, example: AuthoredExample): boolean {
   const room = box.x + box.w - compactCaption.x;
   return (!isWorkedStory(example) || wrapExampleText(example.story, box.w - 2 * compactCaption.x).length <= STORY_LINES.length) &&
@@ -321,9 +318,7 @@ const exampleLine = (x: number, baseline: number, value: string): Ink => {
 const inkRight = (ink: readonly Ink[]): number => Math.max(...ink.map(({ rect }) => rect.x + rect.w));
 
 const STORY_LINES = [26, 39];
-/** A story of one line stands lower, with the same space below it. */
 const SHORT_STORY_LINE = 31;
-/** A story, why it becomes its sum, then the finished sum with the answer as a sentence. */
 function workedStoryInk(box: Rect, left: number, { story, explanation, equation, result }: WorkedStory): Ink[] {
   const lines = wrapExampleText(story, box.w - 2 * compactCaption.x);
   const stacked = equation.includes("/");
@@ -338,7 +333,6 @@ function workedStoryInk(box: Rect, left: number, { story, explanation, equation,
 }
 
 const METHOD_LINES = [20, 35];
-/** A whole-number method in the low panel: the finished sum first, then its steps in one line or two. */
 function lowMethodInk(box: Rect, left: number, { equation, explanation }: AuthoredExample): Ink[] {
   const sum = authoredEquationInk(equation, left, box.y + 34);
   const start = inkRight(sum) + 18;

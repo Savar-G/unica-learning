@@ -18,7 +18,6 @@ import { fitProblem } from "./template-fit";
 import { LAYOUTS, TEMPLATES } from "./templates";
 import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
-/** The templates of a book on the source content rules. */
 const SOURCE_TEMPLATES = sourceLibrary(TEMPLATES);
 
 const item = (text: string, number: number) => {
@@ -33,7 +32,6 @@ function compactFactPlan() {
     instruction: "Multiply.",
     rows: [{ id, shape: "fact.mul", items: 2, limits: { tables: [5], second: { min, max }, result: { min: 0, max: 100 }, order: "up" } }],
   });
-  // A historical two-item side keeps the exact operands for the baseline and gutter probes.
   const plan = planBook({
     snapshot: {
       format: 1, id: "compact-facts", level: { id: "level-5", name: "5" },
@@ -120,7 +118,6 @@ describe("compact worksheet equations", () => {
   it("admits full two- and three-number LCM prompts on a one-column sheet", () => {
     const plan = lcmPlan(FIXED_FRONT, SHORT_BACK);
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
-    // An old-rules book prints no working room.
     expect(plan.pages[0].regions.filter(region => region.role === "work")).toHaveLength(0);
     expect(plan.items.filter(question => question.side === "front")).toMatchObject([
       { face: { tokens: [{ text: "LCM(10,12)" }, { text: "=" }, { blank: "answer" }] }, answer: { parts: [{ name: "answer", value: "60" }] } },
@@ -137,7 +134,6 @@ describe("compact worksheet equations", () => {
     expect(plans[1].pages.flatMap(({ regions }) => regions).some(({ role }) => role === "example")).toBe(false);
   });
 
-  // .design/decisions.md, "Right-side working room on LCM and paired rewrites".
   it("keeps working room beside each LCM answer of a book on the source content rules", () => {
     const plan = lcmPlan(
       [{ id: "pair", shape: "lcm.pair", items: 2, limits: { numbers: { min: 4, max: 12 }, form: "shared-factor" } }],

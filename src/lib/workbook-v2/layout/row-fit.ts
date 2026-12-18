@@ -18,9 +18,7 @@ export const ROW_FIT = {
   minimumGap: 4,
   mixedBracketGap: 23,
   mixedBracketWork: 113.109,
-  // Under a Solution, the first long-division row gives up the height of the panel.
   openerBracketWork: 70,
-  // The last long-division row of that page stands 6 pt lower, so every row gap keeps its full 23 pt.
   openerBracketDrop: 6.05,
   tolerance: 0.01,
   measuredTolerance: 0.5,
@@ -161,7 +159,6 @@ function rowPlan(
     exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : fittedTop);
     if (exampleRowTop === undefined) return { problem: "the first row below the worked example was not measured before fitting" };
   }
-  // A page under an added Solution keeps the rows and the last line of its practice page.
   const template = practiceTemplate(page.template);
   const instructionBottom = extent(measured).bottom;
   let first = exampleRowTop ?? instructionBottom + ROW_FIT.headerGap;

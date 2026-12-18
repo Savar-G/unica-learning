@@ -6,7 +6,6 @@ import { rationalExpression } from "../themes/rational-story";
 const operandsKey = (operator: string, values: string[]) =>
   canonicalJson([operator, operator === "+" || operator === "×" ? values.sort() : values]);
 
-/** Match fractional story arithmetic to the same practice expression, regardless of units or wording. */
 export function fractionalStoryExpression(question: unknown): string | undefined {
   const solver = (question as Partial<StoryQuestion> | null | undefined)?.solver;
   if (!solver) return undefined;
@@ -24,7 +23,6 @@ function applied(expr: Expr, values: ReadonlyMap<string, number>): string {
   return operandsKey(expr.op, [applied(expr.left, values), applied(expr.right, values)]);
 }
 
-/** Wording can change between practice and a worked story, but the quantities and operation must change. */
 export function storyExerciseKey(question: unknown): string | undefined {
   if (!question || typeof question !== "object") return undefined;
   const { solver, slots, unit } = question as Partial<StoryQuestion>;

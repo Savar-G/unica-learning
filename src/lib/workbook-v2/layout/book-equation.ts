@@ -100,8 +100,6 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
     ? lineStart(place, item) : x - worksheetAnswerGap(words.at(-1)!) - width;
   const clearance = place.leftAnchored ? worksheetAnswerGap(words.at(-1)!) : 0;
   const endOfInlineAnswer = start + width + clearance;
-  // A working row that fits inline can put its answer beside its own expression.
-  // The common rail remains the limit and the placement for a folded answer.
   const answerLeft = working && place.leftAnchored && !issued ? Math.min(x, endOfInlineAnswer) : x;
   const answer = { ...area.answer, x: answerLeft, w: answerWidth };
   const reach = { x: answerLeft - WORKSHEET_MATH_GAP, y: answer.y - 3.5, w: answer.w + 2 * WORKSHEET_MATH_GAP, h: answer.h + 7 };
@@ -119,12 +117,9 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   });
   const y = Math.min(...ink.map(mark => mark.rect.y));
   const end = Math.max(...ink.map(mark => mark.rect.y + mark.rect.h));
-  // A question that starts beside its number keeps the room up to its box, so the two stay one line on the scan.
   const questionWidth = place.fixedMathCells ? answerLeft - WORKSHEET_MATH_GAP - start
     : place.leftAnchored && (issued || !working) ? x - worksheetAnswerGap(words.at(-1)!) - start : width;
   const question: Rect = { x: start, y, w: questionWidth, h: end - y };
-  // Listing multiples uses the writing room beside the finished answer. Its
-  // boundary follows the reach so answers and written working stay separate.
   const workLeft = reach.x + reach.w + WORKSHEET_MATH_GAP;
   const work = place.workBesideAnswer && !issued
     ? { x: workLeft, y: answer.y, w: place.slot.x + place.slot.w - workLeft, h: answer.h }

@@ -1,5 +1,3 @@
-// Invented children who each get Workbook 1, have it marked, and get Workbook 2, all through makeBook as the team runs it.
-// Every book must be published, or refused before anything is reserved for it.
 import { createHash } from "node:crypto";
 import { levelOrder } from "@/lib/workbook-v2/assemble/position";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
@@ -11,16 +9,11 @@ import { memoryFiles, memoryPublishStore } from "./memory-store";
 import { PARENT, STORE_OPTIONS, deps } from "./publish.fixtures";
 import type { PublishPayload } from "./types";
 
-/**
- * How a child leaves Workbook 1. "right": every answer right. "repeats": every fifth sheet wrong, so those sheets come back.
- * "barely": one page in five scanned and nothing marked. "more" and "fewer": every answer right and a new page count.
- */
 export const PATTERNS = ["right", "repeats", "barely", "more", "fewer"] as const;
 export type Pattern = (typeof PATTERNS)[number];
 
-/** `reserved` and `saved`: the reservations made and the files saved for this book. */
 export interface CohortBook { number: number; outcome: string; reserved: number; saved: number; repeats: string[]; sheets: number; detail?: string }
-export interface CohortRow { child: number; childId: string; start: string; pattern: Pattern; books: CohortBook[]; /** The saved input of each published book. */ inputs: Uint8Array[] }
+export interface CohortRow { child: number; childId: string; start: string; pattern: Pattern; books: CohortBook[];   inputs: Uint8Array[] }
 
 export const inventedChild = (n: number): string => {
   const hex = createHash("sha256").update(`made-up-child-${n}`).digest("hex");
@@ -34,7 +27,6 @@ export function topicStarts(snapshot: unknown): { id: string; code: string }[] {
   return order.filter((sheet, i) => i === 0 || order[i - 1].topic.id !== sheet.topic.id).map(sheet => ({ id: sheet.id, code: sheet.topic.code }));
 }
 
-/** Workbook 1 and Workbook 2 of one invented child. */
 export async function twoBooks(snapshot: { level: { id: string; name: string } }, child: number, start: { id: string; code: string }, pattern: Pattern): Promise<CohortRow> {
   const childId = inventedChild(child), files = memoryFiles(), results = memoryBookStore();
   const store = memoryPublishStore({ ...STORE_OPTIONS, children: [{ id: childId, parentId: PARENT }], numbers: {}, issuedPaceBooks: [] });
@@ -81,12 +73,11 @@ export async function twoBooks(snapshot: { level: { id: string; name: string } }
     }
     const rebuilt = await rebuildSheetResults({ books: results, marks: { version: async () => version, marks: async () => marks } }, childId);
     if (rebuilt.status !== "written") throw new Error(`The results of Workbook ${number} were not written: ${JSON.stringify(rebuilt)}`);
-    if (number === 1 && topicStarts(snapshot).at(-1)!.id === start.id) break; // The level ends in Workbook 1.
+    if (number === 1 && topicStarts(snapshot).at(-1)!.id === start.id) break;
   }
   return row;
 }
 
-/** One line for a person to act on: the child, start, marking, workbook, what happened and the command that runs it again. */
 export function failureLine(row: CohortRow, command: string): string {
   const book = row.books.at(-1)!;
   const stage = book.reserved > 0 ? `after reserving ${book.reserved}` : "before any reservation";

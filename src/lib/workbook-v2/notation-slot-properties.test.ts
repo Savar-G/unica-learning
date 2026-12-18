@@ -28,7 +28,6 @@ describe.skipIf(skipTypstTests())("seeded notation in slots and story lines", ()
   });
   afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-  // Typst set each of these notations, so the PDF check must take every one that fits its place and inks nothing else.
   it.each(SMALL_TO_LARGE)("passes the PDF check for random nested notation that fits, in a slot and in a story, in the role %s", async (role) => {
     const notations = fc.sample(nested(3), { numRuns: 150, seed: 7 }).filter((n) => read(n).ok);
     const frame = framePage();

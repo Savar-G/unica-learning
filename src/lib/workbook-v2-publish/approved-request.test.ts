@@ -38,7 +38,6 @@ describe("approved workbook publication", () => {
     const bytes = await files.get(a.inputPath);
     expect(bytes && sha256(bytes)).toBe(a.allocation.inputDigest);
     expect([...files.files.keys()]).toEqual([a.inputPath]);
-    // Every check that can refuse the book runs before its reservation (job.ts, step 1), so it is drawn once, in memory.
     expect(staging.opened()).toBe(1);
     expect(publish).not.toHaveBeenCalled();
 
@@ -116,7 +115,6 @@ describe("approved workbook publication", () => {
     expect(world.store.tables.allocations).toHaveLength(0);
     expect(world.store.tables.books).toHaveLength(0);
     expect(world.files.files.size).toBe(0);
-    // Only the reservation knows the book's number. The book is drawn in memory before it (job.ts, step 1).
     expect(job.opened()).toBe(1);
   });
 

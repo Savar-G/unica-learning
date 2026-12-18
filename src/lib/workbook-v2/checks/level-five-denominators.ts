@@ -1,14 +1,7 @@
-/**
- * Denominator limits by source sheet. Each row lists the ten sheet ceilings for one topic.
- * Unphotographed sheets use the neighboring source examples for the same teaching step.
- * A continuation can recall a smaller denominator. A larger denominator must fit its own sheet.
- */
 const COMMON_CAPS: Record<string, readonly number[]> = {
   "5-2": [11, 13, 13, 15, 17, 17, 20, 20, 20, 20],
   "5-3": [13, 13, 15, 16, 18, 18, 20, 20, 20, 20],
   "5-4": [10, 12, 12, 14, 14, 16, 18, 20, 20, 20],
-  // Sheet 1 is the authored bridge. E45a supplies the LCM forms on sheets 2–5.
-  // Sheet 2 uses its exact-multiple subset. E50a supplies the rewrites and sums on sheets 6–10.
   "5-5": [36, 20, 60, 60, 60, 42, 42, 42, 42, 42],
   "5-6": [40, 40, 42, 60, 70, 70, 70, 70, 70, 70],
   "5-7": [30, 35, 42, 56, 70, 70, 72, 77, 80, 80],
@@ -29,18 +22,15 @@ const COMMON_CAPS: Record<string, readonly number[]> = {
 
 export function levelFiveDenominatorCap(topic: string, firstPage: number, shape: string): number | undefined {
   if (topic === "5-5" && shape === "lcm.pair" && firstPage === 91) return 60;
-  // The single-fraction rewrites in 5-4 are separate practice from the sums.
   if (topic === "5-4" && shape === "frac.rewrite") return 20;
   return COMMON_CAPS[topic]?.[Math.floor((firstPage - 1) / 2) % 10];
 }
 
-/** The LCM pairs on E45a reach 20. The fraction operands on E50a reach 15. */
 export function levelFiveOperandCap(topic: string, firstPage: number, shape: string): number | undefined {
   if (topic !== "5-5") return undefined;
   return firstPage < 91 || shape === "lcm.pair" ? 20 : 15;
 }
 
-/** Lower bounds on the median denominator of practice sheets. Review rows may use earlier material. */
 const PRACTICE_FLOORS: Record<string, readonly [number, number, number]> = {
   "5-2": [5, 9, 13],
   "5-3": [6, 9, 13],
@@ -66,7 +56,6 @@ const PRACTICE_FLOORS: Record<string, readonly [number, number, number]> = {
 export function levelFiveDenominatorFloor(topic: string, firstPage: number, shape: string): number | undefined {
   const sheet = Math.floor((firstPage - 1) / 2) % 10;
   if (topic === "5-5" && shape !== "lcm.pair") return shape === "frac.rewrite" ? 12 : 18;
-  // With simplest operands of denominator at most 20, an LCD of 24 offers no reducible unlike sums.
   if (topic === "5-6" && (sheet === 3 || sheet === 4) && shape === "frac.add") return 18;
   if (shape === "frac.to-improper" || shape === "frac.rewrite" || !PRACTICE_FLOORS[topic]) return undefined;
   return PRACTICE_FLOORS[topic][sheet < 3 ? 0 : sheet < 7 ? 1 : 2];

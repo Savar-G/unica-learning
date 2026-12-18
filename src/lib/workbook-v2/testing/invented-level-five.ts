@@ -1,6 +1,3 @@
-// An invented Level 5: 20 topics of 10 sheets that use the Level 5 page templates, with no question or wording of the real
-// level. The stored-book hashes and the Workbook 1 to Workbook 2 check plan their books from it. A change here changes
-// those hashes, so add a new level instead of editing this one.
 type Span = readonly [min: number, max: number];
 type Row = { shape: string; limits: Record<string, unknown> };
 interface Design { template: string; instruction: string; items: number; rows: readonly Row[]; authoredExample?: { equation: string; explanation: string } }
@@ -24,17 +21,13 @@ const multiples: Row = { shape: "lcm.pair", limits: { numbers: { min: 2, max: 20
 const calculate = "Work out each answer.";
 const design = (template: string, items: number, instruction: string, ...rows: Row[]): Design => ({ template, items, instruction, rows });
 const lines = (...rows: Row[]) => design("fractions-1x8", 8, calculate, ...rows);
-/** One span for the first three sheets of a topic, one for the next four and one for the last three. */
 const stages = (first: Span, middle: Span, last: Span, make: (span: Span) => Design) => (sheet: number) => make(sheet < 3 ? first : sheet < 7 ? middle : last);
 
-/** Half of a page at the hardest common bottom of its stage and half below it. */
 const mixedSums = (left: string, right: string, low: Span, high: Span) => lines(sum(left, right, "unlike", high), sum(left, right, "unlike", low));
 const opener = design("example-book-guided-fractions", 6, calculate, guided("frac.add-guided", [4, 10]));
 
-/** The printed Level 5 has this many questions on the front and back of each sheet of its frames topic. */
 const FRAME_ITEMS = [[6, 6], [12, 7], [6, 6], [6, 6], [6, 6], [7, 8], [8, 7], [8, 8], [7, 7], [8, 8]] as const;
 
-/** What each side of a topic practises, from the place of its sheet in the topic (0 to 9). */
 const TOPICS: readonly { title: string; side: (place: number, name: "front" | "back") => Design }[] = [
   { title: "Dividing in a bracket", side: place => place % 2 ? design("book-facts-2x8", 16, calculate, check) : design("division-review-2x3", 6, calculate, bracket) },
   { title: "Adding over one bottom", side: stages([7, 11], [9, 15], [13, 20], s => lines(sum("fraction", "fraction", "equal", s))) },
@@ -87,7 +80,6 @@ export function inventedLevelFive() {
   };
 }
 
-/** The same level as a version written for the new content rules. */
 export function inventedNewRulesLevelFive() {
   const old = inventedLevelFive();
   return { ...old, level: { ...old.level, contentRules: "source-content-v1" as const } };

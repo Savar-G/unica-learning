@@ -3,7 +3,6 @@ import { solutionProblem } from "../checks/solution-rules";
 import { expressionFace } from "../shapes/fraction";
 import { exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 
-/** Reserve authored Solution prompts before allocating practice. */
 export function authoredExampleKeys(sheets: readonly SnapshotSheet[]): { keys: Set<string>; problems: string[] } {
   const keys = new Set<string>(), problems: string[] = [];
   for (const sheet of sheets) for (const side of [sheet.front, sheet.back]) {

@@ -13,7 +13,6 @@ const limitsForColumns = {
 };
 const models = {
   stack: { shape: "mul.column", items: 2, limits: limitsForColumns },
-  // Enough distinct sources for both faces and their Solutions (rules for every workbook, 2026-12-13).
   math: { shape: "decimal.from-fraction", items: 2, limits: { expressions: ["1/20", "1/4", "1/5", "1/8", "11/25", "12/25", "13/20", "2/5", "3/20", "3/4", "3/8", "5/8", "7/20", "7/8", "9/20", "9/25"] } },
   rewrite: { shape: "frac.rewrite-three", items: 2, limits: { triples: ["1/2, 1/5, 7/20", "1/2, 2/3, 3/5", "1/3, 2/5, 1/6", "1/3, 3/4, 4/5", "1/4, 5/6, 3/8", "1/5, 3/7, 2/3", "1/6, 4/9, 5/12", "2/3, 1/7, 5/14", "2/5, 3/8, 7/10", "2/9, 1/2, 4/5", "3/10, 5/6, 4/15", "3/4, 2/7, 3/5", "3/7, 1/2, 5/6", "5/9, 1/4, 7/12"] } },
 };
@@ -27,8 +26,6 @@ const snapshot = {
   sheets: [{ id: "mixed-sheet", firstPage: 1, front: side("front", ["math", "stack", "rewrite"]), back: side("back", ["stack", "rewrite", "math"]) }],
 };
 
-// Each form first appears on its own earlier sheet, where it gets its worked Solution. Three forms cannot first
-// appear together (rules for every workbook, 2026-12-13), so the mixed sheet under test carries no panel.
 const introSide = (id: string, kind: keyof typeof models) => ({
   template: WORKING_MIXED, instruction: "Calculate. Show your working.", rows: [{ ...models[kind], id, items: 4 }],
 });
@@ -36,7 +33,6 @@ const introMath = (id: string, worked: string) => ({
   ...introSide(id, "math"), template: EXAMPLE_WORKING_MATH,
   authoredExample: { equation: worked, explanation: "Write the fraction in hundredths first." },
 });
-// Stacks are introduced on the approved worked-example sheet for columns.
 const introStack = (id: string) => ({ ...introSide(id, "stack"), template: "example-columns-2x3",
   rows: [{ ...models.stack, id, items: 6 }] });
 const introRewrite = (id: string) => ({ ...introSide(id, "rewrite"), template: TRIPLE_REWRITE_TEMPLATE,

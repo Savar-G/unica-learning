@@ -101,7 +101,6 @@ it("answers 429 while this instance builds a book", async () => {
   let release!: () => void;
   const held = new Promise<void>((resolve) => { release = resolve; });
   const base = f.deps!;
-  // The book is drawn before its reservation, so the job is held at its first upload.
   f.deps = { ...base, files: { ...base.files, put: async (file) => { if (file.contentType === "application/pdf") await held; return base.files.put(file); } } };
   const first = call(BODY);
   await vi.waitFor(() => expect(m.store.tables.allocations).toHaveLength(1));

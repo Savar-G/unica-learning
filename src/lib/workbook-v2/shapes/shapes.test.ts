@@ -103,8 +103,6 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
     const ids = sheets.map((sheet) => sheet.id);
     const snapshot = { format: 1, id: "all-shapes", level: { id: "level", name: "1" }, topics: [{ id: "topic", code: "1-1", title: "All shapes", sheets: ids }], sheets };
     const book = { bookId: "all-shapes", childId: "child", sheets: ids.map((sheetId) => ({ sheetId, attempt: 1, qr: { front: `${sheetId}-front`, back: `${sheetId}-back` } })) };
-    // A drawing check over tiny source spaces, one sheet per shape, so it cannot meet the book-wide content rules
-    // (rules for every workbook, 2026-12-13), as in the shape harness. Those rules have their own tests.
     const result = await buildBook({ snapshot, book }, await openRenderer(testAssets()), PART_OF_BOOK, SHAPES, { legacyContent: true });
     expect(result, result.status === "failed" ? result.problems.join("\n") : undefined).toMatchObject({ status: "built" });
     if (result.status !== "built") return;

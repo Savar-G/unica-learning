@@ -1,30 +1,20 @@
-// A row can have few questions, and earlier sheets of the same book can use them up. Such a book is planned one more time,
-// with the questions that the short row needs kept for it. A book that plans the first time never comes here.
 import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
 import { exerciseDenominator, exerciseProblem, printedExerciseKeys } from "../checks/content-rules";
 import { sharesWithSolution } from "../checks/solution-operands";
 import type { BookItem, Side } from "../contract";
 import type { Shape } from "../shapes";
 
-/** Every allowed question of an indexed row is in the book or on the sheet already. */
 export class NoEligibleQuestion extends Error {}
 
-/** The row that ran out, with the questions that it had before that. */
 export class ShortRow extends Error {
   constructor(message: string, readonly side: Side, readonly row: SnapshotRow, readonly taken: readonly unknown[]) { super(message); }
 }
 
-/** Printed questions that only one row of one sheet may use. */
 export interface HeldQuestions { sheetId: string; attempt: number; side: Side; rowId: string; keys: ReadonlySet<string> }
 
-/** Whether a question is kept for another row than this one. */
 export const isHeldFrom = (held: HeldQuestions | undefined, sheet: { id: string; attempt: number }, side: Side, rowId: string, keys: readonly string[]): boolean =>
   held !== undefined && !(held.sheetId === sheet.id && held.attempt === sheet.attempt && held.side === side && held.rowId === rowId) && keys.some(key => held.keys.has(key));
 
-/**
- * The printed exercises of a question that a row may ask on its side, or null when the content rules or the Solution stored
- * with the side leave it out. The rows and the questions kept for them both decide with this.
- */
 export function exercisesOnSide(sheet: SnapshotSheet, side: Side, shape: Shape, question: unknown): string[] | null {
   const own = sheet[side], face = shape.face(question), keys = printedExerciseKeys(face, shape.id, question);
   if (new Set(keys).size !== keys.length || exerciseProblem(sheet, own, shape.id, face, question)) return null;
@@ -34,7 +24,6 @@ export function exercisesOnSide(sheet: SnapshotSheet, side: Side, shape: Shape, 
 interface Planned { sheet: SnapshotSheet; items: readonly BookItem[]; pins?: unknown }
 interface Candidate { keys: string[]; hardness: number }
 
-/** Each different question that the row may ask on its sheet, before any other row has used one. */
 function candidatesOf(sheet: SnapshotSheet, side: Side, { shape, limits }: SnapshotRow): Candidate[] {
   const space = shape.space?.(limits);
   const questions = space ? Array.from({ length: space.count }, (_, i) => space.at(i, "held").question) : shape.list?.(limits) ?? [];
@@ -46,11 +35,6 @@ function candidatesOf(sheet: SnapshotSheet, side: Side, { shape, limits }: Snaps
   return [...found.values()];
 }
 
-/**
- * The questions to keep for a row that ran out: those it had, and for each place still empty one that an earlier row can
- * give up, because that row has an unused question at least as hard. The row with the most of those gives first. Null when
- * the earlier rows cannot give enough, so the book keeps its refusal.
- */
 export function heldQuestions(short: unknown, sheet: SnapshotSheet, attempt: number, planned: readonly Planned[], used: ReadonlySet<string>): HeldQuestions | null {
   if (!(short instanceof ShortRow)) return null;
   const { side, row, taken } = short;

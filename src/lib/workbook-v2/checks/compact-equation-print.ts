@@ -18,7 +18,6 @@ export function checkCompactEquationPrint(template: string, number: number, labe
   }
   const working = isWorkingMath(template) || template === WORKING_MIXED;
   const minStart = question.ink[0]?.rect.x ?? Infinity;
-  // The box of a short question stands in the answer column, so it may be further from the equals sign.
   const boxInColumn = leftAnchored && !(working && sourceLayout);
   if (leftAnchored && mark && !matchesEquationLabelGap(mark.rect, minStart)) {
     tell(`question ${number} must start ${REFERENCE_LABEL_GAP.equation} points after its label`);

@@ -8,8 +8,6 @@ import { canonicalJson, sha256 } from "../hash";
 import { fakeRenderer } from "../testing/fake-renderer";
 
 it("keeps the Level 3 publisher's original facts book", async () => {
-  // Level 3 publisher scope, D-347: preserve the existing print, including ordered ×1 and both faces of the facts sheet.
-  // These synthetic items and page models were generated on main c425bf2be8ae41cfd343085a0fe6e1ead176c449.
   const snapshot = structuredClone(snapshotFacts);
   snapshot.level.name = "3";
   for (const topic of snapshot.topics) topic.code = topic.code.replace(/^2-/, "3-");

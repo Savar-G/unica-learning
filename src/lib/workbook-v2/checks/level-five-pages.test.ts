@@ -99,7 +99,6 @@ describe("Level 5 print gate", () => {
     const page = sample();
     page.leftAnchored = true;
     const marks = (item: string) => page.regions.find(region => region.role === "question" && region.item === item)!.ink;
-    // Question two is 30 points wider, so the shared box column is 30 points after question one.
     marks("two").splice(0, 2, text("2", left + 40, 40), text("=", left + 84, 20));
     for (const box of page.regions.filter(region => region.role === "answer")) box.rect.x += 30;
     expect(levelFivePageProblems([page])).toEqual([]);

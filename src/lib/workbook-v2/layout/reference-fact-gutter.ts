@@ -2,7 +2,6 @@ import { PRINT_RULES, type BookItem, type Rect, type Side } from "../contract";
 import { bookEquationRails, bookLinePlace } from "./book-equation";
 import type { PageTemplate, TokenPlace } from "./template-types";
 
-// The approved minimum between the printed outline and the next question number, in points.
 export const BOOK_FACT_GUTTER = 8.5;
 export const isTwoColumnBookFacts = (id: string) => id === "book-facts-2x8" || id === "example-book-facts-2x8";
 
@@ -17,7 +16,6 @@ function shift(place: TokenPlace, dx: number): TokenPlace {
   };
 }
 
-/** Keep both columns aligned and take any missing clearance from the outer margin. */
 export function withReferenceFactGutter(template: PageTemplate, side: Side, onSide: readonly Pick<BookItem, "face" | "answer" | "number">[]): PageTemplate {
   if (!template.sourceLayout || !isTwoColumnBookFacts(template.id) || onSide.length < 2) return template;
   const part = template.sides[side];

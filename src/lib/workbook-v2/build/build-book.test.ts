@@ -496,7 +496,6 @@ describe("the three checks of each book", () => {
   const golden = () => goldenInput(SYNTHETIC_LEVELS[0], "weak");
 
   it("build a whole planned book with its pages a day to the same bytes as with no options", async () => {
-    // A golden book is a saved historical book, replayed under its own content rules (golden-books replayOptions).
     const [whole, part] = [await buildBook(golden(), fake(), wholeBook(4), SHAPES, HISTORICAL), await buildBook(golden(), fake(), PART_OF_BOOK, SHAPES, HISTORICAL)];
     if (whole.status !== "built" || part.status !== "built") throw new Error("not built");
     expect(hashed(whole)).toEqual(hashed(part));
@@ -1199,7 +1198,6 @@ it.each(["unseen", "oldest"])("finds the uniquely %s question in a 505-item skip
   const exposures = all.filter((key) => mode === "oldest" || key !== target).map((key) => ({ shape: "count.skip", key, rank: Number(key !== target) }));
   const book = { bookId: "skip-repeat", childId: "child-a", sheets: [{ sheetId: sheet.id, attempt: 2, qr: { front: "skip-front", back: "skip-back" } }],
     history: { selection: 2, childId: "child-a", books: [], lastAttempts: [], seenPhrasings: [], exposures } };
-  // History selection over one tiny space, as in the other history tests: historical content rules.
   const problem = await buildBook({ snapshot: source, book }, fake(), PART_OF_BOOK, SHAPES, HISTORICAL);
   if (problem.status !== "built") throw new Error(problem.problems.join("\n"));
   expect(problem.items.filter((item) => item.side === "front").map((item) => canonicalJson(item.question))).toContain(target);
@@ -1332,10 +1330,6 @@ describe("a book of word problems", () => {
   });
 });
 
-/**
- * Puts an earlier sheet of the same topic before the first one, so it takes the topic opener's and the new form's
- * worked Solution (rules for every workbook, 2026-12-13) and the sheet under test keeps the layout being checked.
- */
 function introducedFirst<T extends { topics: { sheets: string[] }[]; sheets: { id: string; firstPage: number }[] }>(
   snapshot: T, intro: object, book: typeof factsBookFixture) {
   const sheet = { ...snapshot.sheets[0], ...intro, id: "introduction", firstPage: 101 };
@@ -1359,7 +1353,6 @@ describe("balanced print rows", () => {
     const division = (id: string) => ({ ...snapshot.sheets[0].front,
       rows: [{ id, shape: "div.mental-bracket", items: 2, limits: snapshot.sheets[0].front.rows[0].limits }] });
     const facts = snapshot.sheets[0].back;
-    // The sheet under test prints nearly every 5-10 fact, so the introducing row takes small facts.
     const introFacts = { ...facts, rows: [{ ...facts.rows[1], id: "intro-mixed", items: 4,
       limits: { ...facts.rows[1].limits, tables: [2, 3, 4], second: { min: 2, max: 4 } } }] };
     const request = introducedFirst(snapshot, { front: division("intro-front"), back: introFacts },
@@ -1393,7 +1386,6 @@ describe("balanced print rows", () => {
     const input = shortFactsInput("example-facts-2x7", 1);
     const snapshot = input.snapshot as { sheets: { front: { rowFit?: "balanced" }; back: object }[] };
     snapshot.sheets[0].front.rowFit = "balanced";
-    // A new book's worked example states its method, and differs from the facts on the pages.
     Object.assign(snapshot.sheets[0].front, { authoredExample: { equation: "9 × 9 = 81", explanation: "Multiply the two factors." } });
     Object.assign(snapshot.sheets[0].back, { authoredExample: { equation: "9 × 8 = 72", explanation: "Multiply the two factors." } });
     const planned = planBook(input);
@@ -1468,8 +1460,6 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
 
   it("builds Book 1, takes invented marks, builds Book 2 from the position with every check, and replays Book 1 to the same bytes", async () => {
     const renderer = await openRenderer(testAssets());
-    // Every kind of question needs a Solution where a book first prints it (book-wide workbook rules), so each side
-    // leaves room for one: fewer questions than a full side holds.
     const facts = structuredClone(factsSnapshotFixture);
     const rows = [[[7, 7], [6, 8]], [[7, 7], [7, 7]], [[4, 3], [4, 3]], [[7], [1, 1]]];
     rows.forEach((sides, sheet) => [facts.sheets[sheet].front, facts.sheets[sheet].back]

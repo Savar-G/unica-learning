@@ -11,7 +11,6 @@ function operands(text: string): string[] {
   return numbers?.length ? [JSON.stringify(numbers)] : [];
 }
 
-/** An expansion gives both the source fraction and the target denominator. Each pair contains two exercises. */
 function equationOperands(text: string): string[] {
   const rewrites = [...text.replaceAll("⁄", "/").matchAll(rewrite)];
   if (rewrites.length && !text.replaceAll("⁄", "/").replace(rewrite, "").trim()) {
@@ -51,11 +50,9 @@ function authoredOperands(example: AuthoredExample): string[] {
 const sharingOperands = <Q extends Asked>(keys: readonly string[], questions: readonly Q[]): Q | undefined =>
   questions.find(item => faceOperandKeys(item.face).some(key => keys.includes(key)));
 
-/** Whether a question has the numbers of a stored Solution, whatever its operation, or its answer. Its page never asks it. */
 export const sharesWithSolution = (example: AuthoredExample, question: Asked): boolean =>
   givesAnswer(example, question) || sharingOperands(authoredOperands(example), [question]) !== undefined;
 
-/** A question beside a stored Solution that has its numbers or its answer. The rows already leave those questions out. */
 function solutionOverlapProblem(entry: PlannedSheet, side: Side): string | undefined {
   const { template, authoredExample } = entry.sheet[side];
   if (!template.sides[side].example || !authoredExample) return undefined;

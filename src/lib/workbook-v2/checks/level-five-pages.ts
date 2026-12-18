@@ -35,8 +35,6 @@ function itemGaps(ink: Region["ink"], answers: readonly Region[]) {
       .map(term => right(term.rect));
     if (prior.length) expression.push(equals.x - Math.max(...prior));
     const nextMark = ink[i + 1];
-    // An earlier equals introduces a rewrite. It may point to an inline
-    // numerator, but it must never be measured against the finished answer.
     const terminal = i === lastEquals ? finalAnswer : undefined;
     const numerator = answers.find(({ rect }) => rect.h === NUMERATOR_BOX.h &&
       rect.x >= right(equals) - EPSILON && y >= rect.y - EPSILON && y <= bottom(rect) + EPSILON);
@@ -95,7 +93,6 @@ function labelGaps(template: string, labels: readonly Region[], questions: reado
   });
 }
 
-/** A page without `sourceLayout` is judged by the positions of the books issued before the source content rules. */
 export function levelFivePageMeasurements(page: PageModel) {
   const { regions, sourceLayout = false } = page;
   const template = practiceTemplate(page.template);
@@ -121,9 +118,6 @@ export function levelFivePageMeasurements(page: PageModel) {
     }) : [];
   const equationGaps = gaps.flatMap(gap => gap.expression);
   const boxGaps = gaps.flatMap(gap => [...gap.inline, ...gap.final]);
-  // Where the questions start beside their numbers, a short one leaves a wider gap before its box. The widest question of each
-  // column still meets the box, and so does every equals sign before an inline numerator box. On a page with guided and
-  // plain rows a longer fraction bar takes up the difference, so each row meets its box.
   const boxesInColumn = sourceLayout && page.leftAnchored && !mixed;
   const nearGaps = !boxesInColumn ? boxGaps : [...gaps.flatMap(gap => gap.inline),
     ...columns(gaps.flatMap(gap => gap.final.length && gap.column !== undefined ? [gap.column] : [])).map(x =>
@@ -155,7 +149,6 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
     const problems: string[] = [];
     const wanted = physicalPageNumber(i);
     if (page.page !== wanted) problems.push(`the physical page number must be ${wanted}`);
-    // On the new content rules a page with no stored Solution prints without a panel. A panel it does print is never empty.
     const needsSolution = page.sourceLayout ? page.regions.some(region => region.role === "example") : pages[i - 1]?.topicCode !== page.topicCode;
     if (needsSolution && !measured.solution) problems.push(page.sourceLayout ? "the panel needs a worked Solution" : "the topic opener needs a worked Solution");
     if (templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE) {

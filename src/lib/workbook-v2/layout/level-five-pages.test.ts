@@ -191,7 +191,6 @@ it.skipIf(skipTypstTests())("prints the worked quotient above the dividend's one
     return { offset: quotient.x + quotient.w - dividend.x - dividend.w, dividend };
   }
   const correct = await measured(ink);
-  // The PDF's glyph advances include font kerning. A quarter point is below one screen pixel at 288 dpi.
   expect(Math.abs(correct.offset)).toBeLessThan(0.25);
   expect(divisionExamplePrintProblem(ink)).toBeUndefined();
   const shifted = ink.map(mark => mark.kind === "text" && mark.text === "9" ? {
@@ -199,7 +198,6 @@ it.skipIf(skipTypstTests())("prints the worked quotient above the dividend's one
   } : mark);
   expect((await measured(shifted)).offset).toBeLessThan(-10);
   expect(divisionExamplePrintProblem(shifted)).toContain("align the units digit");
-  // The page check asks this of a book on the source content rules only. An issued book keeps its division examples.
   const page = { ...base, regions: base.regions.map(region => region === panel ? { ...region, ink: shifted } : region) };
   const named = (problems: readonly string[]) => problems.filter(problem => problem.includes("align the units digit"));
   expect(named(checkPage({ ...page, sourceLayout: true }, exampleSheetBook().items))).toHaveLength(1);
@@ -220,7 +218,6 @@ it.skipIf(skipTypstTests())("fits a long Level 5 story without reducing work spa
     }
   }
   const book = { ...inventedRequest, pageLayout: LEVEL_5_PAGE_LAYOUT };
-  // Use the historical story fixture to isolate text reflow and writing space.
   const plan = planBook({ snapshot, book }, undefined, undefined, { legacyContent: true });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
   const renderer = await openRenderer(testAssets());

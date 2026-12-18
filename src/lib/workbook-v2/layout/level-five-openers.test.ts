@@ -18,7 +18,6 @@ const request = (sheetIds: readonly string[], childId: string, attempt: number) 
   bookId: "repeated-openers", childId, region: "CA", pageLayout: LEVEL_5_PAGE_LAYOUT,
   sheets: sheetIds.map((sheetId, i) => ({ sheetId, attempt, startsDay: i === 0, qr: { front: `front-${i}`, back: `back-${i}` } })),
 } });
-/** The sheets in this order, as a repeat of an earlier book unless `attempt` is 1. */
 function plan(sheetIds: readonly string[], childId = "made-up-child", attempt = 2) {
   const result = request(sheetIds, childId, attempt);
   if (!result.ok) throw new Error(result.problems.join("\n"));
@@ -43,7 +42,6 @@ describe("a Level 5 sheet that opens its topic", () => {
   const CHILDREN = Array.from({ length: 40 }, (_, i) => `made-up-child-${i}`);
   const value = (text: string) => { const read = writtenFraction(text); return read ? read.value.top / read.value.bottom : text; };
 
-  // The second sheet puts a guided row of the same topic in the book: its answer has three parts, and the last is the sum.
   it.each([["five-whole-stories"], ["five-fraction-stories"], ["five-fraction-stories", "five-add"]])("tells another story above %s %s and gives no answer away", (...sheetIds) => {
     for (const child of CHILDREN) {
       const { source, items } = plan(sheetIds.filter(Boolean), child);
@@ -60,7 +58,6 @@ describe("a Level 5 sheet that opens its topic", () => {
     }
   });
 
-  /** The whole-number facts of a line, with both factors in order: a ÷ b, a × b and a × b + c, where `steps` adds a × b. Own arithmetic. */
   const wholeFacts = (line: string, steps = false) => [...line.matchAll(/(?<![\d/])(\d+) ?([×÷]) ?(\d+)(?![\d/])(?: ?\+ ?(\d+))?/g)].flatMap(([, left, sign, right, more = "0"]) => {
     const [a, b] = [Number(left), Number(right)];
     const [one, two, total] = sign === "÷" ? [b, (a - a % b) / b, a] : [a, b, a * b + Number(more)];
@@ -72,7 +69,6 @@ describe("a Level 5 sheet that opens its topic", () => {
 
   it("shows no fact that another question of the book asks, in no form and in no line of its working", () => {
     const numberPages = REPEATED_OPENERS.filter(id => !id.includes("stories"));
-    // A page of single rewrites may use one from a far page, so it has its own tests.
     for (const sheetId of numberPages.filter(id => id !== "five-rewrite-one")) for (const child of CHILDREN.slice(0, 12)) {
       const { source, items } = plan([sheetId, ...numberPages.filter(id => id !== sheetId)], child);
       const { equation, explanation } = source.sheets[0].sheet.front.authoredExample!;
@@ -90,7 +86,6 @@ describe("a Level 5 sheet that opens its topic", () => {
     expect(solution(`${first.split(" = ")[0]} + 1`)).not.toBe(first);
   });
 
-  /** What a printed question asks the child to do: its operation and whole numbers or fractions. */
   const kindOf = (line: string) => [/[×÷]/.exec(line)?.[0] ?? "rewrite", /\+/.test(line) ? "and add" : "", line.includes("/") ? "fractions" : "whole"].join(" ");
   it.each(REPEATED_OPENERS.filter(id => !id.includes("stories")))("works the Solution of %s with the operation and the kind of numbers of a front question", (sheetId) => {
     for (const child of CHILDREN.slice(0, 12)) {
@@ -102,7 +97,6 @@ describe("a Level 5 sheet that opens its topic", () => {
   describe("a page of rewrites", () => {
     type Item = ReturnType<typeof plan>["items"][number];
     const ONE = "five-rewrite-one";
-    /** The fraction that each row of a rewrite finishes, from its print: 1/2 = 6/12 finishes 6/12. */
     const finishes = (line: string) => rewritten(line).map(row => row.split(" is ")[1]);
     const solved = (page: readonly Item[]) => new Set(page.map(print).flatMap(finishes));
     const row = () => { const { source, items } = plan([ONE]); const sheet = source.snapshot.sheets.get(ONE)!, { shape, limits } = sheet.front.rows[0];
@@ -119,7 +113,6 @@ describe("a Level 5 sheet that opens its topic", () => {
 
     it("always leaves a choice for a page of 12 single rewrites", () => {
       const { sheet, pool } = row(), fractions = [...new Set(pool.map(finishOf))];
-      // A question finishes one fraction, so 12 questions leave at least 9 of the 21.
       expect([pool.length, fractions.length]).toEqual([26, 21]);
       for (let start = 0; start < fractions.length; start++) {
         const own = Array.from({ length: 12 }, (_, i) => pool.find(item => finishOf(item) === fractions[(start + i) % 21])!);
@@ -154,7 +147,6 @@ describe("a Level 5 sheet that opens its topic", () => {
       expect(asked).not.toContain(fact);
       if (asked.includes(wholeFacts(alone.source.sheets[0].sheet.front.authoredExample!.equation)[0])) same++;
     }
-    // Without the other pages some of these stories would give one of their answers away.
     expect(same).toBeGreaterThan(0);
   });
 
@@ -175,7 +167,6 @@ describe("a Level 5 sheet that opens its topic", () => {
     expect(source.sheets[0].attempt).toBe(1);
     expect([front, back].map(page => levelFivePageMeasurements(page).solution)).toEqual([true, false]);
     const solution = source.sheets[0].sheet.front.authoredExample!, asked = new Set(items.flatMap(askedFacts));
-    // A page of single rewrites has its own rule for facts.
     if (sheetId !== "five-rewrite-one") expect(givesAway(solution, asked)).toBe(false);
   });
 

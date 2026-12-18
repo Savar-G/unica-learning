@@ -25,8 +25,6 @@ export function divisionExampleInk(box: Rect, example: BracketDivision): Ink[] {
   const text = (value: string, role: typeof math | typeof words, x: number, baseline: number, w: number, h: number): Ink => ({
     kind: "text", text: value, role, rect: onBaseline(x, box.y + baseline, w, h, TYPE_ROLES[role].size), align: "left",
   });
-  // Keep the divisor, bracket and dividend on the same baseline. The bracket’s descender
-  // needs more height than the digits, and its pitch must hold the entire glyph in both draws.
   return [
     text(quotient, math, units - quotientWidth, 25, quotientWidth, 15),
     ...(remainder ? [text(remainder, math, remainderLeft, 25, remainderWidth, 15)] : []),

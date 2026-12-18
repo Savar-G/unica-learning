@@ -7,7 +7,6 @@ type FormHook = (question: SolutionQuestion) => readonly SolutionForm[];
 
 const form = (id: string, label: string, preferred?: boolean): SolutionForm => ({ id, label, ...(preferred && { preferred }) });
 
-/** Shapes which teach the same method share an introduction. Unlisted shapes introduce their own form. */
 const shapeForms = new Map<string, SolutionForm>([
   ["fact.mul", form("whole-multiplication", "whole-number multiplication")],
   ["mul.line-recall", form("whole-multiplication", "whole-number multiplication")],
@@ -125,9 +124,7 @@ function fractionProductForms(face: Face): SolutionForm[] {
   return forms;
 }
 
-/** New registered bank hooks add level-specific forms without removing the shared forms. */
 const additionalForms = {
-  // Existing banks may still request this hook. Mixed-number forms are now required for every book.
   "mixed-number-operands": (_question: SolutionQuestion): readonly SolutionForm[] => [],
 } satisfies Readonly<Record<string, FormHook>>;
 

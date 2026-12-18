@@ -17,9 +17,6 @@ import { markedFront, views } from "./scan-geometry.fixtures";
 
 vi.mock("server-only", () => ({}));
 
-// .design/decisions.md, "Workbook question starts": on a page of a book on the source content rules every question starts
-// beside its number, and the boxes stand in one column just after the widest question. The scan regions follow the print.
-// Each page type: its sheets, the place of the page in the book, its template and its columns.
 const BOOKS = [
   ["ordinary fractions", ["invented-8-2", "invented-8-3"], 0, "example-book-compact-fractions", 1],
   ["facts", ["invented-1-2", "invented-1-3"], 0, "example-book-facts-2x8", 2],
@@ -32,9 +29,6 @@ const products = (id: string, items: number, min: number, max: number) => ({ id,
   product: { min: 24, max: 8991 }, onesRowCarries: { min: 0, max: 2 }, endsInZeroA: "allowed", endsInZeroB: "allowed", zeroInsideProduct: "allowed" } });
 const brackets = (items: number) => ({ id: "brackets", shape: "div.mental-bracket", items, limits: { dividend: { min: 12, max: 999 }, divisor: { min: 2, max: 9 }, remainder: "any" } });
 const pairs = (items: number) => ({ id: "pairs", shape: "frac.rewrite", items, limits: { bottom: { min: 2, max: 20 }, target: { min: 2, max: 24 }, mode: "pair", practice: "expand-simplest" } });
-/**
- * The two page types that the invented level does not have, each on the front of the second sheet, with no Solution.
- */
 const MIXED_SHEETS: Record<string, { front?: object; back?: object }> = {
   "invented-1-3": { front: { template: "division-review-2x3", rows: [brackets(6)] }, back: { template: "book-facts-2x8", rows: [products("lines", 16, 12, 999)] } },
   "invented-1-4": { front: { template: "book-mixed-division-6-4", rows: [products("short", 3, 12, 99), products("long", 3, 100, 999), brackets(4)] } },
@@ -43,7 +37,6 @@ const MIXED_SHEETS: Record<string, { front?: object; back?: object }> = {
     { id: "multiples", shape: "lcm.pair", items: 2, limits: { numbers: { min: 2, max: 20 }, form: "any", multiple: { min: 2, max: 24 }, pairs: [[3, 7], [8, 12]] } }, pairs(6)] } },
 };
 
-/** The fronts of the first three page types, each with the Solution stored in its sheet. */
 const SOLVED_FRONTS: Record<string, object> = {
   "invented-8-2": { template: "example-book-fractions-1x8", authoredExample: { equation: "1 1/2 + 2 1/3 = 1 3/6 + 2 2/6 = 3 5/6", explanation: "Rewrite both fractions. Then add." } },
   "invented-1-2": { template: "example-book-facts-2x8", authoredExample: { equation: "12 × 4 + 3 = 51", explanation: "Multiply first. Then add the ones." } },
@@ -66,7 +59,6 @@ function plannedBook(sheetIds: readonly string[], at: number) {
 }
 
 const end = ({ rect }: Pick<Region, "rect">) => rect.x + rect.w;
-/** Each question of a page that ends with an equals sign before its box: its number, what it prints and the box. */
 const rowsOf = (page: PageModel) => page.regions.filter(region => region.role === "question" && endsWithEquals(region)).map(question => {
   const own = (role: Region["role"]) => page.regions.find(region => region.role === role && region.item === question.item)!;
   return { label: own("label"), question, answer: own("answer"), start: Math.min(...question.ink.map(({ rect }) => rect.x)), end: Math.max(...question.ink.map(end)) };
@@ -95,7 +87,6 @@ describe("where the questions of a page start", () => {
       expect(Math.max(...before)).toBeGreaterThan(8);
     }
 
-    // The layout before this rule: each question ends at its box, so a short one starts further right.
     const pushed = structuredClone(page);
     for (const row of rowsOf(pushed)) {
       const dx = row.answer.rect.x - row.end - 3.18;
@@ -108,7 +99,6 @@ describe("where the questions of a page start", () => {
   });
 });
 
-/** The outline that the page prints around a point: the first dark line on each side, in image pixels. */
 function outlineAround({ data, width }: Raster, x: number, y: number) {
   const walk = (dx: number, dy: number) => {
     let [px, py] = [Math.round(x), Math.round(y)];
@@ -137,7 +127,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
         for (const [edge, wanted] of [[drawn.left, box.x], [drawn.right, box.x + box.width], [drawn.top, box.y], [drawn.bottom, box.y + box.height]]) {
           expect(Math.abs(edge - wanted), `question ${question.number}`).toBeLessThanOrEqual(2);
         }
-        // The question's own area holds what it prints and its boxes.
         expect(question.box.x).toBeLessThanOrEqual(box.x);
         expect(question.box.x + question.box.width).toBeGreaterThanOrEqual(box.x + box.width - 0.01);
       }

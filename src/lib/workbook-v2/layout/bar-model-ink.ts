@@ -1,7 +1,6 @@
 import { PRINT_RULES, type Ink, type Rect } from "../contract";
 import { PRINTED_ROLES } from "../type-roles";
 
-/** The labelled bars and the bracket that joins them, shared by practice and worked Solutions. */
 export function barModelInk(parts: readonly string[], frame: Rect, bracket: Rect): Ink[] {
   const { inset, outline } = PRINT_RULES.figure;
   const height = PRINT_RULES.textHeight;

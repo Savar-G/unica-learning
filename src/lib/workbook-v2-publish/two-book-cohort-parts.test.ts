@@ -20,7 +20,6 @@ it("runs every case of the cohort once, in one part file", () => {
   for (const part of parts) expect(readFileSync(`${import.meta.dirname}/two-book-cohort-${part}.test.ts`, "utf8")).toContain(`describePart(${part});`);
 });
 
-// The sheets stored in the level say which pages print a Solution. A page that opens its topic without one prints no box.
 it("publishes a Workbook 2 that opens a topic on a page with two operations and no stored Solution", async () => {
   const level = inventedNewRulesLevelFive();
   const { books, inputs } = await twoBooks(level, 0, topicStarts(level).find(({ code }) => code === "5-16")!, "right");
