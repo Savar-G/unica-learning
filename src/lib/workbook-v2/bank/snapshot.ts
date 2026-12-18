@@ -39,22 +39,7 @@ export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-/**
- * `proofOnly` marks a side whose questions are the exact pins of a reviewed proof, written by the native publisher: its
- * rows are the source of the pins and are not fitted to the template, and a book stops when such a side has no pins
- * (build/build-book.ts). `presentationRecipeId` is the SHA-256 of the sealed recipe of that proof's page; only a proof-only
- * side may name one, and the snapshot hash covers it as written. Only a reader of a stored book that passes
- * `sealedProofSides` (`STORED_BOOK` in workbook-v2-publish/replay.ts: replay, the answer history and the admin cover of an
- * input with no approval), and `readSealedSnapshot` (sealed-snapshot.ts), accept either field; every other reader refuses them as unknown fields,
- * so no bank, draft, composition or new book takes a side that skips the fit check.
- */
 export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string; setQuestions?: readonly SetQuestion[] }
-/**
- * `buildsOn` names up to two topics earlier in the ladder that the topic builds on, by their codes ("3-4", "2-18"). The
- * bank freeze checks where they point (src/lib/workbook-v2-bank/ladder.ts); this file reads only their form. `test`
- * holds the rows of the placement test (test-rows.ts), and `tested` whether the freeze found enough checked questions
- * in them for the test to use the topic (src/lib/workbook-v2-bank/test-topics.ts).
- */
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SupplementalFace { id: string; side: SnapshotSide }
 export interface SnapshotSheet {

@@ -2,8 +2,6 @@ const COMMON_CAPS: Record<string, readonly number[]> = {
   "5-2": [11, 13, 13, 15, 17, 17, 20, 20, 20, 20],
   "5-3": [13, 15, 15, 16, 18, 18, 20, 20, 20, 20],
   "5-4": [10, 12, 12, 14, 14, 16, 18, 24, 24, 20],
-  // Sheet 1 is the authored bridge. E45a supplies the LCM forms on sheets 2–5.
-  // Sheet 2 uses its exact-multiple subset. E50a supplies the rewrites and sums on sheets 6–10.
   "5-5": [42, 20, 60, 60, 60, 42, 42, 42, 42, 42],
   "5-6": [40, 40, 42, 60, 70, 70, 70, 70, 70, 70],
   "5-7": [30, 35, 42, 56, 70, 70, 72, 77, 80, 80],

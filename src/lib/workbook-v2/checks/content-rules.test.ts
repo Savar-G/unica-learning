@@ -455,7 +455,6 @@ describe("workbook content rules", () => {
     expect(levelFiveDenominatorFloor("5-20", 393, "frac.rewrite")).toBeUndefined();
   });
 
-  // .design/decisions.md, "Stored Solutions on new-rules Level 5 pages".
   describe("a stored Solution on a page of questions", () => {
     const bookWith = (equation: string | null, childId = "sample", attempt = 1) => {
       const { snapshot, book } = regionalBook("5-2", "1/9 + 1/9 = 2/9");

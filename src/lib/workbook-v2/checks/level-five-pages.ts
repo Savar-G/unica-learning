@@ -15,7 +15,6 @@ const EXPRESSION_GAP = 4;
 const REWRITE_EXPRESSION_GAP = 4.85;
 const VISIBLE_BOX_GAP = 4.85;
 const visibleBoxGap = (page: PageModel) => VISIBLE_BOX_GAP + (page.sourceLayout ? SOURCE_BOX_ROOM : 0);
-// Equal clear gaps on the fitted reference rows, within one pixel at 144 dpi.
 const ROW_GAP_TOLERANCE = 0.5;
 const LABEL_GAP = 4;
 const STORY_BOTTOM = 699.14;

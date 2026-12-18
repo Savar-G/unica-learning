@@ -329,9 +329,7 @@ function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash"
     && canonicalJson(a.allocation.volume ?? null) === canonicalJson(b.allocation.volume ?? null);
 }
 
-/** The whole book of a saved input, with every check of its questions, its pages and its drawing. */
 async function buildSaved(deps: JobDeps, saved: SavedInput, { book, pagesPerDay, volume }: Allocation["allocation"], reserved = false): Promise<BuildResult> {
-  // A published book is a whole book: its page count, order and days are checked at the pages a day of its allocation.
   return buildBook(saved, await deps.renderer(), checksOf(saved, wholeBook(pagesPerDay, volume)), undefined, {
     ...(book.contentRules === undefined && { legacyContent: true as const }),
     ...(reserved && { preserveAnswerDenominators: true as const }),
@@ -494,7 +492,6 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   const allocate = deps.clock() - started - build;
 
   const buildStart = deps.clock();
-  // The drawing made before the reservation is of these same bytes. A resumed reservation is drawn here.
   const built = prebuilt ?? await buildSaved(deps, saved, pinned.allocation, true);
   if (built.status === "failed") return { status: "failed", problems: built.problems };
   if (built.record.inputHash !== pinned.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };

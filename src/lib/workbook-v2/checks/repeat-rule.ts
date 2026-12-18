@@ -261,7 +261,6 @@ function listedComparison(checked: CheckedSheet, allRows: ReadonlyMap<string, Pr
   return { needed, findings };
 }
 
-/** What the repeat rule finds wrong with the sheets of a book. */
 export function repeatFindings({ snapshot, sheets, items, history, contentRules, held, earlierSheetRepeats = [], strictEarlierSheetRepeats }:
   Pick<BookCheckData, "sheets" | "items" | "history" | "contentRules" | "held" | "earlierSheetRepeats" | "strictEarlierSheetRepeats">
   & Partial<Pick<BookCheckData, "snapshot">>,

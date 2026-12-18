@@ -139,7 +139,6 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
 export interface BookPlanOptions extends Pick<SnapshotOptions, "sealedProofSides"> {
   legacyContent?: true;
   preserveAnswerDenominators?: true;
-  /** Verified exact grants supplied by the trusted publisher or reconstructed from a bound saved input. */
   approvedEarlierSheetRepeats?: readonly EarlierSheetRepeat[];
 }
 

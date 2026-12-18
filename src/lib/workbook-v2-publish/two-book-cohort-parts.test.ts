@@ -63,7 +63,6 @@ it("keeps the cap and practice floor together on the late synthetic 5-15 sheets"
   }
 });
 
-// The sheets stored in the level say which pages print a Solution. A page that opens its topic without one prints no box.
 it("publishes a Workbook 2 that opens a topic on a page with two operations and no stored Solution", async () => {
   const level = inventedLevelFiveCohort();
   const { books, inputs } = await twoBooks(level, 0, { id: "invented-15-7", code: "5-15" }, "right");

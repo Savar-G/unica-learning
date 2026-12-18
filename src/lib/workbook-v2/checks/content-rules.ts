@@ -160,7 +160,6 @@ export function visibleSolutionKeys(written: string, shape: string): string[] {
   return visibleQuestionKeys(expressionFace(written.split("=")[0].trim()), shape, {});
 }
 
-/** LCM for adding, subtracting and rewrite work. Products require only the printed operand denominators. */
 export function exerciseDenominator(face: Face): number {
   if (face.kind === "story") {
     const fractions = face.tokens.filter(token => token.kind === "math").map(token => {

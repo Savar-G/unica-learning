@@ -15,7 +15,6 @@ const center = (r: Rect) => r.x + r.w / 2;
 const middle = (r: Rect) => r.y + r.h / 2;
 const sameRect = (a: Rect, b: Rect) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
-/** Read the actual numerator, rule, denominator and right side of every printed stacked rewrite. */
 export function readStackedRewrites(ink: readonly Ink[], answers: readonly Rect[], sourceLayout = false): string[] | null {
   if (answers.length === 0 || ink.length !== 5 * answers.length) return null;
   const rows: string[] = [];

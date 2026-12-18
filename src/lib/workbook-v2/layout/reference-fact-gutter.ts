@@ -22,7 +22,6 @@ export const hasTwoFactColumns = (id: string) => isTwoColumnBookFacts(id) || isM
 const wider = (place: TokenPlace, by: number): TokenPlace => ({ ...place, slot: { ...place.slot, w: place.slot.w + by } });
 export const roomiestFactPlace = (place: TokenPlace): TokenPlace => wider(place, BOOK_FACT_ROOM);
 
-/** Keep both columns aligned and take any missing clearance from the outer margin. */
 export function withReferenceFactGutter(template: PageTemplate, side: Side, onSide: readonly Pick<BookItem, "face" | "answer" | "number">[]): PageTemplate {
   if (!template.sourceLayout || !hasTwoFactColumns(template.id) || onSide.length < 2) return template;
   const part = template.sides[side];
