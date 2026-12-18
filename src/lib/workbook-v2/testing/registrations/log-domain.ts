@@ -11,7 +11,6 @@ const key = (boundary: number): Answer => ({
 });
 const fixtures = new Map<string, { base: number; shift: number; boundary: number }>();
 for (let base = 2; base <= 8; base++) for (let shift = 1; shift <= 9; shift++) {
-  // The first integer with a positive argument is one more than the excluded boundary.
   const first = Array.from({ length: 11 }, (_, i) => i).find(x => x - shift > 0)!;
   fixtures.set(print(base, shift), { base, shift, boundary: first - 1 });
 }

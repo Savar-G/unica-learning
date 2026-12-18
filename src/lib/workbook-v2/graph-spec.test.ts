@@ -7,14 +7,12 @@ import { parabolaGrid, parabolaGridSpec } from "./shapes/parabola-grid";
 const range = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
 const area = { x: 100, y: 200, w: 370, h: 180 };
 
-/** Some issued questions of each line drawing. */
 const drawings: [string, unknown][] = [
   ["line.point-slope", { slope: 2, ordinate: -1 }], ["line.intercept", { slope: -3, ordinate: 4 }],
   ["graph.line-slope", { slope: 1, startY: -3 }], ["line.equation", { slope: -2, startY: 5 }],
   ["graph.line-grid", { rising: 1, falling: 5 }], ["line.intersections", { form: "halves", a: 1, b: 3 }],
 ];
 
-/** A graph description that records which of its own fields each renderer reads. */
 function watched(spec: GraphSpec): { spec: GraphSpec; reads: Set<string> } {
   const reads = new Set<string>();
   return { spec: new Proxy(spec, { get(target, name, receiver) { reads.add(String(name)); return Reflect.get(target, name, receiver); } }), reads };
@@ -26,7 +24,6 @@ describe("the graph description that print and screen share", () => {
       const spec = drawingSpecOf(shape, question)!;
       expect(lineGraphOfSpec(spec)).toEqual(lineGraphOf(shape, question));
       expect(lineGraphAxes(lineGraphOfSpec(spec))).toEqual(spec.axes);
-      // Each key point lies on its line of the description.
       for (const p of spec.points) expect(spec.lines[p.line!].slope * p.x + spec.lines[p.line!].intercept).toBe(p.y);
     }
     expect(drawingSpecOf("whole.add", {})).toBeNull();
@@ -41,12 +38,10 @@ describe("the graph description that print and screen share", () => {
       const screen = graphPicture(spec);
       expect(printReads.has("axes") && reads.has("axes")).toBe(true);
       expect(printReads.has("lines") && reads.has("lines")).toBe(true);
-      // The same grid lines: one rule each way for each grid value, the axes where the value is 0.
       const grid = gridOf(spec.axes);
       expect(printed.filter(i => i.kind === "fill")).toHaveLength(grid.x.length + grid.y.length);
       expect(screen.rules).toHaveLength(grid.x.length + grid.y.length);
       expect(screen.rules.filter(r => r.axis)).toHaveLength(2);
-      // Every number printed beside the grid is a number the screen shows too.
       const shown = new Set(screen.labels.map(l => l.text.replace("−", "-")));
       for (const ink of printed) if (ink.kind === "text" && /^-?\d+$/.test(ink.text)) expect(shown.has(ink.text), ink.text).toBe(true);
     }
@@ -82,7 +77,6 @@ describe("a graph in words", () => {
     }
   });
 
-  // The first wording of the twelve Level 9 line and parabola questions, the current one, and the answer.
   it.each([
     ["A line passes through (-4, -5) and (5, 4). A parabola passes through (-4, -3), (-2, -3) and (-1, 0).",
       "A line passes through (-4, -5) and (5, 4). A parabola passes through (-5, 0), (-4, -3) and (-1, 0).", "(-2, -3)"],
@@ -115,7 +109,6 @@ describe("a graph in words", () => {
     expect(before.description).not.toContain(answer);
     expect(before.question).toBe(question);
     expect(JSON.stringify(graphPicture(before.spec))).toBe(JSON.stringify(graphPicture(now.spec)));
-    // Both curves have the answer's height in its row, as on the grid, and nothing in the table says so.
     const [x, y] = answer.slice(1, -1).split(", ").map(n => n.replace("-", "−"));
     const { curves, rows } = graphTable(now.spec);
     expect(curves).toEqual(["Line", "Parabola"]);

@@ -1,14 +1,3 @@
-// UNI-407: 20261213222847_admin_workbook_controls on PostgreSQL 17. No hosted URL, password or key, and no real family:
-// every row is synthetic. It builds the minimal schema of scripts/admin-workbook-controls/fixture.sql (with the
-// production bodies of the functions the migration patches), adds allocate_v2_workbook, is_v2_family and
-// bank_write_level from their migrations, applies the migration under test twice (it must be safe to apply twice), then
-//   * runs scripts/admin-workbook-controls/hosted.sql, the rolled-back probe the coordinator also runs on the hosted
-//     database, and checks that every step passed and that no synthetic row is left;
-//   * checks that the v2 allocator numbers a child's next book over the books that are not voided (Book 1 beside a
-//     voided v1 Book 1), and that a failed audit insert leaves no void behind (one transaction).
-// Registered in scripts/database-tests.json (first-book fixture): it runs in one transaction that it rolls back, in
-// place of the fixture's stand-in schemas, so nothing is left for the next test. On its own, on in-process PGlite:
-// PGLITE_MODULE=<path to @electric-sql/pglite/dist/index.js> node supabase/tests/admin_workbook_controls.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -20,7 +9,6 @@ const migration = (name) => file(`supabase/migrations/${name}`);
 const UNDER_TEST = "20261213222847_admin_workbook_controls.sql";
 const PROBE = "scripts/admin-workbook-controls/hosted.sql";
 
-/** The text from `start` (included) up to `end` (excluded, or the end of the file). */
 const slice = (text, start, end) => {
   const from = text.indexOf(start);
   assert.ok(from >= 0, `missing ${start}`);
@@ -29,10 +17,6 @@ const slice = (text, start, end) => {
   return text.slice(from, to);
 };
 
-/**
- * A script's own transaction as a savepoint, so it runs inside the caller's transaction and never commits it: its one
- * `begin;` line (with its isolation level, which a savepoint cannot set) and its one closing `commit;` or `rollback;` line.
- */
 export function nested(text, name) {
   const open = /^begin(?: isolation level repeatable read)?;$/gm;
   assert.equal(text.match(open)?.length, 1, `${name} opens one transaction`);
@@ -42,18 +26,12 @@ export function nested(text, name) {
     .replace(/^(commit|rollback);$/m, end[0] === "commit;" ? `release savepoint ${name};` : `rollback to savepoint ${name};`);
 }
 
-/**
- * The checks, on `db`: `query(text, args)` answers the rows of one statement, `exec(text)` the rows of every statement
- * of a script. It runs inside a transaction the caller rolls back, so the migration's and the probe's own transactions
- * become savepoints (nested).
- */
 async function check(db) {
   const one = async (text, args = []) => (await db.query(text, args))[0];
   await db.exec(file("scripts/admin-workbook-controls/fixture.sql"));
   await db.exec(slice(migration("20261208183257_workbook_v2_families.sql"), "create or replace function public.is_v2_family", "-- The family admin page"));
   await db.exec(slice(migration("20261202090000_workbook_v2_issued_history.sql"), "create or replace function public.workbook_v2_history_version", "-- Keep the installed item count"));
   await db.exec(slice(migration("20261207200000_bank_test_only_freeze.sql"), "create or replace function public.bank_write_level"));
-  // The report and alert gates the migration patches, as their migrations wrote them.
   const checkout = migration("20261207192154_report_checkout_acceptance.sql");
   await db.exec(slice(checkout, "create function public.report_checkout_start(", "create function public.report_checkout_status("));
   await db.exec(slice(checkout, "create function public.report_checkout_eligible", "-- Use the existing parent/child index"));
@@ -84,7 +62,6 @@ async function check(db) {
   }
   assert.deepEqual(await counts(), empty, "the probe leaves no synthetic row");
 
-  // A function that leaves out a value the probe requires fails the probe: a missing value never passes a check.
   for (const [fn, value, missing, step] of [
     ["assessment_v2_commit_start(uuid,text,text)", "'committed', v_outcome = 'written', ", "", /v1_child_after_void/],
     ["admin_void_workbook(uuid,text,uuid,text)", "'at', v_at, 'number', w.number", "'at', v_at", /void \{/],
@@ -99,7 +76,6 @@ async function check(db) {
     await db.exec("rollback to savepoint uni407_missing");
   }
 
-  // The v2 allocator numbers the next book over the books that are not voided.
   const P = "00000000-0000-4000-8000-000000000001";
   const C = "00000000-0000-4000-8000-000000000002";
   const V1 = "00000000-0000-4000-8000-000000000003";
@@ -122,10 +98,8 @@ async function check(db) {
   const allocated = await allocate();
   assert.equal(allocated.status, "allocated");
   assert.equal(allocated.workbookNumber, 1, "a voided v1 Book 1 frees number 1 for the v2 Book 1");
-  // The v2 Book 1 row can take number 1 beside the voided v1 Book 1.
   await db.exec(`insert into public.workbooks(id, parent_id, child_id, number, levels, status) values ('${W2}', '${P}', '${C}', 1, '{4}', 'draft')`);
 
-  // One transaction: when the audit insert fails, the void is rolled back with it.
   const V3 = "00000000-0000-4000-8000-000000000006";
   await db.exec(`insert into public.workbooks(id, parent_id, child_id, number, levels, status) values ('${V3}', '${P}', '${C}', 3, '{4}', 'approved')`);
   await db.exec("savepoint uni407_audit");
@@ -137,10 +111,8 @@ async function check(db) {
   console.log("admin_workbook_controls: passed", answer.checks);
 }
 
-/** Every row of a pg answer: one result, or an array of them for a script. */
 const rowsOf = (answer) => [answer].flat().flatMap((r) => r?.rows ?? []);
 
-/** Registered test (scripts/database-tests.json): the first-book fixture's database, with its stand-in schemas set aside. */
 export default async function run({ db }) {
   await db.query("begin");
   try {

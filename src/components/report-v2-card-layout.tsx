@@ -34,12 +34,10 @@ function Cause({ found }: { found: ReportCardView["found"] }) {
   </p>;
 }
 
-// Printed answer slots have no field in a report. Preserve blanks inside the question itself.
 function reportPrompt(text: string) {
   return text.replace(/\s*[=:]\s*[□☐▢](?:\s*[R/⁄]\s*[□☐▢])?\s*$/, "").trimEnd();
 }
 
-/** The question as the child saw it. A graph question stores its graph in words, so draw the graph again. */
 export function QuestionPrompt({ text }: { text: string }) {
   const graph = graphPrompt(text);
   if (!graph) return <PlacementMath text={reportPrompt(text)} />;
@@ -143,7 +141,6 @@ function ResultRows({ rows, copy }: { rows: Finding[]; copy: ReportCardView["ful
   </li>)}</ul>;
 }
 
-/** Shared presentation. The owning route supplies actions and private media after its own checks. */
 export function ReportCardLayout({ view, notice, headerActions, roadLink, afterRoad, children }: {
   view: ReportCardView;
   notice?: ReactNode;

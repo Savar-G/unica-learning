@@ -131,14 +131,12 @@ describe("extract-state", () => {
       repoRoot: repo,
     });
 
-    // 3a was removed completely
     expect(existsSync(join(preparedPhotosDir, file1))).toBe(false);
     expect(existsSync(join(slotDirA, "sample-M-3a.json"))).toBe(false);
     expect(existsSync(join(slotDirB, "sample-M-3a.json"))).toBe(false);
     expect(existsSync(join(finalDir, "sample-M-3a.json"))).toBe(false);
     expect(existsSync(join(viewDir, "sample-M-3a.md"))).toBe(false);
 
-    // 4a (human_checked) and its prepared photo are kept
     expect(existsSync(join(preparedPhotosDir, file2))).toBe(true);
     expect(existsSync(join(finalDir, "sample-M-4a.json"))).toBe(true);
     expect(existsSync(join(viewDir, "sample-M-4a.md"))).toBe(true);
@@ -167,13 +165,10 @@ describe("extract-state", () => {
     const ALIAS = "sample:m:3a";
     const OTHER = "sample:M:9a";
     const fileOf = (sha: string) => `${sha.slice(0, 12)}.jpg`;
-    // The digest that the folder has for the removed photo, which shares its file name with a present one.
     const SHA_1B = `${SHA_1.slice(0, 12)}${"9".repeat(52)}`;
     const rows: Array<{
       name: string;
-      // Saved checks: page id and the digest of its photo (null: checked before the digests).
       checks: Array<[string, string | null]>;
-      // The removed photos: digest, the id in the photo list (null: not listed), the id of the readings.
       removed: Array<[string, string | null, string | null]>;
       present?: string[];
       noRecord?: string[];
@@ -250,11 +245,9 @@ describe("extract-state", () => {
       for (const slot of ["reader-a", "reader-b"]) expect(readdirSync(dir(slot)).sort(), `${row.name}, ${slot}`).toEqual(keptReadings.sort());
       for (const list of [pruned.entriesA, pruned.entriesB]) expect(list.map((e) => e.record_file).sort(), row.name).toEqual(keptReadings);
       expect(pruned.removedPhotos.filter((p) => p.kept_human_checked).map((p) => p.photo_sha256), row.name).toEqual(row.keptPhotos);
-      // The report names the page that keeps the photo.
       for (const photo of pruned.removedPhotos) {
         if (photo.kept_human_checked) expect(photo.source_ref, row.name).toBe(REF);
       }
-      // The record of a checked page stays, also for a dropped photo with its id in other letters.
       if (!row.noRecord) {
         for (const ref of row.checks.length > 0 ? [REF, ALIAS] : []) expect(existsSync(recordOf(ref)), `${row.name}, ${ref}`).toBe(true);
       }

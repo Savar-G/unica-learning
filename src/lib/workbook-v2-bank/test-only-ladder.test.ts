@@ -1,6 +1,3 @@
-// End to end (UNI-330): Levels 3 to 7 frozen for the placement test only, with no sheet, carry a whole placement test
-// and its report: the ladder read, the engine's run, the report, the report card, the results email and the report
-// planning, which finds no live level to plan Workbook 1 from and says nothing about it.
 import { describe, expect, it, vi } from "vitest";
 import { answer, DEFAULT_PLACEMENT_RULES, next, result, start, type PlacementResult, type ServedQuestion } from "@/lib/assessment-v2";
 import { reportCardView } from "@/lib/assessment-v2-report/card-view";
@@ -27,7 +24,6 @@ const links = {
   dashboard: "https://unicalearning.com/account?child=test",
 };
 
-/** Level `name` with no sheet and test questions of its own; topic 8 also builds on the last topic of the level below. */
 function levelDraft(name: string): Rec {
   const draft = withOwnPrompts(named(testOnlyDraft(`e2e${name}`), name), `L${name}`);
   if (name !== "3") recs(draft.topics)[7].buildsOn = [`${name}-7`, `${Number(name) - 1}-20`];
@@ -44,7 +40,6 @@ async function testFrozenLadder(store: BankStore) {
   }
 }
 
-/** The real engine with a child who knows Levels 3 and 4 and nothing above them. */
 function placementRun(ladder: Parameters<typeof start>[0]["ladder"]) {
   let state = start({ grade: GRADE, ladder, rules: DEFAULT_PLACEMENT_RULES, seed: 7 });
   const asked: ServedQuestion[] = [];
@@ -92,7 +87,6 @@ describe("a placement test on levels frozen for the test only", () => {
     expect(missing).not.toHaveBeenCalled();
     expect(view.childName).toBe("Sam");
 
-    // Level 2 is live, with its full freeze; none of the test-only levels is.
     const report = vi.fn();
     const planOnce = vi.fn<ReportPlanningStore["planOnce"]>(async () => ({ status: "failed" }));
     const savedPlan = vi.fn<NonNullable<ReportPlanningStore["savedPlan"]>>(async () => null);

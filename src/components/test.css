@@ -1,15 +1,8 @@
-/* The child's test screens (#64, #79, D-088): the start screen, the question desk and the end. The shared frame, panes
-   and controls are in test-base.css, which loads first. */
-
-/* ---------- start (also: resume, finish, start again, not ready) ---------- */
 .test-rules { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .test-rules li { padding: 12px 16px; border: 1px solid var(--line); border-radius: 10px; background: #fff; font-size: 17px; line-height: 1.45; }
 .test-intro-note { margin: 0; font-size: 17px; line-height: 1.5; color: var(--ink-2); }
 
-/* ---------- the question desk ---------- */
-/* The whiteboard pane: the board at full height (whiteboard.css). */
 .test-desk .test-pane-r { padding-top: 14px; }
-/* A quick question starts with the board folded into a slim tab on the right edge; the question gets the width. */
 .test-desk { transition: grid-template-columns 180ms ease; }
 .test-desk.is-board-closed { grid-template-columns: minmax(0, 1fr) minmax(56px, 0fr); }
 .test-desk.is-board-closed .test-pane-l { padding-inline: max(clamp(20px, 3vw, 40px), calc((100% - 760px) / 2)); }
@@ -23,12 +16,10 @@
 .test-question-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
 .test-question-actions .test-mark { margin: 0; }
 .test-mark[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); }
-/* Keep each control's full height when the question pane needs to scroll. */
 .test-desk .test-pane-l > * { flex-shrink: 0; }
 .test-response { flex: 1 0 auto; display: flex; flex-direction: column; gap: inherit; }
 .test-response > * { flex-shrink: 0; }
 
-/* ---------- the end ---------- */
 .test-end { flex: 1; display: grid; place-items: center; margin: 18px; border-radius: 22px; text-align: center; }
 .test-end > div { position: relative; z-index: 1; display: grid; gap: 16px; justify-items: center; padding: 24px; }
 [data-look="warm"] .test-end .test-title { font-size: clamp(44px, 6vw, 76px); }
@@ -38,7 +29,6 @@
 
 @media (max-width: 900px), (orientation: portrait) {
   .test-desk .test-pane-l { gap: 16px; }
-  /* Next uses the space below the answer display, beside the full number pad. The pad never runs under Next. */
   .test-response:has(.test-num) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: auto auto 1fr auto; gap: 14px; }
   .test-response .test-num { display: contents; }
   .test-response .test-display { grid-column: 1; grid-row: 1; }
@@ -47,7 +37,6 @@
   .test-response:has(.test-num) > .test-alert { grid-column: 1; grid-row: 3; }
   .test-response:has(.test-num) > .test-next { grid-column: 1; grid-row: 4; flex-wrap: wrap; }
   .test-end { margin: 16px 20px 20px; }
-  /* Stacked: the folded board is a 56 px bar under the question. */
   .test-root .test-split.test-desk.is-board-closed { grid-template-columns: 1fr; grid-template-rows: minmax(0, 1fr) 56px; }
   .test-desk.is-board-closed .test-pane-l { border-bottom: 0; }
   .test-desk .test-board-rail { border-left: 0; border-top: 1px solid var(--line); }
@@ -56,7 +45,6 @@
 }
 @media (prefers-reduced-motion: reduce) { .test-desk, .test-board-tab { transition: none; } }
 
-/* The report wait on the end screen: three calm dots. */
 .test-wait { display: inline-flex; gap: 8px; margin-top: 6px; }
 .test-wait i { width: 10px; height: 10px; border-radius: 50%; background: var(--ink); opacity: 0.25; animation: test-wait 1.2s infinite ease-in-out; }
 .test-wait i:nth-child(2) { animation-delay: 0.2s; }

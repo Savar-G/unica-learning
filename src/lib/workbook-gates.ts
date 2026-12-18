@@ -1,15 +1,9 @@
-// Question gates for the workbook generator (spec #850). This module does not start a generator run.
 import type { DecisionClient, DecisionQuestion, DecisionResult } from "@/lib/decision-client";
 import type { PrintedQuestion } from "@/lib/workbook-solve-check";
 
 export const QUESTION_GATES = ["reading_level", "one_right_answer", "picture_matches", "uses_interest"] as const;
 export type QuestionGate = (typeof QUESTION_GATES)[number];
 
-/**
- * Version 3 uses the held-out results in docs/workbook-gate-set-report.md with #858's copies of seven other kinds. Jev's
- * one-right-answer gate passed version 2 on one repeated instruction only; with the other kinds a fold misses the bar
- * (26/29), and 0.03 caught 8 of their 28 copies, so it is off.
- */
 export const GATE_THRESHOLD_VERSION = 3;
 export const GATE_THRESHOLDS = {
   "typesafe/jev-1.14": {
@@ -27,14 +21,12 @@ export const GATE_THRESHOLDS = {
 } as const;
 export interface GateInput { question: PrintedQuestion; grade: number; interest: string | null }
 
-/** The gates the report marks on for this model. Any other model asks none. */
 export function activeQuestionGates(model: string): QuestionGate[] {
   if (!Object.hasOwn(GATE_THRESHOLDS, model)) return [];
   const terms = GATE_THRESHOLDS[model as keyof typeof GATE_THRESHOLDS];
   return QUESTION_GATES.filter((gate) => terms[gate].enabled);
 }
 
-/** The decision questions that apply to this printed question. `only` limits them to the gates a run asks. */
 export function gateRequest(input: GateInput, only?: readonly QuestionGate[]): { input: { type: "text"; text: string }[]; questions: Partial<Record<QuestionGate, DecisionQuestion>> } {
   const { question, grade, interest } = input;
   const allow = new Set(only ?? QUESTION_GATES);
@@ -46,7 +38,6 @@ export function gateRequest(input: GateInput, only?: readonly QuestionGate[]): {
   return { input: [{ type: "text", text: JSON.stringify(question) }], questions };
 }
 
-/** Return the probability that a gate should flag the question. Errors remain errors. */
 export async function questionGateProbabilities(client: DecisionClient, input: GateInput, signal: AbortSignal, only?: readonly QuestionGate[]): Promise<{ probabilities: Partial<Record<QuestionGate, number>>; result: DecisionResult }> {
   const request = gateRequest(input, only);
   if (Object.keys(request.questions).length === 0) throw new Error("no question gates apply");
@@ -65,7 +56,6 @@ export async function questionGateProbabilities(client: DecisionClient, input: G
   return { probabilities, result };
 }
 
-/** Select the best threshold under the false-flag limit. Probabilities are of a failure, not of yes. */
 export function calibrateGate(gate: "reading_level" | "one_right_answer", unchanged: readonly number[], changed: readonly number[]) {
   if (!unchanged.length || !changed.length || [...unchanged, ...changed].some((p) => !Number.isFinite(p) || p < 0 || p > 1)) throw new Error("invalid gate probabilities");
   const choices = Array.from({ length: 101 }, (_, n) => {
@@ -80,7 +70,6 @@ export function calibrateGate(gate: "reading_level" | "one_right_answer", unchan
   return { threshold: gate === "reading_level" ? best.cutoff : Number((1 - best.cutoff).toFixed(2)), caught: best.caught, falseFlags: best.falseFlags, enabled: best.caught / changed.length >= 0.9 };
 }
 
-/** Apply only enabled gates. A missing probability is an error, not a passing result. */
 export function gateFlags(model: keyof typeof GATE_THRESHOLDS, probabilities: Partial<Record<QuestionGate, number>>): QuestionGate[] {
   const thresholds = GATE_THRESHOLDS[model];
   return QUESTION_GATES.filter((gate) => {

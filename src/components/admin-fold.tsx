@@ -1,5 +1,3 @@
-// A closed section of an admin record page (D-315): long detail (timelines, logs, per-question tables) that the team
-// opens when it needs it. The summary names the section and says in one quiet line what is inside.
 import type { ReactNode } from "react";
 import "./admin-fold.css";
 

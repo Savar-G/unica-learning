@@ -1,6 +1,3 @@
-// Long division: 2 and 3 digits by 2 to 9, one digit of the quotient at a time: 437 ÷ 6 = 72 R5. There are 7,920 pairs of
-// numbers. The facts that the limits ask of each pair are one whole number of bits, made one time, so that each call
-// finds the pairs of its limits quickly: it makes a temporary list of their places, and the seed picks one of them.
 import { answerLine } from "../contract";
 import { pick } from "../hash";
 import { answerOf, divisionSteps, faceOf, FORMS, identity, partsOf, placesOf, readDivisionLimits, readRemainder, remainderRange, workLinesOf, type DivisionForm, type DivisionQuestion, type RemainderLimit } from "./division";
@@ -18,14 +15,10 @@ export interface DivLongLimits {
   quotient: Range;
   quotientDigits: Range;
   remainder: RemainderLimit;
-  /** Whether the first digit is enough, or the first two are used together. */
   start: "one" | "two" | "either";
-  /** A digit 0 of the dividend that comes down. */
   bringDownZero: Word;
-  /** A 0 of the quotient between its first and last digit, and one at its end. */
   zeroInside: Word;
   zeroAtEnd: Word;
-  /** How many digits of the quotient, before the last one, leave something. */
   leftOver: Range;
   form: DivisionForm;
 }
@@ -35,11 +28,9 @@ const DIVISORS: Range = { min: 2, max: 9 };
 const RANGES = { dividendDigits: { min: 2, max: 3 }, dividend: DIVIDENDS, divisor: DIVISORS, quotient: { min: 1, max: 499 }, quotientDigits: { min: 1, max: 3 }, leftOver: { min: 0, max: 2 } };
 const WIDEST: Omit<DivLongLimits, "form"> = { ...RANGES, remainder: "any", start: "either", bringDownZero: "allowed", zeroInside: "allowed", zeroAtEnd: "allowed" };
 
-/** The pairs of one divisor: one for each dividend. */
 const DIVIDEND_COUNT = DIVIDENDS.max - DIVIDENDS.min + 1;
 const PAIRS = Array.from({ length: DIVIDEND_COUNT * (DIVISORS.max - DIVISORS.min + 1) }, (_, index) => ({ dividend: DIVIDENDS.min + (index % DIVIDEND_COUNT), divisor: DIVISORS.min + Math.floor(index / DIVIDEND_COUNT) }));
 
-/** What the limits ask of a pair, next to its two numbers and its quotient. */
 interface Facts { dividendDigits: number; quotientDigits: number; remainder: number; leftOver: number; start: "one" | "two"; bringDownZero: boolean; zeroInside: boolean; zeroAtEnd: boolean; zeros: number }
 
 function factsOf(dividend: number, divisor: number): Facts {
@@ -54,14 +45,12 @@ function factsOf(dividend: number, divisor: number): Facts {
   };
 }
 
-/** The facts that limits ask for, with their values. */
 type Asked = Exclude<keyof Facts, "zeros">;
 const YES_NO = [false, true];
 const ASKED: { [N in Asked]: readonly Facts[N][] } = {
   dividendDigits: [2, 3], quotientDigits: [1, 2, 3], remainder: [0, 1, 2, 3, 4, 5, 6, 7, 8], leftOver: [0, 1, 2], start: ["one", "two"],
   bringDownZero: YES_NO, zeroInside: YES_NO, zeroAtEnd: YES_NO,
 };
-/** Each value of each fact has one bit. A pair has one bit of each fact, and limits have the bits that they refuse. */
 const VALUES = (Object.keys(ASKED) as Asked[]).flatMap((name) => ASKED[name].map((value) => ({ name, value })));
 
 const FACTS = PAIRS.map(({ dividend, divisor }) => factsOf(dividend, divisor));
@@ -74,7 +63,6 @@ function allows(limits: DivLongLimits, name: Asked, value: Facts[Asked]): boolea
   return limit === "allowed" || (limit === "only") === value;
 }
 
-/** The pairs inside the limits, in the order of the divisors and then of the dividends. */
 function pairsOf(limits: DivLongLimits): number[] {
   const refused = VALUES.reduce((bits, { name, value }, i) => (allows(limits, name, value) ? bits : bits | (1 << i)), 0);
   const { dividend: dividends, divisor: divisors, quotient: quotients } = limits;
@@ -88,10 +76,6 @@ function pairsOf(limits: DivLongLimits): number[] {
   return found;
 }
 
-/**
- * From the first difference on: more digits in the quotient, more zeros in it, more digits in the dividend, more digits
- * that leave something, a zero that comes down, something left at the end, the harder table, then the larger dividend.
- */
 function scoreOf(dividend: number, divisor: number, facts: Facts): number {
   const { quotientDigits, zeros, dividendDigits, leftOver, bringDownZero, remainder } = facts;
   return [[zeros, 3], [dividendDigits, 4], [leftOver, 3], [bringDownZero ? 1 : 0, 2], [remainder > 0 ? 1 : 0, 2], [tableRank(divisor), 11], [dividend, 1000]]
@@ -105,7 +89,6 @@ const item = (index: number, { form, remainder }: DivLongLimits): Item<DivisionQ
   return { question, answer: answerOf(question) };
 };
 
-/** The most digits inside, then the most in the quotient: the widest in both, because 3 digits have 2 or 3 in the quotient. */
 const widthOf = (index: number): number => FACTS[index].dividendDigits * 4 + FACTS[index].quotientDigits;
 
 export const divLong: Shape<DivLongLimits, DivisionQuestion> = {

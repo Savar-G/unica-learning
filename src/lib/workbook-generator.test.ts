@@ -19,9 +19,6 @@ import { textRoom } from "@/lib/workbook-template";
 import { fixedTemplate } from "@/lib/workbook-template-fixed";
 import type { SlotName } from "@/lib/workbook-page";
 
-// The workbook generator (#311, spec #296) through its public interface: a real two-week plan (#308) on the BC
-// curriculum, the fake AI client with fixed JSON, a fake fit check, and the in-memory draft store.
-
 const BC = curriculumFor("bc")!;
 const WORKBOOK = "00000000-0000-4000-8000-0000000000a1";
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
@@ -49,7 +46,6 @@ const subOp = (a: number, b: number) => ({ kind: "subtract", operands: [num(a), 
 interface SlotAsked { slot: string; skills: string[]; numbers?: Record<string, { max: number }> }
 const read = (r: AiJsonRequest) => JSON.parse((r.content[0] as { text: string }).text) as { day: number; page: number; pageType: string; slots: SlotAsked[]; examples?: SlotAsked[]; note: string | null };
 
-/** A sound item for a slot: an addition with a carry, its wrong answers and an easier example. */
 function goodItem(s: SlotAsked, over: Record<string, unknown> = {}) {
   return {
     slot: s.slot, skill: s.skills[0], difficulty: 2, text: "268 + 157 = ?", format: "write-number", operation: addOp(268, 157),
@@ -63,13 +59,11 @@ function goodItem(s: SlotAsked, over: Record<string, unknown> = {}) {
   };
 }
 
-/** The AI's answer to a request: `make` for each slot, and for each panel's worked example when the page asks for some. */
 const fill = (r: AiJsonRequest, make: (s: SlotAsked, r: ReturnType<typeof read>) => unknown = (s) => goodItem(s)) =>
   ({ items: [...read(r).slots, ...(read(r).examples ?? [])].map((s) => make(s, read(r))).filter((x) => x !== undefined) });
 
 const fits: FitCheck = { fits: async () => ({ ok: true }) };
 
-/** A made-up lowercase word for each number ("qa", "qb", ... "qba"), so each fake question has a shape of its own. */
 const tag = (n: number) => `q${n.toString(26).split("").map((d) => String.fromCharCode(97 + parseInt(d, 26))).join("")}`;
 
 function deps(over: Partial<GenerateDeps> = {}): GenerateDeps & { store: ReturnType<typeof memoryDraftStore> } {
@@ -148,7 +142,6 @@ describe("a full draft", () => {
 });
 
 describe("a failed question", () => {
-  /** An item whose wrong answer is the right answer: the checker fails it. */
   const bad = (s: SlotAsked) => goodItem(s, { wrongAnswers: [{ value: num(425), cause: "O3", description: "Right by mistake.", step: null }] });
 
   it("is written again once, then kept and marked failed with the reason", async () => {
@@ -200,7 +193,6 @@ describe("a failed question", () => {
     const ai = fakeAiClient({ answer: () => { throw new Error("time is up"); } });
     const d = deps({ ai });
     const draft = await generate(d);
-    // Each call is sent twice: the page call, then the redo of every question.
     expect(ai.requests.filter((r) => read(r).day === 1 && read(r).pageType === DAY_PAGES[0].type).map((r) => r.name))
       .toEqual(["workbook_page", "workbook_page", "workbook_page_redo", "workbook_page_redo"]);
     const all = draft.pages.flatMap((p) => p.questions);
@@ -265,7 +257,6 @@ describe("a page that does not fit", () => {
     };
     const ai = fakeAiClient({ answer: (r) => fill(r) });
     const draft = await generate(deps({ ai, fit }));
-    // It tries with fewer questions, down to one, never none: its panels take their sums from its questions.
     expect(Math.min(...sizes)).toBe(1);
     const page = draft.pages[target - 1];
     expect(page.fit).toEqual({ status: "failed", problems: [{ question: 2, reason: "question 2 does not fit its space" }] });
@@ -330,7 +321,6 @@ describe("a page that does not fit", () => {
   });
 
   it("keeps every question of a page whose fit check finds only a layout problem, and reports the page", async () => {
-    // (The layout checks of src/lib/workbook-layout-check.ts: no question more or less mends a misaligned box.)
     const total = DAY_PAGES[0].parts.reduce((n, p) => n + p.items, 0);
     const problem = { question: 2, reason: "question 2's answer box starts 9 px above its first line", kind: "layout" as const };
     const fit: FitCheck = { fits: async (page) => (page.number === 3 ? { ok: false, problems: [problem] } : { ok: true }) };
@@ -342,7 +332,6 @@ describe("a page that does not fit", () => {
   });
 
   it("leaves out a question for a page's lack of room only, never for its layout problem, and reports both", async () => {
-    // (Codex at bfdae35, P2: a misaligned box named question 2 beside an overflow, and question 2 was left out.)
     const total = DAY_PAGES[0].parts.reduce((n, p) => n + p.items, 0);
     const layout = { question: 2, reason: "question 2's answer box starts 9 px above its first line", kind: "layout" as const };
     const fit: FitCheck = {
@@ -429,11 +418,9 @@ describe("the fit check on main (the renderer's measure)", () => {
 });
 
 describe("the retry budget: one more try for each reason", () => {
-  /** An item whose wrong answer is the right answer: the checker fails it. */
   const bad = (s: SlotAsked) => goodItem(s, { wrongAnswers: [{ value: num(425), cause: "O3", description: "Right by mistake.", step: null }] });
   const firstPageCalls = (ai: ReturnType<typeof fakeAiClient>) => ai.requests.filter((r) => read(r).day === 1 && read(r).pageType === DAY_PAGES[0].type);
   const neverFits: FitCheck = { fits: async (page) => (page.number === 3 ? { ok: false, problems: [{ question: null, reason: "the content does not fit the page" }] } : { ok: true }) };
-  /** The first page's calls by name, so a test can answer each try differently. */
   const byCall = (make: (call: string, s: SlotAsked) => unknown) => fakeAiClient({
     answer: (r) => fill(r, (s) => (read(r).day === 1 && read(r).pageType === DAY_PAGES[0].type ? make(r.name, s) : goodItem(s))),
   });
@@ -494,9 +481,7 @@ describe("answers code computes beyond addition", () => {
   const op = (kind: string, operands: unknown[]) => ({ kind, operands, expression: null, unit: null, denominator: null, values: [] });
   const wrong = (value: unknown, step: string | null = null) => ({ value, cause: "operation", description: "A mistake a child makes.", step });
 
-  /** The first page's question 1, from an AI item with this operation, wrong answers and easier example. */
   async function question(operation: unknown, wrongAnswers: unknown[], easier: unknown) {
-    // A whole-number sum is printed with its numbers (the text names what the operation works, round 6).
     const o = operation as { kind: string; operands: { type: string; value: number }[] };
     const sign = ({ subtract: "-", divide: "÷", multiply: "×" } as Record<string, string>)[o.kind];
     const text = sign && o.operands.every((x) => x.type === "number") ? `${o.operands[0].value} ${sign} ${o.operands[1].value} = ?` : "Solve.";
@@ -510,7 +495,6 @@ describe("answers code computes beyond addition", () => {
     expect(q.check).toEqual({ status: "checked" });
     expect(q.package!.answer!.value).toEqual({ type: "number", value: 225 });
     expect(writes(q)).toEqual([5, 2, 2]);
-    // The ones take a ten from the tens, which have none, so the tens take one from the hundreds first.
     expect(q.package!.steps.find((s) => s.id === "tens")).toMatchObject({ top: 0, bottom: 7, lent: true, regrouped: true, write: 2 });
     expect(q.package!.steps.find((s) => s.id === "hundreds")).toMatchObject({ top: 5, lent: true, regrouped: false, write: 2 });
     expect(q.package!.easierExample!.answer).toEqual({ type: "number", value: 35 });
@@ -575,7 +559,6 @@ describe("pages in parallel (#312)", () => {
   });
 
   it("keeps two AI attempts a question when pages run in parallel", async () => {
-    // Every first call fails slot 1.1; the redo fails it again: two attempts, never a third.
     const bad = (s: SlotAsked) => goodItem(s, { wrongAnswers: [{ value: num(425), cause: "O3", description: "Right by mistake.", step: null }] });
     const asked = new Map<string, number>();
     const ai = fakeAiClient({
@@ -589,7 +572,6 @@ describe("pages in parallel (#312)", () => {
     const first = draft.pages.flatMap((p) => p.questions.filter((q) => q.slot === "1.1"));
     expect(first.length).toBeGreaterThan(0);
     expect(first.every((q) => q.check.status === "failed" && q.attempts === 2)).toBe(true);
-    // Each page: its first call, then one redo; the fit check passes, so no page retry.
     expect(ai.requests.length).toBe(2 * draft.pages.filter((p) => p.questions.some((q) => q.slot === "1.1")).length
       + draft.pages.filter((p) => p.questions.length > 0 && !p.questions.some((q) => q.slot === "1.1")).length);
   });
@@ -597,7 +579,6 @@ describe("pages in parallel (#312)", () => {
   it("with an attempt ledger of 2, writes no question a third time: the shorter rewrite asks only those with an attempt left", async () => {
     const bad = (s: SlotAsked) => goodItem(s, { wrongAnswers: [{ value: num(425), cause: "O3", description: "Right by mistake.", step: null }] });
     const ai = fakeAiClient({ answer: (r) => fill(r, (s) => (s.slot === "1.1" && r.name === "workbook_page" ? bad(s) : goodItem(s))) });
-    // Every page fails its first fit check, then fits.
     const checked = new Map<number, number>();
     const fit: FitCheck = { fits: async (p) => {
       checked.set(p.number, (checked.get(p.number) ?? 0) + 1);
@@ -618,7 +599,6 @@ describe("pages in parallel (#312)", () => {
     const shorter = ai.requests.filter((r) => r.name === "workbook_page_shorter").map(read);
     expect(shorter.length).toBeGreaterThan(0);
     expect(shorter.every((r) => !r.slots.some((x) => x.slot === "1.1"))).toBe(true);
-    // 1.1 keeps its redo (sound, 2 attempts); the others were rewritten shorter (2 attempts).
     const q = firstDayPage(draft).questions;
     expect(q.find((x) => x.slot === "1.1")).toMatchObject({ attempts: 2, check: { status: "checked" } });
     expect(q.every((x) => x.attempts === 2)).toBe(true);
@@ -645,8 +625,6 @@ describe("pages in parallel (#312)", () => {
     });
     if (!U3.ok) throw new Error(U3.reason);
     const laid = { ...input, plan: U3.plan, book: { child: "Zoe" } };
-    // An AI whose answer depends only on what it is asked (never on the order of calls): a repeat of the book or of
-    // the day's pages before it shows only through the memory each request carries.
     const hash = (t: string) => [...t].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
     const answer = (r: AiJsonRequest) => fill(r, (s) => {
       const max = Math.min(10, ...Object.values(s.numbers ?? {}).map((n) => n.max));
@@ -663,7 +641,6 @@ describe("pages in parallel (#312)", () => {
       await new Promise((done) => setTimeout(done, hash(JSON.stringify(r.content)) % 3));
       return answer(r);
     } }), ...over }));
-    // Tokens are random in live use: a resumed run makes new ones for the pages it writes.
     const pagesOf = (r: Awaited<ReturnType<typeof generateWorkbook>>) => {
       if (r.status !== "stored") throw new Error(r.status === "refused" ? r.reason : r.status);
       return r.draft.pages.map((p) => ({ ...p, qrToken: "" }));
@@ -696,16 +673,10 @@ describe("a book laid out for the templates: room, rules and the content left", 
   const laid = { ...input, plan: U3, book: { child: "Zoe" } };
   interface LaidSlot extends SlotAsked { place: string; room?: { characters: number; perLine: number; lines: number }; rules: Record<string, string> }
   const slotsOf = (r: AiJsonRequest) => (JSON.parse((r.content[0] as { text: string }).text) as { slots: LaidSlot[] }).slots;
-  /** A small sound sum for any U3 slot: 2 + 1 with a wrong answer of 4 and the easier example 1 + 1. */
   const small = (s: SlotAsked, over: Record<string, unknown> = {}) => goodItem(s, {
     text: "2 + 1 = ?", operation: addOp(2, 1), wrongAnswers: [{ value: num(4), cause: "count", description: "Counts one too many.", step: null }],
     easier: { text: "1 + 1 = ?", operation: addOp(1, 1) }, ...over,
   });
-  /**
-   * A fake AI that writes as the book asks (round 3): every question different. Each call on a page takes the next pair
-   * of the slot's range (a + b + 1 at most its max), and each text a new pair of names, so no question repeats one of
-   * the book or of its page. `kind` makes the item from the pair.
-   */
   const NAMES = ["Ava", "Ben", "Cal", "Dot", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kai", "Liv", "Max", "Ned", "Oli", "Pia", "Quin", "Rex", "Sam", "Tia"];
   function writer(kind: (who: string, a: number, b: number) => Record<string, unknown>) {
     let names = 0;
@@ -743,8 +714,6 @@ describe("a book laid out for the templates: room, rules and the content left", 
       expect(s.room).toEqual({ characters: room!.characters, perLine: room!.perLine, lines: room!.lines });
       expect(Object.keys(s.rules)).toEqual(s.skills);
     }
-    // A parent-led card holds 3 lines of about 26 letters (D-201: no read-aloud mark, a story in full sentences);
-    // Spot the error, the sum only.
     expect(slots.find((s) => s.place === "already-know-it")!.room).toEqual({ characters: 70, perLine: 26, lines: 3 });
     expect(textRoom("spot-the-error", 3)!.characters).toBe(10);
     const rule = Object.values(slots.find((s) => s.place === "already-know-it")!.rules)[0];
@@ -778,15 +747,12 @@ describe("a book laid out for the templates: room, rules and the content left", 
     const draft = await laidOut(deps({ ai }));
     const qs = draft.pages.flatMap((p) => p.questions).filter((q) => q.place !== "spot-the-error");
     expect(qs.length).toBeGreaterThan(0);
-    // A writer that gives an earlier page's sum again fails as a repeat (the task is its operation, #482 review).
     expect(qs.filter((q) => q.check.status === "failed").every((q) => /repeats a question|same sum as question|same task as question/.test((q.check as { reason: string }).reason))).toBe(true);
-    // (This writer gives every kind of slot a missing part, so at U3's small numbers many sums come back.)
     expect(qs.filter((q) => q.check.status !== "failed").length).toBeGreaterThan(0);
     expect(qs.filter((q) => q.check.status !== "failed").every((q) => {
       const op = q.package!.operation as { kind: string; operands: number[] };
       return q.check.status === "checked" && op.kind === "missing-addend" && (q.package!.answer!.value as { value: number }).value === op.operands[1] - op.operands[0];
     })).toBe(true);
-    // Some of them are on a skill whose level has not met subtraction (K2 and before): a number bond is allowed there.
     expect(qs.some((q) => !skillRange(BC, 3, q.package!.skill.skills[0]).subtraction)).toBe(true);
     const panels = draft.pages.flatMap((p) => (p.content?.kind === "day" ? p.content.blocks : [])).filter((b) => b.slot === "worked-example" || b.slot === "watch-one" || b.slot === "reminder");
     expect(panels.length).toBeGreaterThan(0);
@@ -829,7 +795,6 @@ describe("a book laid out for the templates: room, rules and the content left", 
   });
 
   it("refuses a yes-or-no or either-or question stored with an operation, and tells the redo", async () => {
-    // At U3 code prints its own wording of the sum (round 7): the AI's yes-or-no text is never printed, so no redo.
     const write = adds();
     const ai = fakeAiClient({
       answer: (r) => fill(r, (s, q) => (r.name === "workbook_page" && s.slot === "1.1" && q.day === 1 && q.page === 1 ? write(s, q, { text: "Is 3 close to 5 or less than 2?" }) : write(s, q))),
@@ -837,7 +802,6 @@ describe("a book laid out for the templates: room, rules and the content left", 
     const draft = await laidOut(deps({ ai }));
     expect(firstDayPage(draft).questions[0]).toMatchObject({ attempts: 1, check: { status: "checked" } });
     expect(firstDayPage(draft).questions[0].package!.text).not.toMatch(/close|less than/);
-    // At U10 the AI's text is printed: a yes-or-no question with an operation fails, with the reason for the redo.
     const at10 = buildQuestion({ ...goodItem({ slot: "1.1", skills: ["K5-take-away-change"] }), text: "Is 3 close to 5 or less than 2?", operation: addOp(3, 2), easier: { text: "1 + 1 = ?", operation: addOp(1, 1) } },
       { id: "q", workbookId: WORKBOOK, page: 3, question: 1, level: 10, skills: ["K5-take-away-change"] });
     expect(at10.check).toMatchObject({ status: "failed", reason: expect.stringContaining("the question asks yes or no, but its answer is the operation's number") });
@@ -854,7 +818,6 @@ describe("a book laid out for the templates: room, rules and the content left", 
       fits: async (p) => {
         const c = p.content;
         if (c?.kind !== "day") return { ok: true };
-        // The page fits once its last block is gone.
         const last = c.blocks.filter((b) => b.items.length > 0).at(-1)!;
         return c.blocks.filter((b) => b.items.length > 0).length > 1 ? { ok: false, problems: [{ question: last.items[0], reason: `question ${last.items[0]} runs past the bottom` }] } : { ok: true };
       },
@@ -883,7 +846,6 @@ describe("the vary number", () => {
       const ai = fakeAiClient({ answer: (r) => fill(r) });
       await generateWorkbook({ ...input, plan: U3.plan, book: { child: "Zoe" } }, deps({ ai }));
       return ai.requests.filter((r) => r.name === "workbook_page").flatMap((r) => (JSON.parse((r.content[0] as { text: string }).text) as { slots: { vary?: number; planned?: { numbers?: number[] }; numbers: Record<string, { max: number }> }[] }).slots)
-        // A slot with planned numbers (round 5) takes them instead.
         .filter((s) => !s.planned?.numbers);
     };
     const slots = await run();
@@ -907,7 +869,6 @@ describe("round 3 (#380): repeats, panel examples, items that do not match their
   const NAMES = ["Ava", "Ben", "Cal", "Dot", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo", "Kai", "Liv", "Max", "Ned", "Oli", "Pia", "Quin", "Rex", "Sam", "Tia"];
   type Req = ReturnType<typeof read> & { examples?: (SlotAsked & { panel: string })[] };
   const req = (r: AiJsonRequest) => read(r) as Req;
-  /** A fake AI that writes a new question each call, in the slot's range (see the laid-out tests above). */
   function newEach(kind: "add" | "count" = "add") {
     let c = 0;
     const onPage = new Map<string, number>();
@@ -919,10 +880,8 @@ describe("round 3 (#380): repeats, panel examples, items that do not match their
       onPage.set(key, k + 1);
       const [a, b] = pairs[k % pairs.length];
       const n = c++;
-      // A count prints the AI's words at U3 (round 7: code words a sum there), so its repeats are the AI's.
       if (kind === "count") return goodItem(s, { text: `${NAMES[n % 20]} ${tag(n)} has dots. How many dots?`, format: "count", operation: null, easier: null, wrongAnswers: [], figure: "dots", numbers: [num(a), num(b)], ...over });
       return goodItem(s, {
-        // Within a card's room (41 characters): a longer text goes to the redo to be written shorter (round 5).
         text: `${NAMES[n % 20]} ${tag(n)} has ${a}. ${b} more come. How many?`, operation: addOp(a, b),
         wrongAnswers: [{ value: num(a + b + 1), cause: "count", description: "Counts one too many.", step: null }],
         easier: { text: "Try a smaller sum.", operation: addOp(0, Math.min(a, b)) }, ...over,
@@ -951,7 +910,6 @@ describe("round 3 (#380): repeats, panel examples, items that do not match their
       answer: (r) => fill(r, (s, q) => {
         const item = write(s, q as Req) as { text: string };
         if (r.name !== "workbook_page" || s.slot !== "1.1" || !("place" in s)) return item;
-        // Every later page's question 1.1 asks the book's first question again, word for word, on the same dots.
         if (first === null) { first = item.text; firstItem = item; return item; }
         return { ...firstItem, slot: s.slot, skill: s.skills[0] };
       }),
@@ -973,8 +931,6 @@ describe("round 3 (#380): repeats, panel examples, items that do not match their
       answer: (r) => fill(r, (s, q) => {
         const r2 = q as Req;
         if (r.name !== "workbook_page" || r2.day !== 1 || r2.page !== 1) return write(s, r2);
-        // Day 1 page 1 (Already know it?): "Count on from N. Fill in the boxes." on every card (a sequence: its words
-        // are the AI's at U3; a sum's are code's, round 7).
         const n = Number(s.slot.split(".")[1]);
         return write(s, r2, {
           text: `Count on from ${n + 1}. Fill in the boxes.`, format: "sequence", operation: null, easier: null, wrongAnswers: [],
@@ -993,7 +949,6 @@ describe("round 3 (#380): repeats, panel examples, items that do not match their
     const ai = fakeAiClient({
       answer: (r) => {
         for (const e of req(r).examples ?? []) asked.push({ panel: e.panel, skills: e.skills });
-        // The examples are counts (dots of 2 and 2); the questions are additions.
         return { items: [...req(r).slots.map((s) => write(s, req(r))), ...(req(r).examples ?? []).map((e) => goodItem(e, {
           text: "Mia draws dots. How many dots?", format: "count", operation: null, easier: null, wrongAnswers: [], figure: "dots", numbers: [num(2), num(2)],
         }))] };
@@ -1026,12 +981,10 @@ describe("round 3 (#380): repeats, panel examples, items that do not match their
     const ai = fakeAiClient({
       answer: (r) => fill(r, (s, q) => {
         const item = write(s, q as Req) as { text: string };
-        // On day 1 page 1, question 2 is question 1 again, word for word.
         return r.name === "workbook_page" && req(r).day === 1 && req(r).page === 1 && s.slot === "1.2" ? { ...item, text: "Ava qa has 1. 1 more come. How many?", operation: addOp(1, 1) } : item;
       }),
     });
     const draft = await book(ai);
-    // Code words both (round 7): question 2 works question 1's sum, which the redo is told, quoting question 1 as printed.
     const q1 = firstDayPage(draft).questions[0].package!.text;
     const redo = ai.requests.find((r) => r.name === "workbook_page_redo" && req(r).day === 1 && req(r).page === 1)!;
     expect(req(redo).note).toContain(`it works the same sum as question 1 on this page ("${q1}")`);
@@ -1069,12 +1022,10 @@ describe("items whose kind does not match their text (round 3)", () => {
     }, { ...place, level, skills: ["K5-take-away-change"] });
     let level = 10;
     expect(sum("Red 6, blue 4. How many red?", 6, 0).check).toMatchObject({ status: "failed", reason: expect.stringContaining("adding or taking away 0") });
-    // (A story the writer wrote takes code's wording at every level, Codex at e6d79b6a, B1: its answer is never printed.)
     const story = sum("There are 7 cats: 3 and 4. How many?", 3, 4);
     expect(story.check.status).toBe("checked");
     expect(story.package!.text).not.toMatch(/\b7\b/);
     expect(sum("Mia has 3 cats. She gets 4 more. How many cats does she have now?", 3, 4).check.status).toBe("checked");
-    // At U3 code writes the text from the sum (round 7): never the answer, and adding 0 still fails.
     level = 3;
     const coded = sum("There are 7 cats: 3 and 4. How many?", 3, 4);
     expect(coded.check.status).toBe("checked");
@@ -1120,7 +1071,6 @@ describe("the shorter rewrite and repeats (round 3)", () => {
     const ai = fakeAiClient({
       answer: (r) => fill(r, (s) => {
         const k = n++;
-        // The shorter rewrite of day 1 page 1 writes "Ten-frame: 5 and N more. Add." on every card: one number apart.
         if (r.name === "workbook_page_shorter") { const b = Number(s.slot.split(".")[1]); return goodItem(s, { text: `Ten-frame: 5 and ${b} more. Add.`, operation: addOp(5, b - 1 > 4 ? 4 : b - 1 || 1), easier: { text: "Try a smaller sum.", operation: addOp(0, 1) }, wrongAnswers: [{ value: num(9), cause: "count", description: "x", step: null }] }); }
         return goodItem(s, { text: `${NAMES[k % 12]} and ${NAMES[Math.floor(k / 12) % 12]} ${tag(k)} have 2. 1 more come. How many now?`, operation: addOp(2, 1), easier: { text: "Try a smaller sum.", operation: addOp(0, 1) }, wrongAnswers: [{ value: num(4), cause: "count", description: "x", step: null }] });
       }),
@@ -1131,7 +1081,6 @@ describe("the shorter rewrite and repeats (round 3)", () => {
     const page = result.draft.pages[2];
     const kept = page.questions.filter((q) => q.check.status !== "failed").map((q) => q.package!.text);
     expect(kept.filter((t) => t.startsWith("Ten-frame: 5 and")).length).toBeLessThanOrEqual(1);
-    // No two sound questions of the page are the same words with one number changed.
     const shape = (t: string) => t.replace(/\d+/g, "#");
     const sound = page.questions.filter((q) => q.check.status !== "failed").map((q) => q.package!.text);
     for (const [i, t] of sound.entries()) {
@@ -1162,7 +1111,6 @@ describe("round 4 (#380): relations, explicit pictures, kinds in turn, question 
     const more = relation("Mia has 6 cars. Ben has 9. Who has more?", [6, 9], { kind: "more", to: [], labels: ["Mia", "Ben"] }, "K2-compare-quantities");
     expect(more.package!.item!.regions[0]).toMatchObject({ choices: ["Mia", "Ben"], answer: "Ben" });
     expect(relation("Who has more?", [6, 6], { kind: "more", to: [], labels: ["Mia", "Ben"] }, "K2-compare-quantities").check.status).toBe("failed");
-    // A dots picture of the number agrees; one of another number does not.
     expect(relation("Is it less than 5?", [7], { kind: "less-than", to: [5], labels: [] }, "K3-benchmarks-5-10", { figure: "dots" }).check.status).toBe("checked");
   });
 
@@ -1176,12 +1124,10 @@ describe("round 4 (#380): relations, explicit pictures, kinds in turn, question 
 
   it("draws a missing part's picture as the item says (the text's number first, else figureShows), and fails one that is not said", () => {
     const missing = (part: number, total: number) => ({ kind: "missing-addend", operands: [num(part), num(total)], expression: null, unit: null, denominator: null, values: [] });
-    // At U10, where the AI's text is printed (code words a sum at U1 to U9, round 7).
     const item = (text: string, shows: unknown, level = 10) => buildQuestion({
       ...empty, slot: "1.1", skill: "K3-ten-frame", text, format: "write-number", operation: missing(5, 8), figure: "ten-frame", figureShows: shows,
       wrongAnswers: [{ value: num(8), cause: "total", description: "Writes the total.", step: null }], easier: { text: "Try a smaller sum.", operation: missing(5, 7) },
     }, at("K3-ten-frame", level));
-    // At U3 code's wording follows the picture: one that shows the part given (unless the item says the total).
     const coded = item("Ten-frame: 8 dots. 5 and how many more?", null, 3);
     expect(coded.check.status).toBe("checked");
     expect(coded.package!.item!.figure).toEqual({ kind: "ten-frame", counters: [5] });
@@ -1189,12 +1135,9 @@ describe("round 4 (#380): relations, explicit pictures, kinds in turn, question 
     expect(coded.package!.text).toMatch(/\b8\b/);
     expect(item("Ten-frame: 8 dots. 5 and how many more?", "total").package!.item!.figure).toEqual({ kind: "ten-frame", counters: [8] });
     expect(item("Mia has 5. How many more make 8?", "part").package!.item!.figure).toEqual({ kind: "ten-frame", counters: [5] });
-    // The text says 8 dots: the picture shows 8, whatever figureShows says.
     expect(item("Ten-frame: 8 dots. 5 and how many more?", "part").package!.item!.figure).toEqual({ kind: "ten-frame", counters: [8] });
     expect(item("Ten-frame: 5 dots. How many more make 8?", "total").package!.item!.figure).toEqual({ kind: "ten-frame", counters: [5] });
-    // (A story the writer wrote takes code's wording, Codex at e6d79b6a, B1: never the writer's words.)
     expect(item("Mia has 5. How many more make 8?", null).package?.text).not.toBe("Mia has 5. How many more make 8?");
-    // Another sum: a number the text says the picture shows must be what it shows.
     const sum = (text: string) => buildQuestion({
       ...empty, slot: "1.1", skill: "K3-ten-frame", text, format: "write-number", operation: addOp(5, 2), figure: "ten-frame",
       wrongAnswers: [{ value: num(8), cause: "count", description: "x", step: null }], easier: { text: "Try a smaller sum.", operation: addOp(1, 1) },
@@ -1246,7 +1189,6 @@ describe("round 4 (#380): relations, explicit pictures, kinds in turn, question 
   it("knows a question's shape without its numbers and names, and fails a shape the book asks too often", async () => {
     expect(shapeOf("Mia has 3. How many more make 10?")).toBe(shapeOf("Ben has 6. How many more make 9?"));
     expect(shapeOf("Mia has 3. How many more make 10?")).not.toBe(shapeOf("Mia has 3 cars. 2 drive off. How many are left?"));
-    // At U10, where the AI's words are printed (round 7: code words a sum at U1 to U9 and prints its least used shape).
     const U3 = planWorkbook({
       profile: { standards: [] }, grade: 3, level: planLevel(BC, "U10")!, passed: {}, workbook: { number: 1, inLevel: 0 },
       reviews: [], missedReviews: [], misses: [], pausedWeeks: 0, support: null, unassessedUnits: [],
@@ -1254,25 +1196,21 @@ describe("round 4 (#380): relations, explicit pictures, kinds in turn, question 
     if (!U3.ok) throw new Error(U3.reason);
     const missing = (part: number, total: number) => ({ kind: "missing-addend", operands: [num(part), num(total)], expression: null, unit: null, denominator: null, values: [] });
     let n = 0;
-    // Every question: "<Name> <tag> has 2. How many more make 5?" on a new name: one shape, a new question each time.
     const ai = fakeAiClient({
       answer: (r) => fill(r, (s) => {
         const k = n++;
-        // A new sum on each slot of a page (2 + ? = 4 to 9), so only the shape repeats.
         const total = 4 + (Number(s.slot.split(".")[1]) % 6);
         return goodItem(s, { text: `Kid${tag(k).toUpperCase()} has 2. How many more make ${total}?`, operation: missing(2, total), easier: { text: "Try a smaller sum.", operation: missing(2, 3) }, wrongAnswers: [{ value: num(total), cause: "total", description: "x", step: null }] });
       }),
     });
     const result = await generateWorkbook({ ...input, plan: U3.plan, book: { child: "Zoe" } }, deps({ ai }));
     if (result.status !== "stored") throw new Error(result.status === "refused" ? result.reason : result.status);
-    // Of the AI's shape (a repeat whose item is the planned one may take code's planned wording instead, round 6).
     const shaped = result.draft.pages.flatMap((p) => p.questions).filter((q) => q.check.status !== "failed" && q.place && !["warm-up", "finish-these", "on-your-own", "practice-row", "unit-b-practice", "now-you"].includes(q.place)
       && shapeOf(q.package!.text) === "has many more make");
     expect(shaped.length).toBeLessThanOrEqual(3);
     const notes = ai.requests.filter((r) => r.name === "workbook_page_redo").map((r) => read(r).note ?? "");
     expect(notes.some((x) => /asks the same kind of question as question \d+ on this page/.test(x))).toBe(true);
     expect(notes.some((x) => /the book already asks this kind of question 3 times \(pages /.test(x))).toBe(true);
-    // A repeat's redo is told the slot's next kind, and later pages are told the shapes used up.
     expect(notes.some((x) => /Write it as an? [a-z-]+ question: /.test(x))).toBe(true);
     const usedUp = ai.requests.flatMap((r) => (JSON.parse((r.content[0] as { text: string }).text) as { usedUp?: { example: string; words: string }[] }).usedUp ?? []);
     expect(usedUp.some((t) => /^Kid[A-Z]+ has 2\. How many more make \d+\?$/.test(t.example) && t.words === "has many more make")).toBe(true);
@@ -1322,7 +1260,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
   type Planned = SlotAsked & { place: string; aim?: { skill: string; kind: string }; planned?: { numbers?: number[]; name?: string; say?: string } };
   const body = (r: AiJsonRequest) => JSON.parse((r.content[0] as { text: string }).text) as { day: number; page: number; slots: Planned[]; note: string | null; examples?: SlotAsked[] };
   const empty = { difficulty: 1, operation: null, wrongAnswers: [], easier: null, shownWrong: null, figure: null, numbers: [], places: null, direction: null, sequence: null, pattern: null, relation: null, figureShows: null };
-  /** A new short sum each call (within a card's room), tagged so each question has a shape of its own. */
   function short() {
     let c = 0;
     return (s: SlotAsked, over: Record<string, unknown> = {}) => {
@@ -1345,7 +1282,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
     const run = async () => {
       const ai = fakeAiClient({ answer: () => ({ items: [] }) });
       await generateWorkbook(laid, deps({ ai }));
-      // A page with no items is asked once more: one request per page.
       const seen = new Set<string>();
       return ai.requests.filter((r) => r.name === "workbook_page").map(body).filter((b) => !seen.has(`${b.day}.${b.page}`) && !!seen.add(`${b.day}.${b.page}`));
     };
@@ -1365,12 +1301,10 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
         if (!use || s.aim?.kind === "relation") continue;
         const max = Math.max(...Object.values(s.numbers ?? {}).map((n) => n.max));
         expect(use[0] + use[1], `${use}`).toBeLessThanOrEqual(max);
-        // On 1 more and 1 less, the pair is a number and 1.
         if (s.aim?.skill === "K5-one-more-less") expect(use[1]).toBe(1);
       }
     }
     expect(planned).toBeGreaterThan(100);
-    // Spot the error's sums differ through the book.
     const spots = pages.flatMap((p) => p.slots.filter((s) => s.place === "spot-the-error").map((s) => `${s.planned!.numbers}`));
     expect(spots.length).toBeGreaterThan(3);
     expect(new Set(spots).size).toBe(spots.length);
@@ -1387,7 +1321,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
     const says = slots.flatMap((s) => (s.planned?.say ? [s] : []));
     expect(says.length).toBeGreaterThan(80);
     expect(says.some((s) => s.aim?.kind === "sequence")).toBe(true);
-    // A numbered wording is never planned twice (a sequence's has no numbers: it repeats only with other numbers).
     const numbered = says.filter((s) => s.aim?.kind !== "sequence");
     expect(new Set(numbered.map((s) => s.planned!.say)).size).toBe(numbered.length);
     for (const s of says) {
@@ -1395,7 +1328,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
       if (s.room) expect(say.length, say).toBeLessThanOrEqual(s.room.characters);
       expect(say, say).not.toMatch(/[{}]/);
       expect(say).not.toMatch(/\bSam\b/);
-      // A sequence's wording names no number (code fits its numbers to the card).
       if (s.aim?.kind === "sequence") {
         expect(say).not.toMatch(/\d/);
         continue;
@@ -1404,7 +1336,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
       expect(say.includes(String(a)) || say.includes(String(a + b)), say).toBe(true);
       if (!skillRange(BC, 3, s.aim!.skill).subtraction) expect(say, say).not.toMatch(/left|away|take|less/);
     }
-    // The page's shapes differ: no two planned wordings of a page share their words without numbers and names.
     const pages = ai.requests.filter((r) => r.name === "workbook_page").map(body);
     for (const p of pages) {
       const shapes = p.slots.flatMap((s) => (s.planned?.say ? [shapeOf(s.planned.say)] : [])).filter(Boolean);
@@ -1419,14 +1350,11 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
       wrongAnswers: [{ value: num(9), cause: "operation", description: "Adds.", step: null }], easier, shownWrong: null, figure: null,
       numbers: [], places: null, direction: null, sequence: null, pattern: null, relation: null, figureShows: null,
     }, at);
-    // 6 - 2 is 4 again (run 11): code takes one fewer boat, 7 - 4.
     const same = item(subOp(8, 4), { text: "6 boats. Ivy loses 2. How many left?", operation: subOp(6, 2) });
     expect(same.check.status).toBe("checked");
     expect(same.package!.easierExample).toMatchObject({ text: "7 - 4 = ?", operation: { kind: "subtract", operands: [7, 4] } });
-    // 8 - 7: 7 - 7 leaves nothing, so 8 - 6.
     expect(item(subOp(8, 7), { text: "4 - 3 = ?", operation: subOp(4, 3) }).package!.easierExample).toMatchObject({ operation: { operands: [8, 6] } });
     expect(item(addOp(4, 3), null).package!.easierExample).toMatchObject({ text: "3 + 3 = ?" });
-    // A sound easier example of the AI's stays.
     expect(item(subOp(8, 4), { text: "7 - 4 = ?", operation: subOp(5, 4) }).package!.easierExample!.operation).toMatchObject({ operands: [5, 4] });
   });
 
@@ -1451,7 +1379,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
   it("sends a repeat's redo the slot's spare numbers and its next kind", async () => {
     const write = short();
     let first: Record<string, unknown> | null = null;
-    // A count prints the AI's words at U3 (code words a sum there, round 7): question 1.1 repeats the book's first one.
     const count = (s: SlotAsked) => ({ ...empty, slot: s.slot, skill: s.skills[0], text: "Ava qq has dots. How many dots?", format: "count", figure: "dots", numbers: [num(2), num(3)] });
     const ai = fakeAiClient({
       answer: (r) => fill(r, (s) => {
@@ -1474,7 +1401,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
   });
 
   it("renames anyone called Sam outside Spot the error, keeping a he a boy's name", async () => {
-    // At U10, where the AI's words are printed; at U3 code's wording names only the planned people (round 7).
     let n = 0;
     const ai = fakeAiClient({
       answer: (r) => fill(r, (s) => goodItem(s, {
@@ -1488,8 +1414,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
     const others = draft.pages.flatMap((p) => p.questions).filter((q) => q.package && q.place !== "spot-the-error" && q.package.operation);
     expect(others.length).toBeGreaterThan(50);
     expect(others.some((q) => /\bSam\b/.test(JSON.stringify(q.package)))).toBe(false);
-    // (A story takes code's wording, Codex at e6d79b6a, B1: code's planned person, whose pronoun its frame gives; a he is a
-    // boy's name, a she a girl's.)
     const boys = ["Ben", "Leo", "Tom", "Raj", "Eli", "Gus", "Dan", "Kai", "Omar", "Max", "Ian", "Jon", "Ali", "Ned"];
     for (const q of others) {
       const who = q.package!.text.split(" ")[0];
@@ -1501,14 +1425,12 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
   it("writes a text past its room again, shorter; keeps the first version when the redo is not shorter, never failed for length", async () => {
     const write = short();
     const long = (k: number) => `Ava ${tag(9000 + k)} has ${k + 2} cars and 1 more car in a box. How many cars are in the box?`;
-    // A count prints the AI's words at U3 (round 7: code words a sum there, within its room).
     const longItem = (k: number) => ({ text: long(k), format: "count", operation: null, easier: null, wrongAnswers: [], figure: "dots", numbers: [num(k + 2), num(1)] });
     const ai = fakeAiClient({
       answer: (r) => fill(r, (s) => {
         const b = body(r);
         if (b.day !== 1 || b.page !== 1) return write(s);
         if (r.name === "workbook_page" && (s.slot === "1.1" || s.slot === "1.2")) return write(s, longItem(Number(s.slot.split(".")[1]) + 4));
-        // The redo: 1.1 comes back short, 1.2 as long again.
         if (r.name === "workbook_page_redo" && s.slot === "1.2") return write(s, longItem(6));
         return write(s);
       }),
@@ -1539,7 +1461,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
     const terms = (q: typeof q1) => (q.package!.item!.checks[0] as { terms: unknown[] }).terms;
     expect(terms(q1)).toHaveLength(5);
     expect(terms(q1).filter((t) => (t as { region?: string }).region).length).toBeGreaterThanOrEqual(1);
-    // "Count from 1 to 8" cannot be cut: it goes to the redo, which here writes a sum.
     const note = body(ai.requests.find((r) => r.name === "workbook_page_redo" && body(r).day === 1 && body(r).page === 1)!).note!;
     expect(note).toContain("Slot 1.2 is sound but too long for its card: its sequence has 8 numbers and a card's line holds 5");
     expect(note).not.toContain("Slot 1.1 is sound");
@@ -1547,7 +1468,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
   });
 
   it("pairs a parent-led page's tall cards in rows before it leaves a question out", async () => {
-    // A fake fit check: a row of 2 cards with a picture is tall; a slot of cards fits 2 tall rows at most.
     const fit: FitCheck = {
       fits: async (page) => {
         const blocks = page.content?.kind === "day" ? page.content.blocks : [];
@@ -1562,7 +1482,6 @@ describe("round 5 (#380): code plans the book's numbers and names, rooms and row
     };
     let n = 0;
     const write = short();
-    // On picture stories, every other card counts dots: the cards in reading order are picture, story, picture, ...
     const ai = fakeAiClient({
       answer: (r) => fill(r, (s) => ((s as Planned).place === "picture-stories" && Number(s.slot.split(".")[1]) % 2 === 1
         ? goodItem(s, { text: `Mia draws dots ${tag(n)}. How many dots does she draw?`, format: "count", operation: null, easier: null, wrongAnswers: [], figure: "dots", numbers: [num(1 + (n++ % 9))] })
@@ -1586,11 +1505,9 @@ describe("round 6 (#380): the printed question asks what the answer key answers"
   const relation = (text: string, numbers: number[], rel: Record<string, unknown>, skill = "K3-benchmarks-5-10", place: Record<string, unknown> = {}) =>
     buildQuestion({ ...empty, slot: "1.1", skill, text, format: "relation", numbers: numbers.map(num), relation: rel }, at(skill, 3, place));
   const choice = (b: ReturnType<typeof relation>) => b.package!.item!.regions[0] as { choices: string[]; answer: string };
-  /** The numbers the printed text names, in order. */
   const named = (text: string) => (text.match(/\d+/g) ?? []).map(Number);
 
   it("writes a relation's text from the same data as its choices and answer: a benchmark the AI's text contradicts", () => {
-    // R380-11-1: "Is 7 less than 5?" with the benchmark 10 printed "yes" for a question whose answer is no.
     const b = relation("Is 7 less than 5?", [7], { kind: "less-than", to: [10], labels: [] });
     expect(b.check.status).toBe("checked");
     expect(b.package!.text).not.toBe("Is 7 less than 5?");
@@ -1600,7 +1517,6 @@ describe("round 6 (#380): the printed question asks what the answer key answers"
   });
 
   it("writes a relation's text with each number beside its own label, whatever order the AI's text gave them", () => {
-    // The AI's text says Mia has 9, but its data gives Mia 6: the printed text follows the data the answer comes from.
     const people = relation("Mia has 9 cars. Ben has 6. Who has more?", [6, 9], { kind: "more", to: [], labels: ["Mia", "Ben"] }, "K2-compare-quantities");
     expect(people.package!.text).toMatch(/Mia has 6 counters\. Ben has 9\. Who has more counters\?/);
     expect(choice(people).answer).toBe("Ben");
@@ -1633,28 +1549,22 @@ describe("round 6 (#380): the printed question asks what the answer key answers"
     expect(tight.package!.text.length).toBeLessThanOrEqual(18);
   });
 
-  // At U10, where the AI's words are printed: at U1 to U9 code words a whole-number sum (round 7).
   const sum = (text: string, operation: unknown, over: Record<string, unknown> = {}, skill = "K5-take-away-change", level = 10) => buildQuestion({
     ...empty, slot: "1.1", skill, text, format: "write-number", operation,
     wrongAnswers: [{ value: num(99), cause: "count", description: "x", step: null }], easier: { text: "1 + 1 = ?", operation: addOp(1, 1) }, ...over,
   }, at(skill, level));
 
   it("fails an operation whose numbers are not the ones its text names", () => {
-    // "Gus finds 2 plums, then 5 more" worked as 2 + 6 would print 8 as the answer to 7.
-    // (The writer's story takes code's wording of 2 + 6, B1: it names the operation's numbers.)
     expect(named(sum("Gus finds 2 plums. He finds 5 more. How many plums did he find?", addOp(2, 6)).package!.text).sort((a, b) => a - b)).toEqual([2, 6]);
     expect(sum("Gus finds 2 plums. He finds 5 more. How many plums did he find?", addOp(2, 5)).check.status).toBe("checked");
     expect(sum("Mia has 8 cups. She takes away 3. How many cups does she have now?", subOp(8, 3)).check.status).toBe("checked");
-    // (The writer's story takes code's wording of 9 - 3, B1: it names the operation's numbers.)
     expect(named(sum("8 cups. Mia takes 3. How many are left?", subOp(9, 3)).package!.text).sort((a, b) => a - b)).toEqual([3, 9]);
-    // Up to U9 code prints its own wording, which names only the numbers the operation works (round 7).
     const coded = sum("Mia has 3 cups and 2 hats. She gets 4 cups. How many cups?", addOp(3, 4), {}, "K5-take-away-change", 3);
     expect(coded.check.status).toBe("checked");
     expect(named(coded.package!.text).sort()).toEqual([3, 4]);
   });
 
   it("fails a take-away worded as putting together, and a sum worded as a take-away", () => {
-    // (A story takes code's wording of its operation, B1: a take-away is worded as one, a sum as a sum.)
     expect(sum("8 cups. Mia takes 3. How many are left?", addOp(8, 3)).package!.text).not.toMatch(/\bleft\b/);
     expect(sum("8 cups and 3 more. How many in all?", subOp(8, 3), { wrongAnswers: [{ value: num(9), cause: "count", description: "x", step: null }] }).package!.text).not.toMatch(/in all|more/);
   });
@@ -1670,8 +1580,6 @@ describe("round 6 (#380): the printed question asks what the answer key answers"
     const b = sum("Mia has 8 cups. She takes away 3. How many cups does she have now?", subOp(8, 3), { easier: { text: "5 cups. Mia takes 2. How many are left?", operation: subOp(7, 3) } });
     expect(b.check.status).toBe("checked");
     expect(b.package!.easierExample).toMatchObject({ text: "7 - 3 = ?", answer: { type: "number", value: 4 } });
-    // One that names its own numbers stays (at U10; at U1 to U9 code writes it from its operation, round 7).
-    // (A story's easier example is code's too, B1.)
     expect(sum("Mia has 8 cups. She takes away 3. How many cups does she have now?", subOp(8, 3), { easier: { text: "7 cups. Mia takes 3. How many are left?", operation: subOp(7, 3) } }).package!.easierExample!.text)
       .toBe("7 - 3 = ?");
     expect(sum("Mia has 8 cups. She takes away 3. How many cups does she have now?", subOp(8, 3), { easier: { text: "7 cups. Mia takes 3. How many are left?", operation: subOp(7, 3) } }, "K5-take-away-change", 3).package!.easierExample!.text)
@@ -1715,14 +1623,12 @@ describe("round 6 (#380): what a parent sees on a page of stories", () => {
   const body = (r: AiJsonRequest) => JSON.parse((r.content[0] as { text: string }).text) as { day: number; page: number; slots: Planned[] };
   const opOf = (d: Does["operation"]) => ({ kind: d.kind, operands: d.operands.map(num), expression: null, unit: null, denominator: null, values: [] });
   const answerOf = ({ kind, operands: [x, y] }: Does["operation"]) => (kind === "add" ? x + y : kind === "subtract" ? x - y : y - x);
-  /** The first request of each page: what code planned for it. */
   async function plannedPages() {
     const ai = fakeAiClient({ answer: () => ({ items: [] }) });
     await generateWorkbook(laid, deps({ ai }));
     const seen = new Set<string>();
     return ai.requests.filter((r) => r.name === "workbook_page").map(body).filter((b) => !seen.has(`${b.day}.${b.page}`) && !!seen.add(`${b.day}.${b.page}`));
   }
-  /** What a planned wording asks: put together, take away, compare, read the ten-frame, or a missing part. */
   const actionOf = (s: Planned) => {
     const p = s.planned!;
     if (p.operation!.kind === "add") return "join";
@@ -1741,7 +1647,6 @@ describe("round 6 (#380): what a parent sees on a page of stories", () => {
       slots++;
       const count = new Map<string, number>();
       for (const s of stories) count.set(actionOf(s), (count.get(actionOf(s)) ?? 0) + 1);
-      // A page of stories never takes a bare fact ("9 + ? = 10", "How far is 7 from 10?").
       for (const s of stories) expect(s.planned!.say, s.planned!.say).not.toMatch(/=|^What do you add|^How far is|^\d+ and how many more/);
       expect(Math.max(...count.values()), `day ${p.day} page ${p.page}: ${stories.map((s) => s.planned!.say).join(" | ")}`).toBeLessThanOrEqual(2);
       expect(count.size).toBeGreaterThanOrEqual(3);
@@ -1758,7 +1663,6 @@ describe("round 6 (#380): what a parent sees on a page of stories", () => {
       expect(last.split(/\s+/).length, say).toBeGreaterThanOrEqual(3);
       expect(say, say).not.toMatch(/\b(in all|altogether|total|left over)\b/i);
     }
-    // Every story card: a person, and the question names the planned thing again ("How many plums does Gus have now?").
     const stories = pages.flatMap((p) => p.slots.filter((s) => s.place === "picture-stories" && s.planned?.say));
     expect(stories.length).toBeGreaterThan(10);
     for (const s of stories) expect(storyProblem(s.planned!.say!, { thing: (s.planned as { thing?: string }).thing ?? null }), s.planned!.say!).toBeNull();
@@ -1786,7 +1690,6 @@ describe("round 6 (#380): what a parent sees on a page of stories", () => {
   });
 
   it("gives a repeat whose item is the planned one the planned wording from code, with no AI redo", async () => {
-    // The AI works each planned operation but words every question alike ("Ava has 3 and 4. How many?").
     const ai = fakeAiClient({
       answer: (r) => ({
         items: body(r).slots.flatMap((s) => {
@@ -1851,14 +1754,11 @@ describe("plain story language on a story place (D-201)", () => {
   }, { id: "q1", workbookId: WORKBOOK, page: 3, question: 1, level, skills: ["K5-add-on-change"], ...(level <= 9 ? { wording } : {}), ...place });
 
   it("sends an AI story with a banned phrase or no person to be written again (U10 and up: the AI's words print)", () => {
-    // (The writer's story takes code's wording at every level, B1: no banned phrase prints.)
     const coded = story("Raj has 3 apples and finds 4 more. How many apples in all?", 12);
     expect(coded.check).toEqual({ status: "checked" });
     expect(coded.package!.text).not.toMatch(/in all/);
     expect(story("3 apples. 4 more. How many apples are there now?", 12).package!.text).not.toBe("3 apples. 4 more. How many apples are there now?");
     expect(story("Raj has 3 apples. He finds 4 more. How many apples does Raj have now?", 12).check).toEqual({ status: "checked" });
-    // Quantity questions on practice and review pages use the same checks.
-    // (Code's wording replaces the writer's story there too, B1.)
     expect(story("3 apples. 4 more. How many apples are there now?", 12, {}).package!.text).not.toBe("3 apples. 4 more. How many apples are there now?");
   });
 
@@ -1876,13 +1776,11 @@ describe("round 7 (#380, R380-12-1): code writes the text where it can, a solve 
   const missing = (part: number, total: number) => ({ kind: "missing-addend", operands: [num(part), num(total)], expression: null, unit: null, denominator: null, values: [] });
   const op = (kind: string, a: number, b: number) => ({ kind, operands: [num(a), num(b)], expression: null, unit: null, denominator: null, values: [] });
   const wording: SlotWording = { name: "Mia", thing: "shells", names: ["Mia", "Ben", "Ava"], things: ["shells", "cars", "hats"], kinds: ["story", "picture", "missing-part", "fact"], step: false, subtraction: true };
-  /** A whole-number item at `level`: the AI's text over `operation`, its easier example over `easier`. */
   const built = (text: string, operation: unknown, level: number, over: Record<string, unknown> = {}, easier: unknown = { text: "6 + 5 = ?", operation: addOp(6, 5) }) => buildQuestion({
     ...empty, slot: "1.1", skill: "K5-take-away-change", text, format: "write-number", operation,
     wrongAnswers: [{ value: num(99), cause: "count", description: "x", step: null }], easier, ...over,
   }, { id: "q1", workbookId: WORKBOOK, page: 3, question: 1, level, skills: ["K5-take-away-change"], wording });
   const TAKES = /\b(away|eats?|fewer|left|takes?|lost|fell|hides|uses|gives|crossed|back|less)\b|-/i;
-  /** A reader of the printed words alone: take-away words subtract the first two numbers, else it adds them. */
   const reader = (): Solver => {
     return {
       model: "reader",
@@ -1905,7 +1803,6 @@ describe("round 7 (#380, R380-12-1): code writes the text where it can, a solve 
     expect(b.package!.answer!.value).toEqual({ type: "number", value: 12 });
     expect(b.package!.text).not.toBe("Mia has 7 shells. She gives away 5. How many shells does she have now?");
     expect((b.package!.text.match(/\d+/g) ?? []).map(Number).sort((x, y) => x - y)).toEqual([5, 7]);
-    // Every wording code may print instead is a putting together of 7 and 5, never a take-away.
     expect(b.wordings!.length).toBeGreaterThan(5);
     for (const w of b.wordings!) expect(w, w).not.toMatch(TAKES);
   });
@@ -1914,7 +1811,6 @@ describe("round 7 (#380, R380-12-1): code writes the text where it can, a solve 
     for (const text of ["Mia has 7 plums. She eats 5. How many are there?", "Mia has 7 cars. Ben has 5 fewer. How many has Ben?", "Mia had 7 hats and lost 5. Mia now has how many?"]) {
       const sum = built(text, addOp(7, 5), 3);
       expect(sum.package!.text, text).not.toMatch(TAKES);
-      // The same words over subtract [7, 5] are worded as a take-away of 5 from 7: 2.
       const away = built(text, subOp(7, 5), 3);
       expect(away.package!.text, text).toMatch(/\b7\b/);
       expect(away.package!.answer!.value).toEqual({ type: "number", value: 2 });
@@ -1928,13 +1824,11 @@ describe("round 7 (#380, R380-12-1): code writes the text where it can, a solve 
   });
 
   it("prints code's words only: the AI may choose the person and the thing from the lists code offers, nothing else", () => {
-    // The pronouns code fills in for {He}, {he} and {him} (D-201), and the second person {other}.
     const vocabulary = new Set([...FRAMES.flatMap((f) => f.f.split(/[^A-Za-z]+/)), "Leo", "Ben", "she", "her", "him"].filter(Boolean).map((w) => w.toLowerCase()));
     const ops = [addOp(7, 5), subOp(9, 4), missing(3, 8), missing(4, 10), op("multiply", 3, 4), op("divide", 12, 3), op("divide", 13, 3)];
     let worded = 0;
     for (const operation of ops) {
       for (const format of ["write-number", "show-work", "tick-and-number", "two-ways", "number-line", "spot-the-error"]) {
-        // The AI writes a zebra and names Zed (not offered) and cars (offered).
         const b = built("Zed the zebra has 7 shells and a quokka. How many?", operation, 3, { format, name: "Zed", thing: "cars", ...(format === "spot-the-error" ? { shownWrong: 0 } : {}) });
         if (b.check.status === "failed") continue;
         worded += b.wordings!.length;
@@ -1955,7 +1849,6 @@ describe("round 7 (#380, R380-12-1): code writes the text where it can, a solve 
     const logs: SolveLog[] = [];
     const ai = fakeAiClient({
       answer: (r) => fill(r, (s, q) => (q.day === 1 && q.page === 1 && s.slot === "1.1"
-        // (Not a story: a story takes code's wording of its operation, B1, so the solve check meets a non-story here.)
         ? goodItem(s, { text: "What is 7 take away 5?", operation: addOp(7, 5), easier: { text: "6 + 5 = ?", operation: addOp(6, 5) }, wrongAnswers: [{ value: num(2), cause: "operation", description: "x", step: null }] })
         : goodItem(s))),
     });
@@ -1963,12 +1856,10 @@ describe("round 7 (#380, R380-12-1): code writes the text where it can, a solve 
     const q = firstDayPage(draft).questions[0];
     expect(q.check).toMatchObject({ status: "failed", reason: expect.stringContaining("the solve check read the printed question another way") });
     expect(q.check.status === "failed" && q.check.reason).toContain('answers "2", the key says "12"');
-    // The check is not a generation attempt: the page call and one redo, as for any failed check.
     expect(q.attempts).toBe(2);
     const calls = ai.requests.filter((r) => read(r).day === 1 && read(r).page === 1).map((r) => r.name);
     expect(calls).toEqual(["workbook_page", "workbook_page_redo"]);
     expect(read(ai.requests.find((r) => r.name === "workbook_page_redo")!).note).toContain("the solve check read the printed question another way");
-    // Each check is logged, with its model and verdict; the sound ones agreed.
     expect(logs.some((l) => l.model === "reader" && l.verdict.status === "disagreed")).toBe(true);
     expect(logs.filter((l) => l.verdict.status === "agreed").length).toBeGreaterThan(50);
   });
@@ -2012,11 +1903,6 @@ describe("a page's AI calls kept for a resume (R379-7-1)", () => {
   const laid = { ...input, plan: U3, book: { child: "Zoe" } };
   const hash = (t: string) => [...t].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
 
-  /**
-   * An AI whose answer depends only on what it is asked, except that a page's first call asked a second time answers
-   * every slot with an operation code cannot build (a failed check): what a lost first answer would cost. Slot 1.2 of
-   * every third page fails its first answer too, so pages have redos to keep.
-   */
   function ai() {
     const firsts = new Set<string>();
     return fakeAiClient({
@@ -2043,12 +1929,10 @@ describe("a page's AI calls kept for a resume (R379-7-1)", () => {
     });
   }
 
-  /** The run's stores, kept between tries as the job's run keeps them: pages, the attempt ledger (2) and the calls. */
   function stores() {
     const pages = new Map<number, GeneratedPage>();
     const counts = new Map<string, number>();
     const calls = new Map<string, { page: number; seq: number; call: StoredCall }>();
-    // A store keeps JSON, as the database does.
     const copy = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
     const solves = new Map<string, SolveVerdict>();
     let failSave: number[] = [];
@@ -2057,9 +1941,7 @@ describe("a page's AI calls kept for a resume (R379-7-1)", () => {
     let solveSaves = 0;
     return {
       pages, counts, calls, solves,
-      /** The page saves (counted over every try) that throw, as a database error or the function's end would stop it. */
       failAt(...at: number[]) { failSave = at; },
-      /** The solve check saves (counted over every try) that throw: the try stops in the middle of a call's checks. */
       failSolveAt(...at: number[]) { failSolve = at; },
       deps: {
         pages: {
@@ -2095,7 +1977,6 @@ describe("a page's AI calls kept for a resume (R379-7-1)", () => {
 
   const pagesOf = (r: Awaited<ReturnType<typeof generateWorkbook>>) => {
     if (r.status !== "stored") throw new Error(r.status === "refused" ? r.reason : r.status);
-    // Tokens are random in live use: a resumed run makes new ones for the pages it writes.
     return r.draft.pages.map((p) => ({ ...p, qrToken: "" }));
   };
 
@@ -2108,13 +1989,11 @@ describe("a page's AI calls kept for a resume (R379-7-1)", () => {
 
   it("resumes after a later page's first answer came back but before that page was stored: the same questions and attempts", async () => {
     const one = await uninterrupted();
-    // Some question used its redo, so attempt counts of 2 are in the comparison.
     expect([...one.counts.values()]).toContain(2);
     expect(one.pages.flatMap((p) => p.questions).some((q) => q.attempts === 2)).toBe(true);
 
     const s = stores();
     const a = ai();
-    // The first page's save stops the try: the day's later pages have made their first call and are not stored.
     s.failAt(1);
     await expect(generateWorkbook(laid, deps({ ai: a, concurrency: 4, ...s.deps }))).rejects.toThrow("the function stopped");
     expect(s.pages.size).toBe(0);
@@ -2125,7 +2004,6 @@ describe("a page's AI calls kept for a resume (R379-7-1)", () => {
     const resumed = pagesOf(await generateWorkbook(laid, deps({ ai: a, concurrency: 4, ...s.deps })));
     expect(resumed).toEqual(one.pages);
     expect(s.counts).toEqual(one.counts);
-    // No call was asked twice: the AI answered as many calls as the run that was never stopped.
     expect(a.requests.length).toBe(one.requests);
   });
 
@@ -2133,7 +2011,6 @@ describe("a page's AI calls kept for a resume (R379-7-1)", () => {
     const one = await uninterrupted();
     const s = stores();
     const a = ai();
-    // The first try stops at its first page save, the second at its second (a page further on); the third finishes.
     s.failAt(1, 3);
     await expect(generateWorkbook(laid, deps({ ai: a, concurrency: 4, ...s.deps }))).rejects.toThrow("the function stopped");
     await expect(generateWorkbook(laid, deps({ ai: a, concurrency: 4, ...s.deps }))).rejects.toThrow("the function stopped");
@@ -2157,10 +2034,8 @@ describe("a page's AI calls kept for a resume (R379-7-1)", () => {
   it("stops with nothing more asked when a kept page, attempt or call does not fit the plan (R379-8-2)", async () => {
     const s = stores();
     const a = ai();
-    // A try stopped at its third page save: two pages are kept, and the first day's later pages have kept calls.
     s.failAt(3);
     await expect(generateWorkbook(laid, deps({ ai: a, concurrency: 4, ...s.deps }))).rejects.toThrow("the function stopped");
-    // Pages still in flight when the try stopped may keep their calls a moment later: let them settle first (R379-9-2).
     for (let quiet = 0, seen = ""; quiet < 3; ) {
       await new Promise((done) => setTimeout(done, 20));
       const now = `${s.calls.size}:${s.solves.size}:${a.requests.length}`;
@@ -2174,28 +2049,22 @@ describe("a page's AI calls kept for a resume (R379-7-1)", () => {
       reviews: [], missedReviews: [], misses: [], pausedWeeks: 0, support: null, unassessedUnits: [],
     });
     if (!U4.ok) throw new Error(U4.reason);
-    // Another plan: the kept pages are of another book.
     await expect(generateWorkbook({ ...laid, plan: U4.plan }, deps({ ai: a, ...s.deps }))).rejects.toThrow(ResumeMismatch);
-    // The same plan for another name: the kept pages print the name they were made for.
     await expect(generateWorkbook({ ...laid, book: { child: "Ava" } }, deps({ ai: a, ...s.deps }))).rejects.toThrow(/kept page \d+ was made for another name/);
-    // A kept call that asked other slots than the plan's page asks.
     const c = [...s.calls.values()].find((x) => !s.pages.has(x.page) && x.seq === 0 && new Set(x.call.ask.slots).size >= 2)!;
     expect(c).toBeDefined();
     const ask = c.call.ask;
     c.call.ask = { ...ask, slots: [...ask.slots].reverse() };
     await expect(generateWorkbook(laid, deps({ ai: a, ...s.deps }))).rejects.toThrow(`page ${c.page}: its kept call 0 is workbook_page of`);
     c.call.ask = ask;
-    // An attempt counted for a slot the plan's page does not have.
     s.counts.set("3:9.9", 1);
     await expect(generateWorkbook(laid, deps({ ai: a, ...s.deps }))).rejects.toThrow("the attempts kept for page 3, slot 9.9 name a slot the plan does not have");
     s.counts.delete("3:9.9");
-    // None of them asked the AI anything; with what was kept as it was, the run goes on.
     expect(a.requests.length).toBe(asked);
     expect((await generateWorkbook(laid, deps({ ai: a, concurrency: 4, ...s.deps }))).status).toBe("stored");
   });
 
   it("fingerprints the planned book without the child's name, and another plan gives another (R379-8-2)", () => {
-    // Mia is one of the people the plan names: for a child called Mia the plan names others, yet the fingerprint is the same.
     expect(bookOutline({ ...laid, book: { child: "Mia" } })).toBe(bookOutline(laid));
     expect(bookOutline(laid)).toMatch(/^[0-9a-f]{28}$/);
     const U4 = planWorkbook({

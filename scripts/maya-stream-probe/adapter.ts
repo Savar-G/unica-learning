@@ -9,7 +9,6 @@ export const BOOK = "44444444-4444-4444-8444-444444444444";
 export const IDS = Array.from({ length: 8 }, (_, i) => `00000000-0000-4000-8000-${String(1101 + i).padStart(12, "0")}`);
 export type Timing = { phase: string; method: string; status: number; rows: number; ms: number };
 
-/** A test-only transport adapter. It changes no production store API or generated type. */
 export function probeClient(o: { url: string; key: string; ids: readonly string[]; fetch: typeof fetch; timing(t: Timing): void }) {
   if (o.url !== PROJECT_URL || !o.ids.length || o.ids.length > IDS.length || o.ids.some(id => !IDS.includes(id))) throw Error("Probe project or IDs refused");
   let phase = "setup";
@@ -63,7 +62,6 @@ export function probeClient(o: { url: string; key: string; ids: readonly string[
     return response;
   };
   const client = createClient<Database>(o.url, o.key, { auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false }, global: { fetch: transport } });
-  // Only the unchanged store's table entry is available. RPC, auth, storage, realtime and other tables are absent.
   const db = new Proxy(client, { get(target, property) {
     if (property !== "from") throw Error("Probe client operation refused");
     return (table: string) => {

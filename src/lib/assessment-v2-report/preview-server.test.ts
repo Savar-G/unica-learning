@@ -65,7 +65,6 @@ vi.mock("./planning-store", () => ({
   supabaseReportPlanningStore: () => ({
     state: async () => ({ enrolment: state.enrolment, committed: null }),
     interests: async () => [],
-    // The store's contract: a saved plan that passes `current` is reused. Anything else is replaced by a new build.
     planOnce: async (_input: unknown, build: () => Promise<Workbook1Plan | null>, current: (plan: Workbook1Plan) => boolean = () => true) => {
       if (state.stored && current(state.stored as Workbook1Plan)) return { status: "ready", plan: state.stored };
       state.built += 1;

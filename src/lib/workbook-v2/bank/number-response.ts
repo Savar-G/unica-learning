@@ -1,5 +1,3 @@
-// Placement can ask for one number from a checked workbook question. Each response
-// has a fixed prompt and accepts only the shapes whose printed keys it understands.
 import type { Answer } from "../contract";
 import { largerQuadraticSurdRoot } from "../quadratic-surd-answer";
 import { expressionOf, valueOf } from "../shapes/fraction-read";
@@ -25,7 +23,6 @@ export function readNumberResponse(value: unknown, shape: unknown): NumberRespon
     response === value && RESPONSE_SHAPES[response].some(id => id === shape));
 }
 
-// The workbook shapes give canonical inequalities with integer endpoints.
 function extremeInteger(value: string, greatest: boolean): number | null {
   const bound = /^x([<>])(=?)(-?\d+)$/.exec(value);
   if (!bound || (bound[1] === "<") !== greatest) return null;
@@ -66,7 +63,6 @@ export function numberResponse(response: NumberResponse, rows: readonly string[]
       if (response === "rationalized-square-factor-coefficient") {
         const printed = /^([1-9]\d*)\/sqrt\(([2357])\)$/.exec(expression);
         if (!printed || printed[2] !== radical[2]) return null;
-        // Scale the numerator and denominator by the same positive integer.
         const base = Number(printed[2]);
         const scale = base <= 3 ? 2 : 3;
         fraction = `${Number(printed[1]) * scale}/sqrt(${base * scale ** 2})`;

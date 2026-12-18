@@ -13,7 +13,6 @@ const ACTION = {
   state: ".",
 };
 
-/** Only the four plan fences change the existing meaning of a 55000 refusal. */
 export function workbookPlanRefusal(message: string, action: keyof typeof ACTION): string {
   return Object.hasOwn(PLAN_STATE, message) ? `${PLAN_STATE[message]}${ACTION[action]}` : "the family is being deleted";
 }

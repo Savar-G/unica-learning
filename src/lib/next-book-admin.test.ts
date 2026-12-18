@@ -3,10 +3,6 @@ vi.mock("server-only", () => ({}));
 import { PLANNER_NOT_READY, prepareFromSnapshot, TEST_FAMILIES_ONLY, type AdminNextBookDeps, type AdminNextBookFamily } from "./next-book-admin";
 import { ADMIN, MIN, nextBookWorld, REV, uuid, type Family } from "./next-book-step.fixture";
 
-// #476: "Prepare from snapshot" through its public interface: the memory snapshot store, a fake planner, the family as
-// the child page reads it, and a passed-in clock. Each status line, and the refusals.
-
-// 7:10 p.m. in Vancouver (UTC-7 since 2026-03-08): the 30-minute wait ends at 7:40 p.m.
 const T0 = Date.parse("2026-11-08T02:10:00.000Z");
 
 function setup() {
@@ -35,13 +31,10 @@ describe("Prepare from snapshot", () => {
     s.w.clock.now = T0 + MIN;
     expect(await s.press(f)).toEqual({ ok: true, line: "Next book queued." });
     expect(s.w.m.state.runs).toEqual([expect.objectContaining({ childId: f.childId, number: 2, startedBy: ADMIN.id })]);
-    // Pressing again is safe: the same run.
     expect(await s.press(f)).toEqual({ ok: true, line: "Next book queued." });
     expect(s.w.m.state.runs).toHaveLength(1);
   });
 
-  // Review P2-1. Falsifier: with real families off (production until the worker reads plan_input), the admin button
-  // freezes, plans or queues anything for a family that is not in test_accounts.
   it("refuses a real family before any write, and still queues a test family", async () => {
     const s = setup();
     const real = s.w.family(1), test = s.w.family(2);
@@ -57,7 +50,6 @@ describe("Prepare from snapshot", () => {
     expect(await s.press(test)).toEqual({ ok: true, line: "Next book queued." });
     expect(s.w.m.state.runs).toEqual([expect.objectContaining({ childId: test.childId, number: 2 })]);
     expect(s.w.chainOf(real)).toBeUndefined();
-    // Once the worker reads plan_input (realFamilies true), the same real family is queued.
     expect(await s.press(real, { realFamilies: true })).toEqual({ ok: true, line: "Next book queued." });
   });
 
@@ -123,7 +115,6 @@ describe("Prepare from snapshot", () => {
     s.add(f);
     expect(await s.press(f, {}, null)).toMatchObject({ ok: false, error: "not-found" });
     expect(s.w.writes).toEqual([]);
-    // An actor the database does not know as an admin is refused by the store too.
     expect(await s.press(f, {}, { id: uuid(9_001), email: null } as unknown as typeof ADMIN)).toMatchObject({ ok: false, error: "not-found" });
     expect(s.w.m.state.snapshots).toEqual([]);
   });
@@ -134,7 +125,6 @@ describe("Prepare from snapshot", () => {
     s.add(f, { deleting: true });
     expect(await s.press(f)).toEqual({ ok: false, error: "family-deleting", line: "This family is being deleted." });
     expect(s.w.writes).toEqual([]);
-    // A deletion that starts after the page read: the database's family fence refuses the claim.
     s.add(g);
     s.w.m.state.deletingParents.add(g.parentId);
     expect(await s.press(g)).toEqual({ ok: false, error: "refused", line: "This family is being deleted." });

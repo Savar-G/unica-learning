@@ -26,7 +26,6 @@ const fraction = "At x = -1/4, x^2 - x";
 const paired = "At a = -4, b = 3, (a + b)^2";
 const product = "At x = -2, 4x + 2";
 const all = [...fixtures.keys()].sort();
-// Exercise both a signed constant and a non-unit coefficient on a square.
 const signedConstant = "At x = -8, 7x - 6";
 const scaledSquare = "At x = -5, 3x^2 - 4x";
 record(signedConstant, "7 × (-8) - 6", -62);

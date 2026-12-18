@@ -19,8 +19,6 @@ export async function offerScanManualReview(
     p_parent: parent, p_id: id, p_old: old.id, p_page: old.page, p_token: page.token,
     p_width: page.width, p_height: page.height, p_bytes: page.bytes.length,
   });
-  // The transaction may have committed even if its response was lost. Let expiry
-  // clean up an uncommitted attempt and leave a committed offer for the stack.
   return retained.error || retained.data;
 }
 

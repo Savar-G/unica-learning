@@ -25,7 +25,6 @@ vi.mock("@/lib/assessment-v2-attempt/claim-store", async (original) => ({
   supabaseClaimV2Store: () => state.store,
 }));
 vi.mock("@/lib/supabase-admin", () => ({
-  // Not on the team (admin_users); the parent row exists.
   adminClient: () => ({ from: (table: string) => ({ select: () => ({ eq: () => ({
     maybeSingle: async () => ({ data: table === "admin_users" ? null : { id: parentId }, error: null }),
   }) }) }) }),

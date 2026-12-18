@@ -1,6 +1,3 @@
-// Binds the rows of word problems to one book: the questions of its region, each with the scenario of its theme. A
-// question of other regions is left out of the row; a row with too few questions for a region is a problem of the
-// snapshot, so every sheet can be made for every region pack.
 import type { FieldReader, Fields } from "../bank/fields";
 import { longestAnswer, STORY_SHAPE_ID, storyItem, type BoundQuestion, type StoryLimits, type StoryQuestion } from "../shapes/story";
 import type { Item } from "../shapes/shape";
@@ -9,15 +6,10 @@ import { DEFAULT_INTEREST, type Scenario, type StoryBank, type StoryChoice } fro
 
 export const isStoryRow = (fields: Fields): boolean => fields.shape === STORY_SHAPE_ID;
 
-/** The scenario of a kind for an interest: its own, or the default one when the interest has none of that kind. */
 function scenarioFor(bank: StoryBank, interest: string, kind: string): Scenario | undefined {
   return bank.scenarios.find((s) => s.interest === interest && s.kind === kind) ?? bank.scenarios.find((s) => s.interest === DEFAULT_INTEREST && s.kind === kind);
 }
 
-/**
- * The questions of a row for one choice of theme and region, in the order of the row. `seen` holds the phrasings that the
- * child has read, each as `<question>/<phrasing>`.
- */
 export function bindStory(ids: readonly string[], bank: StoryBank, { interest, region }: StoryChoice, seen: readonly string[] = []): StoryLimits {
   const pack = bank.packs.get(region);
   if (!pack) throw new Error(`there is no region pack "${region}"`);
@@ -31,13 +23,8 @@ export function bindStory(ids: readonly string[], bank: StoryBank, { interest, r
   return { ids, interest, region, questions, seen };
 }
 
-/** The interests that some scenario has. */
 export const interestsOf = (bank: StoryBank): string[] => [...new Set(bank.scenarios.map((s) => s.interest))];
 
-/**
- * The widest forms of a story row across every eligible region pack, compatible scenario and phrasing: widest slot values
- * and longest answer for each (question, scenario) pair, reused across every pack and phrasing so none escapes snapshot fit.
- */
 export function storyForms(ids: readonly string[], bank: StoryBank): Item<StoryQuestion>[] {
   const forms: Item<StoryQuestion>[] = [];
   for (const id of ids) {
@@ -64,10 +51,6 @@ export function storyForms(ids: readonly string[], bank: StoryBank): Item<StoryQ
   return forms;
 }
 
-/**
- * The limits of a story row: the ids of its questions, all known and different. They are bound to the default theme and
- * region; a book binds them again to its own. Each region pack must leave as many questions as the row has places.
- */
 export function readStoryRow(r: FieldReader, at: string, raw: unknown, items: number | null, bank: StoryBank | null): StoryLimits | null {
   if (!bank) {
     r.problem(at, "a story row needs the questions, scenarios and region packs of its snapshot");

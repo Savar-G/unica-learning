@@ -52,7 +52,6 @@ const stored = () => [...rows.values()][0];
 
 beforeEach(() => { rows.clear(); count = 0; parent = creationId; });
 
-// A retry answers done with `existing`, so the form can tell the parent when it sent different fields (UNI-346).
 const answer = async (res: Response) => ({ status: res.status, ...(await res.json()) });
 
 it("keeps the first sibling and their choices on a retry, including at the family limit", async () => {
@@ -62,13 +61,10 @@ it("keeps the first sibling and their choices on a retry, including at the famil
   expect(await answer(await create(["games", "fashion"]))).toEqual({ status: 200, ok: true, existing: true });
   expect(rows.size).toBe(1);
   expect([...rows.values()][0].interests).toEqual(["games", "fashion"]);
-  // A new creation id at the family limit is a new child, and the limit refuses it.
   expect((await add({ creationId: "00000000-0000-4000-8000-000000000999", province: "BC" })).status).toBe(409);
   expect(rows.size).toBe(1);
 });
 
-// The create succeeded once its creation id is a child of this parent; a retry answers done, whatever the parent changed
-// on that child since (a region, a name, interests), and changes nothing.
 it.each([
   ["region", { country: "CA", subdivision: "ON", province: "ON" }],
   ["name", { first_name: "Renamed" }],
@@ -86,8 +82,6 @@ it.each([
   expect(stored()).toEqual(before);
 });
 
-// A page opened before UNI-346 sends no region and reads only `ok`: a retry with other fields than the stored child must
-// not answer done, or that page closes as if the changes were saved. The same body answers done.
 describe("a retry from a page opened before the region", () => {
   const first = { province: "BC", interests: ["games", "fashion"] };
   it.each([
@@ -128,7 +122,6 @@ describe("the child's region", () => {
     ["another Canadian province is v1 other", { country: "ca", subdivision: "ns" }, { province: "other", country: "CA", subdivision: "NS" }],
     ["a US state is v1 other", { country: "US", subdivision: "CA" }, { province: "other", country: "US", subdivision: "CA" }],
   ])("stores the country and subdivision: %s", async (_name, region, saved) => {
-    // The region decides the v1 province, whatever province the body sends.
     expect((await add({ province: "BC", region })).status).toBe(200);
     expect(stored()).toMatchObject(saved);
   });

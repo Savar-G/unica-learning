@@ -16,7 +16,6 @@ const CHILD = "33333333-3333-4333-8333-333333333333";
 const ATTEMPT = "44444444-4444-4444-8444-444444444444";
 const PAUSE = "2026-12-01T00:00:00Z";
 
-/** A synthetic database: TESTER is a test family, and each parent row has the creation time given. */
 function familyDb(created: Record<string, string>): SupabaseClient<Database> {
   const fetch = async (input: string | URL | Request) => {
     const url = new URL(input instanceof Request ? input.url : String(input));

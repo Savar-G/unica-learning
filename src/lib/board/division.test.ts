@@ -1,11 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { addChildInk, applyBatch, boardPages, boardPaths, boardView, DEFAULT_PAGE, PLACEHOLDER_GLYPHS, boardTargets, createScene, sameTarget, type BoardPath, type Scene, type Target } from "@/lib/board";
-
-// Long division on Maya's board (#316, spec #297): the model names each step, and the core computes and checks every
-// quotient digit, product, difference and bring-down. These tests use only the public API.
+import { addChildInk, applyBatch, BOARD_GLYPHS, boardPages, boardPaths, boardView, DEFAULT_PAGE, boardTargets, createScene, sameTarget, type BoardPath, type Scene, type Target } from "@/lib/board";
 
 let tx = 0;
-/** Applies one batch and fails the test with the refusal when the core refuses it. */
 function ok(scene: Scene, ...commands: unknown[]): Scene {
   const r = applyBatch(scene, { transactionId: `d${++tx}`, commands });
   if (!r.ok) throw new Error(`refused: ${r.refusal.code}: ${r.refusal.reason}`);
@@ -39,23 +35,18 @@ describe("618 ÷ 3 = 206: a zero inside the quotient", () => {
     expect(info(scene, row("div", "divisor")).value).toBe("3");
     expect(info(scene, cell("div", "dividend", "hundreds")).value).toBe("6");
     for (const column of ["hundreds", "tens", "ones"]) expect(info(scene, cell("div", "quotient", column)).value).toBeNull();
-    // Writable means the next step can write there now: only the first quotient digit.
     expect(boardTargets(scene).filter((t) => t.writable).map((t) => t.label)).toEqual(["div quotient hundreds"]);
   });
 
   it("shows each step in order: divide, multiply, subtract, bring down, with the 0 for 1 ÷ 3", () => {
     let scene = start();
-    // Step 1: 6 ÷ 3 = 2, 2 × 3 = 6, 6 − 6 = 0.
     scene = ok(scene, put(cell("div", "quotient", "hundreds"), "2"), put(row("div", "product1"), "6"), put(row("div", "difference1"), "0"));
-    // Step 2 brings down the 1: 1 ÷ 3 = 0 R 1, so the quotient gets its 0, 0 × 3 = 0, 1 − 0 = 1.
     scene = ok(scene, put(row("div", "bring2"), "1"), put(cell("div", "quotient", "tens"), "0"), put(row("div", "product2"), "0"), put(row("div", "difference2"), "1"));
-    // Step 3 brings down the 8: 18 ÷ 3 = 6, 6 × 3 = 18, 18 − 18 = 0.
     scene = ok(scene, put(row("div", "bring3"), "8"), put(cell("div", "quotient", "ones"), "6"), put(row("div", "product3"), "18"), put(row("div", "difference3"), "0"));
     expect(info(scene, row("div", "quotient")).value).toBe("206");
     expect(info(scene, row("div", "product3"))).toMatchObject({ value: "18", writable: false });
     expect(info(scene, cell("div", "product3", "tens")).value).toBe("1");
     expect(info(scene, cell("div", "difference2", "tens")).value).toBe("1");
-    // No remainder: there is no remainder slot.
     expect(boardTargets(scene).some((t) => "rowId" in t.target && t.target.rowId === "remainder")).toBe(false);
   });
 
@@ -65,7 +56,6 @@ describe("618 ÷ 3 = 206: a zero inside the quotient", () => {
   });
 });
 
-/** The refusal for a batch the core must refuse. */
 function refusal(scene: Scene, ...commands: unknown[]) {
   const r = applyBatch(scene, { transactionId: `d${++tx}`, commands });
   if (r.ok) throw new Error("expected a refusal");
@@ -85,14 +75,12 @@ describe("refused division commands", () => {
     expect(refusal(scene, put(row("div", "bring2"), "7"))).toMatchObject({ code: "not_allowed", reason: expect.stringMatching(/difference1/) });
     scene = ok(scene, put(row("div", "difference1"), "3"));
     expect(refusal(scene, put(cell("div", "quotient", "ones"), "6"))).toMatchObject({ code: "not_allowed", reason: expect.stringMatching(/bring2/) });
-    // All or none: a batch that writes the quotient before its bring-down changes nothing.
     expect(refusal(scene, put(cell("div", "quotient", "ones"), "6"), put(row("div", "bring2"), "7"))).toMatchObject({ index: 0, code: "not_allowed" });
     expect(info(scene, row("div", "bring2")).value).toBeNull();
   });
 
   it("refuses a wrong value and states only true equalities in the reason", () => {
     let scene = ok(createScene(), divide("div", "157", "6"));
-    // 15 ÷ 6 is 2 R 3, so a 3 in the quotient is wrong; the reason never claims "15 ÷ 6 = 2".
     const q = refusal(scene, put(cell("div", "quotient", "tens"), "3"));
     expect(q).toMatchObject({ code: "wrong_value" });
     expect(q.reason).toContain("15 ÷ 6 = 2 R 3");
@@ -149,7 +137,6 @@ describe("157 ÷ 6 = 26 R 1: a remainder", () => {
       "1",
       "1",
     ]);
-    // A step out of order is still refused without a value.
     expect(refusal(ok(createScene(), divide("div", "157", "6")), put(row("div", "product1")))).toMatchObject({ code: "not_allowed" });
   });
 
@@ -163,7 +150,6 @@ describe("157 ÷ 6 = 26 R 1: a remainder", () => {
     expect(info(done, row("div", "remainder")).value).toBe("1");
     const r = [...pathsFor(done, row("div", "remainder")), ...pathsFor(done, cell("div", "remainder", "ones"))];
     expect(r.map((p) => p.glyph)).toEqual(["R", "R", "1"]);
-    // The R and its digit sit in the quotient row, right of the last quotient digit.
     const ones = box(pathsFor(done, cell("div", "quotient", "ones")));
     expect(box(r).left).toBeGreaterThan(ones.right);
     expect(box(r).top).toBeLessThan(ones.bottom);
@@ -194,7 +180,6 @@ describe("layout", () => {
     expect(Math.abs(centre(pathsFor(scene, cell("div", "quotient", "tens"))) - centre(pathsFor(scene, cell("div", "dividend", "tens"))))).toBeLessThan(width / 2);
     expect(Math.abs(centre(pathsFor(scene, cell("div", "product1", "tens"))) - centre(pathsFor(scene, cell("div", "dividend", "tens"))))).toBeLessThan(width / 2);
     expect(Math.abs(centre(pathsFor(scene, cell("div", "product1", "hundreds"))) - centre(pathsFor(scene, cell("div", "dividend", "hundreds"))))).toBeLessThan(width / 2);
-    // The quotient sits above the dividend, the product below it, with the bracket, the minus sign and a rule drawn.
     expect(box(pathsFor(scene, cell("div", "quotient", "tens"))).bottom).toBeLessThan(box(pathsFor(scene, cell("div", "dividend", "tens"))).top);
     expect(box(pathsFor(scene, cell("div", "product1", "tens"))).top).toBeGreaterThan(box(pathsFor(scene, cell("div", "dividend", "tens"))).bottom);
     const kinds = boardPaths(scene).map((p) => p.glyph ?? p.kind);
@@ -204,7 +189,6 @@ describe("layout", () => {
 
   it("reserves every row when it is created, and moves to a new board page when the page has no room for them", () => {
     let scene = ok(createScene(), { op: "columns", id: "sum", operation: "add", operands: [{ id: "a", value: "27" }, { id: "b", value: "39" }], place: { region: "main" } });
-    // 987654 ÷ 3 takes six steps: twelve rows of work under the dividend, more than is left under the sum.
     const r = applyBatch(scene, { transactionId: "big", commands: [divide("div", "987654", "3", { below: "sum" })] });
     if (!r.ok) throw new Error(r.refusal.reason);
     expect(r.notices).toEqual([{ kind: "new_page", objectId: "div", page: 2 }]);
@@ -213,7 +197,6 @@ describe("layout", () => {
     expect(boardView(scene).page).toBe(2);
     expect(info(scene, row("div", "difference6")).page).toBe(2);
     const onesBefore = pathsFor(scene, cell("div", "dividend", "ones"));
-    // Writing every step keeps everything where it was, on page 2, inside the page.
     const steps = [
       ["hundred_thousands", "3", "9", "0"],
       ["ten_thousands", "2", "6", "2"],
@@ -266,7 +249,6 @@ describe("layout", () => {
           continue;
         }
         routed++;
-        // The core refuses any later stroke that runs through the arrow, so every step being accepted means none does.
         let later = r.scene;
         for (const step of rest) {
           const next = applyBatch(later, { transactionId: `a${++tx}`, commands: [step] });
@@ -290,10 +272,8 @@ describe("the common commands on a division", () => {
     let scene = solved();
     scene = ok(scene, { op: "mark", id: "glow", target: row("div", "step2"), style: "highlight" }, { op: "focus", target: row("div", "step2") });
     expect(boardView(scene).target).toEqual(row("div", "step2"));
-    // The highlight lies over the 37, the 36 and the 1 of step 2, and not over step 1's 12.
     const glow = boardPaths(scene).find((p) => p.objectId === "glow")!;
     const band = { left: Math.min(...glow.pts.map(([x]) => x)) - glow.width / 2, right: Math.max(...glow.pts.map(([x]) => x)) + glow.width / 2 };
-    // The highlight is one thick stroke down the step: its centre line runs from its top to its bottom.
     const top = Math.min(...glow.pts.map(([, y]) => y));
     const bottom = Math.max(...glow.pts.map(([, y]) => y));
     const under = (paths: BoardPath[]) => box(paths).left >= band.left && box(paths).right <= band.right && box(paths).bottom > top && box(paths).top < bottom;
@@ -315,7 +295,6 @@ describe("the common commands on a division", () => {
     const productTx = `d${tx + 1}`;
     scene = ok(scene, put(row("div", "product1"), "12"));
     const later = ok(scene, put(row("div", "difference1"), "3"));
-    // The difference needs the product: undoing the product first is refused.
     expect(applyBatch(later, { transactionId: "u1", commands: [{ op: "undo", transactionId: productTx }] }).ok).toBe(false);
     const undone = applyBatch(scene, { transactionId: "u2", commands: [{ op: "undo", transactionId: productTx }] });
     expect(undone.ok).toBe(true);
@@ -327,7 +306,6 @@ describe("the common commands on a division", () => {
 
   it("never writes over the child's ink: a step whose digits would cover it is refused", () => {
     const start = ok(createScene(), divide("div", "157", "6"));
-    // The child writes where the tens digit of the quotient goes, over the 5 of 157.
     const tens = box(pathsFor(start, cell("div", "dividend", "tens")));
     const x = (tens.left + tens.right) / 2;
     const y = tens.top - 1 / DEFAULT_PAGE.cols / 2;
@@ -349,19 +327,15 @@ describe("999 ÷ 100 = 9 R 99: a remainder of two digits", () => {
 });
 
 describe("review fixes (#346)", () => {
-  /** The placeholder pen without some characters, as a real font might be. */
-  const without = (...missing: string[]) => createScene({ glyphs: { name: "gappy", strokes: (c) => (missing.includes(c) ? null : PLACEHOLDER_GLYPHS.strokes(c)) } });
+  const without = (...missing: string[]) => createScene({ glyphs: { name: "gappy", strokes: (c) => (missing.includes(c) ? null : BOARD_GLYPHS.strokes(c)) } });
 
   it("R1: refuses a division whose worked-out digits the pen cannot write, and changes nothing", () => {
-    // 6 ÷ 3 = 2: the 2 is only in the quotient.
     const quotientOnly = without("2");
     const r = applyBatch(quotientOnly, { transactionId: "g1", commands: [divide("div", "6", "3")] });
     expect(r.ok ? null : r.refusal).toMatchObject({ code: "unsupported", reason: expect.stringContaining("2") });
     expect(boardTargets(quotientOnly)).toEqual([]);
-    // 157 ÷ 6: the 3 is only in a difference (15 − 12 = 3), the 2 in the quotient and a product (2 × 6 = 12).
     expect(refusal(without("3"), divide("div", "157", "6"))).toMatchObject({ code: "unsupported" });
     expect(refusal(without("2"), divide("div", "157", "6"))).toMatchObject({ code: "unsupported" });
-    // A pen with every digit the work needs is fine.
     ok(without("4"), divide("div", "157", "6"));
   });
 

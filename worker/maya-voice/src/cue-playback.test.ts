@@ -30,7 +30,6 @@ function clock() {
   };
 }
 
-/** Buffered continuous output deliberately emits no completed-run events before its final drain. */
 class ContinuousAudio extends voice.AudioOutput {
   constructor(private readonly now: () => number) { super(24000); }
   override async captureFrame(frame: AudioFrame) {
@@ -202,7 +201,6 @@ it("forwards each 20 ms part in its own buffer, with its own samples (rtc-node s
   await c.output.captureFrame(whole);
   expect(sent.length).toBe(5);
   for (const [i, part] of sent.entries()) {
-    // What the native layer reads: the whole underlying buffer from its start.
     const native = new Int16Array(part.data.buffer);
     expect(part.data.byteOffset).toBe(0);
     expect(native.length).toBe(part.samplesPerChannel);

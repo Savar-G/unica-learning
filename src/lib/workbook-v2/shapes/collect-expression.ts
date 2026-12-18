@@ -1,4 +1,3 @@
-// The terms of a signed expression before and after collecting like terms.
 import { add, fraction, multiply, type Fraction } from "./fraction";
 
 interface Term {

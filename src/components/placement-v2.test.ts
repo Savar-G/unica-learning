@@ -31,7 +31,6 @@ vi.mock("@/lib/supabase-browser", () => ({
 const nav = vi.hoisted(() => ({ push: vi.fn(), replace: vi.fn(), refresh: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => nav }));
 
-/** Every track() call; the consent gate behind it has its own tests (analytics.test.ts). */
 const tracked = vi.hoisted(() => vi.fn<(event: string, props?: Record<string, unknown>) => void>());
 vi.mock("@/lib/track", () => ({ track: tracked }));
 
@@ -45,7 +44,6 @@ const question = (n: number, form: Form = "number"): PublicQuestionV2 => ({
   levelId: "L5", topicId: "5-1", question: { id: `q-${n}`, prompt: `Question ${n}` }, form,
   boxesCount: BOX_NAMES[form].length, lowestTerms: false,
 });
-/** Question n; the two-box count is the server's, from the forms of the questions before it. */
 const asking = (n: number, form: Form = "number", twoBoxAnswered = 0): InProgress => ({
   status: "in_progress", attemptId: ID, grade: 5, answeredCount: n - 1, twoBoxAnswered, resumeUntil: "2026-12-05T17:00:00.000Z", question: question(n, form),
 });
@@ -58,17 +56,14 @@ const done = (status: "placed" | "early-sign" | "clear", answeredCount = 20): At
 });
 const finished = done("placed");
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
-/** A finished test as the server's End opening carries it (UNI-332): the status and the question count only. */
 const FINISHED = { status: "placed", answeredCount: 20 } as const;
 
 interface Call { url: string; method: string; body: unknown; auth: string | null; signal?: AbortSignal | null }
 let calls: Call[];
-/** The server's next answers to an answer, in order; with none left, the next question of `forms`. */
 let answers: ((call: Call) => Promise<Response> | Response)[];
 let reads: (AttemptV2View | ((call: Call) => Promise<Response> | Response))[];
 let factsReplies: ((call: Call) => Promise<Response> | Response)[];
 let forms: Form[];
-/** Overrides for claim requests. */
 let claims: ((call: Call) => Promise<Response> | Response)[];
 const FACTS_URL = `/api/assessment-v2/attempts/${ID}/facts`;
 const FACTS_LIMIT = 120_000;
@@ -84,7 +79,6 @@ const runningFacts = (position = 0, elapsedMs = 0, answered = position): Running
   answerToken: `answer-token-${position}`, facts: facts.slice(position),
 });
 
-/** Question n of a test whose question forms are `forms`. */
 const nth = (n: number) => asking(n, forms[n - 1] ?? "number", forms.slice(0, n - 1).filter(isTwoBox).length);
 
 function server() {
@@ -115,7 +109,6 @@ function server() {
   }));
 }
 
-/** A request that never answers until its time limit aborts it. */
 const hang = (call: Call) => new Promise<Response>((_, reject) => call.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError"))));
 
 let root: Root;
@@ -143,7 +136,6 @@ const keydown = async (key: string, target: HTMLElement = document.body) => {
   return event;
 };
 const submit = () => button(/Submit/);
-/** The child's End screen to the parent's own. */
 const handOver = () => click("I'm the parent →");
 const prompt = () => host.querySelector(".pv2-question")?.textContent;
 const boxValues = () => [...host.querySelectorAll(".pv2-box")].map((b) => b.textContent);
@@ -156,7 +148,6 @@ const liveButtons = () => buttons().filter((b) => !b.disabled).map((b) => b.text
 const offline = () => Promise.reject(new TypeError("offline"));
 const delayed = (ms: number, response: () => Response) => new Promise<Response>((resolve) => setTimeout(() => resolve(response()), ms));
 
-/** A new test through Start and Rules to the warm-up. */
 async function startWarmup({ phone = false, name = "Asha" } = {}) {
   await render({ mode: "new", phone });
   await type(host.querySelector<HTMLInputElement>("#pv2-child-name")!, name);
@@ -764,7 +755,6 @@ describe("the facts warm-up", () => {
     expect(factsCalls().map(({ method }) => method)).toEqual(["POST", "POST", "GET", "GET"]);
     expect(text()).toContain(shown);
     expect(text()).not.toMatch(/didn't end|Press End/);
-    // Every button shown can be pressed.
     expect(buttons().every((button) => !button.disabled)).toBe(true);
   });
 
@@ -810,7 +800,6 @@ describe("the facts warm-up", () => {
     await tick(19_899);
     expect(text()).toContain("Finishing the warm-up");
     expect(liveButtons()).toEqual([]);
-    // The stop check is due after the budget runs out, so the buttons come with the reply instead of a wait.
     await tick(1);
     await tick(0);
     expect(performance.now() - submittedAt).toBeLessThanOrEqual(20_500);
@@ -1067,7 +1056,6 @@ describe("the facts warm-up", () => {
     await press("8");
     await click(/Submit/);
     await tick(3000);
-    // Asked for 3 seconds ago with 2 seconds left: the pad has closed, so the answer is checked by the stop, never offered again.
     expect(timer()?.textContent).toBe("Warm-up · 0:00");
     expect(alertShown()).toBeNull();
     expect(text()).toContain("Finishing the warm-up");
@@ -1230,7 +1218,6 @@ describe("a question", () => {
     expect(calls.at(-1)!.auth).toBe(`Bearer ${TOKEN}`);
   });
 
-  // D13: each box takes only what its form can mark, from the pad and from the keyboard alike.
   it.each<[Form, string[], string[], boolean]>([
     ["number", ["."], ["."], false],
     ["number", ["-", "."], ["−."], false],
@@ -1361,7 +1348,6 @@ describe("a question", () => {
     expect(document.activeElement).toBe(host.querySelector(".pv2-end-title"));
   });
 
-  // D7: the limit is per attempt. The server counts the two-box questions answered, so a resume keeps it.
   it.each([
     [2, true],
     [3, true],
@@ -1425,7 +1411,6 @@ describe("a question", () => {
 });
 
 describe("saving an answer (S1)", () => {
-  /** Edits from the pad and the keyboard while the answer is fixed: none of them may change the boxes. */
   async function tryEdits() {
     await press("7", "Delete", "Delete", "1");
     await keydown("8");
@@ -1477,7 +1462,7 @@ describe("saving an answer (S1)", () => {
     expect(boxValues()).toEqual(["42"]);
     await act(async () => vi.advanceTimersByTime(120_000));
     expect(answerCalls()).toHaveLength(1);
-    expect(calls.filter((c) => c.method === "GET")).toHaveLength(2); // Continue and the failed answer's read.
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(2);
   });
 
   it("ignores edits while a save that succeeds is pending, and stores the answer as first submitted", async () => {
@@ -1530,7 +1515,7 @@ describe("saving an answer (S1)", () => {
     await act(async () => refuse());
     expect(alertShown()).toBe("Write a number.");
     expect(boxValues()).toEqual(["3"]);
-    expect(calls.filter((c) => c.method === "GET")).toHaveLength(1); // Continue only.
+    expect(calls.filter((c) => c.method === "GET")).toHaveLength(1);
     await press("4");
     expect(boxValues()).toEqual(["34"]);
   });
@@ -1605,7 +1590,6 @@ describe("resuming", () => {
     expect(prompt()).toBe("Question 6");
   });
 
-  // UNI-411: a test started from Account belongs to a saved child. The page has the child's saved name, so it never asks.
   it("never asks for the child's name on a signed-in parent's own attempt, and goes straight to the question", async () => {
     await resume({ kind: "test", attemptId: ID, token: null, view: asking(6), childName: "Alex" });
     expect(host.querySelector("#pv2-child-name")).toBeNull();
@@ -1621,7 +1605,6 @@ describe("resuming", () => {
     expect(prompt()).toBe("Question 6");
   });
 
-  // S2: the emailed link carries the token; the page moves it into this tab and out of the address on arrival.
   it("takes the token out of a resume link's address and keeps it in this tab, and a reload opens the attempt with it", async () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
     window.history.replaceState(null, "", `/start/resume?attempt=${ID}&token=${TOKEN}`);
@@ -1673,7 +1656,6 @@ describe("resuming", () => {
     expect(prompt()).toBe("Question 4");
   });
 
-  // D11: a parent-started attempt has no token in the browser; the signed-in owner's session opens and answers it.
   it("answers a signed-in parent's own attempt with no token, and offers no emailed link", async () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
     window.history.replaceState(null, "", `/start/resume?attempt=${ID}`);
@@ -1695,7 +1677,6 @@ describe("email me a link to finish later", () => {
     await click("Email me a link to finish later");
     const email = host.querySelector<HTMLInputElement>('input[type="email"]')!;
     await type(email, "parent@example.com");
-    // Digits typed into the email field stay there: the answer box does not take them.
     expect((await keydown("5", email)).defaultPrevented).toBe(false);
     await act(async () => email.form!.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })));
   }
@@ -1741,7 +1722,6 @@ describe("the parent after the test (UNI-345)", () => {
     select().dispatchEvent(new Event("change", { bubbles: true }));
   });
 
-  /** A new test to the child's End screen. */
   async function finishChildTest(account?: { parentId: string; email: string }) {
     if (account) {
       await render({ mode: "new", phone: false, account });
@@ -1755,7 +1735,6 @@ describe("the parent after the test (UNI-345)", () => {
     await press("5");
     await act(async () => submit().click());
   }
-  /** A new test, handed over from the child's End screen to the parent's. */
   async function finishTest(account?: { parentId: string; email: string }) {
     await finishChildTest(account);
     await handOver();
@@ -1766,7 +1745,6 @@ describe("the parent after the test (UNI-345)", () => {
     await type(codeInput(), "123456");
     await click(/^Sign in/);
   };
-  /** Through the card (signing in when signed out) and the region step to the first goal question. */
   async function toGoals({ signedIn = false } = {}) {
     if (!signedIn) await signIn();
     await typePhone();
@@ -1775,7 +1753,6 @@ describe("the parent after the test (UNI-345)", () => {
     await click("Next →");
   }
   const goalAnswers = () => click("Catch up to grade level");
-  // The save screen always asks for a new child under the typed name (2026-12-12).
   const profile = { firstName: "Asha", createNewChild: true, region: { country: "CA", subdivision: "BC" }, goals: { goal: "catch_up" } };
   const account = { accountId: ID, accountEmail: "parent@example.com", phone: "+16045550123" };
 
@@ -1853,7 +1830,6 @@ describe("the parent after the test (UNI-345)", () => {
     await click("Use a different email");
     await signIn();
     expect(auth.verifyOtp).toHaveBeenLastCalledWith({ email: "parent@example.com", token: "123456", type: "email" });
-    // The verified card stays for the phone number, which sits directly under the read-only parent email.
     expect(host.querySelector('[data-part="parent-details"] h1')?.textContent).toBe("Where should we send Asha's placement report?");
     expect(heading()).toBeUndefined();
     expect(document.activeElement).toBe(phoneInput());
@@ -1917,12 +1893,10 @@ describe("the parent after the test (UNI-345)", () => {
     expect(emailInput().readOnly).toBe(false);
     expect(familyRow).not.toHaveBeenCalled();
     expect(claimCalls()).toHaveLength(0);
-    // The number typed before the session changed is kept, so verifying again goes straight on.
     await signIn();
     expect(heading()).toBe("Where do you live?");
   });
 
-  // The save screen no longer lists children (2026-12-12), so the corrected number goes with the new-child save.
   it("keeps a phone number corrected after a changed session for the save that follows", async () => {
     await finishTest();
     await toGoals();
@@ -1945,7 +1919,6 @@ describe("the parent after the test (UNI-345)", () => {
     let found!: (row: unknown) => void;
     familyRow.mockImplementationOnce(() => new Promise((resolve) => { found = resolve; }));
     await signIn();
-    // The lookup is still running: the parent corrects the kept number before it answers.
     await typePhone("+16045550177");
     await act(async () => found({ data: { id: ID, name: "Morgan" }, error: null }));
     expect(claimCalls().at(-1)?.body).toMatchObject({ phone: "+16045550177" });
@@ -1974,11 +1947,9 @@ describe("the parent after the test (UNI-345)", () => {
     expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
   });
 
-  // 2026-12-12: the public start never lists saved children; they start their test from Account.
   it("saves a family's report as a new child under the typed name, never listing the saved children", async () => {
     await finishTest({ parentId: ID, email: "owner@family.ca" });
     await toGoals({ signedIn: true });
-    // As the server does: a family that does not ask for a new child is asked to choose one.
     claims.push((call) => (call.body as { createNewChild?: boolean }).createNewChild === true
       ? json({ attemptId: ID, childId: "new-child", alreadyClaimed: false, reportOnly: false, reportPath: `/account/report/${ID}` })
       : json({ error: "choose_child", message: "Which child is this report for?", children: familyChildren }, 409));
@@ -2049,7 +2020,6 @@ describe("the parent after the test (UNI-345)", () => {
       await type(emailInput(), invalid);
       expect(send().disabled).toBe(true);
     }
-    // Enter submits the form even with the button off: the address is refused there too, and nothing is sent.
     await type(emailInput(), "parent@example..com");
     await act(async () => emailInput().form!.requestSubmit());
     expect(text()).toContain("Enter a valid email.");
@@ -2229,7 +2199,6 @@ describe("the parent after the test (UNI-345)", () => {
     expect(nav.push).toHaveBeenCalledTimes(1);
   });
 
-  // D11: a signed-in parent's own attempt already belongs to the child, so there is no card and no claim.
   it("offers a signed-in parent's own finished attempt only its report, with no email card and no claim", async () => {
     localStorage.setItem(localChildNameKey(ID), "Asha");
     await resume({ kind: "end", attemptId: ID, token: null, finished: FINISHED });
@@ -2245,7 +2214,6 @@ describe("the parent after the test (UNI-345)", () => {
     expect(calls).toHaveLength(0);
   });
 
-  // UNI-411: the report reads the saved child, so the End screen uses that name, even over one typed on this device before.
   it("names the saved child on a signed-in parent's own finished attempt, not a name typed on this device", async () => {
     localStorage.setItem(localChildNameKey(ID), "Ced");
     await resume({ kind: "end", attemptId: ID, token: null, finished: FINISHED, childName: "Alex" });
@@ -2257,7 +2225,6 @@ describe("the parent after the test (UNI-345)", () => {
 
 describe("the launch funnel (UNI-332)", () => {
   const FUNNEL = new Set<string>(Object.values(PLACEMENT_FUNNEL_EVENTS));
-  /** The funnel events sent, in order, with their props. */
   const funnel = () => tracked.mock.calls.filter(([event]) => FUNNEL.has(event)).map(([event, props]) => [event, props]);
   const emailInput = () => host.querySelector<HTMLInputElement>('input[type="email"]')!;
   const codeInput = () => host.querySelector<HTMLInputElement>('input[autocomplete="one-time-code"]')!;
@@ -2271,7 +2238,6 @@ describe("the launch funnel (UNI-332)", () => {
     await act(async () => submit().click());
   };
 
-  /** No funnel event names the parent's email, the child's name or grade, the attempt or its token. */
   function expectNoPersonalData() {
     const sent = JSON.stringify(funnel());
     for (const secret of ["parent@example.com", "Parent@example.com", "Asha", "grade", ID, TOKEN, "BC", "British Columbia", "catch_up", "level"]) {
@@ -2302,7 +2268,6 @@ describe("the launch funnel (UNI-332)", () => {
     await type(emailInput(), "Parent@example.com");
     await click(/Email me a code/);
     expect(funnel().at(-1)).toEqual(["placement_email_entered", { channel, src: "code" }]);
-    // A second code, a wrong code and another address are still one email entered.
     await click(/Use a different email/);
     await type(emailInput(), "parent@example.com");
     await click(/Email me a code/);
@@ -2343,7 +2308,6 @@ describe("the launch funnel (UNI-332)", () => {
     await startTest();
     await answer();
     expect(funnel().map(([event]) => event)).toEqual(["placement_test_started"]);
-    // The last answer's reply is lost: one read finds the finished test.
     answers.push(() => offline());
     reads.push(done("placed", 2));
     await answer();
@@ -2373,7 +2337,6 @@ describe("the launch funnel (UNI-332)", () => {
     expect(funnel()).toEqual([]);
   });
 
-  /** The page reloads: a new page (its in-memory sends forgotten) in the same tab (its sessionStorage kept). */
   async function reload() {
     placementFunnel.reset();
     await act(async () => root.unmount());
@@ -2385,7 +2348,6 @@ describe("the launch funnel (UNI-332)", () => {
     { status: "early-sign", events: ["placement_test_finished", "placement_questions_asked", "placement_early_sign"] },
   ] as const)("sends a $status test's finish once when the page reloads after the server stored the last answer", async ({ status, events }) => {
     await startTest({ phone: true });
-    // The last answer is stored, but its reply never reaches this page: the tab reloads first and reads the finished test.
     await reload();
     reads.push(done(status, 17));
     await resume({ kind: "tab", attemptId: ID }, true);
@@ -2396,7 +2358,6 @@ describe("the launch funnel (UNI-332)", () => {
       ["placement_questions_asked", { channel: "phone", count: 17 }],
       ...(status === "early-sign" ? [["placement_early_sign", { channel: "phone" }]] : []),
     ]);
-    // Reloading the End screen again sends nothing more.
     await reload();
     reads.push(done(status, 17));
     await resume({ kind: "tab", attemptId: ID }, true);
@@ -2446,7 +2407,6 @@ describe("the launch funnel (UNI-332)", () => {
     expect(auth.signInWithOtp).toHaveBeenCalledTimes(1);
     expect(codeInput()).toBeNull();
     expect(entered()).toEqual([]);
-    // A rate-limited request sent no code either.
     auth.signInWithOtp.mockResolvedValueOnce({ error: { status: 429, code: "over_email_send_rate_limit" } });
     await click(/Email me a code/);
     expect(entered()).toEqual([]);

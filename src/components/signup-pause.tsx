@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { Logo, UnicaRoot } from "@/ds/basics";
 
-/* The confirmation is the end of signup while onboarding is paused. */
 export function SignupPause({ discountSaved = false }: { discountSaved?: boolean }) {
   return (
     <UnicaRoot className="signup-pause">

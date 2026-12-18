@@ -33,7 +33,6 @@ function notationAtoms(node: Notation): FractionAtom[] | null {
   return null;
 }
 
-/** Decode ordinary typed notation and the native replay tokens of a guided rewrite. */
 export function fractionAtoms(tokens: readonly FaceToken[]): FractionAtom[] | null {
   const atoms: FractionAtom[] = [];
   for (let i = 0; i < tokens.length; i++) {
@@ -85,7 +84,6 @@ export function paintFractionAtom(term: Exclude<FractionAtom, { kind: "blank" }>
   ];
 }
 
-/** The denominator is immediately below the numerator box. The lower edge of the outline is its fraction bar. */
 export function fractionDenominator(text: string, box: Rect): Ink {
   return monoText(text, box.x, box.y + box.h + 15, box.w, "center");
 }

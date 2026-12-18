@@ -3,13 +3,10 @@ import { isUuid } from "@/lib/assessment-store";
 import { cancelFamilyPlan, planCancelledAlert } from "@/lib/parent-plan-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 
-// Keep the request shorter than the ten-minute recovery age.
 export const maxDuration = 60;
 
 const fail = (error: string, status: number) => Response.json({ ok: false, error }, { status });
 
-// The parent's "Cancel plan" button. JSON and the site's origin only: a form on another site cannot send it with the
-// parent's cookies. The body names only the card setup; the Stripe customer comes from the parent's own row.
 export async function POST(request: Request) {
   if (request.headers.get("origin") !== new URL(request.url).origin) return fail("forbidden", 403);
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail("bad_json", 415);

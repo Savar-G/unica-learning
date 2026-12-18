@@ -8,11 +8,6 @@ import { ITEMS_SCHEMA } from "@/lib/workbook-generator-items";
 import type { GeneratedWorkbook } from "@/lib/workbook-generator";
 import { storedPlaceValue } from "./place-value-samples";
 
-// B1a must not change the generator. The place-value operation kind is made only by Maya's session adapter: the
-// generator never offers it to the AI, the default limits stay, and the #525 teaching data the generator attaches to a
-// stored place-value question stays exactly as before (none). The snapshot of this file was written on the base commit
-// (6de7e777), before this change.
-
 const FIXED: QuestionPackage[] = [
   storedPlaceValue({ variant: "1.1", n0: 53172, place: "thousands" }),
   storedPlaceValue({ variant: "1.2", n0: 61847, place: "ten thousands" }),
@@ -55,14 +50,11 @@ describe("the generator is unchanged by the place-value kind", () => {
     const made = placeValueTeachingPackage(FIXED[4]);
     if (!("package" in made)) throw new Error(made.held);
     const p = made.package;
-    // The default package check gives "beyond code", as on the base commit.
     expect(checkQuestionPackage(p)).toMatchObject({ ok: false, status: "unsupported", reason: "code cannot check the operation place-value" });
     expect(checkQuestionPackage(p, undefined, MAYA_TEACHING_LIMITS).status).toBe("checked");
-    // A stored copy would be "content unavailable", never taught or marked from.
     const at = { source: "workbook" as const, workbookId: p.ref.source === "workbook" ? p.ref.workbookId : "", page: 4, question: 1 };
     const stored = storedContent({ number: 1, box: { x: 0, y: 0, w: 1, h: 1 } as never, schemaVersion: QUESTION_PACKAGE_VERSION, package: p }, at);
     expect(stored.status).toBe("unavailable");
-    // The operation check refuses the kind by default, and checks it only with Maya's limits.
     expect(operationProblem(p.operation)).toBe("code cannot check the operation place-value");
     expect(operationProblem(p.operation, MAYA_TEACHING_LIMITS)).toBeNull();
     expect(operationProblem({ kind: "place-value", operands: [53172], ask: "digit", place: "thousands" }, { wholeResult: 999_999 })).toBe("code cannot check the operation place-value");

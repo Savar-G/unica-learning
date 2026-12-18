@@ -1,9 +1,3 @@
-// Named misconceptions that wrong answers are coded to.
-// IDs N1-D6 come from the curriculum map, section 4, with its source status:
-// V = source confirmed, R = recalled and unchecked, none = common classroom error.
-// Only V entries may back a "research shows" line, and only after the citation is checked (DESIGN.md copy rules).
-// IDs in lower case are ours: common errors with no research source.
-
 export interface Misconception {
   description: string;
   evidence: "V" | "R" | "none";
@@ -92,7 +86,6 @@ export const MISCONCEPTIONS = {
   "probability-other": { description: "Gives the probability of the other outcome", evidence: "none" },
   certain: { description: "Reads 'unlikely' as 'certain'", evidence: "none" },
 
-  // Grades 3-5 bank, levels 2-6 (#75). F3, F5 and A3 are from the curriculum map, section 4.
   F3: { description: "Accepts parts that are not the same size as fractions", evidence: "V" },
   F5: { description: "Reads a fraction on a number line by counting the marks, not the equal spaces", evidence: "R" },
   complement: { description: "Subtracts the requested value from one", evidence: "none" },
@@ -139,7 +132,6 @@ export const MISCONCEPTIONS = {
   "likelihood-order": { description: "Does not compare all outcome counts and selects an intermediate likelihood", evidence: "none" },
   "likelihood-reversed": { description: "Selects a more likely outcome as less likely", evidence: "none" },
 
-  // Grades 1-2 bank, levels K-3 (#74). N4, M4, D2 and D3 are from the curriculum map, section 4.
   N4: { description: "Counts the tick marks on a ruler or number line, not the spaces between them", evidence: "V" },
   M4: { description: "Ties a shape's name to its usual picture, so a turned square is 'a diamond, not a square'", evidence: "V" },
   D2: { description: "Thinks the other result is due after a run of one result, so after many heads, tails is more likely", evidence: "V" },
@@ -168,7 +160,6 @@ export const MISCONCEPTIONS = {
   "even-odd": { description: "Decides even or odd from the tens digit, not the ones digit", evidence: "none" },
   compensation: { description: "Makes a ten from one number but does not change the other number to match", evidence: "none" },
   "compensation-dir": { description: "Makes a ten, then adds to the other number instead of taking the same amount away", evidence: "none" },
-  // Keep the old ID readable in stored test snapshots. submitAnswer emits the shorter storage ID.
   "compensation-direction": { description: "Makes a ten, then adds to the other number instead of taking the same amount away", evidence: "none" },
   "regroup-forget": { description: "Regroups but forgets to take the ten or hundred away from the next place", evidence: "none" },
   "zero-placeholder": { description: "Leaves out a zero that holds a place, so 4 hundreds and 7 ones becomes 47", evidence: "none" },
@@ -198,7 +189,6 @@ export const MISCONCEPTIONS = {
   "sure-of-possible": { description: "Thinks an event that may not happen is certain", evidence: "none" },
   streak: { description: "Thinks a result that keeps happening is more likely to happen again", evidence: "none" },
 
-  // Grades 6-7 bank, levels 5-8 (#76). N6, O4, O9, A3, A6, M5, M6, M10 and M11 are from the curriculum map, section 4.
   N6: { description: "Thinks the negative number with the bigger digit is the greater number, so -8 is greater than -3", evidence: "V" },
   O4: { description: "Thinks multiplying always makes a number bigger and dividing always makes it smaller", evidence: "V" },
   O9: { description: "Ignores a double negative, or takes the wrong sign when adding a positive and a negative number", evidence: "V" },
@@ -269,14 +259,12 @@ export const MISCONCEPTIONS = {
   "factor-not-greatest": { description: "Gives a common factor that is not the greatest one", evidence: "none" },
   "root-estimate": { description: "Picks the wrong pair of whole numbers when estimating a square root", evidence: "none" },
   "volume-not-area": { description: "Finds the volume when the question asks for the surface area", evidence: "none" },
-  // Bank fixes (#187).
   "regular-swap": { description: "Mixes up regular and irregular polygons", evidence: "none" },
   "benchmark-near": { description: "Picks the benchmark next to the closest one: does not compare the two distances", evidence: "none" },
   "benchmark-far": { description: "Picks a benchmark far from the number: does not judge closeness", evidence: "none" },
   "referent-whole": { description: "Gives the amount of the full referent when the question asks about a part of it", evidence: "none" },
   "referent-double": { description: "Doubles the referent amount when the question asks about a part of it", evidence: "none" },
   "referent-quarter": { description: "Halves the referent amount twice when the question asks for half of it", evidence: "none" },
-  // Bank gaps K, 8 and 9 (D-158).
   "coin-name": { description: "Mixes up the names or the pictures of the Canadian coins", evidence: "none" },
   "number-order": { description: "Does not compare all the numbers and selects one in the middle", evidence: "none" },
   "position-words": { description: "Mixes up position words such as on top of and under, or in front of and behind", evidence: "none" },
@@ -306,7 +294,6 @@ export const MISCONCEPTIONS = {
   "question-bias": { description: "Does not see that a survey question leads people to one answer", evidence: "none" },
   "graph-misread": { description: "Reads a misleading graph at face value, such as bar heights on an axis that does not start at 0", evidence: "none" },
 
-  // BC step progression author codes (#486). These carry no research claim.
   "add-not-multiply": { description: "Adds the number of groups and the group size instead of multiplying them", evidence: "none" },
   "align-point": { description: "Lines up the right edges of decimals instead of the decimal points", evidence: "none" },
   "balance-one-side": { description: "Adds to or takes from one side of an equation or balance only", evidence: "none" },

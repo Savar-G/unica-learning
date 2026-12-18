@@ -7,9 +7,6 @@ import { NEXT_BOOK_STEP_ANSWER_MS, NEXT_BOOK_STEP_LIMIT, NEXT_BOOK_STEP_PAGE, ne
 import { memoryNextBookDue } from "./next-book-step-memory";
 import { MIN, nextBookWorld, uuid, type Family } from "./next-book-step.fixture";
 
-// #476: the automatic step through its public interface: the memory snapshot store with the SQL's refusals, the memory
-// due reader, a fake planner, and a passed-in clock and budget.
-
 const T0 = Date.parse("2026-11-08T18:00:00.000Z");
 afterEach(() => { vi.useRealTimers(); });
 
@@ -27,7 +24,6 @@ function setup(env: { mode?: string; tests?: Family[] | string } = {}) {
     prepare: p => { const call = w.prepare(p); return (t, now) => { calls.push(t); return call(t, now); }; },
     reader,
     testAccount: async id => testAccounts.has(id),
-    // The behaviour once the worker reads plan_input; "real families stay out" below covers production's false.
     realFamilies: true,
     openPlan: async ({ childId }) => openPlans.has(childId),
     placedLower: async childId => lower.has(childId),
@@ -94,14 +90,11 @@ describe("the release switch", () => {
     expect(r).toMatchObject({ due: 2, prepared: 1, skipped: 1, outcomes: { queued: 1 } });
     expect(s.w.chainOf(open)?.runId).toBeTruthy();
     expect(s.w.chainOf(closed)).toBeUndefined();
-    // The plan is checked again before each item: once it opens, the next run admits it.
     s.openPlans.add(closed.childId);
     expect(ran(await s.step())).toMatchObject({ prepared: 1, outcomes: { queued: 1 } });
     expect(s.w.chainOf(closed)?.runId).toBeTruthy();
   });
 
-  // Review P2-1. Falsifier: with real families off (production until the worker reads plan_input), "families" makes a
-  // chain, a plan or a run for a real family with an open plan.
   it("real families stay out: with realFamilies false, families admits only listed test families", async () => {
     const s = setup({ mode: "families" });
     const test = s.w.family(1), real = s.w.family(2);
@@ -114,12 +107,9 @@ describe("the release switch", () => {
     expect(s.w.chainOf(test)?.runId).toBeTruthy();
     expect(s.w.chainOf(real)).toBeUndefined();
     expect(s.w.m.state.runs.map(run => run.childId)).toEqual([test.childId]);
-    // Off stays off: no read at all.
     expect(await s.step({ mode: "off", realFamilies: false })).toEqual({ status: "off" });
   });
 
-  // UNI-260: while WORKBOOK_V2_NEXT_BOOK is on, a test family's child with a level in the bank gets the next v2 book
-  // (makeBook) and no v1 chain. A test child with no level in the bank is not in the v2 program and keeps the v1 step.
   it("v2 children: a seeded test child is skipped; an unseeded test child keeps the v1 step", async () => {
     const s = setup();
     const seeded = s.w.family(1), unseeded = s.w.family(2);
@@ -138,7 +128,6 @@ describe("the release switch", () => {
   });
 });
 
-// UNI-383: whatever lets the child through, one placed below the levels sold gets no book.
 describe("a child placed below the levels sold", () => {
   it("is left out and counted, with real families off or on, and the next child still gets a book", async () => {
     for (const realFamilies of [false, true]) {
@@ -150,7 +139,6 @@ describe("a child placed below the levels sold", () => {
       expect(r).toMatchObject({ due: 2, prepared: 1, skipped: 1, errors: 0, outcomes: { queued: 1, "refused:placed-lower": 1 } });
       expect(s.w.chainOf(low)).toBeUndefined();
       expect(s.w.m.state.runs.map(run => run.childId)).toEqual([next.childId]);
-      // A later finished test at Level 3 or above lifts it.
       s.lower.delete(low.childId);
       expect(ran(await s.step({ realFamilies, tests: realFamilies ? "" : `${low.parentId},${next.parentId}` }))).toMatchObject({ prepared: 1 });
       expect(s.w.chainOf(low)?.runId).toBeTruthy();
@@ -177,7 +165,6 @@ describe("the step", () => {
     s.w.hold(held, T0 - MIN);
     s.openPlans.add(f.childId).add(held.childId);
     expect(await s.step({ planner: null })).toEqual({ status: "planner-not-ready" });
-    // A planner without the rest of the wiring (no selection, no service key) is not ready either.
     expect(await s.step({ prepare: () => null })).toEqual({ status: "planner-not-ready" });
     expect(s.reader.reads).toBe(0);
     expect(s.w.writes).toEqual([]);
@@ -199,7 +186,6 @@ describe("the step", () => {
     s.w.clock.now = T0 + 30 * MIN;
     expect(ran(await s.step({ tests: f.parentId })).outcomes).toEqual({ queued: 1 });
     expect(s.w.chainOf(f)!.frozen!.scope.jobs).toEqual({ captured: 1, waiting: 1, deadlineReached: true });
-    // Done: it leaves the due list.
     expect(ran(await s.step({ tests: f.parentId }))).toMatchObject({ due: 0, outcomes: {} });
   });
 
@@ -217,7 +203,6 @@ describe("the step", () => {
   it("takes at most 20 items, oldest first by anchor, across claims, chains and holds", async () => {
     const s = setup({ mode: "families" });
     const anchors = new Map<string, number>();
-    // 22 claims and 3 holds, their times interleaved and pushed out of order.
     const order = Array.from({ length: 25 }, (_, i) => (i * 7) % 25);
     for (const i of order) {
       const f = s.w.family(i + 1);
@@ -230,7 +215,6 @@ describe("the step", () => {
     const oldest = [...anchors.values()].sort((a, b) => a - b);
     expect(seen).toEqual(oldest.slice(0, NEXT_BOOK_STEP_LIMIT));
     expect(s.calls.filter(t => t.kind === "backstop-hold")).toHaveLength(3);
-    // The next run takes the 5 that were left. The 22 chains it made are queued; one run per child.
     s.calls.length = 0;
     expect(ran(await s.step())).toMatchObject({ due: 5, prepared: 5 });
     expect(s.calls.map(t => anchors.get(t.kind === "claim" ? t.triggerId : ""))).toEqual(oldest.slice(NEXT_BOOK_STEP_LIMIT));
@@ -258,11 +242,9 @@ describe("the step", () => {
       const call = s.w.prepare(p);
       return async (t, now) => { const out = await call(t, now); s.w.clock.now += 10_000; s.calls.push(t); return out; };
     };
-    // 30 s: three items start with 30, 20 and 10 s left; the fourth would start with none.
     const r = ran(await s.step({ prepare: slow, time: { now: () => s.w.clock.now, endAt: start + 30_000 } }));
     expect(r).toMatchObject({ due: 3, prepared: 3, outOfTime: true });
     expect(families.map(f => !!s.w.chainOf(f))).toEqual([true, true, true, false, false]);
-    // With less than 8 s at the start it does not even read.
     const reads = s.reader.reads;
     expect(ran(await s.step({ time: { now: () => s.w.clock.now, endAt: s.w.clock.now + 7_999 } }))).toMatchObject({ due: 0, outOfTime: true });
     expect(s.reader.reads).toBe(reads);
@@ -295,7 +277,6 @@ describe("the step", () => {
 
   it("skipped items use no slot: 60 older items left out by the release, and the newer released one is prepared on the first run", async () => {
     const s = setup({ mode: "families" });
-    // Ten test families' children no longer marked as tests, and real families with closed plans, all older.
     const testParents: string[] = [];
     for (let n = 1; n <= 60; n++) {
       const f = s.w.family(n);
@@ -349,7 +330,6 @@ describe("the step", () => {
       expect(ran(await running)).toMatchObject({ timedOut: true, outOfTime: true, prepared: 0 });
       expect(returnedAt).toBe(end - NEXT_BOOK_STEP_ANSWER_MS);
     }
-    // Each stalled read was given the step's signal, and the signal aborted at the deadline.
     expect(signals).toHaveLength(2);
     expect(signals.every(x => x.aborted)).toBe(true);
     expect(s.w.writes).toEqual([]);
@@ -371,7 +351,6 @@ describe("the step", () => {
     const r = ran(await running);
     expect(returnedAt).toBe(endAt - NEXT_BOOK_STEP_ANSWER_MS);
     expect(r).toMatchObject({ timedOut: true, outOfTime: true, prepared: 0, due: 1 });
-    // The slow answer arrives later and is refused: the chain stays frozen without a plan, and no run starts.
     await vi.advanceTimersByTimeAsync(120_000);
     expect(s.w.chainOf(f)).toMatchObject({ plan: null, runId: null });
     expect(s.w.chainOf(f)!.frozen).not.toBeNull();

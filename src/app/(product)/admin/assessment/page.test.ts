@@ -2,8 +2,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 
-// Assessment > Overview: admins only, the range from the address, and a short note (never a crash) while the database
-// functions are missing or unreadable.
 const state = vi.hoisted(() => ({ allowed: true, withTests: false, load: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => { if (!state.allowed) throw Error("notFound"); return { db: {}, email: "admin@example.invalid" }; } }));

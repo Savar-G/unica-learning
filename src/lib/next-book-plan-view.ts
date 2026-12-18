@@ -1,10 +1,3 @@
-// #473 (S10b): what the admin reads of a frozen next-book snapshot (#476). One pure function turns the stored row into
-// the view, per skill: the plan's next steps, the spaced reviews due and missed, the Fix it items carried over and the
-// marks held for a later book, with their reason. It writes nothing and reads no store, clock or provider.
-//
-// The row stores the planner's input, not its plan. The plan is the planner run again on that input, and it is shown only
-// when it hashes to the saved plan hash (the stored contract of planNextBookFromSnapshot): a planner that changed since
-// the snapshot never shows other steps as the saved ones.
 import "server-only";
 import { replaySavedPlan, type NextBookSnapshotRecord, type PlanHeld } from "./next-book-snapshot";
 import { SPACED_INTERVALS, type ProgressPlanInput, type UnresolvedMiss } from "./workbook-plan";
@@ -13,11 +6,8 @@ import { SKILL_TITLES } from "./workbook-skill-titles";
 export interface SkillPlanView {
   skill: string;
   name: string;
-  /** The progress decision from the marks, in plain words; null when the plan made none for this skill. */
   decision: string | null;
-  /** New steps the plan starts, with their day. Empty when the saved plan could not be shown. */
   newSteps: { step: number; day: number }[];
-  /** The plan had no room for its Fix it items in this book. */
   fixItLater: boolean;
   reviewsDue: { step: number; every: string; when: string }[];
   reviewsMissed: { step: number; every: string }[];
@@ -34,14 +24,11 @@ export type SnapshotPlanView =
     revision: number;
     reason: string;
     frozenAt: number;
-    /** The plan run again on the saved input gives the saved plan. */
     matchesSaved: boolean;
     days: { used: number[]; later: number[] };
-    /** Marks the plan used, and items in the sample still waiting for a mark. */
     used: number;
     pending: number;
     skills: SkillPlanView[];
-    /** Held marks the planner did not tie to a skill, counted by reason. */
     otherHeld: { reason: string; count: number }[];
   };
 
@@ -84,7 +71,6 @@ function decisionLine(d: ProgressPlanInput["decision"]): string {
 function questionLine(m: UnresolvedMiss): string {
   return m.question.source === "workbook" ? `Book page ${m.question.page}, question ${m.question.question}` : "A test question";
 }
-/** The admin's view of one snapshot row: the latest revision of the child's chain, or null when there is none. */
 export function snapshotPlanView(row: NextBookSnapshotRecord | null): SnapshotPlanView {
   if (!row) return { state: "none" };
   if (row.held) return { state: "held" };

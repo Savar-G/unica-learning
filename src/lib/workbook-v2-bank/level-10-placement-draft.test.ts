@@ -140,7 +140,6 @@ describe("Level 10 placement draft", () => {
       expect(factors.length, expression).toBeGreaterThan(1);
       expect(markAnswerV2([[...factors].reverse().join("")], key), expression).toMatchObject({ ok: true, right: true });
       expect(markAnswerV2([factors.slice(1).join("")], key), expression).toMatchObject({ ok: true, right: false });
-      // Multiply the key out and compare every term. The repeated quadratics were expanded by hand.
       expect(matchesFactoredPolynomial(key.boxes[0], expanded[expression] ?? expression), expression).toBe(true);
     }
     expect(boxesProblem("complete_factorization", [""])).toBe("Write one factorization.");

@@ -11,7 +11,6 @@ describe.each(BANK.map((t) => [t.id, t] as const))("%s", (_, template) => {
       const q = fillTemplate(template, seed);
       expect(q.readAloud, `seed ${seed}`).not.toMatch(NOT_SPOKEN);
       if (q.format !== "choice") continue;
-      // The screen speaks the choices after the question (#79): read-aloud text that names every choice says them twice.
       const said = (c: string) => [c, c.replace(/−/g, "negative ").replace(/\//g, " over ").replace(/%/g, " percent")]
         .some((form) => q.readAloud.toLowerCase().includes(form.replace(/\u00a0/g, " ").toLowerCase()));
       expect(q.choices!.every(said), `seed ${seed}: ${q.readAloud}`).toBe(false);

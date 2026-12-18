@@ -2,11 +2,8 @@ import { describe, expect, it } from "vitest";
 import { paceOf, takeYourTime, type Answer } from "@/lib/assessment";
 import { takeTest } from "./scripted-child";
 
-// #189 (spec #181): a very fast answer takes under 3 seconds. A very fast wrong answer inside a run of 3 or more very
-// fast answers is left out of the score; very fast right answers count. Over 30% very fast: the result may not be reliable.
 const answer = (i: number, timeMs: number, correct: boolean): Answer => ({ questionId: `q${i}`, response: "1", timeMs, correct, misconception: null });
 const answers = (spec: string) =>
-  // "F" fast wrong, "f" fast right, "S" slow wrong, "s" slow right
   [...spec].map((c, i) => answer(i, c === "F" || c === "f" ? 1_500 : 20_000, c === "f" || c === "s"));
 
 describe("rushed wrong answers", () => {

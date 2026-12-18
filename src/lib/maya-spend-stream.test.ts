@@ -4,9 +4,6 @@ import { createSpendLedger, spendConfig, usdToMicros, type Charge } from "@/lib/
 import { meteredAi } from "@/lib/maya-spend-ai";
 import { memorySpendStore } from "@/lib/maya-spend-memory";
 
-// D-341, round 3: a streamed Maya model call (stream: true, server-sent events) reports its cost to the spend ledger,
-// read from the stream's last event, through the metered client's settle path.
-
 const P = "11111111-1111-4111-8111-111111111111";
 const C = "22222222-2222-4222-8222-222222222222";
 const child: Charge = { kind: "child", parentId: P, childId: C };

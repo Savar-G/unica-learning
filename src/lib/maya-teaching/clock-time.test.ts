@@ -1,5 +1,3 @@
-// Clock-time questions (C3c): "What time is 50 minutes after 6:13?" derived as time-add, with an easier example of the
-// same shape, taught by count-on lines, and its way out the honest close. Synthetic packages with the book's shapes.
 import { describe, expect, it, vi } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { scenarioModel } from "@/lib/maya-gate/gate";

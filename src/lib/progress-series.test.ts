@@ -3,8 +3,6 @@ import { PACIFIC_ZONE } from "@/lib/family-time";
 import type { SkillState } from "@/lib/assessment/skill-state";
 import { firstBatchAt, masteredSince, movedUpBetween, progressSummary, type StateChange } from "@/lib/progress-series";
 
-// The Progress tab's tiles and line (#1004), through the module's public interface. The family is in Pacific time
-// (UTC-7 all year since March 2026, src/lib/family-time.ts). 2026-11-09 is a Monday; "now" is Thursday 2026-11-12, noon in Vancouver.
 const NOW = Date.parse("2026-11-12T20:00:00Z");
 const zone = PACIFIC_ZONE;
 
@@ -31,9 +29,7 @@ describe("a family with one week of data", () => {
   it("counts the standards the dashboard rule says need help (#1025), not only the rule's needs_review", () => {
     const withHelp = run({ current: current({ "2.4": "mastered", "3.1": "needs_review", "3.2": "working_on" }), needsHelp: new Set(["3.1", "3.2"]) });
     expect(withHelp.needsHelp).toBe(2);
-    // The same states with no rule's set: needs_review alone.
     expect(run({ current: current({ "2.4": "mastered", "3.1": "needs_review", "3.2": "working_on" }) }).needsHelp).toBe(1);
-    // A set never changes what is mastered.
     expect(withHelp.mastered).toBe(1);
   });
   it("gives the week a start point, so the line is never a lone dot", () => {
@@ -41,7 +37,6 @@ describe("a family with one week of data", () => {
   });
   it("counts what is new this week and what moved up", () => {
     expect(summary.week.gain).toBe(2);
-    // 2.4 and 2.5 went up; 3.1 went from Not started to Needs review, which is down, and 3.2 only entered the book.
     expect(summary.week.movedUp).toBe(2);
   });
 });
@@ -58,13 +53,11 @@ describe("Moved up", () => {
     expect(movedUpBetween("not_started", "working_on")).toBe(false);
     expect(movedUpBetween("needs_review", "working_on")).toBe(false);
     expect(movedUpBetween("needs_review", "not_started")).toBe(true);
-    // A Needs review skill the book came back to is not up until it is Mastered.
     expect(moved({ a: "working_on", b: "mastered" }, [row("a", "needs_review", "2026-11-02T18:00:00Z"), row("b", "needs_review", "2026-11-02T18:00:00Z")])).toBe(1);
   });
   it("does not count a skill that fell, or one that ended where it began", () => {
     expect(moved({ a: "working_on", b: "needs_review", c: "mastered" }, [
       row("a", "mastered", "2026-11-02T18:00:00Z"), row("b", "mastered", "2026-11-02T18:00:00Z"),
-      // c was Mastered before the week, lost it and earned it back inside the week.
       row("c", "mastered", "2026-11-02T18:00:00Z"), row("c", "needs_review", "2026-11-10T18:00:00Z"), row("c", "mastered", "2026-11-11T18:00:00Z"),
     ])).toBe(0);
   });
@@ -82,7 +75,6 @@ describe("weekly and monthly points, in family time", () => {
       history: [row("a", "mastered", "2026-11-09T06:30:00Z")],
     });
     expect(values(summary.week.points)).toEqual(["Nov 2=1", "Nov 9=1"]);
-    // It was already Mastered when this week began: nothing is new this week.
     expect(summary.week.gain).toBe(0);
   });
   it("dates a row on the last evening of a month in that month", () => {
@@ -145,8 +137,6 @@ describe("a family with no marks yet", () => {
 
 describe("a period never begins before the child's start", () => {
   it("Month never exceeds All time: the starting test's skills are new in neither", () => {
-    // The child started Wednesday 2026-11-11 (this month and this week). Two skills were mastered by the starting test,
-    // recorded on the start day; one was mastered since.
     const summary = run({
       startDay: "2026-11-11",
       current: current({ a: "mastered", b: "mastered", c: "mastered" }),
@@ -165,7 +155,6 @@ describe("a period never begins before the child's start", () => {
 });
 
 describe("history from before the table began (2026-11-04)", () => {
-  // The child started 2026-10-20, but the table's first rows were written by their first rebuild on 2026-11-10.
   const early = { startDay: "2026-10-20" };
   const batch = "2026-11-10T18:00:00Z";
   it("the first batch is the starting state: not a gain and not Moved up, in any period", () => {
@@ -194,7 +183,6 @@ describe("history from before the table began (2026-11-04)", () => {
 });
 
 describe("new skills mastered since a day (#990)", () => {
-  // 2026-11-09 is Monday; the child started on 2026-11-02, so the starting batch is well before this week.
   const since = (over: Partial<Parameters<typeof masteredSince>[0]> = {}) =>
     masteredSince({ now: NOW, zone, current: new Map(), history: [], startDay: "2026-11-02", since: "2026-11-09", ...over });
   const early = row("3.9", "working_on", "2026-11-03T20:00:00Z");

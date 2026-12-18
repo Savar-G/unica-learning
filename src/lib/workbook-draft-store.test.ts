@@ -4,11 +4,6 @@ import { workbookDraftStore } from "@/lib/workbook-draft-store";
 import { memoryDraftStore } from "@/lib/workbook-draft-memory";
 import type { GeneratedWorkbook, WorkbookDraftStore } from "@/lib/workbook-generator";
 
-// The draft store's two adapters (#311) keep the same rules, through the store's interface: a sound draft is stored
-// whole and read back as it was; a draft with a numbering problem, an unknown child or a used id is refused. The
-// Supabase adapter talks to a fake PostgREST that keeps the rows and answers as Postgres does: the family write fence
-// first (55000), then the foreign key (23503), then the primary key (23505).
-
 const PARENT = "00000000-0000-4000-8000-0000000000a1";
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
 const FENCED_PARENT = "00000000-0000-4000-8000-0000000000a2";

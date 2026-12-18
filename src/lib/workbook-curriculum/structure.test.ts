@@ -11,7 +11,6 @@ const recordOf = (data: CurriculumData = BC_CURRICULUM) =>
   ({ format: CURRICULUM_STRUCTURE_FORMAT, key: "bc", digest: DIGEST, source: { commit: COMMIT, path: "src/lib/workbook-curriculum/bc.ts", blob: BLOB },
     levels: curriculumStructureOf(data).levels });
 
-/** BC with unit 5.16 moved before 5.2 in U18, renumbered and recoded as a valid import would be. */
 function reordered(): CurriculumData {
   const changed = structuredClone(BC_CURRICULUM) as { -readonly [K in keyof CurriculumData]: CurriculumData[K] } & CurriculumData;
   const level = changed.levels.find(l => l.id === "U18")! as unknown as { units: string[] };
@@ -110,12 +109,10 @@ describe("curriculum structure", () => {
     }
     expect(readCurriculumStructureRecord(null, "bc", DIGEST)).toBeNull();
     expect(readCurriculumStructureRecord("{}", "bc", DIGEST)).toBeNull();
-    // Two files for one version: neither is trusted.
     expect(archivedStructureIn([good(), good()], "bc", DIGEST)).toBeNull();
   });
 
   it("holds the first customer's Book 1 curriculum, whose structure is today's", () => {
-    // A structural change to BC fails this: the customer's next book would then be refused as curriculum-incompatible.
     const frozen = archivedCurriculumStructure("bc", FROZEN);
     expect(frozen).not.toBeNull();
     expect(structureDifference(frozen!, curriculumStructure("bc")!),

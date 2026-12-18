@@ -1,5 +1,3 @@
-/* Round 2 shared system: Primer look (white, hairline grid, primary tiles, serif Title Case)
-   + Ello delight (chips, drift, rise) + one pencil thread that connects the sections. */
 :root{
   --bg:#fff; --ink:#111; --ink-2:#4b4b4b; --ink-3:#7a7a7a;
   --line:#111; --line-soft:#e7e7e7;
@@ -21,7 +19,6 @@ button{font:inherit}
 :focus-visible{outline:2px solid var(--sky);outline-offset:3px;border-radius:4px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
 
-/* ---------- type ---------- */
 .serif{font-family:var(--serif)}
 h1,h2,h3{font-family:var(--serif);font-weight:400;letter-spacing:-.022em;margin:0}
 h1{font-size:clamp(46px, 7.4vw, 108px);line-height:.95}
@@ -34,13 +31,11 @@ h3{font-size:clamp(22px, 2vw, 28px);line-height:1.12;letter-spacing:-.012em}
 .small{font-size:14px;color:var(--ink-2)}
 sup a{text-decoration:none;color:var(--sky);font-weight:600}
 
-/* ---------- frame + hairlines ---------- */
 .frame{max-width:var(--max);margin:0 auto;position:relative}
 @media (min-width:900px){.frame{border-left:1px solid var(--line);border-right:1px solid var(--line)}}
 .sec{position:relative;border-top:1px solid var(--line);padding:clamp(56px, 8vw, 112px) var(--gut)}
 .sec-head{display:grid;gap:18px;margin-bottom:clamp(32px, 4vw, 56px);max-width:860px}
 
-/* ---------- nav ---------- */
 .nav{position:sticky;top:0;z-index:40;background:rgba(255,255,255,.92);backdrop-filter:saturate(1.4) blur(10px);border-bottom:1px solid var(--line)}
 .nav .in{max-width:var(--max);margin:0 auto;display:flex;align-items:center;gap:28px;padding:14px var(--gut)}
 .logo{display:flex;align-items:baseline;gap:1px;font:400 26px/1 var(--serif);letter-spacing:-.03em;text-decoration:none}
@@ -51,7 +46,6 @@ sup a{text-decoration:none;color:var(--sky);font-weight:600}
 .nav .btn{margin-left:auto}
 @media (min-width:900px){.nav ul{display:flex}.nav .btn{margin-left:0}}
 
-/* ---------- buttons ---------- */
 .btn{appearance:none;border:1px solid var(--ink);background:var(--ink);color:#fff;border-radius:999px;padding:13px 24px;font:500 16px/1 var(--sans);cursor:pointer;text-decoration:none;display:inline-flex;align-items:center;gap:10px;transition:transform .25s var(--spring), box-shadow .25s var(--ease), background .2s}
 .btn:hover{transform:translateY(-2px);box-shadow:0 8px 20px -10px rgba(0,0,0,.45)}
 .btn:active{transform:translateY(0) scale(.98)}
@@ -62,45 +56,37 @@ sup a{text-decoration:none;color:var(--sky);font-weight:600}
 .btn:hover .arr{transform:translateX(3px)}
 .ctas{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
 
-/* ---------- chips (Ello) ---------- */
 .chip{display:inline-flex;align-items:center;gap:8px;border:3px solid #fff;border-radius:14px;padding:6px 14px;font:500 15px/1.1 var(--sans);color:var(--ink);background:var(--sun);
   box-shadow:0 2px 6px rgba(17,17,17,.18);transform:rotate(var(--tilt, -2deg))}
 .chip.sky{background:#D9E3FF}.chip.tang{background:#FFD9C9}.chip.leaf{background:#CDEFDF}.chip.sun{background:var(--sun)}
 .chip .n{font:600 12px/1 var(--sans);opacity:.7}
 
-/* swapping word chip */
 .swap{display:inline-grid;vertical-align:middle;margin:0 .1em}
 .swap > span{grid-area:1/1;display:inline-block;border:4px solid #fff;border-radius:16px;padding:.06em .4em .1em;background:var(--sun);box-shadow:0 2px 6px rgba(17,17,17,.2);
   font-family:var(--serif);white-space:nowrap;justify-self:start;opacity:0;transform:rotate(6deg) scale(.82);transition:opacity .35s var(--ease), transform .55s var(--spring)}
 .swap > span.on{opacity:1;transform:rotate(var(--tilt,-3deg)) scale(1)}
 .swap > span:nth-child(4n+2){background:#D9E3FF}.swap > span:nth-child(4n+3){background:#FFD9C9}.swap > span:nth-child(4n+4){background:#CDEFDF}
 
-/* highlighter stroke behind a word */
 .mark{position:relative;white-space:nowrap;z-index:0}
 .mark::before{content:"";position:absolute;left:-.06em;right:-.08em;bottom:.04em;height:.42em;background:var(--sun);z-index:-1;border-radius:.08em;transform-origin:left center;transform:scaleX(1) skewX(-8deg);transition:transform .9s var(--ease) .9s}
 .is-in .mark::before, .mark.is-in::before{transform:scaleX(1) skewX(-8deg)}
 
-/* ---------- rise-in ---------- */
 .js .rise{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease), transform .8s var(--ease);transition-delay:var(--d,0s)}
 .js .rise.is-in{opacity:1;transform:none}
 
-/* ---------- tiles grid decoration (Primer) ---------- */
 .tiles{display:grid;grid-template-columns:repeat(var(--c,6), 1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
 .tiles i{aspect-ratio:1;border-right:1px solid var(--line);border-bottom:1px solid var(--line);transition:background .5s var(--ease)}
 .tiles i.sun{background:var(--sun)}.tiles i.sky{background:var(--sky)}.tiles i.tang{background:var(--tang)}.tiles i.leaf{background:var(--leaf)}
 
-/* ---------- pencil thread ---------- */
 .thread{position:absolute;left:0;top:0;width:100%;pointer-events:none;z-index:0;overflow:visible}
 .thread path{fill:none;stroke:var(--graphite);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round;opacity:.85}
 .thread .tip{fill:var(--graphite)}
 main > *{position:relative;z-index:1}
 .knot{display:inline-block;width:12px;height:12px;border-radius:50%;background:#fff;border:2px solid var(--graphite);vertical-align:middle}
 
-/* ---------- photos ---------- */
 .ph{border-radius:22px;overflow:hidden;background:#eee;position:relative}
 .ph img{width:100%;height:100%;object-fit:cover}
 
-/* ---------- workbook page (drawn) ---------- */
 .page{--ink-3:#666;position:relative;background:var(--paper);border-radius:6px;padding:22px 22px 18px;width:100%;aspect-ratio:.76;container-type:inline-size;
   box-shadow:0 1px 2px rgba(0,0,0,.06), 0 18px 40px -18px rgba(0,0,0,.35), inset 0 0 0 1px rgba(0,0,0,.05)}
 .page .hd{display:flex;justify-content:space-between;font:600 3.2cqw/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3);padding-bottom:3cqw;border-bottom:1px solid #ddd}
@@ -129,7 +115,6 @@ main > *{position:relative;z-index:1}
 .page .read p{font:400 4.1cqw/1.55 var(--serif);margin:0 0 2.4cqw;color:#222}
 .page .read u{text-decoration:none;background:linear-gradient(transparent 62%, rgba(255,210,63,.75) 62%)}
 
-/* workbook cover (drawn) */
 .cover{position:relative;aspect-ratio:.76;border-radius:6px 10px 10px 6px;padding:9% 10%;container-type:inline-size;color:var(--ink);background:var(--bg-c, var(--sun));
   box-shadow:inset 6px 0 0 rgba(0,0,0,.08), 0 22px 40px -22px rgba(0,0,0,.5), 0 2px 4px rgba(0,0,0,.08);display:flex;flex-direction:column}
 .cover .brand{font:400 9cqw/1 var(--serif);letter-spacing:-.03em}
@@ -141,10 +126,6 @@ main > *{position:relative;z-index:1}
 .cover .grid i{aspect-ratio:1;border-right:1.5px solid var(--ink);border-bottom:1.5px solid var(--ink)}
 .cover .grid i.f{background:var(--ink)}
 
-/* ---------- sections ---------- */
-/* What is */
-
-/* How it works */
 .steps{list-style:none;margin:0;padding:0;display:grid;border-top:1px solid var(--line);border-left:1px solid var(--line)}
 @media (min-width:700px){.steps{grid-template-columns:1fr 1fr}}
 @media (min-width:1080px){.steps{grid-template-columns:1fr 1fr 1fr}}
@@ -163,7 +144,6 @@ main > *{position:relative;z-index:1}
 .loopnote svg{width:34px;height:34px;flex:none}
 .loopnote svg path{fill:none;stroke:var(--ink);stroke-width:1.6;stroke-linecap:round}
 
-/* Why choose */
 .why{display:grid;gap:0;border-top:1px solid var(--line);border-left:1px solid var(--line)}
 @media (min-width:700px){.why{grid-template-columns:1fr 1fr}}
 @media (min-width:1080px){.why{grid-template-columns:repeat(4,1fr)}}
@@ -175,7 +155,6 @@ main > *{position:relative;z-index:1}
 .why .c1{background:var(--sun)}.why .c2{background:var(--sky);color:#fff}.why .c3{background:var(--tang)}.why .c4{background:var(--leaf);color:#fff}
 .why .c2 p, .why .c4 p{color:rgba(255,255,255,.92)}
 
-/* What's included */
 .inc{display:grid;gap:16px;align-items:center}
 @media (min-width:980px){.inc{grid-template-columns:1fr 300px 1fr;gap:20px}}
 .inc .col{display:grid;gap:16px}
@@ -196,7 +175,6 @@ main > *{position:relative;z-index:1}
 .stack:hover .cover:nth-child(1){transform:rotate(-14deg) translate(-60px,6px)}
 .stack:hover .cover:nth-child(2){transform:rotate(12deg) translate(58px,0)}
 
-/* Emotional */
 .feel{position:relative;min-height:clamp(620px, 78vw, 860px);display:grid;place-items:center;text-align:center;overflow:hidden}
 .feel .msg{position:relative;z-index:3;max-width:760px;padding:0 var(--gut)}
 .feel .msg p{margin:18px auto 0;max-width:30em}
@@ -205,11 +183,9 @@ main > *{position:relative;z-index:1}
 .drift.scrap{z-index:2}
 @media (max-width:760px){.drift.hide-sm{display:none}}
 
-/* Promise */
 .promise{display:grid;gap:16px}
 @media (min-width:600px){.promise{grid-template-columns:1fr 1fr}}
 
-/* Founders */
 .found{display:grid;gap:clamp(24px, 4vw, 56px)}
 @media (min-width:900px){.found{grid-template-columns:1fr 1fr;align-items:center}}
 .duo{display:flex;gap:14px}
@@ -218,10 +194,8 @@ main > *{position:relative;z-index:1}
 .who .cap{padding:12px 14px;border-top:1px solid var(--line);font-size:14px}
 .who .cap b{display:block;font:500 16px/1.2 var(--sans)}
 
-/* Pricing */
 .plans{display:grid;gap:18px}
 @media (min-width:860px){.plans{grid-template-columns:1fr 1fr}.plans:has(>.plan:only-child){grid-template-columns:1fr}}
-/* One plan: full width, name + price + button on the left, features on the right (D-090) */
 @media (min-width:860px){
   .plans>.plan:only-child{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);grid-template-rows:auto 1fr;column-gap:56px;row-gap:24px;padding:36px 40px}
   .plans>.plan:only-child .plan-head{grid-column:1;grid-row:1}
@@ -237,7 +211,6 @@ main > *{position:relative;z-index:1}
 .plan-head .small{margin:0}
 .plan .price{font:400 clamp(40px,14vw,64px)/1 var(--serif);letter-spacing:-.03em}
 .plan .price small{font:500 16px/1 var(--sans);letter-spacing:0;color:var(--ink-2)}
-/* First-month offer: the price crossed out in red pen, the offer price handwritten beside it (D-091) */
 .plan-offer{display:flex;align-items:center;flex-wrap:wrap;gap:4px clamp(12px,2vw,24px);margin-top:6px}
 .plan-offer s{position:relative;text-decoration:none;color:var(--ink-3)}
 .pen-strike{position:absolute;left:-4%;top:30%;width:108%;height:46%;overflow:visible}
@@ -247,7 +220,6 @@ main > *{position:relative;z-index:1}
 .pen-price small{font:600 22px/1 var(--pen)}
 .plan-then{margin:0;font-size:15px;color:var(--ink-2)}
 .plan-price-note{margin:0;font-size:14px;color:var(--ink-3)}
-/* Sibling price as a family line in the price block (variant A, Savar 2026-11-11) */
 .plan-family{display:flex;align-items:center;gap:12px;margin-top:6px;padding:12px 14px;background:#fff;border:1px solid var(--line);border-radius:14px;font-size:16px;line-height:1.35;color:var(--ink)}
 .plan-family svg{flex:none;width:34px;height:34px}
 .plan-family svg *{stroke:var(--ink);stroke-width:1.6}
@@ -262,9 +234,7 @@ main > *{position:relative;z-index:1}
 .plan .btn{margin-top:auto;justify-content:center}
 .fine{margin-top:18px;font-size:14px;color:var(--ink-2)}
 
-/* FAQ */
 .faq{border-top:1px solid var(--line);max-width:900px}
-/* The contact line under the FAQ title (D-130): 20px above and below, the spacing of "Read why we built it" in Our promise. */
 .faq-head{margin-bottom:0}.faq-head .lead{margin:2px 0 20px}
 .faq details{border-bottom:1px solid var(--line)}
 .faq summary{list-style:none;cursor:pointer;display:flex;justify-content:space-between;gap:20px;padding:20px 2px;font:400 clamp(20px, 1.8vw, 24px)/1.25 var(--serif)}
@@ -275,7 +245,6 @@ main > *{position:relative;z-index:1}
 .faq details[open] summary .pm{transform:rotate(45deg);background:var(--sun)}
 .faq details p{margin:0 0 22px;color:var(--ink-2);max-width:42em}
 
-/* Closing */
 .close{text-align:center}
 .beliefs{list-style:none;padding:0;margin:0 auto clamp(40px, 5vw, 64px);display:grid;gap:0;max-width:980px;border-top:1px solid var(--line);border-left:1px solid var(--line);text-align:left}
 @media (min-width:860px){.beliefs{grid-template-columns:repeat(3,1fr)}}
@@ -284,7 +253,6 @@ main > *{position:relative;z-index:1}
 .close h2{font-size:clamp(44px, 6.6vw, 96px);line-height:.98;max-width:12em;margin:0 auto}
 .close .ctas{justify-content:center;margin:34px 0 clamp(48px, 6vw, 80px)}
 
-/* Ending (D-080): one colour field holds the closing claim (home page only) and the white footer card */
 .thread-end{position:relative;height:clamp(40px, 6vw, 80px)}
 .thread-end > .knot{position:absolute;left:calc(var(--gut) / 2 - 6px);bottom:-6px;z-index:2}
 .ending{padding:clamp(40px, 6vw, 80px) var(--gut) var(--gut)}
@@ -306,7 +274,6 @@ main > *{position:relative;z-index:1}
 .foot-col a:hover{color:var(--ink);text-decoration:underline;text-underline-offset:3px}
 .foot-fine{grid-column:1 / -1;display:flex;flex-wrap:wrap;gap:6px 20px;padding-top:20px;border-top:1px solid var(--line);font:400 12.5px/1.5 var(--mono);color:var(--ink-2)}
 
-/* ---------- reserve dialog ---------- */
 dialog.rsv{border:1px solid var(--line);border-radius:24px;padding:0;width:min(560px, calc(100vw - 24px));max-height:calc(100dvh - 24px);background:#fff;color:var(--ink)}
 dialog.rsv::backdrop{background:rgba(17,17,17,.45);backdrop-filter:blur(3px)}
 dialog.rsv[open]{animation:pop .45s var(--spring)}
@@ -354,7 +321,6 @@ dialog.rsv[open]{animation:pop .45s var(--spring)}
 @keyframes sp{to{transform:rotate(360deg)}}
 .row2{display:flex;gap:10px;justify-content:space-between;align-items:center}
 
-/* ---------- reduced motion ---------- */
 @media (prefers-reduced-motion: reduce){
   *,*::before,*::after{transition:none !important;animation:none !important;scroll-behavior:auto !important}
   .rise, .js .rise{opacity:1;transform:none}
@@ -364,11 +330,9 @@ dialog.rsv[open]{animation:pop .45s var(--spring)}
   .state .big svg path{stroke-dashoffset:0}
 }
 
-/* thread anchors */
 main{position:relative;display:block}
 .sec > .knot{position:absolute;left:calc(var(--gut) / 2 - 6px);top:calc(clamp(56px, 8vw, 112px) + 3px);z-index:2;transition:background .3s}
 
-/* drawn parcel (Deliver) */
 .parcel{position:relative;width:100%;height:100%;background:#F1EDE4;overflow:hidden}
 .parcel .cover{position:absolute;width:30%;left:35%;bottom:36%;transform:rotate(-5deg) translateY(28%);transition:transform 1s var(--spring) .3s;z-index:1}
 .is-in .parcel .cover, .parcel.is-in .cover{transform:rotate(-5deg) translateY(0)}
@@ -377,7 +341,6 @@ main{position:relative;display:block}
 .parcel .lbl{position:absolute;left:8%;top:30%;width:52%;background:#fff;border-radius:3px;padding:4cqw 5cqw;font:500 5.2cqw/1.25 var(--sans);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.15)}
 .parcel .lbl span{display:block;font-weight:400;color:var(--ink-2);font-size:4.4cqw}
 .parcel .stmp{position:absolute;right:8%;top:24%;width:20%;aspect-ratio:1;border:1.5px dashed var(--red);border-radius:50%;display:grid;place-items:center;font:600 4cqw/1.1 var(--sans);color:var(--red);text-align:center;transform:rotate(12deg)}
-/* drawn phone scan (Scan) */
 .scan{position:relative;width:100%;height:100%;background:#EDEBE6;overflow:hidden}
 .scan > .page{position:absolute;width:56%;left:6%;top:9%;transform:rotate(-4deg)}
 .scan .phone{position:absolute;right:9%;top:7%;width:36%;aspect-ratio:.5;background:#151515;border-radius:18% / 9%;padding:3.5%;box-shadow:0 22px 34px -18px rgba(0,0,0,.6);transform:rotate(5deg);container-type:inline-size}
@@ -393,7 +356,6 @@ main{position:relative;display:block}
   .meta{gap:6px 10px}
 }
 
-/* ---------- hero C (D-029) ---------- */
 .hero-c{padding:clamp(40px, 6vw, 80px) var(--gut) clamp(48px, 6vw, 88px);text-align:center}
 .hero-c .txt{display:grid;gap:22px;justify-items:center;margin-bottom:clamp(36px, 5vw, 64px)}
 .hero-c h1{font-size:clamp(44px, 6.6vw, 100px)}
@@ -424,7 +386,7 @@ main{position:relative;display:block}
   .hero-c .fl.pg{display:none}
 }
 
-/* hero entrance runs on CSS alone so the largest paint never waits for JavaScript */
+/* External (Core Web Vitals LCP): pure CSS hero entrance so largest contentful paint does not wait for JS hydration. */
 .hero .rise{opacity:1;transform:none;transition:none;animation:heroIn .8s var(--ease) both;animation-delay:var(--d,0s)}
 .hero .stage.rise{animation-name:heroImg}
 @keyframes heroIn{from{opacity:0;transform:translateY(14px)}}
@@ -434,13 +396,11 @@ main{position:relative;display:block}
 .js .mark::before{transform:scaleX(0) skewX(-8deg)}
 .js .is-in .mark::before, .js .mark.is-in::before{transform:scaleX(1) skewX(-8deg)}
 
-/* steps use the hidden attribute; keep it stronger than the display rules above */
+/* External (CSS cascade): author display rules override browser UA [hidden] { display: none }, requiring !important. */
 .rsv [hidden]{display:none !important}
 .rsv .hp{position:absolute;left:-9999px;width:1px;height:1px;opacity:0}
 
-/* covers on blue/green stock use white type */
 .cover.on-dark{color:#fff}
 .cover.on-dark .bk{border-color:#fff}
 .cover.on-dark .brand b{background:#fff}
 
-/* Guarantee line under the pricing title */

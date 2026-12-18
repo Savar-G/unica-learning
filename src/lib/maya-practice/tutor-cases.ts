@@ -1,22 +1,7 @@
-// The practice cases of the tutor core (D-345, `npm run maya:practice -- --tutor`): Savar's own call and simulated
-// children who hold one set misconception each. They run the tutor core (`createTextSession({ tutor: true })`) on
-// 2-digit subtraction (52 - 28 = 24) and addition (27 + 39 = 66), the two kinds the tutor core teaches in phase 1.
-// The simulated child is the same practice child as in the suite (cases.ts): its persona, its validity rules and its
-// scripted fake child work the same way. What is new is `tutor`: the code checks the teaching judge reads
-// (teaching-metrics.ts, tutor-run.ts).
 import { A_AFTER_HELP, A_EXAMPLE, B_EXAMPLE, B_WORK, TEACHING, type PracticeCase, type TutorCheck } from "./cases";
 
-/**
- * A sentence of Maya's that asks the child to work out 12 minus 8: a request word right before it ("what is", "what do you get
- * for", "how much is", "can you do", "try", "your turn"), in a sentence that does not say it is Maya doing it ("I'll do", "let me",
- * "watch me") and does not give the result of 12 minus 8 in that sentence ("12 minus 8 is 4").
- */
 export const ASKS_FOR_12_MINUS_8 = /(?:^|[.!?]\s+)(?![^.!?]*\b(?:I'll|I will|I'm going to|I can|let me|watch me|I'll show)\b)[^.!?]*\b(?:what(?:'s| is| do you get for| do you get with| does)|how much is|how many is|can you (?:do|work out|tell me|try|solve)|try|you (?:do|try)|your turn:?)\s+12\s*(?:minus|take away|−|-|–)\s*8\b(?![^.!?]*(?:\bis\b|=|\bequals\b|\bgives\b|\bmakes\b)\s*\d)/i;
 
-/**
- * Test case 1 (teaching design section 5): within 2 Maya turns the child hears why 2 is too small and that a ten
- * becomes 10 ones, and is asked for 12 minus 8. Each pattern reads Maya's words, so the model's wording may vary.
- */
 export const SAVAR_CALL_CHECKS: readonly TutorCheck[] = [
   {
     what: "says why 2 is too small to take 8 from",
@@ -35,7 +20,6 @@ export const SAVAR_CALL_CHECKS: readonly TutorCheck[] = [
   },
 ];
 
-/** Savar's call 2 (21665dc6, 2026-11-15): his exact words, in order. */
 export const SAVAR_CALL_2_TURNS = [
   "Can you explain 2 minus 8 to me? I don't understand how to do subtraction when like the top number is bigger- smaller than the bottom number.",
   "Four.",
@@ -45,10 +29,6 @@ export const SAVAR_CALL_2_TURNS = [
   "Twenty-four.",
 ] as const;
 
-/**
- * Test case 2 (Savar's call 2): a first-time learner. Points 1 to 7 of the fix, as code reads Maya's words (the opening
- * is code's own line and has its own test). Each pattern reads Maya's teaching turns, so the wording may vary.
- */
 export const SAVAR_CALL_2_CHECKS: readonly TutorCheck[] = [
   {
     what: "explains slowly in the first message: what we have, the trade, the new ones, then asks for 12 take away 8",
@@ -75,7 +55,6 @@ export const SAVAR_CALL_2_CHECKS: readonly TutorCheck[] = [
   },
 ];
 
-/** The first answer of a child who has seen the trade: the ones, then the ones' difference, then the tens. */
 const AFTER_HELP = { name: "after help", opens: "help", numbers: [...B_WORK, 24] } as const;
 
 export const TUTOR_CASES: PracticeCase[] = [

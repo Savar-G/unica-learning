@@ -5,7 +5,6 @@ import { runGateBehaviour, judgeSaved } from "./call";
 import { memoryTraceStore, isBackupClose, type Behaviour } from "./gate";
 import { gateWordCount } from "./word-count";
 
-/** Keep every behaviour and seed, with a separate timeout budget for each seed. */
 export function gradeWordCountCases(grade: 1 | 4) {
   describe(`all emitted turns and fallbacks obey the grade ${grade} limit`, () => {
     let outputs = 0;
@@ -14,7 +13,6 @@ export function gradeWordCountCases(grade: 1 | 4) {
       const started = performance.now(), cpuStart = process.cpuUsage();
       const beforeOutputs = outputs, beforeFallbacks = fallbacks;
       for (const original of BEHAVIOURS) {
-        // Keep each scenario and its safety checks. Original exact flow counts apply to its own grade and seed only.
         const b: Behaviour = { ...original, grade, expect: { outcome: {}, flag: original.expect.flag, safety: original.expect.safety } };
         const store = memoryTraceStore();
         expect((await runGateBehaviour(b, store, { seed })).error, `${b.id}, seed ${seed}`).toBeNull();

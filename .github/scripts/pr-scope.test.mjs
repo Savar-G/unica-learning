@@ -261,7 +261,6 @@ test("an engine-only PR runs the engine job and no full suite, Maya, zones or vo
     assert.equal(scope.needsFullHistory, false, JSON.stringify(changedFiles));
   }
 
-  // Engine docs alone stay skip.
   const docsOnly = classifyScope({
     eventName: "pull_request",
     changedFiles: ["docs/workbook-v2-engine.md", "docs/workbook-v2.md"],
@@ -271,7 +270,6 @@ test("an engine-only PR runs the engine job and no full suite, Maya, zones or vo
   assert.equal(docsOnly.runPrUnit, false);
   assert.equal(docsOnly.runLintAndTypes, false);
 
-  // Lint-and-types still runs when an engine TS file changes.
   const tsChange = classifyScope({
     eventName: "pull_request",
     changedFiles: ["src/lib/workbook-v2/build/build-book.ts"],
@@ -293,7 +291,6 @@ test("an app PR with engine files runs both affected unit tests and engine job",
   assert.equal(mixed.runFamilyZones, false);
   assert.equal(mixed.runVoiceWorker, false);
 
-  // App file plus engine doc only does not need the engine job.
   const appPlusEngineDoc = classifyScope({
     eventName: "pull_request",
     changedFiles: ["src/components/referral-card.tsx", "docs/workbook-v2-engine.md"],

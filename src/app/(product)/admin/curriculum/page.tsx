@@ -12,11 +12,6 @@ import { CurriculumHeadActions, CurriculumSaveProvider } from "@/components/admi
 
 export const metadata = pageMetadata({ path: "/admin/curriculum", title: "Admin: curriculum", description: "Admin area.", index: false });
 
-// Workbooks > Curriculum (UNI-284): one reference level's topics, how we teach each one, the opening sheets the binder
-// still has to give, and the founders' sign-off. The level's files are bundled (admin-curriculum-levels.ts); the
-// approvals, method records and sent sheets are read with the service key after the admin check, since those tables are
-// service-role only. Only Savar and Cedric sign, each as themselves (their admin_users name). ?stage= filters the topics
-// and ?topic= opens one: the browser gets only the topic cards, and the open topic's detail renders here.
 export default async function CurriculumPage({ searchParams }: PageProps<"/admin/curriculum">) {
   const admin = await requireAdmin();
   const data = curriculumLevel(DEFAULT_CURRICULUM_LEVEL)!;
@@ -36,7 +31,6 @@ export default async function CurriculumPage({ searchParams }: PageProps<"/admin
     }
   }
   const you = founderFromAdminName(name);
-  // One save controller around the frame: the head's "Approve all" and every control below share its lock.
   return <CurriculumSaveProvider>
     <AdminFrame email={admin.email} title="Curriculum" lead={lead}
       actions={view ? <CurriculumHeadActions levels={CURRICULUM_LEVELS} level={data.level} you={you} signedByYou={you ? view.counts[you] : 0}

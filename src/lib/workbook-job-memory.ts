@@ -1,8 +1,3 @@
-// The runs' store (#312) in memory, for tests: the same rules as the Supabase functions (migrations add_workbook_runs
-// and workbook_run_resume, src/lib/workbook-job-store.ts): one active run per child, a run stopped mid-way answered as
-// "stalled" by the next start and taken up again by resume, every write after the start held by the lease, the
-// finished pages, the solve checks (one per call key), the run's plan (the first stored stays), and the audit entries. `children` maps each known child to its parent; `workbooks` gives
-// each child's stored workbook numbers; `now` is the clock.
 import type { RenderProblem } from "@/lib/workbook-render";
 import { draftProblem, type GeneratedPage, type StoredCall, type WorkbookDraftStore } from "@/lib/workbook-generator";
 import { READ_PAGE, readPaged, SLOT_ATTEMPTS, SOLVE_BATCH, type ChildInputs, type DraftRendering, type RunActor, type RunFrame, type RunSolve, type WorkbookJobSource, type WorkbookRun, type WorkbookRunStore } from "@/lib/workbook-job";
@@ -10,7 +5,6 @@ import type { SolveVerdict } from "@/lib/workbook-solve-check";
 import type { StoredQuestionGate } from "@/lib/workbook-run-gates";
 import type { StoredPageGate } from "@/lib/workbook-page-gates";
 
-/** The job's child reads and profile preparation in memory. Tests can use the real profile builds behind this seam. */
 export function memoryWorkbookJobSource(children: Record<string, ChildInputs>, prepareProfile: WorkbookJobSource["prepareProfile"]): WorkbookJobSource {
   return {
     inputs: async (childId) => children[childId] ? structuredClone(children[childId]) : null,
@@ -38,12 +32,7 @@ export interface MemoryRevision {
 
 export function memoryRunStore(o: {
   children: Record<string, string>; workbooks?: Record<string, number[]>; now: () => Date; newId: () => string; drafts: WorkbookDraftStore;
-  /** The most rows one read answers, as the database's row limit: reads page through it like the Supabase adapter. */
   rowLimit?: number;
-  /**
-   * The first pages a Workbook 1 run keeps (docs/first-pages.md), as adopt_workbook_first_pages decides: their Workbook
-   * 1 id, day pages and attempts, or why not. `kept` marks them kept by the run. None: no run can keep first pages.
-   */
   firstPages?: {
     take(firstPagesId: string, run: WorkbookRun, runs: readonly WorkbookRun[]): { workbookId: string; pages: GeneratedPage[]; attempts: Map<string, number> } | { refused: string };
     kept(firstPagesId: string, runId: string): void;
@@ -56,9 +45,7 @@ export function memoryRunStore(o: {
   const gates = new Map<string, (StoredQuestionGate | StoredPageGate)[]>();
   const calls = new Map<string, Map<string, { page: number; seq: number; call: StoredCall }>>();
   const frames = new Map<string, RunFrame>();
-  // The database keeps JSON (jsonb): a stored call comes back as JSON does.
-  // Stored as jsonb is: Postgres keeps no key order (shorter keys first, then bytewise), so a value read back has its
-  // keys in that order. Kept here so a check that depends on key order fails in tests as it does in Supabase.
+  // External (PostgreSQL jsonb): reorders object keys by length then bytewise.
   const json = <T>(x: T): T => jsonbOrder(JSON.parse(JSON.stringify(x))) as T;
   const audit: MemoryAudit[] = [];
   const revisions: MemoryRevision[] = [];
@@ -118,14 +105,11 @@ export function memoryRunStore(o: {
       return true;
     },
     async attempts(id) {
-      // Ordered rows, read a page at a time: a request answers at most rowLimit rows (the database's limit).
       const rows = [...(attempts.get(id) ?? [])].sort(([a], [b]) => a.localeCompare(b));
       const limit = o.rowLimit ?? READ_PAGE;
       return new Map(await readPaged(async (from, to) => rows.slice(from, Math.min(to + 1, from + limit)), limit));
     },
     async useAttempts(id, lease, page, slots) {
-      // The database's check (migrations workbook_run_attempts and workbook_run_attempts_panels): a question slot or a
-      // worked example.
       const bad = slots.find((slot) => !/^([0-9]{1,3}\.[0-9]{1,3}|e[0-9]{1,3})$/.test(slot));
       if (bad) throw new Error(`workbook run attempts use: the slot ${bad} breaks workbook_run_attempts_slot_check`);
       const r = holding(id, lease);
@@ -144,7 +128,6 @@ export function memoryRunStore(o: {
       return [...(calls.get(id)?.values() ?? [])].filter((c) => numbers.includes(c.page)).sort((a, b) => a.page - b.page || a.seq - b.seq).map(json);
     },
     async saveCall(id, lease, page, seq, call) {
-      // The database's checks (migration workbook_run_calls).
       if (!Number.isInteger(page) || page < 1 || page > 1000 || !Number.isInteger(seq) || seq < 0 || seq > 9) {
         throw new Error(`workbook run call save: page ${page}, call ${seq} breaks workbook_run_calls' checks`);
       }
@@ -157,14 +140,12 @@ export function memoryRunStore(o: {
     },
     async saveSolves(id, lease, batch) {
       if (batch.length > SOLVE_BATCH) throw new Error(`workbook run solve checks save: ${batch.length} checks in one write`);
-      // The database's check (migration workbook_run_frames): "<page>:<seq>:<slot or panel>".
       const bad = batch.find((x) => x.callKey !== undefined && !/^[0-9]{1,4}:[0-9]:([0-9]{1,3}\.[0-9]{1,3}|e[0-9]{1,3})$/.test(x.callKey));
       if (bad) throw new Error(`workbook run solve checks save: the call key ${bad.callKey} breaks workbook_run_solves_call_key_check`);
       const r = holding(id, lease);
       if (!r) return false;
       r.heartbeatAt = iso();
       const had = solves.get(id) ?? [];
-      // A check already stored under its call key stays (on conflict do nothing).
       const fresh = batch.filter((x, k) => x.callKey === undefined || (!had.some((y) => y.callKey === x.callKey) && !batch.slice(0, k).some((y) => y.callKey === x.callKey)));
       solves.set(id, [...had, ...json(fresh)]);
       return true;
@@ -308,7 +289,7 @@ export function memoryRunStore(o: {
   return { ...store, runs, audit, revisions, pageStore: pages, attemptStore: attempts, solveStore: solves, callStore: calls, frameStore: frames };
 }
 
-/** A parsed JSON value with its object keys in Postgres jsonb order: shorter keys first, then bytewise. */
+// External (PostgreSQL jsonb): reorders object keys by length then bytewise.
 export function jsonbOrder(v: unknown): unknown {
   if (Array.isArray(v)) return v.map(jsonbOrder);
   if (v && typeof v === "object") {

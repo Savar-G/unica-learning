@@ -29,7 +29,6 @@ describe("workbook delivery details", () => {
 });
 
 describe("workbook emails", () => {
-  // The exact approved words of every kind and variant are in src/lib/parent-notice-email.test.ts.
   it("previews a numbered ready notice without tracking or a dispatch claim", () => {
     const email = workbookEmail({ ...parent, workbookNumber: 2, kind: "ready", delivery: null });
     for (const format of [email.text, email.html]) expect(format).not.toContain("tracking number");
@@ -168,7 +167,6 @@ To cancel, sign in and open https://unicalearning.com/account/plan, then press "
     }
     const htmlText = closed.html.replace(/<br>/g, "\n").replace(/<[^>]*>/g, "").replace(/&#39;/g, "'");
     expect(htmlText).toContain(later);
-    // Only step 3 differs: the steps before and after it, the plan terms and the footer are the same words.
     const lines = (t: string) => t.split("\n").filter((l) => !l.startsWith("3. "));
     expect(lines(closed.text)).toEqual(lines(open.text));
     expect(open.text).not.toContain("Marks come later");

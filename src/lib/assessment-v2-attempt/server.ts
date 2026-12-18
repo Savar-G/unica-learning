@@ -1,4 +1,3 @@
-// The attempt service's server dependencies: the Supabase attempt store and the frozen bank, both with the secret key.
 import "server-only";
 import { after } from "next/server";
 import { randomInt, randomUUID } from "node:crypto";
@@ -27,21 +26,15 @@ import type { AssessmentV2Store } from "./types";
 
 export interface AssessmentV2ServerDeps { store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
 
-/** One Sentry message with the attempt id only: the facts data never leaves the database. */
 const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
   Sentry.captureMessage("assessment_v2.facts_damaged", { level: "error", fingerprint: ["assessment_v2", "facts_damaged"], tags: { attempt_id: attemptId } });
 };
 
-/**
- * Only a test family's rushed attempt waits for a retake: the report page shows the retake to test families alone, so a
- * real family's rushed attempt records its start as before.
- */
 function rushDuringReportRollout(db: NonNullable<ReturnType<typeof adminClient>>): AttemptStartDeps["isRushed"] {
   return async (stored) => {
     const parent = stored.attempt.parentId;
     if (process.env.REPORT_V2_ENABLED !== "on" || !parent || !isClearlyRushed(stored)) return false;
     const { data, error } = await db.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle();
-    // A failed lookup throws into the start's own error boundary: the next read of the attempt tries again.
     if (error) throw error;
     return data?.parent_id === parent;
   };
@@ -53,7 +46,6 @@ function scheduleResultsEmail(db: NonNullable<ReturnType<typeof adminClient>>): 
   };
 }
 
-/** The deps, or null when the secret key is not set. */
 export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
   const db = adminClient();
   if (!db) return null;
@@ -69,7 +61,6 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
   };
 }
 
-/** The deps of a signed-in parent's start, or null when the secret key is not set. */
 export function parentStartServerDeps(): ParentStartV2Deps | null {
   const db = adminClient();
   const deps = assessmentV2ServerDeps();
@@ -109,10 +100,6 @@ function finishReportFamily(db: NonNullable<ReturnType<typeof adminClient>>): Fi
   };
 }
 
-/**
- * The claim deps, or null when the secret key is not set. After the response, send the results email
- * under the attempt's existing lease and then queue the Workbook 1 preview.
- */
 export function claimV2ServerDeps(origin: string): ClaimDeps | null {
   const db = adminClient();
   if (!db) return null;
@@ -136,7 +123,6 @@ export function claimV2ServerDeps(origin: string): ClaimDeps | null {
   };
 }
 
-/** The Auth identity may have proved its address before it has a family row. */
 export async function claimV2Session(): Promise<ClaimSession> {
   const { data: { user } } = await (await sessionClient()).auth.getUser();
   if (!user) return { parentId: null, emailVerified: false };
@@ -149,10 +135,6 @@ export async function claimV2Session(): Promise<ClaimSession> {
 
 type AdminDb = NonNullable<ReturnType<typeof adminClient>>;
 
-/**
- * The saved child's first name on a signed-in parent's own attempt (UNI-411), read only when the attempt is the parent's;
- * null when it is not, or on any error, so the resume page falls back to asking this device.
- */
 export async function ownedAttemptChildName(parentId: string, attemptId: string, db: AdminDb | null = adminClient()): Promise<string | null> {
   if (!db) return null;
   try {

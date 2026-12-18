@@ -109,8 +109,6 @@ interface SlotOutcome {
   label: string;
 }
 
-// The line of a photo that is not read because of a check. It is made from the report of the run:
-// a photo that is read later can take the page id, so only compare knows if the check counts.
 type KeptPhotoLine = (report: CompareWorkReport) => string;
 
 interface RunContext {
@@ -165,8 +163,6 @@ function validateExtractOptions(opts: ExtractFolderOptions): {
   return { readerA, readerB };
 }
 
-// Prepares every photo of the folder to learn its digest (the photos folder is the truth, also
-// with --limit). Only the selected photos (the first selectedCount) are written to photos/.
 async function scanPhotoFolder(opts: {
   photosDir: string;
   names: string[];
@@ -220,8 +216,6 @@ function withPhotoName(
   return entry ? { ...entry, photo, original_name: originalName } : undefined;
 }
 
-// Decides the run.json entry of one reader after its read. A failed read never replaces an older
-// valid reading; any other new result replaces the reader's old files of this digest.
 function settleSlot(opts: {
   ctx: RunContext;
   category: ShelterCategory;
@@ -266,9 +260,6 @@ function readerCall(ctx: RunContext, family: ReaderFamily, model: string | undef
   });
 }
 
-// Reads one photo. A reader with a valid reading for this digest is not run again unless --force.
-// The photo of a check whose record is there is never read again, also with --force. While any reader
-// runs, the page's old files wait in a private shelter folder; the record of a checked page stays.
 async function readOnePhoto(
   ctx: RunContext,
   photo: ReadyPhoto,
@@ -315,8 +306,6 @@ async function readOnePhoto(
     keepAsIs();
     return `${prefix} kept: multiple checked pages share this photo (${savedCheckRefs.join(", ")})${forceNote}`;
   }
-  // The photo of a saved check, or each photo of a checked page with no saved digest. Another photo
-  // that gives the id of a checked page is read like each other photo.
   const keptRefs = keptCheckedRefs(finalDir, checked);
   const checkedRef =
     savedCheckRefs[0] ?? refs.find((ref) => keptRefs.has(ref) && !checked.digests.pages.has(ref));
@@ -363,10 +352,8 @@ async function readOnePhoto(
   });
   let outcomeA: SlotOutcome;
   let outcomeB: SlotOutcome;
-  // Ctrl-C or a stop signal while a reader runs: put the old files of this page back, then stop.
   const onSignal = (signal: NodeJS.Signals): void => {
     try {
-      // First stop the readers, then put the files back: a reader must not see a restored record.
       killActiveReaders();
       shelter.close();
     } finally {
@@ -376,7 +363,6 @@ async function readOnePhoto(
   process.once("SIGINT", onSignal);
   process.once("SIGTERM", onSignal);
   try {
-    // Isolation rule: the readers run at the same time; results are written only after both finish.
     const [resA, resB] = await Promise.all([
       runA ? readerCall(ctx, ctx.readerA, ctx.opts.modelA, bytes) : Promise.resolve(null),
       runB ? readerCall(ctx, ctx.readerB, ctx.opts.modelB, bytes) : Promise.resolve(null),
@@ -412,7 +398,6 @@ function writeRunState(ctx: RunContext, metaA: ReaderMeta, metaB: ReaderMeta): v
   );
 }
 
-// Only selected, ready photos can refresh. With no readable input, pruning keeps every old page.
 function checkRetainedReadings(ctx: RunContext, scanned: ScannedPhoto[], selectedCount: number): Set<string> {
   const present = new Set<string>();
   const skipped = new Map<string, "too_small" | "limited">();
@@ -463,7 +448,6 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
 
   const workDir = prepareSafeOutputDir(opts.outDir, repoRoot);
   const finalDir = join(workDir, "final");
-  // Every note is read before the first write, so that a damaged one changes nothing.
   const notes = {
     manifest: readPhotosManifest(join(workDir, "photos")) ?? createEmptyManifest(),
     entriesA: loadRunEntries(join(workDir, "reader-a"), readerA),
@@ -486,7 +470,6 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
     slotDirB,
     ...notes,
   };
-  // A work folder belongs to one source key. Old readings under another key would stay as they are.
   const foreign = [...ctx.entriesA, ...ctx.entriesB].find(
     (e) => typeof e.source_ref === "string" && !e.source_ref.startsWith(`${opts.source}:`),
   );
@@ -510,7 +493,6 @@ export async function extractFolder(opts: ExtractFolderOptions): Promise<Extract
   writeSafeOutputFile(join(slotDirA, "reader.json"), `${JSON.stringify(metaA, null, 2)}\n`, repoRoot);
   writeSafeOutputFile(join(slotDirB, "reader.json"), `${JSON.stringify(metaB, null, 2)}\n`, repoRoot);
 
-  // An empty or unreadable photos folder (a wrong --photos path) never deletes earlier work.
   let removedPhotos: RemovedPhotoReport[] = [];
   if (presentDigests.size > 0) {
     ctx.checked = loadCheckedPages(finalDir);

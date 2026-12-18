@@ -8,9 +8,6 @@ import {
 import { isValidPreparedFileName, preparedFileNameForHash, resolveSafeChildPath } from "./prepare";
 import type { PhotoRunEntry, ReaderMeta, ReadRunReport } from "./read";
 
-// The two notes of a reader folder, for extract and compare: reader.json (which reader it is) and
-// run.json (which photo gave which page id and which reading file). Null only when no file is there.
-
 const READER_FILE = "reader.json";
 const RUN_FILE = "run.json";
 export const READER_NOTE_FILES: ReadonlySet<string> = new Set([READER_FILE, RUN_FILE]);
@@ -22,7 +19,6 @@ const RUN_STATUSES: ReadonlySet<unknown> = new Set(["ok", "invalid", "refused", 
 const SHA256_HEX_RE = /^[0-9a-f]{64}$/;
 const PREPARED_NAME_RE = /^[0-9a-f]{12}\.jpg$/;
 
-// A family that this kit does not know stays: compare sends its pages to a person, and extract refuses it.
 function parseReaderMeta(raw: unknown): ReaderMeta {
   if (!isPlainObject(raw) || typeof raw.family !== "string" || raw.family === "") {
     throw new Error("the reader has no model family");
@@ -34,7 +30,6 @@ function isTextOrAbsent(value: unknown): boolean {
   return value === undefined || typeof value === "string";
 }
 
-// The notes of a reading can stop a page, so notes in a wrong form never count as no notes.
 function hasNotes(raw: Record<string, unknown>): boolean {
   const { notes = [], note_details: details = [] } = raw;
   return (
@@ -45,7 +40,6 @@ function hasNotes(raw: Record<string, unknown>): boolean {
   );
 }
 
-// A .json file of the reader folder that is not one of its notes.
 function isReadingFileName(slotDir: string, name: string): boolean {
   return (
     resolveSafeChildPath(slotDir, name) !== null && name.endsWith(".json") && !READER_NOTE_FILES.has(name.toLowerCase())
@@ -77,8 +71,6 @@ function parseRunReport(raw: unknown): ReadRunReport {
   return raw as unknown as ReadRunReport;
 }
 
-// The page id in a reading file. Null when the file is missing or holds no page id: extract reads
-// the photo again, and compare stops on a reading that is not a record.
 function readingRef(filePath: string): string | null {
   const bytes = readRegularFileIfExists(filePath);
   if (bytes === null) return null;
@@ -90,8 +82,6 @@ function readingRef(filePath: string): string | null {
   }
 }
 
-// Each entry has files of its own (some disks see one file in names that differ only in letter
-// case), and the page id of its reading.
 function checkRunLinks(slotDir: string, photos: readonly PhotoRunEntry[]): void {
   const owners = new Map<string, number>();
   photos.forEach((entry, index) => {
@@ -126,8 +116,6 @@ export interface ReaderNotes {
   run: ReadRunReport | null;
 }
 
-// A damaged note, or one with wrong links, is an error that names the file: the run would pair a
-// reading with another photo, remove the file of another entry, or write over the note.
 export function loadReaderNotes(slotDir: string): ReaderNotes {
   const runPath = join(slotDir, RUN_FILE);
   const metaPath = join(slotDir, READER_FILE);

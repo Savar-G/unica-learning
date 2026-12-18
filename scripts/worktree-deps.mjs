@@ -1,14 +1,4 @@
 #!/usr/bin/env node
-/**
- * Lockfile-hashed worktree `node_modules` reuse and serialized `npm ci` guard.
- *
- * Prevents concurrent worktrees from triggering parallel `npm ci` disk storms:
- *  - Default / `--hook` (wired into `.githooks/post-checkout`): if `node_modules` is missing or a stale symlink,
- *    reuses a sibling worktree's real `node_modules` via symlink when the recorded install and the current runtime match. Never runs
- *    network installs or fails `git checkout`.
- *  - `--install` (`npm run worktree:deps`): tries sibling reuse first; if none matches, acquires an atomic lock in the
- *    shared `.git` common dir so at most one `npm ci` runs at a time, re-checking siblings after waiting.
- */
 import { createHash } from "node:crypto";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";
@@ -110,7 +100,6 @@ function clearIfStaleLock(lockDir, staleMs = STALE_LOCK_MS) {
       return true;
     }
   } catch {
-    // Lock disappeared concurrently.
   }
   return false;
 }
@@ -142,7 +131,7 @@ export function withDirLock(lockDir, fn, { pollMs = 250, timeoutMs = 600_000, st
 }
 
 function defaultInstall(cwd) {
-  // Windows ships npm as a command script, which spawnSync cannot execute directly.
+  // External (Windows / Node.js): Windows ships npm as a .cmd script, which spawnSync cannot execute directly without cmd.exe.
   const args = ["ci", "--no-audit", "--no-fund"];
   const options = { cwd, stdio: "inherit" };
   const res = process.platform === "win32"
@@ -165,15 +154,13 @@ export function ensureWorktreeDeps(targetDir, {
   const nmPath = join(targetDir, "node_modules");
   const siblings = () => typeof candidates === "function" ? candidates() : candidates ?? listSiblingWorktrees(targetDir);
   const check = () => {
-    // Re-read both the target and donors after waiting for the shared installation lock.
     const targetHash = lockfileHash(targetDir);
     if (!targetHash) return { action: "noop", reason: "no-lockfile" };
     const existing = lstatSync(nmPath, { throwIfNoEntry: false });
     if (existing?.isDirectory()) {
       if (matchesInstall(nmPath, targetHash)) return { action: "noop", reason: "already-installed" };
-      // A checkout hook never removes or overwrites a real dependency directory.
       if (!install) return { action: "skipped", reason: "unverified-install" };
-      // npm ci empties a real directory before installing. Don't interrupt another checkout's tests.
+      // External (npm ci): npm ci empties node_modules in place before reinstalling, which would break sibling worktrees linked to it.
       const real = realpathSync(nmPath);
       const borrowers = siblings().filter(dir => {
         const link = join(dir, "node_modules");
@@ -187,7 +174,6 @@ export function ensureWorktreeDeps(targetDir, {
         const target = safeRealpath(nmPath);
         if (target === join(dirname(target), "node_modules") && lockfileHash(dirname(target)) === targetHash) {
           if (matchesInstall(target, targetHash)) return { action: "noop", reason: "already-linked", target };
-          // Keep pre-upgrade links usable until the explicit refresh, but never offer one as a donor.
           if (!install && existsSync(join(target, ".package-lock.json")) && !existsSync(join(target, STAMP))) {
             return { action: "skipped", reason: "unverified-install" };
           }
@@ -203,7 +189,6 @@ export function ensureWorktreeDeps(targetDir, {
       }
       if (!install) return { action: "skipped", reason: existing ? "detached-link" : "no-matching-donor" };
     }
-    // Invalidate any old receipt before npm touches the directory, even if it later fails.
     const stamp = join(nmPath, STAMP);
     rmSync(stamp, { force: true });
     installFn(targetDir);
@@ -211,7 +196,6 @@ export function ensureWorktreeDeps(targetDir, {
     writeFileSync(stamp, JSON.stringify(installIdentity(nmPath, targetHash)) + "\n", { flag: "wx" });
     return { action: "installed", lockHash: targetHash };
   };
-  // Donor selection and linking must be atomic with respect to the installer's borrower check.
   const shared = lockDir ?? join(gitCommonDir(targetDir) ?? targetDir, "unica-npm-ci.lock");
   return withDirLock(shared, check, {
     pollMs, timeoutMs,

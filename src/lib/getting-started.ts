@@ -1,4 +1,3 @@
-/** Shared parent instructions for onboarding emails and the future welcome guide (#967). */
 export const GETTING_STARTED_HABITS = [
   "Pick the same time each day.",
   "Let your child try alone first.",

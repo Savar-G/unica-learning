@@ -4,7 +4,6 @@ import { createRoot } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { StartTestVisit, VisitTags } from "@/components/visit-tags";
 
-// /start opening (the referral code and the ad test's first step) on /start, the referral page and /start/test, UNI-333.
 const state = vi.hoisted(() => ({ path: "/start", order: [] as string[], capture: vi.fn(), step: vi.fn(), keepVisit: vi.fn() }));
 vi.mock("next/navigation", () => ({ usePathname: () => state.path }));
 vi.mock("@/lib/ad-tags", () => ({ getAdTags: () => null }));

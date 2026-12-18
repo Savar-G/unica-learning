@@ -7,9 +7,7 @@ import { GETTING_STARTED_HABITS, NEXT_WORKBOOK } from "@/lib/getting-started";
 import { GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL } from "@/lib/getting-started-video";
 import { parentNoticeEmail, type ParentNoticeEmail } from "@/lib/parent-notice-email";
 
-/** The emails an admin previews and sends from the card's panel. */
 export type WorkbookNoticeKind = "welcome" | "ready" | "dispatch";
-/** Every kind in the send ledger: plan_start goes out when the free month starts, not from the panel. */
 export type WorkbookEmailKind = WorkbookNoticeKind | "plan_start";
 export type WorkbookEmailStatus = "pending" | "sending" | "sent" | "failed" | "unknown" | "skipped";
 export type WorkbookDelivery = { method: "hand" } | { method: "mail"; carrier: string; trackingNumber: string; trackingUrl: string };
@@ -28,7 +26,6 @@ export interface WorkbookEmailRecord {
 
 const clean = (v: unknown, max: number) => typeof v === "string" && v.trim().length <= max && !/[\x00-\x1f\x7f]/.test(v) ? v.trim() : null;
 
-/** A mail dispatch needs tracking. Hand delivery never carries stale mail details. */
 export function workbookDelivery(value: unknown): WorkbookDelivery | null {
   if (!value || typeof value !== "object") return null;
   const d = value as Record<string, unknown>;
@@ -46,14 +43,12 @@ export function workbookDelivery(value: unknown): WorkbookDelivery | null {
   return { method: "mail", carrier, trackingNumber, trackingUrl };
 }
 
-/** An abandoned send can have reached the provider. It never becomes retryable. */
 export function shownWorkbookEmailStatus(r: Pick<WorkbookEmailRecord, "status" | "claimed_at">, now: number): WorkbookEmailStatus {
   return r.status === "sending" && r.claimed_at && now - Date.parse(r.claimed_at) >= 10 * 60_000 ? "unknown" : r.status;
 }
 
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
-/** Only code-owned account routes become links. Visible approved words remain unchanged. */
 const paragraphHtml = (s: string) => esc(s).replace(/https:\/\/unicalearning\.com\/account(?:\/(?:schedule|scan|feedback|plan))?(?=[.,\s]|$)/g,
   (url) => `<a href="${url}" style="color:#0c0c0e">${url}</a>`).replaceAll("\n", "<br>");
 
@@ -70,19 +65,10 @@ function onboardingParagraph(s: string, video: string, booking = ""): string {
   return paragraphHtml(s);
 }
 
-/**
- * The billing terms the welcome states (F6, 2026-12-11). `free_month`: a card saved under the old free-month offer, which
- * those families keep (2026-12-08). `paid`: the approved January card-saved wording, amounts in cents of `currency`;
- * `stMatthews` adds the verified 50% first-month discount sentence.
- */
 export type WelcomeTerms =
   | { kind: "free_month" }
   | { kind: "paid"; currency: "CAD" | "USD"; firstCents: number; monthlyCents: number; stMatthews?: boolean };
 
-/**
- * Every card saved so far went through the first-month-free checkout (priceWithOffer, src/lib/site.ts), so the welcome
- * keeps that promise unless a caller gives the January paid terms. The January paid checkout passes its stored terms.
- */
 export const OLD_OFFER_TERMS: WelcomeTerms = { kind: "free_month" };
 
 const ACCOUNT_URL = "https://unicalearning.com/account";
@@ -95,11 +81,6 @@ function welcomeBilling(terms: WelcomeTerms): string {
   return `Your card is saved. You weren't charged when you added it. Your first payment is ${money(terms.firstCents, terms.currency)}, charged when we confirm your first workbook has arrived. After that, it's ${money(terms.monthlyCents, terms.currency)} a month.${terms.stMatthews ? " Your first payment includes your 50% St. Matthew's discount." : ""}`;
 }
 
-/**
- * The welcome after a saved card (E16), the ready notice (E17) and the dispatch notice (E18), in the approved one-button
- * format (2026-12-11). The founders send all three. A mail dispatch with a tracking link has "Track the workbook"; a hand
- * delivery, or mail without a tracking link, has "Open Scan pages" and keeps the carrier and tracking number as text.
- */
 export function workbookEmail(p: { parentName: string | null; childName: string; kind: WorkbookNoticeKind; workbookNumber: number; delivery: WorkbookDelivery | null; terms?: WelcomeTerms }): ParentNoticeEmail {
   const ready = p.kind === "ready";
   const delivery = workbookDelivery(p.delivery);
@@ -145,13 +126,7 @@ export function workbookEmail(p: { parentName: string | null; childName: string;
   });
 }
 
-/**
- * The confirmation when a family's free month starts (card network rules: price, billing terms and how to cancel, sent
- * at enrolment). `firstCharge` is already formatted in the family's time zone. `marking`: automatic marking is open for this
- * child when the email is made (src/lib/scan-marking-access.ts). Without it, step 3 promises no marks and no "Explain this
- * problem", and says the marks come later, as the scan page does. `explain`: "Explain this problem" can give an explanation
- * (explanationAvailable); without it, step 3 keeps the marks and drops its Explain sentence.
- */
+// External (Card network rules): free-trial enrollment requires disclosing recurring price, billing terms, and cancellation steps.
 export function planStartEmail(p: { parentName: string; childName: string; grade: number; price: number; firstCharge: string; marking: boolean; explain: boolean; sharedWindow?: boolean; free?: boolean; reminder?: boolean }) {
   const video = GETTING_STARTED_VIDEO_URL;
   const booking = safeBookingUrl(BOOKING_URL);

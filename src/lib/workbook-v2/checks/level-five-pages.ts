@@ -10,16 +10,10 @@ import { REFERENCE_LABEL_GAP, referenceMathTextLeft } from "../layout/reference-
 import { PRINTED_ROLES } from "../type-roles";
 import { bottom, EPSILON, near, right } from "./rects";
 
-// In the Level 5 reference, the expression advance ends 4 pt before the equals
-// on sums, and 4.85 pt before it on stacked rewrites. The compact printed
-// equals-to-outline gap measured 4.85 pt at 1440 dpi.
 const EXPRESSION_GAP = 4;
 const REWRITE_EXPRESSION_GAP = 4.85;
 const VISIBLE_BOX_GAP = 4.85;
-// Equal clear gaps on the fitted reference rows, within one pixel at 144 dpi.
 const ROW_GAP_TOLERANCE = 0.5;
-// The reference's 4.3–6.4 pt visible label clearance comes from a 4 pt
-// gap between the model rectangles of the label and the expression.
 const LABEL_GAP = 4;
 const STORY_BOTTOM = 699.14;
 

@@ -1,12 +1,7 @@
 import { ladderPosition } from "@/lib/workbook-v2-bank/level-names";
 
-/** One page in the report's "Printed workbooks" picture. `a/b` with no spaces prints as a stacked fraction. */
 export type SampleWorksheet = { title: string; example: string; exercises: readonly string[] };
 
-/**
- * Two pages for each level a report can start in: the back page, then the front one (UNI-428). Made-up questions of the
- * kind the level teaches, separate from the child's own workbook and its preview.
- */
 export const REPORT_SAMPLE_WORKSHEETS: Readonly<Record<string, readonly [SampleWorksheet, SampleWorksheet]>> = {
   "2": [
     { title: "Subtracting with borrowing", example: "83 − 46 = 37", exercises: ["54 − 27", "71 − 38", "62 − 29", "45 − 18", "92 − 57", "73 − 56", "81 − 49", "60 − 34", "57 − 28"] },
@@ -49,7 +44,6 @@ export const REPORT_SAMPLE_WORKSHEETS: Readonly<Record<string, readonly [SampleW
 const FALLBACK_SAMPLE_LEVEL = 3;
 const SAMPLE_LEVELS = Object.keys(REPORT_SAMPLE_WORKSHEETS).map(Number).sort((a, b) => a - b);
 
-/** Use the nearest lower sample for higher levels. Unknown levels and starts below the samples keep the Level 3 fallback. */
 export function reportSampleWorksheets(levelName: string): readonly [SampleWorksheet, SampleWorksheet] {
   const place = ladderPosition(levelName) ?? FALLBACK_SAMPLE_LEVEL;
   const level = SAMPLE_LEVELS.findLast((one) => one <= place) ?? FALLBACK_SAMPLE_LEVEL;

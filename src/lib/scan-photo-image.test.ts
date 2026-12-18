@@ -44,7 +44,6 @@ describe("scan photo normalization", () => {
     }
   });
   it("reads a small code that the whole photo's read misses, in a zoomed crop, and still refuses another host's (#912)", async () => {
-    // A soft photo of a sheet with a small code low on the left, as a phone takes it.
     const photo = async (url: string) => {
       const sheet = blankPage(1275, 1650);
       drawPrintedContent(sheet);
@@ -93,8 +92,6 @@ describe("scan photo normalization", () => {
   }, 25_000);
 
   it("keeps looking when the first code it reads is not a page link, and finds the page's own small code low on the left", async () => {
-    // A real photo (2026-11-14) gave a whole-photo read that was no page link; the search stopped there and refused the
-    // photo, though its own code read at once in a crop. Disproved if this photo is refused for its code.
     const sheet = blankPage(1275, 1650);
     drawPrintedContent(sheet);
     drawQr(sheet, { x: 90, y: 1513, width: 87, height: 87 }, `https://unicalearning.com/tutor/p/${token}`);
@@ -106,7 +103,6 @@ describe("scan photo normalization", () => {
     expect((await normalizeScanPhoto(bytes)).token).toBe(token);
   });
   it("splits an open book's two pages into two page photos, each with only its own code, and leaves one page alone (#915)", async () => {
-    // A sheet whose code sits where the template prints it: a 0.0572-wide symbol centred 0.114 from the left edge.
     const sheet = (name: string) => {
       const page = blankPage(1275, 1650);
       drawPrintedContent(page);
@@ -119,19 +115,16 @@ describe("scan photo normalization", () => {
     photographed(sheet("spreadRightPage002"), { width: 2600, height: 1700 }, place(1310), { onto: photo });
     const spread = await normalizeScanPhoto(await rasterSharp(photo).jpeg({ quality: 90 }).toBuffer());
     expect(spread.spread?.map((p) => p.token)).toEqual(["spreadLeftPage0001", "spreadRightPage002"]);
-    // Each page photo shows one code: read again, it is that page and no spread.
     for (const [i, page] of spread.spread!.entries()) {
       const again = await normalizeScanPhoto(page.bytes);
       expect(again.token).toBe(["spreadLeftPage0001", "spreadRightPage002"][i]);
       expect(again.spread).toBeNull();
     }
-    // One page alone, and a sheet lying a little off another (not a page width away), are not spreads.
     const single = photographed(sheet("spreadLeftPage0001"), { width: 1400, height: 1700 }, place(110), { background: 200 });
     expect((await normalizeScanPhoto(await rasterSharp(single).jpeg({ quality: 90 }).toBuffer())).spread).toBeNull();
     const stacked = photographed(sheet("spreadRightPage002"), { width: 2000, height: 1700 }, place(90), { background: 200 });
     photographed(sheet("spreadLeftPage0001"), { width: 2000, height: 1700 }, place(600), { onto: stacked });
     expect((await normalizeScanPhoto(await rasterSharp(stacked).jpeg({ quality: 90 }).toBuffer())).spread).toBeNull();
-    // With narrow clipping at the two binding edges, the measured inset marks remain in view.
     const narrow = { width: 2290, height: 1700 };
     const inset = photographed(sheet("spreadLeftPage0001"), narrow, place(-55), { background: 200 });
     photographed(sheet("spreadRightPage002"), narrow, place(1165), { onto: inset });
@@ -166,13 +159,11 @@ describe("scan photo normalization", () => {
       return page;
     };
     const place = (x: number) => [{ x, y: 80 }, { x: x + 1180, y: 80 }, { x: x + 1180, y: 80 + 1527 }, { x, y: 80 + 1527 }];
-    // The left page whole and a quarter of the right page, its code in view: one photo, of the left page.
     const sliver = photographed(sheet("spreadLeftPage0001"), { width: 1610, height: 1700 }, place(90), { background: 200 });
     photographed(sheet("spreadRightPage002"), { width: 1610, height: 1700 }, place(1310), { onto: sliver });
     const one = await normalizeScanPhoto(await rasterSharp(sliver).jpeg({ quality: 90 }).toBuffer());
     expect(one.spread).toBeNull();
     expect(one.token).toBe("spreadLeftPage0001");
-    // The right page turned 8 degrees about its foot at the spine: its top reaches over the cut, so the first readable page is kept without splitting.
     const turn = (corners: { x: number; y: number }[], about: { x: number; y: number }, degrees: number) => {
       const a = (degrees * Math.PI) / 180, c = Math.cos(a), s = Math.sin(a);
       return corners.map((p) => ({ x: about.x + (p.x - about.x) * c - (p.y - about.y) * s, y: about.y + (p.x - about.x) * s + (p.y - about.y) * c }));

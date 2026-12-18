@@ -1,33 +1,12 @@
-// The one wording table of the v2 parent report and its email (UNI-365, spec "Pre-written text"). Every sentence the
-// page or the email shows comes from here: a fixed string, or a template whose [slots] are filled by `fillWording`
-// (./fill.ts) with typed values. Nothing else writes report text, and no AI writes it at report time.
-//
-// Source: round 8 v11 (the design source of "What the parent sees") and the spec's "Email" section. `source` says
-// where each line comes from: "v11" (as on the v11 page), "spec" (the spec's words, not drawn on v11), or "new" (a
-// line neither has, added so a state is complete). Cedric approves the table on the review page.
-//
-// Slot names and what they hold are in SLOT_TYPES (./slots.ts). Grade and level slots hold the whole label ("Grade 6",
-// "Secondary 3", "Calc 1"), so a Calc level never reads as "Grade Calc 1".
-//
-// States (spec "State matrix", "Which sections each state shows", "Email"). A report state has four independent parts:
-// the status (placed, early sign, Clear), how the working level compares with the school grade (at, behind, ahead; a
-// Clear result has none), the rushed modifier (not rushed, rushed, rushed and seen anyway; never with Clear) and the
-// start modifier (a new start, a start already written, or a child who already has a plan). Each line says in which
-// states it may show (`states`, a union of rules; a rule leaves out a part to mean any value) and where (`on`).
-
-/** The result's status. */
 export const STATUSES = ["placed", "early", "clear"] as const;
 export type ReportStatus = (typeof STATUSES)[number];
 
-/** How the working level compares with the school grade. A Clear result has no comparison. */
 export const GRADE_FITS = ["at", "behind", "ahead"] as const;
 export type GradeFit = (typeof GRADE_FITS)[number];
 
-/** The rushed modifier: not rushed, the rushed card, or rushed and the parent chose "See this result anyway". */
 export const RUSH_STATES = ["none", "rushed", "seenAnyway"] as const;
 export type RushState = (typeof RUSH_STATES)[number];
 
-/** The start modifier: a new start, a start already written (no book or plan), or a child who already has a plan. */
 export const START_STATES = ["new", "written", "hasPlan"] as const;
 export type StartState = (typeof START_STATES)[number];
 
@@ -39,7 +18,6 @@ export interface ReportState {
   readonly clearWaitlist?: boolean;
 }
 
-/** Every state a report can be in. Clear has no grade comparison and is never rushed. */
 export const REPORT_STATES: readonly ReportState[] = [
   ...(["placed", "early"] as const).flatMap((status) =>
     GRADE_FITS.flatMap((fit) => RUSH_STATES.flatMap((rush) => START_STATES.map((start) => ({ status, fit, rush, start }))))),
@@ -47,10 +25,8 @@ export const REPORT_STATES: readonly ReportState[] = [
   { status: "clear", fit: null, rush: "none", start: "new", clearWaitlist: true },
 ];
 
-/** The states an email is sent in: once, when the attempt finishes, so never after "See this result anyway". */
 export const EMAIL_STATES: readonly ReportState[] = REPORT_STATES.filter((state) => state.rush !== "seenAnyway");
 
-/** Which states a line shows in: each part left out means any value. */
 export interface StateRule {
   readonly status?: readonly ReportStatus[];
   readonly fit?: readonly GradeFit[];
@@ -59,7 +35,6 @@ export interface StateRule {
   readonly clearWaitlist?: boolean;
 }
 
-/** Words for each part of a state, for the review page. */
 export const STATE_PART_LABELS = {
   status: { placed: "Placed", early: "Early sign", clear: "Clear" },
   fit: { at: "at grade", behind: "behind", ahead: "ahead" },
@@ -67,7 +42,6 @@ export const STATE_PART_LABELS = {
   start: { new: "new start", written: "start already written", hasPlan: "already has a plan" },
 } as const;
 
-/** "Early sign, behind, rushed, seen anyway, already has a plan". */
 export function stateLabel(state: ReportState): string {
   const parts: string[] = [STATE_PART_LABELS.status[state.status]];
   if (state.fit) parts.push(STATE_PART_LABELS.fit[state.fit]);
@@ -96,36 +70,24 @@ export const SECTION_LABELS: Readonly<Record<WordingSection, string>> = {
 export interface WordingEntry {
   readonly text: string;
   readonly section: WordingSection;
-  /** Where it shows: on the page, in the email, or both. */
   readonly on: "page" | "email" | "both";
-  /** The states it may show in: any one of these rules. */
   readonly states: readonly StateRule[];
   readonly source: "v11" | "spec" | "new";
-  /** When the line shows within those states, for the review page and the page ticket. */
   readonly when?: string;
 }
 
 const NOT_CARD = ["none", "seenAnyway"] as const;
 const MEASURED = ["placed", "early"] as const;
 
-/** Every state, the rushed card too. */
 const EVERY: StateRule = {};
-/** The report itself, Clear included: every state but the rushed card. */
 const REPORT: StateRule = { rush: NOT_CARD };
-/** A measured level (placed or early sign), already has a plan included. */
 const PLACED: StateRule = { status: MEASURED, rush: NOT_CARD };
-/** A measured level with a Workbook 1 being started: no book or plan yet. */
 const STARTING: StateRule = { ...PLACED, start: ["new", "written"] };
 const at = (fit: GradeFit[], rule: StateRule = PLACED): StateRule => ({ ...rule, fit });
-/** Section 3 (the road): a measured level, hidden when the child already has a plan (spec v18.1: the saved start is
- * where the level began, so a path from it would count finished topics). */
 const ROAD: StateRule = STARTING;
-/** The rushed card. */
 const CARD: StateRule = { status: MEASURED, rush: ["rushed"] };
 const CLEAR: StateRule = { status: ["clear"] };
 const CLEAR_WAITLIST: StateRule = { ...CLEAR, clearWaitlist: true };
-/** The states whose Start Plan joins the workbook waitlist: a Workbook 1 being started, and a verified Level 8 Clear,
- * which reads like any other report (decision 2026-12-12). */
 const WAITLIST = [STARTING, CLEAR_WAITLIST];
 const RUSHED_RESULT = "[child] answered a lot of questions very quickly, so this result may not show what they really know.";
 
@@ -133,7 +95,6 @@ const entry = <T extends string>(text: T, section: WordingSection, states: State
   ({ text, section, on, states: Array.isArray(states) ? states : [states as StateRule], source, ...(when ? { when } : {}) }) as const;
 
 export const WORDING = {
-  // Header and top bar
   "header.title": entry("[child]'s math report", "header", EVERY, "v11"),
   "header.schoolGrade": entry("School grade: [S], [region]", "header", EVERY, "v11"),
   "header.resultsFrom": entry("Results from: [testDate]", "header", EVERY, "v11", "The only date on the report."),
@@ -143,7 +104,6 @@ export const WORDING = {
   "header.topReport": entry("[child]'s report", "header", EVERY, "spec"),
   "header.topHelp": entry("Help", "header", EVERY, "spec"),
 
-  // 1. Where [child] is
   "where.title": entry("Where [child] is", "where", REPORT, "v11"),
   "where.label": entry("Math placement", "where", CLEAR, "v11"),
   "where.startLabel": entry("Starts at", "where", PLACED, "new"),
@@ -168,7 +128,6 @@ export const WORDING = {
   "where.clearGap": entry("The report also shows a gap in [W] work.", "where", CLEAR, "new", "The first recorded gap below the tested ceiling.", "email"),
   "where.higherSoon": entry("Higher levels are coming soon.", "where", CLEAR, "new", "Only for a current result on the current live range.", "both"),
 
-  // 2. What the test found
   "found.title": entry("What the test found", "found", REPORT, "v11"),
   "found.strong": entry("[child]'s strengths", "found", REPORT, "spec", "Column heading, with no topic count (Cedric, 2026-12-05)."),
   "found.work": entry("What [child] needs to work on", "found", REPORT, "spec", "Column heading, with no topic count (Cedric, 2026-12-05)."),
@@ -203,7 +162,6 @@ export const WORDING = {
   "found.causeNotChecked": entry("The test didn't get far enough to check the skills underneath.", "found", PLACED, "spec", "Root cause not checked, no gaps.", "both"),
   "found.emptyWork": entry("Nothing the test checked needs work.", "found", REPORT, "v11"),
 
-  // 3. Where [child] can get to
   "reach.title": entry("Where [child] can get to", "reach", ROAD, "v11"),
   "reach.head": entry("[child]'s road to [G]: [topics].", "reach", ROAD, "spec", "Cedric's wording (2026-12-05). [G] as the goal; [topics]: the topics the steps cover (the ones counted for M). Hidden when planning failed."),
   "reach.goalMonths": entry("In about [months], [child] can master [W] and move on to [G].", "reach", ROAD, "spec"),
@@ -232,7 +190,6 @@ export const WORDING = {
   "reach.nextLevel": entry("Then on to the next level", "reach", ROAD, "spec", "A level with no live snapshot ends the list."),
   "reach.curriculum": entry("See the full curriculum →", "reach", ROAD, "v11"),
 
-  // 4. Next step
   "next.band": entry("Next step", "next", REPORT, "v11"),
   "next.head": entry("Ready to start [child]'s learning program?", "next", WAITLIST, "v11"),
   "next.start": entry("Start [child]'s Plan", "next", WAITLIST, "spec", "Also the small button in the top bar when the plan is available."),
@@ -245,7 +202,6 @@ export const WORDING = {
   "next.clearButton": entry("Book a call", "next", CLEAR, "v11", "The main button of the Clear email too. A Level 8 Clear page uses the usual call line instead.", "both"),
   "next.dashboard": entry("Continue in [child]'s dashboard", "next", { rush: NOT_CARD, start: ["hasPlan"] }, "spec", "Clear shows it as a link only when a v2 book exists."),
 
-  // 5. What's included every month
   "included.title": entry("What's included every month", "included", WAITLIST, "v11"),
   "included.workbooks": entry("Printed workbooks", "included", WAITLIST, "v11"),
   "included.workbooksText": entry("A new one every 2 weeks, mailed home.", "included", WAITLIST, "v11"),
@@ -261,7 +217,6 @@ export const WORDING = {
   "included.dashboard": entry("Your parent dashboard", "included", WAITLIST, "v11"),
   "included.dashboardText": entry("See [child]'s progress over time, page by page.", "included", WAITLIST, "v11"),
 
-  // 6. [child]'s full results
   "full.title": entry("[child]'s full results", "full", REPORT, "v11"),
   "full.lead": entry("Every question [child] answered, by level and topic.", "full", REPORT, "v11"),
   "full.open": entry("View [child]'s full results", "full", REPORT, "v11"),
@@ -282,20 +237,17 @@ export const WORDING = {
   "full.quick": entry("Quick", "full", REPORT, "spec", "Only when timing supports it."),
   "full.strong": entry("Strong", "full", REPORT, "v11", "Never 'mastered' for a topic the test only asked in its rows."),
 
-  // Rushed card
   "rushed.title": entry("One quick note", "rushed", CARD, "v11"),
   "rushed.body": entry(`${RUSHED_RESULT} A retake usually gives a clearer picture.`, "rushed", CARD, "v11", "On the rushed card. In the email, only while a retake is available.", "both"),
   "rushed.bodyNoRetake": entry(RUSHED_RESULT, "rushed", CARD, "new", "In the rushed email after the one retake has been used.", "email"),
   "rushed.retake": entry("Retake the test", "rushed", CARD, "v11", "Only while a retake is available.", "both"),
   "rushed.seeAnyway": entry("See this result anyway", "rushed", CARD, "v11"),
 
-  // Footer and print
   "footer.line": entry("© [year] Unica Learning · unicalearning.com", "footer", EVERY, "v11", "The year of the copyright notice, not a date about the child."),
   "footer.printPage1": entry("Page 1 of 2 · the next step and what's included are on page 2", "footer", STARTING, "v11", "Print only."),
   "footer.printOnline": entry("Full results are online", "footer", REPORT, "v11", "Print only."),
   "footer.printAppendix": entry("Every topic on [child]'s path", "footer", PLACED, "v11", "Print appendix title."),
 
-  // Email (spec "Email"; it reuses the page's sentences above where they match)
   "email.subject": entry("[child]'s math results are ready", "email", { rush: ["none"] }, "spec", undefined, "email"),
   "email.subjectRushed": entry("[child]'s math results: one quick note", "email", { rush: ["rushed"] }, "spec", undefined, "email"),
   "email.greeting": entry("Hi [parent],", "email", EVERY, "new", undefined, "email"),
@@ -320,7 +272,6 @@ const matches = (rule: StateRule, state: ReportState) =>
   (!rule.start || rule.start.includes(state.start)) &&
   (rule.clearWaitlist === undefined || rule.clearWaitlist === Boolean(state.clearWaitlist));
 
-/** Whether `key` may show in `state` on the page or in the email. */
 export function wordingShows(key: WordingKey, state: ReportState, medium: "page" | "email"): boolean {
   const e: WordingEntry = WORDING[key];
   if (e.on !== "both" && e.on !== medium) return false;
@@ -328,12 +279,6 @@ export function wordingShows(key: WordingKey, state: ReportState, medium: "page"
   return e.states.some((rule) => matches(rule, state));
 }
 
-/**
- * The email, top to bottom (spec "Email", "Order in every email"): the subject, the greeting, the headline, the grade
- * comparison right after it (or the top result explanation, or the rushed line), the other lines, the main button, its links, the
- * one call line and the reason. A key is listed once; lines of one place are alternatives, at most one of them shows.
- * Every key that may show in an email is here, and nothing else (a test checks both).
- */
 export const EMAIL_ORDER = [
   "email.subject", "email.subjectRushed",
   "email.greeting", "email.greetingNoName",
@@ -352,10 +297,6 @@ export const EMAIL_ORDER = [
   "email.reason",
 ] as const satisfies readonly WordingKey[];
 
-/**
- * The keys that may show in `state` on the page or in the email. The page's keys come in table order; the email's in
- * the email's order (EMAIL_ORDER). Pass retake availability to select the rushed email's body and actions.
- */
 export function wordingFor(state: ReportState, medium: "page" | "email", facts?: Pick<EmailFacts, "retakeAvailable">): WordingKey[] {
   const keys: readonly WordingKey[] = medium === "email" ? EMAIL_ORDER : WORDING_KEYS;
   const shown = keys.filter((key) => wordingShows(key, state, medium));
@@ -365,26 +306,16 @@ export function wordingFor(state: ReportState, medium: "page" | "email", facts?:
     : shown.filter((key) => key !== "rushed.body" && key !== "rushed.retake");
 }
 
-/** The email's main button and the links under it. */
 export interface EmailActions {
   readonly button: WordingKey;
   readonly links: readonly WordingKey[];
 }
 
-/** What the email's actions depend on beyond the state. */
 export interface EmailFacts {
-  /** The test's one finished retake is still unused (spec "Rushed and retake"). */
   readonly retakeAvailable: boolean;
-  /** The child has a v2 book. A pending v1 card, v1 books or a plan alone is not one. */
   readonly v2Book: boolean;
 }
 
-/**
- * The email's main button and links (spec "Email"), or null for a state that sends no email. Rushed: "Retake the test",
- * then "See the report"; with no retake left, "See the report" alone. Clear: "Book a call", then "See [child]'s report",
- * and the dashboard only when a v2 book exists. Already has a plan: "See the report", with no Workbook 1 line and no
- * call line. Otherwise "See [child]'s report".
- */
 export function emailActions(state: ReportState, facts: EmailFacts): EmailActions | null {
   if (state.rush === "seenAnyway") return null;
   if (state.rush === "rushed") return facts.retakeAvailable ? { button: "rushed.retake", links: ["email.buttonPlain"] } : { button: "email.buttonPlain", links: [] };

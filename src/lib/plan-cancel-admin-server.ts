@@ -12,7 +12,6 @@ export async function openFamilyCancels(admin: AdminSession, parent: string) {
   return data ?? [];
 }
 
-/** Reads only. The service-only close checks the parent and operation again under their locks. */
 export async function checkOpenCancel(db: SupabaseClient<Database>, client: Stripe, parent: string, operation: string, now = Date.now()) {
   const { data: row, error } = await db.from("plan_control_operations").select("id,parent_id,card_setup_id,created_at")
     .eq("parent_id", parent).eq("id", operation).eq("kind", "cancel").eq("state", "open").maybeSingle();
@@ -25,7 +24,6 @@ export async function checkOpenCancel(db: SupabaseClient<Database>, client: Stri
   try {
     const plans = (await customerSubscriptions(client, card.data.stripe_customer_id, CARD_READ)).filter(p => p.status !== "incomplete_expired");
     if (plans.some(p => !p.id || typeof p.status !== "string")) throw Error("Stripe plan unreadable");
-    // An older canceled subscription must not hide a current running subscription. No subscription means nothing was canceled.
     state = plans.length > 0 && plans.every(planCancelApplied)
       ? "applied" : "refused";
   } catch { return { ok: false as const, error: "stripe_unavailable" }; }

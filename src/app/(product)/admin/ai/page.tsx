@@ -11,8 +11,6 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: ADMIN_AI_PATH, title: "Admin: AI usage", description: "Admin area.", index: false });
 
-// Read Unica workspace usage, app costs and provider receipts independently after the admin gate.
-// Historical exports are full snapshots with unknown row zones, separate from the period reads.
 export default async function AiUsageRoute({ searchParams }: PageProps<"/admin/ai">) {
   const query = await searchParams;
   const admin = await requireAdmin();

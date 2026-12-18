@@ -1,4 +1,3 @@
-// Disposable local PostgreSQL only. The fixture models required columns, not hosted RLS or full scan policy.
 import assert from 'node:assert/strict';
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -72,7 +71,6 @@ try {
   await db.query('reset role');
   assert.equal((await db.query('select count(*)::int n from customer_activity')).rows[0].n,2);
   await assert.rejects(db.query("update customer_activity set note='Changed' where event='contact_note'"),/append only/);
-  // Same timestamp, more than one page. A separate family must not consume the matching family's limit.
   await db.query(`insert into customer_activity(parent_id,child_id,request_id,event,actor_id,note,created_at)
     select $1,$2,('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,'contact_note',$3,'Paged note',now() from generate_series(1000,1079) n`,[id(2),id(12),id(3)]);
   await db.query("set test.admin='yes'");
@@ -82,16 +80,13 @@ try {
   assert.equal(new Set([...first.slice(0,50),...second].map(r=>r.key)).size,82);
   assert.equal((await db.query('select admin_customer_history(p_parent=>$1) rows',[id(2)])).rows[0].rows.length,0);
   assert.equal((await db.query('select admin_customer_children(p_parent=>$1,p_tests=>true) rows',[id(1)])).rows[0].rows[0].maya.seconds,null);
-  // A visit and a note cannot make a family active. Test and team work cannot enter any metric.
   await db.query('insert into assessments(id,parent_id,child_id,started_at,last_answer_at) values($1,$2,$3,now(),now())',[id(200),id(2),id(12)]);
   const metrics = (await db.query("select admin_customer_metrics(now()-interval '1 day',now()+interval '1 day') m")).rows[0].m;
   assert.equal(metrics.families,1); assert.equal(metrics.activeFamilies,0); assert.equal(metrics.medianFirstScanHours,null);
-  // A later answer must not erase the first saved answer from an earlier period.
   await db.query(`insert into assessments(id,parent_id,child_id,started_at,last_answer_at) values($1,$2,$3,now()-interval '1 day',now())`,[id(201),id(1),id(11)]);
   await db.query(`insert into answers values($1,$2,now()-interval '20 hours',now())`,[id(202),id(201)]);
   const past = (await db.query("select admin_customer_metrics(now()-interval '1 day',now()-interval '12 hours') m")).rows[0].m;
   assert.equal(past.activeFamilies,1);
-  // Attention is applied before the child page bound, including a child after 25 nonmatching rows.
   await db.query(`insert into children(id,parent_id,first_name,province)
     select ('00000000-0000-4000-8000-'||lpad(n::text,12,'0'))::uuid,$1,'Other child','BC' from generate_series(800,830) n`,[id(1)]);
   await db.query("insert into workbooks values($1,$2,$3,1,'shipped','frozen','{}')",[id(700),id(1),id(830)]);
@@ -99,18 +94,15 @@ try {
     values($1,$2,$3,$4,'{"result":null,"state":"pending","certainty":"unsure"}','stored-model','frozen')`,[id(701),id(1),id(830),id(700)]);
   const awaiting = (await db.query("select admin_customer_children(p_parent=>$1,p_attention=>'team') rows",[id(1)])).rows[0].rows;
   assert.equal(awaiting.length,1); assert.equal(awaiting[0].id,id(830));
-  // Retained pre-book audit actions keep their actor and usable run link.
   await db.query("insert into workbook_audit(id,parent_id,child_id,run_id,actor_id,at,action) values(900,$1,$2,$3,$4,now(),'run-started')",[id(1),id(11),id(901),id(3)]);
   const runHistory=(await db.query("select admin_customer_history(p_parent=>$1,p_type=>'workbook') rows",[id(1)])).rows[0].rows;
   assert.equal(runHistory.length,1); assert.equal(runHistory[0].actor_name,'Team actor'); assert.equal(runHistory[0].href,'/admin/workbooks/runs/'+id(901));
-  // Explicit old-book selection and book pagination are independent of summary limits.
   for(let number=1;number<=22;number++) await db.query("insert into workbooks values($1,$2,$3,$4,'shipped','frozen','{}')",[id(9000+number),id(1),id(11),number]);
   const selected=(await db.query('select admin_customer_book($1) value',[id(9001)])).rows[0].value;
   assert.equal(selected.number,1); assert.equal(selected.child,id(11));
   assert.equal((await db.query('select admin_customer_book($1,p_parent=>$2) value',[id(9001),id(2)])).rows[0].value,null);
   const oldBooks=(await db.query('select admin_customer_children(p_child=>$1,p_books_before=>3) rows',[id(11)])).rows[0].rows[0].books;
   assert.deepEqual(oldBooks.map(b=>b.number),[2,1]);
-  // The synthetic canonical-identity seam tests selection only. Hosted probes use the real scan function.
   await db.query('insert into candidate_identity values($1,$2)',[id(700),{workbook_id:id(700),delivered_at:'2026-11-01T00:00:00Z',anchor_at:'2026-11-01T00:00:00Z'}]);
   await db.query('insert into workbook_delivery_receipts(workbook_id,parent_id,child_id,number,delivered_at) values($1,$2,$3,1,now())',[id(700),id(1),id(830)]);
   const inactive=(await db.query("select admin_customer_children(p_attention=>'inactive') rows")).rows[0].rows;
@@ -134,7 +126,6 @@ try {
   await db.query('set local role service_role');
   assert.equal((await write(db,id(1),id(11),id(500),'contact_note',id(3),'Bounded')).rows[0].result,'rate_limited');
   await db.query('rollback');
-  // Retention deletes optional activity but preserves contact notes. Child cascade removes both.
   await db.query("alter table customer_activity disable trigger customer_activity_no_update; update customer_activity set created_at=now()-interval '91 days'; alter table customer_activity enable trigger customer_activity_no_update");
   assert.equal((await db.query('select purge_customer_activity() n')).rows[0].n,1);
   assert.equal((await db.query("select count(*)::int n from customer_activity where event='contact_note'")).rows[0].n,81);

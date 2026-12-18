@@ -1,8 +1,3 @@
-// The admin Home (D-313, D-315), after the picked prototype (.design/experiments/r-admin-nav/b-pulse.html): four
-// panels in the team's order (new customers, workbook production, signups, marking), each with one picture, its top
-// items, its one action and "See all", then a "Since yesterday" timeline. The full numbers sit in a closed "All
-// numbers" section at the bottom. What each panel shows is worked out in src/lib/admin-home.ts. A server component;
-// the prepare button is the only client part. No polling: the page reads once.
 import Link from "next/link";
 import type { CSSProperties, ReactNode } from "react";
 import { Delta, RangeTabs, familyHref, type Ctx } from "@/components/admin-dashboard-parts";
@@ -66,7 +61,6 @@ function Change({ value, prev, range }: { value: number; prev: number | null; ra
   return <span className={`hm-change is-${c.tone}`}>{c.tone !== "same" && <span aria-hidden="true">{c.tone === "up" ? "▲ " : "▼ "}</span>}{c.text}</span>;
 }
 
-/** The axis under a 14-day chart: the first day, the middle day, and "This week" over the shaded band. */
 function Axis({ cols }: { cols: DayColumn[] }) {
   const week = cols.filter((c) => c.thisWeek).length;
   const start = cols.length - week + 1;
@@ -77,7 +71,6 @@ function Axis({ cols }: { cols: DayColumn[] }) {
   </div>;
 }
 
-/** One dot per event, one column per day. A day with more than the cap shows "+N" above its dots. */
 function DotStrip({ cols, label }: { cols: DotColumn[]; label: string }) {
   return <div className="hm-strip">
     <div className="hm-cols" role="img" aria-label={label}>
@@ -90,7 +83,6 @@ function DotStrip({ cols, label }: { cols: DotColumn[]; label: string }) {
   </div>;
 }
 
-/** Labeled bars, one per day; a day with none is a small dot. */
 function BarStrip({ cols, label }: { cols: BarColumn[]; label: string }) {
   return <div className="hm-strip">
     <div className="hm-cols is-bars" role="img" aria-label={label}>
@@ -113,8 +105,6 @@ function Names({ ctx, families, max = 3 }: { ctx: Ctx; families: Family[]; max?:
     {families.length > max && <> and <Link href={`${ACTIVITY}?view=needs`}>{families.length - max} more</Link></>}
   </>;
 }
-
-// 1. New customers
 
 function CustomerAct({ act, runner }: { act: CustomerAction; runner: "mac" | "server" }): ReactNode {
   if (!act) return null;
@@ -161,8 +151,6 @@ function Customers({ d, ctx, extras }: { d: Dashboard; ctx: Ctx; extras: HomeExt
   </section>;
 }
 
-// 2. Workbook production
-
 function Production({ extras, demo }: { extras: HomeExtras | null; demo: boolean }) {
   const head = <PanelHead id="hm-prod" title="Workbook production" href={ADMIN_WORKBOOKS_PATH} see="See all workbooks" />;
   if (!extras?.books) return <section className="hm-panel hm-prod" aria-labelledby="hm-prod">{head}
@@ -201,8 +189,6 @@ function Running({ book, others, now }: { book: Book; others: number; now: Date 
   </div>;
 }
 
-// 3. Signups
-
 function Signups({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
   const s = signupsPanel(d);
   const first = s.funnel[0]?.n ?? 0;
@@ -238,8 +224,6 @@ function Signups({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
   </section>;
 }
 
-// 4. Marking
-
 function Marking({ extras, demo, now }: { extras: HomeExtras | null; demo: boolean; now: string }) {
   const head = <PanelHead id="hm-mark" title="Marking" href={MARKING} see="See all marking" />;
   if (!extras?.queue) return <section className="hm-panel hm-mark" aria-labelledby="hm-mark">{head}
@@ -270,8 +254,6 @@ function Marking({ extras, demo, now }: { extras: HomeExtras | null; demo: boole
   </section>;
 }
 
-// Since yesterday
-
 function Timeline({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
   const events = sinceYesterday(d);
   const test = new Set(d.families.filter((f) => f.test).map((f) => f.id));
@@ -287,8 +269,6 @@ function Timeline({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
       </ol>}
   </section>;
 }
-
-// All numbers: the full KPI tiles and how they are counted, closed.
 
 function AllNumbers({ d, demo }: { d: Dashboard; demo: boolean }) {
   return <details className="hm-all">

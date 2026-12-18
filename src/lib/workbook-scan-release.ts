@@ -6,11 +6,6 @@ export interface ScanMaintenanceEnvironment {
   WORKBOOK_SCAN_REMINDERS_ENABLED?: string;
   WORKBOOK_SCAN_TEST_PARENT_IDS?: string;
 }
-/**
- * `reminders`: who may get the inactivity reminder email. `test-only`: listed test parents. `families` (only with the
- * progress switch also `families`): also a real family; the email path reads no plan gate, the database decides who is
- * due (`_workbook_scan_reminder_program`: a running plan, not cancelled or paused, no open plan start; and no unsubscribe).
- */
 export type ScanRelease = { mode: "test-only" | "families"; parents: readonly string[]; delivery: boolean; reminders: "off" | "test-only" | "families" };
 
 export function scanMaintenanceRelease(env: ScanMaintenanceEnvironment): ScanRelease | null {

@@ -88,7 +88,6 @@ describe("buildReferencePhotoPath", () => {
   it("gives each page and each photo its own path, the same photo the same path, and never an older path of a page", () => {
     const segment = fc.stringMatching(/^[A-Za-z0-9_-]{1,6}$/);
     const hash = fc.stringMatching(/^[0-9a-f]{64}$/);
-    // Also a page id that looks like the path of another page.
     const ref = fc
       .tuple(fc.array(segment, { minLength: 1, maxLength: 3 }), fc.option(hash))
       .map(([s, sha]) => [...s.slice(0, -1), sha ? `${s.at(-1)}-${sha.slice(0, 16)}` : s.at(-1)].join(":"));
@@ -311,7 +310,6 @@ describe("importReferenceRecords photo and file safety", () => {
       ],
     });
 
-    // Another run wins the insert with a photo at a different path.
     store.insertRow = async (row) => {
       store.rows.set(row.source_ref, { ...structuredClone(row), path: "sample/M/3a.png" });
       return false;
@@ -355,7 +353,6 @@ describe("importReferenceRecords photo and file safety", () => {
       ],
     });
 
-    // Not the photo, at the path that names the photo.
     const planned = contentPath("sample:M:3b", "png", img2New);
     store.objects.set(planned, {
       bytes: img2Old,
@@ -381,7 +378,6 @@ describe("importReferenceRecords photo and file safety", () => {
     mkdirSync(photosDir, { recursive: true });
     mkdirSync(outsideDir, { recursive: true });
 
-    // 1. Symlink record file
     writeJson(outsideDir, "secret-record.json", makePage("sample:M:1a"));
     symlinkSync(join(outsideDir, "secret-record.json"), join(recordsDir, "p1.json"));
     const recRes = await importReferenceRecords({ recordsDir, store });
@@ -390,7 +386,6 @@ describe("importReferenceRecords photo and file safety", () => {
     expect(recRes.problems.some((p) => p.includes("p1.json") && p.includes("symlink"))).toBe(true);
     rmSync(join(recordsDir, "p1.json"));
 
-    // 2. Symlink status.json
     writeJson(recordsDir, "p1.json", makePage("sample:M:1a"));
     writeJson(outsideDir, "status.json", { "sample:M:1a": "human_checked" });
     symlinkSync(join(outsideDir, "status.json"), join(recordsDir, "status.json"));
@@ -402,7 +397,6 @@ describe("importReferenceRecords photo and file safety", () => {
     );
     rmSync(join(recordsDir, "status.json"));
 
-    // 3. Symlink photos-manifest.json
     const img = new Uint8Array([1, 2, 3, 4]);
     writeBytes(photosDir, "IMG_0001.jpg", img);
     writeJson(outsideDir, "photos-manifest.json", {
@@ -429,7 +423,6 @@ describe("importReferenceRecords photo and file safety", () => {
     ).toBe(true);
     rmSync(join(photosDir, "photos-manifest.json"));
 
-    // 4. Symlink photo file (even when target is inside photosDir)
     writeBytes(photosDir, "real.jpg", img);
     symlinkSync(join(photosDir, "real.jpg"), join(photosDir, "link.jpg"));
     writeJson(photosDir, "photos-manifest.json", {
@@ -519,7 +512,6 @@ describe("importReferenceRecords photo and file safety", () => {
       ],
     });
 
-    // Mutate the file on disk after validation read; upload must still send the hashed in-memory bytes.
     store.onBeforeUpload = () => {
       writeBytes(photosDir, "IMG_0001.jpg", new Uint8Array([99, 99, 99, 99]));
     };

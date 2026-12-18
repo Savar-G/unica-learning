@@ -42,7 +42,6 @@ function Row({ row, isTest }: { row: PlacedLowerRow; isTest: boolean }) {
   </article>;
 }
 
-/** Nothing shows when no family is in this position. A failed read says so, never "nobody". */
 export function PlacedLowerList({ load, isTest }: { load: PlacedLowerLoad; isTest: (parentId: string) => boolean }) {
   if (load.unavailable) return <p role="status" className="adm-pl-empty">The families placed below Level 3 could not be read. Reload to try again.</p>;
   if (!load.rows.length) return null;

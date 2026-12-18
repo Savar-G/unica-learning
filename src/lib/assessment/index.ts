@@ -1,4 +1,3 @@
-// The assessment core: the one tested seam (spec #54). Import from "@/lib/assessment" only.
 export * from "./attempt";
 export * from "./certainty";
 export { areaLevels, type AreaAnswer, type AreaBasis, type AreaLabel, type AreaLevel, type AreaLevelInput } from "./area-level";
@@ -81,14 +80,10 @@ export * from "./payments";
 export * from "./retention-worker";
 export { ASSESSMENT_SKILL_MAP, BC_LEVEL_STANDARDS, BC_SKILL_MAP, STRAND_NAMES, skillMapProblems, type BcSkill, type BcStandard, type LevelStandard, type SkillMap, type SkillMapGrade } from "./skill-map";
 export { SKILL_TAGS, skillTagProblems, tagSkills, templateSkills, type SkillTag, type TemplateSkill } from "./skill-tags";
-// The learner profile (#196): the facts code writes about one finished test.
 export * from "./profile";
 export * from "./skill-state";
-// The learner profile's AI parts (#197): what the AI reads and the checks on what it writes.
 export { PROFILE_AI_SCHEMA, PROFILE_AI_TEXT_MAX, checkProfileAi, profileAiFacts, type ProfileAiCheck, type ProfileAiDrop } from "./profile-ai";
-// What the parent's report shows from the learner profile (#198).
 export * from "./findings";
-// The copy without names (#201): each test of a family, copied before the family is deleted.
 export * from "./anonymous-copy";
 
 export * from "./adaptive";

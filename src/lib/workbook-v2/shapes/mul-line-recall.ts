@@ -1,4 +1,3 @@
-// Mental recall of two- and three-digit products by one digit in the existing fact grid.
 import { mulLine } from "./mul-line";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 

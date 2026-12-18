@@ -28,7 +28,6 @@ function subtractionSpace(limits: SourceLimits): ShapeSpace<Question> {
 
 function catalog() {
   const spaces = practice.map(subtractionSpace);
-  // Each starting point offers a four-question set that leaves larger denominators for last.
   const count = Math.min(256, ...spaces.map(space => space.count));
   const groups = Array.from({ length: count }, (_, index) =>
     spaces.map(space => space.at(Math.floor(index * space.count / count), "").question));

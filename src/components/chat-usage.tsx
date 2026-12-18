@@ -1,6 +1,5 @@
 import type { ChatUsage } from "@/lib/maya-chat";
 import { parentSpendLine } from "@/lib/maya-spend";
-/** Shared by Parent home and its visual evidence fixture. Maya's spending cap (D-290) adds its line when it has one. */
 export function ChatUsageRow({ name, usage }: { name: string; usage: ChatUsage }) {
   const spend = usage.spend ? parentSpendLine(usage.spend, name) : null;
   return <>

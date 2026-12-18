@@ -1,5 +1,3 @@
-// G1 (docs/workbook-personalization.md section 7): each persona's fake book against a fixed set of visible features.
-// Fake AI, the key solver and a fit check that holds ten questions a page: no browser, no network.
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fakeAiClient } from "@/lib/ai-client-fake";
@@ -27,12 +25,10 @@ import { masteryCoverageMarkdown } from "@/lib/workbook-sample-pages";
 
 const BC = curriculumFor("bc")!;
 const DAYS = "1,6,9";
-// Interest words no book uses without interests (today's lists hold some of them, "balls" and "pencils").
 const TODAY = new Set([...THINGS, ...Object.values(BC.contexts ?? {}).flatMap((v) => Array.isArray(v) ? v.map((x) => typeof x === "string" ? x : "") : [])]);
 const INTERESTS = [...new Set(Object.values(WORKBOOK_INTERESTS).flatMap((w) => [...w.things, ...w.places]))].filter((w) => !TODAY.has(w));
 const words = (t: string) => t.trim().split(/\s+/).length;
 
-/** A persona's fake book; `signals: false` makes the same plan's book with G1's personal choices off (today's items). */
 const fakeDeps = (child: string, parent: string) => {
   let token = 0;
   return { ai: fakeAiClient({ answer: fakeWorkbookItems }), fit: { fits: async (page: { questions: unknown[] }) => page.questions.length <= 10 ? { ok: true as const } : { ok: false as const, problems: [{ question: null, reason: "test page holds at most ten questions" }] } },
@@ -54,7 +50,6 @@ async function generated(plan: WorkbookPlan): Promise<{ plan: WorkbookPlan; draf
   return { plan, draft: result.draft, input };
 }
 
-/** The visible features the spec compares (section 7), from the printed draft and its plan. */
 function features(plan: WorkbookPlan, draft: GeneratedWorkbook) {
   const day = (n: number) => draft.pages.filter((p) => p.day === n);
   const questions = draft.pages.flatMap((p) => p.questions.map((q) => ({ page: p, q })));
@@ -62,7 +57,6 @@ function features(plan: WorkbookPlan, draft: GeneratedWorkbook) {
   const stories = questions.filter(({ q }) => ["word-problems", "picture-stories"].includes(q.place ?? "") && q.package).map(({ q }) => q.package!.text);
   return {
     start: `U${plan.level}:${plan.units.A.join(",")}`,
-    // The PRINTED operations of the Day 1 to 5 warm-ups, never their skill labels (×3/4: a 3s or 4s table fact).
     warmUp: Object.entries(questions.filter(({ page, q }) => (page.day ?? 99) <= 5 && q.place === "warm-up" && q.package).reduce<Record<string, number>>((n, { q }) => {
       const op = q.package!.operation;
       const k = !op ? "none" : op.kind === "multiply" ? (op.operands.some((x) => x === 3 || x === 4) ? "×3/4" : "×") : op.kind;
@@ -102,7 +96,6 @@ describe("G1 persona books", () => {
           expect(q.itemStep).toEqual({ unit: "5.9", skill: "5.9-recall-facts", step: 1 });
           expect(teachingContext(frame, p, { ...q, package: q.package! })).toMatchObject({ plannedStep: null, itemStep: q.itemStep, eligibility: { mastery: true } });
         }
-        // Days 6-10 warm-ups advance through curriculum steps while staying mastery-eligible.
         expect(lateFacts.some(({ q }) => q.itemStep?.skill === "5.9-recall-facts" && q.itemStep.step >= 2)).toBe(true);
         for (const { p, q } of lateFacts) {
           expect(q.itemStep).not.toBeNull();
@@ -115,7 +108,6 @@ describe("G1 persona books", () => {
         expect(report.split("### Each excluded item")[1].split("\n").filter(line => /^\| \d+ \| \d+ \|/.test(line))).toHaveLength(excluded);
         expect(report).toContain("declare a curriculum step");
       }
-      // No personal choice fails a question the same plan's book without them passes.
       const failed = (d: GeneratedWorkbook) => d.pages.flatMap((p) => p.questions.filter((q) => q.check.status === "failed").map((q) => `${p.type} d${p.day} ${q.place}: ${(q.check as { reason: string }).reason}`)).sort();
       const plainBook = await book(bookPersona(persona).profile, false);
       todayMade.set(persona, features(plainBook.plan, plainBook.draft));
@@ -124,21 +116,16 @@ describe("G1 persona books", () => {
     }
     const f = Object.fromEntries(made) as Record<BookPersona, ReturnType<typeof features>>;
     const today = Object.fromEntries(todayMade) as Record<BookPersona, ReturnType<typeof features>>;
-    // (G1_FEATURES=<file> keeps the table for a review.)
     if (process.env.G1_FEATURES) writeFileSync(process.env.G1_FEATURES, JSON.stringify({ personal: f, today }, null, 1));
-    // Ahead: U16 from the trusted level, the ×3 and ×4 facts in the warm-up.
     expect(f.ahead.start.startsWith("U16:")).toBe(true);
     const count = (warmUp: string, key: string) => Number(warmUp.split(",").find((x) => x.startsWith(`${key}:`))?.split(":")[1] ?? 0);
     const total = (warmUp: string) => warmUp.split(",").reduce((n, x) => n + Number(x.split(":")[1] ?? 0), 0);
     expect(count(f.ahead.warmUp, "×3/4") * 2).toBeGreaterThanOrEqual(total(f.ahead.warmUp));
     expect(count(today.ahead.warmUp, "×3/4")).toBeLessThan(count(f.ahead.warmUp, "×3/4"));
-    // Catch up: reads with help (short stories where the step has them), under an hour a week (Extra blocks).
     expect(f["catch-up"].longStories).toBeLessThanOrEqual(today["catch-up"].longStories);
     expect(f["catch-up"].storyWords).toBeLessThanOrEqual(today["catch-up"].storyWords);
     expect(f["catch-up"].extra).toBeGreaterThan(0);
-    // On level: sports and space words in its stories.
     expect(f["on-level"].interests).toBeGreaterThan(0);
-    // The printed share of eligible code stories that name an interest: half to two thirds (item 5).
     for (const p of ["on-level", "catch-up"] as const) {
       const [named, eligible] = f[p].interestShare.split("/").map(Number);
       expect(eligible, p).toBeGreaterThanOrEqual(6);
@@ -147,7 +134,6 @@ describe("G1 persona books", () => {
     }
     expect(today["on-level"].interests).toBe(0);
     expect(f.ahead.interests).toBe(0);
-    // Each persona's G1 book differs from its plan's book without the personal choices (the stretch, facts, words).
     for (const p of ["ahead", "on-level", "catch-up"] as const) expect(f[p], p).not.toEqual(today[p]);
     for (const [i, a] of PERSONAS.entries()) for (const b of PERSONAS.slice(i + 1)) {
       const differ = (Object.keys(f[a]) as (keyof ReturnType<typeof features>)[]).filter((k) => f[a][k] !== f[b][k]);
@@ -177,7 +163,6 @@ describe("G1 persona books", () => {
     expect(today.some((l) => l.includes(pair.wrong))).toBe(false);
   }, 600_000);
 
-  // Codex's re-check reproduction (/tmp/pr585-recheck-report.md, P1 1): five Day 1 ×3/×4 facts edited to tens additions.
   it("refuses an admin edit that drops the warm-up below the fact-family share, and keeps one that stays in it", async () => {
     const { plan, draft, input } = await book(firstCustomerProfile(), true, "1");
     const page = draft.pages.find((p) => p.day === 1 && p.type === "warm-up")!;
@@ -191,7 +176,6 @@ describe("G1 persona books", () => {
     }));
     const deps = fakeDeps(input.childId, "parent");
     await expect(reviseWorkbookPage(input, deps, page, { question: targets.map((q) => q.number), note: "Change the numbers.", items })).rejects.toThrow(/This edit was not saved: Day 1's warm-up has \d+ of \d+ facts the child still needs to practise/);
-    // Through the edit job: the comments fail with the plain reason and no revision is saved.
     const snapshot = { draft, rendering: { pdfPath: "old.pdf", pdfSha256: null, pages: draft.pages.map((p) => ({ number: p.number, image: { path: `old-${p.number}.png`, width: 816, height: 1056 }, questions: [] })) }, problems: [], revision: 1, input, parentId: "parent" };
     const review = memoryWorkbookReview(snapshot as never);
     for (const q of targets) review.save({ draftId: draft.id, revision: 1, page: page.number, question: q.number, x: .2, y: .2, note: "Change the numbers.", item: items[q.number], actor: { id: "admin", email: "admin@example.com" }, createdAt: "2026-11-05T00:00:00Z" });
@@ -203,7 +187,6 @@ describe("G1 persona books", () => {
     expect(await runWorkbookEdit(sent.id, job as never)).toBe("failed");
     expect(review.snapshot().revision).toBe(1);
     expect(warmUpShareProblems(BC, plan, review.snapshot().draft.pages)).toEqual([]);
-    // One fact edited to another ×4 fact keeps the share and is accepted.
     const one = targets[0];
     const same = workbookEditItem(one)!;
     same.text = "4 × 9 = ?"; same.operation!.operands = same.operation!.operands.map((v, k) => ({ ...v, value: k ? 9 : 4 }));
@@ -211,7 +194,6 @@ describe("G1 persona books", () => {
     expect(kept.questions.find((q) => q.number === one.number)!.package!.text).toBe("4 × 9 = ?");
   }, 600_000);
 
-  // Codex's re-check reproduction (P1 2): U13 with 4.4 weak and O3; Day 7's first Spot the error cannot show the carry.
   it("gives the day's personal Spot the error to the first sum that admits the child's verified mistake", async () => {
     const sample = samplePlanInput(BC, sampleChild(BC, "U13")!, "first");
     sample.profile = { standards: sample.profile.standards.map((s) => ({ ...s, status: s.code === "4.4" ? "needs-attention" as const : "secure" as const })) };
@@ -229,7 +211,6 @@ describe("G1 persona books", () => {
     }));
     const eligible = spots.filter((x) => x.own !== null);
     expect(eligible.length).toBeGreaterThan(0);
-    // The first sum that admits the mistake shows it; the day shows it once.
     expect(eligible[0].shown).toBe(String(eligible[0].own));
     expect(spots.filter((x) => x.own !== null && x.shown === String(x.own))).toHaveLength(1);
   }, 600_000);

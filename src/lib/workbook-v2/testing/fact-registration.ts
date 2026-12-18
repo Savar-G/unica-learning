@@ -1,18 +1,14 @@
-// What the three fact shapes register in the same way. It counts things in lists where the shape computes.
 import { isInside, orderLimit, rangeLimit, setLimit, step, wholeAnswer, type Limits, type Printed, type Rows, type ShapeRegistration } from "./shape-registration";
 
 export const r = (min: number, max: number) => ({ min, max });
 const span = (min: number, max: number) => Array.from({ length: max - min + 1 }, (_, i) => min + i);
 export const q = (text: string): Rows => text.split(" ");
-/** One question for each text between spaces. */
 export const each = (texts: string): Rows[] => texts.split(" ").map((text) => [text]);
 
 interface FactKind {
   id: string;
   sign: string;
-  /** The largest first and second number and result. */
   most: [a: number, b: number, result: number];
-  /** The result, from lists of things; null when there is none. */
   result(a: number, b: number): number | null;
   swaps: boolean;
 }
@@ -62,6 +58,5 @@ export function factRegistration({ id, sign, most, result, swaps }: FactKind, ex
   return registration;
 }
 
-/** Limits with everything allowed. */
 export const wideFacts = (a: number, b: number, result: number): Limits => ({ tables: span(0, a), second: r(0, b), result: r(0, result), order: "mixed" });
 export { span };

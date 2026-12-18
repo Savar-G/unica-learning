@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { adStepRow, markStep, STEPS_STORAGE_KEY, type AdStepPost } from "@/lib/ad-visit-steps";
 import { VISIT_STORAGE_KEY, type TabStore } from "@/lib/visit-source";
 
-// A step goes out once per tab, only from a tab with an ad visit ID, and carries only the visit ID and the step name.
 const ID = "3f2b8c1e-9d4a-4f6b-8e2c-1a2b3c4d5e6f";
 
 function tab(initial: Record<string, string> = {}, opts: { blocked?: boolean; dropsWrites?: boolean } = {}) {

@@ -13,7 +13,6 @@ export interface EditProgress {
 const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const positive = (v: unknown): v is number => typeof v === "number" && Number.isSafeInteger(v) && v > 0;
 
-/** A completed error is checked, not ready. A saved response alone is not a completed page. */
 export function workbookEditProgress(row: {
   id: string; base_revision: number; status: string; heartbeat_at: string; checkpoints: unknown; frame: unknown;
 }, comments: readonly { batch_id: string | null; page_number: number }[], now: number): EditProgress {
@@ -42,7 +41,6 @@ export function workbookEditProgress(row: {
   return { id: row.id, revision: row.base_revision, status, phase, total: pages.length, checked, ready, failed, heartbeatAt: row.heartbeat_at };
 }
 
-/** Validate the small HTTP projection before it can change the review screen's active state. */
 export function readEditProgress(value: unknown): EditProgress | null {
   if (!object(value) || !Object.hasOwn(value, "batch")) throw new Error("edit_progress_response");
   const p = value.batch;
@@ -60,7 +58,6 @@ export function readEditProgress(value: unknown): EditProgress | null {
     total: Number(p.total), checked: Number(p.checked), ready: Number(p.ready), failed: Number(p.failed), heartbeatAt: p.heartbeatAt };
 }
 
-/** A new read starts only after the previous read ends and its delay expires. Errors use a 30-second delay. */
 export function watchWorkbookEditProgress(options: {
   read(signal: AbortSignal): Promise<unknown>;
   update(progress: EditProgress | null): boolean;

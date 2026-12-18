@@ -8,7 +8,6 @@ import { scanHistoryStore } from "@/lib/scan-history-reader";
 import { readWorkbookScanProgress, type ScanProgressScope } from "@/lib/workbook-scan-progress-reader";
 import { workbookScanProgressStore } from "@/lib/workbook-scan-progress-store";
 
-/** Caller has checked the admin session and selected the child and workbook. */
 export async function loadAdminScanProgress(admin: AdminSession, scope: ScanProgressScope, withHistory = true) {
   const db = adminClient();
   if (!db) return { view: null, missingDelivery: null };
@@ -29,10 +28,6 @@ export async function loadAdminScanProgress(admin: AdminSession, scope: ScanProg
   }
 }
 
-/** Holds are immutable facts, so old ones stay forever. Bound the read: the newest HOLD_READ holds, then one batched
- * query drops every hold whose book now has an accepted scan, and at most HOLD_CHECK candidates are rechecked in full.
- * `tests`: the "Show test families" view (admin-test-families.ts). Its hidden families (every test and team family while
- * the switch is off) are left out in the read, before both bounds; its full id set tags the rest. */
 export const HOLD_READ = 100;
 export const HOLD_CHECK = 20;
 export async function loadAdminScanHolds(admin: AdminSession, tests: Pick<TestFamilies, "hidden" | "isTest">) {

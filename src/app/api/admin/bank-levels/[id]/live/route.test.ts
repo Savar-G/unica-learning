@@ -2,9 +2,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-// UNI-407: "Make this level live", through the real control module and its Supabase store, over a stand-in for the one
-// database function it calls (admin_make_bank_level_live). Admins only (404), the site's own origin (403), the time the
-// page read the level (400), refusals as 409, a broken database as 503. Every id is invented.
 const h = vi.hoisted(() => ({
   admin: true as boolean,
   answer: { data: null, error: null } as { data: unknown; error: { message: string } | null },

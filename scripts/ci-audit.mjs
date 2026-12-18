@@ -20,7 +20,6 @@ export function distribution(values) {
 }
 
 export function jobTiming(run, job) {
-  // GitHub can timestamp a skipped job's completion before its start. It used no runner.
   const skipped = job.conclusion === 'skipped';
   const steps = job.steps.filter((s) => s.status === 'completed' && s.conclusion !== 'skipped' && s.started_at && s.completed_at);
   const work = steps.filter((s) => !setup.test(s.name) && !cleanup.test(s.name));
@@ -31,8 +30,6 @@ export function jobTiming(run, job) {
     runId: run.id, attempt: run.run_attempt, event: run.event, sha: run.head_sha,
     jobId: job.id, name: job.name, status: job.status, conclusion: job.conclusion,
     createdAt: job.created_at, labels: job.labels, url: job.html_url,
-    // GitHub copies completed jobs into partial reruns with a later created_at.
-    // Such a record cannot establish a queue duration. Keep it unknown.
     waiting: skipped || (job.started_at && Date.parse(job.created_at) > Date.parse(job.started_at)) ? null : seconds(job.created_at, job.started_at),
     waitingIssue: !skipped && job.started_at && Date.parse(job.created_at) > Date.parse(job.started_at) ? 'copied-rerun-timestamps' : null,
     setup: complete ? seconds(job.started_at, first) : null,
@@ -63,7 +60,6 @@ export function summarize(runs, jobsByRun) {
       const selected = runs.filter((r) => r.event === event && r.conclusion === conclusion);
       const values = selected.map((run) => {
         const jobs = jobsByRun.get(run.id);
-        // A run update is not its finish time. Use the last completed job instead.
         const ends = jobs.filter((j) => j.status === 'completed' && j.conclusion !== 'skipped' && j.completed_at).map((j) => j.completed_at).sort();
         return seconds(run.created_at, ends.at(-1));
       });
@@ -75,7 +71,6 @@ export function summarize(runs, jobsByRun) {
     from: runs.at(-1)?.created_at, to: runs[0]?.created_at,
     conclusions: count(runs.map((r) => r.conclusion)), events: count(runs.map((r) => r.event)),
     attempts: count(runs.map((r) => r.run_attempt)),
-    // Latest attempts only. Running jobs have no final billable duration yet.
     roundedRunnerMinutes: rows.reduce((sum, r) => sum + (r.duration === null ? 0 : Math.ceil(r.duration / 60)), 0),
     feedback, jobs, rows,
   };

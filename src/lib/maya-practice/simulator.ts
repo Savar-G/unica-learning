@@ -1,43 +1,28 @@
-// The practice child (#325): a model plays a child from a persona and answers Maya one turn at a time. It reads only
-// its persona and the call so far (what Maya said, what it said). It never reads Maya's expected actions, the answer
-// key beyond what the persona knows, or the trace (research, section 8). The live simulator is any OpenRouter model
-// through the AI client; tests and `--fake` use the scripted one.
 import { withTimeLimit, type AiClient } from "@/lib/ai-client";
 import type { PracticeCase } from "./cases";
 
-/** The version of the simulator prompt and input. Raise it when either changes; every run records it. */
 export const SIMULATOR_PROMPT_VERSION = "practice-child-7";
 
-/** What the simulator reads for one child turn. */
 export interface SimulatorInput {
   promptVersion: string;
   persona: PracticeCase["persona"];
-  /** At most this many words a turn. */
   maxWords: number;
-  /** The call so far, oldest first. */
   transcript: { speaker: "maya" | "child"; text: string }[];
 }
 
-/**
- * One child turn. `say`: the child speaks `text`. `wait`: the child is quiet for `seconds` (thinking). `write`: the child
- * writes on paper for `seconds`, then says they are done.
- */
 export interface SimulatorTurn {
   action: "say" | "wait" | "write";
   text: string | null;
   seconds: number | null;
-  /** The child wants to end the call. */
   stop: boolean;
 }
 
 export interface ChildSimulator {
   readonly id: string;
   readonly promptVersion: string;
-  /** One child turn (untrusted: the suite checks its shape). Throws when the model gives none. */
   next(input: SimulatorInput, signal: AbortSignal): Promise<unknown>;
 }
 
-/** Words a turn by age: younger children say less. */
 export const maxWords = (age: number) => (age <= 8 ? 25 : 40);
 
 export const SIMULATOR_SYSTEM = `You play a child aged 6 to 12 in a short voice call with Maya, an AI math teaching assistant. The call is about one question in the child's paper workbook.
@@ -68,7 +53,6 @@ export const SIMULATOR_SCHEMA = {
   },
 } as const;
 
-/** Reads a simulator turn, or says what is wrong with it. */
 export function readSimulatorTurn(raw: unknown): { ok: true; turn: SimulatorTurn } | { ok: false; reason: string } {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { ok: false, reason: "not an object" };
   const r = raw as Record<string, unknown>;
@@ -83,7 +67,6 @@ export function readSimulatorTurn(raw: unknown): { ok: true; turn: SimulatorTurn
   return { ok: true, turn: { action: r.action, text: typeof r.text === "string" ? r.text.trim() : null, seconds: (r.seconds as number | null) ?? null, stop: r.stop } };
 }
 
-/** The child simulator through the AI client (OpenRouter). */
 export function aiChildSimulator(client: AiClient, options: { timeoutMs?: number } = {}): ChildSimulator {
   const timeoutMs = options.timeoutMs ?? 60_000;
   return {
@@ -99,13 +82,8 @@ export function aiChildSimulator(client: AiClient, options: { timeoutMs?: number
   };
 }
 
-/**
- * A scripted simulator: says each line of `script` in order, then says goodbye. For tests, `--fake` and the cost
- * estimate. `answer` replaces a turn (a broken or out-of-persona simulator in a test).
- */
 export function scriptedSimulator(
   script: readonly string[],
-  /** `call` is the number of child turns so far in this run. */
   options: { id?: string; answer?: (input: SimulatorInput, call: number) => unknown } = {},
 ): ChildSimulator & { inputs: SimulatorInput[] } {
   const inputs: SimulatorInput[] = [];
@@ -115,7 +93,6 @@ export function scriptedSimulator(
     inputs,
     next: async (input) => {
       inputs.push(structuredClone(input));
-      // The child's own turns so far: each run starts the script again.
       const call = input.transcript.filter((t) => t.speaker === "child").length;
       if (options.answer) return options.answer(input, call);
       const text = script[call] ?? "Bye.";

@@ -7,15 +7,10 @@ vi.mock("server-only", () => ({}));
 const { pinStore } = await import("@/lib/parent-pin-store");
 const { checkParentPin, pinIsSet, resetForgottenPin, savePin } = await import("@/lib/parent-pin-server");
 
-// The parent PIN module (#300, spec #295), through its interface: set, change, check, the attempt limit. The desk (P4)
-// calls `check` to leave desk mode. Tests use a clock they move, and run against both stores: the in-memory one, and the
-// Supabase one over a fake PostgREST whose database is the in-memory store (the database function claim_pin_attempt
-// keeps the memory store's rules; its SQL was run on Postgres, see the PR).
 const PARENT = "00000000-0000-4000-8000-000000000001";
 const OTHER = "00000000-0000-4000-8000-000000000002";
 const MINUTE = 60_000;
 
-/** The Supabase adapter over a fake PostgREST: each request goes to the in-memory store, as the database function would. */
 function fakeSupabase(database: ReturnType<typeof memoryPinStore>): PinStore {
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input));
@@ -96,7 +91,6 @@ describe.each(stores)("the PIN module over the %s store", (_, open) => {
       const pins = parentPins({
         ...inner,
         async replace(...args) {
-          // Both requests must verify the old PIN before either can replace its hash.
           arrivals++;
           if (arrivals === 2) release();
           await ready;
@@ -125,7 +119,6 @@ describe.each(stores)("the PIN module over the %s store", (_, open) => {
   });
 
   describe("a stale request never clears a newer PIN's lock", () => {
-    /** A store whose next call to `method` waits until `release()`; `reached` resolves when that call starts. */
     function gate(inner: PinStore, method: "replace" | "clear") {
       let release!: () => void;
       let reached!: () => void;
@@ -323,7 +316,6 @@ describe.each(stores)("the PIN module over the %s store", (_, open) => {
     it("allows only the attempts in the limit when guesses arrive at the same time", async () => {
       const { pins } = setup();
       await pins.set(PARENT, "4821");
-      // 40 guesses together, with the right PIN last: only the first few are checked.
       const guesses = Array.from({ length: 40 }, (_, i) => (i === 39 ? "4821" : String(1000 + i)));
       const results = await Promise.all(guesses.map((g) => pins.check(PARENT, g)));
       const checked = results.filter((r) => r.ok || r.error === "wrong");
@@ -355,8 +347,6 @@ describe.each(stores)("the PIN module over the %s store", (_, open) => {
     });
   });
 
-  // Forgot PIN (#301, review R349-1): the parent's account password, checked by the caller's `prove`, with its own
-  // attempt limit per parent.
   describe("resetting a forgotten PIN with the account password", () => {
     const prove = (right = "right-password") => {
       const tried: string[] = [];
@@ -388,7 +378,6 @@ describe.each(stores)("the PIN module over the %s store", (_, open) => {
       for (let i = 0; i < PIN_POLICY.maxAttempts; i++) last = await pins.forgot(PARENT, `guess-${i}`, "1111", check);
       expect(last).toMatchObject({ ok: false, error: "locked" });
       expect(await pins.forgot(PARENT, "right-password", "1111", check)).toMatchObject({ ok: false, error: "locked" });
-      // A locked reset does not even ask for the password.
       expect(check.tried).toHaveLength(PIN_POLICY.maxAttempts);
       expect(await pins.check(PARENT, "4821")).toEqual({ ok: true });
       advance(PIN_POLICY.lockMs);
@@ -471,8 +460,6 @@ describe("the server functions", () => {
     expect(await checkParentPin(PARENT, "1111", pins)).toEqual({ ok: true });
   });
 
-  // R349-1: a child at the desk sends only a new PIN, right after the parent's own password sign-in. Refused: the
-  // request itself must carry the account password, and the password is never asked for.
   it("resetForgottenPin: refuses a reset that carries no password, whatever the session", async () => {
     const pins = withPins();
     await savePin(PARENT, { pin: "4821" }, pins);

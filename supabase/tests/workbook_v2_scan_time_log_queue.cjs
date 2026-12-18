@@ -1,4 +1,3 @@
-// Run only on a disposable Unix-socket database with the UNI-143 fixture.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { Client } = require("pg");
@@ -79,7 +78,6 @@ function extract(worker, fixture, timeLog = reading) {
   const answer = { ...fixture.observation, state: "scored", result: "right", readAnswerText: "2" };
   return marking(worker, fixture, "extract", { observations: [answer], model, prompt: "synthetic", timeLog });
 }
-// A retake: the earlier photo leaves the page's one active slot, then a new photo of the same page is sent.
 async function retakePhoto(owner, earlier, child) {
   const [photo, lease] = [randomUUID(), randomUUID()];
   const book = earlier.expected.identity.workbookId;
@@ -129,7 +127,6 @@ async function cancellation(owner, worker, blocker, createFamily) {
 
   const notices = [];
   worker.on("notice", (notice) => notices.push(notice.message));
-  // An ACCESS EXCLUSIVE lock would block any time-log table access in the extraction or answer transaction.
   await blocker.query("begin");
   await blocker.query("lock table workbook_time_logs in access exclusive mode");
   try {
@@ -145,7 +142,6 @@ async function cancellation(owner, worker, blocker, createFamily) {
   }
   assert.equal((await log(owner, f)).reading_state, "pending");
 
-  // Send a real v1 photo through the answer selector while the v2 write would cancel.
   const v1 = await photoFixture(owner, await createFamily(), false);
   await owner.query(`update scan_marking_queue_cursor set after_sent_at=p.sent_at,after_id='00000000-0000-0000-0000-000000000000'
     from scan_photos p where p.id=$1`, [v1.photo]);
@@ -202,14 +198,12 @@ async function retake(owner, worker, createFamily) {
   const blank = { state: "blank", start: null, finish: null, minutes: null };
   const unclear = { state: "unclear", start: "9:5", finish: "9:23", minutes: null };
   const later = { state: "read", start: "3:15", finish: "4:45", minutes: 90 };
-  // An older worker can queue a read outside TIME_LOG_MINUTES. The database stores it as unclear.
   const long = { state: "read", start: "9:00", finish: "10:31", minutes: 91 };
   const longUnclear = { ...long, state: "unclear", minutes: null };
   const rows = (r) => [
     { day: 1, reading_state: r.state, start_time: r.start, end_time: r.finish, minutes: r.minutes },
     { day: 2, reading_state: "read", start_time: "10:00", end_time: "10:01", minutes: 1 },
   ];
-  // Each step: the capture of a new photo of the day's first page, whether it is saved, and the day's one row after it.
   const days = [[
     { capture: unclear, saved: true, kept: unclear },
     { capture: reading, saved: true, kept: reading },
@@ -219,11 +213,9 @@ async function retake(owner, worker, createFamily) {
     { capture: reading, saved: true, kept: reading },
     { capture: blank, saved: false, kept: reading },
     { capture: unclear, saved: false, kept: reading },
-    // Before 20261202045436 a read day refused a later read.
     { capture: later, saved: true, kept: later },
     { capture: long, saved: false, kept: later },
   ]];
-  // The last day's final photo carries on below.
   let photo;
   for (const [d, steps] of days.entries()) {
     const family = d === days.length - 1 ? home : await createFamily();
@@ -240,7 +232,6 @@ async function retake(owner, worker, createFamily) {
     }
   }
 
-  // A photo whose capture waits when the parent replaces it never writes, even a read.
   const waiting = await retakePhoto(owner, photo, home.child);
   await send(waiting, reading);
   const newest = await retakePhoto(owner, waiting, home.child);
@@ -327,7 +318,6 @@ async function main() {
         for each row execute function public.uni143_test_cancel()`);
     await worker.query("set role service_role");
     await cancellation(owner, worker, blocker, createFamily);
-    // The prior extraction saves its capture inline, so the retake recovery applies only to the current schema.
     if (!prior) await retake(owner, worker, createFamily);
     await fairness(owner, worker, blocker, createFamily, "family advisory");
     if (!prior) await fairness(owner, worker, blocker, createFamily, "job row");

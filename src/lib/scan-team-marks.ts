@@ -1,8 +1,4 @@
 import "server-only";
-// Our team's marks (#715, D-266): when the AI is unsure of an answer, an admin sets its mark. No screen asks a parent
-// to judge an answer. The team list and the mark go through the admin's own session (admin_scan_team_queue and
-// admin_set_scan_mark check public.admin_users); the event and profile work after a mark uses the server's key, the
-// same way as after a parent's correction. A parent can still change a team mark afterwards.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { isUuid } from "@/lib/workbook-content";
@@ -19,18 +15,12 @@ export function teamMarkChoice(value: unknown): TeamMarkChoice | null {
   return { item: v.item, version: v.version, result: v.result };
 }
 
-/**
- * One rule for "can be marked", the same as admin_set_scan_mark: an answer that counts toward progress, with no learning
- * event yet, needs a photo, because its event must name the photo it came from. Without one, the list says so instead of
- * offering a mark, and the function answers no_photo.
- */
 export const teamMarkNeedsPhoto = (a: { eligible: boolean; hasEvent: boolean; photo: string | null }) => a.eligible && !a.hasEvent && !a.photo;
 
 export type TeamMarkResult =
   | { status: "saved"; version: number; recoveryPending: boolean }
   | { status: "conflict" | "not_waiting" | "no_photo"; version: number }
   | { status: "refused" };
-/** Set the mark with the admin's session, then publish the event and rebuild the profile with the server's key. */
 export async function setScanTeamMark(adminDb: SupabaseClient<Database>, serviceDb: SupabaseClient<Database>, choice: TeamMarkChoice): Promise<TeamMarkResult> {
   const failure = (code: string) => { monitorProduct("scan.team_mark_failed"); return new Error(code); };
   let r;
@@ -53,14 +43,6 @@ export interface TeamQueueItem {
   photo: string | null; issue: string | null; read: string | null; since: string; testFamily: boolean;
 }
 const text = (v: unknown) => (typeof v === "string" ? v : null);
-/**
- * The items waiting for our team, oldest first. `withTests`: the "Show test families" switch (D-313). Off, the test and
- * team families are left out in the database, before the limit, so test answers never push a real one off the list.
- * `total`: the rows the list could hold (it can be more than the list). `realTotal`: the real families' answers only,
- * whatever the switch says: the one number the page and the sidebar badge show. On, the real families' answers come
- * first (oldest first), then the test families' answers fill the rest of the list, so test answers never push a real one
- * off it either.
- */
 export async function readScanTeamQueue(adminDb: SupabaseClient<Database>, limit = 100, { withTests = false } = {}): Promise<{ items: TeamQueueItem[]; total: number; realTotal: number }> {
   if (!withTests) return readQueueOnce(adminDb, limit, false);
   const [real, all] = await Promise.all([readQueueOnce(adminDb, limit, false), readQueueOnce(adminDb, limit, true)]);
@@ -71,7 +53,6 @@ export async function readScanTeamQueue(adminDb: SupabaseClient<Database>, limit
 async function readQueueOnce(adminDb: SupabaseClient<Database>, limit: number, withTests: boolean): Promise<{ items: TeamQueueItem[]; total: number; realTotal: number }> {
   const r = await adminDb.rpc("admin_scan_team_queue_v2", { p_limit: limit, p_with_tests: withTests });
   if (r.error || !Array.isArray(r.data)) throw new Error("team_queue_store");
-  // Generated return types say not null; the issue, reading and photo can be null, so each value is checked here.
   const items = r.data.map((row: Record<string, unknown>) => {
     if (typeof row.item_id !== "string" || typeof row.parent_id !== "string" || typeof row.child_id !== "string"
       || typeof row.question_number !== "number" || typeof row.page_number !== "number" || typeof row.book !== "number"

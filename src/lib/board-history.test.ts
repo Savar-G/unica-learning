@@ -49,9 +49,6 @@ import {
 import { createMemoryDraftStore } from "@/lib/board-history-memory";
 import { boardAt, readStrokes, replayLength, type TimedPoint } from "@/lib/strokes";
 
-// The history of "Our board" (#320): who holds the pen, the child's ink, the draft that brings the board back after a
-// reload, and the replay of a saved board, which also plays the old test whiteboard recordings unchanged.
-
 const QUESTION: Batch = {
   transactionId: "desk-question",
   commands: [{ op: "columns", id: "question", operation: "add", operands: [{ id: "top", value: "419" }, { id: "bottom", value: "193" }], place: { region: "main" } }],
@@ -62,7 +59,6 @@ function ok(c: Change): BoardHistory {
   return c.history;
 }
 
-/** A pencil stroke of the child's from (x, y), starting at `t`, one point every 10 ms. */
 const stroke = (x: number, y: number, t: number, extra: Partial<InkStroke> = {}): InkStroke => ({
   erase: false,
   w: 3.2,
@@ -72,7 +68,6 @@ const stroke = (x: number, y: number, t: number, extra: Partial<InkStroke> = {})
   ...extra,
 });
 
-/** Maya writes the question, then the child takes the pen at 2 s. */
 const withPen = () => ok(takePen(ok(mayaWrites(createHistory(), QUESTION, 0)), 2000));
 
 describe("the pen", () => {
@@ -93,9 +88,7 @@ describe("the pen", () => {
     const back = ok(givePen(drawn, 3000));
     expect(penHolder(back)).toBe("maya");
     expect(drawStroke(back, stroke(0.3, 0.3, 3100))).toMatchObject({ ok: false, code: "pen_with_maya" });
-    // Begun at 2.9 s with the pen in hand, finished after it went to Maya at 3 s.
     expect(drawStroke(back, stroke(0.3, 0.3, 2900))).toMatchObject({ ok: false, code: "pen_with_maya" });
-    // The pen came back at 4 s: a stroke begun before that was drawn while Maya held it.
     expect(drawStroke(ok(takePen(back, 4000)), stroke(0.3, 0.3, 3500))).toMatchObject({ ok: false, code: "pen_with_maya" });
     expect(childStrokes(back)).toEqual(childStrokes(drawn));
   });
@@ -217,7 +210,6 @@ describe("the draft: a reload restores the board", () => {
     expect(penHolder(restored)).toBe("child");
     expect(childStrokes(restored)).toEqual(childStrokes(h));
     expect(boardPaths(boardScene(restored))).toEqual(boardPaths(boardScene(h)));
-    // The clock goes on from where the board was left.
     expect(historyLength(restored)).toBe(2120);
   });
 
@@ -283,11 +275,9 @@ describe("old drafts make room, never a board a tab has open (R370-3)", () => {
     saveDraft(store, open, h, null, 0);
     const now = 3 * DAY;
     markOpen(store, open, now);
-    // Another tab saves 40 other boards within a few minutes: all recent, so none goes.
     for (let i = 0; i < 40; i++) saveDraft(store, k(i), h, null, now + i * 1000);
     expect(drafts(store)).toHaveLength(41);
     expect(loadDraft(store, open)).toEqual(h);
-    // Past the hard ceiling the oldest go, recent or not; the open board stays.
     for (let i = 40; i < 80; i++) saveDraft(store, k(i), h, null, now + i * 1000);
     expect(drafts(store)).toHaveLength(HARD_MAX_DRAFTS);
     expect(drafts(store)).toContain(open);
@@ -301,7 +291,6 @@ describe("old drafts make room, never a board a tab has open (R370-3)", () => {
     saveDraft(store, board, h, null, 0);
     markOpen(store, board, 0);
     for (let i = 0; i < MAX_DRAFTS; i++) saveDraft(store, k(i), h, null, 2 * DAY + i);
-    // Its tab last said it was open at 0: long ago, so it is closed, and its draft is two days old.
     expect(drafts(store)).not.toContain(board);
     expect(store.items.has(`${OPEN_ROOT}${board}`)).toBe(false);
     markClosed(store, k(0));
@@ -407,7 +396,6 @@ describe("the replay of a saved board", () => {
 });
 
 describe("old test whiteboard recordings", () => {
-  // As stored in the shown-work bucket (#186): a stroke, an eraser stroke, an undo, a clear and a last stroke.
   const STORED = JSON.stringify({
     v: 1,
     width: 812,
@@ -459,7 +447,6 @@ describe("the call's board with the child's ink (#534)", () => {
   const line = (at: number): InkStroke => ({ erase: false, w: 5, boardWidth: 800, page: 1, pts: [[0.1, 0.8, at], [0.2, 0.85, at + 200]] });
 
   it("puts the desk's ink on the call's clock, between the batches it came between, with the call's own batches", () => {
-    // The call recorded the batches 3 s later than the desk's board showed them.
     const call = ok(mayaWrites(ok(mayaWrites(createHistory(), batch("a", "1"), 3000)), batch("b", "2"), 9000));
     let desk = ok(mayaWrites(createHistory(), batch("a", "1"), 0));
     desk = ok(takePen(desk, 1000));
@@ -482,7 +469,6 @@ describe("the call's board with the child's ink (#534)", () => {
 
   it("R625-1: keeps the child's ink, and Maya's batch as recorded, when the batch could not be drawn over that ink", () => {
     const glow: Batch = { transactionId: "glow", commands: [{ op: "mark", id: "onesGlow", target: { objectId: "question", part: "column", column: "ones" }, style: "highlight", ink: "yellow" }] };
-    // On the server the highlight went on (it does not know the ink); on the desk the child had drawn across the sum.
     const call = ok(mayaWrites(ok(mayaWrites(createHistory(), QUESTION, 0)), glow, 10_000));
     const digits = boardPaths(boardScene(call)).filter((p) => p.objectId === "question").flatMap((p) => p.pts);
     const [left, right] = [Math.min(...digits.map((p) => p[0])) - 0.02, Math.max(...digits.map((p) => p[0])) + 0.02];
@@ -503,7 +489,6 @@ describe("the call's board with the child's ink (#534)", () => {
     let desk = ok(mayaWrites(createHistory(), QUESTION, 0));
     desk = ok(takePen(desk, 1000));
     desk = ok(drawStroke(desk, line(5000)));
-    // A clock that jumped: a line that ends 31,000 years later.
     desk = ok(drawStroke(desk, { ...line(6000), pts: [[0.3, 0.8, 6000], [0.4, 0.85, 1e12]] }));
     const merged = withChildInk(call, desk, { endMs: 60_000 });
     expect(merged.events.flatMap((e) => (e.kind === "maya" ? [e.t] : []))).toEqual([0, 10_000]);
@@ -514,7 +499,6 @@ describe("the call's board with the child's ink (#534)", () => {
 
   it("R625b-6: a chat's board view keeps the child's ink in sight when Maya's work comes after it", () => {
     let h = ok(takePen(createHistory(), 0));
-    // A line far down the board, before Maya writes anything.
     h = ok(drawStroke(h, { erase: false, w: 5, boardWidth: 800, page: 1, pts: [[0.1, 0.8, 100], [0.4, 0.88, 300]] }));
     h = ok(givePen(h, 400));
     h = ok(mayaWrites(h, QUESTION, 500));
@@ -525,7 +509,6 @@ describe("the call's board with the child's ink (#534)", () => {
       expect(py * 1000).toBeGreaterThan(y);
       expect(py * 1000).toBeLessThan(y + hh);
     }
-    // Maya's work is in sight too.
     const maya = boardPaths(boardScene(h)).flatMap((p) => p.pts);
     expect(Math.min(...maya.map((p) => p[0])) * 1000).toBeGreaterThan(x);
     expect(Math.max(...maya.map((p) => p[1])) * 1000).toBeLessThan(y + hh);
@@ -545,7 +528,6 @@ describe("the child's ink as an event log (#635)", () => {
     expect(startingChatBoard(null, two)).toBe(two);
     expect(startingChatBoard(two, null)).toBe(two);
     expect(startingChatBoard(null, null)).toBeNull();
-    // The draft went another way: all the call holds stays first, and the draft's own line is added back.
     const other = stroke(two, 0.9, 150);
     const started = startingChatBoard(three, other)!;
     expect(inkLog(started).slice(0, 3)).toEqual(inkLog(three));
@@ -561,7 +543,6 @@ describe("the child's ink as an event log (#635)", () => {
     const grown = growInkLog(three, other);
     expect(grown).toEqual([...three, other[2]]);
     expect(growInkLog(grown, other)).toEqual(grown);
-    // Only the call has the first events on this device: they count as the same.
     expect(growInkLog([null, three[1]], three)).toEqual(three);
   });
 
@@ -584,7 +565,6 @@ describe("the child's ink as an event log (#635)", () => {
     const one = stroke(penned(), 0.1, 100);
     const again = stroke(one, 0.1, 200);
     expect(growInkLog(inkLog(one), inkLog(again))).toHaveLength(inkLog(again).length);
-    // A board that went another way: its own events go on, once each, however many look like ones the log holds.
     const log = inkLog(ok(clear(stroke(penned(), 0.5, 100), 200)));
     const other = inkLog(ok(clear(stroke(stroke(ok(clear(stroke(penned(), 0.5, 100), 200)), 0.1, 300), 0.2, 400), 500)));
     const theirs = inkLog(stroke(stroke(penned(), 0.7, 100), 0.7, 200));
@@ -616,7 +596,6 @@ describe("the child's ink as an event log (#635)", () => {
     h = ok(clear(h, 1300));
     h = ok(drawStroke(h, line(1400)));
     h = ok(drawStroke(h, eraser(1600)));
-    // The same geometry again after the eraser: a new line, not a copy to drop.
     h = ok(drawStroke(h, line(1800)));
     h = ok(givePen(h, 2000));
     h = ok(mayaWrites(h, glow, 2100));
@@ -629,7 +608,6 @@ describe("the child's ink as an event log (#635)", () => {
 
   it("R635-5: a delivery order the call never had is not taken: the call's drawing still shows", () => {
     const call = ok(mayaWrites(ok(mayaWrites(createHistory(), QUESTION, 0)), glow, 5000));
-    // A forged copy: the highlight "reached the board" and was refused before the question even came.
     let desk: BoardHistory = { v: 1, revision: 1, events: [{ kind: "skipped", t: 0, batchId: "glow" }] };
     desk = ok(mayaWrites(desk, QUESTION, 100));
     desk = ok(takePen(desk, 1000));

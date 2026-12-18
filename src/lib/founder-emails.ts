@@ -1,10 +1,8 @@
-// These emails go once when a family is created or a child joins the waitlist.
 import { SUPPORT_HREF } from "@/lib/contact";
 import { founderEmail } from "@/lib/email-brand";
 
 const SIGNUP_REASON = "You get this email because you made an account for the free math assessment.";
 
-/** Right after signup on a laptop or tablet. A phone signup gets the sign-in link email instead. */
 export function welcomeEmail({ parentName, childName, url }: { parentName: string; childName: string; url: string }) {
   return founderEmail({
     subject: "Welcome to Unica Learning",
@@ -19,7 +17,6 @@ export function welcomeEmail({ parentName, childName, url }: { parentName: strin
   });
 }
 
-/** Phone signup gets one email with the welcome and the sign-in link. */
 export function phoneWelcomeEmail({ parentName, childName, url }: { parentName: string; childName: string; url: string }) {
   return founderEmail({
     subject: "Welcome to Unica Learning: open this on a laptop or tablet",
@@ -34,7 +31,6 @@ export function phoneWelcomeEmail({ parentName, childName, url }: { parentName: 
   });
 }
 
-/** A result or waitlist email has one action and the short founders' sign-off. */
 export function parentReportEmail({ subject, preview, parentName, message, label, reportUrl, why }: {
   subject: string; preview: string; parentName: string | null; message: string; label: string; reportUrl: string; why: string;
 }) {

@@ -1,7 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// The ad test step route: it answers 204 at once, writes one row after the response, keeps only the visit ID and the
-// step, waits once for a visit row that is not there yet, and fails quietly. `after` hands its callback to `pending`.
 const inserts: { table: string; row: Record<string, unknown> }[] = [];
 let insertErrors: ({ code?: string; message: string } | null)[] = [];
 let noClient = false;

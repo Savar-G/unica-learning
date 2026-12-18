@@ -1,11 +1,5 @@
 "use client";
 
-// Where one child lives (UNI-346): the country and the province, territory or state, saved by
-// /api/account/children/<id>/region. On the Account tab for each child, and on a v2 report whose child's region is not
-// known (a child added before Add child asked for it), where a saved region reloads the report.
-// Form state follows useFormSave (form-save.tsx): the newest stored region shows until the parent edits it; the whole
-// form is locked while a save, and the page refresh after it, is on its way; after a save the form shows the region the route answers it saved; Save
-// always sends; "Saved." shows from a successful save until the next edit, Save or page data that differs.
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { RegionFields, regionChoice, regionFieldToFix, type RegionChoice } from "@/components/child-region-fields";
@@ -28,7 +22,6 @@ const sameRegion = (a: RegionChoice, b: RegionChoice) => a.country === b.country
 
 export function ChildRegionForm({ childId, region, snapshot, hint }: { childId: string; region: Region | null; snapshot: string; hint?: ReactNode }) {
   const router = useRouter();
-  // The refresh after a save keeps the form locked until it is shown: on a v2 report it removes this form.
   const form = useFormSave({ snapshot, value: regionChoice(region) }, sameRegion, () => router.refresh());
   const { value } = form;
   const [bad, setBad] = useState(false);
@@ -50,7 +43,6 @@ export function ChildRegionForm({ childId, region, snapshot, hint }: { childId: 
         status = res.status;
         result = await res.json();
       } catch {}
-      // 423: the child's desk is open on this device (#301); an old page goes to the desk.
       if (status === 423) window.location.replace(DESK_HOME);
       else if (status === 401) router.push(`/sign-in?next=${encodeURIComponent(window.location.pathname)}`);
       else {

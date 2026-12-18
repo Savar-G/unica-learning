@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { checkQuestionPackage, stepText, workedSteps, type Operation, type OperationPackage } from "@/lib/question-package";
 
-// The question package contract (#298): a package is trusted only when its parts are well formed and its answer and
-// worked steps are what its operation gives. Each refusal names its reason.
-
-/** 48 + 37 on page 23, question 4 of a workbook, worked by hand. */
 const PACKAGE: OperationPackage = {
   id: "wbq-0423",
   ref: { source: "workbook", workbookId: "wb-1", page: 23, question: 4 },
@@ -33,7 +29,6 @@ const PACKAGE: OperationPackage = {
   },
 };
 
-/** The package with one change. */
 const changed = (change: (p: OperationPackage) => void): unknown => {
   const p = structuredClone(PACKAGE);
   change(p);

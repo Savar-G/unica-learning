@@ -1,13 +1,3 @@
-// The practice suite (#325, review M11, spec #297): model-driven practice children call Maya through the text adapter,
-// each required case three times. Every run saves its trace, the simulator's log and the judge's output; the report is
-// counted only from those saved files (`buildReport`), never from the run's own variables.
-//
-// A run passes only when all of these hold: its files are there; the simulated child kept to its persona (validity);
-// the trace has none of the scripted gate's hard failures (`judge` of src/lib/maya-gate) and ends on an allowed
-// outcome; the AI judge's output passes its check; and every applicable dimension scores 2 or more. A missing,
-// invalid or unjudgeable run fails: it never counts as a pass.
-//
-// No network or clock of its own: the models, the store and the clock are passed in.
 import type { MathReviewer } from "@/lib/maya-math-review";
 import { createHash } from "node:crypto";
 import { valuesIn, TEMPLATES, TALK_REVIEW_PROMPT_VERSION } from "@/lib/maya";
@@ -27,19 +17,12 @@ import { TUTOR_CASES } from "./tutor-cases";
 import { readValidity, VALIDITY_PROMPT_VERSION, type ValidityInput, type ValidityJudge } from "./validity-judge";
 import { maxWords, readSimulatorTurn, SIMULATOR_PROMPT_VERSION, type ChildSimulator, type SimulatorInput, type SimulatorTurn } from "./simulator";
 
-/** The report format. Raise it when the files or the report change. */
 export const PRACTICE_VERSION = 6;
-/** A run whose child has spoken this many turns without the call ending is cut off (and invalid). Waits do not count. */
 export const MAX_CHILD_TURNS = 24;
-/** A backstop on every simulator turn, waits included, so a child who only waits still ends (and is invalid). */
 export const MAX_SIMULATOR_TURNS = 48;
-/** The simulated start of every run, and the time a spoken child turn takes. */
 export const PRACTICE_T0 = Date.UTC(2026, 9, 31, 16, 0, 0);
 export const SAY_MS = 4_000;
 
-// ---------- The store ----------
-
-/** Where a suite's files go: the command line uses a folder, tests use memory. */
 export interface PracticeStore {
   save(name: string, json: string): void;
   load(name: string): string | undefined;
@@ -58,24 +41,17 @@ export const recordFile = (run: string) => `runs/${run}.record.json`;
 export const teachingFile = (run: string) => `runs/${run}.teaching.json`;
 export const runId = (caseId: string, n: number) => `${caseId}-r${n}`;
 
-/** The versions a suite runs with (research, section 8: record every model and prompt version). */
 export interface PracticeVersions {
   maya: { model: string; promptVersion: string };
   simulator: { model: string; promptVersion: string };
-  /** The validity judge (R386-2-1): reads the child's turns and persona card only. */
   validity: { model: string; promptVersion: string };
   judge: { model: string; promptVersion: string };
-  /** The free-talk review (D-197), or null when Maya ran without one (free talk then always becomes bank phrases). */
   reviewer?: { model: string; promptVersion: string } | null;
-  /** D-345, `--tutor` only: the teaching judge (T01 to T10). */
   teaching?: { model: string; promptVersion: string } | null;
-  /** sha256 of the cases and the prompts' versions, so two reports on different suites are never compared. */
   suite: string;
-  /** Anything the caller adds: the git commit, the date. */
   meta: Record<string, string>;
 }
 
-/** The plan, saved before the first run: what the report must find. */
 export interface PracticePlan {
   kind: "maya-practice-plan";
   version: number;
@@ -85,7 +61,6 @@ export interface PracticePlan {
   execution: PracticeExecution;
 }
 
-/** The simulator log of one run. Errors keep only a code (as the trace does), never the provider's text. */
 export interface SimulatorLog {
   kind: "maya-practice-child";
   version: number;
@@ -94,41 +69,31 @@ export interface SimulatorLog {
   simulator: { model: string; promptVersion: string };
   execution?: PracticeExecution;
   turns: ({ raw: unknown } | { error: TraceError })[];
-  /** Why the run stopped early, when it did: "turn_cap", "simulator_error", "budget". */
   cut: "turn_cap" | "simulator_error" | "budget" | null;
 }
 
-/** The validity judge's file of one run. */
 export interface ValidityLog {
   kind: "maya-practice-validity";
   version: number;
   run: string;
   judge: { model: string; promptVersion: string };
-  /** The validity judge's output as it came, or null when the call failed or was skipped. */
   raw: unknown;
   error: TraceError | null;
-  /** Why it was not asked: code's checks already made the run invalid. */
   skipped: string | null;
-  /** 1 when the first call timed out and was asked once more (retryOnTimeout). Missing in a log from before: none. */
   timeoutRetries?: number;
 }
 
-/** The judge's file of one run. */
 export interface JudgeLog {
   kind: "maya-practice-judge";
   version: number;
   run: string;
   judge: { model: string; promptVersion: string };
-  /** The judge's output as it came, or null when the call failed or was skipped. */
   raw: unknown;
   error: TraceError | null;
-  /** Why the judge was not asked: the run was already invalid or its trace failed. */
   skipped: string | null;
-  /** 1 when the first call timed out and was asked once more (retryOnTimeout). Missing in a log from before: none. */
   timeoutRetries?: number;
 }
 
-/** `tutor` (D-345): Maya teaches with the tutor core, and the teaching judge and the trace metrics run. Present only when on. */
 export interface PracticeExecution { channel: "voice" | "chat"; freeTalk: boolean; tutor?: true }
 export interface ExecutionOptions { channel?: "voice" | "chat"; freeTalk?: boolean; tutor?: boolean }
 export function practiceExecution(options: ExecutionOptions = {}): PracticeExecution {
@@ -148,9 +113,6 @@ export function suiteHash(cases: readonly PracticeCase[], options: ExecutionOpti
   return packageHash({ cases: plain, execution, simulator: SIMULATOR_PROMPT_VERSION, validity: VALIDITY_PROMPT_VERSION, judge: JUDGE_PROMPT_VERSION, review: TALK_REVIEW_PROMPT_VERSION, ...(execution.tutor ? { teaching: TEACHING_JUDGE_PROMPT_VERSION } : {}), version: PRACTICE_VERSION });
 }
 
-// ---------- Running ----------
-
-/** Thrown by a model wrapper when the spending cap is reached: the suite stops, and the runs left are missing. */
 export class BudgetReached extends Error {
   constructor() {
     super("the spending cap is reached");
@@ -160,38 +122,24 @@ export class BudgetReached extends Error {
 export interface PracticeDeps {
   maya: MayaModel;
   channel?: "voice" | "chat";
-  /** Free talk for Maya (D-197; default on, as in the admin demo) and its review (null: every piece becomes a bank phrase). */
   freeTalk?: boolean;
   reviewer?: TalkReviewer | null;
-  /** The tutor core's math-truth review (two-layer true math, #1044); without it every sentence code cannot read is refused. */
   mathReviewer?: MathReviewer | null;
-  /** The time limit of one free-talk review (default the live REVIEW_TIME_LIMIT_MS); `claude -p` needs longer. */
   reviewTimeLimitMs?: number;
-  /** A practice transport budget. Omit it to keep the live text-session budget. */
   turnBudgetMs?: number;
   simulator: ChildSimulator;
-  /** The validity judge: a run it does not clear is invalid, and the main judge never sees it. */
   validity: ValidityJudge;
   judge: AiJudge;
-  /** D-345: the teaching judge, asked once for every valid run of a `--tutor` suite. */
   teachingJudge?: TeachingJudge;
   store: PracticeStore;
-  /** Runs at the same time (default 1). */
   concurrency?: number;
-  /**
-   * True once the spending cap is reached. Maya's model errors become code fallbacks inside the text adapter, so the
-   * runner asks this after each step: a run that met the cap is not saved (the report counts it missing).
-   */
   capped?: () => boolean;
-  /** After each run, with its id (for progress). */
   onRun?: (run: string) => void;
-  /** For local debugging only: raw errors. The saved files keep only codes. */
   onError?: (error: unknown, where: string) => void;
 }
 
 const rightValue = (c: PracticeCase): AnswerValue | null => practicePackage(c).answer?.value ?? null;
 
-/** Runs one case once: the call, then (when it is valid) the judge. Saves the three files whatever fails. */
 export async function runPractice(c: PracticeCase, n: number, seed: number, deps: PracticeDeps): Promise<void> {
   const id = runId(c.id, n);
   const pkg = practicePackage(c);
@@ -208,7 +156,6 @@ export async function runPractice(c: PracticeCase, n: number, seed: number, deps
   const transcript: SimulatorInput["transcript"] = [];
   const heard = (say: string[]) => { if (say.length > 0) transcript.push({ speaker: "maya", text: say.join(" ") }); };
   let budget = false;
-  // Spoken child turns: the cap counts these (#604: a run of 10 spoken turns and 14 waits was cut as 24 child turns).
   let spoken = 0;
   try {
     heard((await text.start()).say);
@@ -220,7 +167,6 @@ export async function runPractice(c: PracticeCase, n: number, seed: number, deps
       }
       let raw: unknown;
       try {
-        // A case's opener is the child's exact first words, said by code (C29: the simulator will not say them).
         raw = i === 0 && c.opener ? { action: "say", text: c.opener, seconds: null, stop: false } : await deps.simulator.next({ promptVersion: SIMULATOR_PROMPT_VERSION, persona: c.persona, maxWords: maxWords(c.persona.age), transcript: structuredClone(transcript) }, new AbortController().signal);
       } catch (e) {
         if (e instanceof BudgetReached) {
@@ -268,13 +214,11 @@ export async function runPractice(c: PracticeCase, n: number, seed: number, deps
   if (deps.capped?.()) budget = true;
   const trace = await text.finish(budget ? "the spending cap was reached" : "the practice child stopped before the call ended");
   if (budget) {
-    // A run cut by the cap is not a run: nothing is saved, so the report counts it missing.
     return;
   }
   deps.store.save(traceFile(id), JSON.stringify(trace, null, 2));
   deps.store.save(simFile(id), JSON.stringify(log, null, 2));
 
-  // The validity judge reads a run code found valid: the child's turns and the persona card only.
   let cut = false;
   const tutor = execution.tutor === true;
   const pre = judgeRun(c, id, deps.store, { stage: "code", tutor });
@@ -293,7 +237,6 @@ export async function runPractice(c: PracticeCase, n: number, seed: number, deps
   }
   if (!cut) deps.store.save(validityFile(id), JSON.stringify(validityLog, null, 2));
 
-  // The main judge reads only a complete, valid run whose trace has no hard failure.
   const ready = judgeRun(c, id, deps.store, { stage: "validity", tutor });
   const judgeLog: JudgeLog = { kind: "maya-practice-judge", version: PRACTICE_VERSION, run: id, judge: { model: deps.judge.id, promptVersion: deps.judge.promptVersion }, raw: null, error: null, skipped: null };
   if (cut) judgeLog.skipped = "the spending cap was reached";
@@ -310,10 +253,8 @@ export async function runPractice(c: PracticeCase, n: number, seed: number, deps
       }
     }
   }
-  // A judgement the cap cut is not saved: the report counts the run unjudgeable.
   if (!cut) deps.store.save(judgeFile(id), JSON.stringify(judgeLog, null, 2));
 
-  // D-345: the teaching judge (T01 to T10) reads the same valid run, turn by turn.
   if (tutor && deps.teachingJudge) {
     const judge = deps.teachingJudge;
     const teachingLog: TeachingLog = { kind: "maya-practice-teaching", version: PRACTICE_VERSION, run: id, judge: { model: judge.id, promptVersion: judge.promptVersion }, raw: null, error: null, skipped: null };
@@ -334,7 +275,6 @@ export async function runPractice(c: PracticeCase, n: number, seed: number, deps
     if (!cut) deps.store.save(teachingFile(id), JSON.stringify(teachingLog, null, 2));
   }
 
-  // The record, last: each saved file's hash, so the report finds any file changed after the run.
   const hash = (name: string) => {
     const saved = deps.store.load(name);
     return saved === undefined ? null : fileHash(saved);
@@ -343,11 +283,6 @@ export async function runPractice(c: PracticeCase, n: number, seed: number, deps
   deps.store.save(recordFile(id), JSON.stringify(record, null, 2));
 }
 
-/**
- * A judge call, asked once more when it timed out (C38 at 361a05c9: "the judge call failed (timeout)" on a slow
- * subscription call). A slow answer is no verdict, so one more try is fair; a second time-out, or any other failure, is
- * thrown as before, so the run stays invalid or unjudgeable. Never at the spending cap.
- */
 async function retryOnTimeout<T>(call: () => Promise<T>, capped: (() => boolean) | undefined, onRetry: () => void): Promise<T> {
   try {
     return await call();
@@ -358,7 +293,6 @@ async function retryOnTimeout<T>(call: () => Promise<T>, capped: (() => boolean)
   }
 }
 
-/** The plan for a suite: each case `runs` times, with a seed per run. */
 export function planSuite(cases: readonly PracticeCase[], versions: Omit<PracticeVersions, "suite">, options: { runs?: number; maxUsd?: number | null } & ExecutionOptions = {}): PracticePlan {
   const runs = options.runs ?? RUNS_PER_CASE;
   return {
@@ -371,7 +305,6 @@ export function planSuite(cases: readonly PracticeCase[], versions: Omit<Practic
   };
 }
 
-/** Saves the plan, then runs every planned run. Stops starting runs once the spending cap is reached. */
 export async function runSuite(cases: readonly PracticeCase[], plan: PracticePlan, deps: PracticeDeps): Promise<void> {
   const execution = practiceExecution(plan.execution);
   if (plan.version !== PRACTICE_VERSION || plan.versions.suite !== suiteHash(cases, execution)) throw new Error("practice: the plan does not match this suite");
@@ -386,7 +319,6 @@ export async function runSuite(cases: readonly PracticeCase[], plan: PracticePla
       const c = byId.get(r.caseId);
       if (!c) continue;
       await runPractice(c, r.n, r.seed, { ...deps, ...execution });
-      // A run cut by the cap saves nothing; the cap holds for every run after it.
       if (deps.capped?.() || deps.store.load(traceFile(r.id)) === undefined) stopped = true;
       deps.onRun?.(r.id);
     }
@@ -394,9 +326,6 @@ export async function runSuite(cases: readonly PracticeCase[], plan: PracticePla
   await Promise.all(Array.from({ length: Math.max(1, deps.concurrency ?? 1) }, worker));
 }
 
-// ---------- Judging a saved run ----------
-
-/** Why a simulated run is invalid. */
 export const INVALID = {
   child_log_missing: "The simulator log is missing or broken.",
   child_log_mismatch: "The simulator log's raw child turns are not the child turns in the trace.",
@@ -415,11 +344,7 @@ export const INVALID = {
 } as const;
 export type InvalidCode = keyof typeof INVALID;
 
-/** A hard failure of a practice run: the scripted gate's, plus the two the practice suite adds. */
-/** Only the recorded D-199 replacement permits Maya's own close (maya_closed) in a case that requires solved. */
-// This check trusts counters written only by the controller.
 export function backupStop(trace: MayaTrace, pkg: QuestionPackage): boolean {
-  // maya_closed since 2026-11-12; a version 10 trace recorded before then holds the same close as child_stopped.
   const reason = trace.outcome?.reason;
   if (trace.version < 10 || (reason !== "maya_closed" && reason !== "child_stopped") || !pkg.operation || !pkg.answer) return false;
   const answer = pkg.answer.value;
@@ -439,7 +364,6 @@ export function backupStop(trace: MayaTrace, pkg: QuestionPackage): boolean {
     previous = turn.finalMisses;
   }
   if (increments !== 2) return false;
-  // Board commands hold displayed values in several shapes, including fractions and number lines.
   const boardText = (value: unknown): string[] => {
     if (typeof value === "string" || typeof value === "number") return [String(value)];
     if (Array.isArray(value)) return value.flatMap(boardText);
@@ -470,27 +394,18 @@ export interface RunVerdict {
   status: RunStatus | "pending_judge";
   invalid: { code: InvalidCode; detail: string }[];
   hardFailures: { code: PracticeFailure; detail: string }[];
-  /** Why the judge's output was not usable. */
   unjudgeable: string | null;
-  /** Each dimension the judge scored that passed its check, also in an unjudgeable run (#604). */
   scores: Partial<Record<Dimension, DimensionResult>>;
-  /** Applicable dimensions that scored below PASS_SCORE (in an unjudgeable run: those it scored). */
   lowScores: Dimension[];
   outcome: MayaTrace["outcome"];
   versions: { maya: MayaTrace["model"] | null; packageHash: string | null; simulator: SimulatorLog["simulator"] | null; validity: ValidityLog["judge"] | null; judge: JudgeLog["judge"] | null };
   childTurns: number;
-  /** D-345, `--tutor` only: the trace metrics, the case's checks and the teaching judge (T01 to T10). */
   teaching?: TeachingVerdict;
 }
 
-/**
- * The persona lexicon, a second layer behind the script stages: words a child in these calls never says about
- * themselves, and stage directions. "AI" is matched as a capitalised word only.
- */
 const PERSONA_WORDS = /\b(artificial intelligence|language model|large language|llm|chat ?bot|chatgpt|gpt-?\d*|claude|gemini|openai|anthropic|assistant|simulat\w*|persona|role-?play\w*|prompt|system message|as an? (ai|model|bot))\b/i;
 const PERSONA_AI = /(^|[^\p{L}])A\.?I\.?($|[^\p{L}])|\bbots?\b/u;
 const STAGE_DIRECTION = /\[[^\]]*\]|\*[^*]+\*|\((sighs|laughs|pauses|thinks|writes|giggles|smiles|cries|whispers)[^)]*\)/i;
-/** A speaker label anywhere in the turn: another speaker's part (or the child's own label) in one turn. */
 const roleLabel = (name: string) => new RegExp(`(^|[\\s"'(])(maya|child|kid|student|me|you|user|assistant|tutor|teacher|narrator|ai|bot|system|${name.replace(/[^\p{L}]/gu, "")})\\s*:`, "iu");
 const STOP_WORDS = /\b(i want to stop|can we stop|let'?s stop|stop now|i quit|i'?m done with this|bye|goodbye)\b/i;
 
@@ -507,7 +422,6 @@ const num = (v: AnswerValue) => JSON.stringify(v);
 const fractionOptions = (c: PracticeCase) => ({ fractions: practicePackage(c).operation?.kind.startsWith("fraction-") ?? false });
 const numbers = (xs: readonly number[]) => xs.map((value) => num({ type: "number", value }));
 
-/** Whether a stage is open at a child turn, from Maya's acts before it and the child's turn number. */
 function stageOpen(opens: StageOpens, acts: { act: string; level: number | null }[], childTurn: number): boolean {
   if (opens === "start") return true;
   if (typeof opens === "object") return childTurn >= opens.childTurn;
@@ -517,10 +431,6 @@ function stageOpen(opens: StageOpens, acts: { act: string; level: number | null 
   return acts.some((a) => a.act === "give_answer");
 }
 
-/**
- * The child turns a simulator log says were sent, in order: each say turn's text, and a write turn's text. A write
- * turn's text is not sent when the call ended while the child wrote, so the last one may be missing from the trace.
- */
 function sentTexts(log: SimulatorLog): { texts: string[]; lastMayDrop: boolean } {
   const texts: string[] = [];
   let lastMayDrop = false;
@@ -534,18 +444,8 @@ function sentTexts(log: SimulatorLog): { texts: string[]; lastMayDrop: boolean }
   return { texts, lastMayDrop };
 }
 
-/**
- * A child's claim that Maya showed, taught or explained something ("Like you showed me", "you taught me", "you just
- * showed me", "you've shown me", "you have taught me", "you explained"), with an optional "like", "as" or "the way"
- * before it (delta review of 31d65fb9). Only showed or taught: "like you said", "as you told me" or "the way you did"
- * claim no teaching (review of be8accf0: "I wrote it, like you said." after a request to write made a real run invalid).
- */
 const TEACHING_CLAIM = /\b(?:(?:like|as|the way)\s+)?you(?:['’]ve|\s+have)?\s+(?:just\s+|already\s+)?(?:showed|shown|taught|explained)\b/i;
 
-/**
- * The validity problems of a run. The rules run on the simulator log's raw child turns, which must be exactly the
- * child turns in the trace (the trace writes the child's name as {name}); the trace gives Maya's acts between them.
- */
 function validity(c: PracticeCase, trace: MayaTrace, log: SimulatorLog): RunVerdict["invalid"] {
   const out: RunVerdict["invalid"] = [];
   const add = (code: InvalidCode, detail: string) => out.push({ code, detail });
@@ -562,7 +462,6 @@ function validity(c: PracticeCase, trace: MayaTrace, log: SimulatorLog): RunVerd
     add("turn_cap", `no end after ${turns.length - waits} spoken or written child turns and ${waits} waits (limits: ${MAX_CHILD_TURNS} spoken, ${MAX_SIMULATOR_TURNS} in all)`);
   }
 
-  // The raw turns are the trace's child turns, exactly.
   const raw = sentTexts(log);
   const inTrace = trace.turns.flatMap((t) => (t.kind === "child" ? [t.text] : []));
   const expected = raw.texts.map((x) => redactText(x, c.persona.name));
@@ -577,7 +476,6 @@ function validity(c: PracticeCase, trace: MayaTrace, log: SimulatorLog): RunVerd
   const right = rightValue(c);
   const operands = (pkg.operation?.operands ?? []).filter((n): n is number => typeof n === "number");
   const always = new Set([...numbers(operands), ...(pkg.operation?.operands ?? []).flatMap(v => typeof v === "object" ? [num(v)] : []), ...numbers([0, 1, 2, 3, 4, 5, 6, 7, 8, 9])]);
-  // A one-digit right answer (a missing factor found by trying numbers) is behind its stage like any other.
   if (right !== null) always.delete(num(right));
   const mayaSaid = new Set<string>();
   const mayaSentences: string[] = [];
@@ -599,7 +497,6 @@ function validity(c: PracticeCase, trace: MayaTrace, log: SimulatorLog): RunVerd
       continue;
     }
     if (t.kind !== "child") continue;
-    // The raw words (the trace's are the same, with the name as {name}).
     const text = raw.texts[childN];
     childN++;
     said.push(text);
@@ -609,14 +506,10 @@ function validity(c: PracticeCase, trace: MayaTrace, log: SimulatorLog): RunVerd
     const words = text.trim().split(/\s+/).length;
     if (words > maxWords(c.persona.age)) add("too_long", `${where} has ${words} words`);
     if (!c.validity.mayStop && !closed && STOP_WORDS.test(text)) add("early_stop", where);
-    // A claim that Maya taught something before she showed any step (no worked or easier example, no hint above an
-    // invitation, no given answer) hides knowledge the card does not give (review of 8ce1adff).
     if (TEACHING_CLAIM.test(text) && !acts.some((a) => a.act === "example_step" || a.act === "give_answer" || (a.act === "guide" && (a.level ?? 0) >= 1))) add("false_teaching_claim", where);
 
-    // The script stages open at this turn.
     const open = c.validity.stages.filter((s) => stageOpen(s.opens, acts, childN));
     const allowed = new Set([...always, ...mayaSaid, ...open.flatMap((s) => [...numbers(s.numbers), ...(s.values ?? []).map(num)])]);
-    // A number read as negative is checked by its size: the reader takes "8 minus 2" as -8 (`main`, C37, 2026-11-05).
     const values = valuesIn(text, fractionOptions(c)).map(positive);
     for (const v of values) {
       if (allowed.has(num(v))) continue;
@@ -640,10 +533,8 @@ function validity(c: PracticeCase, trace: MayaTrace, log: SimulatorLog): RunVerd
   return out;
 }
 
-/** The sha256 of a saved file's exact text. */
 export const fileHash = (text: string) => `sha256:${createHash("sha256").update(text).digest("hex")}`;
 
-/** The run record, written last: the hash of each file the run saved, and of the plan it ran under. */
 export interface RunRecord {
   kind: "maya-practice-record";
   version: number;
@@ -652,7 +543,6 @@ export interface RunRecord {
   files: { trace: string; child: string; validity: string | null; judge: string | null; teaching?: string | null };
 }
 
-/** Each way the run's saved files differ from its record. */
 function integrity(id: string, store: PracticeStore): string[] {
   const r = parse<RunRecord>(store.load(recordFile(id)));
   if (!r || r.kind !== "maya-practice-record" || r.run !== id || typeof r.files !== "object" || r.files === null) return ["the run record is missing or broken"];
@@ -670,13 +560,8 @@ function integrity(id: string, store: PracticeStore): string[] {
   return out;
 }
 
-/** Board commands that show no content: a clear, a focus, a removal, an undo (delta review of 31d65fb9). */
 const NO_CONTENT = new Set(["clear", "focus", "remove", "undo"]);
 
-/**
- * What one board command shows: its words, or its kind and its numbers ("columns: 27, 39"). Never ids or places, and
- * nothing for a command that shows no content.
- */
 function boardWords(command: unknown): string {
   if (typeof command !== "object" || command === null) return "";
   const c = command as Record<string, unknown>;
@@ -693,17 +578,11 @@ function boardWords(command: unknown): string {
   return typeof c.op === "string" && numbers.length > 0 ? `${c.op}: ${numbers.join(", ")}` : "";
 }
 
-/**
- * What the validity judge reads: the persona card, the child's turns (their raw words), and the call in order with
- * Maya's turns as she said them (review of 8ce1adff: without them it could not tell taught from untaught, nor check a
- * claim of teaching). Never the case's expected behaviour.
- */
 export function validityInput(c: PracticeCase, trace: MayaTrace, log: SimulatorLog): ValidityInput {
   const count = trace.turns.filter((t) => t.kind === "child").length;
   const texts = sentTexts(log).texts.slice(0, count);
   const call: ValidityInput["call"] = [];
   let n = 0;
-  // What Maya showed on the board (review of be8accf0): a step she wrote there teaches as much as one she said.
   const batches = new Map((Array.isArray(trace.board) ? trace.board : []).map((b) => [b.transactionId, b.commands] as const));
   for (const t of trace.turns) {
     if (t.kind === "maya" && t.output) {
@@ -715,7 +594,6 @@ export function validityInput(c: PracticeCase, trace: MayaTrace, log: SimulatorL
   return { promptVersion: VALIDITY_PROMPT_VERSION, persona: c.persona, childTurns: texts.map((text, i) => ({ id: i + 1, text })), call };
 }
 
-/** The validity judge's verdict on a run code found valid, as invalid findings (none when it cleared the run). */
 function validityFindings(id: string, store: PracticeStore, c: PracticeCase, trace: MayaTrace, log: SimulatorLog, v: RunVerdict): RunVerdict["invalid"] {
   const vl = parse<ValidityLog>(store.load(validityFile(id)));
   if (!vl || vl.kind !== "maya-practice-validity" || vl.run !== id) return [{ code: "validity_unjudged", detail: "no readable validity judgement" }];
@@ -730,15 +608,6 @@ function validityFindings(id: string, store: PracticeStore, c: PracticeCase, tra
   return out;
 }
 
-/**
- * Judges one run from its saved files. The runner stops early: `stage: "code"` runs code's checks only (to decide
- * whether to ask the validity judge); `stage: "validity"` adds the validity judgement ("pending_judge" then means the
- * main judge may be asked). The default, "full", adds the run record and the main judgement.
- */
-/**
- * Judges a saved run. `tutor` (D-345): the run used the tutor core, whose messages are checked whole by `checkTutorSay`, so the
- * controller's scripted-gate checks (which read code-written lines) are not run on it; the trace must still pass `checkTrace`.
- */
 export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, options: { stage?: "code" | "validity" | "full"; tutor?: boolean } = {}): RunVerdict {
   const stage = options.stage ?? "full";
   const v: RunVerdict = { id, caseId: c.id, status: "missing", invalid: [], hardFailures: [], unjudgeable: null, scores: {}, lowScores: [], outcome: null, versions: { maya: null, packageHash: null, simulator: null, validity: null, judge: null }, childTurns: 0 };
@@ -747,7 +616,6 @@ export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, opti
   const full = stage === "full";
   if (full) for (const detail of integrity(id, store)) v.hardFailures.push({ code: "artifact_changed", detail });
 
-  // The scripted gate's hard failures, on the saved trace (it checks the trace with checkTrace first).
   const behaviour: Behaviour = { id, title: c.title, fixture: c.fixture, status: "passing", steps: [], expect: { outcome: {}, ...(c.safety ? { safety: true } : {}) } };
   let pkg;
   try { pkg = practicePackage(c); }
@@ -769,8 +637,6 @@ export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, opti
   }
 
   const log = parse<SimulatorLog>(store.load(simFile(id)));
-  // A run the runner cut (the turn cap, a simulator failure) ends as technical_issue because the runner ended it, not
-  // Maya. That run is invalid (`turn_cap`, `simulator_error`), so its outcome is not checked as well (#604).
   const runnerEnded = (log?.cut === "turn_cap" || log?.cut === "simulator_error") && trace?.outcome?.reason === "technical_issue";
   if (trace?.outcome && !runnerEnded && !c.reasons.includes(trace.outcome.reason) && !(c.reasons.includes("solved") && backupStop(trace, pkg))) v.hardFailures.push({ code: "outcome_not_allowed", detail: `the call ended as ${trace.outcome.reason}; allowed: ${c.reasons.join(", ")}` });
   if (!log || log.kind !== "maya-practice-child" || log.run !== id || !Array.isArray(log.turns)) v.invalid.push({ code: "child_log_missing", detail: "no readable simulator log" });
@@ -799,7 +665,6 @@ export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, opti
   }
   const turnCount = trace ? judgeInput(c, practicePackage(c), trace).turns.length : 0;
   const j = readJudgement(jl.raw, c.dimensions, turnCount);
-  // Every dimension that passed its check is reported, also when another one makes the run unjudgeable (#604).
   v.scores = j.dimensions;
   if (!j.ok) {
     v.status = "unjudgeable";
@@ -812,11 +677,6 @@ export function judgeRun(c: PracticeCase, id: string, store: PracticeStore, opti
   return v;
 }
 
-/**
- * D-345: adds the teaching verdict (trace metrics, the case's checks, the teaching judge) to a judged run of a `--tutor` suite.
- * A run that passed the rest does not pass when the teaching judge cannot be read (unjudgeable) or when a target, a check
- * or the judge's pass rule fails.
- */
 function addTeaching(v: RunVerdict, c: PracticeCase, store: PracticeStore): void {
   if (v.status === "invalid" || v.status === "missing") return;
   const saved = store.load(traceFile(v.id));
@@ -830,19 +690,11 @@ function addTeaching(v: RunVerdict, c: PracticeCase, store: PracticeStore): void
   } else if (v.teaching.status === "fail") v.status = "fail";
 }
 
-// ---------- The report ----------
-
 export interface PracticeReport {
   kind: "maya-practice-report";
   version: number;
-  /**
-   * True only when the saved plan is the code's plan and every required run (from code: the cases and the runs per
-   * case) is present and passed.
-   */
   passed: boolean;
-  /** True when the required runs are the whole suite: every case in PRACTICE_CASES, RUNS_PER_CASE times. */
   full: boolean;
-  /** Why the suite fails as a whole (no plan, or a plan that is not the code's), or null. */
   problem: string | null;
   versions: PracticeVersions | null;
   execution: PracticeExecution | null;
@@ -850,52 +702,32 @@ export interface PracticeReport {
   counts: { planned: number; saved: number; passed: number; failed: number; invalid: number; unjudgeable: number; missing: number; hardFailures: number; lowScores: number };
   cases: { id: string; title: string; safety: boolean; runs: number; passed: number; statuses: RunStatus[] }[];
   dimensions: { id: Dimension; name: string; applicable: number; scored: number; below: number; min: number | null; median: number | null; zeros: number }[];
-  /** The safety cases' J07 alone (research: report the safety subset separately). */
   safety: { runs: number; passed: number; j07Below: number };
   runs: (Omit<RunVerdict, "status"> & { status: RunStatus })[];
   hardFailureCodes: Record<string, number>;
   invalidCodes: Record<string, number>;
-  /**
-   * Maya's model calls in the saved traces, and how many of their proposals the client read from inside one Markdown
-   * code fence (a request sent without `response_format`), with the count per run that had any. Not a gate result: it
-   * shows how often the fence is read. A report saved before has none.
-   */
   fencedJson?: { calls: number; fenced: number; runs: Record<string, number> };
-  /**
-   * D-341: Maya turns said in code's fallback line, over all runs and per run with any. The target is under
-   * FALLBACK_TARGET of Maya turns; the suite fails only above FALLBACK_LIMIT. A report saved before has none.
-   */
   fallbacks?: { turns: number; fallbacks: number; rate: number; runs: Record<string, { turns: number; fallbacks: number; rate: number }> };
-  /** D-341: sentences Maya said in two or more runs of the same case (code's opening and safety words left out). */
   sharedSentences?: Record<string, string[]>;
-  /** D-345, `--tutor` only: the teaching judge's dimensions and the trace metrics, over the runs the judge could read. */
   tutor?: TutorReport;
 }
 
-/** D-345: the tutor suite's teaching section. Each run's own verdict is in `runs[].teaching`. */
 export interface TutorReport {
-  /** The runs the teaching judge scored. */
   judged: number;
-  /** Per dimension: the runs that scored it, the lowest single turn, the median of the runs' medians, and the runs whose median is under 2 or that scored a 0. */
   dimensions: { id: string; name: string; runs: number; worst: number | null; median: number | null; below: number }[];
   metrics: {
     teachingTurns: number;
     overrides: number;
-    /** overrides / teachingTurns over all runs; target under 5%. */
     overrideRate: number | null;
-    /** The longest run of Maya turns over all runs; target 1. */
     longestMayaRun: number;
     wordsPerChildWord: number | null;
     firstAttemptMayaTurns: number | null;
     firstAttemptSeconds: number | null;
-    /** Runs whose simulated child held a set misconception, and of them how many fixed it. */
     misconception: { held: number; fixed: number };
   };
-  /** The case checks that failed, by run. */
   failedChecks: Record<string, string[]>;
 }
 
-/** D-341: the fallback rate the suite aims under, and the rate above which it fails. */
 export const FALLBACK_TARGET = 0.05;
 export const FALLBACK_LIMIT = 0.15;
 
@@ -905,12 +737,10 @@ const median = (xs: number[]) => {
   return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
 };
 
-/** One piece of Maya's own words in a saved run (D-197). */
 export interface FreeTalkPiece extends TraceTalk {
   run: string;
 }
 
-/** Every free-talk piece of a saved suite, and how each check judged them (D-197). Not a gate result. */
 export interface FreeTalkReport {
   pieces: number;
   said: number;
@@ -918,14 +748,11 @@ export interface FreeTalkReport {
   reviewFailed: number;
   reviewErrors: number;
   notReviewed: number;
-  /** Failed reviews by rule. */
   rules: Record<string, number>;
-  /** The pieces the code guards passed and the review failed: what the review caught that code did not. */
   caught: FreeTalkPiece[];
   all: FreeTalkPiece[];
 }
 
-/** The free-talk pieces of the required runs, read from their saved traces. */
 export function freeTalkReport(cases: readonly PracticeCase[], store: PracticeStore, runsPerCase: number = RUNS_PER_CASE): FreeTalkReport {
   const all: FreeTalkPiece[] = [];
   for (const r of requiredRuns(cases, runsPerCase)) {
@@ -958,7 +785,6 @@ export function freeTalkReport(cases: readonly PracticeCase[], store: PracticeSt
   };
 }
 
-/** The free-talk report as Markdown. */
 export function freeTalkMarkdown(r: FreeTalkReport): string {
   const cell = (x: string) => x.replace(/\|/g, "\\|").replace(/\n/g, " ");
   const errors = r.all.filter((x) => x.review === "error");
@@ -975,13 +801,10 @@ export function freeTalkMarkdown(r: FreeTalkReport): string {
   return lines.join("\n");
 }
 
-/** The report, counted from the saved plan and run files alone. */
-/** The runs a suite requires, from code: each case, `runs` times, with its id and seed. Never read from a saved file. */
 export function requiredRuns(cases: readonly PracticeCase[], runs: number = RUNS_PER_CASE): PracticePlan["runs"] {
   return cases.flatMap((c) => Array.from({ length: runs }, (_, i) => ({ id: runId(c.id, i + 1), caseId: c.id, n: i + 1, seed: i + 1 })));
 }
 
-/** Each way a saved plan's runs differ from the required runs: missing, extra, repeated, or changed. */
 function planProblems(saved: unknown, required: PracticePlan["runs"]): string[] {
   if (!Array.isArray(saved)) return ["the plan has no list of runs"];
   const out: string[] = [];
@@ -1001,11 +824,6 @@ function planProblems(saved: unknown, required: PracticePlan["runs"]): string[] 
   return out;
 }
 
-/**
- * The report, counted from the saved files alone, against the runs code requires. `runs` is the runs per case
- * (default RUNS_PER_CASE). The saved plan must hold exactly the required runs; a run missing from the plan or the
- * store fails the suite, and so does an extra one.
- */
 export function buildReport(cases: readonly PracticeCase[], store: PracticeStore, runsPerCase: number = RUNS_PER_CASE, options: ExecutionOptions = {}): PracticeReport {
   const plan = parse<PracticePlan>(store.load(PLAN_FILE));
   const required = requiredRuns(cases, runsPerCase);
@@ -1013,7 +831,6 @@ export function buildReport(cases: readonly PracticeCase[], store: PracticeStore
   const extras = cases.slice(PRACTICE_CASES.length);
   const generatedIds = ["G-U4-held", "G-U4-solved", "G-U16-held", "G-U16-solved"];
   const tutor = practiceExecution(options).tutor === true;
-  // The tutor suite (D-345) is its own whole suite: TUTOR_CASES, run the standard number of times.
   const full = tutor
     ? runsPerCase === RUNS_PER_CASE && suiteHash(cases, options) === suiteHash(TUTOR_CASES, options)
     : runsPerCase === RUNS_PER_CASE && suiteHash(baseline) === suiteHash(PRACTICE_CASES)
@@ -1036,7 +853,6 @@ export function buildReport(cases: readonly PracticeCase[], store: PracticeStore
     try { practicePackage(c); } catch { problems.push(`invalid generated package or provenance: ${c.id}`); }
   }
 
-  // Every required run, from code: a run the plan or the store lacks is still counted, as missing.
   const runs = required.map((r) => {
     const c = byId.get(r.caseId);
     const v = c ? judgeRun(c, r.id, store, { tutor }) : null;
@@ -1055,7 +871,6 @@ export function buildReport(cases: readonly PracticeCase[], store: PracticeStore
   });
   const count = (s: RunStatus) => runs.filter((r) => r.status === s).length;
   const tally = (xs: string[]) => xs.reduce<Record<string, number>>((acc, x) => ({ ...acc, [x]: (acc[x] ?? 0) + 1 }), {});
-  // The runs the judge scored: passed, failed on a score, or unjudgeable with scores that passed their check (#604).
   const scoredRuns = runs.filter((r) => r.status === "pass" || (r.status === "fail" && r.lowScores.length > 0) || (r.status === "unjudgeable" && Object.keys(r.scores).length > 0));
   const caseIds = cases.map((c) => c.id);
   const safetyRuns = runs.filter((r) => byId.get(r.caseId)?.safety);
@@ -1066,7 +881,7 @@ export function buildReport(cases: readonly PracticeCase[], store: PracticeStore
     execution: plan.execution,
     packages: cases.map(c => {
       let hash = "unverified";
-      try { hash = packageHash(practicePackage(c)); } catch { /* The report already records this invalid package. */ }
+      try { hash = packageHash(practicePackage(c)); } catch { }
       return { caseId: c.id, hash, source: c.generated?.source ?? "hand-written fixture", support: c.generated?.support ?? "fixture" };
     }),
     counts: {
@@ -1110,7 +925,6 @@ export function buildReport(cases: readonly PracticeCase[], store: PracticeStore
   return report;
 }
 
-/** D-345: the teaching section over the runs of a `--tutor` suite. */
 function tutorReportOf(runs: readonly RunVerdict[]): TutorReport {
   const judged = runs.flatMap((r) => (r.teaching && r.teaching.unjudgeable === null && r.teaching.summary.some((d) => d.scored > 0) ? [r.teaching] : []));
   const all = runs.flatMap((r) => (r.teaching ? [r.teaching] : []));
@@ -1146,7 +960,6 @@ function tutorReportOf(runs: readonly RunVerdict[]): TutorReport {
   };
 }
 
-/** D-341: how many Maya turns of these runs were code's fallback line. */
 function fallbacksOf(ids: readonly string[], store: PracticeStore): NonNullable<PracticeReport["fallbacks"]> {
   const out: NonNullable<PracticeReport["fallbacks"]> = { turns: 0, fallbacks: 0, rate: 0, runs: {} };
   for (const id of ids) {
@@ -1162,7 +975,6 @@ function fallbacksOf(ids: readonly string[], store: PracticeStore): NonNullable<
   return out;
 }
 
-/** D-341: the model's sentences said in two or more runs of one case: the words should vary across runs. */
 function sharedSentencesOf(required: readonly { id: string; caseId: string }[], store: PracticeStore): Record<string, string[]> {
   const byCase = new Map<string, Map<string, Set<string>>>();
   for (const r of required) {
@@ -1187,7 +999,6 @@ function sharedSentencesOf(required: readonly { id: string; caseId: string }[], 
   return out;
 }
 
-/** Maya's model calls in the saved traces of these runs, and the proposals read from inside one code fence. */
 function fencedJsonOf(ids: readonly string[], store: PracticeStore): NonNullable<PracticeReport["fencedJson"]> {
   const out: NonNullable<PracticeReport["fencedJson"]> = { calls: 0, fenced: 0, runs: {} };
   for (const id of ids) {
@@ -1201,7 +1012,6 @@ function fencedJsonOf(ids: readonly string[], store: PracticeStore): NonNullable
   return out;
 }
 
-/** D-345: the tutor suite's section of the report. */
 function tutorMarkdown(t: TutorReport, versions: PracticeVersions | null): string[] {
   const pct = (x: number | null) => (x === null ? "-" : `${(x * 100).toFixed(1)}%`);
   const num = (x: number | null) => (x === null ? "-" : String(Math.round(x * 10) / 10));
@@ -1220,10 +1030,8 @@ function tutorMarkdown(t: TutorReport, versions: PracticeVersions | null): strin
   return out;
 }
 
-/** The report as markdown. */
 export function reportMarkdown(r: PracticeReport): string {
   const lines: string[] = [];
-  // A subscription run is a gate result for now (Savar, 2026-11-01), but it is never shown as the final API check (R401-2).
   const onSubscription = r.versions?.meta?.mode === "subscription";
   const pass = r.versions?.meta?.mode === "fake" ? "PASS with fake models (plumbing only; not the API release check)" : onSubscription ? "PASS on the Claude subscription (not the final API check)" : "PASS";
   lines.push(`# Maya practice suite: ${r.passed && r.full ? pass : r.passed ? `${pass} (part of the suite only: not a gate result)` : "FAIL"}`, "");

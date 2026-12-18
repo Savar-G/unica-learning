@@ -12,8 +12,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// The page the emailed link opens (#63). Opening it changes nothing; the button signs the parent in, so a mail
-// scanner that opens links cannot use up the link. A used or expired link offers a new one for the same parent.
 export default async function SignInLink({ searchParams }: PageProps<"/sign-in/link">) {
   const { t, error } = await searchParams;
   const token = typeof t === "string" ? t : "";
@@ -22,7 +20,6 @@ export default async function SignInLink({ searchParams }: PageProps<"/sign-in/l
   const { data: row } = hash && admin
     ? await admin.from("sign_in_links").select("parent_id, created_at, expires_at, used_at, children(first_name)").eq("token_hash", hash).maybeSingle()
     : { data: null };
-  // A failed sign-in has already used the link; offer a new one.
   const state: LinkState | "failed" = error === "1" && row ? "failed" : linkState(row);
   const child = row?.children?.first_name ?? "your child";
   const signedInAs = await parentId(await sessionClient());
@@ -48,7 +45,6 @@ export default async function SignInLink({ searchParams }: PageProps<"/sign-in/l
     failed: { title: "We could not sign you in.", lead: "Something went wrong on our side. Send a new link to your email and try again." },
     unknown: { title: "This link does not work.", lead: "Check that you opened the full link from the email. You can also sign in with your email and password, or with Google. No password? Sign in with a code from your email." },
   };
-  // After 7 days an old link cannot ask for a new one; the parent signs in instead.
   const resend = state !== "unknown" && !!row && canResend(row.created_at);
   return (
     <SupportPage label="Your account" title={text[state].title}>

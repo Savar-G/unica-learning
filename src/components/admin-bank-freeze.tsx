@@ -1,12 +1,5 @@
 "use client";
 
-// Workbooks > Bank check (UNI-270): the freeze button. The page shows it only when every item is approved at its current
-// revision. It runs freezeLevel on the server (the command line's freezeBank and the bank_freeze_level database function),
-// which checks everything again and saves the version, or nothing. The request names the version that the button shows,
-// and the freeze refuses any other, so a retry cannot save a second version. It also names the working copy that the page
-// read, and the level name that the confirmation shows (both from the same row), and the freeze refuses when the level
-// changed or has another name since. When the answer is lost after the write, the page says so and never says that
-// nothing was saved.
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import type { SheetCapacity } from "@/lib/workbook-v2/build/freeze-bank";
@@ -14,11 +7,8 @@ import { CapacityTable } from "@/components/admin-bank-check";
 import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
 
 interface FreezeAnswer { ok?: boolean; error?: string; problems?: string[]; version?: number; capacity?: SheetCapacity[]; warnings?: string[]; recovered?: boolean }
-/** `name` and `sent` are the level name and version that the confirmation showed, kept with the answer, so a refresh that
- * loads another name or version never changes what the result says was saved. */
 interface Shown { answer: FreezeAnswer; name: string; sent: number }
 
-/** `levelName` is the raw level name (display_name) of the row that `copyVersion` covers. */
 export function AdminBankFreeze({ levelId, levelName: raw, nextVersion, copyVersion }: { levelId: string; levelName: string; nextVersion: number; copyVersion: string }) {
   const levelName = levelLabel(raw);
   const router = useRouter();

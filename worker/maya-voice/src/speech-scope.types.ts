@@ -1,4 +1,3 @@
-// Compile-only API regression. These calls must remain errors under npm run voice:typecheck.
 import type { BoardSpeech, SpeechScope } from "@/lib/board-speech";
 import type { BoardReceiver, BoardRequest, BoardSender } from "@/lib/board-protocol";
 import type { CuePlaybackOutput } from "./cue-playback";

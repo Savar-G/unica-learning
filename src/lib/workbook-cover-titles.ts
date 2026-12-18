@@ -1,4 +1,3 @@
-// Child-facing cover copy. Curriculum labels remain unchanged in the map.
 const TITLES: Readonly<Record<number, string>> = {
   1: "Counting to 10",
   2: "Making 5 and comparing",

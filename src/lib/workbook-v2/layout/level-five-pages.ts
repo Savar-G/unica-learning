@@ -17,7 +17,6 @@ function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): 
   const expression = worked.face.tokens.slice(0, separator).flatMap(token => "blank" in token ? [] : [faceTokenText(token)]).join("").replace(/\s*([+×÷−-])\s*/g, " $1 ");
   const filled = answerLine({ parts: [finished] });
   const last = worked.face.tokens.at(-1);
-  // A rewrite leaves a printed denominator after its single numerator blank.
   const result = worked.answer.parts.length === 1 && last && !("blank" in last)
     ? worked.face.tokens.slice(separator + 1).map(token => "blank" in token ? filled : faceTokenText(token)).join("")
     : filled;
@@ -33,7 +32,6 @@ function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): 
 }
 
 function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
-  // Level 5 ladder sheet 5-4 9a/9b mixes the two scaffolded rows into the unframed practice.
   if (entry.sheet.topic.code !== "5-4" || entry.sheet.firstPage !== 77) return entry.items;
   return (["front", "back"] as const).flatMap(side => {
     const onSide = entry.items.filter(item => item.side === side);
@@ -47,7 +45,6 @@ function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
   });
 }
 
-/** Preserve the questions selected from the bank and choose their print layout together, in book order. */
 export function levelFivePages(planned: readonly PlannedSheet[], templates: ReadonlyMap<string, PageTemplate>): PlannedSheet[] {
   return planned.map((entry, i) => {
     const { sheet } = entry;
@@ -87,8 +84,6 @@ export function levelFivePages(planned: readonly PlannedSheet[], templates: Read
       const presented: SnapshotSide = { ...value, template, rowFit: "balanced" };
       if (!example || value.authoredExample) return presented;
       const source = { ...sheet, [side]: presented };
-      // A restricted LCM continuation can use every result in its row.
-      // Its example still needs a different pair within the same limits.
       const worked = workedExample(source, side, onSide) ??
         (lcm ? workedExample(source, side, onSide, { allowSharedAnswer: true }) : null);
       const authoredExample = worked && compactExample(worked);

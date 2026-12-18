@@ -1,6 +1,3 @@
-// The results call deck: what a founder shows a family on the call, built from the same report view the parent reads,
-// so the deck never disagrees with the report. Workbook 1 comes from the real planner (ReportView.bookOne). Pure: no
-// network, database or clock. Children are named, never he or she.
 import {
   bookOneView,
   factsView,
@@ -24,10 +21,8 @@ export interface DeckPathStep { title: string; text: string }
 
 export interface DeckBook {
   title: string;
-  /** The one grade the book teaches. Earlier skills come back as review and are never shown as a second grade. */
   grade: string;
   days: string;
-  /** All the planned questions in the book. */
   questions: number;
   why: string | null;
   rows: DeckBookRow[];
@@ -48,9 +43,7 @@ export interface DeckChild {
   answers: DeckAnswer[];
   levelNote: string;
   book: DeckBook | null;
-  /** School grade 3 and up can call Maya, the AI Teaching Assistant. */
   chat: boolean;
-  /** Signed images of real pages from a prepared workbook, or empty. */
   pages: string[];
 }
 
@@ -59,7 +52,6 @@ export interface ResultsDeck {
   month: string;
   names: string;
   children: DeckChild[];
-  /** Show empty frames where the real pages go: only for the sample template. */
   placeholderPages: boolean;
 }
 
@@ -68,25 +60,18 @@ export interface DeckInput {
   pages?: string[];
 }
 
-/** A child's Workbook 1 run with a draft, as the admin store reads it: the draft's own number and the test its plan read. */
 export interface BookOneRun {
   draftId: string;
   draftNumber: number | null;
-  /** The test whose profile the run's stored plan was made from; null when the frame has no planning capture. */
   assessmentId: string | null;
 }
 
-/** The test a run frame's plan read (frame.planning.placement.profile.assessment), or null on a frame without it. */
 export function frameAssessmentId(frame: unknown): string | null {
   const id = (frame as { planning?: { placement?: { profile?: { assessment?: { assessmentId?: unknown } | null } | null } } } | null)
     ?.planning?.placement?.profile?.assessment?.assessmentId;
   return typeof id === "string" ? id : null;
 }
 
-/**
- * The draft whose pages may show on this report's Workbook 1 slide: newest first, only a draft numbered 1 whose plan was
- * made from this report's test. Null when none matches, so the slide shows no pages rather than another book's.
- */
 export function bookOneDraft(runs: BookOneRun[], assessmentId: string): string | null {
   return runs.find((r) => r.draftNumber === 1 && r.assessmentId === assessmentId)?.draftId ?? null;
 }
@@ -100,13 +85,11 @@ const gradeName = (level: number) => capital(levelName(level));
 const shortGrade = (level: number) => (level === 0 ? "K" : String(level));
 
 
-/** "Leah", "Leah and Noah", "Leah, Noah and Mia". */
 export function joinNames(names: string[]): string {
   if (names.length < 2) return names[0] ?? "";
   return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
 }
 
-/** Whole percents that add up to 100 (largest remainder). */
 export function wholePercents(values: number[]): number[] {
   const total = values.reduce((a, b) => a + b, 0);
   if (total <= 0) return values.map(() => 0);
@@ -144,13 +127,11 @@ function bookOf(v: ReportView): DeckBook | null {
     why: view.main.why?.replace(/^Why: /, "").replace(" of these right on the test", " right on this topic on the test") ?? null,
     questions: total,
     rows,
-    // Workbook 1 has its own slide, so the path starts after it.
     path: view.path.slice(1),
     footnote: view.footnote,
   };
 }
 
-/** The working level, then the grade Workbook 1 is actually planned at, which can be lower when earlier gaps come first. */
 export function bookLevelNote(name: string, working: number, bookGrade: number): string {
   const measured = `Working level is the grade where ${name}'s answers show secure skills today: ${gradeName(working)}.`;
   if (bookGrade < working) return `${measured} Workbook 1 starts at ${gradeName(bookGrade)} to fill earlier gaps first, and ${name} moves up once those skills are mastered.`;
@@ -193,7 +174,6 @@ function childOf({ view: v, pages = [] }: DeckInput): DeckChild {
     ladder: [{ label: shortGrade(start), state: "book" }, { label: shortGrade(goal), state: "goal" }],
     areas,
     strong: (strengthsView(v) ?? []).slice(0, LIST_SHOWN).map((t) => t.title),
-    // "First" has to be true: with a plan, only what workbook 1 takes up.
     fill: missed.filter((t) => !book || (t.cover !== null && t.cover !== "In a later book")).slice(0, LIST_SHOWN).map((t) => `${t.title} (${t.count})`),
     answers: answers.map((s) => ({ label: `${s.grade} · ${s.title}`, question: s.question, answer: s.answer, rightAnswer: s.rightAnswer, cause: s.cause })),
     levelNote: book ? bookLevelNote(name, working, start) : workingLevelNote(v),
@@ -208,7 +188,6 @@ export function resultsDeck({ parentName, month, children, placeholderPages = fa
   return { parentName, month, names: joinNames(list.map((c) => c.name)), children: list, placeholderPages };
 }
 
-/** Which real pages to show from a rendered book: spread through it, so a family sees the start, the middle and later work. */
 export function samplePageIndexes(total: number, count = 3): number[] {
   if (total <= 0) return [];
   if (total <= count) return Array.from({ length: total }, (_, i) => i);

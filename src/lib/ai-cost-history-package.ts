@@ -38,7 +38,7 @@ const binding = (v: unknown, bytes?: Uint8Array) => {
   if (bytes && (b.bytes !== bytes.byteLength || b.sha256 !== historyHash(bytes))) fail();
 };
 
-/** RFC 4180 quoting, including doubled quotes, embedded newlines and CRLF. No permissive column repair. */
+// External (RFC 4180): CSV format requires CRLF line endings and doubled-quote escaping.
 function csvRecords(text: string): string[][] {
   const records: string[][] = []; let row: string[] = [], field = "", quoted = false, ended = false;
   for (let i = 0; i < text.length; i++) {
@@ -67,12 +67,11 @@ export function historyRowsHash(rows: readonly HistoryRow[]): string {
   return historyHash(rows.map((r) => HISTORY_FIELDS.map((k) => r[k] ?? "").join("\t") + "\n").join(""));
 }
 
-/** Full source read, privacy filtering and exact arithmetic precede any database call. */
 export function inspectHistoryCsv(bytes: Uint8Array) {
   if (!bytes.byteLength || bytes.byteLength > 50_000_000) fail();
   let text: string;
   try { text = new TextDecoder("utf-8", { fatal: true }).decode(bytes); } catch { return fail(); }
-  // A UTF-8 BOM is accepted by TextDecoder. Hashes still bind the original bytes.
+  // External (WHATWG Encoding): TextDecoder strips a UTF-8 BOM by default, so bind hashes to the raw original bytes.
   const records = csvRecords(text);
   if (JSON.stringify(records.shift()) !== JSON.stringify(HISTORY_HEADERS) || !records.length || records.length > 250_000) fail();
   const rows: HistoryRow[] = [], seen = new Map<string, string>();
@@ -92,7 +91,6 @@ export function inspectHistoryCsv(bytes: Uint8Array) {
     };
     const created = nullable("created_at", /^20\d\d-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}$/);
     if (created) {
-      // Validate calendar fields without assigning a time zone or creating an event instant.
       const [year, month, day, hour, minute, second] = created.match(/\d+/g)!.map(Number);
       const leap = year % 4 === 0 && (year % 100 !== 0 || year % 400 === 0);
       const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
@@ -115,7 +113,6 @@ export function inspectHistoryCsv(bytes: Uint8Array) {
     unknown_cost_count: rows.filter((r) => r.cost_total_text === null).length, rows_sha256: historyRowsHash(rows) };
 }
 
-/** Controller metadata binds snapshots; it does not establish row-level workspace or event-zone proof. */
 export function validateHistoryPackage(csv: Uint8Array, rawManifest: unknown, snapshots: readonly Uint8Array[]): HistoryPackage {
   const m = plain(rawManifest);
   keys(m, ["version", "parser", "export_id", "source_kind", "workspace_id", "workspace_basis", "source", "headers", "source_row_count", "row_count", "distinct_generation_count",
@@ -137,7 +134,6 @@ export function validateHistoryPackage(csv: Uint8Array, rawManifest: unknown, sn
 
 export interface HistoryImportTransport { call(name: string, args: Record<string, unknown>): Promise<unknown> }
 
-/** Validation is repeated at the public import boundary, including the default dry run. */
 export async function importHistoryPackage(input: { csv: Uint8Array; manifest: unknown; snapshots: readonly Uint8Array[] }, transport?: HistoryImportTransport) {
   const pack = validateHistoryPackage(input.csv, input.manifest, input.snapshots);
   if (!transport) return { rows: pack.rows.length, applied: false };

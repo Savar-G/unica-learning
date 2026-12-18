@@ -13,9 +13,6 @@ import { TUTOR_PROMPT, TUTOR_PROMPT_VERSION, type TutorBrief } from "@/lib/maya/
 import { SAVAR_CALL_2_TURNS, TUTOR_CASES } from "@/lib/maya-practice/tutor-cases";
 import type { OperationPackage } from "@/lib/question-package";
 
-// Savar's call 2 (21665dc6, 2026-11-15): "the explanation is confusing and complicated for a child who meets borrowing
-// for the first time". One binding test per code rule of the fix.
-
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const [ASK, FOUR, THREE, HUH] = SAVAR_CALL_2_TURNS;
 
@@ -94,7 +91,6 @@ describe("3. the first-time learner", () => {
   });
   it("the prompt holds the order and worked examples of this register", () => {
     expect(TUTOR_PROMPT).toContain(`in this order: what we have; the problem; the move; the result; then ONE easy question the child can answer`);
-    // Examples, not scripts: the worked examples use other numbers than the practice question (52 − 28).
     expect(TUTOR_PROMPT).toContain(`"71 is 7 tens and 1 one. We need to take away 6 ones, but we only have 1 one. We trade 1 ten for 10 ones. Now we have 6 tens and 11 ones. What is 11 take away 6?"`);
     expect(TUTOR_PROMPT).toContain(`63 − 47`);
     expect(TUTOR_PROMPT).toContain(`38 + 45`);
@@ -175,7 +171,6 @@ describe("5. a wrong step answer", () => {
     const t = session((n) => ["52 is 5 tens and 2 ones. How many ones do we have now?", line][Math.min(n, 1)], { reading: (n) => (n >= 1 ? { shorter: true, help: "more" } : {}) });
     await t.s.start();
     await t.s.child(ASK);
-    // The model's reading says the child wants it shorter, as the real model read Savar's turn 9.
     const out = await t.s.child(HUH);
     expect(out.say.join(" ")).toBe(line);
     expect(out.say.join(" ")).not.toContain("What part should we try again?");
@@ -204,7 +199,6 @@ describe("5. a wrong step answer", () => {
 describe("6. code's line asks the part the child is on, never a later one", () => {
   it("after a wrong \"Three\" for the tens left, code's line asks 5 minus 1, not 4 minus 2 (turn 10)", async () => {
     const says = ["52 is 5 tens and 2 ones. How many ones do we have now?", "12 minus 8 is 4. We traded 1 ten away, so how many tens are left in 52?"];
-    // The model's messages for "Three." are refused twice (each corrects itself), so code's line is said.
     const { s } = session((n) => says[n] ?? "3 tens, wait, 4 tens.");
     await s.start();
     await s.child(ASK);
@@ -284,7 +278,6 @@ describe("7. the right final answer", () => {
     expect(end.say.join(" ")).toBe("That was our question for today. Great work, and bye for now!");
   });
   it("a \"no\" before the offer ends nothing", async () => {
-    // The model keeps teaching; code does not force an end on a "no" before the offer.
     const t = await solve("52 minus 28 is 24. You traded the ten and took away both places. Is 24 on your paper?", "Okay. What did you write in the tens?", 99);
     const out = await t.s.child("No.");
     expect(out.ended).toBeNull();

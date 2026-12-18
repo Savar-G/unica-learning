@@ -30,7 +30,6 @@ export const complexProduct: Shape<Limits, Question> = {
     const m = /^\(([2-9])\+([2-9])i\) × i$/.exec(expressionOf(rows) ?? "");
     if (!m) return null;
     const real = Number(m[1]), imaginary = Number(m[2]);
-    // Check the inverse rotation: multiplying the result by -i restores the original two components.
     for (let x = -9; x <= -2; x++) for (let y = 2; y <= 9; y++) {
       if (y === real && -x === imaginary) return { question: { real, imaginary }, answer: key(x, y) };
     }

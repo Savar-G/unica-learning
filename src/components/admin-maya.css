@@ -1,7 +1,3 @@
-/* Maya's admin test calls (#323). The call: the conversation and "Our board" side by side from 960 px (laptop), stacked
-   on a tablet and a phone with the board first, so the writing stays in view. Bubbles follow the desk
-   (desk.css): Maya's grey on the left, the child's in the ink colour on the right; notes in mono. No motion beyond
-   Maya's board, which shows the finished work when the device asks for less motion. */
 .mc-pick { display: grid; gap: var(--s4); padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
 .mc-pick-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; }
 [data-look="warm"] .adm-main .mc-pick h2, .adm-main .mc-pick-head h3 { margin: 0; font: 500 16px/1.3 var(--sans); }
@@ -17,7 +13,6 @@
 
 .mc-call { display: grid; gap: var(--s5); }
 .mc-chips { display: flex; flex-wrap: wrap; gap: 6px; }
-/* the call's state and, once it ended, its outcome: the first thing on the page */
 .mc-status { display: grid; gap: var(--s3); }
 .mc-outcome { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s3) var(--s5); margin: 0; padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
 .mc-outcome dt { font: 400 11px/1.3 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink-2); }
@@ -26,7 +21,6 @@
 .mc-scope p { margin: 0; }
 .mc-scope ul { margin: var(--s1) 0 0; padding-left: var(--s5); }
 .adm-main .mc-scope-total { margin-top: var(--s4); }
-/* the calls page: the list, then "Try Maya" below it */
 .mc-try { margin-top: var(--s6); }
 .mc-child { font-weight: 500; }
 .mc-calls tr.is-flagged td:first-child { box-shadow: inset 3px 0 0 var(--tang); }
@@ -60,8 +54,6 @@
   .mc-grid { grid-template-columns: minmax(340px, 5fr) 7fr; align-items: start; }
   .mc-maya { position: sticky; top: calc(var(--adm-top, 0px) + 16px); max-height: calc(100dvh - var(--adm-top, 0px) - 32px); }
 }
-/* A tablet and a phone: the board first, then the conversation (capped, so the box to type in stays in reach), so
-   Maya's writing is in view as soon as she draws. */
 @media (max-width: 959px) {
   .mc-board { order: -1; }
   .mc-maya { max-height: 78dvh; }
@@ -80,7 +72,6 @@
 .mc-line.is-maya p { background: #f1f1f3; color: var(--ink); border-bottom-left-radius: 6px; }
 .mc-line.is-child { align-self: flex-end; justify-items: end; }
 .mc-line.is-child p { background: var(--ink); color: #fff; border-bottom-right-radius: 6px; }
-/* The child's words while Maya hears them, before the saved turn replaces them. */
 .mc-line.is-hearing p { background: transparent; color: var(--ink-2); box-shadow: inset 0 0 0 1px var(--ink-2); }
 .mc-line.is-note { align-self: center; max-width: 100%; }
 .mc-line.is-note p { padding: 2px 8px; font: 400 12px/1.4 var(--mono); color: var(--ink-2); text-align: center; }
@@ -94,7 +85,6 @@
 @keyframes mc-dot { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
 .mc-safety { margin: 0 16px 10px; padding: 10px 12px; border-left: 3px solid var(--tang); border-radius: 6px; background: var(--adm-bad); font-size: 14px; }
 
-/* The call's flag (#333) and its alert emails. */
 .mc-flag { display: grid; gap: var(--s2); padding: var(--s3) var(--s4); border: 1px solid color-mix(in srgb, var(--tang) 40%, var(--line)); border-radius: var(--r); box-shadow: inset 3px 0 0 #c2410c; background: var(--adm-bad); font-size: 14px; }
 .mc-flag p { margin: 0; }
 .mc-flag-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
@@ -123,7 +113,6 @@
 .mc-record { padding-top: var(--s2); }
 .mc-retry { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 
-/* Choosing how to talk to Maya (#326): two options as one control, 44 px tall. */
 .mc-mode { display: grid; gap: 6px; margin: 0; padding: 0; border: 0; }
 .mc-mode legend { padding: 0; margin-bottom: 4px; font: 400 12px/1.2 var(--mono); color: var(--ink-2); }
 .mc-mode-options { display: inline-flex; width: fit-content; padding: 3px; border-radius: 10px; background: var(--soft); }
@@ -135,7 +124,6 @@
 .mc-mode .adm-note { margin: 0; }
 .mc-error-pad { margin: 0 16px 12px; }
 
-/* The voice call panel (#326): the microphone check, then the live call. */
 .mv { display: grid; gap: 10px; padding: 12px 16px 14px; border-top: 1px solid var(--line); background: var(--soft); }
 .mv-mic { display: grid; gap: 10px; }
 .mv-mic-row { display: flex; align-items: flex-start; gap: 10px; }

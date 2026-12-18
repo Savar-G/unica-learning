@@ -5,7 +5,6 @@ import { wrong, type TaggedTemplate } from "../kit";
 
 type Item = readonly [id: string, prompt: string, answer: string, options?: readonly string[]];
 
-// A variant has its own template ID so successive adaptive blocks can draw from the same skill.
 export function placementFamily(
   level: 10 | 11 | 12, code: string, slug: string, strand: Strand, text: string,
   items: readonly Item[], wording: Wording = "bare-number",

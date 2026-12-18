@@ -7,9 +7,6 @@ import { parentId, sessionClient } from "@/lib/supabase-auth";
 
 const fail = (error: string, status: number) => Response.json({ ok: false, error }, { status });
 
-// The Account tab's "Update card" (#554): answers with Stripe's hosted page. Behind planManagementAccess, so a family with a
-// failed payment can pay, and a family with no plan and no dashboard gets the same 404 as an unknown row. JSON and the site's origin only: a form on another site cannot
-// send it with the parent's cookies. The body names only the card setup; the Stripe customer comes from the parent's row.
 export async function POST(request: Request) {
   const { origin } = new URL(request.url);
   if (request.headers.get("origin") !== origin) return fail("forbidden", 403);

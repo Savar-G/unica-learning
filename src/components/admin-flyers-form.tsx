@@ -1,6 +1,5 @@
 "use client";
 
-// How many of a flyer were handed out: a number and a Save button. Posts to /api/admin/flyers, then reloads the page's numbers.
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 

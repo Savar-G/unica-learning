@@ -35,7 +35,6 @@ function liveRange(levels: string, grades: string) {
   vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", grades);
 }
 
-/** A finished test: every answer is right before topic `gap` of the child's grade, and wrong from there on. */
 async function finishedTest(bank: Bank, saved: { lower: number; upper: number }, grade: number, gap: number) {
   const store = memoryAssessmentV2Store();
   const deps = { store, bankStore: bank, now: () => Date.parse("2026-12-04T20:00:00Z"), newSeed: () => 7, newToken: () => "synthetic-placed" };
@@ -84,7 +83,6 @@ describe("a saved report that placed the child at a level, before and after Leve
     if (gap === 1) expect(topic).toBe(1);
     else expect(topic > 1 && topic < 20).toBe(true);
 
-    // Workbooks are live for Levels 3 to 6 both before and after: Level 2 opens for the test only.
     const live: LiveReportLevel[] = ladder.ladder.filter(({ name }) => Number(name) <= 6).map(({ id, name, groups }) => ({
       levelId: id, levelName: name, snapshotId: `live-${name}`, hash: `hash-${name}`,
       topics: groups.flatMap(({ topics }) => topics.map((one) => ({ code: one.id, title: `Topic ${one.id}`, sheets: [`sheet-${one.id}`] }))),
@@ -120,7 +118,6 @@ describe("a saved report that placed the child at a level, before and after Leve
     const before = await parentSees();
     await freezeForTest(bank, 2);
     liveRange("2-10", "3-9");
-    // Level 2 opens no new school grade, so the same children can start or retake a test.
     expect([placementLiveLevels(), placementLiveGrades()]).toEqual([{ lower: 2, upper: 10 }, { lower: 3, upper: 9 }]);
     const after = await parentSees();
 

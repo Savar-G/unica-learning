@@ -12,7 +12,6 @@ function isAlive(pid: number): boolean {
 
 describe("killActiveReaders", () => {
   it("also stops a helper process that the reader started", async () => {
-    // The stand-in reader starts a helper, prints the helper's process id, and waits.
     const script = [
       'const { spawn } = require("node:child_process");',
       'const helper = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { stdio: "ignore" });',
@@ -31,7 +30,6 @@ describe("killActiveReaders", () => {
 
   it("stops a reader process that still runs, at once", async () => {
     const started = Date.now();
-    // A stand-in for a reader: a process that would run for a minute.
     const run = spawnCli(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], {
       cwd: process.cwd(),
       timeoutMs: 60_000,

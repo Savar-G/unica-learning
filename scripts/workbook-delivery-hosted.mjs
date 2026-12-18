@@ -1,5 +1,3 @@
-// #474: synthetic families only. Run against a local Next server backed by the hosted project.
-// prepare -> check -> browser check -> delete. Secret fixture files stay under /tmp.
 import { createClient } from '@supabase/supabase-js';
 import { createServerClient } from '@supabase/ssr';
 import { build } from 'esbuild';
@@ -91,7 +89,6 @@ if(mode==='prepare'){
  }
  assert((await service.from('workbook_delivery_receipts').update({local_time:'2026-10-30T10:00'}).eq('workbook_id',owner.books[0])).error);
  checks.push('RLS: admin and owner read; other family sees none; anon denied. All browser roles denied direct writes; service update immutable.');
- // The direct RPC validates instants too; bypassing the app cannot inject a mismatched clock or future time.
  for(const [delivered,local] of [['2099-01-01T14:37Z','2099-01-01T09:37'],['2026-10-25T14:37Z',input.localTime]]){
   const r=ok(await a.db.rpc('confirm_workbook_delivery',{p_workbook:owner.books[0],p_child:owner.child,p_number:1,p_delivered:delivered,p_local:local,p_zone:'America/Toronto',p_override:true}));assert.equal(r.status,'refused');
  }

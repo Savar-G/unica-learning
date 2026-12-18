@@ -176,14 +176,12 @@ test("retries automatically when main moves while CI is running, re-checking the
     ciRunId: "6002",
   });
 
-  // Verify the guard ran against BOTH MAIN_A and MAIN_B.
   const guardCalls = h.calls.filter((c) => c[0] === "node" && c[1] === "/tmp/runner/blog-publish-guard.mjs");
   assert.deepEqual(guardCalls, [
     ["node", "/tmp/runner/blog-publish-guard.mjs", MAIN_A, BLOG_SHA],
     ["node", "/tmp/runner/blog-publish-guard.mjs", MAIN_B, BLOG_SHA],
   ]);
 
-  // Verify both temporary branches were deleted with exact-SHA leases.
   const deletes = h.calls.filter((c) => c[0] === "git" && c[1] === "push" && c[2]?.startsWith("--force-with-lease="));
   assert.deepEqual(deletes, [
     ["git", "push", `--force-with-lease=refs/heads/site/blog-publish-99-1-a1:${MERGE_1}`, "origin", ":refs/heads/site/blog-publish-99-1-a1"],
@@ -231,10 +229,8 @@ test("fails immediately without retrying when CI fails, and still cleans up the 
     /CI run 7001 failed/,
   );
 
-  // Never attempted a second fetch or pushed to main.
   assert.equal(h.calls.filter((c) => c[0] === "git" && c[1] === "fetch").length, 1);
   assert.equal(h.calls.filter((c) => c.join(" ") === "git push origin HEAD:main").length, 0);
-  // Temp branch was still deleted.
   assert.equal(
     h.calls.filter((c) => c[0] === "git" && c[1] === "push" && c[2]?.includes("site/blog-publish-99-1-a1")).length,
     1,
@@ -558,7 +554,6 @@ test("continues retrying when inline temporary branch cleanup hits a transient e
       },
     ],
     ["git ls-remote origin refs/heads/main", { status: 0, stdout: `${MAIN_B}\trefs/heads/main\n`, stderr: "" }],
-    // Attempt 1 temp-branch cleanup fails transiently (network error) — must NOT abort attempt 2!
     ["git ls-remote --exit-code origin refs/heads/site/blog-publish-99-1-a1", { status: 128, stdout: "", stderr: "fatal: unable to access: Could not resolve host" }],
     [
       (c, a) => c === "git" && a[0] === "ls-remote" && a[1] === "--exit-code",

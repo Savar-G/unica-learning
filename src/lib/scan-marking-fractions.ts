@@ -1,4 +1,3 @@
-// Exact fraction and mixed-number response checking. No decimal extraction.
 import { equivalent, isRightAnswer, valueText, type NumberValue, type Operation, type PackageAnswer } from "@/lib/question-package";
 import { exactNumber } from "@/lib/workbook-v2/contract";
 
@@ -13,7 +12,6 @@ function fractionValue(text: string): NumberValue | null {
   if (number !== null) return { type: "number", value: number };
   const m = text.match(/^([+-]?)(?:(\d+)\s+)?(\d+)\s*\/\s*([+-]?\d+)$/);
   if (!m) return null;
-  // A denominator sign in a mixed number has no unambiguous whole-number scope.
   if (m[2] !== undefined && /^[+-]/.test(m[4])) return null;
   const whole = Number(m[2] ?? 0), numerator = Number(m[3]), denominator = Number(m[4]);
   if (![whole, numerator, denominator].every(Number.isSafeInteger)) return null;
@@ -32,7 +30,6 @@ function simplest(value: NumberValue): boolean {
   return a === BigInt(1);
 }
 
-/** Null means untyped writing. A clear zero denominator is a typed, wrong answer. */
 export function checkFractionReading(text: string, rule: FractionRule): { value: string; result: "right" | "wrong" } | null {
   const value = fractionValue(text);
   if (!value) return null;

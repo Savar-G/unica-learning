@@ -22,11 +22,6 @@ import {
 } from "@/lib/maya";
 import { checkQuestionPackage, workedSteps, type AnswerValue, type Operation, type OperationPackage, type QuestionPackage } from "@/lib/question-package";
 
-// #372 (D-195): Maya's math comes only from code-written lines. Every sentence the review rounds of PR #350 found
-// passing the free-text checks is now impossible: the model's warm talk refuses it (any digit, number word, operation,
-// place, carry, write or result word), no line can say it, the board cannot write it, and if a voice says it anyway the
-// call starts a repair. Through the public interface only.
-
 const num = (value: number): AnswerValue => ({ type: "number", value });
 
 function pkgOf(text: string, operation: Operation, easier: Operation, extra: Partial<QuestionPackage> = {}): OperationPackage {
@@ -79,11 +74,6 @@ const MORE = [
 ];
 const ALL = [ADD, SUB, ...STORIES, ...MORE];
 
-/**
- * Every sentence the review rounds of PR #350 refused (or found passing as a known gap) as Maya's words, by round. The
- * sentences are for 27 + 39 unless a story or 52 − 17 is named; where a sentence was only refused for one problem, it is
- * impossible for every problem now.
- */
 const FAILING: Record<string, string[]> = {
   "round 1 (F1)": ["Seven plus nine is fifteen.", "7+9=15"],
   "round 2 (F1-R2)": [
@@ -142,12 +132,9 @@ const FAILING: Record<string, string[]> = {
 };
 const EVERY = Object.entries(FAILING).flatMap(([round, list]) => list.map((sentence) => [round, sentence] as const));
 
-/** A text's sentences, as Maya's say effects are compared. */
 const sentences = (text: string) => text.split(/(?<=[.?!])\s+/).map((x) => x.replace(/\s+/g, " ").trim()).filter(Boolean);
-/** Every sentence any line can say for these packages, with confirmations of any number in `heard`. */
 const lineSentences = (pkgs: OperationPackage[], heard: AnswerValue[] = []) => new Set(pkgs.flatMap((p) => allLineTexts(p, heard)).flatMap(sentences));
 
-/** A call on 27 + 39 (or `pkg`), past its opening, where the child asks to be shown: guide H0 to H3 are open on the ones. */
 function call(pkg: OperationPackage = ADD, random = 1, extra: { history?: Record<string, number>; childName?: string } = {}) {
   let s: Session = createSession({ callId: "lines-call", package: pkg, random, ...extra });
   const send = (e: SessionEvent) => {
@@ -188,7 +175,6 @@ describe("every failing sentence of PR #350's review rounds is impossible", () =
   });
 
   it.each(EVERY)("%s: no line says %s", (_round, sentence) => {
-    // Even confirming a number the child said cannot make it: the heard numbers are the sentence's own.
     const lines = lineSentences(ALL, valuesIn(sentence));
     for (const part of sentences(sentence)) expect(lines.has(part)).toBe(false);
     expect(known.has(sentence)).toBe(false);
@@ -218,9 +204,7 @@ describe("every failing sentence of PR #350's review rounds is impossible", () =
   });
 });
 
-/** Every act the session offers lines for in a scripted call, with each offer tried: what Maya can say is only lines. */
 describe("whatever the model picks, Maya's math is a line", () => {
-  /** The proposal that uses one offer for an act, with the step and level it needs. */
   const proposalFor = (s: Session, act: Act, o: LineOffer) => {
     const warm = PHRASE_GROUPS.find((g) => PHRASE_ACTS[g].includes(act));
     const base: Record<string, unknown> = { version: 2, act, parts: [...(warm ? [{ warm }] : []), { line: o.line, slots: o.slots }] };
@@ -247,7 +231,6 @@ describe("whatever the model picks, Maya's math is a line", () => {
           for (const e of r.effects) {
             if (e.kind !== "say") continue;
             for (const x of sentences(e.text)) expect(talkMath(x) === null || lines.has(x), `${act} ${o.line}: ${x}`).toBe(true);
-            // The math line is the last thing said: the turn ends with a line.
             expect([...lines].some((l) => e.text.endsWith(l)), e.text).toBe(true);
           }
         }
@@ -257,7 +240,6 @@ describe("whatever the model picks, Maya's math is a line", () => {
   });
 });
 
-/** The math in a line, read back: "a op b (op c) = r", "a ÷ b = q R r", "a is less than b". */
 function falseMath(text: string): string | null {
   const n = (x: string) => Math.round(Number(x) * 1000);
   for (const m of text.matchAll(/(\d+(?:\.\d+)?(?:\s*[+−×÷]\s*\d+(?:\.\d+)?)+)\s*=\s*(\d+(?:\.\d+)?)(?:\s*R\s*(\d+))?/g)) {
@@ -270,7 +252,6 @@ function falseMath(text: string): string | null {
       if (tokens.length !== 3 || a !== q * b + r || r < 0 || r >= b) return m[0];
       continue;
     }
-    // × first, then + and − from the left, on thousandths.
     const terms: number[] = [n(tokens[0])];
     const ops: string[] = [];
     for (let i = 1; i < tokens.length; i += 2) {
@@ -306,12 +287,10 @@ describe("the line set", () => {
 
   it("has a few child-friendly variants for every line, with no math in a variant's own words", () => {
     for (const [key, variants] of Object.entries(TEMPLATES)) {
-      // Savar approved fixed comparison wording for first ship on 2026-11-13.
       if (key === "comparison.words") {
         expect(variants).toEqual(["{words}"]);
         continue;
       }
-      // The no-secret reply has four kind wordings (#884, D-329); each still fits one short turn.
       if (key === "about.no_secret") {
         expect(variants.length).toBeGreaterThanOrEqual(2);
         for (const v of variants) expect(v.split(/\s+/).length, v).toBeLessThanOrEqual(25);
@@ -322,7 +301,6 @@ describe("the line set", () => {
         expect(variants[0].split(/\s+/).length).toBeLessThanOrEqual(25);
         continue;
       }
-      // The decline has one fixed wording, approved by Savar (D-197, #383).
       expect(variants.length, key).toBeGreaterThanOrEqual(["redirect.decline", "redirect.workbook"].includes(key) ? 1 : 2);
       for (const v of variants) expect(v.split(/\s+/).length, v).toBeLessThanOrEqual(22);
     }
@@ -356,7 +334,6 @@ describe("the line set", () => {
     send({ type: "child_turn", at: 0, text: "I got 15." });
     const c = { refusal: (p: Record<string, unknown>) => step(s, { type: "proposal", at: 0, proposal: { version: 2, ...p } }).refusal };
     const wrong15 = { answers: [{ value: num(15), step: "ones", verdict: "wrong" }] };
-    // "Yes! 7 + 9 = 16." needs a right answer for the ones; "Not quite." needs a checked wrong one.
     expect(c.refusal({ act: "guide", step: "ones", level: 0, parts: [{ line: "check.right_step", slots: { step: "ones" } }], reading: wrong15 })).toMatchObject({ code: "line_not_offered" });
     expect(c.refusal({ act: "guide", step: "ones", level: 0, parts: [{ line: "check.not_yet", slots: { step: "ones" } }] })).toMatchObject({ code: "line_not_offered" });
     expect(c.refusal({ act: "guide", step: "ones", level: 0, parts: [{ line: "check.not_yet", slots: { step: "ones" } }], reading: wrong15 })).toBeNull();
@@ -380,9 +357,7 @@ describe("the line set", () => {
   });
 });
 
-// D-202: Maya follows the plain-language rules of the workbooks (D-201), for children aged 6 to 12.
 describe("the plain-language rules (D-202)", () => {
-  // Savar approved this wording of the final-step invite on 2026-11-01, "all together" included (D-202).
   const APPROVED = new Set(["Now put it all together. What is {expr}?"]);
 
   it("says no banned everyday phrase in any line's own words", () => {

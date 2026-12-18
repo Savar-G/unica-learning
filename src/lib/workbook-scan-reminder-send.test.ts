@@ -25,7 +25,6 @@ type State = "reserved" | "admitted" | "sent" | "refused" | "unknown" | "release
 type Saved = { handle: ScanReminderHandle; state: State };
 type Event = { name: string; parentId: string; at: number };
 
-/** A token-checked store seam, not an implementation of due calendars, eligibility or SQL retry policy. */
 function fixture() {
   let sequence = 100;
   const rows = new Map<string, Saved>();
@@ -125,7 +124,6 @@ function fixture() {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
   vi.stubEnv("EMAIL_FROM", "Synthetic <test@example.invalid>");
-  // Any accidental use of the default provider fails, including in an ordinary send.
   vi.stubGlobal("fetch", vi.fn(() => { throw new Error("Network is forbidden"); }));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
@@ -193,7 +191,6 @@ describe("one scan reminder send coordinator per scheduler run", () => {
     expect(f.copies.map((c) => c.handle.parentId)).toEqual([P1, P2]);
     expect(f.finishes.map((c) => c.handle.attemptToken)).toEqual(f.copies.map((c) => c.handle.attemptToken));
     expect(f.copies.map((c) => c.copy.message)).toEqual(f.requests.map((r) => r.message));
-    // Even a transport that retains the registered object cannot replay its binding through the public transport.
     await f.settle(f.run.transport.send(f.requests[0].message));
     expect(f.requests).toHaveLength(2);
   });

@@ -1,10 +1,5 @@
 import { RESERVATION_TTL_MS, type ReserveRequest, type SpendStore } from "@/lib/maya-spend";
 
-// The spending ledger's store (src/lib/maya-spend.ts) in memory, for tests. It keeps the database's rules (migration
-// maya_spend_no_monthly_stop): a reservation is atomic (no await inside, like the function's lock), only a child's week
-// can refuse, the same id answers ok again, a settled request counts its cost, a settled unknown cost its reservation, and
-// an open one its reservation until RESERVATION_TTL_MS. `fail` makes every call throw, as a store that cannot answer.
-
 interface Row {
   request: ReserveRequest;
   cost: number | null;
@@ -14,11 +9,9 @@ interface Row {
 
 export interface MemorySpendStore extends SpendStore {
   rows(): { id: string; charge: string; childId: string | null; callId: string | null; what: string; reserved: number; cost: number | null; settled: boolean; week: string | null; month: string }[];
-  /** Adds an amount already spent (a settled row), for a test's starting point. */
   spent(r: Pick<ReserveRequest, "charge" | "parentId" | "childId" | "week" | "month">, micros: number): void;
   alerts(): string[];
   fail(on: boolean): void;
-  /** Every request the ledger made of the store, in order (one entry per database request in Supabase). */
   log(): ("reserve" | "settle" | "used" | "claimAlert")[];
 }
 
