@@ -153,7 +153,8 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
   }) : base;
   const aligned = template.leftAnchored ? shaped.map(place => {
     if (("run" in place && (place.run === "book" || place.run === "book-work")) || ("linearWork" in place && place.linearWork)) {
-      return { ...place, fixedMathCells: undefined, leftAnchored: true as const };
+      return { ...place, fixedMathCells: undefined, leftAnchored: true as const,
+        ...(place.run === "book-work" && template.stackedWorking && { stackedWorking: template.stackedWorking }) };
     }
     if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
     return place;

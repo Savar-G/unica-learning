@@ -108,6 +108,8 @@ export interface PageModel {
   rowFit?: "balanced";
   leftAnchored?: true;
   measuredExampleRowTop?: number;
+  stackedWorking?: true;
+  equalWorkingGaps?: true;
   size: { w: number; h: number };
   qr: string;
   regions: Region[];
@@ -373,7 +375,11 @@ export function timeLogCapture(place: TimeLogPlace, id: string): Capture {
   return { id, kind: "time-log", rect: place.rect, fields: place.fields.map(({ name, box, reach }) => ({ name, rect: box, reach })) };
 }
 
-export interface ScanLayoutId { version: ScanLayoutVersion; side: Side }
+export interface ScanLayoutId {
+  version: ScanLayoutVersion;
+  side: Side;
+  anchorSearch?: "compact-work";
+}
 
 // External (Typst / bundled fonts): Typst silently renders missing glyphs as empty .notdef boxes with no warning, so allowlist printable characters.
 const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②←→]*$/;

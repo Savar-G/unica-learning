@@ -7,7 +7,7 @@ import { isRationalStoryTemplate } from "../layout/rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, isFractionStoryTemplate } from "../layout/story-place";
 import { checkStoryPairPrint } from "./story-pair-print";
 import { checkSystemPrint } from "./system-print";
-import { faceTextProblem, printProblems } from "./face-print";
+import { faceText, faceTextProblem, printProblems } from "./face-print";
 import { workedEquationPrint } from "./worked-equation-print";
 import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -28,6 +28,7 @@ import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { rewriteStyle, rewriteTerms, stackedRewriteNumeratorDigits } from "../layout/fraction-rewrite-place";
 import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
+import { readStackedFractionLine } from "./stacked-fraction-read";
 import { checkCompactEquationPrint } from "./compact-equation-print";
 import { rewritePrintProblems } from "./rewrite-print";
 
@@ -323,7 +324,12 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (!isSystemTemplate(page.template) && question && !bookGuided && !isStoryPairTemplate(page.template)) {
-    const problem = faceTextProblem(item.face, texts(question.ink).join(""), compactEquation, isWorkingMath(page.template) || mixedWorking);
+    let printed = texts(question.ink).join("");
+    if (page.stackedWorking && compactEquation && /[\/⁄]/.test(faceText(item.face))) {
+      const answerRects = page.regions.filter(r => r.role === "answer" && r.item === item.id).map(r => r.rect);
+      printed = (readStackedFractionLine(question.ink, answerRects, true) ?? []).join("").replace("□", "");
+    }
+    const problem = faceTextProblem(item.face, printed, compactEquation, isWorkingMath(page.template) || mixedWorking);
     if (problem) tell(`question ${item.number} ${problem}`);
   }
   const areas = checkParts(page, item, question, tell);
@@ -334,7 +340,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (compactEquation) {
-    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored);
+    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored, page.stackedWorking);
     return;
   }
   if (isStoryPairTemplate(page.template) && item.face.kind === "fields" && slot && label) {

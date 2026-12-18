@@ -21,15 +21,17 @@ export function guidedDenominatorsAlign(ink: readonly Ink[], blanks: readonly Re
   });
 }
 
-function lineText(row: Term[]): string | null {
+function lineText(row: Term[], working: boolean): string | null {
   const leftToRight = row.sort((a, b) => a.rect.x - b.rect.x);
   if (leftToRight.some((term, i) => i > 0 && right(leftToRight[i - 1].rect) > term.rect.x && !near(right(leftToRight[i - 1].rect), term.rect.x))) return null;
+  if (working) return leftToRight.map(term => term.text).join(" ")
+    .replace(/\( /g, "(").replace(/ \)/g, ")").replace(/ ,/g, ",").replace(/ = □$/, "=□");
   return leftToRight.map((term, i) =>
     /^\d+\/\d+$/.test(term.text) && isFractionNumber(leftToRight[i - 1]?.text ?? "") ? " " + term.text : term.text,
   ).join("");
 }
 
-export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Rect[]): string[] | null {
+export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Rect[], working = false): string[] | null {
   const terms: Term[] = [];
   const guided = new Set<Rect>();
   for (let i = 0; i < ink.length; i++) {
@@ -45,19 +47,19 @@ export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Re
       i += 2;
       continue;
     }
-    if (!printedText(first)) return null;
+    if (!printedText(first) || (working && /[\/⁄]/.test(first.text))) return null;
     const boxes = numeral(first) ? blanks.filter(r => sizeIs(r, NUMERATOR_BOX) && near(center(first.rect), center(r)) &&
       near(first.rect.w, r.w) && near(fractionBaseline(first.rect), bottom(r) + 15)) : [];
     if (boxes.length > 1 || (boxes.length === 1 && guided.has(boxes[0]))) return null;
     const blank = boxes[0];
     if (blank) guided.add(blank);
-    else if (!isFractionNumber(first.text) && !["+", "-", "−", "×", "÷", "="].includes(first.text)) return null;
+    else if (!working && !isFractionNumber(first.text) && !["+", "-", "−", "×", "÷", "="].includes(first.text)) return null;
     terms.push({ rect: blank ?? first.rect, axis: blank ? bottom(blank) : fractionBaseline(first.rect) - 5,
       text: blank ? "□/" + first.text : first.text });
   }
   for (const rect of blanks) {
     if (guided.has(rect)) continue;
-    if (!sizeIs(rect, FRACTION_BOX)) return null;
+    if (working ? !near(rect.h, FRACTION_BOX.h) : !sizeIs(rect, FRACTION_BOX)) return null;
     terms.push({ rect, axis: rect.y + rect.h / 2, text: "□" });
   }
   const rows: Term[][] = [];
@@ -68,7 +70,7 @@ export function readStackedFractionLine(ink: readonly Ink[], blanks: readonly Re
   }
   const result: string[] = [];
   for (const row of rows) {
-    const line = lineText(row);
+    const line = lineText(row, working);
     if (line === null) return null;
     result.push(line);
   }
