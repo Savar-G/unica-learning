@@ -35,7 +35,7 @@ function compactExample(worked: NonNullable<ReturnType<typeof workedExample>>): 
   return explanation ? { equation, explanation } : undefined;
 }
 
-function orderMixedFractionPractice(entry: PlannedSheet): readonly BookItem[] {
+export function orderMixedFractionPractice(entry: Pick<PlannedSheet, "sheet" | "attempt" | "items">): readonly BookItem[] {
   if (entry.sheet.topic.code !== "5-4" || entry.sheet.firstPage !== 77) return entry.items;
   return (["front", "back"] as const).flatMap(side => {
     const onSide = entry.items.filter(item => item.side === side);

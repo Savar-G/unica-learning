@@ -15,8 +15,8 @@ export interface WorkedStory extends AuthoredExample { story: string; result: st
 export const isWorkedStory = (example: AuthoredExample): example is WorkedStory => "story" in example && "result" in example;
 
 function trueEquation(equation: string): boolean {
-  const common = /^LCM\(([1-9]\d{0,2}(?:, [1-9]\d{0,2}){1,2})\) = ([1-9]\d{0,5})$/.exec(equation);
-  if (common) return common[1].split(", ").map(Number).reduce(lcm) === Number(common[2]);
+  const common = /^LCM\(([1-9]\d{0,2}(?:, ?[1-9]\d{0,2}){1,2})\) = ([1-9]\d{0,5})$/.exec(equation);
+  if (common) return common[1].split(",").map(Number).reduce(lcm) === Number(common[2]);
 
   const terms = equation.replaceAll("−", "-").split(" = ");
   if (terms.length < 2 || terms.length > 6) return false;

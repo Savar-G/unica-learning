@@ -329,17 +329,18 @@ function sameInput(a: Allocation, b: Pick<Allocation, "workbookId" | "inputHash"
     && canonicalJson(a.allocation.volume ?? null) === canonicalJson(b.allocation.volume ?? null);
 }
 
-async function buildSaved(deps: JobDeps, saved: SavedInput, { book, pagesPerDay, volume }: Allocation["allocation"]): Promise<BuildResult> {
+async function buildSaved(deps: JobDeps, saved: SavedInput, { book, pagesPerDay, volume }: Allocation["allocation"], reserved = false): Promise<BuildResult> {
   return buildBook(saved, await deps.renderer(), checksOf(saved, wholeBook(pagesPerDay, volume)), undefined, {
     ...(book.contentRules === undefined && { legacyContent: true as const }),
+    ...(reserved && { preserveAnswerDenominators: true as const }),
     approvedEarlierSheetRepeats: saved.approval?.repeatApproval?.occurrences,
   });
 }
 
-async function buildPlanned(deps: JobDeps, { input, candidate }: InputPlan & { ok: true }, parentId: string): Promise<BuildResult> {
+async function buildPlanned(deps: JobDeps, { input, candidate }: InputPlan & { ok: true }, parentId: string, reserved = false): Promise<BuildResult> {
   const saved = parseSavedBook(input);
   if (!saved || typeof saved === "string") return { status: "failed", problems: [saved || SAVED_INPUT_CHANGED], findings: [] };
-  const built = await buildSaved(deps, saved, candidate.allocation);
+  const built = await buildSaved(deps, saved, candidate.allocation, reserved);
   if (built.status === "built") writeBook(built, { ...candidate, parentId, workbookNumber: 1 });
   return built;
 }
@@ -403,7 +404,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     const planned = await planInput(deps, request, family, active, compact, { paceRequestHash, approval });
     if (!planned.ok) return rejectPlan(planned.problems);
     const buildStart = deps.clock();
-    const trial = await buildPlanned(deps, planned, family.parentId);
+    const trial = await buildPlanned(deps, planned, family.parentId, active !== null);
     if (trial.status === "failed") return rejectPlan(trial.problems, "failed");
     let allocated: AllocateResult;
     if (companion) {
@@ -491,7 +492,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
   const allocate = deps.clock() - started - build;
 
   const buildStart = deps.clock();
-  const built = prebuilt ?? await buildSaved(deps, saved, pinned.allocation);
+  const built = prebuilt ?? await buildSaved(deps, saved, pinned.allocation, true);
   if (built.status === "failed") return { status: "failed", problems: built.problems };
   if (built.record.inputHash !== pinned.inputHash) return { status: "failed", problems: ["the built book is not the book of its allocation"] };
   build += deps.clock() - buildStart;

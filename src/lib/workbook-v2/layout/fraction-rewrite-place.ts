@@ -3,7 +3,7 @@ import { PRINTED_ROLES, tokenRole } from "../type-roles";
 import { frame } from "./page-frame";
 import { roleTextWidth } from "./text-width";
 import type { AnswerArea, PageTemplate, PlaceFrame } from "./template-types";
-import { WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "./worksheet-math-ink";
+import { equalsBoxGap, WORKSHEET_EQUALS_BOX_GAP, worksheetMathWidth } from "./worksheet-math-ink";
 import { REFERENCE_LABEL_GAP } from "./reference-label-gap";
 
 export const STACKED_REWRITE_TEMPLATE = "book-rewrite-pairs-1x8";
@@ -77,7 +77,7 @@ export function numeratorReach(answer: Rect, style: RewriteStyle): Rect {
   return rect(answer.x - REWRITE_GAP, answer.y - top, answer.w + 2 * REWRITE_GAP, answer.h + top + (style === "slash" ? margin : BELOW_BOX));
 }
 
-function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact: boolean, fitted: boolean): { ink: Ink[]; area: AnswerArea } {
+function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact: boolean, fitted: boolean, sourceLayout: boolean): { ink: Ink[]; area: AnswerArea } {
   const stacked = style !== "slash";
   const height = compact ? 16 : TEXT_HEIGHT;
   const print = (value: string, x: number, y: number, width?: number, align?: DrawnText["align"], h = height): DrawnText => {
@@ -93,7 +93,7 @@ function drawTerm(term: Term, style: RewriteStyle, x: number, y: number, compact
     : stacked ? stackedWidth(term)
       : roleTextWidth(slashPrompt, tokenRole(slashPrompt));
   const equals = print("=", x + sourceWidth + REWRITE_EQUALS_OFFSET, lineTop, worksheetMathWidth("="));
-  const answer = rect(right(equals.rect) + WORKSHEET_EQUALS_BOX_GAP, boxTop, box.w, box.h);
+  const answer = rect(right(equals.rect) + equalsBoxGap(sourceLayout), boxTop, box.w, box.h);
   const reach = numeratorReach(answer, style);
   const denominatorTop = bottom(reach);
   const denominatorHeight = fitted ? FITTED_DENOMINATOR_HEIGHT : height;
@@ -122,7 +122,7 @@ export function placeRewrite(place: RewritePlace, face: Face, key: Answer, numbe
     term, style, place.secondTermOffset !== undefined && i === 1 && place.sourceLayout
       ? slot.x + place.secondTermOffset
       : x + (place.pairedOnLine ? i * (CONTENT_WIDTH / rewriteTermCount(style)) : 0),
-    slot.y + (place.pairedOnLine ? 0 : i * SUBROW), place.pairedOnLine === true, place.pairedOnLine === true && maxNumeratorDigits !== undefined,
+    slot.y + (place.pairedOnLine ? 0 : i * SUBROW), place.pairedOnLine === true, place.pairedOnLine === true && maxNumeratorDigits !== undefined, place.sourceLayout === true,
   ));
   const ink = draws.flatMap((draw) => draw.ink);
   const high = Math.max(...ink.map((mark) => bottom(mark.rect)), ...draws.map((draw) => bottom(draw.area.reach)));

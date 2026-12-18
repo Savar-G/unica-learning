@@ -1,5 +1,6 @@
 import { isUuid } from "@/lib/workbook-content";
 import { isId } from "@/lib/workbook-v2/bank/fields";
+import { hasSetQuestions, pinsMatchSet } from "@/lib/workbook-v2/bank/set-questions";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import type { Json } from "@/lib/database.types";
 import type { AnswerPart, Side } from "@/lib/workbook-v2/contract";
@@ -67,6 +68,7 @@ export function compileApprovedComposition(
     || composition.pairs.length === 0 || composition.pairs.length !== request.sheets.length) {
     return refuse("the approved composition does not match the scheduled physical pairs");
   }
+  const setLevel = [...bank.snapshot.sheets.values()].some(hasSetQuestions);
   const raw = request.snapshot as Record<string, unknown> & { topics: RawTopic[]; sheets: RawSheet[] };
   const sheets = new Map(raw.sheets.map(sheet => [sheet.id, sheet]));
   const rank = new Map([...bank.snapshot.sheets.keys()].map((id, index) => [id, index]));
@@ -116,6 +118,7 @@ export function compileApprovedComposition(
       topicId = owner.topic.id;
       let body: Record<string, unknown>;
       if (isRegular(ref.faceId)) {
+        if (!pinsMatchSet(owner[ref.faceId], ref.questions)) return refuse(`${key} pins do not match the frozen questions`);
         const at = rank.get(ref.sheetId)! * 2 + (ref.faceId === "back" ? 1 : 0);
         if (at <= lastRegular) return refuse("keep regular faces in frozen reading order");
         lastRegular = at;
@@ -130,6 +133,7 @@ export function compileApprovedComposition(
         if (!isRecord(selected)) return refuse("the approved supplemental face is absent from its frozen owner");
         body = { ...selected };
         delete body.id;
+        if (setLevel) body.setQuestions = ref.questions.map(({ rowId, question }) => ({ rowId, question }));
       }
       const exampleSource = isRegular(ref.faceId)
         ? { sheetId: ref.sheetId, side: ref.faceId }

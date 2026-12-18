@@ -1,15 +1,16 @@
 import { PRINT_RULES, type Answer, type AnswerPart, type BookItem, type EquationFace, type Face, type Ink, type Rect } from "../contract";
 import type { AnswerArea, ItemPlace } from "./template-types";
-import { BOOK_REWRITE_ASIDE_LABEL, FRACTION_GAP, fractionAtomWidth, fractionAtoms, fractionDenominator, fractionReach, resultReach, monoText, monoWidth, paintFractionAtom } from "./stacked-fraction-line";
+import { BOOK_REWRITE_ASIDE_LABEL, FRACTION_GAP, fractionAtomWidth, fractionAtoms, fractionDenominator, fractionReach, resultReach, monoText, monoWidth, paintFractionAtom, type FractionAtom } from "./stacked-fraction-line";
 
 import { FRACTION_BOX, NUMERATOR_BOX } from "./stacked-fraction-geometry";
-import { WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
+import { SOURCE_BOX_ROOM, WORKSHEET_EQUALS_BOX_GAP } from "./worksheet-math-ink";
 
 const { reach } = PRINT_RULES;
 const right = ({ x, w }: Rect) => x + w;
 const bottom = ({ y, h }: Rect) => y + h;
 const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h });
 
+const isEquals = (term: FractionAtom) => term.kind === "text" && term.text === "=";
 const isNumerator = (part: AnswerPart) => part.kind === "whole-number";
 
 export function bookGuidedFinalBlank(face: Face, answer: Answer): string | undefined {
@@ -45,14 +46,16 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
   const labelText = `(${number})`;
   const left = slot.x + monoWidth(labelText) + FRACTION_GAP;
   const widths = terms.map((term, i) => fractionAtomWidth(term, i >= splitAt));
-  const needed = (widths.reduce((sum, w) => sum + w + FRACTION_GAP, 0) - FRACTION_GAP);
+  const room = terms.map((term, i) => place.sourceLayout && term.kind === "blank" && i > 0 && isEquals(terms[i - 1]) ? SOURCE_BOX_ROOM : 0);
+  const needed = (widths.reduce((sum, w, i) => sum + room[i] + w + FRACTION_GAP, 0) - FRACTION_GAP);
   const finish = right(slot) - reach.right;
   const folds = left + needed > finish && splitAt < terms.length;
   const finalLine = folds ? splitAt : 0;
   const equals = terms.at(-2);
   const finalEquals = final && equals?.kind === "text" && equals.text === "=" && finalLine <= terms.length - 2
     ? terms.length - 2 : undefined;
-  const naturalAnswer = left + widths.slice(finalLine, -1).reduce((sum, width) => sum + width + FRACTION_GAP, 0);
+  if (folds) room[splitAt] = 0;
+  const naturalAnswer = left + widths.slice(finalLine, -1).reduce((sum, width, i) => sum + room[finalLine + i] + width + FRACTION_GAP, 0) + room[terms.length - 1];
   const rail = finalColumn?.left;
   const optical = FRACTION_GAP - WORKSHEET_EQUALS_BOX_GAP;
   const alignedLeft = finalEquals !== undefined && rail !== undefined ? left + rail - naturalAnswer : left;
@@ -66,6 +69,7 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
   let x = folds ? left : finalStart;
   for (const [i, term] of terms.entries()) {
     if (folds && i === splitAt) x = finalStart;
+    x += room[i];
     const y = axis + (folds && i >= splitAt ? 31 : 0);
     const extra = i === bar ? barExtra : 0;
     const w = widths[i] + extra;

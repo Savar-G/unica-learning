@@ -32,7 +32,7 @@ function shortBook() {
     qrTokens: Array.from({ length: 2 * days.sheets.length }, (_, n) => `short-page-${n}`) });
   if (!next.ok) throw new Error(next.problems.join("\n"));
   const old = { ...next.request, pageLayout: "level-5-compact" as const };
-  return { old: { snapshot, book: old }, marked: { snapshot, book: { ...old, contentRules: "source-content-v1" as const } } };
+  return { old: { snapshot, book: old }, marked: { snapshot, book: { ...old, sheets: old.sheets.slice(0, 2), contentRules: "source-content-v1" as const } } };
 }
 
 const OLD_PATHS = [["reserved but not published", { legacyContent: true }], ["published and rebuilt", STORED_BOOK]] as const;
@@ -51,7 +51,7 @@ describe("the question count of a Level 5 page", () => {
     const { marked } = shortBook();
     marked.snapshot = { ...marked.snapshot, level: { ...marked.snapshot.level, contentRules: "source-content-v1" } } as typeof marked.snapshot;
     for (const options of [{}, STORED_BOOK]) {
-      const built = await buildBook(marked, fakeRenderer(), wholeBook(9), undefined, options);
+      const built = await buildBook(marked, fakeRenderer(), wholeBook(4), undefined, options);
       expect(built).toMatchObject({ status: "failed", findings: expect.arrayContaining([expect.objectContaining({ message: REFUSED })]) });
     }
   });

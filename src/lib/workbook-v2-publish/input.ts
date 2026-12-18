@@ -177,8 +177,11 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
   const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition, contentRules), ...layout };
   const grants = approval?.repeatApproval?.occurrences;
   if (grants && !composition) return { ok: false, problems: ["an earlier-sheet repeat grant needs the exact approved composition"] };
-  const plan = planBook({ snapshot: request.snapshot, book }, undefined, undefined,
-    { ...(source.priorContentRules === null && { legacyContent: true as const }), approvedEarlierSheetRepeats: grants });
+  const plan = planBook({ snapshot: request.snapshot, book }, undefined, undefined, {
+    ...(source.priorContentRules === null && { legacyContent: true as const }),
+    ...(source.priorContentRules !== undefined && { preserveAnswerDenominators: true as const }),
+    approvedEarlierSheetRepeats: grants,
+  });
   if (!plan.ok) return { ok: false, problems: plan.problems };
   const levels = levelName && levelsOf(levelName);
   if (!levelName || !levels) return { ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] };

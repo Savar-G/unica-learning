@@ -9,7 +9,7 @@ import { tokenRole } from "../type-roles";
 import { FRACTION_BOX, NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
 import { BOOK_REWRITE_ASIDE_LABEL, fractionReach, resultReach } from "../layout/stacked-fraction-line";
 import { isBookFractionTemplate, isGuidedFractionTemplate, guidedFinalBlank, isNumerator, NUMERATOR_RIGHT_REACH } from "../layout/guided-fraction";
-import { WORKSHEET_EQUALS_BOX_GAP, WORKSHEET_MATH_GAP } from "../layout/worksheet-math-ink";
+import { equalsBoxGap, WORKSHEET_MATH_GAP } from "../layout/worksheet-math-ink";
 import { roleTextWidth } from "../layout/text-width";
 import { ROWS_BOTTOM } from "../layout/beside-frame";
 import { faceBlanks, type Area } from "./face-print";
@@ -198,7 +198,7 @@ export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], t
       rails.set(slot.rect.x, { answer: answer.rect.x, end: Math.max(rail?.end ?? end, end) });
     }
     for (const { answer, end } of rails.values()) {
-      if (!near(end + WORKSHEET_MATH_GAP, answer) && !near(end + WORKSHEET_EQUALS_BOX_GAP, answer)) {
+      if (!near(end + WORKSHEET_MATH_GAP, answer) && !near(end + equalsBoxGap(page.sourceLayout), answer)) {
         tell("the answer column must follow its widest expression by four points");
       }
     }
