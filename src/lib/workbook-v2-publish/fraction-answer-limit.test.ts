@@ -9,7 +9,8 @@ import { fractionDivide } from "@/lib/workbook-v2/shapes/fraction-divide";
 import { fractionMulDivReview } from "@/lib/workbook-v2/shapes/fraction-mul-div-review";
 import { fractionMultiply } from "@/lib/workbook-v2/shapes/fraction-multiply";
 import { allocationOf } from "./input";
-import { request, PARENT } from "./publish.fixtures";
+import { publishV2Book } from "./job";
+import { CHILD, deps, memory, request, PARENT } from "./publish.fixtures";
 import { planStoredBook, readSavedInput } from "./replay";
 
 const part = (top: number, bottom: number, whole = 0) => ({ whole, top, bottom });
@@ -81,6 +82,27 @@ describe("Level 5 product and quotient answer limit", () => {
     expect(replay).toMatchObject({ ok: true, inputHash: issued.candidate.inputHash });
     if (!replay.ok) throw new Error(replay.problems.join("\n"));
     expect(replay.items.some(item => item.answer.parts[0].value === "1/61")).toBe(true);
+  });
+
+  it("publishes a pre-cap reservation after another book advances compact history", async () => {
+    const { store, files } = memory();
+    const asked = publisherRequest(snapshot(true));
+    const before = await store.history(CHILD, PARENT);
+    const planned = allocationOf(asked, { ...allocationSource, history: before.history, historyVersion: before.version,
+      priorContentRules: WORKBOOK_CONTENT_RULES });
+    if (!planned.ok) throw new Error(planned.problems.join("\n"));
+    const reserved = await store.allocate(planned.candidate);
+    expect(reserved).toMatchObject({ status: "allocated" });
+    const newer = await publishV2Book(deps(store, files, { seed: "b" }), request({ requestKey: "another-book" }));
+    expect(newer).toMatchObject({ status: "published" });
+    expect(await store.historyVersion(CHILD, PARENT)).not.toBe(before.version);
+    expect(await publishV2Book(deps(store, files, { seed: "c" }), asked)).toMatchObject({
+      status: "published", record: { workbookId: allocationSource.workbookId },
+    });
+    const book = store.tables.books.find(({ payload }) => payload.workbook.id === allocationSource.workbookId);
+    expect(book?.payload.itemAnswers).toEqual(expect.arrayContaining([expect.objectContaining({
+      answerValue: "1/61",
+    })]));
   });
 
   it("preserves legacy Level 5 and source-content workbooks from other levels", () => {

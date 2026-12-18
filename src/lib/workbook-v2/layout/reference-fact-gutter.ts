@@ -1,6 +1,7 @@
 import { CONTENT_WIDTH, contentLeft, isMixedBookDivision, PRINT_RULES, type BookItem, type Rect, type Side } from "../contract";
 import { bookEquationRails, bookLinePlace } from "./book-equation";
 import type { PageTemplate, TokenPlace } from "./template-types";
+import { WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 
 export const BOOK_FACT_GUTTER = 8.5;
 export const BOOK_FACT_ROOM = 5;
@@ -35,17 +36,28 @@ export function withReferenceFactGutter(template: PageTemplate, side: Side, onSi
   const leftBox = left.forms[0].at(-1)?.area?.answer;
   if (!leftBox) return template;
   const anchored = places.map(place => ({ ...place, ...(facts && { fixedMathCells: undefined }), leftAnchored: true as const }));
-  const rail = bookEquationRails(anchored, items).get(left.slot.x);
+  const rails = bookEquationRails(anchored, items);
+  const rail = rails.get(left.slot.x);
   if (rail === undefined) return template;
   const gap = right.label.x - (rail + leftBox.w + PRINT_RULES.answer.outline / 2);
-  const extra = Math.ceil((BOOK_FACT_GUTTER - gap - 1e-9) * 100) / 100;
-  if (extra <= 0) return template;
-  const rightRail = bookEquationRails(anchored, items).get(right.slot.x) ?? rail;
+  const extra = Math.max(0, Math.ceil((BOOK_FACT_GUTTER - gap - 1e-9) * 100) / 100);
+  const room = new Map<number, number>();
+  if (facts) for (let i = 0; i < items.length; i++) {
+    const place = anchored[i];
+    const answerRail = rails.get(place.slot.x);
+    const answer = place.forms[0].at(-1)?.area?.answer;
+    if (answerRail === undefined || !answer) continue;
+    const reach = answerRail + answer.w + WORKSHEET_MATH_GAP;
+    const needed = Math.ceil((reach - place.slot.x - place.slot.w - 1e-9) * 100) / 100;
+    if (needed > (room.get(place.slot.x) ?? 0)) room.set(place.slot.x, needed);
+  }
+  if (extra === 0 && room.size === 0) return template;
+  const rightRail = rails.get(right.slot.x) ?? rail;
   const spine = side === "back" ? Math.max(0, Math.ceil((rightRail + leftBox.w + PRINT_RULES.answer.outline / 2 - contentLeft(side) - CONTENT_WIDTH) * 100) / 100) : 0;
   const moveOf = (place: TokenPlace): number => side === "front" ? (place.slot.x === right.slot.x ? extra : 0)
     : -(place.slot.x === left.slot.x ? extra + spine : spine);
   return { ...template, sides: { ...template.sides, [side]: {
     ...part, places: part.places.map(place => bookLinePlace(place)
-      ? wider(shift(place, moveOf(place)), Math.min(extra, BOOK_FACT_ROOM)) : place),
+      ? wider(shift(place, moveOf(place)), Math.min(Math.max(extra, room.get(place.slot.x) ?? 0), BOOK_FACT_ROOM)) : place),
   } } };
 }

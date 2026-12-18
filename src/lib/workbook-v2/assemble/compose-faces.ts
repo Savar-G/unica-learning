@@ -1,5 +1,6 @@
 import { FieldReader, isId } from "../bank/fields";
 import { plainCopy } from "../bank/plain";
+import { pinsMatchSet } from "../bank/set-questions";
 import { validateSnapshot } from "../bank/snapshot";
 import { readPinnedQuestions, type PinnedQuestion } from "../build/pinned-questions";
 import { canonicalJson, sha256 } from "../hash";
@@ -148,6 +149,13 @@ export function composeWorkbookFaces(rawSnapshot: unknown, rawPlan: unknown): Fa
     const topic = topics.get(topicPlan.id);
     if (!topic) r.problem(place, `the source has no topic "${topicPlan.id}"`);
     else topicProblems(r, topicPlan, topic, sheets);
+    for (const pair of topicPlan.pairs) for (const side of SIDES) {
+      const face = pair[side];
+      const frozen = bank.snapshot.sheets.get(face.sheetId)?.[face.side];
+      if (frozen && !pinsMatchSet(frozen, face.questions)) {
+        r.problem(place, `${faceKey(face)} pins do not match the frozen questions`);
+      }
+    }
   }
   if (r.problems.length > 0) return { ok: false, problems: r.problems };
 

@@ -7,7 +7,7 @@ import { visibleQuestionKeys, visibleSolutionKeys } from "../checks/content-rule
 import { rowMembership } from "../checks/membership";
 import { repeatFindings } from "../checks/repeat-rule";
 import { allowsSetQuestionRepeat } from "../checks/set-question-repeats";
-import type { BookItem, Side } from "../contract";
+import { wordToken, type BookItem, type Side } from "../contract";
 import facts from "../fixtures/snapshot-facts.json";
 import stories from "../fixtures/snapshot-invented-topic.json";
 import { SHAPES } from "../shapes";
@@ -306,6 +306,16 @@ describe("what a child sees as the same question", () => {
     expect(line("11/2 + 1")).not.toEqual(line("1 1/2 + 1"));
     expect(visibleQuestionKeys(expressionFace("6/8"), "frac.reduce", {})).toEqual(visibleQuestionKeys(expressionFace("6/8"), "frac.to-mixed", {}));
   });
+  it("uses the same visible arithmetic key for a three-addend story and equation", () => {
+    const shape = "story";
+    const face = { kind: "story" as const, tokens: [wordToken("Add these amounts.")], blank: "answer", unit: "m" };
+    const question = { solver: { fractionSum: ["1/2", "1/3", "1/4"] }, slots: [], unit: "m" };
+    const storyKeys = visibleQuestionKeys(face, shape, question);
+    expect(storyKeys).toContain("Add these amounts.");
+    expect(storyKeys).toEqual(expect.arrayContaining(visibleQuestionKeys(expressionFace("1/4 + 1/2 + 1/3"), "frac.expression", {})));
+    expect(storyKeys).toHaveLength(3);
+  });
+
   it("reads the question of a Solution", () => {
     const { question } = SHAPES.get("lcm.pair")!.generate({ numbers: { min: 6, max: 8 }, form: "any" } as never, "one");
     const [key] = keys("lcm.pair", question);
@@ -333,6 +343,19 @@ describe("a set word problem", () => {
     const seen = ca.map(item => storedQuestion(item) as { question: string; phrasing: string });
     const history = { childId: "maya", books: [], lastAttempts: [], seenPhrasings: seen.map(({ question, phrasing }) => ({ question, phrasing })) };
     expect(asked(planned(level, bookOf(IDS, { region: "CA", attempt: 2, history })).items.filter(item => item.shape === "story"))).toEqual(asked(ca));
+  });
+
+  it("compares ordered stored stories after rebuilding slots in phrasing order", () => {
+    const reversed = structuredClone(level);
+    const entries = (raw: Raw) => SIDES.flatMap(side => raw.sheets[1][side].setQuestions as
+      { rowId: string; question: { slots: unknown[] } }[]);
+    const withSlots = entries(reversed).find(({ question }) => question.slots.length > 1);
+    if (!withSlots) throw new Error("expected a story with two slots");
+    withSlots.question.slots.reverse();
+    const before = planned(level, bookOf(IDS, { region: "CA" }));
+    const after = planned(reversed, bookOf(IDS, { region: "CA" }));
+    expect(asked(after.items)).toEqual(asked(before.items));
+    expect(repeatsOf(after)).toEqual([]);
   });
 
   it("is refused when a region does not have it, or with the words of one region", () => {

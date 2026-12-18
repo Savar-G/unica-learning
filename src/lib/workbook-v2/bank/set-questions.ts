@@ -6,7 +6,7 @@ import { STORY_SHAPE_ID, storyRendering, type StoryLimits } from "../shapes/stor
 import { bindStory } from "../themes/bind";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import type { FieldReader, Fields } from "./fields";
-import type { SnapshotRow, SnapshotSheet } from "./snapshot";
+import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "./snapshot";
 
 export interface SetQuestion { rowId: string; question: unknown }
 
@@ -16,11 +16,17 @@ const STORY_FIELDS = ["question", "phrasing", "slots"];
 
 export const hasSetQuestions = ({ front, back }: Pick<SnapshotSheet, "front" | "back">): boolean => Boolean(front.setQuestions && back.setQuestions);
 
-function rowAsks(row: SnapshotRow, question: unknown, stories: StoryBank | null, has: ReturnType<typeof rowMembership>): boolean {
-  if (row.shape.id !== STORY_SHAPE_ID) return has(row, question) === true;
-  if (!stories || !isRecord(question) || Object.keys(question).sort().join() !== [...STORY_FIELDS].sort().join()) return false;
+function readRowQuestion(row: SnapshotRow, question: unknown, stories: StoryBank | null, has: ReturnType<typeof rowMembership>): unknown {
+  if (row.shape.id !== STORY_SHAPE_ID) return has(row, question) === true ? question : null;
+  if (!stories || !isRecord(question) || Object.keys(question).sort().join() !== [...STORY_FIELDS].sort().join()) return null;
   const { ids } = row.limits as StoryLimits;
-  return [...stories.packs.keys()].every(region => storyRendering(question, bindStory(ids, stories, { interest: DEFAULT_INTEREST, region })) !== null);
+  let canonical: ReturnType<typeof storyRendering> = null;
+  for (const region of stories.packs.keys()) {
+    const rendered = storyRendering(question, bindStory(ids, stories, { interest: DEFAULT_INTEREST, region }));
+    if (!rendered) return null;
+    canonical ??= rendered;
+  }
+  return canonical ? storedQuestion({ shape: STORY_SHAPE_ID, question: canonical }) : null;
 }
 
 export function readSetQuestions(r: FieldReader, place: string, fields: Fields, rows: readonly SnapshotRow[], stories: StoryBank | null): SetQuestion[] {
@@ -32,12 +38,13 @@ export function readSetQuestions(r: FieldReader, place: string, fields: Fields, 
     const entry = r.object(at, raw, ["rowId", "question"]);
     if (!entry) return [];
     const row = typeof entry.rowId === "string" ? known.get(entry.rowId) : undefined;
-    if (!row || !rowAsks(row, entry.question, stories, has)) {
+    const question = row ? readRowQuestion(row, entry.question, stories, has) : null;
+    if (!row || question === null) {
       r.problem(at, `it is not a question of the row ${JSON.stringify(entry.rowId)}`);
       return [];
     }
     counts.set(row.id, (counts.get(row.id) ?? 0) + 1);
-    return [{ rowId: row.id, question: entry.question }];
+    return [{ rowId: row.id, question }];
   });
   for (const row of rows) {
     const count = counts.get(row.id) ?? 0;
@@ -70,4 +77,10 @@ export function storedQuestion(item: Pick<BookItem, "shape" | "question">): unkn
 export function printsSet(set: readonly SetQuestion[], printed: readonly Pick<BookItem, "shape" | "question" | "rowId">[]): boolean {
   return set.length === printed.length && set.every(({ rowId, question }, i) =>
     rowId === printed[i].rowId && canonicalJson(question) === canonicalJson(storedQuestion(printed[i])));
+}
+
+export function pinsMatchSet({ setQuestions, rows }: SnapshotSide, pins: readonly SetQuestion[]): boolean {
+  if (!setQuestions) return true;
+  const shapes = new Map(rows.map(({ id, shape }) => [id, shape.id]));
+  return printsSet(setQuestions, pins.map(pin => ({ ...pin, shape: shapes.get(pin.rowId) ?? "" })));
 }

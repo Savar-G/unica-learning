@@ -142,7 +142,12 @@ function unordered(expression: string): string {
 }
 
 export function visibleQuestionKeys(face: Face, shape: string, question: unknown): string[] {
-  if (face.kind === "story" || face.kind === "figure" || rewriteParts(face).length) return printedExerciseKeys(face, shape, question);
+  if (face.kind === "story") {
+    const keys = printedExerciseKeys(face, shape, question);
+    const arithmetic = fractionalStoryExpression(question);
+    return arithmetic ? [...keys.slice(0, -1), ...visibleQuestionKeys(expressionFace(arithmetic), shape, question)] : keys;
+  }
+  if (face.kind === "figure" || rewriteParts(face).length) return printedExerciseKeys(face, shape, question);
   const text = (face.kind === "bracket" ? `${face.inside} ÷ ${face.outside}` : equation(face))?.replace(/(\d),(?=\d{3})/g, "$1").replace(/[-–]/g, "−");
   if (!text) return printedExerciseKeys(face, shape, question);
   const [asked, ...rest] = text.split("=").map(part => part.trim());

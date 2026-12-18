@@ -4,6 +4,7 @@ import { fractionalStoryExpression } from "../checks/story-exercise-key";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { gcd, lcm } from "../shapes/fraction";
 import { STORY_SHAPE_ID, type StoryQuestion } from "../shapes/story";
+import type { Expr } from "../themes/solver";
 
 interface Operand { whole: number; top: number; bottom: number }
 type Key = readonly number[];
@@ -99,28 +100,34 @@ const compare = (a: Key, b: Key): number => {
 const sorted = <T>(list: readonly T[], key: (one: T) => Key): T[] =>
   list.map((one, i) => ({ one, i, key: key(one) })).sort((a, b) => compare(a.key, b.key) || a.i - b.i).map(({ one }) => one);
 
+function hasFractionOperand(expr: Expr): boolean {
+  return "fraction" in expr || ("op" in expr && (hasFractionOperand(expr.left) || hasFractionOperand(expr.right)));
+}
+
 function storyOrder(items: readonly BookItem[]): BookItem[] {
-  const single: BookItem[] = [], multi: BookItem[] = [];
-  for (const item of items) {
+  const fractions = items.flatMap(item => {
     const solver = (item.question as Partial<StoryQuestion> | null | undefined)?.solver;
-    const multiple = solver && ("rational" in solver
-      ? (solver.rational.formula.match(/[+×÷-]/g)?.length ?? 0) > 1
+    if (item.face.kind !== "story" || !solver) return [];
+    const expression = fractionalStoryExpression(item.question);
+    if (expression === undefined && !("op" in solver && hasFractionOperand(solver))) return [];
+    const text = expression?.replace(/[-–]/g, "−").replace(/\s*([+−×÷])\s*/g, " $1 ");
+    const multiple = "rational" in solver
+      ? (solver.rational.formula.match(/[+×÷−-]/g)?.length ?? 0) > 1
       : "fractionSum" in solver ? solver.fractionSum.length > 2
-        : "op" in solver && ("op" in solver.left || "op" in solver.right));
-    (multiple ? multi : single).push(item);
-  }
-  const expressions = single.map(item => {
-    const text = item.face.kind === "story" ? fractionalStoryExpression(item.question) : null;
-    return text?.replace(/[-–]/g, "−").replace(/\s*([+−×÷])\s*/g, " $1 ") ?? null;
+        : "op" in solver && ("op" in solver.left || "op" in solver.right);
+    return [{ item, text, multiple }];
   });
-  const key = (item: BookItem): Key => {
-    const text = expressions[single.indexOf(item)];
+  if (!fractions.length) return [...items];
+  const key = ({ text }: typeof fractions[number]): Key => {
     if (!text) return [0];
     const signs = signsOf(text), terms = text.split(/ [+−×÷] /).map(operand);
     if (!signs.length || !terms.every(term => term !== null)) return [0];
     return signs.every(sign => sign === "+" || sign === "−") ? sumKey(terms, signs, false) : productKey(terms, signs, false);
   };
-  return [...(expressions.every(text => text !== null) ? sorted(single, key) : single), ...multi];
+  const sortedFractions = [...sorted(fractions.filter(({ multiple }) => !multiple), key), ...fractions.filter(({ multiple }) => multiple)];
+  const fractionalItems = new Set(fractions.map(({ item }) => item));
+  let i = 0;
+  return items.map(item => fractionalItems.has(item) ? sortedFractions[i++].item : item);
 }
 
 function reviewRows(sheet: SnapshotSheet, side: Side): ReadonlySet<string> {

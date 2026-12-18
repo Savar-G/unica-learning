@@ -252,6 +252,17 @@ describe("compact worksheet equations", () => {
     if (side === "back") expect(boxes[1].x + boxes[1].w).toBeLessThanOrEqual(contentLeft("back") + CONTENT_WIDTH);
   });
 
+  it.each(["front", "back"] as const)("widens the %s right fact column when its gutter already fits", side => {
+    const template = SOURCE_TEMPLATES.get("book-facts-2x8")!;
+    const rows = Array.from({ length: 16 }, (_, i) => item(`${85 + i}×2+1`, i + 1));
+    const fitted = withReferenceFactGutter(template, side, rows);
+    const places = fitted.sides[side].places.filter(bookLinePlace).map(place => ({ ...place, leftAnchored: true as const }));
+    const rails = bookEquationRails(places, rows);
+    expect(places[1].slot.w).toBeGreaterThan(template.sides[side].places[1].slot.w);
+    expect(places[0].slot.w).toBe(template.sides[side].places[0].slot.w);
+    expect(places.every((place, i) => bookEquationOf(place, rows[i], rails.get(place.slot.x)!) !== null)).toBe(true);
+  });
+
   it("rejects a seeded cramped gutter between otherwise aligned fact rows", () => {
     const { page } = compactFactPlan();
     page.leftAnchored = true;

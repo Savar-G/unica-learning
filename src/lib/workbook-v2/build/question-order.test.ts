@@ -63,6 +63,25 @@ describe("easy to hard on a page of set questions", () => {
     { template: MIXED_REWRITE_TEMPLATE })).toEqual(["LCM(3,7)", "LCM(8,12)", "2/7=□/211/3=□/21", "5/8=□/245/12=□/24", "1/6=□/304/15=□/30", "7/10=□/403/8=□/40"]);
   });
 
+  it("keeps a two-step whole-number story in its authored position even with fraction stories", () => {
+    const row = { id: "story", shape: { id: "story" }, limits: {}, items: 4 };
+    const page = { template: { id: "fraction-stories-1x3" }, rows: [row] };
+    const sheet = { id: "stories", topic: { code: "5-20" }, front: page, back: page } as unknown as SnapshotSheet;
+    const items = [
+      { op: "+", left: { op: "×", left: { number: 2 }, right: { number: 3 } }, right: { number: 4 } },
+      { rational: { formula: "(a × b) - c", operands: ["2 1/6", "3/4", "5/12"], answer: "fraction" } },
+      { op: "+", left: { number: 2 }, right: { number: 3 } },
+      { rational: { formula: "a × b", operands: ["1/2", "1/3"], answer: "fraction" } },
+    ].map((solver, i) => ({ rowId: "story", side: "front", number: i + 1, shape: "story",
+      face: { kind: "story" }, question: { solver } }) as unknown as BookItem);
+    expect(easyToHard(sheet, "front", [items[0], items[2]])).toEqual([items[0], items[2]]);
+    expect(easyToHard(sheet, "front", items)).toEqual([items[0], items[3], items[2], items[1]]);
+    const typed = { ...items[0], question: { solver: {
+      op: "+", left: { op: "×", left: { fraction: [1, 2] }, right: { number: 4 } }, right: { number: 3 },
+    } } };
+    expect(easyToHard(sheet, "front", [typed, items[3]])).toEqual([items[3], typed]);
+  });
+
   it.each([
     ["5-19", "l5-t19-s10", 379, ["a - b", ["11/16", "3/8"]], ["a ÷ b", ["4 1/5", "7/10"]], ["(a × b) - c", ["2 1/6", "3/4", "5/12"]]],
     ["5-20", "l5-t20-s10", 399, ["a ÷ b", ["3/5", "1/10"]], ["a × b", ["3 1/6", "2/3"]], ["(a - b) × c", ["2 5/6", "3/8", "2/3"]]],

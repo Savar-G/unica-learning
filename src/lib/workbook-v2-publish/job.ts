@@ -337,10 +337,10 @@ async function buildSaved(deps: JobDeps, saved: SavedInput, { book, pagesPerDay,
   });
 }
 
-async function buildPlanned(deps: JobDeps, { input, candidate }: InputPlan & { ok: true }, parentId: string): Promise<BuildResult> {
+async function buildPlanned(deps: JobDeps, { input, candidate }: InputPlan & { ok: true }, parentId: string, reserved = false): Promise<BuildResult> {
   const saved = parseSavedBook(input);
   if (!saved || typeof saved === "string") return { status: "failed", problems: [saved || SAVED_INPUT_CHANGED], findings: [] };
-  const built = await buildSaved(deps, saved, candidate.allocation);
+  const built = await buildSaved(deps, saved, candidate.allocation, reserved);
   if (built.status === "built") writeBook(built, { ...candidate, parentId, workbookNumber: 1 });
   return built;
 }
@@ -404,7 +404,7 @@ async function publishAttempt(deps: JobDeps, intent: PublishRequest | PaceIntent
     const planned = await planInput(deps, request, family, active, compact, { paceRequestHash, approval });
     if (!planned.ok) return rejectPlan(planned.problems);
     const buildStart = deps.clock();
-    const trial = await buildPlanned(deps, planned, family.parentId);
+    const trial = await buildPlanned(deps, planned, family.parentId, active !== null);
     if (trial.status === "failed") return rejectPlan(trial.problems, "failed");
     let allocated: AllocateResult;
     if (companion) {
