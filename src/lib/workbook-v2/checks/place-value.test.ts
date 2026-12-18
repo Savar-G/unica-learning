@@ -13,10 +13,6 @@ const book = goodBook();
 const first = book.items[0].face;
 if (first.kind !== "column") throw new Error("not a stack");
 const { top, sign, bottom } = first;
-/**
- * The texts of question 1: the top digits, the sign and the bottom digits. The fifth text of the page is the first one,
- * after the unit code and the title of the heading, the instruction and the label.
- */
 const START = 4;
 const problems = (change: (own: DrawnText[]) => unknown, at = book): string[] => {
   const texts = reportedTexts(at.pages);
@@ -25,7 +21,6 @@ const problems = (change: (own: DrawnText[]) => unknown, at = book): string[] =>
 };
 const CELL = 24;
 const shift = (d: DrawnText, cells: number, pitch = CELL) => { d.start.x += cells * pitch; d.end.x += cells * pitch; };
-/** A text of the stack moved by a number of places: the sign is as wide as a digit. */
 const shiftStack = (d: DrawnText, cells: number) => { d.start.x += cells * STACK_DIGIT_PITCH; d.end.x += cells * STACK_DIGIT_PITCH; };
 
 it("the example question is a number of two digits times one digit", () => {
@@ -43,7 +38,6 @@ it("each digit of the example pages stands in its place, in stacks of two to fiv
 });
 
 it("a digit stands in its place up to 2% of a place from its middle, in any line and on any page that is moved", () => {
-  // Each digit of the stack; the page is moved by any amount, and the model with it.
   fc.assert(fc.property(fc.constantFrom(0, 1, 3), fc.double({ min: -0.0195, max: 0.0195, noNaN: true }), fc.double({ min: 0.0205, max: 0.49, noNaN: true }), fc.boolean(), fc.double({ min: -50, max: 50, noNaN: true }), (at, inside, outside, left, dx) => {
     const movedBook = structuredClone(book);
     for (const page of movedBook.pages) for (const region of page.regions) {
@@ -107,7 +101,6 @@ describe("a digit in another place stops the book", () => {
 
 describe("a bracket", () => {
   const division = divisionBook();
-  // Page 7 has brackets with a remainder: R, the number outside, the sign and two digits inside. Page 14 has three digits.
   const [seventh, last] = [division.pages[6], division.pages[13]];
   const changed = (page: typeof seventh, change: (own: DrawnText[]) => unknown): string[] => {
     const sheet = division.pages.indexOf(page) + 1;

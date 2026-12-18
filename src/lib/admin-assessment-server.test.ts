@@ -1,10 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { AdminSession } from "@/lib/admin-store";
 
-// Assessment > Overview on the server: one read of each admin-only function per page load, with the switch, the range
-// start and a hard row cap (newest first, in SQL), and a "not ready" answer (never a crash) while the migration that
-// adds them is not applied. The lists page in memory from these rows, so there is no offset paging to drift.
-
 vi.mock("server-only", () => ({}));
 const { ASSESSMENT_CAP, loadAssessment } = await import("@/lib/admin-assessment-server");
 

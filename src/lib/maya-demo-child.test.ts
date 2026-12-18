@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { DEMO_NAME, ensureDemoChild } from "@/lib/maya-demo-child";
 import { memoryDemoChildStore, type MemoryDemoFamilies } from "@/lib/maya-demo-child-memory";
 
-// The demo child of Maya's admin test calls (#323) through ensureDemoChild, on the in-memory store: it changes only the
-// child it made (a marked child), never a test family's own child found by name and shape.
-
 const FAMILY = "family-test";
 const NOW = Date.UTC(2026, 9, 31, 12, 0, 0);
 const sam = { id: "sam", parentId: FAMILY, firstName: "Sam", grade: 2, province: "BC" };

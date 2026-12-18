@@ -1,22 +1,11 @@
-// Workbooks > Bank check (UNI-270): the pure parts of the admin page and its route. The page picks a level and two frozen
-// versions from the address; the route reads one action from its body. The checks, the freeze and the compare are the
-// bank library's (src/lib/workbook-v2-bank/bank-check.ts, freeze-level.ts, snapshot-compare.ts).
 import { MOST_SHEETS_A_STEP, topicSteps, type CheckStep, type CheckTopic } from "@/lib/workbook-v2-bank/bank-check";
 import type { ChangedItem, ItemChange } from "@/lib/workbook-v2-bank/snapshot-compare";
 import type { LevelListing, SnapshotItemKind, SnapshotMeta } from "@/lib/workbook-v2-bank/types";
 
-/**
- * A body of POST /api/admin/bank-check. Both actions name `copyVersion`, the token of the working copy that the page read
- * (copyToken), so every step of one check reads the same rows and the freeze saves only the rows that were checked. A
- * check step (`sheets` null is the level step), or a freeze that saves `version`, the next version that the page showed
- * (so a retry cannot save a second version). A freeze also names `levelName`, the level name that the admin confirmed,
- * read from the same row as the token; the freeze refuses when the level has another name.
- */
 export type BankAction =
   | { action: "check"; levelId: string; copyVersion: string; sheets: string[] | null }
   | { action: "freeze"; levelId: string; levelName: string; copyVersion: string; version: number };
 
-/** The highest version number that a freeze takes. */
 export const MOST_VERSION = 999_999;
 const MOST_COPY_VERSION_CHARS = 200;
 const MOST_LEVEL_NAME_CHARS = 40;
@@ -47,13 +36,10 @@ export function parseBankAction(body: unknown): { ok: true; action: BankAction }
   return { ok: true, action: { action: "check", levelId: body.levelId, copyVersion, sheets: [...sheets] } };
 }
 
-/** One choice of what to check, with the steps it runs, one request each, and the problems known before any step. */
 export interface CheckChoice { value: string; label: string; steps: CheckStep[]; problems?: string[] }
 
-/** The problem of a topic with no sheet, which has no step to run. */
 export const emptyTopicProblem = (t: CheckTopic): string => `Topic "${t.id}" has no sheet, and a topic needs at least 1 sheet.`;
 
-/** The whole level, each topic, and each sheet, in order. */
 export function checkChoices(topics: readonly CheckTopic[], wholeLevel: readonly CheckStep[]): CheckChoice[] {
   return [
     { value: "level", label: "The whole level", steps: [...wholeLevel] },
@@ -62,17 +48,13 @@ export function checkChoices(topics: readonly CheckTopic[], wholeLevel: readonly
   ];
 }
 
-/** A version that the address picks: a number, "bad" for a value that is not a version number, or null when not asked. */
 export type VersionPick = number | "bad" | null;
-/** `unknownLevel` is true when ?level= names no level of the bank, or names more than one: the page then opens no level. */
 export interface BankQuery { levelId: string | null; unknownLevel: boolean; from: VersionPick; to: VersionPick }
 
-/** A version parameter given more than once is "bad", never one of its values. */
 const version = (v: string | string[] | undefined): VersionPick =>
   (v === undefined ? null : typeof v === "string" && /^[1-9][0-9]{0,5}$/.test(v) ? Number(v) : "bad");
 const asNumber = (v: VersionPick): number | null => (typeof v === "number" ? v : null);
 
-/** ?level= picks a level (the first level that is not retired when it is absent); ?from= and ?to= pick two versions to compare. */
 export function parseBankQuery(params: Record<string, string | string[] | undefined>, levels: readonly LevelListing[]): BankQuery {
   const [from, to] = [version(params.from), version(params.to)];
   const asked = params.level;
@@ -84,11 +66,6 @@ export function parseBankQuery(params: Record<string, string | string[] | undefi
   return { levelId: level?.id ?? null, unknownLevel: false, from, to };
 }
 
-/**
- * The two versions to compare, in the direction asked for. Only with neither asked for, the one before the latest and
- * then the latest. With two asked for, those two, from `from` to `to`, when both are version numbers, frozen and different; else a problem in plain words and no pair,
- * never another pair. `from` and `to` are the versions the form keeps selected.
- */
 export interface ComparePick { pair: [SnapshotMeta, SnapshotMeta] | null; problem: string | null; from: number | null; to: number | null }
 
 export function comparePair(snapshots: readonly SnapshotMeta[], fromPick: VersionPick, toPick: VersionPick): ComparePick {
@@ -108,7 +85,6 @@ export function comparePair(snapshots: readonly SnapshotMeta[], fromPick: Versio
   return { pair: [a, b], problem: null, from, to };
 }
 
-/** Two frozen versions, in the direction picked, and each item whose hash differs from `from` to `to`. */
 export interface CompareView { from: SnapshotMeta; to: SnapshotMeta; changes: ChangedItem[] }
 
 export const KIND_TEXT: Readonly<Record<SnapshotItemKind, string>> = {
@@ -116,12 +92,6 @@ export const KIND_TEXT: Readonly<Record<SnapshotItemKind, string>> = {
 };
 export const CHANGE_TEXT: Readonly<Record<ItemChange, string>> = { added: "New", removed: "Removed", changed: "Changed" };
 
-/**
- * UNI-407: whether "Make this level live" shows. Only a draft level whose newest frozen version is a full workbook
- * freeze can go live; `expected` is the level's last change time as the page read it, and `snapshotId` and
- * `snapshotVersion` the frozen version it shows, which the action sends back so a page read before another change or
- * another freeze is refused. The database checks all of this again under the freeze lock (admin_make_bank_level_live).
- */
 export type GoLiveView =
   | { state: "live" }
   | { state: "retired" }

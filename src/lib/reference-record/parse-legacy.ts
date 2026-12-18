@@ -180,9 +180,7 @@ function parsePageBlock(block: string, source: string): ConvertedPage {
   const lines = block.split(/\r?\n/);
   const headerLine = lines[0].trim();
 
-  // Header format: "<Level><Sheet><side> <dash> <Topic Title> (<optional image id>)"
   const hMatch = /^([A-Za-z]+)(\d+)([a-z])\s*[\u2014\u2013-]\s*(.+?)(?:\s*\([^)]+\))?\s*$/.exec(headerLine);
-  // A title that is only a parenthesised image id means the title is missing.
   if (!hMatch || !hMatch[4].trim() || /^\(.*\)$/.test(hMatch[4].trim())) {
     throw new Error(
       `Invalid page header "#### ${headerLine}": expected "<Level><Sheet><side> - <Title>".`,

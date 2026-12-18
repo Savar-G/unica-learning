@@ -1,5 +1,4 @@
 import { scanContentBounds } from "@/lib/scan-answer-reach";
-// File, preflight, and ledger I/O helpers shared by the scan-marking comparison and physical evaluation CLIs.
 import { open, readFile, rename } from "node:fs/promises";
 import { dirname, isAbsolute, resolve, sep } from "node:path";
 import sharp from "sharp";
@@ -59,12 +58,10 @@ export async function loadComparisonAssets(manifestPath: string) {
   }
   return { manifest, images };
 }
-/** Seal already prepared whole-page synthetic images and labelled frames. This does not render or invent truth. */
 export async function prepareComparisonManifest(specPath: string, output: string) {
   const spec = await json<ComparisonManifest & { photos: (ComparisonPhoto & { pageNumber?: number })[] }>(specPath), sourceRoot = dirname(resolve(specPath));
   const rendered = await json<WorkbookInput>(resolve(sourceRoot, "rendered-workbook.json")), revision = syntheticPrintRevision(rendered);
   if (!revision || rendered.id !== SYNTHETIC_IDS.workbook || rendered.childId !== SYNTHETIC_IDS.child) throw new Error("approved-synthetic-render-required");
-  // A proposal must already contain explicit attestations and every truth row.
   for (const photo of spec.photos) {
     const pageNumber = photo.pageNumber ?? photo.frame?.pageNumber, page = rendered.pages.find(p => p.number === pageNumber);
     if (!page?.printContract) throw new Error("measured-rendered-page-required");
@@ -81,7 +78,6 @@ export async function prepareComparisonManifest(specPath: string, output: string
   await loadComparisonAssets(output);
 }
 
-/** Explicit service RPC boundary. No generated-type cast and no second inference client. */
 export function rpcEvaluationBudget(url: string, serviceKey: string, base: typeof fetch = fetch): EvaluationBudget {
   if (url !== "https://cdjobwsyzndtltzfpyqa.supabase.co") throw new Error("unexpected-ledger-project");
   const rpc = async (name: string, args: unknown): Promise<unknown> => {

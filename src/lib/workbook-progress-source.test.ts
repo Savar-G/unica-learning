@@ -55,7 +55,6 @@ describe("trusted frozen workbook sources", () => {
   });
   it("preserves the existing public history refusal for missing corrections", async () => {
     const f = previewSourceFixture();
-    // A synthetic attestation can satisfy the old internal port. It cannot enter the new server request.
     expect((await previewNextWorkbookPlanFromHistory(f.h.store, f.h.input, f.h.planning)).ok).toBe(true);
     f.h.input.proof.corrections = "unavailable";
     expect(await previewNextWorkbookPlanFromHistory(f.h.store, f.h.input, f.h.planning)).toEqual({ ok: false, availability: "unavailable", reason: "corrections-unavailable" });

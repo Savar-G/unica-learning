@@ -78,8 +78,6 @@ export async function composedProgressFixture(changeSource?: (source: typeof sna
   const frozenItems = snapshotItems(frozenSource);
   const frozen = { id: release.id, name: frozenSource.id, version: release.version, level_id: frozenSource.level.id,
     content_hash: hash(frozenSource), manifest_hash: manifestHash(frozenItems), item_count: frozenItems.length, scope: "full" };
-  // Model a book printed by an engine that supported this source. The composed input
-  // and its physical pairs came from the synthetic publisher above.
   const savedFile = world.files.files.get(reservation.input_path)!;
   if (changeSource) {
     const saved = JSON.parse(new TextDecoder().decode(savedFile.bytes));

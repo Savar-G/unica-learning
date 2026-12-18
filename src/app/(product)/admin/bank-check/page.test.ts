@@ -5,9 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { GoLiveView } from "@/lib/admin-bank-check";
 import type { BankCheckView } from "@/lib/admin-bank-check-server";
 
-// UNI-407: Bank check offers "Make this level live" for a draft level whose newest frozen version is a full workbook
-// freeze, and says why not otherwise. The page is rendered as the admin sees it, over a stand-in view; the button sends
-// back the level's read time and the frozen version the page showed. Every id is invented.
 const f = vi.hoisted(() => ({ view: null as unknown, refresh: vi.fn() }));
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: f.refresh, push: () => undefined }) }));

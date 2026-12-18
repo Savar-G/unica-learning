@@ -1,21 +1,3 @@
-// UNI-405: the full freeze of a 200-sheet level, timed before and after 20261213170810_bank_canonical_json_speed. Invented
-// data only: the level, topics, ladder and word problems of supabase/tests/bank_test_only_freeze_hosted.sql, with 10
-// sheets a topic (200) drawn from the invented draft src/lib/workbook-v2/fixtures/draft-invented-topic.json. The payload's
-// hashes come from canonicalJson (src/lib/workbook-v2/hash.ts), as the app computes them.
-//   1. The old bank_canonical_json gives canonicalJson's text for a corpus of hard values (array-index keys, UTF-16 key
-//      order, number scale, escapes, nesting); the new one gives the old one's text for that corpus, for values the app
-//      writes differently (refused either way), and for every item of the freeze, by both of its paths; values nested
-//      past 16 levels give canonicalJson's text.
-//   2. The 200-sheet freeze passes with the old function and with the new one, and the new one takes at most a third of
-//      the time (the hosted write took 9 s against the 8 s PostgREST limit). The UNI-330 probe of every freeze rule passes.
-//   3. bank_freeze_level keeps every refusal: a wrong item, manifest or content hash, changed content, a stale read, a
-//      skipped or taken version, an item that is not approved, items that are not the working copy, and the grants. A
-//      refused write leaves no snapshot row; a corrected retry writes once, and a retry of that write is refused as taken.
-// Registered in scripts/database-tests.json (first-book fixture): it runs in one transaction that it rolls back, in place
-// of the fixture's stand-in bank tables, so nothing is left for the next test. On its own, on in-process PGlite
-// (PostgreSQL 17), in a UTF8 database and a SQL_ASCII one, with no hosted URL, password or key:
-// PGLITE_MODULE=<path to @electric-sql/pglite/dist/index.js> node supabase/tests/bank_freeze_level_timing.mjs
-// Use --emit-hosted-probe <file.sql> to write the rolled-back hosted timing probe (UNI405_PROBE) for the coordinator.
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -37,7 +19,6 @@ const CHAIN = [
   "20261204001500_bank_freeze_hardening_v4.sql", "20261204170500_bank_write_level_frozen_links_guard.sql", "20261207200000_bank_test_only_freeze.sql",
 ];
 
-// ---- The synthetic level: 20 topics of 10 sheets, and the payload that freezes it.
 const probe = read("supabase/tests/bank_test_only_freeze_hosted.sql").replaceAll("synth-test-probe330", LEVEL);
 const base = JSON.parse(probe.match(/v_write jsonb := \$w\$(.*?)\$w\$/s)[1]);
 const full = JSON.parse(probe.match(/v_full jsonb := \$(\w*)\$(.*?)\$\1\$/s)[2]);
@@ -79,14 +60,9 @@ const payload = (() => {
 })();
 assert.equal(sheets.length, 200, "a full level has 200 sheets");
 
-// ---- The corpus. `alike` values give canonicalJson's text (the app hashes them the same way). `sqlOnly` values are
-// ones that JavaScript writes differently (an exponent, a lost digit), so a freeze of them is refused either way; their
-// text still must not change. `deep` values nest past 16 levels.
 const U = (...points) => String.fromCodePoint(...points);
 const KEYS = ["b", "a", "aa", "B", "_", "~", U(0xe9), U(0xe000), U(0xffff), U(0x1f680), U(0xd7ff), "0", "01", "1", "10", "9", "4294967294",
   "4294967295", "-1", "1.5", "", " ", "ab", `a${U(0xe000)}`, `a${U(0x1f680)}`, `a${U(0xd7ff)}`, "a~", U(0xff), U(0x100), U(0x7ff), U(0x800)];
-// Every pair of these, and each alone: ASCII (0x7f included) beside 2-, 3- and 4-byte UTF-8, with the lead bytes EE and EF
-// that the UTF-16 order moves after F0, on either side of an ASCII letter.
 const MIX = ["a", "~", U(0x7f), U(0xe9), U(0x7ff), U(0x800), U(0xd7ff), U(0xe000), U(0xfeff), U(0xfffd), U(0xffff), U(0x10000), U(0x1f680)];
 const MIXED = [...MIX, ...MIX.flatMap((one) => MIX.map((two) => one + two))];
 const alike = [
@@ -104,14 +80,9 @@ const deep = [20, 40, 200].map((levels) => Array.from({ length: levels }).reduce
 const sqlOnly = ["1e21", "1.50", "-0.0", "1e2", "1E-7", "123456789012345678901234567890", "[1.000, 2.10, {\"x\": 1e400}]", "{\"a\": 1.0e1}"];
 const corpus = [...alike.map((value) => JSON.stringify(value)), ...sqlOnly, ...payload.items.map((item) => JSON.stringify(item.content))];
 
-/**
- * The checks, on `db` ({ query(text, args) } giving { rows }, and exec(text) for many statements), inside a transaction
- * that the caller opened and rolls back. Each freeze runs under a savepoint, so a refusal never ends the transaction.
- */
 async function check(db) {
   const one = async (text, args = []) => (await db.query(text, args)).rows[0];
   for (const name of CHAIN) {
-    // 20261203190000_calc_level_names goes on to the v2 books (workbooks, publish_v2_workbook), which the bank does not use.
     const text = name.startsWith("20261203190000_") ? migrationText(name).split("alter table public.workbooks")[0] : migrationText(name);
     try {
       await db.exec(text);
@@ -164,11 +135,9 @@ async function check(db) {
     return best;
   }
 
-  // ---- Before: the old function, best of 2, so neither run pays for the first plans alone.
   const oldMs = await fastest(2);
   assert.equal(await snapshotRows(), 0, "a rolled-back freeze leaves no snapshot row");
 
-  // ---- The migration under test, whole, twice: replaying it gives the same functions.
   await db.exec(migrationText(MIGRATION));
   await db.exec(migrationText(MIGRATION));
   const fns = (await db.query(`select p.oid::regprocedure::text sig, p.prolang = (select oid from pg_language where lanname = 'plpgsql') plpgsql,
@@ -182,9 +151,6 @@ async function check(db) {
       unnest(array['anon', 'authenticated', 'service_role']) r order by f, r`)).rows;
   for (const { f, r, can } of grants) assert.equal(can, r === "service_role", `${r} ${can ? "may" : "may not"} run ${f}`);
 
-  // ---- The UNI-330 probe of every freeze rule (ladder, test rows, tested flags, links, scope, approvals, hashes), with
-  // the new function: all 17 steps pass and it leaves no row. Its level is also named "99", so it runs before this level
-  // freezes.
   let probeMessage = "";
   try {
     await underSavepoint(() => db.exec(read("supabase/tests/bank_test_only_freeze_hosted.sql")));
@@ -198,7 +164,6 @@ async function check(db) {
   for (const [step, outcome] of Object.entries(probeSteps)) assert.equal(outcome, "pass", `UNI-330 step ${step}`);
   assert.equal((await one("select count(*)::int n from public.bank_levels where id like 'synth-test-probe330%'")).n, 0, "the UNI-330 probe leaves no row");
 
-  // ---- The same text for every value, by both paths, and canonicalJson's text past 16 levels.
   const after = await canonOf(corpus);
   corpus.forEach((value, i) => assert.equal(after[i], before[i], `the new function gives the old text for ${value.slice(0, 80)}`));
   const flat = await canonOf(corpus, "public.bank_canonical_json_walk(v::jsonb, 16)");
@@ -206,12 +171,10 @@ async function check(db) {
   const deepText = await canonOf(deep.map((value) => JSON.stringify(value)));
   deep.forEach((value, i) => assert.equal(deepText[i], canonicalJson(value), `a value nested past 16 levels gives canonicalJson's text (${i})`));
 
-  // ---- The same freeze, timed.
   const newMs = await fastest(3);
   console.log(`bank_freeze_level, 200 sheets (${payload.items.length} items, ${JSON.stringify(payload).length} bytes): ${Math.round(oldMs)} ms before, ${Math.round(newMs)} ms after (${(oldMs / newMs).toFixed(1)}x)`);
   assert.ok(newMs * 3 <= oldMs, `the freeze takes at most a third of its old time: ${Math.round(newMs)} ms against ${Math.round(oldMs)} ms`);
 
-  // ---- Every refusal, each leaving no snapshot row.
   const refusals = {
     item_hash: { change: (p) => { p.items[30].hash = p.items[29].hash; }, words: "the hash of these snapshot items is not the hash of their content: sheet" },
     item_content: {
@@ -231,7 +194,6 @@ async function check(db) {
     assert.ok(!result.ok && result.code === "PT409" && result.message.includes(words), `${name} is refused (PT409, "${words}"): ${result.code} ${result.message}`);
     assert.equal(await snapshotRows(), 0, `${name} writes nothing`);
   }
-  // An item that is not approved at its current revision (a newer rejection) is refused. UNI-404 owns what counts.
   const unapproved = await underSavepoint(async () => {
     await db.query(`insert into public.bank_reviews (level_id, item_kind, item_key, revision, reviewer, decision, comment)
       select level_id, 'sheet', sheet_id, revision, 'Probe reviewer', 'rejected', 'probe' from public.bank_sheets where level_id = $1 and sheet_id = 'topic-3-s4'`, [LEVEL]);
@@ -240,7 +202,6 @@ async function check(db) {
   assert.ok(!unapproved.ok && unapproved.code === "PT409" && unapproved.message.includes('not approved at their current revision: sheet "topic-3-s4"'),
     `not approved: ${unapproved.code} ${unapproved.message}`);
 
-  // ---- The corrected write is kept once; its retry (the same version) is refused as taken, and nothing else is written.
   const kept = await freeze({ ...payload, expected: await levelRead() }, true);
   assert.ok(kept.ok && kept.answer.version === 1, `the freeze is kept: ${kept.message}`);
   const stored = await one("select item_count, content_hash, manifest_hash, scope, frozen_by from public.bank_snapshots where id = $1", [kept.answer.snapshotId]);
@@ -254,7 +215,6 @@ async function check(db) {
   console.log(`bank_freeze_level_timing: same canonical text for ${corpus.length + deep.length} values; every refusal and the retry hold`);
 }
 
-/** Registered test (scripts/database-tests.json): the fixture's database, with its stand-in bank tables put back. */
 export default async function run({ db }) {
   await db.query("begin");
   try {
@@ -265,7 +225,6 @@ export default async function run({ db }) {
   }
 }
 
-/** The hosted probe: write the level, approve it, time the freeze, and roll everything back by raising UNI405_PROBE. */
 function hostedProbe() {
   const levelWrite = JSON.stringify(write);
   const body = JSON.stringify(payload);
@@ -309,8 +268,6 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
   }
   const modulePath = process.env.PGLITE_MODULE ?? ".referral-tools/node_modules/@electric-sql/pglite/dist/index.js";
   const { PGlite } = await import(pathToFileURL(resolve(modulePath)).href);
-  // Twice: in a UTF8 database, as on Supabase, and in a SQL_ASCII one, as the registered run gets from the native fixture
-  // (initdb --no-locale), where length() counts bytes. The key order must not depend on the database's encoding.
   const dataDir = mkdtempSync(join(tmpdir(), "uni405-"));
   try {
     const cluster = new PGlite(dataDir);

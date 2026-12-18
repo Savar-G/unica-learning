@@ -1,5 +1,3 @@
-// #472 Book 1 baseline, correction ledger and saved preview v2. Local PostgreSQL only: no environment URL or external
-// database is accepted, and the cluster is removed at the end. Synthetic rows only.
 const { Client } = require('pg');
 const { readFileSync, mkdtempSync, rmSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
@@ -115,7 +113,6 @@ const count = async (c, t) => (await c.query(`select count(*)::int n from public
     }
   });
   await test('a stale revision, another rendering, an earlier activity or another printed workbook is refused', async () => {
-    // A new run and draft so the existing baseline does not answer first.
     const RUN2 = id(30), DRAFT2 = id(31), R = id(905);
     await db.query('insert into public.workbook_drafts values($1,$2,$3,1,$4)', [DRAFT2, PARENT, CHILD, { id: DRAFT2 }]);
     await db.query("insert into public.workbook_runs values($1,$2,$3,1,'done',$4)", [RUN2, PARENT, CHILD, DRAFT2]);
@@ -237,7 +234,6 @@ const count = async (c, t) => (await c.query(`select count(*)::int n from public
     assert.equal(await prev(id(807), { ...v1(id(807)), outcome: { availability: 'complete', decision: {}, plan: {}, consumedVersions: [] } }), 'conflict');
     const missing = v2(id(808)); delete missing.frozen.book1;
     assert.equal(await prev(id(808), missing), 'conflict');
-    // Review on #472b: a complete v2 preview with book1 null is refused by SQL too.
     const nullBook1 = v2(id(810)); nullBook1.frozen.book1 = null;
     assert.equal(await prev(id(810), nullBook1), 'conflict');
     assert.equal((await outcome(db.query("insert into public.workbook_plan_previews(id,parent_id,child_id,workbook_id,number,printed_revision,actor_id,engine,cutoff,payload,payload_hash) values($1,$2,$3,$4,1,$5,$6,'other',now(),'{}',$7)",

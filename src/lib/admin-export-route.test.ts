@@ -2,8 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { EXPORT_DATASETS, EXPORT_FORMATS, exportHref, type ExportReader } from "@/lib/admin-export";
 import { memoryExportReader, type ExportData } from "@/lib/admin-export-memory";
 
-// The export route (#200): admins only, a download of one dataset, streamed. The admin store is a stub: `admin` is the
-// signed-in admin or null (a parent, a visitor, a forged cookie), and the reader is the in-memory one, counted.
 let admin: { userId: string; email: string } | null = null;
 let reads = 0;
 let failAt: number | null = null;
@@ -52,12 +50,10 @@ describe("the export route", () => {
     expect(res.headers.get("content-type")).toBe("text/csv; charset=utf-8");
     expect(res.headers.get("content-disposition")).toMatch(/^attachment; filename="unica-tests-\d{4}-\d{2}-\d{2}\.csv"$/);
     expect(res.headers.get("cache-control")).toBe("no-store");
-    // The bytes: text() drops the byte order mark, as a spreadsheet does when it reads the file.
     const bytes = new Uint8Array(await res.arrayBuffer());
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
     const lines = new TextDecoder().decode(bytes).split("\r\n");
     expect(lines[0].startsWith("id,created_at,parent_id")).toBe(true);
-    // The header, 249 tests and the empty string after the last line break.
     expect(lines).toHaveLength(251);
     expect(lines.some((l) => l.startsWith(uuid(1)))).toBe(false);
   });
@@ -71,7 +67,6 @@ describe("the export route", () => {
 
   it("starts the download before it has read every page", async () => {
     const res = await get("dataset=tests&format=csv");
-    // The test families and the first page of tests; the other pages are read as the download goes.
     expect(reads).toBe(2);
     await res.text();
     expect(reads).toBeGreaterThan(3);

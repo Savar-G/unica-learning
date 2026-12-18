@@ -35,13 +35,11 @@ export async function POST(request: Request, ctx: { params: Promise<{ id: string
       const statuses = { invalid: 400, wrong_code: 403, code_ended: 403, protected: 403, not_found: 404, busy: 409, plan_start: 409, not_finished: 502, unavailable: 503 };
       return reply(statuses[result.error], result);
     }
-    // The request is durable. A failed copy or file removal stays pending for the scheduled retry.
     let state: "deleted" | "pending" = "pending";
     try { state = await runChildDeletion(service, parent, child); }
     catch { console.error("[child-delete] saved request needs retry"); }
     return reply(200, { ...result, state });
   } catch {
-    // A request write can have succeeded with its answer lost. Do not claim that nothing changed.
     return reply(503, { ok: false, error: "unavailable" });
   }
 }

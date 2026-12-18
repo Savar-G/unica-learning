@@ -10,7 +10,6 @@ type Db = SupabaseClient<Database>;
 
 const isCount = (n: unknown): n is number => typeof n === "number" && Number.isSafeInteger(n) && n >= 1;
 
-/** The level name that an allocation keeps (Calc 1, Calc 2, or the number of its one level), or null. */
 function allocatedName(allocation: unknown): string | null {
   if (typeof allocation !== "object" || allocation === null || Array.isArray(allocation)) return null;
   const { levels, levelName } = allocation as Record<string, unknown>;
@@ -18,12 +17,6 @@ function allocatedName(allocation: unknown): string | null {
   return bookLevelName(levels, typeof levelName === "string" ? levelName : undefined);
 }
 
-/**
- * The child's last book that is planned or issued, from the books (any status) and the allocations of a book that is
- * not published yet: its number, level name and pages a day. Null when the child has no v2 book, or the newest book is
- * not a v2 book of one level (an older book has no pace that a choice could move). A book of Calc 1 or Calc 2 has no
- * level number; workbooks.level_name (and, before it is published, its allocation) keeps its name.
- */
 async function lastBook(admin: Db, parent: string, childId: string): Promise<{ number: number; levelName: string; pagesPerDay: number } | null> {
   const [books, allocations] = await Promise.all([
     admin.from("workbooks").select("number, generator, levels, level_name, pages_per_day").eq("parent_id", parent).eq("child_id", childId).neq("status", "voided").order("number", { ascending: false }).limit(1),
@@ -44,7 +37,6 @@ async function lastBook(admin: Db, parent: string, childId: string): Promise<{ n
   return levelName === null ? null : { number: book.number, levelName, pagesPerDay: book.pages_per_day };
 }
 
-/** What the dashboard shows for one child, or null when there is nothing to choose (see `paceChoiceState`). A failed read is null. */
 export async function readPaceChoice(admin: Db, parent: string, childId: string): Promise<PaceChoiceState | null> {
   const [last, row] = await Promise.all([
     lastBook(admin, parent, childId),
@@ -56,11 +48,6 @@ export async function readPaceChoice(admin: Db, parent: string, childId: string)
 
 export type SavePaceResult = { ok: true; state: PaceChoiceState } | { ok: false; error: "unavailable" | "stale" | "store_failed" };
 
-/**
- * Saves the choice for this child's next unplanned book with the secret key, only on the parent's own child. `book` is the
- * book the parent saw: when a book has been planned since, the next one is another number and nothing is saved ("stale").
- * A second save replaces the first. Planned books are never touched: the planner reads the choice only for its own book.
- */
 export async function savePaceChoice(admin: Db, parent: string, childId: string, choice: PaceChoice, book: number): Promise<SavePaceResult> {
   const state = await readPaceChoice(admin, parent, childId);
   if (!state) return { ok: false, error: "unavailable" };

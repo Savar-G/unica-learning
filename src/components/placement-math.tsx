@@ -24,10 +24,7 @@ function formatMath(text: string) {
     .replace(/\^(\d+)/g, (_, exponent: string) => [...exponent].map(digit => sup(Number(digit))).join(""))
     .replace(/-(?=[\t ]*[a-z\d(√])/g, "−");
   return normalized.split(adjacentGivens).map((part, index) => {
-    // Adjacent labelled givens such as s=8 h=3 already have their own spacing.
     if (index % 2) return part;
-    // An operator or the source notation identifies a math run. Only a coefficient or an explicit power starts
-    // an implicit product; isolated letters after prose and spaces before units remain as authored.
     const compact = hasNotation || expressionOperator.test(part)
       ? part.replace(spacedProduct, product => withUnit.test(product) ? product : product.replace(/[\t ]+/g, ""))
       : part;
@@ -49,7 +46,6 @@ function Fraction({ numerator, denominator, spoken }: { numerator: ReactNode; de
 }
 
 function afterFractionPrefix(prefix: string, fraction: ReactNode) {
-  // Binary operators and already-spaced signs keep their authored space. An adjacent unary sign stays with its stack.
   const sign = /(?:^|[([|=+−±×÷<>≤≥,;:])\s*([+−±])$/.exec(prefix);
   if (!sign) return <>{mathContent(prefix)}{fraction}</>;
   return <>{mathContent(prefix.slice(0, -1))}<span className="placement-signed-fraction">{sign[1]}{fraction}</span></>;
@@ -64,13 +60,11 @@ function rootEnd(text: string, start: number): number {
   return -1;
 }
 
-/** Render the bank's ASCII notation and keep the original prompt and the saved answer intact. */
 function mathContent(text: string): ReactNode {
   for (const { index } of text.matchAll(/\(/g)) {
     const slash = rootEnd(text, index + 1) + 1;
     if (!slash || !/^[⁄/]\(/.test(text.slice(slash))) continue;
     const end = rootEnd(text, slash + 2);
-    // A power after the denominator belongs to it. A stacked fraction would show it on the whole fraction.
     if (end < 0 || /^[\^⁰¹²³⁴⁵⁶⁷⁸⁹]/.test(text.slice(end + 1))) continue;
     const numerator = text.slice(index + 1, slash - 1);
     const denominator = text.slice(slash + 2, end);
@@ -84,7 +78,6 @@ function mathContent(text: string): ReactNode {
     const fraction = inlineFraction.exec(text);
     if (!fraction) return text.replaceAll("^", "↑");
     const [printed, numerator, denominator] = fraction;
-    // The bank writes rational coefficients before their monomial, for example 1/3x².
     const coefficient = /^\d+$/.test(numerator) ? /^(\d+)([a-z].*)$/.exec(denominator) : null;
     const bottom = coefficient?.[1] ?? denominator;
     const following = (coefficient?.[2] ?? "") + text.slice(fraction.index + printed.length);
@@ -122,16 +115,13 @@ function mathPart(part: string) {
       return line;
     }
     const at = line.indexOf(expression);
-    // An expression stays together in the report, while surrounding prose can wrap.
     return <Fragment key={index}>{line.slice(0, at)}
       <span className="placement-expression" data-typeset={typeset || undefined}>{mathContent(formatted)}</span>
       {line.slice(at + expression.length)}</Fragment>;
   });
 }
 
-/** Leave the prose where it is and recognize math runs between its words. */
 export function PlacementMath({ text }: { text: string }) {
-  // A written column uses the leading sign to label the second row.
   if (/^\d+\r?\n[+−-]\d+$/.test(text)) return text.replaceAll("-", "−");
   const parts: ReactNode[] = [];
   let start = 0;

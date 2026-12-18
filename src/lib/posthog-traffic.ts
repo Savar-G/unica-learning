@@ -1,9 +1,3 @@
-// PostHog's side of the admin Traffic tab (docs/web-analytics.md): visitors who accepted analytics, read with HogQL
-// through PostHog's query API and a read-only personal API key (`POSTHOG_PERSONAL_API_KEY`; `POSTHOG_PROJECT_ID`, default
-// the Unica Learning project; `POSTHOG_HOST`, default the US cloud). PostHog counts only consenting visitors, so these
-// numbers sit beside the cookieless counter (src/lib/site-hits.ts) and never replace it. Pure but for the injected
-// `fetch`: the queries and the parsing of the answers are tested without a network. The admin area never sends events
-// to PostHog (src/lib/analytics.ts), so nothing here counts the team's own pages.
 import { addDays, localDateTime, localDay, PACIFIC_ZONE } from "@/lib/family-time";
 
 export const POSTHOG_DEFAULT_PROJECT = "650128";
@@ -12,7 +6,6 @@ const TIMEOUT_MS = 12_000;
 
 export interface PosthogConfig { key: string; projectId: string; host: string }
 
-/** The settings from the environment, or null when no key is set (the tab then says PostHog is not connected). */
 export function posthogConfig(env: Record<string, string | undefined> = process.env): PosthogConfig | null {
   const key = env.POSTHOG_PERSONAL_API_KEY?.trim();
   if (!key) return null;
@@ -36,7 +29,6 @@ export interface PosthogTraffic {
   devices: CountRow[] | null;
   browsers: CountRow[] | null;
   countries: CountRow[] | null;
-  /** One line per query that failed, for the tab to show. The other sections still show. */
   errors: string[];
 }
 
@@ -45,10 +37,8 @@ export type FetchLike = (url: string, init: { method: "POST"; headers: Record<st
 const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) ? v : Number(v) || 0);
 const epoch = (ms: number) => Math.floor(ms / 1000);
 
-/** The start of a Pacific day as epoch seconds; a day is `YYYY-MM-DD`. */
 const dayStart = (day: string) => epoch(localDateTime(day, PACIFIC_ZONE));
 
-/** The queries for the tab, keyed by name. `days`: the range of the breakdowns (null: all time). Only numbers we make go into the text. */
 export function trafficQueries(now: number, days: number | null): Record<string, string> {
   const today = localDay(now, PACIFIC_ZONE);
   const t0 = dayStart(today);
@@ -69,7 +59,6 @@ export function trafficQueries(now: number, days: number | null): Record<string,
     pages: top("properties.$pathname", "(unknown)"),
     referrers: top("properties.$referring_domain", "$direct"),
     campaigns:
-      // HogQL reads NULL != '' as true, so a missing tag is tested with IS NOT NULL.
       `SELECT concat(toString(properties.utm_source), if(coalesce(toString(properties.utm_campaign), '') = '', '', concat(' / ', toString(properties.utm_campaign)))) AS k, uniq(person_id) AS n, count() AS views ` +
       `${base}${range} AND nullIf(toString(properties.utm_source), '') IS NOT NULL GROUP BY k ORDER BY n DESC, views DESC LIMIT 10`,
     devices: top("properties.$device_type", "Unknown"),
@@ -98,13 +87,11 @@ export function parseDaily(answer: unknown): DailyRow[] {
   return rows(answer).map((r) => ({ day: String(r[0]), visitors: num(r[1]), views: num(r[2]) }));
 }
 
-/** The words for PostHog's own placeholders. */
 const LABEL: Record<string, string> = { $direct: "Direct", "(unknown)": "Unknown" };
 export function parseCounts(answer: unknown): CountRow[] {
   return rows(answer).map((r) => ({ label: LABEL[String(r[0])] ?? String(r[0]), visitors: num(r[1]), views: num(r[2]) }));
 }
 
-/** Runs every query at once. A failing query leaves its section null and adds one line to `errors`. */
 export async function loadPosthogTraffic(config: PosthogConfig, now: number, days: number | null, doFetch: FetchLike = fetch as unknown as FetchLike): Promise<PosthogTraffic> {
   const queries = trafficQueries(now, days);
   const errors: string[] = [];

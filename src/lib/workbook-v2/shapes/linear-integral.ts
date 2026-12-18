@@ -66,7 +66,6 @@ export const linearIntegral: Shape<Limits, Question> = {
     const lower = Number(match[1]), upper = Number(match[2]), divisor = Number(match[3] ?? 1);
     const span = Math.abs(upper - lower);
     if (Math.min(lower, upper) > starts.max || span < spans.min || span > spans.max) return null;
-    // The signed trapezoid gives an independent check for a linear integrand.
     const area = valueOf(`${upper - lower} × (${upper} + ${lower}) ÷ ${2 * divisor}`);
     if (!area) return null;
     const negative = area.top < BigInt(0);

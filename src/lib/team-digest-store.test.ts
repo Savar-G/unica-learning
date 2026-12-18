@@ -23,7 +23,6 @@ function reader(tables: Record<string, Row[]>) {
       const table = url.pathname.split("/").pop()!;
       if (table === "scan_team_waiting_count") return Response.json(0);
       let rows = [...(tables[table] ?? [])];
-      /** A column, or a JSON path ("result->>status", "result->gapTopics"). */
       const value = (r: Row, path: string): unknown => path.split(/->>?/).reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Row)[k] : undefined), r);
       const matches = (r: Row, key: string, filter: string) => {
         if (filter.startsWith("gte.")) return String(value(r, key)) >= filter.slice(4);
@@ -96,14 +95,10 @@ it("does not report superseded Book 1 rows when drafts hold many approvals", asy
     workbook_audit: approvals,
   });
   const rows = await fixture.read();
-  // Each draft's latest approval is revision 51. SQL therefore returns no pending revision 50.
   expect(rows.capped).not.toContain("Book 1 approvals");
   expect(rows.book1Pending).toHaveLength(0);
 });
 
-// UNI-324 R7: the Clear queue has no window. Every finished, claimed Clear test not told yet, oldest first, with its gap
-// topics; `at` is `completed_at`. A test told by an earlier digest, or finished long ago and never told, is decided by
-// team_notified_at alone.
 it("reads every Clear v2 test not told yet, whatever its day, oldest first, with its gap topics", async () => {
   const t = (ms: number) => new Date(ms).toISOString();
   const inside = t(period.from + 3_600_000), longAgo = t(period.from - 40 * 86_400_000), after = t(period.to + 60_000);
@@ -123,7 +118,6 @@ it("reads every Clear v2 test not told yet, whatever its day, oldest first, with
   expect(rows.clearTests.map((c) => [c.attemptId, c.at])).toEqual([["b-long-ago-never-told", longAgo], ["a-inside", inside], ["c-claimed-after-the-period", inside]]);
   expect(rows.clearTests[1]).toMatchObject({ childId: child, parentId: parent, gaps: [{ topicId: "4-7", explains: null }, { topicId: "3-2", explains: "5-1" }] });
   const query = fixture.requests.find((u) => u.pathname.endsWith("/assessment_v2_attempts"))!.searchParams;
-  // The partial index's predicate, and its order.
   expect(Object.fromEntries([...query].filter(([k]) => ["status", "team_notified_at", "parent_id", "child_id", "result->>status", "order"].includes(k)))).toEqual({
     status: "eq.completed", team_notified_at: "is.null", parent_id: "not.is.null", child_id: "not.is.null", "result->>status": "eq.clear", order: "completed_at.asc,id.asc",
   });

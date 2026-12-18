@@ -10,8 +10,6 @@ import { V2Family } from "@/components/v2-family";
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: () => undefined, push: () => undefined }) }));
 
-// UNI-408: the workbook page's print and ship steps for a v2 book. A v2 book's draft has no run, so step 1 approves it
-// here ("Approve for print"); a v1 draft still leads to its run page; after approval both print and ship the same way.
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const BOOK = "55555555-5555-4555-8555-555555555555";
 const RUN = "77777777-7777-4777-8777-777777777777";
@@ -37,8 +35,6 @@ describe("print and ship for a v2 book", () => {
     expect(t).not.toContain("Open the draft");
   });
 
-  // UNI-408 review: a family switched off the v2 group after its book was made cannot approve it (approve_v2_workbook
-  // refuses it too): the step says why and leads to the family's v2 switch.
   it("says why a v2 draft cannot be approved once the family is no longer in the v2 group, with no button", () => {
     const h = render(detail(), "v2", false);
     expect(text(h)).toContain("This v2 book is a draft, and it cannot be approved: the family no longer gets v2 workbooks: turn v2 workbooks on for the family to approve this book.");

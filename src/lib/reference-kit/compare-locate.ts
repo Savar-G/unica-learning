@@ -4,7 +4,6 @@ import { isPartialWorking, type RecordDifference } from "./compare-parts";
 const PATH_TOKEN_RE = /([A-Za-z_]+)|\[(\d+)\]|\[n=(\d+)\]|\[b:(\d+)\]/g;
 const NUMBERED_LIST_ENTRY_RE = /^(sections\[(\d+)\]\.items|topics)\[n=(\d+)\]$/;
 
-// Neighbour numbers of a reader-B-only numbered entry in reader B's own list (null at list ends).
 export function findReaderBNeighbours(
   bEntries: readonly { n: number }[],
   n: number,
@@ -17,8 +16,6 @@ export function findReaderBNeighbours(
   };
 }
 
-// Follows a comparison path (with "[n=3]" item and step keys and "[b:1]" reader-b-only entries)
-// through a record. Returns the JSON path of the place in that record and the value there.
 export function resolveDiffPath(
   record: unknown,
   path: string,
@@ -67,10 +64,6 @@ export function isOneSidedNumberedEntry(d: RecordDifference): boolean {
   );
 }
 
-// On a fresh final record (= reader A's record):
-// - a numbered entry reader A has gets its exact final_path;
-// - a numbered entry only reader B has gets no final_path or insert_before (it keeps its
-//   reader_b_after / reader_b_before neighbours from reader B's own list).
 export function locateNumberedDiff(
   d: RecordDifference,
   finalRecord: ReferenceRecord,
@@ -88,13 +81,9 @@ export function locateNumberedDiff(
   };
 }
 
-// The final record holds reader a's content. A once-read entry says which reader has it and where
-// it belongs in the fresh final record, so that a person can copy it after a look at the photo.
 export function locateOnceRead(d: RecordDifference, finalRecord: ReferenceRecord): RecordDifference {
   const reader = d.reader ?? (d.a !== null && d.a !== undefined ? "a" : "b");
-  // The extra text is kept in the report. Its shared field is already in the final record.
   if (d.optional) return { ...d, reader };
-  // Reader B's neighbours stand for a place that is not sure.
   if (d.reader_b_after !== undefined || d.reader_b_before !== undefined) return { ...d, reader };
   return {
     ...d,
@@ -103,7 +92,6 @@ export function locateOnceRead(d: RecordDifference, finalRecord: ReferenceRecord
   };
 }
 
-/** Retain the shared question in the final record. The one-reader suffix stays in the report. */
 export function keepSharedQuestionText(record: ReferenceRecord, diffs: readonly RecordDifference[]): ReferenceRecord {
   const scopes = diffs.filter(d => d.optional && d.reader === "a" && typeof d.b === "string");
   if (!scopes.length) return record;
@@ -122,7 +110,6 @@ export function keepSharedQuestionText(record: ReferenceRecord, diffs: readonly 
   return shared;
 }
 
-/** Preserve question-linked working from reader B and track exactly which field is single-read. */
 export function retainOnceReadWorking(record: ReferenceRecord, diffs: readonly RecordDifference[]) {
   const locations = new Map<string, string>();
   if (record.kind !== "page") return { record, locations };
@@ -154,8 +141,6 @@ export function retainOnceReadWorking(record: ReferenceRecord, diffs: readonly R
   return { record: page, locations };
 }
 
-// For any kept record on disk (person-edited, human_checked, or invalid), give no location at all
-// (no final_path and no insert_before). Reader B's own neighbour numbers stay untouched.
 export function stripKeptRecordLocations(diffs: readonly RecordDifference[]): RecordDifference[] {
   return diffs.map((d) => {
     if (d.final_path === undefined && d.insert_before === undefined) return d;
@@ -166,9 +151,6 @@ export function stripKeptRecordLocations(diffs: readonly RecordDifference[]): Re
   });
 }
 
-// Resolves a comparison path to the deepest existing JSON path in `record`.
-// When a differing entry is absent from `record` (reader-B-only "[b:k]", missing "[n=k]",
-// out-of-range index, or omitted optional key), stops at the existing containing list or object.
 function resolveExistingRecordPath(record: unknown, path: string): string {
   let node: unknown = record;
   let out = "";

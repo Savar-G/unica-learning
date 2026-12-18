@@ -1,18 +1,3 @@
-// #472 The prospective correction boundary of a Book 1 baseline and the child's second tries after it.
-//
-// The baseline save opens the boundary under the family's scan lock and proves that the book had no marking, learning
-// event, scan receipt or second try at that moment (src/lib/workbook-book1-store.ts and migration
-// workbook_book1_baseline). From then on a second try is only a ledger row (public.workbook_second_tries) that names the
-// marking row and the result version it corrects; the database takes its time when it is recorded.
-//
-// What is and is not a second try:
-// - A child's written new answer to a question already marked wrong or blank is one: source "child-written-answer".
-// - A parent's "Change this mark" is not: it changes the original result (scan_mark_changes), which the history reader
-//   already reads as the first answer's adjudication.
-// - Maya's final-answer success in a call is not: a call is help, never a corrected answer.
-// No cause (careless, conceptual) is read or guessed here.
-//
-// Pure: rows in, a corrections proof out. No network, database, clock or randomness.
 import "server-only";
 import { isDeepStrictEqual as same } from "node:util";
 import type { ItemIdentity, Observation } from "./scan-observation";
@@ -23,7 +8,6 @@ import { sourceHash } from "./workbook-progress-hash";
 export const SECOND_TRY_ENGINE = "workbook-second-try/1";
 export const CORRECTION_BOUNDARY_POLICY = "book1-prospective-ledger/1";
 
-/** One ledger row, as the database stores it. Written only through record_workbook_second_try (#471's seam). */
 export interface SecondTryRow {
   id: string;
   baseline_id: string;
@@ -42,13 +26,10 @@ export interface SecondTryRow {
   engine: typeof SECOND_TRY_ENGINE;
   recorded_at: string;
 }
-/** The boundary and the complete ledger for one baseline, frozen in one read. */
 export interface Book1CorrectionSources {
   baselineId: string;
   boundaryAt: string;
-  /** What the save counted for the book under the scan lock. All zero, or the save refused. */
   initialActivity: { items: number; changes: number; events: number; receipts: number; secondTries: number };
-  /** The ledger's row count in the same read: the rows must be all of them. */
   count: number;
   rows: SecondTryRow[];
 }
@@ -57,13 +38,12 @@ export type CorrectionRefusal = "boundary-invalid" | "activity-before-boundary" 
 export type CorrectionResult = { ok: false; reason: CorrectionRefusal } | {
   ok: true;
   corrections: { reference: string; completeThrough: number; rows: { identity: ItemIdentity; tries: ProgressOriginal["secondTries"] }[] };
-  /** Rows the cutoff does not reach, or for another step's items: kept, not used. */
   held: { reason: "after-cutoff" | "version-after-cutoff" | "other-step" | "undated-page"; id: string }[];
   boundaryAt: number;
 };
 
 const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(v);
-/** Postgres keeps microseconds. Round forward, so a time just after the cutoff never counts as before it. */
+// External (PostgreSQL / JS Date): PostgreSQL timestamptz preserves microseconds whereas JS Date truncates to milliseconds.
 export function ledgerTime(v: unknown): number {
   if (typeof v !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v)) throw Error("invalid-time");
   const fraction = v.match(/\.(\d+)/)?.[1] ?? "";
@@ -74,12 +54,6 @@ export function ledgerTime(v: unknown): number {
 const resolvedMiss = (o: Observation) => (o.result === "wrong" || o.result === "blank")
   && (o.state === "parent-checked" || (o.state === "scored" && o.certainty === "certain"));
 
-/**
- * The second tries of one bound book through the cutoff, version-linked to the canonical original result and item.
- * Refused when the boundary is not proved, when any marking, change or event of the book is older than the boundary,
- * or when a ledger row does not link to a result version that existed, was a resolved miss, and was current when the
- * row was recorded.
- */
 export function readBook1Corrections(o: {
   sources: Book1CorrectionSources;
   baselineId: string;
@@ -92,7 +66,6 @@ export function readBook1Corrections(o: {
   items: readonly HistoryMarkRow[];
   changes: readonly HistoryChangeRow[];
   events: readonly HistoryEventRow[];
-  /** Pages of no day: a second try there is held, as their marks are. */
   undatedPages?: ReadonlySet<string>;
 }): CorrectionResult {
   const refuse = (reason: CorrectionRefusal): CorrectionResult => ({ ok: false, reason });
@@ -101,7 +74,6 @@ export function readBook1Corrections(o: {
     if (!s || s.baselineId !== o.baselineId || !same(s.initialActivity, { items: 0, changes: 0, events: 0, receipts: 0, secondTries: 0 })) return refuse("boundary-invalid");
     const boundary = ledgerTime(s.boundaryAt);
     if (o.cutoff < boundary) return refuse("cutoff-before-boundary");
-    // Nothing of the book may be older than the boundary: such activity is not accounted for by the ledger.
     const first = (m: HistoryMarkRow) => {
       const chain = o.changes.filter(c => c.item_id === m.id).sort((a, b) => a.to_version - b.to_version);
       return chain.length ? (chain[0].previous as unknown as HistoryMarkRow).evidence_at : m.evidence_at;
@@ -114,7 +86,6 @@ export function readBook1Corrections(o: {
     for (const r of s.rows) {
       if (!uuid(r.id) || r.baseline_id !== o.baselineId || r.parent_id !== o.parentId || r.child_id !== o.childId || r.workbook_id !== o.workbookId
         || r.printed_revision !== o.printedRevision || r.engine !== SECOND_TRY_ENGINE) return refuse("second-try-unlinked");
-      // Only a child's written answer is a second try. Maya and parent changes never enter this ledger.
       if (r.source !== "child-written-answer" || !["right", "wrong", "blank"].includes(r.result) || !["none", "math-help", "unknown"].includes(r.help)
         || typeof r.evidence_reference !== "string" || !r.evidence_reference.trim()) return refuse("second-try-not-a-correction");
       const mark = o.items.find(m => m.id === r.item_row_id);
@@ -128,7 +99,6 @@ export function readBook1Corrections(o: {
       const at = versions.findIndex(v => v.version === r.based_on_version);
       if (at < 0) return refuse("second-try-version-conflict");
       const based = versions[at], next = versions[at + 1], recorded = ledgerTime(r.recorded_at);
-      // The row was recorded while its version was the current result, never before the result or after a newer one.
       if (recorded < based.at || (next && recorded >= next.at) || !resolvedMiss(based.observation)) return refuse("second-try-version-conflict");
       const identity = based.observation.identity;
       if (!identity || identity.workbookId !== o.workbookId || identity.printedRevision !== o.printedRevision || identity.pageId !== mark.page_id

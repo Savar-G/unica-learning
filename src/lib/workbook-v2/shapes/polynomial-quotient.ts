@@ -66,7 +66,6 @@ function at(text: string, doubled?: string) {
     "×" + (letter === doubled ? 2 ** Number(exponent ?? 1) : 1)).replace(/^(-?)×/, (_, sign: string) => sign + "1×");
 }
 
-/** Recover each exponent independently from the value at 1 and after doubling that variable. */
 function printedTerms({ numerator, denominator }: Quotient): Term[] | null {
   const pieces = numerator.match(/[+-]?[^+-]+/g) ?? [];
   const terms: Term[] = [];

@@ -6,7 +6,6 @@ import "./scan-help.css";
 const subscribe = (notify: () => void) => { window.addEventListener("storage", notify); return () => window.removeEventListener("storage", notify); };
 const serverSeen = () => true;
 
-/** Dismissal is per signed-in parent in this browser, across children and ordinary visits. No photo or child data is stored. */
 export function ScanHelp({ parent, mode, checks, marking }: { parent: string; mode: "phone" | "desktop"; checks: boolean; marking: boolean }) {
   const storageKey = `unica.scan-help.v1:${parent}`;
   const seen = useSyncExternalStore(subscribe, () => {
@@ -18,7 +17,7 @@ export function ScanHelp({ parent, mode, checks, marking }: { parent: string; mo
   const title = useId();
   function dismiss() {
     setDismissed(true);
-    try { localStorage.setItem(storageKey, "seen"); } catch { /* Storage may be blocked; this visit still remembers. */ }
+    try { localStorage.setItem(storageKey, "seen"); } catch { }
   }
   function close() { setOpened(false); trigger.current?.focus(); }
   return <div className="scan-help">

@@ -153,8 +153,6 @@ function notation(terms: readonly Term[]): Notation {
       ...(hasX ? [x] : []), ...brackets.map(bracketOf)]));
 }
 
-/** Divide the printed sum by its common factor at several inputs. Two
- * quotients determine a linear remainder, then the others check its degree. */
 function answerFromPaper(expression: string): Answer | null {
   const terms = readSum(expression);
   const shared = terms && sharedFactors(terms);
@@ -202,8 +200,6 @@ export const commonBracket: Shape<Limits, Question> = {
     width: question => factored(question.expression)!.parts[0].value.length,
     difficulty({ expression }) {
       const terms = readSum(expression)!;
-      // Reversing a bracket and collecting a second variable expression are
-      // additional algebra steps. Coefficient size breaks ties within them.
       const brackets = terms.flatMap(term => term.brackets);
       const reverse = brackets.some(bracket => signedCommon(bracket) < 0);
       const collect = terms.some(term => term.brackets.length > 1);

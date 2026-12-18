@@ -143,12 +143,9 @@ describe("extractFolder (reference:extract)", () => {
     writeFileSync(join(photosDir, "IMG_0002_Small.jpg"), img2Small);
     writeFileSync(join(photosDir, "IMG_0003_Corrupt.jpg"), Buffer.from("not-a-valid-image"));
     writeFileSync(join(photosDir, "IMG_0004_Second.jpg"), img3);
-    // Subdirectory should be ignored (not recursive)
     mkdirSync(join(photosDir, "nested"));
     writeFileSync(join(photosDir, "nested", "IMG_9999.jpg"), img1);
 
-    // Track concurrency and isolation: hold reader B until reader A resolves on photo 1,
-    // verifying neither reading is written to disk until BOTH finish!
     let inFlight = 0;
     let maxConcurrent = 0;
     const seenCalls: Array<{
@@ -166,7 +163,6 @@ describe("extractFolder (reference:extract)", () => {
       const cwdFiles = readdirSync(cwdReal);
       seenCalls.push({ cmd, args, cwd: cwdReal, cwdFiles, stdin: opts.stdin });
 
-      // Never pass original filenames into CLI args or prompt
       const combinedArgs = `${args.join(" ")} ${opts.stdin ?? ""}`;
       expect(combinedArgs).not.toContain("IMG_0001_PrivateName");
       expect(combinedArgs).not.toContain("IMG_0004_Second");
@@ -175,10 +171,8 @@ describe("extractFolder (reference:extract)", () => {
       const stagedBytes = readFileSync(join(cwdReal, "page.jpg"));
       const stagedHash = createHash("sha256").update(stagedBytes).digest("hex");
 
-      // While either call is in flight, no reading of that digest may exist in outDir
       expect(workDirHasDigestReading(outDir, stagedHash)).toBe(false);
 
-      // Delay claude slightly so codex finishes first while claude is still in flight
       if (cmd === "claude") {
         await new Promise((r) => setTimeout(r, 40));
         expect(workDirHasDigestReading(outDir, stagedHash)).toBe(false);
@@ -213,18 +207,15 @@ describe("extractFolder (reference:extract)", () => {
     expect(result.exitCode).toBe(0);
     expect(result.preparedCount).toBe(2);
     expect(maxConcurrent).toBe(2);
-    // Two distinct temp directories were used for reader A and reader B
     expect(seenCalls[0].cwd).not.toBe(seenCalls[1].cwd);
     expect(seenCalls.map((c) => c.cmd).sort()).toEqual(["claude", "claude", "codex", "codex"]);
 
-    // Progress lines printed for every photo in sorted order
     expect(progressLines).toHaveLength(4);
     expect(progressLines[0]).toContain("[1/4] IMG_0001_PrivateName.jpg: a ok, b ok -> sample:M:3a");
     expect(progressLines[1]).toContain("[2/4] IMG_0002_Small.jpg: too_small (800x600)");
     expect(progressLines[2]).toContain("[3/4] IMG_0003_Corrupt.jpg: unreadable_image");
     expect(progressLines[3]).toContain("[4/4] IMG_0004_Second.jpg: a ok, b cli_error -> sample:M:4a");
 
-    // Summary counts
     expect(result.counts).toEqual({
       double_read: 1,
       agreement_accepted: 0,
@@ -233,7 +224,6 @@ describe("extractFolder (reference:extract)", () => {
       too_small: 1,
     });
 
-    // final/ holds ONLY record JSONs, status.json, and report.json
     const finalJsonFiles = readdirSync(join(outDir, "final"))
       .filter((f) => f.endsWith(".json"))
       .sort();
@@ -244,7 +234,6 @@ describe("extractFolder (reference:extract)", () => {
       "status.json",
     ]);
 
-    // Check report.md sections
     const reportMd = readFileSync(join(outDir, "final", "report.md"), "utf8");
     expect(reportMd).toContain("## Too small to read");
     expect(reportMd).toContain("IMG_0002_Small.jpg");
@@ -258,10 +247,8 @@ describe("extractFolder (reference:extract)", () => {
     expect(reportMd).toContain("IMG_0001_PrivateName.jpg");
     expect(reportMd).toContain("IMG_0004_Second.jpg");
 
-    // Verify permissions
     expect(statSync(join(outDir, "photos", PHOTOS_MANIFEST_FILE)).mode & 0o777).toBe(0o600);
 
-    // End-to-end compatibility with reference:import (--records <out>/final --photos <out>/photos)
     const store = new MemoryReferenceStore();
     const imported = await importReferenceRecords({
       recordsDir: join(outDir, "final"),
@@ -358,7 +345,6 @@ describe("extractFolder (reference:extract)", () => {
     expect(first.exitCode).toBe(0);
     expect(callCount).toBe(2);
 
-    // Second run without --force skips both reads
     callCount = 0;
     const resumed = await extractFolder({
       photosDir,
@@ -370,7 +356,6 @@ describe("extractFolder (reference:extract)", () => {
     expect(resumed.exitCode).toBe(0);
     expect(callCount).toBe(0);
 
-    // Third run WITH --force deletes old readings and old final record BEFORE calling RunCli
     let sawCleanDuringForce = true;
     const forceCli: RunCli = async () => {
       callCount += 1;
@@ -417,7 +402,6 @@ describe("extractFolder (reference:extract)", () => {
       return { code: 0, stdout: JSON.stringify(makeReaderPayload("9a")), stderr: "" };
     };
 
-    // Without --allow-small, no photo can be prepared -> exitCode 1
     const nonePrepared = await extractFolder({
       photosDir,
       outDir: outDir1,
@@ -429,7 +413,6 @@ describe("extractFolder (reference:extract)", () => {
     expect(nonePrepared.preparedCount).toBe(0);
     expect(calls).toBe(0);
 
-    // With --allow-small and --limit 1, reads only the first photo
     const limited = await extractFolder({
       photosDir,
       outDir: outDir2,
@@ -571,7 +554,6 @@ describe("extractFolder (reference:extract)", () => {
     const prep = await preparePhoto(img);
     writeFileSync(join(photosDir, "IMG_0001.jpg"), img);
 
-    // Run 1: codex (A) succeeds, claude (B) fails
     const run1Calls: string[] = [];
     const run1 = await extractFolder({
       photosDir,
@@ -591,7 +573,6 @@ describe("extractFolder (reference:extract)", () => {
     expect(existsSync(join(outDir, "final", "sample-M-3a.json"))).toBe(true);
     expect(existsSync(join(outDir, "final-view", "sample-M-3a.md"))).toBe(true);
 
-    // Run 2 (no --force): only claude (B) runs; during its call no page files are in outDir; B fails again -> A's reading survives!
     const run2Calls: string[] = [];
     let sawCleanDuringRetry = true;
     const run2 = await extractFolder({
@@ -619,7 +600,6 @@ describe("extractFolder (reference:extract)", () => {
     expect(existsSync(join(outDir, "final", "sample-M-3a.json"))).toBe(true);
     expect(run2.counts.machine_read).toBe(1);
 
-    // Run 3 (with --force, both fail): old valid reading in A still survives!
     const run3Calls: string[] = [];
     const run3 = await extractFolder({
       photosDir,
@@ -637,7 +617,6 @@ describe("extractFolder (reference:extract)", () => {
     expect(existsSync(join(outDir, "reader-a", "sample-M-3a.json"))).toBe(true);
     expect(run3.counts.machine_read).toBe(1);
 
-    // Mark 3a as human_checked (even though B is still missing): Run 4 (no --force) skips reading and reports "kept: checked by a person"
     checkAndMarkPage({ workDir: outDir, page: "sample:M:3a", repoRoot: repo, photoCompared: true });
     const run4Calls: string[] = [];
     const run4Progress: string[] = [];
@@ -721,7 +700,6 @@ describe("extractFolder (reference:extract)", () => {
     const full = await extractFolder({ photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli });
     expect(full.counts.double_read).toBe(2);
 
-    // The second photo would retain the old reading under the new model name.
     const meta = join(outDir, "reader-a", "reader.json");
     const original = readFileSync(meta, "utf8");
     await expect(extractFolder({
@@ -750,7 +728,6 @@ describe("extractFolder (reference:extract)", () => {
       [prep1.sha256, prep2.sha256].sort(),
     );
 
-    // A legacy human check without a digest still protects both readings when only one named the checked page.
     const ref = "sample:M:4a";
     checkAndMarkPage({ workDir: outDir, page: ref, repoRoot: repo, photoCompared: true });
     const final = join(outDir, "final", "sample-M-4a.json");
@@ -792,17 +769,14 @@ describe("extractFolder (reference:extract)", () => {
     };
 
     await extractFolder({ photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli });
-    // Mark 4a as human_checked
     checkAndMarkPage({ workDir: outDir, page: "sample:M:4a", repoRoot: repo, photoCompared: true });
 
-    // Replace 01_page.jpg with a new photo (new digest) and delete 02_page.jpg
     writeFileSync(join(photosDir, "01_page.jpg"), img1New);
     rmSync(join(photosDir, "02_page.jpg"));
 
     const second = await extractFolder({ photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli });
     expect(second.exitCode).toBe(0);
 
-    // Old 01_page.jpg prepared file is gone; new one is present; human_checked 02_page.jpg photo is kept!
     expect(existsSync(join(outDir, "photos", `${prep1Old.sha256.slice(0, 12)}.jpg`))).toBe(false);
     expect(existsSync(join(outDir, "photos", `${prep1New.sha256.slice(0, 12)}.jpg`))).toBe(true);
     expect(existsSync(join(outDir, "photos", `${prep2.sha256.slice(0, 12)}.jpg`))).toBe(true);
@@ -812,7 +786,6 @@ describe("extractFolder (reference:extract)", () => {
     expect(reportMd).toContain("`01_page.jpg` (sample:M:3a): no longer in the photos folder");
     expect(reportMd).toContain("`02_page.jpg` (sample:M:4a): kept: checked by a person");
 
-    // Manifest has at most one entry per source_ref and reference:import succeeds
     const manifest = JSON.parse(readFileSync(join(outDir, "photos", PHOTOS_MANIFEST_FILE), "utf8"));
     const refs = manifest.photos.map((p: { source_ref?: string }) => p.source_ref).filter(Boolean);
     expect(new Set(refs).size).toBe(refs.length);
@@ -826,7 +799,6 @@ describe("extractFolder (reference:extract)", () => {
     expect(imported.ok).toBe(true);
     expect(imported.counts.inserted).toBe(2);
 
-    // A photos folder with no readable photo (a wrong --photos path) never deletes earlier work.
     rmSync(join(photosDir, "01_page.jpg"));
     const emptyRun = await extractFolder({ photosDir, outDir, source: "sample", repoRoot: repo, runCli: fakeCli });
     expect(emptyRun.exitCode).toBe(1);
@@ -893,7 +865,6 @@ describe("extractFolder (reference:extract)", () => {
     await expect(
       extractFolder({ photosDir, outDir, source: "other", repoRoot: repo, runCli }),
     ).rejects.toThrow(/source key "sample", not "other"/);
-    // Nothing changed: the page is still there under its first source key.
     const status = JSON.parse(readFileSync(join(outDir, "final", "status.json"), "utf8")) as Record<string, string>;
     expect(Object.keys(status)).toEqual(["sample:M:3a"]);
   });
@@ -931,7 +902,6 @@ describe("extractFolder (reference:extract)", () => {
   describe("a page checked by a person", () => {
     const REF = "sample:M:3a";
 
-    // Photo 1 is page 3a (checked by a person after a correction), photo 2 is page 4a.
     async function setUpCheckedWork() {
       const repo = mkdtempSync(join(tmpdir(), "ref-ext-chk-repo-"));
       const photosDir = mkdtempSync(join(tmpdir(), "ref-ext-chk-in-"));
@@ -947,10 +917,8 @@ describe("extractFolder (reference:extract)", () => {
         [shas[1], "4a"],
         [shas[2], "3a"],
       ]);
-      // Each reader call: the photo, and the final record of page 3a while the reader runs.
       const calls: Array<{ cmd: string; photo: string; record: Buffer | null }> = [];
       const progress: string[] = [];
-      // The readers that fail, as "<command> <photo>".
       const failing = new Set<string>();
       const runCli: RunCli = async (cmd, _args, opts) => {
         const hash = createHash("sha256").update(readFileSync(join(opts.cwd, "page.jpg"))).digest("hex");
@@ -1011,7 +979,6 @@ describe("extractFolder (reference:extract)", () => {
         status: string;
         reason?: string;
         conflict?: string;
-        // The photos folder holds a new photo (photo 3) of the page.
         newPhoto?: boolean;
       }> = [
         { name: "no change", change: () => {}, status: "human_checked" },
@@ -1027,8 +994,6 @@ describe("extractFolder (reference:extract)", () => {
           reason: "photo changed after the check",
           newPhoto: true,
         },
-        // The kept photo of the check still wins the page id: the page keeps its own photo and text,
-        // and the report lists the new photo under "Same page id for two photos".
         ...["05_page.jpg", "09_page.jpg"].map((name) => ({
           name: `photo replaced, new name ${name}`,
           change: replacePhoto(name),
@@ -1042,7 +1007,6 @@ describe("extractFolder (reference:extract)", () => {
           status: "machine_read",
           reason: "record changed after the check",
         },
-        // The readers would give the photo another page id now, but they do not read it again.
         {
           name: "a new reading would give the photo another page id",
           change: (w) => w.sheets.set(w.shas[0], "5a"),
@@ -1100,8 +1064,6 @@ describe("extractFolder (reference:extract)", () => {
           const { report, counts } = await w.extract({ force: row.force });
           expect(w.record().equals(before), row.name).toBe(true);
           expect(w.status(), row.name).toBe(row.status);
-          // The photo of the check is not read again. With --force each other photo is, with the
-          // record of the checked page in place while the readers run.
           const reads = (i: number) => w.calls.filter((c) => c.photo === w.shas[i]).length;
           expect(reads(0), row.name).toBe(0);
           if (row.force) {
@@ -1110,7 +1072,6 @@ describe("extractFolder (reference:extract)", () => {
             expect(reads(2), row.name).toBe(round === 1 ? 2 : 0);
           }
           for (const call of w.calls) expect(call.record?.equals(before), row.name).toBe(true);
-          // The counts of the run and the list of pages for a person say the same.
           const list = (report.pages_sent_to_person ?? []).map((p) => p.source_ref);
           const statuses = JSON.parse(readFileSync(w.statusPath, "utf8")) as Record<string, string>;
           expect(list, row.name).toHaveLength(counts.machine_read);
@@ -1129,8 +1090,6 @@ describe("extractFolder (reference:extract)", () => {
             expect(report.same_page_id_conflicts.map((c) => c.original_name), row.name).toEqual([row.conflict]);
           }
         }
-        // Import sends only the text and the photo that the person compared, and sends nothing when
-        // the check lapsed.
         const { result, store } = await w.importAll();
         if (row.reason) {
           expect(result.problems.join("\n"), row.name).toMatch(
@@ -1191,7 +1150,6 @@ describe("extractFolder (reference:extract)", () => {
           const label = `${c.name}${force ? ", with --force" : ""}`;
           const w = await setUpCheckedWork();
           const before = w.record();
-          // If readers ran on photo 0, they would return 5a and break the check.
           w.sheets.set(w.shas[0], "5a");
           c.lose(w);
 
@@ -1215,7 +1173,6 @@ describe("extractFolder (reference:extract)", () => {
 
     it("keeps the photo without guessing when manifest or a run gives another ref, or when two saved checks share one photo hash", async () => {
       for (const force of [false, true]) {
-        // 1. Manifest gives another ref, runs lost: photo is kept, manifest keeps its ref, compare reports missing photo.
         {
           const label = `manifest other ref, force=${force}`;
           const w = await setUpCheckedWork();
@@ -1241,7 +1198,6 @@ describe("extractFolder (reference:extract)", () => {
           );
         }
 
-        // 2. Run gives another ref, manifest lost: photo is kept, compare reports missing photo.
         {
           const label = `run other ref, force=${force}`;
           const w = await setUpCheckedWork();
@@ -1275,7 +1231,6 @@ describe("extractFolder (reference:extract)", () => {
           );
         }
 
-        // 3. Two saved checks with one photo hash: keep the photo, choose no ref, leave manifest as it is.
         {
           const label = `two checks one photo hash, force=${force}`;
           const w = await setUpCheckedWork();
@@ -1381,7 +1336,6 @@ describe("extractFolder (reference:extract)", () => {
       const loseRuns = (w: Work) => {
         for (const dir of ["reader-a", "reader-b"]) rmSync(join(w.outDir, dir), { recursive: true });
       };
-      // The photo of the page is replaced, and reader b gives no reading of the new photo.
       const newPhotoReadOnce = async (w: Work) => {
         rmSync(join(w.photosDir, "05_page.jpg"));
         writeFileSync(join(w.photosDir, "01_page.jpg"), w.images[2]);
@@ -1437,7 +1391,6 @@ describe("extractFolder (reference:extract)", () => {
         const reads = w.calls.filter((c) => c.photo === w.shas[row.photo]).map((c) => c.cmd).sort();
         expect(reads, row.name).toEqual(row.reads);
         expect(w.status(), row.name).toBe(row.status);
-        // A record that is there when the run starts is in place while each reader runs.
         if (before) {
           expect(w.record().equals(before), row.name).toBe(true);
           for (const call of w.calls) expect(call.record?.equals(before), row.name).toBe(true);
@@ -1459,7 +1412,6 @@ describe("extractFolder (reference:extract)", () => {
         expect(readdirSync(photosDir)).toContain(prepared);
         expect(readdirSync(photosDir)).not.toContain(leftOver);
 
-        // The person lets go of the record: the photo goes too.
         rmSync(w.recordPath);
         await w.extract({ force });
         expect(readdirSync(photosDir)).not.toContain(prepared);
@@ -1499,7 +1451,6 @@ describe("extractFolder (reference:extract)", () => {
       expect(w.status()).toBe("human_checked");
       expect((await w.importAll()).result.problems).toEqual([]);
 
-      // Also when the photo list gives another digest for the same file name.
       const path = join(w.outDir, "photos", PHOTOS_MANIFEST_FILE);
       const wrong = `${w.shas[0].slice(0, 12)}${"0".repeat(52)}`;
       writeFileSync(path, readFileSync(path, "utf8").replace(w.shas[0], wrong));
@@ -1511,7 +1462,6 @@ describe("extractFolder (reference:extract)", () => {
     it("gives a page that lost its photo a new photo again, or lets the page go with its record file", async () => {
       const wrongId = async () => {
         const w = await setUpCheckedWork();
-        // Original photo lost; a new photo was read and first given another page id.
         rmSync(join(w.photosDir, "05_page.jpg"));
         writeFileSync(join(w.photosDir, "05_page.jpg"), w.images[2]);
         for (const dir of ["photos", "reader-a", "reader-b"]) rmSync(join(w.outDir, dir), { recursive: true });
@@ -1595,7 +1545,6 @@ describe("extractFolder (reference:extract)", () => {
       }
       expect(w.calls).toEqual([]);
 
-      // The control: the good links, and a reading file that is missing.
       for (const isThere of [true, false]) {
         const work = join(w.root, `control-${isThere}`);
         cpSync(w.outDir, work, { recursive: true });
@@ -1647,7 +1596,6 @@ describe("extractFolder (reference:extract)", () => {
         readerB: join(w.outDir, "reader-b", "reader.json"),
         prepare: join(w.outDir, "prepare.json"),
       };
-      // The commands that do not read a note, or that make it again.
       const notReadBy = (note: string): string[] =>
         note === "prepare" ? ["extract", "extract --force", "check", "import"] : /^(run|reader)/.test(note) ? ["check", "import"] : [];
       const readText = (file: string) => readFileSync(file, "utf8");
@@ -1656,7 +1604,6 @@ describe("extractFolder (reference:extract)", () => {
         JSON.stringify({ version: 1, photos: [...manifest.photos, over] });
       const photo = { ...manifest.photos[1], source_ref: undefined };
       const hash = "a".repeat(64);
-      // The files that "../../x" and "../x" would name from final/ and final-view/.
       const outside = ["x.json", "x.md"].flatMap((name) => [join(w.root, name), join(w.outDir, name)]);
       for (const file of outside) writeFileSync(file, "not a page");
       const run = JSON.parse(readText(paths.runA)) as { photos: Array<Record<string, unknown>> };
@@ -1721,7 +1668,6 @@ describe("extractFolder (reference:extract)", () => {
       const changes = (Object.keys(paths) as Note[]).flatMap((note) => {
         const file = paths[note];
         const good = readText(file);
-        // A bad byte in text that no rule looks at; status.json has no such text, so there it is in a page id.
         const marked = note === "status" || note.startsWith("run") ? good : JSON.stringify({ ...(JSON.parse(good) as object), "sample:M:": "" });
         const at = Buffer.from(marked).indexOf("sample:M:") + "sample:M:".length;
         const badByte = Buffer.concat([Buffer.from(marked).subarray(0, at), Buffer.of(0xff), Buffer.from(marked).subarray(at)]);
@@ -1772,7 +1718,6 @@ describe("extractFolder (reference:extract)", () => {
           },
         ],
       ];
-      // A removed photo: an extract that goes on would remove files.
       rmSync(join(w.photosDir, "06_page.jpg"));
       for (const { note, name, change, restore } of changes) {
         change();
@@ -1789,8 +1734,6 @@ describe("extractFolder (reference:extract)", () => {
       }
       expect(w.calls).toEqual([]);
 
-      // The control: the same folder with good notes, and with a report that holds no pages list. A
-      // command changes the folder, so each command starts with the folder of the table.
       const goodFolder = join(w.root, "good-folder");
       cpSync(w.outDir, goodFolder, { recursive: true });
       for (const text of [readText(paths.report), "{}"]) {

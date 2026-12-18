@@ -14,7 +14,6 @@ import type { Ladder, MissingReport, TopicMap } from "./types";
 let root: string;
 let out: string[];
 let err: string[];
-// Added lines of the checkout; a plain string is a line of src/example.ts.
 let added: Array<string | ScannedLine>;
 let deps: PrepCommandDeps;
 const dir = (name: string): string => join(root, name);
@@ -47,7 +46,6 @@ const validate = (...more: string[]) => run("validate", ...level(), "--out", dir
 const readOut = <T>(name: string): T => JSON.parse(readFileSync(join(dir("out"), name), "utf8")) as T;
 const writeOut = (name: string, value: unknown): void => writeFileSync(join(dir("out"), name), JSON.stringify(value), { mode: 0o600 });
 
-// Builds the reports, then a valid ladder, then the reports again with the ladder page.
 async function buildAll(): Promise<Ladder> {
   expect(await build("--review-topics", "1,2")).toBe(0);
   const ladder = validLadder(readOut<TopicMap>(FILES.topicMap));
@@ -323,7 +321,6 @@ describe("npm run reference:prep", () => {
 
     it("check-private reads every tracked report in full and passes when none holds raw page or method text", async () => {
       await buildTracked();
-      // The tracked pages hold titles, page refs and ladder text by design: in the diff they are not leaks.
       added = [...readFileSync(levelDir("ladders.md"), "utf8").split("\n").map((t) => ({ path: `${rel}/ladders.md`, text: `+${t}` })), "+const total = rows.length;"];
       expect(await checkIn(...raw())).toBe(0);
       expect(out).toEqual([

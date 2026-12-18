@@ -6,8 +6,6 @@ import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { addToday, editQuestions, reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
 import { sheetList, sheetReviewView } from "./view";
 
-// What the review page shows: the decision on the current revision, every decision of the sheet, and its comments.
-
 let world: ReviewWorld;
 beforeEach(async () => { world = await reviewWorld(); });
 const decide = (revision: number, decision: ReviewDecision, reviewer = "Savar") =>

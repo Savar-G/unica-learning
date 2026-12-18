@@ -7,11 +7,6 @@ import { memorySpendSeam } from "@/lib/maya-spend-seam";
 import { createTextSession } from "@/lib/maya-text";
 import type { TurnBrief } from "@/lib/maya-model";
 
-// Live practice at 980571e0 (voice, two calls): the child had the ones right ("12 minus 8 is 4.") and said "12 minus 8 is
-// 5." next. Code's only plan was "Did you say 5?" (rule mustAsk), but the brief never named 5, so the model's reply was
-// refused (missing_number), its repair refused too (false_equation, reveals_step) and code's fallback came 2 s later.
-// Words below are the children's own turns, with no names or ids. The brief must carry the obligation, in code's words.
-
 const T0 = Date.UTC(2026, 10, 13, 16, 0, 0);
 const num = (value: number) => ({ type: "number" as const, value });
 const FIFTY_TWO = SAMPLE_PACKAGES["subtract-52-28"];
@@ -24,13 +19,11 @@ const FIVE_THIRTY_TWO: QuestionPackage = {
 };
 
 const credit = (say: string) => reply(say, "guide", { step: "tens", level: 0, reading: { mathClaim: true, answers: [{ step: "ones", value: num(4), problem: "target", verdict: "right" }] } });
-// The captured replies that credited the ones, one per question.
 const CREDIT = new Map([[FIFTY_TWO.id, credit("Yes, 12 minus 8 is 4. Now the tens are 4, since we took one ten. What is 4 minus 2?")],
   [FIVE_THIRTY_TWO.id, credit("Yes, 12 minus 8 is 4, and you took a ten to make 12 ones. Now the tens are 2 after regrouping. What can you do in the tens?")]]);
 const ONES_RIGHT = CREDIT.get(FIFTY_TWO.id)!;
 const BAD = (brief: TurnBrief) => reply(brief.childTurn?.includes("5") ? "It sounds like you stopped halfway through. Take your time. We already did 12 minus 8. What is 4 minus 2?" : "x", "confirm", { reading: { unclear: true } });
 
-/** The model reads the notes the way a good model does: when code says to confirm a number, its say asks it. */
 const OBEYS = (pkg: QuestionPackage) => (brief: TurnBrief, n: number) => {
   if (n === 0) return CREDIT.get(pkg.id)!;
   const asked = brief.notes.join(" ").match(/Did you say (\d+)\?/);
@@ -86,7 +79,6 @@ describe.each([["52 - 28", FIFTY_TWO], ["532 - 178", FIVE_THIRTY_TWO]] as const)
     expect(model.briefs[1].notes.join(" ")).toContain("Did you say 5?");
     const attempts = session.trace().turns.filter((t) => t.kind === "maya").at(-1)!.attempts!;
     expect(attempts.map((a) => [a.source, a.refusal?.say ?? null])).toEqual([["model", null]]);
-    // One handle, settled once and used: the obligation adds no request.
     expect(spend.taken).toHaveLength(1);
     expect(spend.settled).toHaveLength(1);
     expect(spend.givenBack).toHaveLength(0);

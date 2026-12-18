@@ -2,10 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { parentPins } from "@/lib/parent-pin";
 import { memoryPinStore } from "@/lib/parent-pin-memory";
 
-// Forgot PIN's route (#301), through its POST export (review R349-1). The reviewer's case: the parent signed in with
-// the password moments ago, opened the desk and handed the device over; the child sends only a new PIN. The session's
-// fresh password sign-in must not count: the request has to carry the password, which the server checks itself.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const pins = { current: parentPins(memoryPinStore()) };
 const checked: string[] = [];
@@ -18,7 +14,6 @@ vi.mock("@/lib/supabase-auth", () => ({
       return query;
     } }),
     auth: {
-      // A session whose password sign-in is 30 seconds old.
       getUser: async () => ({ data: { user: { id: PARENT, email: "parent@example.com" } } }),
       getClaims: async () => ({ data: { claims: { sub: PARENT, amr: [{ method: "password", timestamp: Math.floor(Date.now() / 1000) - 30 }] } } }),
     },

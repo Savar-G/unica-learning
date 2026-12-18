@@ -145,7 +145,6 @@ describe("renderRecordToMarkdown", () => {
     expect(md).toContain("line1<br>line2");
     expect(md).toContain("1–unclear");
 
-    // Every item table row must have exactly 6 unescaped '|' delimiters (5 columns)
     const tableRows = md
       .split("\n")
       .filter((line) => line.startsWith("| ") && !line.startsWith("| # |"));

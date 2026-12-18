@@ -1,11 +1,6 @@
-// Fixture bank: levels 2-6. Use bankFor for full BC tests with strand minimums and no repeated templates.
-// Items follow the curriculum map, section 3; wrong answers follow section 4.
-// The full banks replace this: grades 1-2 (#74), 3-5 (#75), 6-7 (#76).
-// Other provinces' grades are set only where the curriculum map, section 5, gives them.
 import type { Rng } from "./rng";
 import type { Filled, Template } from "./types";
 
-/** Draws until `ok` accepts, so a template never yields a question where a wrong answer equals the right one. */
 function draw<T>(rng: Rng, make: (rng: Rng) => T, ok: (v: T) => boolean): T {
   for (let i = 0; i < 1000; i++) {
     const v = make(rng);
@@ -14,26 +9,18 @@ function draw<T>(rng: Rng, make: (rng: Rng) => T, ok: (v: T) => boolean): T {
   throw new Error("Template could not draw valid numbers");
 }
 
-/** 3742 -> "3,742". Answers stay without commas; the marker ignores commas. */
 const fmt = (n: number) => n.toLocaleString("en-CA");
-/** Fixed decimals without float noise: (725, 2) -> "7.25". */
 const dec = (units: number, places: number) => (units / 10 ** places).toFixed(places);
 
-/**
- * Adds Filled.say for choices the voice would read wrong (#79): every choice mapped to its words. The read-aloud text never
- * lists the choices; the screen reads them after it, in the order of its buttons.
- */
 function withSay(filled: Omit<Filled, "say">, words: (choice: string) => string): Filled {
   const choices = [filled.answer, ...filled.wrong.map((w) => w.value)];
   return { ...filled, say: Object.fromEntries(choices.map((c) => [c, words(c)])) };
 }
-/** "7:55" -> "7 55", "8:05 p.m." -> "8 oh 5 p.m.", "8:00 p.m." -> "8 o'clock p.m.", like the templates' read-aloud times. */
 const sayTime = (t: string) => t.replace(/:00\b/, " o'clock").replace(/:0(\d)/, " oh $1").replace(":", " ");
 
 const ONES = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 
 export const SAMPLE_BANK: readonly Template[] = [
-  // ---------- Level 2 ----------
   {
     id: "place-value-tens",
     strand: "N", grades: { BC: 2 }, format: "number", whiteboard: false, standard: "2.1",
@@ -53,7 +40,6 @@ export const SAMPLE_BANK: readonly Template[] = [
     id: "add-2digit",
     strand: "O", grades: { BC: 2 }, format: "number", whiteboard: true, standard: "2.4",
     fill(rng) {
-      // Ones must carry, and the sum stays under 100.
       const [a, b] = draw(rng, (r) => [r.int(15, 69), r.int(15, 39)], ([a, b]) => (a % 10) + (b % 10) >= 10 && a + b < 100);
       return {
         values: { a, b },
@@ -68,7 +54,6 @@ export const SAMPLE_BANK: readonly Template[] = [
     id: "subtract-2digit",
     strand: "O", grades: { BC: 2 }, format: "number", whiteboard: true, standard: "2.4",
     fill(rng) {
-      // The ones must need regrouping, so "smaller from larger" gives a different answer.
       const [a, b] = draw(rng, (r) => [r.int(41, 98), r.int(12, 39)], ([a, b]) => a % 10 < b % 10 && a > b);
       const bug = Math.abs(Math.floor(a / 10) - Math.floor(b / 10)) * 10 + Math.abs((a % 10) - (b % 10));
       return {
@@ -144,7 +129,6 @@ export const SAMPLE_BANK: readonly Template[] = [
     },
   },
 
-  // ---------- Level 3 ----------
   {
     id: "number-from-words",
     strand: "N", grades: { BC: 3 }, format: "number", whiteboard: false, standard: "3.1",
@@ -180,7 +164,6 @@ export const SAMPLE_BANK: readonly Template[] = [
     id: "add-3digit",
     strand: "O", grades: { BC: 3 }, format: "number", whiteboard: true, standard: "3.3",
     fill(rng) {
-      // Both the ones and the tens carry.
       const [a, b] = draw(
         rng,
         (r) => [r.int(115, 589), r.int(115, 389)],
@@ -200,7 +183,7 @@ export const SAMPLE_BANK: readonly Template[] = [
     id: "subtract-across-zero",
     strand: "O", grades: { BC: 3 }, format: "number", whiteboard: true, standard: "3.3",
     fill(rng) {
-      const a = rng.int(3, 9) * 100 + rng.int(1, 5); // like 502
+      const a = rng.int(3, 9) * 100 + rng.int(1, 5);
       const b = draw(rng, (r) => r.int(1, Math.floor(a / 100) - 1) * 100 + r.int(1, 9) * 10 + r.int(6, 9), (b) => b % 10 > a % 10);
       const digits = (n: number) => [Math.floor(n / 100), Math.floor(n / 10) % 10, n % 10];
       const [x, y] = [digits(a), digits(b)];
@@ -355,7 +338,6 @@ export const SAMPLE_BANK: readonly Template[] = [
     },
   },
 
-  // ---------- Level 4 ----------
   {
     id: "place-value-hundreds",
     strand: "N", grades: { BC: 4 }, format: "number", whiteboard: false, standard: "4.1",
@@ -407,7 +389,6 @@ export const SAMPLE_BANK: readonly Template[] = [
     id: "add-decimals",
     strand: "O", grades: { BC: 4 }, format: "number", whiteboard: true, standard: "4.6",
     fill(rng) {
-      // a has hundredths, b has tenths: 3.45 + 2.8
       const a = draw(rng, (r) => r.int(105, 799), (a) => a % 10 !== 0), b = rng.int(11, 59);
       return {
         values: { aHundredths: a, bTenths: b },
@@ -535,7 +516,6 @@ export const SAMPLE_BANK: readonly Template[] = [
     },
   },
 
-  // ---------- Level 5 ----------
   {
     id: "ten-thousand-more",
     strand: "N", grades: { BC: 5 }, format: "number", whiteboard: false, standard: "5.1",
@@ -572,7 +552,6 @@ export const SAMPLE_BANK: readonly Template[] = [
     id: "subtract-decimals",
     strand: "O", grades: { BC: 5 }, format: "number", whiteboard: true, standard: "5.7",
     fill(rng) {
-      // a has thousandths, b has hundredths: 12.304 - 4.75
       const a = draw(rng, (r) => r.int(8001, 15999), (a) => a % 10 !== 0), b = draw(rng, (r) => r.int(201, 699), (b) => b % 10 !== 0);
       return {
         values: { aThousandths: a, bHundredths: b },
@@ -669,7 +648,7 @@ export const SAMPLE_BANK: readonly Template[] = [
     strand: "MG", grades: { BC: 5 }, format: "choice", whiteboard: true, standard: "5.14",
     fill(rng) {
       const h = rng.int(1, 9);
-      const [m, add] = draw(rng, (r) => [r.int(7, 11) * 5, r.int(3, 8) * 5], ([m, add]) => m + add >= 60); // crosses the hour
+      const [m, add] = draw(rng, (r) => [r.int(7, 11) * 5, r.int(3, 8) * 5], ([m, add]) => m + add >= 60);
       const total = m + add;
       return withSay({
         values: { h, m, add },
@@ -715,7 +694,6 @@ export const SAMPLE_BANK: readonly Template[] = [
     },
   },
 
-  // ---------- Level 6 ----------
   {
     id: "least-common-multiple",
     strand: "N", grades: { BC: 6 }, format: "number", whiteboard: false, standard: "6.4",

@@ -22,7 +22,6 @@ const letter = "4x^3+4x^2+x";
 fixtures.set(letter, "x(2x+1)^2");
 const second = "2x^2+7x+5";
 const all = [...fixtures.keys()].sort();
-// These worked examples exercise repeated factors without extending the pinned seed space.
 const perfectSquares = [
   "x^2-14x+49",
   "9a^2-24ab+16b^2",
@@ -31,8 +30,6 @@ const perfectSquares = [
 fixtures.set(perfectSquares[0], "(x-7)^2");
 fixtures.set(perfectSquares[1], "(3a-4b)^2");
 fixtures.set(perfectSquares[2], "5x(x-3)^2");
-// The harness inserts or changes a sign in the printed rows. Several
-// mutations are still valid polynomials with different factorizations.
 for (const polynomial of [basic, scalar, letter, second]) {
   const value = fixtures.get(polynomial)!;
   const sign = polynomial.indexOf("+");
@@ -42,7 +39,6 @@ for (const polynomial of [basic, scalar, letter, second]) {
     fixtures.set(changed, factors);
   }
 }
-// Negating the leading term alone also changes the roots in these cases.
 fixtures.set("-2x^2+5x+3", "-(2x+1)(x-3)");
 const line = (polynomial: string) => withBlank(polynomial.replace(/([0-9a-z])(?=[a-z])/g, "$1 ")
   .replace(/\+/g, " + ").replace(/-/g, " − ").replace(/^ /, ""));

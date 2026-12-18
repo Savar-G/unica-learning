@@ -5,9 +5,6 @@ import { book1ItemSavable, book1ItemText, book1RecoverCommand } from "@/lib/admi
 import type { AdminSession } from "@/lib/admin-store";
 import { testFamilies } from "@/lib/admin-test-families";
 
-// #870 The page's read: one admin-only database function does the filtering (newest approval, no baseline, hidden families,
-// newest run, all before the limit; its SQL is proved by a no-trace probe, see the PR). Here: the arguments it gets, how
-// its rows map, the limit, the test-family tag and the failure answer.
 const P1 = "33333333-3333-4333-8333-333333333333", TEST = "11111111-1111-4111-8111-111111111111";
 const D = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 type Row = { draft_id: string; revision: number; parent_id: string; child_id: string; child_name: string | null; run_id: string | null; kind: string; reason: string | null; tries: number | null };
@@ -48,7 +45,6 @@ describe("the item's words", () => {
     expect(book1ItemSavable({ kind: "pending", reason: "activity-before-boundary" })).toBe(false);
     expect(book1ItemSavable({ kind: "failing", reason: null })).toBe(true);
     expect(book1ItemSavable({ kind: "pending", reason: "planned-on-another-build" })).toBe(true);
-    // revision-changed always means an old version: the script targets the newest approval, so there is no command.
     expect(book1ItemSavable({ kind: "pending", reason: "revision-changed" })).toBe(false);
     expect(book1ItemText({ kind: "pending", reason: "revision-changed", tries: null })).toContain("Approve the newest version again");
   });

@@ -22,8 +22,6 @@ import {
 } from "@/lib/maya";
 import { checkQuestionPackage, workedSteps, type AnswerValue, type Operation, type OperationPackage } from "@/lib/question-package";
 
-// #407 (spec of #400): Maya teaches adding and subtracting fractions. Through the public interface only.
-
 const frac = (numerator: number, denominator: number) => ({ type: "fraction" as const, numerator, denominator });
 const mixed = (whole: number, numerator: number, denominator: number) => ({ type: "mixed" as const, whole, numerator, denominator });
 
@@ -53,15 +51,14 @@ const add = (a: AnswerValue, b: AnswerValue) => ({ kind: "fraction-add", operand
 const sub = (a: AnswerValue, b: AnswerValue) => ({ kind: "fraction-subtract", operands: [a, b] }) as Operation;
 const EASY = add(frac(1, 5), frac(2, 5));
 
-/** 3/4 + 1/8 = 7/8: one fraction changes (C38). */
 const C38 = pkgOf("3/4 + 1/8 = ?", add(frac(3, 4), frac(1, 8)), EASY, [frac(4, 12)]);
 const SIMPLEST = pkgOf("3/4 + 1/8 = ? Write your answer in simplest form.", add(frac(3, 4), frac(1, 8)), EASY, [frac(4, 12)]);
 const PACKAGES = [
   C38,
-  pkgOf("1/3 + 1/4 = ?", add(frac(1, 3), frac(1, 4)), EASY), // both change
-  pkgOf("3/4 + 5/8 = ?", add(frac(3, 4), frac(5, 8)), EASY), // 11/8, then 1 3/8
-  pkgOf("1/4 + 1/4 = ?", add(frac(1, 4), frac(1, 4)), EASY), // 2/4, then 1/2
-  pkgOf("5/6 − 1/3 = ?", sub(frac(5, 6), frac(1, 3)), sub(frac(4, 5), frac(1, 5))), // 3/6, then 1/2
+  pkgOf("1/3 + 1/4 = ?", add(frac(1, 3), frac(1, 4)), EASY),
+  pkgOf("3/4 + 5/8 = ?", add(frac(3, 4), frac(5, 8)), EASY),
+  pkgOf("1/4 + 1/4 = ?", add(frac(1, 4), frac(1, 4)), EASY),
+  pkgOf("5/6 − 1/3 = ?", sub(frac(5, 6), frac(1, 3)), sub(frac(4, 5), frac(1, 5))),
   pkgOf("7/8 − 3/8 = ?", sub(frac(7, 8), frac(3, 8)), sub(frac(4, 5), frac(1, 5))),
 ];
 
@@ -95,11 +92,11 @@ describe("reading spoken and typed fractions in a fraction call (#407)", () => {
   });
 
   it.each([
-    "three quarter", // the plural is missing
+    "three quarter",
     "one quarters",
     "7 8ths",
-    "five twenty-fourths", // a denominator of two words
-    "three quarters of 8", // an operation
+    "five twenty-fourths",
+    "three quarters of 8",
     "six sixty sixteenths",
     "point five eighths",
   ])("leaves %j unread, so Maya confirms it", (said) => {
@@ -194,7 +191,6 @@ describe("reading spoken and typed fractions in a fraction call (#407)", () => {
   });
 
   it.each([
-    // Rule A (2026-11-12): "I think" is a hedge, so "3/4, actually, I think it's a half" is no longer accepted as it is.
     ...["actually", "oops", "wait", "I mean", "no,", "no wait,", "oh wait, I mean"].map((correction) => [`3/4, ${correction} a half`, frac(1, 2)] as const),
     ["3/4, actually a quarter", frac(1, 4)],
     ["3/4, actually an eighth", frac(1, 8)],
@@ -242,8 +238,6 @@ describe("fraction expression and explanation boundaries", () => {
     const value = said.includes("two fourths") ? frac(2, 4) : frac(1, 2);
     const pkg = pkgOf("3/4 - 1/4 = ?", sub(frac(3, 4), frac(1, 4)), sub(frac(3, 5), frac(1, 5)));
     const proposal = { version: 2, act: "accept_answer", parts: [{ line: "answer.right" }], reading: { answers: [answer(value, "result", "right")] } };
-    // Rule A (2026-11-12): an explanation in a sentence of its own is the child's own working, not a second answer: the
-    // answer is accepted on both paths (PR #624 round 3 made Maya confirm it first). readAnswer alone still reads it unsure.
     expect(readAnswer(said, READ)).toMatchObject({ final: value, sure: !(/\. \S/.test(said) && /\d|two|four/.test(said.slice(said.lastIndexOf(". ")))) });
     const direct = call(pkg, said);
     expect(direct.propose(proposal).refusal).toBeNull();
@@ -287,7 +281,6 @@ describe("fraction expression and explanation boundaries", () => {
     }
   });
 
-  // A restated question ("3/4 - 1/4 is 1/2", "3/4 take away 1/4 is 1/2") asks for confirmation, as "-" did before.
   it.each(["1/2 because 3 plus 1 is 4", "a half because 3 + 1 is 4"])(
     "still reads the answer before arithmetic in its explanation: %s", (said) => {
       expect(readAnswer(said, READ)).toMatchObject({ final: frac(1, 2), sure: true });
@@ -318,7 +311,6 @@ describe("right answers follow the question's wording (#407, research C38)", () 
   });
 });
 
-/** A call on a package, past its opening, with a child turn waiting. */
 function call(pkg: OperationPackage, said: string) {
   let s: Session = createSession({ callId: "fraction-call", package: pkg, random: 3 });
   const send = (e: SessionEvent) => {
@@ -381,7 +373,6 @@ describe("the controller teaches fractions (#407)", () => {
     expect(c.said(r)).toMatch(/14\/16/);
     expect(c.said(r)).toMatch(/simplest form/);
     expect(c.s.ladder).toMatchObject({ step: "result", failures: 0 });
-    // Said again: still the right amount, never a wrong final answer that releases the given answer.
     c.child("14/16.");
     expect(c.propose({ act: "guide", step: "result", level: 0, parts: [equal], reading: { answers: [answer(frac(14, 16), "result", "wrong")] } }).refusal).toBeNull();
     c.child("I don't know.");
@@ -476,9 +467,7 @@ describe("the controller teaches fractions (#407)", () => {
   });
 });
 
-/** Every "a/b = c/d" in a text is a true equality, and every "a op b = c" (R r) of whole numbers holds. */
 function falseFractionMath(text: string): string | null {
-  // "a/b = c/d" alone, and "a/b + c/d = e/f" (or −), exactly.
   for (const m of text.matchAll(/(?<![\d/] [+−] |[\d/])(\d+)\/(\d+) = (\d+)\/(\d+)/g)) {
     const [, a, b, c, d] = m.map(Number);
     if (a * d !== b * c) return m[0];
@@ -525,7 +514,6 @@ describe("the fraction lines (#407)", () => {
     const c = call(pkg, "Show me.");
     const offers = (lineOffers(c.s).guide ?? []) as LineOffer[];
     expect(offers.length).toBeGreaterThan(3);
-    // A right answer in any form, other than one of the question's own fractions.
     const reveals = (t: string) => valuesIn(t).some((v) => rightForQuestion(pkg, v) && !pkg.operation.operands.some((o) => JSON.stringify(o) === JSON.stringify(v)));
     for (const o of offers) for (const t of o.texts) expect(reveals(t), `${o.line}: ${t}`).toBe(false);
   });

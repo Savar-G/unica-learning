@@ -1,4 +1,3 @@
-// Run inside report_checkout_acceptance's disposable cluster, before the billing triggers are installed.
 const assert = require("node:assert/strict");
 const { randomUUID } = require("node:crypto");
 const { join } = require("node:path");
@@ -22,7 +21,6 @@ async function loadStores(dir) {
 }
 
 async function install(db, migration) {
-  // Selected dependencies only. The checkout fixture already installed the attempt table and the R2 start writer.
   const table = (file, name) => {
     const ddl = migration(file).match(new RegExp("create table (?:if not exists )?public\\." + name + " \\([\\s\\S]*?\\n\\);"))?.[0];
     assert(ddl, "missing table " + name);

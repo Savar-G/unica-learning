@@ -16,9 +16,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// How a child learns (#126), from the account: the same questions as on the report, to answer later or change.
-// Read with the parent's own session: row-level security returns only their children, so another family's id finds
-// nothing. The Account tab (#555) links here, so a family with the dashboard goes back to it.
 export default async function LearningPage({ params, searchParams }: PageProps<"/account/learning/[child]">) {
   const { child: id } = await params;
   if (!isUuid(id)) notFound();

@@ -2,8 +2,6 @@ import { describe, expect, it } from "vitest";
 import { createSession, lineOffers, step, type LineId, type Session, type Slots } from "@/lib/maya";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";
 
-// An evaluate part's addition keeps the carry guard of a plain addition (review of #760): after the child says they
-// did not carry, Maya explains the carry again before any hint that takes the carried 1 for granted.
 const T0 = Date.UTC(2026, 10, 12, 10, 0, 0);
 const ln = (line: LineId, slots: Slots = {}) => ({ line, slots });
 

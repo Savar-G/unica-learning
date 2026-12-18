@@ -4,7 +4,6 @@ import type { Database } from "@/lib/database";
 import { chatGradeLine } from "@/lib/maya-chat";
 
 vi.mock("server-only", () => ({}));
-// No Stripe in these cases: a child's open plan opens chat with no Stripe read, and the family is on no list.
 vi.mock("@/lib/stripe", () => ({ stripe: () => null }));
 const state = vi.hoisted(() => ({ db: null as unknown }));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => state.db }));
@@ -17,7 +16,6 @@ const ENDED = "Chat with Maya is closed because your family's plan has ended. As
 const FAILED = "Chat with Maya is paused because the last payment did not go through. Ask a grown-up.";
 const PAUSED = "Chat with Maya is paused because your family paused the plan. Ask a grown-up.";
 const OTHER = "Chat with Maya is closed because your family's plan is not running. Ask a grown-up.";
-/** PostgREST in memory: eq filters; a table named in `broken` fails. Anything else this desk does not need fails too. */
 function db({ plans = [] as Row[], broken = "" } = {}) {
   const tables: Record<string, Row[]> = { child_plan_states: plans, test_accounts: [], maya_chat_families: [], children: [{ id: CHILD, parent_id: PARENT, first_name: "Leah" }, { id: "sib", parent_id: PARENT, first_name: "Ben" }] };
   return createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input) => {
@@ -57,7 +55,6 @@ describe("what the desk says about chat, by the desk child's own plan (D-304, wo
     expect(await desk(db({ plans: [planRow("payment_failed")] }))).toEqual({ usage: null, note: FAILED, planClosed: true });
   });
   it("a paused plan with a stored resume date gives the day in the family's time zone, not UTC's", async () => {
-    // 03:00 UTC on December 10 is still December 9 in Vancouver.
     expect(await desk(db({ plans: [planRow("paused", "2099-12-10T03:00:00Z")] }))).toEqual({ usage: null,
       note: "Chat with Maya is paused because your family paused the plan. It starts again on December 9, 2099.", planClosed: true });
   });
@@ -83,7 +80,6 @@ describe("what the desk says about chat, by the desk child's own plan (D-304, wo
         const chat = await desk(db({ plans }));
         expect(chat.note).toBe(line);
         expect(chat.planClosed).toBe(line !== null);
-        // A child whose own plan is open can chat; one with a stopped plan cannot.
         if (mine.kind === "paying") expect(chat.usage?.used).toBe(4);
         else expect(chat.usage).toBeNull();
       }

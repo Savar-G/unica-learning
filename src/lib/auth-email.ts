@@ -3,7 +3,6 @@ import { emailButtonHtml, emailCodeHtml, emailDocument } from "@/lib/email-brand
 export const AUTH_EMAIL_KINDS = ["confirmation", "magic_link", "recovery"] as const;
 export type AuthEmailKind = typeof AUTH_EMAIL_KINDS[number];
 
-/** Hosted Auth templates. Keep the Go template fields literal until Auth sends the email. */
 export function authEmail(kind: AuthEmailKind): { subject: string; html: string } {
   const recovery = kind === "recovery";
   const subject = recovery ? "Reset your Unica Learning password"

@@ -154,7 +154,6 @@ describe("applyComputedAnswers", () => {
     ]);
     expect(details).toEqual([]);
 
-    // A stored answer that is not the value: the places may be digit boxes, so all answers stay.
     const differing = structuredClone(page);
     differing.sections[0].items[0].responses[1].answer = "25";
     const kept = applyComputedAnswers(differing);
@@ -189,12 +188,10 @@ describe("applyComputedAnswers", () => {
         ["1", "computed"],
         ["5", "computed"],
       ]);
-      // The scaffold places are used, not written into the record.
       expect(out.every((r) => r.place === undefined)).toBe(true);
       expect(details).toEqual([]);
     }
 
-    // Some boxes name their place: the scaffold fills the missing names when the present ones agree.
     const partlyNamed = (tensPlace: string) => {
       const page = makePageWithItem({
         n: 1,
@@ -351,7 +348,6 @@ describe("applyComputedAnswers", () => {
     expect(details).toEqual([
       expect.objectContaining({ kind: "place_not_reached", path: "sections[0].items[n=5].responses[0]" }),
     ]);
-    // The unreached place may stay empty: it is not an empty answer.
     expect(findEmptyAnswers(record)).toEqual([]);
   });
 
@@ -419,7 +415,6 @@ describe("applyComputedAnswers", () => {
           const value = String(a + b);
           const placeCount = Math.min(5, value.length + extra);
           if (value.length > placeCount) return;
-          // Highest place first, as printed.
           const responses: ItemResponse[] = placeNames
             .slice(0, placeCount)
             .reverse()
@@ -519,7 +514,6 @@ describe("applyComputedAnswers", () => {
     expect(notationResult.details).toEqual([]);
     expect(findEmptyAnswers(notationResult.record)).toEqual([]);
 
-    // A sole work_area left null on a non-computable item is reported as an empty answer; "unclear" is not.
     const emptyWorkArea = makePageWithItem({
       n: 1,
       printed: "Simplify 4/6",
@@ -532,7 +526,6 @@ describe("applyComputedAnswers", () => {
     emptyWorkArea.sections[0].items[0].responses[0].answer = "unclear";
     expect(findEmptyAnswers(emptyWorkArea)).toEqual([]);
 
-    // A sole work_area on a computable item receives the computed answer with no places_do_not_fit note.
     const arithOpenSpace = makePageWithItem({
       n: 2,
       printed: "12 + 5",
@@ -550,7 +543,6 @@ describe("applyComputedAnswers", () => {
     expect(validateReferenceRecord(arithResult.record).ok).toBe(true);
     expect(findEmptyAnswers(arithResult.record)).toEqual([]);
 
-    // A work_area alongside another response stays non-answer-bearing.
     const placeAndWorkArea = makePageWithItem({
       n: 3,
       printed: "12 + 5 = ___",
@@ -585,7 +577,6 @@ describe("applyComputedAnswers", () => {
     expect(decimalOut.details).toEqual([]);
     expect(findEmptyAnswers(decimalOut.record)).toEqual([]);
 
-    // An empty sole work_area on an inexact division stays null and still counts as an empty answer.
     const emptyInexactDiv = makePageWithItem({
       n: 1,
       printed: "7 / 2",
@@ -598,7 +589,6 @@ describe("applyComputedAnswers", () => {
     expect(emptyOut.details).toEqual([]);
     expect(findEmptyAnswers(emptyOut.record)).toEqual(["sections[0].items[n=1].responses[0]"]);
 
-    // Exact division and exact addition in a sole work_area still compute and flag wrong stored answers.
     const exactDiv = makePageWithItem({
       n: 2,
       printed: "8 / 2",
@@ -642,7 +632,6 @@ describe("applyComputedAnswers", () => {
       ),
     ).toEqual(['reader b: sections[0].items[n=3].responses[0]: reader gave "7", computed "5"']);
 
-    // When structured details are present and empty, legacy notes are not re-parsed.
     expect(
       collectReadTimeAnswerConflicts(
         "a",
@@ -651,7 +640,6 @@ describe("applyComputedAnswers", () => {
       ),
     ).toEqual([]);
 
-    // Legacy fallback (details omitted) parses exact answers.ts answer_differs formats only.
     expect(
       collectReadTimeAnswerConflicts("b", [
         'sections[0].items[n=1].responses[0]: reader gave "3", computed "2"',
@@ -725,7 +713,6 @@ describe("applyComputedAnswers", () => {
       ]),
     ).toEqual(["reader b: sections[0].items[n=2].responses[0].answer"]);
 
-    // Legacy runs without note_details have no text fallback for unclear_filled.
     expect(collectReadTimeUnclearAnswers("b", undefined)).toEqual([]);
   });
 

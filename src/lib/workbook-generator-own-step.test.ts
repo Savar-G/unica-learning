@@ -19,8 +19,6 @@ it("restores U16 own-step coverage without an incomplete own or review row, and 
   const day = workbookCapacityPlan(curriculum, planned.plan).days[2];
   const page = day.pages.find(p => p.type === "practice-2")!;
   expect(page.parts[0].step).toMatchObject({ skill: "5.9-distributive", step: 1 });
-  // The strict full-book seed reached this complete but invalid two-own, four-review state.
-  // Build each item from its real step, including the two supporting tasks outside the practice count.
   const refs: [string, number, string][] = [
     ["5.9-distributive", 1, "bare"], ["5.9-distributive", 1, "missing"],
     ["4.8-division-facts", 3, "bare"], ["4.8-division-facts", 3, "bare"],
@@ -41,8 +39,6 @@ it("restores U16 own-step coverage without an incomplete own or review row, and 
     plan: { ...planned.plan, days: planned.plan.days.map(d => d.day !== 3 ? d : { ...d, pages: d.pages.map(p => p.type !== "practice-2" ? p : { ...page, itemContracts,
       capacity: [{ slot: "practice-row", part: 0, items: 6 }, { slot: "solve-it-two-ways", part: 1, items: 1 }, { slot: "spot-the-error", part: 2, items: 1 }] }) }) } };
   const fit: FitCheck = { fits: async p => {
-    // Model the observed overflow of the intermediate three-own, three-review sections.
-    // The real strict sample separately proves the complete four-own, two-review page fits.
     const oddOwn = p.number === 22 && p.questions.filter(q => q.number <= 6 && q.package.templateId?.startsWith("5.9-distributive#1.")).length === 3;
     return !oddOwn && p.questions.length <= (p.number === 22 ? 8 : 10)
       ? { ok: true } : { ok: false, problems: [{ question: null, reason: "test page capacity" }] };

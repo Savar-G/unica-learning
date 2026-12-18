@@ -1,4 +1,3 @@
-// Frozen origin/main 724f38b488d3a9ce36d2136b8bf1ea4050d2b2f0. Test control only.
 import { adminSession, type CardSetupRow } from "@/lib/admin-store";
 import { adminClient } from "@/lib/supabase-auth";
 import { isUuid } from "@/lib/assessment-store";
@@ -12,12 +11,7 @@ import { workbookDeliveryStore } from "@/lib/workbook-delivery-store";
 import { sendPlanStartEmail } from "@/lib/workbook-email-server";
 import { workbookStore } from "@/lib/workbook-store";
 
-// D-139: an admin starts a saved card's paid plan when the child's first workbook arrives at your home. Stripe holds the result; the
-// dashboard reads it from there, and the parent gets the confirmation email. This action also opens the product for that child
-// (src/lib/plan-access.ts): it writes the plan state at once, before any webhook. Answers { ok, firstChargeAt, access, confirmation }
-// or { ok: false, error }. `access` is "open" when the plan state is written, else "pending": see openAccess for what writes it then.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards/[id]/start">) {
-  // Checks Auth and live admin membership for every request.
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });
   if (request.headers.get("origin") !== new URL(request.url).origin) return new Response("Forbidden", { status: 403 });
@@ -40,11 +34,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
     if (!receipt) return Response.json({ ok: false, error: "delivery_receipt_required" }, { status: 409 });
     const s = stripe();
     if (!s) return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
-    // #556: a family's deletion request reads no plans, so a plan must not start under one. Started first, this hold makes
-    // the request wait for a retry that sees the plan. Requested first, the fence refuses the hold, and so does the delete's
-    // hold, from before its final plan read. A throw below stopped at a point it cannot name, so the hold stays until a retry.
-    // An answer ends the hold, "unconfirmed" too: Stripe may still make that plan, but the open plan start record refuses the
-    // family's deletion in the database until it resolves or an admin closes it, which can take days (#554).
     const service = adminClient();
     if (!service) return Response.json({ ok: false, error: "unavailable" }, { status: 503 });
     if (await holdPlanStart(service, card.parent_id, card.id) === "fenced") return Response.json({ ok: false, error: "family_unavailable" }, { status: 409 });
@@ -61,10 +50,6 @@ export async function POST(request: Request, ctx: RouteContext<"/api/admin/cards
   }
 }
 
-/**
- * The plan has started, so a failed write must not read as a failed start. After a failed write the webhook is the fallback: the re-read does not
- * take `not_started` rows, and the card sweep writes plan state only when it closes an open start itself. A load of the Account tab fills only a missing row.
- */
 async function openAccess(start: Parameters<typeof applyPlanStart>[0]): Promise<"open" | "pending"> {
   try {
     const states = livePlanStates();
@@ -76,7 +61,6 @@ async function openAccess(start: Parameters<typeof applyPlanStart>[0]): Promise<
   }
 }
 
-/** The plan has started, so a failed email must not read as a failed start. The admin sees the outcome. */
 async function confirm(cardId: string, generation: number, price: number, firstChargeAt: string, origin: string) {
   const db = adminClient();
   if (!db) return "not_sent";

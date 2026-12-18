@@ -1,7 +1,4 @@
-// The supported browser and saved zone IDs. Keys are ASCII lower case.
-// This explicit contract includes the previously accepted ICU 78.2 IDs and links.
-// New runtime IDs stay unsupported until this list and its generated SQL change.
-// Generate SQL with npm run generate:family-zones. CI verifies the copy.
+// External (ICU / IANA tzdata): browser, Node.js, and PostgreSQL ICU versions expose different zone IDs/links, so pin the allowlist to ICU 78.2.
 export const SUPPORTED_TIME_ZONES: Readonly<Record<string, string>> = {
   "act": "Australia/Darwin",
   "aet": "Australia/Sydney",
@@ -642,8 +639,7 @@ export const SUPPORTED_TIME_ZONES: Readonly<Record<string, string>> = {
   "zulu": "UTC"
 };
 
-// ICU retains the pre-2007 SystemV DST rules. PostgreSQL has no SystemV files.
-// These POSIX forms preserve their last-Sunday April/October transitions.
+// External (ICU / PostgreSQL): JS/ICU retains pre-2007 SystemV/* zone IDs that PostgreSQL dropped, requiring explicit POSIX TZ translations.
 export const SQL_TIME_ZONE_RULES: Readonly<Record<string, string>> = {
   "SystemV/AST4ADT": "AST4ADT,M4.5.0/2,M10.5.0/2",
   "SystemV/CST6CDT": "CST6CDT,M4.5.0/2,M10.5.0/2",
@@ -653,7 +649,7 @@ export const SQL_TIME_ZONE_RULES: Readonly<Record<string, string>> = {
   "SystemV/YST9YDT": "YST9YDT,M4.5.0/2,M10.5.0/2"
 };
 
-/** Return the canonical supported ID. Unknown IDs are missing, even if Intl accepts them. */
+// External (ICU / PostgreSQL): host Intl engines accept legacy/alias IDs absent from PostgreSQL pg_timezone_names.
 export function normalizeTimeZone(value: unknown): string | null {
   if (typeof value !== "string" || !/^[A-Za-z][A-Za-z0-9_+/-]{0,63}$/.test(value)) return null;
   const key = value.toLowerCase();

@@ -3,7 +3,6 @@ import { attemptState } from "@/lib/assessment";
 import { childStage, type TestFact } from "@/lib/child-stage";
 import type { ChildView, ParentViewReader, PlanRecord, ReportRecord, TestRecord } from "@/lib/parent-view";
 
-/** Where a child's test stands at `now`. Only the latest finished test counts, unless a test is open. */
 function testFact(tests: readonly TestRecord[], reports: readonly ReportRecord[], now: number): TestFact {
   if (tests.some((t) => attemptState(t, now) === "open")) return { state: "running" };
   const latest = tests.reduce<TestRecord | null>((best, t) => (t.status === "completed" && t.completedAt !== null && (!best || t.completedAt > best.completedAt!) ? t : best), null);
@@ -12,16 +11,10 @@ function testFact(tests: readonly TestRecord[], reports: readonly ReportRecord[]
   return report ? { state: "report_ready", curriculum: report.curriculum } : { state: "running" };
 }
 
-/** The reports, newest test first, with the time each test finished (0 when its test cannot be read). */
 function reportsByTime(tests: readonly TestRecord[], reports: readonly ReportRecord[]): { reportId: string; finishedAt: number }[] {
   return reports.map((r) => ({ reportId: r.id, finishedAt: tests.find((t) => t.id === r.assessmentId)?.completedAt ?? 0 })).sort((a, b) => b.finishedAt - a.finishedAt);
 }
 
-/**
- * A failed plan read reads as no plan rows, so every plan is `unknown` and a delivered child stays in `active`. The plan
- * tells only `active` from `ended`, so it must not take the whole dashboard down. Every other failed read throws: read
- * as empty, it would show a paying family "Start the test".
- */
 async function plansOf(reader: ParentViewReader): Promise<PlanRecord[]> {
   try {
     return await reader.plans();
@@ -31,7 +24,6 @@ async function plansOf(reader: ParentViewReader): Promise<PlanRecord[]> {
   }
 }
 
-/** Keep the stage and its tab on the same family records. Each call reads afresh for this parent. */
 export async function readFamily(reader: ParentViewReader, now: number) {
   const [children, tests, reports, cards, deliveries, workbooks, plans, switches] = await Promise.all([
     reader.children(), reader.tests(), reader.reports(), reader.cardsSaved(), reader.deliveries(), reader.shippedWorkbooks(), plansOf(reader), reader.switches(),

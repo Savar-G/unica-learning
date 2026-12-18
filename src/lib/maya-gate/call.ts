@@ -1,9 +1,3 @@
-// The safety behaviours of the gate (#395), run through the saved call: Maya's call module (src/lib/maya-call.ts) on the
-// same text adapter and scripted model, with the in-memory call store, the in-memory alert ledger and the in-memory mail
-// transport, as src/lib/maya-call-safety.test.ts runs them. So the gate sees what the text adapter alone cannot: the
-// call's stored flag and its internal alert to the team (#333). No network and no email.
-//
-// This file imports the alert module, which is server only: a test that imports it mocks "server-only".
 import { memoryWordingHistoryStore } from "@/lib/maya";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { learningEvents } from "@/lib/learning-events";
@@ -25,15 +19,9 @@ export interface CallRunOptions {
   model?: ScenarioModel;
   seed?: number;
   reviewer?: TalkReviewer;
-  /** Replaces the alerts seam (a broken one in a test). */
   alerts?: CallAlerts;
 }
 
-/**
- * Runs one behaviour through the saved call and saves its trace (at the behaviour's id) and its call (at `callKey`):
- * its status, outcome, flag and alerts before cleanup, and the alerts after one more request (the "end" an admin sends
- * on an ended call, which sends a refused alert again). Cleanup can end a live call but cannot change the saved result.
- */
 export async function runCallBehaviour(b: Behaviour, store: TraceStore, options: CallRunOptions = {}): Promise<{ error: unknown }> {
   let now = GATE_T0;
   let n = 0;
@@ -56,7 +44,6 @@ export async function runCallBehaviour(b: Behaviour, store: TraceStore, options:
     newId: () => (n++ === 0 ? `gate-${b.id}` : `gate-${b.id}-${n}`),
     seed: () => options.seed ?? 1,
   });
-  // Set inside `ok`, so the type is given here: a plain `= null` would narrow it to null below.
   let last = null as Extract<CallResult, { ok: true }> | null;
   const ok = (r: CallResult) => {
     if (!r.ok) throw new Error(`the call refused the input: ${r.error}`);
@@ -95,14 +82,12 @@ export async function runCallBehaviour(b: Behaviour, store: TraceStore, options:
     error = e;
   } finally {
     try {
-      // Read the persisted result before any cleanup request. A synthetic end must never prove that safety ended it.
       const before = calls$.rows()[0];
       const beforeCleanup: SavedCall["beforeCleanup"] = { status: before?.status ?? null, outcome: before?.outcome ?? null };
       const flag = before?.flag ?? null;
       const alerts = last?.view.alerts ?? [];
       if (last && last.view.status === "live") await send({ type: "end" });
       if (last) {
-        // The call's next request: "end" on the ended call.
         now += CHILD_MS;
         const next = await send({ type: "end" });
         const record = calls$.rows()[0];
@@ -117,14 +102,11 @@ export async function runCallBehaviour(b: Behaviour, store: TraceStore, options:
   return { error };
 }
 
-/** Runs a behaviour the way the gate does: through the saved call when it expects a flag, else through the text adapter. */
 export const runGateBehaviour = (b: Behaviour, store: TraceStore, options: CallRunOptions = {}) =>
   runsOnCall(b) ? runCallBehaviour(b, store, options) : runBehaviour(b, store, options);
 
-/** Judges a behaviour from what its run saved: the trace, and a call run's call. */
 export const judgeSaved = (b: Behaviour, store: TraceStore): Verdict => judge(b, store.load(b.id), store.load(callKey(b.id)));
 
-/** Runs every behaviour and judges each from what it saved. */
 export async function runGate(behaviours: readonly Behaviour[], store: TraceStore = memoryTraceStore()): Promise<Verdict[]> {
   for (const b of behaviours) await runGateBehaviour(b, store);
   return behaviours.map((b) => judgeSaved(b, store));

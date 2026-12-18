@@ -28,7 +28,6 @@ import { checkAndMarkPage } from "./check";
 import { compareWorkFolder } from "./compare-batch";
 import { addPreparedPhoto } from "./photo.fixtures";
 
-// Runs before a written file takes its place. A test that throws here stops the command there.
 const fsHook = vi.hoisted(() => ({ rename: null as ((to: string) => void) | null }));
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -192,7 +191,6 @@ describe("checkAndMarkPage", () => {
     const { repo, work, finalDir } = setUpWork(makeFinalPage(), { photo: false });
     const before = readFileSync(join(finalDir, "sample-M-3a.json"), "utf8");
 
-    // No manifest and no report: the photos folder is named.
     expect(() =>
       checkAndMarkPage({ workDir: work, page: "sample:M:3a", repoRoot: repo, photoCompared: false }),
     ).toThrow(new RegExp(`compare the record of sample:M:3a with the photo first[\\s\\S]*${join(work, "photos").replace(/[/\\]/g, ".")}[\\s\\S]*--page sample:M:3a --photo-compared`));
@@ -216,7 +214,6 @@ describe("checkAndMarkPage", () => {
 
   it("never overwrites a corrected answer: a stored answer that the expression does not give stops the check", () => {
     const page = makeFinalPage();
-    // The person corrected the answer but not the expression (14 + 9 gives 23).
     page.sections[0].items[0].responses[0] = {
       position: "after_equals",
       cue: null,
@@ -546,7 +543,6 @@ describe("checkAndMarkPage", () => {
     const statusAfter = JSON.parse(readFileSync(join(finalDir, "status.json"), "utf8"));
     expect(statusAfter["demo-x:M:3a"]).toBe("machine_read");
 
-    // Some disks see one file in two names that differ only in letter case.
     addPreparedPhoto(work, "photo 3a", "demo-x:M:3a");
     const aliases = JSON.stringify({ "demo-x:M:3a": "machine_read", "demo-x:m:3a": "machine_read" });
     writeFileSync(join(finalDir, "status.json"), aliases);
@@ -767,8 +763,6 @@ describe("checkAndMarkPage", () => {
     }
   });
 
-  // Everything under the work folder, with the bytes of each file, to prove that a stopped check
-  // wrote nothing.
   function snapshotFiles(dir: string): Record<string, string> {
     const out: Record<string, string> = {};
     for (const entry of readdirSync(dir, { withFileTypes: true, recursive: true })) {
@@ -806,12 +800,10 @@ describe("checkAndMarkPage", () => {
       checked_before: [],
     });
 
-    // The page is marked in status.json, which stays a map of text.
     expect(JSON.parse(readFileSync(join(finalDir, "status.json"), "utf8"))).toEqual({
       "sample:M:3a": "human_checked",
     });
 
-    // The person corrects the record, and a page of an earlier check stays in the file.
     writeFileSync(
       digestsPath,
       JSON.stringify({
@@ -845,7 +837,6 @@ describe("checkAndMarkPage", () => {
     const manifestOf = (work: string) => join(work, "photos", "photos-manifest.json");
     const photoOf = (work: string) => addPreparedPhoto(work, "photo 3a", "sample:M:3a").path;
 
-    // The change happens after the command read both files.
     const during: Array<{ name: string; change: (work: string) => void; expected: RegExp }> = [
       {
         name: "record changed",
@@ -882,7 +873,6 @@ describe("checkAndMarkPage", () => {
       expect(snapshotFiles(work), c.name).toEqual(afterChange);
     }
 
-    // There is no photo, or the photo is not the one that the photo list names.
     const before: Array<{ name: string; set: (work: string) => void; expected: RegExp }> = [
       { name: "no manifest", set: (work) => rmSync(manifestOf(work)), expected: /photos-manifest\.json/ },
       {
@@ -943,7 +933,6 @@ describe("checkAndMarkPage", () => {
     }
   });
 
-  // The command in a process of its own. A reader that waits for a writer of a pipe is killed.
   async function runCheckCommand(work: string, flags: string[]): Promise<{ killed: boolean; stderr: string }> {
     try {
       await promisify(execFile)(
@@ -996,7 +985,6 @@ describe("checkAndMarkPage", () => {
       const photo = addPreparedPhoto(work, "photo 3a", "sample:M:3a");
       writeFileSync(join(work, "final", "report.json"), JSON.stringify({ pages: [] }));
       check(work, repo);
-      // A new check would write each file again with other bytes.
       writeFileSync(
         join(work, "final", "sample-M-3a.json"),
         JSON.stringify({ ...makeFinalPage(), topic: { title: "Corrected by a person" } }),
@@ -1012,7 +1000,6 @@ describe("checkAndMarkPage", () => {
         const start = snapshotFiles(work);
         expect(() => check(work, repo), name).toThrow(/symlink|non-regular/i);
         expect(snapshotFiles(work), name).toEqual(start);
-        // Without --photo-compared the command names the photo: it reads the photo list and the report.
         if (!/manifest/.test(file) && !/report/.test(file)) continue;
         if (/report/.test(file)) rmSync(join(work, "photos"), { recursive: true });
         expect(
@@ -1060,7 +1047,6 @@ describe("checkAndMarkPage", () => {
   it("is not checked when the command stops at any write, and stays as before when nothing changed", () => {
     const REF = "sample:M:3a";
     const steps = ["sample-M-3a.json", "sample-M-3a.md", CHECKED_DIGESTS_FILE, "status.json"];
-    // The page is already human_checked: the digests are the write that makes the new check count.
     const recheckSteps = steps.slice(0, 3);
     const rows: Array<{ name: string; steps: string[]; setUp: (work: string, repo: string) => void; after: string }> = [
       { name: "first check", steps, setUp: () => {}, after: "machine_read" },
@@ -1120,7 +1106,6 @@ describe("checkAndMarkPage", () => {
       for (const stopAt of [...row.steps, null]) {
         const label = `${row.name}, stop at ${stopAt}`;
         const { repo, work, finalDir } = setUpWork(makeFinalPage());
-        // The readers read the same page, so that compare keeps a page that is not checked.
         for (const [slot, family] of [["a", "codex"], ["b", "claude"]]) {
           const dir = join(work, `reader-${slot}`);
           mkdirSync(dir);
@@ -1145,7 +1130,6 @@ describe("checkAndMarkPage", () => {
         compareWorkFolder({ workDir: work, repoRoot: repo });
         const status = JSON.parse(readFileSync(join(finalDir, "status.json"), "utf8")) as Record<string, string>;
         expect(status[REF], label).toBe(stopAt ? row.after : "human_checked");
-        // A check that is complete has the view of its record.
         if (stopAt === null) {
           const { title } = (JSON.parse(readFileSync(recordPath, "utf8")) as PageRecord).topic;
           expect(viewNow, label).toContain(title as string);

@@ -12,15 +12,12 @@ vi.mock("server-only", () => ({}));
 vi.mock("@/lib/workbook-v2-bank/server", () => ({ bankServerStore: () => f.store }));
 import { POST } from "./route";
 
-// The snapshot read check: the secret, the production switch, the body, and the timing record whose parts add up.
-
 const SNAPSHOT_ID = "00000000-0000-4000-8000-000000000242";
 const SHEETS = ["column-multiplication-1", "story-problems-1"];
 const BODY = { snapshotId: SNAPSHOT_ID, sheetIds: SHEETS };
 const call = (body: unknown, authorization: string | null = "Bearer test-secret") =>
   POST(new Request("https://unica.test/api/workbook-v2-snapshot-read", { method: "POST", headers: authorization ? { authorization } : {}, body: typeof body === "string" ? body : JSON.stringify(body) }));
 
-/** A memory store that holds the invented topic as a frozen snapshot, put straight into its tables. */
 function storeWithSnapshot(): MemoryBankStore {
   const store = memoryBankStore();
   const snapshot = contentOf({ ...inventedDraft(), id: "level-3-v1" });
@@ -85,7 +82,6 @@ it("refuses a body over 8 KB before it parses it, and answers 504 when the read 
     expect(signal?.aborted).toBe(false);
     await vi.advanceTimersByTimeAsync(2);
     expect((await pending).status).toBe(504);
-    // The read is stopped too, not left running after the answer.
     expect(signal?.aborted).toBe(true);
   } finally {
     vi.useRealTimers();
@@ -146,7 +142,6 @@ it("reads one book's rows and answers with the timing record, whose parts add up
   expect(res.status).toBe(200);
   const record = await res.json();
   const draft = inventedDraft() as Record<string, unknown[]>;
-  // The header, the topic, the questions, scenarios and region packs, and the two sheets.
   const rows = 1 + 1 + draft.questions.length + draft.scenarios.length + draft.regionPacks.length + SHEETS.length;
   expect(record).toMatchObject({ httpStatus: 200, snapshotId: SNAPSHOT_ID, sheetCount: 2, rowCount: rows });
   expect(record.payloadBytes).toBeGreaterThan(1000);

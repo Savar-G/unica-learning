@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { isAdVisit, keepVisit, SOURCE_STORAGE_KEY, sourceTags, startHref, storedTags, VISIT_STORAGE_KEY, visitSource, type AdVisitPost, type TabStore } from "@/lib/visit-source";
 
-// Which channel a signup keeps: the page's tags, or the ones kept for the tab when the parent came back from Google.
-
 const flyer = "?utm_source=flyer&utm_medium=print&utm_campaign=door-to-door&utm_content=a";
 const kept = JSON.stringify(sourceTags(flyer));
 
@@ -26,7 +24,6 @@ describe("the source a signup keeps", () => {
   });
 });
 
-// Keeping the tags for the tab on whichever page the visitor lands, and counting an ad visit once per tab.
 function tab(blocked = false) {
   const items = new Map<string, string>();
   const sent: AdVisitPost[] = [];
@@ -45,8 +42,8 @@ const meta = "?utm_source=meta&utm_medium=paid&utm_campaign=oct-test&utm_content
 describe("the tags kept for the tab", () => {
   it("keeps the tags and click IDs of the page the visitor landed on, so a later page without tags still has them", () => {
     const t = tab();
-    t.land(meta); // e.g. /our-story?utm_source=meta...
-    t.land(""); // then the home page, then /start
+    t.land(meta);
+    t.land("");
     expect(t.source()).toEqual({ utm_source: "meta", utm_medium: "paid", utm_campaign: "oct-test", utm_content: "photo-led", fbclid: "IwAR123", visit_id: "00000000-0000-4000-8000-000000000001" });
   });
 

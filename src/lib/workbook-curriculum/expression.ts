@@ -1,4 +1,3 @@
-/** A bounded interpreter for the expression language in the progression brief. No host runtime access. */
 const ZERO = BigInt(0), ONE = BigInt(1), TWO = BigInt(2);
 import { INPUT_LIMITS, assertExpressionInput, ExpressionError } from "./limits";
 export { ExpressionError } from "./limits";
@@ -25,7 +24,6 @@ function gcd(a: bigint, b: bigint, budget: EvaluationBudget): bigint {
   while (b !== ZERO) { budget.step(); [a, b] = [b, a % b]; }
   return a;
 }
-/** Reduced exact rational. A denominator of one still has Fraction semantics. */
 export class FractionValue {
   readonly numerator: bigint;
   readonly denominator: bigint;
@@ -36,7 +34,6 @@ export class FractionValue {
     this.numerator = bounded(n / g * sign); this.denominator = bounded(d / g * sign);
   }
 }
-/** Exact finite decimal. Division still produces a float unless a Fraction is involved. */
 export class DecimalValue extends FractionValue {
   constructor(n: bigint, d: bigint = ONE, readonly negativeZero = false, budget = new EvaluationBudget()) { super(n, d, budget); }
 }
@@ -50,7 +47,6 @@ export function decimalValue(value: string | number, budget = new EvaluationBudg
   const n = bounded(BigInt(digits) * (match[1] === "-" ? -ONE : ONE)), scale = bounded(BigInt(10) ** BigInt(Math.abs(places)));
   return new DecimalValue(places < 0 ? bounded(n * scale) : n, places > 0 ? scale : ONE, match[1] === "-" && n === ZERO, budget);
 }
-/** Numeric equality across exact decimals, integers and computed floats. */
 export function numericCompare(a: ExpressionValue, b: ExpressionValue, budget = new EvaluationBudget()): number { return compare(a, b, budget); }
 class TupleValue {
   constructor(readonly items: readonly ExpressionValue[]) { Object.freeze(items); Object.freeze(this); }
@@ -75,7 +71,6 @@ class SetValue {
 export type ExpressionValue = bigint | number | string | boolean | FractionValue | SetValue | TupleValue | readonly ExpressionValue[];
 export type Bindings = Readonly<Record<string, ExpressionValue>>;
 export const EVALUATION_LIMITS = Object.freeze({ work: 50000, depth: 32, expandedValueSize: 4096, totalValueSize: 32768, outputLength: 2048 });
-/** One budget per fill, including retries, all expressions, collection operations and rendered output. */
 export class EvaluationBudget {
   private remainingWork = EVALUATION_LIMITS.work;
   private remainingValues = EVALUATION_LIMITS.totalValueSize;
@@ -131,7 +126,6 @@ const forbidden = new Set(["__proto__", "prototype", "constructor"]);
 export function validName(name: string): boolean {
   return /^[A-Za-z][A-Za-z0-9_]*$/.test(name) && !forbidden.has(name) && !functions.has(name) && !["pi", "True", "False", "and", "or", "not", "in", "for", "if", "else"].includes(name);
 }
-/** A parsed expression: read-only, for code that explains an expression step by step (question-package-steps.ts). */
 export type ExpressionNode = Node;
 type Node =
   | { kind: "value"; value: ExpressionValue }
@@ -303,7 +297,6 @@ function integral(v: ExpressionValue): bigint {
 function rational(v: ExpressionValue, budget: EvaluationBudget): FractionValue {
   const n = numeric(v); if (n instanceof FractionValue) { bounded(n.numerator); bounded(n.denominator); return n; }
   if (typeof n === "bigint") return new FractionValue(n, ONE, budget);
-  // Exact IEEE-754 value, including subnormals. This is also Python's float rounding input.
   if (n === 0) return new FractionValue(ZERO, ONE, budget);
   const view = new DataView(new ArrayBuffer(8)); view.setFloat64(0, n);
   const hi = view.getUint32(0), lo = view.getUint32(4), exp = (hi >>> 20) & 2047;
@@ -409,7 +402,6 @@ function scaledRound(v: ExpressionValue, places: number, budget: EvaluationBudge
   const f = rational(v, budget), scale = BigInt(10) ** BigInt(Math.abs(places));
   return halfEven(f.numerator * (places >= 0 ? scale : ONE), f.denominator * (places < 0 ? scale : ONE));
 }
-/** Python fixed-point format, with ties to even using the exact stored numeric value. */
 export function formatFixed(v: ExpressionValue, places: number, budget = new EvaluationBudget()): string {
   budget.step();
   if (places < 0) fail("Fixed precision must not be negative");
@@ -530,11 +522,9 @@ function call(name: string, a: ExpressionValue[], budget: EvaluationBudget, reve
 export interface CompiledExpression {
   readonly names: readonly string[];
   readonly inputProfile: { characters: number; tokens: number; depth: number };
-  /** The parsed tree. Evaluate any part of it with evaluateTree. */
   readonly tree: ExpressionNode;
   evaluate(values?: Bindings, budget?: EvaluationBudget): ExpressionValue;
 }
-/** Parse once, then evaluate with only the supplied own names. Lazy branches retain Python semantics. */
 export function compileExpression(source: string, budget = new EvaluationBudget()): CompiledExpression {
   const parser = new Parser(source, budget), tree = parser.parse();
   let maximumDepth = 0;
@@ -557,7 +547,6 @@ export function compileExpression(source: string, budget = new EvaluationBudget(
   return { names: [...parser.names], inputProfile: { characters: source.length, tokens: parser.tokenCount, depth: maximumDepth }, tree,
     evaluate: (values = {}, budget = new EvaluationBudget()) => evaluateTree(tree, values, budget) };
 }
-/** Evaluate a tree from compileExpression, or any part of one, with the same rules as evaluate. */
 export function evaluateTree(tree: ExpressionNode, values: Bindings = {}, budget = new EvaluationBudget()): ExpressionValue {
   {
     const run = (node: Node, depth = 0): ExpressionValue => {

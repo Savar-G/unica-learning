@@ -1,4 +1,3 @@
-// Builds and runs scripts/decision-marking-comparison-cli.ts (#851). See docs/decision-marking-comparison.md.
 import { randomUUID } from "node:crypto";
 process.env.AI_USAGE_CONTEXT = "evaluation";
 process.env.AI_USAGE_RUN_ID = randomUUID();

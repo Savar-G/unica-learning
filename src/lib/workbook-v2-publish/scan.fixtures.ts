@@ -12,11 +12,6 @@ import type { PublishPayload } from "./types";
 type MarkRow = { id: string; expected: ExpectedItem; observation: Observation; original_event: null; event_id: null; evidence_at: string; model: null; prompt: null };
 type Alias = { item: string; region: string; kind: string; box: { x: number; y: number; width: number; height: number }; reach: unknown };
 
-/**
- * The answer that the page shows at a box: the drawn page model of the published page (found by its QR code and its items)
- * names the item and part whose answer area holds the centre of the box. The published regions are never read, so a
- * swap of two published boxes reads the other question's answer.
- */
 function answerAt(payload: PublishPayload, number: number, handwriting: ReadonlyMap<string, string>): (box: Alias["box"]) => string | null {
   const page = payload.pages[number - 1];
   const items = payload.itemAnswers.filter(a => a.pageNumber === number);
@@ -25,8 +20,6 @@ function answerAt(payload: PublishPayload, number: number, handwriting: Readonly
     && m.regions.filter(r => r.role === "answer").every(r => r.item !== null && ids.has(r.item)));
   const model = matches.at(-1);
   if (!model) throw Error(`no drawn page model for page ${number}`);
-  // Two publications of a module can share ids and QR texts. A page drawn again with the same layout is fine; another layout
-  // would read this page's answers with the wrong areas, so stop.
   const layout = (m: PageModel) => JSON.stringify(m.regions.filter(r => r.role === "answer").map(r => [r.item, r.part, r.rect]));
   if (matches.some(m => layout(m) !== layout(model))) throw Error(`two drawn page models with other answer areas match page ${number}`);
   const areas = model.regions.filter(r => r.role === "answer").map(r => ({ item: r.item, part: r.part, box: pagePixels(r.rect, model.size, page.printContract.coordinates.image) }));

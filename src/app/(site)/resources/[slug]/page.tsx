@@ -3,7 +3,6 @@ import { ArticleLayout } from "@/components/article";
 import { pageMetadata } from "@/lib/metadata";
 import { getResource, relatedResources, resourceCard, resourcePath, RESOURCES } from "@/lib/resources";
 
-// One static page per article in the registry (src/lib/resources.ts). Unknown slugs 404.
 export const dynamicParams = false;
 
 export function generateStaticParams() {

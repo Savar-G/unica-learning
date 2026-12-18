@@ -25,7 +25,6 @@ export interface ApprovedQuestion {
 
 export interface ApprovedFace {
   sheetId: string;
-  /** A regular side or a supplemental face ID on the named owner. */
   faceId: string;
   questions: ApprovedQuestion[];
 }
@@ -55,7 +54,6 @@ const isRegular = (id: string): id is Side => id === "front" || id === "back";
 const hash = (value: unknown) => sha256(canonicalJson(value));
 const refuse = (problem: string) => ({ ok: false as const, problem });
 
-/** Compile a print-only snapshot from the frozen faces. The release and its ladder remain the authority. */
 export function compileApprovedComposition(
   request: PublishRequest,
   sourceHash: string,
@@ -151,7 +149,6 @@ export function compileApprovedComposition(
     || [...extraOwners].some(id => !regularOwners.has(id)) || approvals.size !== extraOwners.size) {
     return refuse("include both regular faces of every selected owner and only the supplemental approvals used");
   }
-  // A compiled snapshot contains only the selected faces, so it cannot tell whether the level ends here.
   const scheduleProblem = requestProblem(request, false, lastRegular === rank.size * 2 - 1);
   if (scheduleProblem) return refuse(scheduleProblem);
   const topics = raw.topics.flatMap(topic => {

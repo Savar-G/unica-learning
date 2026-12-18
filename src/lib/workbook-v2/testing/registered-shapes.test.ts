@@ -13,12 +13,11 @@ declare module "vitest" {
   }
 }
 
-// Exhaust each registered limit space when there are fewer than 60.
 const finiteLimitCounts = new Map([
   ["geometry.intersection-distance", 4],
   ["geometry.intersection-area", 50],
-  ["poly.factor-completely", 15], // All nonempty subsets of four registered polynomials.
-  ["eq.fraction", 28], // All nonempty ranges of seven right sides.
+  ["poly.factor-completely", 15],
+  ["eq.fraction", 28],
 ]);
 const expansionId = "poly.expand-forms";
 const rewriteId = "frac.rewrite";
@@ -34,7 +33,6 @@ describe("registered shapes", () => {
   const tripleTemplate = TEMPLATES.get(TRIPLE_REWRITE_TEMPLATE)!;
   const diagnosticReadback = { ...wide, id: "diagnostic-expansion-readback", holds: { ...wide.holds, "characters in an answer": 64 } };
   const blanks = TEMPLATES.get("blanks-1x10")! as PageTemplate<TokenPlace>;
-  // Read two equations in one item before the production pair layout lands.
   const rewriteSide = ({ frame, places }: PageTemplate<TokenPlace>["sides"]["front"]) => {
     const base = places[0];
     const one = base.forms[1];
@@ -50,7 +48,6 @@ describe("registered shapes", () => {
     holds: { "places in its line": 10, "characters in a number": 5, "characters in an answer": 3 },
     sides: { front: rewriteSide(blanks.sides.front), back: rewriteSide(blanks.sides.back) } };
 
-  // Generate only inside a selected test. Collection also runs for --list and focused tests.
   it.each(assigned)("$id passes every check on at least 1,000 seeds", (registration) => {
     const { id } = registration;
     const report = checkShape(SHAPES.get(id)!, registration, {

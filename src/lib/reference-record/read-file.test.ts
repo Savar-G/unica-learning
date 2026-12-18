@@ -42,8 +42,6 @@ describe("the shared file reader", () => {
     const pipe = join(dir, "pipe");
     const released = join(dir, "released");
     execFileSync("mkfifo", [pipe]);
-    // A reader that waits for a writer would wait for ever. This helper lets it go after some seconds
-    // and leaves a mark, so that the test fails and does not hang.
     const helper = spawn("sh", ["-c", 'sleep 4; : > "$1"; while true; do : > "$0"; done', pipe, released]);
     try {
       expect(() => readRegularFileNoFollow(pipe)).toThrow(/non-regular/);

@@ -59,10 +59,6 @@ function notation(question: Question): Notation {
   return items.length === 1 ? items[0] : { kind: "row", items };
 }
 
-/**
- * The operator is part of the expression, which is one token of the line: without it "x" and "8" would read as
- * "x = □" and "8 = □". Typst draws d over dx, then the polynomial in brackets.
- */
 const operator = (question: Question): Notation => ({
   kind: "row",
   items: [

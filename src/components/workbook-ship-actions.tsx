@@ -4,10 +4,6 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useState } from "react";
 import type { NewMarksView } from "@/lib/next-book-refresh";
 
-// #314: the buttons that approve a draft and mark a workbook printed, then shipped. D-308: before approving a next-book
-// draft, "Update with new marks" and the "Update first?" question. One confirm each; the server checks
-// again and answers why it refused. After a change the page reloads its data (approval opens the stored workbook).
-
 const LOST = "The response was lost. Reload the page to see whether it changed.";
 
 async function post(url: string, body: unknown): Promise<{ status: number; result: Record<string, unknown> | null }> {
@@ -15,10 +11,6 @@ async function post(url: string, body: unknown): Promise<{ status: number; resul
   return { status: res.status, result: res.status === 404 ? null : await res.json() };
 }
 
-/**
- * UNI-383: the child was placed lower after this workbook was drafted. Staff type the placed level to go on, so closing a
- * warning by habit never approves or ships the book. `words` is the server's ("Level 2"); it compares them again.
- */
 function ConfirmPlacedLevel({ words, action, busy, onConfirm, onCancel }: {
   words: string; action: "Approve" | "Ship"; busy: boolean; onConfirm: (typed: string) => void; onCancel: () => void;
 }) {
@@ -32,7 +24,6 @@ function ConfirmPlacedLevel({ words, action, busy, onConfirm, onCancel }: {
   </form>;
 }
 
-/** POST to "Update with new marks" (D-308): one status line back. `onDone` runs after every answer the server gave. */
 function useUpdateWithNewMarks(runId: string) {
   const [busy, setBusy] = useState(false);
   const [line, setLine] = useState("");
@@ -44,7 +35,6 @@ function useUpdateWithNewMarks(runId: string) {
       const { status, result } = await post(`/api/admin/workbooks/runs/${runId}/update-marks`, {});
       if (!result) { setLine(status === 404 ? "This draft is unavailable or your admin access has ended." : LOST); return; }
       setLine(typeof result.line === "string" ? result.line : "It could not be updated. Try again later.");
-      // A failed press may still have written a revision: the caller reads the check again to show the true state.
       onDone?.(result.ok === true);
     } catch { setLine(LOST); }
     finally { setBusy(false); }
@@ -52,10 +42,6 @@ function useUpdateWithNewMarks(runId: string) {
   return { busy, line, update };
 }
 
-/**
- * D-308: the marks of the current book this next-book draft's pages were not drawn from, with "Update with new marks".
- * `view` is the server's check (GET .../new-marks); `onChanged` reads it again after a press.
- */
 export function NewMarksNotice({ runId, view, onChanged }: { runId: string; view: NewMarksView; onChanged: () => void }) {
   const { busy, line: status, update } = useUpdateWithNewMarks(runId);
   if (view.state === "unavailable") return <p className="adm-note adm-wb-full" role="note">New marks status is unavailable.</p>;
@@ -70,13 +56,8 @@ export function NewMarksNotice({ runId, view, onChanged }: { runId: string; view
   </div>;
 }
 
-/** The question before an approval: new marks ("Update first?") or a check that could not be read. */
 type Ask = { line: string; unavailable: boolean; confirmed: boolean };
 
-/**
- * "Approve for print" on a run's draft, at the revision the admin sees. `newMarks`: the page's own D-308 check; the
- * server checks again and answers `askUpdate` when marks arrived since, or when it cannot check (`checkUnavailable`).
- */
 export function ApproveDraft({ runId, revision, workbookPath, child, pending, newMarks = null, onMarksChanged }: {
   runId: string; revision: number; workbookPath: string; child: string; pending: number; newMarks?: NewMarksView | null; onMarksChanged?: () => void;
 }) {
@@ -84,12 +65,10 @@ export function ApproveDraft({ runId, revision, workbookPath, child, pending, ne
   const [busy, setBusy] = useState(false);
   const [askPending, setAskPending] = useState(false);
   const [ask, setAsk] = useState<Ask | null>(null);
-  /** UNI-383: the placed level the server asks for, then the words typed, kept for the questions after it. */
   const [level, setLevel] = useState<{ words: string; despiteNewMarks: boolean } | null>(null);
   const [placedLevel, setPlacedLevel] = useState<string | undefined>();
   const [errors, setErrors] = useState<string[]>([]);
   const updater = useUpdateWithNewMarks(runId);
-  /** `confirmed`: the admin already confirmed this approval before the server's question. */
   async function approve(despiteNewMarks = false, confirmed = false, typed = placedLevel) {
     if (busy || (!confirmed && !window.confirm(`Approve this version of ${child}'s workbook for print? It is stored as the workbook to print, and any later edit needs approval again.`))) return;
     setBusy(true);
@@ -105,7 +84,6 @@ export function ApproveDraft({ runId, revision, workbookPath, child, pending, ne
     } catch { setErrors([LOST]); }
     finally { setBusy(false); }
   }
-  /** After the comments question: ask first when the page already knows of new marks, or could not check them. */
   const next = () => {
     if (newMarks?.state === "new") setAsk({ line: newMarks.line, unavailable: false, confirmed: false });
     else if (newMarks?.state === "unavailable") setAsk({ line: "The new marks could not be checked", unavailable: true, confirmed: false });
@@ -137,11 +115,6 @@ export function ApproveDraft({ runId, revision, workbookPath, child, pending, ne
   </>;
 }
 
-/**
- * D-308, a next-book draft not yet approved: the new marks check, read once when the page opens and again after
- * "Update with new marks", never on the page's refresh loop (it reads the book's marks with the service key). Until it
- * answers, the approval works as before: the server checks again.
- */
 export function NextBookApproval(props: { runId: string; revision: number; workbookPath: string; child: string; pending: number }) {
   const [view, setView] = useState<NewMarksView | null>(null);
   const [reads, setReads] = useState(0);
@@ -160,10 +133,6 @@ export function NextBookApproval(props: { runId: string; revision: number; workb
   </>;
 }
 
-/**
- * UNI-408: "Approve" on a v2 book's draft. The v2 book job stores the book as a draft with its PDF and no run, so it
- * has no run page to approve it on. One confirm; the server checks again that it is a v2 draft and answers why not.
- */
 export function ApproveV2Book({ workbookId, number, child }: { workbookId: string; number: number; child: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
@@ -194,7 +163,6 @@ const MARK = {
   shipped: { label: "Mark shipped", busy: "Saving...", confirm: (n: number) => `Mark workbook ${n} shipped? The family sees it in their account, but their desk opens it only after you save its delivery receipt.` },
 } as const;
 
-/** "Mark printed" on an approved workbook, "Mark shipped" on a printed one. */
 export function MarkWorkbook({ workbookId, to, number }: { workbookId: string; to: "printed" | "shipped"; number: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

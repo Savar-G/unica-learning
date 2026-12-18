@@ -1,6 +1,3 @@
-// Level 10 placement questions for factoring fourth-degree expressions completely (topic 10-6). The child types the whole
-// product. An expression is a quadratic in x^2, or in a repeated x^2+px. The key comes from that structure. The second
-// computation knows nothing of it: it evaluates the printed expression and searches for two quadratics that multiply to it.
 import type { Answer } from "../contract";
 import { validFactoredProduct } from "../polynomial-answer";
 import { expressionFace } from "./fraction";
@@ -8,9 +5,7 @@ import { expressionOf, valueOf } from "./fraction-read";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-/** x^2 + linear·x + constant. */
 interface Quadratic { linear: number; constant: number }
-/** t^2 + middle·t + last, where t is x^2 + linear·x. */
 interface Form { linear: number; middle: number; last: number }
 interface Question { expression: string }
 interface Limits { expressions: string[] }
@@ -28,7 +23,6 @@ function readForm(expression: string): Form | null {
   const [linear, middle, last] = square ? [undefined, square[1], square[2]] : repeated ? repeated.slice(1) : [];
   if (last === undefined) return null;
   const form = { linear: coefficientOf(linear), middle: coefficientOf(middle), last: Number(last) };
-  // Writing the form back refuses 1x, +0 and leading zeros.
   const group = form.linear ? `(x^2${term(form.linear, "x")})` : "";
   const again = group ? `${group}^2${term(form.middle, group)}${signed(form.last)}` : `x^4${term(form.middle, "x^2")}${signed(form.last)}`;
   return form.last !== 0 && again === expression ? form : null;
@@ -36,17 +30,14 @@ function readForm(expression: string): Form | null {
 
 const wholeRoot = (n: number) => n >= 0 && Number.isInteger(Math.sqrt(n)) ? Math.sqrt(n) : null;
 
-/** Two quadratics with the expression as their product: from its factors in t, else as a difference of squares. */
 function quadraticsOf({ linear, middle, last }: Form): [Quadratic, Quadratic] | null {
   const spread = wholeRoot(middle ** 2 - 4 * last);
   if (spread !== null) return [{ linear, constant: (middle - spread) / 2 }, { linear, constant: (middle + spread) / 2 }];
-  // x^4 + mx^2 + c^2 = (x^2 + c)^2 - (2c - m)x^2.
   const constant = wholeRoot(last);
   const b = linear === 0 && constant !== null ? wholeRoot(2 * constant - middle) : null;
   return b && constant ? [{ linear: b, constant }, { linear: -b, constant }] : null;
 }
 
-/** The finished product, or null unless every quadratic left in it has no real root, so no child can split it further. */
 function productOf(quadratics: readonly Quadratic[], rootsOf: (quadratic: Quadratic) => number[]): string | null {
   const roots: number[] = [], whole: Quadratic[] = [];
   for (const quadratic of quadratics) {
@@ -82,7 +73,6 @@ function answerOf(expression: string): Answer | null {
 const SEARCH = 24;
 const integers = Array.from({ length: 2 * SEARCH + 1 }, (_, i) => i - SEARCH);
 
-/** The printed expression at a whole number. */
 function at(expression: string, x: number): number | null {
   const arithmetic = expression.replace(/\(([^()]+)\)\^2/g, "($1)×($1)").replace(/x\^4/g, "x×x×x×x").replace(/x\^2/g, "x×x")
     .replace(/(\d)(?=[x(])/g, "$1×").replace(/x/g, `(${x})`);
@@ -90,7 +80,6 @@ function at(expression: string, x: number): number | null {
   return value && value.bottom === BigInt(1) ? Number(value.top) : null;
 }
 
-/** The key again, by search. Two monic quartics that agree at five points are the same. */
 function searchedAnswer(expression: string): Answer | null {
   const points = [0, 1, -1, 2, -2];
   const values = points.map(x => at(expression, x));

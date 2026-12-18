@@ -1,9 +1,3 @@
-// The complete test example of the first pages (docs/first-pages.md), for a check before the switches go on: queues the
-// first pages of one finished test of a TEST family (refused for any other family), makes them here with the live deps
-// (WORKBOOK_AI_FAKE=on: the fake AI, free; --subscription: the Mac's subscription, as the worker), and writes to --out:
-// the four page images, the PDF, the sample email as text, HTML and a .eml file with the PDF attached (never sent), and
-// summary.json with what making them took. Nothing is emailed and nothing is approved, shipped or started.
-//   SUPABASE_SECRET_KEY=... WORKBOOK_AI_FAKE=on node scripts/first-pages-example.mjs --test <assessment id> --out <folder>
 import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -21,7 +15,6 @@ const key = process.env.SUPABASE_SECRET_KEY;
 if (!key) throw new Error("SUPABASE_SECRET_KEY is not set.");
 if (!process.env.WORKBOOK_AI_FAKE && !values.subscription) throw new Error("Set WORKBOOK_AI_FAKE=on, or pass --subscription: this script never uses the paid API.");
 if (values.subscription) { delete process.env.WORKBOOK_OPENROUTER_API_KEY; delete process.env.ANTHROPIC_API_KEY; }
-// Both supported modes keep profile preparation facts-only. Neither mode permits a paid profile request.
 delete process.env.PROFILE_OPENROUTER_API_KEY;
 const admin = createClient<Database>(SUPABASE_URL, key, { auth: { persistSession: false } });
 
@@ -34,7 +27,6 @@ const queued = await queueFirstPages(admin, values.test, { runner: values.subscr
 console.log("queue:", JSON.stringify(queued));
 if (queued.status === "refused") process.exit(1);
 const started = Date.now();
-// A set queued again (a retry, or a new Workbook 1 id after a capacity failure) is taken again, within its attempts.
 let outcome: Awaited<ReturnType<typeof runFirstPagesWith>>;
 do {
   outcome = await runFirstPagesWith(admin, queued.id, { subscription: !!values.subscription, timeLimitMs: 10 * 60_000, build: `example-${process.env.GIT_SHA ?? "local"}` });

@@ -61,7 +61,6 @@ function list({ mode, size }: Limits): Question[] {
   );
 }
 
-// Read the authored form and its size directly from the printed coefficients.
 const readers: Record<Mode, { pattern: RegExp; size(values: number[]): number }> = {
   nonmonic: {
     pattern: /^2x\^2-([1-9]\d*)?x-([1-9]\d*)=0$/,
@@ -146,7 +145,6 @@ export const quadraticFactor: Shape<Limits, Question> = {
     const at = (x: number) => valueOf(explicit.replaceAll("x", `(${x})`));
     const zero = at(0), one = at(1), minus = at(-1);
     if (!zero || !one || !minus || [zero, one, minus].some((v) => v.bottom !== BigInt(1))) return null;
-    // The longest root of the generated forms is twice the largest size.
     const limit = 4 * bounds.max;
     const c = Number(zero.top);
     const b = Number(one.top - minus.top) / 2;

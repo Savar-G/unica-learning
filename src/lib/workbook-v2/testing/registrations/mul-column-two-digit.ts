@@ -28,7 +28,6 @@ function partial(a: number, digit: number) {
 function reference(a: number, b: number) {
   const [tens, ones] = String(b).split("").map(Number);
   const low = a * ones, high = (a * tens) * 10;
-  // A carry arises at a place when the two numbers below it add up to at least that place.
   const carryPlaces = [10, 100, 1000, 10_000].filter(place => low % place + high % place >= place);
   const top = String(a), bottom = String(b);
   return {

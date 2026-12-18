@@ -1,7 +1,3 @@
-// Run against an empty local test database with the migrations through #425 applied.
-// Requires node-postgres: npm install --prefix /tmp/maya-window-probe pg
-// NODE_PATH=/tmp/maya-window-probe/node_modules PGHOST=127.0.0.1 PGPORT=5432 PGPASSWORD=... node supabase/tests/maya_expired_window.cjs [--fixed]
-// Baseline loads the function from 638a798. --fixed loads this PR's replacement.
 const pg = require('pg');
 const fs = require('node:fs');
 const assert = require('node:assert/strict');
@@ -15,7 +11,6 @@ const fixed=process.argv.includes('--fixed');
  const a=new pg.Client(config),b=new pg.Client(config); await a.connect();await b.connect();
  const saved=(await a.query(`select pg_get_functiondef(oid) def from pg_proc where pronamespace='public'::regnamespace and proname in ('grant_maya_minutes','_maya_minutes_used','reserve_maya_minutes_on_call')`)).rows;
  try {
-  // Only a local, empty review database. Inject the clock without changing production SQL.
   assert.equal((await a.query('select count(*)::int n from public.parents')).rows[0].n,0);
   if(fixed) await a.query(fs.readFileSync(root+'/supabase/migrations/20261102155713_current_maya_minute_window.sql','utf8'));
   else {
@@ -52,22 +47,18 @@ const fixed=process.argv.includes('--fixed');
   assert.equal(error?.message??null,fixed?'maya_minute_grant_expired':null);
   console.log(JSON.stringify({mode:fixed?'fixed':'638a798',connections:2,childLockWait:blocked,before,after,insertion:error?.message??'accepted'}));
   if (fixed) {
-   // With 1,200 seconds spent, the same full expired grant fits in the new window.
    await a.query('delete from public.maya_minute_grants where call_id=$1',[id(12)]);
    await a.query(`insert into public.maya_calls(id,parent_id,child_id,kind,question_source,workbook_id,workbook_page,workbook_question,package_id,package_hash,model,prompt_version,versions,live) values($1,$2,$3,'admin_test','workbook',gen_random_uuid(),1,1,'probe','sha256:'||repeat('0',64),'probe','probe','{}','{}')`,[id(20),p,child]);
    await a.query(`select set_config('probe.now','2026-11-09T06:40:00Z',false)`);
-   // A crashed call has a row but no settlement. It still counts after the grant wait expires.
    assert.equal((await a.query(`select public.maya_minutes_used($1,$2,'child','2026-11-02T07:00Z'::timestamptz) used`,[p,child])).rows[0].used,1800);
    const refreshed=(await a.query('select period::text,period_start from public.maya_minute_grants where call_id=$1',[id(20)])).rows[0];
    assert.equal(refreshed.period,'2026-11-02');
    assert.equal(refreshed.period_start.toISOString(),'2026-11-02T07:00:00.000Z');
    const denied=(await a.query(`select * from public.grant_maya_minutes($1,$2,$3,'child','2026-11-02',86400,600,60,'2026-11-02T07:00Z')`,[id(21),p,child])).rows[0];
    assert.equal(denied.granted,0);
-   // A new child grant cannot exceed ten minutes even with an oversized period cap.
    await a.query('delete from public.maya_calls where parent_id=$1',[p]);
    await a.query('delete from public.maya_minute_grants where parent_id=$1',[p]);
    assert.equal((await a.query(`select * from public.grant_maya_minutes($1,$2,$3,'child','2026-11-02',86400,600,60,'2026-11-02T07:00Z')`,[id(22),p,child])).rows[0].granted,600);
-   // A demo grant must also re-reserve against the current day, including legacy grants without period_start.
    await a.query(`insert into public.maya_minute_grants(call_id,parent_id,kind,period,granted_seconds,used_seconds,settled_at,created_at) values($1,$2,'parent_demo','2026-11-08',120,120,'2026-11-08T20:00Z','2026-11-08T19:00Z')`,[id(30),p]);
    await a.query(`insert into public.maya_minute_grants(call_id,parent_id,kind,period,granted_seconds,created_at) values($1,$2,'parent_demo','2026-11-09',120,'2026-11-09T06:30Z')`,[id(31),p]);
    const demoError=await a.query(`insert into public.maya_calls(id,parent_id,child_id,kind,question_source,workbook_id,workbook_page,workbook_question,package_id,package_hash,model,prompt_version,versions,live) values($1,$2,$3,'admin_test','workbook',gen_random_uuid(),1,1,'probe','sha256:'||repeat('0',64),'probe','probe','{}','{}')`,[id(31),p,child]).then(()=>null,e=>e);

@@ -1,8 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { addChildInk, applyBatch, boardPages, boardPaths, boardTargets, childInk, createScene, sameTarget, PLACEHOLDER_GLYPHS, type BoardPath, type GlyphSet, type Scene, type Target } from "@/lib/board";
-
-// Math models on the board (#318, spec #297): the model names a closed kind with bounded fields, and the core computes
-// every count, position and named part from them. These tests use only the public API.
+import { addChildInk, applyBatch, BOARD_GLYPHS, boardPages, boardPaths, boardTargets, childInk, createScene, sameTarget, type BoardPath, type GlyphSet, type Scene, type Target } from "@/lib/board";
 
 let tx = 0;
 function ok(scene: Scene, ...commands: unknown[]): Scene {
@@ -28,7 +25,6 @@ function info(scene: Scene, target: Target) {
 const has = (scene: Scene, target: Target) => boardTargets(scene).some((t) => sameTarget(t.target, target));
 const pathsFor = (scene: Scene, target: Target) => boardPaths(scene).filter((p) => p.target !== null && sameTarget(p.target, target));
 
-/** The box around some strokes, in board widths. */
 function box(paths: BoardPath[]) {
   const pts = paths.flatMap((p) => p.pts);
   if (pts.length === 0) throw new Error("no strokes");
@@ -36,10 +32,8 @@ function box(paths: BoardPath[]) {
   const ys = pts.map(([, y]) => y);
   return { left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...ys), bottom: Math.max(...ys) };
 }
-/** True when every point of the inner strokes lies inside the outer box. */
 const within = (inner: BoardPath[], outer: ReturnType<typeof box>) =>
   inner.length > 0 && inner.every((p) => p.pts.every(([x, y]) => x >= outer.left - 1e-6 && x <= outer.right + 1e-6 && y >= outer.top - 1e-6 && y <= outer.bottom + 1e-6));
-/** The box a highlight mark covers: its line plus half its width each side. */
 function highlightBox(scene: Scene, markId: string) {
   const h = boardPaths(scene).find((p) => p.objectId === markId && p.kind === "highlight")!;
   const b = box([h]);
@@ -72,7 +66,6 @@ describe("base-ten blocks: 245", () => {
     expect(flat.right - flat.left).toBeCloseTo(flat.bottom - flat.top, 6);
     expect(box(pathsFor(scene, piece("blocks", "hundred-2"))).right).toBeLessThan(rod.left);
     expect(box(pathsFor(scene, piece("blocks", "ten-4"))).right).toBeLessThan(cube.left);
-    // The rods stand in order.
     const lefts = [1, 2, 3, 4].map((i) => box(pathsFor(scene, piece("blocks", `ten-${i}`))).left);
     expect([...lefts].sort((a, b) => a - b)).toEqual(lefts);
   });
@@ -115,7 +108,6 @@ describe("arrays: 3 rows of 5", () => {
     expect(at(1, 2).top).toBeCloseTo(at(1, 1).top, 6);
     expect(at(2, 1).top).toBeGreaterThan(at(1, 1).bottom);
     expect(at(2, 1).left).toBeCloseTo(at(1, 1).left, 6);
-    // A highlight on row 2 covers its five items and none of row 1 or row 3.
     const lit = ok(scene, { op: "mark", id: "glow", target: piece("arr", "row-2"), style: "highlight" });
     const band = highlightBox(lit, "glow");
     for (let c = 1; c <= 5; c++) expect(within(pathsFor(lit, piece("arr", `item-2-${c}`)), band)).toBe(true);
@@ -136,7 +128,6 @@ describe("fraction strips", () => {
     const all = box(boardPaths(scene).filter((p) => p.objectId === "strip"));
     for (const p of parts) expect(p.right - p.left).toBeCloseTo((all.right - all.left) / 4, 6);
     for (let i = 1; i < 4; i++) expect(parts[i].left).toBeCloseTo(parts[i - 1].right, 6);
-    // The shading fills parts 1 to 3 and stops at part 4.
     const shading = pathsFor(scene, piece("strip", "shaded"));
     expect(within(shading, { ...parts[0], right: parts[2].right })).toBe(true);
     expect(box(shading).right).toBeGreaterThan(parts[2].left);
@@ -158,8 +149,7 @@ describe("fraction strips", () => {
   });
 });
 
-/** A pen with capital letters too (one stroke each), like the real stroke font the board gets later. */
-const LETTERS: GlyphSet = { name: "letters", strokes: (c) => (/^[A-Z]$/.test(c) ? [[[0.2, 0.9], [0.5, 0.1], [0.8, 0.9]]] : PLACEHOLDER_GLYPHS.strokes(c)) };
+const LETTERS: GlyphSet = { name: "letters", strokes: (c) => (/^[A-Z]$/.test(c) ? [[[0.2, 0.9], [0.5, 0.1], [0.8, 0.9]]] : BOARD_GLYPHS.strokes(c)) };
 const glyphPaths = (scene: Scene, objectId: string, glyph: string) => boardPaths(scene).filter((p) => p.objectId === objectId && p.glyph === glyph);
 const centreX = (b: ReturnType<typeof box>) => (b.left + b.right) / 2;
 const centreY = (b: ReturnType<typeof box>) => (b.top + b.bottom) / 2;
@@ -189,12 +179,10 @@ describe("geometry shapes", () => {
     expect(info(scene, piece("rect", "side-DA")).value).toBeNull();
     expect(info(scene, piece("rect", "angle-A")).value).toBe("90");
 
-    // AB is the bottom side, 4 long; BC the right side, 3 long, in the same scale.
     const ab = box(pathsFor(scene, piece("rect", "side-AB")).filter((p) => p.kind === "rule"));
     const bc = box(pathsFor(scene, piece("rect", "side-BC")).filter((p) => p.kind === "rule"));
     expect((ab.right - ab.left) / (bc.bottom - bc.top)).toBeCloseTo(4 / 3, 3);
     expect(bc.left).toBeCloseTo(ab.right, 6);
-    // Each length is written beside its own side, outside the rectangle.
     const four = box(glyphPaths(scene, "rect", "4"));
     expect(four.top).toBeGreaterThan(ab.bottom);
     expect(centreX(four)).toBeCloseTo(centreX(ab), 1);
@@ -222,7 +210,6 @@ describe("geometry shapes", () => {
     expect(refusal(createScene(), shape([{ piece: "side-AD", show: "length" }]))).toMatchObject({ code: "invalid_command", reason: expect.stringMatching(/side-AB/) });
     expect(refusal(createScene(), shape([{ piece: "angle-A", show: "length" }]))).toMatchObject({ code: "invalid_command" });
     expect(refusal(createScene(), shape([{ piece: "side-AB", show: "length" }, { piece: "side-AB", show: "unknown" }]))).toMatchObject({ code: "invalid_command" });
-    // The base 2 is fine.
     expect(info(ok(createScene(), shape([{ piece: "side-AB", show: "length" }])), piece("t", "side-AB")).value).toBe("2");
   });
 
@@ -232,14 +219,12 @@ describe("geometry shapes", () => {
     const a = box(glyphPaths(lettered, "sq", "A"));
     const ab = box(pathsFor(lettered, piece("sq", "side-AB")).filter((p) => p.kind === "rule"));
     const da = box(pathsFor(lettered, piece("sq", "side-DA")).filter((p) => p.kind === "rule"));
-    // A is the bottom-left corner: its name sits below and left of it.
     expect(a.top).toBeGreaterThan(ab.bottom - 0.01);
     expect(a.right).toBeLessThan(da.left + 0.01);
-    // The board's own font (Relief SingleLine) has letters, so a plain scene writes the names too.
     expect(boardPaths(ok(createScene(), model("sq", spec))).some((p) => p.glyph === "A")).toBe(true);
-    const plain = ok(createScene({ glyphs: PLACEHOLDER_GLYPHS }), model("sq", spec));
+    const digitsOnly: GlyphSet = { name: "digits-only", strokes: (c) => (/^[A-Za-z]$/.test(c) ? null : BOARD_GLYPHS.strokes(c)) };
+    const plain = ok(createScene({ glyphs: digitsOnly }), model("sq", spec));
     expect(boardPaths(plain).some((p) => p.glyph === "A")).toBe(false);
-    // The summary says the letter is not on the board, so Maya does not ask the child to look for it.
     expect(info(plain, piece("sq", "vertex-A")).label).toMatch(/name A is not written/);
     expect(info(lettered, piece("sq", "vertex-A")).label).not.toMatch(/not written/);
   });
@@ -273,7 +258,6 @@ describe("coordinate grids", () => {
     const b = dot(scene, "g", "point-B");
     expect((centreX(a) - yAxis) / (centreX(b) - yAxis)).toBeCloseTo(2 / 5, 2);
     expect((xAxis - centreY(a)) / (xAxis - centreY(b))).toBeCloseTo(3 / 1, 2);
-    // The axes are numbered: 6 is the last x number, 5 the last y number.
     expect(glyphPaths(scene, "g", "6").length).toBeGreaterThan(0);
     expect(centreX(box(glyphPaths(scene, "g", "6")))).toBeCloseTo(ruleOf(scene, "g", "x-axis").right, 2);
   });
@@ -297,7 +281,6 @@ describe("coordinate grids", () => {
     const grid = (points: { name: string; x: number; y: number }[]) => ({ kind: "coordinate_grid", xMin: 0, xMax: 4, yMin: 0, yMax: 4, points });
     const r = refusal(createScene(), { op: "model", id: "g", model: grid([{ name: "A", x: 1, y: 1 }, { name: "B", x: 1, y: 1 }]), place: { region: "main" } });
     expect(r.reason).toMatch(/A and B are both at \(1, 1\)/);
-    // Neighbours one cell apart keep their names clear of each other in the board's own font.
     const scene = ok(createScene(), model("g", grid([{ name: "A", x: 1, y: 1 }, { name: "B", x: 2, y: 1 }, { name: "C", x: 1, y: 2 }, { name: "D", x: 2, y: 2 }])));
     const names = ["A", "B", "C", "D"].map((n) => box(glyphPaths(scene, "g", n)));
     for (const [i, a] of names.entries())
@@ -311,7 +294,8 @@ describe("coordinate grids", () => {
     expect(name.left).toBeGreaterThan(p.left);
     expect(name.bottom).toBeLessThan(p.bottom);
     expect(info(scene, piece("g", "point-P")).label).not.toMatch(/not written/);
-    const plain = ok(createScene({ glyphs: PLACEHOLDER_GLYPHS }), model("g", { kind: "coordinate_grid", xMin: 0, xMax: 4, yMin: 0, yMax: 4, points: [{ name: "P", x: 1, y: 1 }] }));
+    const digitsOnly: GlyphSet = { name: "digits-only", strokes: (c) => (/^[A-Za-z]$/.test(c) ? null : BOARD_GLYPHS.strokes(c)) };
+    const plain = ok(createScene({ glyphs: digitsOnly }), model("g", { kind: "coordinate_grid", xMin: 0, xMax: 4, yMin: 0, yMax: 4, points: [{ name: "P", x: 1, y: 1 }] }));
     expect(info(plain, piece("g", "point-P")).label).toMatch(/name P is not written/);
   });
 });
@@ -370,7 +354,6 @@ describe("refused models", () => {
 });
 
 describe("models with the common commands", () => {
-  /** A short stroke the child draws, in board widths. */
   const scribble = (x: number, y: number) => ({ erase: false, w: 3, pts: [[x, y], [x + 0.05, y + 0.02]] as [number, number][] });
 
   it("marks, arrows, focus, remove and undo work on a model's named parts", () => {
@@ -392,18 +375,15 @@ describe("models with the common commands", () => {
   });
 
   it("keeps the child's ink: a model goes around it, and remove, undo and clear never touch it", () => {
-    // The child writes in the top-left corner, where the first model would go.
     const drawn = addChildInk(createScene(), { page: 1, stroke: scribble(0.06, 0.06), boardWidth: 800 });
     let scene = ok(drawn.scene, model("strip", { kind: "fraction_strip", parts: 3, shaded: 1 }));
     const strip = box(boardPaths(scene).filter((p) => p.objectId === "strip"));
-    // The scribble runs from (0.06, 0.06) to (0.11, 0.08): the strip keeps clear of it.
     expect(strip.left > 0.11 || strip.top > 0.08).toBe(true);
     expect(refusal(scene, { op: "remove", objectId: drawn.id })).toMatchObject({ code: "protected_ink" });
     scene = ok(scene, { op: "clear", scope: "maya_objects" });
     expect(boardPaths(scene)).toEqual([]);
     expect(childInk(scene)).toEqual([{ id: drawn.id, page: 1, stroke: scribble(0.06, 0.06), boardWidth: 800 }]);
 
-    // Maya clears a grid, the child writes where it was, and Maya tries to bring it back.
     let board = ok(createScene(), model("g", { kind: "coordinate_grid", xMin: 0, xMax: 6, yMin: 0, yMax: 5, points: [] }));
     board = ok(board, { op: "clear", scope: "maya_objects" });
     const cleared = `m${tx}`;
@@ -435,8 +415,6 @@ describe("models with the common commands", () => {
       const scene = ok(createScene(), model("big", spec));
       expect(boardPages(scene), JSON.stringify(spec)).toBe(1);
     }
-    // Each draws inside the space it takes: on an empty page it starts one cell in, and nothing pokes above or left of
-    // that (a point name at the top of a grid, a corner name), even with a pen that has letters.
     const named = [
       ...largest,
       { kind: "geometry", shape: "triangle", base: 10, height: 1, apex: 0, labels: [{ piece: "side-AB", show: "length" }] },
@@ -453,13 +431,10 @@ describe("models with the common commands", () => {
   });
 });
 
-// ---------- review fixes (#353): labels that stay readable, strict optional fields, strokes inside their space ----------
-
 const BIG_PAGE = { cols: 60, rows: 40 };
 type Box = ReturnType<typeof box>;
 const grown = (b: Box, by: number): Box => ({ left: b.left - by, right: b.right + by, top: b.top - by, bottom: b.bottom + by });
 const boxesMeet = (a: Box, b: Box) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
-/** True when the straight segment from p to q passes inside the box (sampled finely). */
 function segmentEnters(p: [number, number], q: [number, number], b: Box): boolean {
   for (let i = 0; i <= 400; i++) {
     const [x, y] = [p[0] + ((q[0] - p[0]) * i) / 400, p[1] + ((q[1] - p[1]) * i) / 400];
@@ -468,10 +443,6 @@ function segmentEnters(p: [number, number], q: [number, number], b: Box): boolea
   return false;
 }
 
-/**
- * The problems with a geometry model's labels, from its public paths: two labels that meet, a label that a line of the
- * shape runs through, or an angle label nearer another corner than its own. Empty when every label reads clearly.
- */
 function labelProblems(scene: Scene, id: string): string[] {
   const unit = 1 / scene.page.cols;
   const paths = boardPaths(scene).filter((p) => p.objectId === id);
@@ -504,10 +475,6 @@ function labelProblems(scene: Scene, id: string): string[] {
   return [...new Set(problems)];
 }
 
-/**
- * True when every stroke of a model, with its pen width, lies inside the space the board reserved for it: on an empty
- * page the model starts one cell in, and a note placed right of it and one placed below it start one cell past its edges.
- */
 function strokesInsideSpace(spec: Record<string, unknown>, glyphs?: GlyphSet): boolean {
   const scene = ok(
     createScene({ page: BIG_PAGE, glyphs }),
@@ -517,7 +484,6 @@ function strokesInsideSpace(spec: Record<string, unknown>, glyphs?: GlyphSet): b
   );
   const cells = (n: number) => n * BIG_PAGE.cols;
   const paths = boardPaths(scene);
-  // The glyph "1" starts 0.34 of a cell in from its cell's left edge and 0.1 down from its top.
   const right = cells(box(paths.filter((p) => p.objectId === "r")).left) - 0.34 - 1;
   const bottom = cells(box(paths.filter((p) => p.objectId === "b")).top) - 0.1 - 1;
   const tolerance = 0.01;
@@ -531,14 +497,12 @@ function strokesInsideSpace(spec: Record<string, unknown>, glyphs?: GlyphSet): b
     );
 }
 
-/** Every side and angle of a geometry model, labelled with a "?", or with its size when `sized`. */
 function allLabels(spec: Record<string, unknown>, sized: boolean) {
   const plain = ok(createScene(), model("probe", spec));
   return boardTargets(plain)
     .flatMap((t) => (t.target.part === "piece" && /^(side-|angle-|radius)/.test(t.target.piece) ? [t.target.piece] : []))
     .map((p) => ({ piece: p, show: sized ? (p.startsWith("angle-") ? "measure" : "length") : "unknown" }));
 }
-/** The labels of `allLabels` the code can write alone: a size that is not a whole number is refused for its own reason. */
 const writable = (base: Record<string, unknown>, labels: { piece: string; show: string }[]) =>
   labels.filter((l) => {
     const r = applyBatch(createScene(), { transactionId: "p", commands: [model("p", { ...base, labels: [l] })] });
@@ -666,7 +630,6 @@ describe("a lesson with division, columns and models on one board", () => {
     scene = ok(scene, { op: "remove", objectId: "arr" });
     expect(has(scene, whole("arr"))).toBe(false);
     for (const id of ["div", "blocks", "sum"]) expect(has(scene, whole(id))).toBe(true);
-    // No two objects draw over each other.
     const boxes = ["div", "blocks", "sum"].map((id) => box(boardPaths(scene).filter((p) => p.objectId === id)));
     boxes.forEach((a, i) => boxes.slice(i + 1).forEach((b) => expect(a.right < b.left || b.right < a.left || a.bottom < b.top || b.bottom < a.top).toBe(true)));
   });

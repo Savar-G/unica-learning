@@ -1,14 +1,3 @@
-/**
- * Copies every object from Supabase Storage bucket `curriculum-reference` to Cloudflare R2
- * with `x-amz-meta-sha256` metadata, verifies 100% of objects in R2 against SHA-256, and
- * (only when `--delete-source` is passed and 0 errors occurred) deletes the source objects
- * from Supabase Storage.
- *
- * Usage:
- *   SUPABASE_URL=... SUPABASE_SECRET_KEY=... \
- *   R2_ACCOUNT_ID=... R2_ACCESS_KEY_ID=... R2_SECRET_ACCESS_KEY=... \
- *   node scripts/migrate-curriculum-reference-to-r2.mjs [--concurrency 8] [--delete-source]
- */
 import { createClient } from "@supabase/supabase-js";
 import { parseArgs } from "node:util";
 import type { Database } from "@/lib/database";
@@ -29,7 +18,6 @@ async function listAllSupabaseObjects(
     for (const entry of entries) {
       const fullPath = prefix ? `${prefix}/${entry.name}` : entry.name;
       if (entry.id === null) {
-        // Folder entry — recurse.
         results.push(...(await listAllSupabaseObjects(db, fullPath)));
       } else {
         const mime = (entry.metadata as { mimetype?: string } | null)?.mimetype || "application/octet-stream";
@@ -130,7 +118,6 @@ async function main(): Promise<void> {
     return;
   }
 
-  // Verify every row in bank_reference_images exists in R2 before allowing any deletion.
   const refPaths = await listAllReferencedPaths(db);
   console.log(`Verifying all ${refPaths.length} bank_reference_images paths exist in R2...`);
   let missingInR2 = 0;

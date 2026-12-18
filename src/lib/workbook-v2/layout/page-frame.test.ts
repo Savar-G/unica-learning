@@ -15,7 +15,6 @@ interface Topic { code: string; title: string }
 
 const levelDocs = new URL("../../../../docs/workbook-v2-levels/", import.meta.url);
 const publishedTopics = readdirSync(levelDocs)
-  // A level with placement questions only (Level 2, UNI-383) has no topic map and prints no pages.
   .filter(name => /^level-\d+$/.test(name) && existsSync(new URL(`${name}/topic-map.json`, levelDocs)))
   .flatMap(name => (JSON.parse(readFileSync(new URL(`${name}/topic-map.json`, levelDocs), "utf8")) as { topics: Topic[] }).topics);
 const width = (line: string) => roleAdvanceWidth(line, PRINTED_ROLES.heading);

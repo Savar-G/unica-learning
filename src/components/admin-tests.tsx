@@ -1,6 +1,3 @@
-// The Tests list and one test's page (D-313, D-315): the summary tiles over the list, the test's header card, the
-// Result card with its answer bar, and the compact answers table. Server components with no JavaScript; the live
-// progress panel (admin-progress.tsx) is the page's only client part. The counts are in src/lib/admin-tests.ts.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { helpLikely, storedLevelCertainty, type Certainty, type Placement } from "@/lib/assessment";
@@ -13,13 +10,6 @@ import "./admin-tests.css";
 
 const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
-// ---------- the list ----------
-
-/**
- * The summary tiles over the tests list: started, finished, in progress, help likely and low AI confidence, for the
- * current filters. Each tile is a link that sets its filter (or clears it, when it is on). `scope`: the quiet line on
- * what was counted.
- */
 export function TestsSummaryTiles({ summary: s, filters: f, action, scope }: { summary: TestsSummary; filters: AdminFilters; action: string; scope: ReactNode }) {
   const tiles: { key: string; n: number; label: string; href: string; on: boolean; tone?: "warn" | "bad" }[] = [
     { key: "all", n: s.started, label: "Tests started", on: !f.status && !f.help && !f.flagged && !f.lowAi,
@@ -47,16 +37,12 @@ export function TestsSummaryTiles({ summary: s, filters: f, action, scope }: { s
   </section>;
 }
 
-// ---------- one test ----------
-
 const CERTAINTY: Record<Certainty, string> = { clear: "Clear", "early-sign": "Early sign" };
 
-/** The test's header card: the child, the family, grade, status, level and the key times. */
 export function TestHeaderCard({ facts }: { facts: [string, ReactNode][] }) {
   return <dl className="tst-head-card">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>;
 }
 
-/** Right, wrong, "I don't know yet" and skipped as one bar with its legend. */
 export function AnswerBar({ tally: t }: { tally: AnswerTally }) {
   if (t.total === 0) return <p className="adm-note">No answers yet.</p>;
   const parts = [
@@ -72,10 +58,6 @@ export function AnswerBar({ tally: t }: { tally: AnswerTally }) {
   </div>;
 }
 
-/**
- * The Result card: the working level, the route and how sure it is, the answer bar, the flags and the child's help
- * answer; then `certainty` (the areas and the pace) below a line.
- */
 export function ResultCard({ test: t, lines, numbers, certainty }: {
   test: Pick<TestRow, "status" | "help" | "route" | "flags"> & { placement: Placement | null }; lines: AnswerLine[]; numbers: ReadonlyMap<string, number>; certainty: ReactNode;
 }) {
@@ -112,8 +94,6 @@ export function ResultCard({ test: t, lines, numbers, certainty }: {
   </section>;
 }
 
-/** The answers in a compact table: the question, the child's answer, right or wrong, the time and what the child did.
- * The template, the standard, the level and the time on the server are sub lines. */
 export function AnswersTable({ lines, adaptive }: { lines: AnswerLine[]; adaptive: boolean }) {
   return <Table label="Answers" head={["#", "Question", "Answer", "Result", "Time", "Did"]} empty="No answers yet.">
     {lines.map((a) => {

@@ -215,7 +215,6 @@ describe("approved workbook publication", () => {
     const before = structuredClone(store.tables);
     const savedPaths = [...files.files.keys()];
 
-    // The old decision source still agrees. The new private tables have no matching authority.
     const detail = "this approved plan has no current authority to issue";
     const confirm = vi.spyOn(store, "confirmApproved").mockResolvedValue({ status: "refused", reason: detail });
     const publish = vi.spyOn(store, "publish");

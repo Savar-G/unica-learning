@@ -1,17 +1,9 @@
-// Short printed math (most printed items are shorter than a sentence marker) is matched as normalised expressions, not
-// as free text: "312 × 4", "11 × □ = 121" and "105 − 110 − 115" are found in any spacing or sign form, while a lone "2", a
-// range such as "1-20" and a form id such as "2x1" are never expressions.
-
 const BOX = "□";
 const OPS = "+−×÷";
 const TERM = `(?:\\d+|${BOX})`;
-// A number never starts or ends inside a longer number or a decimal ("4." at the end of a sentence still ends it).
 const EXPRESSION = new RegExp(`(?<!\\d)(?<!\\d[.,])${TERM}(?:\\s*[${OPS}]\\s*${TERM})+(?:\\s*=\\s*${TERM})?(?!\\d|[.,]\\d)`, "g");
 const RUN = /(?<!\d)(?<!\d[.,])\d+(?:\s*[,\-–−→]\s*\d+){2,}(?!\d|[.,]\d)/g;
 
-// One form for each sign: "*" and "/" between numbers are operators, also unspaced ("13*17", "13/17"); a spaced "x"
-// or "-" is an operator, an unspaced one ("2x1", "1-20") is not. A
-// bracket division "12) 144" or "12)144" is "144 ÷ 12".
 export function normaliseMath(text: string): string {
   return text
     .normalize("NFKC")
@@ -27,7 +19,6 @@ export function normaliseMath(text: string): string {
     .replace(/(?<=[=×÷+−]\s*)\?/g, BOX);
 }
 
-// The key of one expression: its left side, or the whole equation when the left side has a box (a missing number).
 function keyOf(expression: string): string | null {
   const compact = expression.replace(/\s+/g, "");
   const [left, right] = compact.split("=");
@@ -40,12 +31,10 @@ export function expressionKeys(text: string): string[] {
   return [...new Set(keys.filter((k): k is string => k !== null))];
 }
 
-// Every run of three or more numbers in a line, split by commas, dashes or arrows.
 export function numberRuns(text: string): number[][] {
   return [...text.normalize("NFKC").matchAll(RUN)].map((m) => m[0].split(/[^\d]+/).filter(Boolean).map(Number));
 }
 
-// Fills the boxes of a printed item with its answers, in order, so the solved (worked) form is a key too.
 export function solvedForm(printed: string, answers: readonly string[]): string | null {
   if (answers.length === 0 || !answers.every((a) => /^\d+$/.test(a))) return null;
   const parts = normaliseMath(printed).split(BOX);
@@ -54,9 +43,7 @@ export function solvedForm(printed: string, answers: readonly string[]): string 
 }
 
 export interface MathIndex {
-  // Expression key -> the page refs that print it.
   expressions: Map<string, Set<string>>;
-  // Number sequences (three numbers or more) that pages print in full, with their page ref.
   sequences: Array<{ numbers: number[]; ref: string }>;
 }
 
@@ -86,7 +73,6 @@ export interface MathHit {
   refs: ReadonlySet<string>;
 }
 
-// The printed expressions and whole printed number sequences that one line repeats.
 export function findMath(line: string, index: MathIndex): MathHit[] {
   const hits: MathHit[] = [];
   for (const key of expressionKeys(line)) {

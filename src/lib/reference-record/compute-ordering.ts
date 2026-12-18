@@ -165,7 +165,6 @@ function classifyMultiOperandOrdering(
     };
   }
 
-  // Check if grouping by any (arity - 1) operand positions forms contiguous distinct runs
   for (let varyIdx = arity - 1; varyIdx >= 0; varyIdx -= 1) {
     const runs: Array<{ key: string; items: number[][] }> = [];
     for (const seq of concrete) {

@@ -55,7 +55,6 @@ it.each([1440, 390])("keeps the Goal headline readable at %ipx", (width) => {
     const headline = card.querySelector(".report-v2-value")!;
     const { color, fontSize, fontWeight } = getComputedStyle(headline);
     const foreground = luminance(color);
-    // Happy DOM does not retain layered gradients in computed styles. Read the authored stops.
     const gradient = style.textContent?.match(/\.report-v2-placement\s*\{\s*background:\s*([^;]+);/i)?.[1];
     const stops = gradient?.match(/#[\da-f]{6}\b/gi) ?? [];
     expect(stops.length).toBeGreaterThan(0);

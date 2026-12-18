@@ -6,13 +6,11 @@ import type { ScanRecoveryBook, ScanRecoveryKind, ScanReminderDue } from "@/lib/
 
 export interface ScanMaintenanceDependencies {
   books(kind: ScanRecoveryKind, limit: number): Promise<readonly ScanRecoveryBook[]>;
-  /** The server release gate. Recheck it before each phase; no browser Boolean enters this seam. */
   allowed(parentId: string, childId?: string): Promise<boolean>;
   clocks: ScanClockStore;
   progress: ScanProgressStore;
   calendars: ScanInactivityCalendarStore;
   due(parentId: string): Promise<ScanReminderDue>;
-  /** Omit this function for recovery without delivery. One sender/transport must serve the whole run. */
   send?(parentId: string, episodeIds: readonly string[], signal?: AbortSignal): Promise<{ status: string }>;
 }
 export interface ScanMaintenanceResult {
@@ -21,11 +19,9 @@ export interface ScanMaintenanceResult {
   calendars: { workbookId: string; status: string }[];
   reminders: { parentId: string; status: string }[];
   outOfTime: boolean;
-  /** A full bounded selection is not a count of remaining database work. */
   moreMayRemain: boolean;
 }
 
-/** One bounded turn. SQL determines due time and admission; this clock controls execution only. */
 export async function runWorkbookScanMaintenance(deps: ScanMaintenanceDependencies, options: {
   limit: number; clockVersion: string; phase?: "progress" | "reminders"; time: { now(): number; endAt: number }; signal?: AbortSignal;
 }): Promise<ScanMaintenanceResult> {
@@ -70,7 +66,6 @@ export async function runWorkbookScanMaintenance(deps: ScanMaintenanceDependenci
   if (expired()) return stop();
   const clockBooks = [...new Set([...unseeded, ...due].map(r => r.workbookId))].sort();
   if (clockBooks.length) {
-    // In a test-only rollout, the global request reader can include real families. Never record their calendars.
     const allowedBooks = new Set(clockBooks);
     let fatalClockError = false;
     let clockError: unknown;
@@ -98,8 +93,6 @@ export async function runWorkbookScanMaintenance(deps: ScanMaintenanceDependenci
           if (!row || expired() || !await deps.allowed(row.parentId, row.childId) || expired()) return "unavailable";
           return await deps.clocks.record(request, calendar);
         } catch (error) {
-          // The reusable clock core records uncertain writes without throwing. This scheduler must also stop
-          // the invocation after a failed read/write, before any next family or maintenance phase.
           fatalClockError = true;
           clockError = error;
           throw error;
@@ -142,7 +135,6 @@ export async function runWorkbookScanMaintenance(deps: ScanMaintenanceDependenci
       result.reminders.push({ parentId, status: current.status === "ready" ? "none" : current.status });
       continue;
     }
-    // Send the complete current set, including siblings outside this turn's reminder-book selection.
     if (!deps.send) { result.reminders.push({ parentId, status: "delivery-off" }); continue; }
     if (!await deps.allowed(parentId, row.childId)) continue;
     if (expired()) return stop();

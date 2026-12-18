@@ -1,10 +1,5 @@
-// The v2 publish store and file store in Supabase (migration 20261127023500_workbook_v2_publish). Pass a client with the
-// secret key: allocate_v2_workbook and publish_v2_workbook are service-only, and parents and admins cannot write the
-// bucket. Both functions refuse a family outside the v2 group (public.is_v2_family: a test family, or one on
-// public.workbook_v2_families, UNI-408), as family() does here first. With `testFamiliesOnly` (the synthetic publish check,
-// /api/workbook-v2-publish), family() lets only a test family (public.test_accounts) through, never a real v2 family.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json } from "@/lib/database";
+import { toJson, type Database, type Json } from "@/lib/database";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 import { isTestAccount, isV2Family } from "@/lib/workbook-v2-family";
 import { plainCopy } from "@/lib/workbook-v2/bank/plain";
@@ -18,16 +13,13 @@ import type { AllocatePairResult, AllocateResult, Allocation, AllocationCandidat
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 const isText = (v: unknown): v is string => typeof v === "string";
 
-/** Exact worksheet operands are JSON values with shape-specific nesting. Check that copy at the RPC boundary. */
 function allocationJson(candidate: AllocationCandidate): Json {
-  // Ordinary candidates are already JSON from allocationOf. Recursive pin operands exceed toJson's type check.
   if (!candidate.allocation.approval) return candidate as unknown as Json;
   const copied = plainCopy("The allocation", candidate);
   if (!copied.ok) throw new Error(copied.problems.join("\n"));
   return copied.value as Json;
 }
 
-/** One reservation in an allocator answer. */
 function readAllocation(data: Record<string, unknown>): Allocation {
   const { parentId, childId, workbookId, workbookNumber, requestKey, inputHash, inputPath, allocatedAt, allocation } = data;
   if (![parentId, childId, workbookId, requestKey, inputHash, inputPath, allocatedAt].every(isText) || !Number.isInteger(workbookNumber) || !isObject(allocation)) {
@@ -40,14 +32,12 @@ function readAllocation(data: Record<string, unknown>): Allocation {
   };
 }
 
-/** allocate_v2_workbook's answer, checked: a change of its shape fails here, not in a caller. */
 export function allocateAnswer(data: unknown): AllocateResult {
   if (isObject(data) && data.status === "refused" && isText(data.reason)) return { status: "refused", reason: data.reason };
   if (!isObject(data) || (data.status !== "allocated" && data.status !== "existing")) throw new Error("v2 allocation: unexpected answer");
   return { status: data.status, ...readAllocation(data) };
 }
 
-/** allocate_v2_workbook_pair's answer, checked. Each volume has the shape of allocate_v2_workbook's answer. */
 export function allocatePairAnswer(data: unknown): AllocatePairResult {
   if (isObject(data) && data.status === "refused" && isText(data.reason)) return { status: "refused", reason: data.reason };
   const volume = (v: unknown, status: "allocated" | "existing"): Allocation => {
@@ -59,7 +49,6 @@ export function allocatePairAnswer(data: unknown): AllocatePairResult {
   throw new Error("v2 pair allocation: unexpected answer");
 }
 
-/** publish_v2_workbook's answer, checked. */
 export function publishAnswer(data: unknown): PublishResult {
   if (isObject(data) && data.status === "refused" && isText(data.reason)) return { status: "refused", reason: data.reason };
   if (isObject(data) && (data.status === "published" || data.status === "existing") && isText(data.workbookId) && (data.printedRevision === null || isText(data.printedRevision))) {
@@ -71,7 +60,6 @@ export function publishAnswer(data: unknown): PublishResult {
 const fontMap = (v: unknown): Record<string, string> =>
   (isObject(v) ? Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => isText(e[1]))) : {});
 
-/** A batch shares its slots across every book and page. The first failure closes admission. */
 function historyReadBatch(limit: number) {
   let active = 0;
   const waiting: (() => void)[] = [];
@@ -168,8 +156,7 @@ export function v2PublishStore(db: SupabaseClient<Database>, o: { testFamiliesOn
     },
 
     async publish(payload) {
-      // (The payload is plain JSON that contract-writer.ts builds; its type is too deep for toJson's check.)
-      const { data, error } = await db.rpc("publish_v2_workbook", { p_payload: payload as unknown as Json });
+      const { data, error } = await db.rpc("publish_v2_workbook", { p_payload: toJson(payload) });
       if (error) throw new Error(`v2 publish: ${error.message}`);
       return publishAnswer(data);
     },
@@ -206,11 +193,9 @@ export function v2PublishStore(db: SupabaseClient<Database>, o: { testFamiliesOn
   };
 }
 
-/** True for Storage's answer to a path that is taken. */
 const isTaken = (error: { message: string; statusCode?: unknown; status?: unknown }) =>
   String(error.statusCode) === "409" || error.status === 409 || /already exists|duplicate/i.test(error.message);
 
-/** The workbook bucket. A path that is taken holds the same bytes (its name is their hash), so it counts as stored. */
 export function v2Files(db: SupabaseClient<Database>): V2Storage {
   const bucket = () => db.storage.from(WORKBOOK_FILES_BUCKET);
   return {

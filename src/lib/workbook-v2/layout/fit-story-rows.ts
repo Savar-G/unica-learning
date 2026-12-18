@@ -17,7 +17,6 @@ function extendRow(region: Region, extra: number): Region {
   return region;
 }
 
-/** Keep the reference layout for short stories and retain the bank's five-line allowance for longer ones. */
 export function fitStoryRows(pages: readonly PageModel[], flows: readonly PlacedFlow[]): readonly PageModel[] {
   const extensions = new Map<PageModel, Map<string, number>>();
   for (const { page, region, ink, pieces } of flows) {

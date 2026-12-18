@@ -1,7 +1,3 @@
-// Maya's lines and board offers for B1b's place-value asks: compare, sum and tenths build (design:
-// .design/research/maya-place-value-design.md, sections 3 and 4; wordings in place-value-parts-templates.ts). Every line
-// is filled from the checked package, never from the model. placeValueLines (place-value-lines.ts) builds B1a's set and
-// hands it here for these asks; this file changes only the lines whose meaning differs. Pure TypeScript.
 import { valueText, type OperationPackage, type Place, type WorkedStep } from "@/lib/question-package";
 import { buildParts, buildValue, partsOf, partsText, type BuildOperation, type PartsOperation, type TwoPlaces } from "@/lib/question-package-place-parts";
 import { placeIndex, withCommas, WHOLE_PLACES } from "@/lib/question-package-place-value";
@@ -10,7 +6,6 @@ import type { LineId, LineOffer, PackageLines, Slots } from "./lines";
 import type { PlaceBoardOffer, PlaceValueTemplateKey } from "./place-value-lines";
 
 type Vars = Record<string, string | number>;
-/** How place-value-lines.ts makes an offer from a template; passed in, so this module does not import it at run time. */
 export type MakePlaceOffer = (line: LineId, key: PlaceValueTemplateKey, vars: Vars, extra?: Omit<LineOffer, "line" | "texts" | "key">) => LineOffer;
 
 const UNIT: Record<string, string> = {
@@ -19,17 +14,14 @@ const UNIT: Record<string, string> = {
 const ORDINAL = ["first", "second", "third", "fourth", "fifth", "sixth", "seventh"];
 const countTo = (k: number) => WHOLE_PLACES.slice(0, k + 1).join(", ");
 
-/** The words of one digit's place, for B1a's digit lines: "the thousands place is the fourth from the right". */
 function placeVars(number: number, place: Place, digit: number): Vars {
   const k = placeIndex(place);
   return { number: withCommas(number), place, unit: UNIT[place], perOne: withCommas(10 ** k), digit, count: countTo(k), ordinal: ORDINAL[k], value: withCommas(digit * 10 ** k) };
 }
 
-/** "6 is bigger than 4.", "3 is smaller than 7.", "5 and 5 are the same." */
 const compareSentence = (a: number, b: number) => (a > b ? `${a} is bigger than ${b}.` : a < b ? `${a} is smaller than ${b}.` : `${a} and ${b} are the same.`);
 const relation = (a: number, b: number) => (a > b ? ">" : a < b ? "<" : "=");
 
-/** The vars of a compare or a sum. */
 function twoVars(op: TwoPlaces): Vars {
   const p = partsOf(op);
   return {
@@ -43,19 +35,13 @@ function buildVars(op: BuildOperation): Vars {
   return { w, t, wp: `${w} ${w === 1 ? "whole" : "wholes"}`, tp: `${t} ${t === 1 ? "tenth" : "tenths"}`, answer: String(buildValue(op)) };
 }
 
-/** The compare question in words, ending with its two words: "Is the hundreds digit of 375 bigger than its tens digit? True or false?" */
 const compareAsk = (op: TwoPlaces) => `Is the ${op.place} digit of ${withCommas(op.operands[0])} bigger than its ${op.second} digit? True or false?`;
 
-/**
- * B1b's lines, laid over B1a's set (`pv`) for a compare, sum or build. `shared` is lines.ts's own set for the package,
- * for the lines whose shared wording fits ("Not quite. Let's look at this answer again.").
- */
 export function placePartsLines(pkg: OperationPackage & { operation: PartsOperation }, pv: PackageLines, shared: PackageLines, offer: MakePlaceOffer): PackageLines {
   const op = pkg.operation;
   const ex = pkg.easierExample.operation as PartsOperation;
   const steps = pkg.steps.filter((s) => s.kind !== "result");
   const answer = pkg.answer.value;
-  // A wording that says the answer as a number is left out of every line said before it stands (as B1a's `safe`).
   const safe = (offers: LineOffer[]): LineOffer[] => offers.map((o) => {
     const keep = o.texts.map((_, i) => i).filter((i) => answer.type !== "number" || !o.texts[i].includes(valueText(answer)) && !o.texts[i].includes(withCommas(answer.value)));
     return { ...o, texts: keep.map((i) => o.texts[i]), wordingIds: keep.map((i) => o.wordingIds?.[i] ?? `${o.key}#${i}`) };
@@ -73,7 +59,6 @@ export function placePartsLines(pkg: OperationPackage & { operation: PartsOperat
         offer("step.invite", "invite.place", v, at(id, 0)),
         offer("step.point", "point.place", v, at(id, 1)),
         offer("step.why", "where.place", v, at(id, 1)),
-        // No stripe and no circle in a compare: the child counts on their own page (the digits decide the word).
         offer("step.operation", "operation.place.count", v, at(id, 2)),
         offer("step.show", "show.place", { show: `The digit in the ${step.place} place is ${step.digit}.` }, at(id, 3)),
         { ...chartOpen, ...at(id, 0) },
@@ -102,7 +87,6 @@ export function placePartsLines(pkg: OperationPackage & { operation: PartsOperat
     }
     return [];
   };
-  // The last step has no H3: its H3 would be the answer.
   const resultHelp = (): LineOffer[] => {
     if (op.ask === "compare") {
       return [
@@ -140,7 +124,6 @@ export function placePartsLines(pkg: OperationPackage & { operation: PartsOperat
     if (step?.kind === "bigger") return [offer("check.not_yet", "notyet.bigger", vars, { slots: { step: id }, requires })];
     if (step?.kind === "place-worth") return [offer("check.not_yet", "notyet.worth", placeVars(op.operands[0], step.place, step.digit), { slots: { step: id }, requires })];
     if (id !== "result") return [];
-    // The targeted line for one wrong answer, by its heard slot: the two digits added (a sum), the point left out (a build).
     const targeted = (key: PlaceValueTemplateKey, heard: number): LineOffer =>
       offer("check.not_yet", key, vars, { slots: { step: "result", heard: valueText({ type: "number", value: heard }) }, requires: { answer: "wrong", step: "result", heard: valueText({ type: "number", value: heard }) } });
     if (op.ask === "sum") {
@@ -181,7 +164,6 @@ export function placePartsLines(pkg: OperationPackage & { operation: PartsOperat
     rightStep,
     notYet,
     explain: () => [],
-    // The honest close (brief lesson 10): hard, fine to stop, one next step; never the answer.
     closeUnsolved: (): LineOffer[] => [offer("close.honest", "close.hard", {})],
     answerRight: (): LineOffer[] => [offer("answer.right", answerKey, { ...vars, word: answerWord })],
     stepIds: steps.map((s) => s.id),
@@ -191,13 +173,11 @@ export function placePartsLines(pkg: OperationPackage & { operation: PartsOperat
 const chartPlace = (p: Place) => p.replace(" ", "_");
 const asCommand = (c: Record<string, unknown>) => c as unknown as Command;
 
-/** The place_chart command a B1b question's chart is: blank for a compare (no digits until the word stands). */
 export function partsChart(op: PartsOperation, id: string, place: BoardPlace): Command {
   if (op.ask === "build") return asCommand({ op: "place_chart", id, parts: [{ place: "ones", digit: String(op.operands[0]) }, { place: "tenths", digit: String(op.operands[1]) }], place });
   return asCommand({ op: "place_chart", id, number: String(op.operands[0]), ...(op.ask === "compare" && id === "question" ? { blank: true } : {}), place });
 }
 
-/** A chart command shows this B1b problem: its own number, or a build's own parts. */
 export function partsChartFits(c: Record<string, unknown>, op: PartsOperation): boolean {
   if (op.ask !== "build") return c.number === String(op.operands[0]) && c.parts === undefined;
   const parts = c.parts as { place?: unknown; digit?: unknown }[] | undefined;
@@ -205,11 +185,6 @@ export function partsChartFits(c: Record<string, unknown>, op: PartsOperation): 
     parts[0]?.place === "ones" && parts[0]?.digit === String(op.operands[0]) && parts[1]?.place === "tenths" && parts[1]?.digit === String(op.operands[1]);
 }
 
-/**
- * The board offers of a B1b question for an act: the chart; a sum's stripe and circle in the turn a line asks for them,
- * and a step's value once the child said it; a build's two stripes; and with the accepted answer, its checked marks: a
- * compare's two digits, both columns striped and "8 > 2" (screen c, approved), a build's digits, and the answer row.
- */
 export function placePartsBoardOffers(input: {
   pkg: OperationPackage & { operation: PartsOperation };
   act: string;

@@ -30,9 +30,6 @@ const { generateAttemptToken, hashAttemptToken } = await import("./token");
 type AttemptV2Row = import("./types").AttemptV2Row;
 type AttemptStartDeps = import("./start").AttemptStartDeps;
 
-// The attempt service decides where Workbook 1 starts once a test is finished and claimed (UNI-364): a parent's own test
-// when it finishes or is next read, a finished test when it is claimed. Rushed attempts (UNI-372) decide nothing here. A
-// failure never changes the test's answer. All data is invented.
 const T0 = Date.parse("2026-12-05T17:00:00.000Z");
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const OTHER_PARENT = "22222222-2222-4222-8222-222222222222";
@@ -47,7 +44,6 @@ let commits: number;
 let fail: boolean;
 let events: string[];
 
-/** The start store over the attempt store: each commit sees the attempt's row as the database would. */
 const startStore = (): WorkbookStartStore => ({
   decision: (id) => db.decision(id),
   liveSnapshot: (levelId) => db.liveSnapshot(levelId),
@@ -189,7 +185,6 @@ describe("a parent's own finished test", () => {
     expect(await read(id, { parentId: PARENT })).toMatchObject({ ok: true, view: { status: "completed" } });
     expect(events).toEqual(["workbook.v2_start_failed start"]);
     expect(await db.decision(id)).toBeNull();
-    // The next read tries again.
     fail = false;
     await read(id, { parentId: PARENT });
     expect(await db.decision(id)).toEqual({ committed: true, outcome: "written" });
@@ -228,7 +223,6 @@ describe("a parent's own finished test", () => {
     expect(events).toEqual([]);
     expect(await db.decision(id)).toBeNull();
     expect(db.rows).toEqual([]);
-    // Its full freeze lands and the level goes live: the next read commits the start sheet.
     expect(db.setStatus(LEVEL, "live")).toEqual({ ok: true });
     expect(await settleAttemptStart(unrushedStart(), await attempts.readAttempt(id)))
       .toEqual({ status: "decided", retry: false, committed: true, outcome: "written" });
@@ -292,7 +286,6 @@ describe("a finished test that is claimed", () => {
     expect(attempts.attempts.get(attempt.id)?.parentId).toBe(PARENT);
     expect(events).toEqual(["workbook.v2_start_failed read"]);
     expect(commits).toBe(0);
-    // The next read of the claimed test decides it.
     await read(attempt.id, { parentId: PARENT });
     expect(await db.decision(attempt.id)).toEqual({ committed: true, outcome: "written" });
   });

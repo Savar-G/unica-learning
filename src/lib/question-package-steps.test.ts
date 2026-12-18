@@ -2,8 +2,6 @@ import { expect, it } from "vitest";
 import { MOST_TEMPLATE_STEPS, templateSolvingSteps, templateSourceSteps } from "@/lib/question-package-steps";
 import type { QuestionPackage } from "@/lib/question-package";
 import type { TemplateSource } from "@/lib/question-package-template";
-// One stored question per template form and format the generator has printed (live workbooks, 2026-11-14): text, answer
-// regions and template checks only.
 import forms from "@/lib/question-package-steps.fixtures.json";
 
 const packages = forms as unknown as QuestionPackage[];
@@ -46,7 +44,6 @@ it("a pattern's missing term: one line per operation, innermost first, never the
 it("a missing number is found by undoing the operation it came from", () => {
   expect(templateSourceSteps(source("b", [["a", "a0"], ["b", "b0"], ["c", "a * b"]], [["a0", 173], ["b0", 5]]), "173 × ? = 865")).toEqual(["865 ÷ 173 = 5"]);
   expect(templateSourceSteps(source("b", [["a", "a0"], ["b", "b0"], ["c", "a - b"]], [["a0", 13], ["b0", 3]]), "13 − ? = 10")).toEqual(["13 − 10 = 3"]);
-  // A number the question prints is chosen, not found: no steps that undo a value to reach it.
   expect(templateSourceSteps(source("str(b)", [["t", "b * 10"]], [["b", 28]]), "Which guess is sensible: 280 or 28?")).toBeNull();
 });
 it("place value names the digit's place", () => {

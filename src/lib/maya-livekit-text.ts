@@ -1,22 +1,11 @@
-// Maya's text session inside LiveKit Agents for Node (#322): text only, with no room and no audio. LiveKit's
-// AgentSession takes the child's text turns (`session.run({ userInput })`, its test mode) and the opening
-// (`generateReply`); the agent's `llmNode` hands each turn to the text adapter (src/lib/maya-text.ts) and returns only
-// what the adapter output, which the session's `step` accepted. LiveKit never calls a model itself here: the
-// placeholder LLM below exists because AgentSession wants one, and is never asked. The voice agent (#326) keeps this
-// agent and adds speech-to-text, text-to-speech and a room.
-//
-// Server and scripts only (LiveKit's native module). Nothing in src/app imports it.
 import { ReadableStream } from "node:stream/web";
 import { initializeLogger, voice, type llm } from "@livekit/agents";
 import type { TextOutput, TextSession } from "@/lib/maya-text";
 
 let logger = false;
 
-/** A text session run through LiveKit: each call returns what reached the child and the text LiveKit carried. */
 export interface LivekitTextSession {
-  /** Maya's opening. */
   open(): Promise<{ output: TextOutput; carried: string | null }>;
-  /** One child turn. */
   say(text: string): Promise<{ output: TextOutput; carried: string | null }>;
   close(): Promise<void>;
 }
@@ -38,9 +27,7 @@ class MayaTextAgent extends voice.Agent {
     this.last = output;
     const said = output.say.join(" ");
     if (!said) {
-      // D-341, round 3: a silent turn (a thinking child) still ends LiveKit's run. With no reply at all its test run
-      // waits for one forever, and the next turn is refused as a nested run. A single space is spoken as nothing and
-      // carried as no words (take).
+      // External (LiveKit Agents): in AgentSession.run() test mode, yielding no reply hangs forever and rejects later turns, requiring a single-space sentinel.
       return new ReadableStream<string>({ start(controller) { controller.enqueue(" "); controller.close(); } });
     }
     return new ReadableStream<string>({
@@ -58,7 +45,7 @@ export async function livekitTextSession(text: TextSession): Promise<LivekitText
     logger = true;
   }
   const agent = new MayaTextAgent(text);
-  // AgentSession needs an LLM; the agent's llmNode never calls it.
+  // External (LiveKit Agents): AgentSession requires a non-null llm instance even when llmNode overrides it completely.
   const session = new voice.AgentSession({ llm: new voice.testing.FakeLLM([]) });
   let carried: string | null = null;
   session.on(voice.AgentSessionEventTypes.ConversationItemAdded, (ev) => {

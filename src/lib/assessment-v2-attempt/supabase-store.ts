@@ -1,12 +1,3 @@
-// The attempt store in Supabase (migration 20261204171000_assessment_v2_attempts). Pass a client with the secret key:
-// both tables are service-role only. Rows are read as unknown and checked here, so the store needs only the narrow
-// `from` and `rpc` seam below; answers are paged past PostgREST's cap of 1,000 rows. The answer insert and the expiry are
-// the SQL functions of migration 20261204183500_assessment_v2_atomic_ops, each one transaction under the attempt's lock,
-// and the resume-email send limit is assessment_v2_claim_resume_email (20261204193500, global window 20261204201200).
-// The facts step is the facts column (20261205020002_assessment_v2_facts.sql), read as text so a JSON null stays apart
-// from SQL null and the revision is checked as Postgres stores it; it and the result record's facts result go through
-// the one read-time bounds check (readStoredFacts, replay from the row's grade and seed). The column is written only
-// over the revision it was read at (compared as a jsonb number); the completion is guarded on the same revision.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isPlainObject as isRec } from "@/lib/input-validation";
@@ -15,7 +6,6 @@ import { InvalidAttemptData, storedPlacement } from "./stored-placement";
 import { readStoredFacts } from "./facts-record";
 import { ASSESSMENT_V2_STATUSES, type AnswerInsert, type ResumeEmailClaim, type AssessmentV2Store, type AttemptV2AnswerRow, type AttemptV2Row, type AttemptV2Status, type FactsGuard } from "./types";
 
-/** The two methods of a Supabase client the stores use: `from` reads rows as unknown, `rpc` calls the typed SQL functions. */
 export type AssessmentV2Db = Pick<SupabaseClient, "from"> & Pick<SupabaseClient<Database>, "rpc">;
 
 export const ANSWER_PAGE_ROWS = 1000;
@@ -71,7 +61,6 @@ const fail = (what: string, error: { message: string }): never => {
 };
 
 const ANSWER_REFUSALS = ["duplicate", "closed", "expired", "not_found"] as const;
-/** The answer of assessment_v2_insert_answer; anything else is a broken contract and throws. */
 function answerInsertOf(value: unknown): AnswerInsert {
   if (value === "stored") return { ok: true };
   const reason = ANSWER_REFUSALS.find((r) => r === value);
@@ -80,7 +69,6 @@ function answerInsertOf(value: unknown): AnswerInsert {
 }
 
 const RESUME_EMAIL_CLAIMS = ["allowed", "rate_limited", "expired", "closed", "not_found"] as const;
-/** The answer of assessment_v2_claim_resume_email; anything else is a broken contract and throws. */
 function resumeEmailClaimOf(value: unknown): ResumeEmailClaim {
   const claim = RESUME_EMAIL_CLAIMS.find((c) => c === value);
   if (!claim) throw new Error(`assessment v2 claim resume email: unexpected answer ${String(value)}`);
@@ -88,11 +76,9 @@ function resumeEmailClaimOf(value: unknown): ResumeEmailClaim {
 }
 
 export function supabaseAssessmentV2Store(db: AssessmentV2Db): AssessmentV2Store {
-  /** Updates an attempt still in progress whose facts column matches `facts`; true when a row changed. */
   const updateOpen = async (what: string, id: string, patch: Rec, facts: FactsGuard): Promise<boolean> => {
     const update = db.from(ATTEMPTS).update(patch).eq("id", id).eq("status", "in_progress");
-    // `facts->revision` is jsonb, so PostgREST compares it with the jsonb number sent (`eq.1`): numerically, as the
-    // decoder reads it (a stored 1.0 is 1). The text form (`->>`) would compare "1.0" with "1" and refuse every write.
+    // External (PostgREST / PostgreSQL jsonb): facts->revision performs numeric jsonb equality (matching 1.0 with 1), whereas ->> compares text and refuses writes.
     const guarded = facts === "any" ? update : facts === null ? update.is("facts", null) : update.eq("facts->revision", facts);
     const { data, error } = await guarded.select("id");
     if (error) fail(what, error);

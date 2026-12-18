@@ -42,7 +42,6 @@ describe("review display", () => {
   });
   it("groups prior comments by send and counts only open comments on badges", () => {
     const cs = [comment(), comment({ id: "p", status: "pending", batchId: null }), comment({ id: "f", status: "failed", batchId: "kept", error: "unknown" })];
-    // A failed comment stays open (with its reason), so only the applied one is history.
     expect(historyGroups(cs, [kept, made]).groups.map(g => g.send.id)).toEqual(["made"]);
     expect(pageCounts(cs, 22)).toEqual({ pending: 2, earlier: true });
     expect(commentResult(cs[2], kept)).toContain("Not applied");
@@ -66,8 +65,6 @@ describe("review display", () => {
   });
 });
 
-// UNI-407 follow-up (Greptile P2 on #1750): a voided book is locked like a printed or shipped one, so the reviewer takes no
-// comment, send or layout request. A draft or approved book stays open.
 describe("the reviewer's lock", () => {
   it("locks a printed, shipped or voided book and leaves a draft or approved book open", () => {
     expect(reviewLockLine("voided")).toBe("This workbook was voided. It cannot change. You can read its comments.");

@@ -1,6 +1,3 @@
-// One input becomes one book, or a list of problems. Everything that decides the book is in the input and in the
-// renderer's pinned program and fonts: no network, database, clock, random source or AI. The renderer is the edge: only
-// it touches files and starts a program (render/typst.ts). Every check runs before anything is returned.
 import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
@@ -29,20 +26,12 @@ import { repeatNotices, sheetItems } from "./items";
 
 export { PART_OF_BOOK, wholeBook, type BookCheckOptions } from "../checks/book-checks";
 
-/**
- * Both parts are data from a file or a store; the build reads and checks them. `whole` is given only when `snapshot` is
- * the part of a stored snapshot that one book needs, read and checked item by item against that snapshot: it is the id
- * and hash of the whole snapshot, so the book records the same snapshot as a book built from the whole file, and
- * `partHash` is the hash of the part that was checked. Any other part (a changed instruction, say) is refused.
- */
 export interface BuildInput { snapshot: unknown; book: unknown; whole?: { id: string; hash: string; partHash: string } }
 
-/** What made a book. A replay compares it. */
 export type BookRecord = Renderer["identity"] & {
   bookId: string;
   engine: string;
   snapshot: { id: string; hash: string };
-  /** Covers the hash of the snapshot and the book request. */
   inputHash: string;
 };
 
@@ -52,16 +41,10 @@ export interface BuiltBook {
   pdf: Uint8Array;
   pages: { model: PageModel; image: Uint8Array }[];
   positions: Position[];
-  /** Every printed question with its answer. */
   items: BookItem[];
-  /** What a person should know of a book that is good: the rows that had to repeat a question. */
   notices: string[];
 }
 
-/**
- * A book that stops: its problems in plain words, and the findings when a check of its pages stopped it (each names its
- * check, sheet, page and slot, and the problems are these findings in plain words).
- */
 export type BuildResult = BuiltBook | { status: "failed"; problems: string[]; findings?: BookFinding[] };
 
 const failed = (problems: string[], findings: readonly BookFinding[] = []): BuildResult =>
@@ -77,7 +60,6 @@ async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ 
   }
 }
 
-/** What a book prints, before a typesetter draws it. */
 export interface BookPlan {
   ok: true;
   levelFiveLayout?: true;
@@ -87,18 +69,12 @@ export interface BookPlan {
   items: BookItem[];
   pages: PageModel[];
   notices: string[];
-  /** What the three checks of each book read of the input: the snapshot, the sheets in printed order, and the history. */
   source: { snapshot: Snapshot; sheets: CheckedSheet[]; history: BookHistory | null; dayPlan?: DayPlan };
 }
 
-/** A plan that stops has its problems in plain words and, when its pages were made, the findings that name each place. */
 type Stopped = { ok: false; problems: string[]; findings?: BookFinding[] };
 type PagePlan = { ok: true; pages: PageModel[] } | Stopped;
 
-/**
- * The checks of `planPages` that read made pages, as findings that name their check, sheet, page and slot: the second
- * computation of each answer, the rules of each page, and the time log of the first page of each day.
- */
 function pageFindings(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary, startsDay: (page: PageModel) => boolean): BookFinding[] {
   const found: BookFinding[] = [];
   const placeOf = itemPlaces(pages, items);
@@ -117,7 +93,6 @@ function pageFindings(pages: readonly PageModel[], items: readonly BookItem[], s
   return found;
 }
 
-/** An answer of a wrong form, as a finding of the source check at the place that its question has on the page. */
 function answerFormFindings(sheets: readonly PlannedSheet[], shapes: ShapeLibrary): BookFinding[] {
   const found: BookFinding[] = [];
   for (const { sheet, items } of sheets) {
@@ -131,7 +106,6 @@ function answerFormFindings(sheets: readonly PlannedSheet[], shapes: ShapeLibrar
   return found;
 }
 
-/** The page models of some sheets with their questions, with every check that needs no drawing. `sides` are the sides to look at. */
 export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary, sides: readonly Side[] = ["front", "back"]): PagePlan {
   const items = sheets.flatMap((s) => s.items);
   const formless = checkAnswerForms(items, shapes);
@@ -153,10 +127,6 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
   return { ok: false, problems, findings: pageFindings(pages, items, shapes, wantsLog) };
 }
 
-/**
- * The questions and the page models of a book, with every check that needs no drawing. `sealedProofSides` replans a book
- * the native publisher already made (SnapshotOptions); a plan of a new book leaves it out.
- */
 export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {}): BookPlan | Stopped {
   const stop = (problems: string[]) => ({ ok: false as const, problems });
   const bank = validateSnapshot(input.snapshot, shapes, templates, { sealedProofSides });
@@ -212,28 +182,15 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   };
 }
 
-/**
- * The rules of a whole book that need no drawing, as findings: its page count with the cover, the order of its sheets and
- * its days at `pagesPerDay`. A caller that publishes refuses a book with any before it writes anything; the build checks
- * them again with the drawing.
- */
 export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: import("../assemble/physical-schedule").Volume): BookFinding[] {
   const { snapshot, sheets, dayPlan } = plan.source;
   return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume })];
 }
 
-/** What the three checks of each book read of a planned book and its drawing. */
 export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCheckOptions, shapes: ShapeLibrary = SHAPES): BookCheckInput {
   return { ...plan.source, items: plan.items, pages: plan.pages, drawn, shapes, ...options };
 }
 
-/**
- * The book of an input, or every problem. Every check that needs no drawing runs first; then the three checks of each
- * book (source, layout, level) stop a wrong book. `checks` says what the input is: a whole planned book with its pages a
- * day (`wholeBook`), whose page count, order and days are checked too, or, only for fixtures and tests, a part of a book
- * (`PART_OF_BOOK`). There is no default: a caller that publishes must say that its book is whole. `sealedProofSides`
- * rebuilds a book the native publisher already made (replay.ts, `STORED_BOOK`); a new book leaves it out.
- */
 export async function buildBook(
   input: BuildInput, renderer: Renderer, checks: BookCheckOptions, shapes: ShapeLibrary = SHAPES,
   { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {},

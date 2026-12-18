@@ -14,7 +14,6 @@ const run = promisify(execFile);
 it.skipIf(process.env.SKIP_CHROMIUM_TESTS === "1")("generates and teaches all five missing factors from their printed products", async () => {
   const out = await mkdtemp(join(tmpdir(), "unica-maya-printed-"));
   try {
-    // The public fake CLI calls generateWorkbook with the real strict fit. A fit stub selects different questions.
     await run(process.execPath, ["scripts/workbook-samples.mjs", "--fake", "--no-store", "--check-only",
       "--levels", "U16", "--days", "1,5,10", "--concurrency", "3", "--out", out], {
       env: { ...process.env, WORKBOOK_SAMPLE_ID: "17fc5da1-2442-488a-a450-611a471e73e6" }, maxBuffer: 2_000_000,

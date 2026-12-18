@@ -1,25 +1,18 @@
-/* The parent dashboard's frame (#551, #1024): a white sidebar with only the logo and the tabs, one header (the top bar on a
-   laptop; the sticky top of the page on a phone), and the page centred at about 1040 px. Type follows DESIGN.md: light
-   Geist page titles and Geist Mono labels, with colour for meaning: orange for scan actions, green for done, blue for
-   learning, amber for needs help. Below 900 px the tabs are a bottom bar. */
 .pd-shell.look-root { --pd-side: 248px; --pd-col: 1040px; --pd-shadow: 0 1px 2px rgba(17, 17, 17, 0.04), 0 6px 20px rgba(17, 17, 17, 0.06); display: grid; grid-template-columns: var(--pd-side) minmax(0, 1fr); min-height: 100dvh; background: #fff; }
 .pd-side { position: sticky; top: 0; align-self: start; height: 100dvh; overflow-y: auto; display: flex; flex-direction: column; gap: 18px; padding: 22px 16px; border-right: 1px solid var(--line); background: #fff; }
 .pd-side .logo, .pd-top .logo { font: var(--parent-item-weight) 19px/1 var(--sans); letter-spacing: -0.03em; text-decoration: none; display: inline-flex; align-items: baseline; gap: 1px; color: var(--ink); }
 .pd-side .logo { padding: 0 8px; }
 .pd-side .logo b, .pd-top .logo b { display: inline-block; width: 0.36em; height: 0.36em; background: var(--accent); margin-left: 2px; }
 
-/* The header: the child's name on the left and the desk and the child pill on the right. */
 .pd-top { width: min(100%, var(--pd-col)); margin: 0 auto; padding: 28px clamp(24px, 3.5vw, 56px) 0; }
 .pd-top-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .pd-top .logo, .pd-top-feedback { display: none; }
 .pd-top-name { margin: 0; min-width: 0; font: var(--parent-title-weight) 32px/1.1 var(--sans); letter-spacing: -0.035em; color: var(--ink); overflow-wrap: anywhere; }
 .pd-top-acts { display: flex; align-items: center; gap: 10px; margin-left: auto; flex: none; }
 .pd-top-empty { display: none; }
-/* The phone's tab links (a child whose tabs are only Assessment and Account): the sidebar holds those tabs on a laptop. */
 .pd-top-links { display: flex; flex-wrap: wrap; gap: 0 14px; width: 100%; }
 @media (min-width: 900px) { .pd-top-links { display: none; } }
 
-/* The child pill: the avatar and the name. Several children: it opens the switcher (a plain list, so it works without JavaScript). */
 .pd-kid { display: inline-flex; align-items: center; gap: 7px; min-width: 0; padding: 5px 10px 5px 5px; border-radius: 999px; background: var(--soft); font: var(--parent-control-weight) 14px/1 var(--sans); color: var(--ink); }
 .pd-kid-av { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--sun); font: var(--parent-item-weight) 12px/1 var(--sans); }
 .pd-kid b { min-width: 0; max-width: 14ch; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--parent-item-weight); }
@@ -35,15 +28,12 @@
 .pd-switch-list a:hover { background: var(--soft); }
 .pd-switch-list a[aria-current="true"] { background: var(--soft); }
 
-/* Open the desk: a small outline button, never a bar. */
 .pd-desk-form { margin: 0; flex: none; }
 .pd-desk { display: inline-flex; align-items: center; justify-content: center; gap: 5px; min-height: 36px; padding: 0 14px; border: 1.5px solid #b8b3aa; border-radius: 999px; background: #fff; color: var(--ink); font: var(--parent-control-weight) 13px/1 var(--sans); white-space: nowrap; text-decoration: none; cursor: pointer; }
 .pd-desk:hover { border-color: var(--ink); }
 .pd-desk:focus-visible { outline: 2px solid var(--sky); outline-offset: 2px; }
 
-/* The Overview's first line: the child's name and the desk. A laptop's top bar shows both, so there the row keeps only its h1,
-   clipped for screen readers, and its desk is not shown at all (display: none, so it is not focusable either): one desk
-   button per page at every width. */
+/* External (Screen readers / focus order): display: none removes duplicate button from tab order while visually hidden h1 stays readable. */
 .pd-name-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 [data-look="warm"] .pd-main .support-page .pd-name-row h1 { margin: 0; min-width: 0; font: var(--parent-title-weight) 30px/1.1 var(--sans); letter-spacing: -0.035em; overflow-wrap: anywhere; }
 @media (min-width: 900px) {
@@ -51,14 +41,12 @@
   [data-look="warm"] .pd-main .support-page .pd-name-row h1 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 }
 
-/* The tabs */
 .pd-nav { display: grid; gap: 2px; }
 .pd-nav a { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 0 10px; border-radius: 8px; color: var(--ink-2); text-decoration: none; font-size: 15px; }
 .pd-nav a:hover { background: var(--soft); color: var(--ink); }
 .pd-nav a[aria-current="page"] { background: var(--soft); color: var(--ink); font-weight: var(--parent-control-weight); }
 .pd-nav svg, .pd-bar svg, .pd-sheet svg { flex: none; }
 
-/* The page inside the frame: the site's nav gives way to the sidebar. */
 .pd-main { min-width: 0; display: flex; flex-direction: column; }
 .pd-main > .support-root { flex: 1; min-height: 0; }
 .pd-main .support-root > .nav { display: none; }
@@ -66,20 +54,14 @@
 .pd-main .support-page.support-wide { width: min(100%, var(--pd-col)); }
 [data-look="warm"] .pd-main .support-page h1 { font-size: var(--parent-title-size); font-weight: var(--parent-title-weight); letter-spacing: -0.035em; }
 .pd-main .acct-alert + .acct-kids, .pd-main h1 + .acct-kids { margin-top: 28px; }
-/* Quiet panels for workbook answers and account details. */
 .pd-shell .pd-main .support-page :is(.pw-card, .pd-plans .acct-plan, .acd-child, .acct-referral) { border: 1px solid var(--line); border-radius: 10px; background: var(--soft); }
 .pd-shell .pd-main .support-page :is(.acct-card, .acct-kid.acct-plan, .ps-table-wrap, .rpt-call):not(.acct-goal, .acct-phone):not(.pd-plans .acct-plan, .acct-referral) { border: 0; border-radius: 20px; background: #fff; box-shadow: var(--pd-shadow); }
-/* Two cards keep their own tint (support.css): the light-yellow goal and the grey phone note; only the corners match. */
 .pd-shell .pd-main .support-page :is(.acct-goal, .acct-phone) { border-radius: 20px; }
 .support-page .pd-links { list-style: none; margin: 28px 0 24px; padding: 0; border-top: 1px solid var(--line-soft); }
 .support-page .pd-links li { margin: 0; border-bottom: 1px solid var(--line-soft); }
 .pd-links a { display: flex; align-items: center; min-height: 52px; color: var(--ink); text-decoration: none; }
 .pd-links a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
-/* The Assessment tab (#552): round r544, set 1, option B. Savar has not chosen yet: another option changes these rules and
-   src/components/parent-assessment.tsx, nothing else. The column beside the report keeps the action in view at every
-   scroll depth: the action part never scrolls, and the rest of the column scrolls under it (.pd-rail-more). Below 1280 px,
-   or in a window too short for the column, it falls under the report and its button is fixed at the bottom. */
 .support-page .pd-sub { margin: 8px 0 0; color: var(--ink-2); font-size: 15px; }
 .pd-split { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 32px; align-items: start; margin-top: 28px; }
 .pd-split-main { min-width: 0; container-type: inline-size; display: grid; gap: 20px; }
@@ -117,9 +99,7 @@
 .pd-tests a[aria-current="page"] { font-weight: 500; }
 .pd-tests a[aria-current="page"] span { font: 400 12px/1.3 var(--sans); color: var(--ink-2); }
 .pd-new-test { width: 100%; justify-content: center; }
-/* The report's own title stays the small line it is on the report page: the frame's page heading is the h1 above. */
 [data-look="warm"] .pd-main .support-page .rpt-head h1 { margin: 6px 0 0; font: 400 12.5px/1.3 var(--sans); letter-spacing: 0.06em; }
-/* The report in the narrower column stacks its rows, as it does on a tablet. */
 .pd-split-main .rpt-head { grid-template-columns: 1fr; gap: 20px; }
 .pd-split-main .rpt-row { grid-template-columns: 1fr; }
 .support-page .pd-split-main .rpt .rpt-row-h p { max-width: none; }
@@ -131,12 +111,8 @@
   .pd-split { grid-template-columns: minmax(0, 1fr); gap: 24px; }
   .pd-split-rail { position: static; max-height: none; padding: 0; }
   .pd-rail-more { overflow: visible; padding: 0; margin: 0; }
-  /* Before the report the action comes first. */
   .pd-split-start .pd-split-rail { order: -1; }
-  /* --ck-space: the room the cookie choice takes at the bottom while it is open (cookie-consent.tsx). The button sits
-     above it, so neither covers the other, and the page leaves room for both. */
   .pd-split:has(.pd-go) { padding-bottom: calc(112px + env(safe-area-inset-bottom) + var(--ck-space, 0px)); }
-  /* A message in the fixed part makes it taller. */
   .pd-split:has(.pd-go .rpt-next-note) { padding-bottom: calc(260px + env(safe-area-inset-bottom) + var(--ck-space, 0px)); }
   .pd-go { position: fixed; z-index: 35; left: var(--pd-side); right: 0; bottom: var(--ck-space, 0px); display: grid; gap: 6px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: #fff; border-top: 1px solid var(--line); }
   body:has([data-cookie-banner]) .pd-go { padding-bottom: 12px; border-bottom: 1px solid var(--line); }
@@ -148,7 +124,6 @@
   .pd-go-status { display: block; }
 }
 
-/* The family delete on the Account tab (#556): at the foot of the page, and red only on the final button. */
 .support-page .pd-delete { margin-top: 56px; padding-top: 28px; border-top: 1px solid var(--line-soft); }
 .support-page .pd-delete h2 { margin-top: 0; font-size: 22px; }
 .support-page .pd-delete h3 { margin: 24px 0 8px; font: 500 16px/1.3 var(--sans); }
@@ -163,7 +138,6 @@
 .support-page .pd-delete-ask .acct-alert { margin-bottom: 16px; }
 .support-page .pd-delete-sent { margin: 0 0 20px; overflow-wrap: anywhere; }
 
-/* The phone */
 .pd-bar { display: none; }
 
 @media (max-width: 899px) {
@@ -176,9 +150,7 @@
   .pd-top-acts { gap: 8px; flex: 0 1 auto; }
   .pd-top .pd-desk { min-height: 34px; padding: 0 11px; font-size: 12.5px; }
   .pd-top .pd-kid b { max-width: 9ch; }
-  /* Feedback stays one tap away in the page footer; the header has no room for it beside the desk and the pill. */
   .pd-top-feedback { display: none; }
-  /* The Overview has the desk on the name's own line (the shell sets the class from the address, see overviewDesk). */
   .pd-name-desk .pd-top :is(.pd-desk-form, a.pd-desk) { display: none; }
   .pd-top-empty { display: block; }
   .pd-top-links { padding-top: 2px; }
@@ -191,7 +163,6 @@
   .pd-bar a, .pd-bar button { display: grid; justify-items: center; align-content: start; gap: 3px; min-height: 52px; padding: 6px 2px 0; border: 0; background: none; color: var(--ink-2); text-decoration: none; font: 500 11.5px/1.15 var(--sans); text-align: center; border-radius: 10px; cursor: pointer; }
   .pd-bar a[aria-current="page"], .pd-bar button.is-current { color: var(--ink); font-weight: var(--parent-control-weight); }
   .pd-bar button[aria-expanded="true"] { color: var(--ink); background: var(--soft); }
-  /* The cookie choice sits at the bottom of the page until it is answered. */
   body:has([data-cookie-banner]) .pd-bar { display: none; }
 
   .pd-scrim { position: fixed; inset: 0; z-index: 41; background: rgba(12, 12, 14, 0.32); }
@@ -202,7 +173,6 @@
   .pd-sheet a[aria-current="page"] { font-weight: var(--parent-control-weight); background: var(--soft); }
 }
 
-/* The Account tab's billing (#554) */
 .support-page .pd-plans { margin: 12px 0 0; }
 .pd-plans .acct-plan > div > b, [data-look="warm"] .pd-main .acd-child h3 { font-size: var(--parent-body-size); font-weight: var(--parent-item-weight); letter-spacing: normal; }
 .support-page .pd-invoices { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--line-soft); }

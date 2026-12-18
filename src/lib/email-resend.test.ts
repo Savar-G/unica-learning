@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { EmailMessage } from "@/lib/email-delivery";
 import { resendConfigProblem, resendFrom, resendTransport } from "@/lib/email-resend";
 
-// The Resend adapter of the mail transport (#149): how each answer from Resend is classified. The network is a stub
-// that records each request and answers as told.
 vi.mock("server-only", () => ({}));
 
 const toParent: EmailMessage = {

@@ -1,6 +1,3 @@
-// The desk's icons (#301, D-184): a 24 px grid, drawn with a 1.8 px line, and Maya's picture. Shared by the desk and
-// its board (#320).
-
 const ICONS = {
   home: <><path d="M4 11 12 4l8 7" /><path d="M6 9.5V20h12V9.5" /></>,
   book: <><path d="M12 6.5C10 5 7 4.5 4 5v13c3-.5 6 0 8 1.5 2-1.5 5-2 8-1.5V5c-3-.5-6 0-8 1.5Z" /><path d="M12 6.5v13" /></>,
@@ -27,9 +24,7 @@ export function Icon({ name, size = 22 }: { name: keyof typeof ICONS; size?: num
   );
 }
 
-/** Maya's picture, from the FigJam board (102:122). */
 export function Avatar({ size }: { size: number }) {
-  // A small fixed picture; the image optimizer adds nothing here.
   // eslint-disable-next-line @next/next/no-img-element
   return <img className="desk-avatar" src="/desk/maya.webp" alt="" width={size} height={size} />;
 }

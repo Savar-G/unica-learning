@@ -19,10 +19,6 @@ import { answerLines, type AnswerRecord } from "@/lib/admin-view";
 import { storedBoard } from "@/lib/strokes";
 import { openMode } from "@/lib/whiteboard";
 
-// Back and change an answer (#249, #250) through the test attempt module, against the in-memory store with the clock
-// passed in. The child can change an answered question of the open section (stage 1 until its lock routes the test,
-// #253, then stage 2 until the test moves on). The change overwrites the answer: the report scores the final answer.
-// Asha, grade 4 in BC: stage 1 has 18 questions, and seed 7 gives a test of 42 questions when every answer is right.
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
 const HOUR = 60 * MINUTE;
@@ -35,10 +31,8 @@ const ASHA = { grade: 4, province: "BC" } as const;
 type Script = (q: Question, index: number) => boolean;
 const allRight: Script = () => true;
 
-/** A wrong answer the module takes for the question: another choice, or a number. */
 const wrongTo = (q: Question) => (q.format === "choice" ? q.choices!.find((c) => c !== q.answer)! : "9999");
 
-/** The answers a scripted child gives to the first `count` questions of a stored test, 20 seconds each. */
 function answersOf(test: StoredTest, count: number, script: Script = allRight): Submission[] {
   let session = restoreSession(test, []);
   const answers: Submission[] = [];
@@ -50,7 +44,6 @@ function answersOf(test: StoredTest, count: number, script: Script = allRight): 
   return answers;
 }
 
-/** Asha's open test (seed 7 unless given), started at T0, with the first `answered` answers in; the last one at T0 + 1 hour. */
 function openTest(answered: number, { seed = 7, script = allRight }: { seed?: number; script?: Script } = {}): MemoryTest {
   const test = beforeThirdStage(storedTest(createSession(ASHA, seed)));
   const at = answered ? { lastAnswerAt: T0 + HOUR, resumeUntil: T0 + HOUR + DAY } : {};
@@ -59,23 +52,18 @@ function openTest(answered: number, { seed = 7, script = allRight }: { seed?: nu
 
 const family = (test: MemoryTest) => memoryAttemptStore({ children: [{ id: C1, parentId: P1, ...ASHA }], tests: [test] });
 
-/** The question at a place of the stored test, on its route. */
 const at = (row: MemoryTest, position: number): Question => {
   const session = restoreSession(row.test, row.answers, row.route ?? null);
   return [...session.stage1, ...(session.route ? session.stage2[session.route] : [])][position];
 };
-/** The question the child answers next. */
 const current = (row: MemoryTest) => nextQuestion(restoreSession(row.test, row.answers, row.route ?? null))!;
 
-/** A revisit of the question at `position` that sends `response` after `timeMs`, with an unchanged board. */
 const revisit = (row: MemoryTest, position: number, response: string, more: Partial<ChangeInput> = {}): ChangeInput =>
   ({ questionId: at(row, position).id, response, timeMs: 4 * SECOND, work: { png: null, text: "" }, workChanged: false, ...more });
 
-/** What the child did in one visit: answer changes, read-aloud uses, time away. */
 const events = (changes: [string, number][], read: number[] = [], away = { count: 0, ms: 0 }): AnswerEvents =>
   ({ changes: changes.map(([value, atMs]) => ({ value, atMs })), readAloud: { count: read.length, atMs: read }, away });
 
-/** A small PNG drawing: the PNG signature and one byte. */
 const DRAWING = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x01]);
 const OTHER_DRAWING = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x02]);
 const STROKES = JSON.stringify({ v: 1, w: 400, h: 300, ms: 900, events: [] });
@@ -91,12 +79,10 @@ describe("changing an answer in the open section", () => {
     expect(result).toMatchObject({ ok: true, step: { status: "question", number: 6 } });
     expect(memory.tests[0].answers).toHaveLength(5);
     expect(memory.tests[0].answers[2]).toMatchObject({ questionId: q.id, response: wrongTo(q), correct: false, timeMs: 24 * SECOND });
-    // The test goes on where it was: the next question is still the sixth.
     expect(await nextStep(memory.store, P1, "a1", T0 + 2 * HOUR)).toMatchObject({ ok: true, step: { number: 6, question: { id: at(memory.tests[0], 5).id } } });
   });
 
   it("a wrong answer changed to the right one is right; the finish scores the final answers", async () => {
-    // Every answer right except stage 2's last one: stage 2 stays open until the finish.
     const row = openTest(42, { script: (_, i) => i !== 41 });
     const memory = family(row);
     const q = at(row, 41);
@@ -126,7 +112,6 @@ describe("changing an answer in the open section", () => {
     const row = openTest(42);
     const memory = family(row);
     const q = at(row, 30);
-    // Three days after the last answer: a test with every main answer in never runs out of time.
     const now = T0 + 3 * DAY;
     expect(await changeAnswer(memory.store, P1, "a1", revisit(row, 30, wrongTo(q)), now)).toMatchObject({ ok: true });
     expect(memory.tests[0]).toMatchObject({ status: "in_progress", resumeUntil: T0 + HOUR + DAY });
@@ -167,13 +152,10 @@ describe("a change the module refuses", () => {
     const q = at(memory.tests[0], 4);
     expect(await changeAnswer(memory.store, P1, "a1", revisit(memory.tests[0], 4, wrongTo(q)), T0 + 2 * HOUR)).toMatchObject({ ok: false, error: "conflict" });
     expect(memory.tests[0].answers[4]).toMatchObject({ response: q.answer });
-    // Stage 2 is the open section: its answers change.
     expect(await changeAnswer(memory.store, P1, "a1", revisit(memory.tests[0], 19, wrongTo(at(memory.tests[0], 19))), T0 + 2 * HOUR)).toMatchObject({ ok: true });
   });
 
   it("for a stage 2 question once the test is finished, also when an area was an early sign", async () => {
-    // Seed 1, first answer wrong: an area is an early sign. D-145: "Done checking" on the stage 2 grid offers nothing
-    // and writes nothing; stage 2 stays open until the finish, which closes it.
     const row = openTest(42, { seed: 1, script: (_, i) => i !== 0 });
     const memory = family(row);
     expect(await doneChecking(memory.store, P1, "a1", "stage2", T0 + 2 * HOUR)).toEqual({ ok: true, step: { status: "complete", total: 42 } });
@@ -186,7 +168,6 @@ describe("a change the module refuses", () => {
 
   it("a response that does not fit the question is invalid, and stores nothing", async () => {
     const memory = family(openTest(5));
-    // Question 3 is a choice question.
     for (const response of ["not a choice", ""]) {
       expect(await changeAnswer(memory.store, P1, "a1", revisit(memory.tests[0], 2, response), T0 + 2 * HOUR)).toEqual({ ok: false, error: "invalid" });
     }
@@ -228,7 +209,6 @@ describe("the step carries the open section's answered questions, for Back (#249
     const routed = family(openTest(20));
     expect(await nextStep(routed.store, P1, "a1", T0 + 2 * HOUR)).toMatchObject({ ok: true, step: { number: 21, answered: [{ number: 19 }, { number: 20 }] } });
     for (const answered of [0, 18]) {
-      // #253: with 18 answers, stage 1 is locked (its route is stored): the first question of stage 2.
       const memory = family({ ...openTest(answered), ...(answered && { route: "up" as const }) });
       const result = await nextStep(memory.store, P1, "a1", T0 + 2 * HOUR);
       expect(result.ok && result.step.status === "question" && result.step.answered).toBeFalsy();
@@ -249,7 +229,6 @@ describe("the step carries the work of the open section's answered questions, so
   const recording = { v: 1, width: 812, height: 640, events: [{ kind: "stroke", erase: false, w: 3.2, pts: [[0.1, 0.2, 400], [0.15, 0.25, 480]] }] };
   const other = { v: 1, width: 600, height: 400, events: [{ kind: "stroke", erase: false, w: 3.2, pts: [[0.5, 0.5, 100]] }] };
 
-  /** Asha's test with 2 answers in, then question 3 answered with `work`. */
   async function answered(work: AnswerInput["work"]) {
     const memory = family(openTest(2));
     const q = current(memory.tests[0]);
@@ -287,7 +266,6 @@ describe("the step carries the work of the open section's answered questions, so
   });
 
   it("the \"Check your answers\" grid (#253) carries the work too, so a grid tap opens the board at once", async () => {
-    // Asha's last stage 1 answer (question 18) comes with work: the step is the stage 1 grid.
     const memory = family(openTest(17));
     const q = current(memory.tests[0]);
     const input: AnswerInput = { questionId: q.id, response: q.answer, timeMs: 20_000, work: { png: DRAWING, text: "9 + 9", strokes: JSON.stringify(recording) } };
@@ -311,7 +289,6 @@ describe("the step carries the work of the open section's answered questions, so
       const stored = (await stepAt(memory, T0 + 2 * HOUR)).answered?.[2].work;
       return openMode(storedBoard(stored ?? {}, 0), true);
     };
-    // A drawing with no strokes cannot be shown, so its board would be empty in Draw: Type shows the typed working.
     expect(await modeOf({ png: DRAWING, text: "3 + 4" })).toBe("type");
     expect(await modeOf({ png: null, text: "3 + 4" })).toBe("type");
     expect(await modeOf({ png: DRAWING, text: "3 + 4", strokes: JSON.stringify(recording) })).toBe("draw");
@@ -368,7 +345,6 @@ describe("a typed-only change on a board that opened empty keeps the stored draw
     const memory = family(openTest(2));
     const q = current(memory.tests[0]);
     await answerQuestion(memory.store, P1, "a1", { questionId: q.id, response: q.answer, timeMs: 20_000, work: { png: DRAWING, text: "" } }, T0 + HOUR + MINUTE);
-    // The typed-only change waits at its guarded update while the other tab stores a new drawing and removes the old one.
     let reached!: () => void;
     const atWrite = new Promise<void>((r) => { reached = r; });
     let release!: () => void;
@@ -396,12 +372,10 @@ describe("a typed-only change on a board that opened empty keeps the stored draw
 });
 
 describe("the admin test page shows the final work of a changed answer (#252)", () => {
-  /** An answer as the admin page reads its row of public.answers: the columns the Supabase adapter writes. */
   const record = (a: MemoryAnswer, position: number): AnswerRecord => ({
     position, question_id: a.questionId, response: a.response, correct: a.correct ?? false, misconception: a.misconception ?? null,
     time_ms: a.timeMs, work_required: a.workRequired ?? false, work_path: a.workPath ?? null, work_text: a.workText ?? null,
   });
-  /** The answer lines the admin test page shows (src/app/(product)/admin/assessments/[id]/page.tsx). */
   const adminLines = (row: MemoryTest) => answerLines(row.test, row.answers.map(record), []);
 
   it("a change with new work shows the new drawing and typed working; an erase shows none", async () => {
@@ -425,7 +399,6 @@ describe("the admin test page shows the final work of a changed answer (#252)", 
 });
 
 describe("the timeline of a changed answer (#184)", () => {
-  /** Asha's test with 2 answers in, then question 3 answered through the module with `first` as its events. */
   async function withThird(first: AnswerEvents, timeMs = 20_000) {
     const memory = family(openTest(2));
     const q = current(memory.tests[0]);
@@ -480,7 +453,6 @@ describe("the timeline of a changed answer (#184)", () => {
 });
 
 describe("the work on a revisit", () => {
-  /** Asha's test with 2 answers in, then question 3 answered with a drawing, typed working and strokes. */
   async function withWork() {
     const memory = family(openTest(2));
     const q = current(memory.tests[0]);
@@ -512,7 +484,6 @@ describe("the work on a revisit", () => {
 
   it("an erased board is changed work with no drawing: the row's work is empty and the old files are removed", async () => {
     const { memory, q } = await withWork();
-    // #252: the board opens with the stored strokes, so an erased board sends them (with the erase) and no drawing.
     const erased = revisit(memory.tests[0], 2, q.answer, { work: { png: null, text: "", strokes: STROKES }, workChanged: true });
     expect(await changeAnswer(memory.store, P1, "a1", erased, T0 + 2 * HOUR)).toMatchObject({ ok: true });
     expect(memory.tests[0].answers[2]).toMatchObject({ workPath: null, workText: null });
@@ -587,7 +558,6 @@ describe("two requests at once", () => {
   it("a change that lands while the finish scores the test: the placement scores the answer stored at the finish's write", async () => {
     const row = openTest(42);
     const memory = family(row);
-    // The finish stops just before its write, until the change is stored.
     let reached!: () => void;
     const atWrite = new Promise<void>((resolve) => (reached = resolve));
     let release!: () => void;

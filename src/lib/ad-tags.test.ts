@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { adConfig, adsBlockedPath, CARD_VALUE, cleanAdAddress, createAdTags, metaCleanAddress, metaCleanReferrer, type AdConfig } from "@/lib/ad-tags";
 import type { ConsentState } from "@/lib/consent";
 
-// Meta Pixel and the Google tag: off without their IDs, loaded only after consent, never loaded or sending on a page a
-// child uses, and conversions that carry no personal data. The browser parts are fakes that record each call.
-
 const ENV = {
   NEXT_PUBLIC_META_PIXEL_ID: "1234567890",
   NEXT_PUBLIC_GOOGLE_ADS_ID: "AW-1234567890",
@@ -73,7 +70,7 @@ describe("ad tags and consent", () => {
     p.choose("granted");
     expect(p.state.installed).toEqual(["google", "meta"]);
     expect(p.meta).toEqual([["track", "PageView"]]);
-    expect(p.google).toEqual([]); // no page_view hits to Google
+    expect(p.google).toEqual([]);
   });
 
   it("load for a returning visitor who accepted once the page is idle, then one page view per page", () => {
@@ -139,7 +136,6 @@ describe("ad tags on a child's pages", () => {
     p.go("/account/test/abc");
     expect(p.meta.length).toBe(metaThere);
     expect(p.google.length).toBe(googleThere);
-    // Paused on arrival, and no page view for the child's pages.
     expect(p.meta).toEqual([["track", "PageView"], ["consent", "revoke"]]);
     expect(p.google).toEqual([["consent", "update", { ad_storage: "denied", ad_user_data: "denied" }]]);
     p.go("/account");
@@ -147,7 +143,6 @@ describe("ad tags on a child's pages", () => {
   });
 });
 
-// R349-3: the child's desk (/tutor), its Forgot PIN screen and a page's QR code (/tutor/p/<token>) are child pages.
 describe("ad tags on the child's desk", () => {
   const QR = "/tutor/p/nonuuid_test_qr_token_12345";
 

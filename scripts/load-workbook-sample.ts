@@ -1,22 +1,3 @@
-// Loads the sample workbook (#299, src/lib/workbook-sample.ts) for a child of a test family, rendered by the workbook
-// renderer (#309) with the fixed test template and Chromium: it stores the PDF and the page images in the private
-// bucket "workbook-pages", then writes the whole workbook with its measured question boxes through the workbook store.
-// It refuses a family that is not marked as a test family (public.test_accounts). If an upload fails or the store
-// refuses, it removes the files it stored; if the write's answer is lost, the files stay (the workbook may be stored).
-//
-// --rerender <workbook id> renders a stored workbook of a test family again with replaceRendering
-// (src/lib/workbook-render.ts): it stores the new files under new names, swaps the workbook to them in one database
-// transaction (save_workbook_rendering: the workbook row, its page tokens, content, status and learning events stay),
-// then removes the old files. If an upload fails or the store refuses, the new files go and the old rendering stays.
-// If the swap's answer is lost and a read does not show it happened, every file stays (the swap may still commit).
-//
-// Every render's files get a new random key in their names, so a retry never meets the files of a failed attempt.
-//
-// Usage: node scripts/load-workbook-sample.mjs --child <child id> [--number <n>]
-//        node scripts/load-workbook-sample.mjs --rerender <workbook id>
-// It builds this file into .workbook-sample/load.mjs and runs it. The secret key comes from SUPABASE_SECRET_KEY, else
-// from the Supabase Management API with the token in SUPABASE_ACCESS_TOKEN or the macOS Keychain item
-// "supabase-pagewise". No key or token is printed. Chromium: see src/lib/print-engine-chromium.ts.
 import { execFileSync } from "node:child_process";
 import { randomBytes, randomUUID } from "node:crypto";
 import { parseArgs } from "node:util";
@@ -55,7 +36,6 @@ async function testFamily(parentId: string) {
   if (!test) throw new Error("the family is not a test family");
 }
 
-/** A stored workbook's content as a draft, or an error when a question's content cannot be read. */
 async function storedDraft(id: string) {
   const book = await store.workbook(id);
   if (!book) throw new Error("workbook not found");

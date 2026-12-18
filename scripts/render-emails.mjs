@@ -1,4 +1,3 @@
-// Render real email functions without sending mail. Usage: node scripts/render-emails.mjs OUTPUT_DIRECTORY
 import { build } from "esbuild";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";

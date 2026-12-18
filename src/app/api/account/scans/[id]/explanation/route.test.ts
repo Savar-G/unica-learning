@@ -35,8 +35,6 @@ it("the open plan of the photo's child reaches the feature with marking closed; 
   expect(seams.run).not.toHaveBeenCalled();
 });
 
-// #710: a results tab left open while the child's plan closed. The parent who owns the photo reads that the plan is
-// closed, not "try again later" or "this mark changed", and no AI call runs.
 it("a closed plan of the photo's own child gets its own answer, with no AI action", async () => {
   seams.planClosed = true; seams.released = false; seams.active = false;
   const r = await POST(request(), context);

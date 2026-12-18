@@ -1,6 +1,3 @@
-// Re-review (2026-11-12): after Maya shows a claim's step at H3 (CLAIM_TF, 6 × 8: "Multiply the ones: 6 × 8 = 48."), the
-// child's "48." only says back what she showed: it credits neither that step nor the claim's result, which has the same
-// value. A show on an evaluate part (EV_TWO e1) is refused before it happens, so nothing there is a copy.
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";

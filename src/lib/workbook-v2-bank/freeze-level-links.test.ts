@@ -8,7 +8,6 @@ import type { BankStore } from "./types";
 freezeContract((makeStore) => {
   it("freezes Calc 1 and Calc 2 above Level 12, with codes such as Calc 1-20 and links down the ladder, and refuses links up it", async () => {
     const { store } = makeStore();
-    /** A full level named `name`, whose topic 2 builds on `links` and no other topic builds on any. */
     const named = async (name: string, links: readonly string[]) => {
       const draft = withOwnPrompts(fullLevelDraft(freshTag()), name);
       (draft.level as Rec).name = name;
@@ -36,7 +35,6 @@ freezeContract((makeStore) => {
     if (!frozen2.ok) throw new Error(frozen2.problems.join("\n"));
     expect(frozen2.snapshot.level).toMatchObject({ name: "Calc 2" });
 
-    // A link into a frozen level goes by the places on the ladder; a link into a level with no snapshot, by the names.
     const notBelow = (target: string) => `and the frozen ${target} is not below this level on the ladder: a topic builds only on topics of the levels below.`;
     const cases = [
       ["12", "Calc 1-1", `Topic 12-2 builds on Calc 1-1, ${notBelow("Calc 1")}`, "do not point to a tested topic of a frozen level below this level on the ladder"],
@@ -55,33 +53,27 @@ freezeContract((makeStore) => {
     const { store } = makeStore();
     const freeze = (levelId: string) => freezeLevel(store, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
     const level = (name: string, links: Record<number, string[]>, change?: (draft: Rec) => Rec) => namedLevel(store, name, links, change);
-    // Level 2 is frozen with topic 2-10 untested: it has no test rows.
     const two = await level("2", {}, untestedTen);
     const frozenTwo = await freeze(two);
     expect(frozenTwo.ok && frozenTwo.test.filter((t) => !t.tested).map((t) => t.code)).toEqual(["2-10"]);
 
-    // No testedElsewhere is given: the frozen Level 2 in the store says what is tested.
     const three = await level("3", { 5: ["2-10"], 6: ["2-25"], 8: ["2-9", "1-20"] }, (draft) => withOwnPrompts(draft, "L3"));
     expect(await freeze(three)).toEqual({ ok: false, test: expect.any(Array), problems: [
       "Topic 3-5 builds on 2-10, which is not tested: a topic builds only on tested topics.",
       "Topic 3-6 builds on 2-25, and the frozen Level 2 has no such topic: a topic builds only on tested topics.",
     ] });
-    // testedElsewhere never speaks for a level that has a frozen snapshot: the snapshot decides.
     const claimed = await freezeLevel(store, three, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE, testedElsewhere: new Map([["2-25", true], ["2-10", true]]) });
     expect(claimed).toEqual({ ok: false, test: expect.any(Array), problems: [
       "Topic 3-5 builds on 2-10, which is not tested: a topic builds only on tested topics.",
       "Topic 3-6 builds on 2-25, and the frozen Level 2 has no such topic: a topic builds only on tested topics.",
     ] });
 
-    // Level 4 has the very test questions of Level 2, so none counts for any of its topics.
     const copied = await freeze(await level("4", {}));
     expect(copied.ok ? [] : copied.problems).toEqual(expect.arrayContaining([
       "Topic 4-7 is a key topic and has 0 distinct checked test questions, and a key topic needs at least 15.",
       expect.stringMatching(/^Topics 4-1, 4-2, .*, 4-20 give test questions that another frozen level already gives, and such a question counts for no topic\.$/),
     ]));
 
-    // Level 5 has questions of its own, and topic 5-1 also gives the questions of the key topic 2-7, which would leave
-    // 2-7 none of its own on the ladder.
     const crowding = await level("5", {}, (draft) => {
       const own = withOwnPrompts(draft, "L5");
       recs(own.topics)[0].test = [...recs(recs(own.topics)[0].test), { ...structuredClone(TEST_ROWS[7][0]), id: "borrowed" }];
@@ -91,8 +83,6 @@ freezeContract((makeStore) => {
       expect.stringMatching(/^Level 2 \(snapshot .+\), topic 2-7 is tested and has 0 test questions that no other topic of the ladder gives, and it needs at least 15\. This level gives the same questions\.$/),
     ] });
 
-    // A level frozen again is not checked against its own earlier snapshot, and a level with questions of its own and
-    // links to tested topics freezes, with a link to a level that is not frozen yet.
     expect(await freeze(two)).toMatchObject({ ok: true, version: 2 });
     expect(await freeze(await level("3", { 5: ["2-9"], 8: ["2-11", "1-20"] }, (draft) => withOwnPrompts(draft, "L3b")))).toMatchObject({ ok: true });
   }, 180_000);
@@ -100,8 +90,6 @@ freezeContract((makeStore) => {
   it("refuses a write when another level was frozen while the level was checked, and the freeze run again sees that level", async () => {
     const { store } = makeStore();
     const freeze = (target: BankStore, levelId: string) => freezeLevel(target, levelId, { renderer: quickRenderer(), frozenBy: "Test admin", checks: QUICK_FREEZE });
-    // Level 3 builds on 2-10 while Level 2 is not frozen yet; Level 2 is frozen with 2-10 untested between the checks
-    // of Level 3 and its write.
     const two = await namedLevel(store, "2", {}, untestedTen);
     const three = await namedLevel(store, "3", { 5: ["2-10"] }, (draft) => withOwnPrompts(draft, "L3"));
     let raced = false;
@@ -115,9 +103,7 @@ freezeContract((makeStore) => {
     const conflict = `bank level ${three}: another level was frozen while this level was being checked; retry the freeze`;
     expect(await freeze(racing, three)).toEqual({ ok: false, problems: [conflict] });
     expect(await store.readSnapshots(three)).toEqual([]);
-    // A write that names no other frozen level is refused the same way; one with no list is not checked against them.
     expect(await store.writeSnapshot({ ...flaggedWriteOf(await store.readLevel(three), 1), expectedOtherSnapshots: [] })).toEqual({ ok: false, problem: conflict });
-    // Run again, the freeze reads the frozen Level 2 and refuses the link to its untested topic.
     expect(await freeze(store, three)).toEqual({ ok: false, test: expect.any(Array), problems: ["Topic 3-5 builds on 2-10, which is not tested: a topic builds only on tested topics."] });
   }, 120_000);
 
@@ -138,7 +124,6 @@ freezeContract((makeStore) => {
     } };
     expect(await freeze(moving, three)).toEqual({ ok: false, problems: [`bank level ${three}: another level was frozen while this level was being checked; retry the freeze`] });
     expect(await store.readSnapshots(three)).toEqual([]);
-    // Run again, the freeze reads Level 2 at its new place and writes.
     expect(await freeze(store, three)).toMatchObject({ ok: true });
   }, 120_000);
 

@@ -3,10 +3,6 @@ import { writeSafeOutputFile } from "./output-guard";
 import { isPlainObject, readJsonNote } from "./read-file";
 import { isSourceRef } from "./validate";
 
-// The digests that tie a page checked by a person to its record and its photo. reference:check
-// writes them; compare, extract and import read them. They are in a file of their own beside
-// status.json, because status.json is a map of text that import and older kits read. The name does
-// not end in ".json": older kits treat each other .json file in that folder as a page record.
 export const CHECKED_DIGESTS_FILE = "checked-pages.digests";
 export const AI_CHECKED_DIGESTS_FILE = "ai-checked-pages.digests";
 type DigestFile = typeof CHECKED_DIGESTS_FILE | typeof AI_CHECKED_DIGESTS_FILE;
@@ -18,7 +14,6 @@ export const CHECK_PHOTO_MISMATCH_REASON = "photo does not match the photo list"
 export const CHECK_WITHOUT_DIGESTS_REASON = "checked before the photo check was saved" as const;
 export const CHECK_NOT_MARKED_REASON = "check does not count any more (check the page again)" as const;
 
-// Why the check of a page does not count. Part of PAGE_STOP_REASONS.
 export const CHECK_PROBLEM_REASONS = [
   CHECK_RECORD_CHANGED_REASON,
   CHECK_PHOTO_CHANGED_REASON,
@@ -36,8 +31,6 @@ export interface CheckedDigest {
 
 export interface CheckedDigests {
   pages: Map<string, CheckedDigest>;
-  // Pages that a person checked before the digests existed. They have no digest until the person
-  // checks them again; the list only keeps compare from writing over their records.
   checkedBefore: Set<string>;
 }
 
@@ -72,7 +65,6 @@ function parseCheckedDigests(raw: unknown): CheckedDigests {
   return { pages, checkedBefore };
 }
 
-// A missing file is an older folder (no digests). A damaged file is an error that names the file.
 export function readCheckedDigests(finalDir: string, file: DigestFile = CHECKED_DIGESTS_FILE): CheckedDigests {
   return (
     readJsonNote(join(finalDir, file), parseCheckedDigests) ?? {
@@ -97,7 +89,6 @@ export function writeCheckedDigests(
   repoRoot: string,
   file: DigestFile = CHECKED_DIGESTS_FILE,
 ): void {
-  // A page id that the next read would refuse never enters the file.
   const badRef = [...digests.pages.keys(), ...digests.checkedBefore].find((ref) => !isSourceRef(ref));
   if (badRef !== undefined) {
     throw new Error(`Refusing to write ${file}: ${JSON.stringify(badRef)} is not a page id`);
@@ -105,13 +96,10 @@ export function writeCheckedDigests(
   writeSafeOutputFile(join(finalDir, file), formatCheckedDigests(digests), repoRoot);
 }
 
-// The photo of a page now: its digest, or why the page has no photo.
 export type PagePhoto =
   | { sha256: string }
   | { problem: typeof CHECK_PHOTO_MISSING_REASON | typeof CHECK_PHOTO_MISMATCH_REASON };
 
-// The one rule that decides if the check of a page still counts: both digests match what is there
-// now. Empty means that it counts.
 export function findCheckProblems(
   digest: CheckedDigest | undefined,
   now: { recordSha256: string; photo: PagePhoto },
@@ -124,11 +112,6 @@ export function findCheckProblems(
   return problems;
 }
 
-// Import: a human_checked page must still match its digests. A page with a machine status that a
-// person checked before must match them too (or has no digest when the digest file is missing and
-// report.json remembers it): compare keeps its record when the photo changes, so the text and the
-// photo may not belong together. The digests of now are those of the bytes that the import read
-// and would send.
 export function checkCheckedPages(args: {
   finalDir: string;
   statusByRef: ReadonlyMap<string, string>;

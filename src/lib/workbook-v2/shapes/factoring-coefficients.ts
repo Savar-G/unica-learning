@@ -109,7 +109,6 @@ function solveAgain([prompt = "", ...rows]: readonly string[]) {
 const answer = (problem: Problem) => valuesOf(problem)!;
 const item = (question: Problem) => ({ question: { ...question }, answer: answer(question) });
 
-/** Each row can need its longest prompt and widest answer on different questions. */
 function boundaries({ problems }: Limits) {
   const candidates = problems.map(question => {
     const made = item(question);

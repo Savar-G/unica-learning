@@ -187,7 +187,6 @@ describe("DATA_COLLECTION privacy contract", () => {
     expect(scrubUrl("https://unicalearning.com/parent/mom@example.com/plan?x=1")).toBe("https://unicalearning.com/parent/[email]/plan");
     expect(scrubUrl("/parent/mom%40example.com/plan")).toBe("/parent/[email]/plan");
     expect(scrubUrl("/parent/mom%2Btag%40example.com/plan")).toBe("/parent/[email]/plan");
-    // Malformed percent escapes in paths fail closed in redactPathTokens without leaking the email.
     const malformed = scrubUrl("/parent/mom%40example.com/at-55%-capacity");
     expect(malformed).not.toContain("mom");
     expect(malformed).not.toContain("example.com");

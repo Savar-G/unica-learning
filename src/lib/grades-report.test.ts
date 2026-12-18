@@ -6,7 +6,6 @@ import { PUBLIC_GRADES, cleanChild, gradeTestNote } from "@/lib/account";
 import { reportAlert } from "@/lib/report-email";
 import { comparisonView, howWeHelp, levelNotes, levelSentence, rulerLevels, verdictSentence, type ReportView } from "@/lib/report-view";
 
-// D-156, D-158: what a parent reads for a Kindergarten, Grade 8 and Grade 9 child: the report and the emails.
 function view(grade: Grade, isRight: Script): ReportView {
   const { placement } = takeTest({ grade, province: "BC" }, 7, isRight);
   return { id: "r-1", childName: "Ava", province: "BC", completedAt: "2026-10-28T19:30:00Z", questions: 42, minutes: 40, model: reportModel(placement, { workReviews: [] }) };

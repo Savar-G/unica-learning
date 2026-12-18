@@ -1,5 +1,3 @@
-// PROPOSED family wording for the pages-a-day choice (UNI-225). Not approved: Cedric approves every word here before
-// `PACE_CHOICE_ENABLED=on` is set, and the switch stays off until he does (customer-facing wording always goes to him).
 import type { PaceChoice, PaceOutcome } from "@/lib/workbook-v2/assemble/pace-choice";
 
 const pages = (n: number) => `${n} pages a day`;

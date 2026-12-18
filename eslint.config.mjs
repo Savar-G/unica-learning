@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import unicaComments from "./scripts/comment-lint-plugin.mjs";
 
 const SCRIPTS_IMPORT_PATTERN = {
   group: ["../scripts/*", "../../scripts/*", "../../../scripts/*", "../../../../scripts/*"],
@@ -36,14 +37,46 @@ const WORKER_AND_SHARED_DOMAIN_FILES = [
   "src/lib/question-package*.ts",
   "src/lib/learning-events*.ts",
   "src/lib/database*.ts",
+  "src/lib/lower-placement.ts",
 ];
 
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Keep src/ decoupled from standalone scripts/ so Vercel can skip script-only changes.
+  {
+    files: ["**/*.{js,mjs,cjs,jsx,ts,tsx,mts,cts}"],
+    ignores: ["src/lib/database.types.ts", "src/lib/database.checks.ts"],
+    plugins: {
+      "unica-comments": unicaComments,
+    },
+    rules: {
+      "unica-comments/no-unnecessary-comments": "error",
+    },
+  },
   {
     files: ["src/**/*.{ts,tsx,mts}"],
+    ignores: ["**/*.test.{ts,tsx,mts}"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          paths: [
+            {
+              name: "@/lib/workbook-review-days",
+              message: "workbook-review-days is only for review sample scripts; production workbook plans must not import it.",
+            },
+            {
+              name: "./workbook-review-days",
+              message: "workbook-review-days is only for review sample scripts; production workbook plans must not import it.",
+            },
+          ],
+          patterns: [SCRIPTS_IMPORT_PATTERN],
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/**/*.test.{ts,tsx,mts}"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -53,7 +86,37 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // Keep runtime-agnostic domain, design-system, and worker modules free of Next.js and @sentry/nextjs.
+  {
+    files: ["src/lib/assessment/**/*.{ts,tsx}", "src/lib/assessment-v2/**/*.{ts,tsx}"],
+    ignores: ["**/*.test.{ts,tsx}"],
+    rules: {
+      "no-restricted-properties": [
+        "error",
+        {
+          object: "Math",
+          property: "random",
+          message: "Use the seeded RNG instead of Math.random in the assessment core.",
+        },
+      ],
+    },
+  },
+  {
+    files: ["src/lib/maya-gate/word-count.ts"],
+    rules: {
+      "no-restricted-imports": [
+        "error",
+        {
+          patterns: [
+            {
+              group: ["@/lib/maya", "@/lib/maya/*", "../maya", "../maya/*"],
+              message: "word-count.ts is an independent saved-output audit and must not import from src/lib/maya/.",
+            },
+            SCRIPTS_IMPORT_PATTERN,
+          ],
+        },
+      ],
+    },
+  },
   {
     files: WORKER_AND_SHARED_DOMAIN_FILES,
     rules: {
@@ -77,19 +140,15 @@ const eslintConfig = defineConfig([
       ],
     },
   },
-  // Override default ignores of eslint-config-next.
   globalIgnores([
-    // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
     ".design/**",
-    // Other agents' worktrees live in .claude/worktrees; .agents holds installed skills; .design-sync/previews has old errors.
     ".claude/**",
     ".agents/**",
     ".design-sync/**",
-    // Vendored third-party code, copied unchanged (src/vendor/stageshow/README.md).
     "src/vendor/**",
   ]),
 ]);

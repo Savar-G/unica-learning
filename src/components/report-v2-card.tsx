@@ -64,7 +64,6 @@ function IncludedVisual({ item, sampleLevel }: { item: string; sampleLevel: stri
   }
 }
 
-/** The existing report actions share the site header, or sit beneath the parent dashboard header. */
 export function ReportAccountNavigation({ view, dashboard = false }: { view: ReportCardView; dashboard?: boolean }) {
   const { plan } = view.next;
   return <nav className={dashboard ? "report-v2-nav report-v2-dashboard-nav" : "report-v2-nav"} aria-label="Report">
@@ -74,7 +73,6 @@ export function ReportAccountNavigation({ view, dashboard = false }: { view: Rep
   </nav>;
 }
 
-/** `reading`: the report's status and key, for the reading events. Left out where no analytics belong (tests, previews). */
 export function PlacementReportCard({ view, notice, previewPages, reading, reportCallHref, waitlist }: {
   view: ReportCardView;
   notice?: ReactNode;

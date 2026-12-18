@@ -48,11 +48,8 @@ describe("registered shapes", () => {
     expect(SHAPE_REGISTRATIONS.map((r) => r.id).sort()).toEqual([...SHAPES.keys()].sort());
   });
 
-  // Product rule: a child writes every answer. A true or false, tick or circle question would need another face, kind or rectangle.
   it("ask for a written answer: no face, answer kind or rectangle is a choice to tick, circle or call true", () => {
     expect([FACE_KINDS, ANSWER_KINDS]).toEqual([["column", "equation", "sequence", "bracket", "fields", "figure", "story"], ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"]]);
-    // A capture is writing that is never scored, such as the time of a day: no answer and no choice. A graph is a grid the child draws a line on.
-    // An example and a note are printed teaching, with no place to write. A carry place is a place for a carry that is never scored.
     expect(REGION_ROLES.filter((role) => !["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "capture"].includes(role))).toEqual(["answer", "reach", "work", "graph", "example", "note", "carry"]);
     for (const { id, cases } of SHAPE_REGISTRATIONS) {
       const shape = SHAPES.get(id);
@@ -61,14 +58,12 @@ describe("registered shapes", () => {
         const { question, answer } = shape.worstCase(limits);
         const face = shape.face(question);
         expect(FACE_KINDS).toContain(face.kind);
-        // Every registered shape has a written answer in the form its marking rule accepts.
         expect(answer.parts.every((part) => ANSWER_KINDS.includes(part.kind) && ANSWER_RULES[part.kind].isValue(part.value) && ANSWER_RULES[part.kind].region === "box")).toBe(true);
       }
     }
   });
 
   it("are checked with the limits of every row of the example books", () => {
-    // A row of word problems is no registered shape: its limits are the defined questions of its snapshot (shapes/story.ts).
     const rows = [...rawSnapshot.sheets, ...factsSnapshot.sheets, ...divisionSnapshot.sheets, ...placesSnapshot.sheets, ...inventedSnapshot.sheets].flatMap((s) => [...s.front.rows, ...s.back.rows]).filter((row) => row.shape !== "story");
     const registered = SHAPE_REGISTRATIONS.flatMap(({ id, cases }) => cases.map((c) => `${id} ${canonicalJson(c.limits)}`));
     for (const { shape, limits } of rows) expect(registered).toContain(`${shape} ${canonicalJson(limits)}`);
@@ -76,7 +71,6 @@ describe("registered shapes", () => {
 });
 
 describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with the real Typst", () => {
-  // Keep explicit examples for shapes that use a particular template. Their real drawing is part of this check.
   it("is built with examples of division, place values and exponential equations", async () => {
     const placeSheet = { id: "places-both", firstPage: 1, front: placesSnapshot.sheets[0].front, back: placesSnapshot.sheets[1].back };
     const commonBaseSide = (form: "power" | "root") => ({
@@ -91,7 +85,6 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       if (!found) throw new Error("no shape");
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
-      // Use the wide expression sample for the integral sign with its bounds and for stacked quotient and limit notation.
       const templates = shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
       const template = shape === "integral.linear-definite"
         ? TEMPLATES.get("expressions-wide-1x10")
@@ -115,7 +108,7 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
     if (result.status !== "built") return;
     expect(new Set(result.items.map((item) => item.shape))).toEqual(new Set(SHAPES.keys()));
     expect(result.notices.filter((notice) => examples.some(({ id }) => notice.includes(`"${id}"`)))).toEqual([]);
-  }, 90_000); // real Typst over every registered shape: about 19 s on CI before Level 6, and each new shape adds a sheet
+  }, 90_000);
 });
 
 describe("decimal conversion", () => {
@@ -283,7 +276,6 @@ describe("place.value", () => {
 describe("figure.bar", () => {
   const r = (min: number, max: number) => ({ min, max });
   const WIDE: FigureBarLimits = { groups: r(2, 6), size: r(2, 99), product: r(4, 594) };
-  /** Every question of some limits, by hand: the groups, then the size, rising. */
   const inside = (l: FigureBarLimits) => {
     const out: { groups: number; size: number }[] = [];
     for (let groups = l.groups.min; groups <= l.groups.max; groups++) for (let size = l.size.min; size <= l.size.max; size++) if (groups * size >= l.product.min && groups * size <= l.product.max) out.push({ groups, size });
