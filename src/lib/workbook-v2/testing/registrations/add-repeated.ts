@@ -1,9 +1,7 @@
-// The facts of add.repeated. The shape multiplies; this file counts the things of equal groups.
 import { rangeLimit, step, wholeAnswer, type Limits, type Printed, type Rows, type ShapeRegistration } from "../shape-registration";
 
 const r = (min: number, max: number) => ({ min, max });
 const rowOf = (number: number, count: number): Rows => [`${Array.from({ length: count }, () => number).join("+")}=□`];
-/** The things of the first groups, counted one at a time. */
 const things = (number: number, groups: number): number => Array.from({ length: groups }, () => Array.from({ length: number })).flat().length;
 
 function read(rows: Rows): Printed | null {

@@ -71,7 +71,6 @@ describe("child types", () => {
   });
 
   it("redraws a child off the ladder instead of clipping it", () => {
-    // Grades 3 and 4 have no level 4 or more below them; Grade 5 has one (Level 1).
     const frontiers = Array.from({ length: 300 }, (_, i) => drawChild("behind-4+", "G3-7", new Random(i)));
     expect(frontiers.every((c) => c.grade >= 5)).toBe(true);
     expect(new Set(frontiers.map((c) => c.grade))).toEqual(new Set([5, 6, 7]));

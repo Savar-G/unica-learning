@@ -1,5 +1,3 @@
-// UNI-393: Maya selects and confirms Workbook v2 questions on the desk and in the admin bench. A real v2 book is built
-// from the synthetic conformance snapshot; its package copies and answer rows are written as the publish job writes them.
 import { beforeAll, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { allocationOf } from "@/lib/workbook-v2-publish/input";
@@ -11,10 +9,10 @@ import { copiedPackage } from "@/lib/workbook-v2-publish/package-copy";
 import { itemAnswer } from "@/lib/workbook-v2-publish/contract-writer";
 import { mayaWorkbookFixture } from "@/lib/maya-workbook-fixture";
 import { mayaTeaches, selectFamilyWorkbookQuestion, selectWorkbookQuestion, WORKBOOK_NOT_PRINTED, WORKBOOK_REFERENCE_REFUSED, type FamilyWorkbookReader } from "@/lib/maya-workbook-question";
-import { v2Confirmation, v2ItemOf, v2PartsLine, type V2ItemRow } from "@/lib/maya-workbook-v2";
+import { resolveV2Question, v2Confirmation, v2ItemOf, v2PartsLine, type V2ItemRow } from "@/lib/maya-workbook-v2";
 import { v2PrintedPrompt } from "@/lib/maya/spoken-question";
 import { openingLine, TEMPLATES } from "@/lib/maya/lines";
-import { checkQuestionPackage, type OperationPackage } from "@/lib/question-package";
+import { checkQuestionPackage, type OperationPackage, type QuestionPackage } from "@/lib/question-package";
 
 const V2 = "88888888-8888-4888-8888-888888888888";
 const FOREIGN_PARENT = "99999999-9999-4999-8999-999999999999";
@@ -30,13 +28,11 @@ beforeAll(async () => {
   if (built.status !== "built") throw Error(built.problems.join("\n"));
   const of = (shape: string) => built.items.find(i => i.shape === shape)!;
   const div = of("div.fact");
-  // A story that checks as a fraction product ("gives ½ of the stickers"), which Maya does not teach yet.
   const half = built.items.find(i => i.shape === "story" && copiedPackage(i, { source: "workbook", workbookId: V2, page: PAGE, question: 5 }, 3).operation?.kind === "fraction-multiply")!;
   items = {
     fact: { ...of("fact.mul"), number: 1 },
     story: { ...of("story"), number: 2 },
     linear: { ...of("eq.linear"), number: 3 },
-    // Two answer areas, a quotient and a remainder, as the contract writer's tests make one (the package copy is not checked).
     division: { ...div, number: 4, answer: { parts: [{ name: "quotient", kind: "whole-number", value: "9" }, { name: "remainder", kind: "whole-number", value: "1" }] } },
     half: { ...half, number: 5 },
   };
@@ -51,7 +47,6 @@ const rowOf = (item: BookItem, o: { parent?: string; child?: string; revision?: 
   };
 };
 
-/** The fixture family with a second book: a printed or shipped v2 book whose page 2 holds the four items. */
 async function setup(status: "printed" | "shipped" = "shipped") {
   const f = await mayaWorkbookFixture();
   const all = Object.values(items);
@@ -83,7 +78,6 @@ describe("selecting a Workbook v2 question", () => {
       expect(r.ref).toEqual({ source: "workbook", workbookId: V2, page: 2, question: 1 });
       expect(r.v2).toMatchObject({ itemId: `v2:${items.fact.id}`, sheetId: items.fact.sheetId, rowId: items.fact.rowId, printedRevision: REV, page: 2, question: 1 });
       expect(r.v2!.workedSteps.length).toBeGreaterThan(0);
-      // The child hears the printed question, page and number first (the D-341 opening, chat and voice alike).
       expect(openingLine(r.package as OperationPackage, { page: 2, number: 1 })).toContain("page 2, number 1 today: 5 times 1 equals blank.");
     }
   });
@@ -95,7 +89,6 @@ describe("selecting a Workbook v2 question", () => {
     expect(r.v2!.prompt).toContain("How many muffins are there in all?");
     const opening = openingLine(r.package as OperationPackage, { page: 2, number: 2 });
     expect(opening).toContain("page 2, number 2 today: There are 8 boxes at the bakery. Each one holds 4 muffins. How many muffins are there in all? blank muffins.");
-    // The test call through the public call interface opens with the same printed question.
     const started = await f.calls.start({ kind: "admin_test", parentId: r.parentId, childId: r.childId, childName: r.childName, grade: r.grade, startedBy: "admin", package: r.package, confirmWorkbook: true });
     expect(started.ok).toBe(true);
     const said = JSON.stringify(f.store.rows()[0]);
@@ -145,6 +138,7 @@ describe("selecting a Workbook v2 question", () => {
       ["a row with no worked steps", f => { f.v2Rows[0] = { ...f.v2Rows[0], worked_steps: [] }; }],
       ["a package copy that is not this row's prompt", f => { f.v2Rows[0] = { ...f.v2Rows[0], prompt: "5 × 2 = □" }; }],
       ["a package copy of another item", f => { f.v2Rows[0] = { ...f.v2Rows[0], item_id: "another-item" }; }],
+      ["a part whose value is not text", f => { f.v2Rows[0] = { ...f.v2Rows[0], parts: [{ name: "discriminant", kind: "signed-number", value: { toString: null, valueOf: null } }, { name: "solution-kind", kind: "solution-kind", value: "two" }] }; }],
     ];
     for (const [name, damage] of cases) {
       const f = await setup("shipped");
@@ -159,14 +153,21 @@ describe("selecting a Workbook v2 question", () => {
     }
   });
 
+  it("refuses a package copy that code did not write", async () => {
+    const f = await setup("shipped");
+    const ref = { source: "workbook" as const, workbookId: V2, page: PAGE, question: 1 };
+    const found = await f.books.question(ref);
+    if (found.status !== "found") throw Error("no package");
+    const { textSource: _, ...rest } = found.package;
+    expect(await resolveV2Question(f.reader.v2, { parent: f.ids.parent, child: f.ids.child, workbook: V2, page: PAGE, question: 1 }, rest as QuestionPackage))
+      .toEqual({ kind: "refused", reason: "mismatch" });
+  });
+
   it("refuses a book of another family, an unshipped desk book and an unprinted bench book", async () => {
     const f = await setup("printed");
-    // The desk opens shipped books only.
     expect(await f.desk({ page: 2, question: 1 })).toMatchObject({ ok: false, error: "not_found", say: WORKBOOK_REFERENCE_REFUSED });
-    // A book with no printed revision is not printed, whatever its rows say.
     f.v2Books.set(V2, { ...f.v2Books.get(V2)!, printedRevision: null });
     expect(await f.bench({ page: 2, question: 1 })).toMatchObject({ ok: false, say: WORKBOOK_NOT_PRINTED });
-    // A v2 book that the reader says belongs to another family is not found, with no word about its print state.
     f.v2Books.set(V2, { parentId: FOREIGN_PARENT, childId: f.ids.child, generator: "v2", printedRevision: REV });
     expect(sayOf(await f.bench({ page: 2, question: 1 }))).not.toMatch(/print|5 × 1/i);
     f.books.setStatus(V2, "shipped");

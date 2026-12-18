@@ -20,7 +20,7 @@ function schedule(scans: Record<number, ScheduleRow["scan"]> = {}, scansUnknown 
 const reader = (extra = {}) => memoryParentViewReaders({ children: [{ id: "c1", parentId: "p1", firstName: "Leah", grade: 3, createdAt: "2026-01-01" }], cards: [{ childId: "c1", parentId: "p1", cardSavedAt: "2026-10-01" }],
   workbooks: [{ id: "wb-2", number: 2, shippedAt: "2026-10-30T20:00:00Z" }, { id: "wb-1", number: 1, shippedAt: "2026-10-01T20:00:00Z" }].map(w => ({ ...w, parentId: "p1", childId: "c1", status: "shipped", pdfPath: "private/whole.pdf" })),
   deliveries: [{ parentId: "p1", childId: "c1", workbookId: "wb-1", deliveredAt: "2026-10-02T20:00:00Z" }, { parentId: "p1", childId: "c1", workbookId: "wb-2", deliveredAt: "2026-11-02T20:00:00Z" }], ...extra }).parent("p1");
-const NOW = Date.parse("2026-11-04T20:00:00Z"); // a Wednesday: Day 3 of a book delivered Monday Nov 2
+const NOW = Date.parse("2026-11-04T20:00:00Z");
 const page = (p: Partial<HistoryPage> & { pageNumber: number }): HistoryPage => ({ id: `h${p.pageNumber}`, childId: "c1", childName: "Leah", workbookId: "wb-2", book: 2, revision: "r", day: "Day 1", status: "ready", label: "Results ready", photo: `photo-${p.pageNumber}`, photoAvailable: true, failedJob: false,
   counts: { scored: 3, unscored: 0, teamChecks: 0, pending: 0 }, right: 3, wrong: 0, blank: 0, ...p } as HistoryPage);
 
@@ -44,7 +44,7 @@ it("shows a book midway: the cover card, one line of facts, the next book, the S
   expect(html).toContain('href="/account/scan?w=wb-2&amp;p=22"');
   expect(t).toMatch(/Week 1\|[^]*Day 1 · Hundreds, tens and ones\|Pages 3–10\|Scanned[^]*Day 3 · Adding with regrouping\|Pages 19–26\|To scan[^]*Day 4 · Subtracting across a zero\|Pages 27–34\|Next[^]*Day 5 · Review\|Pages 35–42\|›[^]*Week 2\|/);
   expect(html.match(/class="pa-card wb-scan"/g)).toHaveLength(1);
-  expect(html.match(/<details/g)).toHaveLength(11); // ten days and the guide
+  expect(html.match(/<details/g)).toHaveLength(11);
   expect(html.match(/class="wd-row is-ok"/g)).toHaveLength(2);
   expect(html.match(/is-now/g)).toHaveLength(1);
   expect(html).not.toContain("Pages still to scan");
@@ -61,7 +61,6 @@ it("puts the guide in one card that opens in place, with no second box", async (
 });
 
 it("shows one orange row for the earliest reached day, even with nothing scanned, and none with every day scanned", async () => {
-  // Wednesday is Day 3: Days 1 to 3 have no scan, and only Day 1 gets the orange row.
   const fresh = await render({});
   expect(text(fresh)).toContain("Day 1 still to scan|Pages 3–10|");
   expect(fresh.match(/class="pa-card wb-scan"/g)).toHaveLength(1);

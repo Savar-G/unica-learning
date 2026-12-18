@@ -50,7 +50,6 @@ function face({ setting, first, second, count, total, firstPrice, secondPrice }:
   return { kind: "fields", prompt, rows: [first, second].map((label, i) => ({ label: capitalized(label), blank: names[i] })) };
 }
 
-/** Read the story's stated totals and prices, then count exact possibilities in the printed ranges. */
 function solveAgain([prompt, ...answers]: readonly string[]) {
   const match = /^At the ([a-z ]+), ([1-9]\d?) items were sold for \$([1-9]\d{0,3}) altogether\. ([A-Z][a-z ]+) cost \$([1-9]\d?) each and ([a-z ]+) cost \$([1-9]\d?) each\. How many of each were sold\?$/.exec(prompt ?? "");
   if (!match) return null;

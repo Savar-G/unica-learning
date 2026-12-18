@@ -8,7 +8,6 @@ const { readV2ChildAttempts } = await import("./account-state-server");
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "33333333-3333-4333-8333-333333333333";
 
-/** A synthetic database answering every read of assessment_v2_attempts with `answer`, recording each request's query. */
 function db(answer: () => Response, seen: URLSearchParams[] = []): SupabaseClient<Database> {
   const fetch = async (input: string | URL | Request) => {
     seen.push(new URL(input instanceof Request ? input.url : String(input)).searchParams);

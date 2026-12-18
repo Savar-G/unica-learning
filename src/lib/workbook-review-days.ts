@@ -1,4 +1,3 @@
-// This module is used only by the review sample script. Real workbook plans never call it.
 import type { WorkbookPlan } from "@/lib/workbook-plan";
 
 export function reviewDays(plan: WorkbookPlan, selected?: string): WorkbookPlan {

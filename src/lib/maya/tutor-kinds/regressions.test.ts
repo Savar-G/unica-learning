@@ -1,5 +1,3 @@
-// Consolidated tutor-kind behavioral regressions.
-
 import { describe, expect, it } from "vitest";
 import { FIXTURES } from "@/lib/maya-gate/fixtures";
 import { fakeMathReviewer } from "@/lib/maya-math-review";
@@ -25,7 +23,6 @@ describe("tutor kinds final checks", () => {
 
   const tutors = (pkg: OperationPackage) => !!createSession({ callId: `final-${pkg.text}`, package: pkg, conversational: true, tutor: true }).tutor;
 
-  /** One turn through the text adapter: the model proposes `line` after the child's words. */
   async function speak(pkg: OperationPackage, line: string) {
     let now = Date.UTC(2026, 10, 15);
     const model = conversationalFake({ answer: () => reply(line, "guide") });
@@ -94,7 +91,6 @@ describe("tutor kinds prelaunch (set 1)", () => {
 
   const add = SAMPLE_PACKAGES["add-27-39"] as OperationPackage;
 
-  /** A package of `operation` with its own worked steps (the reviewer's helper). */
   function make(text: string, operation: Operation): OperationPackage {
     const easy: Operation = operation.kind === "divide" ? { kind: "divide", operands: [8, 2] } : operation.kind === "evaluate" ? { kind: "evaluate", operands: ["2 × 3 + 4"] } : { kind: "multiply", operands: [2, 2] };
     return {
@@ -112,13 +108,11 @@ describe("tutor kinds prelaunch (set 1)", () => {
 
   const claim = createSession({ callId: "claim-gt", package: FIXTURES.CLAIM_GT, conversational: true, tutor: true }).package as OperationPackage;
 
-  /** Maya's check of one sentence on a package, with the kind's own facts. */
   function say(pkg: OperationPackage, line: string) {
     const k = tutorKindOf(pkg)!;
     return checkTutorSay(line, { stance: "none", claims: (x) => k.claimProblems(pkg, x), trades: k.workValues(pkg), ...(k.op?.(pkg) ? { op: k.op(pkg)! } : {}), ...(pkg.answer.value.type === "number" ? { answer: pkg.answer.value.value } : {}) });
   }
 
-  /** One turn through the text adapter: the model proposes `line` after the child's words. */
   async function speak(pkg: unknown, line: string, child = "Please help me.") {
     let now = Date.UTC(2026, 10, 15);
     const model = conversationalFake({ answer: () => reply(line, "guide") });
@@ -129,19 +123,16 @@ describe("tutor kinds prelaunch (set 1)", () => {
     return { say: out.say, counts: trace.counts };
   }
 
-  /** A false sentence: code refuses it, and the child never hears it. */
   async function refused(pkg: OperationPackage, line: string, child?: string, source: unknown = pkg) {
     expect(say(pkg, line), line).toMatchObject({ ok: false });
     expect((await speak(source, line, child)).say, line).not.toEqual([line]);
   }
 
-  /** A true sentence: code lets it through, and the child hears it. */
   async function passes(pkg: OperationPackage, line: string, child?: string, source: unknown = pkg) {
     expect(say(pkg, line), line).toMatchObject({ ok: true });
     expect((await speak(source, line, child)).say, line).toEqual([line]);
   }
 
-  /** Whether the tutor teaches the package (else the controller keeps it). */
   const tutored = (pkg: OperationPackage) => createSession({ callId: `fit-${pkg.id}-${pkg.text}`, package: pkg, conversational: true, tutor: true }).tutor !== undefined;
 
   describe("F07: a remainder after \"goes into\" is read whole", () => {
@@ -181,8 +172,6 @@ describe("tutor kinds prelaunch (set 1)", () => {
 
   describe("F11: a question at the end does not excuse an earlier statement", () => {
     it("refuses \"The answer is no, shall we circle it?\" when the answer is yes", () => refused(claim, "The answer is no, shall we circle it?", undefined, FIXTURES.CLAIM_GT));
-    // Final check 12: a form the kind does not match is no proof that the sentence is false. It is refused, or it goes to
-    // the math review; never passed by code alone.
     it("never passes \"The missing number is definitely 671, shall we write it?\" on code alone", () => {
       const line = "The missing number is definitely 671, shall we write it?";
       const r = say(div, line);
@@ -262,16 +251,11 @@ describe("tutor kinds prelaunch (set 1)", () => {
 });
 
 describe("tutor kinds prelaunch (set 2)", () => {
-  // Pre-launch check 2 of the tutor core (part 2, true math), the fit findings. On main d6e32a97e each printed question
-  // below fitted a kind whose stored operation computes another quantity, so Maya taught a wrong answer with no math
-  // review. A kind now fits a word problem only when its final question asks for exactly what the stored operation
-  // computes, in the kind's closed question forms, and a printed relation is the stored one. Any other keeps the controller.
 
   const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 
   const ADD = SAMPLE_PACKAGES["add-27-39"] as OperationPackage;
 
-  /** A synthetic package with the operation's own worked steps and answer. */
   function make(text: string, operation: Operation): OperationPackage {
     const easier: Operation = operation.kind === "multiply" ? { kind: "multiply", operands: [2, 2] } : { kind: "evaluate", operands: ["2 × 3 − 1"] };
     return {
@@ -291,7 +275,6 @@ describe("tutor kinds prelaunch (set 2)", () => {
 
   const CLAIM_GT = createSession({ callId: "claim-gt", package: FIXTURES.CLAIM_GT, conversational: true, tutor: true }).package as OperationPackage;
 
-  /** The kind that teaches the package in a session, or null when the controller keeps it. */
   function taughtBy(pkg: OperationPackage): string | null {
     const s = createSession({ callId: "fit", package: pkg, conversational: true, tutor: true });
     return s.tutor && s.package ? tutorKindOf(s.package as OperationPackage)?.id ?? null : null;

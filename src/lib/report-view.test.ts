@@ -30,7 +30,6 @@ import {
 } from "@/lib/report-view";
 import type { BookOne } from "@/lib/report-book-one";
 
-/** A finished report for a scripted child, as the page and the email get it. */
 function view(isRight: Script, { grade = 4, province = "BC", name = "Maya" }: { grade?: Grade; province?: Province; name?: string } = {}): ReportView {
   const { placement } = takeTest({ grade, province }, 1, isRight);
   return placementView(placement, province, name);
@@ -49,7 +48,6 @@ function placementView(placement: Placement, province: Province, name: string): 
   };
 }
 
-/** The same report with another working level, for levels the sample bank cannot reach. */
 const atLevel = (v: ReportView, working: ReportView["model"]["level"]["working"]): ReportView => ({
   ...v,
   model: { ...v.model, level: { ...v.model.level, working } },
@@ -154,7 +152,6 @@ describe("number facts (#70): speed beside accuracy, never alone; grades 1-4 see
     accuracy: "secure",
     speed: "needs-practice",
   };
-  /** A grade 6 report (speed shows from grade 5), or another grade's, with these facts. */
   const withFacts = (facts: ReportFacts | null, grade: Grade = 6): ReportView => {
     const v = view(knowsUpTo(grade - 1), { grade });
     return { ...v, model: { ...v.model, facts } };
@@ -227,7 +224,6 @@ describe("the areas", () => {
   it("label each status in plain words", () => {
     expect(STATUS_LABEL).toEqual({ secure: "Secure", developing: "Developing", "needs-attention": "Needs attention" });
   });
-  // As stored before #189: no certainty key on any area.
   const unlabelled = (v: ReportView): ReportView => ({ ...v, model: { ...v.model, strands: v.model.strands.map((s) => Object.fromEntries(Object.entries(s).filter(([k]) => k !== "certainty")) as typeof s) } });
   it("state the thresholds and that the count is an early signal, not a verdict (D-084)", () => {
     expect(thresholdsLine(unlabelled(view(knowsUpTo(4))))).toBe("Secure: 80% or more right. Developing: 50-79%. Needs attention: under 50%. 36 questions is an early signal, not a final verdict.");
@@ -241,7 +237,6 @@ describe("the areas", () => {
 });
 
 describe("the date and the closing line", () => {
-  // 05:30 UTC on October 11 is still October 10 in BC, but already October 11 in Ontario.
   const late = (v: ReportView): ReportView => ({ ...v, completedAt: "2026-10-11T05:30:00Z" });
   it("dates the test in the family's own time zone", () => {
     expect(reportDate(late(view(knowsUpTo(4))))).toBe("October 10, 2026");
@@ -305,14 +300,12 @@ describe("how we help, by verdict (D-084)", () => {
     });
   });
   it("on grade, every area secure at grade level: get ahead, with no practice named", () => {
-    // Knows grade 4, misses the grade 5 questions of stage 2: those count for the level, not for the areas.
     expect(howWeHelp(view(knowsUpTo(4)))).toEqual({
       title: "Get ahead",
       text: "Maya's books keep grade 4 work steady, and bring in grade 5 topics when Maya is ready, so Maya sees them before the class does.",
     });
   });
   it("on grade with a weaker area: get ahead, with extra practice", () => {
-    // 10 of 18 right in stage 1 (stays on grade), then every stage 2 question right.
     const text = howWeHelp(view((_, i) => i < 10 || i >= 18)).text;
     expect(text).toBe(
       "Maya's books keep grade 4 work steady, with extra practice in the areas marked Developing or Needs attention, and bring in grade 5 topics when Maya is ready, so Maya sees them before the class does.",
@@ -359,8 +352,6 @@ describe("how we help, by verdict (D-084)", () => {
   });
 });
 
-// #189 (spec #181): certainty labels, the reliability note and its retake time. These assert state and structure, not
-// copy (spec #181, Testing Decisions).
 describe("certainty labels", () => {
   it("gives a label for each certainty, a different one for each, and none for a result stored before the labels", () => {
     const v = view(allRight);
@@ -371,7 +362,6 @@ describe("certainty labels", () => {
     expect(certaintyText(v, undefined)).toBeNull();
   });
   it("never says Clear for a working level that is an estimate (#242; a stored report: report-loading.test.ts)", () => {
-    // Grade 4, knows up to grade 2: no level reaches 70%, so grade 2 is an estimate.
     const estimate = view(knowsUpTo(2));
     expect(estimate.model.level.confidence).toBe("low");
     expect(estimate.model.level.certainty).toBe("early-sign");
@@ -388,7 +378,6 @@ describe("certainty labels", () => {
 
 describe("the reliability note", () => {
   const rushed = (v: ReportView): ReportView => ({ ...v, model: { ...v.model, reliability: { veryFast: 12, answers: 36 } } });
-  // Opens 11:30 a.m. November 9 in BC, so the first whole day is November 10.
   const opens = { kind: "opens", at: Date.parse("2026-11-09T19:30:00Z") } as const;
 
   it("is absent at a steady pace", () => {
@@ -397,7 +386,6 @@ describe("the reliability note", () => {
   it("gives the count of very fast answers", () => {
     expect(reliabilityNote(rushed(view(allRight)))).toMatchObject({ veryFast: 12, answers: 36 });
   });
-  // D-108: the new test at once comes at most once per 30 days, so the note follows the account's start rules.
   it("says now when a new test is open, the first whole day when the 30-day wait applies, and no time when unknown", () => {
     const v = rushed(view(allRight));
     expect(reliabilityNote(v, { kind: "open" })?.when).toEqual({ kind: "now" });
@@ -419,7 +407,6 @@ describe("rushed wrong answers left out", () => {
 });
 
 describe("strengths, gaps, next topics and workbook 1 (#198, D-305)", () => {
-  // The parent's part of a learner profile (reportFindings), as the loaded report carries it.
   const FINDINGS: ReportFindings = {
     strengths: [{ code: "4.5", text: "multiplication and division to two digits (single-digit multiplier)", grade: 4, aboveGrade: false, correct: 6, total: 6, certainty: "clear" }],
     struggles: [
@@ -438,7 +425,6 @@ describe("strengths, gaps, next topics and workbook 1 (#198, D-305)", () => {
   };
   const withFindings = (findings: ReportFindings | null, v = view(knowsUpTo(3))): ReportView => ({ ...v, findings });
 
-  // Workbook 1 as report-book-one.ts gives it: grade 3 adding and subtracting taught, grade 2 facts reviewed.
   const BOOK: BookOne = {
     level: 10, pagesADay: { min: 8, max: 8 }, days: 10, minutes: 25,
     main: [{ code: "3.3", title: "Adding and subtracting", grade: 3, skills: ["Add 3-digit numbers", "Subtract with regrouping"] }],
@@ -450,7 +436,6 @@ describe("strengths, gaps, next topics and workbook 1 (#198, D-305)", () => {
     covers: { "3.3": "main", "2.3": "review" },
     later: ["3.2", "3.10"], mix: [],
   };
-  // A gap at grade 3 (the working level) that workbook 1 teaches.
   const GAP = { ...FINDINGS.struggles[0], code: "3.3", text: "addition and subtraction to 1000", grade: 3 as const, correct: 0, total: 2, certainty: "clear" as const };
   const withBook = (v: ReportView, findings: ReportFindings = { ...FINDINGS, struggles: [GAP, ...FINDINGS.struggles] }): ReportView => ({ ...v, findings, bookOne: BOOK });
 
@@ -487,7 +472,6 @@ describe("strengths, gaps, next topics and workbook 1 (#198, D-305)", () => {
   it("gives each gap the child's answer, the right answer and the likely cause, in the child's name", () => {
     const next = nextView(withFindings(FINDINGS))!;
     expect(next.map((s) => [s.answer, s.rightAnswer])).toEqual([["4252", "3748"], ["3", "3000"]]);
-    // The known mistake in plain words; the AI's text with the child's name for {name}.
     expect(next[0].cause).toContain(MISCONCEPTIONS.O1.description.toLowerCase());
     expect(next[1].cause).toBe("Maya may read each digit as ones.");
     const noCause = withFindings({ ...FINDINGS, struggles: [{ ...FINDINGS.struggles[0], cause: null }] });

@@ -3,11 +3,6 @@ import { after } from "next/server";
 import { isUuid } from "@/lib/assessment-store";
 import { runFirstPagesNow } from "@/lib/first-pages-server";
 
-// The first pages of Workbook 1 on the server (docs/first-pages.md, WORKBOOK_RUNNER "server"): one job call of a set,
-// started by the queue and by the /api/reminders run for a set that stopped, with "Authorization: Bearer <CRON_SECRET>".
-// It answers at once (202) and runs after the response; the job takes the set only when it is queued or no one holds it,
-// so a repeated call does nothing.
-
 export const maxDuration = 300;
 
 function authorized(header: string | null, secret: string): boolean {

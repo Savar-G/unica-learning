@@ -2,9 +2,6 @@ import type { AnswerRegion, QuestionPackage } from "@/lib/question-package";
 import type { Block, DayContent } from "@/lib/workbook-page";
 import type { DraftPage, WorkbookDraft } from "@/lib/workbook-render";
 
-// Synthetic pages for the answer-box layout rules (#1212): made-up questions, no real child or family. Each page is a
-// day page of a made-up first book, at a level and with the measured ("consistent") layout on or off.
-
 export const ANSWER_LAYOUT_BOOK: Omit<WorkbookDraft, "pages"> = {
   id: "00000000-0000-4000-8000-000000001212", childId: "22222222-2222-4222-8222-222222222222", number: 1, levels: [6], profileBuild: null,
 };
@@ -28,7 +25,6 @@ function pkg(page: number, n: number, level: number, s: Spec): QuestionPackage {
 interface PageSpec { number: number; type: string; day: number; page: number; title: string; subtitle: string; blocks: (items: number[]) => Block[]; questions: Spec[] }
 
 function page(level: number, consistent: boolean, p: PageSpec): DraftPage {
-  // (A page holds what its slot takes: two Challenge cards on a saved legacy page, four test cards in the large type.)
   const most = p.type === "challenge" && !consistent ? 2 : p.type === "show-what-you-know" && level <= 9 ? 4 : p.questions.length;
   p = { ...p, questions: p.questions.slice(0, most) };
   const numbers = p.questions.map((_, i) => i + 1);
@@ -42,7 +38,6 @@ function page(level: number, consistent: boolean, p: PageSpec): DraftPage {
 
 const calc = (text: string, answer: number): Spec => ({ text, regions: [box(answer), work], format: "show-work" });
 
-/** The named scenarios, one page each. `level` 6 is the large type (U4 to U9), 12 the reference sizes. */
 export function answerLayoutPages(level: number, consistent: boolean): Record<string, DraftPage> {
   const day = (spec: PageSpec) => page(level, consistent, spec);
   return {
@@ -54,18 +49,15 @@ export function answerLayoutPages(level: number, consistent: boolean): Record<st
         { text: "18,000 + 2,000 = ?", regions: [box(20000)] },
         { text: "100,000 + 20,000 + 3,456 = ?", regions: [box(123456)] },
       ] }),
-    // Item 1: show-your-work and Challenge cards: the answer box at the bottom right, no label in the card.
     challenge: day({ number: 10, type: "challenge", day: 1, page: 8, title: "Challenge", subtitle: "Test yourself.",
       blocks: (n) => [{ slot: "challenge", items: n }],
       questions: [calc("In 858, add the hundreds value and the tens value. Then take away the ones digit.", 858), calc("A code is 891. Add 1 hundred and take away 1 ten. What is the new code?", 981), calc("In 959, how much more is the hundreds digit worth than the ones digit?", 891)] }),
-    // Items 1 and 3: a Challenge with a yes or no answer and a written reason.
     "challenge-yes-no": day({ number: 42, type: "challenge", day: 4, page: 8, title: "Challenge", subtitle: "Test yourself.",
       blocks: (n) => [{ slot: "challenge", items: n }],
       questions: [
         { text: "Is 24 a multiple of 6?", regions: [circle(["yes", "no"], "yes"), lines("How do you know?")], format: "circle" },
         { text: "True or false: every even number is a multiple of 4. How do you know?", regions: [circle(["true", "false"], "false"), lines("How do you know?")], format: "circle" },
         calc("What is 7 × 14 − 20?", 78)] }),
-    // Items 1 and 2: show what you know, with and without work space.
     "show-what-you-know": day({ number: 76, type: "show-what-you-know", day: 10, page: 2, title: "Show what you know", subtitle: "Ten days of work. Show what you learned!",
       blocks: (n) => [{ slot: "show-what-you-know", items: n }],
       questions: [calc("In 917, how much more is the 9 worth than the 7?", 893),
@@ -74,18 +66,15 @@ export function answerLayoutPages(level: number, consistent: boolean): Record<st
         calc("In 803, change the tens digit to 6. What is the new number?", 863),
         { text: "100 blocks in each group. 800 in all. How many groups?", regions: [box(8)] },
         calc("Start at 89. Add 50 four times. What do you reach?", 289)] }),
-    // Item 4: comparison questions, the answer box between the two numbers; true or false beside them.
     "quick-check": day({ number: 9, type: "remember-these", day: 1, page: 7, title: "Quick check", subtitle: "Write in boxes. Circle your answers.",
       blocks: (n) => [{ slot: "unit-check", items: n }],
       questions: [{ text: "True or false: 275 < 195.", regions: [circle(["true", "false"], "false")], format: "circle" }, { text: "Write < or >: 278 ? 578", regions: [box("<")] },
         { text: "True or false: 784 < 683.", regions: [circle(["true", "false"], "false")], format: "circle" }, { text: "Write < or >: 515 ? 160", regions: [box(">")] }] }),
-    // Item 2: one answer box per question, all in the same column.
     "mixed-answers": day({ number: 8, type: "practice", day: 1, page: 4, title: "Place value", subtitle: "Write in boxes.",
       blocks: (n) => [{ slot: "on-your-own", items: n }],
       questions: [{ text: "What is the value of the 7 in 472?", regions: [box(70)] }, { text: "Write 358 in expanded form.", regions: [box("300 + 50 + 8")] },
         { text: "Which is greater: 463 or 436?", regions: [box(463)] }, { text: "Round 647 to the nearest ten.", regions: [box(650)] },
         { text: "What number is 100 more than 482?", regions: [box(582)] }, { text: "Is 24 a multiple of 6? Write yes or no.", regions: [box("yes")] }] }),
-    // Item 5: the five-skill check header.
     "friday-5": day({ number: 41, type: "friday-5", day: 5, page: 7, title: "Friday 5", subtitle: "Write in boxes.",
       blocks: (n) => [{ slot: "friday-5", items: n }],
       questions: [{ text: "What is 300 + 40 + 6?", regions: [box(346)] }, { text: "What is 520 − 100?", regions: [box(420)] }, { text: "Write 612 in words.", regions: [box("six hundred twelve")] },

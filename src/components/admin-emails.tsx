@@ -1,5 +1,3 @@
-// The Emails page's parts (D-313, D-315): the emails by kind as a compact bar list (sent, clicked, failed), and the
-// log of every email, newest first. The Activity log's email views use the same log. Server components only.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { familyHref, href, TestMark, type Ctx } from "@/components/admin-dashboard-parts";
@@ -16,10 +14,6 @@ import "./admin-pages.css";
 const LOG_MAX = 400;
 const pl = (n: number, one: string, many: string) => `${n.toLocaleString("en-CA")} ${n === 1 ? one : many}`;
 
-/**
- * Every kind of email that sent something, busiest first: a bar for the emails sent with its clicked part darker, and
- * the failed ones in words. Counts the real families' emails only, over all time.
- */
 export function EmailKindBars({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
   const bars = emailBars(d.emailSummary.filter((k) => !isUnsubscribe(k.kind)));
   const offs = d.real.emails.filter((e) => isUnsubscribe(e.kind)).length;
@@ -43,7 +37,6 @@ export function EmailKindBars({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
   </>;
 }
 
-/** A sent email's newest delivery event from Resend (D-104), else "Sent". */
 function Delivered({ e }: { e: EmailEvent }) {
   const line = deliveryLine(e);
   return line ? <span className={line.bad ? "ap-bad" : undefined}>{line.text}</span> : <>Sent</>;
@@ -58,11 +51,9 @@ function Result({ e }: { e: EmailEvent }) {
   return <Delivered e={e} />;
 }
 
-/** Every logged email, newest first. `nav`: the kind pills, under the heading. */
 export function EmailLog({ d, ctx, filter, nav }: { d: Dashboard; ctx: Ctx; filter: EmailKind | "failed" | null; nav?: ReactNode }) {
   const match = (e: EmailEvent) => !filter || (filter === "failed" ? emailFailed(e) : e.kind === filter);
   const rows = d.emails.filter(match);
-  // listed only while "Show test families" is on: tag them, and count only the real families' emails
   const testIds = new Set(d.tests.ids);
   const info = filter && filter !== "failed" ? EMAIL_KINDS.find((k) => k.kind === filter) : null;
   return (

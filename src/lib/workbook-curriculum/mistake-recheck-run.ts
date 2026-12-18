@@ -1,4 +1,3 @@
-// Offline re-verification of existing pairs. Never reuse the earlier approval as a new verdict.
 import { mkdirSync, readFileSync, writeFileSync, renameSync, appendFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { parseArgs } from "node:util";

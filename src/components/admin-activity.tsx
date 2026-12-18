@@ -1,7 +1,3 @@
-// The activity log (D-099; restyled for D-313, D-315): the full day-by-day log of what families did, which Home's
-// "Since yesterday" links to with "See all", and the "Needs you" lists Home links to (?view=needs). Families by stage
-// (?view=families, ?view=stage:<stage>) and the email views (?view=emails...) still answer at their old addresses; their
-// own pages are Families and Emails. Server components only.
 import Link from "next/link";
 import { Empty, Pills, SectionHead } from "@/components/admin-blocks";
 import { EmailLog } from "@/components/admin-emails";
@@ -35,7 +31,6 @@ type Group = keyof typeof GROUPS;
 const MONEY: Activity["kind"][] = ["card_start", "card_saved", "paying", "cancelled", "waitlist"];
 const PEOPLE: Activity["kind"][] = ["account", "test_start", "test_finish"];
 const inGroup = (a: Activity, g: Group) => g === "all" || (g === "email" ? a.kind === "email" : (g === "money" ? MONEY : PEOPLE).includes(a.kind));
-/** Events shown in the log: the report alert to Savar is left out, since the report email beside it says the same. */
 const shown = (a: Activity) => a.email?.kind !== "alert";
 const LOG_MAX = 400;
 
@@ -60,13 +55,11 @@ function parseView(raw: string | undefined): View {
 export function ActivityView({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
   const raw = ctx.query.view ?? "activity";
   const view = parseView(raw);
-  // Every count here is of the real families (d.real); the lists can also hold the test families, tagged.
   const needs = new Set(d.needs.flatMap((n) => n.families.filter((f) => !f.test).map((f) => f.id))).size;
   const pills = [
     { key: "activity", href: href(ctx, { view: null, group: null }), label: "Activity log", count: null, current: view.kind === "activity" },
     { key: "needs", href: href(ctx, { view: "needs", group: null }), label: "Needs you", count: needs, current: view.kind === "needs" },
   ];
-  // Families by stage and the email views stay reachable by their old addresses; their own pages are Families and Emails.
   if (view.kind === "families") pills.push({ key: "families", href: href(ctx, { view: "families" }), label: "Families by stage", count: d.real.families.length, current: true });
   if (view.kind === "emails") pills.push({ key: "emails", href: href(ctx, { view: "emails" }), label: "Emails", count: d.real.emails.length, current: true });
   return (
@@ -91,7 +84,6 @@ function ActivityLog({ d, ctx }: { d: Dashboard; ctx: Ctx }) {
   const inSpan = (a: Activity) => shown(a) && (d.range === "all" || days.has(dayKey(a.at)));
   const inRange = d.activity.filter(inSpan);
   const items = inRange.filter((a) => inGroup(a, group));
-  // the counts: the real families' events only
   const realInRange = d.real.activity.filter(inSpan);
   const real = new Set(d.real.families.map((f) => f.id));
   const realCount = (list: Activity[]) => list.filter((a) => real.has(a.familyId)).length;

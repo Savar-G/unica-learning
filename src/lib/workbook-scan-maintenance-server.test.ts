@@ -11,9 +11,7 @@ const env = { WORKBOOK_SCAN_PROGRESS_ENABLED: "test-only", WORKBOOK_SCAN_REMINDE
 function setup({ delivery = true, test = true, revokeBeforeAdmission = false, providerUnknown = false, failingRead = false,
   deliveryCount = 1, linksGate = "", clockPending = false, failGateAt = Infinity, families = false, plan = "paying", skipped = 0, closePlanAt = Infinity, reminders = "",
   unreachable = [] as string[], scanned = true } = {}) {
-  // #962: parents with no usable address, and those the run noted (the due list then leaves them out, as the SQL does).
   const noted = new Set<string>();
-  // The parent a reminder is for: the listed test parent, or (reminders in families mode) the real family id(20).
   const owner = reminders === "families" ? id(20) : id(1);
   const calls: { name: string; body: Record<string, unknown>; query: URLSearchParams }[] = [], deliveries: string[] = [], copies: Record<string, unknown>[] = [], messages: EmailMessage[] = [];
   let state = "reserved", hash = "", revoked = false, gateReads = 0, planReads = 0, failNextGate = false;
@@ -100,7 +98,6 @@ describe("scan maintenance server release and integration", () => {
     { ...env, WORKBOOK_SCAN_TEST_PARENT_IDS: "bad" }, { ...env, WORKBOOK_SCAN_TEST_PARENT_IDS: `${id(1)},${id(1)}` },
     { ...env, WORKBOOK_SCAN_TEST_PARENT_IDS: Array.from({ length: 21 }, (_, i) => id(i + 1)).join(",") },
     { ...env, WORKBOOK_SCAN_REMINDERS_ENABLED: "on" },
-    // Reminders for real families need the progress switch in families mode too.
     { ...env, WORKBOOK_SCAN_REMINDERS_ENABLED: "families" }])("keeps absent or invalid release configuration off: %j", input => {
     expect(scanMaintenanceRelease(input)).toBeNull();
   });
@@ -118,19 +115,16 @@ describe("scan maintenance server release and integration", () => {
   it("notes a family it cannot email and moves on, so five ahead of a reachable family never block it (#962)", async () => {
     const blocked = Array.from({ length: 5 }, (_, i) => id(i + 21));
     const f = setup({ families: true, reminders: "families", skipped: 5, unreachable: blocked });
-    // First run: the five unreachable families fill the bounded selection; each is noted, nothing is claimed or sent.
     const first = await f.run();
     expect(first.reminders).toEqual({ not_sent: 5 });
     expect([...f.noted].sort()).toEqual(blocked);
     expect(f.calls.some(c => c.name === "claim_workbook_scan_reminder")).toBe(false);
     expect(f.deliveries).toEqual([]);
-    // Next run: the noted families are left out of the due list, so the reachable one gets its reminder, once.
     f.calls.length = 0;
     const second = await f.run();
     expect(second.reminders).toEqual({ sent: 1 });
     expect(f.deliveries).toEqual(["owned-qa@example.invalid"]);
     expect(f.calls.filter(c => c.name === "parents").map(c => c.query.get("id"))).toEqual([`eq.${id(20)}`]);
-    // The approved format: the founders send it and greet the parent by first name.
     expect(f.messages[0].sender).toEqual({ to: "parent", from: "results-founders" });
     expect(f.messages[0].text.startsWith("Hi Jordan,\n\nIt's been a few days since your last scan.")).toBe(true);
     expect(f.messages[0].headers).toMatchObject({ "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
@@ -142,7 +136,6 @@ describe("scan maintenance server release and integration", () => {
     expect(f.messages[0].text.startsWith("Hi Jordan,\n\nYour workbook arrived a few days ago. Send finished workbook pages")).toBe(true);
     expect(f.messages[0].text).not.toContain("last scan");
     expect(f.calls.find(c => c.name === "claim_workbook_scan_reminder")?.body).toMatchObject({ p_parent: id(20) });
-    // A third run sends nothing more: the sent reminder's episode is used and the noted families stay out.
     f.calls.length = 0;
     const third = await f.run();
     expect(f.deliveries).toEqual(["owned-qa@example.invalid"]);
@@ -166,7 +159,6 @@ describe("scan maintenance server release and integration", () => {
     expect(result.reminders).toEqual({ sent: 1 });
     expect(f.deliveries).toEqual(["owned-qa@example.invalid"]);
     expect(f.calls.find(c => c.name === "claim_workbook_scan_reminder")?.body).toMatchObject({ p_parent: id(20) });
-    // The email path read no plan: only the progress sweep (before it) reads child_plan_states.
     const claimAt = f.calls.findIndex(c => c.name === "claim_workbook_scan_reminder");
     expect(f.calls.slice(claimAt).some(c => c.name === "child_plan_states")).toBe(false);
   });
@@ -180,7 +172,6 @@ describe("scan maintenance server release and integration", () => {
     const f = setup({ families: false, reminders: "" });
     const server = createWorkbookScanMaintenanceServer(f.db, { env: { ...env, WORKBOOK_SCAN_PROGRESS_ENABLED: "families", WORKBOOK_SCAN_REMINDERS_ENABLED: "families", WORKBOOK_SCAN_TEST_PARENT_IDS: id(9) },
       origin: "https://unicalearning.com", provider: f.provider, gapMs: 0 })!;
-    // id(20) carries a test marker here (the mock answers a marker), and it is not listed: no claim, no email.
     await server.run({ now: () => 0, endAt: 100 });
     expect(f.calls.some(c => c.name === "claim_workbook_scan_reminder")).toBe(false);
     expect(f.deliveries).toEqual([]);

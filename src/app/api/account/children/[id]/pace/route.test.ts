@@ -1,9 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// A parent saves more, fewer or keep as is for one child's next workbook (UNI-225). The fake client keeps the rows as the
-// database does: the session sees only the parent's own children (an admin's session would see all, so the route filters by
-// parent too), the family write fence refuses a family being deleted, and the books and allocations are read with filters,
-// order and limit. The invented child's Workbook 1 ran at 8 pages a day (Level 7, range 6 to 8).
 vi.mock("server-only", () => ({}));
 
 type Row = Record<string, unknown>;
@@ -18,13 +14,13 @@ const store = vi.hoisted(() => ({
 function client(kind: "session" | "admin") {
   return {
     from: (table: string) => {
-      const filters: [string, unknown][] = [];
+      const filters: ((row: Row) => boolean)[] = [];
       let change: Row | null = null;
       let order: [string, boolean] | null = null;
       let max = Infinity;
       const run = () => {
         const visible = store.tables[table].filter((c) => table !== "children" || kind === "admin" || store.adminSession || c.parent_id === store.parent);
-        let found = visible.filter((row) => filters.every(([k, v]) => row[k] === v));
+        let found = visible.filter((row) => filters.every((matches) => matches(row)));
         if (order) found = [...found].sort((a, b) => ((a[order![0]] as number) - (b[order![0]] as number)) * (order![1] ? 1 : -1));
         found = found.slice(0, max);
         if (!change) return { data: found, error: null };
@@ -35,7 +31,8 @@ function client(kind: "session" | "admin") {
       const query = {
         select: () => query,
         update: (row: Row) => { change = row; return query; },
-        eq: (k: string, v: unknown) => { filters.push([k, v]); return query; },
+        eq: (k: string, v: unknown) => { filters.push((row) => row[k] === v); return query; },
+        neq: (k: string, v: unknown) => { filters.push((row) => row[k] !== v); return query; },
         order: (k: string, o: { ascending: boolean }) => { order = [k, o.ascending]; return query; },
         limit: (n: number) => { max = n; return query; },
         maybeSingle: async () => ({ data: run().data?.[0] ?? null, error: null }),
@@ -86,9 +83,13 @@ describe("saving the pages-a-day choice for the next workbook", () => {
     expect(await fewer.json()).toEqual({ ok: true, book: 2, pagesPerDay: 6 });
     expect(child(MINE)).toMatchObject({ next_pace_choice: "fewer", next_pace_book: 2 });
     expect(child(THEIRS)).toMatchObject({ next_pace_choice: null, next_pace_book: null });
-    // A second save replaces the first, and "keep as is" is a saved choice too.
     expect(await (await send(MINE, { choice: "keep", book: 2 })).json()).toEqual({ ok: true, book: 2, pagesPerDay: 8 });
     expect(child(MINE)).toMatchObject({ next_pace_choice: "keep", next_pace_book: 2 });
+  });
+
+  it("ignores a voided v1 book when choosing the next v2 book", async () => {
+    store.tables.workbooks.push({ ...book1, generator: "v1", status: "voided", number: 2 });
+    expect(await (await send(MINE, { choice: "keep", book: 2 })).json()).toEqual({ ok: true, book: 2, pagesPerDay: 8 });
   });
 
   it("is closed until the release switch is exactly on", async () => {
@@ -103,7 +104,6 @@ describe("saving the pages-a-day choice for the next workbook", () => {
     store.tables.workbook_v2_allocations = [{ parent_id: "parent-1", child_id: MINE, workbook_number: 2, allocation: { levels: [7], pagesPerDay: 6 } }];
     expect((await send(MINE, { choice: "more", book: 2 })).status).toBe(409);
     expect(child(MINE).next_pace_choice).toBeNull();
-    // Book 3 starts from the 6 pages a day of the planned Book 2.
     expect(await (await send(MINE, { choice: "more", book: 3 })).json()).toEqual({ ok: true, book: 3, pagesPerDay: 8 });
     expect(child(MINE)).toMatchObject({ next_pace_choice: "more", next_pace_book: 3 });
   });

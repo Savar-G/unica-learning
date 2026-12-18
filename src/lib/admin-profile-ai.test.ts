@@ -8,16 +8,11 @@ import { fakeAiClient } from "@/lib/ai-client-fake";
 import type { ProfileDetail } from "@/lib/admin-store";
 import { writeProfileAi } from "@/lib/learner-profile-ai";
 
-// The admin profile page (#196) shows the learner profile's AI parts (#197) with their labels: each part under its
-// name, with the id of the model that wrote it, and the child's first name in place of "{name}". Rendered as the page
-// renders it, from a stored profile.
 vi.mock("server-only", () => ({}));
-// The frame reads the request (the test families switch, the sidebar counts); this test checks the page inside it.
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: unknown }) => children }));
 
 const MODEL = "openai/gpt-5.5-mini";
 
-/** Asha, grade 4 in BC: knows grade 3 and gives a coded wrong answer on grade 4 questions. */
 function facts(): LearnerProfile {
   const { asked, placement } = takeTest({ grade: 4, province: "BC" }, 101, knowsUpTo(3));
   return learnerProfile({
@@ -58,7 +53,6 @@ describe("the admin profile page's AI parts", () => {
 
     const written = html.slice(html.indexOf("Written by AI"), html.indexOf("Technical details"));
     for (const label of ["Likely cause of each struggle", "How to help with each struggle", "Workbook 1 plan"]) expect(written).toContain(label);
-    // No next challenge was kept, so that part is not shown.
     expect(written).not.toContain("Next challenge");
     expect(written.match(new RegExp(`AI: ${MODEL}`, "g"))).toHaveLength(3);
     expect(written).toContain("Asha may count on by ones.");

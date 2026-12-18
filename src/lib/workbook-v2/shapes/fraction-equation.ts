@@ -6,8 +6,6 @@ import { smallSpace } from "./small-space";
 interface Limits { right: Range }
 interface Question { right: number }
 
-// With the authored denominators, the positive whole solution is twice the
-// right side. Keep both inside the original bound of 15.
 const rightSides = { min: 1, max: 7 };
 const prompt = (right: number) => `x/3 + x/6 = ${right}, x`;
 const key = (value: string): Answer => ({ parts: [{ name: "x", kind: "signed-number", value }] });

@@ -32,7 +32,6 @@ describe("R443-1: spoken word counts keep every word", () => {
       reading: { start: "has_work" } } });
     if (accepted) {
       expect(result.refusal).toBeNull();
-      // Independent written speech, with no production number normaliser in this assertion.
       const text = result.effects.flatMap((e) => e.kind === "say" ? [e.text] : []).join(" ");
       const words = text.replace(/You're|you're/g, "you are").replace(/7/g, "seven").replace(/9/g, "nine").replace(/\+/g, "plus").match(/[a-z]+/gi);
       expect(words).toHaveLength(count);

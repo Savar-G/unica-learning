@@ -1,0 +1,70 @@
+import "server-only";
+import type { SupabaseClient } from "@supabase/supabase-js";
+import type { Database } from "@/lib/database";
+import { adminSession } from "@/lib/admin-store";
+import type { ControlActor, ControlResult, WorkbookControlsStore } from "@/lib/admin-workbook-controls";
+import { adminClient } from "@/lib/supabase-auth";
+import { levelLabel } from "@/lib/workbook-v2-bank/level-names";
+import { workbookStartStore } from "@/lib/workbook-v2-publish/make-book-server";
+
+export function workbookControlsStore(db: SupabaseClient<Database>): WorkbookControlsStore {
+  const call = async (request: PromiseLike<{ data: unknown; error: { message: string } | null }>) => {
+    const { data, error } = await request;
+    if (error) throw new Error(error.message);
+    return data;
+  };
+  return {
+    voidWorkbook: (workbookId, reason, actor) =>
+      call(db.rpc("admin_void_workbook", { p_workbook: workbookId, p_reason: reason, p_by: actor.id, p_by_email: actor.email || null })),
+    makeLevelLive: (levelId, read, actor) => call(db.rpc("admin_make_bank_level_live", {
+      p_level: levelId, p_expected: read.expected, p_snapshot: read.snapshotId, p_snapshot_version: read.snapshotVersion,
+      p_by: actor.id, p_by_email: actor.email || null,
+    })),
+    setStartSheet: (w, actor) => call(db.rpc("admin_set_child_start_sheet", {
+      p_child: w.childId, p_level: w.levelId, p_topic: w.topicId, p_start_sheet: w.sheetId, p_snapshot_hash: w.snapshotHash,
+      p_by: actor.id, p_by_email: actor.email || null,
+    })),
+    liveSnapshot: (levelId) => workbookStartStore(db).liveSnapshot(levelId),
+  };
+}
+
+const MOST_BODY_CHARS = 4096;
+
+export async function controlRoute(
+  request: Request,
+  run: (store: WorkbookControlsStore, body: unknown, actor: ControlActor) => Promise<ControlResult>,
+): Promise<Response> {
+  const admin = await adminSession();
+  if (!admin) return new Response("Not found", { status: 404 });
+  if (request.headers.get("origin") !== new URL(request.url).origin) return new Response("Forbidden", { status: 403 });
+  const text = await request.text().catch(() => "");
+  let body: unknown = null;
+  try { body = text.length <= MOST_BODY_CHARS ? JSON.parse(text) : null; } catch { body = null; }
+  const db = adminClient();
+  if (!db) return Response.json({ ok: false, line: "The database is unavailable. Nothing was changed. Try again later." }, { status: 503 });
+  const result = await run(workbookControlsStore(db), body, { id: admin.userId, email: admin.email });
+  return result.ok ? Response.json(result) : Response.json({ ok: false, line: result.line }, { status: result.status });
+}
+
+export interface StartSheetForm {
+  start: { levelId: string; sheetId: string | null } | null;
+  levels: { id: string; name: string }[];
+}
+
+export async function loadStartSheetForm(childId: string): Promise<StartSheetForm | null> {
+  const db = adminClient();
+  if (!db) return null;
+  const [state, levels] = await Promise.all([
+    db.from("child_bank_state").select("level_id,start_sheet_id").eq("child_id", childId).order("created_at", { ascending: false }).limit(1),
+    db.from("bank_levels").select("id,display_name").eq("status", "live").order("position").order("id"),
+  ]);
+  if (state.error || levels.error) {
+    console.error("[admin controls] start sheet form read failed", state.error?.message ?? levels.error?.message);
+    return null;
+  }
+  const row = state.data[0];
+  return {
+    start: row ? { levelId: row.level_id, sheetId: row.start_sheet_id } : null,
+    levels: levels.data.map((l) => ({ id: l.id, name: levelLabel(l.display_name) })),
+  };
+}

@@ -24,7 +24,6 @@ function failure(error: ChildNameError, name: string): ReactNode {
   }
 }
 
-/** A child's first name on the Account tab (#555). A saved name reloads the page's data, so the frame shows it too. */
 export function ChildNameForm({ childId, name }: { childId: string; name: string }) {
   const router = useRouter();
   const [value, setValue] = useState(name);
@@ -61,7 +60,6 @@ export function ChildNameForm({ childId, name }: { childId: string; name: string
     } catch {}
     sending.current = false;
     setBusy(false);
-    // 423: the child's desk is open on this device (#301); an old page goes to the desk.
     if (status === 423) return window.location.replace(DESK_HOME);
     if (status === 401) return router.push(`/sign-in?next=${encodeURIComponent(ACCOUNT_PATH)}`);
     if (!result?.ok) return setError(result?.error ?? "store_failed");

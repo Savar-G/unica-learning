@@ -1,9 +1,3 @@
-// The store behind a signed-in parent's v2 test (UNI-319): the attempt store, plus the child lookup and the start itself
-// as one atomic step (assessment_v2_start_owned_attempt, migration 20261204183500_assessment_v2_atomic_ops): under the
-// child's row lock it expires the child's open attempts past their window, resumes the open one, or inserts an attempt
-// the family owns from the start (no claim step), report-only when the child has a v2 workbook or bank state. Two starts
-// at once give one attempt. Supabase reads use the secret key, filter by the parent from the verified session, and check
-// rows as unknown, like supabase-store.ts.
 import "server-only";
 import { randomUUID } from "node:crypto";
 import { toJson } from "@/lib/database";
@@ -12,16 +6,12 @@ import { supabaseAssessmentV2Store, type AssessmentV2Db } from "./supabase-store
 import type { AssessmentV2Store, NewAttemptV2 } from "./types";
 
 export interface ParentChildV2 { id: string; grade: number }
-/** A start of the family's attempt for the child; `startedAt` is the start's clock. */
 export interface OwnedStartV2 extends NewAttemptV2 { parentId: string; childId: string }
 export type OwnedStartResultV2 = { status: "created" | "resumed"; attemptId: string; reportOnly: boolean } | { status: "not_found" };
-/** An attempt of the child still marked in progress (its window may have passed). */
 export interface OpenAttemptV2 { id: string; reportOnly: boolean }
 
 export interface ParentStartV2Store extends AssessmentV2Store {
-  /** The child when it belongs to the parent; null otherwise. */
   child(parentId: string, childId: string): Promise<ParentChildV2 | null>;
-  /** The family's attempts of the child still marked in progress, newest first. A read only: nothing expires here. */
   openAttempts(parentId: string, childId: string): Promise<OpenAttemptV2[]>;
   startOwnedAttempt(start: OwnedStartV2): Promise<OwnedStartResultV2>;
 }
@@ -51,7 +41,6 @@ export function memoryParentStartV2Store(options: { uuid?: () => string } = {}):
       return [...base.attempts.values()].filter(owns(parentId, childId)).filter((a) => a.status === "in_progress")
         .sort((a, b) => b.startedAt.localeCompare(a.startedAt)).map((a) => ({ id: a.id, reportOnly: a.reportOnly }));
     },
-    // Runs to its end without an await, as the SQL function's one transaction.
     async startOwnedAttempt(start) {
       const { parentId, childId, ...attempt } = start;
       if (!children.some((c) => c.id === childId && c.parentId === parentId)) return { status: "not_found" };
@@ -77,7 +66,6 @@ const fail = (what: string, error: { message: string }): never => {
   throw new Error(`assessment v2 ${what}: ${error.message}`);
 };
 
-/** The answer of assessment_v2_start_owned_attempt, checked; anything else is a broken contract and throws. */
 export function ownedStartResultOf(value: unknown): OwnedStartResultV2 {
   if (isRec(value) && value.status === "not_found") return { status: "not_found" };
   if (isRec(value) && (value.status === "created" || value.status === "resumed") && typeof value.attemptId === "string" && typeof value.reportOnly === "boolean") {

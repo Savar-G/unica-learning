@@ -19,8 +19,6 @@ import { ScanPrivateImages } from "@/components/scan-private-images";
 import { PHOTO_CHECK_THRESHOLDS, PHOTO_PROBLEMS, readPhotoCheck, type PhotoCheck } from "@/lib/scan-photo-check";
 
 const pl = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-/** A result or reading state, in words, for a change. */
-/** The photo check's values in words (#855). */
 function photoCheckText(check: PhotoCheck | null): string {
   if (!check) return "Not run. It runs on a ready page, for test families and admins only, with the decision key set.";
   if (check.state === "pending") return `Checking since ${when(check.at)}.`;
@@ -82,12 +80,9 @@ function PageCheckDetails({ result }: { result: ScanCalibrationResult }) {
   </>;
 }
 
-// One marked page (D-313, D-315): the photo large, the answers for our team to mark beside it, every answer's reading as
-// a compact list, the mark changes as a timeline, and the raw data in a closed "Technical details" section.
 export default async function AdminScanPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ after?: string }> }) {
   const admin = await requireAdmin(), { id } = await params;
   if (!isUuid(id)) notFound();
-  // Ownership comes from an RLS read with the verified admin session, before the server-only detail read.
   const row = await admin.db.from("scan_photos").select("parent_id,state").eq("id", id).maybeSingle();
   const db = adminClient();
   if (row.error || !row.data || !db) notFound();
@@ -97,7 +92,6 @@ export default async function AdminScanPage({ params, searchParams }: { params: 
   if (!/^\d{1,15}$/.test(after)) notFound();
   const { parent_id: parent, state } = row.data;
   const rejected = state === "rejected";
-  // Fetch separately so a missing reason column during rollout cannot hide existing photo details.
   const [checkRow, rejection, pageCheck] = await Promise.all([
     db.from("scan_photos").select("photo_check").eq("id", id).eq("parent_id", parent).maybeSingle(),
     rejected
@@ -109,14 +103,12 @@ export default async function AdminScanPage({ params, searchParams }: { params: 
   const photoCheck = checkRow.error || !checkRow.data ? null : readPhotoCheck(checkRow.data.photo_check);
   const history = await scanMarkChanges(markingCommand(db), row.data.parent_id, id, Number(after));
   const waiting = result.marks.filter(waitsForTeam);
-  // The team mark names the item's row. Read the row ids of this page's waiting items with the server key.
   const rows = waiting.length ? await db.from("scan_marking_items").select("id,item_id,workbook_id,page_id,printed_revision,owner_photo").eq("parent_id", row.data.parent_id)
     .in("item_id", waiting.map((m) => m.expected.identity.itemId)) : { data: [], error: null };
   if (rows.error) throw new Error("team_mark_rows");
   const itemRow = (m: (typeof waiting)[number]) => (rows.data ?? []).find((r) => r.item_id === m.expected.identity.itemId && r.workbook_id === m.expected.identity.workbookId
     && r.page_id === m.expected.identity.pageId && r.printed_revision === m.expected.identity.printedRevision);
   const rowId = (m: (typeof waiting)[number]) => itemRow(m)?.id ?? null;
-  // One rule with admin_set_scan_mark: no buttons where the mark cannot be saved.
   const needsPhoto = (m: (typeof waiting)[number]) => teamMarkNeedsPhoto({ eligible: m.expected.mastery.eligible, hasEvent: m.originalEvent !== null,
     photo: m.observation.evidence?.photoRevision ?? itemRow(m)?.owner_photo ?? null });
   const reason = (issue: unknown) => typeof issue === "string" && READING_ISSUES.includes(issue as ReadingIssue) ? readingIssueText(issue as ReadingIssue) : "Waiting for a person to mark it.";

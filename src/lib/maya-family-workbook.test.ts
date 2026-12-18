@@ -44,7 +44,6 @@ async function setup() {
       const revision = f.store.rows()[0].revision;
       return Response.json(input.p_revision === revision ? { status: "accepted", revision, text: input.p_text, fates: input.p_fates } : { status: "conflict", admitted: false });
     }
-    // Workbook v2 facts and answer rows (UNI-393), from the fixture, read through the Supabase adapter's own filters.
     const eq = (key: string) => url.searchParams.get(key)?.replace(/^eq\./, "");
     if (table === "workbooks") {
       const book = f.v2Books.get(eq("id") ?? "");
@@ -66,7 +65,6 @@ describe("#677 family chat workbook selection through runChat", () => {
     if (!book) throw Error("Missing book");
     const question = book.pages[0].questions[0];
     if (question.content.status !== "found") throw Error("Missing question");
-    // An edited whole-book response does not replace the stored printed page.
     const pkg = question.content.package;
     const operation = { kind: "missing-addend" as const, operands: [7, 10] as [number, number] };
     const easier = { kind: "missing-addend" as const, operands: [1, 2] as [number, number] };

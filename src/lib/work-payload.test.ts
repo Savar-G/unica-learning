@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 import { STROKES_MAX_BYTES, WORK_IMAGE_MAX_BYTES, WORK_TEXT_MAX } from "@/lib/test-api";
 import { parseWork, workPath } from "@/lib/work-payload";
 
-// A real 1 x 1 PNG.
 const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 const SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-/** PNG-looking bytes of an exact size: the signature, then filler. */
 const pngOfSize = (bytes: number) => {
   const buf = Buffer.alloc(bytes, 7);
   Buffer.from(SIGNATURE).copy(buf);
@@ -39,7 +37,6 @@ describe("the work sent with an answer (#67)", () => {
 
   it("takes typed working up to the limit in characters, and refuses more with a clear message", () => {
     expect(parseWork({ text: "7".repeat(WORK_TEXT_MAX) }).ok).toBe(true);
-    // An emoji is one character to the child, two UTF-16 units to JavaScript.
     expect(parseWork({ text: "🍎".repeat(WORK_TEXT_MAX) }).ok).toBe(true);
     const over = parseWork({ text: "7".repeat(WORK_TEXT_MAX + 1) });
     expect(over).toMatchObject({ ok: false, error: "work_too_big" });
@@ -76,7 +73,6 @@ describe("the whiteboard strokes sent with an answer (#186)", () => {
     expect(parsed.ok && parsed.strokes !== null && JSON.parse(parsed.strokes)).toEqual(RECORDING);
   });
 
-  /** A recording whose JSON is exactly `size` bytes: one stroke of [0,0,0] points, the last point's time sets the rest. */
   const ofSize = (size: number) => {
     const make = (n: number, t: number) => ({ v: 1, width: 800, height: 600, events: [{ kind: "stroke", erase: false, w: 3, pts: [...Array.from({ length: n - 1 }, () => [0, 0, 0]), [0, 0, t]] }] });
     const extra = size - JSON.stringify(make(1, 0)).length;

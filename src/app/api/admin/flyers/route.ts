@@ -2,8 +2,6 @@ import { adminSession } from "@/lib/admin-store";
 import { setDelivered } from "@/lib/flyer-store";
 import { isFlyerCode } from "@/lib/flyers";
 
-// Sets how many of a flyer were handed out, from the admin flyers page. Same checks as the other admin routes: a live
-// admin, the site's own origin, and JSON.
 export async function POST(request: Request) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

@@ -4,7 +4,6 @@ import { frozenPrintedBook } from "@/lib/printed-book.fixture";
 import type { StoredPage, StoredWorkbook } from "@/lib/stored-workbook";
 import type { PageContent } from "@/lib/workbook-page-content";
 
-// Hand-written synthetic records. No generation, rendering engine, provider or database is used.
 export function scheduleFixture(child = "c1", parent = "p1", book = "b1", twoPageDay = false): ScheduleMemory {
   const question = frozenPrintedBook({ workbookId: book, childId: child, parentId: parent, qrTokens: ["a", "b", "c"] }).pages[1].questions[0].package;
   const page = (number: number, content: PageContent): StoredPage => ({ number, type: content.kind === "day" ? "practice" : "how-plan", dayLabel: content.kind === "day" && !content.extraPractice ? `Day ${content.day}` : null,

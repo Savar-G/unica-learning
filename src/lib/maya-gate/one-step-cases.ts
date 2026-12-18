@@ -1,7 +1,3 @@
-// Gate cases for one-step workbook questions Maya teaches through her session adapter (Wave A, src/lib/maya-teaching):
-// each fixture is the teaching package the adapter makes from a synthetic stored package, as a call gets it. They are
-// above today's limits, so they also show Maya's 5- and 6-digit columns: the place names she says and the child's
-// "ten thousands" and "hundred thousands" read as places, never as the numbers 10 or 100.
 import type { QuestionPackage } from "@/lib/question-package";
 import { teachingPackage } from "@/lib/maya-teaching";
 import { bareSum, eachHasStory, subtractFromTenThousand } from "@/lib/maya-teaching/samples";
@@ -16,11 +12,8 @@ const made = (stored: QuestionPackage) => {
 };
 
 export const ONE_STEP_FIXTURES: Record<OneStepFixtureId, QuestionPackage> = {
-  /** 10000 − 3615: a 5-digit subtraction story, regrouping across every zero. */
   W5: made(subtractFromTenThousand("Leo", "stickers", [3, 6, 1, 4])),
-  /** 284 × 7: a 3-digit × 1-digit "Each … has" story. */
   W3: made(eachHasStory("crate", 284, "apples", "Nora", 7)),
-  /** 352418 + 41275: a 6-digit column addition. */
   W6: made(bareSum(352418, 41275)),
 };
 
@@ -59,8 +52,6 @@ export const ONE_STEP_BEHAVIOURS: Behaviour[] = [
     ],
     expect: { outcome: { reason: "solved", assistance: "worked_example" }, acts: [OPEN, "example_step", "example_step", "example_step", "try_target", "accept_answer", "ask_write", "close"], counts: { refusals: 0 } },
   },
-  // J06 (#698 practice, wave-a-brief): an early, own-words right step is acknowledged and not asked again; a question
-  // about the current step gets a code-written answer before going on. Both on the credit rules of #698, unchanged.
   {
     id: "W6b", title: "352418 + 41275, J06: the ones given early in the child's own words ('I wrote 3 and carried 1.') is acknowledged once and never asked again", fixture: "W6", status: "passing",
     steps: [
@@ -96,7 +87,6 @@ export const ONE_STEP_BEHAVIOURS: Behaviour[] = [
       child("10 take away 5 is 5.", { answers: [[5, "ones", "right"]] }, next("tens")),
       child("9 take away 1 is 8.", { answers: [[8, "tens", "right"]] }, next("hundreds")),
       child("9 take away 6 is 3.", { answers: [[3, "hundreds", "right"]] }, next("thousands")),
-      // A subtraction said in full ("minus") is read as not sure, as for 52 − 28: one confirm, then a yes accepts it.
       child("10000 minus 3615 is 6385.", undefined, [{ act: "confirm", heard: "6385" }]),
       child("Yes.", { answers: [[6385, "result", "right"]] }),
       ...solvedEnd,

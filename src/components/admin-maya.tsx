@@ -3,10 +3,6 @@ import { SCOPE_LABELS } from "@/lib/maya/scope";
 
 import { formatInZone, PACIFIC_ZONE } from "@/lib/family-time";
 
-// Maya's admin test calls (#323): pick a supported question of a test family's child, type the child's turns, and see
-// Maya's replies while she writes on the board. The call runs on the server (src/lib/maya-call.ts); this screen sends
-// one input at a time and shows what came back. A finished call shows its outcome, the learning event, the versions and
-// a board replay. Admins only; nothing here reaches a family.
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
@@ -58,7 +54,6 @@ export const ASSISTANCE_TEXT: Record<Outcome["assistance"], string> = {
   answer_given: "Maya gave the answer",
 };
 const PAPER_TEXT: Record<Outcome["paperStatus"], string> = { child_confirmed: "Child wrote it", declined: "Child said no", unknown: "Not known" };
-/** Maya's hint levels H0 to H4 (src/lib/maya/proposal.ts), in plain words. */
 const HINT_TEXT: Record<NonNullable<Outcome["highestHint"]>, string> = {
   0: "Asked the child to try",
   1: "Pointed to the step",
@@ -81,7 +76,7 @@ const ERROR_TEXT: Record<string, string> = {
   failed: "Something went wrong. Try again.",
 };
 
-// Pacific time on the server and in the browser alike, so the server render and hydration agree (Vercel runs in UTC).
+// External (Vercel / React): Vercel renders in UTC, so specify an explicit timezone to prevent React hydration mismatches.
 const when = (iso: string) => formatInZone(iso, PACIFIC_ZONE, { dateStyle: "medium", timeStyle: "short" });
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 const named = (text: string, name: string | null) => text.replaceAll("{name}", name ?? "the child");
@@ -91,8 +86,6 @@ function ModelChip({ model }: { model: { id: string; fake: boolean } }) {
     ? <span className="adm-chip is-warn" title="Maya used saved test lines for this call.">Scripted Maya, not the AI</span>
     : <span className="adm-chip is-info">{modelName(model)}</span>;
 }
-
-// ---------- the picker ----------
 
 export function MayaPicker({ children, model, voice }: { children: DemoChild[]; model: { id: string; fake: boolean }; voice: boolean }) {
   const router = useRouter();
@@ -189,7 +182,6 @@ function CallPages({ older, newer, child }: { older?: string | null; newer?: str
   </nav>;
 }
 
-/** `testParents`: the test families, whose calls are tagged (only while "Show test families" is on). */
 export function MayaCallList({ calls, older, newer, testParents = [], child }: { calls: CallListRow[]; older?: string | null; newer?: string | null; testParents?: string[]; child?: string }) {
   return (
     <>
@@ -229,16 +221,12 @@ export function MayaCallList({ calls, older, newer, testParents = [], child }: {
   );
 }
 
-// ---------- the call ----------
-
 export function MayaCall({ initial, board: firstBoard, childName }: { initial: CallView; board: BoardView; childName: string | null }) {
   const [view, setView] = useState(initial);
   const [board, setBoard] = useState(initial.mode === "voice" && initial.status === "live" ? { steps: [], viewBox: "0 0 1000 1000" } as BoardView : firstBoard);
-  /** Board steps already drawn before the last answer: only the new ones animate. */
   const voiceShown = useRef(-1);
   const [shown, setShown] = useState(initial.status === "ended" ? firstBoard.steps.length : 0);
   const saved = useMemo(() => callReplay(view), [view]);
-  // Maya's steps the board could not draw over the child's writing (R625-1): left out of the replay, and said so.
   const notDrawn = useMemo(() => refusedBatches(view.boardHistory).length, [view]);
   const [position, setPosition] = useState(Infinity);
   const cursor = useRef(Infinity);
@@ -251,7 +239,6 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
   const [error, setError] = useState<string | null>(null);
   const [safety, setSafety] = useState<string | null>(null);
   const [writing, setWriting] = useState(false);
-  /** The child's words Maya is hearing in a live voice call, shown until the saved turn replaces them. Never saved. */
   const [hearing, setHearing] = useState<string | null>(null);
   const reduced = useReducedMotion();
   const talk = useRef<HTMLOListElement>(null);
@@ -259,7 +246,6 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
   const live = view.status === "live";
   const voice = view.mode === "voice";
 
-  /** Reads the saved call again (a voice call changes in Maya's voice helper, not here). */
   const drawn = board.steps.length;
   const refresh = useCallback(async () => {
     const res = await fetch(`/api/admin/maya/calls/${view.id}`, { cache: "no-store" }).catch(() => null);
@@ -299,7 +285,6 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
 
   useEffect(() => {
     if (!live) return;
-    // The list scrolls, not the page: the newest line in view.
     const list = talk.current;
     list?.scrollTo({ top: list.scrollHeight, behavior: reduced ? "auto" : "smooth" });
   }, [view.transcript.length, reduced, live]);
@@ -329,7 +314,6 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
 
   function submit(e: FormEvent) {
     e.preventDefault();
-    // B1: this screen plays every batch of the call (no child ink to cover), so each one it holds was shown.
     if (text.trim() && !busy) void send({ type: "child", text: text.trim(), ...(view.mode === "text" && view.batches.length ? { fates: view.batches.slice(-16).map((b) => ({ batchId: b.transactionId, fate: "shown" as const })) } : {}) });
   }
 
@@ -351,7 +335,6 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
       <div className="mc-grid">
         <section className="mc-maya" aria-label="The call">
           <header className="mc-maya-head">
-            {/* A small fixed picture; the image optimizer adds nothing here. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img className="mc-avatar" src="/desk/maya.webp" alt="" width={40} height={40} />
             <div>
@@ -403,7 +386,6 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
               }}
               onUpdate={refresh}
               onEnded={async () => {
-                // The worker stores the end a moment after the room closes.
                 for (const wait of [300, 1200, 3000]) {
                   await new Promise((r) => setTimeout(r, wait));
                   await refresh();
@@ -484,7 +466,6 @@ export function MayaCall({ initial, board: firstBoard, childName }: { initial: C
   );
 }
 
-/** What each check made of Maya's own words (D-197): the code guards, the review, and what the child heard. */
 const REVIEW_TEXT = { pass: "Passed", fail: "Failed", error: "Failed (no answer)", not_run: "Not asked" } as const;
 
 function FreeTalkChecks({ freeTalk }: { freeTalk: CallView["freeTalk"] }) {
@@ -517,10 +498,6 @@ function FreeTalkChecks({ freeTalk }: { freeTalk: CallView["freeTalk"] }) {
   );
 }
 
-/**
- * The call's flag (#333) and its alert emails to the team: sent, not sent, or not sure. A live call sends a missing or
- * refused alert again with its next turn; an ended call with the button. A failed send's provider answer stays in the closed technical details.
- */
 function FlagStrip({ view, live, onRetry, busy }: { view: CallView; live: boolean; onRetry: () => void; busy: boolean }) {
   const flag = view.flag!;
   const current = view.alerts.find((a) => a.level === flag.level);
@@ -546,7 +523,6 @@ function FlagStrip({ view, live, onRetry, busy }: { view: CallView; live: boolea
   );
 }
 
-/** The ended call's outcome at the top of the page: what happened, how much help, the strongest hint and the time. */
 function OutcomeStrip({ view }: { view: CallView }) {
   const o = view.outcome!;
   return (

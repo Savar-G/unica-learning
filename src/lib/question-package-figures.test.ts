@@ -9,10 +9,6 @@ import {
   type QuestionPackage,
 } from "@/lib/question-package";
 
-// Pictures on workbook items (#377): a figure the child reads (dots, a ten-frame, a number line, base-ten blocks, an
-// array or a pattern), drawn by code from its numbers. The checker checks its shape, the count and pattern checks read
-// it, and any other figure must agree with the question: what code cannot match is "not checked by code".
-
 const n = (value: number) => ({ type: "number" as const, value });
 const box = (id: string, value: number) => ({ id, kind: "box" as const, label: null, answer: n(value) });
 const failed = (reason: string) => ({ ok: false, status: "failed", reason });
@@ -36,7 +32,6 @@ function withOperation(text: string, operation: Operation, easier: Operation, it
   };
 }
 
-/** "How many dots?" with this figure, the box holding `key`. */
 const count = (figure: Figure, key: number) => withoutOperation("How many dots?", {
   format: "write-number", scorable: true, parentChecked: false, regions: [box("answer", key)], checks: [{ kind: "count", region: "answer" }], error: null, figure,
 });
@@ -88,7 +83,6 @@ describe("a count item: the box holds what the picture shows", () => {
 });
 
 describe("a pattern item: the choice is the shape in the blank", () => {
-  /** circle, square, triangle, circle, square, [ ]: what comes next? */
   const pattern = (answer: string, blank = 5) => withoutOperation("What comes next? Circle it.", {
     format: "circle", scorable: true, parentChecked: false,
     regions: [{ id: "shape", kind: "choice", mark: "circle", label: null, choices: ["circle", "square", "triangle"], answer }],
@@ -119,7 +113,6 @@ describe("a pattern item: the choice is the shape in the blank", () => {
 
 describe("a picture beside a question agrees with it", () => {
   const add = (a: number, b: number): Operation => ({ kind: "add", operands: [a, b] });
-    /** The same kind of operation with 1 and 1: smaller than every story here. */
   const easier = (op: Operation) => ({ ...op, operands: [op.kind === "subtract" ? 2 : 1, 1] }) as Operation;
   const story = (op: Operation, figure: Figure) => withOperation("Mia has some red beads and some blue beads. How many beads?", op, easier(op), {
     format: "write-number", scorable: true, parentChecked: false,
@@ -185,7 +178,6 @@ describe("a picture beside a question agrees with it", () => {
 describe("the easier example of a one-digit question (#377, review R378-1)", () => {
   type Kind = "add" | "subtract" | "multiply" | "divide";
   const sign: Record<Kind, string> = { add: "+", subtract: "−", multiply: "×", divide: "÷" };
-  /** The question a op b, its answer box filled by code, with this easier example. */
   const question = (kind: Kind, [a, b]: [number, number], easier: [number, number]) => {
     const operation = { kind, operands: [a, b] } as Operation;
     const result = operationResult(operation) as { value: number };
@@ -196,11 +188,9 @@ describe("the easier example of a one-digit question (#377, review R378-1)", () 
   const giveaway = failed("the easier example has the question's answer");
 
   it.each<[Kind, [number, number], [number, number], [number, number], [number, number], string]>([
-    // kind, question, an example with its answer, a truly easier example, the question rearranged and why it fails
     ["add", [3, 4], [2, 5], [2, 1], [4, 3], "the easier example has the question's answer"],
     ["subtract", [8, 4], [7, 3], [3, 1], [4, 8], "the easier example: the subtraction goes below zero"],
     ["multiply", [3, 4], [2, 6], [2, 3], [4, 3], "the easier example has the question's answer"],
-    // 4 ÷ 8 is 0 R 4, another answer, but its numbers are the question's: not smaller.
     ["divide", [8, 4], [4, 2], [2, 2], [4, 8], "the easier example is not smaller than the question"],
   ])("%s: rejects the same answer, the same question and the question rearranged; takes smaller numbers", (kind, q, same, easier, rearranged, why) => {
     expect(checkQuestionPackage(question(kind, q, same))).toEqual(giveaway);

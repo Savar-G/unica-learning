@@ -19,8 +19,6 @@ it.each(PARENT_PREVIEW_VIEWS.filter(view => view.id === "overview" || view.id ==
     for (const child of ["first", "second"]) {
       const output = dom(renderParentPreview(previewSelection({ view, scenario, family: "two", child, size }), styles));
       expect(output.body.textContent).not.toMatch(/of 30 minutes|minutes left|minutes start again|weekly minutes|Try Maya|Start (?:a )?call/i);
-      // The week line and Highlights (#990) say "this week" on purpose: the guard reads the rest of the Home, and the two
-      // parts are held to the allowance words alone.
       const home = output.querySelector(".po")?.cloneNode(true) as Element | undefined;
       const story = [...(home?.querySelectorAll(".po-line, .po-hl") ?? [])];
       story.forEach((part) => part.remove());
@@ -28,7 +26,6 @@ it.each(PARENT_PREVIEW_VIEWS.filter(view => view.id === "overview" || view.id ==
       expect(story.map((part) => part.textContent).join(" ")).not.toMatch(/minutes|messages/i);
       const name = child === "first" ? "Leah" : "Kai";
       if (view === "overview" && scenario === "active") {
-        // Option A (#1003): the Home holds no Maya tile; the Maya tab holds the notes.
         expect(output.querySelector("#po-maya")).toBeNull();
         expect(output.querySelector(".po")?.textContent).not.toContain("Notes from Maya");
         expect(output.querySelector(".po")?.textContent).toContain("Since");
@@ -64,13 +61,10 @@ it.each(PARENT_PREVIEW_VIEWS.find(view => view.id === "overview")!.scenarios.map
       const counts = Object.fromEntries([...out.querySelectorAll(".po-count")].map(b => [b.querySelector("span")!.textContent!, Number(b.querySelector("b")!.textContent)]));
       const ended = sampleChildren(previewSelection({ view: "overview", scenario, family: "two", child })).at(child === "first" ? 0 : 1)!.stage === "ended";
 
-      // The days done say the days the circles show done.
       const doneSaid = /(\d+) days? done/.exec(line);
       if (doneSaid) expect(Number(doneSaid[1])).toBe(days.filter(isDone).length);
-      // "Day N is ready" names an open circle before today's.
       const ready = /Day (\d+) is ready/.exec(line);
       if (ready) { const at = Number(ready[1]) - 1; expect(days[at]).toBe("open"); expect(at).toBeLessThan(todayAt); }
-      // A streak is the run of done circles ending at today's, and an ended plan has none and no line.
       const streak = /done (\d+) workbook days in a row/.exec(all);
       if (streak) {
         expect(ended).toBe(false);
@@ -79,16 +73,13 @@ it.each(PARENT_PREVIEW_VIEWS.find(view => view.id === "overview")!.scenarios.map
         expect(Number(streak[1])).toBe(run);
       }
       if (ended) { expect(line).toBe(""); expect(all).not.toMatch(/in a row/); }
-      // "One to watch" only with a Needs help list; new skills only with Mastered skills, as many as the dated rows say.
       if (/one to watch/.test(all)) expect(counts["Needs help"]).toBeGreaterThan(0);
       const fromLine = /(\d+) new skills? mastered/.exec(line), fromHl = /mastered (\d+) skills|mastered (?!1 new)[^.]+ this week/.exec(hl.join(" "));
       const said = fromLine ? Number(fromLine[1]) : fromHl ? (fromHl[1] ? Number(fromHl[1]) : 1) : 0;
       expect(said).toBeLessThanOrEqual(counts["Mastered"] ?? 0);
       if (fromLine && fromHl) expect(Number(fromLine[1])).toBe(fromHl[1] ? Number(fromHl[1]) : 1);
-      // When the Mastered list is the one shown, the rows dated this week are the new skills the sentences count.
       const thisWeek = [...out.querySelectorAll(".po-skill small")].filter(row => /Mastered (today|Monday|Tuesday|Wednesday|Thursday|Friday)/.test(row.textContent ?? "")).length;
       if ([...out.querySelectorAll(".pa-sh h2")].some(h => h.textContent === "Mastered")) expect(thisWeek).toBe(said);
-      // Nothing to say, and a plan with nothing mastered, says nothing of the kind.
       if (scenario === "nothing_to_say") { expect(line).toBe(""); expect(hl).toEqual([]); }
     }
   });
@@ -96,17 +87,14 @@ it.each(PARENT_PREVIEW_VIEWS.find(view => view.id === "overview")!.scenarios.map
 it("shows the sentence under each skill, written by the real module from facts of its own scenario (#989)", () => {
   const rows = (scenario: string, child = "first") => [...dom(renderParentPreview(previewSelection({ view: "overview", scenario, family: "two", child, size: "desktop" }), styles)).querySelectorAll(".po-skill")]
     .map(row => [row.querySelector("b")?.textContent, row.querySelector("small")?.textContent ?? null]);
-  // Needs help is the list that opens: a mistake in its reviewed parent words, and no next-workbook clause with no next workbook.
   expect(rows("active")).toEqual([
     ["Value of each digit in big numbers", "Mixes up which place each digit is in, such as tens and hundreds."],
     ["Subtracting across a zero", "Subtracts the wrong way across a zero."],
   ]);
-  // With the next workbook in the mail, and only then, the sentence says what comes next.
   for (const scenario of ["book_2_mailed", "book_over"]) {
     for (const [, sentence] of rows(scenario)) expect(sentence).toMatch(/\. Back in the next workbook\.$/);
   }
   for (const scenario of ["active", "today_done", "behind", "ended"]) for (const [, sentence] of rows(scenario)) expect(sentence).not.toContain("next workbook");
-  // No Needs help skill: the list that opens is Learning. One steady run, one recorded start; no percent and no count of wrong answers.
   expect(rows("nothing_to_say")).toEqual([
     ["Rounding to the nearest hundred", "Getting steadier: right the last 3 times"],
     ["Number patterns", "Started Tuesday"],
@@ -121,7 +109,6 @@ it("shows the real Workbooks tab for each book state on both sizes, with the Sch
     expect(midway.querySelectorAll(".wd-row")).toHaveLength(10);
     expect(midway.querySelectorAll(".wd-row.is-ok")).toHaveLength(2);
     expect(midway.querySelector(".wb-cover")?.textContent).toContain("Day 3 of 10 · Adding with regrouping");
-    // Day 3 is today, nothing of it scanned yet: the one orange row.
     expect(midway.querySelectorAll(".wb-scan")).toHaveLength(1);
     expect(midway.querySelector(".wb-scan")?.textContent).toContain("Day 3 still to scan");
     expect(midway.querySelector(".wb-scan")?.textContent).toContain("Pages 19–26");
@@ -159,7 +146,6 @@ it("covers each product stage through the actual rule and each plan through a re
 });
 
 it.each(PARENT_PREVIEW_VIEWS.flatMap(view => view.scenarios.map(s => ({ view: view.id, scenario: s.id }))))("renders $view / $scenario with no mounted effects, active links, forms, writes or providers", ({ view, scenario }) => {
-  // The old live parent controls would fail this test when mounted. Only static HTML enters the frame.
   const output = dom(rendered(view, scenario));
   expect(output.querySelector("h1")?.textContent?.length).toBeGreaterThan(0);
   expect(output.querySelector(view === "feedback" && scenario === "admin_rows" ? '.adm-root[data-look="warm"]' : '.pd-shell[data-look="warm"]')).not.toBeNull();

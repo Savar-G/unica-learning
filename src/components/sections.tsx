@@ -1,6 +1,3 @@
-// Landing page sections, composed from the Unica Learning design system (src/ds).
-// Site-only concerns stay here: next/image photos, scroll reveals (Rise/Knot), and the
-// links to /start, the signup for the free online math assessment (#82).
 import type { ReactNode } from "react";
 import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
@@ -36,7 +33,6 @@ import emo9 from "@/assets/img/emotion-9.jpg";
 import emo10 from "@/assets/img/emotion-10.jpg";
 import emo11 from "@/assets/img/emotion-11.jpg";
 
-/** The main call to action (D-041): the free online math assessment, before any plan or card (#82). */
 export const START_LABEL = "Take free assessment";
 
 function GetStarted({ src }: { src: string }) {
@@ -49,8 +45,6 @@ export function Nav() {
   return <NavBar brand={BRAND} links={[{ label: "How it works", href: "#how" }, { label: "What's included", href: "/whats-included" }, { label: "Curriculum", href: "/curriculum" }, { label: "Pricing", href: "#price" }, { label: "FAQ", href: "#faq" }]} cta={<StartLink className="btn sm" src="nav">Free assessment</StartLink>} />;
 }
 
-// Hero (D-214, cleaned up in D-215): a plain kicker line, the headline, the lead, the buttons and the facts on the left;
-// the sample workbook on the closing section's grainy field on the right.
 const HERO_FACTS = ["Free assessment", "First month free", "Cancel anytime"];
 
 export function Hero() {
@@ -71,8 +65,6 @@ export function Hero() {
   );
 }
 
-// The one-line statement after the hero (D-215, after the Spruce quote block): the set program, then what Unica does
-// (in ink), then how. Compares with a category, never a brand (D-064).
 export function Statement() {
   return (
     <section className="statement" aria-label="How Unica is different">
@@ -84,7 +76,6 @@ export function Statement() {
   );
 }
 
-// Program parts first, the workbook last (D-095). The left column reads first, then the photo, then the right column.
 const DRIFT: [StaticImageData, number, number, number, number, number, number, boolean][] = [
   [adapt4, 3, 7, 15, 21, 0.14, -4, false], [emo9, 23, 8, 12, 17, -0.1, 3, true],
   [emo5, 79, 5, 17, 22, 0.18, 4, false], [heroHome2, 62, 7, 12, 16, -0.14, -3, true],
@@ -92,7 +83,6 @@ const DRIFT: [StaticImageData, number, number, number, number, number, number, b
   [emo11, 22, 78, 13, 16, 0.12, -2, true], [emo10, 64, 79, 13, 16, -0.1, 4, true],
 ];
 
-// Hidden from the home page (2026-11-02); kept here to bring back later. Render <Feel /> in landing.tsx to restore.
 export function Feel() {
   return (
     <Section className="feel" aria-labelledby="feelT">
@@ -110,7 +100,6 @@ export function Feel() {
   );
 }
 
-// One list for the home page and /our-story, so the promise text cannot drift apart.
 export const PROMISE: [IconName, string, string][] = [
   ["shield", "First month free", "Your first month of workbooks is free. Cancel before day 30 and you pay nothing. We email you 7 days before the first charge."],
   ["calendar", "Fits your family's schedule", "Kids are busy. Take a week or a month off, and pick up where your child left off."],
@@ -118,7 +107,6 @@ export const PROMISE: [IconName, string, string][] = [
   ["undo", "Cancel anytime", "No contract. Stop whenever you want."],
 ];
 
-// The home page shows the first two; pricing already says "free assessment" and "cancel anytime".
 const HOME_PROMISE = PROMISE.slice(0, 2);
 
 export function PromiseCards({ items = PROMISE }: { items?: [IconName, string, string][] }) {
@@ -152,7 +140,6 @@ export function OurPromise() {
   );
 }
 
-/** What each child after the first saves a month, in whole cents (79.99 - 59.99 is 20.000000000000007 in floats). */
 const SIBLING_SAVING = Math.round((PLANS.one.price - ADDITIONAL_CHILD_PRICE) * 100) / 100;
 
 export function Pricing() {
@@ -204,7 +191,6 @@ export function Pricing() {
   );
 }
 
-/** How we compare (D-219): its own section after Pricing. The link under the title opens /compare (D-114). */
 export function Compare() {
   return (
     <Section id="compare" aria-labelledby="compareT">
@@ -239,7 +225,6 @@ const CLOSING_BELIEFS = [
   { text: "Personal, on paper, and affordable.", color: "tang" },
 ] as const;
 
-/** The closing claim. Rendered inside <Footer>, in the same colour field as the footer card (D-080). */
 export function Closing() {
   return (
     <section className="close" aria-labelledby="closeT">
@@ -256,7 +241,6 @@ export function Closing() {
   );
 }
 
-/** Last pencil-thread knot. The thread lives in <main>, and the closing now sits after it, in the footer field. */
 export function ThreadEnd() {
   return (
     <div className="thread-end">
@@ -291,7 +275,6 @@ const SOCIAL_ICONS: Record<(typeof SOCIAL_LINKS)[number]["id"], ReactNode> = {
   ),
 };
 
-/** Site footer (D-080): a white link card inside a grainy colour field. The home page passes <Closing /> as children. */
 export function Footer({ children }: { children?: ReactNode }) {
   return (
     <div className={`ending${children ? " has-close" : ""}`}>

@@ -5,10 +5,6 @@ import { instructionsEmpty, instructionsProblem, workbookInstructions } from "@/
 import { clearWorkbookInstructions, saveWorkbookInstructions } from "@/lib/workbook-instructions-store";
 import { PLACEMENT_CEILING } from "@/lib/workbook-placement";
 
-// Book instructions for a child (2026-11-08): PUT saves the set (an empty set clears it), DELETE clears it. They apply to
-// every next "Prepare next workbook" run until an admin changes or clears them; a run already planned keeps its own.
-// Answers { ok: true } or { ok: false, error }. Admins only: everyone else gets 404.
-
 async function guard(request: Request, ctx: RouteContext<"/api/admin/children/[id]/workbook-instructions">) {
   const admin = await adminSession();
   if (!admin) return { response: new Response("Not found", { status: 404 }) };

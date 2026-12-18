@@ -1,6 +1,3 @@
-// The sheet review page's body (UNI-268): both pages of each of the 3 seeds side by side, as a book prints them; the
-// decision on the revision shown, with its history; and the comments of every revision. The writes are the client
-// controls of admin-sheet-review-controls.tsx.
 import Image from "next/image";
 import { Chip, type Tone } from "@/components/admin";
 import { CommentForm, DecisionForm, ResolveButton } from "@/components/admin-sheet-review-controls";

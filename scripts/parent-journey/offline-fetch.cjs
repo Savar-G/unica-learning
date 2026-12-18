@@ -1,5 +1,3 @@
-// Preloaded into the app server (NODE_OPTIONS=--require) for the parent-journey fixture. The server may fetch only the
-// two loopback origins. Its one provider call, Resend's send endpoint, goes to the fixture's local mail sink instead.
 const APP = "http://127.0.0.1:34120";
 const GATEWAY = "http://127.0.0.1:34121";
 const RESEND = "https://api.resend.com/emails";

@@ -26,7 +26,7 @@ Write everything above <details> for a human skimming this PR in 10 seconds:
 <!-- Concise implementation summary, key files, migrations, or follow-ups. -->
 
 ### Checks & unverified gaps
-<!-- Final verification results only (skip intermediate failed-run diaries and known pre-existing warnings). Explicitly list anything not verified. -->
+<!-- Give the result of npm run verify and the evidence for the changed behaviour. For user-facing changes, include desktop and mobile walkthrough results and flag pending human approval above. List skipped checks and remaining gaps. -->
 
 ### Refs
 <!-- Fixes UNI-... / Refs UNI-... / Stacked on #... -->

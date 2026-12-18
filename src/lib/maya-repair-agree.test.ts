@@ -13,11 +13,6 @@ import { createTextSession } from "@/lib/maya-text";
 import { checkTrace, type MayaTrace } from "@/lib/maya-trace";
 import { operationResult, workedSteps, type OperationPackage } from "@/lib/question-package";
 
-// #1072 (2026-11-15): production chat call 1b428d5b, 83 − 34, the child said "I don't get 3 minus 4". Maya's good
-// teaching message held "You're right, 3 ones is too small to take 4 ones, ...". The math review refused it (a verdict
-// while code's verdict was unknown), and no repair ran: the model took 3,128 ms and the review 2,804 ms of the 6,000 ms
-// turn. Code's plain line went out with no teaching. Fake models, fake reviews; the budgets run on the real clock.
-
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const op = { kind: "subtract" as const, operands: [83, 34] as [number, number] };
 const P83 = { ...SUB, id: "subtract-83-34", text: "83 − 34 = ?", operation: op, answer: { value: operationResult(op), accepted: [], unit: null }, steps: workedSteps(op) } as OperationPackage;
@@ -29,7 +24,6 @@ const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const AGREE = "You're right, 3 ones is too small to take 4 ones, so we borrow: we trade 1 ten for 10 ones.";
 const PRODUCTION = `What is 83 in tens and ones? It is 8 tens and 3 ones. ${AGREE} Then 3 ones become 13 ones. What is 13 minus 4?`;
 
-/** A math reviewer that acts as the real one did: a judgment sentence is "true" only as an agreement with a fact. */
 const realLike = (judged: (s: string) => boolean = (s) => /^you're right/i.test(s)) => fakeMathReviewer((input) => (judged(input.sentence) ? (input.agreement ? TRUE : FALSE) : TRUE));
 
 function call(pkg: OperationPackage, says: (call: number) => string | Promise<string>, opts: { math?: ReturnType<typeof fakeMathReviewer>; stream?: boolean; turnBudgetMs?: number; repairBudgetMs?: number; reviewTimeLimitMs?: number } = {}) {
@@ -47,7 +41,6 @@ function call(pkg: OperationPackage, says: (call: number) => string | Promise<st
   return { session, parts, model, math };
 }
 
-/** What the child heard: with the voice hooks every sentence goes through onSayPart (streamed or after the check). */
 const heard = (parts: string[], say: string[]) => (parts.length ? parts : say).join(" ");
 const refusals = (trace: MayaTrace) => trace.turns.flatMap((t) => (t.kind === "maya" ? t.attempts.flatMap((a) => (a.refusal ? [a.refusal] : [])) : []));
 
@@ -81,9 +74,7 @@ describe("agreeing with a true fact the child stated (#1072 part b)", () => {
   it("reads the clause, the candidate and the false comparison as the rules say", () => {
     expect(agreementClause(AGREE)).toBe("3 ones is too small to take 4 ones, so we borrow: we trade 1 ten for 10 ones");
     expect(agreementClause("You're right that 2 is too small to take 8 away.")).toBe("2 is too small to take 8 away");
-    // A bare judgment is always a verdict; so is a clause that holds another judgment word, or a question.
     for (const bare of ["You're right.", "Yes!", "You're right!", "Exactly.", "You're right, good job.", "{name}, you're right.", "Right, is it 12?"]) expect(agreementClause(bare)).toBeNull();
-    // Review of #1074 (P1): the turn is no candidate only when the closed step-request reader accepts the WHOLE turn.
     for (const none of ["I don't get 3 minus 4", "I can't do 2 minus 8", "I don't know how to do thirteen take away four", "I cannot do 2 minus 8.", "Um, I'm stuck on 12 minus 8.", "How do I do 13 minus 4?", "I can't do two minus eight"]) expect(childAnswerCandidate(none), none).toBe(false);
     for (const some of ["is it 51?", "It's 49.", "3 is smaller than 4", "3 minus 4 is 1", "Is it 3 minus 4?", "yes", "I think 7", "I got 13 minus 4", "I don't get forty nine", "help",
       "My final answer: twelve minus eight.", "My final answer: 12 minus 8.", "My answer is: 12 minus 8.", "My answer: 12 minus 8.", "I think 12 minus 8.", "12 minus 8.", "I can do 2 minus 8.",
@@ -93,7 +84,6 @@ describe("agreeing with a true fact the child stated (#1072 part b)", () => {
     expect(tooSmallProblems("You're right that 2 is too small to take 8 away.")).toEqual([]);
     expect(tooSmallProblems("It is not true that 4 is too small to take 3 away.")).toEqual([]);
     expect(tooSmallProblems("4 tens is too small to take 3 ones away.")).toEqual([]);
-    // Review of #1074 (P2): refused only when both complete quantities and their places are read in full.
     expect(tooSmallProblems("4 tens is too small to take 3 tens away.")).toHaveLength(1);
     for (const unread of ["12 is too small to take 2 tens away.", "12 is too small to take 8 plus 8 away.", "12 ones is too small to take 2 tens away.", "4 is too small to take 3 tens away.",
       "8 plus 12 is too small to take 3 away.", "Twenty three is too small to take 4 away.", "12 is too small to take twenty three away.", "2.5 is too small to take 1 away.", "4 is too small to take 3 away from 40."]) expect(tooSmallProblems(unread), unread).toEqual([]);
@@ -111,7 +101,6 @@ describe("agreeing with a true fact the child stated (#1072 part b)", () => {
 
 describe("review of #1074 (Sol high), binding", () => {
   const LINE = "You're right, 12 ones is more than 8 ones.";
-  /** The review as prompt 7 acts: it trusts code's agreement mark; with no mark it follows the unknown verdict. */
   const v7 = () => fakeMathReviewer((i: MathReviewInput) => (i.sentence !== LINE ? TRUE : i.agreement ? TRUE : FALSE));
   it.each([false, true].flatMap((stream) => ["My final answer: 12 minus 8.", "My final answer: twelve minus eight.", "My answer is: 12 minus 8."].map((child) => [child, stream] as const)))(
     "P1: an offered expression (%s) is an answer candidate: no agreement, and the judgment is never said (stream %s)", async (child, stream) => {
@@ -177,7 +166,6 @@ describe("must refuse (#1072 part b, fail closed)", () => {
   });
 
   it("\"You're right, 3 ones is too small ...\" after \"is it 51?\" (an answer candidate): a verdict, never an agreement, so the review's verdict rule refuses it", async () => {
-    // The review as it really acts: a judgment is "true" only as an agreement with a fact (code's verdict is unknown).
     const { session, math } = call(P83, () => PRODUCTION);
     await session.start();
     const out = await session.child("is it 51?");
@@ -215,7 +203,6 @@ describe("the repair always runs on a tutor teaching turn (#1072 part a)", () =>
   const BAD = "You're right, so we trade.";
   const GOOD = "We trade 1 ten for 10 ones. What is 13 minus 4?";
   it("after a math review refusal, when the first attempt and its review used the whole turn budget", async () => {
-    // Production timing, scaled: the model takes most of the turn and the review the rest.
     const math = fakeMathReviewer((i: MathReviewInput) => (i.sentence === BAD ? FALSE : TRUE));
     const slow = Object.assign(Object.create(math), { review: async (i: MathReviewInput, sig: AbortSignal) => { await sleep(120); return math.review(i, sig); } });
     const { session, model } = call(P83, async (n) => { if (n === 0) { await sleep(150); return `${BAD} What is 13 minus 4?`; } return GOOD; }, { math: slow, turnBudgetMs: 200 });

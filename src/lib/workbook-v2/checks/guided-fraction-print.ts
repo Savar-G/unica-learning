@@ -5,7 +5,6 @@ import { near } from "./rects";
 
 const sameRect = (a: Rect | null, b: Rect | null) => !a || !b ? a === b : near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
 
-/** Verify the crop and the named answers of each row, including shorter numerator boxes. */
 export function guidedFractionPrint(item: BookItem, slot: Region, label: Region, question: Region, areas: ReadonlyMap<string, Area>, work: Rect | null, tell: (message: string) => void, finalColumn?: number) {
   const geometry = item.face.kind === "equation"
     ? guidedFractionPlace({ guidedFraction: true, slot: slot.rect, label: label.rect, question: question.rect }, item.face, item.answer, finalColumn)
@@ -26,7 +25,6 @@ export function guidedFractionPrint(item: BookItem, slot: Region, label: Region,
   return geometry;
 }
 
-/** Check the expected column from the slots and faces, including a column shifted equally on every row. */
 export function checkGuidedFinalColumn(page: PageModel, items: readonly BookItem[], tell: (message: string) => void): number | undefined {
   const places = items.map((item): GuidedFractionPlace | undefined => {
     const own = page.regions.filter(region => region.item === item.id);

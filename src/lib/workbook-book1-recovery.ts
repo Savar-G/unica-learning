@@ -1,19 +1,3 @@
-// #472 Book 1 planning recovery: the verifier for a run frame stored before frames kept their planning input. It runs
-// the pinned original planner (the commit the frame names as its build) on the immutable source records, and either
-// returns the exact PlanInput the original planWorkbook call received, with its hash, or refuses with a reason.
-//
-// Contract:
-// - Inputs are only the frame (as stored, immutable), the run's number, and the frozen profile revision the frame
-//   names, with its build time. The report and device are the frame's own frozen copy (plan.personal.report). Today's
-//   profile is never read; a profile built after the frame, or of another revision, is refused.
-// - The engine is the pinned commit's own code, loaded by src/lib/workbook-book1-pinned.ts. Its pin must equal the
-//   frame's build, and the engine reports the tree and placement blob it ran.
-// - The pinned planner must call planWorkbook exactly once, and its plan must equal the frame's plan in every field but
-//   the capacity fields (`days`, `extraPractice`), which the job's capacity step adds after planning to an approved-v1
-//   frame. A legacy-policy frame must match in every field.
-// - The input must keep the first-book starting-mastery policy (empty passed map, workbook 1, nothing carried).
-//
-// Pure: the engine is a port. No network, database, clock or randomness here.
 import "server-only";
 import { isDeepStrictEqual as same } from "node:util";
 import type { RunFrame } from "./workbook-job";
@@ -28,9 +12,7 @@ export interface PinnedPlanningEngine {
   tree: string;
   placementBlob: string;
   curriculumVersion(key: string): string | null;
-  /** The pinned build's curriculum (its curriculumFor), for the baseline's copy of the planned skills and steps. */
   curriculum?(key: string): Curriculum | null;
-  /** Runs the pinned public planNextWorkbook once, recording every planWorkbook input it made. */
   plan(o: { curriculumKey: string; grade: number; profile: unknown; report?: { howWeHelp: unknown; minutes: unknown }; device?: unknown;
     workbooks: { number: number; levels: number[] }[]; number: number }): { profileReadable: boolean; calls: PlanInput[]; result: { ok: boolean; plan?: unknown } };
 }
@@ -38,7 +20,6 @@ export interface Book1RecoverySources {
   version: 1;
   run: { id: string; number: number };
   frame: { reference: string; createdAt: string; value: RunFrame };
-  /** The frozen profile revision the frame names, or null when the frame names none. */
   profile: null | { reference: string; revision: number; builtAt: string; value: unknown };
 }
 export type Book1RecoveryRefusal = "engine-unavailable" | "build-unknown" | "build-mismatch" | "invalid-sources" | "not-book1"
@@ -50,7 +31,6 @@ export type Book1RecoveryResult = { ok: true; input: PlanInput; inputHash: strin
 const sha40 = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
 const time = (v: unknown) => typeof v === "string" && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d{1,6})?(?:Z|[+-]\d\d:\d\d)$/.test(v) ? Date.parse(v) : NaN;
 
-/** Verifies and recovers. Every failure is a refusal with a reason; nothing is guessed or filled in. */
 export function recoverBook1PlanningInput(s: Book1RecoverySources, engine: PinnedPlanningEngine | null): Book1RecoveryResult {
   const refuse = (reason: Book1RecoveryRefusal): Book1RecoveryResult => ({ ok: false, reason });
   try {

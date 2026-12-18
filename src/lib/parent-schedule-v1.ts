@@ -1,9 +1,6 @@
 import type { StoredWorkbook } from "@/lib/stored-workbook";
 import type { QuestionPackage } from "@/lib/question-package";
 
-// Read-only interpretation of saved how-plan content at 99995ca2 (#679).
-// Keep this version fixed. A future print format needs a separate interpreter.
-// These estimates are the howPlanPage/generatedDayTime rules at that source pin.
 function printed(q: QuestionPackage): QuestionPackage {
   return q.operationSource === "maya" ? { ...q, operation: null } : q;
 }
@@ -41,12 +38,10 @@ export interface SavedScheduleRow {
   topic: string;
   second: string;
   pages: [number, number];
-  /** Null means the printed table has no per-day required-time value. */
   requiredMinutes: number | null;
   extra: boolean;
 }
 
-/** `minutes`: the book's daily time as the printed plan says it: one figure when the days are timed, else its range. */
 export function savedScheduleV1(draft: StoredWorkbook): { rows: SavedScheduleRow[]; dailyTime: string; minutes: { min: number; max: number } } | null {
   const plans = draft.pages.filter(p => p.content?.kind === "how-plan");
   const c = plans[0]?.content;

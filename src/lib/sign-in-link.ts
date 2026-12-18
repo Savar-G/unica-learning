@@ -1,11 +1,7 @@
-// The phone-to-laptop sign-in link (#63, D-082). A parent on a phone gets an email with a link that signs them in on
-// the laptop or tablet and opens one child's start screen. The link works once and only for 24 hours.
-// Server only (node:crypto). The database keeps only the token's hash, so a database leak cannot sign anyone in.
 import { createHash, randomBytes } from "node:crypto";
 import { founderEmail } from "@/lib/email-brand";
 
 export const LINK_TTL_MS = 24 * 60 * 60 * 1000;
-/** Links one parent can ask for in an hour. Stops a script from filling a parent's inbox. */
 export const MAX_LINKS_PER_HOUR = 5;
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -15,12 +11,10 @@ export function newToken(): { token: string; hash: string } {
   return { token, hash: createHash("sha256").update(token).digest("hex") };
 }
 
-/** The stored hash of a token from a URL, or null when the text cannot be a token. */
 export function hashToken(token: unknown): string | null {
   return typeof token === "string" && TOKEN.test(token) ? createHash("sha256").update(token).digest("hex") : null;
 }
 
-/** How long an old link can ask for a new one. After that, an old email cannot ask for mail any more. */
 export const RESEND_WINDOW_MS = 7 * LINK_TTL_MS;
 
 export const canResend = (createdAt: string, now = Date.now()) => now - Date.parse(createdAt) < RESEND_WINDOW_MS;
@@ -35,17 +29,13 @@ export function linkState(row: { expires_at: string; used_at: string | null } | 
 
 const HERE = "https://here.invalid";
 
-/**
- * A path on this site to send a signed-in visitor to, or /account. Stops a link from sending people to another site.
- * The URL parser decides, not a prefix check: it drops tabs and newlines, so "/\t/evil.example" means "//evil.example".
- */
+// External (WHATWG URL): URL parsing strips tabs and newlines (turning '/\t/evil.example' into '//evil.example'), so validate via URL rather than prefix checks.
 export function safeNext(next: string | null | undefined): string {
   if (!next?.startsWith("/")) return "/account";
   const url = new URL(next, HERE);
   return url.origin === HERE ? `${url.pathname}${url.search}${url.hash}` : "/account";
 }
 
-/** The child's start screen. */
 export const startPath = (childId: string) => `/account/start/${childId}`;
 
 export function linkEmail({ parentName, childName, url }: { parentName: string; childName: string; url: string }) {

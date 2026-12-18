@@ -1,4 +1,3 @@
-// Site-only helpers: scroll-reveal wrapper and pencil-thread anchors. Product visuals live in src/ds.
 import type { CSSProperties, ReactNode } from "react";
 
 export type Vars = CSSProperties & Record<`--${string}`, string | number>;

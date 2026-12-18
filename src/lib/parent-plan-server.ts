@@ -7,9 +7,6 @@ import { customerSubscriptions } from "@/lib/stripe-subscriptions";
 import { adminClient } from "@/lib/supabase-auth";
 import { alertOpenCancel } from "@/lib/plan-cancel-recovery-server";
 
-// A parent's plans. Every read starts from the signed-in parent's id, so a parent reaches only their own Stripe
-// customers. The customer id stays on the server: the browser sends only the card setup's id.
-
 export interface ChildPlan {
   cardId: string;
   childName: string;
@@ -27,10 +24,6 @@ function planSubscription(s: Stripe.Subscription): PlanSubscription {
   };
 }
 
-/**
- * What Stripe says about one customer's plan now, from all of the customer's subscriptions. Throws when Stripe does not
- * answer or when it cannot read the whole list: an answer from part of the list could hide a running plan.
- */
 export async function customerPlan(s: Stripe, customer: string): Promise<KnownPlan> {
   const subscriptions = await customerSubscriptions(s, customer, READ);
   const states = await Promise.all(subscriptions.map(async (subscription) => {
@@ -48,7 +41,6 @@ export async function customerPlan(s: Stripe, customer: string): Promise<KnownPl
   return parentPlan(states);
 }
 
-/** One entry per child with a saved card. Null when the store cannot answer. */
 export async function familyPlans(parent: string): Promise<ChildPlan[] | null> {
   const db = adminClient();
   if (!db) return null;
@@ -74,7 +66,6 @@ export type CancelFamilyPlan =
   | Extract<CancelPlanOutcome, { ok: false }>
   | { ok: false; error: "not_found" | "unavailable" | "pending" };
 
-/** Cancels the plan of this parent's card setup. A card setup of another family answers not_found. */
 export async function cancelFamilyPlan(parent: string, cardId: string): Promise<CancelFamilyPlan> {
   const db = adminClient();
   const s = stripe();
@@ -92,8 +83,6 @@ export async function cancelFamilyPlan(parent: string, cardId: string): Promise<
   try {
     result = await cancelPlan(s, data.stripe_customer_id, () => { attemptedWrite = true; });
   } catch (e) {
-    // No command went to Stripe: nothing can still change the plan, so the operation closes and the parent can retry.
-    // After a command, the open operation and its family hold stay until the team proves every command ended.
     if (!attemptedWrite) await finishOrAlert(db, parent, operation, "refused");
     else await planCancelCheckAlert(db, parent, operation);
     throw e;
@@ -102,7 +91,6 @@ export async function cancelFamilyPlan(parent: string, cardId: string): Promise<
   return result.ok ? { ...result, child, childId } : result;
 }
 
-/** Tells the team, so that no further workbook is prepared for this child. Sends nothing without an address. */
 export async function planCancelledAlert(cardId: string, child: string, endsAt: string | null, family: { parentId: string; childId: string }) {
   const to = process.env.SIGNUP_NOTIFY_EMAIL;
   if (!to) return;
@@ -113,7 +101,6 @@ export async function planCancelledAlert(cardId: string, child: string, endsAt: 
   if (outcome.status !== "sent") console.error("[plan] cancel alert failed", outcome.status);
 }
 
-/** The new close can settle this family's open Cancel behind its deletion fence. */
 async function finishOrAlert(db: NonNullable<ReturnType<typeof adminClient>>, parent: string, operation: string, state: "applied" | "refused") {
   try {
     const { data, error } = await db.rpc("close_plan_cancel", { p_parent: parent, p_id: operation, p_state: state });
@@ -124,7 +111,6 @@ async function finishOrAlert(db: NonNullable<ReturnType<typeof adminClient>>, pa
   }
 }
 
-/** The immediate alert and the sweep share one claim. A failed alert never hides the cancellation error. */
 async function planCancelCheckAlert(db: NonNullable<ReturnType<typeof adminClient>>, parent: string, operation: string) {
   try {
     const outcome = await alertOpenCancel(db, operation, parent, {

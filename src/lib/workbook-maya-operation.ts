@@ -1,5 +1,3 @@
-// Teaching data for checked workbook templates (#525). Derive the method from the printed relationship and its
-// unknown. The template source checks the key only. Equal results do not prove that a method fits the question.
 import {
   checkQuestionPackage, operationProblem, operationResult, operationText, sameValue, workedSteps,
   type AnswerValue, type Operation, type OperationLimits, type QuestionPackage,
@@ -8,7 +6,6 @@ import { templateAnswer, templateAnswerValue } from "./question-package-template
 import { readNumbers } from "./number-words";
 import type { StoredWorkbook } from "./stored-workbook";
 
-/** Keep the original print input. Teaching metadata must not select columns, methods, units or answer-key text. */
 export function printedWorkbookQuestion(pkg: QuestionPackage): QuestionPackage {
   if (pkg.operationSource !== "maya" && pkg.operationSource !== "maya-teaching") return pkg;
   const original = { ...pkg };
@@ -23,7 +20,6 @@ const ACTOR = "(?<who>[a-z]+)";
 const SUBJECT = "(?:\\k<who>|he|she|they)";
 const THINGS = `(?<things>${WORDS})`;
 const n = (name: string) => `(?<${name}>${NUMBER})`;
-/** The pieces of a closed printed form, for the closed forms Maya's session adapter adds (src/lib/maya-teaching). */
 export const FORM_PARTS = { NUMBER, UNKNOWN, WORDS, ACTOR, SUBJECT, THINGS, n } as const;
 
 export function binary(sign: string, a: number, b: number): Operation {
@@ -35,7 +31,6 @@ export function binary(sign: string, a: number, b: number): Operation {
   return { kind, operands: [a, b] };
 }
 
-/** Read only an entire printed numeric expression. No slot names, derived bindings or answer expressions enter here. */
 export function expressionOperation(expression: string): Operation | null {
   const fraction = new RegExp(`^(${NUMBER})/(\\d+)\\s*([+*/-])\\s*(${NUMBER})/(\\d+)$`).exec(expression);
   if (fraction) {
@@ -51,7 +46,6 @@ export function expressionOperation(expression: string): Operation | null {
   return { kind: "evaluate", operands: [expression.replace(/\*/g, "×").replace(/\//g, "÷").replace(/-/g, "−")] };
 }
 
-/** Invert the printed relationship at its unknown, including a numeric expression on the other side of '='. */
 function equationOperation(text: string): Operation | null {
   const sides = text.split("=").map(s => s.trim());
   if (sides.length !== 2) return expressionOperation(text);
@@ -76,8 +70,6 @@ function equationOperation(text: string): Operation | null {
   return null;
 }
 
-// Closed printed story and number-bond forms. Named captures bind printed quantities to their roles. Unmatched
-// wording stays unsupported even when the source's answer expression happens to produce the key.
 export type PrintedForm = readonly [string, (v: Record<string, string>) => Operation | null];
 const PRINTED_FORMS: readonly PrintedForm[] = [
   [`${n("whole")} is ${n("part")} and (?:${UNKNOWN}|which number: ${NUMBER} or ${NUMBER}\\?)`, v => binary("-", +v.whole, +v.part)],
@@ -105,15 +97,10 @@ const PRINTED_FORMS: readonly PrintedForm[] = [
   [`A plant is ${n("a")} cm tall and grows ${n("b")} cm each week\\. How tall is it after ${n("c")} weeks\\?`, v => expressionOperation(`${v.a} + ${v.b} * ${v.c}`)],
 ];
 type PrintedRelationship = { pattern: RegExp; build: PrintedForm[1] };
-/** Closed forms as anchored, case-blind patterns. */
 export const printedRelationships = (forms: readonly PrintedForm[]): PrintedRelationship[] =>
   forms.map(([pattern, build]) => ({ pattern: new RegExp(`^${pattern}\\.?$`, "i"), build }));
 const PRINTED_RELATIONSHIPS = printedRelationships(PRINTED_FORMS);
 
-/**
- * The operation of an entire printed text: a numeric equation or expression, then the closed forms. `extra`: more closed
- * forms after the #525 ones, only for a caller that passes them (Maya's session adapter); generation passes none.
- */
 export function printedOperation(text: string, extra: readonly PrintedRelationship[] = []): Operation | null {
   const printed = text.replace(/\d{1,3}(?:,\d{3})+/g, value => value.replace(/,/g, ""))
     .replace(/[−–]/g, "-").replace(/×/g, "*").replace(/÷/g, "/").replace(/[‘’]/g, "'").replace(/\s+/g, " ").trim();
@@ -127,7 +114,6 @@ export function printedOperation(text: string, extra: readonly PrintedRelationsh
   return null;
 }
 
-/** This is an additional provenance check, not proof that equal arithmetic describes the printed relationship. */
 export function hasPrintedOperands(operation: Operation, text: string): boolean {
   const printed = new Set(readNumbers(text).map(n => n.value));
   const operands = operation.kind === "evaluate" ? readNumbers(operation.operands[0]).map(n => n.value)
@@ -136,7 +122,6 @@ export function hasPrintedOperands(operation: Operation, text: string): boolean 
   return operands.length > 0 && operands.every(value => printed.has(value));
 }
 
-/** Add only independently checked teaching data. Preserve original builder operations and every printed field. */
 export function withWorkbookMayaOperation(pkg: QuestionPackage): QuestionPackage {
   pkg = printedWorkbookQuestion(pkg);
   if (pkg.operation || !checkQuestionPackage(pkg).ok || !pkg.item || !pkg.item.scorable
@@ -155,17 +140,8 @@ export function withWorkbookMayaOperation(pkg: QuestionPackage): QuestionPackage
   return withTeachingOperation(pkg, operation, answer) ?? pkg;
 }
 
-/**
- * The package with checked teaching data for `operation` (its answer, worked steps, one wrong answer and an easier
- * example), or null when no candidate passes the package check. The caller has checked that the operation fits the
- * printed question and its key. `source`, `limits` and `examples`: only Maya's session adapter passes them
- * ("maya-teaching", its wider limits, and easier examples of the question's own shape, tried instead of the list
- * below); generation passes none, so the #525 output is as before.
- */
 export function withTeachingOperation(pkg: QuestionPackage, operation: Operation, answer: AnswerValue,
   options: { source?: "maya" | "maya-teaching"; limits?: OperationLimits; examples?: readonly Operation[] } = {}): QuestionPackage | null {
-  // All examples use the same operation kind. The package checker must confirm a smaller example with a different
-  // answer, correct worked steps and a valid wrong answer. Minimal targets with no such example stay unchanged.
   const examples: readonly Operation[] = options.examples ?? (operation.kind === "evaluate" ? [{ kind: "evaluate", operands: ["1 + 1"] }, { kind: "evaluate", operands: ["1 + 2"] }]
     : operation.kind.startsWith("fraction-") ? [2, 3, 1].flatMap(d => [2, 3, 1].map(e => ({ ...operation, operands: [
       { type: "fraction", numerator: 1, denominator: d }, { type: "fraction", numerator: 1, denominator: e },
@@ -185,7 +161,6 @@ export function withTeachingOperation(pkg: QuestionPackage, operation: Operation
   return null;
 }
 
-/** Finalize teaching data after selection, fit and book checks. This function does not mutate the draft. */
 export function attachWorkbookMayaOperations(draft: StoredWorkbook): StoredWorkbook {
   return { ...draft, pages: draft.pages.map(page => ({ ...page,
     questions: page.questions.map(q => ({ ...q, package: q.package ? withWorkbookMayaOperation(q.package) : null })),

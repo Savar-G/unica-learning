@@ -17,10 +17,6 @@ import { REPORT_RETRY, runReportRetries, type ReportRetryPolicy } from "@/lib/re
 import { memoryReportRetryStore } from "@/lib/report-retry-memory";
 import { memoryReportLedger } from "@/lib/report-row-ledger-memory";
 
-// Report retries (#771), through their public interface: the run's part (runReportRetries) over the in-memory retries'
-// store, which keeps the rules of migration report_retries, and the report job itself (runReportJob) on the in-memory
-// report tables, report row ledger and transport, as the retry route runs it. The clock is the store's, as the
-// database's. Parent home's line and the parent's stage are read from the same facts.
 vi.mock("server-only", () => ({}));
 
 const ORIGIN = "https://unica.test";
@@ -35,17 +31,11 @@ interface Family {
   parent: string;
   child: string;
   email: string;
-  /** Minutes after T0 the test finished. */
   finished: number;
 }
 
 const family = (n: number, finished = 0): Family => ({ test: `test-${n}`, parent: `parent-${n}`, child: `child-${n}`, email: `parent${n}@family.ca`, finished });
 
-/**
- * The database in memory with each family's finished test and no report. `failing`: how many times more the report
- * insert of a test fails before it works (Infinity: always). `testFamilies`, `team`: parent ids of test families and
- * team accounts. `policy`: the retry policy.
- */
 function world(families: Family[], { testFamilies = [] as string[], team = [] as string[], policy = REPORT_RETRY as ReportRetryPolicy } = {}) {
   let now = T0;
   const tables: MemoryReportTables = {
@@ -83,20 +73,11 @@ function world(families: Family[], { testFamilies = [] as string[], team = [] as
   const mail = memoryTransport();
   const retries = memoryReportRetryStore(tables, { now: () => now, parentEmail: book.entry, testFamilies, team, policy });
 
-  /** The report job, as the finish route's after() or the retry route runs it. */
   const job_ = (test: string, o: { email?: boolean; failureAlert?: boolean; mayEmail?: () => Promise<boolean> } = {}) => runReportJob(test, ORIGIN, {
     reader: readers.key(), comparison, store: job.store, profiles: profiles.store, reviewer: null, profileAi: null,
     transport: mail.transport, ledger: book.ledger, ...o,
   });
-  /**
-   * The job as the retry route runs it: `email` is the caller's flag, which only narrows; the job asks the store again
-   * right before the email, by the store's clock.
-   */
   const routeJob = (test: string, email: boolean) => job_(test, { email, failureAlert: false, mayEmail: () => retries.store.mayEmail(test) });
-  /**
-   * One /api/reminders run's part, at `at` minutes after T0. `startsAfter`: minutes between a retry's claim and its job
-   * (the route call, the function start): the clock moves on before the job runs.
-   */
   const sweep = (at: number, signal = new AbortController().signal, { startsAfter = 0 } = {}) => {
     now = T0 + at * MINUTE;
     return runReportRetries({
@@ -157,7 +138,6 @@ describe("a finished test with no report row", () => {
     expect(w.subjects("Report FAILED")).toBe(1);
     expect(await w.sweep(10)).toMatchObject({ retried: 1 });
     expect(w.reportOf("test-1")).toHaveLength(0);
-    // The next retry waits its delay.
     expect((await w.sweep(20)).due).toBe(0);
     expect(await w.sweep(25)).toMatchObject({ retried: 1, emailing: 1 });
     expect(w.reportOf("test-1")).toHaveLength(1);
@@ -224,18 +204,14 @@ describe("a report that always fails", () => {
     const policy = { ...REPORT_RETRY, perRun: 1 };
     const w = world([family(1, 0), family(2, 5)], { policy });
     w.failing.set("test-1", Infinity);
-    // The first run takes the older test (perRun 1); its retry fails and moves it back.
     expect(await w.sweep(15)).toMatchObject({ retried: 1 });
     expect(w.retries.row("test-1")?.attempts).toBe(1);
-    // The next run takes the later test first: it gets its report and its email.
     await w.sweep(30);
     expect(w.reportOf("test-2")).toHaveLength(1);
     expect(w.sent("parent2@family.ca")).toHaveLength(1);
-    // The failing test goes on until its retries are used up, then two runs at once give up once.
     for (let at = 45; at <= 135; at += 15) await w.sweep(at);
     expect(w.retries.row("test-1")?.attempts).toBe(REPORT_RETRY.maxAttempts);
     expect(w.subjects("Report still not sent")).toBe(0);
-    // The give-up waits for the last retry's delay.
     const gaveUp = await Promise.all([w.sweep(150), w.sweep(150)]);
     expect(gaveUp.map((r) => r.gaveUp).sort()).toEqual([0, 1]);
     for (let at = 165; at <= 400; at += 15) await w.sweep(at);
@@ -276,12 +252,10 @@ describe("the 48-hour email limit, by the store's clock", () => {
 
   it("sends no email when a retry claimed at 47 h 59 min reaches the send after 48 hours: the rule is asked again at the send", async () => {
     const w = world([family(1)]);
-    // Claimed while the email may still go; the job reaches the send 5.7 minutes later.
     expect(await w.sweep(48 * 60 - 1, undefined, { startsAfter: 5.7 })).toMatchObject({ retried: 1, emailing: 1 });
     expect(w.reportOf("test-1")).toHaveLength(1);
     expect(w.mail.delivered).toHaveLength(0);
     expect(w.book.entry({ report: "report-1", email: "parent" })).toBeUndefined();
-    // And no later run sends it.
     for (const at of [48 * 60 + 20, 48 * 60 + 200]) expect((await w.sweep(at)).due).toBe(0);
     expect(w.mail.delivered).toHaveLength(0);
   });
@@ -324,7 +298,6 @@ describe("test families and team accounts", () => {
     w.setNow(30);
     for (const test of ["test-1", "test-2", "test-3"]) await w.routeJob(test, true);
     expect(["test-1", "test-2", "test-3"].map((t) => w.reportOf(t).length)).toEqual([1, 1, 1]);
-    // Only the real family, inside the rule, gets its email.
     expect(w.mail.delivered.filter((m) => m.to !== ALERT_TO).map((m) => m.to)).toEqual(["parent3@family.ca"]);
   });
 

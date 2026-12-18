@@ -12,7 +12,6 @@ type ProgressSnapshot = {
   sheets: ReadonlyMap<string, ProgressSheet>;
 };
 
-/** Project a verified frozen release onto the fields used by parent progress. */
 export function readProgressSnapshot(raw: Record<string, unknown>): ProgressSnapshot | null {
   const { level, sheets, topics } = raw;
   if (raw.format !== SNAPSHOT_FORMAT || !isRecord(level) || !isId(level.id) ||

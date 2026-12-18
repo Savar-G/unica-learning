@@ -1,13 +1,3 @@
-// Sample books (#310): a whole workbook of deterministic sample content for any level, so every page type renders
-// without AI (the AI generator is #311). It plans the book with the real planner (src/lib/workbook-plan.ts) for a
-// child at the level's grade, then fills every planned slot (src/lib/workbook-page.ts) with sample questions that pass
-// the question package check: whole-number and decimal arithmetic chosen by level band, stories, Mixed set, Solve it two
-// ways, Spot the error, written reasons, Math in the world parts, parent-led circle and picture items. The numbers are
-// placeholders for the look: they do not teach the planned skill (the generator writes those).
-//
-// A slot gets the items pageSlots gives it; `omissions` lists every planned item the pages left out, and why, so a
-// plan that asks for more than a page holds shows up.
-// Pure TypeScript: no Next.js, React, network, database, clock or Math.random.
 import { BC_SKILL_MAP, type Grade } from "@/lib/assessment";
 import {
   checkQuestionPackage,
@@ -37,9 +27,6 @@ import type { WorkbookDraft } from "@/lib/workbook-render";
 const BC = curriculumFor("bc")!;
 const SKILLS = new Map(BC_SKILL_MAP.standards.flatMap((s) => s.skills.map((k) => [k.id, s.code] as const)));
 
-// ---------- Deterministic numbers ----------
-
-/** A small seeded generator (mulberry32): the same seed gives the same numbers. */
 function seeded(seed: string): (min: number, max: number) => number {
   let h = 1779033703;
   for (const ch of seed) h = Math.imul(h ^ ch.charCodeAt(0), 3432918353);
@@ -55,9 +42,6 @@ function seeded(seed: string): (min: number, max: number) => number {
 }
 type Rand = ReturnType<typeof seeded>;
 
-// ---------- Packages ----------
-
-/** Easier operations to try, smallest first: the first that passes the check is the easier example. */
 const EASIER: Record<string, Operation[]> = {
   add: [{ kind: "add", operands: [2, 1] }, { kind: "add", operands: [3, 4] }, { kind: "add", operands: [12, 5] }, { kind: "add", operands: [21, 13] }],
   subtract: [{ kind: "subtract", operands: [5, 2] }, { kind: "subtract", operands: [8, 3] }, { kind: "subtract", operands: [17, 5] }, { kind: "subtract", operands: [26, 13] }],
@@ -70,7 +54,6 @@ const EASIER: Record<string, Operation[]> = {
 const num = (value: number): NumberValue => ({ type: "number", value });
 const round = (v: number) => Math.round(v * 1000) / 1000;
 
-/** Wrong answers to try: the other operation, then near misses. */
 function wrongs(op: Operation): WrongAnswer[] {
   const [a, b] = op.operands as [number, number];
   const right = operationResult(op);
@@ -91,7 +74,6 @@ interface At {
 
 const base = (at: At, text: string): Omit<QuestionPackage, "answer" | "operation" | "steps" | "wrongAnswers" | "easierExample"> => ({
   id: at.id,
-  // The book gives each package its place; this ref is replaced.
   ref: { source: "workbook", workbookId: "sample", page: 1, question: 1 },
   templateId: null,
   text,
@@ -100,7 +82,6 @@ const base = (at: At, text: string): Omit<QuestionPackage, "answer" | "operation
   difficulty: 2,
 });
 
-/** A package of an operation, with an easier example and wrong answers that pass the check; throws when none does. */
 function opPackage(at: At, op: Operation, text: string, item?: (p: QuestionPackage) => Item, unit: string | null = null): QuestionPackage {
   for (const easier of EASIER[op.kind] ?? []) {
     for (const wrong of wrongs(op)) {
@@ -116,7 +97,6 @@ function opPackage(at: At, op: Operation, text: string, item?: (p: QuestionPacka
       if (checkQuestionPackage(p).ok) return p;
     }
   }
-  // A sum too small for any smaller easier example (3 × 3, 9 − 3): its boxes checked as an equation, with no operation.
   const [a, b] = op.operands as [number, number];
   const sign = { add: "+", subtract: "−", multiply: "×", divide: "÷" } as const;
   const right = operationResult(op);
@@ -134,7 +114,6 @@ function opPackage(at: At, op: Operation, text: string, item?: (p: QuestionPacka
   throw new Error(`sample book: no sample package passes the check for ${operationText(op)} (${text})`);
 }
 
-/** A package with no operation: its item holds the answers. Must be checked or "not checked by code". */
 function itemPackage(at: At, text: string, item: Item): QuestionPackage {
   const p: QuestionPackage = { ...base(at, text), answer: null, operation: null, steps: [], wrongAnswers: [], easierExample: null, item };
   const check = checkQuestionPackage(p);
@@ -145,12 +124,9 @@ function itemPackage(at: At, text: string, item: Item): QuestionPackage {
 const answerOf = (p: QuestionPackage) => p.answer!.value;
 const signOf = (op: Operation) => (op.kind.endsWith("add") ? "+" : op.kind.endsWith("subtract") ? "−" : op.kind === "multiply" ? "×" : "÷");
 
-// ---------- Items by kind ----------
-
 type Band = "parent" | "early" | "mid" | "upper";
 const bandOf = (level: number): Band => (level <= 3 ? "parent" : level <= 9 ? "early" : level <= 18 ? "mid" : "upper");
 
-/** A fact of the warm-up. */
 function factOp(band: Band, r: Rand): Operation {
   if (band === "parent") return { kind: "add", operands: [r(1, 5), r(1, 4)] };
   if (band === "early") return r(0, 1) ? { kind: "add", operands: [r(3, 9), r(2, 9)] } : { kind: "subtract", operands: [r(10, 18), r(2, 9)] };
@@ -159,17 +135,14 @@ function factOp(band: Band, r: Rand): Operation {
   return r(0, 2) === 0 ? { kind: "divide", operands: [a * b, a] } : { kind: "multiply", operands: [a, b] };
 }
 
-/** A sum big enough to work two ways or show an error: two digits with a carry below U10, three digits from U10. */
 function richOp(band: Band, r: Rand): Operation {
   return band === "parent" || band === "early"
     ? { kind: "add", operands: [r(14, 58), r(17, 39)] }
     : { kind: "add", operands: [r(128, 586), r(117, 389)] };
 }
 
-/** A number with two decimal places (never a whole tenth, so it stays a hundredths sum). */
 const hundredths = (n: number) => (n % 10 === 0 ? n + 3 : n) / 100;
 
-/** A practice sum: harder by band. */
 function practiceOp(band: Band, r: Rand, level: number): Operation {
   switch (band) {
     case "parent": return { kind: "add", operands: [r(1, 5), r(1, 4)] };
@@ -186,7 +159,6 @@ function practiceOp(band: Band, r: Rand, level: number): Operation {
 const NAMES = ["Mateo", "Leah", "Ava", "Ethan", "Priya", "Noah", "Sara", "Jun"];
 const THINGS = ["stickers", "marbles", "books", "shells", "cards", "pencils", "apples", "beads"];
 
-/** A one- or two-step story with its operation. */
 function storyOf(band: Band, r: Rand): { op: Operation; text: string; unit: string } {
   const who = NAMES[r(0, NAMES.length - 1)];
   const thing = THINGS[r(0, THINGS.length - 1)];
@@ -209,7 +181,6 @@ function storyOf(band: Band, r: Rand): { op: Operation; text: string; unit: stri
   return { op: { kind: "multiply", operands: [rows, each] }, text: `A ferry has ${rows} rows with ${each} seats in each row. How many seats are there?`, unit: "seats" };
 }
 
-/** A Mixed set story where the child picks the operation. */
 function mixedOf(band: Band, r: Rand): { op: Operation; text: string } {
   const who = NAMES[r(0, NAMES.length - 1)];
   const thing = THINGS[r(0, THINGS.length - 1)];
@@ -226,8 +197,6 @@ function mixedOf(band: Band, r: Rand): { op: Operation; text: string } {
 
 const box = (id: string, label: string | null, answer: AnswerValue | null) => ({ id, kind: "box" as const, label, answer });
 const opCheck = (region: string) => ({ kind: "operation" as const, region });
-
-// ---------- Filling slots ----------
 
 interface FillCtx {
   plan: WorkbookPlan;
@@ -288,7 +257,6 @@ function fillSlot(s: PlannedSlot, index: number, ctx: FillCtx): FilledBlock {
   switch (s.slot) {
     case "warm-up": return { slot: s.slot, items: times(max, () => { const op = factOp(band, r); return opPackage(at(), op, `${operationText(op)} =`); }) };
     case "show-what-you-know": case "level-test": {
-      // Test and celebration items carry their own work region, so the work counts as part of the answer.
       const items = times(max, () => {
         const op = practiceOp(band, r, level);
         return opPackage(at(), op, `${operationText(op)} =`, (p) => ({
@@ -497,35 +465,25 @@ function fillSlot(s: PlannedSlot, index: number, ctx: FillCtx): FilledBlock {
   }
 }
 
-// ---------- The book ----------
-
 export interface SampleBookOptions {
-  /** "U12". */
   level: string;
   workbookId: string;
   childId: string;
   child: string;
-  /** 1 by default; from 2 the book has Fix it boxes. */
   number?: number;
-  /** The level's last book: every step passed, so the plan makes the test workbook (level test on Day 7). */
   testWorkbook?: boolean;
-  /** A title (and topic) for every day page, to check how a long one lays out; by default each page's own. */
   title?: string;
-  /** Page tokens; by default fixed ones made from the workbook id and page (16 to 64 URL-safe characters). */
   qrToken?: (n: number) => string;
 }
 
 export interface SampleBook {
   draft: WorkbookDraft;
   plan: WorkbookPlan;
-  /** Planned items the pages left out, with why (pageSlots). */
   omissions: BookOmission[];
 }
 
-/** The BC school grade of a level (three levels a grade from Kindergarten); internal only. */
 const gradeOf = (level: number) => Math.floor((level - 1) / 3) as Grade;
 
-/** A whole sample book for a level (see the header). Deterministic: the same options give the same book. */
 export function sampleBook(o: SampleBookOptions): SampleBook {
   const level = planLevel(BC, o.level);
   if (!level) throw new Error(`sample book: no level ${o.level}`);
@@ -538,7 +496,6 @@ export function sampleBook(o: SampleBookOptions): SampleBook {
     profile: { standards: [] }, grade: gradeOf(level.number), level, passed,
     workbook: { number, inLevel: o.testWorkbook ? level.workbooks : 0 },
     reviews: [], missedReviews: [],
-    // From workbook 2, last time's misses come back in Fix it.
     misses: number > 1 ? teach.slice(0, 6).map((skill, i) => ({
       skill, question: { source: "workbook" as const, workbookId: "00000000-0000-4000-8000-0000000000b1", page: 10 + i, question: 1 },
       event: `sample-${i}`, result: "wrong" as const, mistake: null, stuckStep: null,
@@ -551,7 +508,6 @@ export function sampleBook(o: SampleBookOptions): SampleBook {
   let key = 0;
   const band = bandOf(level.number);
   const title = workbookCoverTitle(level.number);
-  // The cover title is two lines of at most COVER_LINE characters (66 px type): the level's title, else its first part.
   const coverTitle = coverTitleLines(title);
   const dayTopic = (day: number, track: "A" | "B") => {
     const part = plan.days[day - 1].pages.flatMap((p) => p.parts).find((p) => p.unit === track && p.step);
@@ -581,8 +537,6 @@ export function sampleBook(o: SampleBookOptions): SampleBook {
       const ctx: FillCtx = { plan, level: level.number, band, workbookId: o.workbookId, day, page, next: () => `${o.workbookId}:s${++key}` };
       return { blocks: slots.map((s, i) => fillSlot(s, i, ctx)) };
     },
-    // Fixed tokens from the whole workbook id and the page: unique per workbook and page, but guessable; a stored book
-    // passes random ones (see BookInput.qrToken).
     qrToken: o.qrToken ?? ((n) => `${o.workbookId.replace(/-/g, "")}p${String(n).padStart(3, "0")}`),
   });
   return { draft, plan, omissions };

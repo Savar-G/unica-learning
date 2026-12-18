@@ -1,4 +1,5 @@
 import type { Answer } from "../contract";
+import { PLACEMENT_AXES, type GraphSpec } from "../graph-spec";
 import { expressionFace } from "./fraction";
 import { expressionOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
@@ -17,9 +18,13 @@ function list(limits: Limits): Question[] {
 const offset = (n: number) => n === 0 ? "" : n > 0 ? `+${n}` : String(n);
 const prompt = (q: Question) => `Graph y=x^2${q.linear ? offset(q.linear) + "x" : ""}${offset(q.constant)}; vertex`;
 const key = (x: number, y: number): Answer => ({ parts: [{ name: "answer", kind: "solution-pair", value: `(${x}, ${y})` }] });
-function answer({ linear, constant }: Question) {
-  const x = -linear / 2;
-  return key(x, constant - x * x);
+export function parabolaGridSpec({ linear, constant }: Question): GraphSpec {
+  const h = -linear / 2;
+  return { axes: PLACEMENT_AXES, lines: [], parabola: { a: 1, h, k: constant - h * h }, points: [] };
+}
+function answer(question: Question) {
+  const { h, k } = parabolaGridSpec(question).parabola!;
+  return key(h, k);
 }
 
 export const parabolaGrid: Shape<Limits, Question> = {
@@ -28,8 +33,8 @@ export const parabolaGrid: Shape<Limits, Question> = {
   ...smallSpace({ list, item: question => ({ question, answer: answer(question) }),
     difficulty: q => Math.abs(q.linear) + Math.abs(q.constant), width: q => prompt(q).length }),
   answer, face: q => expressionFace(prompt(q)),
-  steps({ linear, constant }) {
-    const x = -linear / 2, y = constant - x*x;
+  steps(question) {
+    const { linear, constant } = question, { h: x, k: y } = parabolaGridSpec(question).parabola!;
     return [`(${linear}) ÷ 2 = ${-x}`, `(${-x}) × (${-x}) = ${x*x}`, `0 - (${-x}) = ${x}`, `(${constant}) - ${x*x} = ${y}`, `(${x}, ${y})`].map(text => ({ text, marks: [] }));
   },
   solveAgain(rows) {

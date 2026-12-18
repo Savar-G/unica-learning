@@ -1,17 +1,11 @@
-// In-memory NextBookDueReader for tests (#476), over the memory snapshot store's state. Same selection as the Supabase
-// reader (src/lib/next-book-step-store.ts): book 1 claims with no chain, live revision-1 chains not yet admitted, and
-// backstop holds with no held row, in due order, a page at a time strictly after the cursor. `failNext` makes the next read throw,
-// as a failed or cut read does.
 import type { MemoryNextBookState } from "./next-book-snapshot-memory";
 import { dueOrder, holdId, type NextBookDueCursor, type NextBookDueItem, type NextBookDuePage, type NextBookDueReader } from "./next-book-step";
 
 export function memoryNextBookDue(state: MemoryNextBookState): NextBookDueReader & { failNext: boolean; failAfter: number | null; reads: number; returned: string[] } {
   const reader = {
     failNext: false,
-    /** Throw on every read after this many. */
     failAfter: null as number | null,
     reads: 0,
-    /** Every item each read returned, in order: a test can check none came twice. */
     returned: [] as string[],
     async page({ size, after, parents }: { size: number; after: NextBookDueCursor | null; parents: readonly string[] | null }): Promise<NextBookDuePage> {
       await new Promise<void>(resolve => setTimeout(resolve, 0));

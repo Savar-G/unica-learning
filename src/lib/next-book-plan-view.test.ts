@@ -6,10 +6,6 @@ import { sourceHash } from "@/lib/workbook-progress-hash";
 import type { NextBookSnapshotRecord, PlanHeld, SavedPlan } from "@/lib/next-book-snapshot";
 import { snapshotPlanView } from "@/lib/next-book-plan-view";
 
-// #473 (S10b): the admin's read of a frozen next-book snapshot, through its one public function. The saved plan is the
-// planner's real answer for a U10 book 2 with two skills under way; its hash follows the stored contract
-// (workbook-next-book-snapshot.ts: sha256 of { planningInput, plan }).
-
 const U10 = planLevel(curriculumFor("bc")!, "U10")!;
 const BOOK = "00000000-0000-4000-8000-0000000000b1";
 const miss = (skill: string, page: number, question: number, over: Partial<UnresolvedMiss> = {}): UnresolvedMiss => ({
@@ -54,7 +50,6 @@ describe("the frozen next-book plan, per skill", () => {
     const pattern = view.skills.find(s => s.skill === "3.6-increasing-pattern")!;
     expect(pattern.reviewsMissed).toEqual([{ step: 1, every: "2 days" }]);
     expect(pattern.fixIt).toEqual([{ question: "Book page 12, question 3", result: "Left blank", mistake: null }]);
-    // Skills follow the level's teaching order.
     expect(view.skills.map(s => s.skill).indexOf("3.1-place-value-1000")).toBeLessThan(view.skills.map(s => s.skill).indexOf("3.6-increasing-pattern"));
     expect(view.used).toBe(4);
     expect(view.pending).toBe(1);
@@ -71,7 +66,6 @@ describe("the frozen next-book plan, per skill", () => {
     ])));
     if (view.state !== "ready") throw new Error(view.state);
     expect(view.skills.find(s => s.skill === "3.6-increasing-pattern")!.held).toEqual([{ step: 1, reason: "Had help with the math" }]);
-    // A skill with nothing but a held review still gets its own row.
     expect(view.skills.find(s => s.skill === "3.13-simulated-likelihood")!.held).toEqual([{ step: 2, reason: "No question for it in the scanned days" }]);
     expect(view.otherHeld).toEqual([
       { reason: "On a later day, kept for a later book", count: 2 },
@@ -86,7 +80,6 @@ describe("the frozen next-book plan, per skill", () => {
     expect(view.matchesSaved).toBe(false);
     const place = view.skills.find(s => s.skill === "3.1-place-value-1000")!;
     expect(place.newSteps).toEqual([]);
-    // What the snapshot stored still shows.
     expect(place.reviewsDue).toEqual([{ step: 1, every: "1 week", when: "Day 3" }]);
   });
 

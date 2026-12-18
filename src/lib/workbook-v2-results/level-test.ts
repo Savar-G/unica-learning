@@ -1,12 +1,3 @@
-// The result of a child's level test applied to the child (UNI-255, D-392). The engine marks the booklet
-// (markLevelTest) and chooses the practice of a fail (levelTestPracticeEntries); this file reads the child's start sheet and
-// history from the BookStore, reads the time taken from the booklet's time log, keeps the result in a LevelTestStore and
-// writes the child's bank state: a pass closes the level and opens the next one at its first sheet, a fail marks the level
-// failed, and an unknown result changes nothing.
-//
-// The LevelTestStore has only a memory adapter for now: the booklet is not yet stored or published through the v2 book job
-// (docs/workbook-v2.md, "Not built yet"), so there is no workbook row for its result to belong to. Its table comes with that
-// work; the bank state already has its table (child_bank_state) and both BookStore adapters.
 import { readTimeLogCapture, type TimeLogCapture, type TimeLogRange } from "@/lib/scan-marking-time-log";
 import type { Snapshot } from "@/lib/workbook-v2/bank/snapshot";
 import type { LevelConfig } from "@/lib/workbook-v2/assemble/level-config";
@@ -16,10 +7,8 @@ import { levelOrder, type QueueEntry } from "@/lib/workbook-v2/assemble/position
 import { childHistory } from "./progress";
 import type { BookStore } from "./types";
 
-/** Plausible minutes for one sitting of the level test booklet: about 100 questions, with no time limit. */
 export const LEVEL_TEST_MINUTES: TimeLogRange = { min: 1, max: 240 };
 
-/** A level test result as it is kept: one for each attempt of the booklet of a level. */
 export interface LevelTestRecord {
   childId: string;
   levelId: string;
@@ -32,14 +21,12 @@ export interface LevelTestRecord {
   mistakes: number;
   minutesTaken: number | null;
   missedTopicIds: string[];
-  /** The practice sheets of a fail (`levelTestPracticeEntries`): the retest waits for each of them. Empty otherwise. */
   practice: QueueEntry[];
   teamNotices: string[];
 }
 
 export interface LevelTestStore {
   result(childId: string, levelId: string, attempt: number): Promise<LevelTestRecord | null>;
-  /** Keeps a result. A kept pass or fail stays as it is ("existing"); a kept unknown is replaced. */
   saveResult(record: LevelTestRecord): Promise<"saved" | "existing">;
 }
 
@@ -65,14 +52,10 @@ export function memoryLevelTestStore(): MemoryLevelTestStore {
 
 export interface RecordLevelTestInput extends Pick<LevelTestInput, "items" | "marks" | "groups" | "attempt"> {
   childId: string;
-  /** The level of the test: its validated snapshot (its id names the child's bank state). */
   snapshot: Snapshot;
   levelConfig: LevelConfig;
-  /** What the child wrote in the start and finish boxes of the booklet's first page. */
   timeLog?: TimeLogCapture;
-  /** The sheets of the struggle list (struggle.ts), for the practice of a studied missed topic. */
   struggleSheetIds: readonly string[];
-  /** The next level of the ladder, chosen by the caller (level-names.ts), or null after the last level. */
   nextLevel: Pick<Snapshot, "level" | "sheets"> | null;
 }
 
@@ -85,11 +68,6 @@ const answer = (status: "recorded" | "existing", r: LevelTestRecord): RecordLeve
 
 type Deps = { books: BookStore; tests: LevelTestStore };
 
-/**
- * Atomically applies a pass or fail to child_bank_state in one per-child transaction (`BookStore.applyLevelTestState`):
- * - pass: marks the current level passed first, then inserts the next level at its first sheet only if absent.
- * - fail: marks the current level failed only if it has not already passed (safe under retries of an older failure).
- */
 async function applyOutcome(deps: Deps, childId: string, levelId: string, outcome: "pass" | "fail", nextLevel: RecordLevelTestInput["nextLevel"]): Promise<void> {
   const first = outcome === "pass" && nextLevel ? levelOrder(nextLevel)[0] : undefined;
   await deps.books.applyLevelTestState({
@@ -98,14 +76,6 @@ async function applyOutcome(deps: Deps, childId: string, levelId: string, outcom
   });
 }
 
-/**
- * Marks a level test and applies it to the child. "pass": the result is kept, then the child moves up atomically; after
- * the last level, a notice for the team. "fail": the result is kept with the practice of its missed topics, then the
- * level's bank state is atomically marked failed if not already passed. "unknown": the result is kept with its time and a
- * notice, and nothing else changes. The same pass or fail again is "existing", and re-applies its guarded bank-state write
- * in case an earlier call was cut short. Refused when the level is not open for the child, when its start sheet is not in
- * the snapshot, or when `nextLevel` is the same level.
- */
 export async function recordLevelTest(deps: Deps, input: RecordLevelTestInput): Promise<RecordLevelTestOutcome> {
   const levelId = input.snapshot.level.id;
   if (input.nextLevel && input.nextLevel.level.id === levelId) {

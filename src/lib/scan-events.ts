@@ -1,7 +1,6 @@
-/** Fixed scan event vocabulary. No data from a page, error, URL or account enters a status. */
 export const SCAN_EVENTS = {
   scan_entry: ["opened"], scan_upload_outcome: ["saved", "refused", "failed"],
-  scan_retake_reason: ["cut_off", "dark", "blurred", "wrong_page", "unreadable_code", "other"],
+  scan_retake_reason: ["cut_off", "dark", "blurred", "shadow", "steep_angle", "wrong_page", "unreadable_code", "other"],
   scan_review_complete: ["completed"], scan_post_scan_choice: ["fix_with_maya", "results_only"],
 } as const;
 export type ScanEvent = keyof typeof SCAN_EVENTS;

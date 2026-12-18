@@ -3,14 +3,6 @@ import { isLikelyBot } from "@/lib/flyers";
 import { HIT_RATE_MAX, siteHitRow } from "@/lib/site-hits";
 import { adminClient } from "@/lib/supabase-auth";
 
-// The site traffic counter (docs/web-analytics.md, src/lib/site-hits.ts). The browser posts once per page view of a
-// public page. The answer is always 204 and comes first; the row is written after the response, and a failure (no
-// secret key, the table not there yet, the store down) only logs, so the site never waits for it or breaks. Only a
-// browser's own post from this site counts (Sec-Fetch-Site: same-origin). Link previews, crawlers and requests with no
-// user agent are not counted, and a body over 2 KB is not read. Stored: the path, the visit id, the referrer's host, the
-// UTM tags of the first page, a device class, a browser family and the country and region from Vercel's geo headers.
-// Never the IP, the user agent, a cookie or a query string. A flood stops at HIT_RATE_MAX views in 10 minutes.
-
 const BODY_MAX = 2048;
 const RATE_WINDOW_MS = 10 * 60 * 1000;
 const done = () => new Response(null, { status: 204, headers: { "Cache-Control": "no-store" } });

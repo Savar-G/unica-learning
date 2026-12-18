@@ -1,6 +1,3 @@
-// Synthetic stored workbook packages in the shapes the generator stores (Wave A): the same template frames, slots and
-// derived values as the book's templates, with made-up names and numbers. No customer data. The tests, the behaviour
-// gate and the practice suite build their questions from these, through the adapter, as a call does. Pure TypeScript.
 import type { QuestionPackage } from "@/lib/question-package";
 import type { TemplateSource } from "@/lib/question-package-template";
 
@@ -17,11 +14,9 @@ interface Stored {
   format: "show-work" | "write-number" | "tick-and-number";
   source: TemplateSource;
   key: number;
-  /** A tick-and-number item's ticked sign; a template-choice check reads it. */
   sign?: string;
 }
 
-/** A stored workbook package with no teaching data, as the generator saves it. */
 export function storedQuestion(q: Stored, question = 1): QuestionPackage {
   const regions = [
     ...(q.sign ? [{ id: "operation", kind: "choice", mark: "tick", label: "Tick the operation", answer: q.sign, choices: ["+", "−", "×", "÷"] }] : []),
@@ -43,7 +38,6 @@ export function storedQuestion(q: Stored, question = 1): QuestionPackage {
   } as unknown as QuestionPackage;
 }
 
-/** 4.4 step 5's story: 10000 take away a number made from four digits (the template's own derived values). */
 export function subtractFromTenThousand(name: string, things: string, digits: [number, number, number, number], format: "show-work" | "tick-and-number" = "show-work"): QuestionPackage {
   const [u1, u2, u3, u4] = digits;
   const b = 1 + ((u1 * 1000 + u2 * 100 + u3 * 10 + u4) % 9999);
@@ -57,7 +51,6 @@ export function subtractFromTenThousand(name: string, things: string, digits: [n
   });
 }
 
-/** 4.5 step 4's story: "Each crate has 284 apples. Nora has 7 of them. How many apples in all?" */
 export function eachHasStory(container: string, size: number, things: string, name: string, groups: number): QuestionPackage {
   return storedQuestion({
     id: `each-${size}x${groups}`, text: `Each ${container} has ${size} ${things}. ${name} has ${groups} of them. How many ${things} in all?`,
@@ -66,7 +59,6 @@ export function eachHasStory(container: string, size: number, things: string, na
   });
 }
 
-/** 4.9 step 3's tick-and-number story: "Theo puts 4 shells in each bag. How many shells in 6 bags?" */
 export function putsInEachStory(name: string, size: number, things: string, container: string, plural: string, groups: number): QuestionPackage {
   return storedQuestion({
     id: `puts-${size}x${groups}`, text: `${name} puts ${size} ${things} in each ${container}. How many ${things} in ${groups} ${plural}?`,
@@ -75,7 +67,6 @@ export function putsInEachStory(name: string, size: number, things: string, cont
   });
 }
 
-/** 5.8 step 2: a sum of two thousands, bare ("16000 + 3000 = ?") or as a story, from the template's derived values. */
 export function thousandsSum(a0: number, b0: number, story?: { name: string; things: string }): QuestionPackage {
   const a = Math.floor(a0 / 1000) * 1000;
   const b = 1000 * (1 + ((Math.floor(b0 / 1000) - 1) % Math.max(1, 20 - a / 1000)));
@@ -87,7 +78,6 @@ export function thousandsSum(a0: number, b0: number, story?: { name: string; thi
   });
 }
 
-/** 5.9's multi-step story: "Mo's shop has 4 boxes with 230 beads in each. It sells 460 beads. How many beads are left?" */
 export function boxesThenSells(name: string, boxes: number, b0: number, things: string): QuestionPackage {
   const b = Math.floor(b0 / 10) * 10, c = Math.floor(Math.floor(boxes * b / 2) / 10) * 10;
   return storedQuestion({
@@ -98,7 +88,6 @@ export function boxesThenSells(name: string, boxes: number, b0: number, things: 
   });
 }
 
-/** 5.1's chained show-work item: "73562 + 1000 + 100 = ?", with the template's own one-step expression ("n + 1100"). */
 export function addsThousandChain(n: number): QuestionPackage {
   return storedQuestion({
     id: `chain-${n}`, text: `${n} + 1000 + 100 = ?`, templateId: "5.1-place-value-million#1.6:missing", skill: "5.1-place-value-million", level: 16,
@@ -107,7 +96,6 @@ export function addsThousandChain(n: number): QuestionPackage {
   });
 }
 
-/** A bare sum with a plain "a + b" template ("352418 + 41275 = ?"): a 6-digit column addition. */
 export function bareSum(a: number, b: number): QuestionPackage {
   return storedQuestion({
     id: `bare-${a}+${b}`, text: `${a} + ${b} = ?`, templateId: "5.8-extend-facts#2.1:bare", skill: "5.8-extend-facts", level: 16, format: "write-number", key: a + b,

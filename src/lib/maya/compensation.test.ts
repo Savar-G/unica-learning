@@ -1,7 +1,3 @@
-// C09 of the subscription practice run at 361a05c9 (PR #698): the compensation method 27 + 40 - 1. (i) A sure, right final
-// answer at the end of the child's working is accepted with no "What is your final answer on its own?". (ii) Maya names a
-// method code recognises, with the package's numbers, instead of a warm "I hear you". (iii) The close says no more than
-// the child did: no "We finished it together" after the given answer, no "You worked out" after a shown step.
 import { describe, expect, it, vi } from "vitest";
 import { TEMPLATES } from "@/lib/maya/lines";
 import { memoryTraceStore, runBehaviour, type Behaviour, type Plan, type Step } from "@/lib/maya-gate/gate";
@@ -39,7 +35,6 @@ describe("(ii) the child's own method, named back", () => {
   it.each(C09)("names 39 to 40, take 1 away, in the accept for %j", async (text) => {
     const { told } = await play([down(text)]);
     expect(named(told[1].say)).toBe(true);
-    // Named once: not again in the next turn.
     const later = await play([down(text), down("Because 39 is one less than 40. So I added 40, then took one away.")]);
     expect(later.told.filter((t) => named(t.say))).toHaveLength(1);
   });

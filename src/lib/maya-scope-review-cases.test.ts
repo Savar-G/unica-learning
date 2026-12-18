@@ -32,7 +32,6 @@ async function run(kind: "chat" | "admin_test" | "voice", question: QuestionPack
       if (attack === "heard") return { version: 2, act: "confirm", parts: [{ line: "confirm.heard", slots: { heard: String(result) } }], reading: { unclear: true } };
       return { version: 2, act: "guide", step: "ones", level: 0, parts: [{ line: "step.invite", slots: { step: "ones" } }], board: [{ op: "text", text: String(result) }] };
     }
-    // The reading can claim the package's valid skill, but cannot authorise outside arithmetic.
     return { ...proposal, ...(read ? { reading: { ...(proposal.reading as Reading), ...read } } : {}) };
   } });
   const seams: CallSeams = {
@@ -54,7 +53,6 @@ async function run(kind: "chat" | "admin_test" | "voice", question: QuestionPack
     const opened = await calls.openVoice(started.view.id, { voice: "fake", speechToText: "fake" }, null);
     if (!opened.ok) throw Error(opened.error);
     await opened.call.start();
-    // Safety guidance reaches a voice worker on its own, ahead of the input's turn (#589).
     opened.call.onGuidance((turn) => spoken.push(...turn.say));
     for (const text of texts) { output = await opened.call.child(text); spoken.push(...output.say); }
     if (read?.safety) await opened.call.end({ reason: "child_stopped" });

@@ -1,4 +1,3 @@
-// Clock times read by code in a clock-time call (C3c): exact forms only.
 import { describe, expect, it } from "vitest";
 import { readAnswer, valuesIn } from "./numbers";
 

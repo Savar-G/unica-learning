@@ -1,4 +1,3 @@
-// Synthetic questions with one written answer area each. The discriminant has its own two-region scan fixture.
 export const upperAlgebraSide = {
   instruction: "Work out each answer.", template: "expressions-1x10",
   rows: [

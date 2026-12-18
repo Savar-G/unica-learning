@@ -1,11 +1,9 @@
-// Typed givens identify a printed reference. Wording never decides whether a number is a coin denomination.
 import { readNumbers, type ReadNumber } from "@/lib/number-words";
 import { isObject } from "@/lib/question-package-columns";
 import type { AnswerRegion } from "@/lib/question-package";
 
 export type CoinName = "penny" | "nickel" | "dime" | "quarter" | "loonie" | "toonie";
 type GivenText = { kind: "text" } | { kind: "region-label"; region: string };
-/** The zero-based number index counts numeric readings, not words. It cannot point to an operand or answer. */
 export type CoinGivenSource = GivenText & { index: number };
 export interface CoinGiven {
   kind: "coin";
@@ -19,14 +17,12 @@ const COINS: Readonly<Record<CoinName, readonly [number, "¢" | "$"]>> = {
   penny: [1, "¢"], nickel: [5, "¢"], dime: [10, "¢"], quarter: [25, "¢"], loonie: [1, "$"], toonie: [2, "$"],
 };
 
-/** Code and approved question types call this factory. AI output is never a source of givens. */
 export function coinGiven(coin: CoinName, source: CoinGivenSource): CoinGiven {
   if (!Object.hasOwn(COINS, coin)) throw new Error("Unknown given coin.");
   const [value, unit] = COINS[coin];
   return { kind: "coin", coin, value, unit, source: { ...source } };
 }
 
-/** Validate the typed declaration and its exact printed occurrence. Missing or ambiguous references fail closed. */
 export function givensProblem(givens: unknown, text: string, regions: readonly AnswerRegion[]): string | null {
   if (givens === undefined) return null;
   if (!Array.isArray(givens) || givens.length > 40) return "the item's givens must be a list of at most 40 coin references";
@@ -59,7 +55,6 @@ export function givensProblem(givens: unknown, text: string, regions: readonly A
   return null;
 }
 
-/** Mark only declared printed occurrences. All other numeric readings, including matching amounts, stay bounded. */
 export function givenNumbers(text: string, givens: readonly CoinGiven[] | undefined, where: GivenText): ReadNumber[] {
   const numbers = readNumbers(text);
   for (const given of givens ?? []) {

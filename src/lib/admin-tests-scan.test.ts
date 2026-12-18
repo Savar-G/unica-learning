@@ -1,5 +1,3 @@
-// The tests list with a filter that runs in code (help likely, flagged, low AI): it checks at most TEST_SCAN_PAGES database
-// pages, newest first, and says when older tests were left unchecked, through a fake PostgREST server.
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
@@ -11,7 +9,6 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => undefined })
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 
-/** `total` tests, newest first; the test at each index in `low` has a low-confidence AI review. */
 function server(total: number, low: number[] = []) {
   const pages: number[] = [];
   const test = (i: number) => ({
@@ -39,7 +36,6 @@ it("stops after TEST_SCAN_PAGES pages and says the list was cut", async () => {
   const result = await listTests(s.admin, lowAi);
   expect(s.pages).toHaveLength(TEST_SCAN_PAGES);
   expect(result).toMatchObject({ more: false, cut: true });
-  // the match inside the checked pages is listed; the one past the cap is not
   expect(result.rows.map((r) => r.id)).toEqual([id(3)]);
 });
 

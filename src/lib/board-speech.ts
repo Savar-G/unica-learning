@@ -1,19 +1,15 @@
-// Speech controls delivery, while board-protocol owns order, retries and the visible snapshot.
 import type { Batch } from "@/lib/board";
 import type { BoardSender, BoardSnapshot } from "@/lib/board-protocol";
 
 export interface BoardCue {
   batch: Batch;
-  /** Number of whitespace-separated words reached in the approved utterance, starting at 1. */
   word: number;
 }
-/** Ownership of one staged plan. Reusing an utterance ID does not reuse its generation. */
 export interface SpeechScope {
   readonly utteranceId: string;
   readonly generation: number;
 }
 export const SPEECH_SCOPE_DATA = "unica.maya.speechScope";
-/** A batch of a plan that did not go to the board: the core refused it (`code`), or it came after one it refused (null). */
 export interface StageRefusal {
   batchId: string;
   code: string | null;
@@ -26,9 +22,8 @@ export interface CueMeasurement {
   utteranceId: string;
   batchId: string;
   source: CueSource;
-  /** Position at the end of the cue word, relative to the audio segment. */
   audioMs: number;
-  /** Worker clock when playback reached the cue and when the browser answered. No cross-clock subtraction. */
+  // External (Distributed clocks): browser and worker clocks skew across hosts, so subtract only timestamps from the worker clock.
   reachedAt: number;
   acknowledgedAt: number;
   acknowledgementMs: number;
@@ -45,7 +40,6 @@ export function cueReport(samples: readonly CueMeasurement[]) {
   });
 }
 
-/** The caller supplies TTS word ends and confirmed playback positions. Generated audio alone releases nothing. */
 export function createBoardSpeech(options: { sender: BoardSender; now(): number; measure?(sample: CueMeasurement): void; observe?(snapshot: BoardSnapshot): Promise<void> }) {
   const { sender } = options;
   let generation = 0;
@@ -55,15 +49,12 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
   let retired = false;
   let active: { scope: SpeechScope; id: string; cues: BoardCue[]; timings: { word: number; audioMs: number; source: CueSource; reachedAt?: number }[]; position: number | null; playedAt: number; anchorAt?: number; generation: number } | null = null;
   let observation: Promise<unknown> = Promise.resolve();
-  /** The save of the receiver's snapshot after the newest plan went out. It is outside the serial order (below). */
   let stagedObservation: Promise<unknown> = Promise.resolve();
-  /** When the newest plan's batches reached the receiver (or it can no longer send them). */
   let sending: { scope: SpeechScope; done: Promise<void> } | null = null;
   let queue: Promise<unknown> = Promise.resolve();
   const serial = <T>(op: () => Promise<T>) => { const run = queue.then(op); queue = run.catch(() => {}); return run; };
   const matches = (scope: SpeechScope | null) => !!scope && plannedScope?.utteranceId === scope.utteranceId && plannedScope.generation === scope.generation;
   const owns = (scope: SpeechScope | null) => matches(scope) && !retired;
-  // The code says why, for the worker's log: a refusal, an unreachable board, or another sender (Savar's call, 2026-11-13).
   const check = (r: { ok: boolean; code?: string }) => { if (!r.ok) throw new Error(`The board did not accept the speech operation (${r.code ?? "unknown"}).`); };
   const release = async () => {
     const a = active;
@@ -89,7 +80,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
     active = null;
     retired = false;
     return serial(async () => {
-      // Plans queued after this connection must wait for its epoch, even if they already own a new scope.
       check(await sender.connect());
       deliveryScope = null;
       cancellation = null;
@@ -101,12 +91,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
       return plannedScope?.utteranceId === utteranceId && !retired ? { ...plannedScope } : null;
     },
     owns,
-    /**
-     * Plans must be on the receiver before their speech is heard: the audio of a plan waits for `sent(scope)`. A new plan
-     * invalidates callbacks from the previous speech. The returned promise also covers the save of the receiver's
-     * snapshot that follows, which is not in the serial order: a release (and so the audio that waits for a word time)
-     * never waits for that save.
-     */
     stage(id: string, cues: readonly BoardCue[]) {
       const gen = ++generation;
       const scope: SpeechScope = { utteranceId: id, generation: gen };
@@ -137,9 +121,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
             deliveryScope = scope;
             changed = true;
             const result = await sender.send(cue.batch, { scope });
-            // The board core refused the batch (#326, call 01f456de: it was placed below a note of a batch the child's
-            // board never showed). The receiver decided it, so the connection is sound and the call can go on: the words
-            // are said, and neither this batch nor the batches planned after it go to the board.
             if (!result.ok && result.code === "refused") {
               refused.push({ batchId: cue.batch.transactionId, code: result.refusal?.code ?? null });
               for (const rest of copy.slice(index + 1)) refused.push({ batchId: rest.batch.transactionId, code: null });
@@ -155,7 +136,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
           markSent();
         }
       });
-      // Taken once the plan went out, so it holds the cancellation and the new batches (pending until released).
       const observed = sent.then(async (): Promise<StageResult> => {
         if (changed) await options.observe?.(sender.snapshot());
         return { refused };
@@ -163,11 +143,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
       stagedObservation = observed.catch(() => {});
       return observed;
     },
-    /**
-     * Shows at once every batch of this plan that is on the receiver and not shown yet, then ends the plan. For a speech
-     * that produced no audio: its turn is saved, and Maya's saved board holds its batches, so the child's board must hold
-     * them too. A cancel here would leave the next plan, built on these batches, to be refused (call 01f456de).
-     */
     show(scope: SpeechScope) {
       if (!owns(scope)) return Promise.resolve();
       return serial(async () => {
@@ -178,18 +153,11 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
         retired = true;
         active = null;
         const last = on.at(-1);
-        // The receiver shows every staged batch up to the one released, in order.
         if (!last) return;
         check(await sender.release(last.batch.transactionId, a.scope));
         await options.observe?.(sender.snapshot());
       });
     },
-    /**
-     * Sends `batches` under a plan that is already playing and shows them at once, without a new plan: the plan keeps its
-     * audio (a new plan would take it). For the question's batch, known only once the call's start returns while the
-     * worker's opening is already being said. False when the plan no longer owns the board (nothing was sent): the caller
-     * must give the batches another way. A batch the board core refuses is not drawn, nor are the ones after it.
-     */
     showWith(scope: SpeechScope, batches: readonly Batch[]): Promise<{ shown: boolean; refused: StageRefusal[] }> {
       if (!owns(scope)) return Promise.resolve({ shown: false, refused: [] });
       const copy = structuredClone([...batches]);
@@ -210,13 +178,11 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
           check(result);
           last = batch;
         }
-        // A plan cut while its batches went out leaves them staged: the cut's own stop retires them on the receiver.
         if (last && owns(scope)) check(await sender.release(last.transactionId, scope));
         await options.observe?.(sender.snapshot());
         return { shown: true, refused };
       });
     },
-    /** Resolves when this scope's batches are on the receiver; rejects when sending them failed. Other scopes: at once. */
     sent(scope: SpeechScope): Promise<void> {
       return sending && sending.scope.utteranceId === scope.utteranceId && sending.scope.generation === scope.generation ? sending.done : Promise.resolve();
     },
@@ -234,8 +200,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
       for (const t of active.timings) if (t.reachedAt === undefined && t.audioMs <= active.position) t.reachedAt = anchorAt === undefined ? active.playedAt : anchorAt + t.audioMs;
       return serial(release);
     },
-    /** Invalidate first, before any await. A late timing or playout callback cannot release old work. */
-    /** A lost peer cannot receive a stop. Invalidate locally; reconnect will retire its staged work. */
     detach(scope: SpeechScope) {
       if (!owns(scope)) return;
       retired = true;
@@ -245,7 +209,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
       if (!owns(scope)) return Promise.resolve();
       retired = true;
       active = null;
-      // Send the stop outside the serial queue. A stalled release must not delay the interruption.
       const previous = deliveryScope;
       deliveryScope = scope;
       const stop = () => previous && (previous.generation !== scope.generation || previous.utteranceId !== scope.utteranceId)
@@ -253,8 +216,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
         : sender.interrupt(scope);
       const stopping = cancellation ? cancellation.then(result => { check(result); return stop(); }) : stop();
       cancellation = stopping;
-      // Keep priority acknowledgement independent of any release still in flight.
-      // The next serial observation waits for that release and then reads the receiver's decision.
       const observed = stopping.then(async result => {
         check(result);
         await serial(async () => { check({ ok: await sender.sync() }); await options.observe?.(sender.snapshot()); });
@@ -263,7 +224,6 @@ export function createBoardSpeech(options: { sender: BoardSender; now(): number;
       void observed.catch(() => {});
       return stopping.then(check);
     },
-    /** Initial connection cannot clear a staged or retired plan. */
     connect,
     reconnect(scope: SpeechScope) {
       if (!matches(scope)) return Promise.resolve();

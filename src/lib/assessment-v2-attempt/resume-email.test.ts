@@ -29,7 +29,6 @@ const T0 = Date.parse("2026-12-04T17:00:00.000Z");
 const ORIGIN = "https://unicalearning.test";
 const EMAIL = "priya.parent@family.example";
 
-/** One store under test, and every row it holds as text, to search for an address. */
 interface StoreCase { name: string; make(): { store: AssessmentV2Store; dump(): string; status(id: string): unknown; sends(): unknown[] } }
 
 const CASES: StoreCase[] = [
@@ -100,7 +99,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     return read;
   }
 
-  /** The key's boxes for level two, a wrong number for every other level. */
   const boxesFor = (ladder: LadderInput, questionId: string) => {
     const key = ladder.answers[questionId];
     return key.levelId === twoId ? [...key.boxes] : key.boxes.map((box, i) => (i === 0 ? `${Number(box) + 1}` : box));
@@ -112,7 +110,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     return started;
   }
 
-  /** Runs one test to the end with the same scripted child; after `pauseAfter` answers the clock jumps `pauseMs`. */
   async function run(pauseAfter: number, pauseMs: number) {
     const { attemptId, token } = await start("same-token");
     const ladder = await pinned(attemptId);
@@ -121,7 +118,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     while (view.ok && view.view.status === "in_progress") {
       if (asked.length === pauseAfter) {
         clock += pauseMs;
-        // Resuming reads the attempt again: the same next question, nothing asked twice.
         const resumed = await readAttempt({ attemptId, token, ...deps(token) });
         expect(resumed).toEqual(view);
       }
@@ -179,7 +175,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(message.text).toMatch(/first name again/);
     expect(`${message.subject}${message.text.replace(url, "")}`).not.toMatch(/pagewise|attempt|token/i);
     expect(parseResumeParams(new URL(url).searchParams)).toEqual({ attemptId, token });
-    // The send log row of a secret kind: kind, outcome and Resend's id only.
     expect(SECRET_SEND_KINDS).toContain("assessment_v2_resume_link");
     expect(rows).toEqual([{
       kind: "assessment_v2_resume_link", parent_id: null, child_id: null, outcome: "sent", email_id: "email-1", error: null, from_address: '"Cedric and Savar, co-founders of Unica Learning" <contact@unicalearning.com>',
@@ -211,7 +206,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     const limits = { maxSends: 3, globalMax: 4, windowMinutes: V2_GLOBAL_RESUME_WINDOW_MINUTES };
     const ask = (attempt: { attemptId: string; token: string }) =>
       sendResumeLinkEmail({ ...attempt, email: EMAIL, origin: ORIGIN, store, now: () => clock, send, limits });
-    // Fresh anonymous attempts, one after another: 2 + 2 sends reach the cap of 4 though no attempt reached its own 3.
     for (let i = 0; i < 2; i++) {
       const attempt = await start();
       clock += MINUTE;
@@ -223,7 +217,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(mail.delivered).toHaveLength(4);
     expect(sends()).toHaveLength(4);
     expect(JSON.stringify(sends())).not.toMatch(/@|family|priya/i);
-    // The window counts from the first send (T0 + 1 min): 10 minutes and 1 ms later that send has left it.
     clock = T0 + MINUTE + V2_GLOBAL_RESUME_WINDOW_MINUTES * MINUTE + 1;
     expect(await ask(fresh)).toMatchObject({ ok: true });
     expect(mail.delivered).toHaveLength(5);
@@ -233,7 +226,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
 
   it.each(["refused", "unknown"] as const)("keeps the address and the token out of the send log and the server log when a send is %s", async (outcome) => {
     const { attemptId, token } = await start();
-    // A transport whose error text echoes the whole message: the address and the link with its token.
     const echo = { send: async (m: EmailMessage) => ({ status: outcome, error: `Rejected ${m.to}: ${m.text}` }) };
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const sent = await sendResumeLinkEmail({ attemptId, token, email: EMAIL, origin: ORIGIN, store, now: () => clock, send: (m) => sendEmail(m, { transport: echo }) });
@@ -321,7 +313,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(text).not.toContain("family.example");
     mail.delivered.length = 0;
     rows.length = 0;
-    // A refused send is a 502; a finished test is a 409.
     mail.answerNext("refuse");
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await ask({})).toMatchObject({ ok: false, code: "email_failed", status: 502 });

@@ -3,6 +3,7 @@ export { RUN_COLUMNS, runFromRow } from "./workbook-run-record";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { isGrade } from "@/lib/assessment";
 import { toJson, type Database } from "@/lib/database";
+import { lowerPlacement, lowerPlacementProblem } from "@/lib/lower-placement";
 import { draftProblem, GENERATED_DRAFT_VERSION } from "@/lib/workbook-generator";
 import { newGate, type ProviderGate, type AiCallRecord, type AiProvider } from "@/lib/ai-fallback";
 import type { AiCallKind } from "@/lib/workbook-ai";
@@ -20,15 +21,6 @@ import { curriculumVersion } from "@/lib/workbook-curriculum";
 import { nextBookRunBook } from "@/lib/next-book-snapshot";
 import { nextBookSnapshotStore } from "@/lib/next-book-snapshot-store";
 
-// The runs' store (#312) in Supabase (migration add_workbook_runs), and the job's read of the child. Pass a client with
-// the secret key: the service role runs the run functions and the progress update; admins only read. The solve checks
-// (migration workbook_run_solves) are stored through save_workbook_run_solves, and each AI call of a page (migration
-// workbook_run_calls) through save_workbook_run_call; a solve check with a call key is stored once per key, and the
-// run's plan (migration workbook_run_frames, R379-8-1 and R379-8-2) through save_workbook_run_frame. The functions
-// hold the rules (one active run per child, stale runs stopped, every write held by the lease, the audit entries);
-// tests use src/lib/workbook-job-memory.ts, which keeps the same rules. No Next.js or React.
-
-/** A stored verdict as the generator reads it, or null when it is of another shape. */
 function solveVerdict(x: unknown): SolveVerdict | null {
   const v = x as { status?: unknown; reason?: unknown } | null;
   if (v?.status === "agreed") return { status: "agreed" };
@@ -68,7 +60,6 @@ export function workbookRunStore(admin: SupabaseClient<Database>): WorkbookRunSt
       return must(await admin.rpc("yield_workbook_run", { p_run: id, p_lease: lease }), "yield") === true;
     },
     async attempts(id) {
-      // Ordered and paged (R379-3-1): one request answers at most 1000 rows.
       const rows = await readPaged(async (from, to) =>
         must(await admin.from("workbook_run_attempts").select("page, slot, attempts").eq("run_id", id).order("page").order("slot").range(from, to), "attempts load") ?? []);
       return new Map(rows.map((r) => [`${r.page}:${r.slot}`, r.attempts]));
@@ -109,7 +100,6 @@ export function workbookRunStore(admin: SupabaseClient<Database>): WorkbookRunSt
     async gates(id) {
       const rows = await readPaged(async (from, to) =>
         must(await admin.from("workbook_run_gates").select("call_key, question_id, model, threshold_version, outcome, flags, probabilities, reason").eq("run_id", id).order("id").range(from, to), "quality gates load") ?? []);
-      // (A row at "page:<page>" is the page layout gate's, #859; the others are question gates. Each keeps its own flags.)
       return rows.flatMap((r): (StoredQuestionGate | StoredPageGate)[] => {
         if (!r.call_key) return [];
         const base = { callKey: r.call_key, questionId: r.question_id, model: r.model, thresholdVersion: r.threshold_version, outcome: r.outcome, reason: r.reason };
@@ -133,8 +123,6 @@ export function workbookRunStore(admin: SupabaseClient<Database>): WorkbookRunSt
         admin.from("workbook_run_ai_calls").select("run_id").eq("run_id", id).limit(1),
       ]);
       if (results.map((result) => must(result, "stored work load") ?? []).some((rows) => rows.length > 0)) return true;
-      // Fail closed: progress, an error history or a saved draft on the run row is also stored work (every run has a
-      // draft key from its start, so the key alone is not work).
       const run = must(await admin.from("workbook_runs").select("done_pages, errors, draft_id").eq("id", id).maybeSingle(), "stored work load");
       if (!run) return true;
       return (run.done_pages ?? 0) > 0 || (Array.isArray(run.errors) && run.errors.length > 0) || run.draft_id !== null;
@@ -195,12 +183,14 @@ export function workbookRunStore(admin: SupabaseClient<Database>): WorkbookRunSt
   };
 }
 
-/** The child's display and plan inputs. The profile is prepared separately, only before a frame exists. */
 export function workbookJobSource(admin: SupabaseClient<Database>, prepareProfile: WorkbookJobSource["prepareProfile"]): WorkbookJobSource {
   return {
     prepareProfile,
+    async placedLower(childId) {
+      const lower = await lowerPlacement(admin, childId);
+      return lower && lowerPlacementProblem(lower);
+    },
     firstPages: (childId) => readyFirstPages(admin, childId),
-    // #476: a run admitted from a next-book snapshot makes its book from the snapshot's saved plan input.
     nextBookPlan: (snapshotId) => nextBookRunBook(nextBookSnapshotStore(admin), snapshotId, curriculumVersion),
     async planningMetadata(assessmentId) {
       const [test, report] = await Promise.all([
@@ -223,7 +213,6 @@ export function workbookJobSource(admin: SupabaseClient<Database>, prepareProfil
       if (!row) return null;
       if (!isGrade(row.grade)) throw new Error(`workbook run child load: grade ${row.grade} is outside the supported range`);
       const stored = must(told, "book instructions load");
-      // A stored set the code cannot read stops the run: a book made without the admin's instructions would look right.
       const instructions = stored ? workbookInstructions(stored.instructions) : null;
       if (stored && !instructions) throw new Error("workbook run child load: the book instructions cannot be read");
       return {
@@ -236,16 +225,11 @@ export function workbookJobSource(admin: SupabaseClient<Database>, prepareProfil
   };
 }
 
-/**
- * Moves a run no one is working on to a runner (D-200, route_workbook_run): "queued", "stalled" (a running run with no
- * holder or no progress for STALE_SECONDS: the runner takes it up with resume) or null (done, failed, or being worked on).
- */
 export async function routeWorkbookRun(admin: SupabaseClient<Database>, runId: string, runner: RunRunner): Promise<"queued" | "stalled" | null> {
   const answer = must(await admin.rpc("route_workbook_run", { p_run: runId, p_runner: runner, p_stale_seconds: STALE_SECONDS }), "route");
   return answer === "queued" || answer === "stalled" ? answer : null;
 }
 
-/** The Mac worker's queue (src/lib/workbook-worker.ts): its runs, and its heartbeat row (public.workbook_workers). */
 export function workbookWorkerQueue(admin: SupabaseClient<Database>, worker: { id: string; build: string | null; primary: AiProvider }): WorkerQueue {
   return {
     async candidates(staleSeconds) {
@@ -254,7 +238,6 @@ export function workbookWorkerQueue(admin: SupabaseClient<Database>, worker: { i
       const cutoff = Date.now() - staleSeconds * 1000;
       const edits = must(await admin.from("workbook_edits").select("id,status,heartbeat_at").eq("runner", "mac")
         .in("status", ["queued", "running"]).order("created_at").limit(50), "worker edit queue") ?? [];
-      // The first pages of Workbook 1 (docs/first-pages.md) come after the runs: a family's book goes first.
       const first = await firstPagesCandidates(admin, "mac", staleSeconds);
       return [...edits.filter((e) => e.status === "queued" || Date.parse(e.heartbeat_at) < cutoff)
         .map((e) => ({ id: e.id, resume: e.status === "running" })), ...rows.flatMap((r): WorkerCandidate[] => {
@@ -264,12 +247,10 @@ export function workbookWorkerQueue(admin: SupabaseClient<Database>, worker: { i
       }), ...first.map((id) => ({ id, resume: false }))];
     },
     async beat({ runId, started, note }) {
-      // The heartbeat's foreign key names a generation run. A review batch keeps that run as its owner.
       let ownerRun = runId;
       if (runId) {
         const edit = must(await admin.from("workbook_edits").select("draft_id").eq("id", runId).maybeSingle(), "worker edit owner");
         if (edit) ownerRun = must(await admin.from("workbook_runs").select("id").eq("draft_id", edit.draft_id).maybeSingle(), "worker generation owner")?.id ?? null;
-        // First pages are no run: the heartbeat names none.
         else if (must(await admin.from("workbook_first_pages").select("id").eq("id", runId).maybeSingle(), "worker first pages owner")) ownerRun = null;
       }
       must(await admin.rpc("beat_workbook_worker", {
@@ -279,13 +260,10 @@ export function workbookWorkerQueue(admin: SupabaseClient<Database>, worker: { i
   };
 }
 
-/** One AI call of a run as stored (public.workbook_run_ai_calls). */
 export type RunAiCall = Omit<AiCallRecord, "name"> & { kind: AiCallKind };
 
-/** Calls stored in one write. */
 const AI_CALL_BATCH = 200;
 
-/** Saves before a caller can checkpoint a result. A failed batch stays queued with the same ids. */
 export function runAiCallLog(save: (calls: RunAiCall[]) => Promise<void>, o: { batch?: number } = {}) {
   const batch = o.batch ?? 1;
   const queue: RunAiCall[] = [];
@@ -310,7 +288,6 @@ export function runAiCallLog(save: (calls: RunAiCall[]) => Promise<void>, o: { b
   };
 }
 
-/** A run keeps lasting provider exclusions across job calls and worker restarts. */
 export async function loadRunProviderGate(admin: SupabaseClient<Database>, runId: string): Promise<ProviderGate> {
   const row = must(await admin.from("workbook_runs").select("ai_off").eq("id", runId).maybeSingle(), "provider exclusions load");
   const gate = newGate();
@@ -327,7 +304,6 @@ export async function excludeRunProvider(admin: SupabaseClient<Database>, runId:
   }
 }
 
-/** Stores AI calls of a run through save_workbook_run_ai_calls_v2. */
 export const saveRunAiCalls = (admin: SupabaseClient<Database>, runId: string) => async (calls: RunAiCall[]) => {
   for (let i = 0; i < calls.length; i += AI_CALL_BATCH) {
     const chunk = calls.slice(i, i + AI_CALL_BATCH);
@@ -336,10 +312,6 @@ export const saveRunAiCalls = (admin: SupabaseClient<Database>, runId: string) =
   }
 };
 
-/**
- * The child's ready first pages a Workbook 1 run may keep (docs/first-pages.md), newest first: ready, or ready and
- * chosen to "keep-plan"; not kept by a run that is waiting, working or done. Hidden sets ("drop") are not ready.
- */
 export async function readyFirstPages(admin: SupabaseClient<Database>, childId: string): Promise<ReadyFirstPages | null> {
   const rows = must(await admin.from("workbook_first_pages").select("id, workbook_id, frame, result, decision, kept_by")
     .eq("child_id", childId).eq("status", "ready").order("ready_at", { ascending: false }).limit(5), "first pages load") ?? [];

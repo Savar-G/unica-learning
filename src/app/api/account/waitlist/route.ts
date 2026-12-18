@@ -7,8 +7,6 @@ import { parentId, sessionClient } from "@/lib/supabase-auth";
 
 const fail = (error: NextStepError, status: number) => Response.json({ ok: false, error } satisfies WaitlistResult, { status });
 
-// An eligible parent joins the waitlist from the report with one click (#66). Joining twice stores nothing new.
-// JSON only: a form on another site cannot send it with the parent's cookies.
 export async function POST(request: Request) {
   if (!request.headers.get("content-type")?.startsWith("application/json")) return fail("bad_json", 415);
   const id = await parentId(await sessionClient());

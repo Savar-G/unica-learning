@@ -16,7 +16,6 @@ for (const [slope, rule] of [[1, "x"], [2, "2x"], [3, "3x"]] as const) {
     const base = x + height;
     if (base > 16) continue;
     const rows = paper(rule, base);
-    // Divide the triangle into right triangles at the vertical from the crossing.
     const area = x * height / 2 + height * height / 2;
     known.set(rows[0], { rows, slope, base, x, height, area });
   }

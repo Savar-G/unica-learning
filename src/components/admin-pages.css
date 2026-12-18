@@ -1,12 +1,7 @@
-/* The remaining admin pages (D-313, D-315): Emails, Activity, Flyers, Templates, Skill map, AI reviews, Feedback,
-   Export and the Maya chat list, on the admin's tokens (admin.css) and its parts (admin-blocks.css). One spacing scale
-   (4 8 12 16 24 32 48), 1 px lines and 8 px corners. */
-
 .adm-main .ap-card { margin: 0 0 var(--s5); padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
 .adm-main .ap-card > .ab-head:first-child { margin-top: 0; }
 .adm-main .ap-card > :last-child { margin-bottom: 0; }
 .ap-bad { color: #a8380f; }
-/* the tiles beside a small card (AI reviews) */
 .ap-split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--s4); align-items: stretch; }
 .ap-split .ab-tiles, .adm-main .ap-split .ap-card { margin: 0; }
 .ap-split .ab-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
@@ -14,7 +9,6 @@
 .adm-main .ap-foot { margin: var(--s3) 0 0; font-size: 12.5px; }
 .ap-muted { color: var(--ink-2); }
 
-/* ---------- emails: by kind ---------- */
 .ap-mail-bars { display: grid; gap: var(--s2); margin: 0; padding: 0; list-style: none; }
 .ap-mail-bars li { display: grid; grid-template-columns: minmax(0, 13em) minmax(0, 1fr) minmax(0, 16em); align-items: center; gap: var(--s2) var(--s3); min-height: 36px; font-size: 14px; }
 .adm-main .ap-mail-kind { display: inline-flex; align-items: center; min-height: 32px; color: var(--ink); text-decoration: none; }
@@ -33,7 +27,6 @@
   .ap-mail-bars li:first-child { border-top: 0; }
 }
 
-/* ---------- one email: the email as the parent saw it, its facts on the side ---------- */
 .ap-mail { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: var(--s5); align-items: start; }
 @media (max-width: 1023.98px) { .ap-mail { grid-template-columns: minmax(0, 1fr); } .ap-mail-side { order: -1; } }
 .ap-mail-preview { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
@@ -56,7 +49,6 @@
 .ap-mail-events { display: grid; gap: var(--s1); margin: 0; padding: 0; list-style: none; font-size: 13px; }
 .ap-mail-events li.is-bad b { color: #a8380f; }
 
-/* ---------- activity: the day by day log ---------- */
 .ap-act-tools { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--s3); margin: 0 0 var(--s4); }
 .ap-act-tools .ab-pills { margin: 0; }
 .ap-act-tools .dash-range a { display: inline-flex; align-items: center; min-height: 32px; }
@@ -93,7 +85,6 @@
 .ap-rows .ap-row-end { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2) var(--s3); margin-left: auto; font-size: 13px; color: var(--ink-2); }
 @media (max-width: 599.98px) { .ap-feed li { grid-template-columns: 12px minmax(0, 1fr); } .ap-feed li > span:last-child { grid-column: 2; } }
 
-/* ---------- flyers: A against B ---------- */
 .adm-main .ap-verdict { margin: 0 0 var(--s4); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); font-size: 15px; }
 .ap-verdict b { font-weight: 500; }
 .ap-verdict.is-lead { border-color: color-mix(in srgb, var(--leaf) 45%, var(--line)); background: var(--adm-ok); }
@@ -117,7 +108,6 @@
 .ap-setup { margin-top: var(--s5); }
 .ap-setup h3 { margin: var(--s4) 0 var(--s2); }
 
-/* ---------- templates ---------- */
 .ap-jump { display: flex; flex-wrap: wrap; gap: var(--s2); margin: 0 0 var(--s4); }
 .adm-main .ap-jump a { display: inline-flex; align-items: center; min-height: 34px; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 999px; background: #fff; color: var(--ink-2); font: 500 13px/1 var(--sans); text-decoration: none; }
 .adm-main .ap-jump a:hover { border-color: #c9c9cf; color: var(--ink); }
@@ -136,7 +126,6 @@
 .ap-coded span { display: block; color: var(--ink-2); }
 .ap-standard { margin: 0 0 var(--s5); padding: var(--s3) var(--s4); border-left: 3px solid var(--sky); border-radius: 0 6px 6px 0; background: var(--soft); font-size: 14px; }
 
-/* ---------- feedback ---------- */
 .ap-notes { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .ap-note { display: grid; gap: var(--s3); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
 .ap-note.is-new { box-shadow: inset 3px 0 0 var(--accent); }
@@ -147,11 +136,6 @@
 .ap-note-foot { display: flex; flex-wrap: wrap; gap: var(--s2) var(--s4); font-size: 13px; color: var(--ink-2); }
 .ap-note-foot a { display: inline-flex; align-items: center; min-height: 32px; }
 
-/* ---------- the family panel (?family=) inside a page with a head: keep its own spacing ---------- */
-[data-look="warm"] .adm-main .dash-drawer h2 { margin: 0; font: 500 22px/1.25 var(--sans); letter-spacing: -0.01em; }
-.adm-main .dash-drawer p { margin: 4px 0; }
-.adm-main .dash-drawer h3 { margin: 22px 0 8px; font: 500 13px/1.2 var(--mono); text-transform: uppercase; letter-spacing: 0.04em; color: var(--ink-2); }
-
 @media (max-width: 859.98px) {
   .adm-main .ap-card { padding: var(--s4); }
   .adm-main .ap-jump a, .ap-act-tools .dash-range a, .adm-main .ap-mail-kind { min-height: 40px; }
@@ -160,7 +144,6 @@
 }
 .adm-main .ap-pager { margin-top: var(--s4); }
 
-/* ---------- export: each file as a small button ---------- */
 .adm-main a.ap-dl { display: inline-flex; align-items: center; min-height: 32px; margin: 2px 0; padding: 0 var(--s3); border: 1px solid var(--line); border-radius: 6px; background: #fff; font: 500 12.5px/1 var(--mono); text-decoration: none; }
 .adm-main a.ap-dl:hover { border-color: var(--ink); }
 @media (max-width: 859.98px) { .adm-main a.ap-dl { min-height: 40px; } }

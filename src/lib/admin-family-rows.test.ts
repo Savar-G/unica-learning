@@ -1,6 +1,3 @@
-// The family and email pages read only their families' dashboard rows (familyDashboardRows): through a fake PostgREST
-// server and a fake Stripe, the family buildDashboard works out from them equals the one from the whole read
-// (dashboardRows), every database read filters by the family or by id, and Stripe is asked only about the family's cards.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { EmailView } from "@/components/admin-email";
@@ -67,9 +64,7 @@ const card = (cid: string, p: string, c: number, customer: string, saved: string
 const tables: Record<string, Row[]> = {
   admin_parents: [parent(A, 1), parent(B, 1), parent(C, 1)],
   admin_children: [child(11, A), child(12, B), child(13, C)],
-  // B's test 22 is named by A's email below (no constraint ties an email's test to its family)
   admin_assessments: [test(21, A, 11, 2), test(22, B, 12, 3), test(23, C, 13, 3)],
-  // the report of A's test is filed under B (a lookup by test id, outside the family)
   admin_reports: [report(41, 21, B, 11), report(42, 22, B, 12)],
   admin_card_setups: [card(CARD_A1, A, 11, "cus_a", at(4)), card(CARD_A2, A, 11, "cus_a", null), card(id(33), B, 12, "cus_b", null)],
   admin_waitlist_joins: [{ id: id(51), created_at: at(2), parent_id: A, child_id: id(11), province: "bc" }],
@@ -77,7 +72,6 @@ const tables: Record<string, Row[]> = {
   email_copies: [
     { id: id(71), email_id: "re_1", email_log_id: id(61), report_id: null, report_email: null },
     { id: id(72), email_id: "re_r41", email_log_id: null, report_id: id(41), report_email: "parent" },
-    // another family's copy with the same Resend id and a higher id: the whole read joins re_1's events to it
     { id: id(73), email_id: "re_1", email_log_id: id(63), report_id: null, report_email: null },
     { id: id(74), email_id: "re_9", email_log_id: id(63), report_id: null, report_email: null },
   ],
@@ -89,7 +83,6 @@ const tables: Record<string, Row[]> = {
     { id: id(85), email_id: "re_w1", type: "delivered", occurred_at: at(5), detail: null },
     { id: id(86), email_id: "re_plan1", type: "delivered", occurred_at: at(6), detail: null },
   ],
-  // The send log: A's scan link (with a bounce), B's sign-in link, and a team digest about no family.
   email_sends: [
     { id: id(91), created_at: at(4), kind: "scan_link", parent_id: A, child_id: id(11), outcome: "sent", email_id: "re_s1", error: null, subject: "Take pictures of Kid 11's workbook pages" },
     { id: id(92), created_at: at(4), kind: "sign_in_link", parent_id: B, child_id: null, outcome: "sent", email_id: "re_s2", error: null, subject: null },
@@ -152,21 +145,16 @@ it.each([[A], [B], [C], [A, B]])("gives family %s what the whole read gives it",
   const s = server();
   const scoped = await familyDashboardRows(s.admin, families);
   for (const p of families) expect(familyOf(scoped, p)).toEqual(familyOf(whole, p));
-  // other families never show up
   expect(buildDashboard(scoped, "7d", now, { withTests: true }).families.map((f) => f.id).sort()).toEqual([...families].sort());
 });
 
 it("keeps the edge cases of the whole read: another family's report, test and copy", async () => {
   const { f } = familyOf(await familyDashboardRows(server().admin, [A]), A);
-  // A's test has its report, filed under B; A's email names B's test and child
   expect(f!.tests[0].reportId).toBe(id(41));
   expect(f!.emails.find((e) => e.id === id(61))).toMatchObject({ childName: "Kid 12" });
-  // re_1's events join B's later copy, as in the whole read, so A's email has no delivery event
   expect(f!.emails.find((e) => e.id === id(61))!.delivery).toBeNull();
-  // the card found in Stripe and the family's subscriptions
   expect(f!.cards.map((c) => c.foundInStripe).sort()).toEqual([false, true]);
   expect(f!.subscriptions.map((x) => x.id)).toEqual(["sub_3", "sub_1"]);
-  // the send log and the workbook emails, each with its own Resend events
   expect(f!.emails.find((e) => e.id === `${id(91)}:send`)).toMatchObject({ kind: "scan_link", childName: "Kid 11", delivery: { type: "bounced", detail: "no such user" } });
   expect(f!.emails.find((e) => e.id === `${id(95)}:workbook`)).toMatchObject({ kind: "workbook_dispatch", subject: "Kid 11's workbook is on its way", delivery: { type: "delivered" } });
 });
@@ -211,7 +199,6 @@ it("finds the family of an email page's email, or none", async () => {
   expect(await emailParent(admin, `${id(41)}:alert`)).toBe(B);
   expect(await emailParent(admin, `${id(91)}:send`)).toBe(A);
   expect(await emailParent(admin, `${id(95)}:workbook`)).toBe(A);
-  // a team email about no family has none
   expect(await emailParent(admin, `${id(93)}:send`)).toBeNull();
   for (const bad of [id(99), `${id(41)}:other`, `${id(41)}:report:x`, "nope"]) expect(await emailParent(admin, bad)).toBeNull();
 });

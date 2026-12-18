@@ -21,7 +21,6 @@ describe("Maya reads the places of 5- and 6-digit numbers", () => {
     expect(read(text)).toEqual({ values, notAnswer, unreadable: false });
   });
 
-  // Review of #724 (P3b): only right after a finished number. Elsewhere the words read as they always did.
   it.each([
     ["one hundred thousands", { values: [100], notAnswer: [false], unreadable: true }],
     ["a hundred thousands", { values: [100], notAnswer: [false], unreadable: true }],

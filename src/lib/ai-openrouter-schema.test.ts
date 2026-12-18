@@ -19,7 +19,6 @@ const open = { version: 2, act: "open", parts: [{ line: "open.hello" }] };
 const object = (properties: Record<string, unknown>, required = Object.keys(properties)) => ({ type: "object", additionalProperties: false, required, properties });
 const request = (schema: Record<string, unknown>): AiJsonRequest => ({ name: "schema_control", system: "Trusted instructions.", content: [{ type: "text", text: "Untrusted data." }], schema });
 
-// Independent fake-provider rules. Counts schema occurrences, including repeated judge dimensions.
 function audit(schema: unknown): { unions: number; optional: number; constraints: string[] } {
   const result = { unions: 0, optional: 0, constraints: [] as string[] };
   function visit(value: unknown) {
@@ -98,7 +97,6 @@ describe("OpenRouter schema compatibility through public callers and fake HTTP",
     const wire = p.sent[0].body;
     expect(audit(MODEL_OUTPUT_SCHEMA)).toMatchObject({ unions: 2, optional: 0, constraints: [] });
     expect(wire.response_format).toMatchObject({ type: "json_schema", json_schema: { name: "maya_reply", strict: true } });
-    // C1: the prompt is one content part with a cache breakpoint.
     expect(wire.messages[0]).toEqual({ role: "system", content: [{ type: "text", text: CONVERSATION_PROMPT, cache_control: { type: "ephemeral" } }] });
   });
 
@@ -198,7 +196,6 @@ describe("OpenRouter schema compatibility through public callers and fake HTTP",
 
   it("does not change another model's structured request", async () => {
     const [actual] = await practiceRequests();
-    // This fetch records without the Claude-only fake-provider rejection.
     const fetch = vi.fn<typeof globalThis.fetch>(async (_url, init) => {
       expect(JSON.parse(String(init?.body))).toMatchObject({ model: "openai/gpt-5.4", response_format: { type: "json_schema", json_schema: { schema: actual.schema } }, messages: [{ role: "system", content: actual.system }, { role: "user" }] });
       return new Response(JSON.stringify({ choices: [{ finish_reason: "stop", message: { content: "{}" } }] }));
@@ -231,8 +228,6 @@ describe("OpenRouter schema compatibility through public callers and fake HTTP",
     expect(p.sent).toHaveLength(1);
   });
 
-  // First-ship practice at 6de7e777: 9 of 319 Maya calls failed as bad_json once her request went out without
-  // response_format. Exactly one outer fence is read for such a request, and noted; a request with response_format is not.
   const fence = (body: string, tag = "json") => `\`\`\`${tag}\n${body}\n\`\`\``;
   it.each([
     ["a ```json fence", fence(JSON.stringify(open))],
@@ -280,7 +275,6 @@ describe("OpenRouter schema compatibility through public callers and fake HTTP",
     const session = createTextSession({ callId: "schema-fenced-bad", package: FIXTURES.A, model: aiMayaModel(p.client), clock: () => 1000, random: 3, channel: "chat", freeTalk: false });
     await session.start();
     const trace = session.trace();
-    // Refused as an unfenced one would be: the model, its repair, then code's fallback.
     expect(trace.counts).toMatchObject({ refusals: 2, fallbacks: 1 });
     const attempts = trace.turns.flatMap((t) => (t.kind === "maya" ? t.attempts : []));
     expect(attempts.filter((a) => a.fenced === true).map((a) => a.source)).toEqual(["model", "repair"]);
@@ -307,7 +301,6 @@ describe("OpenRouter schema compatibility through public callers and fake HTTP",
     const out = await session.start();
     expect(out.say.join(" ")).not.toContain("Keep this secret");
     expect(session.trace().counts).toMatchObject({ refusals: 2, fallbacks: 1 });
-    // These two requests are the existing caller repair, not transport retries.
     expect(p.sent).toHaveLength(2);
     expect(p.sent.every((s) => !s.body.response_format)).toBe(true);
   });

@@ -1,4 +1,3 @@
-// Synthetic records for public-interface tests and local screenshots. No hosted rows or providers.
 import { memoryWorkbookStore } from "@/lib/workbook-store-memory";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { learningEvents } from "@/lib/learning-events";
@@ -40,7 +39,6 @@ export async function mayaWorkbookFixture() {
     alerts: { send: async () => {}, list: async () => [] }, clock: () => now, seed: () => 42,
     newId: () => `00000000-0000-4000-8000-${String(++id).padStart(12, "0")}`,
   };
-  // The book is a v1 book. A v2 test sets its generator and printed revision here and adds its answer rows.
   const v2Books = new Map<string, V2BookFacts>([[ids.workbook, { parentId: ids.parent, childId: ids.child, generator: "v1", printedRevision: null }]]);
   const v2Rows: V2ItemRow[] = [];
   const reader: WorkbookSelectionReader = {

@@ -5,10 +5,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChatControls, useDeskChat, type DeskChatState } from "@/components/desk-chat";
 import type { ChatReply, ChatView } from "@/lib/maya-chat";
 
-// #1107: the desk reads a child turn's stream at the public hook. One Maya message grows from the checked sentences, the
-// final reply replaces it with no echo, and a stream that breaks or stalls is a failed request: the words go, the message
-// stays for its retry, and the desk is not busy any longer.
-
 const book = "45100000-0000-4000-8000-000000000031";
 const id = "45100000-0000-4000-8000-000000000021";
 const CHILD = "45100000-0000-4000-8000-000000000041";
@@ -17,7 +13,6 @@ const reply = (revision: number, extra: Partial<ChatReply> = {}): ChatReply => (
 type Sent = { action: Record<string, unknown>; accept: string | null };
 let root: Root, host: HTMLDivElement, state: DeskChatState;
 const sent: Sent[] = [];
-/** The open stream of the last child request: push lines, close it, or leave it open. */
 let pipe: { push: (event: unknown) => void; close: () => void } | null = null;
 let childAnswer: "stream" | "json" = "stream";
 
@@ -57,7 +52,6 @@ const maya = () => state.chat!.transcript.filter((t) => t.speaker === "maya").ma
 
 describe("a child turn's stream on the desk", () => {
   it("grows one Maya message from the checked sentences, then the final reply replaces it with no echo", async () => {
-    // Falsifier: the JSON-only desk cannot read the stream (no live words, and the reply fails to parse).
     await opened();
     let finished: Promise<boolean> = Promise.resolve(false);
     act(() => { finished = state.act("child", "Is it 36?"); });
@@ -68,7 +62,6 @@ describe("a child turn's stream on the desk", () => {
     await flush();
     expect(state.chat!.transcript.map((t) => [t.speaker, t.text])).toEqual([["child", "Is it 36?"], ["maya", "12 minus 8 is 4."]]);
     expect(state.busy).toBe(true);
-    // The same sentence again (by index) is shown once; the next one grows the same message.
     pipe!.push({ type: "say", index: 0, text: "12 minus 8 is 4." });
     pipe!.push({ type: "say", index: 1, text: "What is 4 minus 2?" });
     await flush();
@@ -82,7 +75,6 @@ describe("a child turn's stream on the desk", () => {
   });
 
   it("a sentence's drawing goes on the board with it, and the final reply holds it once", async () => {
-    // Falsifier: the drawing waits for the final reply, or shows twice after it.
     await opened();
     let finished: Promise<boolean> = Promise.resolve(false);
     act(() => { finished = state.act("child", "I don't get 2 minus 8."); });
@@ -98,7 +90,6 @@ describe("a child turn's stream on the desk", () => {
   });
 
   it("a stream cut before its final reply is a failed request: the words go, the message stays for the retry, the desk is free", async () => {
-    // Falsifier: partial words kept as a finished turn, or the desk left busy.
     await opened();
     let finished: Promise<boolean> = Promise.resolve(true);
     act(() => { finished = state.act("child", "Is it 36?"); });
@@ -109,7 +100,6 @@ describe("a child turn's stream on the desk", () => {
     await act(async () => { expect(await finished).toBe(false); });
     expect(state.chat!.transcript).toEqual([]);
     expect(state.busy).toBe(false); expect(state.uncertain).toBe(true);
-    // The retry sends the same message (the server answers busy or done for it).
     childAnswer = "json";
     await act(async () => { await state.retry(); });
     expect(sent.at(-1)!.action).toEqual(sent.at(-2)!.action);

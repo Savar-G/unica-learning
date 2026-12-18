@@ -10,15 +10,12 @@ import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS } from "@/lib/workbook-v2-review/review.fixtures";
 import { GET, POST } from "./route";
 
-// UNI-268: the sheet review route. GET opens the sheet and answers its timing; POST writes one action as the admin.
-
 const ORIGIN = "https://test.invalid";
 const ctx = (sheetId: string = SYNTH_SHEETS.columns) => ({ params: Promise.resolve({ sheetId }) });
 const url = (sheetId: string = SYNTH_SHEETS.columns) => `${ORIGIN}/api/admin/bank/sheets/${sheetId}/review`;
 const post = (body: unknown, { origin = ORIGIN, sheetId = SYNTH_SHEETS.columns }: { origin?: string; sheetId?: string } = {}) =>
   POST(new Request(url(sheetId), { method: "POST", headers: { origin, "content-type": "application/json" }, body: typeof body === "string" ? body : JSON.stringify(body) }), ctx(sheetId));
 const get = (sheetId: string = SYNTH_SHEETS.columns) => GET(new Request(url(sheetId)), ctx(sheetId));
-/** The inputs hash of the pages that the page shows now. */
 const shown = async (sheetId: string = SYNTH_SHEETS.columns) => sheetInputsOf(await fake.world!.bank.readLevel(SYNTH_LEVEL))(sheetId)!;
 
 beforeEach(async () => {

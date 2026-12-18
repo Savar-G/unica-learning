@@ -11,7 +11,6 @@ afterEach(() => vi.useRealTimers());
 const setup = { cardSetup: "card-1", customer: "cus_family", price: 79.99 };
 const locks = () => memoryBilling({ children: [{ parentId: "p", childId: "c", firstName: "Leah", card: { id: "card-1", customer: "cus_family", saved: true } }] }).store;
 
-/** Stripe's answers to the subscription list in turn, one page each; the last repeats. */
 function provider(alreadyStarted = false, pages: unknown[] = [{ data: alreadyStarted ? [{ id: "sub_existing", status: "trialing" }] : [], has_more: false }], customer: unknown = { id: "cus_family", invoice_settings: { default_payment_method: null } }) {
   const requests: { method: string; path: string; body: URLSearchParams; key: string | null; after: string | null }[] = [];
   let reads = 0;

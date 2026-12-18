@@ -25,13 +25,11 @@ export function describeExampleFlowGrades(grades: readonly number[]) {
   describe(`R443-2: limits permit the whole example and question (grades ${grades.join(",")})`, () => {
     it.each(cases)("$fixture grade $grade shorter=$shorter fallback=$fallback", async ({ fixture, grade, shorter, fallback }) => {
       for (const seed of [1, 9, 31]) {
-        // A claim question (A4) is taught as its session package: its example ends with the compare step and the word. A
-        // spot-the-error question (C2) too.
         const pkg = FIXTURES[fixture].operation ? claimView(spotView(FIXTURES[fixture] as OperationPackage)) : FIXTURES[fixture];
         const script = scenarioModel();
         const model = fallback ? { ...script, propose: async (...args: Parameters<typeof script.propose>) => {
           const raw = await script.propose(...args);
-          return { ...(raw as object), parts: "invalid" }; // Keep priority readings and checked answers; force code's fallback.
+          return { ...(raw as object), parts: "invalid" };
         } } : script;
         const s = createTextSession({ callId: `sweep-${fixture}-${grade}-${shorter}-${fallback}-${seed}`, package: FIXTURES[fixture], grade, model, random: seed, clock: () => 1000 });
         const check = (out: TextOutput, limit = shorter ? 25 : grade <= 3 ? 25 : 45) => {
@@ -41,7 +39,7 @@ export function describeExampleFlowGrades(grades: readonly number[]) {
         check(await s.start(), grade <= 3 ? 25 : 45);
         if (fixture === "G" || fixture === "A_BAD_KEY") {
           expect(s.session.outcome?.reason).toBe("content_issue");
-          continue; // These two fixtures are intentionally held by the package/kind checks, independently of length.
+          continue;
         }
         if (shorter) {
           script.next([], { shorter: true });
@@ -50,8 +48,6 @@ export function describeExampleFlowGrades(grades: readonly number[]) {
         script.next([{ act: "example_step" }], { start: "no_start" });
         check(await s.child("I don't know how to start."));
         expect(s.session.outcome, `seed ${seed}`).toBeNull();
-        // An example longer than Maya's turns in a row (the introduction and its steps over MAX_MAYA_TURNS: the multiply
-        // example 6 × 64 of a spot-the-error 7 × 640, C2) pauses once for the child, then goes on with the steps left.
         if (pkg.easierExample!.steps.length + 1 > MAX_MAYA_TURNS) {
           expect(s.session.exampleShown, `seed ${seed}`).toBeLessThan(pkg.easierExample!.steps.length);
           script.next([{ act: "example_step" }], undefined);
@@ -70,7 +66,6 @@ export function describeExampleFlowGrades(grades: readonly number[]) {
         check(await s.child("Let me try."));
         expect(s.session.retried).toBe(true);
         if (pkg.operation?.kind === "comparison") {
-          // The example does not complete the child's two-sided comparison. The child must do its work in order.
           script.next([], undefined);
           check(await s.child(`The answer is ${valueText(pkg.answer!.value)}.`));
           expect(s.session.solved).toBeNull();
@@ -86,9 +81,7 @@ export function describeExampleFlowGrades(grades: readonly number[]) {
           expect(s.session.done).toEqual(pkg.steps.filter(st => st.kind !== "result").map(st => st.id));
           expect(s.session.solved).toBeNull();
         }
-        // A claim's word is read by code, in a committed form ("It's true."), never from the model's reading.
         const word = pkg.answer!.value.type === "choice" ? pkg.answer!.value.value : null;
-        // A spot-the-error word needs its fix in the same turn (spot-error.ts): "The answer is 4480, so it's no."
         const fix = spotFix(pkg as OperationPackage);
         script.next([], pkg.operation?.kind === "comparison" ? undefined : fix !== null ? { answers: [[fix, "claim", "right"]] } : word ? undefined : { answers: [[pkg.answer!.value, "result", "right"]] });
         check(await s.child(pkg.operation?.kind === "comparison" ? `The answer is ${valueText(pkg.answer!.value)}.` : fix !== null ? `The answer is ${fix}, so it's ${word}.` : word ? `It's ${word}.` : valueText(pkg.answer!.value)));

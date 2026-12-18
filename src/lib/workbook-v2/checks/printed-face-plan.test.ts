@@ -1,6 +1,3 @@
-// UNI-357: a step between the plan and the drawing that moves a printed part of a question, or the QR code, is drawn as the
-// page says by Typst, so the drawing agrees with its page and only the plan can tell. Each such change gives a finding that
-// names the part and where the plan puts it, and the good pages give none.
 import { describe, expect, it } from "vitest";
 import { buildBook, PART_OF_BOOK, planBook, type BookPlan, type BuildInput } from "../build/build-book";
 import type { Ink, PageModel, Rect, Region } from "../contract";
@@ -26,7 +23,6 @@ function plannedOf(input: BuildInput): BookPlan {
   return plan;
 }
 
-/** The first question of a page and its number. */
 function firstOf(plan: BookPlan, page: PageModel) {
   const item = page.regions.find((r) => r.role === "slot")!.item!;
   return { item, number: plan.items.find((i) => i.id === item)!.number };
@@ -36,13 +32,11 @@ const moveInPlace = (region: Region, dx: number, dy: number) => {
   for (const rect of new Set([region.rect, ...region.ink.map((ink) => ink.rect)])) { rect.x += dx; rect.y += dy; }
 };
 
-/** The stack role (Column maths) and the smaller role of the digits of a worked example (Example maths). */
 const STACK_ROLE = PRINTED_ROLES.stack;
 const SMALL_ROLE: TypeRoleName = PRINTED_ROLES.exampleMaths;
 
 interface Change {
   name: string;
-  /** Changes one page of the plan in place, as a careless step after planning would, and gives the level finding it must cause. */
   apply: (plan: BookPlan, page: PageModel) => { slot: string; message: string };
 }
 
@@ -89,7 +83,6 @@ const CHANGES: readonly Change[] = [
   },
 ];
 
-/** A typesetter that changes one page in place before it draws, and keeps what it drew. */
 function changing(base: Renderer, index: number, change: (page: PageModel) => void, seen: { drawn?: Rendering }): Renderer {
   return { ...base, render: async (pages) => {
     change(pages[index]);
@@ -98,7 +91,6 @@ function changing(base: Renderer, index: number, change: (page: PageModel) => vo
   } };
 }
 
-/** Builds a book through the production entry point with one page changed between the plan and the drawing. */
 async function changedBuild(input: BuildInput, renderer: Renderer, index: number, change: Change) {
   const plan = plannedOf(input);
   let wanted: { slot: string; message: string } | undefined;
@@ -139,7 +131,6 @@ describe("each printed question face and the QR code, compared with the plan (fa
   it("stops a QR code that prints the squares of another payload in its planned place", async () => {
     const other = { name: "payload", apply: (plan: BookPlan, page: PageModel) => {
       const qr = page.regions.find((r) => r.role === "qr")!;
-      // The squares of the payload of the back page, in the box of the front.
       const squares = qrSquares(qr.rect, plan.pages[1].qr);
       if (typeof squares === "string") throw new Error(squares);
       qr.ink.splice(0, qr.ink.length, ...squares);
@@ -160,7 +151,6 @@ describe("a balanced page (rowFit), whose rows are fitted to the drawing", () =>
   const { item } = firstOf(plan, front);
   const fitted = (change: (page: PageModel) => void) => {
     const page: PageModel = { ...structuredClone(front), rowFit: "balanced" };
-    // The fitting moves the whole row of the first question down, and its slot round the moved parts.
     for (const region of page.regions.filter((r) => r.item === item && r.role !== "slot")) moveInPlace(region, 0, 12);
     change(page);
     return placeProblems(page, template, onPage).map((p) => p.slot);
@@ -182,7 +172,6 @@ describe("a balanced page (rowFit), whose rows are fitted to the drawing", () =>
   });
 });
 
-// With the pinned Typst: each change is printed (the digits come out at the smaller size) and still gives its finding.
 describe.skipIf(skipTypstTests())("each printed question face and the QR code, compared with the plan (Typst)", () => {
   let renderer: Promise<Renderer> | undefined;
   const typst = () => (renderer ??= openRenderer(testAssets()));
@@ -197,7 +186,6 @@ describe.skipIf(skipTypstTests())("each printed question face and the QR code, c
     expect(places(level)).toEqual([["level", "page-template", page.page, wanted.slot]]);
     expect(level[0].message).toBe(wanted.message);
     if (name === CHANGES[1].name) {
-      // Typst printed the digits of the first stack at the smaller size, as the changed page asked.
       const sizes = drawn.texts.filter((t) => t.sheet === index + 1 && /^\d$/.test(t.text)).map((t) => t.size);
       expect(sizes).toContain(TYPE_ROLES[SMALL_ROLE].size);
       expect(sizes).toContain(TYPE_ROLES[STACK_ROLE].size);

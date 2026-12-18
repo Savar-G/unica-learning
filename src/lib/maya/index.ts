@@ -1,7 +1,3 @@
-// Maya's teaching controller (#321, spec #297): the one tested seam. Import from "@/lib/maya" only.
-// Pure TypeScript: no React, DOM, network, clock or randomness. The text adapter, voice and storage live elsewhere.
-// Since #372 (D-195) every sentence of math Maya says or writes is a code-written line (lines.ts); the model picks
-// lines from lineOffers and may add warm talk, which talkMath checks.
 export {
   createSession,
   fallbacks,

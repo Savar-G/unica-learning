@@ -10,13 +10,8 @@ import { mainBook, minutesLine, pageList, type BookDays } from "@/lib/workbook-d
 import "./parent-option-a.css";
 import "./parent-workbooks.css";
 
-// The Workbooks tab (#558, #1031, Option A look): the current book as a cover card with its 10 days beneath it (the days
-// come from the book's printed plan and replace the old Schedule page), then the next workbook, answer keys and the older
-// books. Home's "Today" row opens it at today's day. The cards, circles and the orange Scan button are Home's.
-
 const shortDate = (day: string) => formatCalendarDate(day, { month: "short", day: "numeric" });
 
-/** The Unica 3×3 mark on the cover tile. */
 function Mark() {
   return (
     <svg className="wb-mark" viewBox="0 0 1000 1000" aria-hidden="true">
@@ -28,12 +23,10 @@ function Mark() {
   );
 }
 
-/** The cover tile: the mark over "Book N". */
 const Tile = ({ number, small = false }: { number: number; small?: boolean }) => (
   <div className={small ? "wb-tile is-small" : "wb-tile"} aria-hidden="true"><Mark /><b>Book {number}</b></div>
 );
 
-/** What the cover says under the book's name. */
 function coverSub(book: ShippedBookView, days: BookDays | null, showDay: boolean, delivery: CurrentWorkbookView | null): string {
   if (book.deliveredOn && days && showDay) return `Day ${days.day} of ${days.rows.length}${days.topic ? ` · ${days.topic}` : ""}`;
   if (book.deliveredOn) return `Delivered ${shortDate(book.deliveredOn)}`;
@@ -41,12 +34,6 @@ function coverSub(book: ShippedBookView, days: BookDays | null, showDay: boolean
   return book.shippedOn ? `On its way. Sent ${shortDate(book.shippedOn)}.` : "On its way.";
 }
 
-/**
- * One book: its cover card, the quiet line of facts, the one orange row (the earliest day with pages still to scan), the days
- * and "How to follow the 10 days". `days` null: the printed plan could not be read, so only the cover shows, and `list` is
- * the plain page list of saved results, when the family has it. `showDay`: the cover says which day the child is on (the
- * current book only).
- */
 export function BookPanel({ book, days, list, showDay, delivery = null, scanOpen, below }: {
   book: ShippedBookView; days: BookDays | null; list: ReactNode; showDay: boolean; delivery?: CurrentWorkbookView | null; scanOpen: boolean; below?: ReactNode;
 }) {
@@ -86,7 +73,6 @@ export function BookPanel({ book, days, list, showDay, delivery = null, scanOpen
   );
 }
 
-/** `pace` is the pages-a-day choice for the next book (UNI-225), when the release switch is on and the child has one to make. */
 export function ParentWorkbooks({ view, days, list, scanOpen, pace = null }: { view: WorkbooksView; days: BookDays | null; list: ReactNode; scanOpen: boolean; pace?: ReactNode }) {
   const { child, current, next, books } = view;
   const name = child.firstName;
@@ -161,7 +147,6 @@ export function ParentWorkbooks({ view, days, list, scanOpen, pace = null }: { v
   );
 }
 
-/** One book's own page: the same cover, scan row, days and guide, with a way back to the tab. */
 export function ParentWorkbookBook({ child, book, days, list, scanOpen, current }: { child: WorkbooksView["child"]; book: ShippedBookView; days: BookDays | null; list: ReactNode; scanOpen: boolean; current: boolean }) {
   return (
     <SupportPage label="Workbooks" title={`${child.firstName}'s workbooks`} wide>

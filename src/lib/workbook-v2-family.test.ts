@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { FAMILIES_PAGE, isTestAccount, isV2Family, onV2List, setV2List, V2_BOOKS_OUTSTANDING, v2GroupParentIds } from "@/lib/workbook-v2-family";
 
-// UNI-408: the v2 group's calls check every answer before it is used: the generated types do not know them yet.
 type Answer = { data: unknown; error: { message: string } | null; count?: number | null };
 function fake(answer: Answer) {
   const calls: unknown[][] = [];
@@ -70,7 +69,6 @@ describe("the v2 group's calls", () => {
     expect(await onV2List(fake({ data: { parent_id: "p1" }, error: null }).db, "p1")).toBe(true);
     expect(await onV2List(fake({ data: null, error: null }).db, "p1")).toBe(false);
     await expect(onV2List(fake({ data: { parent_id: "p2" }, error: null }).db, "p1")).rejects.toThrow("unexpected row");
-    // An id typed in capitals finds the same family (the database answers UUIDs in lowercase).
     expect(await onV2List(fake({ data: { parent_id: "aa11" }, error: null }).db, "AA11")).toBe(true);
     const set = fake({ data: null, error: null });
     expect(await setV2List(set.db, "p1", true)).toEqual({ status: "set" });
@@ -78,7 +76,6 @@ describe("the v2 group's calls", () => {
     await expect(setV2List(fake({ data: null, error: { message: "admin_required" } }).db, "p1", false)).rejects.toThrow("admin_required");
   });
 
-  // UNI-408 review round 3: the v2 tag's test half is test_accounts itself, never a read that also holds team families.
   it("says whether a family is in test_accounts, reading that table only", async () => {
     const yes = fake({ data: { parent_id: "p1" }, error: null });
     expect(await isTestAccount(yes.db, "p1")).toBe(true);
@@ -87,7 +84,6 @@ describe("the v2 group's calls", () => {
     await expect(isTestAccount(fake({ data: null, error: { message: "down" } }).db, "p1")).rejects.toThrow("test family read: down");
   });
 
-  // UNI-408 review round 2: a family with a v2 book still to go out is not turned off, and the admin is told why.
   it("gives the plain reason when a family with a v2 book that is not shipped yet is turned off", async () => {
     expect(await setV2List(fake({ data: null, error: { message: "admin_v2_family_books_outstanding" } }).db, "p1", false))
       .toEqual({ status: "refused", reason: V2_BOOKS_OUTSTANDING });

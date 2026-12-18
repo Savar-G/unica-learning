@@ -2,9 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { safeNext } from "@/lib/sign-in-link";
 import { sessionClient } from "@/lib/supabase-auth";
 
-// The password reset email links here (#63). Its Supabase template builds the link from the redirect URL and the
-// token hash: {{ .RedirectTo }}&token_hash={{ .TokenHash }}&type=recovery. A token hash, unlike a code, works on any
-// device, so a parent can ask on the laptop and open the email on a phone.
+// External (Supabase Auth): unlike PKCE codes bound to the requesting browser's verifier cookie, token_hash works cross-device.
 export async function GET(request: NextRequest) {
   const params = request.nextUrl.searchParams;
   const tokenHash = params.get("token_hash");

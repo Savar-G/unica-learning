@@ -1,4 +1,3 @@
-// B1a: how a child's turn is read on a place-value digit step, through the public readers. Synthetic numbers only.
 import { describe, expect, it } from "vitest";
 import { asksPlace, digitTemplate, placeStepHeard } from "./place-value-turns";
 import { saysStuck } from "./numbers";

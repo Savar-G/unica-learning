@@ -42,8 +42,6 @@ function answer({ equation }: Question): Answer {
   return solution(terms, multiplier);
 }
 
-// Find the effect of x and each parameter by exact numeric substitution in
-// the printed equation. The difference is affine, so these values determine it.
 function answerFromPrint(equation: string): Answer | null {
   const [left, right] = equation.split("=");
   const difference = `(${left})-(${right})`.replace(/(\d)x/g, "$1×x").replaceAll("/", "÷");
@@ -65,7 +63,6 @@ function answerFromPrint(equation: string): Answer | null {
   return solution([...terms, { label: "", coefficient: constant.top * (bottom / constant.bottom) }], bottom);
 }
 
-/** The equation as printed, then ", x" to ask for x, as eq.linear-exact prints its question. */
 function printed({ equation }: Question): string {
   const { multiplier, divisor, offset, sign, rhs } = readEquation(equation)!;
   const sum = `${multiplier > 1 ? multiplier : ""}x${offset ? ` ${sign === 1 ? "+" : "-"} ${offset}` : ""}`;

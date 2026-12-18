@@ -13,10 +13,6 @@ export const metadata = pageMetadata({ path: `${ADMIN_PATH}/maya`, title: "Admin
 
 const WEEK_DAYS = 7;
 
-// Maya's calls (#323): the calls so far, and a test call on a supported question of a test family's child. Admins
-// only; test calls use test families only (D-099), so no real family is touched. The list follows the "Show test
-// families" switch (D-313); test calls are calls of test families, so they show only while it is on. The tiles count
-// the real families' calls of the last 7 days only, whatever the switch says.
 export default async function MayaCallsPage({ searchParams }: PageProps<"/admin/maya">) {
   const admin = await requireAdmin();
   const query = await searchParams;
@@ -33,7 +29,6 @@ export default async function MayaCallsPage({ searchParams }: PageProps<"/admin/
   ]);
   const week = callSummary(stats.rows, now, view.isTest, WEEK_DAYS);
   const more = stats.capped ? " or more" : "";
-  // The flagged calls on this page of the list (safety calls come first), real families only.
   const flagged = calls.calls.filter((c) => !view.isTest(c.parentId) && callFlagged({ flag: c.flag, safety_severity: c.safetySeverity, safety_flag: c.safetyFlag }));
   return (
     <AdminFrame email={admin.email} title="Calls" lead="Maya's calls and chats with children, and the team's test calls." testNote={view.show}

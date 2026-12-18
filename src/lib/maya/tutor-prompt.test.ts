@@ -4,15 +4,12 @@ import { tutorBrief, TUTOR_PROMPT, TUTOR_PROMPT_VERSION } from "./tutor-prompt";
 import { tutorStreamSentence } from "./tutor";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 
-// Order of speech (2026-11-15): the tutor opens each message with one sentence code checks on its own, so the child
-// hears it at once while the reviews of the next sentences run. The rule never comes before safety or the AI disclosure.
 describe("the tutor prompt's first sentence", () => {
   it("asks for a first sentence code can check alone, and raises the version", () => {
     expect(TUTOR_PROMPT_VERSION).toBe("maya-tutor-13");
     expect(TUTOR_PROMPT).toContain('when your "kind" is "math" or "help", open the message with one short sentence that code can check on its own');
     expect(TUTOR_PROMPT).toContain("This sentence never comes before safety or the AI disclosure");
     expect(TUTOR_PROMPT).toContain('when your "kind" is "offtopic", "stop", "safety" or "other", or the child asks about you, do not use this rule');
-    // The other rules stay.
     expect(TUTOR_PROMPT).toContain("Safety words, the AI disclosure and the decline are code's own.");
     expect(TUTOR_PROMPT).toContain("13. Use the child's own word.");
   });
@@ -41,7 +38,6 @@ describe("the tutor prompt's first sentence", () => {
   });
 });
 
-// #1107 (prompt 13): "noDraw" comes before "say", with the same meaning, in the schema, the prompt, the fake and the stream's read.
 describe("prompt 13: the drawing decision before the words", () => {
   it("orders the schema, the prompt and the fake as gate, kind, noDraw, say, act, reading", async () => {
     const { TUTOR_OUTPUT_SCHEMA } = await import("./tutor-prompt");

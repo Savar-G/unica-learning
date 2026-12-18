@@ -1,8 +1,3 @@
-/* The Tests list and one test's page (D-313, D-315), on the admin's tokens (admin.css): the summary tiles, the filter
-   toolbar, the test's header card, the Result card with its answer bar. The spacing scale is 4 8 12 16 24 32 48;
-   cards have a 1 px line and 8 px corners. Colour is never the only signal: every bar has a legend or a label. */
-
-/* ---------- the list: summary tiles ---------- */
 .tst-sum { margin: 0 0 var(--s4); }
 .tst-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 @media (max-width: 1000px) { .tst-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
@@ -23,7 +18,6 @@
 .tst-status-bar .is-gone { background: #c9c9cf; }
 .adm-main .tst-scope { margin: var(--s2) 0 0; font-size: 13px; color: var(--ink-3); }
 
-/* the filters as a slim toolbar */
 .tst-tools .adm-filters { gap: var(--s2) var(--s3); padding: var(--s2) var(--s3); background: #fff; }
 .tst-tools .adm-filters select { min-width: 0; }
 @media (max-width: 859.98px) {
@@ -32,13 +26,11 @@
   .tst-tools .adm-clear { display: inline-flex; align-items: center; min-height: 40px; }
 }
 
-/* ---------- one test: the header card ---------- */
 .tst-head-card { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: var(--s4) var(--s5); margin: 0 0 var(--s4); padding: var(--s4) var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }
 .tst-head-card dt { font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.03em; text-transform: uppercase; color: var(--ink-2); }
 .tst-head-card dd { margin: var(--s1) 0 0; overflow-wrap: anywhere; }
 .tst-head-card .adm-sub { margin-top: 2px; }
 
-/* ---------- the Result card ---------- */
 .tst-result { container-type: inline-size; display: grid; gap: var(--s4); margin: 0 0 var(--s4); padding: var(--s5); border: 1px solid var(--line); border-radius: var(--r); background: #fff; }
 .tst-result-top { display: flex; flex-wrap: wrap; align-items: center; gap: var(--s3); }
 [data-look="warm"] .adm-main .tst-result-top h2 { margin: 0; font: 400 11.5px/1.2 var(--mono); letter-spacing: 0.05em; text-transform: uppercase; color: var(--ink); }
@@ -57,7 +49,6 @@
 .tst-certainty { display: grid; gap: var(--s2); padding-top: var(--s4); border-top: 1px solid var(--line-soft); font-size: 14px; }
 .adm-main .tst-certainty p { margin: 0; }
 
-/* right, wrong, don't know, skipped */
 .tst-answers { display: grid; gap: var(--s2); }
 .tst-bar { display: flex; gap: 2px; height: 10px; overflow: hidden; border-radius: 999px; background: var(--card); }
 .tst-bar i { display: block; height: 100%; }
@@ -70,7 +61,6 @@
 .tst-bar .is-unknown, .tst-sw.is-unknown { background: var(--sun); }
 .tst-bar .is-skipped, .tst-sw.is-skipped { background: #c9c9cf; }
 
-/* the sections of one test */
 .tst-section { margin-top: var(--s6); }
 .tst-section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--s1) var(--s3); margin-bottom: var(--s3); padding-bottom: var(--s2); border-bottom: 1px solid var(--line); }
 [data-look="warm"] .adm-main .tst-section-head h2 { margin: 0; font: 400 20px/1.2 var(--sans); letter-spacing: -0.02em; }

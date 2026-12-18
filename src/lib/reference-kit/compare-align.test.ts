@@ -89,7 +89,6 @@ describe("pairedItem", () => {
 });
 
 describe("the place of an entry that only reader B has", () => {
-  // Entry x of the list, with or without its own name.
   const exprOf = (x: number) => ({ kind: "arith" as const, op: "add" as const, operands: [x, 1] });
   const nameOf = (x: number, names: string): string | null =>
     names === "own" ? `Name ${"abcdefgh"[x]}` : names === "same" ? "Name" : null;
@@ -127,7 +126,6 @@ describe("the place of an entry that only reader B has", () => {
             if (!index || !d.path.includes(kind)) continue;
             const at = Number(index[2]);
             if (index[1] === undefined) {
-              // Reader A's record is the final record: the entry stands where reader A has it.
               expect(d.final_path?.endsWith(`[${at}]`)).toBe(true);
             } else if (d.final_path !== undefined) {
               expect(d.final_path.endsWith("[]")).toBe(true);

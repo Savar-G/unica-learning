@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { checkCard, chooseCardPlan, findSavedCard, recordFoundCards, recordSavedCard, type CardEvidence } from "@/lib/saved-card";
 import { memorySavedCards, type MemoryCardRow } from "@/lib/saved-card-memory";
 
-// The saved-card module (#66) through its public interface, over the in-memory store and provider. Stripe is the
-// record of a saved card; card_setups.card_saved_at is the site's copy. "unknown" must never open a payment page.
-
 const KEY = { parentId: "parent-1", childId: "child-1" };
 const CHOICE = { reportId: "report-2", plan: "one" as const, price: 99 };
 const SAVED_AT = "2026-10-15T18:00:00.000Z";
@@ -30,7 +27,6 @@ describe("the report's check", () => {
     expect(await checkCard(KEY, cards)).toEqual({ state: "saved", plan: "one" });
     expect(cards.rows[0]).toMatchObject({ card_saved_at: SAVED_AT, plan: "one", price: 99 });
     expect(cards.customerPlans.get("cus_1")).toBe("one");
-    // The next open reads the stored copy.
     expect(await checkCard(KEY, cards)).toEqual({ state: "saved", plan: "one" });
     expect(cards.calls.find).toBe(1);
   });
@@ -123,7 +119,6 @@ describe("recording a confirmed card", () => {
     expect(await recordSavedCard(back, cards)).toEqual({ state: "saved", plan: "one" });
     reading.release();
     expect(await check).toEqual({ state: "saved", plan: "one" });
-    // The thank-you page wrote first, so its time stays; the customer's plan moved once.
     expect(cards.rows[0].card_saved_at).toBe("2026-10-15T18:05:00.000Z");
     expect(cards.calls.record).toBe(2);
     expect(cards.calls.keepPlan).toBe(1);
@@ -182,7 +177,6 @@ describe("a plan click", () => {
     const reading = cards.hold("find");
     const click = chooseCardPlan(KEY, CHOICE, cards);
     await reading.reached;
-    // Stripe answered "no card" just before the parent finished saving one in another tab.
     cards.saved.push(saved);
     await recordSavedCard(saved, cards);
     reading.release();

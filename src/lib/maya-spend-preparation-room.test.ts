@@ -37,13 +37,11 @@ async function claimAfterGreeting(pkg: unknown) {
     predicted.push((brief as unknown as TurnBrief).childTurn ?? "");
     const value = await fake.propose(brief, signal, onText, onCost); onCost?.(0.005); return value;
   } };
-  // The seam keeps the actual handle objects. Its take is called only with model or speculative, never review.
   const session = createTextSession({ callId: "budget-claim", package: pkg, clock: () => now, model, spend: budget.seam as SpendSeam,
     prepareModel: () => prepared, modelRepair: false,
     reviewer: { id: "fake", promptVersion: "fake", review: async () => { const h = budget.take("review"); if (!h) throw new Error("no review room"); budget.finish(h, 100); return { verdict: "pass" }; } } });
   budget.newTurn(); const opening = budget.admit(2)!;
   await session.start(); budget.release(opening);
-  // Wait for an already-started background refill while the child listens. open() adds no refill when a block exists.
   await budget.open();
   const at = predicted.length;
   now += 5000; budget.newTurn(); const hello = budget.admit(1)!;
@@ -78,7 +76,6 @@ describe("preparation room before the first claim", () => {
     expect(reserve).toHaveBeenCalledTimes(2);
     for (let i = 0; i < 3; i++) { budget.tick(); expect(budget.seam.take("speculative")).toBeNull(); }
     expect(reserve).toHaveBeenCalledTimes(2);
-    // A live turn can still claim its admitted attempt without waiting for the refill.
     expect(budget.claim(100)).toBe(live);
     expect(budget.canSend(live)).toBe(true);
     expect(budget.attempts()).toBe(2);
@@ -100,7 +97,6 @@ describe("preparation room before the first claim", () => {
     expect(budget.admit(1)).not.toBeNull();
     expect(budget.admit(1)).not.toBeNull();
     expect(budget.attempts()).toBe(2);
-    // Live admission at two free attempts keeps its existing no-reservation path.
     expect(reserve).toHaveBeenCalledTimes(1);
     budget.tick();
     expect(reserve).toHaveBeenCalledTimes(2);

@@ -67,7 +67,6 @@ export const parabolaCoefficient: Shape<Limits, Question> = {
     const x = Number(printedX), y = Number(printedY);
     const slope = Number(printedSlope || 1), intercept = Number(printedIntercept);
     if (y > largestOrdinate || slope * x + intercept !== y) return null;
-    // Check each allowed coefficient by substituting it into the printed parabola.
     for (let a = coefficients.min; a <= coefficients.max; a++) {
       if (a * x * x === y) return { question: { x, y, slope, intercept }, answer: key(a) };
     }

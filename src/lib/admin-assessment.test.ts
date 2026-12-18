@@ -5,9 +5,6 @@ import {
 } from "@/lib/admin-assessment";
 import { demoAssessmentRows } from "@/lib/admin-assessment-demo";
 
-// Assessment > Overview: the counts the page shows from the rows of admin_assessment_v2_attempts and
-// admin_assessment_v2_waitlist. The SQL probe (supabase/tests/admin_assessment_v2_overview_hosted.sql) checks the rows.
-
 const NOW = new Date("2026-12-08T18:00:00Z");
 const MIN = 60_000;
 let seq = 0;
@@ -66,7 +63,6 @@ describe("where a child placed", () => {
   it("reads a level start, the floor start, a Clear and an unreadable result", () => {
     expect(placementOf(attempt({ startTopicId: "5-12", startLevelId: "level-5" }))).toEqual({ kind: "level", levelName: "5", topicId: "5-12" });
     expect(placementOf(attempt({ startTopicId: "3-1", startLevelId: "level-3", liveLower: 3 }))).toEqual({ kind: "floor", levelName: "3", topicId: "3-1" });
-    // The floor is the lowest live level's first topic: with Levels 4 and up live, 3-1 is not it.
     expect(placementOf(attempt({ startTopicId: "4-1", liveLower: 4 })).kind).toBe("floor");
     expect(placementOf(attempt({ startTopicId: "3-1", liveLower: 2 })).kind).toBe("level");
     expect(placementOf(attempt({ startTopicId: "3-1", liveLower: null })).kind).toBe("level");
@@ -85,7 +81,6 @@ describe("where a child placed", () => {
     expect(placementKey({ kind: "floor", levelName: "4", topicId: "4-1" })).toBe("floor:4");
     expect(orderPlacementKeys(["clear", "level:10", "unknown", "floor:4", "level:4", "floor:3", "level:4"]))
       .toEqual(["floor:3", "floor:4", "level:4", "level:10", "clear", "unknown"]);
-    // Each floor names its own level, as each report does.
     expect(placementBucketLabel("floor:3")).toBe("Below Level 3 (3-1)");
     expect(placementBucketLabel("floor:4")).toBe("Below Level 4 (4-1)");
     expect(placementBucketLabel("level:5")).toBe("Level 5");
@@ -142,7 +137,6 @@ describe("the overview", () => {
   it("breaks each grade down: counts, rate, placements of completed tests, times and the tests whose report led to a join", () => {
     const [g3, g5] = assessmentOverview(rows, joins, NOW, false).grades;
     expect(g3).toMatchObject({ grade: 3, label: "Grade 3", started: 3, completed: 2, inProgress: 1, abandoned: 0, completionRate: 67, placements: { "floor:3": 1, "level:3": 1 }, waitlist: 1, timed: 2, rushed: 0 });
-    // Grade 5's join by date came from a test outside these rows: it is a sign-up, not one of these tests' conversions.
     expect(g5).toMatchObject({ grade: 5, started: 3, completed: 2, inProgress: 0, abandoned: 1, completionRate: 67, placements: { clear: 1, "level:4": 1 }, waitlist: 0, timed: 1, rushed: 1 });
     expect(g5.medianActiveMs).toBe(18 * MIN);
   });
@@ -191,7 +185,6 @@ describe("the funnel (option B)", () => {
       attempt({ status: "in_progress", completedAt: null, resumeUntil: "2026-12-10T00:00:00Z" }),
       attempt({ status: "expired", completedAt: null }),
     ];
-    // Five sign-ups in the range, two of them from tests started before it: they are not this cohort's conversions.
     const o = assessmentOverview(rows, Array.from({ length: 5 }, () => join()), NOW, false);
     expect(o.waitlist).toBe(5);
     expect(assessmentFunnel(o)).toEqual([
@@ -210,12 +203,10 @@ describe("the funnel (option B)", () => {
   });
 
   it("never reads more than 100% of completed, however many sign-ups the range has by join date", () => {
-    // One completed test whose report led to a join, and three joins in the range from older tests (the review's case).
     const rows = [attempt({ waitlistAt: "2026-12-07T11:00:00Z" })];
     const o = assessmentOverview(rows, [join(), join(), join()], NOW, false);
     const [, , w] = assessmentFunnel(o);
     expect(w).toMatchObject({ value: 1, bar: 100, note: "100% of completed" });
-    // A join credited to an unfinished attempt never counts (the SQL credits completed attempts only).
     const open = assessmentOverview([attempt({ status: "in_progress", completedAt: null, waitlistAt: "2026-12-07T11:00:00Z", resumeUntil: "2026-12-10T00:00:00Z" })], [], NOW, false);
     expect(open.converted).toBe(0);
   });

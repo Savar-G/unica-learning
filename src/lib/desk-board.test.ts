@@ -1,9 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { questionBoard } from "@/lib/desk-board";
 
-// The picked question on the desk's board (#301, D-184): drawn by the board core in Maya's font, as the child wrote it
-// on paper, before any help. Only the question: never a digit of the answer.
-
 const glyphs = (board: NonNullable<ReturnType<typeof questionBoard>>) =>
   [...new Set(board.steps.flatMap((s) => s.drawn.flatMap((p) => (p.glyph ? [p.glyph] : []))))].sort();
 

@@ -42,7 +42,6 @@ interface Env {
   answerCount(attemptId: string): number;
   deleteParent(parentId: string): void;
   deleteChild(parentId: string, childId: string): void;
-  /** Moves an open attempt's window, as an answer does. */
   extendWindow(attemptId: string, resumeUntil: string): void;
 }
 
@@ -238,7 +237,6 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(env.children()).toHaveLength(1);
   });
 
-  // Two tabs: Tab A saved to Kai; stale Tab B then submits Leo, or Add a new child, for the same attempt.
   it("tells a stale tab which existing child the report was saved for, changing nothing", async () => {
     const kai = env.addChild(PARENT, " Kai ");
     const leo = env.addChild(PARENT, "Leo");
@@ -259,7 +257,6 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(env.children().find((c) => c.id === leo)).toMatchObject({ country: null, learning_goal: null });
   });
 
-  // Finish the test, add Kai from the dashboard, Tab A saves to Kai, then stale Tab B submits Add a new child.
   it("tells a stale new-child tab the report went to a child added after the test, by what the save did", async () => {
     const { id, token } = env.seed();
     const kai = env.addChild(PARENT, "Kai");
@@ -341,7 +338,6 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     for (let i = 0; i < MAX_CHILDREN; i++) env.addChild(PARENT, `Kid ${i}`);
     const { id, token } = env.seed();
     const done = await claim(id, token, goodBody, { createNewChild: true });
-    // Saved children start from Account (2026-12-12): the save screen shows this sentence, not the list.
     expect(done).toMatchObject({ ok: false, code: "too_many_children", status: 409, message: `Your account already has ${MAX_CHILDREN} children. Start this child's test from Account.` });
     expect(!done.ok && done.children?.map((c) => c.firstName).sort()).toEqual(Array.from({ length: MAX_CHILDREN }, (_, i) => `Kid ${i}`).sort());
   });
@@ -350,7 +346,6 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     const { id, token } = env.seed({ status: "in_progress", resumeUntil: new Date(T0 - 1).toISOString() });
     const moved: ClaimV2Store = {
       ...env.store,
-      // An answer lands between the read and the expiry and moves the window forward.
       expireAttempt: async (attemptId, now) => {
         const row = await env.store.readAttempt(attemptId);
         if (row) env.extendWindow(attemptId, new Date(T0 + HOUR).toISOString());
@@ -440,7 +435,6 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(ok.status).toBe(200);
     const json = await ok.json() as Rec;
     expect(Object.keys(json).sort()).toEqual(["alreadyClaimed", "attemptId", "childId", "reportOnly", "reportPath"]);
-    // A session without an email has nothing to send the saved report to.
     expect(onClaim.mock.calls).toEqual([[{ attemptId: id, childId: json.childId, parentId: PARENT }, false, undefined]]);
     expect(JSON.stringify(json)).not.toMatch(/flags|answerCount/);
     const unverified = await claimAttemptRoute(request(), id, async () => ({ open: true, parentId: PARENT }), async () => ({ parentId: OTHER, emailVerified: false }), deps);
@@ -467,7 +461,6 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     const saved = await submit({ phone: "(604) 555-0123" });
     expect(saved.status).toBe(200);
     expect(savePhone).toHaveBeenCalledExactlyOnceWith(PARENT, "+16045550123");
-    // The retry after a failed write repeats the write on the idempotent claim and makes no second child.
     savePhone.mockResolvedValueOnce(false);
     const failed = await submit({ phone: "604 555 0123" });
     expect(failed.status).toBe(503);
@@ -475,7 +468,6 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect((await submit({ phone: "604 555 0123" })).status).toBe(200);
     expect(savePhone).toHaveBeenCalledTimes(3);
     expect(env.children()).toHaveLength(1);
-    // An older tab that sends no number still saves its report.
     expect((await submit({})).status).toBe(200);
     expect(savePhone).toHaveBeenCalledTimes(3);
   });
@@ -499,13 +491,11 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
     expect(onClaim).not.toHaveBeenCalled();
     expect((await submit(verified)).status).toBe(200);
     expect((await submit(verified)).status).toBe(200);
-    // Both saves run the claim hook; only the fresh one carries the confirmed email for verified public results delivery.
     const owner = { attemptId: id, parentId: PARENT, childId: expect.any(String) };
     expect(onClaim.mock.calls).toEqual([[owner, false, { email }], [owner, false, undefined]]);
     expect((await attempt(id))?.parentId).toBe(PARENT);
   });
 
-  // UNI-345: the parent's screens after the test send one claim; the route saves exactly what they collected.
   it("saves the parent screens' claim body through the route: a new child with the name, region and goals", async () => {
     const { id, token } = env.seed({ grade: 6 });
     const body = claimBodyOf({ firstName: " Kai ", region: { country: "US", subdivision: "WA" }, goals: { goal: "next_grade", feeling: "enjoys", help: "app" } });
@@ -521,7 +511,6 @@ describe.each(CASES)("claim by verified email over $name", ({ make }) => {
   });
 });
 
-// The database answers the same way (supabase/tests/assessment_v2_report_claim_hosted.sql); the memory store models it.
 describe("a save while a child's deletion is pending", () => {
   const goodBody = { firstName: "Maya", region: BC, goals: GOALS };
   const setup = () => {
@@ -588,8 +577,6 @@ describe("assessment v2 attempts in family and child deletion", () => {
   });
 });
 
-// Option A (2026-12-12): removing the save screen's chooser leaves the email-link save alone. Its newest definition still
-// reuses exactly one saved child of the same first name (Savar's decision 3); none or several add a new child.
 describe("the email-link save's same-name rule", () => {
   it("is unchanged: no later migration redefines assessment_v2_claim_by_link, and the reuse rule is still there", () => {
     const dir = join(process.cwd(), "supabase/migrations");

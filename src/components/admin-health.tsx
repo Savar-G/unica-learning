@@ -6,9 +6,6 @@ import { MIN_FOR_RATE, type HealthSummary, type HealthTone, type Measure } from 
 import { when } from "@/lib/admin-view";
 import "@/components/admin-pages.css";
 
-// What to fix (D-331): the measures as a ranked table. The words are the module's (src/lib/admin-health.ts); this file
-// only lays them out. A count and a rate for each window; a rate shows only when at least MIN_FOR_RATE were counted.
-
 const TONE: Record<HealthTone, { chip: Tone; text: string }> = {
   bad: { chip: "bad", text: "Fix now" },
   warn: { chip: "warn", text: "Look" },

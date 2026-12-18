@@ -97,12 +97,6 @@ function signR2Request(args: {
   return out;
 }
 
-/**
- * Cloudflare R2 (S3-compatible) photo storage for curriculum reference pages.
- * Stores each photo's SHA-256 in `x-amz-meta-sha256` on upload so existence and
- * integrity checks use a zero-body HEAD request instead of re-downloading bytes.
- * Never overwrites an existing object (`If-None-Match: *`).
- */
 export function createR2PhotoStore(
   config: R2Config,
   opts: { fetch?: typeof fetch; now?: () => Date } = {},
@@ -126,7 +120,6 @@ export function createR2PhotoStore(
       const metaSha = headRes.headers.get("x-amz-meta-sha256")?.trim().toLowerCase() ?? "";
       if (SHA256_HEX_RE.test(metaSha)) return metaSha;
 
-      // Fallback for objects uploaded without x-amz-meta-sha256 metadata.
       const getRes = await fetchImpl(url, {
         method: "GET",
         headers: signR2Request({ method: "GET", url, headers: {}, payloadHash: EMPTY_SHA256, config, now: now() }),
