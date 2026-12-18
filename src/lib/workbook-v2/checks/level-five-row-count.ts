@@ -1,5 +1,6 @@
 import { DIVISION_REVIEW, MIXED_REWRITE_TEMPLATE, type PageModel } from "../contract";
 import { isCompactBookFraction } from "../layout/guided-fraction";
+import { RATIONAL_STORY_SEVEN_TEMPLATE } from "../layout/rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "../layout/story-place";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { finder, pagePlace, type BookFinding } from "./findings";
@@ -15,6 +16,7 @@ const TEMPLATE_EXAMPLES: Readonly<Record<string, { count: number; physical: numb
   "book-mixed-division-10-2": { count: 12, physical: 18 },
   [BOOK_STORY_TEMPLATE]: { count: 3, physical: 25 },
   [BOOK_FRACTION_STORY_TEMPLATE]: { count: 3, physical: 45 },
+  [RATIONAL_STORY_SEVEN_TEMPLATE]: { count: 3, physical: 181 },
   "example-book-stories-1x3": { count: 3, physical: 25 },
   "book-lcm-1x8": { count: 8, physical: 88 },
   "example-book-lcm-1x8": { count: 8, physical: 87 },

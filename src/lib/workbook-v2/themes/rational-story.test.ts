@@ -2,14 +2,15 @@ import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
 import { FieldReader } from "../bank/fields";
 import { validateSnapshot } from "../bank/snapshot";
-import { planBook } from "../build/build-book";
+import { buildBook, planBook, wholeBook, wholeBookFindings } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
 import { freezeContent } from "../build/freeze-bank";
 import { storyAnswerProblem } from "../checks/story-answers";
 import { tokenText } from "../contract";
 import invented from "../fixtures/snapshot-invented-topic.json";
-import { RATIONAL_STORY_TEMPLATE, rationalStoryAnswerWidth } from "../layout/rational-story-place";
+import { RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE, rationalStoryAnswerWidth } from "../layout/rational-story-place";
 import { openRenderer } from "../render/typst";
+import { fakeRenderer } from "../testing/fake-renderer";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { readStoryBank } from "./bank";
 import { fill } from "./fill";
@@ -68,6 +69,42 @@ const practice = {
   bookId: "rational-book", childId: "test-child",
   sheets: [{ sheetId: "rational-sheet", attempt: 1, qr: { front: "front", back: "back" } }],
 };
+
+describe("Level 5 rational story count in a whole book", () => {
+  it.each([3, 2])("checks a side with %i stories against the three-item reference", async count => {
+    const stories = Array.from({ length: 12 }, (_, i) => ({
+      ...questions[0], id: `test-sum-${i + 1}`,
+      solver: { rational: { formula: "a + b", operands: [`${i + 1} 1/2`, "3/4"], answer: "fraction" } },
+      phrasings: [
+        phrasing("start", "A jug contains [a] litres. Add [b] litres. How much is in the jug?"),
+        phrasing("add", "Pour [b] litres into a jug holding [a] litres. How much is there now?"),
+      ],
+    }));
+    const storySide = (id: string, offset: number, items: number) => {
+      const draft = side(id, stories.slice(offset, offset + items));
+      return { ...draft, template: RATIONAL_STORY_SEVEN_TEMPLATE, rows: [{ ...draft.rows[0], items }] };
+    };
+    const ids = ["test-story-sheet-a", "test-story-sheet-b"];
+    const draft = { ...snapshot, level: { ...snapshot.level, id: "test-level-five", name: "5" }, questions: stories,
+      topics: snapshot.topics.map(topic => ({ ...topic, code: "5-9", sheets: ids })),
+      sheets: ids.map((id, i) => ({ id, firstPage: 161 + i * 2,
+        front: storySide("front-stories", i * 6, i === 0 ? count : 3), back: storySide("back-stories", i * 6 + 3, 3) })),
+    };
+    const sheets = ids.map((sheetId, i) => ({ sheetId, attempt: 1, startsDay: i === 0, qr: { front: `${sheetId}-a`, back: `${sheetId}-b` } }));
+    const input = { snapshot: draft, book: { ...practice, pageLayout: "level-5-compact", sheets } };
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    expect(plan.pages).toHaveLength(4);
+    const findings = wholeBookFindings(plan, 4);
+    if (count === 3) expect(findings).toEqual([]);
+    else {
+      expect(findings).toEqual([expect.objectContaining({
+        sheet: ids[0], rule: "page-rule", message: "the page has 2 items and needs 3 to match reference page 181",
+      })]);
+      expect(await buildBook(input, fakeRenderer(), wholeBook(4))).toMatchObject({ status: "failed", findings });
+    }
+  });
+});
 
 describe("Level 5 story answer denominator", () => {
   it.each([
