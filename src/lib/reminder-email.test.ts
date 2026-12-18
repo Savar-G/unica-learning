@@ -3,7 +3,6 @@ import { reminderEmail, type ReminderEmailInput } from "@/lib/reminder-email";
 
 const URL = "https://unicalearning.com/account/start/c-1?reminder=continue";
 const UNSUBSCRIBE = "https://unicalearning.com/unsubscribe?t=abc";
-// Monday, October 12, 2026, 23:15 UTC: 4:15 p.m. in Vancouver, 7:15 p.m. in Toronto.
 const DEADLINE = Date.UTC(2026, 9, 12, 23, 15);
 
 const common = { parentName: "Priya Shah", childName: "Maya", url: URL, unsubscribeUrl: UNSUBSCRIBE, postal: "V3S 1A1" };
@@ -13,11 +12,9 @@ const email = (over: Partial<ReminderEmailInput> & Pick<ReminderEmailInput, "kin
 const SIGN_OFF = "Thank you,\nCedric and Savar\nCo-founders, Unica Learning";
 const FOOTER = "Unica Learning, 16557 87A Ave, Surrey, BC V4N 5B2\nunicalearning.com\nYou get this reminder because you signed up for Maya's free math placement test.\nUnsubscribe from reminders: " + UNSUBSCRIBE;
 
-/** The whole plain-text email: greeting, the approved paragraphs, the one button, the sign-off and the footer. */
 const textOf = (greeting: string, paragraphs: string[], button: string, url = URL) =>
   [greeting, ...paragraphs, `${button}: ${url}`, SIGN_OFF, FOOTER].join("\n\n");
 
-/** The visible words of the HTML body, in order, without tags. */
 const words = (html: string) => html.replace(/<span style="display:none[^]*?<\/span>/, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/&amp;/g, "&").replace(/\s+/g, " ").trim();
 
 describe("E10, the start reminder", () => {
@@ -65,7 +62,6 @@ describe("E12, the continue reminder", () => {
       "After that, Maya would start over with new questions. You may be asked to sign in first.",
     ], "Continue Maya's test"));
     expect(email({ kind: "continue", postal: "M5V 2T6" }).text).toContain("until 7:15 p.m. on Monday, October 12.");
-    // The short phone signup gives no postal code (D-134): Pacific time.
     expect(email({ kind: "continue", postal: null }).text).toContain("until 4:15 p.m. on Monday, October 12.");
   });
   it("words one answer and no answer yet", () => {
@@ -121,7 +117,6 @@ describe("every reminder", () => {
   });
   it("spaces the button like a paragraph, with no extra gap before the sign-off (Rule 7b)", () => {
     for (const e of all) {
-      // The Outlook for Windows button (#1694) wraps the paragraph in [if !mso] comments; the spacing is the same.
       expect(e.html).toMatch(/<p style="margin:18px 0;line-height:0"><a href="[^"]*"[^>]*>[^<]+<\/a><\/p>(?:<!--<!\[endif\]-->)?\n<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
     }
   });

@@ -59,7 +59,6 @@ export interface PhotoRunEntry {
   reason?: string;
 }
 
-// Stable placeholders exclude temporary directory names. The rendered prompt includes the record schema.
 export function readingDigest(photo: string, source: string, family: ReaderFamily, model?: string): string {
   const invocation = buildCliInvocation({
     family, model, prompt: REFERENCE_READ_PROMPT, photoDir: "photo",
@@ -202,7 +201,6 @@ export async function readPhoto(opts: {
       };
     }
 
-    // One retry with the photo, fixed prompt, and validation errors only
     const retry = await invokeReaderOnce({
       family: opts.reader,
       model: opts.model,

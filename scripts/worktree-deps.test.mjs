@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import assert from "node:assert/strict";
 import { lstatSync, mkdirSync, mkdtempSync, readFileSync, readlinkSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { delimiter, join } from "node:path";
 import test from "node:test";
 import { ensureWorktreeDeps, findDonorWorktree, lockfileHash, withDirLock } from "./worktree-deps.mjs";
 
@@ -21,6 +21,22 @@ function makeWorktree(root, name, lockContent, { withNodeModules = false } = {})
   return dir;
 }
 
+test("the installer launches the platform npm command and reports its exit code", t => {
+  const root = makeTempDir();
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const cwd = makeWorktree(root, "fresh checkout", "{}");
+  const windows = process.platform === "win32";
+  writeFileSync(join(root, windows ? "npm.cmd" : "npm"), windows
+    ? "@echo %*\r\n@exit /b 42\r\n"
+    : '#!/bin/sh\necho "$@"\nexit 42\n', { mode: 0o755 });
+  const result = spawnSync(process.execPath, [fileURLToPath(new URL("./worktree-deps.mjs", import.meta.url)), "--install"], {
+    cwd, encoding: "utf8", env: { PATH: root + delimiter + process.env.PATH, SystemRoot: process.env.SystemRoot },
+  });
+  assert.notEqual(result.status, 0);
+  assert.match(result.stdout, /ci --no-audit --no-fund/);
+  assert.match(result.stderr, /npm ci failed with exit code 42/);
+});
+
 test("symlinks node_modules from a sibling worktree when package-lock.json SHA-256 matches", () => {
   const root = makeTempDir();
   try {
@@ -34,7 +50,6 @@ test("symlinks node_modules from a sibling worktree when package-lock.json SHA-2
     assert.equal(lstatSync(join(fresh, "node_modules")).isSymbolicLink(), true);
     assert.equal(readlinkSync(join(fresh, "node_modules")), join(realpathSync(donor), "node_modules"));
 
-    // Second run is an idempotent no-op.
     const second = ensureWorktreeDeps(fresh, { candidates: [donor, fresh] });
     assert.deepEqual({ action: second.action, reason: second.reason }, { action: "noop", reason: "already-linked" });
   } finally {
@@ -82,7 +97,6 @@ test("install mode serializes with an atomic lock, recovers stale dead-PID locks
   const root = makeTempDir();
   try {
     const lockDir = join(root, "shared.lock");
-    // Simulate a crashed process leaving a stale lock behind.
     mkdirSync(lockDir);
     writeFileSync(join(lockDir, "owner.json"), JSON.stringify({ pid: 999_999_999, createdAt: 0 }));
 
@@ -100,7 +114,6 @@ test("install mode serializes with an atomic lock, recovers stale dead-PID locks
     assert.equal(res.action, "installed");
     assert.equal(installCalls, 1);
 
-    // Direct lock helper cleans up after itself even on error.
     assert.throws(() => withDirLock(lockDir, () => { throw new Error("boom"); }), /boom/);
     assert.equal(withDirLock(lockDir, () => "ok"), "ok");
   } finally {

@@ -29,7 +29,6 @@ const deferred = () => Promise.withResolvers<void>();
 export type Mode = "normal" | "pending" | "confirmed";
 export type Action = { type: string; id?: string; messageId?: string; revision?: number; text?: string; fates?: unknown };
 
-/** Private adapter only. The hosted chat admission RPC is deliberately not imported or simulated as database proof. */
 export function createHarness(options: { sentenceMs?: number; finalMs?: number; streamChat?: boolean } = {}) {
   let offset = 0, mode: Mode = "normal", saves = 0, held = false, proposals = 0;
   const clock = () => Date.now() + offset;
@@ -52,7 +51,6 @@ export function createHarness(options: { sentenceMs?: number; finalMs?: number; 
       return reply(`Use the test sentence: ${STUCK}`, "clarify");
     },
     stream: { chunk: 9, beforeEnd: async () => {
-      // The recovery modes model an old request that has not returned its final result.
       if (mode !== "normal") await modelEnd.promise;
     } },
   });
@@ -70,7 +68,6 @@ export function createHarness(options: { sentenceMs?: number; finalMs?: number; 
       lastSentences = sentences;
       chunks = chunks.then(async () => {
         onText(text);
-        // Let review and checkpoint callbacks run between model chunks, as in the delivery fixture.
         await new Promise<void>(r => setImmediate(r));
         if (wait) await pause(sentenceMs);
       });
@@ -130,7 +127,6 @@ export function createHarness(options: { sentenceMs?: number; finalMs?: number; 
     if (fates === null) return response(action.id, "invalid");
     const id = action.id;
     const entry = { id, text: action.text, running: true, work: Promise.resolve(null as unknown as ChatReply) };
-    // Install ownership synchronously before any call-module await.
     messages.set(action.messageId, entry);
     entry.work = (async () => {
       try {
@@ -147,7 +143,6 @@ export function createHarness(options: { sentenceMs?: number; finalMs?: number; 
     if (!held) throw Error("No held checkpoint. Arm a mode, then send the stuck sentence.");
     const record = await store.get(id);
     if (!record || !await store.update(id, record.revision, {})) throw Error("Recovery fence failed");
-    // These compatible readers have sentence writing off and share only this private store.
     const readers = mayaCalls({ ...seams, streamChat: false, store });
     let result: unknown;
     try {

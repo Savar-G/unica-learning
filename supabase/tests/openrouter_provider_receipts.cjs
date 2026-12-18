@@ -1,4 +1,3 @@
-// Disposable local PostgreSQL only. No hosted connections or model calls.
 const { execFileSync } = require('node:child_process');
 const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
@@ -22,7 +21,6 @@ let started = false;
       create table public.test_accounts(parent_id uuid); create table public.admin_users(user_id uuid);`);
     await db.query(readFileSync(process.env.OPENROUTER_PROBE_MIGRATION || 'supabase/migrations/20261116192429_openrouter_provider_receipts.sql','utf8'));
     await db.query(readFileSync('supabase/tests/openrouter_provider_receipts.sql','utf8'));
-    // Concurrent, reversed deliveries and lost acknowledgements share the actual database unique transaction.
     const rows = [1,2,3].map(n => ({ workspace_id:'local', generation_id:`gen-concurrent-${n}`, occurred_at:'2026-11-16T12:00:00Z', model:'test/model', cost_usd:0.01 }));
     const second = new Client(config); await second.connect();
     try {

@@ -45,7 +45,6 @@ describe("delivery time and billing prerequisites through public interfaces", ()
     for (const change of [{ number: 2 }, { status: "printed" }, { parentId: "other" }, { childId: "other" }]) {
       expect(await firstDelivery(store, [{ ...book, ...change }], receipt.parentId, receipt.childId)).toBeNull();
     }
-    // (#810: a sibling's receipt on this child's book opens nothing.)
     store.receipt = vi.fn().mockResolvedValue({ ...receipt, childId: "sibling" });
     expect(await firstDelivery(store, [book], receipt.parentId, receipt.childId)).toBeNull();
     store.receipt = vi.fn().mockResolvedValue({ ...receipt, number: 2 });
@@ -55,7 +54,6 @@ describe("delivery time and billing prerequisites through public interfaces", ()
   });
 });
 
-// A running four-day clock is derived from the original receipt before the correction is made.
 it("uses a corrected time after the reminder clock has started and preserves the original audit", async () => {
   const correction = { ...input, requestId: "00000000-0000-4000-8000-000000000004", expectedAuditId: receipt.auditId,
     localTime: "2026-10-29T09:37", reason: "  Parent confirmed the arrival date  " };

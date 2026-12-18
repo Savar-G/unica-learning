@@ -1,11 +1,5 @@
 import { NOTE_CALL_KINDS, type CallNote, type NoteStore } from "@/lib/maya-call-note";
 
-// The parent's call notes (src/lib/maya-call-note.ts, #331) in memory, for tests. It keeps the database's rules
-// (migration add_maya_call_notes): a note only for an ended call of the family call kind, with the call's own parent and
-// child, never for a test family; one note per call; a note never changes. `reader(parentId)` reads as that parent's
-// own session does under row-level security: only that family's notes. Notes are JSON in the database, so the store
-// keeps and gives copies.
-
 export interface MemoryCall {
   id: string;
   kind: string;
@@ -16,7 +10,6 @@ export interface MemoryCall {
 
 export function memoryNoteStore(options: { calls: () => readonly MemoryCall[]; testFamilies: readonly string[] }): NoteStore & {
   rows(): CallNote[];
-  /** The store as one parent's session reads it. */
   reader(parentId: string): Pick<NoteStore, "get" | "list">;
 } {
   const rows = new Map<string, CallNote>();
@@ -50,7 +43,6 @@ export function memoryNoteStore(options: { calls: () => readonly MemoryCall[]; t
         return n && n.parentId === parentId ? copy(n) : null;
       },
       async list(_asked, limit) {
-        // Row-level security: whatever family is asked for, a parent's session sees only its own.
         return listOf(parentId, limit).filter((n) => n.parentId === _asked);
       },
     }),

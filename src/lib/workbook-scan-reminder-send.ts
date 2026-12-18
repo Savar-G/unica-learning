@@ -6,7 +6,6 @@ import {
 
 export interface ScanReminderClaimInput {
   readonly parentId: string;
-  /** The complete due set from the store, not a selected subset. */
   readonly episodeIds: readonly string[];
   readonly unsubscribeHash: string;
 }
@@ -19,17 +18,12 @@ export interface ScanReminderHandle extends ScanReminderClaimInput {
   readonly childIds: readonly string[];
 }
 
-/** Camel-case RPC boundary. Unknown responses must pass the checks below before dispatch. */
 export interface ScanReminderSendStore {
   claim(input: ScanReminderClaimInput): Promise<unknown>;
   admit(handle: ScanReminderHandle): Promise<unknown>;
-  /** Check all handle identities and the exact state. Never infer permission from a missing row. */
   current(handle: ScanReminderHandle, state: "reserved" | "admitted"): Promise<boolean>;
-  /** Bind existing saveEmailCopy/copyRow to handle.parentId and handle.emailLogId. Preserve deletion guards. */
   keepCopy(handle: ScanReminderHandle, copy: EmailCopy): Promise<void>;
-  /** SQL must compare the current token and admitted state again in this write. No retry on a lost reply. */
   finish(handle: ScanReminderHandle, outcome: SendResult): Promise<unknown>;
-  /** SQL must compare the current token and reserved state again in this write. */
   release(handle: ScanReminderHandle): Promise<unknown>;
 }
 
@@ -38,7 +32,6 @@ export type ScanReminderSendOutcome = DeliveryOutcome
 
 export interface ScanReminderSendInput extends ScanReminderClaimInput {
   message: EmailMessage;
-  /** Cancellation can release only a reservation whose admission has never been attempted. */
   signal?: AbortSignal;
 }
 
@@ -62,7 +55,6 @@ interface Binding {
   outcome?: SendResult;
 }
 
-/** One factory per scheduler run. Give transport to ordinary sendEmailOnce callers too. No provider defaults. */
 export function createWorkbookScanReminderSender({ store, transport: provider, gapMs }: {
   store: ScanReminderSendStore; transport: MailTransport; gapMs: number;
 }): { transport: MailTransport; send(input: ScanReminderSendInput): Promise<ScanReminderSendOutcome> } {
@@ -70,8 +62,6 @@ export function createWorkbookScanReminderSender({ store, transport: provider, g
   const bindings = new WeakMap<EmailMessage, Binding>();
   let lastRequestStart = -Infinity;
 
-  // pacedTransport has one serial queue. Its timestamp precedes asynchronous admission. Correct the remaining
-  // gap from the actual provider start inside that same queue, before admission, without delaying provider answers.
   async function waitForGap(signal?: AbortSignal): Promise<void> {
     for (let left = lastRequestStart + gapMs - performance.now(); left > 0;
       left = lastRequestStart + gapMs - performance.now()) {
@@ -94,7 +84,6 @@ export function createWorkbookScanReminderSender({ store, transport: provider, g
         return provider.send(message, options);
       }
       if (binding.phase !== "reserved" || options?.signal?.aborted) return BLOCKED;
-      // Set this before awaiting the RPC. A throw, malformed answer or lost reply must never release this claim.
       binding.phase = "admission-attempted";
       binding.reason = "admission-unknown";
       let answer: Record<string, unknown>;
@@ -112,7 +101,6 @@ export function createWorkbookScanReminderSender({ store, transport: provider, g
       binding.phase = "admitted";
       binding.dispatched = true;
       lastRequestStart = performance.now();
-      // Admission is committed. Do not recheck cancellation or pass its signal to a request that is now admitted.
       return provider.send(message);
     },
   }, gapMs);
@@ -120,7 +108,6 @@ export function createWorkbookScanReminderSender({ store, transport: provider, g
   return {
     transport,
     async send(input) {
-      // Each invocation owns a different immutable object, even when callers reuse one message concurrently.
       const message: EmailMessage = Object.freeze({ ...input.message,
         sender: Object.freeze({ ...input.message.sender }),
         ...(input.message.headers ? { headers: Object.freeze({ ...input.message.headers }) } : {}),
@@ -171,7 +158,6 @@ export function createWorkbookScanReminderSender({ store, transport: provider, g
           try {
             await store.keepCopy(handle, Object.freeze({ ...copy }));
           } finally {
-            // Copy errors do not turn a sent or unknown request into a refusal. SQL guards the token again.
             if (await store.current(handle, "admitted") === true) await store.finish(handle, held.outcome);
             held.phase = "closed";
           }

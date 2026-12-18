@@ -164,7 +164,6 @@ describe("extractLadderStructure", () => {
   });
 });
 
-/** The draft with the made-up source on the level and every topic (each also has a title and test questions). */
 function withNotes(draft: Rec): Rec {
   const copy = structuredClone(draft);
   const note = (one: Rec) => Object.assign(one, { basis: { source: SENTINEL } });
@@ -173,7 +172,6 @@ function withNotes(draft: Rec): Rec {
   return copy;
 }
 
-/** Levels frozen for the placement test only (UNI-330), with titles, test questions and notes. */
 async function frozenTestLevels(store: BankStore, names: readonly string[]) {
   for (const name of names) {
     const draft = withNotes(withOwnPrompts(named(testOnlyDraft(`a26-${name}`), name), `L${name}`));
@@ -191,7 +189,6 @@ describe("export from the frozen bank", () => {
     await frozenTestLevels(store, ["3", "4", "5"]);
     const read = await readLadder(store);
     if (!read.ok) throw new Error(read.problems.join("\n"));
-    // The ladder the placement test reads holds each level's own test questions; none of them may reach the manifest.
     expect(JSON.stringify(read.ladder)).toMatch(/"prompt":"L4: /);
 
     const exported = await exportRealLadder(store);
@@ -202,7 +199,6 @@ describe("export from the frozen bank", () => {
     const four = exported.manifest.levels[1];
     expect(four.groups).toEqual([{ keyTopic: 7 }, { keyTopic: 13 }, { keyTopic: 20 }]);
     expect(four.topics[7]).toEqual({ code: "4-8", tested: true, buildsOn: ["4-7", "3-20"] });
-    // Level 3's link to Level 2, which is not frozen, is left out, as the ladder reader leaves it out.
     expect(exported.manifest.levels[0].topics[7].buildsOn).toEqual(["3-7"]);
     expect(exported.lines).toEqual(["Real structure: Levels 3, 4, 5 (60 topics).", "Invented until frozen: Levels 1, 2, 6, 7, 8, 9, 10, 11, 12."]);
 

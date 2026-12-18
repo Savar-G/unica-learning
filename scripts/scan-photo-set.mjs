@@ -1,4 +1,3 @@
-// Builds scripts/scan-photo-set.ts and runs it with the same arguments (#537). See that file for usage.
 import { build } from "esbuild";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm } from "node:fs/promises";

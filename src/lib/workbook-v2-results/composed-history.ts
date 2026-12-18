@@ -8,7 +8,6 @@ import type { BookItemRow, BookRow, ChildMark, ComposedHistory, IssuedSheetRow }
 export const isComposedSheet = (id: string): boolean => /^composed-[0-9a-f]{24}$/.test(id);
 const SIDES = ["front", "back"] as const;
 
-/** Score the original source sheets from the marks on their regular faces. Issued IDs still identify immutable print. */
 export function sourceHistory(
   book: BookRow, physical: readonly IssuedSheetRow[], allocation: unknown,
   items: readonly BookItemRow[], marks: readonly ChildMark[],

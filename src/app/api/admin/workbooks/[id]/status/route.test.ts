@@ -1,7 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-// "Mark printed" and "Mark shipped" (#314), and the typed confirmation before a book drafted for a higher level ships
-// to a child since placed lower (UNI-383).
 vi.mock("server-only", () => ({}));
 const h = vi.hoisted(() => ({ admin: true, lower: vi.fn(), mark: vi.fn() }));
 vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: h.lower }));

@@ -1,9 +1,5 @@
 "use client";
 
-// The admin's replay of a child's whiteboard strokes (#186): the strokes appear in the order and at the pace the child
-// drew them, from when the question was shown, with each undo and clear. Play and pause, a position slider and a
-// speed. The strokes load from their short-lived signed URL when the admin first presses Play. Admin pages only: the
-// strokes never reach the parent report. The rules (what is on the board at a time) are in src/lib/strokes.ts.
 import { useEffect, useRef, useState } from "react";
 import { boardAt, readStrokes, replayLength, type StrokeRecording } from "@/lib/strokes";
 import { paint } from "./board-paint";
@@ -11,7 +7,6 @@ import "./stroke-replay.css";
 
 const SPEEDS = [1, 2, 4];
 
-/** "1:07.4": minutes, seconds and tenths. */
 function clock(ms: number): string {
   const tenths = Math.floor(ms / 100);
   const minutes = Math.floor(tenths / 600);
@@ -20,7 +15,6 @@ function clock(ms: number): string {
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** How tall the replayed board is, in board widths: the child's board, or more when work went below it. */
 function extentOf(recording: StrokeRecording): number {
   let bottom = recording.height / recording.width;
   for (const e of recording.events) if (e.kind === "stroke") for (const [, y] of e.pts) bottom = Math.max(bottom, y + 0.03);
@@ -29,7 +23,6 @@ function extentOf(recording: StrokeRecording): number {
 
 type Loaded = { recording: StrokeRecording; length: number; extent: number; summary: string };
 
-/** `src`: the signed URL of the strokes. `label`: what the board shows, for screen readers ("Strokes for question 3"). */
 export function StrokeReplay({ src, label }: { src: string; label: string }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [status, setStatus] = useState<"idle" | "loading" | "failed">("idle");
@@ -39,7 +32,6 @@ export function StrokeReplay({ src, label }: { src: string; label: string }) {
   const [width, setWidth] = useState(0);
   const frame = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  /** The replay position the animation moves on from. */
   const position = useRef(0);
 
   const seek = (t: number) => {
@@ -71,7 +63,6 @@ export function StrokeReplay({ src, label }: { src: string; label: string }) {
     }
   };
 
-  // The animation: the position moves on with the clock, at the chosen speed, and stops at the end.
   useEffect(() => {
     if (!playing || !loaded) return;
     let last = performance.now();
@@ -86,7 +77,6 @@ export function StrokeReplay({ src, label }: { src: string; label: string }) {
     return () => cancelAnimationFrame(id);
   }, [playing, speed, loaded]);
 
-  // The board follows the width of its frame.
   useEffect(() => {
     const el = frame.current;
     if (!el) return;
@@ -95,7 +85,6 @@ export function StrokeReplay({ src, label }: { src: string; label: string }) {
     return () => ro.disconnect();
   }, [loaded]);
 
-  // Paints the board as it was at the current position.
   useEffect(() => {
     const c = canvas.current;
     const ctx = c?.getContext("2d");

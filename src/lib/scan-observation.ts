@@ -1,12 +1,3 @@
-// Page observations and completion (#455, S2b): the public contract that marking (S4) and every format extension use.
-// An observation says what is known about one printed item from a scanned page. It is not a learning event: this module
-// decides which observations may publish one (markingEvent), and publishes nothing.
-//
-// One item has one identity, whatever the scan: (workbook, printed revision, page, item). A photo is evidence, not another
-// attempt. A region names a part of an item.
-//
-// Reading uncertainty is pending, never blank. Unscored and parent-checked are explicit states, not guessed scores.
-// Pure TypeScript: no Next.js, React, network, database, clock or Math.random.
 import { packageItem, type ItemFormat, type QuestionPackage } from "@/lib/question-package";
 import type { AnswerPart } from "@/lib/workbook-v2/contract";
 import { DRAWING_REGION, type LineGraph } from "@/lib/workbook-v2/line-graph";
@@ -14,7 +5,6 @@ import type { Box, StepReference, TeachingContext } from "@/lib/workbook-print-c
 import type { AnswerNote } from "@/lib/workbook-v2/answer-kinds";
 
 export const OBSERVATION_VERSION = 1;
-/** The most characters kept of one reading. Only the expected answer region's words, never a page's. */
 export const MAX_READ_TEXT = 200;
 
 export interface ItemIdentity {
@@ -26,27 +16,14 @@ export interface ItemIdentity {
 
 export const itemKey = (i: ItemIdentity) => `${i.workbookId}:${i.printedRevision}:${i.pageId}:${i.itemId}`;
 
-/**
- * How an item gets its result: code checks what the AI read; a parent checks it; or nobody scores it. "unavailable": the
- * stored question has no trusted package, so nothing can finish it.
- */
 export type CheckMethod = "code" | "parent" | "unscored" | "unavailable";
 
 export type MarkResult = "right" | "wrong" | "blank";
 
-/**
- * - pending: no result yet, including when the reading is uncertain;
- * - scored: code checked it, with a result;
- * - parent-pending: it waits for a parent's check;
- * - parent-checked: a person gave a result: the parent's correction (actor parent) or our team's mark (actor admin);
- * - unscored: nobody scores it, so it has no result.
- */
 export type ObservationState = "pending" | "scored" | "parent-pending" | "parent-checked" | "unscored";
 
 export type ReadingCertainty = "certain" | "uncertain" | "not-read";
-/** What the marking model may report. */
 export const MODEL_READING_ISSUES = ["unreadable", "crossed-out", "overwritten", "multiple-marks", "missing", "blurry", "cut-off", "incomplete", "answer-form", "method-form"] as const;
-/** The model's reasons, plus the ones only code sets on a two-ways item. */
 export const READING_ISSUES = [...MODEL_READING_ISSUES, "answer-check", "method-wrong", "method-missing", "read-failed", "covered", "alignment", "page-fit"] as const;
 export type ReadingIssue = (typeof READING_ISSUES)[number];
 const READING_REASONS: Record<ReadingIssue, string> = {
@@ -60,10 +37,8 @@ const READING_REASONS: Record<ReadingIssue, string> = {
   "method-wrong": "One way does not solve the question.", "method-missing": "One way is missing.",
 };
 export const readingIssueText = (issue: ReadingIssue) => READING_REASONS[issue];
-/** Reasons a new photo can fix. Every other unsure reading goes to our team; no reason asks a parent to judge (#715). */
 export const PHOTO_ISSUES: readonly ReadingIssue[] = ["blurry", "cut-off"];
 
-/** Why a result does not count toward mastery, or null when it does. */
 export type MasteryExclusion =
   | "no-teaching-context" | "context-mismatch" | "try-first" | "written-reason" | "not-scorable" | "parent-checked" | "no-item-step" | "unavailable";
 
@@ -72,30 +47,22 @@ export interface MasteryDecision {
   reason: MasteryExclusion | null;
 }
 
-/** Whether anyone helped with the math. Reading handwriting is not help with the math. */
 export type HelpState = "none" | "math-help" | "unknown";
 export type Actor = "system" | "parent" | "admin";
 
 export interface RegionReading {
   regionId: string;
-  /** What the AI read, bounded; null when unreadable or missing. Empty only for a genuinely empty answer. */
   text: string | null;
-  /** The typed value code used, as text; null when code could not type it. */
   value: string | null;
   certainty: ReadingCertainty;
-  /** Code's check of this region, never a model verdict. Absent in older single-box observations. */
   result?: MarkResult | null;
-  /** A v2 fraction answer of the right value in another form: what the child should change (reduce it, write it as a mixed or a whole number). */
   note?: AnswerNote;
   issue?: ReadingIssue | null;
-  /** A two-ways method only: the AI's verdict and its short reason. Evidence for the team; never shown to a parent. */
   verdict?: "solves" | "does-not-solve" | "unsure" | null;
   verdictReason?: string | null;
-  /** A two-ways method only: the kind code recognized in the work. Two methods of one kind are not two ways. */
   methodKind?: string | null;
 }
 
-/** A reference to the frozen teaching context, whole. Never a current profile, template or page heading. */
 export interface TeachingReference {
   curriculum: { key: string; version: string };
   part: string;
@@ -110,7 +77,6 @@ export interface TeachingReference {
 export interface Observation {
   version: number;
   identity: ItemIdentity;
-  /** The photo revision that is evidence of it; null when a parent's change or an unscored item needs no image. */
   evidence: { photoRevision: string } | null;
   readAnswerText: string | null;
   regions: RegionReading[];
@@ -122,18 +88,11 @@ export interface Observation {
   mastery: MasteryDecision;
   help: HelpState;
   actor: Actor;
-  /** The canonical result's version: a higher one replaces a lower one. */
   resultVersion: number;
   issue?: ReadingIssue | null;
 }
 
-/**
- * What code's score needs: a confirmed reading of the answer. Blank is a reading too, not the absence of one: a region read
- * as genuinely empty. Reading uncertainty is pending, never blank.
- */
 function scoredReadingProblem(o: Observation): string | null {
-  // Another region may be unreadable, but one definite wrong region rules out
-  // a right item. Keep all region readings and their uncertainty as evidence.
   if (o.result === "wrong" && o.certainty !== "not-read" && o.readAnswerText !== null && o.readAnswerText.trim() !== "" &&
       o.regions.some(r => r.result === "wrong" && r.certainty === "certain" && r.text !== null && r.text.trim() !== "")) return null;
   if (o.certainty === "uncertain") return "an uncertain reading stays pending";
@@ -150,7 +109,6 @@ function scoredReadingProblem(o: Observation): string | null {
   return null;
 }
 
-/** What is wrong with an observation's shape, or null. */
 export function observationProblem(o: Observation): string | null {
   if (o.version !== OBSERVATION_VERSION) return "the observation is of a version this code does not read";
   const { workbookId, printedRevision, pageId, itemId } = o.identity;
@@ -163,7 +121,6 @@ export function observationProblem(o: Observation): string | null {
   if (o.state === "scored" && o.method !== "code") return "only code scores an item";
   if ((o.state === "parent-pending" || o.state === "parent-checked") && o.method !== "parent") return "only a parent-checked item waits for a parent";
   if (o.state === "unscored" && o.method !== "unscored") return "only an unscored item can be unscored";
-  // The page's certainty cannot say more than its regions do.
   if (o.certainty === "certain" && o.regions.some((r) => r.certainty !== "certain")) return "a region is less certain than the observation says";
   if (o.regions.some((r) => r.certainty === "not-read" && r.text !== null)) return "a region not read holds text";
   if ([o.issue, ...o.regions.map(r => r.issue)].some(i => i != null && !READING_ISSUES.includes(i))) return "a reading has an unknown uncertainty reason";
@@ -176,16 +133,8 @@ export function observationProblem(o: Observation): string | null {
   return null;
 }
 
-// ---------- Eligibility ----------
-
 const WRITTEN_FORMATS: ReadonlySet<ItemFormat> = new Set(["written-reason"]);
 
-/**
- * Whether a result on an item may count toward mastery, from both the trusted package and its frozen teaching context:
- * neither alone. Try first never counts, even when scorable. A written reason or a deliberately unscored activity never
- * counts. A parent-checked item counts only when its printed context explicitly permits it. An item with no step
- * (a review item not yet carrying one) stays out.
- */
 export function masteryDecision(pkg: QuestionPackage | null, teaching: TeachingContext | null): MasteryDecision {
   const no = (reason: MasteryExclusion): MasteryDecision => ({ eligible: false, reason });
   if (!pkg || (!pkg.item && !pkg.answer)) return no("unavailable");
@@ -202,7 +151,6 @@ export function masteryDecision(pkg: QuestionPackage | null, teaching: TeachingC
   return { eligible: true, reason: null };
 }
 
-/** A two-ways item: the AI reads both methods and the answer, and code checks all three. */
 export const isTwoWays = (pkg: QuestionPackage | null) => pkg?.item?.format === "two-ways";
 
 export function checkMethod(pkg: QuestionPackage | null): CheckMethod {
@@ -211,16 +159,11 @@ export function checkMethod(pkg: QuestionPackage | null): CheckMethod {
   return item.scorable ? "code" : item.parentChecked ? "parent" : "unscored";
 }
 
-// ---------- Expected items ----------
-
 export interface ExpectedItem {
   identity: ItemIdentity;
-  /** The printed question number. */
   number: number;
   method: CheckMethod;
-  /** A two-ways item. Absent on every other format and in older expected records. */
   twoWays?: true;
-  /** The regions a score must read: each answer box and choice of the item. */
   scoredRegions: string[];
   mastery: MasteryDecision;
   teaching: TeachingReference | null;
@@ -249,7 +192,6 @@ const reference = (t: TeachingContext | null): TeachingReference | null => t && 
   curriculum: t.curriculum, part: t.part, slot: t.slot, practiceType: t.practiceType, itemStep: t.itemStep,
 };
 
-/** The numbered items a page expects, from its stored questions and their frozen teaching context. */
 export function expectedItems(page: PageForObservation): ExpectedItem[] {
   return [...page.questions].sort((a, b) => a.number - b.number).map((q) => q.v2 ? {
     identity: { workbookId: page.workbookId, printedRevision: page.printedRevision, pageId: page.pageId, itemId: q.v2.itemId },
@@ -270,7 +212,6 @@ export function expectedItems(page: PageForObservation): ExpectedItem[] {
   }));
 }
 
-/** An item's observation before any reading: pending, or waiting for a parent, or explicitly unscored. */
 export function firstObservation(e: ExpectedItem, photoRevision: string | null): Observation {
   return {
     version: OBSERVATION_VERSION, identity: e.identity, evidence: photoRevision ? { photoRevision } : null,
@@ -280,19 +221,15 @@ export function firstObservation(e: ExpectedItem, photoRevision: string | null):
   };
 }
 
-// ---------- Page completion ----------
-
 export type ItemProgress = "finished" | "pending" | "parent-check" | "missing" | "unavailable";
 
 export interface PageCompletion {
-  /** Complete: each expected numbered item has a terminal observation. "no-items": the page expects none. */
   status: "complete" | "incomplete" | "no-items";
   items: { itemId: string; number: number; progress: ItemProgress }[];
   finished: number;
   total: number;
 }
 
-/** Exactly the item's scored regions, each once: a reading of part of an item does not score the item. */
 const readsWholeItem = (e: ExpectedItem, o: Observation) => {
   const read = o.regions.map((r) => r.regionId).sort();
   const wanted = [...e.scoredRegions].sort();
@@ -304,13 +241,11 @@ const isTerminal = (e: ExpectedItem, o: Observation) =>
   || (e.method === "parent" && o.state === "parent-checked" && o.result !== null)
   || (e.method === "unscored" && o.state === "unscored");
 
-/** The current observation of each item: the highest result version, of this exact revision. */
 function currentObservations(expected: readonly ExpectedItem[], observations: readonly Observation[]) {
   const wanted = new Set(expected.map((e) => itemKey(e.identity)));
   const current = new Map<string, Observation>();
   for (const o of observations) {
     const key = itemKey(o.identity);
-    // (An observation of another revision has another key: an old photo's result never finishes a new revision's item.)
     if (!wanted.has(key) || observationProblem(o)) continue;
     const held = current.get(key);
     if (!held || o.resultVersion > held.resultVersion) current.set(key, o);
@@ -318,11 +253,6 @@ function currentObservations(expected: readonly ExpectedItem[], observations: re
   return current;
 }
 
-/**
- * Whether a page's marks are ready: every expected item has a terminal observation. A pending parent check is not
- * finished, and an unscored item can finish with no score. This is apart from an accepted scan receipt, which counts
- * toward printed-day progress.
- */
 export function pageCompletion(expected: readonly ExpectedItem[], observations: readonly Observation[]): PageCompletion {
   const current = currentObservations(expected, observations);
   const items = expected.map((e) => {
@@ -335,27 +265,14 @@ export function pageCompletion(expected: readonly ExpectedItem[], observations: 
   return { status: items.length === 0 ? "no-items" : finished === items.length ? "complete" : "incomplete", items, finished, total: items.length };
 }
 
-/**
- * An item with no result that waits for our team (#715): an old format a person marks, or anything the AI read (or
- * tried to read) without a sure result. An item not read yet is not the team's. A stored row that apply wrote always has
- * a model, which is the rule admin_scan_team_queue uses; a reading in hand counts too.
- */
 export const waitsForTeam = (m: { observation: Observation; model: string | null }) =>
   m.observation.result === null && (m.observation.state === "parent-pending"
     || (m.observation.state === "pending" && (m.model !== null || m.observation.certainty !== "not-read")));
-
-// ---------- Which observations may publish an event ----------
 
 export type MarkingEventDecision =
   | { publish: true; key: string; result: MarkResult; step: StepReference }
   | { publish: false; reason: MasteryExclusion | "not-terminal" | "unscored" | "other-identity" | "invalid" };
 
-/**
- * One decision for page results, event publication, profile facts and progress: whether this observation may publish its
- * item's one effective `marking` event. The decision reads the expected item, never the observation's own claim, so a
- * stored observation cannot make itself eligible. The event key stays the same across scans. An excluded item keeps its
- * observation and adds nothing to a scored tally. Publication belongs to S4.
- */
 export function markingEvent(e: ExpectedItem, o: Observation): MarkingEventDecision {
   if (itemKey(e.identity) !== itemKey(o.identity)) return { publish: false, reason: "other-identity" };
   if (observationProblem(o)) return { publish: false, reason: "invalid" };

@@ -6,13 +6,8 @@ import { parentId, sessionClient } from "@/lib/supabase-auth";
 
 const NOTICE: Record<CardUpdateFinish, CardNotice | null> = { updated: "updated", stale: null, unconfirmed: "unconfirmed", incomplete: "unchanged", not_found: "failed", failed: "failed" };
 
-// The writes keep inside this: see writeWindow in card-reconcile.ts.
 export const maxDuration = 60;
 
-// Stripe sends the parent back here after the hosted page saved a card (#554). This is where the card becomes the
-// plan's default. The answer is always a redirect to the Account tab, which says what happened. A parent signed out on
-// Stripe's page signs in and comes back to this address, so the card still takes effect. An address opened again from the
-// browser's history changes nothing and says nothing: the normal page.
 export async function GET(request: Request) {
   const url = new URL(request.url);
   const to = (path: string) => Response.redirect(new URL(path, url.origin), 303);

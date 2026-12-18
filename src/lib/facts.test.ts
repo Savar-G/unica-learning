@@ -7,16 +7,11 @@ import { ADDITIONAL_CHILD_PRICE, BRAND, PLANS, TRIAL_DAYS, cad } from "@/lib/sit
 import { PLAN_REMINDER_DAYS } from "@/lib/plan-reminder";
 import { planTerms } from "@/lib/subscription-plan";
 
-// docs/facts.md is the list of true claims that agents may use in customer words. These tests bind its numbers and
-// contact details to the code, so a price change fails here until the file matches, and they check that every
-// claim row names a source and a date.
-
 const ROOT = process.cwd();
 const facts = readFileSync(join(ROOT, "docs", "facts.md"), "utf8");
 const NEVER_SAY = "## Never say";
 const claims = facts.slice(0, facts.indexOf(NEVER_SAY));
 
-/** CAD amounts that may appear in the file: the two plan prices, and the low end of the BC learning centre range (D-114). */
 const OTHER_CAD_AMOUNTS = ["170"];
 
 describe("docs/facts.md", () => {

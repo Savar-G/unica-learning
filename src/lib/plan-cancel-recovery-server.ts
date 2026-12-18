@@ -4,7 +4,6 @@ import type { Database } from "@/lib/database";
 import { sendEmailOnceInTime, type MailTransport, type ReleasableLedger } from "@/lib/email-delivery";
 import { adminClient } from "@/lib/supabase-auth";
 
-/** Cancel's route has a 60-second limit. Ten minutes leaves nine minutes after that limit. Age never closes a Cancel. */
 export const CANCEL_CHECK_AGE_MS = 10 * 60_000;
 const START_MS = 25_000;
 const SEND_MS = 30_000;
@@ -28,7 +27,6 @@ function alertLedger(db: SupabaseClient<Database>): ReleasableLedger<string, str
   };
 }
 
-/** The same durable claim serves the request's immediate alert and the reminder sweep. No parent text enters this message. */
 export async function alertOpenCancel(db: SupabaseClient<Database>, operation: string, parent: string, options: {
   origin: string; to: string | null; transport?: MailTransport; inTime?: () => boolean;
 }) {
@@ -63,7 +61,6 @@ export async function sweepOpenCancels(db: SupabaseClient<Database>, options: {
   return result;
 }
 
-/** All database calls and sends stop at 45 seconds from the reminder run's start. */
 export async function sweepOpenCancelsNow(options: { origin: string; transport: MailTransport; startedAt: number }) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), Math.max(0, options.startedAt + END_MS - Date.now()));

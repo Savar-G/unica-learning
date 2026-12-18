@@ -1,4 +1,3 @@
-/** Public parent data. Never include the other family's identity or provider identifiers. */
 export interface ReferralOverview {
   code: string;
   shareUrl: string;
@@ -6,10 +5,8 @@ export interface ReferralOverview {
   rewardsRemaining: number;
   pendingReferrals: number;
   appliedCode: string | null;
-  /** Remains true when deletion removes the source family's public code. */
   benefitApplied?: boolean;
   canApply: boolean;
-  /** True only for a family that saved a card under the old free-month offer and has not used that month up. */
   keepsFreeMonth?: boolean;
 }
 
@@ -30,7 +27,6 @@ export const REFERRAL_MESSAGES: Record<ReferralError, string> = {
 };
 
 export const REFERRAL_OFFER = "Give a family 50% off its first paid month. After its first payment, get 50% off one paid month for your family too.";
-/** Shown only to families that saved a card under the old free-month offer (Cedric, 2026-12-12). */
 export const REFERRAL_FREE_MONTH = "Your free month stays.";
 const keepingFreeMonth = (text: string, keepsFreeMonth?: boolean) => keepsFreeMonth === true ? `${text} ${REFERRAL_FREE_MONTH}` : text;
 export const referralScope = (keepsFreeMonth?: boolean) =>
@@ -38,7 +34,6 @@ export const referralScope = (keepsFreeMonth?: boolean) =>
 export const referralConfirmed = (keepsFreeMonth?: boolean) => keepingFreeMonth("Referral code confirmed.", keepsFreeMonth);
 export const referralBenefit = (keepsFreeMonth?: boolean) => keepingFreeMonth("Your family gets 50% off one paid month for each enrolled child.", keepsFreeMonth);
 
-/** A code is public, but it must stay bounded before it enters a URL, request or local storage. */
 export function referralCode(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 64) return null;
   const code = value.trim().toUpperCase();

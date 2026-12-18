@@ -13,7 +13,6 @@ import { createSupabaseTopicMethodStore } from "./store";
 import { add, KEY, makeContents, makeExample, makeItem, makePage, statusesOf } from "./test-records";
 import type { MethodKey, TopicMethodRecord } from "./types";
 
-// Runs after the methods folder is listed, and after a method file is read.
 const listed = vi.hoisted(() => ({ after: (): void => undefined, file: ((): void => undefined) as (path: string) => void }));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
@@ -33,7 +32,6 @@ vi.mock("node:fs/promises", async (original) => {
 class MemoryStore implements TopicMethodStore {
   rows = new Map<string, TopicMethodRow & { updated_at: string }>();
   calls: string[] = [];
-  // The write that fails, and whether the table took it before the answer was lost.
   failOn: { call: string; after: boolean } | null = null;
   failReread = false;
   afterFind: () => void = () => {};
@@ -88,7 +86,6 @@ const pages = [
   makePage("13a", { title: "Joining Pebbles 2", items: [makeItem(1, add(28, 4))] }),
 ];
 
-// The text of a sentence about the page of the topic.
 const on = (topic: number, words: string): string => `[${topic === 1 ? "11a" : "13a"}] ${words}`;
 
 function makeRecord(topic: number, words = "adds."): TopicMethodRecord {
@@ -318,7 +315,6 @@ describe("import (M8)", () => {
   });
 
   it("checks the records against the pages as they are after the records were read", async () => {
-    // The second pass reads the last method record, and then the page changes.
     listed.file = (path) => {
       if (path.endsWith("demo-Z-topic-2.json") && store.calls.length > 0) {
         writeFileSync(join(recordsDir, "demo-Z-13a.json"), JSON.stringify({ ...pages[1], readers: ["x"] }));

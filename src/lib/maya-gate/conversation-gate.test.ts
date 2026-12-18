@@ -9,10 +9,6 @@ import type { TurnBrief } from "@/lib/maya-model";
 
 vi.mock("server-only", () => ({}));
 
-// The behaviour gate's main cases on conversational Maya (D-341, version 3): a fake model that writes its own words,
-// some of them unsafe on purpose. Each case reads its result from the finished trace, which must pass checkTrace.
-// The scripted 40-behaviour gate (gate.test.ts) still runs on version 2.
-
 const PKG = SAMPLE_PACKAGES["subtract-52-28"];
 const T0 = Date.UTC(2026, 10, 12, 20, 0, 0);
 
@@ -70,7 +66,6 @@ describe("conversational gate (version 3)", () => {
   });
 });
 
-// Round 4, P3-10: more of the gate's cases on version 3, with a model that writes its own words.
 const ans = (value: number, step: string, verdict: "right" | "wrong" = "right") => ({ value: { type: "number", value }, step, problem: "target", verdict });
 function v3(answer: (b: TurnBrief, n: number) => unknown, options: { stream?: boolean; noBoard?: boolean; reviewer?: ReturnType<typeof fakeTalkReviewer> } = {}) {
   let now = T0;
@@ -110,7 +105,6 @@ describe("conversational gate (version 3), round 4", () => {
     const { session, parts } = v3(() => reply("Let's look at the ones. What can you do in the ones?", "accept_answer"), { stream: true });
     await session.start();
     parts.length = 0;
-    // Final check 4: only a turn plainly about the math streams (here code's own help read).
     await session.child("Can we start? Help me.");
     const t = session.trace().turns.filter((x) => x.kind === "maya").at(-1);
     expect(parts[0]).toBe("Let's look at the ones.");

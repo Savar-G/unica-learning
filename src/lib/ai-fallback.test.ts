@@ -7,7 +7,6 @@ import { WorkbookAiUnavailable } from "@/lib/workbook-ai-unavailable";
 const request: AiJsonRequest = { name: "workbook_page", system: "s", content: [{ type: "text", text: "t" }], schema: { type: "object" } };
 const signal = () => new AbortController().signal;
 
-/** A client that answers from a list of steps: a value, or an error to throw. */
 function scripted(model: string, steps: unknown[]) {
   const seen: AiJsonRequest[] = [];
   const client: AiClient = {
@@ -134,7 +133,6 @@ describe("fallbackAiClient", () => {
     const s = setup({ primary: "api", api: [{ by: "api" }, new Error("OpenRouter answered 402: no credits"), { by: "api" }] });
     expect(await s.client.json(request, signal())).toEqual({ by: "api" });
     expect(await s.client.json(request, signal())).toEqual({ by: "sub" });
-    // 402 lasts: the API stays off for the run.
     expect(await s.client.json(request, signal())).toEqual({ by: "sub" });
     expect(s.gate.off.api).toMatch(/402/);
   });

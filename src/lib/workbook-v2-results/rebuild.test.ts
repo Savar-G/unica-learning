@@ -1,5 +1,3 @@
-// Invented marks on an invented v2 book, end to end: BookStore, sheetResults and position (UNI-243 R3 and R4). Each case
-// runs on the memory store and on the Supabase store over a fake PostgREST. No reference, vault or family content.
 import { describe, expect, it } from "vitest";
 import { inventedTopicSnapshot } from "@/lib/workbook-v2/testing/sample";
 import type { EffectiveMark } from "@/lib/scan-marking";
@@ -15,10 +13,8 @@ import type { BookStore, ChildMark, MarkSource } from "./types";
 const SNAPSHOT = inventedTopicSnapshot();
 const [A, B, C] = [...SNAPSHOT.sheets.keys()];
 const REV = "abcdefabcdefabcdefabcdefabcd";
-/** Ten questions a sheet: at 90% one mistake is allowed, and 8 marked is the least that is not "unknown". */
 const ITEMS = 10;
 
-/** Marks in memory with marking's rule: every change raises the child's marks version. */
 function memoryMarks(): MarkSource & { set(workbookId: string, sheetId: string, attempt: number, tries: (FirstTry | null)[], printedRevision?: string): void; reads: number } {
   let version = 0;
   const marks = new Map<string, ChildMark>();
@@ -45,7 +41,6 @@ const adapters: [string, () => { store: BookStore; seeder: BookSeeder }][] = [
   ["Supabase (fake PostgREST)", () => { const fake = fakeBookSupabase(); return { store: supabaseBookStore(fake.db), seeder: fake.seeder }; }],
 ];
 
-/** Book 1 issues A and B (pages 1 to 4); book 2, when given, issues C: the child has moved on. */
 async function world(make: () => { store: BookStore; seeder: BookSeeder }, withBook2 = false): Promise<World> {
   const { store, seeder } = make();
   const [book1, book2] = [crypto.randomUUID(), crypto.randomUUID()];
@@ -199,7 +194,6 @@ describe.each(adapters)("sheet results on the %s store", (_name, make) => {
     marks.set(w.book1, A, 1, tries(10, 0));
     await rebuildSheetResults({ books: w.store, marks }, w.family.childId);
     expect((await placed(w)).queueText).toEqual([]);
-    // Savar's case of 2026-11-24: only 10 of 16 would be marked; here 4 of 10 marked with 2 wrong is a proven fail.
     marks.set(w.book1, B, 1, tries(2, 2));
     expect(await rebuildSheetResults({ books: w.store, marks }, w.family.childId)).toMatchObject({ status: "written", marksVersion: 2 });
     expect(await stored(w, B)).toMatchObject({ result: "repeat", itemsScored: 4, mistakes: 2, marksVersion: 2 });
@@ -217,11 +211,9 @@ describe.each(adapters)("sheet results on the %s store", (_name, make) => {
     marks.set(w.book1, B, 1, [...tries(7, 0), null, null, null]);
     await rebuildSheetResults({ books: w.store, marks }, w.family.childId);
     expect(await stored(w, B)).toMatchObject({ result: "unknown", marksVersion: 2 });
-    // Our team marks the three questions the AI was unsure of: B is now mastered.
     marks.set(w.book1, B, 1, tries(10, 0));
     await rebuildSheetResults({ books: w.store, marks }, w.family.childId);
     expect(await stored(w, B)).toMatchObject({ result: "mastered", itemsScored: 10, marksVersion: 3 });
-    // Our team corrects two readings of A to wrong: A goes from mastered to repeat.
     marks.set(w.book1, A, 1, tries(8, 2));
     await rebuildSheetResults({ books: w.store, marks }, w.family.childId);
     expect(await stored(w, A)).toMatchObject({ result: "repeat", mistakes: 2, marksVersion: 4 });
@@ -234,7 +226,6 @@ describe.each(adapters)("sheet results on the %s store", (_name, make) => {
     marks.set(w.book1, A, 1, tries(10, 0));
     let release: () => void = () => {};
     const gate = new Promise<void>((resolve) => { release = resolve; });
-    // The slow rebuild reads version 1 and the marks of version 1, then waits before it writes.
     const slow: MarkSource = {
       version: marks.version,
       async marks(parent, child) { const seen = await marks.marks(parent, child); await gate; return seen; },
@@ -308,7 +299,6 @@ describe.each(adapters)("sheet results on the %s store", (_name, make) => {
     };
     await seeder.seed(family);
     const marks = memoryMarks();
-    // Late fail arrives for attempt 1; book 2 has 0 pages scanned, but attempt 2 already used the one unscanned repeat.
     marks.set(book1, A, 1, tries(6, 4));
     await rebuildSheetResults({ books: store, marks }, family.childId);
     const p = await childPosition(store, family.childId, SNAPSHOT);
@@ -328,7 +318,6 @@ describe.each(adapters)("sheet results on the %s store", (_name, make) => {
       }],
     };
     await seeder.seed(family);
-    // 2 of 4 pages of book 1 were scanned (both belonging to the retired sheet) -> 50% scanned -> B is assumedPassed, not repeated.
     await seeder.scan(family, book1, 1);
     await seeder.scan(family, book1, 2);
     const p = await childPosition(store, family.childId, SNAPSHOT);

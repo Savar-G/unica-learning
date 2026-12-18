@@ -18,7 +18,6 @@ const plain = (level: string): WorkbookPlan => {
   if (!r.ok) throw new Error(r.reason);
   return r.plan;
 };
-/** The catch-up persona's plan at U16, with its 4.4 mistake: a plan C3 made from its signals. */
 const withMistake = (level = 16): WorkbookPlan => ({ ...plain(`U${level}`), level, personal: placed(bookPersona("catch-up").profile).personal });
 
 describe("G1 personal choices with no signals keep today's book", () => {
@@ -41,7 +40,6 @@ describe("G1 stretch (item 2)", () => {
 });
 
 describe("G1 Watch out (item 3) fails closed", () => {
-  // A U13 step whose coded mistake C2 verified (merged #524): "zero-placeholder" on 4.1 step 2.
   const skill = "4.1-place-value-10000";
   const step = BC.skillSteps(skill)![1];
   const coded = step.mistakes.find((m) => m.misconception === "zero-placeholder")!;
@@ -49,7 +47,6 @@ describe("G1 Watch out (item 3) fails closed", () => {
     const p = withMistake();
     return { ...p, personal: { ...p.personal!, mistakes: [{ standard, misconceptions: [misconception], stuckSteps: [], wrong: 1, withHelp: 0, blank: 0, hints: 0 }] } };
   };
-  /** The step with its pair changed (by id: the loader's view gives fresh mistake objects on each read). */
   const changed = (pair: object | undefined) => ({ ...step, mistakes: step.mistakes.map((m) => m.misconception === "zero-placeholder" ? { ...m, watchOut: pair } : m) }) as CurriculumStep;
   it("prints the child's pair when C2 verified it for this step", () => {
     expect(coded.watchOut?.verified).toBe(true);
@@ -60,7 +57,6 @@ describe("G1 Watch out (item 3) fails closed", () => {
     const pair = coded.watchOut!;
     for (const bad of [undefined, { ...pair, verified: false }, { ...pair, verified: "true" }, { ...pair, verifierModel: undefined }, { ...pair, fix: `${pair.fix} Always.` }, { ...pair, verificationHash: "0".repeat(64) }])
       expect(verifiedWatchOut(BC, p, skill, changed(bad))).toBeNull();
-    // The same pair on another step: its hash binds it to its own step.
     const other = BC.skillSteps(skill)![0];
     expect(verifiedWatchOut(BC, p, skill, { ...other, mistakes: [{ ...coded }] } as CurriculumStep)).toBeNull();
   });
@@ -75,12 +71,9 @@ describe("G1 Watch out (item 3) fails closed", () => {
     const carry = third.mistakes.find((m) => m.misconception === "O3")!;
     expect(carry.watchOut?.verified).toBe(true);
     const p = plan("O3", "4.4");
-    // Sam drops the carry from the ones: 3,456 + 2,789 = 6,245 is written 5,135 (each column's ones digit, carries lost).
     expect(templateSpotShown(BC, p, add, 3, "3,456 + 2,789 = ?")).toBe(5135);
-    // An edited pair: today's plausible wrong answer.
     const edited = Object.assign(Object.create(BC), { skillSteps: (id: string) => id === add ? BC.skillSteps(add)!.map((x) => x.number === 3 ? { ...x, mistakes: x.mistakes.map((m) => m.misconception === "O3" ? { ...m, watchOut: { ...m.watchOut!, fix: "Carry." } } : m) } : x) : BC.skillSteps(id) }) as typeof BC;
     expect(templateSpotShown(edited, p, add, 3, "3,456 + 2,789 = ?")).toBeNull();
-    // Not a bare sum, no carry to drop, no signals.
     expect(templateSpotShown(BC, p, add, 3, "Mia has 3,456 cards. She gets 2,789 more. How many now?")).toBeNull();
     expect(templateSpotShown(BC, p, add, 3, "1,234 + 1,234 = ?")).toBeNull();
     expect(templateSpotShown(BC, plain("U16"), add, 3, "3,456 + 2,789 = ?")).toBeNull();
@@ -98,7 +91,6 @@ describe("G1 Spot the error (item 3): C2's closed Sam table", () => {
   it("offers the child's mistake only where the level shows it", () => {
     const at = (level: number): WorkbookPlan => { const p = withMistake(level); return { ...p, personal: { ...p.personal!, mistakes: [{ standard: "4.4", misconceptions: ["O3"], stuckSteps: [], wrong: 1, withHelp: 0, blank: 0, hints: 0 }] } }; };
     expect(childSamMistakes(at(16))).toEqual(["forgot-carry"]);
-    // U4 shows counting mistakes only: no column carry.
     expect(childSamMistakes(at(4))).toEqual([]);
   });
 });
@@ -112,7 +104,6 @@ describe("G1 warm-up families (item 4)", () => {
       expect(aimed.filter((s) => s === "5.9-recall-facts").length).toBeGreaterThanOrEqual(6);
       expect(aimed.filter((s) => s === "5.8-extend-facts").length).toBeLessThanOrEqual(4);
     }
-    // Days 6 to 10 mix evenly, as today.
     expect(warmUpSkill(BC, plan, 6, skills, 0)).toBeNull();
   });
 });

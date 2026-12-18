@@ -32,7 +32,6 @@ for (const state of ["waiting", "active", "unresolved"] as const) {
           case "pending_family_payment_operations": answer = []; break;
           case "decide_family_deletion": expect(args.keep_family).toBe(true); unfrozen = true; answer = true; break;
           case "release_family_deletion": release = true; answer = true; break;
-          // The old source has no report card rows. It must still find the historical booking.
           case "card_setups": answer = []; break;
           default: throw Error(`Deletion or unsupported database operation: ${url.pathname}`);
         }
@@ -65,7 +64,6 @@ for (const state of ["waiting", "active", "unresolved"] as const) {
   });
 }
 
-// Review round 5 of PR #593: the claim keeps a family with an open plan start. The worker reports it, and nothing is read, decided or removed.
 for (const retention of [undefined, { endedAt: "2020-01-01T00:00:00Z" }]) {
   it(`keeps a family with an open plan start on the ${retention ? "retention" : "queue"} claim`, async () => {
     const calls: string[] = [];
@@ -83,8 +81,6 @@ for (const retention of [undefined, { endedAt: "2020-01-01T00:00:00Z" }]) {
   });
 }
 
-// #201: the copy without names goes through the database before any Storage or Auth removal, on every deletion path
-// (a parent's request, an admin's request and the retention worker all run runFamilyDeletion).
 describe("the copy without names before a deletion", () => {
   const test = {
     id: "33333333-3333-4333-8333-333333333333", copied: false, testFamily: false, grade: 2, province: "BC", status: "completed",
@@ -124,7 +120,6 @@ describe("the copy without names before a deletion", () => {
           case "confirm_family_copies": return json(copied);
           case "POST /storage/v1/object/list/shown-work": return json([]);
           case "POST /storage/v1/object/list/scan-photos": return json([]);
-          // #299: the workbook pages and PDFs, one page image left in a workbook folder.
           case "POST /storage/v1/object/list/workbook-pages":
             return json(args.prefix === parent && !workbookRemoved ? [{ name: "book", id: null }]
               : args.prefix === `${parent}/book` && !workbookRemoved ? [{ name: "page-1.png", id: "file-1" }] : []);
@@ -150,16 +145,12 @@ describe("the copy without names before a deletion", () => {
     expect(first("confirm_family_copies")).toBeGreaterThan(first("save_family_test_copy"));
     expect(first("/storage/")).toBeGreaterThan(first("confirm_family_copies"));
     expect(first("/auth/v1/admin/users/")).toBeGreaterThan(first("/storage/"));
-    // #299: the family's workbook files go too, before Auth.
     expect(first("DELETE /storage/v1/object/workbook-pages")).toBeGreaterThan(first("list/workbook-pages"));
     expect(first("/auth/v1/admin/users/")).toBeGreaterThan(first("DELETE /storage/v1/object/workbook-pages"));
-    // The copy holds no id of the family or of the test.
     expect(JSON.stringify(f.saved)).not.toContain(parent);
     expect(JSON.stringify(f.saved)).not.toContain(test.id);
   });
 
-  // #556: the self-serve path queues with reason `request` and phase `checking`. The plans stopped before the queue, so
-  // the run reads no plan state and a stopped plan cannot keep the family; the copy is still written first.
   it("a parent's queued request settles its payment records, then writes the copy before Storage and Auth", async () => {
     const f = family(false, "checking");
     expect(await runFamilyDeletion(f.db, parent, f.db, Date.now() + 30_000, {

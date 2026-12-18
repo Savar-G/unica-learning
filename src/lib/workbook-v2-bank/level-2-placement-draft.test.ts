@@ -9,13 +9,10 @@ import { ladderLevelOf } from "./ladder-level";
 import { ladderProblems } from "./ladder";
 import { testReport, withTestedFlags } from "./test-topics";
 
-// The Level 2 placement questions (UNI-383). The higher frozen levels live in the bank, so the check against them runs
-// before the import; here the two higher drafts in the repo stand in for them.
 const above = [level9, level10].map((draft) => testReport(draft));
 const taken = new Set(above.flatMap(({ keys }) => [...keys]));
 const report = testReport(level2, { taken });
 const KEY_TOPICS = ["2-7", "2-14", "2-20"];
-/** Facts topics ask one basic fact; every other topic prints a column sum or difference. */
 const FACT_TOPICS = ["2-1", "2-11", "2-12"];
 
 interface Sum { a: number; b: number; sign: "+" | "-"; answer: number }
@@ -34,7 +31,6 @@ function served(): Map<string, Sum[]> {
 }
 
 const digit = (n: number, place: number) => Math.floor(n / 10 ** place) % 10;
-/** Whether the ones, then the tens, pass a ten on (a carry) or need one (a borrow). */
 function passes({ a, b, sign }: Sum): [boolean, boolean] {
   const ones = sign === "+" ? digit(a, 0) + digit(b, 0) > 9 : digit(a, 0) < digit(b, 0);
   const tens = sign === "+" ? digit(a, 1) + digit(b, 1) + Number(ones) > 9 : digit(a, 1) < digit(b, 1) + Number(ones);
@@ -43,7 +39,6 @@ function passes({ a, b, sign }: Sum): [boolean, boolean] {
 const digits = (n: number) => String(n).length;
 const passed = (sum: Sum) => passes(sum).filter(Boolean).length;
 const adds = ({ sign }: Sum) => sign === "+";
-/** What each topic's name promises. */
 const PROMISES: Record<string, (sum: Sum) => boolean> = {
   "2-1": (q) => adds(q) && q.answer <= 20,
   "2-2": (q) => adds(q) && digits(q.a) === 2 && digits(q.b) === 1 && !passes(q)[0],
@@ -67,7 +62,6 @@ const PROMISES: Record<string, (sum: Sum) => boolean> = {
   "2-20": (q) => !adds(q) && digits(q.a) === 3 && passed(q) === 2 && digit(q.a, 1) === 0,
 };
 
-/** Why two questions of one topic are too alike, or null: a run of them would show a child's luck, not the skill. */
 function tooAlike(topic: string, one: Sum, two: Sum): string | null {
   if (one.sign !== two.sign) return null;
   const gap = (left: number, right: number) => Math.abs(left - right);
@@ -107,7 +101,6 @@ describe("Level 2 placement draft", () => {
     for (const [topic, sums] of topics) {
       for (const sum of sums) {
         const shown = `${topic}: ${sum.a} ${sum.sign} ${sum.b}`;
-        // Adding back up checks a difference by another way than the bank's column method.
         expect(sum.sign === "+" ? sum.answer - sum.b === sum.a : sum.answer + sum.b === sum.a, shown).toBe(true);
         expect(PROMISES[topic](sum), shown).toBe(true);
       }

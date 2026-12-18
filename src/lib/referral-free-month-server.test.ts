@@ -3,9 +3,6 @@ import type Stripe from "stripe";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 
-// The live reads behind "Your free month stays." (Cedric, 2026-12-12): card_setups, report_checkout_billing,
-// Stripe's customer for an unversioned save, and family_plan_offer's window, "unknown" included.
-
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
 const { oldOfferFreeMonth } = await import("@/lib/referral-free-month-server");

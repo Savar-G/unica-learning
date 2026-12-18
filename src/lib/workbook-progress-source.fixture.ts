@@ -1,4 +1,3 @@
-// Synthetic sources. No family, provider, image, Storage or credential fixture.
 import { createClient } from "@supabase/supabase-js";
 import type { Database, Json } from "./database";
 import { historyFixture, historyId } from "./workbook-progress-history.fixture";
@@ -48,7 +47,6 @@ export function sourceDbFixture(options: { cap?: number; total?: number; hook?: 
     const u = new URL(typeof input === "string" ? input : input instanceof URL ? input.href : input.url);
     const call = { table: u.pathname.split("/").at(-1)!, params: u.searchParams, method: init?.method ?? "GET", index: calls.length };
     calls.push(call);
-    // The Book 1 source read (#472): no baseline in this fixture, as for a book with none captured.
     if (u.pathname === "/rest/v1/rpc/workbook_book1_sources" && call.method === "POST") {
       return new Response(JSON.stringify({ status: "missing" }), { status: 200, headers: { "Content-Type": "application/json" } });
     }

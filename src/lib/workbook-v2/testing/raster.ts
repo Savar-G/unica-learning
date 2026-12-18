@@ -1,4 +1,3 @@
-// Draws a page model as a page image, for tests that need no Typst. A text is a bar on its line, in the grey of its role.
 import { crc32, deflateSync } from "node:zlib";
 import { IMAGE_PIXELS_PER_INCH, type Ink, type PageModel, type Rect } from "../contract";
 import { INK_GREYS } from "../line-graph";
@@ -23,7 +22,6 @@ const outlineSides = ({ x, y, w, h }: Rect, line: number): Rect[] => [
   { x: x - line / 2, y, w: line, h }, { x: x + w - line / 2, y, w: line, h },
 ];
 
-/** The dashes of a side of a dashed outline, from its start: each `dash` long, `gap` apart. */
 function dashesOf(side: Rect, [dash, gap]: readonly [number, number]): Rect[] {
   const along = side.w > side.h;
   const length = along ? side.w : side.h;
@@ -35,7 +33,6 @@ function dashesOf(side: Rect, [dash, gap]: readonly [number, number]): Rect[] {
   return pieces;
 }
 
-/** Paints a rectangle as a typesetter does: a pixel that is covered in part gets a part of the colour. */
 export function paintSmooth({ width, height, grey }: Canvas, r: Rect, value = 0): void {
   const scale = IMAGE_PIXELS_PER_INCH / 72;
   const [left, top, right, bottom] = [r.x * scale, r.y * scale, (r.x + r.w) * scale, (r.y + r.h) * scale];
@@ -77,7 +74,6 @@ function chunk(type: string, data: Uint8Array): Buffer {
   return out;
 }
 
-/** A PNG file of 8 bits a part. `lines` holds the filter number and the bytes of each line; `colours` is the colour type. */
 export function pngFile(width: number, height: number, colours: number, lines: Uint8Array): Uint8Array {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
@@ -87,14 +83,12 @@ export function pngFile(width: number, height: number, colours: number, lines: U
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", deflateSync(lines, { level: 1 })), chunk("IEND", new Uint8Array())]);
 }
 
-/** `filter` is the number that PNG puts before each line; the lines themselves are not filtered. */
 export function toPng({ width, height, grey }: Canvas, filter = 0): Uint8Array {
   const lines = Buffer.alloc((width + 1) * height, filter);
   for (let y = 0; y < height; y++) lines.set(grey.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
   return pngFile(width, height, 0, lines);
 }
 
-/** The canvas as a file of red, green and blue, with other colours at some pixels. */
 export function toColourPng({ width, height, grey }: Canvas, colours: readonly { x: number; y: number; colour: readonly [number, number, number] }[]): Uint8Array {
   const lines = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) lines.fill(grey[y * width + x], y * (width * 3 + 1) + 1 + x * 3, y * (width * 3 + 1) + 4 + x * 3);

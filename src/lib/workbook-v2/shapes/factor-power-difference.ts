@@ -77,8 +77,6 @@ const answer = ({ expression }: Question) => {
   return key(product(authoredFactors(form), quadratics(form)[1], variableOf(form)));
 };
 
-/** The discriminant gives primitive factors from the printed equation. Their
- * leading coefficients determine any remaining content in the split factor. */
 function readAnswer(form: Form): Answer | null {
   const [[a, b, c], upper] = quadratics(form);
   const d = Math.sqrt(b * b - 4 * a * c);

@@ -24,7 +24,6 @@ const replaced: Debt = "dropped: replaced by the next complete transcript";
 const priority: Debt = "dropped: superseded by priority input";
 const endTechnical: Debt = "dropped: call ended: technical_issue";
 const endStopped: Debt = "dropped: call ended: child_stopped";
-// Columns follow inputs above. These are the results stated in PR #424, not values derived from the controller.
 const expected: Record<State, Expected[]> = {
   idle: [
     cell("OPEN", O), cell("CHECK", A, 1, { solved: "child", children: ["served"] }), cell("OPEN", O), cell("OPEN", O), cell("OPEN", O),
@@ -151,8 +150,6 @@ describe("input matrix", () => {
     let pending: ReturnType<TextSession["start"]> | undefined;
     const ticks: ReturnType<TextSession["tick"]>[] = [];
     const act = async () => {
-      // Append public, non-interrupting inputs synchronously at the fixture boundary.
-      // This creates a real checkpoint while the original response or buffered output still exists.
       if (checkpoint && state === "output buffered") for (let i = 0; i < 64; i++) ticks.push(s.tick());
       const snapshot = s.saved();
       const prefixBoard = s.trace().board;
@@ -176,7 +173,6 @@ describe("input matrix", () => {
       if (input === "approved speech") expect(proposals).toBe(beforeProposals);
       const original = !resume ? await pending : undefined;
       const queued = !resume ? await Promise.all(ticks) : [];
-      // An approval returns immediately. Continue both it and its saved receipt to deliver the original work.
       const drained = await target.start();
       const delivery = [original, ...queued, "say" in result ? result : undefined, drained].filter(o => o !== undefined);
       const newTurns = target.trace().turns.slice((await snapshot).turns.length);
@@ -194,7 +190,6 @@ describe("input matrix", () => {
       }
       assertCell(restored, expected[state][column], prefixBoard);
       if (input.startsWith("finish")) expect(result).toMatchObject({ kind: target.trace().kind, outcome: { reason: expected[state][column].reason } });
-      // Reporting a later example utterance proves that the partial revoked all remaining approvals.
       if (input === "partial" && state === "partially delivered") {
         for (const live of [target, restored]) {
           expect(await live.mayaSaid(approval)).toMatchObject({ cancelled: true, say: [], board: [] });

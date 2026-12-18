@@ -12,14 +12,10 @@ import { pageMetadata } from "@/lib/metadata";
 const PATH = `${ADMIN_PATH}/emails`;
 export const metadata = pageMetadata({ path: PATH, title: "Admin: emails", description: "Admin area.", index: false });
 
-// Every email the site logs (D-099): the emails by kind as bars, then the log with a filter per kind. Failed emails
-// lead the page when there are any. Admins only (loadDashboard runs requireAdmin). Every number is of the real
-// families; the log also lists the test families' emails, tagged, while "Show test families" is on.
 export default async function EmailsPage({ searchParams }: PageProps<"/admin/emails">) {
   const { who, d, progress, query, demo } = await loadDashboard(await searchParams);
   const ctx = { path: PATH, query, demo };
   const filter: EmailKind | "failed" | null = query.kind === "failed" ? "failed" : (EMAIL_KINDS.find((k) => k.kind === query.kind)?.kind ?? null);
-  // The counts: the real families' emails only (the list can also show the test families' emails, tagged).
   const count = (k: EmailKind | "failed") => d.real.emails.filter((e) => (k === "failed" ? emailFailed(e) : e.kind === k)).length;
   const failed = count("failed");
   const pills = [

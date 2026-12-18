@@ -1,4 +1,3 @@
-/** A reproducible corpus audit. Data failures remain failures and do not alter the source. */
 import { domainContains, prepareTemplateForAudit, seededRandom, slotDomain } from "./template";
 import type { StepProgressions } from "./types";
 export interface TemplateFailure {
@@ -19,7 +18,6 @@ export function auditTemplates(source: StepProgressions, fillsPerTemplate = 30):
     try { prepared = prepareTemplateForAudit(step, template, source.contexts); } catch (e) { prepareError = e; }
     const groups = new Map<string, TemplateFailure>();
     for (let run = 0; run < fillsPerTemplate; run++) {
-      // Stable across machines; every template/replicate pair has an independent seed.
       const seed = (Math.imul(ordinal + 1, 0x9e3779b1) + run) >>> 0; report.trials++;
       try {
         if (!prepared) throw prepareError;

@@ -1,5 +1,3 @@
-// /our-story: the "why we built this" letter. The founder story, names and "students"
-// appear only on this page, never on the home page. Uses the site nav and footer.
 import Image from "next/image";
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
@@ -11,7 +9,6 @@ import { Rise } from "./drawn";
 import founders from "@/assets/img/founders.jpg";
 import "./story.css";
 
-// Home-page section links, made absolute so they work from this page.
 const LINKS = [
   { label: "How it works", href: "/#how" },
   { label: "Curriculum", href: "/curriculum" },

@@ -2,76 +2,36 @@ import { ADMIN_PATH } from "@/lib/admin-view";
 import { PACIFIC_ZONE, addDays, localDateTime, localDay } from "@/lib/family-time";
 import { levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 
-// The team's daily digest email (docs/team-digest.md). One email a day to SIGNUP_NOTIFY_EMAIL with every signal of the last
-// day, so no stuck family is missed; on Fridays it adds "This week": the 7-day totals against the week before, and a short
-// list of things to look at, made by the fixed rules in `lookAt` (no AI).
-//
-// This module is pure: it builds the email from rows a reader gives (src/lib/team-digest-store.ts in production,
-// src/lib/team-digest-memory.ts in tests). The email leaves our system, so it holds only counts, ids and admin links:
-// never a child's name, a parent's email or name, or the text of a message.
-
-/** The digest's hour in Vancouver: the day it covers ends at 7 a.m. Pacific, and the email goes from then. */
 export const TEAM_DIGEST_HOUR = 7;
 
-/** A row's time, as the database gives it (ISO 8601). */
 type At = string;
 
-/** What the reader gives for one digest: every row from `from` up to `to`, plus the few current states. */
 export interface TeamDigestRows {
-  /** Admins' own families and families marked as a test (public.admin_users, public.test_accounts). */
   testFamilies: string[];
-  /** New parents (public.parents.created_at). */
   signups: { parentId: string; at: At }[];
-  /** Finished tests (public.assessments.completed_at). */
   finishedTests: { id: string; parentId: string; at: At }[];
-  /** Parent feedback (public.feedback): never its text. */
   feedback: { parentId: string; status: string; at: At }[];
-  /** Resend delivery problems (public.email_events: bounced, complained, failed, suppressed), with the family of the email
-   * when its copy names one (public.email_copies.parent_id); null when no copy is known. */
   emailProblems: { type: string; parentId: string | null; at: At }[];
-  /** Maya's safety alerts (public.maya_call_alerts). */
   safetyAlerts: { callId: string; parentId: string; level: string; at: At }[];
-  /** Current plan rows in payment_failed, ending or paying (public.child_plan_states), with the Stripe event time. */
   planStates: { childId: string; parentId: string; kind: string; eventAt: At | null }[];
-  /** Plan starts (public.plan_starts) that are open now, or that started in the period. */
   planStarts: { parentId: string; state: string; startedAt: At; finishedAt: At | null }[];
-  /** Workbook runs that failed or were stopped (public.workbook_runs), at their end time (or creation when none). */
   workbookRuns: { id: string; childId: string; parentId: string; status: string; at: At }[];
-  /** Book 1 starting records waiting for recovery (public.workbook_book1_baseline_pending): only a draft's newest approved
-   * revision with no baseline, the rule of admin_book1_baseline_items (`openBook1Records`). */
   book1Pending: { draftId: string; childId: string; parentId: string; reason: string; at: At }[];
-  /** Tagged ad visits (public.ad_visits). The campaign is public text from the address: the email prints it only through
-   * `campaignLabel`. */
   adVisits: { visitId: string; campaign: string | null; at: At }[];
-  /** Signup steps of those visits (public.ad_visit_steps). */
   adSteps: { visitId: string; step: string; at: At }[];
-  /** AI calls with their cost (public.ai_usage_events), test families included: the provider bills them too. */
   aiUsage: { feature: string; provider: string; costUsd: number | null; calls: number; at: At }[];
-  /**
-   * The Clear queue (public.assessment_v2_attempts, UNI-324 R7): every finished, claimed v2 test that reads "Clear" and
-   * that no sent digest has told the team about yet (`team_notified_at` null), with no time window, oldest first. The child
-   * has no Workbook 1 and no purchase step, so the team contacts the family. `at` is `completed_at`. Each gap is a topic
-   * code from the result, with the start topic it helps with for a builds-on gap.
-   */
   clearTests: { attemptId: string; childId: string; parentId: string; gaps: { topicId: string; explains: string | null }[]; at: At }[];
-  /** Real families' answers waiting for a team mark now (scan_team_waiting_count). */
   scanWaiting: number;
-  /** Reads that stopped at their row limit: their counts are at least what is shown. */
   capped: string[];
 }
 
-/** The times one digest covers. All are instants (ms). */
 export interface DigestPeriod {
-  /** The Pacific day the email is for (YYYY-MM-DD): its send key. */
   day: string;
-  /** The last day: from 7 a.m. Pacific the day before up to 7 a.m. Pacific on `day`. */
   from: number;
   to: number;
-  /** Fridays only: the last 7 days and the 7 days before them. */
   week: { from: number; to: number; previousFrom: number } | null;
 }
 
-/** The period of the digest for `day`. A Friday digest also covers the week. */
 export function digestPeriod(day: string): DigestPeriod {
   const at = (d: string) => localDateTime(d, PACIFIC_ZONE, TEAM_DIGEST_HOUR);
   const to = at(day);
@@ -84,24 +44,19 @@ export function digestPeriod(day: string): DigestPeriod {
   };
 }
 
-/** The Pacific day of `now`, and whether its digest may go yet (from 7 a.m. Pacific). */
 export function digestDay(now: number): { day: string; due: boolean } {
   const day = localDay(now, PACIFIC_ZONE);
   return { day, due: now >= localDateTime(day, PACIFIC_ZONE, TEAM_DIGEST_HOUR) };
 }
 
-/** The first instant the reader must read from: the day's start, or two weeks back on a Friday. */
 export const readFrom = (p: DigestPeriod): number => p.week?.previousFrom ?? p.from;
 
-/** One line of the email: words, and an admin page when there is one. */
 export interface DigestLine { text: string; path?: string }
 export interface DigestSection { title: string; lines: DigestLine[] }
 
-/** What the week rules see: the totals of one 7-day period. */
 export interface WeekTotals {
   signups: number;
   finishedTests: number;
-  /** New families of the period that finished a test in it. */
   newFamiliesTested: number;
   feedback: number;
   emailProblems: number;
@@ -109,9 +64,7 @@ export interface WeekTotals {
   failedRuns: number;
   adVisits: number;
   adCodesSent: number;
-  /** The sum of the reported costs only. */
   aiCostUsd: number;
-  /** API calls with no cost reported (subscription calls are left out: they have no per-call charge). */
   aiUnpricedCalls: number;
 }
 
@@ -119,9 +72,7 @@ export interface TeamDigest {
   day: string;
   weekly: boolean;
   sections: DigestSection[];
-  /** Fridays only. */
   week: { current: WeekTotals; previous: WeekTotals; lookAt: DigestLine[] } | null;
-  /** True when nothing happened and nothing waits: the email still goes, so a missing email means a broken run. */
   quiet: boolean;
 }
 
@@ -129,10 +80,6 @@ const OPEN_START_HOURS = 24;
 const HOUR = 3_600_000;
 const NO_CAMPAIGN = "(no campaign)";
 const OTHER_CAMPAIGN = "(other tagged visits)";
-/**
- * The campaigns the email may print by name: the team's own tags (docs/ad-tracking.md, .design/ads/). Add a new campaign
- * here when it starts. A character rule is not enough: "emma-watson" fits any tag pattern.
- */
 export const KNOWN_CAMPAIGNS: ReadonlySet<string> = new Set([
   "bc-launch-test",
   "bc-round-3",
@@ -141,10 +88,6 @@ export const KNOWN_CAMPAIGNS: ReadonlySet<string> = new Set([
   "lead-form-nov",
 ]);
 
-/**
- * The campaign as the email shows it. utm_campaign is public text anyone can put in an address, so only a campaign in
- * KNOWN_CAMPAIGNS is printed; any other value (a name, an email address, a sentence) counts under "(other tagged visits)".
- */
 export function campaignLabel(raw: string | null): string {
   const name = raw?.trim();
   if (!name) return NO_CAMPAIGN;
@@ -161,18 +104,12 @@ function realOnly<T extends { parentId: string | null }>(rows: T[], test: Set<st
   return rows.filter((r) => r.parentId === null || !test.has(r.parentId));
 }
 
-/**
- * R7: the Clear tests a digest lists, oldest first: every queued test of a real family, whatever its day. After a sent
- * digest the run marks every Clear test it read as told (`team_notified_at`): these, and the test and admin families'
- * tests, which are never listed but are marked so they never fill the queue.
- */
 export function clearQueue(rows: Pick<TeamDigestRows, "clearTests" | "testFamilies">): TeamDigestRows["clearTests"] {
   return realOnly(rows.clearTests, new Set(rows.testFamilies)).sort((a, b) => ms(a.at) - ms(b.at) || a.attemptId.localeCompare(b.attemptId));
 }
 
 const isSubscription = (r: { provider: string }) => r.provider === "subscription";
 
-/** "Level 4, topic 7" from a topic code; never the raw value, which the email does not print. */
 const topicText = (code: string) => {
   const parts = topicCodeParts(code);
   return parts ? `${levelLabel(parts.levelName)}, topic ${parts.topic}` : "a topic";
@@ -208,10 +145,8 @@ function totals(rows: TeamDigestRows, test: Set<string>, from: number, to: numbe
   };
 }
 
-/** The fixed rules of "Things to look at". Each rule names a number and a page; none guesses a cause. */
 export function lookAt(current: WeekTotals, previous: WeekTotals, now: { paymentFailed: number; openStarts: number; scanWaiting: number; newFeedback: number; quietCampaigns: string[] }): DigestLine[] {
   const out: DigestLine[] = [];
-  // Both rules count only the week's new families: a test an older family finished is not one of theirs.
   if (current.signups > 0 && current.newFamiliesTested === 0) out.push({ text: `${plural(current.signups, "family", "families")} signed up this week and none finished a test.`, path: `${ADMIN_PATH}/dashboard` });
   else if (current.signups >= 4 && current.newFamiliesTested * 2 < current.signups) out.push({ text: `Only ${current.newFamiliesTested} of ${current.signups} new families finished a test this week.`, path: `${ADMIN_PATH}/dashboard` });
   if (previous.signups >= 4 && current.signups * 2 <= previous.signups) out.push({ text: `Signups fell from ${previous.signups} to ${current.signups}.`, path: `${ADMIN_PATH}/traffic` });
@@ -229,7 +164,6 @@ export function lookAt(current: WeekTotals, previous: WeekTotals, now: { payment
   return out;
 }
 
-/** Builds the digest for `period` from the reader's rows. Test families are left out of every family signal except safety. */
 export function buildTeamDigest(rows: TeamDigestRows, period: DigestPeriod): TeamDigest {
   const test = new Set(rows.testFamilies);
   const { from, to } = period;
@@ -237,7 +171,6 @@ export function buildTeamDigest(rows: TeamDigestRows, period: DigestPeriod): Tea
   const sections: DigestSection[] = [];
   const add = (title: string, lines: DigestLine[]) => { if (lines.length) sections.push({ title, lines }); };
 
-  // Families
   const signups = day(realOnly(rows.signups, test));
   const tests = day(realOnly(rows.finishedTests, test));
   add("New families", [
@@ -247,21 +180,17 @@ export function buildTeamDigest(rows: TeamDigestRows, period: DigestPeriod): Tea
     ...tests.slice(0, 10).map((t) => ({ text: `Test ${short(t.id)}`, path: `${ADMIN_PATH}/assessments/${t.id}` })),
   ]);
 
-  // Safety first among the problems: every alert, test families marked, as each one needs a look.
   const alerts = day(rows.safetyAlerts);
   add("Maya safety alerts", alerts.map((a) => ({
     text: `${LEVEL_WORDS[a.level] ?? a.level}${test.has(a.parentId) ? " (test family)" : ""}, call ${short(a.callId)}`,
     path: `${ADMIN_PATH}/maya/${a.callId}`,
   })));
 
-  // A Clear child has no Workbook 1 and no purchase step (UNI-324): each one with its gap topics, so the team contacts the
-  // family. A queue, not the day's window (R7): a test stays listed until a sent digest marks it told.
   add("Clear results (no Workbook 1)", clearQueue(rows).map((c) => ({
     text: `Clear, child ${short(c.childId)}, test ${short(c.attemptId)}: ${c.gaps.length ? `gap topics ${c.gaps.map(gapText).join("; ")}` : "no gap topics"}`,
     path: `${ADMIN_PATH}/children/${c.childId}`,
   })));
 
-  // Plans
   const paymentFailed = realOnly(rows.planStates, test).filter((p) => p.kind === "payment_failed");
   const ending = realOnly(rows.planStates, test).filter((p) => p.kind === "ending" && inRange(p.eventAt, from, to));
   const paying = realOnly(rows.planStates, test).filter((p) => p.kind === "paying" && inRange(p.eventAt, from, to));
@@ -275,7 +204,6 @@ export function buildTeamDigest(rows: TeamDigestRows, period: DigestPeriod): Tea
     ...paying.map((p) => ({ text: `Paying, a Stripe payment event, child ${short(p.childId)}`, path: `${ADMIN_PATH}/children/${p.childId}` })),
   ]);
 
-  // Waiting for the team
   const runs = day(realOnly(rows.workbookRuns, test));
   const book1 = day(realOnly(rows.book1Pending, test));
   add("Waiting for the team", [
@@ -284,20 +212,17 @@ export function buildTeamDigest(rows: TeamDigestRows, period: DigestPeriod): Tea
     ...book1.map((b) => ({ text: `Book 1 starting record pending (${b.reason}), child ${short(b.childId)}`, path: `${ADMIN_PATH}/next-steps` })),
   ]);
 
-  // Feedback: counts only, never the text.
   const feedback = day(realOnly(rows.feedback, test));
   if (feedback.length) {
     const families = new Set(feedback.map((f) => f.parentId)).size;
     add("Parent feedback", [{ text: `${plural(feedback.length, "message")} from ${plural(families, "family", "families")}`, path: `${ADMIN_PATH}/feedback` }]);
   }
 
-  // Email delivery
   const problems = day(realOnly(rows.emailProblems, test)).filter((e) => PROBLEM_TYPES.has(e.type));
   const byType = new Map<string, number>();
   for (const e of problems) byType.set(e.type, (byType.get(e.type) ?? 0) + 1);
   add("Email delivery problems", [...byType].sort(([a], [b]) => a.localeCompare(b)).map(([type, n]) => ({ text: `${plural(n, "email")} ${PROBLEM_WORDS[type]}`, path: `${ADMIN_PATH}/emails` })));
 
-  // Ads by campaign
   const visits = day(rows.adVisits);
   const campaignOf = new Map(rows.adVisits.map((v) => [v.visitId, campaignLabel(v.campaign)]));
   const steps = day(rows.adSteps).filter((s) => campaignOf.has(s.visitId));
@@ -310,7 +235,6 @@ export function buildTeamDigest(rows: TeamDigestRows, period: DigestPeriod): Tea
     path: `${ADMIN_PATH}/traffic`,
   })));
 
-  // AI cost: the sum of the reported costs only. A call with no cost is counted apart, never as zero dollars.
   const ai = day(rows.aiUsage);
   if (ai.length) {
     const priced = ai.filter((r) => r.costUsd !== null);
@@ -369,7 +293,6 @@ const weekValue = (key: keyof WeekTotals, v: number) => (key === "aiCostUsd" ? u
 
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** The email: subject, plain text and simple HTML, with full admin links on `origin`. */
 export function teamDigestEmail(d: TeamDigest, origin: string): { subject: string; text: string; html: string } {
   const count = d.sections.filter((s) => s.title !== "Read limits").length;
   const subject = `Unica daily digest ${d.day}${d.weekly ? " with this week" : ""}: ${d.quiet ? "nothing new" : plural(count, "section")}`;

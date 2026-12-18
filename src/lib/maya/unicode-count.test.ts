@@ -10,7 +10,6 @@ const names = [
 
 describe("R443-3: every script contributes to the spoken word limit", () => {
   it.each(names.flatMap(([name, words]) => [25, 26, 45, 46].map((boundary) => ({ name, words, boundary }))))("$name at $boundary words", ({ name, words, boundary }) => {
-    // These are independently counted spoken tokens. Hyphenated names use two; an apostrophe stays within one.
     const text = [...Array.from({ length: boundary - words }, () => "hello"), name].join(" ");
     expect(speechWords(text)).toBe(boundary);
     expect(gateWordCount(text)).toBe(boundary);
@@ -33,7 +32,6 @@ describe("R443-3: every script contributes to the spoken word limit", () => {
       if (prefix.includes(name)) break;
     }
     expect(prefix).toContain(name);
-    // Fill the remaining words with short, non-math sentences. The profile name stays in a checked bank phrase.
     let remaining = boundary - gateWordCount(prefix);
     const sentences: string[] = [];
     while (remaining > 0) {

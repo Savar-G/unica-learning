@@ -8,20 +8,10 @@ import { RenderError, type Renderer } from "@/lib/workbook-v2/renderer";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { fullSizeCheckInput } from "@/lib/workbook-v2/testing/full-size-book";
 
-// The timing check of the three checks of each book (UNI-259, architecture 11.3, target under 5 s): draws the full-size
-// synthetic book of 120 pages (src/lib/workbook-v2/testing/full-size-book.ts) inside this function, then runs the source,
-// layout and level checks on it and answers with the time of each (docs/workbook-v2-book-checks.md). Call it with
-// "Authorization: Bearer <CRON_SECRET>" and an empty body, or {"renderer": "typst" | "fake"} (typst by default: the
-// pinned Typst of the publish route). It writes nothing. It is off in production unless WORKBOOK_V2_TEST_PUBLISH=on, and
-// each function instance runs one check at a time (a second call while one runs gets 429).
-
 export const maxDuration = 60;
 
-/** The time that the three checks of one book may take (architecture 11.3). */
 const BUDGET_MS = 5000;
-/** The most findings that the answer lists in plain words; a good book has none. */
 const MOST_PROBLEMS = 20;
-/** The largest body that the route reads: {"renderer": "typst"} is 20 bytes. */
 const MOST_BODY_BYTES = 1024;
 const TOO_LARGE = "too-large";
 
@@ -35,7 +25,6 @@ function authorized(header: string | null, secret: string): boolean {
 
 type RendererName = "typst" | "fake";
 
-/** The body as text, read no further than `MOST_BODY_BYTES`, or `TOO_LARGE`. */
 async function boundedText(request: Request): Promise<string | typeof TOO_LARGE> {
   if (!request.body) return "";
   const reader = request.body.getReader();
@@ -101,7 +90,6 @@ export async function POST(request: Request) {
       return Math.round(ms);
     };
     const checks = { sourceMs: time("source"), layoutMs: time("layout"), levelMs: time("level") };
-    // The times are rounded to show; the budget is decided on the time before rounding.
     const totalMs = checks.sourceMs + checks.layoutMs + checks.levelMs;
     return Response.json({
       ok: findings.length === 0,

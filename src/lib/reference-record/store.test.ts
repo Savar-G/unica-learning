@@ -294,14 +294,11 @@ describe("the Cloudflare R2 photo store of the reference import", () => {
     expect(put.headers.get("x-amz-content-sha256")).toBe(sha256Hex(OLD));
     expect(put.headers.get("authorization")).toMatch(/^AWS4-HMAC-SHA256 Credential=AKIAEXAMPLE\/20261206\/auto\/s3\/aws4_request,/);
 
-    // Never overwrites an existing object.
     await expect(r2.uploadObject("kumon/2A/1a.jpg", NEW, "image/jpeg")).rejects.toThrow("already exists");
 
-    // Reads SHA-256 from HEAD metadata with zero GET egress.
     expect(await r2.objectSha256("kumon/2A/1a.jpg")).toBe(sha256Hex(OLD));
     expect(calls.filter((c) => c.method === "GET")).toHaveLength(0);
 
-    // Falls back to GET if a legacy object lacks x-amz-meta-sha256.
     objects.set("kumon/2A/legacy.jpg", { bytes: NEW, sha: null, contentType: "image/jpeg" });
     expect(await r2.objectSha256("kumon/2A/legacy.jpg")).toBe(sha256Hex(NEW));
     expect(calls.filter((c) => c.method === "GET")).toHaveLength(1);

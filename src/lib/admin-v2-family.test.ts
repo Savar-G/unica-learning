@@ -4,8 +4,6 @@ import { v2FamilyState } from "@/lib/admin-v2-family";
 
 vi.mock("server-only", () => ({}));
 
-// UNI-408 review round 3: the v2 tag on the child and workbook pages is the v2 list or test_accounts, never the admin
-// pages' test read, which also holds the team families.
 const TEST = "00000000-0000-4000-8000-000000000001";
 const LISTED = "00000000-0000-4000-8000-000000000002";
 const TEAM = "00000000-0000-4000-8000-000000000003";

@@ -59,7 +59,6 @@ describe("Stripe as the plan provider", () => {
   });
 });
 
-/** The parts of a Supabase client the store uses, answering what each test sets. */
 function fakeDb(answers: { card?: unknown; state?: unknown; rpc?: unknown; error?: { message: string } | null }) {
   const filters: Record<string, Record<string, unknown>> = {};
   const rpc = vi.fn(async () => ({ data: answers.rpc ?? null, error: answers.error ?? null }));
@@ -161,7 +160,6 @@ describe("the re-read's rows in the database", () => {
   });
   const row = { child_id: "c", parent_id: "p", customer: "cus_1", kind: "ending", event_at: null };
 
-  /** due_plan_start_reads answers `starts`, due_plan_reads answers `reads`. */
   const lists = (starts: unknown, reads: unknown, calls: unknown[] = []) => client((name, body) => {
     calls.push([name, body]);
     const answer = name === "due_plan_start_reads" ? starts : reads;

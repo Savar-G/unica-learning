@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database, Json } from "@/lib/database";
 import type { ReferralCommand, ReferralReply, ReferralStore } from "@/lib/referrals";
 
-/** One typed RPC is the only write interface. Regenerate schema types after the additive migration. */
 export function referralStore(db: SupabaseClient<Database>): ReferralStore {
   return {
     async command(command: ReferralCommand) {
@@ -13,7 +12,6 @@ export function referralStore(db: SupabaseClient<Database>): ReferralStore {
       return data as unknown as ReferralReply;
     },
     async owner(customer) {
-      // Current card ownership is required before any provider identifier can affect a family.
       const { data, error } = await db.from("card_setups").select("parent_id,child_id,stripe_customer_id").eq("stripe_customer_id", customer).maybeSingle();
       if (error) throw new Error(`Referral owner: ${error.code}`);
       if (data) return { parent: data.parent_id, child: data.child_id, customer };
@@ -28,7 +26,6 @@ export function referralStore(db: SupabaseClient<Database>): ReferralStore {
       const bound = await this.command({ action: "overview", parent });
       if (!bound.ok) throw new Error("Referral family unavailable");
       const customers: string[] = [];
-      // Include retained customers after child deletion. A partial list never establishes eligibility.
       for (let page = 0; page < 100; page++) {
         const { data: account, error: accountError } = await db.from("referral_accounts").select("id").eq("parent_id", parent).single();
         if (accountError) throw new Error("Referral account unreadable");

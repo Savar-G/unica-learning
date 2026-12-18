@@ -1,4 +1,3 @@
-// Resource article: /resources/bc-proficiency-scale
 import Link from "next/link";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";

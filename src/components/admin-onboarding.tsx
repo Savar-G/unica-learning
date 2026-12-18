@@ -3,7 +3,6 @@ import { onboardingCheckInHref, type OnboardingCheckInLoad } from "@/lib/admin-o
 import { adminParentPath } from "@/lib/admin-view";
 import { TestTag } from "@/components/admin";
 
-/** Daily personal follow-ups. Opening a draft never sends mail or records a completed contact. */
 export function OnboardingCheckIns({ load, isTest }: { load: OnboardingCheckInLoad; isTest: (id: string) => boolean }) {
   if (load.unavailable) return <p role="status">Today&apos;s Day 2 check-ins could not be read. Reload to try again.</p>;
   if (!load.rows.length) return null;

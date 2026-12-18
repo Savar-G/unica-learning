@@ -9,7 +9,6 @@ const built = buildTopicMap(DEMO, demoMethods(demoLevel()));
 if (!built.ok) throw new Error(built.problems.join("\n"));
 const map: TopicMap = built.map;
 
-// An invented reviewed pilot of topic 3, in the form of the pilot file.
 function reviewedTopic3() {
   const kindOf = (sheet: number, side: string) => (sheet >= 9 ? "word-reserved" : sheet === 1 && side === "a" ? "example" : "arithmetic");
   const basis_lines = [];

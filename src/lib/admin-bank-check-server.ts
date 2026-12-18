@@ -6,14 +6,7 @@ import { bankServerStore } from "@/lib/workbook-v2-bank/server";
 import { compareSnapshots } from "@/lib/workbook-v2-bank/snapshot-compare";
 import type { BankStore, SnapshotMeta } from "@/lib/workbook-v2-bank/types";
 
-// Workbooks > Bank check (UNI-270): what the page shows, read with the secret key (the bank tables are service-role
-// only). Call it only after the admin check.
-
 export interface BankCheckView {
-  /**
-   * The level as its working-copy row names it: the same row that `copyVersion` covers, so the name that the freeze
-   * confirms is the name of the level that the token freezes. `levelName` is the raw name that the freeze sends.
-   */
   level: { id: string; name: string; levelName: string };
   levels: { id: string; name: string }[];
   ready: FreezeReadiness;
@@ -21,16 +14,12 @@ export interface BankCheckView {
   choices: CheckChoice[];
   snapshots: SnapshotMeta[];
   compare: CompareView | null;
-  /** The versions the compare form keeps selected, and why no compare shows. */
   picked: { from: number | null; to: number | null; problem: string | null };
   nextVersion: number;
-  /** The token of the working copy that the choices come from (copyToken); every step of a check and the freeze name it. */
   copyVersion: string | null;
-  /** UNI-407: whether the level can be made live now, and the change time the action sends back. */
   goLive: GoLiveView;
 }
 
-/** The view of the level the address picks, from any bank store; "unknown-level" when ?level= names no level of the bank. */
 export async function bankCheckView(store: BankStore, params: Record<string, string | string[] | undefined>): Promise<BankCheckView | "empty" | "unknown-level"> {
   const all = await store.readLevels();
   const query = parseBankQuery(params, all);
@@ -38,7 +27,6 @@ export async function bankCheckView(store: BankStore, params: Record<string, str
   const listed = all.find((l) => l.id === query.levelId);
   if (query.unknownLevel || !listed) return "unknown-level";
   const [rows, reviews, snapshots] = await Promise.all([store.readLevel(listed.id), store.readReviews(listed.id), store.readSnapshots(listed.id)]);
-  // The list can be older than the row: the name comes from the row that the copy token covers.
   const level = rows.level ?? listed;
   const draft = levelDraft(rows);
   const topics = draft ? topicsOf(draft) : [];
@@ -59,7 +47,6 @@ export async function bankCheckView(store: BankStore, params: Record<string, str
   };
 }
 
-/** The page's view, "empty" with no level, "unknown-level", or "unavailable" when the bank cannot be read. */
 export async function loadBankCheckView(params: Record<string, string | string[] | undefined>): Promise<BankCheckView | "empty" | "unknown-level" | "unavailable"> {
   const store = bankServerStore();
   if (!store) return "unavailable";

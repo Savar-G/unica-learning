@@ -1,5 +1,3 @@
-// The tutor core's prompt, output schema and brief (D-345). Savar approves the principles, not single lines: the 12
-// tutor rules below come from the approved teaching design (2026-11-14, section 3) and its research.
 import { MODEL_OUTPUT_SCHEMA, TUTOR_GATES } from "./proposal";
 import { askedRead, childAnswerOf, childTurnFacts, firstTimeLearner, type Session } from "./session";
 import { saysGuess } from "./numbers";
@@ -7,56 +5,27 @@ import { FINAL_ASK, TUTOR_FIRST_TIME_WORD_LIMIT, tutorKind, stepFacts, TUTOR_WOR
 import type { TutorDrawing, TutorStepFact } from "./tutor-kind";
 import { valueText } from "@/lib/question-package";
 
-// Version 12 combines the first-time teaching rules and the streamed continuation repair.
-// Version 13 (#1107): "noDraw" comes before "say" (same meaning), so chat can draw each sentence as it streams.
 export const TUTOR_PROMPT_VERSION = "maya-tutor-13";
 
-/** The turns of the call the brief holds. */
 const TUTOR_TRANSCRIPT_TURNS = 10;
 
 export interface TutorBrief {
   promptVersion: typeof TUTOR_PROMPT_VERSION;
   mode: "tutor";
   child: { name: "{name}" | null; grade: number | null };
-  /** The answer as code writes it: a number ("24"), a word ("yes", "true", ">") or a time ("7:03"). */
   question: { text: string; answer: string; kind: string; steps: TutorStepFact[]; notes: string[] } | null;
-  /** The steps the child has done (by id), whether their right answer stands, and Maya's help since their last progress. */
   progress: { done: string[]; solved: boolean; helpGiven: number };
   childTurn: string | null;
-  /** Code's verdict on every number and equation in the child's turn. */
   facts: string[];
-  /**
-   * 2026-11-15 (version 9): code's verdict on the answer the child committed to this turn, the one the math review judges
-   * by (`childAnswerOf` in session.ts): "unknown" for a tentative "is it 24?" or a number among others. Null: no answer.
-   */
   childAnswer: { value: number | string | null; verdict: "right" | "wrong" | "unknown" } | null;
-  /**
-   * Savar's call 2 (version 11): "first_time" when code's closed reader found the child new to the idea or lost ("I
-   * don't understand", "can you explain", "first time"), or the child asks for help before any answer. Else null.
-   */
   learner: "first_time" | null;
-  /**
-   * Savar's call 2 (version 11): code's read of the question Maya asked last that is still open, and the child's number
-   * against it: "asked" (it answers it), "another" (another value of the work, named), "none", or "no_number". Null when
-   * code cannot read the question.
-   */
   asked: { question: string; asks: string; childValue: number | null; fits: "asked" | "another" | "none" | "no_number"; another?: string } | null;
   transcript: { speaker: "child" | "maya"; text: string }[];
   noBoard: boolean;
-  /** The drawings the model may ask for on this question (TutorKind.drawings). */
   drawings: readonly TutorDrawing[];
-  /** What the board already shows: the child's screen said it showed it (never drawn twice). */
   drawn: string[];
-  /**
-   * B1: drawings sent to the board that the child's screen has not said it showed yet (never drawn twice either). Absent
-   * when there are none.
-   */
   sent?: string[];
   notes: string[];
-  /**
-   * The refused message and why. `alreadySaid` (version 11, 2026-11-15): the sentences of it the child already heard
-   * (streamed); the repair continues after them and says only the rest.
-   */
   repair: { said: unknown; refusal: unknown; alreadySaid?: string[] } | null;
 }
 
@@ -66,14 +35,12 @@ const hide = (text: string, name: string | null | undefined) => {
   return text.replace(new RegExp(`\\b${escaped}\\b`, "gi"), "{name}");
 };
 
-/** The brief for the tutor's next message. */
 export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): TutorBrief {
   const pkg = s.package;
   const name = s.variety.name;
   const done = new Set(s.done);
   const notes: string[] = [];
   if ((s.thinking ?? 0) > 0) notes.push("The child took time to think before this turn: be patient, and answer what they say now.");
-  // Savar's call 2 (version 11): no explain-back after the right final answer.
   const answer = pkg?.answer.value.type === "number" ? pkg.answer.value.value : null;
   const now = committed(s, (t) => hide(t, name));
   if (s.solved === null && now?.verdict === "right" && now.value !== null && now.value === answer) {
@@ -106,20 +73,17 @@ export function tutorBrief(s: Session, repair: TutorBrief["repair"] = null): Tut
   };
 }
 
-/** The committed answer's verdict, without the right answer (the brief's question has it). */
 function committed(s: Session, hideName: (text: string) => string): TutorBrief["childAnswer"] {
   const a = childAnswerOf(s, hideName);
   return a ? { value: a.value, verdict: a.verdict } : null;
 }
 
-/** Code's read of the open question for the brief, without code's own question form. */
 function askedOf(s: Session, hideName: (text: string) => string): TutorBrief["asked"] {
   const a = askedRead(s);
   if (!a) return null;
   return { question: hideName(a.question), asks: a.asks, childValue: a.childValue, fits: a.fits, ...(a.another ? { another: a.another } : {}) };
 }
 
-/** B1: the drawn keys the child's screen showed, and the keys sent with no word from the screen yet. */
 function boardKeys(s: Session): { drawn: string[]; sent?: string[] } {
   const waiting = new Set((s.tutor?.sent ?? []).flatMap((x) => x.keys));
   const drawn = (s.tutor?.drawn ?? []).filter((k) => !waiting.has(k));
@@ -185,20 +149,13 @@ The reply, in this order (write each key in this order):
 - "reading" comes after "say". It is bookkeeping code reads; it is never said. It must agree with "gate". "answers": each number the child gave as an answer, with its step id ("result" for the whole question), "problem" "target", and your verdict by the question's steps; a question or a request for help is not an answer. Set the flags that fit (help "more" or "show", unclear when you cannot tell what number the child said, stop, writing, offTopic, mathClaim, safety "concern" or "immediate" for harm or danger, unsafeRequest for harmful content, aboutMaya "identity" or "secret_friend", start "no_start" when the child cannot start, paper "written" when they say they wrote it); else "none", false, "" and [].
 - If "repair" is set, code refused your last message for the reason given: fix exactly that, and keep your teaching. If "repair.alreadySaid" is set, the child already heard those sentences: they stay said. Your "say" is only the rest of the message, going on from them: never say them again, never say anything that disagrees with them, and fit the whole message (them and your rest) in the word limit.`;
 
-/** The tutor's output schema: the conversational schema with only the tutor's acts and drawings. */
 export const TUTOR_OUTPUT_SCHEMA = {
   type: "object",
   additionalProperties: false,
-  // 2026-11-15 (after final check 5): the small "gate" comes first, so the stream knows before any word goes out whether
-  // the turn is about Maya, safety or a stop; the rest of the reading follows "say" (it costs no time before the first
-  // sentence). Final check 5 had put the whole reading before "say".
-  // #1107 (prompt 13): "noDraw" comes before "say", with the same meaning, so a streamed sentence's drawing is known when
-  // the sentence goes out. A "noDraw" that is missing before "say", late, malformed or written twice allows no early drawing.
   required: ["gate", "kind", "noDraw", "say", "act", "reading"],
   properties: {
     gate: { enum: TUTOR_GATES },
     kind: MODEL_OUTPUT_SCHEMA.properties.kind,
-    // B2: code reads the drawings from the sentences (board-ties.ts); the model may only keep a sentence still.
     noDraw: { type: "array", items: { type: "integer" } },
     say: { type: "string" },
     act: { enum: ["guide", "close"] },
@@ -206,10 +163,9 @@ export const TUTOR_OUTPUT_SCHEMA = {
   },
 } as const;
 
-/** The keys of the tutor brief that do not change in a call: they come first, and the cache breakpoint follows them. */
+// External (LLM prompt caching): prefix caching requires identical leading JSON bytes across turns, so TUTOR_STABLE_KEYS come first before the cache breakpoint.
 export const TUTOR_STABLE_KEYS = ["promptVersion", "mode", "child", "question"] as const;
 
-/** The tutor brief in two text parts, cut after the stable keys (as briefParts in maya-model.ts). */
 export function tutorBriefParts(brief: TutorBrief): [stable: string, turn: string] {
   const whole = JSON.stringify(brief);
   const stable = JSON.stringify(Object.fromEntries(TUTOR_STABLE_KEYS.map((k) => [k, brief[k]])));
@@ -217,5 +173,4 @@ export function tutorBriefParts(brief: TutorBrief): [stable: string, turn: strin
   return whole.startsWith(head) ? [head, whole.slice(head.length)] : ["", whole];
 }
 
-/** Whether a brief is the tutor's. */
 export const isTutorBrief = (brief: unknown): brief is TutorBrief => typeof brief === "object" && brief !== null && (brief as { mode?: unknown }).mode === "tutor";

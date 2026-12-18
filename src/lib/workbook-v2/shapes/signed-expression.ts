@@ -1,5 +1,3 @@
-// A bank row fixes the sign and operation structure and gives each letter its own range.
-// Repeating a letter keeps the same number in each place, for example in common denominators.
 import type { Answer, Step } from "../contract";
 import { pick } from "../hash";
 import { add, divide, expressionFace, fraction, multiply, simplestText, subtract, type Fraction } from "./fraction";
@@ -40,7 +38,6 @@ function numberValue(text: string): Fraction | null {
   return fraction(Number(whole + decimals), 10 ** decimals.length);
 }
 
-// Precedence climbing produces a tree for generation and worked steps. The print reader uses BigInt arithmetic.
 function parse(expression: string): Term | null {
   if (expression.length > 72 || !/ [-+×÷] |\^[23]|\)\(/.test(expression)) return null;
   const tokens = [...expression.matchAll(TOKEN)].map(([text]) => text);
@@ -172,7 +169,6 @@ function readForm(raw: unknown): { form: Form; count: number } | string {
   if (slots.length === 0 || !isRecord(ranges) || Object.keys(ranges).length !== slots.length) {
     return "ranges must give one range per letter in the pattern";
   }
-  // Adjoining letters would join their digits and make the selected values ambiguous.
   if (/[a-h0][a-h0]/.test(pattern)) return "the pattern must separate its numbers";
   const read: Record<string, Range> = {};
   let count = 1;
@@ -235,7 +231,6 @@ export const signedExpression: Shape<Limits, Question> = {
   face: ({ expression }) => expressionFace(expression),
   solveAgain(rows) {
     const expression = expressionOf(rows);
-    // Validate the question's grammar. Its value comes from a separate parser and exact arithmetic.
     if (!expression || !parse(expression)) return null;
     const value = valueOf(expression, true);
     if (!value || !Number.isSafeInteger(Number(value.top)) || !Number.isSafeInteger(Number(value.bottom))) return null;

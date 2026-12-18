@@ -37,8 +37,6 @@ import {
 } from "@/lib/assessment";
 import { allRight, allWrong, checked, knowsUpTo, takeTest } from "@/lib/assessment/scripted-child";
 
-// D-156: the assessment takes Kindergarten (stored as 0) to Grade 9. Kindergarten starts at level K. D-158: Grade 9 starts
-// at level 9, the top of the bank; a Grade 7 or 8 child is never asked above grade 8 (D-153 rule 2).
 const PROVINCES: Province[] = ["BC", "AB", "SK", "MB", "ON", "other"];
 const TAGGED: TaggedProvince[] = ["BC", "AB", "SK", "MB", "ON"];
 const ROUTES: Route[] = ["up", "stay", "down"];
@@ -46,7 +44,6 @@ const SEEDS = Array.from({ length: 40 }, (_, i) => i * 7919 + 3);
 const onRoute = (s: Session, route: Route): Question[] => [...s.stage1, ...s.stage2[route]];
 const levels = (qs: readonly Question[]) => [...new Set(qs.map((q) => q.level))].sort((a, b) => a - b);
 
-/** Answers stage 1 with `right` of its questions right, and locks it: the session is routed. */
 function routedAfter(grade: Grade, right: (i: number) => boolean, province: Province = "BC"): Session {
   let session = createSession({ grade, province }, 7);
   for (const [i, q] of session.stage1.entries()) session = submitAnswer(session, { questionId: q.id, response: right(i) ? q.answer : "no idea", timeMs: 20_000 });
@@ -88,7 +85,6 @@ describe("the school grades (D-156)", () => {
     expect(bankFor(0)).toBe(BANKS["1-2"]);
     expect(bankFor(8)).toBe(BANKS["6-7"]);
     expect(bankFor(9)).toBe(BANKS["6-7"]);
-    // Kindergarten draws and does not type, like grades 1-2 (#67).
     expect(bandFor(0)).toMatchObject({ length: 24, stage1: 12, whiteboardRequired: 5, whiteboardTyping: false, strands: ["number", "algebra", "shapes"] });
     expect(bandFor(9)).toMatchObject({ length: 42, stage1: 21, whiteboardRequired: 10, whiteboardTyping: true });
   });
@@ -115,7 +111,6 @@ describe("a Kindergarten test", () => {
         expect(levels(s.stage1), label).toEqual([0]);
         expect(levels(s.stage2.stay), label).toEqual([0]);
         expect(levels(s.stage2.down), label).toEqual([0]);
-        // BC (and "another province") adds level K questions to the up form for the strand minimum (D-110).
         expect(levels(s.stage2.up), label).toEqual(province === "BC" || province === "other" ? [0, 1] : [1]);
       }
     }
@@ -254,7 +249,6 @@ describe("a Grade 9 test (D-158)", () => {
   });
 
   it("keeps a Grade 9 report from before D-158 compared with grade 8, the highest level that test checked", () => {
-    // Its questions stopped at level 8, and its stored model has no testedTo.
     expect(testedGrade(9, [{ level: 7 }, { level: 8 }])).toBe(8);
     expect(testedGrade(9, [{ level: 8 }, { level: 9 }])).toBe(9);
     expect(testedGrade(4, [{ level: 4 }, { level: 5 }])).toBe(4);
@@ -280,7 +274,6 @@ describe("tests stored before D-156", () => {
       let restored = restoreSession(stored, []);
       for (const q of restored.stage1) restored = checked(submitAnswer(restored, { questionId: q.id, response: q.answer, timeMs: 1000 + q.level }));
       expect(restored.route).toBe("up");
-      // Grades 1 to 7 keep their start level and routes: up one grade, down one grade.
       expect(levels(restored.stage1)).toEqual([grade]);
       expect(Math.max(...restored.stage2.up.map((q) => q.level))).toBe(grade + 1);
       expect(Math.min(...restored.stage2.down.map((q) => q.level))).toBe(grade - 1);

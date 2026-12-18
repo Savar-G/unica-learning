@@ -65,7 +65,6 @@ export const lineTriangleArea: Shape<Limits, Question> = {
     if (!match) return null;
     const slope = Number(match[1] || 1), base = Number(match[2]);
     if (base < bases.min) return null;
-    // Recompute the crossing from the printed line values and use the vertices' determinant.
     for (let x = 1; x < base; x++) {
       const y = base - x;
       if (slope * x === y) return { question: { slope, base }, answer: key(base * y / 2) };

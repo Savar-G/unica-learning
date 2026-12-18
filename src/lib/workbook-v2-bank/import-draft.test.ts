@@ -1,4 +1,3 @@
-// The import command's file rule (B1-5) and the import plan's statuses (B1-4).
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -53,7 +52,6 @@ describe("assertOutsideGitRepo", () => {
     symlinkSync(outside, join(root, "repo", "link-out.json"));
     symlinkSync(join(root, "repo"), join(root, "repo-folder-link"));
     symlinkSync(join(root, "private"), join(root, "worktree", "link-dir"));
-    // Symlink bounce: private/entry -> repo/sub, repo/sub/exit -> private (bounces through repo and back outside).
     mkdirSync(join(root, "repo", "sub"), { recursive: true });
     symlinkSync(join(root, "repo", "sub"), join(root, "private", "entry"));
     symlinkSync(join(root, "private"), join(root, "repo", "sub", "exit"));
@@ -101,13 +99,11 @@ describe("planImport", () => {
 });
 
 describe("level names of a draft", () => {
-  /** The synthetic draft (one topic, 3-20) with its level named `name` and its topic code made from that name. */
   const named = (name: string) => {
     const draft = synthDraft("names");
     (draft.level as Rec).name = name;
     for (const topic of draft.topics as Rec[]) {
       topic.code = `${name}-${String(topic.code).split("-")[1]}`;
-      // A longer code leaves the title less room in the heading: "Calc 1-20" leaves 168.75 points.
       topic.title = "Column multiplication";
     }
     return checkDraft(draft);
@@ -147,7 +143,6 @@ describe("level names of a draft", () => {
   });
 
   it("imports a title within 3% of its place with a warning that the drawn check of the freeze decides", async () => {
-    // The approved title of 4-13 sums to 214.66 points for a place of 213.75, and Typst draws it at 211.11.
     const draft = synthDraft("near");
     (draft.topics as Rec[])[0].title = "Dividing by any 2-digit number";
     const warning = `Topic "${String((draft.topics as Rec[])[0].code)}": the title "Dividing by any 2-digit number" is 214.66 points wide by the advances of its letters and its place on a first page of a day is 213.75, within 3%: the drawn check of the freeze decides whether it fits.`;

@@ -13,13 +13,11 @@ const continuationIds: readonly string[] = Object.values(DIVISION_CONTINUATIONS)
 export const isDivisionContinuation = (template: string): boolean => continuationIds.includes(template);
 export const isDivisionReviewTemplate = (template: string): boolean => template === DIVISION_REVIEW_TEMPLATE || isDivisionContinuation(template);
 
-/** A split fact uses two short number cells. An expression uses one longer prompt cell. */
 export function divisionContinuationTokensFit(template: string, face: Face): boolean {
   if (!isDivisionContinuation(template) || face.kind !== "equation" || face.tokens.length !== 5) return true;
   return face.tokens.every(token => !("text" in token) || token.text.length <= 3);
 }
 
-/** Paired plain boxes with horizontal clearance for two bracket columns on Letter. */
 export const DIVISION_REVIEW = {
   quotientWidth: 78,
   divisorWidth: 16,
@@ -29,7 +27,6 @@ export const DIVISION_REVIEW = {
 } as const;
 
 function divisionInstructionSplit(instruction: string): number {
-  // The Section 09 text column is narrower, so keep the wording and wrap it across the two instruction lines.
   return instruction.startsWith("Divide. ") && instruction.length > 62 ? instruction.lastIndexOf(" ", 62) : -1;
 }
 
@@ -40,7 +37,6 @@ export function divisionReviewInstruction(rect: Rect, instruction: string): { re
   return lines.map((text, i) => ({ rect: { ...rect, y: rect.y + i * h, h }, text }));
 }
 
-/** Use the compact day heading when a wrapped instruction needs both lines above the first question. */
 export function divisionReviewHeading(template: string, timeLog: boolean, title: string, instruction: string) {
   const pitch = TYPE_ROLES[PRINTED_ROLES.heading].lineHeight;
   const split = isDivisionReviewTemplate(template) && timeLog && title.length > 30 ? title.lastIndexOf(" ", Math.ceil(title.length * 0.6)) : -1;
@@ -85,7 +81,6 @@ function bracketPlace(x: number, y: number, width: number, quotientWidth: number
   };
 }
 
-/** The original two inline division facts and four brackets. */
 export function divisionReviewPlaces(
   makeSides: MakeSides,
   inlinePlace: (x: number, y: number, answerOffset: number) => TokenPlace,
@@ -130,7 +125,6 @@ function inlineContinuationPlace(x: number, y: number, width: number): TokenPlac
   };
 }
 
-/** Use the same bracket design for two- and three-digit dividends, with exactly three lines of working space. */
 export function divisionContinuationTemplates(makeSides: MakeSides): PageTemplate[] {
   const workHeight = 3 * PRINT_RULES.workLine;
   const profiles = [

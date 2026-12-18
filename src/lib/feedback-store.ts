@@ -21,8 +21,6 @@ export function feedbackStore(db: SupabaseClient<Database>): FeedbackStore {
     },
   };
 }
-/** The admin's own session reads through RLS, with bounded pages and a stable newest-first order. */
-/** `hide`: the parent ids left out (the test families, while the admin's "Show test families" switch is off). */
 export async function listFeedback(db: SupabaseClient<Database>, product: FeedbackProduct | null, page: number, hide: readonly string[] = []): Promise<{ rows: FeedbackRow[]; more: boolean }> {
   const offset = (page - 1) * 50;
   let query = db.from("feedback").select("id,parent_id,child_id,product,text,source,created_at,status").order("created_at", { ascending: false }).order("id", { ascending: false });

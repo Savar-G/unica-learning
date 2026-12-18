@@ -14,7 +14,6 @@ const operation = (op: Operation): AiOperation => ({ kind: op.kind,
   values: "values" in op ? Object.entries(op.values ?? {}).map(([name, value]) => ({ name, value })) : [],
 });
 
-/** Data for the form and AI. Answers and worked steps are outputs, never editable inputs. */
 export function workbookEditItem(q: GeneratedQuestion): AiItem | null {
   const p = q.package;
   if (!p) return null;

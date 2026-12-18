@@ -5,10 +5,6 @@ import type { WorkbookQuestionRef } from "@/lib/question-package";
 import { sampleWorkbook } from "@/lib/workbook-sample";
 import { memoryWorkbookStore } from "@/lib/workbook-store-memory";
 
-// The child's desk (#301, spec #295), through its interface, over the in-memory workbook store: which workbooks and
-// which page the desk shows, the tap areas of the questions, the page QR codes, and the desk lock that sends every other
-// account page back to the desk until the parent's PIN ends it.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const SIBLING = "33333333-3333-4333-8333-333333333333";
@@ -21,7 +17,6 @@ const SIBLINGS_BOOK = "99999999-9999-4999-8999-999999999999";
 const OTHER_BOOK = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
 
 const NOW = Date.parse("2026-11-06T20:00:00Z");
-// Existing desk layout controls use confirmed receipts. Route tests exercise refusal and the waiting component.
 const deskView = (store: Parameters<typeof readDeskView>[0], options: Parameters<typeof readDeskView>[1]) =>
   readDeskView(store, options, { receipt: async id => ({
     workbookId: id, parentId: PARENT, childId: CHILD, number: id === SECOND ? 2 : 1,
@@ -30,7 +25,6 @@ const deskView = (store: Parameters<typeof readDeskView>[0], options: Parameters
   }) }, NOW);
 
 
-/** The desk with a receipt only for the workbooks in `delivered`, and the store's reads counted. */
 async function deskWith(store: Parameters<typeof readDeskView>[0], options: Parameters<typeof readDeskView>[1], delivered: string[]) {
   const reads = { workbook: 0, page: 0 };
   const counted = { ...store, workbook: (id: string) => (reads.workbook++, store.workbook(id)), page: (id: string, n: number) => (reads.page++, store.page(id, n)) };
@@ -58,7 +52,6 @@ async function family() {
   await add(THIRD, CHILD, PARENT, 3);
   await add(SIBLINGS_BOOK, SIBLING, PARENT, 1);
   await add(OTHER_BOOK, OTHER_CHILD, OTHER_PARENT, 1);
-  // Workbook 3 is still being made; the others have reached the family.
   for (const id of [FIRST, SECOND, SIBLINGS_BOOK, OTHER_BOOK]) store.setStatus(id, "shipped");
   return store;
 }
@@ -206,7 +199,6 @@ describe("the question card", () => {
   it("crops the page image to the question's box with a margin, in percent of the crop", async () => {
     const view = await deskView(await family(), { parentId: PARENT, childId: CHILD });
     if (view.status !== "ready") throw new Error(view.status);
-    // Question 2: the box at x 440, y 230, 350 by 360, on an 850 by 1100 image; with 16 px around it, 382 by 392 at 424, 214.
     expect(questionCrop(view.page, 2)).toEqual({ question: 2, box: { x: 424, y: 214, width: 382, height: 392 }, imageWidth: 222.513, left: -110.995, top: -54.592 });
   });
 
@@ -219,7 +211,6 @@ describe("the question card", () => {
   it("has no card for a question that is not on the page, or a page without an image", async () => {
     const view = await deskView(await family(), { parentId: PARENT, childId: CHILD });
     if (view.status !== "ready") throw new Error(view.status);
-    // Review R349-6: the margin stops at a neighbouring question, beside it or below it.
     const near = { ...view.page, image: { ...view.page.image!, width: 400, height: 400 }, questions: [
       { ...view.page.questions[0], number: 1, box: { x: 10, y: 10, width: 100, height: 50 } },
       { ...view.page.questions[0], number: 2, box: { x: 115, y: 10, width: 100, height: 50 } },
@@ -239,7 +230,6 @@ describe("the question card", () => {
   it("has no card when another question's box overlaps the question's own box", async () => {
     const view = await deskView(await family(), { parentId: PARENT, childId: CHILD });
     if (view.status !== "ready") throw new Error(view.status);
-    // Review R349-6, round 6: no side of the crop can stop at a box that overlaps the question itself.
     const box = (number: number, x: number, y: number) => ({ ...view.page.questions[0], number, box: { x, y, width: 100, height: 50 } });
     const page = (others: ReturnType<typeof box>[]) =>
       ({ ...view.page, image: { ...view.page.image!, width: 400, height: 400 }, questions: [box(1, 100, 100), ...others] });
@@ -247,7 +237,6 @@ describe("the question card", () => {
       expect(questionCrop(page([box(2, x, y)]), 1)).toBeNull();
       expect(questionCrop(page([box(2, x, y)]), 2)).toBeNull();
     }
-    // Touching edges do not overlap: the card stays.
     expect(questionCrop(page([box(2, 200, 100)]), 1)?.box).toEqual({ x: 84, y: 84, width: 116, height: 82 });
   });
 });
@@ -258,7 +247,6 @@ describe("tap areas", () => {
     if (view.status !== "ready") throw new Error(view.status);
     const areas = tapAreas(view.page);
     expect(areas.map((a) => a.question)).toEqual([1, 2, 3, 4]);
-    // Question 2 of a sample practice page: the box at x 440, y 230, 350 by 360, on an 850 by 1100 image.
     expect(areas[1]).toEqual({ question: 2, left: 51.765, top: 20.909, width: 41.176, height: 32.727 });
   });
 

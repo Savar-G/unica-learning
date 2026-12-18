@@ -1,20 +1,9 @@
 #!/usr/bin/env node
-// SEO guard (D-319): checks the live site for the four changes that quietly remove a site from search and AI answers:
-// robots.txt blocks a search bot, a page turns noindex, a canonical points elsewhere, a 200 becomes an error.
-// It also checks that www redirects to the main address and that each search bot gets a 200 for the home page.
-// Run by .github/workflows/seo-guard.yml every day and after each production deploy. Exits 1 on any failure.
-//
-// Usage: node scripts/seo-guard.mjs [base-url]
-//   base-url defaults to https://unicalearning.com. For another base (a local `next start`), the sitemap's
-//   production addresses are fetched from that base, the canonical must still name the production address,
-//   and the www check is skipped.
-
 const PRODUCTION = "https://unicalearning.com";
 const WWW = "https://www.unicalearning.com";
 const base = (process.argv[2] ?? PRODUCTION).replace(/\/$/, "");
 const isProduction = base === PRODUCTION;
 
-// Bots that power live search and AI answers (blocking these removes the site from them), then the training bots.
 const SEARCH_BOTS = {
   "OAI-SearchBot": "Mozilla/5.0 (compatible; OAI-SearchBot/1.0; +https://openai.com/searchbot)",
   "Claude-SearchBot": "Mozilla/5.0 (compatible; Claude-SearchBot/1.0; +https://www.anthropic.com)",
@@ -31,7 +20,6 @@ async function get(url, init = {}) {
   return fetch(url, { redirect: "manual", signal: AbortSignal.timeout(20_000), ...init });
 }
 
-// robots.txt groups: each "User-agent" run, then its rules. Returns the Disallow paths that apply to an agent.
 function disallowsFor(robots, agent) {
   const groups = [];
   let current = null;

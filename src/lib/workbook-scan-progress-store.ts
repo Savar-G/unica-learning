@@ -20,11 +20,7 @@ const object = (v: unknown): v is Record<string, unknown> => v !== null && typeo
 const scoped = (r: { parent_id: string; child_id: string; workbook_id: string }, s: ScanProgressScope) =>
   r.parent_id === s.parentId && r.child_id === s.childId && r.workbook_id === s.workbookId;
 
-/**
- * Read to a proven empty tail even when PostgREST caps a batch below BATCH. Each remaining exact count must
- * decrease by exactly the retained batch. A changed collection, absent count, empty partial answer or bad key fails.
- * The explicit resource bounds fail the read; they never return a truncated progress state.
- */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 async function all<T extends { id: string }>(load: (after: string | null) => PromiseLike<{
   data: T[] | null; error: unknown; count: number | null;
 }>): Promise<T[]> {
@@ -60,12 +56,6 @@ function checkedDelivery(r: DeliveryReceipt | null, scope: ScanProgressScope, nu
   return r;
 }
 
-/**
- * Service-only reader. The caller must authorize a live parent/admin session before selecting scope. RLS cannot
- * authorize that caller when this client uses the service role. Every read still applies and revalidates its scope.
- * Delivery uses the existing public store; its workbook-only reads are followed by exact scope checks here.
- * Immutable facts are read with stable keys and drift checks. This is not a transaction snapshot or a write lock.
- */
 export function workbookScanProgressStore(db: SupabaseClient<Database>,
   deliveries: Pick<DeliveryStore, "receipt"> = workbookDeliveryStore(db)): ScanProgressStore {
   async function bookInScope(scope: ScanProgressScope) {
@@ -218,7 +208,6 @@ export function workbookScanProgressStore(db: SupabaseClient<Database>,
             backstopAt: h.backstop_at, reason: "no-accepted-scans-at-backstop" as const };
         }
       } else if (claim) fail();
-      // No partially read result after a deletion fence, book change, or effective delivery correction.
       const end = await bookInScope(scope);
       if (!end) return null;
       if (JSON.stringify(end) !== JSON.stringify(b)

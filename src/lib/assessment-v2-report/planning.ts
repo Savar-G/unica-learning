@@ -9,7 +9,6 @@ import { planWorkbook1, type ReportStart, type ReportTopic, type Workbook1Plan }
 export interface CommittedStart {
   levelId: string;
   sheetId: string;
-  /** R2 records whether this particular attempt wrote the start. */
   fromAttempt: boolean;
 }
 
@@ -28,15 +27,9 @@ export type ReportEnrolment = "none" | "existing" | "v2-book";
 export interface ReportPlanningStore {
   readSavedPlan(input: ReportPlanningInput): Promise<Workbook1Plan | null>;
   state(input: ReportPlanningInput): Promise<{ enrolment: ReportEnrolment; committed: CommittedStart | null }>;
-  /** Reuse a saved plan or claim the attempt before building. A concurrent read can use the fallback while it runs. */
   planOnce(input: ReportPlanningInput, build: () => Promise<Workbook1Plan | null>, current?: (plan: Workbook1Plan) => boolean): Promise<
     { status: "ready"; plan: Workbook1Plan } | { status: "busy" | "failed" }
   >;
-  /**
-   * The attempt's saved plan, read only: no build and no claim. Used when the start level is not live (a level frozen for
-   * the placement test only, UNI-330, or one that left live), so there is nothing to build but a saved plan stays readable.
-   * A store without it falls back to planOnce with a build that plans nothing.
-   */
   savedPlan?(input: ReportPlanningInput, current?: (plan: Workbook1Plan) => boolean): Promise<Workbook1Plan | null>;
   liveLevels(): Promise<readonly LiveReportLevel[]>;
   snapshot(snapshotId: string): Promise<unknown>;
@@ -59,10 +52,8 @@ export interface ReportPlanning {
   enrolment: ReportEnrolment | null;
   path: ReportPath;
   workbook1: (ReportStart & { stillStarts: boolean }) | null;
-  /** A saved start exists, but its plan and topic could not be read. */
   retainedStartUnavailable?: true;
   plan: Workbook1Plan | null;
-  /** The preview still needs to match the current render inputs. This checks the live snapshot hash only. */
   liveSnapshotMatches: boolean;
 }
 
@@ -80,13 +71,8 @@ export function unresolvedFloorStart(
   return !planning?.workbook1 && (mode === "saved-start" || planning?.enrolment === "none") ? floor : null;
 }
 
-/** Workbooks start at this level. */
 const LOWEST_SOLD_LEVEL = 3;
 
-/**
- * An earlier test's start in another level is not this child's once a newer test starts them below the levels sold
- * (UNI-383): no book can be made from it, so the report must not name it. Any other saved start stays.
- */
 function replacedByLowerStart(committed: CommittedStart | null, start: PlacementResult["start"]): boolean {
   const level = topicCodeParts(start?.topicId)?.levelName;
   const position = level === undefined ? null : ladderPosition(level);
@@ -94,7 +80,6 @@ function replacedByLowerStart(committed: CommittedStart | null, start: Placement
     && position !== null && position < LOWEST_SOLD_LEVEL;
 }
 
-/** Read saved starts without claiming a plan when the caller selects a read-only mode. */
 export async function buildReportPlanning(
   store: ReportPlanningStore, input: ReportPlanningInput, mode: PlanningMode = "full",
 ): Promise<ReportPlanning> {
@@ -147,16 +132,12 @@ export async function buildReportPlanning(
     try {
       if (enrolment === "none" && (canPlan || committed)) {
         const levelId = committed?.levelId ?? attemptStart?.levelId;
-        // Keep an already saved plan readable when the live catalogue cannot be read.
         let liveReadOk = true;
         levels = await store.liveLevels().catch(() => {
           liveReadOk = false;
           return [];
         });
         const level = levels.find((one) => one.levelId === levelId);
-        // The catalogue reads and the start level is not in it: a level frozen for the placement test only (UNI-330) is
-        // not live until its full workbook freeze, and a level may have left live. Whether no level or other levels are
-        // live, there is no Workbook 1 to build, which is no failure; a plan saved earlier stays readable.
         const notLive = liveReadOk && !level && levelId !== undefined;
         const index = level?.topics.findIndex((topic) => committed ? topic.sheets.includes(committed.sheetId) : topic.code === attemptStart?.topicId) ?? -1;
         const topic = level?.topics[index];
@@ -171,7 +152,6 @@ export async function buildReportPlanning(
         if (canPlan) {
           const requestedStart = committed ?? attemptStart;
           if (notLive) {
-            // A read error of the saved plan is still a failure (caught below).
             if (store.savedPlan) plan = await store.savedPlan(input, current);
             else {
               const saved = await store.planOnce(input, async () => null, current);
@@ -203,7 +183,6 @@ export async function buildReportPlanning(
     }
   }
 
-  // Without a matching saved plan or live topic, leave the committed start unnamed.
   const selectedStart = plan?.start ?? (committed ? committedTopic : fallback);
   const start = selectedStart && { ...selectedStart, title: reportTopicLabel(selectedStart.code, selectedStart.title) };
   if (attemptStart && result.status !== "clear" && enrolment === "none" && !start) store.report("report_text_missing");

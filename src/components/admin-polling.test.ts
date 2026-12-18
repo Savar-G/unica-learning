@@ -54,7 +54,6 @@ describe("the run page's refresh", () => {
     vi.useRealTimers();
   });
 
-  /** The page: each refresh renders new server data, which stays on its way until the test sends it. */
   async function page() {
     const answers: (() => void)[] = [];
     function Data({ data }: { data: Promise<void> }) {

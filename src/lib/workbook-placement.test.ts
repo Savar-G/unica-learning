@@ -136,7 +136,6 @@ describe("placement P0 to P9",()=>{
   it("fills lower-level P4 support and mini-test pages through the public generator",async()=>{
     const p=changed([["3.3",0,2]],4),i=input(p);
     const plan=planned({...i,workbooks:[{number:1,levels:[13]}]},2);
-    // Selected support pages test generation, not physical print acceptance. The fit seam is deliberately fake.
     const selected={...plan,days:plan.days.filter(d=>[1,6].includes(d.day)).map(d=>({...d,pages:d.pages.filter(page=>page.parts.some(part=>part.kind==="mini-test"||(part.kind==="remember-these"&&part.reviews===undefined)))}))};
     const child="00000000-0000-4000-8000-000000000004",parent="00000000-0000-4000-8000-000000000001";
     let token=0;

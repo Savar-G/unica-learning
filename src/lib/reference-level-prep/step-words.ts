@@ -1,6 +1,5 @@
 import type { StepFeatures } from "@/lib/reference-method/types";
 
-// A step of the method records in plain words, for the founders.
 const NUMBER_WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 const word = (n: number): string => NUMBER_WORDS[n] ?? String(n);
 const digits = (n: number | null): string => (n === null ? "a missing" : `a ${word(n)}-digit`);
@@ -45,7 +44,6 @@ export function describeStep(step: StepFeatures): string {
   return step.expr_kind === "word" ? `a word problem: ${base}` : base;
 }
 
-// What the founders look at first in a step.
 export function highlightsOf(step: StepFeatures): string[] {
   const parts = step.parts ? [step, ...step.parts] : [step];
   const out = new Set<string>();

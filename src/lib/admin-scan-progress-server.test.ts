@@ -19,10 +19,6 @@ const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0
 const hold = (i: number, parent = uuid(1000 + i)): Hold => ({ workbook_id: `w${i}`, child_id: `c${i}`, parent_id: parent });
 const TEST = "11111111-1111-4111-8111-111111111111", TEAM = "22222222-2222-4222-8222-222222222222", REAL = "33333333-3333-4333-8333-333333333333";
 
-/**
- * A fake admin client: holds newest first (with the database's not-in filter on parent_id, before the limit), and the
- * workbooks that have accepted scans. No other table may be read.
- */
 function admin(holds: Hold[], scanned: string[]): AdminSession {
   const from = (table: string) => {
     if (table === "workbook_scan_backstop_holds") {

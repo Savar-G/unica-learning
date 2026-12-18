@@ -4,7 +4,6 @@ import {
   type AnonymousTestCopy, type FamilyCopyStore, type FamilyDeletionStore, type ImageEntry,
 } from "@/lib/assessment";
 
-/** A family with no test: nothing to copy, and the database confirms at once. */
 const noTests: FamilyCopyStore = { async copySources() { return []; }, async saveCopy() { return false; }, async confirmCopies() { return true; } };
 
 describe("family card operation", () => {
@@ -18,7 +17,6 @@ describe("family card operation", () => {
     })).rejects.toThrow("response lost");
     expect(remoteWrite).toBe(true);
     expect(held).toBe(true);
-    // A later known result can release its own hold. It cannot release the uncertain operation.
     let settledHold = false;
     expect(await withFamilyCardOperation({ async begin() { settledHold = true; return true; }, async end() { settledHold = false; } }, async () => "Checkout URL")).toBe("Checkout URL");
     expect(settledHold).toBe(false);
@@ -26,7 +24,6 @@ describe("family card operation", () => {
   });
 });
 
-/** External-system fake. Auth refuses deletion while even an unreferenced image remains. */
 function system(count = 1007) {
   const images = new Set(Array.from({ length: count }, (_, i) => `family/test/q${String(i).padStart(4, "0")}.png`));
   images.add("foreign/test/keep.png");
@@ -34,7 +31,6 @@ function system(count = 1007) {
   let pending = true;
   let failStorage = false;
   let failAuth = false;
-  // One test, copied once (#201). The link from the test to its copy goes with the family.
   const test = { id: "test-1", copied: false, testFamily: false, grade: 3, province: "BC", status: "in_progress", route: null, help: null,
     startedAt: "2026-01-05T10:00:00Z", completedAt: null, stored: storedTest(createSession({ grade: 3, province: "BC" }, 7)), placement: null,
     answers: [], shows: [], facts: null, profile: null, learning: null, device: null };
@@ -92,7 +88,6 @@ describe("delete a frozen family", () => {
     expect(s.images.size).toBe(4);
     expect(s.state()).toEqual({ auth: true, pending: true });
     expect(await deleteFamily(s.store, "family")).toEqual({ images: 3, copies: 1 });
-    // A retry after the family's rows are gone (Auth removed, final cleanup lost) has nothing left to copy.
     expect(await deleteFamily(s.store, "family")).toEqual({ images: 0, copies: 0 });
     expect(s.copies).toHaveLength(1);
   });
@@ -101,7 +96,6 @@ describe("delete a frozen family", () => {
       const s = system(3);
       if (fault === "unconfirmed") s.store.confirmCopies = async () => false;
       if (fault === "unreadable") s.store.copySources = async () => [{ id: "test-1", grade: 3 }];
-      // The migration is not applied: the database function does not exist.
       if (fault === "missing") s.store.copySources = async () => { throw new Error("Deletion dependency: family_copy_sources (PGRST202)"); };
       await expect(deleteFamily(s.store, "family")).rejects.toThrow();
       expect(s.images.size).toBe(4);
@@ -141,10 +135,9 @@ describe("delete a frozen family", () => {
       const before = removed.length;
       try { await deleteFamily(store, "family"); }
       catch (e) { expect((e as Error).message).toBe("deadline"); }
-      // The first bounded attempt must remove data, unlike whole-tree collection.
       if (attempts === 1) expect(removed.length).toBeGreaterThan(before);
       if (!complete) expect(authRemoved).toBe(false);
-      pageCap = 37; // A short service response must not be treated as the end of the folder.
+      pageCap = 37;
     }
     expect(complete).toBe(true);
     expect(authRemoved).toBe(true);

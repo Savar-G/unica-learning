@@ -1,4 +1,3 @@
-// A child's claim ("Is 2 minus 8, 6?") takes the reply prepared for the same claim, and nothing looser (synthetic 52 - 28).
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { conversationalFake, reply } from "@/lib/maya-model-fake";

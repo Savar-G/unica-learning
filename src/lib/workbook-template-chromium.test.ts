@@ -12,12 +12,6 @@ import { fullnessProblem, workbookTemplate } from "@/lib/workbook-template";
 import { ANSWER_LAYOUT_BOOK, answerLayoutPages } from "@/lib/workbook-answer-layout-fixture";
 import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 
-// The workbook templates (#310) laid out in real Chromium: one page of each type from sample books at U2 (parent-led),
-// U6, U12, U22 and a level's last book fits its content area, prints its number and QR code, and stores a box for
-// every question inside its page; a page given more questions than its slot takes fails, naming the page, the slot and
-// the question pushed out, and its proof image shows the failure. Runs where a Chromium is found; skipped elsewhere.
-// `node scripts/render-workbook-templates.mjs` renders whole sample books to look at.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const chromium = await findChromium();
@@ -32,7 +26,6 @@ async function printPage(page: DraftPage, draft: WorkbookDraft) {
   return engine.print({ html, sheets: 1, page: { width: 816, height: 1056 }, scale: 1 });
 }
 
-/** One page of each type (a parent-led page per first slot), with the book's own page numbers. */
 function oneOfEach(draft: WorkbookDraft): WorkbookDraft {
   const seen = new Set<string>();
   const pages = draft.pages.filter((p: DraftPage) => {
@@ -45,7 +38,6 @@ function oneOfEach(draft: WorkbookDraft): WorkbookDraft {
   return { ...draft, pages };
 }
 
-/** The first question's options row starts at or below the bottom of its stem's text, as printed: stacked under it, never beside it. */
 function expectOptionsBelowStem(measured: readonly { name: string; y: number; height: number }[]) {
   const [stem, options] = ["question-1-content", "question-1-answer"].map((name) => measured.find((m) => m.name === name));
   if (!stem || !options) throw new Error("the stem or the options row was not measured");
@@ -237,16 +229,13 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     expect(result.status === "failed" && result.problems).toContainEqual(expect.objectContaining({
       slot: "fix-it", reason: expect.stringMatching(/answer box covers its own text$/),
     }));
-    // As laid out now, the box wraps under the sum.
     expect((await renderWorkbook({ draft: { ...draft, pages: [warm] }, parentId: PARENT, template, engine })).status).toBe("rendered");
   }, 60_000);
 
   it("fits the longest title code writes on one line on every day page type, and fails a title too long for one (D-201)", async () => {
-    // The separate catalogue print checks every skill and unit title. Here the longest string also visits every page type.
     const titles = [...Object.values(SKILL_TITLES), ...Object.values(UNIT_TITLES), "Patterns and equations", "Fractions and decimals", "Shapes and measuring", "Number stories to 1000", "Review and Friday 5", "Show what you know", "Level U30 test"];
     const longest = titles.reduce((a, b) => (b.length > a.length ? b : a));
     expect(titleProblem(longest)).toBeNull();
-    // The title goes in when the book is planned, as the generator's will.
     const titled = (level: string, n: number, title: string): WorkbookDraft => {
       const draft = oneOfEach(book(level, n, false, title));
       return { ...draft, pages: draft.pages.filter((p) => p.content?.kind === "day") };
@@ -255,9 +244,7 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
 
     for (const [level, n] of [["U2", 1], ["U6", 2], ["U12", 3], ["U22", 4]] as const) {
       const fits = await renderWorkbook({ draft: titled(level, n, longest), parentId: PARENT, template, engine });
-      // The whole page must render (review R371-2-1).
       expect(fits.status === "failed" ? fits.problems : []).toEqual([]);
-      // Four long words run past one line: the page fails, so the title is never printed.
       const long = titled(level, n, "Multiplications Subtractions Measurements Probabilities");
       const fails = await renderWorkbook({ draft: long, parentId: PARENT, template, engine });
       expect(new Set(titleProblems(fails).map((x) => x.page))).toEqual(new Set(long.pages.map((p) => p.number)));
@@ -306,7 +293,6 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
         const content = page.content!;
         const i = content.kind === "day" ? content.blocks.findIndex((b) => b.slot === type) : -1;
         const block = measured.find((m) => m.name === `block-${i}`)!;
-        // The slot's cards reach the bottom of the content area (within a gap), and nothing runs past it.
         expect(area.y + area.clientHeight - (block.y + block.height), `${level} ${type}`).toBeLessThan(16);
         expect(area.scrollHeight).toBeLessThanOrEqual(area.clientHeight + 1);
       }
@@ -323,7 +309,6 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     expect(result.status === "failed" && result.problems).toEqual([{ page: 1, question: null, slot: "cover-title", reason: "the cover-title does not fit its space" }]);
   }, 60_000);
 
-  // (The review of 42bd5a6d: a 60-character name with U18's level name ran the "Made for" line to a third line.)
   it.each([20, 40, 60])("fits the cover's Made for line in two lines at U18 with a %s-character name", async (n) => {
     const child = "Alexandra Maximiliano Wilhelmina Bartholomew Montgomery Fitz".slice(0, n);
     const draft = sampleBook({ level: "U18", workbookId: "55555555-5555-4555-8555-000000000018", childId: CHILD, child, number: 1 }).draft;
@@ -335,7 +320,6 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     expect(line).toBe(`Made for ${child} · Level U18${n === 20 ? " · Decimals to thousandths and moving shapes" : ""}`);
   }, 60_000);
 
-  // (The review of 42bd5a6d: the warm-up sentence and "Circle yes or no." ran to 733 px of 688 at U8 and U9.)
   it.each([["U8", 1], ["U8", 2], ["U9", 1], ["U9", 2]] as const)("prints a %s workbook %s warm-up page with a circle and a tick question: the warm-up sentence alone, a cue on each", async (level, number) => {
     const draft = sampleBook({ level, workbookId: `55555555-5555-4555-8555-00000000008${number}`, childId: CHILD, child: "Mateo", number }).draft;
     const warm = draft.pages.find(p => p.content?.kind === "day" && p.content.blocks.some(b => b.slot === "warm-up"))!;
@@ -351,8 +335,6 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const blocks = fixIt ? warm.content.blocks.map(b => b === fixIt ? { ...b, items: added.map(q => q.number) } : b)
       : [...warm.content.blocks, { slot: "fix-it" as const, items: added.map(q => q.number) }];
     const kept = new Set(blocks.flatMap(b => b.items));
-    // As a stored book holds it: the choice words after the warm-up sentence. (The sample's own layout: on the measured
-    // layout a choice card in Fix it fails the beside-the-first-line check with or without a cue, a separate issue.)
     const page: DraftPage = { ...warm, questions: [...warm.questions, ...added].filter(q => kept.has(q.number)),
       content: { ...warm.content, subtitle: `${WARM_UP_INSTRUCTION} Circle true or false.`, blocks } };
     let measured: MeasuredElement[] = [];
@@ -398,16 +380,13 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
 
     const [proof] = await proofPages({ draft: one, template, engine, problems: result.problems });
     expect(proof.page).toBe(page.number);
-    // The red failure banner across the top of the page.
     const { data } = await sharp(proof.png).extract({ left: 0, top: 4, width: 40, height: 10 }).raw().toBuffer({ resolveWithObject: true });
     expect([data[0], data[1], data[2]]).toEqual([0xb4, 0x23, 0x18]);
   }, 120_000);
-  // #1215 review: lettered options sit above a calculation's work space, never beside it past the question column.
   it("prints lettered options above the work space of a calculation", async () => {
     const draft = book("U12", 4);
     const found = draft.pages.find((p) => p.type === "practice" && p.content?.kind === "day")!;
     if (found.content?.kind !== "day") throw new Error("not a day page");
-    // (The page keeps its first four questions: the taller question 1 would push the last ones off a full page.)
     const keep = found.questions.slice(0, 4).map((q) => q.number);
     const page = { ...found, questions: found.questions.filter((q) => keep.includes(q.number)),
       content: { ...found.content, consistentLayout: true, blocks: found.content.blocks.map((b) => ({ ...b, items: b.items.filter((n) => keep.includes(n)) })).filter((b) => b.items.length) } };
@@ -417,7 +396,6 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
     const withOptions = { ...page, questions: [lettered, ...page.questions.slice(1)] };
     const result = await renderWorkbook({ draft: { ...draft, pages: [withOptions] }, parentId: PARENT, template, engine });
     expect(result.status, JSON.stringify(result.status === "failed" ? result.problems : null)).toBe("rendered");
-    // Measured on the page: the options row is below the stem's text and ends above the calculation's work space.
     const drawn = (await printPage(withOptions, { ...draft, pages: [withOptions] })).measured;
     expectOptionsBelowStem(drawn);
     const at = (name: string) => drawn.find((m) => m.name === name)!;
@@ -426,7 +404,6 @@ describe.skipIf(!chromium)("the workbook templates in Chromium", () => {
   }, 120_000);
 });
 
-// #1212: where the answer boxes print. Synthetic pages (src/lib/workbook-answer-layout-fixture.ts) in real Chromium.
 describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
   const pages = (level: number, consistent: boolean) => answerLayoutPages(level, consistent);
   const draftOf = (page: DraftPage, level: number): WorkbookDraft => ({ ...ANSWER_LAYOUT_BOOK, levels: [level], pages: [page] });
@@ -436,10 +413,8 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     return { byName, fit: template.fit?.(page, byName, draftOf(page, level)) ?? [], get: (name: string) => byName.get(name)! };
   };
   const right = (m: MeasuredElement) => m.x + m.width;
-  /** The measured labels and regions (never a question's own text) that print a phrase. */
   const printedLabels = (byName: Map<string, MeasuredElement>, phrase: RegExp) => [...byName].filter(([name, x]) => /^(?:label-|region-|question-\d+-answer)/.test(name) && phrase.test(x.text)).map(([name]) => name);
   const bottom = (m: MeasuredElement) => m.y + m.height;
-  /** The gap between a box's edge and its card's: inside the card (a pixel of rounding allowed), and close to the edge. */
   const edge = (gap: number, label?: string) => { expect(gap, label).toBeGreaterThanOrEqual(-1); expect(gap, label).toBeLessThan(30); };
 
   it("fits longer numeric answers in two columns and wraps the box below a wide equation", async () => {
@@ -504,7 +479,6 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
       expect(choices.x).toBeGreaterThan(text.x + text.width / 2);
       expect(choices.y).toBeLessThan(text.y + 40);
     }
-    // The prompt is in the question's own text, once.
     expect(m.get("question-1-content").text).toMatch(/How do you know\?$/);
     expect(printedLabels(m.byName, /how do you know/i)).toEqual([]);
   }, 60_000);
@@ -515,19 +489,15 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     expect(m.fit).toEqual([]);
     const boxes = page.questions.map((q) => ({ q: q.number, card: m.get(`question-${q.number}`), box: m.get(`question-${q.number}-answer`) }));
     for (const { q, card, box } of boxes) {
-      // With or without work space, every box is in the card's bottom right corner.
       edge(right(card) - right(box), `question ${q} right`);
       edge(bottom(card) - bottom(box), `question ${q} bottom`);
     }
-    // The boxes of a row line up (cards share a row when their tops match), and so do the right edges of a column.
     for (const a of boxes) for (const b of boxes) {
       if (a.q < b.q && Math.abs(a.card.y - b.card.y) < 1) expect(Math.abs(bottom(a.box) - bottom(b.box)), `questions ${a.q} and ${b.q}`).toBeLessThan(1.5);
     }
-    // One size: every number answer has the standard box; only the expanded form (question 3) has a wider one.
     const standard = boxes.filter(({ q }) => q !== 3);
     for (const { q, box } of standard) { expect(box.width, `question ${q} width`).toBeCloseTo(standard[0].box.width, 0); expect(box.height).toBeCloseTo(standard[0].box.height, 0); }
     expect(boxes.find(({ q }) => q === 3)!.box.width).toBeGreaterThan(standard[0].box.width);
-    // The work boxes of the cards that ask for work have no label of their own.
     expect(printedLabels(m.byName, /show your work/i)).toEqual([]);
   }, 60_000);
 
@@ -538,7 +508,6 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     for (const n of [2, 4]) {
       const box = m.get(`question-${n}-answer`), content = m.get(`question-${n}-content`);
       expect(content.text).toMatch(/^Write < or >: \d+\s*\d+$/);
-      // The box is inside the question's own line, with a number on each side.
       expect(box.x).toBeGreaterThan(content.x + 100);
       expect(right(box)).toBeLessThan(right(content) - 20);
     }
@@ -570,7 +539,6 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     const card = m.get("question-1"), box = m.get("question-1-answer");
     edge(right(card) - right(box));
     edge(bottom(card) - bottom(box));
-    // The work space beside it keeps at least its minimum width.
     const work = [...m.byName.values()].find((x) => x.name === "region-1-work")!;
     expect(work.width).toBeGreaterThanOrEqual(120);
     expect(right(work)).toBeLessThanOrEqual(box.x);
@@ -580,10 +548,8 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     const page = pages(12, true)["mixed-answers"];
     const m = await measure(page, 12);
     expect(m.fit).toEqual([]);
-    // Question 2 (a long text answer) and question 4 share the right column.
     expect(Math.abs(right(m.get("question-2-answer")) - right(m.get("question-4-answer")))).toBeLessThan(1.5);
   }, 60_000);
-  // #1215 review: long lettered options wrap below the stem in a test or Challenge card, and on a saved legacy page.
   it.each([["show-what-you-know", true], ["show-what-you-know", false], ["challenge", true]] as const)("prints long lettered options below the stem of a %s card (measured layout: %s)", async (type, consistentLayout) => {
     const draft = book("U12", 5);
     const found = draft.pages.find((p) => p.type === type && p.content?.kind === "day")!;
@@ -592,7 +558,6 @@ describe.skipIf(!chromium)("answer box positions in Chromium (#1212)", () => {
     const text = "Two shops sell the same jacket. Shop A has it at 25% off a $60 price and Shop B has it $12 off a $64 price. Which shop is cheaper? A) Shop A, because 25% of 60 is 15  B) Shop B, because 12 is taken off 64  Write A or B.";
     const lettered = { ...original, package: { ...original.package, text, item: { format: "circle" as const, scorable: true, parentChecked: false, error: null, checks: [],
       regions: [{ id: "answer", kind: "choice" as const, mark: "circle" as const, label: null, choices: ["A", "B"], answer: "A" }] } } };
-    // (Three questions: the taller question 1 would push the later ones off a full page.)
     const keep = found.questions.slice(0, 3).map((q) => q.number);
     const page = { ...found, questions: [lettered, ...found.questions.slice(1, 3)], content: { ...found.content, consistentLayout,
       blocks: found.content.blocks.map((b) => ({ ...b, items: b.items.filter((n) => keep.includes(n)) })).filter((b) => b.items.length) } };

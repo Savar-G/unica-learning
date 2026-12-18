@@ -10,7 +10,6 @@ describe("matchAnswer", () => {
   const right = (value: string) => ({ value, result: "right" });
   const wrong = (value: string) => ({ value, result: "wrong" });
   it.each([
-    // whole numbers: groups and leading zeros read as the plain number; anything else stays unread
     [part("answer", "whole-number", "1000"), [["1000", right("1000")], ["1,000", right("1000")], ["1 000", right("1000")], ["01000", right("1000")],
       ["999", wrong("999")], ["12.0", null], ["1000.0", null], ["1,00", null], ["10 00", null], ["-1000", null], ["+1000", null], ["1000 R0", null],
       ["9007199254740993", null], ["9007199254740994", null], ["one thousand", null], ["", null]]],
@@ -19,17 +18,12 @@ describe("matchAnswer", () => {
     [part("answer", "decimal", "0.3"), [[".30", right("0.3")], ["00.300", right("0.3")],
       ["0.30000000000000001", wrong("0.30000000000000001")], ["3/10", null], ["0,3", null], ["3e-1", null]]],
     [part("answer", "place-name", "hundredths"), [["Hundredths", right("hundredths")], ["tenths", wrong("tenths")], ["?", null]]],
-    // a quotient takes a number only
     [part("quotient", "whole-number", "4"), [["4", right("4")], ["04", right("4")], ["5", wrong("5")], ["R4", null], ["4 R1", null], ["4R1", null]]],
-    // a remainder may carry the R of the page
     [part("remainder", "whole-number", "1"), [["1", right("1")], ["R1", right("1")], ["R 1", right("1")], ["r1", right("1")], ["r 1", right("1")],
       ["R2", wrong("2")], ["2", wrong("2")], ["R  1", null], ["RR1", null], ["R", null], ["R-1", null], ["x1", null], ["1R", null], ["R1.0", null]]],
     [part("remainder", "whole-number", "0"), [["0", right("0")], ["R0", right("0")], ["r 0", right("0")], ["R1", wrong("1")]]],
-    // the parts of a sequence are whole numbers
     [part("blank-2", "whole-number", "15"), [["15", right("15")], ["015", right("15")], ["16", wrong("16")], ["R15", null]]],
-    // a place takes one digit; a leading zero reads as the digit and a larger number stays unread
     [part("tens", "digit", "7"), [["7", right("7")], ["07", right("7")], ["3", wrong("3")], ["0", wrong("0")], ["10", null], ["7.0", null], ["seven", null], ["R7", null]]],
-    // a quantity is a whole number with its printed unit or with none
     [part("answer", "quantity", "24", "muffins"), [["24", right("24")], ["24 muffins", right("24")], ["24muffins", right("24")], ["24 Muffins", right("24")],
       ["24 MUFFINS", right("24")], ["024 muffins", right("24")], ["25 muffins", wrong("25")], ["24  muffins", null], ["24 cups", null], ["24 muffin", null],
       ["muffins", null], ["24 muffins left", null], ["about 24", null], ["24.0 muffins", null], [" muffins", null]]],
@@ -111,7 +105,6 @@ describe("whole numbers as written", () => {
   it("never reads text with a letter or a decimal part as a whole number or a digit", () => {
     const strict = [part("answer", "whole-number", "5"), part("quotient", "whole-number", "5"), part("blank-1", "whole-number", "5"), part("ones", "digit", "5")];
     const letter = fc.tuple(fc.string({ maxLength: 4 }), fc.constantFrom(..."abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ"), fc.string({ maxLength: 4 })).map((t) => t.join(""));
-    // A comma with three digits after it is a group, so a decimal comma has one or two.
     const decimal = fc.oneof(fc.tuple(whole, fc.stringMatching(/^[0-9]{1,3}$/)).map(([n, d]) => `${n}.${d}`),
       fc.tuple(whole, fc.stringMatching(/^[0-9]{1,2}$/)).map(([n, d]) => `${n},${d}`));
     fc.assert(fc.property(fc.oneof(letter, decimal), fc.constantFrom(...strict), (text, p) => {
@@ -125,17 +118,14 @@ describe("fractions as written", () => {
   const wrong = (value: string) => ({ value, result: "wrong" });
 
   it.each([
-    // the simplest form is right with no note; the same value in another form is right with the note of what to change
     [part("answer", "fraction", "3/4"), [["3/4", right("3/4")], ["3 / 4", right("3/4")], ["3⁄4", right("3/4")], ["6/8", right("6/8", "reduce")],
       ["1/4", wrong("1/4")], ["4/3", wrong("4/3")], ["0.75", null], ["3/0", null], ["03/4", null], ["-3/4", null], ["3/4 cups", null], ["", null]]],
     [part("answer", "fraction", "2 1/2"), [["2 1/2", right("2 1/2")], ["2  1/2", right("2 1/2")], ["5/2", right("5/2", "mixed")], ["10/4", right("10/4", "mixed")],
       ["2 2/4", right("2 2/4", "reduce")], ["1 3/2", right("1 3/2", "mixed")], ["2", wrong("2")], ["2 1/3", wrong("2 1/3")], ["21/2", wrong("21/2")], ["0 5/2", null]]],
     [part("answer", "fraction", "3"), [["3", right("3")], ["6/2", right("6/2", "whole")], ["2 2/2", right("2 2/2", "whole")], ["3/1", right("3/1", "whole")], ["03", null], ["3.0", null]]],
     [part("answer", "fraction", "0"), [["0", right("0")], ["0/5", right("0/5", "whole")], ["1/5", wrong("1/5")]]],
-    // a question that teaches the improper form wants it: a mixed or a whole number of the same value is wrong
     [part("answer", "improper-fraction", "11/4"), [["11/4", right("11/4")], ["22/8", right("22/8", "reduce")], ["2 3/4", wrong("2 3/4")], ["11/5", wrong("11/5")], ["eleven/4", null]]],
     [part("answer", "improper-fraction", "7/2"), [["7/2", right("7/2")], ["3 1/2", wrong("3 1/2")], ["3.5", null]]],
-    // a signed number: any minus sign, a space after it and one pair of brackets do not count; the sign itself does
     [part("answer", "signed-number", "-7"), [["-7", right("-7")], ["−7", right("-7")], ["– 7", right("-7")], ["(−7)", right("-7")], ["( -7 )", right("-7")],
       ["7", wrong("7")], ["+7", wrong("7")], ["-8", wrong("-8")], ["-7.0", null], ["--7", null], ["-7/1", null], ["((-7))", null], ["-", null], ["", null]]],
     [part("answer", "signed-number", "12"), [["12", right("12")], ["+12", right("12")], ["(+12)", right("12")], ["-12", wrong("-12")], ["012", right("12")]]],
@@ -200,22 +190,16 @@ describe("itemResult", () => {
   });
 
   it.each([
-    // remainder 0 written: as any other part
     [division("0"), ["right", "right"], "right"], [division("0"), ["right", "wrong"], "wrong"], [division("0"), ["wrong", "right"], "wrong"],
     [division("0"), [null, "right"], null], [division("0"), ["right", null], null],
-    // a remainder other than 0 left blank is no answer
     [division("1"), ["right", "blank"], null], [division("1"), ["wrong", "blank"], "wrong"], [division("1"), ["blank", "blank"], "blank"],
     [division("1"), ["blank", "right"], null], [division("1"), ["right", "right"], "right"], [division("1"), ["right", "wrong"], "wrong"],
     [division("1"), [null, "wrong"], null],
-    // a blank quotient never takes the place of a blank remainder 0 the other way round
     [division("0"), ["blank", "right"], null],
-    // a chain of blanks
     [[part("blank-1", "whole-number", "3"), part("blank-2", "whole-number", "6"), part("blank-3", "whole-number", "9")], ["right", "wrong", "right"], "wrong"],
     [[part("blank-1", "whole-number", "3"), part("blank-2", "whole-number", "6"), part("blank-3", "whole-number", "0")], ["right", "right", "blank"], null],
     [[part("blank-1", "whole-number", "3"), part("blank-2", "whole-number", "6")], ["right", "right"], "right"],
-    // the places of a number
     [[part("tens", "digit", "4"), part("ones", "digit", "0")], ["right", "blank"], null],
-    // a length that is not the parts is no mark
     [division("0"), ["right"], null],
   ] as const)("marks %o with %o as %o", (parts, results, expected) => {
     expect(itemResult(parts, results)).toBe(expected);

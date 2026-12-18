@@ -4,7 +4,6 @@ export const WEBHOOK_MAX_BYTES = 1_048_576;
 export const WEBHOOK_MAX_SPANS = 256;
 export const WEBHOOK_TIMEOUT_MS = 8_000;
 
-/** The entire persistence allowlist. No trace, span, request, user, or metadata objects cross this boundary. */
 export interface ProviderReceipt {
   workspace_id: string;
   generation_id: string;
@@ -28,7 +27,6 @@ const list = (v: unknown): unknown[] => {
   return v;
 };
 
-/** Read only named scalar attributes. Duplicate keys and ambiguous OTLP values are errors. */
 function attributes(v: unknown, allowed: readonly string[]): Map<string, unknown> {
   const result = new Map<string, unknown>();
   for (const item of list(v ?? [])) {
@@ -65,7 +63,6 @@ const number = (v: unknown): number | null => {
   if (typeof v !== "number" && !(typeof v === "string" && /^\d+(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(v))) throw new Error("invalid");
   const n = Number(v);
   if (!Number.isFinite(n) || n < 0 || n >= 1_000_000) throw new Error("invalid");
-  // A tiny nonzero decimal must never become a counted zero.
   if (n === 0 && typeof v === "string" && /[1-9]/.test(v.split(/[eE]/)[0])) throw new Error("invalid");
   return n;
 };
@@ -81,12 +78,7 @@ function same<T>(a: T | null, b: T | null): T | null {
   return a ?? b;
 }
 
-/**
- * Only generation observations carry a response id and generation totals. Provider attempts and timing spans do not.
- * OTLP parentSpanId is not a generation discriminator: a generation can have an external or grouping parent.
- * Never use traceId, spanId, names, or trace.metadata.* as a generation identity or an attribution source.
- * A malformed batch fails before any write; retrying it can never acknowledge only its valid portion.
- */
+// External (OpenRouter OTLP Broadcast): mixes generation spans with provider attempt/timing spans and arbitrary parentSpanId values, so identify billable generations by gen_ai.response.id and usage totals.
 export function parseProviderReceipts(payload: unknown, workspaceId: string): ProviderReceipt[] {
   const workspace = identity(workspaceId);
   const receipts: ProviderReceipt[] = [];
@@ -102,9 +94,7 @@ export function parseProviderReceipts(payload: unknown, workspaceId: string): Pr
         const a = attributes(s.attributes, allowed);
         const id = a.get("gen_ai.response.id");
         const hasCost = a.has("gen_ai.usage.total_cost") || a.has(`${prefix}usage`);
-        // No generation accounting fields: an ordinary wrapper, attempt, or timing span.
         if (id === undefined && !hasCost) continue;
-        // A response id alone cannot distinguish an incomplete generation from an attempt.
         if (!hasCost && !["gen_ai.usage.input_tokens", "gen_ai.usage.output_tokens",
           "gen_ai.usage.prompt_tokens", "gen_ai.usage.completion_tokens"].some((key) => a.has(key))) throw new Error("invalid");
         if (typeof id !== "string" || !/^gen-[a-zA-Z0-9_-]{1,196}$/.test(id)) throw new Error("invalid");
@@ -132,7 +122,7 @@ export function parseProviderReceipts(payload: unknown, workspaceId: string): Pr
 }
 
 export function webhookAuthorized(header: string | null, secret: string): boolean {
-  // Hash both operands to fixed lengths before the constant-time comparison.
+  // External (Node.js crypto): SHA-256 hash both operands to equal 32-byte lengths because timingSafeEqual throws on mismatched lengths and to avoid leaking secret length.
   if (!secret || secret.length < 32 || secret.length > 512) return false;
   const digest = (s: string) => createHash("sha256").update(s).digest();
   return timingSafeEqual(digest(header ?? ""), digest(`Bearer ${secret}`));
@@ -171,7 +161,6 @@ export interface WebhookOptions {
   write: (rows: ProviderReceipt[], signal: AbortSignal) => Promise<void>;
 }
 
-/** Authentication precedes body reads and the database. Only an empty authenticated test skips persistence. */
 export async function receiveProviderUsage(request: Request, options: WebhookOptions): Promise<Response> {
   const response = (status: number) => new Response(null, { status, headers: { "cache-control": "no-store" } });
   if (!options.secret || !options.workspaceId) return response(503);
@@ -181,7 +170,7 @@ export async function receiveProviderUsage(request: Request, options: WebhookOpt
   let rows: ProviderReceipt[];
   try {
     const body: unknown = JSON.parse(await boundedBody(request, signal));
-    // OpenRouter Test Connection uses an empty OTLP export. It must still authenticate and parse.
+    // External (OpenRouter): webhook Test Connection sends an empty OTLP export that must authenticate and succeed.
     if (request.headers.get("x-test-connection") === "true") {
       const o = object(body);
       if (Object.keys(o).some((k) => k !== "resourceSpans") || (o.resourceSpans !== undefined && list(o.resourceSpans).length !== 0)) return response(400);

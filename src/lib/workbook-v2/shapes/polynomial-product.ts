@@ -91,12 +91,6 @@ function item(question: Question) {
   return { question, answer: answerOf(question) };
 }
 
-/**
- * Evaluate the printed factors with independently chosen integer values for their letters.
- * A base-five exponent index keeps monomials distinct through degree four. The coefficient
- * of any one monomial has magnitude at most 9 × 9 × 9, so balanced base-2048 digits recover
- * the signed coefficients without carrying between them.
- */
 function readExpansion(product: string): Answer | null {
   if (!readProduct(product)) return null;
   const letters = [...new Set(product.match(/[a-z]/g))].sort();

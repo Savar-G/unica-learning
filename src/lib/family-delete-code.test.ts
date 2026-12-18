@@ -29,7 +29,6 @@ it("binds a child's code to that child, and cannot use it to delete the family",
 });
 
 function harness(over: Partial<MemoryFamily> = {}, seams: Partial<DeleteCodeSeams> = {}) {
-  // family.time is the database's clock. Asking for a code and checking it use no other clock.
   const family = memoryFamily({ time: 1_000_000, ...over });
   const store = memoryDeleteStore(family);
   const mail: EmailMessage[] = [];
@@ -38,7 +37,6 @@ function harness(over: Partial<MemoryFamily> = {}, seams: Partial<DeleteCodeSeam
   let readDelay = 0;
   const stored = memoryDeleteCodes(family);
   const shared: DeleteCodeSeams = {
-    // The read answers, then the answer takes readDelay to arrive.
     codes: { ...stored, read: async (parent) => { const answer = await stored.read(parent); family.time += readDelay; return answer; } },
     store, configProblem: () => null,
     newCode: () => String(100_000 + ++codes),
@@ -118,7 +116,6 @@ describe("asking for a code", () => {
     expect(h.mail).toHaveLength(6);
   });
   it("answers with the later time when both limits are full, as the next send needs both to have room", async () => {
-    // Three sends, a gap, three more: the hour has room again 60 minutes after the fourth, but the day has none until the first leaves it.
     const day = harness();
     const start = day.now;
     for (const minutes of [0, 1, 2, 61, 62, 63]) { day.at(start + minutes * MINUTE); expect((await day.ask()).ok).toBe(true); }
@@ -129,7 +126,6 @@ describe("asking for a code", () => {
     day.at(start + DELETE_CODE_POLICY.dayMs);
     expect((await day.ask()).ok).toBe(true);
 
-    // The other order: the day has room first, and the hour is the later time.
     const hour = harness();
     const first = hour.now;
     for (const minutes of [0, 60, 120, 1390, 1400, 1410]) { hour.at(first + minutes * MINUTE); expect((await hour.ask()).ok).toBe(true); }
@@ -264,7 +260,6 @@ describe("checking a code", () => {
 });
 
 describe("an app clock that is wrong", () => {
-  // The harness's database clock stays at family.time. Only the app's Date moves.
   const appClockAt = (time: number) => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(time); };
   afterEach(() => { vi.useRealTimers(); });
 

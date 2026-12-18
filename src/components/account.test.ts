@@ -5,7 +5,6 @@ import type { StartState } from "@/lib/assessment";
 import { startWhen, zoneFor } from "@/lib/family-time";
 import { StartTest } from "@/components/account";
 
-// The account page's button for a child's test (#225, spec #181), through the component's public interface.
 const page = (state: StartState, postal: string | null = null, report?: string) =>
   renderToStaticMarkup(createElement(StartTest, { childId: "c1", name: "Asha", state, report, when: startWhen(state, zoneFor(postal)) })).replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").replace(/&#x27;|&apos;/g, "'");
 

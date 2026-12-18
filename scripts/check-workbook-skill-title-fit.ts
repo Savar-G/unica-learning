@@ -1,5 +1,3 @@
-// Print every committed skill title in the real template's font, weight, size and 688 px title column.
-// This is a print job through the existing Chromium print engine. No provider calls or database writes.
 import { mkdir, writeFile } from "node:fs/promises";
 import { BC_CURRICULUM } from "../src/lib/workbook-curriculum";
 import { chromiumPrintEngine } from "../src/lib/print-engine-chromium";

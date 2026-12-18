@@ -3,16 +3,12 @@ import { createHash } from "node:crypto";
 import { constants as fsConstants, existsSync, lstatSync, openSync, readdirSync, readFileSync, closeSync } from "node:fs";
 import { join, resolve } from "node:path";
 
-// Minimum length for free-text markers (sentences, teaching steps, reasons, source transcripts).
 const MIN_TEXT = 16;
 
-// One scanned line, with the checkout path it came from (null when git did not name the path plainly). A folder scan
-// also gives the line number in the file (0 for the line that names the path).
 export interface ScannedLine {
   path: string | null;
   text: string;
   line?: number;
-  // For a blob of the git index or of HEAD: where it was read.
   where?: "index" | "HEAD";
 }
 
@@ -23,7 +19,6 @@ export interface ScannedCheckout {
 
 export const sha12 = (text: string): string => createHash("sha256").update(text).digest("hex").slice(0, 12);
 
-// Reads a regular file without following symlinks. Redacts filename in refusal diagnostics.
 function readFileNoFollow(filePath: string, rel: string, kind: string): { ok: true; text: string } | { ok: false; problem: string } {
   const stat = lstatSync(filePath);
   if (stat.isSymbolicLink()) return { ok: false, problem: `${kind} symlink refused (sha256:${sha12(rel)})` };
@@ -39,7 +34,7 @@ function readFileNoFollow(filePath: string, rel: string, kind: string): { ok: tr
 
 const ESCAPES: Record<string, number> = { a: 7, b: 8, t: 9, n: 10, v: 11, f: 12, r: 13, '"': 34, "\\": 92 };
 
-// A path as git prints it: C-quoted ("a\tb", octal bytes for UTF-8) when it holds an unusual character.
+// External (Git): quotes paths with special or non-ASCII characters using C-quoted octal UTF-8 escapes (core.quotePath).
 export function unquoteGitPath(name: string): string | null {
   if (!name.startsWith('"')) return name;
   if (!name.endsWith('"') || name.length < 2) return null;
@@ -65,8 +60,6 @@ export function unquoteGitPath(name: string): string | null {
   return Buffer.from(bytes).toString("utf8");
 }
 
-// The added lines of a `git diff --unified=0`, each with the path of its file. A header line names the file; every "+"
-// line of a hunk is added text, also one that starts with "+++". A quoted path is unquoted; one that cannot be read is null.
 function addedDiffLines(diff: string): ScannedLine[] {
   const out: ScannedLine[] = [];
   let path: string | null = null;
@@ -76,7 +69,6 @@ function addedDiffLines(diff: string): ScannedLine[] {
       inHunk = false;
       path = null;
     } else if (!inHunk && line.startsWith("+++ ")) {
-      // Git ends the name with a tab when it holds a space.
       const name = unquoteGitPath(line.slice(4).replace(/\t$/, ""));
       path = name !== null && name.startsWith("b/") ? name.slice(2) : null;
     } else if (line.startsWith("@@")) {
@@ -96,13 +88,9 @@ const nulList = (out: string): string[] => out.split("\0").filter(Boolean);
 const textLines = (path: string, text: string, where?: ScannedLine["where"]): ScannedLine[] =>
   text.split("\n").map((t, i) => ({ path, text: t, line: i + 1, ...(where ? { where } : {}) }));
 
-// The binary files of a `git diff --numstat -z` (git prints "-" for their added and deleted counts).
 const binaryPaths = (numstat: string): string[] =>
   nulList(numstat).filter((entry) => entry.startsWith("-\t-\t")).map((entry) => entry.slice(4));
 
-// Scans staged (--cached) and working-tree added paths/lines since `base`, plus untracked paths/contents (no symlinks).
-// A rename counts as a new file (all its lines are added). A binary file is read in full, from the index and from the
-// working tree, because a diff shows none of its text.
 export function scanCheckout(repoRoot: string, base: string): ScannedCheckout {
   const git = gitRunner(repoRoot);
   const start = git("merge-base", base, "HEAD").trim();
@@ -117,7 +105,6 @@ export function scanCheckout(repoRoot: string, base: string): ScannedCheckout {
     try {
       binaryLines.push(...textLines(rel, gitBytes(repoRoot, "cat-file", "blob", `:${rel}`).toString("utf8"), "index"));
     } catch {
-      // Deleted from the index: nothing to read.
     }
   }
   for (const rel of binaryPaths(git("diff", "--no-renames", "--numstat", "-z", start, "--"))) {
@@ -139,14 +126,11 @@ export function scanCheckout(repoRoot: string, base: string): ScannedCheckout {
   };
 }
 
-// One `-z` entry of ls-files or ls-tree: the meta before the first tab, the path (which may hold tabs) after it.
 const splitEntry = (entry: string): [string, string] => {
   const tab = entry.indexOf("\t");
   return [entry.slice(0, tab), entry.slice(tab + 1)];
 };
 
-// Every blob that the git index and HEAD hold under a folder, so that a clean working tree cannot hide a staged or
-// committed file. Each blob is read once; a symlink blob is refused unread.
 export function scanTrackedBlobs(repoRoot: string, rel: string): ScannedCheckout {
   const git = gitRunner(repoRoot);
   const spec = `:(literal)${rel}`;
@@ -160,7 +144,6 @@ export function scanTrackedBlobs(repoRoot: string, rel: string): ScannedCheckout
   try {
     head = git("ls-tree", "-r", "-z", "HEAD", "--", spec);
   } catch {
-    // No commit yet.
   }
   for (const entry of nulList(head)) {
     const [meta, path] = splitEntry(entry);
@@ -183,17 +166,14 @@ export function scanTrackedBlobs(repoRoot: string, rel: string): ScannedCheckout
   return { lines, problems };
 }
 
-// Convenience wrapper returning just the scanned lines (throws on untracked symlinks so callers never treat them as clean).
 export function addedLinesOf(repoRoot: string, base: string): string[] {
   const scanned = scanCheckout(repoRoot, base);
   if (scanned.problems.length > 0) throw new Error(scanned.problems.join("; "));
   return scanned.lines.map((l) => l.text);
 }
 
-// True when a checkout path is the folder `dir` (relative to the checkout) or inside it.
 export const isPathUnder = (path: string | null, dir: string): boolean => path !== null && (path === dir || path.startsWith(`${dir}/`));
 
-// Every line of every file in a folder of the checkout (tracked or not), whatever the base commit. Refuses links.
 export function scanFolder(repoRoot: string, rel: string): ScannedCheckout {
   const lines: ScannedLine[] = [];
   const problems: string[] = [];
@@ -217,7 +197,6 @@ export interface LeakMarker {
   category: "private_dir" | "source_key" | "source_ref" | "title" | "private_text" | "private_phrase" | "printed_math";
 }
 
-// Phrases are short private texts (such as the spoken captions of a worked table) matched as whole words.
 export function markersOf(
   privateDirs: string | readonly string[],
   source: string,
@@ -272,8 +251,6 @@ function hasWholeWordMatch(haystack: string, needle: string): boolean {
   return false;
 }
 
-// Distinguishes confirmed matches (private paths, refs, exact source tokens, long private sentences, or whole-word titles)
-// from heuristic matches (short titles appearing only inside another identifier), without exposing raw private text.
 export function findLeaks(lines: readonly string[], markers: readonly LeakMarker[]): LeakHit[] {
   const lower = markers.map((m) => m.text.toLowerCase());
   const hits: LeakHit[] = [];
@@ -313,7 +290,6 @@ export function findLeaks(lines: readonly string[], markers: readonly LeakMarker
   return hits;
 }
 
-// Files and folders that other users of the computer can read.
 export function openModes(dir: string): string[] {
   const out: string[] = [];
   const walk = (path: string): void => {

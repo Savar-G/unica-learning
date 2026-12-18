@@ -1,13 +1,8 @@
-// Level 3 (BC grade 3) for the grades 3-5 bank: stage 1 for grade 3, and the "down" form for grade 4. These add to the
-// grades 1-2 bank's level 3 templates (see ./index.ts), and bring the first fractions.
-// Standards: curriculum map, section 1 (3.1-3.14); example items: section 3, grade 3. Province tags: see ./index.ts.
 import { cap, count, draw, NAMES, wrong, type TaggedTemplate } from "../kit";
 import { drawChoices, frac, parts, sayFrac, typedWrong } from "./say";
 
-/** Adds column by column and drops every carry (O3). */
 const noCarry = (a: number, b: number) => [100, 10, 1].reduce((s, p) => s + (((Math.floor(a / p) % 10) + (Math.floor(b / p) % 10)) % 10) * p, 0);
 
-/** A whole cut into equal parts: what is cut, and what one part is called. */
 const WHOLES = [
   { whole: "pizza", part: "slice" },
   { whole: "cake", part: "piece" },
@@ -17,18 +12,14 @@ const WHOLES = [
   { whole: "garden", part: "bed" },
 ] as const;
 
-/** Denominators within the Ontario grade 3 fair-share range. */
 const DENS = [3, 4, 5, 6, 8, 10];
 
 export const LEVEL_3: readonly TaggedTemplate[] = [
-  // ---------- Number ----------
   {
-    // Skip-counting from any start, across a hundred (3.1: "698, 699, 700, 701").
     id: "g35-3-skip-count",
     strand: "N", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: false, standard: "3.1",
     fill(rng) {
       const step = rng.pick([4, 5, 25, 50, 100]), back = rng.int(0, 1) === 1;
-      // Five terms between 100 and 999 that cross a hundred.
       const start = draw(
         rng,
         (r) => r.int(100, 999),
@@ -49,7 +40,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Compare and order to 1000 (3.1), with numbers made from the same three digits.
     id: "g35-3-order-numbers",
     strand: "N", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "3.1",
     fill(rng) {
@@ -63,7 +53,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
         },
         (nums) => {
           const list = (order: number[]) => order.join(", ");
-          // Least to greatest, or greatest to least (#187: the ask varies); each error keeps the asked direction.
           const by = (key: (n: number) => number) => [...nums].sort((a, b) => (up ? 1 : -1) * (key(a) - key(b) || a - b));
           return {
             answer: list(by((n) => n)),
@@ -85,7 +74,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Multiplication as an array (3.5). WNCP grade 3 multiplies to 5 x 5, so the factors stay at 5 or less.
     id: "g35-3-array",
     strand: "O", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.5",
     fill(rng) {
@@ -102,7 +90,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Division as grouping (3.5: "division as sharing, grouping"); 3-share-equally is the sharing kind.
     id: "g35-3-groups-of",
     strand: "O", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.5",
     fill(rng) {
@@ -119,7 +106,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Adding to 1000 in a story (3.3), with a carry.
     id: "g35-3-story-add",
     strand: "O", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.3",
     fill(rng) {
@@ -144,9 +130,7 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Fractions ----------
   {
-    // Part of a region (3.2; map, grade 3: Maria eats 3 of 8 slices).
     id: "g35-3-fraction-eaten",
     strand: "F", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: true, standard: "3.2",
     fill(rng) {
@@ -170,7 +154,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The part that is left (3.2).
     id: "g35-3-fraction-left",
     strand: "F", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: true, standard: "3.2",
     fill(rng) {
@@ -194,8 +177,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // AB3: outcome CLrkTvQMl0Oj1FGsDZHeJQ, skill h7H96GzZikyeHHY9OLVcaQ names whole-quantity fractions through twelfths.
-    // SK, MB and ON retain grade 4. This naming outcome does not settle the grade suitability of every distractor.
     id: "g35-3-fraction-of-set",
     strand: "F", grades: { BC: 3, AB: 3, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: false, standard: "3.2",
     fill(rng) {
@@ -219,7 +200,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Fraction parts are equal shares (3.2; misconception F3).
     id: "g35-3-equal-parts",
     strand: "F", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "3.2",
     fill(rng) {
@@ -240,9 +220,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A fraction on a number line from 0 to 1 (3.2: "linear model"; misconception F5). WNCP and ON put fractions on a
-    // number line later than grade 3 (unsure), so they get 4.
-    // AB grade 3 relates a fraction less than one to its position on the number line.
     id: "g35-3-fraction-number-line",
     strand: "F", grades: { BC: 3, AB: 3, SK: 4, MB: 4, ON: 4 }, format: "choice", whiteboard: true, standard: "3.2",
     fill(rng) {
@@ -264,8 +241,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A unit fraction of a set, by sharing (3.2: "parts of a set", "equal partitioning"). Set model: WNCP grade 4.
-    // AB grade 3: fractions of a whole quantity (skill h7H96GzZikyeHHY9OLVcaQ), with equal-group division.
     id: "g35-3-fraction-of-amount",
     strand: "F", grades: { BC: 3, AB: 3, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "3.2",
     fill(rng) {
@@ -283,7 +258,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The whole as a fraction (3.2).
     id: "g35-3-whole-as-fraction",
     strand: "F", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "3.2",
     fill(rng) {
@@ -299,7 +273,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // What is left, from a fraction (3.2: "pictorial models connected to symbols").
     id: "g35-3-fraction-rest",
     strand: "F", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: true, standard: "3.2",
     fill(rng) {
@@ -323,7 +296,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A unit fraction of a region (3.2).
     id: "g35-3-unit-fraction",
     strand: "F", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "3.2",
     fill(rng) {
@@ -344,7 +316,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A fraction in words (3.2). The choices are words, so a voice reads them well.
     id: "g35-3-fraction-words",
     strand: "F", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "3.2",
     fill(rng) {
@@ -367,7 +338,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A fraction of a bar in rows (3.2: "parts of a region").
     id: "g35-3-bar-rows",
     strand: "F", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: true, standard: "3.2",
     fill(rng) {
@@ -395,7 +365,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // How many more parts make a whole (3.2: "fractions are numbers that represent an amount").
     id: "g35-3-make-a-whole",
     strand: "F", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.2",
     fill(rng) {
@@ -412,9 +381,7 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Patterns and algebra ----------
   {
-    // A missing term in an increasing or decreasing pattern (3.6).
     id: "g35-3-missing-middle",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: false, standard: "3.6",
     fill(rng) {
@@ -432,9 +399,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A doubling pattern (3.6: "generalize what makes the pattern change (doubling, adding 2)"). WNCP and ON grade 3
-    // patterns may stay with adding, so the others get 4.
-    // ON3 C1.1 names repeated multiplication in patterns.
     id: "g35-3-doubling",
     strand: "A", grades: { BC: 3, AB: 4, SK: 4, MB: 4, ON: 3 }, format: "number", whiteboard: false, standard: "3.6",
     fill(rng) {
@@ -451,7 +415,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A start-unknown story (3.8; misconception A4).
     id: "g35-3-start-unknown-story",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.8",
     fill(rng) {
@@ -485,7 +448,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Two equal unknowns (3.8: "even and odd numbers with an unknown").
     id: "g35-3-double-unknown",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.8",
     fill(rng) {
@@ -500,7 +462,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A change unknown in subtraction (3.8: "12 + n = 20").
     id: "g35-3-subtract-unknown",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "3.8",
     fill(rng) {
@@ -515,7 +476,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Use a pattern rule given in words (3.7: "describe the pattern rule ... using words and numbers").
     id: "g35-3-rule-in-words",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: false, standard: "3.7",
     fill(rng) {
@@ -537,8 +497,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Choose the number sentence for a story (3.8: start unknown). Writing a story as an equation is WNCP grade 4
-    // (unsure), so the others get 4.
     id: "g35-3-number-sentence",
     strand: "A", grades: { BC: 3, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "choice", whiteboard: false, standard: "3.8",
     fill(rng) {
@@ -564,10 +522,7 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Shapes, measurement and data ----------
   {
-    // Capacity units (3.9: mL, L). WNCP relates mL and L in grade 5, so SK, MB and AB get 5; ON is unsure, so 4.
-    // AB current K-6 has no litre or millilitre outcome, so AB children in this bank never meet it.
     id: "g35-3-capacity-unit",
     strand: "MG", grades: { BC: 3, AB: 8, SK: 5, MB: 5, ON: 4 }, format: "choice", whiteboard: false, standard: "3.9",
     fill(rng) {
@@ -590,8 +545,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Name a solid from its faces (3.11: "identify 3D objects by 2D faces, edges, vertices").
-    // AB MAT2-OI3-GQ1-LO1-KO1-SP relates the faces of 3-D shapes to 2-D shapes.
     id: "g35-3-solid-from-faces",
     strand: "MG", grades: { BC: 3, AB: 2, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: false, standard: "3.11",
     fill(rng) {
@@ -613,8 +566,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Mass referents (3.9: "estimate with referents"; g, kg).
-    // Grams and kilograms: ON4 E2.1. AB current K-6 has no standard mass unit, so AB children in this bank never meet it.
     id: "g35-3-mass-referent",
     strand: "MG", grades: { BC: 3, AB: 8, SK: 3, MB: 3, ON: 4 }, format: "choice", whiteboard: false, standard: "3.9",
     fill(rng) {
@@ -634,8 +585,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Read a tally (3.12: charts and tables). The tally is described in words: tally glyphs read badly.
-    // AB grade 2 records data with tally marks; ON1 D1.1 organizes data in tally tables.
     id: "g35-3-tally",
     strand: "DP", grades: { BC: 3, AB: 2, SK: 3, MB: 3, ON: 1 }, format: "number", whiteboard: false, standard: "3.12",
     fill(rng) {
@@ -652,8 +601,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Most and least likely (3.13). WNCP compares likelihood in grade 5.
-    // AB: likelihood first in grade 6 (MAT6-OI8-GQ1-LO1-KO2-SP).
     id: "g35-3-most-least-likely",
     strand: "DP", grades: { BC: 3, AB: 6, SK: 5, MB: 5, ON: 3 }, format: "choice", whiteboard: false, standard: "3.13",
     fill(rng) {
@@ -677,8 +624,6 @@ export const LEVEL_3: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Certain, likely, unlikely, impossible (3.13; misconception D6). WNCP describes likelihood in grade 5.
-    // AB: likelihood first in grade 6 (MAT6-OI8-GQ1-LO1-KO2-SP).
     id: "g35-3-likelihood-words",
     strand: "DP", grades: { BC: 3, AB: 6, SK: 5, MB: 5, ON: 3 }, format: "choice", whiteboard: false, standard: "3.13",
     fill(rng) {

@@ -1,7 +1,3 @@
-// Renders sample books with the workbook templates (#310) and writes page images for review:
-//   node scripts/render-workbook-templates.mjs <folder> [U2,U6,U12,U22 ...] [--test U12] [--overflow]
-// One PNG per page type and level (<level>-<book page>-<type>.png), the PDF of each book, and with --overflow one
-// deliberately overflowing page with its failure drawn on it. Uses the local Chromium (src/lib/print-engine-chromium.ts).
 import { mkdir, writeFile } from "node:fs/promises";
 import { chromiumPrintEngine } from "../src/lib/print-engine-chromium";
 import { proofPages, renderWorkbook, type WorkbookDraft } from "../src/lib/workbook-render";
@@ -58,7 +54,6 @@ for (const level of tests) {
   await one(`${level}-test-book`, book.draft, book.omissions);
 }
 if (flags.has("--overflow")) {
-  // A practice page given more questions than its On your own slot holds, past the content area.
   const book = sampleBook({ level: "U12", workbookId: ids(++n), childId: CHILD, child: "Mateo", number: 2 });
   const page = book.draft.pages.find((p) => p.type === "practice")!;
   const content = page.content!;

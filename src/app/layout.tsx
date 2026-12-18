@@ -23,7 +23,6 @@ const switzer = localFont({
 const kid = Gochi_Hand({ weight: "400", subsets: ["latin"], variable: "--font-kid", display: "swap", preload: false });
 const pen = Caveat({ weight: "600", subsets: ["latin"], variable: "--font-pen", display: "swap", preload: false });
 
-// Warm look (D-034).
 const geist = Geist({ subsets: ["latin"], variable: "--font-geist", display: "swap" });
 const geistMono = Geist_Mono({ subsets: ["latin"], variable: "--font-geist-mono", display: "swap", preload: false });
 
@@ -35,7 +34,6 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en-CA" suppressHydrationWarning className={`${zodiak.variable} ${switzer.variable} ${kid.variable} ${pen.variable} ${geist.variable} ${geistMono.variable}`}>
       <head>
-        {/* Reveal animations only hide content once JavaScript is running. */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
       </head>
       <body>

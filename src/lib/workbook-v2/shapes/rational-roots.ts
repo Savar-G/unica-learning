@@ -33,7 +33,6 @@ export const rationalRoots: Shape<Limits, Question> = {
     if (!m) return null;
     const coefficient = Number(m[1]), scale = Number(m[2]);
     for (let d = bounds.min; d <= bounds.max; d++) {
-      // Clearing the denominator after substituting either root gives this equality.
       if (coefficient === scale * d ** 2) {
         const roots = [-1, 1].map(numerator => `${numerator}/${d}`);
         return {

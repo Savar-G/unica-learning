@@ -22,21 +22,9 @@ import { loadReportInputs, type ReportReader } from "@/lib/report-loading";
 import { staleLearnerProfile, WORKBOOK_LEARNER_DERIVED_VERSION } from "@/lib/workbook-profile-freshness";
 export { WORKBOOK_LEARNER_DERIVED_VERSION } from "@/lib/workbook-profile-freshness";
 
-// The child profile's rebuild (src/lib/child-profile.ts, #303) on the server, with the secret key. The report job
-// calls it last, after a finished test's profile and its AI parts are stored; the learning card's route calls it after
-// the test's profile is built again with the new answers. Later, the steps that write call and marking events call it.
-// #304: with the AI client's switch on (PROFILE_OPENROUTER_API_KEY), the rebuild adds the AI findings after the facts. The AI
-// reads each event's question from the trusted question data (R355-1): a workbook question from the workbook store, an
-// assessment question from the stored test through the assessment adapter.
-
-/**
- * Rebuilds the child's profile. Never throws: a failure is logged, and the next rebuild carries what this one missed.
- * Null without the secret key or on a failure. `seams`: tests give the in-memory ones (src/lib/child-profile-memory.ts).
- */
 export async function rebuildChildProfileNow(childId: string, seams?: ChildProfileSeams): Promise<RebuildResult | null> {
   let db = seams;
   if (!db) {
-    // Existing server callers may omit the seams. This fallback never imports cookie-based session auth.
     const key = process.env.SUPABASE_SECRET_KEY;
     if (!key) return null;
     const admin = createClient<Database>(SUPABASE_URL, key, { auth: { persistSession: false, autoRefreshToken: false } });
@@ -48,7 +36,6 @@ export async function rebuildChildProfileNow(childId: string, seams?: ChildProfi
   try {
     const result = await rebuildChildProfile(childId, db);
     if (!result.built && result.reason !== "nothing_to_build") console.info("[child profile] not built", childId, JSON.stringify(result));
-    // What the findings' checks dropped: index, standard and rule, never the AI's text.
     if (result.built && !["off", "no_events", "stored"].includes(result.findings.outcome)) console.info("[child profile] findings not stored", childId, JSON.stringify(result.findings));
     else if (result.built && result.findings.outcome === "stored" && result.findings.dropped.length) console.info("[child profile] findings dropped", childId, JSON.stringify(result.findings.dropped));
     return result;
@@ -58,11 +45,6 @@ export async function rebuildChildProfileNow(childId: string, seams?: ChildProfi
   }
 }
 
-/**
- * The workbook's learner rebuild takes every dependency explicitly. The existing server entry in learner-profile.ts
- * imports cookie-based auth even when given seams, so the standalone worker cannot import that entry.
- * Keep the same facts-first save, normal AI writer and compare-and-set rule.
- */
 export async function rebuildWorkbookLearnerProfile(assessmentId: string, db: {
   reader: ReportReader; store: LearnerProfileStore; ai: AiClient | null;
 }): Promise<LearnerProfile | null> {
@@ -89,14 +71,12 @@ export async function rebuildWorkbookLearnerProfile(assessmentId: string, db: {
   return await db.store.saveAi({ ...owned, profile }, buildId) ? profile : facts;
 }
 
-/** Reads of the latest finished BC-scored test, and the two profile builds, for a new workbook plan. */
 export interface WorkbookProfileSeams {
   latestFinishedBc(childId: string): Promise<{ assessmentId: string; completedAt: string | null; schemaVersion: number | null; profile: unknown } | null>;
   rebuildLearner(assessmentId: string): Promise<LearnerProfile | null>;
   child: ChildProfileSeams;
 }
 
-/** P2: called only when a run plans. A failed build or read must not give a child with a test a generic book. */
 export async function prepareChildProfileForWorkbook(childId: string, seams: WorkbookProfileSeams): Promise<
   { ok: true; profile: Awaited<ReturnType<typeof readChildProfile>> } | { ok: false }
 > {
@@ -108,7 +88,6 @@ export async function prepareChildProfileForWorkbook(childId: string, seams: Wor
     }
     const built = await rebuildChildProfileNow(childId, seams.child);
     const profile = await readChildProfile(seams.child.profiles, childId);
-    // Recheck after both the build and the profile read. A test may have finished since the first read returned null.
     const after = await seams.latestFinishedBc(childId);
     if (after) {
       const assessment = profile?.profile.assessment;
@@ -118,7 +97,6 @@ export async function prepareChildProfileForWorkbook(childId: string, seams: Wor
       if (assessment.assessmentId !== after.assessmentId && !later) return { ok: false };
     }
     if (WORKBOOK_COUNTS_CALL_EVENTS || !profile) return { ok: true, profile };
-    // Read a consistent source snapshot. Never save this workbook-only view.
     const before = await seams.child.profiles.current(childId);
     if (!before || before.revision !== profile.revision || before.builtAt !== profile.builtAt) return { ok: false };
     const raw = await learningEvents(seams.child.events).read(childId, { from: "2000-01-01T00:00:00.000Z", to: "9999-01-01T00:00:00.000Z" });
@@ -142,7 +120,6 @@ export async function prepareChildProfileForWorkbook(childId: string, seams: Wor
   }
 }
 
-/** The same secret-key client and normal AI switches on the site and the Mac worker. No read or write until called. */
 export function workbookProfileBuilder(admin: SupabaseClient<Database>, env: Record<string, string | undefined> = process.env) {
   const profiles = childProfileStore(admin);
   const tests = assessmentQuestionReader(admin);

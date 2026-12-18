@@ -8,8 +8,6 @@ const directory = "supabase/tests/";
 const read = (root, file) => readFileSync(join(root, file), "utf8");
 const valid = (file, fixture) => /^[a-zA-Z0-9_-]+\.(sql|[cm]js)$/.test(file) && ["first-book", "checkout"].includes(fixture);
 
-// Previously unregistered probes include hosted-only scripts. Never run them by discovery.
-// A test can be retired with its file, but a surviving test cannot lose its registration.
 export function checkDatabaseTests(root, base) {
   if (!base) return [];
   const git = (...args) => execFileSync("git", args, { cwd: root, encoding: "utf8" });
@@ -32,7 +30,6 @@ export function checkDatabaseTests(root, base) {
   return violations;
 }
 
-// The caller supplies only clients in the disposable PostgreSQL cluster.
 export async function runDatabaseTests({ checkout, firstBook, migration, checkoutRace }) {
   const root = fileURLToPath(new URL("../", import.meta.url));
   const tests = JSON.parse(read(root, registry));

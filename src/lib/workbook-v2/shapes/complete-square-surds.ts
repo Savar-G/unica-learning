@@ -68,7 +68,6 @@ export const completeSquareSurds: Shape<Limits, Question> = {
         !Number.isInteger(constant) || constant < 1 || constant > bounds.constant.max) return null;
     const form = divisor === 1 ? "monic" : "divide-first";
     const shift = divisor === 1 ? halfLinear : -halfLinear;
-    // Reconstruct the squared offset from the coefficients read from the page.
     const offset = Number(read[3]) / divisor + shift * shift;
     const computed = quadraticSurdAnswer(`${shift}±√${offset}`);
     return computed ? { question: { form, halfLinear, constant }, answer: key(computed.value) } : null;

@@ -1,7 +1,3 @@
-// Offline title authoring on Savar's Claude subscription. Never imported by the site.
-// node scripts/generate-workbook-skill-titles.mjs [--check] [--fresh]
-// --check reads the committed data and writes the review list without calling Claude.
-// Default: resume matching batches from /tmp/ui-review/skill-title-generation.json.
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";

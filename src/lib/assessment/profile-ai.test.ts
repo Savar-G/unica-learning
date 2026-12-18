@@ -27,11 +27,6 @@ import {
 } from "@/lib/assessment";
 import { MAIN_REJECTED_UNTESTED } from "./untested-wordings";
 
-// The AI's interpretation of the learner profile (#197, spec #181), through the assessment core's public interface: what
-// the AI reads (the profile facts, the skill-map neighbours, the misconception descriptions), and the checks its JSON
-// output passes before any of it is kept. A child takes a whole test through the session, as in the profile's tests.
-
-/** A whole test of a grade 4 child in BC (or of another grade), answered by `respond`, with the quick facts when given. */
 function profileOf(respond: (q: Question) => string, grade: Grade = 4, facts: FactsSession | null = null): LearnerProfile {
   let session = createSession({ grade, province: "BC" }, 101);
   for (let q = nextQuestion(session); q; q = nextQuestion(session)) {
@@ -44,30 +39,25 @@ function profileOf(respond: (q: Question) => string, grade: Grade = 4, facts: Fa
   }));
   return learnerProfile({ placement: finish(session, facts, "no"), answers, help: "no", learning: null })!;
 }
-/** A quick facts section with 10 facts right, 2 seconds each: quick and secure. */
 function factsOf(grade: Grade): FactsSession {
   let facts = createFacts({ grade, province: "BC" }, 5);
   facts.facts.slice(0, 10).forEach((f, i) => { facts = submitFact(facts, { factId: f.id, response: String(f.answer), atMs: (i + 1) * 2000, browserMs: 2000 }); });
   return facts;
 }
 const STANDARD = new Map(BANKS["3-5"].map((t) => [t.id, t.standard]));
-/** Three grade 4 standards: the struggling child gives a coded wrong answer on their questions, and knows the rest to grade 4. */
 const WEAK = new Set(["4.1", "4.3", "4.11"]);
 const struggling = profileOf((q) => (WEAK.has(STANDARD.get(q.templateId)!) ? q.wrong[0]?.value ?? "no idea" : q.level <= 4 ? q.answer : "no idea"));
 const onGrade = profileOf((q) => (q.level <= 4 ? q.answer : "no idea"));
 
-/** The BC standards whose skills a standard's skills need directly, other than itself. */
 const prerequisitesOf = (code: string) => {
   const owner = new Map(BC_SKILL_MAP.standards.flatMap((s) => s.skills.map((k) => [k.id, s.code] as const)));
   const standard = BC_SKILL_MAP.standards.find((s) => s.code === code)!;
   return [...new Set(standard.skills.flatMap((k) => k.requires.map((r) => owner.get(r)!)))].filter((c) => c !== code);
 };
 const secure = (p: LearnerProfile) => new Set(p.strengths.map((s) => s.code));
-/** A standard the child has not shown, with a prerequisite standard that is not secure in the test. */
 const notReady = (p: LearnerProfile) =>
   BC_SKILL_MAP.standards.find((s) => s.grade === 5 && !secure(p).has(s.code) && prerequisitesOf(s.code).some((c) => !secure(p).has(c)))!.code;
 
-/** Output that passes every check, for a profile: a cause and a way to help for each struggle, from the facts' words. */
 function goodOutput(p: LearnerProfile) {
   const facts = profileAiFacts(p);
   const ready = facts.next_challenge_candidates.map((c) => c.code);
@@ -91,16 +81,13 @@ describe("what the AI reads", () => {
     expect(struggling.struggles.length).toBeGreaterThan(0);
     const facts = profileAiFacts(struggling);
     expect(facts.child).toBe(REPORT_TEXT_NAME);
-    // The profile without the untested standards (#245).
     const { earlySigns, checkNext } = struggling.unknowns;
     expect(facts.profile).toEqual({ ...struggling, unknowns: { earlySigns, checkNext: checkNext.filter((s) => s.reason === "confirm-struggle") } });
 
-    // Each misconception of the struggles, in plain words.
     const ids = [...new Set(struggling.struggles.flatMap((s) => s.misconceptions))];
     expect(ids.length).toBeGreaterThan(0);
     expect(facts.misconceptions).toEqual(Object.fromEntries(ids.map((id) => [id, MISCONCEPTIONS[id as MisconceptionId].description])));
 
-    // Each struggle's skills, with the skills they need and the child's result on each needed skill's standard.
     const results = new Map(struggling.standards.map((s) => [s.code, s.status as string]));
     expect(facts.struggle_skills.map((s) => s.code)).toEqual(struggling.struggles.map((s) => s.code));
     for (const s of facts.struggle_skills) {
@@ -110,7 +97,6 @@ describe("what the AI reads", () => {
         const owner = BC_SKILL_MAP.standards.find((x) => x.skills.some((y) => y.id === k.requires[0]?.id));
         if (!k.requires.length) continue;
         expect(k.requires[0]).toMatchObject({ standard: owner!.code });
-        // #245: a result only when the test measured it; never a "not tested" label.
         expect(k.requires[0].result).toBe(results.get(owner!.code));
       }
     }
@@ -160,8 +146,6 @@ describe("what the AI reads", () => {
 });
 
 describe("what the AI reads about the quick facts (#242)", () => {
-  // Grade 5: the facts round asks addition and subtraction facts to 20 and multiplication facts for 2, 3, 4, 5 and 10.
-  // Equivalent fractions (5.3) needs the grade 4 multiplication facts (4.8), which no grade 5 question asks.
   const FACTS_5 = ["2.3", "3.4", "4.7", "4.8", "5.8", "5.9"];
   const weak = (q: Question) => (STANDARD_5.get(q.templateId) === "5.3" ? q.wrong[0]?.value ?? "no idea" : q.level <= 5 ? q.answer : "no idea");
   const STANDARD_5 = new Map(Object.values(BANKS).flat().map((t) => [t.id, t.standard]));
@@ -170,19 +154,15 @@ describe("what the AI reads about the quick facts (#242)", () => {
 
   it("a needed skill reads as tested in the quick facts round only when the round asked facts of that skill", () => {
     const facts = factsOf(5);
-    // The grade 5 round asks multiplication facts, and no division facts.
     expect(facts.facts.some((f) => f.op === "×")).toBe(true);
     expect(facts.facts.some((f) => f.op === "÷")).toBe(false);
     const resultOf = (p: LearnerProfile) => new Map(factsNeeded(p).map((r) => [r.id, r.result]));
-    // 5.3 needs the multiplication facts and the division facts of 4.8, which no grade 5 question asks: no result (#245).
     expect(resultOf(profileOf(weak, 5))).toEqual(new Map([["4.8-multiplication-facts", undefined], ["4.8-division-facts", undefined]]));
     expect(resultOf(profileOf(weak, 5, facts))).toEqual(new Map([["4.8-multiplication-facts", "tested in the quick facts round"], ["4.8-division-facts", undefined]]));
   });
 
   it("a next challenge candidate has a result only when questions measured it, and names the skills of it the quick facts round asked", () => {
     const asked = new Set(factsSkills(FACTS_BY_GRADE[5]));
-    // A grade 4 child who knows grade 4, with 4.8 secure as if questions had asked it, and the grade 5 round: 5.9
-    // (recall the multiplication facts, multiply by annexing zeros, the distributive property) is ready.
     const p = profileOf((q) => (q.level <= 4 ? q.answer : "no idea"), 4, factsOf(5));
     const ready = { ...p, strengths: [...p.strengths, { ...p.strengths[0], code: "4.8" }] };
     const candidates = profileAiFacts(ready).next_challenge_candidates;
@@ -345,13 +325,11 @@ describe("the AI output's checks", () => {
     expect(check.ok && check.dropped.map((d) => [d.code, d.problem])).toEqual([
       [strength, "already-secure"], ["9.99", "unknown-standard"], [noPrerequisite, "no-prerequisite"], [ready, "repeated"],
     ]);
-    // Every challenge dropped: no next challenge part.
     const none = checkProfileAi(struggling, { ...out, next_challenge: [strength] }, "m");
     expect(none.ok && none.ai.nextChallenge).toBeUndefined();
   });
 
   it("drops a next challenge that is a struggle, even with every prerequisite secure: a struggle is practise", () => {
-    // Knows grade 3 and gives a coded wrong answer at grade 4: struggles whose grade 3 prerequisites are secure.
     const behind = profileOf((q) => (q.level <= 3 ? q.answer : q.wrong[0]?.value ?? "no idea"));
     const struggle = behind.struggles.find((s) => prerequisitesOf(s.code).length > 0 && prerequisitesOf(s.code).every((c) => secure(behind).has(c)))!.code;
     expect(profileAiFacts(behind).next_challenge_candidates.map((c) => c.code)).not.toContain(struggle);
@@ -390,14 +368,12 @@ describe("the AI output's checks", () => {
   });
 
   it("keeps a number in AI text when it is in the facts: the child's own answer and the question", () => {
-    // A wrong answer with numbers only, so the text is about numbers and nothing else.
     const plain = /^\d+$/;
     const s = struggling.struggles.find((x) => x.wrong.some((w) => plain.test(w.response) && plain.test(w.rightAnswer) && /\d/.test(w.prompt)))!;
     const w = s.wrong.find((x) => plain.test(x.response) && plain.test(x.rightAnswer) && /\d/.test(x.prompt))!;
     const text = `Answered ${w.response} where ${w.rightAnswer} was right, with ${w.prompt.match(/\d{1,3}(?:,\d{3})+|\d+/g)!.join(" and ")} in the question.`;
     const check = checkProfileAi(struggling, { ...goodOutput(struggling), struggles: [{ code: s.code, likely_cause: text, how_to_help: "Practise with objects first." }] }, "m");
     expect(check.ok && check.ai.likelyCauses?.value).toEqual({ [s.code]: text });
-    // The same text with a number the facts do not hold is dropped.
     const off = checkProfileAi(struggling, { ...goodOutput(struggling), struggles: [{ code: s.code, likely_cause: `${text} Then 9999.`, how_to_help: "Practise." }] }, "m");
     expect(off.ok && off.ai.likelyCauses).toBeUndefined();
   });
@@ -432,7 +408,6 @@ describe("the AI output's checks", () => {
     const untested = onGrade.unknowns.untested.map((s) => s.code);
     expect(untested.length).toBeGreaterThan(0);
     const facts = profileAiFacts(onGrade);
-    // Every standard of the school grade, by code and words, with no result: the same for a tested one and an untested one.
     expect(facts.school_grade_standards).toEqual(BC_SKILL_MAP.standards.filter((s) => s.grade === 4).map((s) => ({ code: s.code, text: s.text })));
     const out = goodOutput(onGrade);
     const plan = { ...out.workbook_plan, review: { percent: 20, standards: [untested[0]] }, practise: { percent: 60, standards: untested } };

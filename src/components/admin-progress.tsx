@@ -1,17 +1,11 @@
 "use client";
-// Live test progress on the admin pages (admin-progress.ts): a small cell for the families table and a panel for the
-// family drawer and the test page. One poll per page for every test on it: a POST to /api/admin/progress, every POLL_MS, only while
-// the tab is visible and a test on the page is still open. The child's test page is not touched by any of this.
 import { useEffect, useSyncExternalStore } from "react";
 import type { ProgressSnapshot, TestProgress } from "@/lib/admin-progress";
 import "./admin-progress.css";
 
 const POLL_MS = 5000;
-/** A child the server saw within this time counts as active now. */
 const ACTIVE_MS = 3 * 60_000;
 
-// One store per page: the tests on screen, the newest answer, and one timer. A test the server no longer returns (a
-// deleted family) is kept as null, so the page drops it and stops asking.
 type Snapshot = { now: string; tests: Record<string, TestProgress | null> };
 const watched = new Map<string, number>();
 const listeners = new Set<() => void>();
@@ -22,7 +16,6 @@ let busy = false;
 const emit = () => listeners.forEach((l) => l());
 const anyOpen = () => [...watched.keys()].some((id) => (id in snapshot.tests ? snapshot.tests[id]?.open === true : true));
 
-/** Takes the server's first answer, rendered with the page: all of it when newer, else only the tests the store lacks. */
 function seed(s: ProgressSnapshot) {
   const newer = Date.parse(s.now) > Date.parse(snapshot.now);
   const missing = Object.entries(s.tests).filter(([id]) => !(id in snapshot.tests));
@@ -36,16 +29,12 @@ function stop() {
   timer = null;
 }
 
-/** Asks now. Any pending timer is cancelled first, so there is only ever one chain of polls. */
 async function poll() {
   stop();
   if (busy || watched.size === 0 || document.visibilityState !== "visible" || !anyOpen()) return;
   busy = true;
   try {
-    // Only tests that can still change: a finished or closed test stays as it is.
     const ids = [...watched.keys()].filter((id) => !(id in snapshot.tests) || snapshot.tests[id]?.open === true);
-    // In the body, not the address: up to PROGRESS_MAX ids would make a request URL too long, and a refused poll would
-    // stop the updates with no sign.
     const res = await fetch("/api/admin/progress", { method: "POST", cache: "no-store", headers: { "content-type": "application/json" }, body: JSON.stringify({ ids }) });
     if (res.ok) {
       const next = (await res.json()) as ProgressSnapshot;
@@ -53,7 +42,6 @@ async function poll() {
       emit();
     }
   } catch {
-    // A lost poll waits for the next one.
   } finally {
     busy = false;
     schedule();
@@ -89,18 +77,15 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l);
 };
 
-/** The test's newest progress and the server's time of it. `live` false (demo data) shows the first answer only. */
 function useProgress(id: string, initial: ProgressSnapshot, live: boolean): { p: TestProgress | null | undefined; now: string } {
   const s = useSyncExternalStore<Snapshot>(subscribe, () => snapshot, () => initial);
   useEffect(() => {
     seed(initial);
   }, [initial]);
   useEffect(() => (live ? watch(id) : undefined), [id, live]);
-  // The store, once it is newer than the page and knows the test (null: the server no longer has it); else the page's.
   return Date.parse(s.now) >= Date.parse(initial.now) && id in s.tests ? { p: s.tests[id], now: s.now } : { p: initial.tests[id], now: initial.now };
 }
 
-/** "4 min", "2 h", "35 s". */
 function span(fromIso: string, nowIso: string): string {
   const s = Math.max(0, Math.round((Date.parse(nowIso) - Date.parse(fromIso)) / 1000));
   if (s < 60) return `${s} s`;
@@ -112,7 +97,6 @@ function span(fromIso: string, nowIso: string): string {
 
 const activeNow = (p: TestProgress, now: string) => p.open && Date.parse(now) - Date.parse(p.lastActivityAt) < ACTIVE_MS;
 
-/** The bar: answered questions, with a mark where Part 2 starts. */
 function Bar({ p }: { p: TestProgress }) {
   const pct = (n: number) => `${(100 * n) / Math.max(1, p.total)}%`;
   return (
@@ -125,7 +109,6 @@ function Bar({ p }: { p: TestProgress }) {
 
 const Dot = ({ on }: { on: boolean }) => <span className={`dash-live-dot${on ? " is-on" : ""}`} aria-hidden />;
 
-/** For the families table: "Q 26 of 42", the bar, and how long the child has been on it. */
 export function ProgressCell({ id, initial, live }: { id: string; initial: ProgressSnapshot; live: boolean }) {
   const { p, now } = useProgress(id, initial, live);
   if (!p) return null;
@@ -140,7 +123,6 @@ export function ProgressCell({ id, initial, live }: { id: string; initial: Progr
   );
 }
 
-/** For the family drawer and the test page: where the child is, the question on screen, and the parts. */
 export function ProgressPanel({ id, initial, live }: { id: string; initial: ProgressSnapshot; live: boolean }) {
   const { p, now } = useProgress(id, initial, live);
   if (!p) return null;

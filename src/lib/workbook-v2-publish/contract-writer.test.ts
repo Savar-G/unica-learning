@@ -32,8 +32,6 @@ import { markPublishedPage } from "./scan.fixtures";
 import { drawnPages, memory, PARENT, request, scanConformanceRequest } from "./publish.fixtures";
 import type { Allocation } from "./types";
 
-// The contract writer (C1): a built v2 book becomes rows that today's readers accept.
-
 vi.mock("server-only", () => ({}));
 
 const WORKBOOK = "77777777-7777-4777-8777-777777777777";
@@ -73,7 +71,6 @@ describe("the contract writer", () => {
     ]);
     for (const p of payload.pages) expect(printContractProblem(p.printContract, { workbookId: WORKBOOK, page: p.number, image: p.image })).toBeNull();
     const { points } = payload.pages[0].printContract.marks;
-    // Layout 3 prints no marks: the points are the corners of its content box, which holds the content and the QR code.
     const { content } = SCAN_LAYOUTS[SCAN_LAYOUT_VERSION].front;
     const milli = (n: number) => Math.round(n * SCALE * 1000) / 1000;
     expect(SCAN_LAYOUT_VERSION).toBe(3);
@@ -99,8 +96,6 @@ describe("the contract writer", () => {
       if (createSession({ callId: `test-${q.pageNumber}-${q.number}`, package: teachingPackage(q.package) }).package) teachableCount++;
       expect(storedContent({ number: q.number, box: q.box, schemaVersion: payload.schemaVersion, package: q.package }, { source: "workbook", workbookId: WORKBOOK, page: q.pageNumber, question: q.number }).status).toBe("found");
     }
-    // Nearly every single-answer arithmetic and story question carries a checked operation that Maya can teach. Maya does
-    // not teach a signed number yet: its package keeps the answer for the parent answer key.
     const algebra = built.items.filter(i => i.answer.parts.some(p => ["signed-number", "simplified-expression", "solution-pair", "radical", "simplest-radical", "complex-number", "linear-inequality", "quadratic-solutions"].includes(p.kind))).length;
     expect(algebra).toBeGreaterThan(0);
     expect(checkedCount).toBeGreaterThanOrEqual(payload.questions.length - algebra - 5);
@@ -111,7 +106,6 @@ describe("the contract writer", () => {
     expect(bracket.regions.map((r) => r.id)).toEqual(["answer"]);
     expect(bracket.package.item?.format).toBe("write-number");
 
-    // Parent answer keys preserve quantity units on every word problem (both checked operations and fallback stories).
     const book: Pick<Workbook, "id" | "pages"> = {
       id: WORKBOOK,
       pages: payload.pages.map((p) => ({
@@ -161,7 +155,6 @@ describe("the contract writer", () => {
     ]);
     expect(payload.timeLogs).toEqual([{ day: 1, firstSheetId: "times-facts", pageNumber: 1 }, { day: 2, firstSheetId: "equal-groups", pageNumber: 5 }]);
     expect(payload.workbook.printManifest.days).toEqual([{ day: 1, pages: [1, 2, 3, 4] }, { day: 2, pages: [5, 6, 7, 8] }]);
-    // A book shorter than 7 days plans the next book on its last day (UNI-327).
     expect(payload.workbook.printManifest.snapshotDay).toBe(2);
     const revision = printedRevision({ ...payload.workbook, id: WORKBOOK, pages: payload.pages.map((p) => ({ ...p, questions: payload.questions.filter((q) => q.pageNumber === p.number) })) });
     expect(payload.workbook.printedRevision).toBe(revision);
@@ -191,7 +184,6 @@ describe("the contract writer", () => {
     for (const workbook of [{ levels: [13] }, { levels: [3] }, { levelName: "Calc 3" }]) {
       expect(payloadProblem({ ...payload, workbook: { ...payload.workbook, ...workbook } }, PARENT), JSON.stringify(workbook)).toBe("a v2 book needs one level");
     }
-    // Calc 2 is a level, but these question packages carry the place of Calc 1.
     expect(payloadProblem({ ...payload, workbook: { ...payload.workbook, levelName: "Calc 2" } }, PARENT)).toBe("a question package is not of the book's level");
     snapshot.level.name = "Calc 3";
     for (const topic of snapshot.topics) topic.code = `Calc 3-${topic.code.split("-")[1]}`;
@@ -199,8 +191,6 @@ describe("the contract writer", () => {
       .toEqual({ ok: false, problems: ["the level of the snapshot is not a level from 1 to 30, Calc 1 or Calc 2"] });
   });
 
-  // recover_scan_time_log (supabase/migrations/20261208004215) saves a read time only from a contract of this shape: a
-  // front page of layout 2 or 3 with one time-log capture whose fields are start and finish.
   it("writes the time field of a first page of a day in the shape that the database saves its times from", () => {
     const { payload } = writeBook(built, allocation);
     const firsts = payload.pages.filter((p) => p.printContract.pageOfDay === 1);
@@ -384,7 +374,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
   });
 
   it("marks a wrong line wrong, and leaves correct lines with swapped labels to the team", async () => {
-    // Code sees that each label is ink, not which digit it is, so a swapped pair reads like a misread label.
     const swapped = rising.replace(/^1/, "2") + "\n" + falling.replace(/^2/, "1");
     const marked = await run([wrong, swapped], [wrong, swapped]);
     expect(marked.rows.map(row => row.observation.regions.map(r => r.result))).toEqual([["right", "wrong"], ["right", null]]);
@@ -450,7 +439,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const result = await buildBook({ snapshot: request.snapshot, book: full.allocation.book }, renderer, wholeBook(full.allocation.pagesPerDay));
     if (result.status !== "built") throw new Error(result.problems.join("\n"));
     real = result;
-    // The scan fixtures read each answer from the drawn layout, as they do for a book of the fake renderer.
     drawnPages.push(...real.pages.map((p) => structuredClone(p.model)));
     const written = writeBook(real, full);
     const published = await store.publish(written.payload);
@@ -473,7 +461,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       contract: printContractForPhoto({ printedRevision: revision }, { printContract: contract }, { printedRevision: revision }),
       pageLink: pageUrl(expected), writing: payload.questions.filter((q) => q.pageNumber === i + 1).flatMap((q) => q.regions.flatMap((r) => r.box ? [r.box] : [])) });
   };
-  // Layout 3 prints no marks: a photo of the page is the page image itself.
   const photoOf = (i: number) => real.pages[i].image;
   const cropFrame = async (i: number, bytes: Uint8Array, { twin, noReach = false }: { twin?: Uint8Array; noReach?: boolean } = {}) => {
     const page = payload.pages[i];
@@ -549,8 +536,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
   });
 
   it("reads early v2 publications with layout 2, using the stored generator and page order", () => {
-    // An early v2 contract has no layout: the scanner gives it layout 2 and its time log, whatever this engine prints now.
-    // (The pages here print layout 3, so only the stored values are checked; scan-calibration tests scan layout 2 pages.)
     for (const i of [0, 1, 2]) {
       const { printContract, number, image } = payload.pages[i];
       const legacy = { ...printContract, layout: undefined, captures: undefined, coordinates: { ...printContract.coordinates, content: undefined } };
@@ -578,9 +563,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
   }, 30_000);
 
   it.each(["facts-", "stories-"])("crops each %s answer with its whole reach and no ink of another question (ruling 1)", async (kind) => {
-    // Disproved if a crop leaves out the far left or far right of its reach (7.5 pt left of the box; 18 pt right of it, or
-    // on a word problem 8 pt, which stops before the unit printed right of the box), or takes in any printed or written
-    // part of another question.
     const i = real.pages.findIndex((p) => p.model.template.startsWith(kind));
     expect(i).toBeGreaterThanOrEqual(0);
     const { model } = real.pages[i];
@@ -588,7 +570,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const questions = payload.questions.filter((q) => q.pageNumber === i + 1 && q.regions.length === 1 && q.regions[0].box && q.regions[0].reach);
     expect(questions.length).toBeGreaterThan(2);
     const written = await greyRaster(real.pages[i].image);
-    // Pencil on paper: it darkens the paper and leaves the print as it is (the check for covered print is not tested here).
     const pencil = (x: number, y: number, w: number, h: number) => {
       for (let py = Math.round(y); py < Math.round(y + h); py++) for (let px = Math.round(x); px < Math.round(x + w); px++) {
         if (written.data[py * written.width + px] > 200) written.data[py * written.width + px] = 40;
@@ -596,13 +577,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     };
     for (const q of questions) {
       const { box, reach } = q.regions[0] as { box: { x: number; y: number; width: number; height: number }; reach: { x: number; y: number; width: number; height: number } };
-      // Writing out to the edges of the reach on both sides of the box, clear of its outline: a short tick at each outer edge
-      // and a stroke out to the right one. (A stroke across the gap between the printed "=" and the box, or a long tick
-      // there, makes the check for covered print hold some answers for review, which is that check's work and not the
-      // reach's: the left tick stands in the cells of print that the check compares. With a tick half the height of the box,
-      // question 20 of facts-2x10 kept 5 of its 6 cells at engine s29, the least that it needs, two of them at a match of
-      // 0.617 and 0.627 against the limit of 0.6; the round corners of s30 move the fit of the page by a fraction of a pixel,
-      // and those two fall to 0.581 and 0.558. Every other question keeps the same cells and matches.)
       const middle = box.y + box.height / 2;
       pencil(box.x + box.width + 3, middle, reach.x + reach.width - 2 - (box.x + box.width + 3), 3);
       for (const x of [reach.x + 2, reach.x + reach.width - 5]) pencil(x, middle - 4, 3, 12);
@@ -620,7 +594,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       const right = kind === "stories-" ? PRINT_RULES.story.answer.reach : PRINT_RULES.reach.right;
       expect(reach.x + reach.width, `${q.number} right reach`).toBeCloseTo(box.x + box.width + right * SCALE, 0);
       const image = await greyRaster(crop(q.number)!);
-      // The darkest pixel near a page point, in the crop (the stroke is 3 px wide and the crop is a JPEG).
       const at = (x: number, y: number) => {
         const cx = Math.round((x - cut.x) * image.width / cut.width), cy = Math.round((y - cut.y) * image.height / cut.height);
         let least = 255;
@@ -631,7 +604,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
         return least;
       };
       for (const x of [reach.x + 3.5, reach.x + reach.width - 3.5]) expect(at(x, box.y + box.height / 2 + 1.5), `${q.number} stroke at ${x}`).toBeLessThan(110);
-      // No part of another question, printed or written, reaches into the crop.
       const item = model.regions.find((r) => r.role === "answer" && Math.abs(r.rect.x * SCALE - box.x) < 0.01 && Math.abs(r.rect.y * SCALE - box.y) < 0.01)?.item;
       expect(item, `${q.number} item`).toBeTruthy();
       const others = model.regions.filter((r) => r.item && r.item !== item && ["label", "question", "answer", "reach", "work"].includes(r.role));
@@ -700,8 +672,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
   });
 
   it("refuses another page, and a photo with the top of the page cut off is taken again, with a readable QR", async () => {
-    // Layout 3 has no marks: a photo without the top of the page has no unit code or heading to confirm where the page
-    // is, so it is never marked from (founder ruling, 2026-12-07) and the child takes it again, straight on.
     expect((await calibrate(0, photoOf(1))).status).toBe("refused");
     const bytes = await sharp(photoOf(0)).extract({ left: 0, top: 440, width: IMAGE.width, height: IMAGE.height - 440 }).png().toBuffer();
     expect((await normalizeScanPhoto(bytes, undefined, contractFor)).token).toBe(tokens[0]);

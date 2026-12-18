@@ -68,7 +68,7 @@ export interface PrepCommandDeps {
   addedLines?: (repoRoot: string, base: string) => ScannedLine[];
 }
 
-// Parse every string option as multiple so duplicate singleton flags are refused rather than silently overwritten.
+// External (Node.js util.parseArgs): uses last-wins for single-value flags, so parse with multiple: true to reject duplicates.
 const single = { type: "string", multiple: true } as const;
 const LEVEL = ["records", "methods", "out", "source", "level", "unica-level"];
 const COMMANDS: Record<string, { required: string[]; more: string[] }> = {
@@ -126,7 +126,6 @@ async function readLadder(path: string, map: TopicMap): Promise<{ ok: true; ladd
   return checkLadder(read.value, map);
 }
 
-// The level's worked-example approvals and prior-review skips, when --out holds the file.
 async function readDecisions(out: string, level: LevelInputs, reviewTopics: readonly number[]): Promise<{ ok: true; decisions?: WorkedExampleDecisions } | { ok: false; problems: string[] }> {
   const path = join(out, FILES.examples);
   if (!existsSync(path) && !symlinkIn(path)) return { ok: true };
@@ -292,7 +291,6 @@ async function runCommand(args: string[], deps: PrepCommandDeps): Promise<Comman
   return checkPrivateCommand(values, deps);
 }
 
-// Runs one subcommand and returns the exit code.
 export async function runPrepCommand(args: string[], deps: PrepCommandDeps): Promise<number> {
   if ((args.length === 1 && args[0] === "--help") || (args.length > 1 && Object.hasOwn(COMMANDS, args[0]) && args.includes("--help"))) {
     deps.out(USAGE);

@@ -1,5 +1,3 @@
-// Run from the repository root. Subscription only, with no API fallback.
-// WORKBOOK_CLAUDE_CONFIG_DIR=/Users/savargupta/.claude_second node data/curriculum/verify-mistake-lines.mjs
 import { build } from "esbuild";
 import { mkdirSync, mkdtempSync, rmSync } from "node:fs";
 import { spawn } from "node:child_process";

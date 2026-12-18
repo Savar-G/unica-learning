@@ -4,8 +4,6 @@ vi.mock("server-only", () => ({}));
 const newest = vi.hoisted(() => ({ lower: vi.fn() }));
 vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: newest.lower }));
 
-// UNI-408: "Approve" on a v2 draft, through the real ship module and its Supabase store, over a stand-in for the one
-// service function it calls (approve_v2_workbook). Admins only (404), the site's own origin, refusals as 409.
 const h = vi.hoisted(() => ({
   admin: true as boolean,
   answer: { data: null, error: null } as { data: unknown; error: { message: string } | null },
@@ -73,7 +71,6 @@ it("answers 503 on a database error or an answer of another shape", async () => 
   expect((await approve()).status).toBe(503);
 });
 
-// UNI-383: the draft was made before the child was placed in Level 2. Only the typed level approves it.
 it("approves nothing for a child placed lower since, until the placed level is typed", async () => {
   newest.lower.mockResolvedValue({ levelId: "level-2", levelName: "2", live: false });
   for (const body of ["", "{}", "null", JSON.stringify({ placedLevel: "" }), JSON.stringify({ placedLevel: "Level 3" }), JSON.stringify({ placedLevel: true }), JSON.stringify({ confirm: true })]) {

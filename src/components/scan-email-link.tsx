@@ -2,9 +2,6 @@
 
 import { useState } from "react";
 
-// "Email me the link" on the Scan pages tab's desktop screen (#564). Posts to /api/account/scan-link, which emails the
-// page's address to the signed-in parent.
-
 const TEXT: Record<string, string> = {
   sent: "We sent the link to your email. Open it on your phone.",
   too_many: "You asked for this link a few times in the last hour. Use the link in your email, or scan the code.",

@@ -1,4 +1,3 @@
-// One contract for both BankStore adapters: memory and Supabase over a fake PostgREST. The hosted SQL probes roll back.
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -17,7 +16,6 @@ let tagCount = 0;
 const RUN = `${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
 const freshTag = () => `${RUN}${++tagCount}`;
 
-/** Every revision of a level by kind and id, for comparing two reads. */
 function revisions(rows: LevelRows): Record<string, number> {
   return Object.fromEntries([
     ...rows.sheets.map((r) => [`sheet:${r.sheet_id}`, r.revision]),
@@ -68,13 +66,11 @@ function runBankStoreContract(name: string, makeStore: () => BankStore, timeout 
     it("lists every level with its name, place on the ladder and state, lowest place first", async () => {
       const store = makeStore();
       const [top, high, low] = [named(draftFor(), "12"), named(draftFor(), "9"), named(draftFor(), "2")];
-      // Imported in neither ladder order nor name order ("12", "2", "9"): the list is in ladder order.
       for (const draft of [top, high, low]) await importDraft(draft, store);
       const listed = async () => (await store.readLevels()).map((level) => level.display_name);
       expect(await listed()).toEqual(["2", "9", "12"]);
       const rows = await store.readLevel(levelOf(high));
       if (!rows.level) throw new Error("no level");
-      // An admin edit renames the level and moves it up the ladder; the list follows the place, never the name.
       expect(await store.writeLevel({ expected: rows.version, level: { ...rows.level, display_name: "Calc 1", position: 13 }, topics: [], sheets: [], questions: [], scenarios: [], regionPacks: [] })).toMatchObject({ ok: true });
       expect(await store.readLevels()).toEqual([
         { id: levelOf(low), display_name: "2", position: 2, status: "draft" },

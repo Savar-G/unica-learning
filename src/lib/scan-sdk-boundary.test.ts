@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it, vi } from "vitest";
 import { createAnalytics, type Client } from "./analytics";
-// The installed SDK supplies default properties. Browser transports are synthetic and cannot reach a service.
 afterEach(() => { vi.unstubAllGlobals(); });
 it("the installed PostHog SDK cannot restore family, session or previous-page identifiers after before_send", async () => {
   let initializationError: unknown;
@@ -30,7 +29,6 @@ it("the installed PostHog SDK cannot restore family, session or previous-page id
   expect(sdk.capture("scan_entry", { status: "opened" })).toBeUndefined();
   expect(JSON.stringify(scanPackets)).not.toContain("PRIVATE");
   for (const packet of scanPackets as { properties: Record<string, unknown> }[]) expect(packet.properties).toEqual({ status: expect.any(String), token: "synthetic-project", distinct_id: "scan-anonymous", $process_person_profile: false });
-  // The public SDK capture is rejected after its defaults are added. Only the separate fixed transport can send scan events.
   expect(sdk.capture("$pageview", { $current_url: "https://test.invalid/account/scan/results/PRIVATE" })).toBeUndefined();
   sdk.opt_out_capturing(); await sdk.shutdown();
 });

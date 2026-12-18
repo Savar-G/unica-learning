@@ -1,6 +1,3 @@
-// /compare (D-114, round r24): Unica beside private tutors, learning centres and online learning platforms.
-// Categories only, never a competitor name (D-064). Facts live in src/lib/compare.ts with their sources.
-// Uses the site nav and footer, like /our-story.
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
 import { COMPARE_FAQ, ONE_BY_ONE } from "@/lib/compare";

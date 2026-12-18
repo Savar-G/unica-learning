@@ -14,8 +14,6 @@ interface DeliveryDeps {
   issue?: (code: string, attributes: ProductEvent["attributes"]) => void;
 }
 
-// A new scope plus a final allowlist prevents ambient request data from entering a product issue.
-// The event processor also protects runtimes whose async-context strategy retains the isolation scope.
 const issue = (code: string, attributes: ProductEvent["attributes"]) => {
   const scope = new Sentry.Scope();
   scope.setClient(Sentry.getClient());
@@ -29,7 +27,6 @@ const issue = (code: string, attributes: ProductEvent["attributes"]) => {
   }));
 };
 
-/** The Next host supplies the request lifetime and the Sentry SDK. */
 export function productObserver(deps: DeliveryDeps = {}): ProductObserver {
   return productDelivery({
     ...deps,

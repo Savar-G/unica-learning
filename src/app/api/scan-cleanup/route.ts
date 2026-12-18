@@ -17,5 +17,4 @@ async function run(request: Request) {
   catch { return scanJson({ error: "unavailable" }, 503); }
 }
 
-// Each scheduled call checks in with Sentry (src/lib/sentry-cron.ts).
 export const POST = monitored("scan-cleanup", run);

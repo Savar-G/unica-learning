@@ -3,8 +3,6 @@ import { memorySummaryQuota, monthLabel, renderMonthlySummary, renderSlots, summ
 import type { MonthlySummaryView } from "@/lib/parent-view";
 import { fakePrintEngine } from "@/lib/print-engine-fake";
 
-// The monthly summary PDF (#562), through its public interface, with the fake print engine.
-
 const full: MonthlySummaryView = {
   firstName: "Leah", schoolGrade: 3, month: "2026-10", madeOn: "2026-11-05",
   level: { working: 4, earlySign: false, testedOn: "2026-09-10", unreliable: false },
@@ -17,7 +15,6 @@ const full: MonthlySummaryView = {
   next: { earliest: "2026-10-28", latest: "2026-11-15" },
 };
 const empty: MonthlySummaryView = { ...full, level: null, areas: [], mailed: [], daysScanned: 0, mayaCalls: 0, next: null };
-/** The words a parent reads, without tags or style. */
 const words = (v: MonthlySummaryView) => summaryDocument(v).replace(/<style>[\s\S]*?<\/style>/g, "").replace(/<[^>]+>/g, " ").replace(/&#39;/g, "'").replace(/\s+/g, " ");
 
 describe("the summary page", () => {
@@ -47,12 +44,10 @@ describe("the summary page", () => {
     const text = words(empty);
     for (const s of ["Level", "Level by area", "Workbook", "Days of work", "Maya", "What comes next"]) expect(text.replace("Monthly summary", "")).not.toContain(s);
     expect(text).toContain("There is nothing to show for October 2026 yet.");
-    // One section alone: only the calls.
     const calls = words({ ...empty, mayaCalls: 1 });
     expect(calls).toContain("Calls with Maya 1");
     expect(calls).not.toContain("Days of work scanned");
     expect(calls).not.toContain("nothing to show");
-    // Area bars need the level they came with.
     expect(words({ ...full, level: null })).not.toContain("Level by area");
   });
 

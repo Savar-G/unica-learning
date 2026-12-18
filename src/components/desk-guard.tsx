@@ -4,9 +4,6 @@ import { useEffect } from "react";
 import { createDeskGuard, DESK_CHANNEL, DESK_HIDDEN as HIDDEN, DESK_OPENED } from "@/lib/desk-guard";
 import { DESK_HOME } from "@/lib/desk";
 
-// The desk guard's browser parts (#301, review R349-2; the logic is src/lib/desk-guard.ts). <DeskGuard /> sits on every
-// parent page (the account and admin layouts); <AnnounceDesk /> on the desk tells the other tabs it opened.
-
 
 let guard: ReturnType<typeof createDeskGuard> | null = null;
 function theGuard() {
@@ -23,13 +20,12 @@ function theGuard() {
   return guard;
 }
 
-/** Before a parent action that goes straight to Supabase (password change, sign-out): false while the desk is open. */
 export const mayActAsParent = () => theGuard().mayAct();
 
 export function DeskGuard() {
   useEffect(() => {
     const g = theGuard();
-    // A back or forward load from the browser's cache fires no request: check it as a restored page.
+    // External (Browsers / bfcache): bfcache restores pages without hitting middleware, so re-verify on pageshow when persisted.
     const nav = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
     if (nav?.type === "back_forward" || document.documentElement.hasAttribute(HIDDEN)) void g.pageShown(true);
     const onShow = (e: PageTransitionEvent) => void g.pageShown(e.persisted);
@@ -57,7 +53,7 @@ export function AnnounceDesk() {
       channel.postMessage(DESK_OPENED);
       channel.close();
     }
-    // A storage event reaches the other tabs too, in a browser without BroadcastChannel.
+    // External (Browsers): fall back to storage events for cross-tab signaling when BroadcastChannel is unavailable.
     try { localStorage.setItem(DESK_CHANNEL, String(Date.now())); } catch {}
   }, []);
   return null;

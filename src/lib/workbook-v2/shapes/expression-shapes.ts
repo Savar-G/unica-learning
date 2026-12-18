@@ -1,6 +1,5 @@
 import { ANSWER_RULES } from "../answer-kinds";
 import { printedExpressionFits } from "./expression-read";
-// Exact expression questions share the same bank limits and printed-row contract.
 import type { Answer } from "../contract";
 import { columnCalculation, decimalLiteral, evaluateExpression, fractionLiteral, terminatingDecimal, wholeLiteral } from "./rational-expression";
 import { expressionFace, simplestText, type Fraction } from "./fraction";
@@ -97,7 +96,6 @@ function expressionShape(family: ExpressionFamily): Shape<Limits, Question> {
     solveAgain(rows) {
       const row = expressionOf(rows);
       if (!row || !row.startsWith(prefix)) return null;
-      // The fraction slash and math minus have the same values as their inline counterparts.
       const expression = row.slice(prefix.length).replaceAll("⁄", "/").replaceAll("−", "-");
       if (!printedExpressionFits(family, expression)) return null;
       if (family === "place-name") {

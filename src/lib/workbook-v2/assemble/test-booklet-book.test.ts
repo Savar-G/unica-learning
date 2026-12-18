@@ -1,5 +1,3 @@
-// A synthetic child who masters the last sheet of the level (UNI-254): the next delivery holds the review of their
-// struggle list and the level test booklet, each built by the same pure build and passing the three checks of each book.
 import { describe, expect, it } from "vitest";
 import { validateSnapshot } from "../bank/snapshot";
 import { buildBook, type BuiltBook } from "../build/build-book";
@@ -16,11 +14,6 @@ const sheets = Array.from({ length: LATE_START_SHEETS_PER_TOPIC }, (_, s) => `to
 const tokens = (count: number, prefix: string) => Array.from({ length: count }, (_, i) => `${prefix}-${String(i + 1).padStart(3, "0")}`);
 const config = { pagesPerDay: 9, minutesPerPage: 2, masteryPercent: 90 };
 
-/**
- * The child starts at the last topic. Book 1 has its 10 sheets; sheets 2 and 4 fail, and fail again in book 2, so both are
- * on the struggle list (2 repeats each); book 3 repeats them and they pass. Every sheet of the level from the start sheet
- * now has a mastered result.
- */
 const issued: IssuedSheet[] = [
   ...sheets.map((id, i): IssuedSheet => ({ bookId: "book-1", bookNumber: 1, sheetId: id, attempt: 1, pages: [2 * i + 1, 2 * i + 2] })),
   ...[1, 3].flatMap((s, i): IssuedSheet[] => [
@@ -56,7 +49,6 @@ describe("the book after the last mastered sheet of the level", () => {
     ]);
 
     const review = await built(plan.review!);
-    // The review prints the sheets again, as repeats: their own bank pages, each with its attempt.
     expect(review.pages.map(({ model }) => [model.sheetId, model.attempt, model.side])).toEqual([
       [sheets[1], 4, "front"], [sheets[1], 4, "back"], [sheets[3], 4, "front"], [sheets[3], 4, "back"],
     ]);
@@ -64,15 +56,12 @@ describe("the book after the last mastered sheet of the level", () => {
 
     const booklet = await built(plan.booklet);
     expect(booklet.record.snapshot.id).not.toBe(review.record.snapshot.id);
-    // 20 pages, one item group of 5 questions for each of the 20 topics: 100 questions.
     expect(booklet.pages).toHaveLength(20);
     expect(booklet.items).toHaveLength(100);
     expect(plan.booklet.groups.map((g) => g.items)).toEqual(Array(LATE_START_TOPICS).fill(5));
-    // Its own page ids and QR texts, never those of the review.
     const reviewIds = new Set(review.pages.map((p) => p.model.id));
     expect(booklet.pages.some((p) => reviewIds.has(p.model.id))).toBe(false);
     expect(booklet.pages.map((p) => p.model.qr)).toEqual(tokens(20, "test"));
-    // A start and finish time on its first page, no other capture on any page: no score box and no time limit.
     expect(booklet.pages[0].model.captures.map((c) => ({ kind: c.kind, fields: c.fields.map((f) => f.name) }))).toEqual([{ kind: "time-log", fields: ["start", "finish"] }]);
     expect(booklet.pages.slice(1).every((p) => p.model.captures.length === 0)).toBe(true);
     expect(booklet.pages.map((p) => p.model.page)).toEqual(Array.from({ length: 20 }, (_, i) => i + 1));
@@ -109,16 +98,13 @@ describe("the book after the last mastered sheet of the level", () => {
       { sheetId: sheets[1], attempt: 4, reason: "repeat", day: 1 }, { sheetId: sheets[9], attempt: 2, reason: "practice", day: 1 },
     ]);
     expect(plan.review?.request.sheets.map((s) => s.practice)).toEqual([undefined, true]);
-    // The cover counts the repeat, not the practice sheet.
     expect(plan.review?.coverFacts.days.map((d) => d.repeatCount)).toEqual([1]);
     const review = await built(plan.review!);
     expect(review.pages.map(({ model }) => [model.sheetId, model.attempt, model.side])).toEqual([
       [sheets[1], 4, "front"], [sheets[1], 4, "back"], [sheets[9], 2, "front"], [sheets[9], 2, "back"],
     ]);
-    // A struggle sheet that is itself the last sheet of the level is never its own practice sheet.
     const last = planLevelEnd(input({ struggleSheetIds: [sheets[9]], issued: [...issued, { sheetId: sheets[9], attempt: 2 }] }));
     expect(last.ok && last.review?.sheets.map((s) => [s.sheetId, s.reason])).toEqual([[sheets[9], "repeat"], [sheets[8], "practice"]]);
-    // Its practice sheet comes before its repeat in the level: the level check leaves the practice sheet out of the order.
     if (!last.ok || !last.review) throw new Error("not planned");
     expect((await built(last.review)).pages.map(({ model }) => [model.sheetId, model.attempt])).toEqual([
       [sheets[9], 3], [sheets[9], 3], [sheets[8], 2], [sheets[8], 2],

@@ -1,16 +1,3 @@
-// Supabase NextBookDueReader for the next-book step (#476), with the service client. Read only: every write goes through
-// prepareNextBook and its SQL functions. Any failed read, unexpected row or answer shorter than its own count throws, so
-// the step stops reading for that run (with no writes when it was the first page).
-//
-// One page: each of the three sources is read in due order strictly after the keyset cursor (anchor time to the
-// microsecond, kind, id), at most `size` rows each.
-// (b) chains: next_book_snapshots, revision 1, not held, no run yet.
-// (a) claims: book 1 trigger claims with no snapshot row of their own (trigger_id), less the few whose book already has a
-//     live chain (an admin chain made before the claim).
-// (c) holds: book 1 backstop holds with no held row, no live chain and no claim. A recorded hold keeps its row in
-//     workbook_scan_backstop_holds and no foreign key lets the read leave it out, so it is read and dropped here.
-// The page returns the items up to the earliest last row of a source that has more (`next`), so the next page, which
-// starts strictly after `next`, keeps the order across sources and reads no row twice.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "./database";
@@ -20,27 +7,21 @@ import { isUuid } from "./workbook-content";
 
 const CANDIDATES = 100;
 const CHUNK = 100;
-/** Rows one chunk of related reads may hold: a book has one live chain and a few held rows. */
 const RELATED_MAX = 1_000;
 
 function bad(what: string): never { throw new Error(`next_book_due_${what}`); }
 type Page<T> = { data: T[] | null; error: unknown; count: number | null };
-/** The whole answer, or a throw: an error, no count, or fewer rows than the count allows (a cut answer). */
 function exact<T>(page: Page<T>, limit: number, what: string): T[] {
   if (page.error || !Array.isArray(page.data) || page.count === null || page.data.length !== Math.min(page.count, limit)) bad(what);
   return page.data;
 }
-/**
- * A timestamptz as PostgREST answers it ("2026-11-08T18:00:00.123456+00:00"), in microseconds. The cursor compares at the
- * database's own precision, so a page and the next agree on the order of rows in the same millisecond.
- */
+// External (PostgreSQL / PostgREST): timestamptz has microsecond precision, so keyset cursors must preserve microseconds instead of JS Date milliseconds.
 export function microseconds(v: unknown, what = "time"): number {
   const m = typeof v === "string" ? /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(?:\.(\d{1,6}))?(Z|[+-]\d\d:?\d\d)$/.exec(v) : null;
   const base = m ? Date.parse(`${m[1]}${m[3]}`) : NaN;
   const us = base * 1000 + Number((m?.[2] ?? "").padEnd(6, "0"));
   return Number.isSafeInteger(us) ? us : bad(what);
 }
-/** Microseconds as a UTC timestamp PostgREST reads back exactly. */
 export function isoMicroseconds(us: number): string {
   if (!Number.isSafeInteger(us)) bad("cursor");
   const ms = Math.floor(us / 1000);
@@ -49,12 +30,7 @@ export function isoMicroseconds(us: number): string {
 const ids = (v: unknown, what: string): string => isUuid(v) ? v : bad(what);
 const chunks = <T>(list: readonly T[]) => Array.from({ length: Math.ceil(list.length / CHUNK) }, (_, i) => list.slice(i * CHUNK, (i + 1) * CHUNK));
 
-/** One filter on the source: `gt` or `gte` on its anchor column with `value`, or `or` with `value` as the whole filter. */
 type Keyset = { op: "gt" | "gte" | "or"; value: string } | null;
-/**
- * The rows of one source strictly after the cursor. Earlier kinds at the cursor's time come before it, so they start after
- * that time; later kinds start at it; the cursor's own kind starts after its id at that time.
- */
 function keyset(after: NextBookDueCursor | null, kind: NextBookDueKind, column: string, idFilter: (id: string, at: string) => string[]): Keyset {
   if (!after) return null;
   const at = isoMicroseconds(after.anchorUs);
@@ -71,7 +47,6 @@ function holdAfter(id: string, at: string) {
 }
 
 export function nextBookDueStore(db: SupabaseClient<Database>): NextBookDueReader {
-  /** Revision-1 rows (live and held) of these books. */
   async function chainsOf(books: readonly string[], signal?: AbortSignal) {
     const rows: { workbook_id: string; delivery_audit_id: number | null; held_reason: string | null }[] = [];
     for (const part of chunks([...new Set(books)])) {
@@ -145,8 +120,6 @@ export function nextBookDueStore(db: SupabaseClient<Database>): NextBookDueReade
           return { row: h, key: { anchorUs: microseconds(h.held_at, "hold_row"), kind: "hold" as const, id: holdId(ids(h.workbook_id, "hold_row"), h.delivery_audit_id) } };
         }),
       };
-      // Each source that has more rows stops at its last row; the page covers only up to the earliest of those, and the
-      // next page starts strictly after it. Every row returned is strictly after the cursor, so the cursor always moves on.
       const stops = [
         chainPage.count! > chains.length ? keyed.chains.at(-1)!.key : null,
         claimPage.count! > claims.length ? keyed.claims.at(-1)!.key : null,
@@ -181,7 +154,6 @@ export function nextBookDueStore(db: SupabaseClient<Database>): NextBookDueReade
   };
 }
 
-/** The child has a row of child_bank_state: it is in the v2 program (UNI-260). */
 export async function inBank(db: SupabaseClient<Database>, input: { parentId: string; childId: string }, signal?: AbortSignal): Promise<boolean> {
   let q = db.from("child_bank_state").select("child_id").eq("child_id", input.childId).eq("parent_id", input.parentId);
   if (signal) q = q.abortSignal(signal);
@@ -190,7 +162,6 @@ export async function inBank(db: SupabaseClient<Database>, input: { parentId: st
   return data.length > 0;
 }
 
-/** test_accounts still marks this parent. Throws on a failed read (the step counts it as an error on that item). */
 export async function isTestAccount(db: SupabaseClient<Database>, parentId: string, signal?: AbortSignal): Promise<boolean> {
   let q = db.from("test_accounts").select("parent_id").eq("parent_id", parentId);
   if (signal) q = q.abortSignal(signal);

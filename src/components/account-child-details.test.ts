@@ -3,7 +3,6 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import { childDetails } from "./account-child-details";
 
-// One section per child on the Account tab (#555). The rows come back only for the parent's own children.
 vi.mock("server-only", () => ({}));
 vi.mock("next/navigation", () => ({ useRouter: () => ({}) }));
 
@@ -54,7 +53,6 @@ it("shows the school grade with no way to change it here, only the support email
   expect(out).toContain("School grade: Kindergarten");
   expect(out).toContain('href="mailto:contact@unicalearning.com"');
   expect(out).not.toMatch(/name="grade"|role="radiogroup"/);
-  // The only selects are where each child lives.
   expect(out.match(/<select id="[^"]+"/g)).toEqual(['<select id="child-region-c1-country"', '<select id="child-region-c2-country"']);
 });
 
@@ -67,7 +65,6 @@ it("shows where each child lives: the stored region, a named v1 province in Cana
   expect(out).toMatch(/<option value="TX" selected="">Texas<\/option>/);
   expect(out).toMatch(/<label for="child-region-c2-subdivision">Province or territory<\/label>/);
   expect(out).toMatch(/<option value="ON" selected="">Ontario<\/option>/);
-  // The legacy child chooses a country first; no province or state list yet.
   expect(out).toMatch(/<select id="child-region-c3-country"[^>]*><option value="" disabled="" selected="">Choose a country<\/option>/);
   expect(out).not.toContain("child-region-c3-subdivision");
 });

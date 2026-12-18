@@ -1,9 +1,3 @@
-// Named geometry shapes from a closed list, each with bounded whole-number dimensions in units. The corners are named
-// A, B, C, D counter-clockwise from the bottom left, so the parts are "vertex-A", "side-AB" and "angle-A" (a circle has
-// "centre" and "radius"). A label shows a side's length or an angle's size, which the code computes; a label the code
-// cannot write as a whole number, or a right-angle mark on an angle that is not one, is refused. Every label is placed
-// by a fixed rule and checked: clear of the shape's lines and the other labels, inside the model's space, and nearer its
-// own corner or side than any other. A shape too thin or small to hold its labels that way is refused with the reason.
 import { glyphStrokes, isRefusal, missingGlyphs, refuse, type LocalStroke, type LocalTarget, type RefusalBody } from "@/lib/board/representation";
 import { overlaps, polylineHitsRect } from "@/lib/board/geometry";
 import { around, choice, ellipse, fields, grow, int, invalid, list, r3, type ModelKind } from "@/lib/board/model-kind";
@@ -17,24 +11,19 @@ export type LabelShow = (typeof LABEL_SHOWS)[number];
 
 export type GeometrySpec = {
   kind: "geometry";
-  /** What each named part shows: a side its length, an angle its size or a right-angle mark, or "?" for unknown. */
   labels: { piece: string; show: LabelShow }[];
 } & (
   | { shape: "square"; side: number }
   | { shape: "rectangle"; width: number; height: number }
   | { shape: "right_triangle"; base: number; height: number }
-  /** `apex` is how far along the base the top corner is. */
   | { shape: "triangle"; base: number; height: number; apex: number }
-  /** `slant` is how far right the top side starts. */
   | { shape: "parallelogram"; base: number; height: number; slant: number }
-  /** An isosceles trapezoid: the top is shorter than the bottom and centred over it. */
   | { shape: "trapezoid"; bottom: number; top: number; height: number }
   | { shape: "circle"; radius: number }
 );
 
 export const GEOMETRY_LIMITS = { side: 10, slant: 5, radius: 5, labels: 12 } as const;
 
-/** The dimensions each shape takes, in units. */
 const DIMENSIONS: Record<Shape, readonly string[]> = {
   square: ["side"],
   rectangle: ["width", "height"],
@@ -45,7 +34,6 @@ const DIMENSIONS: Record<Shape, readonly string[]> = {
   circle: ["radius"],
 };
 
-/** Cells kept around the shape for names and labels. */
 const PAD = 1.5;
 const OUTLINE = 0.06;
 const TEXT_H = 0.7;
@@ -57,22 +45,18 @@ const unit = (v: Point): Point => {
   const n = Math.hypot(v[0], v[1]);
   return [v[0] / n, v[1] / n];
 };
-/** A value as a whole number, or null when it is not one (to floating-point noise). */
 const whole = (n: number) => (Math.abs(n - Math.round(n)) < 1e-9 ? Math.round(n) : null);
 
 interface Side {
   name: string;
-  /** Its part name: "side-AB", or "radius". */
   piece: string;
   from: Point;
   to: Point;
-  /** The length in units. */
   length: number;
 }
 interface Angle {
   name: string;
   at: Point;
-  /** The two neighbouring corners. */
   arms: [Point, Point];
   degrees: number;
   right: boolean;
@@ -81,13 +65,11 @@ interface Figure {
   vertices: { name: string; at: Point }[];
   sides: Side[];
   angles: Angle[];
-  /** The circle, for a circle. */
   circle?: { centre: Point; radius: number };
   w: number;
   h: number;
 }
 
-/** The corners in units, x right and y up, counter-clockwise from the bottom left. */
 function corners(spec: GeometrySpec): Point[] {
   switch (spec.shape) {
     case "square":
@@ -109,7 +91,6 @@ function corners(spec: GeometrySpec): Point[] {
   }
 }
 
-/** The shape in cells from the object's top-left corner, scaled so a small shape is not tiny. */
 function figure(spec: GeometrySpec): Figure {
   if (spec.shape === "circle") {
     const k = scale(2 * spec.radius);
@@ -138,10 +119,8 @@ function figure(spec: GeometrySpec): Figure {
   return { vertices: names.map((name, i) => ({ name, at: cells[i] })), sides, angles, w: Math.ceil(width * k + 2 * PAD), h: Math.ceil(height * k + 2 * PAD) };
 }
 
-/** Cells per unit: whole numbers, so corners land on grid lines; a shape up to 2 units across is drawn 4 times as big. */
 const scale = (largest: number) => (largest <= 2 ? 4 : largest <= 4 ? 2 : 1);
 
-/** The pieces a label may name: the sides and angles (a circle's radius). */
 function labelled(f: Figure): Map<string, { kind: "side"; side: Side } | { kind: "angle"; angle: Angle }> {
   const out = new Map<string, { kind: "side"; side: Side } | { kind: "angle"; angle: Angle }>();
   for (const side of f.sides) out.set(side.piece, { kind: "side", side });
@@ -149,7 +128,6 @@ function labelled(f: Figure): Map<string, { kind: "side"; side: Side } | { kind:
   return out;
 }
 
-/** What each label writes, by piece name, or why a label is refused. */
 function labelTexts(spec: GeometrySpec, f: Figure): Map<string, string> | RefusalBody {
   const parts = labelled(f);
   const out = new Map<string, string>();
@@ -177,9 +155,7 @@ function labelTexts(spec: GeometrySpec, f: Figure): Map<string, string> | Refusa
   return out;
 }
 
-/** The unit vector halfway between an angle's arms, into the shape. */
 const bisector = (a: Angle) => unit(add(unit(sub(a.arms[0], a.at)), unit(sub(a.arms[1], a.at))));
-/** The unit normal of a side that points away from the shape's middle (up, for a circle's radius). */
 function outward(side: Side, f: Figure): Point {
   if (side.name === "radius") return [0, -1];
   const d = unit(sub(side.to, side.from));
@@ -188,7 +164,6 @@ function outward(side: Side, f: Figure): Point {
   const mid: Point = [(side.from[0] + side.to[0]) / 2, (side.from[1] + side.to[1]) / 2];
   return n[0] * (mid[0] - middle[0]) + n[1] * (mid[1] - middle[1]) >= 0 ? n : [-n[0], -n[1]];
 }
-/** A text box of `chars` characters centred on a point. */
 const textBox = ([x, y]: Point, chars: number): Rect => ({ x: x - (chars * CHAR_W) / 2, y: y - TEXT_H / 2, w: chars * CHAR_W, h: TEXT_H });
 const centreOf = (r: Rect): Point => [r.x + r.w / 2, r.y + r.h / 2];
 const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1]);
@@ -197,7 +172,6 @@ function toSegment(p: Point, s: Side): number {
   const t = Math.max(0, Math.min(1, (q[0] * d[0] + q[1] * d[1]) / (d[0] * d[0] + d[1] * d[1])));
   return distance(p, add(s.from, d, t));
 }
-/** True when a point is inside a convex polygon (the corners in order). */
 function insidePolygon(p: Point, corners: readonly Point[]): boolean {
   const signs = corners.map((a, i) => {
     const b = corners[(i + 1) % corners.length];
@@ -206,29 +180,19 @@ function insidePolygon(p: Point, corners: readonly Point[]): boolean {
   return signs.every((x) => x >= 0) || signs.every((x) => x <= 0);
 }
 
-/** The gap a label keeps from the shape's lines and from other labels, in cells. */
 const CLEAR = 0.1;
-/** Where an angle label may go, as distances along its two arms, nearest the bisector and the corner first. */
 const ANGLE_SPOTS: [number, number][] = [];
 for (let s = 3; s <= 30; s++) for (let t = 3; t <= 30; t++) ANGLE_SPOTS.push([s / 10, t / 10]);
 ANGLE_SPOTS.sort((a, b) => Math.hypot(...a) + Math.abs(a[0] - a[1]) - (Math.hypot(...b) + Math.abs(b[0] - b[1])));
-/** How much further out than the nearest clear distance a side label or a corner name may move, in cells. */
 const SLIDES = [0, 0.15, 0.3, 0.45, 0.6, 0.8, 1];
-/** Where along its side a side label may go: the middle first. */
 const ALONG = [0.5, 0.4, 0.6, 0.3, 0.7];
 
-/** Where every label, right-angle mark and corner name goes, in cells from the object's top-left corner. */
 interface Placement {
   text: Map<string, { text: string; box: Rect }>;
   marks: Map<string, Point[]>;
   names: Map<string, Rect>;
 }
 
-/**
- * Places the labels: right-angle marks first, then angle sizes inside their angles, side labels outside their sides,
- * and corner names (when the pen has letters) outside their corners. Each takes the first clear spot of a fixed list,
- * so a replay places them the same way. Refused when a label has no clear spot.
- */
 function place(spec: GeometrySpec, f: Figure, texts: Map<string, string>, letters: boolean): Placement | RefusalBody {
   const lines: Point[][] = f.sides.map((s) => [s.from, s.to]);
   if (f.circle) lines.push(ellipse(f.circle.centre[0], f.circle.centre[1], f.circle.radius, f.circle.radius, 48));
@@ -268,7 +232,6 @@ function place(spec: GeometrySpec, f: Figure, texts: Map<string, string>, letter
     const text = texts.get(side.piece);
     if (text === undefined) continue;
     const n = outward(side, f);
-    // Far enough out that the text's nearest edge keeps clear of the line, then further if something is in the way.
     const reach = Math.abs(n[0]) * ((text.length * CHAR_W) / 2) + Math.abs(n[1]) * (TEXT_H / 2) + 0.2;
     const spots = ALONG.flatMap((t) => SLIDES.map((slide) => textBox(add(add(side.from, sub(side.to, side.from), t), n, reach + slide), text.length)));
     const box = spots.find((b) => (f.circle !== undefined || nearestSide(centreOf(b), side)) && clear(b));
@@ -287,7 +250,6 @@ function place(spec: GeometrySpec, f: Figure, texts: Map<string, string>, letter
   return out;
 }
 
-/** True when the pen can write the corner names (the placeholder pen has no letters). */
 const hasLetters = (glyphs: GlyphSet, f: Figure) => f.vertices.length > 0 && missingGlyphs(glyphs, f.vertices.map((v) => v.name).join("")).length === 0;
 
 const sideRect = (s: Side): Rect => grow({ x: Math.min(s.from[0], s.to[0]), y: Math.min(s.from[1], s.to[1]), w: Math.abs(s.to[0] - s.from[0]), h: Math.abs(s.to[1] - s.from[1]) }, 0.15);
@@ -305,7 +267,6 @@ export const geometry: ModelKind<GeometrySpec> = {
       if (d.bottom < 2) invalid("A trapezoid's bottom must be from 2, longer than its top.");
       d.top = int(o.top, "top", 1, d.bottom - 1);
     }
-    // Only an omitted list defaults to none: null or any other value is refused.
     const labels = (o.labels === undefined ? [] : list(o.labels, "labels", GEOMETRY_LIMITS.labels)).map((l, i) => {
       const label = fields(l, `label ${i + 1}`, ["piece", "show"]);
       if (typeof label.piece !== "string" || label.piece.length > 32) invalid(`label ${i + 1} piece must be a part name.`);
@@ -356,11 +317,9 @@ export const geometry: ModelKind<GeometrySpec> = {
       out.push({ ...base("centre"), key: "centre", kind: "circle", width: 0.08, pts: ellipse(centre[0], centre[1], 0.06, 0.06, 8) });
     }
     for (const s of f.sides) out.push({ ...base(s.piece), key: s.piece, kind: "rule", width: OUTLINE, pts: [s.from, s.to] });
-    // Placed when the model was made, with the same rule: a refusal cannot happen here.
     const placed = place(spec, f, texts, hasLetters(glyphs, f)) as Placement;
     for (const [piece, pts] of placed.marks) out.push({ ...base(piece), key: `${piece}/mark`, kind: "rule", width: 0.04, pts });
     for (const [piece, { text, box }] of placed.text) write(piece, text, box, `${piece}/label`);
-    // Corner names need letters: the placeholder pen has none, so they appear with the real stroke font.
     for (const [name, box] of placed.names) write(`vertex-${name}`, name, box, `vertex-${name}/name`);
     return out;
   },
