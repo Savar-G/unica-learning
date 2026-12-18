@@ -22,10 +22,11 @@ export function checkCompactEquationPrint(template: string, number: number, labe
   }
   const axis = answer && answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const folded = (isWorkingMath(template) || template === WORKING_MIXED) && question.ink.some(ink => axis !== undefined && !near(worksheetMathBaseline(ink.rect), axis));
+  const gap = last?.kind === "text" && stackedWorking && last.text.endsWith("=") ? WORKSHEET_MATH_GAP : worksheetAnswerGap(last?.kind === "text" ? last.text : "");
   const legacyMixed = answer && template === MIXED_DIVISION_TEMPLATE && near(right(question.rect) + WORKSHEET_MATH_GAP, answer.x);
   if (!answer || (!legacyMixed && (last?.kind !== "text" || (!folded && !leftAnchored && !near(right(question.rect), right(last.rect))) ||
-      (leftAnchored ? right(last.rect) + worksheetAnswerGap(last.text) > answer.x + EPSILON
-        : !near(right(last.rect) + worksheetAnswerGap(last.text), answer.x))))) {
+      (leftAnchored ? right(last.rect) + gap > answer.x + EPSILON
+        : !near(right(last.rect) + gap, answer.x))))) {
     tell(`question ${number} must clear its answer column`);
   }
   if (stackedWorking && question.ink.some(mark => mark.kind === "fill")) return;

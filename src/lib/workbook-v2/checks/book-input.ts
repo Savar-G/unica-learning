@@ -24,6 +24,7 @@ export interface BookCheckData extends RepeatCheckOptions {
   items: readonly BookItem[];
   pages: readonly PageModel[];
   drawn: Rendering;
+  compactAnswerClearance?: true;
   shapes: ShapeLibrary;
 }
 

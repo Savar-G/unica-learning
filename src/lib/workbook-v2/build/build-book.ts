@@ -64,6 +64,7 @@ async function draw(renderer: Renderer, pages: readonly PageModel[]): Promise<{ 
 export interface BookPlan {
   ok: true;
   levelFiveLayout?: true;
+  compactAnswerClearance?: true;
   bookId: string;
   snapshot: { id: string; hash: string };
   inputHash: string;
@@ -168,8 +169,9 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
+  const levelSix = book.pageLayout === LEVEL_6_PAGE_LAYOUT;
   const presented = levelFive ? levelFivePages(sheets, templates)
-    : book.pageLayout === LEVEL_6_PAGE_LAYOUT ? levelSixPages(sheets)
+    : levelSix ? levelSixPages(sheets)
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
   const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
@@ -178,7 +180,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
-    ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
+    ok: true, ...(levelFive && { levelFiveLayout: true as const }), ...(levelSix && { compactAnswerClearance: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
     source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({ sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}) })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
@@ -190,7 +192,7 @@ export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: 
 }
 
 export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCheckOptions, shapes: ShapeLibrary = SHAPES): BookCheckInput {
-  return { ...plan.source, items: plan.items, pages: plan.pages, drawn, shapes, ...options };
+  return { ...plan.source, items: plan.items, pages: plan.pages, drawn, shapes, compactAnswerClearance: plan.compactAnswerClearance, ...options };
 }
 
 export async function buildBook(
