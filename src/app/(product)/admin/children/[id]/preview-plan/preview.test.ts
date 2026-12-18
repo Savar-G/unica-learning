@@ -5,7 +5,6 @@ import { WORKBOOK_LEARNER_DERIVED_VERSION } from "@/lib/workbook-profile-freshne
 import { createSession, storedTest } from "@/lib/assessment";
 import { allRight, takeTest } from "@/lib/assessment/scripted-child";
 vi.mock("server-only", () => ({}));
-// The frame reads the request (the test families switch, the sidebar counts); this test checks the page inside it.
 vi.mock("@/components/admin-frame", () => ({ AdminFrame: ({ children }: { children: unknown }) => children }));
 const f = vi.hoisted(() => ({ child: vi.fn(), books: vi.fn(), events: vi.fn(), requireAdmin: vi.fn(), inputs: vi.fn() }));
 vi.mock("@/lib/admin-store", () => ({ getChild: f.child, getChildWorkbooks: f.books, requireAdmin: f.requireAdmin }));
@@ -29,7 +28,6 @@ beforeEach(() => {
   latest = { id, completed_at: "2026-10-28T00:00:00Z", device: null };
   instructions = null;
   stored = { schema_version: 1, profile: { ...firstCustomerProfile().assessment!.profile, workbookDerivedVersion: WORKBOOK_LEARNER_DERIVED_VERSION } };
-  // No insert, update, delete or run-start method exists in this read-only test client.
   function read(name: string) {
     reads.push(name);
     const chain = {
@@ -86,7 +84,6 @@ it("keeps grade-only planning when there is no completed test", async () => {
   expect(reads).toEqual(["admin_assessments", "child_profiles", "workbook_instructions"]);
 });
 
-// Codex's public-loader reproduction from /tmp/pr570-review-probes/load.test.ts.
 it("refuses an old schema-1 profile with missing facts when the raw assessment cannot be read", async () => {
   const old = structuredClone(firstCustomerProfile().assessment!.profile);
   const { facts: removed, ...withoutFacts } = old;

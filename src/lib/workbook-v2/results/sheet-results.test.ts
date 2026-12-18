@@ -4,7 +4,6 @@ import { WORKBOOK_1_PACES } from "../assemble/level-config";
 import { FIRST_TRIES, sheetResult, sheetResults, type FirstTry, type ItemMark, type ResultItem, type SheetResultKind } from "./sheet-results";
 
 const itemsOf = (total: number) => Array.from({ length: total }, (_, i) => ({ id: `q${i + 1}` }));
-/** Marks for the first questions of a sheet: `right` right ones, then `wrong` wrong ones, then `blank` blank ones. */
 function marksOf(right: number, wrong: number, blank = 0): ItemMark[] {
   const tries: FirstTry[] = [...Array<FirstTry>(right).fill("right"), ...Array<FirstTry>(wrong).fill("wrong"), ...Array<FirstTry>(blank).fill("blank")];
   return tries.map((firstTry, i) => ({ itemId: `q${i + 1}`, firstTry }));
@@ -17,12 +16,10 @@ const resultOf = (total: number, marks: ItemMark[], masteryPercent: number) => {
 
 describe("the result of a sheet", () => {
   it.each<[string, number, number, [number, number, number], SheetResultKind, number]>([
-    // name, total, mastery, [right, wrong, blank], result, maxMistakes
     ["all right at 90%", 16, 90, [16, 0, 0], "mastered", 1],
     ["one mistake of 16 at 90%", 16, 90, [15, 1, 0], "mastered", 1],
     ["two mistakes of 16 at 90%", 16, 90, [14, 2, 0], "repeat", 1],
     ["a proven fail with only 10 of 16 marked at 90%", 16, 90, [8, 2, 0], "repeat", 1],
-    // Savar, 2026-11-24: 16 questions at 90%, 10 marked. One wrong is not yet a fail; the sheet waits for its marks.
     ["one wrong with only 10 of 16 marked at 90%", 16, 90, [9, 1, 0], "unknown", 1],
     ["a proven fail with only 2 of 16 marked", 16, 90, [0, 2, 0], "repeat", 1],
     ["two blanks are two mistakes", 16, 90, [14, 0, 2], "repeat", 1],
@@ -70,7 +67,6 @@ describe("the result of a sheet", () => {
   });
 });
 
-/** A sheet of 1 to 40 questions, a mastery percent, and a first try or no mark for each question. */
 const marked = fc.integer({ min: 1, max: 40 }).chain((total) => fc.record({
   total: fc.constant(total),
   masteryPercent: fc.integer({ min: 1, max: 100 }),
@@ -122,7 +118,6 @@ describe("properties of every sheet", () => {
   });
 });
 
-/** A book of two sheets: "s1" attempt 1 with 16 questions and "s2" attempt 2 with 10. */
 const BOOK: ResultItem[] = [
   ...Array.from({ length: 16 }, (_, i) => ({ id: `s1/1/q${i + 1}`, sheetId: "s1", attempt: 1 })),
   ...Array.from({ length: 10 }, (_, i) => ({ id: `s2/2/q${i + 1}`, sheetId: "s2", attempt: 2 })),

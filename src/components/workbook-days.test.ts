@@ -6,8 +6,6 @@ import { WorkbookDays } from "./workbook-days";
 import type { HistoryPage } from "@/lib/scan-history";
 import type { DayRow } from "@/lib/workbook-days";
 
-// The live day list (#1031): it loads the book's saved page results over the same API the Page history used, with the same
-// checks: a change of parent, a closed access or a reply that names another child or book hides every result.
 const fake = vi.hoisted(() => ({ auth: null as null | ((_event: string, session: { user: { id: string } }) => void) }));
 vi.mock("@/lib/supabase-browser", () => ({ browserClient: () => ({ auth: { onAuthStateChange: (callback: typeof fake.auth) => { fake.auth = callback; return { data: { subscription: { unsubscribe() {} } } }; } } }) }));
 let host: HTMLDivElement, root: Root;
@@ -15,7 +13,6 @@ const row = (day: number, first: number): DayRow => ({ day, topic: `Topic ${day}
 const weeks: [DayRow[], DayRow[]] = [[row(1, 3), row(2, 5)], []];
 const result = (pageNumber: number, extra: Partial<HistoryPage> = {}): HistoryPage => ({ id: `page-${pageNumber}`, childId: "child", childName: "Leah", workbookId: "book", book: 2, revision: "r", day: "Day 1", pageNumber, status: "ready", label: "Results ready", photo: `photo-${pageNumber}`, photoAvailable: true, failedJob: false,
   counts: { scored: 3, unscored: 0, teamChecks: 0, pending: 0 }, right: 3, wrong: 0, blank: 0, ...extra });
-// Day 1 starts open, as a `?day=1` link opens it: the results load when a day is open.
 const show = async (props: Partial<Parameters<typeof WorkbookDays>[0]> = {}) => { await act(async () => root.render(createElement(WorkbookDays, { parent: "parent", child: "child", book: "book", weeks, open: true, openDay: 1, ...props }))); };
 const toggle = async (day: number, open: boolean) => { const details = host.querySelector<HTMLDetailsElement>(`#day-${day}`)!; details.open = open; await act(async () => { details.dispatchEvent(new Event("toggle")); }); };
 beforeEach(() => { vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true); fake.auth = null; host = document.createElement("div"); document.body.append(host); root = createRoot(host); });

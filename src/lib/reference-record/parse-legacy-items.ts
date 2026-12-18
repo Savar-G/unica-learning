@@ -450,7 +450,6 @@ export function buildSingleSectionItems(
         });
       }
     } else {
-      // A chain that code cannot compute still has one writing place for each blank.
       const chainParts =
         expr && expr.kind === "chain" ? splitPartFileAnswers(expr, row.answer ?? "") : [];
       const blankCount = expr && expr.kind === "chain" ? exprBlankCount(expr) : 1;

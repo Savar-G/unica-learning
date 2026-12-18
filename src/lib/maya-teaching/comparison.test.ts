@@ -148,13 +148,11 @@ describe("closed two-sided comparisons", () => {
     await text.start();
     const compare = pkg.steps.find(st => st.kind === "comparison")!;
     if (compare.kind !== "comparison") throw new Error("missing comparison");
-    // An unasked bare number cannot create comparison work at the opening.
     await text.child(String(compare.left)); expect(text.session.done).not.toContain("compare");
     for (const st of pkg.steps) {
       if (st.kind === "operate") await text.child(`${st.left} times ${st.right} is ${st.value}`);
       if (st.kind === "comparison-count") await text.child(String(st.value));
     }
-    // The fraction has no side work. Ask for help to reach its explicit compare invite.
     if (pkg.operation.kind === "comparison" && pkg.operation.context === "same-denominator") await text.child("Help me compare them.");
     expect(text.session.done).not.toContain("compare");
     await text.child(String(compare.right)); expect(text.session.done).not.toContain("compare");

@@ -30,7 +30,6 @@ beforeAll(async () => {
 const behaviour = (fixture: Behaviour["fixture"]): Behaviour => ({ id: "comparison", title: "comparison gate", fixture,
   status: "passing", steps: [], expect: { outcome: { reason: "solved" } } });
 
-/** Preserve a structurally valid trace while falsifying what the child said before acceptance. */
 function changeChild(trace: MayaTrace, text: string, predicate?: (s: string) => boolean): MayaTrace {
   const out = structuredClone(trace);
   const acceptance = out.turns.findIndex(t => t.kind === "maya" && t.output?.act === "accept_answer");
@@ -70,7 +69,6 @@ describe("the practice gate checks comparison words and their prior work", () =>
   });
   it.each(COMPARISON_PRACTICE.filter(c => c.id !== "CMP1"))("accepts the exact workbook opening for $id", c => {
     const original = FIXTURES[c.fixture], pkg = structuredClone(original);
-    // Keep the page reference separate from the question's math in this checker regression.
     if (pkg.ref.source !== "workbook" || !pkg.answer || !pkg.operation || !pkg.easierExample) throw new Error("missing teaching package");
     pkg.ref.page = 1;
     pkg.ref.question = 1;

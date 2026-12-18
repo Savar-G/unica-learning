@@ -1,5 +1,3 @@
-// Read the canonical printed operands independently of the bank's generator.
-// valueOf then checks grouping, precedence and arithmetic using exact integers.
 type Operand = "whole" | "decimal" | "fraction";
 
 function operand(text: string): Operand | null {

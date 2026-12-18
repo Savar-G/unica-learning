@@ -1,17 +1,14 @@
-// The working copy in Supabase (migration 20261127191913_bank_working_copy). Pass a client with the secret key: the
-// bank tables and bank_write_level are service-only. Every read pages past PostgREST's cap of 1,000 rows.
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { Database, Json } from "@/lib/database";
+import { toJson, type Database } from "@/lib/database";
 import { draftFromRows } from "./draft";
 import { supabaseSnapshotStore } from "./supabase-snapshots";
 import type { BankStore, LevelListing, LevelRows, LevelWrite, WriteResult } from "./types";
 
-/** Rows of one read; PostgREST never gives more than 1,000, whatever the range asks. */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 export const BANK_PAGE_ROWS = 1000;
 
 type Page<T> = PromiseLike<{ data: T[] | null; error: { message: string } | null }>;
 
-/** Every row, one range after another, until a page comes back short. An aborted `signal` stops before the next page. */
 async function allPages<T>(what: string, page: (from: number, to: number) => Page<T>, signal?: AbortSignal): Promise<T[]> {
   const rows: T[] = [];
   for (let from = 0; ; from += BANK_PAGE_ROWS) {
@@ -23,9 +20,7 @@ async function allPages<T>(what: string, page: (from: number, to: number) => Pag
   }
 }
 
-/** bank_write_level refuses with these codes: a stale read, and a sheet id that another level owns. */
 const REFUSALS = new Set(["PT409", "23505"]);
-/** Maximum consistent-read retries when a concurrent write updates the level between paged reads. */
 const MAX_READ_ATTEMPTS = 5;
 
 export function supabaseBankStore(db: SupabaseClient<Database>): BankStore {
@@ -62,9 +57,7 @@ export function supabaseBankStore(db: SupabaseClient<Database>): BankStore {
   };
 
   const writeLevel = async (write: LevelWrite): Promise<WriteResult> => {
-    // The rows are plain JSON already; the round trip drops nothing.
-    const payload: Json = JSON.parse(JSON.stringify(write));
-    const { data, error } = await db.rpc("bank_write_level", { p_write: payload });
+    const { data, error } = await db.rpc("bank_write_level", { p_write: toJson(write) });
     if (error) {
       if (REFUSALS.has(error.code)) return { ok: false, problem: error.message };
       throw new Error(`bank write: ${error.message}`);

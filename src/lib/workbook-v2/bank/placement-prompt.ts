@@ -1,5 +1,3 @@
-// Placement wording is chosen by the authored row and applied after the
-// independent check of the printed shape. Workbook faces do not change.
 import { graphPrompt } from "../graph-spec";
 import { expressionOf } from "../shapes/fraction-read";
 import type { TestForm } from "./test-rows";
@@ -34,7 +32,6 @@ const styles = {
 
 export type PromptStyle = keyof typeof styles;
 
-/** Space the relations and the signs between two terms. A leading sign stays with its term. */
 const spaced = (math: string) => math.replace(/[=>]/g, " $& ").replace(/(?<=[\w)])[+-]/g, " $& ");
 
 export function readPromptStyle(value: unknown, shape: unknown, form: unknown): PromptStyle | undefined {
@@ -45,7 +42,6 @@ export function readPromptStyle(value: unknown, shape: unknown, form: unknown): 
 export function placementPrompt(style: PromptStyle, rows: readonly string[], projected: string | undefined): string | null {
   const expression = expressionOf(rows);
   switch (style) {
-    // The printed blank is a workbook answer slot. The test has its own answer field and the report has none.
     case "read-graph-number":
     case "read-graph-point": {
       const [row, ...rest] = rows;
@@ -81,7 +77,6 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
       const match = /^Vertex of y=(.+)$/.exec(expression ?? "");
       return match ? `Find the vertex of y = ${spaced(match[1])}.` : null;
     }
-    // On a phone a long equation broke in the middle, so each of these starts its own line.
     case "read-vertex-form": {
       const match = /^(Vertex|y-intercept) of y=(.+)$/.exec(expression ?? "");
       return match ? `Find the ${match[1].toLowerCase()}.\ny = ${spaced(match[2])}` : null;
@@ -97,7 +92,6 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
     case "find-letter-value": {
       const factor = /^x-ay divides (.+)\. Find a>0$/.exec(expression ?? "");
       if (factor) return `x − ay is a factor of\n${spaced(factor[1])},\nand a > 0. Find a.`;
-      // The equation is an identity. Without "for all x", any b would do at a root of both sides.
       const match = /^([^.=]+)=([^.=]+?)(?: for all x)?\. Find b$/.exec(expression ?? "");
       return match ? `${spaced(match[1])}\n= ${spaced(match[2])}\nfor all x. Find b.` : null;
     }
@@ -137,8 +131,6 @@ export function placementPrompt(style: PromptStyle, rows: readonly string[], pro
       const match = /^x-intercept point, \((\d+),(\d+)\),\((\d+),(\d+)\)$/.exec(expression ?? "");
       if (!match) return null;
       const [x1, y1, x2, y2] = match.slice(1).map(Number);
-      // Scaling both ordinates by the same nonzero factor keeps the checked x-intercept.
-      // The selected runs vary the magnitude, while the tail parity varies the sign.
       const scale = style === "line-through-points-varied-slopes"
         ? (x2 - x1 === 2 ? 2 : 1) * (y2 % 2 === 0 ? -1 : 1)
         : 1;

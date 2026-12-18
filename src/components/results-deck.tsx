@@ -1,5 +1,3 @@
-// The results call deck on screen and in print: one 1280 x 720 slide per section, in the order of a results call. The
-// words and numbers come from results-deck.ts. Goals are typed on the page before the call and are not saved.
 import type { ReactNode } from "react";
 import type { DeckChild, ResultsDeck } from "@/lib/results-deck";
 import { BRAND } from "@/lib/site";

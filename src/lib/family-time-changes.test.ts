@@ -28,7 +28,6 @@ describe("R425M zone source matrix", () => {
         { callId: "regular", parentId: "p", childId: "c", endedAt: "2026-11-04T20:00:00Z", notePending: false, kind: "family" },
         { callId: "boundary", parentId: "p", childId: "c", endedAt: "2026-11-09T06:30:00Z", notePending: false, kind: "family" },
       ];
-      // No notes: the final Sunday still covers the calls and records their IDs.
       const store = memoryWeeklyStore({ parents: [parent], children, calls, notes: [] });
       const mail = memoryTransport();
       const run = (iso: string) => runWeeklyEmails(store, Date.parse(iso), { origin: "https://unicalearning.com", newToken, transport: mail.transport });
@@ -40,7 +39,6 @@ describe("R425M zone source matrix", () => {
       if (reverse) apply(after);
       expect(await run("2026-11-15T20:00:00Z")).toEqual({ due: 1, sent: 1, failed: 0, busy: 0, unknown: 0 });
       apply(reverse ? before : after);
-      // Toronto puts the boundary call in the following week. The other zones cover both on the first run.
       const secondSend = time.familyZone(reverse ? after : before) === "America/Toronto" ? 1 : 0;
       expect(await run("2026-11-22T20:00:00Z")).toEqual({ due: secondSend, sent: secondSend, failed: 0, busy: 0, unknown: 0 });
       const covered = store.rows().filter((r) => r.status === "sent").flatMap((r) => r.callIds ?? []);

@@ -42,7 +42,6 @@ for (const action of actions) {
   });
 }
 
-// UNI-383: what staff see for a child placed in Level 2.
 it("shows why no workbook was prepared", async () => {
   const message = "This child was placed in Level 2. Level 2 workbooks aren't ready yet.";
   f.fetch.mockResolvedValue(Response.json({ ok: false, reason: "placed-lower", error: message }, { status: 409 }));
@@ -99,7 +98,6 @@ it("says it on the child's page, says when it cannot be read, and says nothing f
   expect(await note(null)).toBe("");
 });
 
-// The parent's own sentence waits for approval, so a refused restart shows the line every unknown answer shows today.
 it("shows a parent the existing line when a restart is refused", async () => {
   f.fetch.mockResolvedValue(Response.json({ ok: false, error: "placed_lower" }, { status: 409 }));
   await act(async () => root.render(createElement(PlanControl, { cardId: "card", name: "Leah", mode: "restart" })));

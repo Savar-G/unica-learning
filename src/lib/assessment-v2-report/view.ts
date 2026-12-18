@@ -1,13 +1,9 @@
-// The parent's report of a v2 placement test (UNI-323): plain words from a PlacementResult, with no engine terms. It
-// never takes the team-only flags (speed and tab-away facts), so they can never reach a parent. The v1 report
-// (src/lib/report-view.ts) is separate and unchanged; the report page shows this one only for a v2 attempt id.
 import { levelAnswerCounts, type LevelAnswerCount } from "@/lib/assessment-v2/record";
 import type { GapTopic, LevelEvidenceState, PlacementLevelRange, PlacementResult, PlacementStatus, TopicRef } from "@/lib/assessment-v2/types";
 import { formatInZone, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
 import { fillWording, fixedWording, type TextMissingSink } from "@/lib/report-wording";
 import { ladderPosition, levelLabel } from "@/lib/workbook-v2-bank/level-names";
 
-/** The question limit of the default placement rules (DEFAULT_PLACEMENT_RULES.safetyNetQuestions). */
 export const DEFAULT_QUESTION_LIMIT = 40;
 
 export const earlySignLimitNote = (limit = DEFAULT_QUESTION_LIMIT) =>
@@ -15,70 +11,51 @@ export const earlySignLimitNote = (limit = DEFAULT_QUESTION_LIMIT) =>
 
 export interface V2ReportInput {
   attemptId: string;
-  /** The child's first name; missing, empty or only spaces is no name. */
   childName?: string | null;
-  /** School grade, 3 to 12. */
   grade: number;
-  /** The local school grade label, when available. */
   schoolGrade?: string;
-  /** Null when the child's country is not known: the report names no region. */
   regionLabel: string | null;
-  /** ISO time the test finished. */
   completedAt: string;
   timeZone?: FamilyZone;
   answeredCount: number;
-  /** Whole minutes, at least 1. */
   minutes: number;
   reportOnly: boolean;
   result: PlacementResult;
-  /** The range stored with the attempt's rules, if it used a bounded ladder. */
   liveLevels?: PlacementLevelRange;
   higherLevelsComing?: boolean;
-  /** The pinned levels, in ladder order. */
   levels: readonly { levelId: string; levelName: string }[];
-  /** Topic code to its title, from the pinned snapshots. */
   topicTitles: Readonly<Record<string, string>>;
-  /** The test's question limit; the default rules' 40 when absent. */
   questionLimit?: number;
 }
 
-/** The report input with no name: what the on-device preview receives before any claim (D-348). */
 export type V2PreviewInput = Omit<V2ReportInput, "childName">;
 
-/** Where the starting level sits against the school grade; null for a Clear. */
 export type V2Verdict = "behind" | "on" | "ahead";
 
 export interface V2Gap { title: string; levelLabel: string; reason: string | null }
 
 export type V2Badge = "Mastered" | "Checked" | "Not passed" | "Started (early sign)" | "Skipped" | "Spot-checked" | "Not tested";
 
-/** The bar colour: a passed level, one not passed, or a level the test asked about without a pass or fail. */
 export type V2BarTone = "passed" | "not-passed" | "neutral";
 
-/** A level's bar: `correct` of `asked`, the share it fills (0 to 100) and its words ("4 of 5 correct"). */
 export interface V2LevelBar extends LevelAnswerCount { percent: number; tone: V2BarTone; caption: string }
 
-/** One row of "What the test checked". `bar` is null when the test asked nothing there or the record has no answers. */
 export interface V2LevelFact { label: string; state: LevelEvidenceState; badge: V2Badge; text: string; bar: V2LevelBar | null }
 
 export interface V2ReportView {
   attemptId: string;
-  /** The trimmed first name; null when there is none (every line then says "your child"). */
   childName: string | null;
   grade: number;
   dateLabel: string;
-  /** Null when the child's country is not known: the report names no region. */
   regionLabel: string | null;
   status: PlacementStatus;
   verdict: V2Verdict;
   headline: string;
   subline: string;
   emailGapLine?: string;
-  /** "Level 4" or "Calc 1"; null for a Clear. */
   workingLevelLabel: string | null;
   startTopicLabel: string | null;
   earlySignNote: string | null;
-  /** The text of the "Where to start" row. */
   whereText: string | null;
   gaps: V2Gap[];
   gapsNote: string | null;
@@ -87,13 +64,11 @@ export interface V2ReportView {
   reportOnlyNote: string | null;
 }
 
-/** The one name rule of the report: the trimmed first name, or null for a missing, empty or whitespace-only one. */
 export function childNameOf(raw: unknown): string | null {
   const name = typeof raw === "string" ? raw.trim() : "";
   return name === "" ? null : name;
 }
 
-/** Each level state in a parent's words. */
 export const LEVEL_STATE_WORDS: Readonly<Record<LevelEvidenceState, { badge: V2Badge; text: string }>> = {
   mastered: { badge: "Mastered", text: "Passed the checks for this level's key topics." },
   checked: { badge: "Checked", text: "Passed the quick check for this level." },
@@ -114,7 +89,6 @@ const BAR_TONE: Readonly<Record<LevelEvidenceState, V2BarTone>> = {
   "not-reached": "neutral",
 };
 
-/** The share of a bar that `correct` of `asked` fills, 0 to 100; null when nothing was asked. */
 export function barPercent({ correct, asked }: LevelAnswerCount): number | null {
   if (!Number.isFinite(asked) || !Number.isFinite(correct) || asked <= 0) return null;
   return (Math.min(asked, Math.max(0, correct)) / asked) * 100;
@@ -126,16 +100,13 @@ function barOf(state: LevelEvidenceState, count: LevelAnswerCount | undefined): 
   return { ...count, percent, tone: BAR_TONE[state], caption: `${count.correct} of ${count.asked} correct` };
 }
 
-/** States shown once for a run of neighbouring levels, so a long ladder stays short. */
 const GROUPED: ReadonlySet<LevelEvidenceState> = new Set(["not-asked", "not-reached"]);
 
-/** The label of a level id: "Level 4" or "Calc 1"; the id itself when the pinned ladder does not name it. */
 function levelOf(input: V2ReportInput, levelId: string): string {
   const name = input.levels.find((level) => level.levelId === levelId)?.levelName;
   return name ? levelLabel(name) : levelId;
 }
 
-/** The first available topic of a bounded test, when the assessment starts there. */
 export function liveFloorOf(start: TopicRef | null, range?: PlacementLevelRange): string | null {
   return range && start?.topicId === `${range.lower}-1` ? levelLabel(String(range.lower)) : null;
 }

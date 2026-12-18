@@ -11,10 +11,6 @@ import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 vi.mock("server-only", () => ({}));
 import { writeNoteAfterCall } from "@/lib/maya-call-note-server";
 
-// The rehearsal family (#530): a test family on the chat list, marked as the rehearsal, receives the parent note of its
-// chat, which every other test family is refused. A chat runs to its end through the shared call module on its
-// in-memory seams; its `note` seam is the server note writer on a fake database that keeps the inserted notes.
-
 const parent = "11111111-1111-4111-8111-111111111111", child = "22222222-2222-4222-8222-222222222222";
 const pkg = { ...SAMPLE_PACKAGES["add-27-39"], ref: { source: "workbook" as const, workbookId: "33333333-3333-4333-8333-333333333333", page: 1, question: 1 } };
 type Row = Record<string, unknown>;

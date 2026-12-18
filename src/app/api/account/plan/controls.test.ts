@@ -47,7 +47,6 @@ it("maps another family's row to not found",async()=>{
  f.preview.mockResolvedValue({ok:false,error:"not_found"});f.restart.mockResolvedValue({ok:false,error:"not_found"});
  expect((await pause(request({card,action:"preview",weeks:1}))).status).toBe(404);expect((await restart(request({card,action:"preview"}))).status).toBe(404);
 });
-// UNI-383: the child's latest finished test is Level 2.
 it("answers a refused restart as a 409 and tells staff, with no family in the note",async()=>{
  const seen:unknown[]=[];setProductObserver(event=>{seen.push(event);});
  try{

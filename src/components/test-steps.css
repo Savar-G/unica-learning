@@ -1,8 +1,3 @@
-/* Back, the step row and "Check your answers" (#249, #253): option B of design round r251 (D-127). Loads after
-   test-base.css. Steps are 52 px round (50 px on a tablet in portrait) at every test length; grid tiles are 88 px high
-   or more. No step or tile ever shows right or wrong: no ticks, no crosses, no green or red. */
-
-/* ---------- the step row, under the top bar ---------- */
 .test-steps { flex: none; border-bottom: 1px solid var(--line); overflow-x: auto; scrollbar-width: none; }
 .test-steps::-webkit-scrollbar { display: none; }
 .test-steps-in { display: flex; align-items: center; gap: 8px; width: max-content; margin: 0 auto; padding: 8px 24px; }
@@ -13,14 +8,11 @@
 .test-step.is-next { background: #fff; box-shadow: inset 0 0 0 2px var(--ink-3); }
 .test-step.is-later { width: 14px; height: 14px; margin-inline: 4px; background: var(--line-soft); cursor: default; }
 .test-step:active:not(.is-now, .is-later) { transform: scale(0.96); }
-/* A question the child marked to check again: a small accent dot on the step, a flag on the grid tile. */
 .test-step.is-marked { position: relative; }
 .test-step.is-marked::after { content: ""; position: absolute; top: -1px; right: -1px; width: 14px; height: 14px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px #fff; }
 
-/* ---------- Back and Next: buttons of equal width, with arrows ---------- */
 .test-next .btn.test-back, .test-next .btn.test-go { min-width: 150px; gap: 10px; }
 
-/* ---------- Check your answers: a full-width page of large ink tiles ---------- */
 .test-check { flex: 1; min-height: 0; overflow: auto; display: grid; place-items: center; padding: 28px 32px; }
 .test-check-in { width: min(940px, 100%); display: grid; gap: 18px; }
 .test-check .test-title { outline: none; }
@@ -37,7 +29,6 @@
 .test-check-foot { display: flex; align-items: center; justify-content: space-between; gap: 20px; margin-top: 8px; }
 .test-check-foot .btn { min-height: 58px; padding: 0 32px; flex: none; }
 
-/* ---------- tablet in portrait, and narrow windows ---------- */
 @media (max-width: 900px), (orientation: portrait) {
   .test-steps-in { gap: 6px; padding-inline: 20px; }
   .test-steps-part { margin-right: 4px; }

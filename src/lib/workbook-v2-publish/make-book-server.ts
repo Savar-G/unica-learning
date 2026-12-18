@@ -1,7 +1,4 @@
 import "server-only";
-// makeBook on the server (UNI-260): the Supabase adapters of what it reads, the team notice on the new book, monitoring with
-// a fixed step only, and the day-7 claim reader. Off unless WORKBOOK_V2_NEXT_BOOK is "test-only" (docs/environment.md),
-// which turns it on for the v2 group: the test families and the families on the v2 list (UNI-408).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { lowerPlacement } from "@/lib/lower-placement";
@@ -20,17 +17,14 @@ import { childBooks, isRow, oneOf, prepareAttempt } from "./prepare-reads";
 import { serverDeps } from "./server";
 import { placementStart, startDecision, START_OUTCOMES, type LiveSnapshot, type StartDecision, type WorkbookStartStore } from "./workbook-start";
 
-/** Claims are read in pages under PostgREST's 1,000-row cap, by id, so old claims never stop the read. */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 const CLAIMS_PAGE = 1000;
 const CLAIM_PAGES_MAX = 100;
-/** The most finished attempts of one child Prepare reads: a child takes the test a few times at most. */
 const ATTEMPTS_MAX = 50;
-/** Parent ids, request keys and workbook ids per `in` filter: each answer stays under the row cap and each URL short. */
 const IN_CHUNK = 200;
 
 const chunks = <T>(list: readonly T[]): T[][] => Array.from({ length: Math.ceil(list.length / IN_CHUNK) }, (_, i) => list.slice(i * IN_CHUNK, (i + 1) * IN_CHUNK));
 
-/** note_v2_scan_coverage takes 1 to 50 notices of 1 to 240 bytes each, which keeps workbook_audit.detail under its size check. */
 export const NOTICES_MAX = 50;
 export const NOTICE_BYTES_MAX = 240;
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -45,7 +39,6 @@ function shorten(text: string): string {
   return `${kept}...`;
 }
 
-/** The notices as note_v2_scan_coverage takes them: a longer list ends with a count of the rest, a longer notice is cut. */
 export function fitNotices(notices: readonly string[]): string[] {
   const given = notices.filter((n) => n.length > 0);
   const kept = given.length <= NOTICES_MAX ? given
@@ -54,7 +47,6 @@ export function fitNotices(notices: readonly string[]): string[] {
 }
 const STATUSES: readonly WorkbookStatus[] = ["draft", "approved", "printed", "shipped"];
 
-/** The newest snapshot of a live level with its content hash, the snapshot makeBook plans a new book from. */
 async function liveLevelSnapshot(db: SupabaseClient<Database>, levelId: string): Promise<LiveSnapshot> {
   const bank = supabaseBankStore(db);
   const [level, metas] = await Promise.all([
@@ -62,9 +54,6 @@ async function liveLevelSnapshot(db: SupabaseClient<Database>, levelId: string):
     bank.readSnapshots(levelId),
   ]);
   if (level.error) throw new Error("next v2 book: level status read");
-  // A level that is not live yet (draft/retired, e.g. frozen for the placement test only) has no live snapshot: expected,
-  // not an error. A live level whose newest snapshot is missing or not a full one breaks the DB invariant and must surface
-  // as an error (not notLive) so workbook.v2_start_failed alerts.
   if (level.data?.status !== "live") return { ok: false, problem: "The child's level has no live snapshot.", notLive: true };
   const meta = metas.at(-1);
   if (!meta || (meta.scope ?? "full") !== "full") return { ok: false, problem: "The child's level has no live snapshot." };
@@ -74,11 +63,6 @@ async function liveLevelSnapshot(db: SupabaseClient<Database>, levelId: string):
 
 export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
   const bank = supabaseBankStore(db);
-  /**
-   * A reservation keeps the snapshot it was planned from, also after a newer freeze or a retirement of its level, and after
-   * the child's open level changed. bank_snapshots.content_hash is sha256(canonicalJson(snapshot)), the allocation's
-   * snapshotHash; readSnapshot checks the assembled snapshot against it.
-   */
   async function reservedSnapshot(contentHash: string): Promise<LevelSnapshot> {
     const { data, error } = await db.from("bank_snapshots").select("id").eq("content_hash", contentHash).order("frozen_at").limit(1);
     if (error || !data) throw new Error("next v2 book: reserved snapshot read");
@@ -104,7 +88,6 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       return data?.interests ?? [];
     },
     async books(childId, parentId) {
-      // UNI-407: a voided v1 book is history: it holds back no v2 book, so the next book does not read it.
       const { data, error } = await db.from("workbooks").select("id, number, status").eq("child_id", childId).eq("parent_id", parentId)
         .neq("status", "voided").order("number").limit(1000);
       if (error || !data) throw new Error("next v2 book: workbooks read");
@@ -129,14 +112,11 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
         .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").order("completed_at").limit(ATTEMPTS_MAX);
       if (error || !data) throw new Error("next v2 book: placement read");
       const attempts = data.flatMap(prepareAttempt);
-      // A child with no v2 start and a v1 book or a saved card stays on v1, whatever its tests said; a v2 book keeps it on v2.
-      // UNI-407: a voided v1 book is not a v1 book, but it lets a v1-child decided while it was open be decided again.
       return placementStart(workbookStartStore(db), attempts, () => childBooks(db, childId, parentId));
     },
   };
 }
 
-/** The team notice: one workbook_audit entry on the new book (note_v2_scan_coverage), shown on its admin page. */
 export function scanCoverageNotices(db: SupabaseClient<Database>): TeamNotices {
   return {
     async scanCoverage(workbookId, notices) {
@@ -149,14 +129,11 @@ export function scanCoverageNotices(db: SupabaseClient<Database>): TeamNotices {
   };
 }
 
-/** Monitoring: the code and the step. No id, name, email or problem text. */
 export const reportNextBookFailure = (step: NextBookStep): void => monitorProduct("workbook.v2_book_failed", { step });
 
-/** The day-7 claims of the v2 group's families whose next v2 book is not published yet. */
 export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
   return {
     async due() {
-      // The v2 group (UNI-408): the test families and the families on the v2 list, each read whole, in pages, or not at all.
       const parents = await v2GroupParentIds(db).catch(() => { throw new Error("next v2 book: v2 families read"); });
       if (parents.length === 0) return [];
       type Claim = { id: string; workbook_id: string; parent_id: string; child_id: string; number: number; claimed_at: string };
@@ -199,7 +176,6 @@ export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
 
 const START_ANSWERS = { not_ready: "not-ready", no_sheet: "no-sheet", snapshot_changed: "snapshot-changed" } as const;
 
-/** The stored start decision of an attempt row; a half-written or unknown one is a broken contract and throws. */
 function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | null {
   if (committed === null && outcome === null) return null;
   const decision = startDecision(oneOf(START_OUTCOMES, outcome, "start outcome"));
@@ -207,7 +183,6 @@ function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | 
   return decision;
 }
 
-/** UNI-407: the child has a voided book and no book that is not voided (assessment_v2_commit_start's own test). */
 async function onlyVoidedBooks(db: SupabaseClient<Database>, childId: string): Promise<boolean> {
   const [open, voided] = await Promise.all([
     db.from("workbooks").select("id").eq("child_id", childId).neq("status", "voided").limit(1),
@@ -217,21 +192,13 @@ async function onlyVoidedBooks(db: SupabaseClient<Database>, childId: string): P
   return open.data.length === 0 && voided.data.length > 0;
 }
 
-/**
- * What recordWorkbookStart (UNI-325, UNI-364) reads and its one write. The write is assessment_v2_commit_start (migration
- * 20261205230338_workbook_start_once): under the family write lock, then the attempt's and the child's row locks, it
- * applies the start rule, takes the bank lock last to check the sheet against the live snapshot, inserts the row and
- * records the attempt's decision, in one transaction.
- */
 export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartStore {
   return {
     async decision(attemptId) {
       const { data, error } = await db.from("assessment_v2_attempts").select("committed_start, start_outcome, parent_id, child_id").eq("id", attemptId).maybeSingle();
       if (error) throw new Error("workbook start: decision read");
       const decision = data ? startDecisionOf(data.committed_start, data.start_outcome) : null;
-      // UNI-408: a child placed before the family joined the v2 group is decided again (assessment_v2_commit_start does too).
       if (decision?.outcome === "not-test-family" && data?.parent_id && await isV2Family(db, data.parent_id)) return null;
-      // UNI-407: so is a v1-child of a v2 family's child whose books are all voided v1 books now, as the database decides.
       if (decision?.outcome === "v1-child" && data?.child_id && data.parent_id && await onlyVoidedBooks(db, data.child_id)
         && await isV2Family(db, data.parent_id)) return null;
       return decision;
@@ -256,13 +223,11 @@ export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartS
 }
 
 export interface V2NextBookServer {
-  /** The child's family is in the v2 group (a test family or on the v2 list): the v2 book replaces the v1 run for it. */
   handles(childId: string): Promise<boolean>;
   make(childId: string, options?: { sourceWorkbookId?: string }): Promise<MakeBookResult>;
   claims: V2ClaimReader;
 }
 
-/** Null when the switch is off or the server has no secret key: callers keep the v1 path. */
 export function v2NextBookServer(env: { WORKBOOK_V2_NEXT_BOOK?: string } = { WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK }): V2NextBookServer | null {
   if (!v2NextBookEnabled(env)) return null;
   const db = adminClient();

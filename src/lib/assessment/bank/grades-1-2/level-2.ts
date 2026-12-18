@@ -1,12 +1,8 @@
-// Level 2 (BC grade 2) for the grades 1-2 bank: stage 1 for grade 2, and the "up" form for grade 1.
-// Standards: curriculum map, section 1 (2.1-2.12); example items: section 3, grade 2. Province tags: see ./index.ts.
 import { cap, count, draw, GAP, NAMES, ordinal, skipWord, orList, predictShape, row, SHAPES, wrong, type TaggedTemplate } from "../kit";
 
-/** The O1 bug: in each column, the smaller digit from the larger. */
 const smallerFromLarger = (a: number, b: number) => Math.abs(Math.floor(a / 10) - Math.floor(b / 10)) * 10 + Math.abs((a % 10) - (b % 10));
 
 export const LEVEL_2: readonly TaggedTemplate[] = [
-  // ---------- Number ----------
   {
     id: "2-digit-value",
     strand: "N", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: false, standard: "2.1",
@@ -27,7 +23,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     strand: "N", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "choice", whiteboard: false, standard: "2.1",
     fill(rng) {
       const even = rng.int(0, 1) === 1;
-      // The answer's tens digit has the other parity, and both wrong choices have a tens digit of the asked-for parity.
       const make = (tensEven: boolean, onesEven: boolean) =>
         rng.pick(tensEven ? [2, 4, 6, 8] : [1, 3, 5, 7, 9]) * 10 + rng.pick(onesEven ? [0, 2, 4, 6, 8] : [1, 3, 5, 7, 9]);
       const answer = make(!even, even);
@@ -61,8 +56,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     id: "2-greatest",
     strand: "N", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "choice", whiteboard: false, standard: "2.1",
     fill(rng) {
-      // Like 31, 29 and 13: 29 has the biggest ones digit of the three (so a child who compares ones digits picks it),
-      // and 13 swaps the digits of 31. The trap's ones digit must beat the swapped number's ones digit too.
       const [t, o, c] = draw(
         rng,
         (r) => [r.int(2, 8), r.int(1, 7), r.int(3, 9)],
@@ -100,7 +93,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     strand: "N", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: false, standard: "2.1",
     fill(rng) {
       const step = rng.pick([2, 5, 10]);
-      // Backward, from a start that is not always a multiple of 10 (2.1: different starting points).
       const start = step === 10 ? rng.int(51, 99) : step * rng.int(step === 2 ? 10 : 6, step === 2 ? 40 : 19);
       const seq = [0, 1, 2].map((i) => start - i * step);
       const answer = start - 3 * step;
@@ -114,8 +106,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Benchmarks of 25, 50 and 100 (2.2; #187). The number is never a tie: it is at least 3 closer to the answer than
-    // to the next benchmark. The other provinces: no outcome confirmed, so grade 3 (the later grade wins).
     id: "2-closest-benchmark",
     strand: "N", grades: { BC: 2, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "choice", whiteboard: true, standard: "2.2",
     fill(rng) {
@@ -123,7 +113,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
       const near = (n: number) => [...marks].sort((a, b) => Math.abs(a - n) - Math.abs(b - n));
       const n = draw(rng, (r) => r.int(12, 96), (n) => n % 25 !== 0 && Math.abs(near(n)[1] - n) - Math.abs(near(n)[0] - n) >= 3);
       const [answer, ...others] = near(n);
-      // "Near" is the other benchmark that brackets the number (43 is between 25 and 50); any other one is far.
       const bracket = answer > n ? Math.max(...marks.filter((m) => m < n)) : Math.min(...marks.filter((m) => m > n));
       const nextTo = (m: number) => m === bracket;
       return {
@@ -136,8 +125,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A personal referent (2.2; #187): a full container of a known size, and an estimate of a half-full one.
-    // SK and MB: WNCP grade 2 estimates quantities to 100 with referents (recalled). AB and ON: unsure, so grade 3.
     id: "2-half-full-referent",
     strand: "N", grades: { BC: 2, AB: 3, SK: 2, MB: 2, ON: 3 }, format: "choice", whiteboard: false, standard: "2.2",
     fill(rng) {
@@ -150,7 +137,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
         prompt: text,
         readAloud: text,
         answer: `About ${full / 2}`,
-        // The choices are always 25, 50 and 100: the full amount, half of it, and half again or double.
         wrong: full === 100
           ? [wrong("About 100", "referent-whole"), wrong("About 25", "referent-quarter")]
           : [wrong("About 50", "referent-whole"), wrong("About 100", "referent-double")],
@@ -161,7 +147,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     id: "2-add-2-digit",
     strand: "O", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "2.4",
     fill(rng) {
-      // The ones carry and the sum stays under 100, as in 48 + 37.
       const [a, b] = draw(rng, (r) => [r.int(15, 69), r.int(15, 39)], ([a, b]) => (a % 10) + (b % 10) >= 10 && a + b < 100);
       return {
         values: { a, b },
@@ -176,7 +161,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     id: "2-subtract-2-digit",
     strand: "O", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "2.4",
     fill(rng) {
-      // The ones need regrouping, as in 83 - 46. A gap of 5 in the ones would make two wrong answers the same.
       const [a, b] = draw(
         rng,
         (r) => [r.int(41, 98), r.int(12, 39)],
@@ -230,13 +214,11 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Adding three numbers to 100 (2.4). Was 3-table-total: with no table drawn, the item is addition, not reading a table.
     id: "2-three-addends",
     strand: "O", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "2.4",
     fill(rng) {
       const [a, b, c] = draw(rng, (r) => [r.int(11, 29), r.int(11, 29), r.int(11, 29)], ([a, b, c]) => a !== b && b !== c && a !== c);
       const total = a + b + c;
-      // Rooms by number (a voice reads "Class A" as "class uh") and "finished" (a voice may read "read" as "reed").
       const text = `Room 1 finished ${a} books. Room 2 finished ${b} books. Room 3 finished ${c} books. How many books did the three rooms finish in all?`;
       return {
         values: { a, b, c },
@@ -248,8 +230,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Money (2.12; map, grade 2, without pennies, which Canada no longer makes). WNCP has no coin outcomes before grade 4.
-    // AB grade 3: nickels, dimes and quarters as cents; SK N2.2 and MB 2.N.9 add to 100 (coin values are given).
     id: "2-coins-mixed",
     strand: "O", grades: { BC: 2, AB: 3, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "2.12",
     fill(rng) {
@@ -275,12 +255,10 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Making ten (2.3: strategies for facts to 20).
     id: "2-make-ten-strategy",
     strand: "O", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "choice", whiteboard: true, standard: "2.3",
     fill(rng) {
       const a = rng.pick([8, 9]), b = rng.int(4, 9);
-      // To make 10, move `moved` from b to a. The errors: move nothing from b, or add it to b instead of taking it away.
       const moved = 10 - a;
       return {
         values: { a, b },
@@ -292,9 +270,7 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Patterns and algebra ----------
   {
-    // Equality with symbols (2.7; map, grade 2: 8 + 5 = __ + 6). WNCP solves equations with a symbol for the unknown in grade 3.
     id: "2-balance-equation",
     strand: "A", grades: { BC: 2, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "2.7",
     fill(rng) {
@@ -309,7 +285,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The unknown on the left of the equal sign (2.6; map, grade 2: 14 = __ + 9).
     id: "2-missing-left",
     strand: "A", grades: { BC: 2, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "2.6",
     fill(rng) {
@@ -327,7 +302,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     id: "2-missing-addend",
     strand: "A", grades: { BC: 2, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "2.6",
     fill(rng) {
-      // Bridging 10, as in 6 + ? = 14.
       const [a, sum] = draw(rng, (r) => [r.int(3, 9), r.int(11, 18)], ([a, sum]) => sum - a >= 3 && sum - a <= 9);
       return {
         values: { a, sum },
@@ -343,7 +317,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     strand: "A", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "2.5",
     fill(rng) {
       const step = rng.pick([2, 5, 10]);
-      // Start off the multiples, as in 3, 5, 7, 9 or 4, 14, 24, 34.
       const start = draw(rng, (r) => r.int(1, step === 10 ? 9 : 20), (s) => s % step !== 0);
       const seq = [0, 1, 2, 3].map((i) => start + i * step);
       return {
@@ -356,7 +329,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Finding the core of a repeating pattern (2.5 elaboration: identify the core).
     id: "2-pattern-core",
     strand: "A", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "choice", whiteboard: false, standard: "2.5",
     fill(rng) {
@@ -366,7 +338,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
       const core = cores[c];
       const shown = [...core, ...core, ...core];
       const glyphs = (items: readonly (typeof x)[]) => items.map((s) => s.glyph).join(GAP);
-      // A core one item short, and one with an extra item, both look plausible to a child who has not found the repeat.
       const short = core.slice(0, -1), long = [...core, core[0]];
       return {
         values: { core: c },
@@ -397,8 +368,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // An increasing pattern asked a few steps ahead (2.5).
-    // ON1 C1.3 extends patterns and predicts; the row counts stay under 50.
     id: "2-pattern-rows",
     strand: "A", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 1 }, format: "number", whiteboard: true, standard: "2.5",
     fill(rng) {
@@ -414,14 +383,12 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Predicting a far item in a repeating pattern of numbers (2.5: complex repeating patterns).
     id: "2-number-pattern-predict",
     strand: "A", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "choice", whiteboard: true, standard: "2.5",
     fill(rng) {
       const core = rng.shuffle([2, 3, 4, 5, 6, 7, 8, 9]).slice(0, 3);
       const ask = rng.int(8, 15);
       const at = (position: number) => core[(position - 1) % 3];
-      // The two other numbers of the core are the items just before and after: losing count by one lands there.
       return {
         values: { a: core[0], b: core[1], c: core[2], ask },
         prompt: `The pattern keeps going: ${[...core, ...core].join(", ")}, … What is the ${ordinal(ask)} number in the pattern?`,
@@ -443,17 +410,14 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The equal sign between two expressions (2.7; misconception A1).
-    // AB: equality between two expressions is first MAT3-OI2-GQ1-LO1-KO1-SP.
     id: "2-true-equation",
     strand: "A", grades: { BC: 2, AB: 3, SK: 2, MB: 2, ON: 2 }, format: "choice", whiteboard: false, standard: "2.7",
     fill(rng) {
       const [a, b] = draw(rng, (r) => [r.int(6, 9), r.int(4, 9)], ([a, b]) => a + b >= 11 && a !== b);
       const sum = a + b, extra = rng.int(1, 3);
       const right = `${a} + ${b} = 10 + ${sum - 10}`;
-      const running = `${a} + ${b} = ${sum} + ${extra}`; // reads "=" as "the answer comes next"
-      const unchanged = `${a} + ${b} = 10 + ${b}`; // makes a ten from a but does not take the amount from b
-      // The prompt names the sum the choices start from (#187: no fixed prompt).
+      const running = `${a} + ${b} = ${sum} + ${extra}`;
+      const unchanged = `${a} + ${b} = 10 + ${b}`;
       return {
         values: { a, b, extra },
         prompt: `Which is true about ${a} + ${b}?`,
@@ -464,7 +428,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A missing number inside an increasing pattern (2.5).
     id: "2-missing-in-pattern",
     strand: "A", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "2.5",
     fill(rng) {
@@ -483,7 +446,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Change unknown, adding (2.6), crossing a ten.
     id: "2-change-unknown-add",
     strand: "A", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "2.6",
     fill(rng) {
@@ -503,9 +465,7 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Shapes, measurement and data ----------
   {
-    // Centimetres on a ruler (2.8; map, grade 2). WNCP measures in cm and m in grade 3.
     id: "2-ruler-length",
     strand: "MG", grades: { BC: 2, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "2.8",
     fill(rng) {
@@ -521,7 +481,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Lengths in metres or centimetres (2.8). WNCP uses standard units in grade 3.
     id: "2-length-unit",
     strand: "MG", grades: { BC: 2, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "choice", whiteboard: false, standard: "2.8",
     fill(rng) {
@@ -558,13 +517,9 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A shape keeps its name when it is turned (2.9; misconception M4).
     id: "2-turned-shape",
     strand: "MG", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "choice", whiteboard: false, standard: "2.9",
     fill(rng) {
-      // [shape, how it is turned, picture, the M4 answer, names that are wrong for it]. No picture for the square:
-      // some fonts draw ◆ as a tall rhombus. A square is also a rectangle, so "a rectangle" is never its wrong answer.
-      // Choices have no commas, so the read-aloud list stays clear.
       const turns = [
         ["square", "so it stands on one corner", "", "A diamond and not a square", ["triangle", "circle"]],
         ["triangle", "upside down", " like this: ▼", "Not a triangle because it is upside down", ["square", "rectangle", "circle"]],
@@ -577,7 +532,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
       return {
         values: { t },
         prompt: `A ${shape} is turned ${how}${picture ? `,${picture}` : ""}. What shape is it now?`,
-        // Each choice is its own sentence, so a listener hears where one ends and the next begins.
         readAloud: `A ${shape} is turned ${how}. What shape is it now?`,
         answer: still,
         wrong: [wrong(m4, "M4"), wrong(wrongName, "shape-name")],
@@ -585,11 +539,9 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Flat shapes as faces of solids (2.9). WNCP compares 2D shapes with parts of 3D objects in grade 1.
     id: "2-face-of-solid",
     strand: "MG", grades: { BC: 2, AB: 1, SK: 1, MB: 1, ON: 2 }, format: "choice", whiteboard: false, standard: "2.9",
     fill(rng) {
-      // [the face asked about, its shape, the shape seen from the side]. No item names its own answer.
       const options = [
         ["the flat bottom of a can", "● circle", ""],
         ["each face of a number cube", "■ square", ""],
@@ -604,23 +556,18 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
         prompt: `What shape is ${part}?`,
         readAloud: `What shape is ${part}?`,
         answer,
-        // Picking the shape seen from the side (a cone looks like a triangle) is its own error.
         wrong: others.map((s) => wrong(s, s === side ? "side-view" : "shape-name")),
       };
     },
   },
   {
-    // Sorting solids by two attributes (2.9).
     id: "2-roll-and-stack",
     strand: "MG", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "choice", whiteboard: false, standard: "2.9",
     fill(rng) {
-      // Objects that clearly have the shape: no boxes (most are not cubes), no tall thin cylinders.
       const cylinder = rng.pick(["A can", "A jar", "A paint can"]);
       const sphere = rng.pick(["A ball", "An orange", "A marble"]);
       const cube = rng.pick(["A block", "A sugar cube", "A building block"]);
       const [can, ball, box] = [`${cylinder} (a cylinder)`, `${sphere} (a sphere)`, `${cube} (a cube)`];
-      // Two pairs of attributes, each true of one solid only (#187: the ask varies). Never "cannot roll": that is
-      // unclear for a cube, since children roll dice in games.
       const corners = rng.int(0, 1) === 1;
       const ask = corners ? "Which one has flat faces and also has corners?" : "Which one can roll and can also be stacked into a tower?";
       return {
@@ -628,7 +575,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
         prompt: ask,
         readAloud: ask,
         answer: corners ? box : can,
-        // Flat faces and corners: the cylinder has flat faces only; the sphere has neither.
         wrong: corners
           ? [wrong(can, "one-attribute"), wrong(ball, "faces-corners")]
           : [wrong(ball, "one-attribute"), wrong(box, "one-attribute")],
@@ -636,7 +582,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Picture graphs (2.10; map, grade 2: how many pets in all).
     id: "2-graph-in-all",
     strand: "DP", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: false, standard: "2.10",
     fill(rng) {
@@ -650,7 +595,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
       return {
         values: { a, b, c },
         prompt: `Children chose a favourite ${about}. Each ● is 1 child. ${x}: ${row(a)}. ${y}: ${row(b)}. ${z}: ${row(c)}. How many children are there in all?`,
-        // The counts are not read out: counting the dots is the task.
         readAloud: `Children chose a favourite ${about}. Each dot is one child. Look at the dots for ${x.toLowerCase()}, ${y.toLowerCase()} and ${z.toLowerCase()}. How many children are there in all?`,
         answer: String(total),
         wrong: [wrong(largest, "one-part"), wrong(total - smallest, "leaves-out-addend")],
@@ -661,14 +605,11 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     id: "2-graph-fewer",
     strand: "DP", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "2.10",
     fill(rng) {
-      // The difference never equals the smaller count, so the coded wrong answer stays wrong. At most 10 stars a row,
-      // so a row is easy to count.
       const [more, fewer] = draw(rng, (r) => [r.int(6, 10), r.int(2, 8)], ([m, f]) => f <= m - 2 && m !== 2 * f);
       const [kind, x, y] = rng.pick([["fruit", "apples", "pears"], ["sport", "hockey", "soccer"], ["season", "summer", "winter"]] as const);
       return {
         values: { more, fewer },
         prompt: `Children chose a favourite ${kind}. Each ★ is 1 child. ${cap(x)}: ${row(more, "★")}. ${cap(y)}: ${row(fewer, "★")}. How many fewer children chose ${y} than ${x}?`,
-        // The counts are not read out: counting the stars is part of the task.
         readAloud: `Children chose a favourite ${kind}. Each star is one child. Look at the stars for ${x} and for ${y}. How many fewer children chose ${y} than ${x}?`,
         answer: String(more - fewer),
         wrong: [wrong(more + fewer, "operation"), wrong(fewer, "difference-whole")],
@@ -676,14 +617,11 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Spinner (2.11; map, grade 2). WNCP starts likelihood in grade 5.
-    // AB: likelihood first in grade 6. ON grades 1-2 use impossible, possible and certain; more likely is ON3 D2.1.
     id: "2-spinner",
     strand: "DP", grades: { BC: 2, AB: 6, SK: 5, MB: 5, ON: 3 }, format: "choice", whiteboard: false, standard: "2.11",
     fill(rng) {
       const [x, y] = rng.shuffle(["red", "blue", "green", "yellow"]);
       const many = rng.int(2, 5);
-      // Either colour may be named first, so the likely one is not always first.
       const parts = rng.shuffle([`${many} are ${x}`, `1 is ${y}`]).join(" and ");
       return {
         values: { many },
@@ -695,8 +633,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Certain or uncertain (2.11). Ontario uses impossible, possible and certain in grade 1; WNCP starts in grade 5.
-    // AB: likelihood first in grade 6 (MAT6-OI8-GQ1-LO1-KO2-SP).
     id: "2-certain-possible",
     strand: "DP", grades: { BC: 2, AB: 6, SK: 5, MB: 5, ON: 1 }, format: "choice", whiteboard: false, standard: "2.11",
     fill(rng) {
@@ -720,7 +656,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Comparing two lengths in centimetres (2.8 with 2.4). WNCP measures in cm in grade 3.
     id: "2-compare-lengths",
     strand: "MG", grades: { BC: 2, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "2.8",
     fill(rng) {
@@ -736,7 +671,6 @@ export const LEVEL_2: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Sides of several shapes (2.9: triangles, squares and rectangles).
     id: "2-sides-in-all",
     strand: "MG", grades: { BC: 2, AB: 2, SK: 2, MB: 2, ON: 2 }, format: "number", whiteboard: true, standard: "2.9",
     fill(rng) {

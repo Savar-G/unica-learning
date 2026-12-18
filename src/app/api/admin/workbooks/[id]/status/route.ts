@@ -5,11 +5,6 @@ import { adminClient } from "@/lib/supabase-auth";
 import { markWorkbook } from "@/lib/workbook-ship";
 import { workbookShipStore } from "@/lib/workbook-ship-store";
 
-// #314: mark a stored workbook printed (from approved) or shipped (from printed). Body { to }. Answers
-// { ok: true, at, firstShipped } (the child's first shipped workbook: the page leads to "Workbook delivered: start plan")
-// or { ok: false, reason } (409). Admins only: everyone else gets 404.
-// UNI-383: shipping to a child placed lower since the draft answers { ok: false, confirmLevel: "Level 2" } (409) until the
-// body carries those words as `placedLevel`.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/workbooks/[id]/status">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

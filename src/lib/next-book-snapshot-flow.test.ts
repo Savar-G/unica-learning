@@ -16,9 +16,6 @@ import { memoryNextBookSnapshots } from "./next-book-snapshot-memory";
 import { snapshotRecord } from "./next-book-snapshot-store";
 import { approveCheckingNewMarks, draftNewMarks, newMarksLine, updateDraftWithNewMarks, type ApprovalNote } from "./next-book-refresh";
 
-// #476 through the public interfaces: a memory store with the SQL's refusals, the real history reader on synthetic
-// retained records (no customer data), and a fake planner. Each case names what would disprove it.
-
 const PARENT = historyId(1), CHILD = historyId(2), BOOK = historyId(3), REV = "a".repeat(28);
 const ADMIN = { id: historyId(90), email: "admin@example.invalid" };
 const T0 = historyTime("2026-11-07T12:00:00.000Z");
@@ -37,7 +34,6 @@ function world(total = 10, right = 8) {
     m.state.jobs.set(`photo-${i}`, "finished");
   }
   const day = (pageId: string) => f.input.books[0].pages.find(p => p.pageId === pageId)!.day;
-  /** The store's current marked results of the source book, read again from the retained records. */
   const syncMarks = () => {
     m.state.marks = f.marks.filter(r => r.workbook_id === BOOK && !["pending", "parent-pending"].includes((r.observation as unknown as Observation).state))
       .map(r => ({ workbookId: BOOK, key: itemKey({ workbookId: BOOK, printedRevision: REV, pageId: r.page_id, itemId: r.item_id }),
@@ -53,7 +49,6 @@ function world(total = 10, right = 8) {
   const sources = { version: 2, parentId: PARENT, childId: CHILD, markingRevision: 50, profileReferences: [], assessmentReferences: [], book1: null,
     books: [{ book: { id: BOOK, print_manifest: f.input.books[0].manifest } }] } as unknown as FrozenWorkbookSourcesV2;
   let captures = 0;
-  /** Day 7: current-book Days 1-7. Backstop and refresh: every day, the Day 8-10 items joining the sample. */
   const capture: NextBookCapture = async r => {
     captures++;
     const input = structuredClone(f.input);
@@ -69,7 +64,6 @@ function world(total = 10, right = 8) {
     return { status: "captured", sources, fence: f.fence(), snapshot: read.snapshot, history: read.history, held: read.held };
   };
   const calls: Parameters<NextBookPlanner["plan"]>[0][] = [];
-  /** Consumes the whole ledger, holds what the snapshot held. Override `pick` to misbehave. */
   const planner = (pick?: (frozen: Parameters<NextBookPlanner["plan"]>[0]["frozen"]) => { key: string; version: number }[]): NextBookPlanner => ({
     async plan(input) {
       calls.push(input);
@@ -88,7 +82,6 @@ function queued(o: PrepareOutcome) {
 }
 
 describe("prepareNextBook", () => {
-  // Falsifier: a captured job holds the freeze past 30 minutes, the freeze happens while a job still runs, or more than one run starts.
   it("waits for the captured marking jobs, freezes when they settle, plans and queues one run", async () => {
     const w = world(), trigger = w.claim();
     w.m.state.jobs.set("photo-3", "waiting");
@@ -112,7 +105,6 @@ describe("prepareNextBook", () => {
     expect(read).toMatchObject({ ok: true, planInput: { workbook: { number: 2 } }, runId: done.runId, snapshot: { reason: "day7_scanned", sourceWorkbookId: BOOK, sourcePrintedRevision: REV } });
   });
 
-  // Falsifier (#812): the run uses a plan made on another curriculum version, or a plan that never recorded one.
   it("gives the run its saved plan only on the curriculum version the plan was made on", async () => {
     const TODAY = "1".repeat(28), LATER = "2".repeat(28);
     const w = world(), base = w.planner();
@@ -140,7 +132,6 @@ describe("prepareNextBook", () => {
     expect(await nextBookRunPlan(unplanned.m.store, unplanned.rows()[0].id, () => TODAY)).toEqual({ ok: false, reason: "not-frozen" });
   });
 
-  // Falsifier (#476): the run makes a plan other than the one the snapshot saved, or a tampered saved input passes.
   it("gives the run the plan its saved input makes, checked against the saved hash", async () => {
     const VERSION = curriculumVersion("bc")!;
     let input: PlanInput | undefined;
@@ -168,7 +159,6 @@ describe("prepareNextBook", () => {
     expect(await nextBookRunBook(tampered.m.store, tampered.rows()[0].id, curriculumVersion)).toEqual({ ok: false, reason: "plan-mismatch" });
   });
 
-  // Falsifier (#476, D-200): an admitted run stays on the default runner, so the Mac worker never takes it.
   it("routes the admitted run, and routes it again when prepared again", async () => {
     const w = world(), routed: string[] = [];
     const deps = { ...w.deps(), route: async (runId: string) => { routed.push(runId); } };
@@ -178,7 +168,6 @@ describe("prepareNextBook", () => {
     expect(routed).toEqual([done.runId, done.runId]);
   });
 
-  // Falsifier (review): a route failure after admit_next_book_run committed turns the admitted run into a thrown error.
   it("answers queued when routing fails after the admission, and routes again on the next prepare", async () => {
     const w = world(), routed: string[] = [];
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -203,7 +192,6 @@ describe("prepareNextBook", () => {
     expect(w.rows()[0].frozen!.scope.jobs).toEqual({ captured: 3, waiting: 1, deadlineReached: true });
   });
 
-  // Falsifier: gaps in Days 1-6 block the snapshot, or an unscanned item becomes wrong or blank.
   it("freezes a Day 7 trigger with gaps in Days 1-6 and keeps the gaps as missing", async () => {
     const w = world();
     for (const n of [3, 2]) {
@@ -219,7 +207,6 @@ describe("prepareNextBook", () => {
     expect(frozen.ledger.some(l => l.key.includes("item-2"))).toBe(false);
   });
 
-  // Falsifier: an early Day 8-10 result enters a Day 7 draft, or the planner may consume it.
   it("holds early Days 8-10 for later and refuses a planner that consumes them", async () => {
     const w = world();
     const greedy = w.planner(frozen => [...frozen.evidence, ...frozen.heldForLater].map(({ key, version }) => ({ key, version })));
@@ -230,13 +217,11 @@ describe("prepareNextBook", () => {
     expect(frozen.ledger.every(l => l.day <= 7)).toBe(true);
     expect(w.rows()[0].plan).toBeNull();
     expect(w.m.state.runs).toHaveLength(0);
-    // The store refuses it too, independent of the consumer's check.
     const held = frozen.held[0];
     expect(await w.m.store.savePlan(w.rows()[0].id, { planHash: "0".repeat(64), planInput: {} as PlanInput, consumed: [{ key: held.key, version: held.version }], held: [] }))
       .toEqual({ status: "refused", reason: "consumed-outside-ledger" });
   });
 
-  // Falsifier: a mark that arrives after the freeze changes the frozen draft, or is lost to later planning.
   it("keeps a late result out of the frozen snapshot and reports it in newEvidenceSince", async () => {
     const w = world(), trigger = w.claim("delivery_backstop");
     const done = queued(await prepareNextBook(trigger, w.deps(), T0 + MIN));
@@ -250,7 +235,6 @@ describe("prepareNextBook", () => {
     expect(queued(await prepareNextBook(trigger, w.deps(), T0 + 90 * MIN)).runId).toBe(done.runId);
   });
 
-  // Falsifier: a refresh counts an item twice, starts a second run, or writes over revision 1.
   it("refreshes to revision 2 with the new marks and no double count", async () => {
     const w = world();
     const done = queued(await prepareNextBook(w.claim(), w.deps(), T0 + MIN));
@@ -278,7 +262,6 @@ describe("prepareNextBook", () => {
     expect(await refreshNextBookSnapshot("draft-2", ADMIN, w.deps(), w.clock.now)).toEqual({ ok: false, reason: "no-new-evidence" });
   });
 
-  // Falsifier: a draft approved for print is re-planned, before or during a refresh.
   it("refuses a refresh after approval for print", async () => {
     const w = world();
     const done = queued(await prepareNextBook(w.claim(), w.deps(), T0 + MIN));
@@ -286,7 +269,6 @@ describe("prepareNextBook", () => {
     w.m.approve("draft-2");
     expect(await refreshNextBookSnapshot("draft-2", ADMIN, w.deps(), T0 + 2 * MIN)).toEqual({ ok: false, reason: "already-approved" });
     expect(w.rows()).toHaveLength(1);
-    // A retake that won just before the approval cannot freeze after it.
     const v = world();
     const run = queued(await prepareNextBook(v.claim(), v.deps(), T0 + MIN));
     v.m.finishRun(run.runId, "draft-2");
@@ -296,7 +278,6 @@ describe("prepareNextBook", () => {
     expect(v.rows().find(r => r.revision === 2)!.frozen).toBeNull();
   });
 
-  // Falsifier: a book with no accepted scans is advanced or repeated by plan (#628), or the hold is recorded twice.
   it("holds the chain and queues nothing when the backstop found no accepted scans", async () => {
     const w = world();
     w.m.state.receipts = [];
@@ -321,7 +302,6 @@ describe("prepareNextBook", () => {
     expect(frozen.ledger.map(l => l.day)).toEqual(expect.arrayContaining([8, 9, 10]));
   });
 
-  // Falsifier: a book 2 source makes a snapshot or a run before the later-book planner exists.
   it("answers unsupported-source-book for a book 2 source and queues nothing", async () => {
     const w = world();
     w.m.state.books[0].number = 2;
@@ -332,7 +312,6 @@ describe("prepareNextBook", () => {
     expect(w.m.state.runs).toHaveLength(0);
   });
 
-  // Falsifier: the Day 7 consumer, the backstop scheduler and the admin action make two chains or two runs.
   it("gives one chain and one run to a concurrent Day 7 consumer, backstop scheduler and admin action", async () => {
     const w = world(), trigger = w.claim();
     const outcomes = await Promise.all([
@@ -344,7 +323,6 @@ describe("prepareNextBook", () => {
     expect(w.m.state.runs).toHaveLength(1);
     expect(outcomes.map(o => queued(o).runId)).toEqual(Array(3).fill(w.m.state.runs[0].id));
     expect(w.rows()[0].reason).toBe("day7_scanned");
-    // Without a claim, the admin chain is the one chain: a later claim reaches it.
     const v = world();
     const [a, b] = await Promise.all([prepareNextBook({ kind: "admin", workbookId: BOOK, actor: ADMIN }, v.deps(), T0 + MIN),
       prepareNextBook({ kind: "admin", workbookId: BOOK, actor: ADMIN }, v.deps(), T0 + MIN)]);
@@ -353,7 +331,6 @@ describe("prepareNextBook", () => {
     expect(v.rows()).toEqual([expect.objectContaining({ reason: "admin_prepare", triggerId: null, actor: ADMIN })]);
   });
 
-  // Falsifier: a restart re-freezes with a later cutoff, re-plans, or starts another run.
   it("reuses the frozen snapshot, the plan and the run after a restart", async () => {
     const w = world(), trigger = w.claim();
     const failing: NextBookPlanner = { async plan() { return { ok: false, reason: "busy" }; } };
@@ -369,7 +346,6 @@ describe("prepareNextBook", () => {
     expect(await w.m.store.admit(w.rows()[0].id, null, { maxAttempts: 2, staleSeconds: 360 })).toEqual({ status: "started", runId: done.runId, existing: true });
   });
 
-  // Falsifier: a pending item is consumed as blank or wrong, or disappears from later evidence.
   it("keeps pending items pending, out of the ledger, until a later mark resolves them", async () => {
     const w = world(), row = w.f.marks[8], o = row.observation as unknown as Observation;
     row.observation = json({ ...o, state: "pending", result: null, certainty: "uncertain", readAnswerText: null, regions: [], help: "unknown" });
@@ -389,7 +365,6 @@ describe("prepareNextBook", () => {
     expect(await newEvidenceSince(w.m.store, w.rows()[0].id)).toMatchObject({ ok: true, items: 4 });
   });
 
-  // Falsifier (review P2-2): scans whose items are all still pending give an empty ledger, and a draft is queued anyway.
   it("holds a book whose scans have no final mark, and writes nothing", async () => {
     const w = world();
     for (const row of w.f.marks) {
@@ -405,7 +380,6 @@ describe("prepareNextBook", () => {
     expect(w.rows()).toEqual([expect.objectContaining({ revision: 1, frozen: null, snapshotHash: null, plan: null, runId: null, held: null })]);
     expect(w.m.state.runs).toHaveLength(0);
     expect(w.calls).toHaveLength(0);
-    // A later call, once a mark is final, drafts from the same chain.
     w.f.parentChange(0, "right", "2026-11-07T11:30:00.000Z");
     w.syncMarks();
     w.clock.now = T0 + 2 * MIN;
@@ -413,7 +387,6 @@ describe("prepareNextBook", () => {
     expect(w.rows()[0].frozen!.ledger).toHaveLength(1);
   });
 
-  // Falsifier (review P2-3): a prepare_from finer than a millisecond, read back truncated, refuses the first refresh.
   it("accepts the first refresh when the database clock is finer than a millisecond", async () => {
     const row = snapshotRecord({ id: "s", trigger_id: null, trigger_reason: "admin_prepare", parent_id: PARENT, child_id: CHILD, workbook_id: BOOK,
       number: 1, printed_revision: REV, trigger_at: "2026-11-08T10:00:12.500717+00:00", prepare_from: "2026-11-08T10:00:12.500717+00:00",
@@ -443,9 +416,7 @@ describe("prepareNextBook", () => {
   });
 });
 
-// D-308 admin screens: what the run page reads for a draft, through the public calls and the memory store.
 describe("D-308 new marks on the draft page", () => {
-  // Falsifier: Day 8-10 marks a Day 7 draft did not use go unreported, or a draft that is not a next book gets a notice.
   it("reports the marks a next-book draft did not use, and nothing for any other draft", async () => {
     const w = world();
     const done = queued(await prepareNextBook(w.claim(), w.deps(), T0 + MIN));
@@ -460,7 +431,6 @@ describe("D-308 new marks on the draft page", () => {
     expect(newMarksLine([1, 8, 9], 4)).toBe("New marks since this draft: Days 1, 8-9 (4 pages)");
   });
 
-  // Falsifier: "Update with new marks" starts a run, leaves the plan unwritten, writes without a planner, or updates an approved draft.
   it("updates the draft's plan with the new marks once, and refuses after approval", async () => {
     const w = world();
     const done = queued(await prepareNextBook(w.claim(), w.deps(), T0 + MIN));
@@ -481,8 +451,6 @@ describe("D-308 new marks on the draft page", () => {
     expect(await updateDraftWithNewMarks("draft-other", ADMIN, w.deps(), w.clock.now)).toEqual({ ok: false, error: "not-found", line: "Not found." });
   });
 
-  // Falsifier (review 1): after "Update with new marks", which draws nothing again, the draft reads as current and approval
-  // approves the old pages without asking.
   it("still reports the marks the draft's pages were not drawn from after an update", async () => {
     const w = world();
     const done = queued(await prepareNextBook(w.claim(), w.deps(), T0 + MIN));
@@ -495,13 +463,11 @@ describe("D-308 new marks on the draft page", () => {
       approve: async () => ({ status: "approved" as const, workbookId: "draft-2" }), note: async () => {} };
     expect(await approveCheckingNewMarks({ runId: done.runId, revision: 1, actor: ADMIN, despiteNewMarks: false }, deps))
       .toEqual({ status: "ask-update", line: "New marks since this draft: Days 8-10 (3 pages)" });
-    // More marks after the update can be added again.
     w.f.parentChange(0, "wrong", "2026-11-10T13:00:00.000Z");
     w.syncMarks();
     expect(await draftNewMarks(w.m.store, "draft-2")).toMatchObject({ kind: "new", updated: 2, canUpdate: true });
   });
 
-  // Falsifier (review 2): a revision written but not planned hides the update, or reads as "Plan updated".
   it("shows an update that was written but not planned, and finishes it on the next press", async () => {
     const w = world();
     const done = queued(await prepareNextBook(w.claim(), w.deps(), T0 + MIN));
@@ -516,8 +482,6 @@ describe("D-308 new marks on the draft page", () => {
     expect(await draftNewMarks(w.m.store, "draft-2")).toMatchObject({ kind: "new", updated: 2, unfinished: null });
   });
 
-  // Falsifier: "Approve for print" approves a draft with unused marks without asking, approves anyway with no audit note,
-  // or a failed note undoes or hides the approval.
   it("asks \"Update first?\" before approving with new marks, and notes an approval anyway", async () => {
     const w = world();
     const done = queued(await prepareNextBook(w.claim(), w.deps(), T0 + MIN));
@@ -544,7 +508,6 @@ describe("D-308 new marks on the draft page", () => {
     expect(notes).toEqual([{ draftId: "draft-2", actor: ADMIN, detail: { revision: 3, snapshotId: w.rows()[0].id, snapshotRevision: 1, newMarkDays: [8, 9, 10], newMarkPages: 3, newMarkItems: 3 } }]);
   });
 
-  // Falsifier (review 3): a next-book check that cannot be read approves silently; a draft that is not a next book is asked.
   it("holds a next-book approval when the check cannot be read, unless approved anyway with a note", async () => {
     const w = world();
     const done = queued(await prepareNextBook(w.claim(), w.deps(), T0 + MIN));

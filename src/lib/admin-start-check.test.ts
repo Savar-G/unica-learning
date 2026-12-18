@@ -41,7 +41,6 @@ describe("foundNoLimit", () => {
 });
 
 interface Kid { reserved?: boolean; tests?: { id?: string; parent?: string; at: string; result: object; outcome?: string | null }[]; start?: boolean; books?: { generator: string; status: string }[]; card?: boolean }
-/** The service database with these children; `down` names a table whose read fails. It refuses every write. */
 function database(kids: Record<string, Kid>, down = "") {
   const asked: string[] = [];
   const own = Object.entries(kids);
@@ -92,7 +91,6 @@ describe("which test the line follows", () => {
     const at = (result: typeof CHILD_380 | typeof PLACED) => result.start!.topicId;
     for (const [first, second, shows] of [[CHILD_380, PLACED, "check"], [PLACED, CHILD_380, null]] as const) {
       expect(at(first)).not.toBe(at(second));
-      // Prepare itself, over its own in-memory store with the database's rules.
       const store = memoryWorkbookStartStore(), asked: string[] = [];
       store.testFamilies.add(FAMILY);
       const attempts = [["first", first], ["second", second]].map(([id, result]) => ({ id: id as string, result: result as typeof CHILD_380, outcome: "not-test-family" as const }));

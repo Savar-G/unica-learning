@@ -18,28 +18,18 @@ export interface ScanProgressSnapshot extends Omit<ScanProgressInput, "now" | "r
   clockRequestPresent: boolean;
   currentCalendar: ScanDeliveryCalendar | null;
   claim: ScanTriggerClaim | null;
-  /** Joined by the claim's audit, never by a later corrected delivery. */
   claimCalendar: ScanDeliveryCalendar | null;
-  /** Only the effective delivery audit's HOLD. Older HOLD facts remain in storage. */
   hold: ScanBackstopHold | null;
 }
 export interface ScanProgressStore {
-  /** Checked server/session scope only. Null means unavailable, never an empty fabricated book. */
   read(scope: ScanProgressScope): Promise<ScanProgressSnapshot | null>;
-  /** Repeat the family/child/book fence and effective delivery checks after canonical history pagination. */
   recheck(scope: ScanProgressScope, book: ScanProgressSnapshot["book"]): Promise<boolean>;
 }
 type CanonicalHistory = NonNullable<Awaited<ReturnType<typeof readScanHistory>>>;
-/** Adapt readScanHistory with status all, limit 100, and the checked parent or admin session. */
 export type ScanProgressHistoryReader = (scope: ScanProgressScope, after?: string) => Promise<{
   parentId: string; pages: CanonicalHistory["pages"]; after: string | null;
 } | null>;
 
-/**
- * Server only. The caller must first check its live parent/admin session and select this exact scope.
- * Service credentials do not authorize the caller. Do not pass browser admission facts or browser time.
- * This read makes no claims, writes, deadlines or marking policy. The adapter rechecks live scope at the end.
- */
 export async function readWorkbookScanProgress(store: ScanProgressStore, scope: ScanProgressScope, now: number,
   history?: ScanProgressHistoryReader) {
   if (![scope.parentId, scope.childId, scope.workbookId].every(isUuid) || !Number.isFinite(now)) {
@@ -58,7 +48,6 @@ export async function readWorkbookScanProgress(store: ScanProgressStore, scope: 
     for (let batches = 0; ; batches++) {
       if (batches >= 1000) throw new Error("scan_progress_history_bound");
       const batch = await history(scope, after);
-      // No partial review state if a later page is unavailable.
       if (!batch) { reviews = undefined; break; }
       if (batch.parentId !== scope.parentId || !Array.isArray(batch.pages) || batch.pages.length > 100
         || (batch.after !== null && typeof batch.after !== "string")) throw new Error("scan_progress_history_shape");

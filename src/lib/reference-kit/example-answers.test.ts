@@ -53,7 +53,6 @@ describe("findExampleAnswerConflicts", () => {
       [pair, "5, 8 R1"],
       [pair, "5 and 8r1"],
       [{ kind: "word", text: "Count on.", expr: chain([2, null, 6], 2) }, "4"],
-      // Code cannot compute or read these.
       [chain([2, null, 7], 2), "99"],
       [chain([null, 5]), "99"],
       [chain([2, "unclear" as never, null]), "99"],

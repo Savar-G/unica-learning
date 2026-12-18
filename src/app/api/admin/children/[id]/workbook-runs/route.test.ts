@@ -1,6 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
-// "Prepare next workbook": the v1 run, and the next v2 book of a test family while WORKBOOK_V2_NEXT_BOOK is on (UNI-260).
 const h = vi.hoisted(() => ({ start: vi.fn(), route: vi.fn(), v2: vi.fn(), handles: vi.fn(), make: vi.fn(), lower: vi.fn() }));
 vi.mock("@/lib/lower-placement", async (original) => ({ ...await original<typeof import("@/lib/lower-placement")>(), lowerPlacement: h.lower }));
 vi.mock("server-only", () => ({}));
@@ -62,8 +61,6 @@ it("answers a refused v2 book in plain words, and starts no v1 run for it", asyn
   expect(h.start).not.toHaveBeenCalled();
 });
 
-// UNI-260 review: a test child with no level in the bank (and no reserved book) is not in the v2 program: the button
-// starts the v1 run, as with the switch off. A seeded child with a v2 fault is still refused, never sent to v1.
 it.each([
   ["an unseeded test child", { status: "refused", reason: "not-enrolled", problems: [] }, 200, { ok: true, runId: "run-1", runner: "mac" }, 1],
   ["a seeded test child with several open levels", { status: "refused", reason: "several-levels", problems: [] }, 409, { ok: false, generator: "v2", reason: "several-levels" }, 0],
@@ -78,7 +75,6 @@ it.each([
   expect(h.start).toHaveBeenCalledTimes(v1Runs);
 });
 
-// UNI-383: the older run makes no book below Level 3, so it is never the way round the refusal.
 it.each(["", "test-only"])("starts no run for a child placed in Level 2, with the v2 switch %j", async (value) => {
   vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", value);
   h.handles.mockResolvedValue(false);

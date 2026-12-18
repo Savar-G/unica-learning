@@ -1,7 +1,3 @@
-// The --replace part of the reference import: decide whether an existing row is the same as the
-// planned row, and when it is not, put the photo at its own path and update the row in place.
-// The row gets its path, its text and its status in one update, and only when it is still the row
-// that the plan saw. Nothing here deletes a row or an object, or writes over an object.
 import { ensurePhotoObject, type PhotoTarget, type PlannedPhoto } from "./import-photos";
 import { deepEqualJson, type ExistingReferenceRow, type ReferenceStore } from "./import";
 import { isPlainObject } from "./read-file";
@@ -10,12 +6,10 @@ import type { ReferenceRecord } from "./types";
 
 export interface StatusLowered {
   ref: string;
-  // Always a known status: an unknown stored status has no level, so it is never lowered.
   from: TranscriptStatus;
   to: TranscriptStatus;
 }
 
-// A replaced row whose photo changed, and the path that it gets.
 export interface NewPhotoPath {
   ref: string;
   path: string;
@@ -23,9 +17,7 @@ export interface NewPhotoPath {
 
 export interface ReplaceDecision {
   same: boolean;
-  // Path the row gets: that of its photo, or the stored path when no photo is planned.
   path: string | null;
-  // Stored path that the row no longer points to after the replace. The object stays in the bucket.
   leftoverPath: string | null;
   lowered: StatusLowered | null;
 }
@@ -34,7 +26,6 @@ export interface ReplaceInput {
   record: ReferenceRecord;
   prev: ExistingReferenceRow;
   plannedStatus: TranscriptStatus;
-  // Where the planned photo is or goes (undefined when no photo is planned).
   target: PhotoTarget | undefined;
 }
 
@@ -69,7 +60,6 @@ export function decideReplace(input: ReplaceInput): ReplaceDecision {
   };
 }
 
-// One record of the run: its planned photo path, and its decision when it already has a row.
 export interface PathPlan {
   ref: string;
   plannedPhotoPath: string | null;
@@ -93,8 +83,6 @@ export function findSharedPhotoPaths(plans: PathPlan[]): string[] {
   return problems;
 }
 
-// A path is free only when no row of another page uses it, also when no object is there now: that
-// row would get the photo of this page. Checks each path that this run uploads to or gives to a row.
 export async function findTakenPaths(store: ReferenceStore, pathByRef: ReadonlyMap<string, string>): Promise<string[]> {
   if (pathByRef.size === 0) return [];
   const refsByPath = await store.refsByPath([...new Set(pathByRef.values())]);
@@ -106,12 +94,10 @@ export async function findTakenPaths(store: ReferenceStore, pathByRef: ReadonlyM
   });
 }
 
-// The old paths of a dry run that no row would use after the run, with an object there.
 async function expectedLeftovers(store: ReferenceStore, plans: PathPlan[]): Promise<string[]> {
   const oldPaths = new Set(plans.flatMap((p) => p.decision?.leftoverPath ?? []));
   if (oldPaths.size === 0) return [];
   const refsByPath = await store.refsByPath([...oldPaths]);
-  // Path of each ref of this run after the run (the stored path for a row that stays the same).
   const finalPath = new Map(plans.map((p) => [p.ref, p.decision ? p.decision.path : p.plannedPhotoPath]));
   const usedByRun = new Set(finalPath.values());
   return withObject(
@@ -128,7 +114,6 @@ async function withObject(store: ReferenceStore, paths: string[]): Promise<strin
   return found;
 }
 
-// The paths with an object that no row uses now. The rows are read last.
 export async function unusedPaths(store: ReferenceStore, paths: Iterable<string>): Promise<string[]> {
   const list = await withObject(store, [...paths]);
   if (list.length === 0) return [];
@@ -136,12 +121,10 @@ export async function unusedPaths(store: ReferenceStore, paths: Iterable<string>
   return list.filter((path) => (refsByPath.get(path) ?? []).length === 0);
 }
 
-// The text of a page: single_read only says how it was read.
 function withoutSingleRead(transcript: unknown): unknown {
   return isPlainObject(transcript) ? { ...transcript, single_read: undefined } : transcript;
 }
 
-// A row that keeps its stored photo keeps its text too: the new text may belong to another photo.
 function keepsPhotoOfOtherText(
   record: ReferenceRecord,
   prev: ExistingReferenceRow,
@@ -154,8 +137,6 @@ function keepsPhotoOfOtherText(
   );
 }
 
-// Without a planned photo, a row with a stored photo may keep or lower its status, never raise it.
-// An unknown stored status has rank -1, so any valid planned status counts as a raise.
 function raisesStatusWithoutPhoto(
   prev: ExistingReferenceRow,
   plannedStatus: TranscriptStatus,
@@ -168,7 +149,6 @@ function raisesStatusWithoutPhoto(
   );
 }
 
-// Decides every existing row of the run. Reads only.
 export async function planReplaces(args: {
   store: ReferenceStore;
   records: ReferenceRecord[];
@@ -214,14 +194,11 @@ export type ReplaceOutcome =
   | {
       ok: false;
       photoWritten: boolean;
-      // The row is not the one that the plan saw: the update did not match it.
       rowChanged: boolean;
-      // The row holds the planned values (also when another run gave them), so it left its old path.
       rowWritten: boolean;
       problems: string[];
     };
 
-// Every column that the plan used. The text too: a person can change a row by hand and leave its updated_at.
 function isSeenRow(now: ExistingReferenceRow | undefined, seen: ExistingReferenceRow): boolean {
   return (
     now !== undefined &&
@@ -232,7 +209,6 @@ function isSeenRow(now: ExistingReferenceRow | undefined, seen: ExistingReferenc
   );
 }
 
-// Writes one replace. In a dry run it calls no write method and reports what it would write.
 export async function applyReplace(args: {
   store: ReferenceStore;
   record: ReferenceRecord;
@@ -264,7 +240,6 @@ export async function applyReplace(args: {
     ],
   });
   try {
-    // So that a row that changed since the plan gets no upload. The filter of the update decides.
     const now = await readRow();
     if (!isSeenRow(now, prev)) return rowChanged(now);
     if (photo && target) {
@@ -285,7 +260,6 @@ export async function applyReplace(args: {
     return updated ? { ok: true, photoWritten } : rowChanged(await readRow());
   } catch (err) {
     const problems = [`write failed at ${ref}: ${messageOf(err)}`];
-    // The answer may be lost after the row was written, so the row is read again.
     let rowWritten = false;
     try {
       rowWritten = holdsPlan(await readRow());
@@ -309,9 +283,6 @@ export function photoMayBeStored(ref: string, path: string): string {
   return `the photo for ${ref} may be in storage at ${quoted(path)} (the upload has no answer); run the command again with the same files and it reuses that photo`;
 }
 
-// Database text (a stored path or source_ref) in an output line: one quoted form, with backslash,
-// double quote, control characters, and direction or format marks (such as U+061C, U+200E, U+202A
-// to U+202E, U+2066 to U+2069, U+FEFF) written as \u{...}.
 const UNSAFE_OUTPUT_CHAR_RE = /[\\"\p{Cc}\p{Cf}\p{Cs}\p{Zl}\p{Zp}]/gu;
 
 export function quoted(text: string): string {

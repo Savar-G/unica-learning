@@ -1,5 +1,3 @@
-// Synthetic S5 public PATCH -> actual service action/store -> production SQL, on a disposable socket only.
-// Auth, PostgREST transport and profile/event store transport are local seams. No network or credentials.
 const { Pool } = require('pg');
 const { readFileSync } = require('node:fs');
 const { randomUUID, createHash } = require('node:crypto');
@@ -30,7 +28,6 @@ const eventStore={
  },
  async range(child){return (await pool.query('select * from learning_events where child_id=$1 order by occurred_at,id',[child])).rows.map(eventFromRow);}
 };
-// Public profile rebuild stays real. Only its documented persistence seam uses the synthetic SQL fixture.
 function profileStore(){return {
  async current(child){const r=(await pool.query('select * from child_profiles where child_id=$1',[child])).rows[0];return r?{revision:r.revision,buildToken:r.build_token,builtAt:r.built_at.toISOString(),schemaVersion:r.schema_version,profile:r.profile}:null;},
  async inputs(child){const r=(await pool.query('select parent_id from children where id=$1',[child])).rows[0];return r?{parentId:r.parent_id,grade:2,learning:null,assessment:null}:null;},

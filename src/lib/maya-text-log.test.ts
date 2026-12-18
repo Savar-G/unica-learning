@@ -46,7 +46,6 @@ describe("R424-16: independent oracle rejects all five invalid cases", () => {
   });
 });
 
-// Seeds 1..500 run here; seeds 501..2000 run in parallel in maya-text-log-seeds-{2,3,4}.test.ts.
 describeSeedBatches([1, 101, 201, 301, 401]);
 
 describe("reported public-interface reproductions", () => {
@@ -150,14 +149,12 @@ describe("log boundaries and legacy records", () => {
     const saved = json(await s.saved());
     expect(saved.log!.at(-1)).toMatchObject({ kind: "response", requestId: request.kind === "request" ? request.requestId : -1 });
     expect(folded(saved)).toEqual(before);
-    // Cached fields are deliberately wrong. The constructor must derive state from the log.
     saved.session.solved = null;
     saved.session.safety.guided = false;
     saved.turns = []; saved.board = []; saved.obligations = [];
     const resumed = createTextSession({ ...options, resume: saved });
     expect(folded(await resumed.saved())).toEqual(before);
     expect(resumed.session.safety.flagged).toBe(false);
-    // Every event boundary, including request, response, review and delivery, can be saved as plain JSON.
     for (let length = 0; length <= saved.log!.length; length++) {
       const prefix = json({ ...saved, log: saved.log!.slice(0, length) });
       const a = createTextSession({ ...options, resume: prefix });

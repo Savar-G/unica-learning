@@ -90,7 +90,6 @@ describe("the in-memory lockBlock answers as lock_assessment_block does", ()=>{
     const row = m.tests[0];
     return m.store.lockBlock("a1", { expected: row.test.adaptive!.locked, adaptive: structuredClone(row.test.adaptive!), answers: row.answers, resumeUntil });
   };
-  /** The real next lock, as the module asks for it after the child answers a block. */
   const nextLock = (m: ReturnType<typeof family>, resumeUntil: number) => {
     const row = m.tests[0];
     return m.store.lockBlock("a1", { expected: row.test.adaptive!.locked, adaptive: lockAdaptiveBlock(restoreSession(row.test, row.answers)).adaptive!, answers: row.answers, resumeUntil });

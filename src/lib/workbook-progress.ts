@@ -1,4 +1,3 @@
-// Pure, normalized evidence contract for #472. This does not call or change the planner.
 import type { ExpectedItem, HelpState, ItemIdentity, MarkResult, Observation, TeachingReference } from "./scan-observation";
 import type { CurriculumKey, CurriculumSkill, CurriculumStep } from "./workbook-curriculum/types";
 import type { SpacedReview, StepRef, UnresolvedMiss } from "./workbook-plan-data";
@@ -6,7 +5,6 @@ import type { WorkbookQuestionRef } from "./question-package";
 
 export const WORKBOOK_PROGRESS_VERSION = 1;
 
-/** A trusted, version-pinned slice of the curriculum, not model-written mistake text. */
 export interface ProgressCurriculum {
   key: CurriculumKey;
   version: string;
@@ -15,11 +13,9 @@ export interface ProgressCurriculum {
 }
 export interface ProgressSampleItem {
   expected: ExpectedItem;
-  /** Version of the stored TeachingContext from which expected.teaching was projected. */
   contextVersion: number | null;
   day: number;
   question: WorkbookQuestionRef;
-  /** Exact effective original version frozen at the cutoff; null means no result was captured. */
   resultVersion: number | null;
 }
 export interface ProgressSnapshot {
@@ -30,9 +26,7 @@ export interface ProgressSnapshot {
   cutoff: number;
   selection: StepRef & { approvalReference: string };
   curriculum: { key: CurriculumKey; version: string };
-  /** A proven contiguous mastery prefix at this cutoff, independent of which step the book introduced. */
   priorMastery: { passedSteps: number; evidenceReference: string };
-  /** The adapter freezes the allowed books, revisions and days. Days 8-10 need explicit inclusion. */
   scope: readonly { workbookId: string; printedRevision: string; days: readonly number[] }[];
   requiredSample: readonly ProgressSampleItem[] | null;
   reviews: readonly SpacedReview[];
@@ -51,7 +45,6 @@ export type ProgressCause = { kind: "unknown" } | {
   kind: "conceptual";
   evidenceId: string;
   resultVersion: number;
-  /** Index in the version-pinned selected CurriculumStep.mistakes. */
   mistake: { stepPosition: string; index: number };
 };
 export interface ProgressOriginal {
@@ -59,12 +52,10 @@ export interface ProgressOriginal {
   childId: string;
   day: number;
   first: ProgressReading;
-  /** Contiguous explicit parent/admin original-mark changes, in result-version order. */
   changes: readonly ProgressReading[];
   secondTries: readonly {
     id: string; at: number; basedOnResultVersion: number; result: MarkResult; help: HelpState;
   }[];
-  /** Established against the named original-result version. No arithmetic or text inference occurs here. */
   cause: ProgressCause;
 }
 export interface IssuedProgressDecision {
@@ -80,9 +71,7 @@ export interface IssuedProgressDecision {
 }
 export interface ProgressHistory {
   version: 1;
-  /** Already scoped canonical results, not HistoryRecord photos, names, jobs or costs. */
   originals: readonly ProgressOriginal[];
-  /** Complete issued-book decision history for this selected step, through the cutoff. */
   issuedDecisions: readonly IssuedProgressDecision[];
 }
 export type ProgressAction = "retain-unfinished" | "advance" | "skill-complete" | "repeat-new-numbers"
@@ -111,17 +100,14 @@ export interface WorkbookProgressDecision {
   target: StepRef;
   reason: "incomplete-sample" | "mastered" | "practice" | "conceptual" | "careless" | "unknown-cause" | "repeat-cap";
   score: { required: number; resolved: number; independentFirstRight: number; percent: number | null };
-  /** Only consecutive prior issued repeats count. Calling this function never issues a book. */
   priorRepeats: number;
   repeatIncrement: 0 | 1;
   representation: { current: string; request: "keep" | "another"; maya: boolean };
   parentFollowUp: boolean;
   focusedPractice: { stepPosition: string; mistakeIndex: number; misconception: string | null; occurrences: number; keys: string[] }[];
-  /** A one-skill projection for the future adapter. It cannot encode regression on its own. */
   passed: Readonly<Record<string, number>>;
   misses: UnresolvedMiss[];
   items: ProgressItemDecision[];
-  /** Valid scoped history held without a required sample. It supplies no mastery denominator. */
   deferredOriginals: readonly ProgressOriginal[];
   consumed: { key: string; firstVersion: number; effectiveVersion: number }[];
   reviews: readonly SpacedReview[];
@@ -131,7 +117,6 @@ export type WorkbookProgressResult = { ok: true; decision: WorkbookProgressDecis
   ok: false; reason: "invalid-contract" | "invalid-scope" | "invalid-context" | "invalid-evidence" | "conflicting-duplicate" | "mastery-gap";
 };
 
-// Tuple encoding avoids the delimiter collision of user-supplied item IDs containing colons.
 const keyOf = (i: ItemIdentity) => JSON.stringify([i.workbookId, i.printedRevision, i.pageId, i.itemId]);
 const text = (v: unknown): v is string => typeof v === "string" && v.trim().length > 0;
 const positive = (v: unknown): v is number => Number.isSafeInteger(v) && Number(v) > 0;
@@ -145,7 +130,6 @@ function stable(v: unknown): string {
 }
 const copy = <T>(v: T): T => structuredClone(v);
 const stepRef = (s: StepRef): StepRef => ({ unit: s.unit, skill: s.skill, step: s.step });
-// A parent's original adjudication is terminal even when the saved AI reading remains uncertain.
 const resolved = (o: Observation) => o.state === "parent-checked" || (o.state === "scored" && o.certainty === "certain");
 const resultOK = (v: unknown) => ["right", "wrong", "blank"].includes(v as string);
 const helpOK = (v: unknown) => ["none", "math-help", "unknown"].includes(v as string);
@@ -188,9 +172,7 @@ function readingOK(r: ProgressReading, e: EvidenceExpectation, cutoff: number): 
   return true;
 }
 
-/** No store, clock, random value, provider, photo lifecycle or global configuration is read. */
 export function deriveWorkbookProgress(snapshot: ProgressSnapshot, curriculum: ProgressCurriculum, history: ProgressHistory): WorkbookProgressResult {
-  // The typed boundary still refuses malformed persisted JSON. Error results never echo private evidence.
   try { return derive(snapshot, curriculum, history); }
   catch { return { ok: false, reason: "invalid-contract" }; }
 }
@@ -253,7 +235,6 @@ function derive(s: ProgressSnapshot, c: ProgressCurriculum, h: ProgressHistory):
       const allowed = scope.get(JSON.stringify([o.identity.workbookId, o.identity.printedRevision]));
       if (!identityOK(o.identity) || !allowed?.days.includes(r.day)) return fail("invalid-scope");
       if (o.teaching && !teachingOK(o.teaching, s)) return fail("invalid-context");
-      // Validate deferred records without inventing a printed question reference or required sample.
       expected = { identity: o.identity, method: o.method, mastery: o.mastery,
         teaching: o.teaching, scoredRegions: o.regions.map(region => region.regionId) };
     }
@@ -329,7 +310,6 @@ function derive(s: ProgressSnapshot, c: ProgressCurriculum, h: ProgressHistory):
       unresolved: e.mastery.eligible && !!effective && resolved(effective.observation) && !independentRight && !secondTryFixed });
   });
   const eligible = items.filter(x => x.eligible), complete = eligible.length > 0 && items.every(x => x.status === "excluded" || x.status === "resolved");
-  // Parent mark changes correct the effective first answer. A second try never enters this score.
   const independent = (x: ProgressItemDecision) => x.effective?.observation.result === "right" && x.first?.observation.help === "none";
   const right = eligible.filter(x => x.status === "resolved" && independent(x)).length;
   const misses: UnresolvedMiss[] = items.filter(x => x.unresolved).map(x => ({
@@ -341,7 +321,6 @@ function derive(s: ProgressSnapshot, c: ProgressCurriculum, h: ProgressHistory):
   let repeatIncrement: 0 | 1 = 0;
   if (complete) {
     if (right * 100 >= eligible.length * 90) {
-      // Passing a later introduced step cannot establish mastery of missing earlier steps.
       if (s.selection.step > s.priorMastery.passedSteps + 1) return fail("mastery-gap");
       action = s.selection.step === c.steps.length ? "skill-complete" : "advance"; reason = "mastered";
       target = { ...target, step: Math.min(c.steps.length, target.step + 1) };

@@ -1,7 +1,3 @@
-// /whats-included (D-170, D-179): everything a family gets, in the order it happens. Built from design round r162
-// (.design/experiments/r162): the free assessment, the workbook (a 3D book that turns its pages), the AI Teaching
-// Assistant, Scan pages on the website scanning the open workbook (S-A), the parent dashboard in laptop and phone browsers (D-A),
-// and the next workbook with where each change comes from. Product screens are sample data.
 /* eslint-disable @next/next/no-img-element -- fixed-size product mockups; next/image wrappers would break the absolute layout */
 import Link from "next/link";
 import { BRAND } from "@/lib/site";
@@ -39,10 +35,6 @@ function StepHead({ eyebrow, title, lead, id, children }: { eyebrow: string; tit
   );
 }
 
-// ---------- the scan photo (S-A) ----------
-// Corners (top-left, top-right, bottom-left, bottom-right) on the 1280 x 960 base photo, measured on a grid. The base
-// photo is AI generated on a white table with blank pages and a blank screen (D-180); the pages and the app screens are
-// ours. Each page keeps its 541 x 700 shape, so it sits inside the paper with a top and bottom margin.
 const PAGE_L: Quad = [178, 160, 642, 165, 178, 762, 642, 763];
 const PAGE_R: Quad = [645, 165, 1100, 162, 645, 763, 1100, 760];
 const SCREEN: Quad = [298, 345, 474, 345, 298, 716, 474, 716];
@@ -67,7 +59,6 @@ function ScanPhoto() {
   );
 }
 
-// ---------- the next workbook, built from three sources ----------
 const SOURCES: { title: string; sub: string; thumb: React.ReactNode; showed: string; changes: Change["tag"][]; labels: string[] }[] = [
   {
     title: "From her marked pages", sub: "Every page scanned on our website",
@@ -119,7 +110,6 @@ function Sources() {
   );
 }
 
-// ---------- closing cards ----------
 const CARDS = [
   {
     tone: "t1", title: "Free assessment", text: "A short test online. A report shows the level and what to work on.",

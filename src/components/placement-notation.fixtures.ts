@@ -1,4 +1,3 @@
-// Invented examples of the notation seen in the Grade 7–8 walkthrough.
 const cases = [
   { form: "powers", prompt: "At t = -3/10, t^2 - t=□", visible: "t² − t", fractions: [["3", "10"]] },
   { form: "bracket power", prompt: "(z + 4)^3=□", visible: "(z + 4)³", fractions: [] },

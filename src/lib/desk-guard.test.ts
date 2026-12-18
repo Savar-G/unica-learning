@@ -1,11 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createDeskGuard, DESK_OPENED } from "@/lib/desk-guard";
 
-// The guard on parent pages (#301, review R349-2), through its interface. The proxy refuses new requests while the desk
-// is open, but a page the browser restores from history, a parent tab that was already open, and a parent action that
-// goes straight to Supabase (password change, sign-out) never reach it. The guard asks the server (`deskOpen`) and
-// sends the page to the desk. The browser parts are fakes that record what the guard did.
-
 function page(server: "open" | "closed" | "fails") {
   const log: string[] = [];
   const guard = createDeskGuard({

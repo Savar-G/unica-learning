@@ -1,6 +1,3 @@
-// The browser side of the v2 attempt routes (UNI-321): start, read, answer, the facts warm-up, "email me a link to finish
-// later" and the parent's report preview and account save (UNI-345). Every request has a time limit. Saves are never
-// retried automatically: a failure goes back to the screen. No server imports: safe for the browser and for tests.
 import type { PlacementStatus } from "@/lib/assessment-v2";
 import type { ChildGoals } from "@/lib/child-goals";
 import type { V2PreviewInput } from "@/lib/assessment-v2-report/view";
@@ -11,46 +8,26 @@ import type { FactsStepV2View } from "./facts-step";
 import type { Region } from "./regions";
 import { type AttemptV2ErrorCode, type AttemptV2View } from "./types";
 
-/** The longest the screen waits for one request, so a server that hangs never holds Submit with no way forward. */
 export const REQUEST_LIMIT_MS = 45_000;
 
-/** An attempt and the key that opens it: the attempt token, or none for a signed-in parent's own attempt. */
 export interface AttemptRef { attemptId: string; token: string | null }
 
-/** What a request gave: the body, or the server's error code and message ("network" when no answer came in time). */
-/** "bad_reply": a success whose body has the wrong shape, so the screen treats it as a failed request. */
 export type V2Reply<T> = { ok: true; body: T } | { ok: false; status: number; error: V2ReplyError; message: string | null; savedChildName?: string };
-/** The attempt routes' error codes, the claim's own (signed_out, unconfirmed, already_claimed, ...), "network" or "bad_reply". */
 export type V2ReplyError = AttemptV2ErrorCode | ClaimV2ErrorCode | "network" | "store_failed" | "rate_limited" | "bad_reply" | "signup_paused" | "invalid_phone";
 
-/** An attempt that is open, as its question screen shows it. */
 export type InProgressView = Extract<AttemptV2View, { status: "in_progress" }>;
 
 export type StartReply = InProgressView & { token: string };
 
-/**
- * How /start/resume opens the test in the browser (resumePageState): the attempt read on the server ("test", with the
- * address's token or none for the signed-in owner), its End screen, or "tab": no token in the address, so the browser
- * reads the attempt with the token this tab keeps. Never a notice: those render on the server with no attempt field.
- * `childName`: the saved child's first name, only on the signed-in owner's own attempt (UNI-411), so the page never asks.
- */
 export type ResumeOpening =
   | { kind: "test"; attemptId: string; token: string | null; view: InProgressView; childName?: string }
   | { kind: "end"; attemptId: string; token: string | null; finished: FinishedTest; childName?: string }
   | { kind: "tab"; attemptId: string };
 
-/**
- * A finished test as the launch funnel counts it (UNI-332): its status and how many placement questions it asked. Both
- * are already in the finished attempt's reply (AttemptV2View); never a grade, level or name.
- */
 export interface FinishedTest { status: PlacementStatus; answeredCount: number }
 
 export const finishedTestOf = (view: Extract<AttemptV2View, { status: "completed" }>): FinishedTest => ({ status: view.result.status, answeredCount: view.answeredCount });
 
-/**
- * `signal` replaces the time limit with the caller's own; `cancel` ends the request early and keeps the time limit.
- * `isBody` checks a successful reply's shape: one that fails it reads as "bad_reply", like any other failed request.
- */
 interface RequestOptions<T> { method: "GET" | "POST"; body?: unknown; token?: string | null; signal?: AbortSignal; cancel?: AbortSignal; successStatus?: 201; isBody: (body: unknown) => body is T }
 
 async function request<T>(url: string, init: RequestOptions<T>): Promise<V2Reply<T>> {
@@ -92,7 +69,6 @@ const forAttempt = ({ attemptId }: AttemptRef) => (v: unknown): v is AttemptV2Vi
 
 const attemptUrl = (attemptId: string) => `/api/assessment-v2/attempts/${encodeURIComponent(attemptId)}`;
 
-/** Starts an anonymous attempt. Only the grade is sent: the first name stays in this browser (D-348). */
 export const startAttempt = (grade: number) => request<StartReply>("/api/assessment-v2/attempts", {
   method: "POST", body: { grade }, successStatus: 201,
   isBody: (v): v is StartReply => isAttemptView(v) && v.status === "in_progress" && v.grade === grade
@@ -111,7 +87,6 @@ const isFact = (fact: unknown) => {
   return typeof id === "string" && id.length > 0 && Number.isInteger(a) && Number.isInteger(b) && (op === "+" || op === "-" || op === "×" || op === "÷");
 };
 
-/** Every field the facts screen reads, of the right type: anything else from a facts route is a failed request. */
 export function isFactsStepView(view: unknown): view is FactsStepV2View {
   if (!isPlainObject(view)) return false;
   if (!isCount(view.seconds) || view.seconds === 0) return false;
@@ -139,24 +114,16 @@ export const sendResumeLink = (ref: AttemptRef, email: string) => request<Resume
   isBody: (v): v is ResumeReply => isPlainObject(v) && v.ok === true && isTimestamp(v.resumeUntil),
 });
 
-/** The parent's report of a claimed attempt (UNI-323). */
 export const reportPathOf = (attemptId: string): string => `/account/report/${attemptId}`;
-/**
- * The report page as the test's last step opens it: with the "Placement report ready" banner on top (UNI-345). The
- * banner only confirms the report is ready to open.
- */
 export const reportReadyPath = (attemptId: string): string => `${reportPathOf(attemptId)}?ready=1`;
 
-/** What the parent gives after the test (UNI-345): a first name for a new child, the region and the main goal. */
 export interface ClaimFields { firstName: string; region: Region; goals: ChildGoals; phone?: string }
 export interface ClaimReply { attemptId: string; childId: string; alreadyClaimed: boolean; reportOnly: boolean; reportPath: string }
 
-/** The claim body the claim route reads (parseClaimBody): a new child by first name, never an email or an existing child. */
 export const claimBodyOf = ({ firstName, region, goals }: ClaimFields) => ({ firstName: firstName.trim(), region, goals });
 
 export interface ReportAccount { parentId: string; email: string }
 
-/** The preview sends only the region (D-348): the device keeps the first name and adds it when it renders the view. */
 type PreviewReply = { status: "found"; input: V2PreviewInput };
 export const previewReport = (ref: AttemptRef, region: Region) =>
   request<PreviewReply>(`${attemptUrl(ref.attemptId)}/report`, {
@@ -164,10 +131,6 @@ export const previewReport = (ref: AttemptRef, region: Region) =>
     isBody: (v): v is PreviewReply => isPlainObject(v) && v.status === "found" && isPreview(v.input) && v.input.attemptId === ref.attemptId,
   });
 
-/**
- * The save screen's claim: always a new child under the typed first name. Saved children start their test from Account
- * (2026-12-12), so this screen never lists or picks them.
- */
 export function saveReport(ref: AttemptRef, fields: ClaimFields, account: ReportAccount, options: { parentName?: string } = {}) {
   const { firstName, ...profile } = claimBodyOf(fields);
   const child = { firstName, createNewChild: true };
@@ -179,12 +142,7 @@ export function saveReport(ref: AttemptRef, fields: ClaimFields, account: Report
   });
 }
 
-/** The emailed resume link's page and query (resumeLinkUrl): the token rides in the link, and the page takes it out of the address. */
 export const resumeLinkPath = (ref: { attemptId: string; token: string }): string =>
   `/start/resume?attempt=${encodeURIComponent(ref.attemptId)}&token=${encodeURIComponent(ref.token)}`;
 
-/**
- * The address the test shows while it runs, so a reload opens it again: the attempt only, never its token (S2). The token
- * stays in this tab (saveTabToken), and a signed-in owner needs none.
- */
 export const attemptPath = (attemptId: string): string => `/start/resume?attempt=${encodeURIComponent(attemptId)}`;

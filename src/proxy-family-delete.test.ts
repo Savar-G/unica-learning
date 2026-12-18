@@ -2,11 +2,8 @@ import { NextRequest } from "next/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { proxy } from "./proxy";
 
-// #556: a family whose deletion is queued keeps no account page, account API or desk, even with an access token that the
-// global sign-out could not take back before it expires.
 const auth = vi.hoisted(() => ({
   sub: "00000000-0000-4000-8000-000000000001" as string | null, state: null as string | null, fail: false as boolean | "throw", rpc: vi.fn(),
-  // The secret key's check, used only when the parent's own read fails. "nokey" is a server without SUPABASE_SECRET_KEY.
   service: { row: false, fail: false, nokey: false, read: vi.fn() },
 }));
 vi.mock("@/lib/scan-pages-access", () => ({ scanPagesAccess: async () => false }));
@@ -69,7 +66,6 @@ it("makes one read for a working account: the secret key is not used when the pa
   expect(auth.service.read).not.toHaveBeenCalled();
 });
 
-// Review round 3: a queued family with an unexpired access token on another device must not get through when its own read fails.
 describe("when the parent's own read fails", () => {
   let log: ReturnType<typeof vi.spyOn>;
   beforeEach(() => { log = vi.spyOn(console, "error").mockImplementation(() => {}); auth.fail = true; });

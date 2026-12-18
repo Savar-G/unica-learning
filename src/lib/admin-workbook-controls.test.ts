@@ -6,8 +6,6 @@ import {
   type ControlActor, type StartSheetWrite, type WorkbookControlsStore,
 } from "./admin-workbook-controls";
 
-// UNI-407: the three audited admin actions behind the admin pages, over a stand-in for their database functions
-// (admin_void_workbook, admin_make_bank_level_live, admin_set_child_start_sheet). Every id, name and hash is invented.
 const ACTOR: ControlActor = { id: "00000000-0000-4000-8000-0000000000ad", email: "admin@example.com" };
 const BOOK = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
@@ -40,7 +38,6 @@ function fakeStore(): Fake {
   return store;
 }
 
-/** The level's read time and the newest frozen version the page showed: a full freeze, version 4. */
 const SNAP = "00000000-0000-4000-8000-00000000005a";
 const LIVE_BODY = { expected: AT, snapshotId: SNAP, snapshotVersion: 4 };
 const live = (hash = HASH): LiveSnapshot => ({ ok: true, snapshot: structuredClone(FULL_BOOK_SNAPSHOT) as unknown as Record<string, unknown>, hash });

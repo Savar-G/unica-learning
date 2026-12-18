@@ -36,7 +36,6 @@ describe("the founders' emails", () => {
     expect(note.text).toContain(`Hi,\n\n${body}`);
     expect(note.html.replaceAll("&#39;", "'")).toContain(`>${body}</p>`);
     expect(note.text).toContain(`See Asha's report: ${reportUrl}\n\nThank you,\nCedric and Savar`);
-    // One link: the Outlook for Windows button and the link button everyone else sees open the same report.
     expect(note.html.match(/<a href="/g)).toHaveLength(1);
     expect(note.html.match(/href="([^"]+)"/g)).toEqual([`href="${reportUrl}"`, `href="${reportUrl}"`]);
   });
@@ -61,7 +60,6 @@ describe("the founders' emails", () => {
   });
   it("spaces the button like a paragraph, with nothing and no extra gap before the sign-off (Rule 7b)", () => {
     const note = waitlistEmail({ parentName: "Priya", childName: "Asha", curriculum: "BC", reportUrl: "https://example.invalid/r" });
-    // The button's 18px margin is the whole gap: the body cell has no bottom padding and the sign-off row no top padding.
     expect(note.html).toMatch(/<p style="margin:18px 0;line-height:0"><a href="https:\/\/example\.invalid\/r"[^>]*>See Asha&#39;s report<\/a><\/p><!--<!\[endif\]-->\n<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
     expect(note.html).not.toContain("padding:0 24px 4px");
   });

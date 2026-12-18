@@ -5,8 +5,6 @@ import { editSheet } from "@/lib/workbook-v2-bank/freeze.fixtures";
 import { planReview, renderKey, reviewSnapshot, type SeedPlan } from "./render-plan";
 import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, syntheticTopic, type ReviewWorld } from "./review.fixtures";
 
-// The pages of one working-copy sheet, planned for 3 seeds by the book builder, and the key they are cached under.
-
 let world: ReviewWorld;
 beforeEach(async () => { world = await reviewWorld(); });
 const rows = () => world.bank.readLevel(SYNTH_LEVEL);
@@ -28,7 +26,6 @@ describe("planReview", () => {
       expect(seed.ok, seed.ok ? "" : seed.problems.join("\n")).toBe(true);
       if (!seed.ok) continue;
       expect(seed.pages.map((p) => [p.side, p.page, p.sheetId])).toEqual([["front", firstPage, sheetId], ["back", firstPage + 1, sheetId]]);
-      // Seed 1 starts a day: only its front page has the time log.
       expect(seed.pages.map((p) => p.captures.some((c) => c.kind === "time-log"))).toEqual([seed.seed === 1, false]);
     }
     expect(plan.renderKey).toMatch(/^[0-9a-f]{64}$/);

@@ -3,7 +3,6 @@ import type { WorkbookInput } from "./workbook-content";
 import type { WorkbookDraft } from "./stored-workbook";
 import fixture from "./printed-book.fixtures.json";
 
-// Frozen synthetic coverage captured from the v1 fixture builders at 69054bd6.
 const saved = fixture as unknown as {
   small: WorkbookInput;
   books: Record<keyof typeof fixture.books, WorkbookDraft>;

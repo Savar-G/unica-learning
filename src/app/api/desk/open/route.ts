@@ -8,18 +8,12 @@ import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { sheetHelpCall } from "@/lib/sheet-help-server";
 import { isUuid } from "@/lib/workbook-content";
 
-// Opens the child's desk on this device (#301): a form POST from Parent home (`child`) or from a page QR code (`child`,
-// `w` the workbook, `p` the page, `from` "qr"). The child is read with the parent's own session, so only their own child opens. The
-// desk needs the parent's PIN to leave, so a parent with no PIN sets one first. A desk open for another child stays: it
-// switches only after the PIN closes it. A family with Maya open that has not agreed to her notice (#529) reads it first;
-// `maya` "later" opens the desk without Maya, and the server then refuses a chat.
 export async function POST(request: Request) {
   const to = (path: string) => NextResponse.redirect(new URL(path, request.url), 303);
   if (!sameOrigin(request)) return new Response("Forbidden", { status: 403 });
   const db = await sessionClient();
   const parent = await parentId(db);
   if (!parent) return to("/sign-in");
-  // Only this parent's desk counts as open: another parent's cookie on a shared device opens nothing (deskAccess).
   const access = deskAccess((await cookies()).get(DESK_COOKIE)?.value, parent);
   const open = access.state === "open" ? access.lock : null;
   const form = await request.formData().catch(() => null);
@@ -48,7 +42,6 @@ export async function POST(request: Request) {
     const page = Number(form?.get("p"));
     if (isUuid(workbook)) at.set("w", workbook);
     if (Number.isInteger(page) && page > 0) at.set("p", String(page));
-    // A page QR code: the desk opens "Pick from my page" on that page and says how it opened.
     if (at.has("p") && form?.get("from") === "qr") at.set("from", "qr");
   }
   if (!open && form?.get("maya") !== "later" && await mayaNoticeDue(parent, child.grade, child.id)) {

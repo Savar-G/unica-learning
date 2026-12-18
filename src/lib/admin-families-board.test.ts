@@ -6,7 +6,6 @@ import {
 } from "@/lib/admin-families-board";
 import type { ProgressSnapshot, TestProgress } from "@/lib/admin-progress";
 
-// 2026-10-12 19:00 Pacific (PDT, UTC-7)
 const NOW = new Date("2026-10-13T02:00:00Z");
 const DAY = 86_400_000;
 const ago = (days: number, hours = 0) => new Date(NOW.getTime() - days * DAY - hours * 3_600_000).toISOString();
@@ -59,7 +58,6 @@ describe("board columns", () => {
     const d = dash(r);
     const board = buildBoard(d.families, { needs: needsByFamily(d), progress: noProgress, now: d.now }, 2);
     const cardCol = board.columns.find((c) => c.key === "card")!;
-    // b, c and d saved a card and have no subscription: the dashboard's "Start a subscription"
     expect(cardCol).toMatchObject({ count: 3, total: 3 });
     expect(cardCol.cards.map((c) => c.id)).toEqual(["b", "d"]);
     expect(cardCol.cards[0].needs).toEqual(["Start a subscription"]);
@@ -96,7 +94,6 @@ describe("live and status", () => {
     expect(isLive(f, progressOf("ta", { lastActivityAt: new Date(NOW.getTime() - 5 * 60_000).toISOString() }))).toBe(false);
     expect(isLive(f, progressOf("ta", { open: false }))).toBe(false);
     expect(isLive(f, noProgress)).toBe(false);
-    // The card names a time, not "now": 1 minute before 7:00 p.m. Pacific.
     expect(liveAt(f, progressOf("ta", { lastActivityAt: new Date(NOW.getTime() - 60_000).toISOString() }))).toMatch(/^6:59\sp\.m\.$/);
     expect(liveAt(f, progressOf("ta", { open: false }))).toBeNull();
   });
@@ -105,7 +102,6 @@ describe("live and status", () => {
     const f = familyOf(r, "a");
     expect(statusLine(f, progressOf("ta", {}), NOW.toISOString())).toBe("Next question: 18 of 40.");
     expect(statusLine(f, noProgress, NOW.toISOString())).toBe("12 answers so far.");
-    // a reminder time ends in "p.m.": one full stop, not two
     const waiting = familyOf(rows({ parents: [{ ...parent("n", ago(0, 1)), email: "n@mail.ca" }], children: [{ ...child("kn", "n"), created_at: ago(0, 1) }] }), "n");
     expect(statusLine(waiting, noProgress, NOW.toISOString())).toMatch(/^Test not started\. Start reminder due Oct 13, \d+:\d\d [ap]\.m\.$/);
     const gone = familyOf(rows({ ...r, tests: [test("ta", "a", ago(3), null, "expired")] }), "a");
@@ -125,7 +121,7 @@ describe("live and status", () => {
 
 describe("words", () => {
   it("gives time in stage as a clock time today, else a span", () => {
-    const today = familyOf(rows({ parents: [parent("a", "2026-10-12T16:15:00Z")] }), "a"); // 9:15 a.m. Pacific
+    const today = familyOf(rows({ parents: [parent("a", "2026-10-12T16:15:00Z")] }), "a");
     expect(timeInStage(today, NOW.toISOString())).toBe("since 9:15 a.m.");
     expect(timeInStage(familyOf(rows({ parents: [parent("a", ago(4))] }), "a"), NOW.toISOString())).toBe("4 days");
   });

@@ -20,19 +20,16 @@ import { hashToken, newToken } from "@/lib/sign-in-link";
 
 vi.mock("server-only", () => ({}));
 
-// Who gets which reminder (#73, D-085), decided from the stored state and `now` only.
 const MIN = 60_000;
 const HOUR = 60 * MIN;
 const DAY = 24 * HOUR;
 const T0 = Date.UTC(2026, 9, 12, 18, 0);
 
-/** A test the child stopped: started 20 minutes before its last answer at `lastAnswer`. */
 function stopped(id: string, lastAnswer: number, childId = "c1"): ReminderTest {
   return { ...recordAnswer(startAttempt(id, lastAnswer - 20 * MIN), lastAnswer), childId, answeredAll: false };
 }
 
 let logId = 0;
-/** A log row for a reminder about test `assessmentId` (or child c1 for the start reminders), written at `at`. */
 function sent(kind: ReminderKind, assessmentId: string | null, status: LogStatus = "sent", attempts = 1, at = T0): LogEntry {
   return { id: `l${++logId}`, kind, parentId: "p1", childId: "c1", assessmentId, status, attempts, at };
 }
@@ -191,7 +188,6 @@ describe("the second start reminder", () => {
 });
 
 describe("over the life of a test, with the job every 15 minutes", () => {
-  /** Runs the decision every 15 minutes from `from` to `to`, logs each reminder as sent, and returns what went when. */
   function runEvery15Minutes(s: ReminderState, from: number, to: number, tests: (now: number) => ReminderTest[]) {
     const log: LogEntry[] = [...s.log];
     const out: { kind: ReminderKind; childId: string; at: number }[] = [];
@@ -205,19 +201,16 @@ describe("over the life of a test, with the job every 15 minutes", () => {
   }
 
   it("sends at most 2 reminders for a test, each once, even when the child comes back and stops again", () => {
-    // Stops at T0, comes back at T0 + 3h and stops again 30 minutes later, then never returns.
     const firstStop = stopped("a1", T0);
     const secondStop = recordAnswer(firstStop, T0 + 3.5 * HOUR);
     const tests = (now: number) => [now < T0 + 3.5 * HOUR ? firstStop : { ...secondStop, childId: "c1", answeredAll: false }];
     expect(runEvery15Minutes(state(), T0, T0 + 10 * DAY, tests)).toEqual([
       { kind: "continue", childId: "c1", at: T0 + HOUR },
-      // The window ends 24 hours after the last answer; the first run after it sends "come back".
       { kind: "come_back", childId: "c1", at: T0 + 3.5 * HOUR + DAY + 15 * MIN },
     ]);
   });
 
   it("sends nothing about a test the child finished, before or after it would have expired", () => {
-    // Stops at T0, comes back and finishes at T0 + 30 minutes; the 30-day retake wait follows.
     const finished: ReminderTest = { ...stopped("a1", T0), status: "completed", completedAt: T0 + 30 * MIN };
     const tests = (now: number) => [now < T0 + 30 * MIN ? stopped("a1", T0) : finished];
     expect(runEvery15Minutes(state(), T0, T0 + 40 * DAY, tests)).toEqual([]);
@@ -282,22 +275,15 @@ describe("a reminder that did not go", () => {
   });
 });
 
-// The job (runReminders) sends through the parent email delivery module (#152). The in-memory transport stands in for
-// Resend, and the in-memory ledger for the email log: one claim per reminder (the unique index), and a released claim
-// that only one run can take again (the guarded retry). The store reads its log back from the ledger, as the real one
-// reads public.email_log.
 describe("the reminder job", () => {
   const ORIGIN = "https://unicalearning.com";
-  /** The log row a reminder names: kind K for test or child Y. */
   const rowOf = (r: DueReminder) => `${r.kind}:${r.assessmentId ?? r.childId}`;
-  /** The email log keeps an unknown send as claimed, and a refused one as failed. */
   const STATUS = { claimed: "claimed", unknown: "claimed", sent: "sent", refused: "failed" } as const;
 
   function memoryStore(base: LoadedState) {
     const book = memoryLedger<DueReminder>({ keyOf: rowOf });
     const named = new Map<string, DueReminder>();
     const tick = () => new Promise((r) => setTimeout(r, 0));
-    /** The log rows, in the order they were first claimed. */
     const rows = () =>
       [...named.values()].map((r) => {
         const e = book.entry(r)!;
@@ -308,7 +294,6 @@ describe("the reminder job", () => {
         await tick();
         const log: LogEntry[] = [...named.values()].map((r) => {
           const e = book.entry(r)!;
-          // The in-memory ledger keeps no time: a row counts as written when its reminder was due.
           return { id: e.key, kind: r.kind, parentId: r.parentId, childId: r.childId, assessmentId: r.assessmentId, status: STATUS[e.state], attempts: e.claims, at: r.dueAt };
         });
         return { ...base, log: [...base.log, ...log] };
@@ -317,7 +302,6 @@ describe("the reminder job", () => {
         ...book.ledger,
         async claim(r, fields) {
           const handle = await book.ledger.claim(r, fields);
-          // Busy or not, the row exists now.
           named.set(rowOf(r), r);
           return handle;
         },
@@ -326,7 +310,6 @@ describe("the reminder job", () => {
     return { store, rows };
   }
 
-  /** A transport that counts the sends that reach it. */
   function counted(transport: MailTransport) {
     const counter = { sends: 0, transport: { send: (m: EmailMessage) => (counter.sends++, transport.send(m)) } };
     return counter;
@@ -336,13 +319,11 @@ describe("the reminder job", () => {
     runReminders(store, now, { newToken, message: (r, token, s) => reminderMessage(r, token, s, ORIGIN), transport, limit });
   const counts = (over: Partial<RunResult>): RunResult => ({ due: 0, sent: 0, failed: 0, busy: 0, unknown: 0, ...over });
 
-  /** Which reminder an email is: "<child>:<kind>", from the start link in its text. */
   const whichReminder = (m: EmailMessage) => {
     const [, child, kind] = m.text.match(/\/account\/start\/(\w+)\?reminder=(\w+)/) ?? [];
     return `${child}:${kind}`;
   };
 
-  /** Two reminders due at T0: "continue" for Maya (c1) and "start" for Arjun (c2). */
   const family: LoadedState = {
     parents: [{ id: "p1", email: "priya@family.ca", name: "Priya Shah", postal: "V3S 1A1" }],
     children: [
@@ -352,7 +333,6 @@ describe("the reminder job", () => {
     tests: [{ ...stopped("a1", T0 - 2 * HOUR), answered: 12 }],
     log: [],
   };
-  /** Only Maya's "continue" is due at T0. */
   const maya: LoadedState = { ...family, children: [family.children[0]] };
 
   let error: ReturnType<typeof vi.spyOn>;
@@ -418,7 +398,6 @@ describe("the reminder job", () => {
     expect(rows().every((r) => /^[0-9a-f]{64}$/.test(r.hash ?? ""))).toBe(true);
   });
 
-  // Arjun (c2) was added a day before T0: the first start reminder is due at T0, the last one 2 days later.
   describe("the two start reminders and the unsubscribe link", () => {
     const arjun = () => ({ ...family, children: [family.children[1]], tests: [], log: [] as LogEntry[] });
     const tokenIn = (m: EmailMessage) => m.text.match(/\/unsubscribe\?t=([\w-]+)/)?.[1] ?? "";
@@ -431,7 +410,6 @@ describe("the reminder job", () => {
       expect(await run(store, T0 + 2 * DAY, mail.transport)).toEqual(counts({ due: 1, sent: 1 }));
       expect(mail.delivered.map(whichReminder)).toEqual(["c2:start", "c2:start_followup"]);
       expect(mail.delivered[1].subject).toBe("A quick question about Arjun's math test");
-      // The day-3 email's link names its own log row, so unsubscribing from it works too.
       expect(rows().map((r) => [r.row, r.hash])).toEqual([
         ["start:c2", hashToken(tokenIn(mail.delivered[0]))],
         ["start_followup:c2", hashToken(tokenIn(mail.delivered[1]))],
@@ -443,8 +421,6 @@ describe("the reminder job", () => {
       const { store, rows } = memoryStore(s);
       const mail = memoryTransport();
       await run(store, T0, mail.transport);
-      // What the unsubscribe page does with the link (unsubscribe in reminder-store.ts): it finds the log row by the
-      // token's hash, and writes one unsubscribe row for that row's parent.
       const row = rows().find((r) => r.hash === hashToken(tokenIn(mail.delivered[0])));
       expect(row?.row).toBe("start:c2");
       s.log.push({ id: "u1", kind: "unsubscribe", parentId: "p1", childId: null, assessmentId: null, status: null, attempts: 0, at: T0 + HOUR });
@@ -486,7 +462,6 @@ describe("the reminder job", () => {
     expect(String(error.mock.calls[0]?.[0])).toMatch(/^\[reminders\] /);
   });
 
-  // Through the Resend adapter, with the network a stub: the adapter decides what each answer means.
   describe("with Resend answering", () => {
     function resend(status: number, body: string) {
       vi.stubEnv("RESEND_API_KEY", "re_synthetic");

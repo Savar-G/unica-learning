@@ -18,7 +18,6 @@ function secant(left: number, right: number) {
   const intercept = -left * right;
   const low = left ** 2, high = right ** 2;
   const dx = right - left, dy = high - low;
-  // The crossings' y separation is slope times the x separation.
   const factor = slope === 7 ? 5 : 1;
   const base = (1 + slope ** 2) / factor ** 2;
   return distanceFact(`Crossing distance: x^2, ${term(slope)}+${intercept}`, "secant", `${dx * factor}sqrt(${base})`, [
@@ -40,7 +39,6 @@ function origin(rise: number, fall: number, low: number, high: number, x: number
   ]);
 }
 
-// The permitted integer factor pairs of x^2 - mx - b give the complete secant space.
 const distances = [
   ...Array.from({ length: 8 }, (_, i) => secant(-1, i + 2)), secant(-2, 3), secant(-2, 4),
   ...lengths.map(horizontal),

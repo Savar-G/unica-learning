@@ -11,8 +11,6 @@ import { allPagesShown, drawReview, IMAGE_URL_SECONDS, memoryRenderCache, supaba
 import { planReview, renderKey, reviewBook, type SeedPlan } from "./render-plan";
 import { reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
 
-// The drawn pages of a review, cached by render key: a hit draws nothing, a miss draws every page in one call.
-
 let world: ReviewWorld;
 beforeEach(async () => { world = await reviewWorld(); });
 const planOf = async (sheetId: string) => planReview(await world.bank.readLevel(SYNTH_LEVEL), sheetId)!;
@@ -85,10 +83,6 @@ describe("drawReview", () => {
   });
 });
 
-/**
- * How long a browser or CDN may reuse a response under this Cache-Control without asking again, in seconds (RFC 9111):
- * none for no-store or no-cache, else the largest max-age or s-maxage, and with neither a heuristic time of no bound.
- */
 function reuseSeconds(cacheControl: string | null): number {
   const parts = (cacheControl ?? "").toLowerCase().split(",").map((p) => p.trim());
   if (parts.includes("no-store") || parts.includes("no-cache")) return 0;
@@ -113,7 +107,6 @@ describe("supabaseRenderCache", () => {
   });
 });
 
-// The unit shards have no Typst: this block runs in the engine job, which installs it and sets WORKBOOK_V2_REQUIRE_TYPST.
 describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("drawReview with the pinned Typst", () => {
   it("caches the same day-start image that the book prints after a measured title wrap", async () => {
     const snapshot = exampleSheetInput().snapshot as { topics: { title: string }[]; sheets: { id: string }[] };

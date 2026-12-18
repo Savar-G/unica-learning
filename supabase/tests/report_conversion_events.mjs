@@ -1,5 +1,3 @@
-// PG_BIN=/path/to/postgresql/bin node supabase/tests/report_conversion_events.mjs
-// A temporary Unix-socket-only cluster. Load the real table DDL needed by the ledger, through R2 only.
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { mkdtempSync, readFileSync, rmSync } from "node:fs";

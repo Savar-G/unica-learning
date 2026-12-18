@@ -17,13 +17,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// A page's QR code (#301): `/tutor/p/<token>`. The token is read with the parent's own session, so row-level security
-// finds only the family's shipped workbooks; openPageToken checks the family and the status again. For the owner, an
-// open desk for that child goes to the page; with no desk open, the parent confirms before the desk opens (a link
-// alone never puts a device in desk mode). Anyone else is refused, with the same answer as a token that does not exist.
-// Scan pages (round r565 build note): a parent who was just on Scan pages in this browser goes to Scan pages for this
-// page, and the desk question offers "Scan this page"; both only when scanning is open to the family.
-/** Every button on this page is at least 44 px tall. */
 const TAP_TARGET = { minHeight: 44 };
 
 export default async function PageCode(props: PageProps<"/tutor/p/[token]">) {

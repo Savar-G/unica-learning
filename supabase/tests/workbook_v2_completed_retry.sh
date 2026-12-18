@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Run with PostgreSQL 17 binaries on PATH, or set PG_BIN to their directory.
-# The only database connection is to this disposable cluster's Unix socket.
 set -euo pipefail
 export LC_ALL=C
 unset PGHOST PGHOSTADDR PGPORT PGUSER PGDATABASE PGPASSWORD PGPASSFILE PGSERVICE PGSERVICEFILE PGOPTIONS
@@ -18,8 +16,6 @@ cleanup() {
 }
 trap cleanup EXIT
 
-# Install the earlier function definitions that the two whole migrations depend on.
-# The fixture does not patch the publisher or emulate the membership gate.
 function_sql() {
   awk -v start="$2" '
     $0 ~ start { found = 1 }

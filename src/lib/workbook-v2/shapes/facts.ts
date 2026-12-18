@@ -1,5 +1,3 @@
-// Facts on one line: 7 + 5 =, 12 - 5 = and 5 × 7 =. One operation makes one shape. `tables` is the set of first numbers.
-// An ordered row prints one table in order, one second number after the other.
 import type { Face, Step } from "../contract";
 import { readLimitFields, readLimitsThat, wholeNumber, within, type Item, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
@@ -11,12 +9,9 @@ export interface FactQuestion { a: number; b: number }
 interface Operation {
   id: string;
   sign: string;
-  /** The largest first and second number, and the largest result. */
   most: { a: number; b: number; result: number };
   result(q: FactQuestion): number;
-  /** The same result by counting, so that the second computation shares nothing with the first. */
   count(a: number, b: number): number;
-  /** Whether the numbers may change places. */
   swaps: boolean;
   score(q: FactQuestion): number;
 }
@@ -27,27 +22,21 @@ function counted(from: number, times: number, step: number): number {
   return at;
 }
 
-/** Whether the ones of the two numbers pass a ten. */
 const passesTen = ({ a, b }: FactQuestion) => (a % 10) + (b % 10) > 10;
-/** Whether the first number has fewer ones than go away. */
 const breaksTen = ({ a, b }: FactQuestion) => a % 10 < b % 10;
 
-/** The order in which tables get harder: 0, 1, 2, 10 and 5 first, then by size. */
 const TABLES = [0, 1, 2, 10, 5, 3, 4, 6, 7, 8, 9];
 export const tableRank = (n: number): number => TABLES.indexOf(n);
-/** The easier of the two tables decides, then the other one. */
 export const timesScore = (a: number, b: number): number => Math.min(tableRank(a), tableRank(b)) * TABLES.length + Math.max(tableRank(a), tableRank(b));
 
 const ADD: Operation = {
   id: "fact.add", sign: "+", most: { a: 20, b: 20, result: 20 }, swaps: true,
   result: ({ a, b }) => a + b, count: (a, b) => counted(a, b, 1),
-  // From the first difference on: passing a ten, then the larger sum, then the larger of the two smaller numbers.
   score: (q) => (passesTen(q) ? 1000 : 0) + (q.a + q.b) * 21 + Math.min(q.a, q.b),
 };
 const SUBTRACT: Operation = {
   id: "fact.sub", sign: "-", most: { a: 20, b: 20, result: 20 }, swaps: false,
   result: ({ a, b }) => a - b, count: (a, b) => counted(a, b, -1),
-  // From the first difference on: breaking a ten, then the larger first number, then how far the second one is from both ends.
   score: (q) => (breaksTen(q) ? 1000 : 0) + q.a * 21 + Math.min(q.b, q.a - q.b),
 };
 const MULTIPLY: Operation = {
@@ -58,7 +47,6 @@ const MULTIPLY: Operation = {
 
 const upTo = (max: number): Range => ({ min: 0, max });
 
-/** Every row in order: the parts of one table when a table is long enough, and otherwise of the tables one after the other. */
 export function tableRuns<Q>(tables: readonly Q[][], order: FactOrder, items: number): Q[][] | null {
   if (order === "mixed") return null;
   const long = tables.filter((t) => t.length >= items);
@@ -72,7 +60,6 @@ function factShape({ id, sign, most, result, count, swaps, score }: Operation): 
   const inSpace = ({ a, b }: FactQuestion) => a <= most.a && b <= most.b && within(result({ a, b }), upTo(most.result));
   const isInside = (q: FactQuestion, { tables, second, result: results }: FactLimits) => tables.includes(q.a) && within(q.b, second) && within(result(q), results);
 
-  /** The questions of one table, the second number rising. */
   function table(a: number, limits: FactLimits): FactQuestion[] {
     const out: FactQuestion[] = [];
     for (let b = limits.second.min; b <= limits.second.max; b++) if (inSpace({ a, b }) && isInside({ a, b }, limits)) out.push({ a, b });

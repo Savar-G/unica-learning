@@ -1,17 +1,5 @@
-// Maya's wordings for B1b's place-value asks (design: .design/research/maya-place-value-design.md, section 4.3), pending
-// Savar's approval (D-202). Every slot is filled by code from the checked package (place-value-parts-lines.ts). The rules
-// the wording keeps:
-// - A compare never points at a column and asks for its digit: the two digits decide the word. Its chart has no digits
-//   until the child's word stands; then both columns are striped and code writes "8 > 2" (screen c, approved).
-// - No line before the answer says the answer: the word, the sum, or the decimal.
-// - Every first line on a step carries its framing, and every line fits 25 spoken words with the book's longest places.
-// - Each key has wordings with no seeing word (look, chart, color, circle, write ...) for a call with no board.
-// No imports: place-value-lines.ts takes these into its template set. Pure TypeScript.
-
 export const PLACE_PARTS_TEMPLATES = {
-  // What the child tried, with no number: the opening (hello and this) fits a 25-word turn with any six-digit number.
   "assess.parts": ["What did you try so far?", "How did you start?", "Tell me what you did so far.", "What have you done so far?", "How far did you get?"],
-  // ---------- Compare: "the digit in the P1 place is bigger than the digit in the P2 place" ----------
   "question.compare": [
     "Our question is about the {pa} digit and the {pb} digit of {number}.", "We're comparing two digits of {number}: the {pa} and the {pb}.",
     "This question compares the {pa} digit and the {pb} digit of {number}.", "Let's compare the {pa} digit with the {pb} digit of {number}.",
@@ -21,7 +9,6 @@ export const PLACE_PARTS_TEMPLATES = {
     "Let's try an easier one first. {ask}", "Here's a smaller one to warm up. {ask}", "Let me show you an easier one. {ask}",
     "First, a smaller one. {ask}", "I'll show you an easier one first. {ask}",
   ],
-  // H2 of a compare's digit step: no stripe and no circle; the child counts on their own page.
   "operation.place.count": [
     "Find the {ordinal} place from the right in {number}. Which digit is there?",
     "Start at the right of {number} and count to the {ordinal} digit. What is it?",
@@ -29,9 +16,7 @@ export const PLACE_PARTS_TEMPLATES = {
     "Start at the last digit of {number}. Move left to the {ordinal} digit. Which digit is it?",
     "In {number}, the {place} digit is the {ordinal} digit from the right. Which digit is it?",
   ],
-  // H3 of a compare's digit step: the digit said, with no circle on the board.
   "show.place": ["{show}", "Here it is. {show}", "Let me show you. {show}", "Like this. {show}", "I'll do this part. {show}"],
-  // Which digit is bigger (only when they differ). H0 says why: the statement is about the bigger digit.
   "invite.bigger": [
     "So we have {a} and {b}. Which digit is bigger?", "The statement is about the bigger digit. Which is bigger, {a} or {b}?",
     "Now compare the two digits. Which is bigger, {a} or {b}?", "We have {a} and {b}. Which one is bigger?", "{a} or {b}: which digit is bigger?",
@@ -55,13 +40,11 @@ export const PLACE_PARTS_TEMPLATES = {
     "Not quite. Let's compare {a} and {b} again.", "Not yet. Let's think about {a} and {b} together.", "Hmm, not yet. Which is more, {a} or {b}?",
     "That's not it yet. Let's look at {a} and {b} once more.", "Not yet. Let's go back to {a} and {b}.",
   ],
-  // "Why is 8 bigger?" (J06): an answer that does not say which digit.
   "why.bigger": [
     "Bigger means more. When we count up, the bigger digit comes later.", "A digit that comes later when we count up is bigger.",
     "We count 0, 1, 2, 3 and on. Each digit is one more than the one before.", "Bigger means more. A later counting number is always more.",
     "Each step when we count up adds one more, so later digits are bigger.",
   ],
-  // The circled word. H0 is the statement's own question, ending with its two words.
   "invite.compare": [
     "The statement says the {pa} digit is bigger than the {pb} digit. Is that true or false?",
     "Is it true or false? The {pa} digit is bigger than the {pb} digit.", "Let's check the statement: the {pa} digit is bigger than the {pb} digit. True or false?",
@@ -92,7 +75,6 @@ export const PLACE_PARTS_TEMPLATES = {
     "The statement is {word}. We circle {word}.", "So the answer is {word}.",
   ],
 
-  // ---------- Sum: "the value of the P1 digit plus the value of the P2 digit" ----------
   "question.sum": [
     "Our question adds two values from {number}: the {pa} digit's and the {pb} digit's.",
     "We're adding two values from {number}: the {pa} digit's and the {pb} digit's.",
@@ -104,7 +86,6 @@ export const PLACE_PARTS_TEMPLATES = {
     "Let's try an easier one first: {ask}.", "Here's a smaller one to warm up: {ask}.", "Let me show you an easier one: {ask}.",
     "First, a smaller one: {ask}.", "I'll show you an easier one first: {ask}.",
   ],
-  // H0 of a digit's value, with the framing: what each of the place is worth (for a 1, what the place is worth).
   "invite.worth": [
     "What is the {digit} in the {place} place worth? Each {unit} is {perOne}.", "Each {unit} is worth {perOne}. What is the value of the {digit} in the {place} place?",
     "The {digit} is in the {place} place, and each {unit} is {perOne}. What is it worth?", "Let's find the value of the {digit} in the {place} place. Each {unit} is {perOne}.",
@@ -153,7 +134,6 @@ export const PLACE_PARTS_TEMPLATES = {
     "Each place has its own value. The 1 takes the value of its place.", "The value of a digit depends on its place.",
     "The digit tells how many. With a 1, you count that place just once.",
   ],
-  // The last step: the two values added. They sit in different places, so nothing carries.
   "invite.sum": [
     "Now add the two values, {va} and {vb}. What do you get?", "We have {va} and {vb}. What is {va} plus {vb}?",
     "The question asks for one value plus the other. What is {va} plus {vb}?", "Let's put {va} and {vb} together. What number is that?",
@@ -192,12 +172,10 @@ export const PLACE_PARTS_TEMPLATES = {
     "So the answer is {va} + {vb} = {answer}.",
   ],
 
-  // ---------- Build: "W wholes and T tenths is ? as a decimal" ----------
   "chart.open.parts": [
     "I drew a chart with a ones place and a tenths place.", "Here is a place-value chart for wholes and tenths.", "Let's put the wholes and the tenths in a chart.",
     "Let's think about the wholes and the tenths.", "Wholes and tenths each have their own place.",
   ],
-  // H0, with the framing: the wholes before the point, the tenths after it.
   "invite.build": [
     "Wholes go before the decimal point, tenths after it. What is {wp} and {tp} as a decimal?",
     "The decimal point sits between the wholes and the tenths. What decimal is {wp} and {tp}?",
@@ -209,7 +187,6 @@ export const PLACE_PARTS_TEMPLATES = {
     "Wholes go in the ones place, and tenths go in the tenths place. The decimal point sits between them.",
     "Put the wholes first, then the decimal point, then the tenths.", "Start with the wholes, then the point, then the tenths.",
   ],
-  // H2 narrows the order without saying the decimal's digits in a row (lesson 9: no hint reads the answer out).
   "operation.build": [
     "How many wholes? That number goes before the point. How many tenths? That number goes after it.",
     "Say the number of wholes, then the word point, then the number of tenths.",
@@ -241,9 +218,6 @@ export const PLACE_PARTS_TEMPLATES = {
     "So {wp} and {tp} is {answer}.", "Wholes, point, tenths: {answer}.", "{w}, then the point, then {t}. That is {answer}.",
   ],
 
-  // ---------- The honest close (brief lesson 10, controller decision (a), 2026-11-08; pending Savar's approval, D-202) ----------
-  // After the easier example, a child who still only asks for help: this one is hard, it is fine to stop, and one next step.
-  // No number and no word of the answer.
   "close.hard": [
     "This one is hard, and it's fine to stop here. You can try the easier one on paper.",
     "This is a tricky one. It's okay to stop now. You can ask a grown-up to try it with you.",
@@ -254,9 +228,7 @@ export const PLACE_PARTS_TEMPLATES = {
 } as const satisfies Record<string, readonly string[]>;
 export type PlacePartsTemplateKey = keyof typeof PLACE_PARTS_TEMPLATES;
 
-/** The keys whose line says Maya coloured a column (placeAutoDraw draws the stripe), circled a digit, or drew the chart. */
 export const PARTS_BAND_KEYS: readonly string[] = ["point.worth", "point.worth.one", "point.build"];
 export const PARTS_CIRCLE_KEYS: readonly string[] = ["operation.worth", "operation.worth.one"];
 export const PARTS_CHART_KEYS: readonly string[] = ["chart.open.parts"];
-/** The answers to a child's question about the step (J06), said before going on. */
 export const PARTS_WHY_KEYS: readonly string[] = ["why.bigger", "why.compare", "why.worth", "why.worth.one", "why.sum", "why.build"];

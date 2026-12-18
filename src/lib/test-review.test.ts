@@ -1,14 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { leaveDestination, questionButtons, type QuestionPlace } from "@/lib/test-review";
 
-// Back, Next, the step row and "Check your answers" (#249, #253), and review (D-132): once a section's grid is
-// reached, every question of that section has "Back to my answers", which goes back to the grid at once.
-
-/** Stage 1 of a grade 1 test (12 questions), on the newest question 6: questions 1 to 5 are answered. */
 const before: QuestionPlace = { reviewing: false, answered: [1, 2, 3, 4, 5], viewing: null, newest: 6, failed: null };
-/** The stage 1 grid was reached: all 12 answered, the child opened tile 5. */
 const review: QuestionPlace = { reviewing: true, answered: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], viewing: 5, newest: 0, failed: null };
-/** Stage 2 (questions 13 to 24 of the test), its grid reached, tile 17 open. */
 const stage2Review: QuestionPlace = { reviewing: true, answered: [13, 14, 15, 16, 17, 18, 19, 20, 21, 22, 23, 24], viewing: 17, newest: 0, failed: null };
 
 describe("the main button", () => {

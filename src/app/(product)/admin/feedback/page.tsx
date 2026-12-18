@@ -8,7 +8,6 @@ import { pageMetadata } from "@/lib/metadata";
 
 export const metadata = pageMetadata({ path: "/admin/feedback", title: "Admin: feedback", description: "Admin area.", index: false });
 
-// What parents wrote to us. Test families follow the "Show test families" switch (D-313).
 export default async function FeedbackAdminPage({ searchParams }: PageProps<"/admin/feedback">) {
   const admin = await requireAdmin();
   const query = await searchParams;

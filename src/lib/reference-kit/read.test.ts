@@ -46,7 +46,7 @@ function sampleReaderPayload(overrides?: Record<string, unknown>): Record<string
               {
                 position: "after_equals",
                 cue: null,
-                answer: "18", // deliberately wrong to test computed override + note
+                answer: "18",
                 answer_source: "reader",
               },
             ],

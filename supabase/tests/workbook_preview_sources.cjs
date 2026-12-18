@@ -1,4 +1,3 @@
-// Local PostgreSQL only. No environment URL or external database is accepted.
 const { Client } = require('pg');
 const { readFileSync, mkdtempSync, rmSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
@@ -60,7 +59,6 @@ async function test(name, run) { await run(); cases.push(name); console.log('PAS
   await db.query(functionSql('20261105_child_delete.sql','child_delete_row_child'));
   await db.query(sql('20261105_child_delete_plan_recovery.sql'));
   await db.query(sql('20261107144016_workbook_preview_sources.sql'));
-  // `--with-book1` proves the version 1 cases again on top of the #472 Book 1 migration (compatible evolution).
   if (process.argv.includes('--with-book1')) {
     await db.query(readFileSync(path.join(__dirname,'workbook_book1_baseline_fixture.sql'),'utf8'));
     await db.query(sql('20261107161035_workbook_book1_baseline.sql'));

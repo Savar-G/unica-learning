@@ -1,19 +1,3 @@
-// The command line of the listening-test kit (#533). Run it with `npm run voice:listen -- <command> [options]`;
-// scripts/voice-listening-test.mjs bundles this file. A local tool: the worker and the site never import it.
-//
-// Commands:
-//   make   --dir <folder> [--fake] [--candidates inworld,cartesia,elevenlabs] [--seed <n>] [--timeout-ms <n>] [--force]
-//          Renders the 12 sentences (and the math lines as written) with every voice and shuffles them under letters.
-//          Writes <folder>/listener (what listeners get: audio/ at one sample rate and one timestamp, written in a
-//          shuffled order, answer-sheet.md, answers-template.csv, letters.json, answers/) and <folder>/operator (never
-//          for listeners: key-do-not-open.json, measures.json, operator-report.md). --fake uses the fake voice (silent
-//          files, fake word timings, no key). Without it each candidate needs its keys and two voice ids
-//          (docs/maya-voice-deploy.md, "Listening test"); a missing one stops the run before any request.
-//   record --dir <listener folder> --listener <name>
-//          Asks for one listener's choices in the terminal and writes answers/<name>.csv. Needs no key.
-//   score  --dir <folder> [--answers <folder>]
-//          Reads the answers (default <folder>/listener/answers), refuses an incomplete set, unblinds them with the key
-//          in <folder>/operator and writes <folder>/operator/results.md.
 import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { createInterface } from "node:readline";
@@ -88,7 +72,6 @@ async function make() {
   const timeoutMs = option("timeout-ms") ? Number(option("timeout-ms")) : 30_000;
   const plan = blindPlan(config.voices, seed);
   const measures: Measure[] = [];
-  // Rendered voice by voice into memory; written to the listener folder in a shuffled order afterwards.
   const clips: Clip[] = [];
   for (const v of config.voices) {
     const voice = await makeVoice(v, config);
@@ -116,7 +99,6 @@ async function make() {
   const operator = join(dir, "operator");
   const listener = join(dir, "listener");
   mkdirSync(operator, { recursive: true });
-  // The write order has its own randomness: from the plan's seed, a file's inode order would give back the whole key.
   writeListenerFolder(listener, plan, clips, { random: () => randomInt(2 ** 31) / 2 ** 31, time: new Date("2026-01-01T00:00:00Z") });
   writeFileSync(join(operator, "key-do-not-open.json"), `${JSON.stringify(key, null, 2)}\n`);
   writeFileSync(join(operator, "measures.json"), `${JSON.stringify(measures, null, 2)}\n`);
@@ -140,7 +122,6 @@ async function record() {
   const sheet = JSON.parse(readFileSync(join(dir, "letters.json"), "utf8")) as Letters[];
   const path = join(dir, "answers", `${listener}.csv`);
   if (existsSync(path)) fail(`${path} already exists; each listener answers once`);
-  // A line iterator, not rl.question: it keeps lines that arrive before the question (piped answers).
   const rl = createInterface({ input: process.stdin, terminal: false });
   const lines = rl[Symbol.asyncIterator]();
   const rows = ["listener,part,sentence,favourite,misread"];

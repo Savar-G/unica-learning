@@ -1,6 +1,5 @@
 import { ADDITIONAL_CHILD_PRICE, cad } from "@/lib/site";
 
-/** Savar approved these 22 texts on 2026-11-09: "Approve with ur 2 changes". */
 export const familyPlanWords = {
   siblingStop: `This child is a sibling. Their price (CAD ${cad(ADDITIONAL_CHILD_PRICE)}) can start once the sibling update ships.`,
   adminAction: "Workbook delivered: start plan",
@@ -31,7 +30,6 @@ export interface FamilyPlanOffer {
   window: "new" | "open" | "ended" | "unknown";
 }
 
-/** Use only the approved sentences for the family's current window. */
 export function familyWindowWords(offer: FamilyPlanOffer | null): string {
   switch (offer?.window) {
     case "new": return `${familyPlanWords.freeMonth} ${familyPlanWords.insideWindow} ${familyPlanWords.afterWindow}`;

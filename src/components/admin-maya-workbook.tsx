@@ -65,7 +65,7 @@ export function MayaWorkbookPicker({ book, images, voice, initialPage, initialQu
             {book.pages.map(p => <option key={p.number} value={p.number}>Page {p.number}{p.dayLabel ? `: ${p.dayLabel}` : ""}</option>)}
           </select></label>
           {page?.image && images[page.image.path] ? <figure className="adm-wb-page" style={{ aspectRatio: `${page.image.width}/${page.image.height}` }}>
-            {/* Private signed URL; the image optimizer must not cache it. */}
+            {/* External (Next.js Image Optimizer): next/image caches responses through /_next/image, so private signed storage URLs must use plain <img>. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
             <img src={images[page.image.path]} alt={`Workbook ${book.number}, page ${page.number}, as printed`} />
             {page.questions.map(q => <button type="button" key={q.number} className={`adm-wb-box mc-question-box${selected?.ref.page === page.number && selected.ref.question === q.number ? " is-selected" : ""}`}

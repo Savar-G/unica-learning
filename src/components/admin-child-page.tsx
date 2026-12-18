@@ -1,6 +1,3 @@
-// The child page's parts (D-313, D-315): the head card (the child's current workbook on Production's stages, with its
-// one action), "How the child learns" as a card with the book mix as small bars, and the workbooks, the current one
-// first. Server components only; the actions are the existing action components.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { bookSteps } from "@/lib/admin-family-page";
@@ -17,7 +14,6 @@ import { PrepareWorkbook } from "@/components/prepare-workbook";
 import type { StartCheck } from "@/lib/admin-start-check";
 import "./admin-record.css";
 
-/** Where the child's current book is, in a sentence. */
 function bookLine(book: Book, now: Date): string {
   const w = book.workbook;
   switch (book.stage) {
@@ -31,11 +27,6 @@ function bookLine(book: Book, now: Date): string {
   }
 }
 
-/**
- * The head card. `book`: the child's current book from Production's rules, or null for a child not on the workbook
- * journey yet (no card, plan, run or workbook): shown as "No workbook yet". `restart`: a paid restart waits.
- * `startCheck`: said above the prepare button.
- */
 export function ChildHead({ book, childId, child, runner, now, restart, startCheck, facts }: {
   book: Book | null; childId: string; child: string; runner: "mac" | "server"; now: Date; restart: ReactNode; startCheck?: StartCheck; facts: [string, ReactNode][];
 }) {
@@ -59,7 +50,6 @@ export function ChildHead({ book, childId, child, runner, now, restart, startChe
   </section>;
 }
 
-/** The parent's answers and the book mix they give, the mix as one small bar per style. */
 export function LearnsCard({ name, answers, answeredAt, mix, settings, profileHref }: {
   name: string; answers: [string, string][]; answeredAt: string; mix: BookMix; settings: string; profileHref: string;
 }) {
@@ -87,7 +77,6 @@ export function LearnsCard({ name, answers, answeredAt, mix, settings, profileHr
   </section>;
 }
 
-/** One workbook as a row: its number, status, levels and date, then its scan progress when it was shipped. */
 function WorkbookRow({ w, scan }: { w: WorkbookSummary; scan: ReactNode }) {
   return <li className="rec-book-row">
     <div className="rec-book-top">
@@ -100,7 +89,6 @@ function WorkbookRow({ w, scan }: { w: WorkbookSummary; scan: ReactNode }) {
   </li>;
 }
 
-/** The workbooks, newest first: the current one open, the older ones in a closed fold. */
 export function WorkbookList({ workbooks, scans }: { workbooks: WorkbookSummary[]; scans: Map<string, ReactNode> }) {
   if (workbooks.length === 0) return <p className="adm-empty">No workbooks yet.</p>;
   const [current, ...older] = workbooks;

@@ -1,4 +1,3 @@
-// Synthetic Stripe test-mode proof. Never accepts a live key or sends a customer email.
 import { build } from "esbuild";
 import { mkdir, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
@@ -6,7 +5,6 @@ import { resolve } from "node:path";
 
 const key = process.env.STRIPE_SECRET_KEY ?? "";
 if (!/^(?:sk|rk)_test_/.test(key)) throw Error("A Stripe test key is required before any provider request");
-// Use the same SDK module as the compiled adapter so instanceof checks retain their meaning.
 const Stripe = createRequire(import.meta.url)("stripe");
 const out = resolve(".workbook-sample/referral-provider-proof");
 await mkdir(out, { recursive: true });

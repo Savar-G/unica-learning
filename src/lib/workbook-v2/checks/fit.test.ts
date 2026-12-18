@@ -8,7 +8,6 @@ import { reportedTexts } from "../testing/fake-typesetter";
 import { factsBook, goodPages } from "../testing/sample";
 
 const pages = goodPages();
-/** The report of the example pages with one change in the text at this place of the list. */
 const reported = (text: string, change: (d: DrawnText) => unknown): DrawnText[] => {
   const all = structuredClone(reportedTexts(pages));
   const found = all.find((d) => d.text === text);
@@ -16,7 +15,6 @@ const reported = (text: string, change: (d: DrawnText) => unknown): DrawnText[] 
   change(found);
   return all;
 };
-/** The title of the heading: the unit code stands before it in a text of its own. */
 const HEADING = "Multiplying 2 digits by 1 digit";
 const wide = (w: number) => (d: DrawnText) => { const middle = (d.start.x + d.end.x) / 2; const left = d.start.x; d.natural.w = w; d.start.x = /^\d$/.test(d.text) ? middle - w / 2 : left; d.end.x = d.start.x + w; };
 
@@ -123,7 +121,6 @@ describe("flow text", () => {
 
 describe("the fit of any text", () => {
   const [page] = goodPages();
-  /** A text of these sizes, drawn where its place and its alignment say. */
   const placed = (rect: { x: number; y: number; w: number; h: number }, align: "left" | "center" | "right", n: { w: number; capitals: number; above: number; below: number }): PlacedText => {
     const ink = { kind: "text" as const, rect, role: "instruction" as const, text: "8", align };
     const x = rect.x + { left: 0, center: (rect.w - n.w) / 2, right: rect.w - n.w }[align];
@@ -132,7 +129,6 @@ describe("the fit of any text", () => {
     return { page, region: page.regions[0], ink, drawn };
   };
   const sizes = fc.record({ x: fc.double({ min: 0, max: 500, noNaN: true }), y: fc.double({ min: 0, max: 700, noNaN: true }), w: fc.double({ min: 1, max: 400, noNaN: true }), capitals: fc.double({ min: 1, max: 30, noNaN: true }), up: fc.double({ min: 0, max: 5, noNaN: true }), down: fc.double({ min: 0, max: 10, noNaN: true }), align: fc.constantFrom("left" as const, "center" as const, "right" as const) });
-  /** The height that a text needs: its capitals in the middle, and the part that goes further from the middle. */
   const high = ({ capitals, up, down }: { capitals: number; up: number; down: number }) => 2 * Math.max(up + capitals / 2, capitals / 2 + down);
 
   it("fits a place of its size exactly, and not one that is smaller by more than a hundredth of a point", () => {

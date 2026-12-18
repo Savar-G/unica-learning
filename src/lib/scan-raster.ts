@@ -1,6 +1,5 @@
 import type { Box, Point } from "@/lib/workbook-print-contract";
 
-/** Interleaved 8-bit pixels: 1 channel (grey) or 3 (RGB). Row 0 is the top. */
 export interface Raster {
   width: number;
   height: number;
@@ -8,13 +7,10 @@ export interface Raster {
   data: Uint8Array;
 }
 
-/** A 3 by 3 projective map, row by row, with the last value 1: page image pixels to photo pixels. */
 export type Transform = [number, number, number, number, number, number, number, number, number];
 
-/** The sheet deformation in page pixels, applied before the projective map. */
 export type SheetShape = (x: number, y: number) => Point;
 
-/** The projective map that sends each `from` point to its `to` point, or null for a degenerate set of points. */
 export function perspectiveTransform(from: readonly Point[], to: readonly Point[]): Transform | null {
   if (from.length !== 4 || to.length !== 4) return null;
   const a: number[][] = [];
@@ -50,7 +46,6 @@ export function toGrey(r: Raster): Uint8Array {
   return out;
 }
 
-/** A box of the page image, cut from the photo through the map, at `out` pixels. Pixels off the photo are white. */
 export function warpBox(photo: Raster, t: Transform, box: Box, out: { width: number; height: number }, shape?: SheetShape): Raster {
   const { channels, width: w, height: h, data } = photo;
   const result = new Uint8Array(out.width * out.height * channels);

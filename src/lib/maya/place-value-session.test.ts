@@ -1,4 +1,3 @@
-// B1a: place value in Maya's controller, through createSession, step, nextActs and fallbacks. Synthetic numbers only.
 import { describe, expect, it } from "vitest";
 import { createSession, fallbacks, heldReason, learningEvent, nextActs, step, turnWordLimit, TIME_LIMITS, type Session } from "./session";
 import { packageLines } from "./lines";
@@ -19,7 +18,6 @@ const DIGIT = pkg("1.1", 53172, "thousands");
 const VALUE = pkg("2.2", 785243, "ten thousands");
 const num = (value: number) => ({ type: "number" as const, value });
 
-/** A session that has said hello and heard the child's first turn. */
 function opened(p: QuestionPackage, text: string): Session {
   let s = createSession({ callId: "pv", package: p });
   s = step(s, { type: "start", at: 0 }).session;
@@ -68,7 +66,6 @@ describe("place value in the controller", () => {
   });
 
   it("fits the fixed workbook opening in a grade 3 turn, for the longest real wording", () => {
-    // The longest: a value question about the hundred thousands, on a two-digit page and question number.
     const r = placeValueTeachingPackage(storedPlaceValue({ variant: "2.2", n0: 785243, place: "hundred thousands", page: 26, question: 12 }));
     if ("held" in r) throw new Error(r.held);
     let s = createSession({ callId: "pv-g3", package: r.package, grade: 3, confirmWorkbook: true });
@@ -85,11 +82,9 @@ describe("place value in the controller", () => {
       expect(scopeReason(VALUE as never, t, false), t).toBeNull();
     }
     expect(scopeReason(DIGIT as never, "3 times 1000 is 3000.", false)).toBeNull();
-    // Another problem's numbers are still another problem.
     expect(scopeReason(VALUE as never, "6 times 7 is 42.", false)).toBe("changed_problem");
   });
 
-  /** Each child turn answered by code's first fallback, as when the model fails; returns the acts and the session. */
   function stuckCall(p: QuestionPackage, turns: string[]): { acts: string[]; s: Session; last: string } {
     let s = opened(p, turns[0]);
     let at = 3;
@@ -117,7 +112,6 @@ describe("place value in the controller", () => {
     const { acts, s, last } = stuckCall(DIGIT, ["I'm stuck.", "I'm stuck.", "I'm stuck.", "I'm stuck.", "I don't know."]);
     expect(acts).toEqual(["guide", "guide", "guide", "example_step", "close"]);
     expect(acts).not.toContain("give_answer");
-    // The close: hard, fine to stop, one next step, from code's lines, with no hint at the answer (3).
     expect(packageLines(DIGIT as OperationPackage).closeUnsolved().flatMap((o) => o.texts)).toContain(last);
     expect(last).not.toMatch(/\b3\b|three/i);
     expect(s.outcome).toMatchObject({ reason: "maya_closed", assistance: "worked_example" });

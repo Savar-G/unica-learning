@@ -1,7 +1,3 @@
-// The local comparison of the per-answer second opinion (#851): typesafe/jev-1.14 and google/gemini-decision-1 on the
-// fixed 40 synthetic photos, or (#853, --physical) on the real phone photos of the made-up Robin booklet. Run through scripts/decision-marking-comparison.mjs; docs/decision-marking-comparison.md.
-// Reads the set folder and never writes into it. Writes under .workbook-sample/decision-comparison/ (gitignored).
-// The key comes only from SCAN_MARKING_OPENROUTER_API_KEY in the process environment; this script never prints it.
 import { flushAiUsage } from "@/lib/ai-usage";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -50,7 +46,6 @@ const HELP = `node scripts/decision-marking-comparison.mjs (--set DIR | --physic
 --out: the output folder (default .workbook-sample/decision-comparison/<time>).
 --save-crops: also write each crop as it is sent, to check the crops by eye.`;
 
-/** A fake fetch: a P(yes) from the request's hash, with a usage cost, so a run needs no key and no network. */
 function fakeFetch(): typeof globalThis.fetch {
   return async (_input, init) => {
     const body = String(init?.body ?? "");
@@ -101,7 +96,6 @@ async function main() {
   }
   const photos = new Map(manifest.photos.map((p) => [p.id, p]));
 
-  // The estimate: every request's size from its crop, at each model's input price, with one retry each.
   const sizes = new Map<string, { rect: ReturnType<typeof cropRect>; size: ReturnType<typeof imageSize>; tokens: number }>();
   const keyOf = (item: ComparisonItem, region: RegionAsk) => `${item.photo}/${item.itemId}/${region.regionId}`;
   for (const item of items) for (const region of item.regions) {
@@ -146,7 +140,6 @@ async function main() {
       if (!page) {
         page = await readFile(resolve(set, photo.image.path));
         const meta = await sharp(page).metadata();
-        // The synthetic photos are drawn on the page image itself, so page pixels are photo pixels.
         if (meta.width !== photo.image.width || meta.height !== photo.image.height) throw new Error(`photo-not-page-aligned:${photo.id}`);
         pages.set(photo.id, page);
       }
@@ -159,7 +152,6 @@ async function main() {
     return data;
   };
 
-  // One cost cap for the whole run, both models: see costCap.
   const cap = costCap(maxUsd);
   const results: Record<string, AskResult[]> = {};
   for (const client of clients) {

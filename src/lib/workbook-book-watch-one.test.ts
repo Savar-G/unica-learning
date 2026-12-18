@@ -4,15 +4,12 @@ import { dayPageContent, layoutDayPage } from "./workbook-book";
 import { buildQuestion } from "./workbook-generator-items";
 import { planNextWorkbook } from "./workbook-placement";
 
-// #811 (Kai's U10 book 2, page 61): a Watch one panel printed its example's question, then the worked example's own
-// line asking it again in other words: "Is 240 close to 30 or to 300?" over "Is 240 close to 30 or 300?".
 it("a Watch one panel asks a relation example's question once", () => {
   const curriculum = curriculumFor("bc")!;
   const placed = planNextWorkbook({ curriculum, grade: 3, profile: null, number: 2, workbooks: [{ number: 1, levels: [10] }] });
   if (!placed.ok) throw new Error(placed.reason);
   const plan = placed.plan;
   const curriculumSteps = (skill: string) => curriculum.skillSteps(skill) ?? [];
-  // A Watch one panel on a taught step (one with templates): it prints the example under the step's teaching.
   const found = plan.days.flatMap((d) => d.pages.map((page) => ({ day: d.day, page, layout: layoutDayPage(curriculum, plan, d.day, page) })))
     .flatMap((x) => x.layout.slots.flatMap((s, i) => {
       const step = x.page.parts[s.part]?.step;

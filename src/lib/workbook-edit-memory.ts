@@ -5,10 +5,8 @@ import { EDIT_LEASE_MS } from "@/lib/workbook-edit";
 import type { RunRunner } from "@/lib/workbook-job";
 import { LAYOUT_REVIEW_MESSAGE, UNCHANGED_COMMENT_MESSAGE, workbookCommentChanged, workbookCommentRoute } from "@/lib/workbook-comment-route";
 
-/** Why a voided book's queued or running edit stopped (admin_void_workbook writes the same words). */
 export const VOIDED_EDIT_MESSAGE = "This workbook was voided. The edit stopped.";
 
-/** In-memory review store. All mutations use the same revision and active-batch checks as the database. */
 export function memoryWorkbookReview(snapshot: EditSnapshot, options: { now?: () => number; status?: "draft" | "approved" | "printed" | "shipped" | "voided" } = {}) {
   const copy = (s: EditSnapshot): EditSnapshot => ({ ...structuredClone({ ...s, input: undefined }), input: s.input });
   let current = copy(snapshot), status: "draft" | "approved" | "printed" | "shipped" | "voided" = options.status ?? "draft", serial = 0;
@@ -87,10 +85,6 @@ export function memoryWorkbookReview(snapshot: EditSnapshot, options: { now?: ()
     },
   };
   return { store, comments, batches, revisions, snapshot: () => copy(current), status: () => status,
-    /**
-     * UNI-407 (admin_void_workbook): voids an open book in one step with its pending edits. A queued or running batch fails,
-     * so no worker claims, resumes or finishes it, and its sent comments fail with it. Comments and batches stay as history.
-     */
     void(): { status: "voided" | "already" | "refused"; stopped: string[] } {
       if (status === "voided") return { status: "already", stopped: [] };
       if (status !== "draft" && status !== "approved") return { status: "refused", stopped: [] };

@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 import type { MakeBookResult } from "./make-book";
 import { runV2NextBooks, V2_BOOK_RESERVE_MS, V2_BOOKS_PER_RUN, type V2ClaimItem, type V2NextBookPhaseDeps } from "./next-book-claims";
 
-// The day-7 phase of the next v2 book (UNI-260): which claims it gives to makeBook, its budget and its counts.
 const item = (n: number): V2ClaimItem => ({
   claimId: `claim-${n}`, workbookId: `book-${n}`, parentId: `parent-${n}`, childId: `child-${n}`, claimedAt: `2026-12-0${n}T10:00:00.000Z`,
 });

@@ -1,14 +1,11 @@
 "use client";
 
-// The lines from the three sources into Workbook 04 (D-180). They are measured from the real card and cover
-// positions, so they meet the cards at any width. One loop: three dots leave the cards together, join into one
-// bigger dot where the lines meet, and that dot moves into the cover.
 import { useLayoutEffect, useRef, useState } from "react";
 
 type Geo = { w: number; h: number; from: [number, number][]; mid: [number, number]; to: [number, number] };
 
 const DUR = "3.2s";
-const JOIN = 0.55; // the part of the loop when the three dots reach the meeting point
+const JOIN = 0.55;
 
 export function SourceWires() {
   const svg = useRef<SVGSVGElement>(null);

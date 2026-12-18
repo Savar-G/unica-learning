@@ -15,8 +15,6 @@ import {
   type ReviewCall,
 } from "@/lib/maya-family-review";
 
-// Synthetic traces only: no network, no database. The fixtures hold just the fields the review reads.
-
 type Attempt = Record<string, unknown>;
 const model = (reading: Record<string, unknown> = {}, extra: Attempt = {}): Attempt => ({ source: "model", proposal: { gate: "none", kind: "math", say: "x", act: "guide", reading, draw: [] }, refusal: null, ...extra });
 const maya = (say: string[], attempts: Attempt[] = [model()], extra: Record<string, unknown> = {}) => ({ kind: "maya", at: 1, state: "TRY_TARGET", stateAfter: "TRY_TARGET", attempts, output: { act: "guide", say, board: [] }, ...extra });

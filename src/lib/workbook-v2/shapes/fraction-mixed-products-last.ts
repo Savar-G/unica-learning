@@ -26,7 +26,6 @@ function productSpace(limits: SourceLimits): ShapeSpace<Question> {
 
 function catalog() {
   const spaces = practice.map(productSpace);
-  // Each starting point offers a four-question set that leaves two mixed factors for last.
   const count = Math.min(256, ...spaces.map(space => space.count));
   const groups = Array.from({ length: count }, (_, index) =>
     spaces.map(space => space.at(Math.floor(index * space.count / count), "").question));

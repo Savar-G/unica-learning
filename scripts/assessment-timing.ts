@@ -1,12 +1,3 @@
-// Assessment v2 test timing (migration 20261208040000_assessment_v2_timing.sql). With no options it prints the average,
-// median and p90 test time per grade for real children and for test accounts (active and wall-clock time, rushed tests
-// left out), then the manual timing benchmarks. With --record it stores one manual run (a team member timing a level's
-// rows, a pilot child, a full dry run) in assessment_v2_timing_benchmarks and stops there: a stored run exits 0.
-// The views hold counts and times only; nothing printed or stored names a child or a family.
-//
-// Run: npm run assessment:timing [-- --help]
-//   SUPABASE_URL (or NEXT_PUBLIC_SUPABASE_URL) from the shell wins; .env.local supplies the URL only when the shell sets
-//   neither (resolveTimingTarget). SUPABASE_SECRET_KEY comes from the shell, else from .env.local.
 import { existsSync, readFileSync } from "node:fs";
 import { parseEnv } from "node:util";
 import { createClient } from "@supabase/supabase-js";
@@ -34,7 +25,6 @@ async function main() {
     return;
   }
 
-  // .env.local is parsed, never loaded into process.env, so it cannot outrank what the shell set.
   const file = existsSync(".env.local") ? parseEnv(readFileSync(".env.local", "utf8")) : null;
   const target = resolveTimingTarget(process.env, file);
   if (!target.ok) throw new Error(target.problem);

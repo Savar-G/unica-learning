@@ -5,10 +5,6 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { MakeLevelLive, SetStartSheet, VoidWorkbook } from "./admin-workbook-controls";
 
-// UNI-407: the three admin controls in the browser. "Make this level live" sends back the level's read time and the
-// frozen version the page showed; "Set start sheet" keeps a level picked that is in its list as the list changes (a
-// refresh can bring the first live level to a form that had none); Void and Cancel are full-size tap targets on a phone.
-// Every id is invented.
 const refresh = vi.hoisted(() => vi.fn());
 vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh, push: () => undefined }) }));
 
@@ -105,7 +101,6 @@ describe("Void this workbook", () => {
     expect(button("Void this workbook")!.closest(".adm-ctl-row")).not.toBeNull();
     await act(async () => button("Void this workbook")!.click());
     for (const text of ["Void workbook 1", "Cancel"]) expect(button(text)!.closest(".adm-ctl-row")).not.toBeNull();
-    // DESIGN.md: every mobile control is at least 44px tall. The row's rule outranks the 40px of the workbook page's cards.
     const css = readFileSync("src/components/admin.css", "utf8");
     const phone = /@media \(max-width: 859\.98px\) \{([^}]*\}[^@]*?)\n\}/g;
     const rules = [...css.matchAll(phone)].map((m) => m[1]).join("\n");

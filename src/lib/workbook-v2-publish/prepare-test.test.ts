@@ -7,7 +7,6 @@ import { CHILD, PARENT } from "./publish.fixtures";
 import { memoryWorkbookStartStore } from "./workbook-start-memory";
 import { placementStart, prepareTest, recordWorkbookStart, startSheetOf, type ChildAttempt } from "./workbook-start";
 
-// Which of a child's finished tests Prepare saves the start from (UNI-383). All data is invented.
 it("saves the start of the older of two tests finished before the family joined the v2 group, and choosing saves nothing", async () => {
   const read = validateSnapshot(structuredClone(FULL_BOOK_SNAPSHOT));
   if (!read.ok) throw new Error(read.problems.join("\n"));

@@ -1,5 +1,3 @@
-// A short note or simple equation Maya writes on the board ("27 + 39 = 66"), one character per cell. Words are targets
-// by index, so a repeated word or number stays distinct.
 import { glyphStrokes, missingGlyphs, refuse, type Representation } from "@/lib/board/representation";
 import type { Ink, Rect, WriteCommand } from "@/lib/board/types";
 
@@ -9,7 +7,6 @@ export interface NoteState {
   seq: number;
 }
 
-/** Each word's first character index and length. */
 function words(text: string): { start: number; length: number }[] {
   const out: { start: number; length: number }[] = [];
   for (const m of text.matchAll(/\S+/g)) out.push({ start: m.index, length: m[0].length });

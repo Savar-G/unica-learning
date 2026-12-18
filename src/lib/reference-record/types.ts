@@ -35,7 +35,6 @@ export const RESPONSE_POSITIONS = [
 ] as const;
 export type ResponsePosition = (typeof RESPONSE_POSITIONS)[number];
 
-// "printed": the publisher prints the answer in the answer place (a traced digit, a solved question).
 export const ANSWER_SOURCES = ["computed", "reader", "unchecked", "printed"] as const;
 export type AnswerSource = (typeof ANSWER_SOURCES)[number];
 
@@ -270,9 +269,7 @@ export type ScoreBand = ScoreBandRange | null | ReaderSentinel;
 export type ScoreBands = [ScoreBand, ScoreBand, ScoreBand, ScoreBand, ScoreBand];
 
 export interface PageTopic {
-  // The full printed title, exactly as printed, with any number at its end.
   title: ReaderNullable<string>;
-  // Only older records hold a separate number. Readers do not write it.
   number?: ReaderNullable<number>;
 }
 
@@ -298,8 +295,6 @@ export interface PageRecord {
   examples: Example[] | ReaderSentinel;
   score_bands: ScoreBands | ReaderSentinel;
   readers?: string[];
-  // Present only on agreement_accepted pages: JSON paths in this record where readers differed
-  // and reader A's value was kept without a second matching reading.
   single_read?: string[];
 }
 
@@ -308,7 +303,6 @@ export type IntRange = [number, number];
 export interface ContentsTopic {
   n: number;
   title: ReaderValue<string>;
-  // null: the chart does not print sheet ranges.
   sheets: ReaderNullable<IntRange>;
   std_time_min: ReaderNullable<IntRange>;
 }

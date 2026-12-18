@@ -1,7 +1,3 @@
-// The BookStore in Supabase (migrations 20261127205443_child_sheet_results & child_sheet_results_hardening). Pass a
-// client with the secret key: the tables have no browser writes, and write_child_sheet_results is service-only. Every
-// multi-row read uses keyset pagination over fixed workbook IDs so concurrent publication never duplicates or drops
-// boundary rows past PostgREST's cap of 1,000 rows.
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { hasPairsReference } from "@/lib/workbook-v2-publish/allocation-approval";
@@ -11,18 +7,16 @@ import { QUEUE_REASONS, type QueueReason } from "@/lib/workbook-v2/assemble/posi
 import { SHEET_RESULTS, type SheetResultKind } from "@/lib/workbook-v2/results/sheet-results";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS, type BookRow, type BookStore, type ChildBankState, type LevelTestState, type MarkSource, type PagesRequest, type WriteResultsOutcome } from "./types";
 
-/** Rows of one read; PostgREST never gives more than 1,000, whatever the limit asks. */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 export const BOOK_PAGE_ROWS = 1000;
 
 type Page<T> = PromiseLike<{ data: T[] | null; count?: number | null; error: { message: string } | null }>;
 export type RunPage = <T>(page: () => Promise<T>) => Promise<T>;
 
-/** The visible remainder grew between requests. Other count mismatches still fail as incomplete. */
 export class KeysetCountGrew extends Error {
   constructor(what: string) { super(`book store read ${what}: incomplete rows (count grew)`); }
 }
 
-/** Keyset pagination over a strictly ascending cursor key so concurrent inserts cannot shift page offsets. */
 export async function allKeysetPages<T, K extends string | number>(what: string, page: (after: K | null) => Page<T>, keyOf: (row: T) => K, counted = false, run: RunPage = (read) => read()): Promise<T[]> {
   const rows: T[] = [];
   let after: K | null = null;
@@ -55,7 +49,6 @@ export async function allKeysetPages<T, K extends string | number>(what: string,
   }
 }
 
-/** Keep the workbook ID filter within the request URL limit even for long histories. */
 async function pagesByBook<T>(ids: string[], read: (batch: string[]) => Promise<T[]>): Promise<T[]> {
   const batches: T[][] = [];
   const batchSize = 100;
@@ -72,7 +65,6 @@ const oneOf = <T extends string>(list: readonly T[], value: string, what: string
   return value as T;
 };
 
-/** write_child_sheet_results's answer, checked: a change of its shape fails here, not in a caller. */
 export function writeAnswer(data: unknown): WriteResultsOutcome {
   if (isObject(data) && data.status === "refused" && typeof data.reason === "string") return { status: "refused", reason: data.reason };
   if (isObject(data) && data.status === "written" && isCount(data.written) && isCount(data.stale) && (data.marksVersion === null || isCount(data.marksVersion))) {
@@ -94,7 +86,6 @@ export function supabaseBookStore(
     const { bank_snapshot_id: snapshotId, bank_snapshot_hash: snapshotHash, input_hash: inputHash, input_path: inputPath } = b;
     return {
       workbookId: b.id, parentId: b.parent_id, number: b.number, printedRevision: b.printed_revision, levels: b.levels,
-      // A book with no level number (Calc 1, Calc 2) is named by workbooks.level_name, which the database requires then.
       ...(b.levels.length === 0 && b.level_name ? { levelName: b.level_name } : {}),
       ...(snapshotId && snapshotHash ? { publication: { snapshotId, snapshotHash, inputHash, inputPath } } : {}),
     };
@@ -122,7 +113,6 @@ export function supabaseBookStore(
       }
       let readInput = requestInput;
       if (!readInput) {
-        // Marking also uses this store. Only compact composed history needs the publisher's replay dependencies.
         const [{ savedApprovedInputReader: createReader }, { v2Files }] = await Promise.all([
           import("@/lib/workbook-v2-publish/saved-approved-input"),
           import("@/lib/workbook-v2-publish/supabase-store"),

@@ -3,14 +3,10 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { BLOG_CATEGORIES, BLOG_POSTS, blogPath, relatedForPost } from "@/lib/blog";
 
-// The quality gate for every post, written by a person or by the weekly routine (docs/blog-automation.md).
-// The registry throws on broken slugs, dates and links; these tests check the writing contract.
-
 const CONTENT_DIR = join(process.cwd(), "src", "content", "blog");
 const files = readdirSync(CONTENT_DIR).filter((f) => f.endsWith(".tsx"));
 const source = (slug: string) => readFileSync(join(CONTENT_DIR, `${slug}.tsx`), "utf8");
 
-// Words and phrases that mark machine-written filler. Keep in sync with docs/blog-style.md.
 const BANNED = [
   "delve", "tapestry", "embark", "unlock", "unleash", "game-changer", "game changer", "elevate", "seamless", "empower",
   "navigate the", "in today's", "fast-paced", "ever-evolving", "it's important to note", "it is important to note",

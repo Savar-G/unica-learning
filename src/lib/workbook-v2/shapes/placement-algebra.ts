@@ -1,5 +1,3 @@
-// Numeric questions for individual Level 10 placement skills. Keys are derived
-// from authored parameters and checked again from the printed question.
 import type { Answer } from "../contract";
 import { expressionFace } from "./fraction";
 import { expressionOf } from "./fraction-read";
@@ -35,7 +33,6 @@ const place = {
       if (!terms) return null;
       const linear = -Number(terms[1] ?? 1);
       const constant = Number(terms[2]);
-      // Substitute y=1 and the candidate x=a into the homogeneous quadratic.
       return integers(1, size.max).find(a => (a + linear) * a === constant) ?? null;
     },
   },
@@ -51,7 +48,6 @@ const place = {
       const terms = matchNumbers(/^x\^3([+-]\d+)=\(x([+-]\d+)\)\(x\^2\+bx\+(\d+)\)\. Find b$/, text);
       if (!terms) return null;
       const [cube, offset, square] = terms;
-      // Multiply back by substituting x=1, and verify the constant and linear terms.
       const b = (1 + cube) / (1 + offset) - 1 - square;
       return offset * square === cube && b * offset + square === 0 ? b : null;
     },
@@ -65,7 +61,6 @@ const place = {
       const terms = matchNumbers(/^For x\^2-(\d+)x\+(\d+)=0, discriminant$/, text);
       if (!terms) return null;
       const [linear, constant] = terms;
-      // Four times the offset in the completed square equals the discriminant.
       return 4 * ((linear / 2) ** 2 - constant);
     },
   },
@@ -94,7 +89,6 @@ const place = {
       const [sum, product] = terms;
       const discriminant = sum ** 2 - 4 * product;
       if (discriminant <= 0 || Number.isInteger(Math.sqrt(discriminant))) return null;
-      // Square the two quadratic-formula roots and add. The cross terms cancel.
       return (sum ** 2 + discriminant) / 2;
     },
   },
@@ -143,7 +137,6 @@ const place = {
       const terms = matchNumbers(/^\(x\+(\d+)\)\(x-(\d+)\)=x\^2\+bx(-\d+) for all x\. Find b$/, text);
       if (!terms) return null;
       const [a, b, constant] = terms;
-      // At x=0 the two constants must match. At x=1 their difference gives b.
       return -a * b === constant ? (1 + a) * (1 - b) - 1 - constant : null;
     },
   },
@@ -155,7 +148,6 @@ const place = {
       const values = matchNumbers(/^Where is x\+(\d+)\/x least for x>0\? x$/, text);
       if (!values) return null;
       const [product] = values;
-      // Equality in the mean inequality requires the two terms to agree.
       return integers(1, size.max).find(x => x === product / x) ?? null;
     },
   },
@@ -167,8 +159,6 @@ const place = {
       const terms = matchNumbers(/^Least value of x\+(\d+)\/x for x>0$/, text);
       if (!terms) return null;
       const [product] = terms;
-      // If y=x+product/x, then x^2-yx+product=0. The first attainable
-      // nonnegative y here is the one for which that equation has a repeated root.
       return integers(1, 2 * size.max).find(y => y * y === 4 * product) ?? null;
     },
   },

@@ -25,12 +25,9 @@ function rows(equations: readonly string[]) {
   return [...equations, blank(0) + blank(1), ...(equations.length > 2 ? [blank(2) + (equations.length === 4 ? blank(3) : "")] : [])];
 }
 const all = samples.map(sample => sample.equations);
-// This example checks a zero leading coefficient that requires switching pivot rows.
 samples.push({ equations: pivotEquations, values: ["1/2", "1"], elimination: [] });
 const twoUnknowns = all.filter(equations => equations.length === 2);
 const entries = new Map(samples.map(sample => [JSON.stringify(rows(sample.equations)), sample]));
-// A few edits made by the harness give another valid system. Use exact row reduction
-// here so the fixture reader can check the alternate printed values too.
 function readAltered(printed: readonly string[]) {
   const equations = printed.filter(row => !row.includes("□"));
   const size = equations.length;
@@ -40,8 +37,6 @@ function readAltered(printed: readonly string[]) {
     const match = /^(-?(?:0|[1-9]\d?)?[xyzw](?:[+-](?:0|[1-9]\d?)?[xyzw])*)=(-?(?:0|[1-9]\d{0,3})(?:\.\d{1,3})?)$/.exec(equation);
     if (!match) return null;
     const terms = match[1].match(/[+-]?(?:0|[1-9]\d?)?[xyzw]/g) ?? [];
-    // The expanded three-equation notation admits a written zero coefficient.
-    // The two- and four-equation forms omit it.
     if (size !== 3 && terms.some(term => /^[+-]?0/.test(term))) return null;
     const letters = terms.map(term => term.at(-1));
     if (new Set(letters).size !== terms.length || letters.some(letter => !vars.slice(0, size).includes(letter ?? ""))) return null;

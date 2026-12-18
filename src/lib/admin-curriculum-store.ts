@@ -5,16 +5,9 @@ import {
   type CurriculumRows, type CurriculumSheetStatus, type MethodRow, type MissingSheetRow, type SaveResult, type SignoffRow, type SignoffSave,
 } from "@/lib/admin-curriculum";
 
-// The Curriculum page's reads and writes (UNI-284). The tables are service-role only (migration
-// 20261129204500_bank_curriculum_signoffs), so the page and the route call this with adminClient() after the admin check.
-// A sign-off saves through save_curriculum_signoffs (migration 20261129215500): one transaction, locked per level and
-// founder, that compares the time the page saw and writes with a time later than every stored one of that founder.
-
 export interface CurriculumLevelKey {
-  /** The Unica level, "3". */
   level: string;
   source: string;
-  /** The source's level of the method records, "C". */
   sourceLevel: string;
 }
 
@@ -25,25 +18,14 @@ export interface Actor {
 
 export interface CurriculumStore {
   read(key: CurriculumLevelKey): Promise<CurriculumRows>;
-  /** The status of these sheets of a level only: the sidebar badge's read, cut off at `signal`. */
   openerSheets(level: string, codes: readonly string[], signal?: AbortSignal): Promise<Pick<MissingSheetRow, "sheet_code" | "status">[]>;
-  /** The admin_users name of a signed-in admin, or null. */
   adminName(userId: string): Promise<string | null>;
-  /**
-   * Compares and saves in one step: "stale" when the stored time is not save.expectedUpdatedAt, else every row of the
-   * save with one new time (returned exactly as stored). `at`: the memory store's clock; the database uses its own.
-   */
   saveSignoffs(level: string, save: SignoffSave, actor: Actor, at: string): Promise<SaveResult>;
   saveSheet(level: string, sheetCode: string, status: CurriculumSheetStatus, actor: Actor, at: string): Promise<void>;
 }
 
 type MemorySignoff = SignoffRow & { note: string };
 
-/**
- * An in-memory store for tests, with the database function's rules: the compare, and a new time later than every
- * stored time of that level and founder (a late request with an older clock never lowers it). `names`: admin_users
- * names by user id.
- */
 export function memoryCurriculumStore(seed: Partial<CurriculumRows> & { names?: Record<string, string> } = {}) {
   const state = {
     methods: [...(seed.methods ?? [])] as MethodRow[],
@@ -79,7 +61,6 @@ export function memoryCurriculumStore(seed: Partial<CurriculumRows> & { names?: 
 
 const fail = (what: string, error: { message: string }) => new Error(`[curriculum] ${what}: ${error.message}`);
 
-/** The function's refusal of a stale page (raise ... using errcode = 'PT409'). */
 const isStaleError = (error: { code?: string; message: string }) => error.code === "PT409" || error.message.includes("curriculum_stale");
 
 export function supabaseCurriculumStore(db: SupabaseClient<Database>): CurriculumStore {
@@ -108,7 +89,6 @@ export function supabaseCurriculumStore(db: SupabaseClient<Database>): Curriculu
       return data[0]?.name ?? null;
     },
     async saveSignoffs(level, save, actor) {
-      // The expected time goes back exactly as the database gave it, microseconds and all.
       const { data, error } = await db.rpc("save_curriculum_signoffs", {
         p_level: level, p_scope: save.scope, p_founder: save.founder, p_topic_numbers: save.topics, p_approved: save.approved, p_note: save.note,
         p_expected_updated_at: save.expectedUpdatedAt, p_actor_id: actor.id, p_actor_email: actor.email,

@@ -1,8 +1,3 @@
-// A fake AI client for the learner profile's AI parts (#197): no network. In development, AI_REVIEW_FAKE=sure or unsure
-// (profileAiClient in src/lib/learner-profile-ai.ts, never in a production build) writes the parts from the facts in the
-// request, so the admin profile page shows them without a key.
-// "sure": every part passes the checks. "unsure": a likely cause has a number that is not in the facts, and a next
-// challenge names a standard whose prerequisites are not secure, so the checks drop both and keep the rest.
 import type { AiJsonRequest } from "@/lib/ai-client";
 import { fakeAiClient } from "@/lib/ai-client-fake";
 import { BC_SKILL_MAP, REPORT_TEXT_NAME, profileAiFacts } from "@/lib/assessment";

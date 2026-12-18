@@ -34,8 +34,6 @@ function toJsonValue(value: unknown): Json {
   throw new Error(`Unsupported value type for JSON column: ${typeof value}`);
 }
 
-// The import target: the Supabase table and the private photo bucket (R2 in production, Supabase fallback in legacy tests).
-// No call writes over an object.
 export function createSupabaseReferenceStore(
   db: SupabaseClient<Database>,
   now: () => Date,
@@ -89,11 +87,9 @@ export function createSupabaseReferenceStore(
 
     async objectSha256(path: string): Promise<string | null> {
       if (photoStore) return photoStore.objectSha256(path);
-      // List the folder instead of a HEAD request: a listing error is an error, never "no object".
       const slash = path.lastIndexOf("/");
       const folder = slash >= 0 ? path.slice(0, slash) : "";
       const name = slash >= 0 ? path.slice(slash + 1) : path;
-      // `search` is a substring match, so read every page until the exact name is found or the list ends.
       const pageSize = 1000;
       let found = false;
       for (let offset = 0; !found; offset += pageSize) {
@@ -130,8 +126,6 @@ export function createSupabaseReferenceStore(
     },
 
     async updateRow(row: ReferenceRow, seen: ExistingReferenceRow): Promise<boolean> {
-      // The table has no trigger for updated_at. Always later than the revision that was read, also
-      // when two runs have one clock time.
       const next = new Date(Math.max(now().getTime(), Date.parse(seen.updated_at) + 1)).toISOString();
       const update = db
         .from(REFERENCE_TABLE)

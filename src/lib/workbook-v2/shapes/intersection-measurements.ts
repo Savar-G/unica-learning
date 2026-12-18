@@ -124,7 +124,6 @@ function readOriginDistance(text: string): { question: Origin; answer: Answer } 
   };
 }
 
-/** Find the intersections by substitution into the printed functions. */
 function readDistance(text: string): { question: Distance; answer: Answer } | null {
   const match = /^Crossing distance: x\^2, (?:(?:([2-9])?x\+)([1-9])|([149]))$/.exec(text);
   if (!match) return readOriginDistance(text);

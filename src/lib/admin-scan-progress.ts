@@ -4,7 +4,6 @@ import type { readWorkbookScanProgress } from "@/lib/workbook-scan-progress-read
 
 type Available = Extract<Awaited<ReturnType<typeof readWorkbookScanProgress>>, { status: "available" }>;
 
-/** Present only persisted claims. A later accepted scan clears the active hold from this view. */
 export function adminScanProgress(result: Available) {
   const { progress, persisted } = result;
   const numbers = new Map(result.pageNumbers.map(p => [p.id, p.number]));

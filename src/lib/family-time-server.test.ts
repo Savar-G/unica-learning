@@ -90,7 +90,6 @@ describe("batched family zones", () => {
 });
 
 describe("UNI-361 the oldest child's country and subdivision", () => {
-  // Quebec and US children are stored with province "other"; the tie on created_at is broken by child ID.
   const kids = [
     { id: "c", parent_id: "us", created_at: "2020-01-01", province: "other", country: "US", subdivision: "CA" },
     { id: "z", parent_id: "qc", created_at: "2021-01-01", province: "BC", country: "CA", subdivision: "BC" },
@@ -130,7 +129,6 @@ describe("UNI-361 the oldest child's country and subdivision", () => {
     requests.length = 0;
     expect(await loadFamilyZones(db, ["qc", "us", "legacy"])).toEqual(new Map([["qc", "America/Toronto"], ["us", "America/Los_Angeles"], ["legacy", "America/Toronto"]]));
     expect(requests.find((u) => u.pathname.endsWith("children"))?.searchParams.get("select")).toBe("id,parent_id,first_name,province,country,subdivision,created_at");
-    // Sunday 9:30 p.m. Pacific is already Monday in Quebec.
     const at = Date.parse("2026-11-09T05:30:00Z");
     const session = createClient<Database>("https://fixture.invalid", "key", { auth: { persistSession: false }, global: { fetch: async (input) => {
       const url = new URL(String(input));

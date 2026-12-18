@@ -20,7 +20,6 @@ import { openPageShelter } from "./extract-shelter";
 import { preparePhoto } from "./prepare";
 import type { RunCli } from "./read";
 
-// Runs before each file change of the code under test. A test that throws here stops the run there.
 const fsHook = vi.hoisted(() => ({ step: null as ((name: string, path: string) => void) | null }));
 
 vi.mock("node:fs", async (importOriginal) => {
@@ -267,7 +266,6 @@ describe("the record of a page that a person checked", () => {
         content: { pages: [], kept_human_checked: [{ source_ref: REF }] },
       },
     ];
-    // On a disk that ignores case, a page id in other letters names the same file.
     for (const refs of [[REF], ["sample:M:4a", REF], ["sample:m:3a"]]) {
       for (const row of rows) {
         const name = `${row.name}, ${refs.join(" and ")}`;
@@ -300,8 +298,6 @@ describe("the record of a page that a person checked", () => {
   });
 
   it("leaves each checked record in place, byte for byte, when extract --force stops at any step", async () => {
-    // Photo 1 is page 3a (checked by a person), photo 2 is page 4a, and photo 3 is a newer photo of
-    // page 3a. The readers run again on photo 2 and on photo 3.
     const images = await Promise.all(
       [1, 2, 3].map((seed) =>
         sharp({ create: { width: 16, height: 12, channels: 3, background: { r: seed * 60, g: 40, b: 90 } } })
@@ -335,8 +331,6 @@ describe("the record of a page that a person checked", () => {
 
     const inPlace = () => existsSync(recordPath(work)) && readFileSync(recordPath(work)).equals(expected!);
 
-    // One whole run: the record is in place before each change of a file. The steps of a shelter go
-    // from the first change after it opens to the removal of its folder.
     work = join(root, "whole");
     cpSync(workDir, work, { recursive: true });
     read.length = 0;
@@ -362,9 +356,6 @@ describe("the record of a page that a person checked", () => {
     expect([opened, read, checkedStatus()]).toEqual([2, ["2", "2", "3", "3"], "human_checked"]);
     expect(shelterSteps.length).toBeGreaterThan(20);
 
-    // Stop at each of those steps. A stopped process changes no file any more, so each later change
-    // fails too. Then run the command again (a step that only fills a temporary file leaves the same
-    // folder as the step before it).
     for (const stopAt of shelterSteps) {
       work = join(root, `stop-${stopAt}`);
       cpSync(workDir, work, { recursive: true });

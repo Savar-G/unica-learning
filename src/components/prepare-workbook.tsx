@@ -4,13 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { adminWorkbookPath, adminWorkbookRunPath } from "@/lib/admin-view";
 
-/**
- * #312: "Prepare next workbook" on a child. One confirm, then the run starts in the background and the run's page opens
- * with its progress. When a run is active already, that run's page opens. D-200: with the Mac runner the run is queued
- * for the workbook worker on Savar's Mac. The Production page shows the same control on a child with no workbook yet
- * (`label`: the button's words there). UNI-260: a test family with the v2 switch on gets the v2 book at once, and its
- * workbook page opens.
- */
 export function PrepareWorkbook({ childId, child, runner = "server", label = "Prepare next workbook" }: { childId: string; child: string; runner?: "mac" | "server"; label?: string }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);

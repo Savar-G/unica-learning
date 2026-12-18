@@ -1,8 +1,5 @@
 import assert from "node:assert/strict";
 
-// Minimal surrounding tables for the family decision. Install the real allocation,
-// retirement lock, family predicate and private publisher functions in dependency order.
-// The older history is not a bootstrap script (supabase/migrations/README.md).
 export async function installFirstBook(db, migration) {
   await db.query(`
     create schema auth;
@@ -26,7 +23,6 @@ export async function installFirstBook(db, migration) {
     /create schema workbook_ops;[\s\S]*?revoke all on function workbook_ops\.lock_v2_allocation\(uuid\)[^;]*;/);
   await section("20261208183257_workbook_v2_families.sql",
     /create or replace function public\.is_v2_family\(p uuid\)[\s\S]*?\$\$;/);
-  // Omit the final edit to publish_v2_workbook, which this isolated probe never calls.
   await section("20261211163000_workbook_v2_first_book_publish_authority.sql",
     /create table workbook_ops\.first_book_freeze_authority[\s\S]*?revoke all on function workbook_ops\.current_first_book_authority[^;]*;/);
   for (const file of [
@@ -35,7 +31,6 @@ export async function installFirstBook(db, migration) {
     "20261212100000_workbook_v2_first_book_exact_family.sql",
   ]) await db.query(migration(file));
 
-  // Load the existing print lock as well as the additive scan lists, so the probe can write lists for a locked book.
   for (const table of ["workbooks", "workbook_pages"]) {
     await section("20261029_add_workbooks.sql", new RegExp(`create table public\\.${table} \\([\\s\\S]*?\\n\\);`));
   }

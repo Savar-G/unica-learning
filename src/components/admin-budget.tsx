@@ -1,6 +1,3 @@
-// The admin budget page (D-333): the totals, who owes whom, the transactions (admin-budget-ledger.tsx, which changes
-// them) and the month and category tables. Server rendered; the chart is one SVG with <title> tips and the table under
-// it holds the same numbers.
 import { Table } from "@/components/admin";
 import { BarList, Empty, SectionHead, Tiles, type Bar } from "@/components/admin-blocks";
 import { BudgetLedger } from "@/components/admin-budget-ledger";

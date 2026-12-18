@@ -1,16 +1,7 @@
 #!/usr/bin/env node
-// IndexNow (D-319): tells Bing (and the other IndexNow engines) which pages changed, so they do not wait for a crawl.
-// Bing feeds Copilot and ChatGPT search. Run daily by .github/workflows/indexnow.yml.
-// It sends only the sitemap URLs whose <lastmod> is recent (IndexNow asks for changed URLs only), so the dates in
-// src/app/sitemap.ts must be the dates the page text changed.
-//
-// Usage: node scripts/indexnow.mjs [--days N] [--all] [--dry-run]
-//   --days N   send URLs whose lastmod is within the last N days (default 2, so a daily run never misses a day)
-//   --all      send every sitemap URL (once, for the first submission)
-//   --dry-run  print the URLs and send nothing
+// External (IndexNow protocol): IndexNow expects only URLs whose content recently changed, so sitemap lastmod dates must reflect real content updates.
 
 const SITE = "https://unicalearning.com";
-// The key is public by design: IndexNow checks that this file on the site holds the same key (public/<key>.txt).
 const KEY = "19ba434442febeb87674fc53ac06b2d0";
 const ENDPOINT = "https://api.indexnow.org/indexnow";
 
@@ -52,5 +43,4 @@ const res = await fetch(ENDPOINT, {
 });
 const body = await res.text();
 console.log(`IndexNow answered ${res.status}${body ? `: ${body.slice(0, 300)}` : ""}`);
-// 200 = received, 202 = received and the key is still being checked. Anything else is a failure.
 process.exit(res.status === 200 || res.status === 202 ? 0 : 1);

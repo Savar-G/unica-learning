@@ -16,10 +16,6 @@ import { planWorkbook } from "@/lib/workbook-plan";
 import { sampleChild, samplePlanInput } from "@/lib/workbook-sample-profiles";
 import { slotMax, workbookTemplate } from "@/lib/workbook-template";
 
-// The generated book laid out for the real templates (#363): the generator through its public interface with
-// GenerateInput.book, the fake AI client, a fit check that records each page it is given, and the in-memory store;
-// the sample profiles (src/lib/workbook-sample-profiles.ts) give the plans; pageFigure maps item pictures.
-
 const BC = curriculumFor("bc")!;
 const WORKBOOK = "00000000-0000-4000-8000-0000000003a1";
 const CHILD = "00000000-0000-4000-8000-0000000003c1";
@@ -32,7 +28,6 @@ const addOp = (a: number, b: number) => ({ kind: "add", operands: [num(a), num(b
 interface Asked { slot: string; skills: string[]; place?: string; formats?: string[] | null }
 const read = (r: AiJsonRequest) => JSON.parse((r.content[0] as { text: string }).text) as { slots: Asked[] };
 
-/** An item in the first format the slot's place takes (written-reason has no operation). */
 function item(s: Asked, format = s.formats?.[0] ?? "write-number") {
   const reason = format === "written-reason";
   return {
@@ -159,10 +154,8 @@ describe("sample profiles", () => {
 describe("pageFigure", () => {
   it("maps each item picture to the template's", () => {
     expect(pageFigure({ kind: "dots", groups: [3, 4], takenAway: 1 })).toEqual({ kind: "dots", groups: [3, 4], takenAway: 1 });
-    // Two parts in two colours, so the child sees each (round 6); one part in one colour.
     expect(pageFigure({ kind: "ten-frame", counters: [6, 3] })).toEqual({ kind: "ten-frame", filled: 9, parts: [6, 3] });
     expect(pageFigure({ kind: "ten-frame", counters: [7] })).toEqual({ kind: "ten-frame", filled: 7 });
-    // A question's number line has no hop: the hop would land on the answer (#380); the child draws it.
     expect(pageFigure({ kind: "number-line", from: 0, to: 10, step: 1 })).toEqual({ kind: "number-line", from: 0, to: 10, step: 1, hops: [] });
     expect(pageFigure({ kind: "number-line", from: 0, to: 10, step: 1 })).toMatchObject({ hops: [] });
     expect(pageFigure({ kind: "base-ten", hundreds: 1, tens: 2, ones: 3 })).toEqual({ kind: "blocks", hundreds: 1, tens: 2, ones: 3 });
@@ -267,7 +260,6 @@ describe("Sam's wrong work", () => {
     expect(spot.lines![0]).toBe("Add the ones: 8 + 7 = 15. Write 5.");
     expect(spot.lines!.join(" ")).not.toContain("[425]");
 
-    // Each Spot the error a new sum, so none repeats another of the book.
     let k = 0;
     const repaired = await generate("U12", "first", (s) => {
       if (s.place !== "spot-the-error") return item(s);
@@ -285,16 +277,13 @@ describe("Sam's wrong work", () => {
     k = 0;
     const none = await generate("U12", "first", (s) => {
       if (s.place !== "spot-the-error") return item(s);
-      // a + b with a < b and a one-digit answer: no carry, no swap, no adding instead of taking away: no mistake of U12.
       const pairs = Array.from({ length: 8 }, (_, x) => Array.from({ length: 8 }, (_, y) => [x + 1, y + 2] as const)).flat().filter(([x, y]) => x < y && x + y <= 9);
       const [a, b] = pairs[k % pairs.length];
-      // A name in front keeps each text new, also for the redo of the same slot.
       const who = ["Ava", "Ben", "Cal", "Dot", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo"][Math.floor(k++ / pairs.length) % 10];
       return { ...item(s), text: `${who}: ${a} + ${b} = ?`, operation: addOp(a, b), wrongAnswers: [{ value: num(a + b + 2), cause: "careless", description: "A slip.", step: null }], easier: { text: "1 + 1 = ?", operation: addOp(1, 1) } };
     });
     const q = none.draft.pages.flatMap((p) => p.questions).filter((x) => x.place === "spot-the-error");
     expect(q.length).toBeGreaterThan(0);
-    // None passes; on a story page the story check may name another reason first (#489's plan puts some there).
     expect(q.every((x) => x.check.status === "failed")).toBe(true);
     expect(q.some((x) => x.check.status === "failed" && x.check.reason.includes("Sam's steps"))).toBe(true);
   });
@@ -303,8 +292,6 @@ describe("Sam's wrong work", () => {
 describe("Spot the error at the early levels", () => {
   it.each(["U2", "U5"])("offers %s only its mistakes and puts Sam's count on the page", async (level) => {
     const asked: string[][] = [];
-    // A new sum for each Spot the error (2 + 2 first, then the slot's planned numbers), so none repeats another of the
-    // book: code prints the bare sum (round 7), so a name in the AI's text no longer tells two sums apart.
     const names = ["Ava", "Ben", "Cal", "Dot", "Eli", "Fay", "Gus", "Hal", "Ivy", "Jo"];
     let k = 0;
     const used = new Set<string>();
@@ -312,7 +299,6 @@ describe("Spot the error at the early levels", () => {
       const x = s as Asked & { mistakes?: { name: string }[]; numbers?: Record<string, { max: number }> };
       if (x.place !== "spot-the-error") return item(s);
       asked.push((x.mistakes ?? []).map((m) => m.name));
-      // Sums in the slot's range (Sam's answer at most its max), 2 + 2 first.
       const max = Math.min(...Object.values(x.numbers ?? {}).map((n) => n.max));
       const sums = [[2, 2] as const, ...Array.from({ length: 9 }, (_, a) => Array.from({ length: 9 }, (_, b) => [a + 1, b + 1] as const)).flat()]
         .filter(([a, b]) => a + b + 1 <= max && a + b > 2);
@@ -326,8 +312,6 @@ describe("Spot the error at the early levels", () => {
     expect(asked.length).toBeGreaterThan(0);
     expect(asked.every((names) => names.join() === levelMistakes(Number(level.slice(1))).join())).toBe(true);
     const spots = draft.pages.flatMap((p) => p.questions).filter((q) => q.place === "spot-the-error");
-    // Code prints Spot the error's bare sum (round 7): when a small range runs out of sums, a later page repeats one,
-    // and that is a repeat (a name in the AI's text no longer hides it). No other failure.
     expect(spots.filter((q) => q.check.status === "failed" && !/repeats a question already asked/.test(q.check.reason)).map((q) => q.check)).toEqual([]);
     const block = dayPages(draft).flatMap((p) => (p.content!.kind === "day" ? p.content!.blocks : [])).find((b) => b.slot === "spot-the-error")!;
     expect(block.lines).toEqual(["Start at 2. Count on 2.", "3, 4, 5", "2 + 2 = [5]"]);
@@ -380,7 +364,6 @@ describe("numbers that fit the level", () => {
 });
 
 describe("every number the child sees fits the range (R380-3-1)", () => {
-  // U3, on a skill to 10: every number of the item is at most 10.
   const n = (value: number): Extract<AnswerValue, { type: "number" }> => ({ type: "number", value });
   const pkg = (over: Partial<QuestionPackage>): QuestionPackage => ({
     id: "q", ref: { source: "workbook", workbookId: WORKBOOK, page: 3, question: 1 }, templateId: null, text: "Find the answer.",
@@ -506,7 +489,6 @@ describe("every number the child sees fits the range (R380-3-1)", () => {
     expect(problem(pkg({ text }))).toContain(`"${char}"`);
   });
 
-  // (The minus prints as "−" between numbers, the U16 r14 review: the set takes it.)
   it("takes the minus sign", () => {
     expect(problem(pkg({ text: "What is 9 − 3?" })) ?? "").not.toContain('"−"');
   });
@@ -531,7 +513,6 @@ describe("every number the child sees fits the range (R380-3-1)", () => {
     ]);
   });
 
-  // One item of each format, its number where that format prints it. A new format does not build until it is added.
   const FORMAT_ITEMS: Record<ItemFormat, (x: number) => Partial<Item>> = {
     "write-number": (x) => ({ regions: [{ id: "a", kind: "box", label: null, answer: n(x) }] }),
     "write-words": (x) => ({ regions: [{ id: "a", kind: "box", label: `Write ${x} in words`, answer: { type: "text", value: "some" } }] }),
@@ -575,7 +556,6 @@ describe("fractions, decimals, percents and negatives start where the curriculum
     expect(at(10, "3.3-add-within-1000", { text: "Shade 1/2 of it." })).toContain("no fractions");
     expect(at(10, "3.3-add-within-1000", { answer: { value: { type: "fraction", numerator: 1, denominator: 4 }, accepted: [], unit: null } })).toContain("no fractions");
     expect(at(12, "3.2-name-fraction-region", { text: "Shade 1/3 of it, then 1/2." })).toBeNull();
-    // A review of a whole-number skill at U12 keeps to whole numbers.
     expect(at(12, "3.3-add-within-1000", { text: "Shade 1/2 of it." })).toContain("no fractions");
   });
 

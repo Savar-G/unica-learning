@@ -1,9 +1,6 @@
-// Skill tags, grades 6-7 bank, level 9 (D-158): the BC skill map skills each template tests, main skill first. Drafted
-// with the templates from skill-map/grade-9.ts, for review (#194). A tag with a skill from another standard has a note.
 import type { SkillTag } from "../kit";
 
 export const TAGS_GRADES_6_7_LEVEL_9: Readonly<Record<string, SkillTag>> = {
-  // Number and operations
   "g67-9-order-rationals": ["9.1-compare-order"],
   "g67-9-subtract-signed-decimals": ["9.1-add-subtract"],
   "g67-9-multiply-signed-decimals": ["9.1-multiply-divide"],
@@ -18,7 +15,6 @@ export const TAGS_GRADES_6_7_LEVEL_9: Readonly<Record<string, SkillTag>> = {
   "g67-9-power-of-power": ["9.2-power-laws"],
   "g67-9-power-of-product": ["9.2-power-laws"],
   "g67-9-simplify-evaluate": ["9.2-simplify-evaluate"],
-  // Fractions and decimals
   "g67-9-add-negative-fractions": ["9.1-add-subtract"],
   "g67-9-subtract-negative-fraction": ["9.1-add-subtract"],
   "g67-9-multiply-negative-fractions": ["9.1-multiply-divide"],
@@ -31,7 +27,6 @@ export const TAGS_GRADES_6_7_LEVEL_9: Readonly<Record<string, SkillTag>> = {
   "g67-9-interest-total": ["9.8-simple-interest"],
   "g67-9-savings-weeks": ["9.8-planned-purchase"],
   "g67-9-pay-over-time": ["9.8-planned-purchase"],
-  // Patterns and algebra
   "g67-9-polynomial-degree": ["9.3-vocabulary"],
   "g67-9-like-terms": ["9.3-like-terms"],
   "g67-9-add-polynomials": ["9.3-add"],
@@ -47,7 +42,6 @@ export const TAGS_GRADES_6_7_LEVEL_9: Readonly<Record<string, SkillTag>> = {
   "g67-9-variables-both-sides": ["9.5-variables-both-sides"],
   "g67-9-decimal-equation": ["9.5-rational-coefficients"],
   "g67-9-plans-equal": ["9.5-word-problems"],
-  // Shapes, measurement and data
   "g67-9-metric-convert": ["9.6-metric-conversions"],
   "g67-9-scale-factor": ["9.6-scale-factor"],
   "g67-9-map-scale": ["9.6-use-scale"],

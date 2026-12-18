@@ -6,8 +6,6 @@ import { adminClient } from "@/lib/supabase-auth";
 import { allRows, childBooks, childrenWithReservedBook, isRow, prepareAttempt } from "@/lib/workbook-v2-publish/prepare-reads";
 import { prepareTest } from "@/lib/workbook-v2-publish/workbook-start";
 
-// The reads behind the staff line. Call only for a signed-in admin: results have no reader but the service role. It only
-// reads: no start is saved and no test is decided. A failure logs no row and no database message, and never breaks a page.
 
 const CHILDREN = 100;
 type Db = NonNullable<ReturnType<typeof adminClient>>;
@@ -24,10 +22,6 @@ function checkOf(result: unknown): StartCheck {
   } catch { return "unread"; }
 }
 
-/**
- * The test a child's start comes from: the one that set the saved start (a later test never moves it), else the one
- * Prepare would use. Null when neither exists: staff or an older family's records set the start, or Prepare takes no test.
- */
 async function startTest(db: Db, { id, parentId, saved, tests }: Child): Promise<Test | null> {
   const set = tests.find((test) => test.committed_start === true);
   if (set || saved) return set ?? null;
@@ -35,7 +29,6 @@ async function startTest(db: Db, { id, parentId, saved, tests }: Child): Promise
   return "test" in found ? tests.find((test) => test.id === found.test.id) ?? null : null;
 }
 
-/** These children with no v2 workbook reserved yet, and their finished tests under their current parent, oldest first. */
 async function readChildren(db: Db, ids: string[]): Promise<Child[]> {
   const [children, states, tests, reserved] = await Promise.all([
     allRows((from, to) => db.from("children").select("id, parent_id").in("id", ids).order("id").range(from, to)),
@@ -59,7 +52,6 @@ export async function startChecks(childIds: readonly string[]): Promise<Map<stri
     const children: Child[] = [];
     for (let i = 0; i < ids.length; i += CHILDREN) children.push(...await readChildren(db, ids.slice(i, i + CHILDREN)));
     await Promise.all(children.map(async (child) => {
-      // One child whose test cannot be read never marks another child.
       const check = await startTest(db, child).then((test) => test && checkOf(test.result), () => "unread" as const);
       if (check) found.set(child.id, check);
     }));

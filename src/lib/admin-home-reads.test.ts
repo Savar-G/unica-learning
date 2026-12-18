@@ -1,6 +1,3 @@
-// Home's extra reads (readHomeExtras) through a fake PostgREST server: Production's constant reads with no per-run
-// reads, the plan records only for children whose Book 1 is delivered, the marking queue's real total, and what Home
-// then shows. The fake answers the admin functions as admin-production-reads.test.ts does.
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { createClient } from "@supabase/supabase-js";
@@ -71,7 +68,6 @@ const run = (n: number, o: Row = {}): Row => ({
   draft_id: null, draft_key: "k", resumes: 0, started_by: null, started_by_email: null, runner: "mac", stopped_by_email: null, created_at: days(1), ...o,
 });
 
-/** `drafts` waiting drafts, `running` books being made, and `delivered` delivered Book 1s, with a saved card when `cards`. */
 function production(drafts: number, running: number, delivered: number, cards = true) {
   const runs = [
     ...Array.from({ length: drafts }, (_, i) => run(i + 1, { draft_id: id(300_000 + i) })),
@@ -96,7 +92,6 @@ describe("requests (review #837 finding 3)", () => {
     const extras = await readHomeExtras(big.admin, off, now);
     expect(extras.books?.filter((b) => b.stage === "review")).toHaveLength(20);
     expect(extras.books?.filter((b) => b.stage === "making")).toHaveLength(10);
-    // Production's 11 and the marking queue's 1; no plan records with no saved card on a delivered Book 1.
     expect(big.requests).toHaveLength(12);
     expect(small.requests).toHaveLength(12);
     expect(big.count()).toMatchObject({ "rpc:admin_latest_draft_revisions": 1, "rpc:admin_run_activity": 1, "rpc:admin_scan_team_queue_v2": 1 });
@@ -116,7 +111,6 @@ describe("requests (review #837 finding 3)", () => {
 });
 
 describe("what Home shows from the reads", () => {
-  // Two families, each with a delivered Book 1 and a saved card: one never started a plan, one had a completed start.
   const never = book(1), prior = book(2);
   const tables = () => ({
     workbooks: [never, prior],

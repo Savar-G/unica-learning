@@ -1,4 +1,3 @@
-// The typesetter says where it put each region. It must equal the page model.
 import type { PageModel, Position, Rect } from "../contract";
 import { near } from "./rects";
 

@@ -12,7 +12,6 @@ const rect = (x: number, y: number, w: number, h: number): Rect => ({ x, y, w, h
 
 const isNumerator = (part: AnswerPart) => part.kind === "whole-number";
 
-/** The finished result is the final blank. A numerator in a rewrite stays with its given denominator. */
 export function bookGuidedFinalBlank(face: Face, answer: Answer): string | undefined {
   const last = face.kind === "equation" ? face.tokens.at(-1) : undefined;
   const part = answer.parts.at(-1);
@@ -76,7 +75,6 @@ export function bookGuidedPlace(place: ItemPlace, face: EquationFace, answer: An
   return { ink, areas, label: numberInk.rect, numberInk, question: rect(left - FRACTION_GAP, top, end - left + FRACTION_GAP, low - top), work: null };
 }
 
-/** Use the widest finished expression, leaving the numerator boxes inline. */
 export function bookGuidedColumn(places: readonly (ItemPlace | undefined)[], items: readonly Pick<BookItem, "face" | "answer" | "number">[]): GuidedFinalRail | undefined {
   let left: number | undefined;
   for (const [i, { face, answer, number }] of items.entries()) {

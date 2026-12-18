@@ -21,7 +21,6 @@ export async function readComposedSnapshot(
   if (number !== 1 || !printed_revision || !input_hash || !bank_snapshot_hash ||
     input_path !== `${parent}/${id}/${input_hash}.json`) throw unavailable();
 
-  // The allocator writes this row once. Its digest seals the saved input, including the approved source and pair map.
   const { data: row, error } = await db.from("workbook_v2_allocations")
     .select("workbook_number, input_hash, input_path, allocation")
     .eq("parent_id", parent).eq("child_id", child).eq("workbook_id", id).maybeSingle();
@@ -39,7 +38,6 @@ export async function readComposedSnapshot(
   const pin = approval.release;
   if (typeof pin.id !== "string" || !pin.id) throw unavailable();
 
-  // Verify the saved bytes and their publication hash without replaying today's rendering or question selection.
   const saved = await readInput(input_path, allocation.inputDigest, approval);
   if (saved.book.bookId !== id || saved.book.childId !== child ||
     !isRecord(saved.snapshot) || saved.snapshot.id !== bank_snapshot_id ||

@@ -3,15 +3,10 @@ import { fakeAiClient } from "@/lib/ai-client-fake";
 import { frozenSolveQuestion } from "@/lib/printed-book.fixture";
 import { aiSolver, keySolver, keyForms, sameAnswer, solveCheck, toSolve, type Solver } from "@/lib/workbook-solve-check";
 
-// The solve check (round 7, R380-12-1) through its public interface: the printed question it sends, the fake that
-// answers from the key, the live adapter over the AI client seam (a fake client here), and its verdicts.
-
-/** A U10 story whose words the AI wrote. The solve check reads that wording against the stored key. */
 function story(text: string) {
   return { ...frozenSolveQuestion("ai"), text, textSource: "ai" as const };
 }
 
-/** A reader who solves a short story from its words alone: take-away words subtract, else the numbers are added. */
 const reader: Solver = {
   model: "reader",
   async solve(request) {
@@ -55,9 +50,7 @@ describe("the solve check", () => {
   });
 
   it("fails an easier example whose text contradicts its key", async () => {
-    // The question is sound; its easier example prints 6 - 5 over add [6, 5] (key 11).
     const built = story("Mia has 7 cups and gets 5. How many in all?");
-    // (Code writes a story's easier example now, B1: the contradicting text is set as it would print.)
     const p = { ...built, easierExample: { ...built.easierExample!, text: "6 - 5 = ?" } };
     expect((await solveCheck(reader, p, 1000))!.verdict).toMatchObject({ status: "disagreed", reason: expect.stringContaining("the easier example") });
   });
@@ -72,7 +65,6 @@ describe("the solve check", () => {
     expect((await check(() => { throw new Error("HTTP 500"); }))!.verdict).toMatchObject({ status: "failed", reason: expect.stringContaining("HTTP 500") });
     const late: Solver = { model: "slow", solve: () => new Promise(() => {}) };
     expect((await solveCheck(late, p, 20))!.verdict).toEqual({ status: "failed", reason: "the solve check was late" });
-    // A reader who says the question cannot be answered as printed fails it too.
     expect((await check(() => ({ answers: [], problem: "it does not say how many she gets" })))!.verdict).toMatchObject({ status: "disagreed" });
   });
 
@@ -83,7 +75,6 @@ describe("the solve check", () => {
     const schema = byText.requests[0].schema as { properties: { answers: { items: { properties: { question: unknown; box: unknown } } } } };
     expect(schema.properties.answers.items.properties.question).toEqual({ enum: ["question", "easier"] });
     expect(schema.properties.answers.items.properties.box).toEqual({ enum: ["answer"] });
-    // A name that is neither an id nor one question's text names no question: the check fails closed.
     const other = fakeAiClient({ answer: () => ({ answers: [{ question: "q1", box: "answer", answer: "12" }, { question: "easier", box: "answer", answer: "11" }], problem: null }) });
     expect((await solveCheck(aiSolver(other), p, 1000))!.verdict.status).toBe("failed");
   });

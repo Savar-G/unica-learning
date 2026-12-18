@@ -4,22 +4,18 @@ import type { TopicMethodRecord } from "@/lib/reference-method/types";
 import { NOT_STATED } from "@/lib/reference-record";
 import { PAGES_PER_TOPIC, SHEETS_PER_TOPIC, SIDES, TOPICS_PER_LEVEL, type LevelKey, type TopicMap, type TopicMapEntry } from "./types";
 
-// The first and the last Unica page of a topic.
 export function unicaPagesOf(topic: number): [number, number] {
   return [(topic - 1) * PAGES_PER_TOPIC + 1, topic * PAGES_PER_TOPIC];
 }
 
 export const topicCode = (key: Pick<LevelKey, "unicaLevel">, topic: number): string => `${key.unicaLevel}-${topic}`;
 
-// When the contents chart prints no sheet range, each topic is ten sheets in order.
 function referenceSheetsOf(record: TopicMethodRecord): { sheets: [number, number]; from: TopicMapEntry["referenceSheetsFrom"] } {
   const range = record.evidence.topic.sheet_range;
   if (range !== NOT_STATED) return { sheets: [range[0], range[1]], from: "contents" };
   return { sheets: [(record.topic - 1) * SHEETS_PER_TOPIC + 1, record.topic * SHEETS_PER_TOPIC], from: "ten_in_order" };
 }
 
-// Pages that the evidence cannot put in any topic (a machine_read record, or a title of no topic) but whose sheet is in
-// the range of this topic. They have a photo, and no line may cite them.
 function unplacedIn(refs: readonly string[], [first, last]: [number, number]): string[] {
   return refs.filter((ref) => {
     const parsed = parsePageRef(ref);
@@ -29,7 +25,6 @@ function unplacedIn(refs: readonly string[], [first, last]: [number, number]): s
 
 export type TopicMapBuild = { ok: true; map: TopicMap } | { ok: false; problems: string[] };
 
-// The map of the level from its method records, in the order of the topics.
 export function buildTopicMap(key: LevelKey, methods: readonly TopicMethodRecord[]): TopicMapBuild {
   const problems: string[] = [];
   const topics = methods.map((record): TopicMapEntry => {
@@ -82,7 +77,6 @@ export function buildTopicMap(key: LevelKey, methods: readonly TopicMethodRecord
   return problems.length > 0 ? { ok: false, problems } : { ok: true, map };
 }
 
-// The rules of every map, also of one that a person edited.
 export function checkTopicMap(map: TopicMap): string[] {
   const problems: string[] = [];
   if (map.topics.length !== TOPICS_PER_LEVEL) problems.push(`the map has ${map.topics.length} topics, and a level has ${TOPICS_PER_LEVEL}`);

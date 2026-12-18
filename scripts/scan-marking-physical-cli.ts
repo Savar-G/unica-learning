@@ -23,7 +23,6 @@ export async function physicalMain() {
     console.log(await makePhysicalExample(v.kit, v.out)); return;
   }
   if (v.replay) { if (v.run || v.template || v["fake-http"] || v.kit || v.photos || v.truth) throw Error("replay-is-offline-only"); console.log(await replayPhysical(v.replay, v.out, v["source-root"]!)); return; }
-  // A refused credit check leaves a prepared folder. --run --out on that folder goes on from it.
   if (v.run && await lstat(resolve(v.out, "plan.json")).then(() => true, () => false)) {
     const open = await openPreparedPhysical(v.out, v["source-root"]!);
     await paidRun(open.out, open.set, open.plan, open.states, open.fixed, v["source-root"]!);
@@ -65,7 +64,6 @@ async function paidRun(out: string, set: PhysicalSet, plan: PhysicalPlan, states
   console.log(resolve(out, "report.json"));
 }
 
-/** Copy existing blank synthetic prints only. These are explicitly fake controls, never human truth. */
 export async function makePhysicalExample(kitPath: string, output: string) {
   const kit = await loadPhysicalKit(kitPath), out = await newOutput(output), photos = resolve(out, "photos");
   await mkdir(photos, { mode: 0o700 });
@@ -82,7 +80,6 @@ export async function makePhysicalExample(kitPath: string, output: string) {
   return out;
 }
 
-/** A built-in fake control: Terra is unsure of the first method on each two-ways item, so the report shows a disagreement. */
 function fakeControl(photo: ComparisonPhoto, model: ComparisonModel): unknown {
   const output = labelledOutput(photo);
   if (model.model !== "openai/gpt-6.1-terra" || !photo.truth.some(t => t.format === "two-ways")) return output;

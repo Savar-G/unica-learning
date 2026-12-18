@@ -12,7 +12,6 @@ import { testKind, tutorKindOf } from "./index";
 import { timeAddKind } from "./time-add";
 
 function pkgOf(id: string, text: string, operation: Operation): OperationPackage {
-  // The session teaches a package only with an easier example of its own and a known wrong answer.
   const easier: Operation = operation.kind === "time-add" ? { kind: "time-add", operands: [clock(1, 0), { type: "quantity", value: 1, unit: "min" }] } : { kind: "evaluate", operands: ["3 × 4 − 2"] };
   const answer = operationResult(operation);
   return {
@@ -74,7 +73,6 @@ describe("evaluate kind: number meanings", () => {
   it("names the step values, a skipped step and the order of operations", () => {
     expect(evaluateKind.numberMeaning(multiStep, 7920)).toMatch(/right for step 1/);
     expect(evaluateKind.numberMeaning(multiStep, 7960)).toMatch(/skipped step 2/);
-    // 9 × 880 + 9 × 40 worked left to right: ((9 × 880) + 9) × 40.
     expect(evaluateKind.numberMeaning(multiStep, (9 * 880 + 9) * 40)).toMatch(/left to right/);
     expect(evaluateKind.numberMeaning(perimeter, 2 * 245 + 126)).toMatch(/brackets/);
   });
@@ -145,12 +143,9 @@ describe("review of #1018", () => {
     for (const text of ["It subtracts 8 each time.", "The third term is twenty eight.", "The 3rd term is 28 and it adds 8 each time."]) {
       expect(say(patternStep, text), text).toMatchObject({ ok: false });
     }
-    // Final check 7: a remainder or a negation the kind cannot read in full is no proved false claim: the math review
-    // reads it.
     for (const text of ["The 3rd term is 36 remainder 5.", "It does not add 8 each time."]) {
       expect(say(patternStep, text), text).toMatchObject({ ok: true, math: [text] });
     }
-    // Control: the same claims, true.
     for (const text of ["It adds 8 each time.", "The third term is thirty six.", "The second term is twenty eight.", "So the 2nd term is 28, and the pattern adds 8 each time."]) {
       expect(say(patternStep, text), text).toMatchObject({ ok: true });
     }
@@ -168,14 +163,12 @@ describe("review of #1018", () => {
   it("P1: clock-time adds are not in the registry, so the controller keeps them", () => {
     expect(tutorKindOf(time)).toBeNull();
     expect(session(time, () => "Yes.").session.tutor).toBeUndefined();
-    // Control: an evaluate question still goes to the tutor core.
     expect(session(multiStep, () => "Yes.").session.tutor).toBeDefined();
   });
   it("P2: a story whose words do not give its operation keeps the controller", () => {
     const buys = evaluate("sb", "A shop has 5 boxes with 350 buttons in each. It buys 870 more buttons. How many buttons are there now?", "5 × 350 − 870");
     expect(evaluateKind.fits(buys)).toBe(false);
     expect(evaluateKind.fits(evaluate("sm", "A shop has 5 boxes with 350 buttons. It sells 870 buttons. How many are left?", "5 × 350 − 870"))).toBe(false);
-    // Control: stories whose words give each operation.
     expect(evaluateKind.fits(story)).toBe(true);
     expect(evaluateKind.fits(evaluate("lk", "A lock code is 91963. He adds 1000 to it, then takes 10 off. What is the new code?", "91963 + 1000 − 10"))).toBe(true);
     expect(evaluateKind.fits(evaluate("sc", "A school orders 6 boxes of 412 pencils and 8 boxes of 385 pencils. How many pencils is that in all?", "6 × 412 + 8 × 385"))).toBe(true);
@@ -238,8 +231,6 @@ describe("review of #1018", () => {
     const s = session(patternStep, () => "Not quite.");
     await s.start();
     expect((await s.child("16")).say).not.toContain("Not quite.");
-    // Control: a number that is no value of the question may still hear "Not quite".
-    // Savar's call 2 (2026-11-15): a message that corrects ends with one question.
     const t = session(patternStep, () => "Not quite. Can you try again?");
     await t.start();
     expect((await t.child("15")).say.join(" ")).toContain("Not quite.");

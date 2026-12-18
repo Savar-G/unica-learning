@@ -1,16 +1,10 @@
 "use client";
-// The admin frame's sidebar and page column (D-313, D-315): the brand, "Find a family or child", the folders, the
-// "Show test families" switch and the signed-in email. Closed, the sidebar is an icon rail; on a phone it is a drawer
-// behind the menu button. Which folders are shut and whether the sidebar is closed are this viewer's conveniences, kept
-// in localStorage when it works: the server renders every folder open and the sidebar open, and the page works without
-// them. The switch writes a cookie that the server reads (admin-test-families.ts), then asks for the page again.
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense, use, useEffect, useRef, useState, useTransition, type ReactNode } from "react";
 import { ADMIN_NAV, ADMIN_NAV_ITEMS, adminFolderOf, adminSectionForPath, isFolder, type AdminBadges, type AdminNavItem, type AdminNavKey } from "@/lib/admin-nav";
 import { testsCookie } from "@/lib/admin-test-families";
 
-// The icons of the picked prototype (.design/experiments/r-admin-nav/shared.js), 24 x 24, drawn with the stroke.
 const ICON: Record<AdminNavKey | "chev" | "side" | "menu" | "search", string> = {
   home: '<path d="M3 10.5 12 3l9 7.5"/><path d="M5 9.5V21h14V9.5"/>',
   health: '<path d="M3 12h4l2.5-6 4 12 2.5-6H21"/>',
@@ -44,7 +38,6 @@ const ICON: Record<AdminNavKey | "chev" | "side" | "menu" | "search", string> = 
 const Icon = ({ name, className }: { name: keyof typeof ICON; className?: string }) =>
   <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" className={className} dangerouslySetInnerHTML={{ __html: ICON[name] }} />;
 
-// Per-viewer conveniences. A private window, blocked storage or a thumbnail capture can throw: then the defaults hold.
 const STORE = "adm-nav:";
 function readStore<T>(key: string, fallback: T): T {
   try {
@@ -58,7 +51,6 @@ function writeStore(key: string, value: unknown) {
   try {
     localStorage.setItem(STORE + key, JSON.stringify(value));
   } catch {
-    // storage is off: the choice lasts until the page reloads
   }
 }
 
@@ -75,7 +67,6 @@ function Badge({ badges, item }: { badges: Promise<AdminBadges>; item: AdminNavK
 }
 
 function NavLink({ item, current, badges }: { item: AdminNavItem; current: AdminNavKey | null; badges: Promise<AdminBadges> }) {
-  // No prefetch: every admin link is a full page with database reads, loaded again after each refresh (2026-11-06).
   return (
     <Link className="adm-nav-item" href={item.href} prefetch={false} title={item.label} aria-current={item.key === current ? "page" : undefined}>
       <Icon name={item.key} />
@@ -89,7 +80,6 @@ function TestsSwitch({ on }: { on: boolean }) {
   const router = useRouter();
   const [checked, setChecked] = useState(on);
   const [pending, start] = useTransition();
-  // A refresh from elsewhere (another tab changed the cookie) brings the server's value.
   const [seen, setSeen] = useState(on);
   if (seen !== on) {
     setSeen(on);
@@ -107,8 +97,6 @@ function TestsSwitch({ on }: { on: boolean }) {
           const next = e.currentTarget.checked;
           setChecked(next);
           document.cookie = testsCookie(next, location.protocol === "https:");
-          // Only the cookie decides now. An old ?tests=1 in the address is dropped, so the address never looks like it
-          // says otherwise; a replace renders the page again, as a refresh does.
           const url = new URL(location.href);
           if (url.searchParams.has("tests")) {
             url.searchParams.delete("tests");
@@ -134,7 +122,6 @@ export function AdminShell({ email, showTests, badges, pending, children }: {
   const menuButton = useRef<HTMLButtonElement>(null);
   const side = useRef<HTMLElement>(null);
 
-  // Read the viewer's choices after the first render, so the server's render (all open) and the first client render match.
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect -- the stored choices exist only in the browser */
     setMin(readStore<unknown>("min", false) === true);
@@ -148,14 +135,12 @@ export function AdminShell({ email, showTests, badges, pending, children }: {
     return () => query.removeEventListener("change", change);
   }, []);
 
-  // A new page closes the drawer.
   const [at, setAt] = useState(pathname);
   if (at !== pathname) {
     setAt(pathname);
     setOpen(false);
   }
 
-  // The drawer closes on Escape and on a press outside it, and gives the focus back to the menu button.
   useEffect(() => {
     if (!open) return;
     side.current?.querySelector<HTMLElement>("a, button, input")?.focus();
@@ -186,7 +171,6 @@ export function AdminShell({ email, showTests, badges, pending, children }: {
       return next;
     });
   };
-  // The rail is for wide screens; on a phone the drawer always shows the labels.
   const rail = min && !phone;
   const currentLabel = ADMIN_NAV_ITEMS.find((i) => i.key === current)?.label ?? "Admin";
 
@@ -207,7 +191,6 @@ export function AdminShell({ email, showTests, badges, pending, children }: {
         <nav className="adm-nav" aria-label="Admin">
           {ADMIN_NAV.map((e) => {
             if (!isFolder(e)) return <NavLink key={e.key} item={e} current={current} badges={badges} />;
-            // The folder of the page shown stays open.
             const isOpen = !shut.includes(e.folder) || e.folder === currentFolder;
             const id = `adm-folder-${e.folder.toLowerCase().replace(/\W+/g, "-")}`;
             return (
@@ -241,7 +224,6 @@ export function AdminShell({ email, showTests, badges, pending, children }: {
   );
 }
 
-/** The mono line above a page's title: the folder the page belongs to (Admin on Home). */
 export function AdminEyebrow() {
   const current = adminSectionForPath(usePathname());
   const folder = current ? adminFolderOf(current) : null;

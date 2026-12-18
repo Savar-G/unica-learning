@@ -1,6 +1,5 @@
 import type { StartCheck } from "@/lib/admin-start-check";
 
-/** UNI-383, staff only: said beside the button that makes a workbook. It never blocks the button. */
 export function StartCheckNote({ check, className = "rec-warn" }: { check?: StartCheck; className?: string }) {
   if (!check) return null;
   return <p role="status" className={className}>{check === "unread"

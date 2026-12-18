@@ -7,7 +7,6 @@ import { REFUSED, retakeGuidance } from "@/lib/scan-refusal-copy";
 import { readRetakeCause } from "@/lib/scan-retake-cause";
 import { PHOTO_CHECK_POLL_MS, PHOTO_CHECK_WAIT_MS, PHOTO_PROBLEM_TEXT, type PhotoCheckView, type PhotoProblem } from "@/lib/scan-photo-check-text";
 
-/** The longest a parent waits for another call's work, in tries, two seconds apart. */
 const WAIT_TRIES = 15;
 
 const UNAVAILABLE = {
@@ -16,22 +15,12 @@ const UNAVAILABLE = {
   "photo-ended": "This photo is no longer available.",
 };
 
-/** "2", "2 and 5", "2, 5 and 7". */
 const listed = (numbers: number[]) => (numbers.length < 2 ? `${numbers[0]}` : `${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}`);
 
-/**
- * The straightened page and numbered answer crops of one photo, for test families and admins (D-236). Images arrive only
- * through the checked image route, live as object URLs, and are revoked when this view goes away.
- * The photo check (#855): while it is pending, the view asks again every second for at most 6 s. A problem shows one
- * sentence with "Take again" (main) and "Send anyway" (second); nothing is blocked. A later result is not shown.
- */
 export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }: {
   photo: string; child?: string;
-  /** Take the photo again. Without it, the problem tells the parent to use the phone. */
   onRetake?: () => void;
-  /** Send this photo for marking as it is. */
   onSendAnyway?: () => void;
-  /** Told the problem shown on this photo, or null. Keep it stable (useCallback). */
   onProblem?: (photo: string, problem: PhotoProblem | null) => void;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -63,9 +52,6 @@ export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }:
       const answer = body.preview;
       if (!live) return;
       setCheck(body.photoCheck ?? null);
-      // While the check is pending, ask the preview again every second, until one fixed deadline 6 s from now. At the
-      // deadline the screen stops waiting and shows no problem; an answer that comes later is not shown (the server
-      // still stores its result).
       if (answer.status === "ready" && body.photoCheck?.state === "pending") {
         const waiting = new AbortController();
         stopWaiting = () => waiting.abort();
@@ -91,7 +77,6 @@ export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }:
       if (answer.status === "busy" && tries > 0) { timer = setTimeout(() => { void load(tries - 1).catch(() => { if (live) setFailed(true); }); }, 2000); return; }
       if (answer.status === "busy") { setFailed(true); return; }
       setPreview(answer);
-      // Another call starts nothing while the job's lease holds, so the button waits for it to end.
       if (answer.status === "refused" && answer.reason === "check-timeout") { timer = setTimeout(() => setCanRetry(true), answer.retryInMs ?? 0); return; }
       if (answer.status !== "ready") return;
       await Promise.all([answer.straight.part, ...answer.crops.map((c) => c.part)].map(async (part) => {

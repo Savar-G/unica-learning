@@ -10,13 +10,11 @@ import { newToken } from "@/lib/sign-in-link";
 
 vi.mock("server-only", () => ({}));
 
-// The monthly summary email (#563) through its public run and store interfaces.
 const ORIGIN = "https://unicalearning.com";
 const priya: MonthlyParent = { id: "p1", name: "Priya Shah", email: "priya@family.ca", postal: "V3S 1A1", dashboardOpen: true };
 const leah: MonthlyChild = { id: "c1", parentId: "p1", firstName: "Leah", created_at: "2026-01-01T00:00:00Z" };
 const sam: MonthlyChild = { id: "c2", parentId: "p1", firstName: "Sam", created_at: "2026-02-01T00:00:00Z" };
 
-/** 2026 at hh:mm in Vancouver (permanent PDT, UTC-7). */
 const pdt = (month: number, day: number, hh = 8, mm = 0) => Date.UTC(2026, month - 1, day, hh + 7, mm);
 const NOV_1 = pdt(11, 1);
 
@@ -66,7 +64,7 @@ describe("who gets the email", () => {
   });
 
   it("uses the month rule in family time: Vancouver on October 31 is not yet the new month, while Toronto on November 1 is", async () => {
-    const instant = Date.UTC(2026, 10, 1, 12, 0); // 5 a.m. on November 1 in Vancouver, 8 a.m. in Toronto.
+    const instant = Date.UTC(2026, 10, 1, 12, 0);
     expect(dueMonthlyEmails(await setup().store.load(instant), instant)).toHaveLength(0);
     const toronto = setup({ parents: [{ ...priya, postal: "M5V 2T6" }] });
     expect(dueMonthlyEmails(await toronto.store.load(instant), instant)).toMatchObject([{ parentId: "p1", month: "2026-10", childIds: ["c1"] }]);
@@ -92,7 +90,6 @@ describe("who gets the email", () => {
   });
 
   it("a delivery correction moves the first month", async () => {
-    // The first record says September; the correction says November, so October is not offered.
     const moved = setup({ deliveries: [delivered("c1", "2026-09-20T18:00:00Z")], corrections: [{ workbookId: "wb-c1", deliveredAt: "2026-11-01T14:30:00Z", auditId: 2 }] });
     expect(await moved.run()).toMatchObject({ due: 0 });
   });
@@ -121,7 +118,6 @@ describe("the month rule is the Overview's", () => {
       expect(overview?.summaryMonth).toBe(emailed.month);
       expect(await readMonthlySummary(reader, "c1", emailed.month, at)).not.toBeNull();
     }
-    // And the other way round: on a day inside the window, a month the Overview offers is emailed.
     const at = pdt(12, 1, 8);
     expect((await readOverview(reader, "c1", at))?.summaryMonth).toBe(dueMonthlyEmails(await store.load(at), at)[0]?.month);
   });
@@ -224,14 +220,12 @@ describe("sent once", () => {
 describe("the run's time", () => {
   const END = NOV_1 + 50_000;
 
-  /** A run on a passed-in clock that ends at END. `left` is the time left when the monthly step starts. */
   function timed(left: number, over: Partial<Parameters<typeof memoryMonthlyStore>[0]> = {}) {
     const { store, mail } = setup(over);
     const clock = { t: END - left };
     const run = (from: MonthlyStore = store) => runMonthlyEmails(from, NOV_1, { origin: ORIGIN, newToken, transport: mail.transport, time: { now: () => clock.t, endAt: END } });
     return { store, mail, clock, run };
   }
-  /** A store whose claim takes `ms` on the clock. */
   const slowClaim = (store: MonthlyStore, clock: { t: number }, ms: number): MonthlyStore => ({
     ...store,
     ledger: { ...store.ledger, claim: async (d, fields) => { clock.t += ms; return store.ledger.claim(d, fields); } },
@@ -406,7 +400,6 @@ describe("the email", () => {
     });
   });
 
-  // Writes the email for the design round's images: RENDER_OUT=<folder> npx vitest run src/lib/monthly-summary-email.test.ts
   it.runIf(process.env.RENDER_OUT)("renders to files", async () => {
     await mkdir(process.env.RENDER_OUT!, { recursive: true });
     const unsubscribeUrl = `${ORIGIN}/unsubscribe?t=sample`;

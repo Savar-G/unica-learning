@@ -24,9 +24,7 @@ export function hasIssuanceFields(request: unknown): boolean {
 
 const hasRepeatFields = (record: Record<string, unknown>) => Object.hasOwn(record, "repeatApproval") || Object.hasOwn(record, "earlierSheetRepeats");
 
-/** This repository port is supplied by the trusted caller, never from the publish HTTP body. */
 export interface ApprovedBookSource {
-  /** Returns only an authorized approval for the named plan, or null if it is absent or withdrawn. */
   approval(id: string): Promise<{
     id: string;
     approvedBy: string;
@@ -35,17 +33,14 @@ export interface ApprovedBookSource {
     exact?: { digest: string; faces: ApprovedComposition };
     repeatApproval?: ApprovalBinding["repeatApproval"];
   } | null>;
-  /** Returns a separate, current issue decision by an authenticated issuer for these exact approved bytes. */
   issue(keys: ApprovedBookKeys, approvalDigest: string): Promise<{
     id: string;
     authorizedBy: string;
     approvalDigest: string;
   } | null>;
-  /** Loads one stored release, checks its manifest and snapshot, and returns the current approved owner records on that release. */
   release(id: string): Promise<(FrozenReleasePin & { scope: "full" | "test"; snapshot: unknown; ownerApprovals?: readonly SupplementalOwnerApproval[] }) | null>;
 }
 
-/** Seal the ordered proof to the selected child, request and frozen release before allocation. */
 export function exactApprovalDigest(plan: Omit<PublishRequest, "snapshot" | "volume">, release: FrozenReleasePin, faces: ApprovedComposition): string {
   return sha256(canonicalJson({ plan, release, faces }));
 }
@@ -58,7 +53,6 @@ export interface ApprovedBookKeys {
 
 const digest = /^[0-9a-f]{64}$/;
 
-/** The exact seal already covers the child, request, frozen release, owner records and ordered face pins. */
 export function repeatApprovalDigest(
   approvalId: string, approvedBy: string, exactDigest: string, occurrences: NonNullable<ApprovalBinding["repeatApproval"]>["occurrences"],
 ): string {

@@ -52,7 +52,6 @@ export const polynomial: Shape<Limits, Question> = {
     if (commonLetter) {
       const a = Number(commonLetter[1]), linear = Number(commonLetter[2]), b = linear / a;
       if (!Number.isInteger(b) || b < bounds.min || b > bounds.max) return null;
-      // Cancel the common x and compare the remaining linear polynomials at two distinct inputs.
       if (![0, 1].every(x => a*x + linear === a*(x+b))) return null;
       return { question: { a, b, operation: "factor-letter" }, answer: key(`${a}x(x+${b})`) };
     }

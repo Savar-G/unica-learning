@@ -1,7 +1,3 @@
-// The browser half of the parent-journey pilot. A signed-in parent with a saved Grade 4 child takes the placement test
-// from the public start with the pinned mixed answer set. The public start is for a new child (2026-12-12: saved children
-// start from Account), so the report is saved to a new child of the typed name. The parent opens the placed report, joins
-// the waitlist once with Start Plan and gets one results email. Answers and expectations come from plan.mjs, expected.json and the seeded bank, never from the screen.
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
@@ -17,7 +13,6 @@ const DESKTOP = { width: 1440, height: 900, deviceScaleFactor: 1 };
 const PHONE_WIDTH = 390;
 const STEADY_CSS = "*,*::before,*::after{animation:none!important;transition:none!important;caret-color:transparent!important}";
 const PRINTED_BLANKS = /[□☐▢]/;
-// The approved report wording writes the possessive with a straight apostrophe ("Start [child]'s Plan").
 const possessive = name => `${name}'s`;
 
 async function chromium() {
@@ -31,7 +26,6 @@ async function chromium() {
   return { executablePath: local, args: [] };
 }
 
-/** Only the app and the fixture gateway. Anything else is refused and listed, so a new outside call shows up. */
 async function loopbackOnly(page, refused) {
   await page.setRequestInterception(true);
   page.on("request", request => {
@@ -75,7 +69,6 @@ async function waitForMail(run, match, timeout = 20_000) {
   }
 }
 
-/** The parent declines optional cookies once, so the banner never covers a button. */
 async function declineCookies(page) {
   const banner = await page.waitForSelector("[data-cookie-banner]", { visible: true, timeout: 5_000 }).catch(() => null);
   if (!banner) return;
@@ -97,10 +90,6 @@ async function signIn(page, run) {
   await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), clickText(page, "button[type=submit]", "Sign in")]);
 }
 
-/**
- * The public start asks every parent for the new child's first name, a signed-in parent with saved children too: saved
- * children start their test from Account, never from here (2026-12-12, which replaced UNI-411's chooser at this start).
- */
 async function startScreen(page) {
   await page.waitForSelector('[role=radiogroup][aria-label="Current grade"]');
   assert.ok(await page.$("#pv2-child-name"), "the public start asks for the new child's first name");
@@ -112,10 +101,6 @@ async function startScreen(page) {
   await clickText(page, "button", "Continue");
 }
 
-/**
- * What the screen shows for the current question, read for the checks only. It waits for the question in hand to
- * settle on screen (one question, fresh empty boxes), since the last one slides away first.
- */
 const readQuestion = (page, numbers) => page.waitForFunction(want => {
   const questions = [...document.querySelectorAll(".pv2-question")];
   if (questions.length !== 1) return null;
@@ -142,7 +127,6 @@ async function typeBoxes(page, values) {
 }
 
 async function takeTest(page, seed, current, findings) {
-  // Every seeded prompt is distinct across the live levels (the freeze requires it), so the prompt names the question.
   const lookup = served => {
     const same = seed.questions.filter(q => q.key === String(served.prompt).replace(/\s+/g, ""));
     return same.length === 1 ? same[0] : null;
@@ -161,10 +145,8 @@ async function takeTest(page, seed, current, findings) {
     const shown = await readQuestion(page, question.prompt.match(/\d+/g)).catch(() => {
       throw Error(`question ${question.key} did not settle on screen`);
     });
-    // Real answer boxes, never a printed square, on every multiplication and division prompt.
     const label = question.key;
     assert.equal(PRINTED_BLANKS.test(shown.text), false, `no printed square shows on ${label}: ${JSON.stringify(shown.text)}`);
-    // The word may appear in the R hint under the question, never in the question itself.
     assert.equal(/\bblank\b/i.test(shown.questionText), false, `no "blank" stand-in shows on ${label}: ${JSON.stringify(shown.questionText)}`);
     const numbers = question.prompt.match(/\d+/g);
     if (question.kind.startsWith("multiply")) {
@@ -195,14 +177,10 @@ async function takeTest(page, seed, current, findings) {
   return ledger;
 }
 
-/** The parent's steps after the last answer, for a signed-in parent with one saved child. */
 async function finishAsParent(page, findings) {
-  // The child's screen is the celebration only. The parent's card opens from its button.
   await page.waitForSelector("[data-part=end-celebration]", { timeout: 15_000 });
   assert.equal(await page.$(".pv2-parent-card"), null, "the child's End screen shows no parent card");
   await clickText(page, "button.pv2-btn", "I'm the parent");
-  // The report email, country and province, the goal question: each answered with the saved facts. The saved child is
-  // never offered here; the report goes to a new child of the typed name.
   const steps = [];
   findings.parentSteps = steps;
   for (let step = 0; step < 12; step++) {
@@ -212,7 +190,6 @@ async function finishAsParent(page, findings) {
     if (steps.at(-1) !== heading) steps.push(heading);
     if (/Where should we send/.test(heading)) {
       assert.equal(await page.$eval('input[type=email]', el => el.value), PARENT.email, "the signed-in parent's email is filled in");
-      // The phone number sits under the email (#1684). The seeded parent has none saved, so the parent types one.
       const phone = await page.$("input[type=tel]");
       if (phone && !(await phone.evaluate(el => el.value))) await phone.type(PARENT.phone);
       await clickText(page, "button[type=submit], button.pv2-btn", "Continue");
@@ -223,10 +200,8 @@ async function finishAsParent(page, findings) {
     } else if (/placement report is ready/.test(heading)) {
       await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), clickText(page, "a.pv2-btn", "See the report")]);
     } else if (/Opening the report/.test(heading)) {
-      // The claim is in flight: it opens the report.
       assert.equal(await page.$("[role=radiogroup]"), null, "the save step never lists the saved children");
     } else if (await page.$(".pv2-cards button:not([disabled])")) {
-      // The goal question: its first card.
       await page.click(".pv2-cards button");
     }
     await page.waitForFunction(seen => {
@@ -239,7 +214,6 @@ async function finishAsParent(page, findings) {
 
 async function reportChecks(page, ledger, findings) {
   const attemptId = new URL(page.url()).pathname.split("/").at(-1);
-  // Everything is read first, so a failed run's findings show the whole report.
   await page.waitForSelector(".report-v2-road", { visible: true });
   findings.road = await page.$$eval(".report-v2-road-step", steps => steps.map(step => ({
     name: step.querySelector(":scope > strong")?.innerText.trim(),
@@ -266,19 +240,15 @@ async function reportChecks(page, ledger, findings) {
   const missed = [...topics.values()].filter(topic => topic.right < topic.asked);
   findings.ledgerCounts = Object.fromEntries([...topics.values()].map(({ code, asked, right }) => [code, { asked, right }]));
 
-  // The ledger itself, against counts pinned apart from the app: a skipped or extra topic fails here.
   assert.equal(ledger.length, EXPECTED.ledger.total, "the test asks the pinned number of questions");
   assert.deepEqual(findings.ledgerCounts, EXPECTED.ledger.topics, "each topic asks and is answered as pinned");
-  // The division cases: a blank R, an explicit R 0 and a nonzero R, each marked as planned.
   const exact = ledger.filter(row => row.kind === "divide-exact" && row.right);
   assert.ok(exact.some(row => row.typed[1] === ""), "a right exact division with a blank R");
   assert.ok(exact.some(row => row.typed[1] === "0"), "a right exact division with an explicit R 0");
   assert.ok(ledger.some(row => row.kind === "divide-remainder" && row.right && Number(row.typed[1]) > 0), "a right division with a nonzero R");
   findings.missedTopics = missed.map(topic => topic.title);
 
-  // The road: visible, with the approved step grouping.
   assert.deepEqual(findings.road, EXPECTED.road, "the road shows the approved steps");
-  // Needs work: exactly the expected topics. Every missed topic is there or follows a documented omission rule.
   assert.deepEqual(findings.work, EXPECTED.needsWork, "Needs work lists the expected topics");
   const later = full.split(/Later in Grade \d+/).slice(1).join(" ");
   for (const topic of missed) {
@@ -288,7 +258,6 @@ async function reportChecks(page, ledger, findings) {
     assert.equal(rule.title, topic.title);
     if (rule.listedUnder === "later") assert.ok(later.includes(topic.title), `${topic.code} is listed under "Later in Grade" in Full results`);
   }
-  // Full results: the exact ledger, topic by topic, and one "Incorrect" per miss.
   for (const topic of topics.values()) {
     assert.ok(full.includes(`${topic.title} ${topic.right} of ${topic.asked} right`),
       `Full results shows ${topic.code} "${topic.title}" ${topic.right} of ${topic.asked} right`);
@@ -325,14 +294,12 @@ async function startPlan(page, sql, ids, attemptId, out, visuals) {
   }
   await page.setViewport(DESKTOP);
   await page.click(button);
-  // The confirmation follows the Next step section. The button stays: a second press only focuses the confirmation.
   const joined = "[role=status].report-v2-plan-feedback";
   await page.waitForSelector(joined, { visible: true });
   assert.ok((await textOf(page, joined)).includes("You’re on the waitlist."));
   await page.reload({ waitUntil: "networkidle0" });
   await page.waitForSelector(joined, { visible: true });
   assert.ok(await page.$(`${joined} svg`), "the checkmark stays after reload");
-  // The public start saved the report to a new child of the typed name, next to the seeded one.
   const saved = await sql.query("select c.id, c.first_name from assessment_v2_attempts a join children c on c.id = a.child_id where a.id = $1", [attemptId]);
   assert.equal(saved.rows.length, 1, "the report is saved to a child");
   const [{ id: childId, first_name: firstName }] = saved.rows;
@@ -355,14 +322,12 @@ async function resultsEmail(browser, run, attemptId, out, visuals) {
   await loopbackOnly(page, new Set());
   await steady(page);
   await page.setContent(mail.html, { waitUntil: "load" });
-  // The email's links as a mail client shows them; unsubscribe and mailto links are not actions.
   const actions = (await page.$$eval("a[href]", links => links.map(a => ({ href: a.href, label: a.innerText.replace(/\s+/g, " ").trim() }))))
     .filter(a => !/unsubscribe|^mailto:/i.test(a.href));
   assert.equal(actions.length, 1, `the email has one action: ${JSON.stringify(actions)}`);
   assert.equal(actions[0].label, EXPECTED.email.action);
   assert.equal(new URL(actions[0].href).pathname, `/account/report/${attemptId}`);
   for (const width of [PHONE_WIDTH, DESKTOP.width]) {
-    // A short viewport, so the clip is the email's own height rather than the window's.
     await page.setViewport({ ...DESKTOP, width, height: 100 });
     await page.setContent(mail.html, { waitUntil: "load" });
     await page.addStyleTag({ content: STEADY_CSS });
@@ -390,12 +355,10 @@ export async function journey({ run, out, timing }) {
   try {
     await loopbackOnly(page, refused);
     await steady(page);
-    // The question the server last sent, from its own replies: the journey looks it up in the seed by id.
     page.on("response", async response => {
       if (!/\/api\/assessment-v2\/attempts\b/.test(response.url()) || !response.ok()) return;
       const body = await response.json().catch(() => null);
       const question = body?.question?.question;
-      // Facts and claim replies carry no question; only a finished test clears it.
       if (body?.status === "in_progress" && question) current.question = question;
       else if (body?.status === "completed" || body?.status === "expired") current.question = null;
       await page.evaluate(id => { window.__pjQuestion = id; }, current.question?.id ?? null).catch(() => undefined);
