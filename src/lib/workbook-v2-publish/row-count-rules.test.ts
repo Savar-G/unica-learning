@@ -32,6 +32,7 @@ function shortBook() {
     qrTokens: Array.from({ length: 2 * days.sheets.length }, (_, n) => `short-page-${n}`) });
   if (!next.ok) throw new Error(next.problems.join("\n"));
   const old = { ...next.request, pageLayout: "level-5-compact" as const };
+  // Two sheets let the row-count refusal run before the answer-denominator cap can reject an unrelated later page.
   return { old: { snapshot, book: old }, marked: { snapshot, book: { ...old, sheets: old.sheets.slice(0, 2), contentRules: "source-content-v1" as const } } };
 }
 
