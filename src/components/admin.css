@@ -90,7 +90,7 @@
 .is-min .adm-nav { padding-top: var(--s3); scrollbar-gutter: auto; }
 .adm-root .is-min .adm-nav-item { justify-content: center; padding: 0; }
 .is-min .adm-area .adm-dot, .is-min .adm-folder-head .adm-dot { display: block; position: absolute; top: 6px; right: 12px; width: 7px; height: 7px; margin: 0; border-radius: 50%; background: var(--hue, var(--accent)); }
-.adm-root .is-min .adm-folder:has([aria-current="page"]) > .adm-folder-head { background: var(--tint); }
+.adm-root .adm-folder-head[aria-current="location"] { background: var(--tint); color: var(--ink); font-weight: 500; }
 .is-min .adm-folder.is-open > .adm-folder-head .adm-dot { display: block; }
 .is-min .adm-side-foot { justify-items: center; padding: var(--s3) 0; }
 
@@ -105,6 +105,7 @@
   .adm-side { position: fixed; inset: 0 auto 0 0; z-index: 30; width: min(280px, 86vw); transform: translateX(-100%); box-shadow: 0 0 0 100vmax transparent; transition: transform 0.2s ease, box-shadow 0.2s ease; }
   .adm-shell.is-open .adm-side { transform: none; box-shadow: 0 0 0 100vmax rgba(12, 12, 14, 0.3); }
   .adm-collapse { display: none; }
+  .adm-tool { width: 44px; height: 44px; margin-right: calc(-1 * var(--s1)); }
   .adm-topbar { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: var(--s3); height: 56px; padding: 0 var(--s4); border-bottom: 1px solid var(--line); background: rgba(255, 255, 255, 0.94); }
   .adm-topbar button { display: grid; place-items: center; width: 40px; height: 40px; margin-left: calc(-1 * var(--s2)); padding: 0; border: 0; border-radius: 6px; background: transparent; color: var(--ink); cursor: pointer; }
   .adm-topbar svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; }

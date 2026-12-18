@@ -221,12 +221,14 @@ export function AdminShell({ email, showTests, badges, pending, children }: {
               return <Fragment key={e.folder}>{heading}<NavLink item={e.items[0]} current={current} badges={badges} tone={e.area} label={e.folder} /></Fragment>;
             }
             const shown = isOpen(e.folder);
+            const here = e.folder === currentFolder && (!shown || rail);
             const id = `adm-folder-${e.area}`;
             return (
               <Fragment key={e.folder}>
                 {heading}
                 <div className={`adm-folder${shown ? " is-open" : ""}`} data-tone={e.area}>
-                  <button type="button" className="adm-nav-item adm-area adm-folder-head" aria-expanded={shown} aria-controls={id} title={e.folder}
+                  <button type="button" className="adm-nav-item adm-area adm-folder-head" aria-expanded={shown && !rail} aria-controls={id} title={e.folder}
+                    aria-current={here ? "location" : undefined}
                     onClick={() => {
                       if (rail) {
                         setMinStored(false);

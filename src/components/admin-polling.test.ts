@@ -56,6 +56,74 @@ describe("the admin sidebar inside an area", () => {
   });
 });
 
+describe("the mounted admin sidebar", () => {
+  let root: Root;
+  let host: HTMLElement;
+
+  beforeEach(() => {
+    localStorage.clear();
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+  });
+
+  afterEach(async () => {
+    await act(async () => root.unmount());
+    host.remove();
+    localStorage.clear();
+    at.path = "/admin";
+  });
+
+  const mount = async () => {
+    await act(async () => root.render(createElement(AdminShell, { email: "a@b.c", showTests: false, badges: Promise.resolve({}), pending: null })));
+  };
+  const head = (area: string) => host.querySelector<HTMLButtonElement>(`[data-tone="${area}"] > .adm-folder-head`)!;
+  const click = (el: HTMLElement) => act(async () => el.click());
+
+  it("keeps a closed area closed after a remount and still marks where the page is", async () => {
+    at.path = "/admin/scans";
+    await mount();
+    expect(head("workbooks").getAttribute("aria-expanded")).toBe("true");
+    expect(head("workbooks").hasAttribute("aria-current")).toBe(false);
+
+    await click(head("workbooks"));
+    expect(head("workbooks").getAttribute("aria-expanded")).toBe("false");
+    expect(head("workbooks").getAttribute("aria-current")).toBe("location");
+
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await mount();
+    expect(head("workbooks").getAttribute("aria-expanded")).toBe("false");
+    expect(head("workbooks").getAttribute("aria-current")).toBe("location");
+  });
+
+  it("reports every area as collapsed in the narrow rail and opens the sidebar from it", async () => {
+    at.path = "/admin/scans";
+    localStorage.setItem("adm-nav:min", "true");
+    await mount();
+    expect(host.querySelector(".adm-shell")!.classList.contains("is-min")).toBe(true);
+    expect(host.querySelectorAll('.adm-folder-head[aria-expanded="true"]')).toHaveLength(0);
+    expect(head("workbooks").getAttribute("aria-current")).toBe("location");
+
+    await click(head("families"));
+    expect(host.querySelector(".adm-shell")!.classList.contains("is-min")).toBe(false);
+    expect(head("families").getAttribute("aria-expanded")).toBe("true");
+  });
+
+  it("moves focus into search when it opens and back to its button on Escape", async () => {
+    await mount();
+    const toggle = host.querySelector<HTMLButtonElement>(".adm-find-toggle")!;
+    const form = host.querySelector<HTMLFormElement>("#adm-find")!;
+    await click(toggle);
+    expect(form.hidden).toBe(false);
+    expect(document.activeElement).toBe(form.querySelector("input"));
+
+    await act(async () => form.querySelector("input")!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })));
+    expect(form.hidden).toBe(true);
+    expect(document.activeElement).toBe(toggle);
+  });
+});
+
 describe("the run page's refresh", () => {
   let root: Root;
   let host: HTMLElement;
