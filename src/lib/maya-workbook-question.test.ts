@@ -127,25 +127,48 @@ describe("a stored workbook question", () => {
     answer: null, operation: null, steps: [], skill: { standard: "3.5", skills: [] }, level: 5, difficulty: 2, wrongAnswers: [], easierExample: null,
   });
 
-  it("teaches a stored v2 sum of two proper fractions through a scripted text session, never saying the answer first", async () => {
+  async function v2Session(turns: string[]) {
     const f = await mayaWorkbookFixture(v2Package);
     const selected = await selectWorkbookQuestion({ childId: f.ids.child, workbookId: f.ids.workbook, reference: "page 4 number 1" }, f.reader);
     if (!selected.ok) throw Error(selected.error);
     expect(selected.package.operation?.kind).toBe("fraction-add");
     let call = await f.calls.start({ ...selected, kind: "admin_test", confirmWorkbook: true, startedBy: "admin" });
     if (!call.ok) throw Error(call.error);
-    const said = [...call.output.say];
-    for (const text of ["I don't know how to start.", "Okay.", "14", "Can you help me?", "7/14", "12/14", "6/7", "I wrote it.", "Okay."]) {
+    const opening = call.output.say.join(" ");
+    const replies: string[] = [];
+    for (const text of turns) {
       if (call.view.status === "ended") break;
       f.advance();
-      if (text === "12/14") expect(said.join(" ")).not.toMatch(/12\/14|6\/7/);
       call = await f.calls.input(call.view.id, call.view.revision, { type: "child", text }, "Iris");
       if (!call.ok) throw Error(call.error);
-      said.push(...call.output.say);
+      replies.push(call.output.say.join(" "));
     }
-    expect(said[0]).toMatch(/^Hi, I'm Maya, an AI helper\. Let's do page 4, number 1: 5[/⁄]14 \+ 1[/⁄]2\b/);
-    expect(call.view.outcome?.reason).toBe("solved");
     expect(call.view.model.fake).toBe(true);
+    return { opening, replies, outcome: call.view.outcome?.reason };
+  }
+
+  const SAYS_ANSWER = /6\/7/;
+  const WRITE_UNSIMPLIFIED = /write (?:it as )?12\/14|12\/14 on your paper/i;
+
+  it("teaches a stored v2 sum of two proper fractions step by step, then has the child simplify 12/14 to 6/7", async () => {
+    const turns = ["I don't know how to start.", "Okay.", "14", "Can you help me?", "7/14", "12/14", "6/7", "I wrote it.", "Okay.", "I wrote it.", "Okay."];
+    const { opening, replies, outcome } = await v2Session(turns);
+    expect(opening).toMatch(/^Hi, I'm Maya, an AI helper\. Let's do page 4, number 1: 5[/⁄]14 \+ 1[/⁄]2\b/);
+    const at12 = turns.indexOf("12/14");
+    expect([opening, ...replies.slice(0, turns.indexOf("6/7"))].join(" ")).not.toMatch(SAYS_ANSWER);
+    expect(replies[at12]).toMatch(/simplest form/);
+    expect(replies.join(" ")).not.toMatch(WRITE_UNSIMPLIFIED);
+    expect(outcome).toBe("solved");
+  });
+
+  it("takes 12/14 as right but not done, hints at simplifying without the answer, and solves on 6/7", async () => {
+    const turns = ["12/14", "12/14", "I wrote 12/14", "6/7", "I wrote it.", "Okay."];
+    const { opening, replies, outcome } = await v2Session(turns);
+    expect(replies[0]).toMatch(/right amount|equal to the answer|same amount|right value/);
+    expect(replies[0]).toMatch(/simplif|simplest form/);
+    expect([opening, ...replies.slice(0, 3)].join(" ")).not.toMatch(SAYS_ANSWER);
+    expect(replies.join(" ")).not.toMatch(WRITE_UNSIMPLIFIED);
+    expect(outcome).toBe("solved");
   });
 
   it("still refuses a stored v2 sum of mixed numbers, which Maya cannot teach yet", async () => {
