@@ -11,7 +11,8 @@ const patterns = COHORT_PATTERNS ? COHORT_PATTERNS.split(",").filter((p): p is P
 
 const LISTED = [/no eligible question/, /denominator floor/, /repeats an exercise/, /no distinct rewrite/];
 
-const LEVEL_ENDS = ["5-17", "5-18", "5-19"];
+const LEVEL_ENDS = ["5-16", "5-17", "5-18", "5-19"];
+const SPLIT_AFTER_MORE = ["5-1", "5-6"];
 
 export type Case = [child: number, start: string, pattern: Pattern];
 const everyStart = (children: number, shown: readonly Pattern[]): Case[] =>
@@ -48,7 +49,15 @@ export function describePart(part: number) {
       }
       check(row);
       if (COHORT_BANK) return;
-      expect(row.books.map(book => book.number)).toEqual(code === "5-20" ? [1] : [1, 2]);
+      if (pattern === "more" && SPLIT_AFTER_MORE.includes(code)) {
+        expect(row.books).toEqual([
+          expect.objectContaining({ number: 1, outcome: "published" }),
+          expect.objectContaining({ number: 2, outcome: "published", sheets: 30 }),
+          expect.objectContaining({ number: 3, outcome: "published", sheets: 30 }),
+        ]);
+      } else {
+        expect(row.books.map(book => book.number)).toEqual(code === "5-20" ? [1] : [1, 2]);
+      }
       if (pattern === "repeats" && code !== "5-20") expect(row.books[1].repeats.length).toBeGreaterThan(0);
     }, 120_000);
   });
