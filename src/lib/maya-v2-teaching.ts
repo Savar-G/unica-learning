@@ -5,6 +5,7 @@ import { matchAnswer, type AnswerNote } from "@/lib/workbook-v2/answer-kinds";
 import type { AnswerKind, AnswerPart } from "@/lib/workbook-v2/contract";
 import type { NewLearningEvent } from "@/lib/learning-events";
 import { v2ItemOf, type V2Item, type V2ItemReader } from "@/lib/maya-workbook-v2";
+import { v2BoardPlan, type V2BoardPlan } from "@/lib/maya-v2-board";
 
 export interface MethodBrief {
   version: 1;
@@ -14,6 +15,7 @@ export interface MethodBrief {
   examples: string[];
   steps: string[];
   answer: { kind: AnswerKind; parts: string[]; unit: string | null; rule: string };
+  board?: V2BoardPlan | null;
 }
 
 export interface MethodSources {
@@ -34,7 +36,7 @@ const RULES: Partial<Record<AnswerKind, string>> = {
 };
 const ruleOf = (kind: AnswerKind) => RULES[kind] ?? "the form the question asks for, as printed";
 
-export async function methodBrief(item: V2Item, sources: MethodSources): Promise<MethodBrief> {
+export async function methodBrief(item: V2Item, sources: MethodSources, operation: QuestionPackage["operation"] = null): Promise<MethodBrief> {
   let topic: MethodBrief["topic"] = null, method: string[] | null = null, examples: string[] = [];
   try {
     topic = await sources.topicOf(item.snapshotId, item.sheetId);
@@ -51,7 +53,17 @@ export async function methodBrief(item: V2Item, sources: MethodSources): Promise
     examples: method && method.length ? examples : [],
     steps: item.workedSteps.slice(0, -1).map(s => s.text),
     answer: { kind: item.answerKind, parts: item.parts.map(p => p.name), unit: item.unit, rule: ruleOf(item.answerKind) },
+    board: boardOf(item, operation),
   };
+}
+
+function boardOf(item: V2Item, operation: QuestionPackage["operation"]) {
+  try {
+    return v2BoardPlan(item, operation);
+  } catch (e) {
+    console.error("[maya v2 board]", e instanceof Error ? e.message : String(e));
+    return null;
+  }
 }
 
 export function withMethodBrief<P extends QuestionPackage>(pkg: P, brief: MethodBrief): P & { method: MethodBrief } {
@@ -59,7 +71,7 @@ export function withMethodBrief<P extends QuestionPackage>(pkg: P, brief: Method
 }
 
 export async function v2TeachingPackage<P extends QuestionPackage>(pkg: P, item: V2Item | undefined, sources: MethodSources): Promise<P> {
-  return item ? withMethodBrief(pkg, await methodBrief(item, sources)) : pkg;
+  return item ? withMethodBrief(pkg, await methodBrief(item, sources, pkg.operation)) : pkg;
 }
 
 export function methodBriefOf(pkg: unknown): MethodBrief | null {
@@ -80,9 +92,12 @@ export function methodNotes(pkg: unknown): string[] {
   } else {
     notes.push(`This topic has no approved Unica method yet. Do not name or invent a method. Walk the child only through code's worked steps, one small step at a time, and say warmly that you will go step by step.${steps}`);
   }
+  if (b.answer.kind === "quantity") notes.push(QUANTITY_NOTE);
   notes.push(`Code checks the child's answer with the workbook's rule: ${b.answer.rule}.${b.answer.unit ? ` The unit (${b.answer.unit}) is printed.` : ""}`);
   return notes;
 }
+
+const QUANTITY_NOTE = "This question asks for an amount with a unit. Go one step at a time and let the child do each one: first, what the question asks for; then the numbers it gives and what each one counts or measures; then which operation joins them and why; then the calculation, worked with the steps above; last, the answer said with its unit as a whole sentence. If the child picks an operation, ask them why before working it, and reread the question with them when the reason does not fit.";
 
 const FEEDBACK: Record<AnswerNote, string> = {
   reduce: "The child's fraction has the right value but is not in lowest terms: tell them it is equal, and ask them to simplify it with the method's step. Do not say it is right yet.",
