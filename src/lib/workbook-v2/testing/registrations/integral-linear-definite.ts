@@ -11,7 +11,6 @@ const known = new Map<string, { lower: number; upper: number; divisor: number; t
 for (let low = 0; low <= 6; low++) {
   let total = BigInt(0);
   for (let high = low + 1; high <= low + 6; high++) {
-    // Each unit strip has the sum of its two edge heights over twice the divisor.
     total += BigInt(2 * high - 1);
     for (let divisor = 1; divisor <= 6; divisor++) {
       known.set(print(low, high, divisor), { lower: low, upper: high, divisor, total });

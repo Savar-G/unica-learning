@@ -12,7 +12,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 
 export const maxDuration = 60;
 
-/** The preview follows `scanChecksAccess` (test families and admins; in families mode a running plan), whatever the Scan pages switch says (D-236). RLS scopes the photo. */
 async function previewOf(id: string): Promise<{ store: ScanCropStore; parent: string; admin: SupabaseClient<Database> } | null> {
   const session = await scanSession();
   if (!isUuid(id) || !await scanChecksAccess(session.admin, session.parent, process.env, { photo: id })) return null;
@@ -31,7 +30,6 @@ export async function GET(_request: Request, { params }: RouteContext<"/api/acco
   catch { return scanJson({ error: "unavailable" }, 503); }
 }
 
-/** Makes the straightened page and crops once. A repeated call gets the first call's work. */
 export async function POST(request: Request, { params }: RouteContext<"/api/account/scans/[id]/preview">) {
   const { id } = await params;
   if (request.headers.get("origin") !== new URL(request.url).origin) return scanJson({ error: "refused" }, 403);

@@ -22,17 +22,24 @@ function walkTests(dir, out = []) {
     if (entry.isDirectory()) walkTests(full, out);
     else if (entry.isFile() && entry.name.endsWith(".test.ts")) {
       const rel = path.relative(ROOT, full).split(path.sep).join("/");
-      if (!EXCLUDED.has(rel) && !rel.startsWith("src/lib/workbook-v2/")) out.push(rel);
+      out.push(rel);
     }
   }
   return out.sort();
 }
 
-test("planShards forms a complete, disjoint partition of every unit test file", () => {
-  const files = walkTests(path.join(ROOT, "src"));
-  assert.ok(files.length > 900, `expected >900 unit test files, got ${files.length}`);
+const tests = new Set(walkTests(path.join(ROOT, "src")));
+const unitFiles = [...tests].filter(file => !EXCLUDED.has(file) && !file.startsWith("src/lib/workbook-v2/"));
 
-  const shards = planShards(files, { shardCount: 8, timings: TIMINGS });
+test("recorded timings follow test renames and deletions", () => {
+  const stale = Object.keys(TIMINGS).filter(file => !tests.has(file));
+  assert.deepEqual(stale, [], "Move or remove stale entries in unit-timings.json: " + stale.join(", "));
+});
+
+test("planShards forms a complete, disjoint partition of every unit test file", () => {
+  assert.ok(unitFiles.length > 900, `expected >900 unit test files, got ${unitFiles.length}`);
+
+  const shards = planShards(unitFiles, { shardCount: 8, timings: TIMINGS });
   assert.equal(shards.length, 8);
 
   const seen = new Set();
@@ -43,7 +50,7 @@ test("planShards forms a complete, disjoint partition of every unit test file", 
       seen.add(file);
     }
   }
-  assert.deepEqual([...seen].sort(), files);
+  assert.deepEqual([...seen].sort(), unitFiles);
 
   const totals = shards.map((s) => s.totalMs);
   const spread = Math.max(...totals) - Math.min(...totals);
@@ -51,9 +58,8 @@ test("planShards forms a complete, disjoint partition of every unit test file", 
 });
 
 test("workbook-book1-recovery.test.ts is always pinned to shard 1", () => {
-  const files = walkTests(path.join(ROOT, "src"));
   for (const shardCount of [2, 4, 5, 8]) {
-    const shards = planShards(files, { shardCount, timings: TIMINGS });
+    const shards = planShards(unitFiles, { shardCount, timings: TIMINGS });
     for (const [pinnedFile, pinnedShard] of Object.entries(PINNED_SHARD_FILES)) {
       assert.ok(shards[pinnedShard - 1].items.includes(pinnedFile), `${pinnedFile} missing from shard ${pinnedShard} (count=${shardCount})`);
     }

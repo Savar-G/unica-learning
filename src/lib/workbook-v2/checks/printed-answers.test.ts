@@ -11,7 +11,6 @@ import { BLANK, checkPrintedAnswers, printedRows, questionRows } from "./printed
 const MUL = SHAPES.get("mul.column");
 if (!MUL) throw new Error("no shape");
 const problemsOf = ({ pages, items }: GoodBook, shapes: ShapeLibrary = SHAPES) => checkPrintedAnswers(pages, items, shapes);
-/** The example book when its one shape has a fault. */
 const faulty = (fault: (shape: Shape) => Partial<Shape>) => {
   const shapes = shapeLibrary([{ ...MUL, ...fault(MUL) }]);
   return problemsOf(bookOf({ shapes }), shapes);
@@ -190,6 +189,24 @@ describe("an answer that has no good form, in both computations", () => {
   });
 });
 
+describe("a guided fraction key", () => {
+  const numerator = { name: "blank-1", kind: "whole-number" as const, value: "4" };
+  const sum = { name: "blank-2", kind: "fraction" as const, value: "5/6" };
+  it("keeps numerator and sum as separate answer kinds", () => {
+    expect(answerProblem({ parts: [numerator, sum] }, "fraction")).toBeNull();
+    expect(answerProblem({ parts: [numerator, { ...numerator, name: "blank-2", value: "1" }, { ...sum, name: "blank-3" }] }, "fraction")).toBeNull();
+  });
+
+  it.each([
+    [numerator, { ...sum, name: "blank-3" }],
+    [numerator, { ...numerator, name: "blank-2" }],
+    [{ ...numerator, value: "8/2" }, sum],
+    [sum, numerator],
+  ])("refuses mismatched parts", (...parts) => {
+    expect(answerProblem({ parts }, "fraction")).not.toBeNull();
+  });
+});
+
 describe("an answer of digits, one for each place", () => {
   const places = (...values: string[]) => ({ parts: ["thousands", "hundreds", "tens", "ones"].slice(4 - values.length).map((name, i) => ({ name, kind: "digit" as const, value: values[i] })) });
   it.each([["4", "3", "0", "7"], ["9", "0"], ["1", "0", "0"]])("is good with the digits %s", (...values) => expect(answerProblem(places(...values), "digit")).toBeNull());
@@ -236,7 +253,7 @@ describe("an answer of a quantity, with its unit", () => {
 });
 
 describe("the printed rows", () => {
-  const text = (value: string, x: number, y: number, h = 28): Ink => ({ kind: "text", rect: { x, y, w: 24, h }, color: "black", text: value, size: 22, weight: 400, align: "center" });
+  const text = (value: string, x: number, y: number, h = 28): Ink => ({ kind: "text", rect: { x, y, w: 24, h }, role: "column-maths", text: value, align: "center" });
   it("are read from top to bottom and from left to right, whatever the order of the ink", () => {
     const ink = [text("2", 24, 0), text("4", 48, 0), text("×", 24, 28), text("3", 48, 28)];
     fc.assert(fc.property(fc.shuffledSubarray(ink, { minLength: 4 }), (shuffled) => {
@@ -290,7 +307,6 @@ describe("a question with blanks", () => {
 });
 
 describe("a division", () => {
-  // Page 7 has brackets with a remainder, page 9 brackets with one area, page 3 lines with a remainder, page 1 lines.
   const good = divisionBook();
   const after = (number: number, change: (item: BookItem, regions: Region[]) => unknown): string => {
     const page = structuredClone(good.pages[number - 1]);
@@ -325,7 +341,6 @@ describe("a division", () => {
 });
 
 describe("a bar model", () => {
-  // Pages 3 and 4 of the invented book are bar models: 2 or 3 bars, then 4 to 6 bars on the front.
   const good = inventedBook();
   const page = (number: number) => good.pages[number - 1];
   const regionsOf = (book: GoodBook, number: number, at: number) => book.pages[number - 1].regions.filter((r) => r.item === `${book.pages[number - 1].id}/${at}`);
@@ -372,10 +387,7 @@ describe("a bar model", () => {
 });
 
 describe("a word problem", () => {
-  // Pages 5 and 6 of the invented book are word problems. The second computation reads the numbers of the text and the unit
-  // beside the answer area from the page, and works the formula again with code of its own.
   const good = inventedBook();
-  /** The problems after a change of question 1 of a page of word problems: of its item, and of its rectangles on a copy of the page. */
   const after = (number: 5 | 6, change: (item: BookItem, ink: Ink[]) => unknown): string => {
     const page = structuredClone(good.pages[number - 1]);
     const item = structuredClone(good.items.find((i) => i.id === `${page.id}/1`)!);
@@ -393,6 +405,14 @@ describe("a word problem", () => {
 
   it.each<[string, 5 | 6, (item: BookItem, ink: Ink[]) => unknown, RegExp]>([
     ["a number of the text that is not the number of the question", 5, (_item, ink) => { const flow = flowOf(ink); const at = flow.tokens.findIndex((t) => /^\d+$/.test(t.pieces[0])); flow.tokens[at] = { kind: "word", pieces: [String(Number(flow.tokens[at].pieces[0]) + 1)] }; }, /^Sheet "story-problems-1", front side, question 1 \(\): the text prints the numbers \d+, \d+ and the question has \d+, \d+\.$/],
+    ["a fractional quantity key on a whole-number story", 5, ({ answer: { parts } }) => {
+      parts[0].fractionQuantity = true;
+    }, /a whole-number story must not set fractionQuantity/],
+    ["a fractional story formula with extra fields", 5, (item) => {
+      const held = story(item);
+      held.slots = [];
+      held.solver = { fractionSum: ["1/3", "5/12"], op: "+" };
+    }, /the fractional story formula is malformed/],
     ["the numbers of the question in another order", 5, (item) => { const { slots } = story(item); slots.reverse(); }, /the text prints the numbers [\d, ]+ and the question has [\d, ]+/],
     ["a number more in the text", 5, (_item, ink) => { flowOf(ink).tokens.push({ kind: "word", pieces: ["7"] }); }, /the text prints the numbers [\d, ]+, 7 and the question has/],
     ["a unit beside the area that is not the unit of the answer", 5, (_item, ink) => { unitOf(ink).text = "boxes"; }, /the unit beside the answer area is "boxes" and the answer is in "muffins"/],

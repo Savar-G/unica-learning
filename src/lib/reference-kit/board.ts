@@ -4,14 +4,9 @@ import sharp from "sharp";
 import { assertSafeOutputFile, writeSafeOutputFile } from "@/lib/reference-record/output-guard";
 import { isPhotoTooSmall, readRegularFileNoFollow } from "./prepare";
 
-// A design board holds one section for each level. Each photo on the board is one node.
-// This module reads the text listing of a board page (as the board connector returns it),
-// finds the section of one level, and later keeps the largest downloaded image of each photo.
-
 export interface BoardPhotoNode {
   nodeId: string;
   name: string;
-  // A file-name-safe, unique stem for the downloads of this node.
   stem: string;
 }
 
@@ -80,8 +75,6 @@ function stemFor(name: string, nodeId: string): string {
   return `${base || "photo"}-${id}`;
 }
 
-// Every section of the page, also a section inside another section, with the photo nodes it holds
-// directly or through its inner sections.
 export function parseBoardSections(listing: string): BoardSection[] {
   const sections: BoardSection[] = [];
   const open: BoardSection[] = [];
@@ -119,7 +112,6 @@ export type FindSectionResult =
   | { ok: true; section: BoardSection }
   | { ok: false; reason: string; candidates: string[] };
 
-// The section whose name holds "Level <level>" as whole words, for example "Grade 4 (Abc Level D)".
 export function findLevelSection(sections: BoardSection[], level: string): FindSectionResult {
   const wanted = level.trim();
   if (!/^[A-Za-z0-9]+$/.test(wanted)) {
@@ -140,8 +132,6 @@ export function findLevelSection(sections: BoardSection[], level: string): FindS
   };
 }
 
-// The word before "Level" in a section name, in lower case, when it is a plain word.
-// "Grade 4 (Abc Level D)" gives "abc". It is the default source key of the records.
 export function sourceKeyFromSectionName(name: string): string | null {
   const match = /([A-Za-z0-9]+)\s+Level\s+[A-Za-z0-9]+\b/i.exec(name);
   return match ? match[1].toLowerCase() : null;
@@ -171,11 +161,8 @@ export interface PickedPhoto {
 
 export interface PickResult {
   picked: PickedPhoto[];
-  // Photos whose largest image is under the size a reader needs. A person must add the full-size photo.
   tooSmall: PickedPhoto[];
-  // Stems of the plan with no usable download.
   missing: string[];
-  // Files that were in the photos folder for a photo that is not in the plan any more.
   removed: string[];
 }
 
@@ -186,11 +173,6 @@ const FORMAT_EXT = new Map<string, string>([
   ["heif", "heic"],
 ]);
 
-// One board photo can hold a full-size original and a small or narrow preview. The downloads of one
-// photo are named "<stem>__<n>.<anything>". This prefers downloads that pass the size rule (long
-// and short side) and keeps the one with the most pixels; only when none passes does it take the
-// most pixels overall and flag it too small. It writes "<stem>.<ext>" with mode 0600, removing
-// older "<stem>.*" files first.
 export async function pickLargestDownloads(
   downloadsDir: string,
   photosDir: string,
@@ -207,7 +189,6 @@ export async function pickLargestDownloads(
     groups.set(match[1], list);
   }
 
-  // With a plan, only the photos of the plan are kept: a photo that left the board leaves the folder.
   const planned = new Set(plannedStems);
   const removed: string[] = [];
   if (planned.size > 0) {

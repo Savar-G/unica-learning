@@ -29,7 +29,6 @@ it("reads a whole number with leading zeros, and leaves a decimal or a number pa
   expect(exactNumber("000", true)).toBe(0);
   expect(exactNumber("12.0", true)).toBeNull();
   expect(exactNumber(String(Number.MAX_SAFE_INTEGER), true)).toBe(Number.MAX_SAFE_INTEGER);
-  // Past the limit: one that a double cannot hold, and two that it holds exactly.
   for (const text of ["9007199254740993", "9007199254740994", "18014398509481984", "9,007,199,254,740,994"]) expect([text, exactNumber(text, true)]).toEqual([text, null]);
 });
 
@@ -41,7 +40,6 @@ it("reads an amount: a whole number with its printed unit in any case, or with n
     ["24 cups", "muffins", null], ["24 big muffins", "muffins", null], ["muffins", "muffins", null], [" muffins", "muffins", null],
     ["24.5 muffins", "muffins", null], ["-24 muffins", "muffins", null], ["24 muffins muffins", "muffins", null], ["24 moon  rocks", "moon rocks", null],
     ["24 R1", "muffins", null], ["", "muffins", null],
-    // A valid bare number is read first, so a unit is never cut out of a number.
     ["24", "4", 24], ["14", "4", 14], ["2 4", "4", 2], ["1,000", "000", 1000],
   ];
   for (const [text, unit, value] of rows) expect([text, unit, exactAmount(text, unit)]).toEqual([text, unit, value]);

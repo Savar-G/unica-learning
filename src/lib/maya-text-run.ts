@@ -1,33 +1,22 @@
-// One scripted or typed Maya text session, from the first line to the written trace (#322, review R382-1): the loop
-// behind `npm run maya:text` (scripts/maya-text-cli.ts), here so tests drive it. Whatever fails (reading the script,
-// starting or closing LiveKit, the session itself), the call ends as a technical issue and the trace is written with
-// its outcome.
 import type { LivekitTextSession } from "@/lib/maya-livekit-text";
 import type { TextOutput, TextSession } from "@/lib/maya-text";
 import type { MayaTrace } from "@/lib/maya-trace";
 
 export interface TextRun {
   text: TextSession;
-  /** The child's lines. A function, so a failure to open them is a failure of this run. */
   lines: () => AsyncIterable<string>;
-  /** LiveKit text mode around the session, or null for the adapter alone. */
   livekit: ((text: TextSession) => Promise<LivekitTextSession>) | null;
-  /** Moves a simulated clock on by this many milliseconds (does nothing with the real clock). */
   advance: (ms: number) => void;
-  /** Prints the child's lines too (a script or piped input; typed lines are already on screen). */
   echoChild: boolean;
   log: (line: string) => void;
-  /** For local debugging only (the command line's stderr): raw error text, which the trace never stores. */
   debug: (line: string) => void;
   writeTrace: (trace: MayaTrace) => void;
 }
 
-/** Simulated time for each line. */
 export const LINE_MS = 4_000;
 
 const raw = (e: unknown) => (e instanceof Error ? (e.stack ?? e.message) : String(e));
 
-/** Runs the session to its end and writes the trace. Returns the trace and the first error, if any. */
 export async function runTextSession(run: TextRun): Promise<{ trace: MayaTrace; error: unknown }> {
   const { text, log } = run;
   const show = (out: TextOutput) => {
@@ -42,7 +31,6 @@ export async function runTextSession(run: TextRun): Promise<{ trace: MayaTrace; 
   let lk: LivekitTextSession | null = null;
   let error: unknown = null;
   let detail = "the input ended before the call ended";
-  /** "/quit" hangs up on purpose (child_stopped); an input that runs out or fails is a technical issue. */
   let quit = false;
   try {
     lk = run.livekit ? await run.livekit(text) : null;

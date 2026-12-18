@@ -7,7 +7,6 @@ import { readFileSync, readdirSync } from "node:fs";
 import { DATABASE_CHECKS } from "@/lib/database.checks";
 import { GENERATOR_TEXT, SCAN_COVERAGE_ACTION, ScanCoverageNotice, generatorOf, loadWorkbookGenerator, scanCoverageNotices } from "./admin-generator";
 
-// UNI-260: which generator made a book, and the team notice on a v2 book planned from a book that was not half scanned.
 const entry = (action: string, detail: Record<string, unknown>): AuditEntry => ({ id: 1, at: "2026-12-03T10:00:00Z", actor_email: null, action, detail });
 
 it("reads every value but v2 as a v1 book", () => {

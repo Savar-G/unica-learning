@@ -12,7 +12,6 @@ const ERRORS: Record<string, string> = {
   pending: "Deletion is incomplete. The request is saved. Select Delete family to try again.",
 };
 
-/** Uses the accepted admin styles. The action stays closed until an admin confirms the exact family. */
 export function DeleteFamily({ parentId, email }: { parentId: string; email: string }) {
   const router = useRouter();
   const [confirmation, setConfirmation] = useState("");

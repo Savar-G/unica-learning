@@ -16,9 +16,9 @@ const ERROR: Record<string, string> = {
   failed: "The email could not start. Nothing was sent. Reload the page before trying again.",
 };
 
-export function WorkbookEmails({ cardId, parentName, parentEmail, childName, records, observedAt, workbookNumber, allowReady = true, walkthrough = "" }: {
+export function WorkbookEmails({ cardId, parentName, parentEmail, childName, records, observedAt, workbookNumber, allowReady = true }: {
   cardId: string; parentName: string; parentEmail: string; childName: string; records: WorkbookEmailRecord[]; observedAt: number;
-  workbookNumber?: number; allowReady?: boolean; walkthrough?: string;
+  workbookNumber?: number; allowReady?: boolean;
 }) {
   const router = useRouter();
   const sending = useRef(false);
@@ -39,7 +39,6 @@ export function WorkbookEmails({ cardId, parentName, parentEmail, childName, rec
   const ready = records.find((r) => r.kind === "ready" && r.workbook_number === number);
   const retryable = (row?: WorkbookEmailRecord) => !row || row.status === "pending" || row.status === "failed";
   const key = (kind: WorkbookNoticeKind) => `${kind}:${kind === "welcome" ? 0 : number}`;
-  // A busy response describes another send. Only a new server snapshot confirming refusal can release that hold.
   const isHeld = (kind: WorkbookNoticeKind, row?: WorkbookEmailRecord) => held.some((h) => h.key === key(kind)
     && !(h.retryAfterRefresh && h.records !== records && row?.status === "failed"));
   const canWelcome = !isHeld("welcome", welcome) && retryable(welcome) && !records.some((r) => r.kind === "dispatch" || r.kind === "ready");
@@ -47,7 +46,7 @@ export function WorkbookEmails({ cardId, parentName, parentEmail, childName, rec
   const canReady = allowReady && !dispatch && !isHeld("dispatch", dispatch) && !isHeld("ready", ready) && retryable(ready);
   const canSend = (kind: WorkbookNoticeKind) => kind === "welcome" ? canWelcome : kind === "ready" ? canReady : canDispatch;
   const validNumber = Number.isInteger(number) && number >= 1 && number <= 10000;
-  const email = preview ? workbookEmail({ parentName, childName, kind: preview, workbookNumber: number, delivery, walkthrough }) : null;
+  const email = preview ? workbookEmail({ parentName, childName, kind: preview, workbookNumber: number, delivery }) : null;
 
   function changed() { setPreview(null); setNotice(""); }
   async function send(kind: WorkbookNoticeKind) {

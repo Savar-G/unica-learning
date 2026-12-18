@@ -12,7 +12,6 @@ async function load(session: Awaited<ReturnType<typeof sessionClient>>, parent: 
   return readParentWorkbookAnswers(parentWorkbookAnswerSource(session, parent), { parentId: parent, childId: child, workbookId: workbook }, Date.now());
 }
 
-// Cookies make this request-specific. The page checks the family, child, book and effective receipt on every request.
 export default async function WorkbookAnswers({ params }: PageProps<"/account/workbooks/[child]/answers/[workbook]">) {
   const session = await sessionClient();
   const parent = await parentId(session);

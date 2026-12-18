@@ -17,17 +17,6 @@ import {
 } from "@/lib/workbook-content";
 import { storedPrintContract, type ScanManifest } from "@/lib/workbook-print-contract";
 
-// The workbook store (#299) in memory, for tests: it keeps the database's behaviour. A write is checked whole before
-// anything is kept, so a refused write keeps nothing; the conflicts the database refuses (an unknown child, a file
-// outside the family's folder, a workbook number, id or QR token already used) are refused with the same reasons;
-// what is kept is a copy, as the database keeps JSON. A new rendering (saveRendering) is checked whole the same way.
-// `children`: the children the store knows, with their parent. `setStatus` moves a kept workbook to a status, as the
-// team does in the database (a test of a product that reads only shipped workbooks, like the desk, ships one first); it
-// is not part of the store's interface. Back to draft ends the printed revision, as the database's trigger does.
-// `applyPrintContract` is the approval of a stored draft (apply_workbook_print_contract): a draft takes the book's whole
-// contract, or clears it; any other status, or a call that does not name its pages and questions, throws. Nor is it part
-// of the interface.
-
 interface Kept {
   summary: WorkbookSummary;
   print: { pdfSha256: string | null; printManifest: ScanManifest | null; printedRevision: string | null };
@@ -54,7 +43,7 @@ export function memoryWorkbookStore(o: { children: readonly { id: string; parent
       const book = books.get(id);
       if (!book) throw new Error(`no workbook ${id}`);
       const at = o.now().toISOString();
-      const field = ({ draft: null, approved: "approvedAt", printed: "printedAt", shipped: "shippedAt" } as const)[status];
+      const field = ({ draft: null, approved: "approvedAt", printed: "printedAt", shipped: "shippedAt", voided: null } as const)[status];
       if (status === "draft" && book.summary.status !== "draft") book.print.printedRevision = null;
       book.summary = { ...book.summary, status, ...(field ? { [field]: at } : {}) };
     },
@@ -62,7 +51,6 @@ export function memoryWorkbookStore(o: { children: readonly { id: string; parent
     applyPrintContract(input) {
       const book = books.get(input.id);
       if (!book) throw new Error(`no workbook ${input.id}`);
-      // As the database: only a draft takes a contract, and only with exactly its pages and questions.
       if (book.summary.status !== "draft") throw new Error(`workbook ${input.id} is ${book.summary.status}: its print contract cannot change`);
       const numbers = (list: { number: number }[]) => list.map((x) => x.number).sort((a, b) => a - b).join(",");
       if (numbers(input.pages) !== numbers(book.pages)) throw new Error(`workbook ${input.id}: the print contract does not name the workbook's pages`);
@@ -131,7 +119,6 @@ export function memoryWorkbookStore(o: { children: readonly { id: string; parent
         return { status: "refused", reason: "a file is not in the family's folder" };
       }
       book.summary.pdfPath = r.pdfPath;
-      // New bytes end the printed revision: the rendering's contract applies only after the next approval.
       book.print = { ...book.print, pdfSha256: r.pdfSha256 ?? null, printedRevision: null };
       for (const p of r.pages) {
         const kept = book.pages.find((x) => x.number === p.number)!;
@@ -181,7 +168,6 @@ export function memoryWorkbookStore(o: { children: readonly { id: string; parent
   };
 }
 
-/** The workbook bucket in memory, for tests: `files` holds what is stored. */
 export function memoryWorkbookFiles(): WorkbookFiles & { files: Map<string, Omit<WorkbookFile, "path">> } {
   const files = new Map<string, Omit<WorkbookFile, "path">>();
   return {

@@ -19,7 +19,6 @@ beforeAll(async () => {
 });
 
 function failures(text: string) {
-  // Model a bad or good controller acceptance while preserving the trace's matching child obligation.
   const changed = structuredClone(trace);
   const child = changed.turns.find(t => t.kind === "child" && t.text === "I got 10.")!;
   if (child.kind !== "child") throw new Error("missing final child turn");

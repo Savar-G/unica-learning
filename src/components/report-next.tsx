@@ -1,40 +1,27 @@
 "use client";
 
-// The report's next step (#66): a BC parent chooses a plan and goes to the payment page to save a card; a parent in
-// any other province joins the waitlist with one click. The report email links here (links only), with the step.
 import { ReferralCard, type ReferralEntryHandle } from "@/components/referral-card";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import type { Province } from "@/lib/assessment";
 import { BOOKING_URL, SUPPORT_EMAIL, SUPPORT_HREF, safeBookingUrl } from "@/lib/contact";
-import { CARD_CHECK_ROUTE, CARD_ROUTE, WAITLIST_ROUTE, type CardCheckResult, type CardRequest, type CardResult, type ReportSrc, type WaitlistRequest, type WaitlistResult } from "@/lib/next-step";
+import { CARD_CHECK_ROUTE, CARD_ROUTE, type CardCheckResult, type CardResult, type ReportSrc } from "@/lib/next-step";
 import type { FreeMonthWords } from "@/lib/parent-assessment";
 import type { NextStep, PlanOption } from "@/lib/report-view";
 import { CURRICULA } from "@/lib/signup";
-import type { PlanId } from "@/lib/site";
+import type { PlanId, SavedPlanId } from "@/lib/site";
 import { track } from "@/lib/track";
+import { joinReportWaitlist, postNextStep, reportStepSignInPath } from "@/components/report-next-request";
 import { getConsent, subscribeConsent, openConsentSettings } from "@/lib/consent";
 
 export interface NextStepStart {
-  /** The plan of a card that is already saved, from card_setups. */
-  saved: PlanId | null;
-  /** The child is on the waitlist already. */
+  saved: SavedPlanId | null;
   joined: boolean;
-  /** Back from the payment page without a saved card. */
   cancelled: boolean;
 }
 
 export type CardState = "choose" | "later" | "saved" | "error" | "checking" | "unknown";
 export type WaitState = "join" | "joined" | "error";
-
-const post = async <T,>(url: string, body: CardRequest | WaitlistRequest): Promise<{ status: number; result: T | null }> => {
-  try {
-    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
-    return { status: res.status, result: (await res.json()) as T };
-  } catch {
-    return { status: 0, result: null };
-  }
-};
 
 export interface ReportNextActionsProps {
   reportId: string;
@@ -42,33 +29,26 @@ export interface ReportNextActionsProps {
   childName: string;
   province: Province;
   src: ReportSrc;
-  /** The parent came from the email's next step link. */
   asked: boolean;
   start: NextStepStart;
-  /** The dashboard's words for the same card route (#552). Without them, the report's own. */
   words?: FreeMonthWords;
-  /** The dashboard (#552): the button and what it needs sit in one part, which its CSS fixes at the bottom of a phone. */
   pinned?: boolean;
 }
 
 export function ReportNextActions({ reportId, step, childName, province, src, asked, start, words, pinned = false }: ReportNextActionsProps) {
   const [card, setCard] = useState<CardState>(start.saved ? "saved" : "checking");
   const [checkAttempt, setCheckAttempt] = useState(0);
-  const [savedPlan, setSavedPlan] = useState<PlanId | null>(start.saved);
+  const [savedPlan, setSavedPlan] = useState<SavedPlanId | null>(start.saved);
   const [wait, setWait] = useState<WaitState>(start.joined ? "joined" : "join");
   const [busy, setBusy] = useState<PlanId | "waitlist" | null>(null);
-  // Said to screen readers after a click; the state on arrival is already in the heading.
   const [announce, setAnnounce] = useState("");
   const sending = useRef(false);
   const referral = useRef<ReferralEntryHandle>(null);
   const cancelled = useRef(start.cancelled);
   const router = useRouter();
 
-  /** The session ended in another tab: sign in again and come back to this step. */
-  const signInAgain = () => router.push(`/sign-in?next=${encodeURIComponent(`${location.pathname}${location.search}${location.hash}`)}`);
+  const signInAgain = () => router.push(reportStepSignInPath());
 
-  // No saved card in card_setups: ask Stripe while the report stays readable, with the plan buttons off. Only a
-  // finished answer of "no card" turns them on; a failed, slow or unreadable answer is "could not check".
   useEffect(() => {
     if (step.kind !== "card" || start.saved) return;
     let active = true;
@@ -84,6 +64,11 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
         }
         const result = res.ok ? ((await res.json()) as CardCheckResult) : null;
         if (!active) return;
+        if (result?.state === "redirect") {
+          if (result.reportUrl !== location.pathname) router.replace(result.reportUrl);
+          else router.refresh();
+          return;
+        }
         if (result?.state === "saved") {
           setSavedPlan(result.plan);
           setCard("saved");
@@ -97,7 +82,6 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
 
   const checkAgain = () => { setCard("checking"); setCheckAttempt((n) => n + 1); };
 
-  // Back from the payment page: once per visit, and the query leaves the address so a reload does not count again.
   useEffect(() => {
     if (!cancelled.current) return;
     cancelled.current = false;
@@ -108,8 +92,7 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
     history.replaceState(null, "", `${location.pathname}${rest ? `?${rest}` : ""}${location.hash}`);
   }, []);
 
-  // Back from the payment page with the browser's back button: the page can come back with the spinner still on, and
-  // the card may be saved by now, so it checks again.
+  // External (Browsers / bfcache): Back navigation from Stripe Checkout can restore stale bfcache spinner state, so re-check on pageshow.
   useEffect(() => {
     const onShow = (e: PageTransitionEvent) => {
       if (!e.persisted) return;
@@ -122,15 +105,18 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
   }, [step.kind, start.saved]);
 
   const choose = async (option: PlanOption) => {
-    // The buttons are off until the check finds no card; this guards a click that came before.
     if (sending.current || card === "checking" || card === "unknown") return;
     sending.current = true;
     setBusy(option.plan);
     if (referral.current && !await referral.current.confirm()) { sending.current = false; setBusy(null); return; }
-    const { status, result } = await post<CardResult>(CARD_ROUTE, { report: reportId, plan: option.plan, src });
+    const { status, result } = await postNextStep<CardResult>(CARD_ROUTE, { report: reportId, plan: option.plan, src });
     if (status === 401) return signInAgain();
+    if (result?.ok && result.state === "redirect") {
+      window.location.assign(result.reportUrl);
+      return;
+    }
     const state = result?.ok ? result.state : "error";
-    // The click to the payment page. Leaving the page drops a queued event, so it goes out at once.
+    // External (Browsers): page navigation cancels fetch requests, so dispatch via navigator.sendBeacon to survive teardown.
     track("card_start", { plan: option.plan, price: option.price, src, status: state }, { beacon: state === "stripe" });
     if (result?.ok && result.state === "stripe") {
       window.location.assign(result.cardUrl);
@@ -147,11 +133,11 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
     if (sending.current) return;
     sending.current = true;
     setBusy("waitlist");
-    const { status, result } = await post<WaitlistResult>(WAITLIST_ROUTE, { report: reportId });
-    if (status === 401) return signInAgain();
-    if (result?.ok) track("waitlist_join", { src, curriculum: province, status: result.state });
-    setWait(result?.ok ? "joined" : "error");
-    setAnnounce(result?.ok ? "You are on the waitlist." : "");
+    const result = await joinReportWaitlist(reportId, src, province);
+    if (result === "signed_out") return signInAgain();
+    const joined = result !== "error";
+    setWait(joined ? "joined" : "error");
+    setAnnounce(joined ? "You are on the waitlist." : "");
     setBusy(null);
     sending.current = false;
   };
@@ -161,7 +147,7 @@ export function ReportNextActions({ reportId, step, childName, province, src, as
 }
 
 export function ReportNextView({ step, childName, province, asked, start, words, pinned = false, card, wait, busy, announce, choose, join, checkAgain }: ReportNextActionsProps & {
-  card: CardState; wait: WaitState; busy: PlanId | "waitlist" | null; announce: string; savedPlan: PlanId | null;
+  card: CardState; wait: WaitState; busy: PlanId | "waitlist" | null; announce: string; savedPlan: SavedPlanId | null;
   choose: (option: PlanOption) => void; join: () => void; checkAgain: () => void;
 }) {
   const help = <>If this keeps happening, email <a href={SUPPORT_HREF}>{SUPPORT_EMAIL}</a>.</>;
@@ -227,11 +213,6 @@ export function ReportNextView({ step, childName, province, asked, start, words,
   );
 }
 
-/**
- * The free 15-minute results call with a founder, high on the report: right after the working level, before workbook 1,
- * because the call is where most families decide. Opens Cal.com in a new tab; nothing about the child goes in the
- * link. The words come from resultsCall (report-view), shared with the report email. Hidden when no booking page is set.
- */
 export function BookCall({ call }: { call: { title: string; text: string; button: string } }) {
   const consent = useSyncExternalStore(subscribeConsent, getConsent, () => "unset");
   const booking = safeBookingUrl(BOOKING_URL);

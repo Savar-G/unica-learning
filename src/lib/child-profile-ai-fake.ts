@@ -1,9 +1,3 @@
-// A fake AI client for the child's profile findings (#304): no network. In development, AI_REVIEW_FAKE=sure or unsure
-// (childProfileAiClient in src/lib/child-profile-ai.ts, never in a production build) writes findings from the facts in
-// the request, so the admin profile page shows them without a key.
-// "sure": one finding for each standard with an event that was not right, linked to those events; every one passes the
-// checks. "unsure": also a finding linked to an event id that is not in the facts, and one that is not worded as a
-// hypothesis, so the checks drop both and keep the rest.
 import type { AiJsonRequest } from "@/lib/ai-client";
 import { fakeAiClient } from "@/lib/ai-client-fake";
 import type { ChildProfileAiFacts } from "@/lib/child-profile-ai";

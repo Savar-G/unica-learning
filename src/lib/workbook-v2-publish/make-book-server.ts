@@ -1,31 +1,29 @@
 import "server-only";
-// makeBook on the server (UNI-260): the Supabase adapters of what it reads, the team notice on the new book, monitoring with
-// a fixed step only, and the day-7 claim reader. Off unless WORKBOOK_V2_NEXT_BOOK is "test-only" (docs/environment.md).
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { adminClient } from "@/lib/supabase-admin";
 import type { WorkbookStatus } from "@/lib/workbook-content";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import { supabaseBookStore } from "@/lib/workbook-v2-results/supabase-store";
+import { scanMarkSource } from "@/lib/workbook-v2-results/server";
 import { LEVEL_TEST_STATES, PAGES_REQUESTS, type LevelTestState, type PagesRequest } from "@/lib/workbook-v2-results/types";
 import { makeBook, nextBookKeys, v2NextBookEnabled, type LevelSnapshot, type MakeBookResult, type NextBookSource, type NextBookStep, type TeamNotices } from "./make-book";
 import type { V2ClaimItem, V2ClaimReader } from "./next-book-claims";
+import { isV2Family, v2GroupParentIds } from "@/lib/workbook-v2-family";
 import { serverDeps } from "./server";
-import { START_OUTCOMES, type LiveSnapshot, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
+import { placementStart, startDecision, START_OUTCOMES, type ChildAttempt, type LiveSnapshot, type StartDecision, type StartOutcome, type WorkbookStartStore } from "./workbook-start";
 
-/** The most test families one read takes. More is a fault, never a silent cut. */
-const TEST_FAMILIES_MAX = 200;
-/** Claims are read in pages under PostgREST's 1,000-row cap, by id, so old claims never stop the read. */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 const CLAIMS_PAGE = 1000;
 const CLAIM_PAGES_MAX = 100;
-/** Request keys and workbook ids per `in` filter: each answer stays under the row cap and each URL short. */
+const ATTEMPTS_MAX = 50;
 const IN_CHUNK = 200;
 
 const chunks = <T>(list: readonly T[]): T[][] => Array.from({ length: Math.ceil(list.length / IN_CHUNK) }, (_, i) => list.slice(i * IN_CHUNK, (i + 1) * IN_CHUNK));
 
-/** note_v2_scan_coverage takes 1 to 50 notices of 1 to 240 bytes each, which keeps workbook_audit.detail under its size check. */
 export const NOTICES_MAX = 50;
 export const NOTICE_BYTES_MAX = 240;
 const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -40,7 +38,6 @@ function shorten(text: string): string {
   return `${kept}...`;
 }
 
-/** The notices as note_v2_scan_coverage takes them: a longer list ends with a count of the rest, a longer notice is cut. */
 export function fitNotices(notices: readonly string[]): string[] {
   const given = notices.filter((n) => n.length > 0);
   const kept = given.length <= NOTICES_MAX ? given
@@ -49,12 +46,11 @@ export function fitNotices(notices: readonly string[]): string[] {
 }
 const STATUSES: readonly WorkbookStatus[] = ["draft", "approved", "printed", "shipped"];
 
-function oneOf<T extends string>(list: readonly T[], value: string, what: string): T {
-  if (!(list as readonly string[]).includes(value)) throw new Error(`next v2 book: unexpected ${what}`);
+function oneOf<T extends string>(list: readonly T[], value: unknown, what: string): T {
+  if (typeof value !== "string" || !(list as readonly string[]).includes(value)) throw new Error(`next v2 book: unexpected ${what}`);
   return value as T;
 }
 
-/** The newest snapshot of a live level with its content hash, the snapshot makeBook plans a new book from. */
 async function liveLevelSnapshot(db: SupabaseClient<Database>, levelId: string): Promise<LiveSnapshot> {
   const bank = supabaseBankStore(db);
   const [level, metas] = await Promise.all([
@@ -62,9 +58,6 @@ async function liveLevelSnapshot(db: SupabaseClient<Database>, levelId: string):
     bank.readSnapshots(levelId),
   ]);
   if (level.error) throw new Error("next v2 book: level status read");
-  // A level that is not live yet (draft/retired, e.g. frozen for the placement test only) has no live snapshot: expected,
-  // not an error. A live level whose newest snapshot is missing or not a full one breaks the DB invariant and must surface
-  // as an error (not notLive) so workbook.v2_start_failed alerts.
   if (level.data?.status !== "live") return { ok: false, problem: "The child's level has no live snapshot.", notLive: true };
   const meta = metas.at(-1);
   if (!meta || (meta.scope ?? "full") !== "full") return { ok: false, problem: "The child's level has no live snapshot." };
@@ -74,11 +67,6 @@ async function liveLevelSnapshot(db: SupabaseClient<Database>, levelId: string):
 
 export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
   const bank = supabaseBankStore(db);
-  /**
-   * A reservation keeps the snapshot it was planned from, also after a newer freeze or a retirement of its level, and after
-   * the child's open level changed. bank_snapshots.content_hash is sha256(canonicalJson(snapshot)), the allocation's
-   * snapshotHash; readSnapshot checks the assembled snapshot against it.
-   */
   async function reservedSnapshot(contentHash: string): Promise<LevelSnapshot> {
     const { data, error } = await db.from("bank_snapshots").select("id").eq("content_hash", contentHash).order("frozen_at").limit(1);
     if (error || !data) throw new Error("next v2 book: reserved snapshot read");
@@ -105,7 +93,7 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
     },
     async books(childId, parentId) {
       const { data, error } = await db.from("workbooks").select("id, number, status").eq("child_id", childId).eq("parent_id", parentId)
-        .order("number").limit(1000);
+        .neq("status", "voided").order("number").limit(1000);
       if (error || !data) throw new Error("next v2 book: workbooks read");
       return data.map((b) => ({ workbookId: b.id, number: b.number, status: oneOf(STATUSES, b.status, "workbook status") }));
     },
@@ -115,17 +103,47 @@ export function nextBookSource(db: SupabaseClient<Database>): NextBookSource {
       const read = await liveLevelSnapshot(db, levelId);
       return read.ok ? { ok: true, snapshot: read.snapshot } : read;
     },
-    results: supabaseBookStore(db),
+    results: supabaseBookStore(db, undefined, scanMarkSource(db).marks),
     async resultsCurrent(childId, parentId) {
       const { data, error } = await db.from("scan_marking_revisions").select("revision, sheet_results_revision")
         .eq("child_id", childId).eq("parent_id", parentId).maybeSingle();
       if (error) throw new Error("next v2 book: marks revision read");
       return !data || data.sheet_results_revision >= data.revision;
     },
+    placedLower: (childId) => lowerPlacement(db, childId),
+    async placement(childId, parentId) {
+      const { data, error } = await db.from("assessment_v2_attempts").select("id, result, start_outcome")
+        .eq("child_id", childId).eq("parent_id", parentId).eq("status", "completed").order("completed_at").limit(ATTEMPTS_MAX);
+      if (error || !data) throw new Error("next v2 book: placement read");
+      const attempts = data.flatMap((a): ChildAttempt[] => {
+        const result = placementOf(a.result);
+        const outcome = a.start_outcome === null ? null : oneOf<StartOutcome>(START_OUTCOMES, a.start_outcome, "start outcome");
+        return result ? [{ id: a.id, result, outcome }] : [];
+      });
+      return placementStart(workbookStartStore(db), attempts, async () => {
+        const [v1Books, v2Books, voided, cards] = await Promise.all([
+          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).neq("generator", "v2").neq("status", "voided").limit(1),
+          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).eq("generator", "v2").limit(1),
+          db.from("workbooks").select("id").eq("child_id", childId).eq("parent_id", parentId).eq("status", "voided").limit(1),
+          db.from("card_setups").select("child_id").eq("child_id", childId).not("card_saved_at", "is", null).limit(1),
+        ]);
+        if (v1Books.error || v2Books.error || voided.error || cards.error || !v1Books.data || !v2Books.data || !voided.data || !cards.data) {
+          throw new Error("next v2 book: v1 facts read");
+        }
+        return { v1: v1Books.data.length > 0 || cards.data.length > 0, v2: v2Books.data.length > 0, voided: voided.data.length > 0 };
+      });
+    },
   };
 }
 
-/** The team notice: one workbook_audit entry on the new book (note_v2_scan_coverage), shown on its admin page. */
+function placementOf(result: unknown): ChildAttempt["result"] | null {
+  if (!isRow(result) || (result.status !== "placed" && result.status !== "early-sign" && result.status !== "clear")) return null;
+  const start = result.start;
+  if (start === null) return { status: result.status, start: null };
+  if (!isRow(start) || typeof start.levelId !== "string" || typeof start.topicId !== "string") return null;
+  return { status: result.status, start: { levelId: start.levelId, topicId: start.topicId } };
+}
+
 export function scanCoverageNotices(db: SupabaseClient<Database>): TeamNotices {
   return {
     async scanCoverage(workbookId, notices) {
@@ -138,28 +156,26 @@ export function scanCoverageNotices(db: SupabaseClient<Database>): TeamNotices {
   };
 }
 
-/** Monitoring: the code and the step. No id, name, email or problem text. */
 export const reportNextBookFailure = (step: NextBookStep): void => monitorProduct("workbook.v2_book_failed", { step });
 
-/** The day-7 claims of test families whose next v2 book is not published yet. */
 export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
   return {
     async due() {
-      const families = await db.from("test_accounts").select("parent_id", { count: "exact" }).limit(TEST_FAMILIES_MAX);
-      if (families.error || !families.data || (families.count ?? 0) > families.data.length) throw new Error("next v2 book: test families read");
-      const parents = families.data.map((f) => f.parent_id);
+      const parents = await v2GroupParentIds(db).catch(() => { throw new Error("next v2 book: v2 families read"); });
       if (parents.length === 0) return [];
       type Claim = { id: string; workbook_id: string; parent_id: string; child_id: string; number: number; claimed_at: string };
       const newest = new Map<string, Claim>();
-      for (let page = 0, after: string | null = null; ; page++) {
-        if (page >= CLAIM_PAGES_MAX) throw new Error("next v2 book: claims read");
-        let query = db.from("workbook_scan_trigger_claims").select("id, workbook_id, parent_id, child_id, number, claimed_at").in("parent_id", parents);
-        if (after !== null) query = query.gt("id", after);
-        const { data, error }: { data: Claim[] | null; error: unknown } = await query.order("id").limit(CLAIMS_PAGE);
-        if (error || !data) throw new Error("next v2 book: claims read");
-        for (const c of data) if ((newest.get(c.child_id)?.number ?? 0) < c.number) newest.set(c.child_id, c);
-        if (data.length < CLAIMS_PAGE) break;
-        after = data[data.length - 1].id;
+      for (const part of chunks(parents)) {
+        for (let page = 0, after: string | null = null; ; page++) {
+          if (page >= CLAIM_PAGES_MAX) throw new Error("next v2 book: claims read");
+          let query = db.from("workbook_scan_trigger_claims").select("id, workbook_id, parent_id, child_id, number, claimed_at").in("parent_id", part);
+          if (after !== null) query = query.gt("id", after);
+          const { data, error }: { data: Claim[] | null; error: unknown } = await query.order("id").limit(CLAIMS_PAGE);
+          if (error || !data) throw new Error("next v2 book: claims read");
+          for (const c of data) if ((newest.get(c.child_id)?.number ?? 0) < c.number) newest.set(c.child_id, c);
+          if (data.length < CLAIMS_PAGE) break;
+          after = data[data.length - 1].id;
+        }
       }
       const keyed = [...newest.values()].map((c) => ({ claim: c, keys: nextBookKeys(c.child_id, { workbookId: c.workbook_id }) }));
       if (keyed.length === 0) return [];
@@ -188,26 +204,32 @@ export function v2ClaimReader(db: SupabaseClient<Database>): V2ClaimReader {
 const START_ANSWERS = { not_ready: "not-ready", no_sheet: "no-sheet", snapshot_changed: "snapshot-changed" } as const;
 const isRow = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null && !Array.isArray(value);
 
-/** The stored start decision of an attempt row; a half-written or unknown one is a broken contract and throws. */
 function startDecisionOf(committed: unknown, outcome: unknown): StartDecision | null {
   if (committed === null && outcome === null) return null;
-  const decision = oneOf<StartOutcome>(START_OUTCOMES, String(outcome), "start outcome");
-  if (committed !== (decision === "written")) throw new Error("workbook start: the stored decision is malformed");
-  return { committed, outcome: decision };
+  const decision = startDecision(oneOf(START_OUTCOMES, outcome, "start outcome"));
+  if (committed !== decision.committed) throw new Error("workbook start: the stored decision is malformed");
+  return decision;
 }
 
-/**
- * What recordWorkbookStart (UNI-325, UNI-364) reads and its one write. The write is assessment_v2_commit_start (migration
- * 20261205230338_workbook_start_once): under the family write lock, then the attempt's and the child's row locks, it
- * applies the start rule, takes the bank lock last to check the sheet against the live snapshot, inserts the row and
- * records the attempt's decision, in one transaction.
- */
+async function onlyVoidedBooks(db: SupabaseClient<Database>, childId: string): Promise<boolean> {
+  const [open, voided] = await Promise.all([
+    db.from("workbooks").select("id").eq("child_id", childId).neq("status", "voided").limit(1),
+    db.from("workbooks").select("id").eq("child_id", childId).eq("status", "voided").limit(1),
+  ]);
+  if (open.error || voided.error || !open.data || !voided.data) throw new Error("workbook start: books read");
+  return open.data.length === 0 && voided.data.length > 0;
+}
+
 export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartStore {
   return {
     async decision(attemptId) {
-      const { data, error } = await db.from("assessment_v2_attempts").select("committed_start, start_outcome").eq("id", attemptId).maybeSingle();
+      const { data, error } = await db.from("assessment_v2_attempts").select("committed_start, start_outcome, parent_id, child_id").eq("id", attemptId).maybeSingle();
       if (error) throw new Error("workbook start: decision read");
-      return data ? startDecisionOf(data.committed_start, data.start_outcome) : null;
+      const decision = data ? startDecisionOf(data.committed_start, data.start_outcome) : null;
+      if (decision?.outcome === "not-test-family" && data?.parent_id && await isV2Family(db, data.parent_id)) return null;
+      if (decision?.outcome === "v1-child" && data?.child_id && data.parent_id && await onlyVoidedBooks(db, data.child_id)
+        && await isV2Family(db, data.parent_id)) return null;
+      return decision;
     },
     liveSnapshot: (levelId) => liveLevelSnapshot(db, levelId),
     async commit(attemptId, sheet) {
@@ -220,7 +242,8 @@ export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartS
         if (!decision || typeof data.already !== "boolean") throw new Error("workbook start: start write answered no decision");
         return { status: "decided", already: data.already, ...decision };
       }
-      const status = Object.hasOwn(START_ANSWERS, String(data.status)) ? START_ANSWERS[String(data.status) as keyof typeof START_ANSWERS] : null;
+      const status = typeof data.status === "string" && Object.hasOwn(START_ANSWERS, data.status)
+        ? START_ANSWERS[data.status as keyof typeof START_ANSWERS] : null;
       if (!status) throw new Error("workbook start: start write gave an unknown answer");
       return { status };
     },
@@ -228,13 +251,11 @@ export function workbookStartStore(db: SupabaseClient<Database>): WorkbookStartS
 }
 
 export interface V2NextBookServer {
-  /** The child's family is a test family: the v2 book replaces the v1 run for it. */
   handles(childId: string): Promise<boolean>;
   make(childId: string, options?: { sourceWorkbookId?: string }): Promise<MakeBookResult>;
   claims: V2ClaimReader;
 }
 
-/** Null when the switch is off or the server has no secret key: callers keep the v1 path. */
 export function v2NextBookServer(env: { WORKBOOK_V2_NEXT_BOOK?: string } = { WORKBOOK_V2_NEXT_BOOK: process.env.WORKBOOK_V2_NEXT_BOOK }): V2NextBookServer | null {
   if (!v2NextBookEnabled(env)) return null;
   const db = adminClient();

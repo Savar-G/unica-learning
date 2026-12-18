@@ -1,8 +1,8 @@
-// Draws a page model as a page image, for tests that need no Typst. A text is a black bar on its line.
 import { crc32, deflateSync } from "node:zlib";
 import { IMAGE_PIXELS_PER_INCH, type Ink, type PageModel, type Rect } from "../contract";
-import { BAR, barOf, fractionDrawing, linesOf } from "./fake-typesetter";
 import { INK_GREYS } from "../line-graph";
+import { TEXT_INKS, TYPE_ROLES } from "../type-roles";
+import { BAR, barOf, fractionDrawing, linesOf } from "./fake-typesetter";
 
 const pixels = (points: number) => Math.round((points * IMAGE_PIXELS_PER_INCH) / 72);
 
@@ -22,7 +22,17 @@ const outlineSides = ({ x, y, w, h }: Rect, line: number): Rect[] => [
   { x: x - line / 2, y, w: line, h }, { x: x + w - line / 2, y, w: line, h },
 ];
 
-/** Paints a rectangle as a typesetter does: a pixel that is covered in part gets a part of the colour. */
+function dashesOf(side: Rect, [dash, gap]: readonly [number, number]): Rect[] {
+  const along = side.w > side.h;
+  const length = along ? side.w : side.h;
+  const pieces: Rect[] = [];
+  for (let at = 0; at < length; at += dash + gap) {
+    const piece = Math.min(dash, length - at);
+    pieces.push(along ? { ...side, x: side.x + at, w: piece } : { ...side, y: side.y + at, h: piece });
+  }
+  return pieces;
+}
+
 export function paintSmooth({ width, height, grey }: Canvas, r: Rect, value = 0): void {
   const scale = IMAGE_PIXELS_PER_INCH / 72;
   const [left, top, right, bottom] = [r.x * scale, r.y * scale, (r.x + r.w) * scale, (r.y + r.h) * scale];
@@ -38,14 +48,15 @@ export function paintInk(canvas: Canvas, ink: Ink): void {
   if (ink.kind === "math") {
     const fraction = fractionDrawing(ink);
     if (!fraction) return;
-    for (const { x, y } of fraction.glyphs) paint(canvas, { x, y: y - BAR, w: BAR, h: BAR });
+    const grey = TEXT_INKS[TYPE_ROLES[ink.role].ink];
+    for (const { x, y } of fraction.glyphs) paint(canvas, { x, y: y - BAR, w: BAR, h: BAR }, grey);
     const { x, y, w, stroke } = fraction.bar;
-    paintSmooth(canvas, { x, y: y - stroke / 2, w, h: stroke });
+    paintSmooth(canvas, { x, y: y - stroke / 2, w, h: stroke }, grey);
     return;
   }
   if (ink.kind === "fill") paint(canvas, ink.rect, INK_GREYS[ink.color] ?? 0);
-  else if (ink.kind !== "outline") for (const line of linesOf(ink)) paint(canvas, barOf(line));
-  else for (const line of outlineSides(ink.rect, ink.width)) paint(canvas, line);
+  else if (ink.kind !== "outline") for (const line of linesOf(ink)) paint(canvas, barOf(line), TEXT_INKS[TYPE_ROLES[ink.role].ink]);
+  else for (const line of outlineSides(ink.rect, ink.width).flatMap((side) => (ink.dash ? dashesOf(side, ink.dash) : [side]))) paint(canvas, line, INK_GREYS[ink.color] ?? 0);
 }
 
 export function drawPage(page: PageModel): Canvas {
@@ -63,7 +74,6 @@ function chunk(type: string, data: Uint8Array): Buffer {
   return out;
 }
 
-/** A PNG file of 8 bits a part. `lines` holds the filter number and the bytes of each line; `colours` is the colour type. */
 export function pngFile(width: number, height: number, colours: number, lines: Uint8Array): Uint8Array {
   const header = Buffer.alloc(13);
   header.writeUInt32BE(width, 0);
@@ -73,14 +83,12 @@ export function pngFile(width: number, height: number, colours: number, lines: U
   return Buffer.concat([Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]), chunk("IHDR", header), chunk("IDAT", deflateSync(lines, { level: 1 })), chunk("IEND", new Uint8Array())]);
 }
 
-/** `filter` is the number that PNG puts before each line; the lines themselves are not filtered. */
 export function toPng({ width, height, grey }: Canvas, filter = 0): Uint8Array {
   const lines = Buffer.alloc((width + 1) * height, filter);
   for (let y = 0; y < height; y++) lines.set(grey.subarray(y * width, (y + 1) * width), y * (width + 1) + 1);
   return pngFile(width, height, 0, lines);
 }
 
-/** The canvas as a file of red, green and blue, with other colours at some pixels. */
 export function toColourPng({ width, height, grey }: Canvas, colours: readonly { x: number; y: number; colour: readonly [number, number, number] }[]): Uint8Array {
   const lines = Buffer.alloc((width * 3 + 1) * height);
   for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) lines.fill(grey[y * width + x], y * (width * 3 + 1) + 1 + x * 3, y * (width * 3 + 1) + 4 + x * 3);

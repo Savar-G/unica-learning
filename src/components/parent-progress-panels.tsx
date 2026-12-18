@@ -5,13 +5,8 @@ import type { ProgressNumbers } from "@/lib/parent-view";
 import type { ChartPoint, Period } from "@/lib/progress-series";
 import type { TopicBarView, TopicWord } from "@/lib/skill-map-view";
 
-// The Progress tab (#1004, Option A v9): Week · Month · All time, four tiles, the "Skills mastered over time" line and
-// the math topics. The line has one point per week on Week and one per month on Month and All time, never one per day
-// (src/lib/progress-series.ts says why). No "starting test vs this month" chart, and no counts beside the topics.
-
 const PERIODS: { key: Period; label: string }[] = [{ key: "week", label: "Week" }, { key: "month", label: "Month" }, { key: "all", label: "All time" }];
 
-/** The line, drawn in a box of `width` by `height`; the page draws a small one and a wide one and shows the one that fits. */
 function Chart({ points, width, height, className }: { points: ChartPoint[]; width: number; height: number; className: string }) {
   const L = 28, R = 24, T = 14, B = 30;
   const max = Math.max(4, ...points.map((p) => p.value));
@@ -19,7 +14,6 @@ function Chart({ points, width, height, className }: { points: ChartPoint[]; wid
   const y = (v: number) => T + (height - T - B) * (1 - v / max);
   const path = points.map((p, i) => `${i ? "L" : "M"}${x(i)},${y(p.value)}`).join("");
   const last = points.length - 1;
-  // Label every point of a short line; on a long one every few, and always the first and the last.
   const step = Math.ceil(points.length / (width > 500 ? 12 : 6));
   const labelled = (i: number) => i === last || (i % step === 0 && last - i >= step / 2) || i === 0;
   return (
@@ -45,7 +39,6 @@ function Topic({ topic }: { topic: TopicBarView }) {
   return (
     <li>
       <div className="pp-topic-row"><b>{topic.name}</b><span className={`is-${tone}`}>{topic.word}</span></div>
-      {/* The bar is the share of the topic's skills mastered; a topic with none shows a small stub, so it reads as a bar. */}
       <div className="pp-track" aria-hidden="true"><i className={`is-${tone}`} style={{ width: `${Math.max(8, Math.round(topic.share * 100))}%` }} /></div>
     </li>
   );

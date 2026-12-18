@@ -31,7 +31,6 @@ function readingText(region: ReturnType<typeof markingRegions>[number], wrong: b
   return region.answer.type === "mixed" ? `${region.answer.whole} ${region.answer.numerator}/${region.answer.denominator}` : region.answer.type === "fraction" ? `${region.answer.numerator}/${region.answer.denominator}` : String(region.answer.value);
 }
 
-/** While the method rules are off, our team marks two-ways items, so only the first 4 photos carry one. */
 const formatsFor = (n: number) => COMPARISON_FORMATS.filter(f => f !== "two-ways" || TWO_WAYS_METHOD_MARKS || n < 4);
 
 function photo(n = 0): ComparisonPhoto {
@@ -134,7 +133,6 @@ describe("Sonnet on the production route's endpoints (#900)", () => {
     for (const p of data.photos) p.image.sha256 = hashBytes(bytes);
     const state = assessComparisonEndpoint(model, routeSnapshot(), copy(routeEvidence.zdr));
     if (state.status !== "ready") throw new Error(state.reason);
-    // The memory ledger holds every reservation, so the fake bound is small; the real one is checked above.
     const history = [state.evidence], run = hashBytes("sonnet-anthropic"), ready = { ...state, maximumMicros: 10_000 };
     await runComparisonMatrix({ run, manifest: data, preflight: [ready], history, results, records: [], maxRunMicros: 15_000_000, maxAttempts: 1, save: async () => {}, models: selected,
       dispatch: (m, p, proof, maximumMicros, batch, prior) => runComparisonPhoto({ run, photo: p, image: bytes, model: m, evidence: proof, maximumMicros, maxRunMicros: 15_000_000,
@@ -244,7 +242,6 @@ describe("per-model preflight and refreshed prices", () => {
     const bytes = new Uint8Array([1, 2, 3]), mem = memory(), results: ComparisonResult[] = [], bodies: Record<string, unknown>[] = [];
     for (const p of data.photos) p.image.sha256 = hashBytes(bytes);
     const history = selected.map(model => {
-      // The fake Terra evidence copies the existing Azure fixture. Live policy checks use public snapshots.
       const original = evidence(COMPARISON_MODELS.find(m => m.model === model.model) ?? COMPARISON_MODELS.find(m => m.endpoint === "azure")!);
       return { ...original, model: model.model, endpoint: { ...original.endpoint, model_id: model.model } };
     });
@@ -260,7 +257,6 @@ describe("per-model preflight and refreshed prices", () => {
       expect(results.filter(r => r.model === model.model).map(r => r.photo)).toEqual(data.photos.map(p => p.id));
       expect(bodies.filter(b => b.model === model.model).every(b => JSON.stringify(b.provider) === JSON.stringify(comparisonProvider(model, history.find(e => e.model === model.model)!)))).toBe(true);
     }
-    // One prompt and schema: only the item list differs, between photos with and without a two-ways item.
     expect(new Set(bodies.map(b => JSON.stringify([b.messages, b.response_format, b.reasoning]))).size).toBe(TWO_WAYS_METHOD_MARKS ? 1 : 2);
     expect(() => assertComparisonResultIdentity(data, results, history, run)).not.toThrow();
     const reports = comparisonReports(data, preflight, results, history, new Map()).filter(r => selected.some(m => m.model === r.model));
@@ -271,8 +267,6 @@ describe("per-model preflight and refreshed prices", () => {
   });
   it("dispatches the full same 40-photo set for available pairs when one model is blocked", async () => {
     const data = manifest(), states = approved(), results: ComparisonResult[] = [], calls: string[] = [];
-    // Every pair first reads all formats. Later photos need only one item to test
-    // the same 40-photo schedule, without repeating full-format parsing at every identity check.
     for (const p of data.photos.slice(1)) {
       p.frame.questions = p.frame.questions.slice(0, 1);
       p.truth = p.truth.filter(t => t.itemId === p.frame.questions[0].package!.id);
@@ -667,8 +661,6 @@ describe("D267 denominators, projection and selection", () => {
   });
   it("counts every item as AI-marked, with no parent path, and measures clear-photo unsure", () => {
     const m = manifest(), results = m.photos.map(p => result(p)), report = scoreComparison(m, COMPARISON_MODELS[0], results, evidence());
-    // With the method rules off, 4 photos carry a two-ways item and our team marks each one: unsure, but not model
-    // unsure, so D-267's clear count leaves the 3 on clear photos out and the count with team items keeps them.
     const [d, c, w, u, cu, team] = TWO_WAYS_METHOD_MARKS ? [360, 342, 340, 20, 2, 0] : [324, 307, 302, 22, 5, 3];
     expect(report.denominator).toBe(d); expect(report.aiMarked).toBe(d); expect(report.parentMethods).toBe(0); expect(report.clearDenominator).toBe(c - team);
     expect(report.wrongMarkDenominator).toBe(w); expect(report.wrongMarks).toBe(0); expect(report.wrongAsRight).toBe(0); expect(report.unsure).toBe(u); expect(report.clearUnsure).toBe(cu - team); expect(report.passed).toBe(true);
@@ -680,10 +672,7 @@ describe("D267 denominators, projection and selection", () => {
     expect(refusalReport.refusals).toBe(1); expect(refusalReport.schemaFailures).toBe(0); expect(refusalReport.schemaUnvalidated).toBe(1);
   });
   describe("D-267 counts unsure only on items the AI is meant to mark", () => {
-    // Photos 0 to 2 are clear and each carries a two-ways item. With the method rules off our team marks it, so it is
-    // left out of the bar's numerator and denominator, and the report shows the count with team items beside it.
     const set = () => { const m = manifest(); m.photos = m.photos.slice(0, 3); return m; };
-    // The labelled fake is already unsure of one AI-markable item: a write-words answer read wrong, which code leaves unsure.
     const team = TWO_WAYS_METHOD_MARKS ? 0 : 3, items = 27, base = 1;
     const unsureOn = (m: ComparisonManifest, results: ComparisonResult[], count: number) => {
       for (let n = 0; n < count; n++) {
@@ -698,7 +687,6 @@ describe("D267 denominators, projection and selection", () => {
     it("a model unsure on more than 5% of the AI-markable clear items still fails", () => {
       const m = set(), over = m.photos.map(p => result(p));
       unsureOn(m, over, 1);
-      // 2 of 24 (or of 27 with the method rules on) is above 5%; the fake's 1 is not.
       expect(scoreComparison(m, COMPARISON_MODELS[0], over, evidence())).toMatchObject({ passed: false, clearUnsure: base + 1, clearDenominator: items - team, clearUnsureWithTeam: base + 1 + team });
     });
     it("a team item with a definite wrong mark still counts against the wrong-mark rules", () => {
@@ -933,7 +921,7 @@ describe("durable clean HTTP 429 deferral", () => {
     const prior = { manifestHash: hashValue(manifest()), models: COMPARISON_MODELS, settings: COMPARISON_SETTINGS, maxAttempts: 1, approved: COMPARISON_MODELS.map(model => assessComparisonEndpoint(model, snapshot(model), publicEvidence.zdr)) };
     expect(hashValue({ ...prior, deferralPolicy: COMPARISON_DEFERRAL_POLICY })).not.toBe(hashValue(prior));
     expect(COMPARISON_DEFERRAL_POLICY).toEqual({ version: "clean429-v1", delayMs: 900_000, finalBatches: 1, globalConcurrency: 1, modelConcurrency: 1 });
-    expect(COMPARISON_SETTINGS.promptVersion).toBe("whole-page-scalar-readings-v11");
+    expect(COMPARISON_SETTINGS.promptVersion).toBe("whole-page-scalar-readings-v13");
     expect(hashValue(COMPARISON_MODELS)).toBe("1c61503c7d953b7c6427312dc88b9651a0a0647d2313a30425c81f4b886de5a2");
   });
 });
@@ -1037,10 +1025,6 @@ describe("D-267 model switch", () => {
 
   afterEach(() => { vi.doUnmock("@/lib/scan-marking"); vi.resetModules(); });
 
-  /**
-   * One clear photo with a whole-number item and a two-ways item; the model reads the first and is unsure of the second.
-   * `labels` replaces the truth rows' formats, to show that a label never moves an item out of the bar.
-   */
   async function score(on: boolean, labels: ComparisonFormat[] = ["whole", "two-ways"]) {
     const m = await withSwitch(on), model = m.COMPARISON_MODELS[0];
     const formats: ComparisonFormat[] = ["whole", "two-ways"];
@@ -1075,7 +1059,6 @@ describe("D-267 model switch", () => {
       expect(line).toBe("0 items went to the team.");
     });
     it("the page's own question decides: a whole-number item whose truth row says two-ways is still an AI item", async () => {
-      // Switch off, so only the real two-ways question goes to the team. The mislabelled whole-number item stays in the bar.
       const { report, line } = await score(false, ["two-ways", "two-ways"]);
       expect(report).toMatchObject({ teamItems: 1, clearUnsure: 0, clearDenominator: 1, clearDenominatorWithTeam: 2 });
       expect(line).toBe("1 item went to the team: two-ways method marking is off.");

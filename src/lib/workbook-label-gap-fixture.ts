@@ -1,6 +1,3 @@
-// Day 3 page 4 (Practice 2) of a U16 book 2 as the generator planned it (issue #745): 6 practice questions, Solve it
-// two ways and Spot the error, its gaps grown by 8 px to fill the page. It printed question 7 only 6 px above the label
-// "SPOT THE ERROR" while its rows were 12 px apart. Regression page for src/lib/workbook-label-gap-chromium.test.ts.
 import type { DraftPage, WorkbookDraft } from "@/lib/workbook-render";
 
 export const LABEL_GAP_BOOK: Omit<WorkbookDraft, "pages"> = {"id":"00000000-0000-4000-8000-000000000728","childId":"22222222-2222-4222-8222-222222222222","number":2,"levels":[16],"profileBuild":null};

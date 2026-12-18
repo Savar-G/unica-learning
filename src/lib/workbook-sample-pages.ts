@@ -9,7 +9,6 @@ import type { RenderProblem, WorkbookTemplate } from "@/lib/workbook-render";
 import { createSession } from "@/lib/maya/session";
 import { teachingContext, type TeachingFrame } from "@/lib/workbook-print-contract";
 
-/** Count the same permanent teaching context approval stores, including every excluded question. */
 export function masteryCoverageMarkdown(draft: GeneratedWorkbook, frame: TeachingFrame): string {
   const groups = new Map<string, { total: number; excluded: number; noStep: number }>();
   const excluded: string[] = [];
@@ -45,7 +44,6 @@ export interface MayaCoverage {
   accepted: number;
 }
 
-/** Count every question, including failed or absent packages, through Maya's public session entry point. */
 export function mayaCoverage(draft: GeneratedWorkbook): MayaCoverage[] {
   const groups = new Map<string, MayaCoverage>();
   for (const page of draft.pages) for (const question of page.questions) {
@@ -80,7 +78,6 @@ export interface SamplePage {
   warnings: string[];
 }
 
-/** Read the actual template HTML in DOM order. This does not run a browser or execute scripts. */
 export async function samplePages(draft: GeneratedWorkbook, template: WorkbookTemplate, problems: RenderProblem[]): Promise<SamplePage[]> {
   const book = renderableDraft(draft);
   const window = new Window({ settings: {
@@ -89,12 +86,10 @@ export async function samplePages(draft: GeneratedWorkbook, template: WorkbookTe
   } });
   try { return book.pages.map(page => {
     const source = draft.pages.find(p => p.number === page.number)!;
-    // Desk tokens and random storage IDs do not affect a page's text or layout.
     const html = template.page(page, { qr: "", qrUrl: "SAMPLE_QR" }, book) ?? "";
     const body = window.document.createElement("div");
     body.innerHTML = html;
     body.querySelectorAll("style,script,svg").forEach(element => element.remove());
-    // Separate rows, operands and block text before reading textContent.
     body.querySelectorAll("br").forEach(element => element.replaceWith("\n"));
     body.querySelectorAll("div,p,span,section,h1,h2,li,td").forEach(element => element.append(" "));
     const clean = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
@@ -126,7 +121,6 @@ export async function samplePages(draft: GeneratedWorkbook, template: WorkbookTe
     ];
     const text = [`All printed text: ${clean(body.textContent)}`, "", ...questions].join("\n");
     return { number: page.number, kind: page.type, title, instruction, text, warnings,
-      // (A scan mark's measure name prints nothing, so it does not count as a layout change.)
       layout: createHash("sha256").update(template.css).update(html.replace(/ data-measure="scan-[a-z]+"/g, "")).digest("hex") };
   }); } finally { await window.happyDOM.close(); }
 }
@@ -154,7 +148,6 @@ export function changedPages(before: SamplePage[], after: SamplePage[]) {
   });
 }
 
-/** One sheet, with each changed page's before/after pair. Removed pages keep their before image. */
 export async function writePageDiff(o: { label: string; before: string; out: string; pages: SamplePage[] }) {
   const old: SamplePage[] = JSON.parse(await readFile(`${o.before}/${o.label}-pages.json`, "utf8"));
   const changed = changedPages(old, o.pages);
@@ -174,7 +167,6 @@ export async function writePageDiff(o: { label: string; before: string; out: str
       tiles.push({ input: label, left, top });
       if (exists) {
         const path = `${folder}/pages/${o.label}/p${String(page.number).padStart(2, "0")}.png`;
-        // An absent source image is allowed for a check-only or older sample. Other I/O errors are real failures.
         const bytes = await readFile(path).catch(error => { if (error.code === "ENOENT") return null; throw error; });
         if (bytes) tiles.push({ input: await sharp(bytes).resize(width, height).toBuffer(), left, top: top + labelHeight });
       }

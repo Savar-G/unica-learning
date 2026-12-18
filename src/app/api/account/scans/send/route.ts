@@ -5,19 +5,9 @@ import { scanSession, scanJson } from "@/lib/scan-photo-server";
 import { markSentPhotos, sendMarkingStart, SEND_MARKING_MAX_PHOTOS } from "@/lib/scan-send-marking";
 import { ReportedScanSendError, sendFamilyPhotos } from "@/lib/scan-send";
 
-/** Shares the time limit with the marking `after()` starts: 300 s is the Vercel Hobby maximum (src/lib/scan-send-marking.ts). */
+// External (Next.js / Vercel Hobby): after() shares the route handler's maxDuration budget (300 s max on Vercel Hobby Fluid Compute).
 export const maxDuration = 300;
 
-/**
- * "Send N pages for marking" (D-270). Records the family's ready pages as sent; the database leaves every page that is not
- * ready (refused, still being checked, already sent) as it is. A scan can hold pages of several children, as each page's
- * code files it with its own child (#915), so the ids are grouped by the child each photo is filed with
- * (src/lib/scan-send.ts), and each child's pages go only when Send's rule opens for that child: `scanChecksAccess`, test
- * families and admins, and in families mode also a real family for a child whose plan is running (D-252). A sibling whose
- * plan is closed has none of its pages sent. `child` (the child the screen shows) is no longer needed; older pages still
- * send it. After the answer, marking starts on the sent pages (up to a cap) when the marking rule is open for the
- * family; `marking` is how many. The cron marks the rest.
- */
 export async function POST(request: Request) {
   const startedAt = Date.now();
   const session = await scanSession();

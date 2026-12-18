@@ -7,18 +7,10 @@ import { SPEECH_SCOPE_DATA, speechSentences, speechWords, type BoardSpeech, type
 import { spokenStream, spokenWords } from "@/lib/maya-voice-spoken";
 import { delivery, deliveryLog, LeadTrim } from "./voice-delivery";
 
-/**
- * Passes text to the voice provider and its audio back, and tells `count` the text once when audio came back, also when
- * the speech is cut later. Failed output counts nothing. The count never holds the audio back, and its failure is ignored.
- * Every line Maya says reaches the provider here, so here its math signs become words (`spokenMath`, a sentence at a
- * time): "52 − 28" goes to the provider as "52 minus 28". `count` gets that spoken text, which is what the provider
- * receives and bills. Text that is already spoken (from `boardAudio`) does not change again.
- */
 export async function countedSynthesis(
   text: ReadableStream<string> | AsyncIterable<string>,
   synthesize: (text: ReadableStream<string>) => Promise<ReadableStream<AudioFrame> | null>,
   count: (text: string) => void,
-  /** The telemetry of this speech: the first words given to the voice, and its first audio frame (./telemetry.ts). */
   probe?: UtteranceProbe,
 ): Promise<ReadableStream<AudioFrame> | null> {
   let sent = "";
@@ -47,7 +39,7 @@ export async function countedSynthesis(
   const charge = () => {
     if (!heard || counted) return;
     counted = true;
-    try { count(sent); } catch { /* The words are already said. */ }
+    try { count(sent); } catch { }
   };
   return new ReadableStream<AudioFrame>({
     async pull(controller) {
@@ -70,35 +62,23 @@ export async function countedSynthesis(
   });
 }
 
-/** A speech whose audio did not come, or stopped coming, for its own reason: not a cut. */
 export interface SilentSpeech {
   scope: SpeechScope;
-  /** The speech's whole text, as Maya's session accepted it. */
   text: string;
   heardAny: boolean;
-  /** The voice provider failed (an error), rather than giving an empty stream. */
   failed: boolean;
 }
 
-/**
- * Synthesize separate sentences so a provider without word times still has real sentence audio boundaries. The next
- * sentence is synthesized while the current one plays, so the voice does not stop between sentences for the provider's
- * first-audio delay. No frame plays before the plan's batches are on the receiver (`board.sent`): the text goes to the
- * voice while the plan goes out, and a cue word can never be heard before its batch is staged.
- */
 export function boardAudio(
   text: ReadableStream<string> | AsyncIterable<string>,
   synthesize: (text: ReadableStream<string>) => Promise<ReadableStream<AudioFrame> | null>,
   board: BoardSpeech,
   scope: SpeechScope,
-  /** The voice gave no audio for the rest of this speech (`heardAny`: some of it played before). The board is shown first. */
   silent?: (speech: SilentSpeech) => void,
-  /** False: the audio does not wait for the plan to be sent. Only for a plan with no batches. */
   gate = true,
 ): ReadableStream<AudioFrame> {
   const abort = new AbortController();
   let current: ReadableStreamDefaultReader<AudioFrame> | null = null;
-  /** The next sentence's synthesis, started early. It is retired with this stream. */
   let ahead: Promise<ReadableStream<AudioFrame> | null> | null = null;
   const retireAhead = () => {
     const next = ahead;
@@ -113,7 +93,6 @@ export function boardAudio(
         controller.close();
         return true;
       };
-      /** When each sentence's audio was asked for (for the "voice lead" log line). */
       const requested = new Map<number, number>();
       const synthesizeSentence = (index: number) => {
         requested.set(index, Date.now());
@@ -122,27 +101,20 @@ export function boardAudio(
       };
       let full = "";
       let heardAny = false;
-      /**
-       * No audio for the rest of this speech. Its turn is saved, and Maya's saved board holds its batches, so they are
-       * shown now rather than cancelled: a cancel would leave the next plan, built on them, to be refused (call 01f456de).
-       */
       const unheard = async (failed: boolean) => {
         if (abort.signal.aborted || !board.owns(scope)) return;
         await board.show(scope);
         silent?.({ scope, text: full, heardAny, failed });
       };
-      // The sentences known so far, with the spoken form of each word, and whether the text has ended.
       const sentences: string[] = [];
       const spokenSentences: string[][] = [];
       let textDone = false;
       let textError: unknown = null;
       const waiter: { wake: (() => void) | null } = { wake: null };
-      /** The sentence being read out now; the one after it is made ahead as soon as it is known. */
       let playing = -1;
       const known = (more: string[], spoken: string[][]) => {
         sentences.push(...more);
         spokenSentences.push(...spoken);
-        // A sentence that came while the one before it plays is made now, as one known at the start would be.
         if (!ahead && playing >= 0 && playing + 1 < sentences.length && !abort.signal.aborted) {
           ahead = synthesizeSentence(playing + 1);
           void ahead.catch(() => {});
@@ -150,9 +122,6 @@ export function boardAudio(
         waiter.wake?.();
       };
       abort.signal.addEventListener("abort", () => waiter.wake?.(), { once: true });
-      // A plan with batches reads the whole text first: its cue words count the words of the whole text. An ungated plan
-      // (no batches: the opening, Maya's first sentences streamed before her turn is done) reads each sentence as it
-      // comes, so its first sentence is heard while the rest is still on its way (D-341).
       void (async () => {
         let rest = "";
         try {
@@ -162,7 +131,6 @@ export function boardAudio(
             if (gate) continue;
             rest += chunk;
             const parts = speechSentences(rest);
-            // The last part is a whole sentence only when it ends the way a sentence ends.
             const whole = parts.length && /[.!?]["')\]]*\s*$/.test(rest) ? parts : parts.slice(0, -1);
             if (!whole.length) continue;
             rest = parts.slice(whole.length).join(" ");
@@ -170,8 +138,6 @@ export function boardAudio(
           }
           if (gate) {
             const all = speechSentences(full);
-            // What the provider says for each word of the text, read with the whole text around it (a sentence break can
-            // fall between a sign and its number: "? − 28 = 24"). Entry n is the spoken form of word n.
             const spokenAll = spokenWords(full);
             let first = 0;
             known(all, all.map(sentence => {
@@ -187,7 +153,6 @@ export function boardAudio(
         } catch (e) { textError = e; }
         finally { textDone = true; waiter.wake?.(); }
       })();
-      /** The next sentence to read out, or null when the text has ended (or this stream was stopped). */
       const next = async (index: number) => {
         while (index >= sentences.length && !textDone && !abort.signal.aborted) await new Promise<void>(resolve => { waiter.wake = resolve; });
         waiter.wake = null;
@@ -209,15 +174,12 @@ export function boardAudio(
           ahead = null;
           const frames = await pending;
           if (stale()) {
-            // A provider can return after cancellation. Retire its stream without touching a newer board plan.
             void frames?.cancel(scope).catch(() => {});
             return;
           }
           if (!frames) { await unheard(false); if (!abort.signal.aborted) controller.close(); return; }
           if (!gated) {
             gated = true;
-            // The voice has the words already; its audio waits until the plan is on the child's screen. A plan that
-            // could not be sent has no audio: the call's own handler ends the call for that failure.
             let failed = false;
             if (gate) { try { await board.sent(scope); } catch { failed = true; } }
             if (failed || stale()) {
@@ -226,27 +188,21 @@ export function boardAudio(
               return;
             }
           }
-          // The next sentence's audio is made while this one is read out.
           if (index + 1 < sentences.length) {
             ahead = synthesizeSentence(index + 1);
-            // Its failure is read when its turn comes (below), not as an unhandled rejection while this one plays.
+            // External (Node.js): attach a no-op catch handler so an eagerly started or raced promise rejecting before await does not trigger unhandledRejection.
             void ahead.catch(() => {});
           }
           const reader = frames.getReader();
           current = reader;
           let durationMs = 0;
           const alignment = new Map<string, voice.TimedString>();
-          // A cue counts the words of Maya's own text, but the provider times the words it said ("three quarters" for
-          // "3/4"). Word n is reached when what was heard covers the spoken form of words 1 to n (or their written form,
-          // for a provider that reports the text it was given).
           const expectedWords = speechWords(sentence);
           const spokenSentence = spokenSentences[index];
           const prefixes = expectedWords.map((_, i) => [
             speechKey(spokenSentence.slice(0, i + 1).join(" ")),
             speechKey(expectedWords.slice(0, i + 1).join(" ")),
           ]);
-          // The near-silence at the start of this sentence is measured and trimmed (./voice-delivery.ts `LeadTrim`): its
-          // word times come out moved back with it, so a cue still meets its word.
           const trim = new LeadTrim(delivery());
           let firstFrameAt: number | null = null;
           let leadLogged = false;
@@ -306,14 +262,12 @@ export function boardAudio(
           }
           if (stale()) return;
           if (durationMs <= 0) {
-            // The sentence was never spoken. Only this stream's current plan is shown and ended.
             await unheard(false);
             if (!abort.signal.aborted) controller.close();
             return;
           }
           words += speechWords(sentence).length;
           offsetMs += durationMs;
-          // If timestamps were missing, or incomplete, use this sentence's generated audio end.
           await board.timing(scope, words, offsetMs, "sentence");
           if (stale()) return;
         }
@@ -321,14 +275,11 @@ export function boardAudio(
       } catch (e) {
         if (!abort.signal.aborted) {
           if (board.owns(scope)) {
-            // The voice failed (or a release did): the rest of the speech has no audio. A board that cannot show the
-            // batches is the call's own failure, reported where the plan's other work is.
             await unheard(true).catch(() => {});
             controller.error(e);
           } else controller.close();
         }
       } finally {
-        // Every way out, a stale plan or a cut included, retires the sentence made ahead: it is never read.
         retireAhead();
       }
     },

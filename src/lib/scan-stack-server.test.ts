@@ -13,13 +13,17 @@ const photo: Omit<StackPhoto, "check"> = {
 };
 
 describe("the stack's sheet-check version", () => {
-  it.each([undefined, null, 0, "1", 1])("counts a ready result with version %s only if it passed the current check", (sheetCheck) => {
-    // Disproved if an old or malformed ready result appears in Send's ready ids.
+  it.each([undefined, null, 0, "2", 1, 2])("counts a ready result with version %s only if it passed the current check", (sheetCheck) => {
     const check = stackCheck({ state: "ready", printed_revision: REVISION, sheetCheck }, REVISION, true);
     const stack = buildStack({ photos: [{ ...photo, check }], pages: [], uploads: [], checks: true });
-    expect(check).toBe(sheetCheck === 1 ? "ready" : "checking");
-    expect(stack.readyIds).toEqual(sheetCheck === 1 ? [photo.id] : []);
-    expect(stack.counts.ready).toBe(sheetCheck === 1 ? 1 : 0);
+    expect(check).toBe(sheetCheck === 2 ? "ready" : "checking");
+    expect(stack.readyIds).toEqual(sheetCheck === 2 ? [photo.id] : []);
+    expect(stack.counts.ready).toBe(sheetCheck === 2 ? 1 : 0);
+  });
+
+  it("preserves the ready state of a sent version-one photo", () => {
+    const result = { state: "ready", printed_revision: REVISION, sheetCheck: 1 };
+    expect(stackCheck(result, REVISION, true, true)).toBe("ready");
   });
 
   it("keeps revision, running, refusal and disabled-check states", () => {
@@ -70,7 +74,7 @@ describe("the stack's separate photo check", () => {
       scan_photos: [{ id: "photo", page_id: "page", workbook_id: "book", state: "saved", created_at: "2026-11-15T10:00:00Z", expires_at: "2027-01-01T00:00:00Z", printed_revision: REVISION, sent_at: null, photo_check: { state: "pending", token: "private-claim", at: "2026-11-15T10:00:00Z" } }],
       workbooks: [{ id: "book", number: 1 }],
       workbook_pages: [{ id: "page", workbook_id: "book", page_number: 23, day_label: "Day 4", page_type: "practice" }],
-      scan_calibrations: [{ photo_id: "photo", state: "ready", printed_revision: REVISION, sheetCheck: 1 }],
+      scan_calibrations: [{ photo_id: "photo", state: "ready", printed_revision: REVISION, sheetCheck: 2 }],
     };
     const db = { from(table: string) {
       const b = { select: () => b, eq: () => b, in: () => b, order: () => b, limit: () => b,

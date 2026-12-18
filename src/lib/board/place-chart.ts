@@ -1,15 +1,6 @@
-// The place-value chart (design: .design/research/maya-place-value-design.md): one number written digit by digit in a
-// column for each place, with the place names above. The code reads every digit and works out every value from the
-// number; the model (or Maya's controller) only says which part to show. A `put` of a wrong digit, value, comparison or
-// answer is refused. Rows: "digits" (the number), "value" (a digit's value, put per column), "equation" (one sentence of
-// the chart's own list: "4 × 10,000 = 40,000", "8 > 2") and "answer" (the child's checked answer, in green).
-// In `build` mode ("6 wholes and 4 tenths") the number is not shown: a "parts" row names the parts, and the digit row is
-// filled by `put`. In `blank` mode (a "which digit" question, B1a) the columns and their names are drawn for the number
-// but its digits are not: the child reads the digit from their own page, and a digit is written only by a checked `put`.
 import { glyphStrokes, missingGlyphs, refuse, type Ctx, type LocalStroke, type LocalTarget, type RefusalBody, type Representation, DIGIT_WIDTH, SMALL_WIDTH } from "@/lib/board/representation";
 import { DECIMAL_PLACE_NAMES, PLACE_NAMES, type ChartPlace, type Ink, type PlaceChartCommand, type Rect, type Target } from "@/lib/board/types";
 
-/** The two lines each place name is written in. */
 const NAME_LINES: Record<ChartPlace, [string, string]> = {
   millions: ["", "millions"],
   hundred_thousands: ["hundred", "thousands"],
@@ -22,7 +13,6 @@ const NAME_LINES: Record<ChartPlace, [string, string]> = {
   hundredths: ["", "hundredths"],
   thousandths: ["", "thousandths"],
 };
-/** The words of a part in build mode: "4 tenths", "6 wholes" (the ones place is "wholes" when decimals follow). */
 const PART_WORD: Record<ChartPlace, [string, string]> = {
   millions: ["million", "millions"], hundred_thousands: ["hundred thousand", "hundred thousands"], ten_thousands: ["ten thousand", "ten thousands"],
   thousands: ["thousand", "thousands"], hundreds: ["hundred", "hundreds"], tens: ["ten", "tens"], ones: ["whole", "wholes"],
@@ -32,15 +22,9 @@ const PART_WORD: Record<ChartPlace, [string, string]> = {
 const COL_W = 3.2;
 const POINT_W = 0.9;
 const PAD = 0.35;
-/**
- * The place names' letter height and the gap between a name's two lines. Two-word names ("ten" / "thousands") take two
- * lines. At 0.8 a name stays readable on a phone: its letters at least 11 px tall on a 390 px screen for a chart of 6
- * columns, the most a board page holds (place-chart.test.ts checks it).
- */
 export const NAME_H = 0.8;
 const NAME_GAP = 0.06;
 const BASE_ROWS = { names: { y: 0.3, h: 1.7 }, parts: { y: 2.2, h: 0.8 }, digits: { y: 2.25, h: 1.5 }, value: { y: 3.9, h: 1.1 }, equation: { y: 5.3, h: 0.95 }, answer: { y: 6.5, h: 1.1 } };
-/** In build mode a "parts" row ("5 wholes", "8 tenths") sits under the names and everything below it moves down. */
 const PARTS_SHIFT = 0.95;
 type Row = { y: number; h: number };
 function rowsOf(s: Pick<PlaceChartState, "mode">): Record<keyof typeof BASE_ROWS, Row> {
@@ -49,16 +33,12 @@ function rowsOf(s: Pick<PlaceChartState, "mode">): Record<keyof typeof BASE_ROWS
   return { names: BASE_ROWS.names, parts: BASE_ROWS.parts, digits: move(BASE_ROWS.digits), value: move(BASE_ROWS.value), equation: move(BASE_ROWS.equation), answer: move(BASE_ROWS.answer) };
 }
 const HEIGHT = 8.9;
-/** The frame's top edge, above the names. */
 const TOP = 0.05;
-/** The highlight band: a rounded stripe behind one column, from the frame's top to the digit row's bottom. */
 const BAND_W = 1.6;
 
 export interface PlaceChartState {
   mode: "read" | "build" | "blank";
-  /** The number as text ("48461", "6.4"). */
   number: string;
-  /** The columns, left to right, and each one's digit. */
   columns: { place: ChartPlace; digit: number; pad?: true }[];
   seq: number;
   digits: Record<string, { seq: number; ink: Ink }>;
@@ -68,7 +48,6 @@ export interface PlaceChartState {
 }
 
 const withCommas = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ",");
-/** A place's value as a whole number or decimal text: 10000, 0.1. */
 export function placeValue(place: ChartPlace): number {
   const i = PLACE_NAMES.indexOf(place as (typeof PLACE_NAMES)[number]);
   if (i >= 0) return 10 ** i;
@@ -81,12 +60,6 @@ const valueText = (digit: number, place: ChartPlace): string => {
 const placeValueText = (place: ChartPlace): string => (placeValue(place) >= 1 ? withCommas(placeValue(place)) : String(placeValue(place)));
 const shownValue = (text: string) => (/^\d+$/.test(text) ? withCommas(Number(text)) : text);
 
-/**
- * The columns of a number: from its highest place down to its last decimal place. A short number gets empty columns
- * (`pad`, no digit written) so every chart is about as wide and the board's fit-to-content zoom shows digits at the same
- * size: at least 4 whole places for a whole number; at least 2 whole and 2 decimal places for a decimal ("5.8" shows tens,
- * ones, tenths, hundredths).
- */
 function columnsOf(number: string): { place: ChartPlace; digit: number; pad?: true }[] {
   const [whole, frac = ""] = number.split(".");
   const wholeCols = Math.max(whole.length, frac ? 2 : 4);
@@ -101,7 +74,6 @@ function columnsOf(number: string): { place: ChartPlace; digit: number; pad?: tr
   return out;
 }
 
-/** The sentences `put` may write in the equation row: every digit times its place, and every pair of digits compared. */
 function allowedEquations(state: PlaceChartState): string[] {
   const out: string[] = [];
   const real = state.columns.filter((c) => !c.pad);
@@ -112,16 +84,9 @@ function allowedEquations(state: PlaceChartState): string[] {
 
 const hasPoint = (s: PlaceChartState) => s.columns.some((c) => (DECIMAL_PLACE_NAMES as readonly string[]).includes(c.place));
 const nOnes = (s: PlaceChartState) => s.columns.findIndex((c) => c.place === "ones");
-/** The grid x of column i's left edge: the decimal point takes a thin column of its own right after the ones. */
 const colX = (s: PlaceChartState, i: number) => PAD + i * COL_W + (hasPoint(s) && i > nOnes(s) ? POINT_W : 0);
 const width = (s: PlaceChartState) => 2 * PAD + s.columns.length * COL_W + (hasPoint(s) ? POINT_W : 0);
 const colRect = (s: PlaceChartState, i: number, row: Row): Rect => ({ x: colX(s, i), y: row.y, w: COL_W, h: row.h });
-/**
- * The rectangle a highlight band is made from. The board draws a highlight on a tall target as one thick round-capped
- * stroke (annotations.ts): its width is 0.9 of the target's, its centre line runs 0.1 inside the top and bottom, and
- * its caps reach half a width past the ends. This rectangle is worked out so the finished stripe is BAND_W wide and fills
- * the column from the frame's top to the bottom of the digit row, with no change to the board's highlight.
- */
 function band(s: PlaceChartState, i: number): Rect {
   const w = BAND_W / 0.9;
   const h = bandBottom(s) - TOP - BAND_W + 0.2;
@@ -228,8 +193,6 @@ function draw(state: PlaceChartState, objectId: string, ctx: Ctx): LocalStroke[]
   const frame = { objectId, layer: "math" as const, seq: state.seq, ink: "black" as Ink, target: null, kind: "rule" as const };
   const rule = (key: string, pts: [number, number][], width = 0.05) => out.push({ ...frame, key, width, pts });
   const top = TOP;
-  // The frame holds the names and the digit row. The value row's frame is drawn with the first value (own stroke keys, so
-  // nothing already on the board changes).
   const split = R.digits.y + R.digits.h + 0.1;
   const withValues = Object.keys(state.values).length > 0;
   const bottom = split;
@@ -268,7 +231,6 @@ function draw(state: PlaceChartState, objectId: string, ctx: Ctx): LocalStroke[]
       out.push(...glyphStrokes(ctx.glyphs, String(c.digit), { x: colX(state, i) + (COL_W - w) / 2, y: R.digits.y, w, h: R.digits.h }, { ...base, width: DIGIT_WIDTH * 1.2, ink: d.ink, seq: d.seq, target: { objectId, part: "cell", rowId: "digits", column: c.place } }, `digit/${c.place}`));
     }
     if (state.mode === "build" && !c.pad) {
-      // The parts row: "5 wholes", "8 tenths". It names the parts the child puts together; it never shows the number.
       const text = `${c.digit} ${PART_WORD[c.place][c.digit === 1 ? 0 : 1]}`;
       const adv = Math.min(0.34, (COL_W - 0.6) / text.length);
       out.push(...glyphStrokes(ctx.glyphs, text, { x: colX(state, i) + (COL_W - adv * text.length) / 2, y: R.parts.y + 0.1, w: adv * text.length, h: 0.6 }, { ...base, ink: "blue", width: SMALL_WIDTH + 0.01, target: { objectId, part: "cell", rowId: "parts", column: c.place } }, `part/${c.place}`));

@@ -1,16 +1,5 @@
 "use client";
 
-// Add another child (UNI-346): the first name, the grade, the country and the province, territory or state, and the
-// interests. The server stores the country, the subdivision and the v1 province of that region (regionColumns, through
-// cleanAddedChild in src/lib/account.ts). `region` is the family's region (familyRegion in src/lib/child-region.ts), or
-// null when no child has one, and the parent chooses.
-// Form state follows useFormSave (form-save.tsx): the form starts with the family's current region until the parent edits
-// the form (a sibling's region saved since, and a refresh, moves the start with it); the whole form is locked while the
-// create is on its way, so the child stored is the child the form shows.
-// A retry keeps the creation id (the route's retry key), so a create whose answer was lost never makes a second child.
-// When the parent changed the form after a send and the route answers that the child already existed, the form does not
-// say the changes were saved: it closes, shows the new child, and tells the parent how to check the details. `accountTab`:
-// the Account tab is open to this family, so the note links to it; otherwise the note gives the support email.
 import Link from "next/link";
 import { useRef, useState, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
@@ -50,7 +39,6 @@ export function AddChild({ region: familyRegion, snapshot, accountTab }: { regio
   const [failure, setFailure] = useState<AccountError | null>(null);
   const [kept, setKept] = useState(false);
 
-  // The retry key and the first body sent with it; `edited` once a send with this key carried a different body.
   const sent = useRef<{ id: string; body: string; edited: boolean } | null>(null);
   if (!open) return <>{kept && <KeptNote accountTab={accountTab} />}<button className="btn ghost" type="button" onClick={() => { setKept(false); setOpen(true); }}>Add another child</button></>;
 
@@ -91,7 +79,6 @@ export function AddChild({ region: familyRegion, snapshot, accountTab }: { regio
       return form.value;
     });
     if (!done) return;
-    // An earlier send made the child, and this send's fields may not be the ones it stored.
     const unsure = existing && sent.current.edited;
     sent.current = null;
     track("child_added", unsure ? {} : { curriculum: province });

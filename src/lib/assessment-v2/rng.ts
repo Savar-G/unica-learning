@@ -1,6 +1,3 @@
-// Seeded order: the same seed and label always give the same order. No Math.random here.
-
-// FNV-1a: turns the seed and a label into a 32-bit start state.
 function hash(text: string): number {
   let h = 0x811c9dc5;
   for (let i = 0; i < text.length; i++) {
@@ -10,7 +7,6 @@ function hash(text: string): number {
   return h >>> 0;
 }
 
-// mulberry32
 function generator(state: number): () => number {
   let a = state;
   return () => {
@@ -21,13 +17,11 @@ function generator(state: number): () => number {
   };
 }
 
-/** Whole numbers from min to max (both included), in a sequence fixed by (seed, label). */
 export function seededInts(seed: number, label: string): (min: number, max: number) => number {
   const random = generator(hash(`${seed}:${label}`));
   return (min, max) => min + Math.floor(random() * (max - min + 1));
 }
 
-/** A copy of `items` in an order fixed by (seed, label). */
 export function seededShuffle<T>(items: readonly T[], seed: number, label: string): T[] {
   const random = generator(hash(`${seed}:${label}`));
   const out = [...items];

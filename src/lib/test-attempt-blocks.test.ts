@@ -68,7 +68,7 @@ describe("durable assessment block locks",()=>{
     expect(m.tests[0].status).toBe("completed");
     expect(m.tests[0].placement).toMatchObject({ workingLevel: null, adaptiveVersion: 2, pace: { unreliable: true } });
     const restartAt = now + 121_000;
-    expect(stateFor(await startStates(m.store, "p1", restartAt), "c1")).toEqual({ kind: "start", retake: true });
+    expect(stateFor((await startStates(m.store, "p1", restartAt))!, "c1")).toEqual({ kind: "start", retake: true });
     expect(await retakeState(m.store, "p1", "c1", restartAt)).toEqual({ kind: "open", resume: false });
     const replacement = await startTest(m.store, "p1", "c1", restartAt, { restart: false, newSeed: () => 2 });
     expect(replacement).toMatchObject({ ok: true, resumed: false });
@@ -90,7 +90,6 @@ describe("the in-memory lockBlock answers as lock_assessment_block does", ()=>{
     const row = m.tests[0];
     return m.store.lockBlock("a1", { expected: row.test.adaptive!.locked, adaptive: structuredClone(row.test.adaptive!), answers: row.answers, resumeUntil });
   };
-  /** The real next lock, as the module asks for it after the child answers a block. */
   const nextLock = (m: ReturnType<typeof family>, resumeUntil: number) => {
     const row = m.tests[0];
     return m.store.lockBlock("a1", { expected: row.test.adaptive!.locked, adaptive: lockAdaptiveBlock(restoreSession(row.test, row.answers)).adaptive!, answers: row.answers, resumeUntil });

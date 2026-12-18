@@ -1,5 +1,3 @@
-// What the harness (testing/shape-harness.ts) does not say of the three division shapes: every dividend of 2 and 3 digits
-// against plain division, which question a seed picks, how hard whole kinds of questions are, and the form of a row.
 import { SHAPES, shapeLibrary } from "./index";
 import { checkShapes } from "../testing/shape-harness";
 import { fingerprintProblem, readShapeFingerprints } from "../testing/shape-fingerprints";
@@ -9,7 +7,7 @@ import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { validateSnapshot, type SnapshotSheet } from "../bank/snapshot";
 import { repeatNotices, sheetItems } from "../build/items";
-import { answerLine, type Answer, type BookItem, type Face } from "../contract";
+import { answerLine, DIVISION_REVIEW, type Answer, type BookItem, type Face } from "../contract";
 import { pick, seedFrom } from "../hash";
 import { fitProblem, LAYOUTS, needsOf } from "../layout/templates";
 import { divisionProblem } from "../testing/division-steps";
@@ -35,7 +33,6 @@ const rowsOf = ({ dividend, divisor, form, parts }: DivisionQuestion): string[] 
   return form === "line" ? [`${dividend}÷${divisor}=${blanks}`] : [blanks, `${divisor})${dividend}`];
 };
 
-/** Every question of 2 and 3 digits by 2 to 9, as numbers. */
 const EVERY = Array.from({ length: 8 }, (_, d) => Array.from({ length: 990 }, (_, n) => [n + 10, d + 2] as const)).flat();
 
 describe("every dividend of 2 and 3 digits", () => {
@@ -65,7 +62,6 @@ describe("every dividend of 2 and 3 digits", () => {
     expect(valuesOf(divLong.solveAgain(["□R□", "6)438"])!.answer)).toBe("quotient 73, remainder 0");
   });
 
-  // The digits by plain division: what each prefix of the dividend leaves.
   const kindOf = ([dividend, divisor]: readonly [number, number]) => {
     const text = String(dividend);
     const prefixes = [...text].map((_, i) => Number(text.slice(0, i + 1)));
@@ -194,7 +190,6 @@ describe("the form of a row", () => {
 });
 
 describe("a sheet with both forms", () => {
-  /** One row in brackets on the front and one in lines on the back, four questions each. */
   const sheetOf = (shape: string, front: object, back: object): SnapshotSheet => {
     const side = (id: string, template: string, limits: object) => ({ instruction: "Divide.", template, rows: [{ id, shape, items: 3, limits }] });
     const snapshot = { format: 1, id: "forms", level: { id: "level", name: "3" }, topics: [{ id: "topic", code: "3-1", title: "Forms", sheets: ["s"] }], sheets: [{ id: "s", firstPage: 1, front: side("f", "brackets-1x3", front), back: side("b", "remainders-1x10", back) }] };
@@ -218,9 +213,7 @@ describe("a sheet with both forms", () => {
   });
 });
 
-// shapes.test.ts draws this book with the real Typst.
 describe("the example book of divisions", () => {
-  // One question of each form and size, and every fact: what a template takes decides which of them is its widest one.
   const FORMS = ["line", "bracket"] as const;
   const sizes = (form: DivisionForm) => [
     ...divFact.list!({ divisors: [2, 3, 4, 5, 6, 7, 8, 9, 10], quotient: r(0, 10), order: "mixed", form }).map((q) => ({ face: divFact.face(q), answer: divFact.answer(q) })),
@@ -235,12 +228,11 @@ describe("the example book of divisions", () => {
     const needs = questions.map((q) => needsOf(q.face, q.answer));
     return Object.fromEntries(Object.keys(needs[0] ?? {}).map((name) => [name, Math.max(...needs.map((n) => n[name]))]));
   };
-  /** The templates of the example book of facts have their own widest questions there. */
   const old = new Set(factsBook().pages.map((p) => p.template));
-  const taken = [...LAYOUTS.values()].filter((t) => !old.has(t.id)).map((t) => [t.id, t, every.filter((q) => fitProblem(t, q.face, q.answer) === null)] as const).filter(([, , questions]) => questions.length > 0);
+  const taken = [...LAYOUTS.values()].filter((t) => !old.has(t.id) && t.id !== DIVISION_REVIEW.template).map((t) => [t.id, t, every.filter((q) => fitProblem(t, q.face, q.answer) === null)] as const).filter(([, , questions]) => questions.length > 0);
 
   it("has a sheet for each template that no other example book has and that takes a division", () => {
-    expect(taken.map(([id]) => id)).toEqual(["remainders-1x10", "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3"]);
+    expect(taken.map(([id]) => id)).toEqual(["facts-2x8", "remainders-1x10", "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3"]);
     const shapesAndForms = new Set(divisionBook().items.map((i) => `${i.shape} ${(i.question as DivisionQuestion).form}`));
     expect(shapesAndForms).toEqual(new Set(["div.fact", "div.remainder", "div.long"].flatMap((id) => FORMS.map((form) => `${id} ${form}`))));
   });
@@ -266,7 +258,6 @@ describe("the question of a seed", () => {
 });
 
 describe("the difficulty of a long division", () => {
-  // Each range holds all questions of its kind, so this says it of any limits inside them.
   const range = (change: Partial<DivLongLimits>) => divLong.difficultyRange({ ...LONG, ...change });
   it("rises with each digit of the quotient, then with a zero in it", () => {
     const kinds = [1, 2, 3].flatMap((n) => [range({ quotientDigits: r(n, n), zeroInside: "never", zeroAtEnd: "never" }), ...(n > 1 ? [range({ quotientDigits: r(n, n), zeroAtEnd: "only" })] : [])]);

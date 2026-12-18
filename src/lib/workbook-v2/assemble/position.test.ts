@@ -8,7 +8,6 @@ import { levelOrder, NUDGE_AFTER_FAILS, position, type ChildPosition, type Issue
 const bank = validateSnapshot(structuredClone(rawSnapshot));
 if (!bank.ok) throw new Error(bank.problems.join("\n"));
 const SNAPSHOT = bank.snapshot;
-/** The five invented sheets of the level, in topic order. */
 const [A, B, C, D, E] = levelOrder(SNAPSHOT).map((s) => s.id);
 const PAGES = new Map(levelOrder(SNAPSHOT).map((s) => [s.id, [s.firstPage, s.firstPage + 1] as [number, number]]));
 
@@ -41,7 +40,6 @@ describe("the queue of a child", () => {
 
   it("follows topic-and-sheet order rather than page numbers, including startSheetId", () => {
     const raw = structuredClone(rawSnapshot);
-    // Two topics whose declared order (topic-8 then topic-7, with sheets reversed inside topic-8) differs from firstPage (121..129).
     raw.topics = [
       { id: "topic-8", code: "2-8", title: "Later pages first", sheets: [E, D] },
       { id: "topic-7", code: "2-7", title: "Number facts", sheets: [A, B, C] },
@@ -66,10 +64,6 @@ describe("the queue of a child", () => {
 type Latest = "mastered" | "repeat" | "unknown" | "unmarked";
 type Coverage = "under half" | "half or more";
 
-/**
- * The state grid. The sheet A has its latest attempt in a book of two sheets (4 pages); 1 page scanned is under half, 2
- * are half. With "after an unscanned repeat", attempt 1 of A had no result and A was issued again in book 2.
- */
 describe.each<[Latest, Coverage, boolean, string]>([
   ["mastered", "under half", false, "done"],
   ["mastered", "half or more", false, "done"],
@@ -133,7 +127,6 @@ describe("the rules over several books", () => {
     const p = placed(issued, [], [result(1, A, 1, "repeat")]);
     expect(p.queue.filter((q) => q.sheetId === A)).toEqual([]);
     expect(p.assumedPassed).toContainEqual({ sheetId: A, attempt: 2, bookId: "book-2" });
-    // By contrast, when attempt 2 was issued for a fail (not unscanned), an unmarked attempt 2 in an unscanned book still gets its one unscanned repeat.
     const afterFail = placed([issue(1, A, 1, "new"), issue(1, B, 1, "new"), issue(2, A, 2, "repeat"), issue(2, C, 1, "new")], [], [result(1, A, 1, "repeat")]);
     expect(afterFail.queue.filter((q) => q.sheetId === A)).toEqual([{ sheetId: A, attempt: 3, reason: "unscanned" }]);
   });
@@ -163,10 +156,10 @@ describe("a history that cannot be right", () => {
     ["a child id with a space", () => position({ childId: "a b" }, [], [], [], SNAPSHOT), /child id/],
     ["an unknown sheet", () => position({ childId: "c" }, [issue(1, "no-sheet", 1)], [], [], SNAPSHOT), /"no-sheet", attempt 1: the level has no such sheet/],
     ["an attempt of 0", () => position({ childId: "c" }, [issue(1, A, 0)], [], [], SNAPSHOT), /attempt must be a whole number, 1 or more/],
-    ["an unknown issue reason", () => position({ childId: "c" }, [issue(1, A, 1, "manual" as QueueReason)], [], [], SNAPSHOT), /reason must be new, repeat or unscanned/],
+    ["an unknown issue reason", () => position({ childId: "c" }, [issue(1, A, 1, "manual" as QueueReason)], [], [], SNAPSHOT), /reason must be new, repeat, unscanned or practice/],
     ["attempt 1 issued as unscanned", () => position({ childId: "c" }, [issue(1, A, 1, "unscanned")], [], [], SNAPSHOT), /attempt 1 cannot have reason "unscanned"/],
-    ["attempt 2 issued without a reason", () => position({ childId: "c" }, [issue(1, A, 1, "new"), issue(2, A, 2)], [], [], SNAPSHOT), /attempt 2 must have reason "repeat" or "unscanned"/],
-    ["attempt 2 issued as new", () => position({ childId: "c" }, [issue(1, A, 1, "new"), issue(2, A, 2, "new")], [], [], SNAPSHOT), /attempt 2 must have reason "repeat" or "unscanned"/],
+    ["attempt 2 issued without a reason", () => position({ childId: "c" }, [issue(1, A, 1, "new"), issue(2, A, 2)], [], [], SNAPSHOT), /attempt 2 must have reason "repeat", "unscanned" or "practice"/],
+    ["attempt 2 issued as new", () => position({ childId: "c" }, [issue(1, A, 1, "new"), issue(2, A, 2, "new")], [], [], SNAPSHOT), /attempt 2 must have reason "repeat", "unscanned" or "practice"/],
     ["a sheet missing attempt 1", () => position({ childId: "c" }, [issue(2, A, 2, "unscanned")], [], [], SNAPSHOT), /attempts must start at 1 with no gaps/],
     ["a sheet with a gap in attempts", () => position({ childId: "c" }, [issue(1, A, 1, "new"), issue(3, A, 3, "repeat")], [], [], SNAPSHOT), /attempts must start at 1 with no gaps/],
     ["an attempt issued twice", () => position({ childId: "c" }, [issue(1, A, 1), issue(2, A, 1)], [], [], SNAPSHOT), /issued more than once/],
@@ -184,7 +177,6 @@ describe("a history that cannot be right", () => {
   });
 });
 
-/** Random histories of up to 4 books: which sheets each book issues next from the queue, its scans and its results. */
 const histories = fc.array(fc.record({
   take: fc.integer({ min: 1, max: 3 }),
   scanned: fc.array(fc.boolean(), { minLength: 6, maxLength: 6 }),
@@ -209,7 +201,6 @@ describe("properties of every history", () => {
       expect(ids.filter((id) => p.done.includes(id))).toEqual([]);
       const firstNew = p.queue.findIndex((q) => q.reason === "new");
       if (firstNew >= 0) expect(p.queue.slice(firstNew).every((q) => q.reason === "new")).toBe(true);
-      // A sheet repeats for an unscanned book at most once.
       for (const id of new Set(issued.map((s) => s.sheetId))) {
         const noResult = issued.filter((s) => s.sheetId === id && !results.some((r) => r.sheetId === id && r.attempt === s.attempt && r.result !== "unknown"));
         expect(noResult.length).toBeLessThanOrEqual(2);

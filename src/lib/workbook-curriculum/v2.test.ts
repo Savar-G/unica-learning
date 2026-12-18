@@ -18,7 +18,6 @@ import { LEVEL_REWRITES } from "./house-templates";
 const read = (name: string) => readFileSync(`data/curriculum/${name}`, "utf8");
 const raw = parseStepProgressions;
 const active = raw(JSON.parse(read("step-progressions-k9.json")));
-// The raw v2 deliberately fails admission. Read it only as the known data shape for patch replay.
 const original = JSON.parse(read("step-progressions-k9.v2.original.json")) as typeof active;
 const originalCounts = new Map(original.steps.map(s => [`${s.skill}#${s.number}`, s.templates!.length]));
 const BC = curriculumFor("bc")!;
@@ -52,7 +51,6 @@ describe("v2 data and answer contracts", () => {
   it("replays every recorded change and keeps all template positions with easy and hard coverage", () => {
     const patches = JSON.parse(read("author-changes.json")) as { skill: string; step: number; template: number | null; path: string[]; before: unknown; after: unknown; why: string; kind?: "quality-fallback" | "wording-rewrite" | "level-wording" | "page-instruction"; level?: number; beforeAbsent?: boolean; afterAbsent?: boolean }[];
     for (const patch of patches) {
-      // Page instructions belong to generated content, outside Cedric's raw template data.
       if (patch.kind === "page-instruction") {
         expect(patch.level).toBe(4);
         expect(patch.path).toEqual(["subtitle"]);

@@ -13,7 +13,6 @@ import { toJson } from "@/lib/database";
 
 export const maxDuration = 300;
 
-/** Lightweight, read only polling. Do not load a draft, frame, image, solve ledger or audit history here. */
 export async function GET(request: Request, ctx: RouteContext<"/api/admin/workbooks/runs/[id]/edit">) {
   const headers = { "Cache-Control": "private, no-store", "Vary": "Cookie" };
   const signal = AbortSignal.any([request.signal, AbortSignal.timeout(8_000)]);

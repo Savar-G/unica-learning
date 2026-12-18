@@ -4,7 +4,6 @@ import { parseWorkspaceUsage, UNICA_WORKSPACE_ID, type WorkspacePeriod, type Wor
 export const WORKSPACE_QUERY_URL = "https://openrouter.ai/api/v1/analytics/query";
 export const WORKSPACE_DEADLINE_MS = 5_000;
 
-/** Three concurrent, uncached reads under one deadline, including response bodies. Never returns partial totals. */
 export async function readWorkspaceUsage(
   period: WorkspacePeriod,
   env: Readonly<Record<string, string | undefined>> = process.env,

@@ -1,9 +1,3 @@
-// The real work reviewer (#68): a vision model through the AI client (#183, OpenRouter), with structured output. Server
-// only, and only with an API key.
-// What it sends: for a review, the question, the question's level, the right answer, the child's answer, the mark, the
-// known mistake the answer matches, the typed working and the drawing (PNG); for the report text, the report's facts
-// (reportFacts in the assessment core: the levels, the areas, the number facts, the work questions and sure comments) with
-// "{name}" for the child. Never a name, an email, a postal code or an account id.
 import type { AiClient, AiPart } from "@/lib/ai-client";
 import { REPORT_TEXT_NAME, reportFacts, type ReviewResult } from "@/lib/assessment";
 import type { ReviewInput, WorkReviewer } from "@/lib/work-review";
@@ -59,7 +53,6 @@ Rules:
 const LEVEL = (level: number) => (level === 0 ? "kindergarten" : `grade ${level}`);
 const KINDS: readonly ReviewResult["kind"][] = ["slip", "misunderstanding", "none"];
 
-/** The review request's content: the facts, with the child's typed working in tags, then the drawing. */
 function reviewContent(input: ReviewInput): AiPart[] {
   const facts = [
     `Question: ${input.prompt}`,
@@ -76,7 +69,6 @@ function reviewContent(input: ReviewInput): AiPart[] {
 
 const isObject = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The review from the output, or an error when the output does not have the review's shape. */
 function reviewResult(out: unknown): ReviewResult {
   if (!isObject(out)) throw new Error("the review output is not an object");
   const { error_type, kind, comment, confidence } = out;

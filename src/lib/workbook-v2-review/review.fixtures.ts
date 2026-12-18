@@ -1,6 +1,3 @@
-// The synthetic topic of the sheet review (fixtures/synthetic-review-topic.json: an invented level "99" with three
-// invented sheets, one of columns, one of bar models and one of word problems), imported into the memory bank, with
-// the memory comment store, the memory render cache, the fake renderer and a stepping clock: every seam of the page.
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
@@ -25,7 +22,6 @@ export type ReviewWorld = SheetReviewDeps & {
   opened: number;
 };
 
-/** A fresh world with the synthetic topic imported. The clock moves 1 ms each time it is read. */
 export async function reviewWorld(): Promise<ReviewWorld> {
   const bank = memoryBankStore();
   const imported = await importDraft(syntheticTopic(), bank);
@@ -46,10 +42,6 @@ export async function reviewWorld(): Promise<ReviewWorld> {
   return world;
 }
 
-/**
- * Changes every word problem of the synthetic level as a new revision of each question only: the sheets that draw them
- * keep their revision, as after an edit of the draft and an import.
- */
 export async function editQuestions(store: BankStore, change: (question: QuestionRow) => void): Promise<void> {
   const rows = await store.readLevel(SYNTH_LEVEL);
   if (!rows.level) throw new Error(`no level ${SYNTH_LEVEL}`);
@@ -62,7 +54,6 @@ export async function editQuestions(store: BankStore, change: (question: Questio
   if (!written.ok) throw new Error(written.problem);
 }
 
-/** Adds "Today" before the first phrasing of a question, as the reviewer of round 1 did. */
 export const addToday = (question: QuestionRow): void => {
   (question.phrasings[0] as { tokens: { word: string }[] }).tokens.unshift({ word: "Today" });
 };

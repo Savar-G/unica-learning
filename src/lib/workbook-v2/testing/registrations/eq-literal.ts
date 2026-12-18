@@ -24,7 +24,6 @@ fixtures.set(cancellation, { value: "0", printed: "x + c = c" });
 fixtures.set("x-c=c", { value: "2c", printed: "x - c = c" });
 fixtures.set(division, { value: "b+24", printed: "(x - b)/3 = 8" });
 fixtures.set("(x+b)/3=8", { value: "-b+24", printed: "(x + b)/3 = 8" });
-// Every offset equation with letters on both sides: x + o = r and x - o = r. Collected in the order a, b, c.
 const collected = (coefficients: Record<string, number>) => ["a", "b", "c"].filter(label => coefficients[label]).map((label, i) => {
   const size = Math.abs(coefficients[label]);
   return (coefficients[label] < 0 ? "-" : i > 0 ? "+" : "") + (size === 1 ? "" : String(size)) + label;

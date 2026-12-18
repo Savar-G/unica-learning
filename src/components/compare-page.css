@@ -1,17 +1,11 @@
-/* /compare (D-114) on the warm look. The at-a-glance table reuses the home check table (src/ds/styles/compare.css).
-   One-by-one blocks: title and summary on the left, three soft cards on the right (good at, harder, with Unica);
-   ours has the accent-soft tint and the gradient bar. Under 900px they stack. */
 .cmpp { padding: clamp(48px, 8vw, 104px) var(--pad-x) clamp(56px, 8vw, 112px); }
 .cmpp-head h1 { margin: 18px 0 22px; max-width: 20ch; font-size: clamp(38px, 5.4vw, 68px); line-height: 1.04; }
-/* The highlighter stroke of <Highlight>, but "How Unica Learning compares" is too long for its one-line mark on phones, so it wraps line by line. */
 .cmpp-hl { background: linear-gradient(transparent 58%, var(--sun) 58%, var(--sun) 92%, transparent 92%); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
 .cmpp-head .lead { margin: 0; max-width: 60ch; font-size: clamp(17px, 1.4vw, 20px); }
 
 .cmpp-part { margin-top: clamp(56px, 8vw, 96px); }
-/* Section labels are h2s for the outline but look like the home table's mono kicker. */
 .cmpp h2.cmp-kicker { margin: 0 0 18px; font: 400 12.5px/1.3 var(--mono); letter-spacing: 0.04em; }
 .cmpp-src { margin: 10px 0 0; font: 400 12px/1.5 var(--mono); color: var(--ink-2); }
-/* A start link right after the table, with the sample report beside it, so the reader need not scroll to the end. */
 .cmpp-next { display: flex; flex-wrap: wrap; align-items: center; gap: 14px 22px; margin-top: 28px; }
 .cmpp-next > a:last-child { font-weight: 500; color: var(--ink); text-underline-offset: 4px; }
 
@@ -32,9 +26,6 @@
 .cmpp-end { margin-top: clamp(56px, 8vw, 96px); display: grid; justify-items: start; gap: 18px; }
 .cmpp-end h2 { margin: 0; max-width: 22ch; font-size: clamp(28px, 3.6vw, 44px); }
 .cmpp-end p { margin: 0 0 8px; max-width: 46ch; color: var(--ink-2); }
-
-/* No section knots here, so Motion's pencil thread has nothing to join: hide its stray tip. */
-.cmpp > .thread { display: none; }
 
 @media (max-width: 899px) {
   .cmpp-one { grid-template-columns: 1fr; gap: 22px; padding: 36px 0; }

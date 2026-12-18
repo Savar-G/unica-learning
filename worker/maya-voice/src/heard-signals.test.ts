@@ -13,7 +13,6 @@ const frame = (amplitude: number, ms = 20) => {
   return new AudioFrame(new Int16Array(samples).fill(amplitude), 16_000, 1, samples);
 };
 
-/** A detector whose events the test sends. */
 function fakeVad() {
   const queue: VADEvent[] = [];
   let wake: (() => void) | null = null;
@@ -80,14 +79,12 @@ describe("the signals of a final transcript (worker log only)", () => {
     signals.frame(frame(300));
     await v.send(VADEventType.START_OF_SPEECH, 60, true);
     await v.send(VADEventType.INFERENCE_DONE, 250, true);
-    // The final comes while the detector still hears the segment: 250 ms now, the rest at the next final.
     const first = signals.final([heard("yes", 0.8)]);
     expect(first.vadSpeechMs).toBe(250);
     expect(first.peakDbfs).toBeGreaterThan(-41);
     expect(first.peakDbfs).toBeLessThan(-40);
     await v.send(VADEventType.END_OF_SPEECH, 400, false);
     expect(signals.final([heard("six", 0.8)]).vadSpeechMs).toBe(150);
-    // Nothing heard since: nothing counted, and no sound.
     expect(signals.final([heard("no", 0.8)])).toMatchObject({ vadSpeechMs: 0, peakDbfs: -120 });
   });
 
@@ -121,13 +118,11 @@ describe("the prepare signal (V2b)", () => {
   it("gives the newest partial as it came, once at the end of speech, and again only for different words", () => {
     const { p, sent, at } = signal();
     p.partial("twelve minus");
-    // Before the end of speech: no hint.
     expect(sent).toEqual([]);
     p.partial("Twelve minus eight is four");
     at(1200);
     p.speechEnd(1200);
     expect(sent).toEqual(["Twelve minus eight is four"]);
-    // Case, spaces and punctuation are not new words.
     p.partial("twelve  minus eight, is four.");
     expect(sent).toHaveLength(1);
     p.partial("twelve minus eight is four apples");
@@ -186,14 +181,11 @@ describe("the detector's own end of speech (the hold's check, 2026-11-13)", () =
     await v.send(VADEventType.START_OF_SPEECH, 60, true);
     await v.send(VADEventType.INFERENCE_DONE, 900, true);
     expect(signals.speechEndAt).toBeNull();
-    // The detector reports the end after 250 ms of silence: the child stopped at 9750.
     await v.send(VADEventType.END_OF_SPEECH, 900, false, 250);
     expect(signals.speechEndAt).toBe(9750);
-    // The speech-to-text holds the turn: the end stays the same however long it waits.
     now = 13_500;
     await v.send(VADEventType.INFERENCE_DONE, 0, false);
     expect(signals.speechEndAt).toBe(9750);
-    // A final starts a new window.
     signals.final([heard("then it's 24", 0.9)]);
     expect(signals.speechEndAt).toBeNull();
   });
@@ -223,7 +215,6 @@ describe("the worker's own detector (V2, 2026-11-13)", () => {
     expect(own).not.toBe(session);
     expect(own).toBeInstanceOf(inference.VAD);
     expect(own.minSilenceDuration).toBe(300);
-    // LiveKit Agents 1.9.5's own default, which the session keeps for its interruptions.
     expect(session.minSilenceDuration).toBe(250);
   });
 
@@ -245,7 +236,6 @@ describe("the worker's own detector (V2, 2026-11-13)", () => {
     now = 20_400;
     signals.frame(frame(3000));
     now = 20_420;
-    // Below the level: a quiet room after the child stopped.
     signals.frame(frame(50));
     await v.send(VADEventType.START_OF_SPEECH, 60, true);
     now = 20_700;
@@ -264,7 +254,6 @@ describe("the one rule that drops a final transcript (silentFinal)", () => {
   });
 
   it("keeps a quiet real answer: any detector speech, however low the level", () => {
-    // "six" said softly: 120 ms of detector speech at a low level.
     expect(silentFinal({ vadSpeechMs: 120, peakDbfs: -60 }, LIMIT)).toBe(false);
   });
 
@@ -284,7 +273,6 @@ describe("the one rule that drops a final transcript (silentFinal)", () => {
     for (let i = 0; i < 10; i++) signals.frame(frame(0));
     await v.send(VADEventType.INFERENCE_DONE, 0, false);
     expect(signals.quiet(LIMIT)).toBe(true);
-    // A quiet real "six": the detector hears it, so the window is no longer quiet, and its final is kept.
     signals.frame(frame(20));
     await v.send(VADEventType.START_OF_SPEECH, 60, true);
     await v.send(VADEventType.INFERENCE_DONE, 120, true);

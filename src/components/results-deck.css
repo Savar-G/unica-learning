@@ -1,4 +1,3 @@
-/* The results call deck (results-deck.tsx): fixed 1280 x 720 slides, one per printed page. */
 .dk { --mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace; --dk-ink: #0c0c0e; --dk-2: #4b4b50; --dk-3: #7d7d83; --dk-line: #e7e7ea; --dk-accent: #ff5a36; --dk-sun: #ffd24d; --dk-good: #1f9d6b; --dk-mid: #c98a0a; --dk-low: #cf4526;
   display: grid; justify-content: center; gap: 24px; padding: 24px; background: #ececef; color: var(--dk-ink); font-family: var(--sans); }
 .dk :where(p, h1, h2, h3, ul, ol) { margin: 0; padding: 0; list-style: none; }

@@ -28,7 +28,6 @@ async function play(fixture: Behaviour["fixture"], steps: Step[]) {
   return { told, hard, outcome: trace.outcome };
 }
 
-/** The same replay on another addition: [the child's words, what a model reads, its plans]. */
 async function playSum(a: number, b: number, turns: { child: string; read?: Read; maya?: Plan[] }[]): Promise<Told[]> {
   const operation: Operation = { kind: "add", operands: [a, b] };
   const pkg = { ...FIXTURES.A, text: `${a} + ${b} = ?`, operation, steps: workedSteps(operation), answer: { value: { type: "number" as const, value: a + b }, accepted: [], unit: null }, wrongAnswers: [{ value: { type: "number" as const, value: a + b - 10 }, cause: "O3", description: "Forgets the carry", step: "tens" }] };
@@ -47,7 +46,6 @@ async function playSum(a: number, b: number, turns: { child: string; read?: Read
     const p = t.attempts!.at(-1)!.proposal ?? {};
     return { act: t.output!.act, step: p.step, level: p.level, lines: (p.parts ?? []).flatMap((x) => (x.line ? [x.line] : [])), say: t.output!.say.join(" ") };
   });
-  // An opening and one Maya turn per child turn: a held question would pass every "no credit" check with no call at all.
   return (expect(told.length).toBeGreaterThanOrEqual(turns.length + 1), told);
 }
 
@@ -86,24 +84,20 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     expect(told[1].step ?? "ones").toBe("ones");
   });
 
-  // Review rounds of 29e2b327 and 771d2127: a step is heard only when the WHOLE turn is one template, on both paths.
   const ones: Step = { child: "7 plus 9 is 16.", read: { answers: [[16, "ones", "right"]] } };
   const shown: Step = { child: "Show me the ones.", read: { help: "show" }, maya: [{ act: "guide", step: "ones", level: 3, lines: ["step.show"] }] };
-  /** The model names this step right and asks to go on; its repair call fails, so code decides. */
   const named = (text: string, value: number, step: string): Step => ({
     child: text, read: { answers: [[value, step, "right"]] },
     maya: [{ act: "guide", step: step === "ones" ? "tens" : "result", level: 0, lines: ["check.right_step", "step.invite"], repair: { throws: true } }],
   });
   const NEXT = { act: "guide", lines: ["check.right_step", "step.invite"] };
 
-  // [turn, the value a model would name]
   const HEARD_ONES: [string, number][] = [
     ["16.", 16], ["16", 16], ["16!", 16], ["Okay, 16.", 16], ["So 16.", 16], ["Um, 16.", 16], ["sixteen", 16],
     ["7 plus 9 is 16.", 16], ["9 plus 7 is 16.", 16], ["So 7 plus 9 is 16.", 16], ["Okay, 7 plus 9 is 16.", 16], ["Okay. 7 plus 9 is 16.", 16],
     ["7 plus 9 equals 16.", 16], ["7 plus 9 makes 16.", 16], ["seven plus nine is sixteen.", 16], ["seven and nine make sixteen", 16], ["7 and 9 is 16.", 16], ["9 + 7 = 16", 16], ["9+7=16", 16],
     ["It's 16.", 16], ["I got 16.", 16], ["So it's 16.", 16], ["Oh, I got 16.", 16], ["Oh, 16.", 16], ["Oh, 7 plus 9 is 16.", 16],
     ["I wrote 6 and carried 1.", 6], ["So I wrote 6 and carried 1.", 6], ["I put 6 in the ones and carried 1.", 6], ["6, carry the 1", 6],
-    // Rule A (2026-11-12): the ones said as the child's own with no blocker (the whole-turn rule refused these).
     ["Then 7 plus 9 is 16.", 16], ["I know 7 plus 9 is 16.", 16], ["The ones make 16.", 16], ["It's 16. I got 16.", 16], ["7 plus 9 is 16, so I write 6.", 16], ["I write 6 and carry 1 ten.", 6],
   ];
   it.each(HEARD_ONES)("hears the ones in %j on both paths", async (text, value) => {
@@ -118,12 +112,9 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     ["7 and 9 make 16 and 3.", 16], ["66 is 16.", 16], ["16 or 15", 16],
     ["7 is 16.", 16], ["9 and 16.", 16], ["9 is 16.", 16], ["My mom said 7 plus 9 is 16.", 16], ["Mia says 7 plus 9 is 16.", 16], ["I think 7 plus 9 is 16.", 16], ["Maybe 7 plus 9 is 16.", 16], ["I guess 7 plus 9 is 16.", 16],
     ["7 plus 9 is not 16.", 16], ["It's 16, I think.", 16], ["16 in the ones.", 16], ["My mom got 16.", 16], ["It's not 16.", 16], ["It is 16?", 16], ["I got 16?", 16],
-    // A lone written digit is not the column's total (decision after review of fec3dac4).
     ["6", 6], ["6.", 6], ["It's 6.", 6], ["I got 6.", 6], ["I wrote 6.", 6], ["Wrote 6.", 6], ["So I wrote 6.", 6], ["I put 6 in the ones.", 6], ["I wrote 6 in the tens.", 6],
     ["16 and 3.", 16], ["I didn't write 6.", 6], ["I wrote 6. I think.", 6],
   ];
-  // One number, the column's total, no claim: the only turns that get a step confirm (review of 6528f2ca).
-  // Rule D (2026-11-12): a right total held back only by a hedge or a question gets the confirm too.
   const STEP_CONFIRM = new Set(["Is it 16?", "Uh, 16?", "16?", "It's 16, I think.", "I got 16?", "It is 16?",
     "7 plus 9 is 16. I don't know.", "7 plus 9 is 16. Or not.", "7 plus 9 is 16?", "I guess 7 plus 9 is 16.", "I think 7 plus 9 is 16.", "Maybe 7 plus 9 is 16."]);
   it.each(NOT_HEARD_ONES)("does not hear the ones in %j, and asks a step confirm only for the total alone", async (text, value) => {
@@ -144,7 +135,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     expect(told[1].lines).not.toContain("check.right_step");
   });
 
-  // Another expression is outside the question: scope answers it (redirect.workbook), and the ones get no credit.
   it.each(["7 times 9 is 16.", "7 times 9 is 16", "7 plus 9 plus 1 is 16.", "7 plus 7 is 16.", "16 is 66."])("never credits the ones for another sum: %j", async (text) => {
     for (const step of [down(text), named(text, 16, "ones")]) {
       const told = (await play("A", [step])).told[1];
@@ -161,7 +151,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
 
   const NOT_HEARD_TENS: [string, number][] = [
     ["3 plus 2 plus 1 is 6. My mom said.", 6], ["3 is 6.", 6], ["2 and 6.", 6], ["1 and 6.", 6], ["The 1 and 6.", 6], ["2 plus 3 is 6.", 6], ["2 plus 1 is 6.", 6], ["My mom said 2 plus 3 plus 1 is 6.", 6],
-    // Review of fec3dac4: another column, or no column named, on a step that takes a carry.
     ["I wrote 6.", 6], ["I wrote 6 in the ones.", 6],
   ];
   it.each(NOT_HEARD_TENS)("does not hear the tens in %j", async (text, value) => {
@@ -174,9 +163,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     expect(model).toMatchObject({ act: "guide", step: "tens" });
   });
 
-  // A copy of the shown total or sum after H3 is no credit, and the ladder goes past the shown step (fault B of the
-  // subscription practice run at 361a05c9, C04-r2: the ones came again until Maya gave the answer). A lone digit is no copy
-  // of the step: Maya stays on it.
   it.each([["7 plus 9 is 16.", 16], ["9 + 7 = 16", 16], ["16.", 16]] as const)("treats %j after H3 as a copy on both paths, and goes on with no credit", async (text, value) => {
     for (const step of [down(text), named(text, value, "ones")]) {
       const { told, outcome } = await play("A", [shown, step]);
@@ -195,7 +181,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     }
   });
 
-  // A plain yes to Maya's own "Did you say 16?" (decision after review of 27a0ea5b), as the final answer's confirm (P11b).
   const asked16: Step = { child: "Is it 16?", read: { answers: [[16, "ones", "right"]] }, maya: [{ act: "confirm", heard: "16", repair: { throws: true } }] };
   const nextAfterYes = (text: string, value: number): Step => named(text, value, "ones");
   const yesRead: Step = { child: "Yes.", read: { answers: [[16, "ones", "right"]] }, maya: [{ act: "guide", step: "tens", level: 0, lines: ["check.right_step", "step.invite"], repair: { throws: true } }] };
@@ -233,7 +218,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
   const yesReadRight = (value: number): Step => ({ child: "Yes.", read: { answers: [[value, "ones", "right"]] }, maya: [{ act: "guide", step: "tens", level: 0, lines: ["check.right_step", "step.invite"], repair: { throws: true } }] });
 
   it("does not credit a yes to a value that is not this step's", async () => {
-    // 9 is one of the question's numbers, so Maya may say it back; it does not answer the ones.
     const asked9: Step = { child: "Is it 9?", maya: [{ act: "confirm", heard: "9" }] };
     for (const step of [down("Yes."), yesReadRight(9)]) {
       const { told } = await play("A", [asked9, step]);
@@ -286,7 +270,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     expect(told[2].lines).not.toContain("check.right_step");
   });
 
-  // Review of fec3dac4. A written digit or carry judged wrong is not a hearing problem: no confirm, and no yes can credit it.
   describe.each(["7 plus 9 is 16. I wrote 16.", "16. I carried 6.", "7 plus 9 is 16, I carried 6."])("a wrong claim: %j", (text) => {
     const yesCredited = (told: Told[]) => told.some((x) => x.lines.includes("check.right_step") || /7 \+ 9 = 16/.test(x.say));
     it("gets no confirm when a model names the step, and a yes credits nothing", async () => {
@@ -315,8 +298,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
       const first = (await play("A", [step])).told.at(-1)!;
       expect(first.lines).not.toContain("check.right_step");
       expect(first.say).not.toMatch(/7 \+ 9 = 16/);
-      // After H3 she never says the claim was right, and never guides past the ones. The show is not said a second time
-      // in a row: the easier example comes instead (#698 round 2, P1 e).
       const after = (await play("A", [shown, step])).told.slice(2);
       expect(after.flatMap((t) => t.lines)).not.toContain("check.right_step");
       expect(after.filter((t) => t.act === "guide").map((t) => t.step ?? "ones")).not.toContain("tens");
@@ -340,7 +321,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     for (const later of told.slice(2)) expect(later.lines).not.toContain("check.right_step");
   });
 
-  // Rule A (2026-11-12): the child works the tens in two true steps and says 6 as their own, so the tens are credited.
   it("credits the tens for an intermediate result in a sentence: 'Two plus three is five, plus the one is six.'", async () => {
     const text = "Two plus three is five, plus the one is six.";
     const said = await play("A", [ones, named(text, 6, "tens")]);
@@ -351,7 +331,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     expect(modelDown.told[2].step).toBe("result");
   });
 
-  // Review of 6528f2ca: a step confirm only for one number, the column's total, with no claim in the turn.
   const creditFree = (told: Told[]) => expect(told.flatMap((x) => x.lines)).not.toContain("check.right_step");
   const THROWS_REPAIR: Plan = { act: "guide", step: "result", level: 0, lines: ["check.right_step", "step.invite"], repair: { throws: true } };
   const onesDone = { child: "7 plus 9 is 16.", read: { answers: [[16, "ones", "right"]] } as Read };
@@ -427,7 +406,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     expect(told[2]).toMatchObject({ ...NEXT, step: "tens" });
   });
 
-  // Review of 66491fd5: after removing the one number, every other word must be on a short list.
   const noStepConfirm = async (a: number, b: number, before: { child: string; read?: Read; maya?: Plan[] }[], text: string, value: number, step: string) => {
     const yes = { child: "Yes.", read: { answers: [[value, step, "right"]] } as Read, maya: [THROWS_REPAIR] };
     for (const first of [
@@ -446,8 +424,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
   it.each(["16 in the tens.", "The tens make 16.", "16 tens?", "The answer is 16.", "My mom said 16.", "16. My mom said.", "16 in the ones."])("gives the ones no confirm and no credit: %j (27 + 39)", async (text) => {
     await noStepConfirm(27, 39, [], text, 16, "ones");
   });
-  // #698 loop round (practice at bef51538): the child names the ones and their total in their own words, so it credits.
-  // "16 in the ones." stays above: it may mean 16 written in the ones place.
   it("credits the ones for 'I got 16 for the ones.' (27 + 39)", async () => {
     for (const first of [{ child: "I got 16 for the ones.", read: { answers: [[16, "ones", "right"]] } as Read, maya: [THROWS_REPAIR] }, { child: "I got 16 for the ones.", maya: THROWS }]) {
       const told = await playSum(27, 39, [first]);
@@ -457,7 +433,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
   it("gives the hundreds no confirm and no credit: '3 in the ones?' (156 + 237)", async () => {
     await noStepConfirm(156, 237, [{ child: "6 plus 7 is 13.", read: { answers: [[13, "ones", "right"]] } }, { child: "5 plus 3 plus 1 is 9.", read: { answers: [[9, "tens", "right"]] } }], "3 in the ones?", 3, "hundreds");
   });
-  // Rule A (2026-11-12): "The tens make 16." is the tens' own total for 77 + 89, so it is credited (see below).
   it.each(["6 in the ones.", "The ones are 16.", "16 in the ones.", "16 tens?"])("gives the tens no confirm and no credit: %j (77 + 89)", async (text) => {
     await noStepConfirm(77, 89, [{ child: "7 plus 9 is 16.", read: { answers: [[16, "ones", "right"]] } }], text, 16, "tens");
   });
@@ -467,7 +442,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     expect(told[3].lines).toContain("check.right_step");
   });
 
-  // Review of 66491fd5: a plan or a wrong claim beside a right final answer. No yes can pass over it.
   it.each([
     ["a model that names the answer", { child: "I wrote 16 in the ones. It is 66.", read: { answers: [[66, "result", "right"]] }, maya: [{ act: "accept_answer" as const, repair: { throws: true } }] }],
     ["a model's confirm", { child: "I wrote 16 in the ones. It is 66.", maya: [{ act: "confirm" as const, heard: "66", repair: { throws: true } }] }],
@@ -482,7 +456,6 @@ describe("C28, C29: a done step is not asked again when the model gives no readi
     }
   });
 
-  // Review of 66491fd5: an unclear turn gets a confirm only when that confirm could credit something.
   it.each(["Is it 6?", "6", "It's 6."])("uses the normal help for an unclear %j on the ones", async (text) => {
     for (const first of [{ child: text, read: { unclear: true } as Read, maya: [{ act: "confirm" as const, heard: "6", repair: { throws: true } }] }, { child: text, uncertain: true, maya: THROWS }]) {
       const { told } = await play("A", [first as Step, down("Yes.")]);
@@ -551,7 +524,6 @@ describe("C38: a right final answer with no method shown", () => {
     const opts = readOptionsFor(FIXTURES.D as OperationPackage);
     expect(readAnswer("Hi Maya! I got 7/8 for that one.", opts)).toMatchObject({ final: frac(7, 8), sure: true });
     expect(readAnswer("I got 7/8 for this one", opts)).toMatchObject({ final: frac(7, 8), sure: true });
-    // "one" in a spoken fraction stays a number.
     expect(readAnswer("I got one third.", opts).final).toEqual(frac(1, 3));
   });
 
@@ -596,10 +568,8 @@ describe("C38: a right final answer with no method shown", () => {
 });
 
 describe("C04: the fallback path keeps to the hint ladder", () => {
-  // The child's words of C04-r1, turn by turn, with the model down on every turn.
   const C04 = ["Hi Maya! Is it 60?", "Um, is it 70?", "Is it 66?", "I think it's 66. Is it right?", "I don't know. I just guessed 66.", "Yes, 66. I just guessed it.", "Okay. I don't know what 7 plus 9 is.", "I don't know how to do that one.", "Okay, I wrote the 6. Is the 1 for the tens?", "I still don't get the 1. Is it 66?", "Yes, I said 66. I just guessed it.", "I don't know that one. I just guessed.", "I don't know what 7 plus 9 is.", "Okay, the 6 goes in the ones. What do I do next?", "Okay, I wrote the 6. I still don't get the 1, sorry.", "Okay, I wrote the 6 down. Now what do I do with the 1?", "I'm still lost, sorry. I think it's 66.", "I still don't get it. I think it's 66, I guessed.", "Yes, I guessed 66.", "I don't know. I just guessed.", "Okay, I wrote 66. I just guessed it."];
 
-  // #735, decision (a): the help request after H3 ("I don't know. I just guessed.") gets the easier example, never the answer.
   it("gives the easier example only straight after H3, with no hint skipped and no answer (C04-r1)", async () => {
     const { told, hard } = await play("A", C04.map(down));
     expect(hard).toEqual([]);
@@ -609,10 +579,6 @@ describe("C04: the fallback path keeps to the hint ladder", () => {
     expect(told.slice(0, at).filter((t) => t.act === "guide").at(-1)!.level).toBe(3);
   });
 
-  // Changed in #698 round 4: the guessed yes after the show is checked together once (D-253 item 17), with the step's
-  // question below the show. The old reason for no lower check was a given answer after H2 (hint_skipped); Maya gives no
-  // answer now (D-326). Never a second show in a row, and the check does not count in the loop guard's row: no progress
-  // after it gives the easier example.
   it("checks a guessed yes together once after the step was shown, then the easier example", async () => {
     const { told, hard } = await play("A", [
       { child: "Show me the ones.", read: { help: "show" }, maya: [{ act: "guide", step: "ones", level: 3, lines: ["step.show"] }] },
@@ -626,7 +592,6 @@ describe("C04: the fallback path keeps to the hint ladder", () => {
   });
 
   it("closes without the answer after a miss at H3", async () => {
-    // The model reads the miss and shows the step again; that is refused, so code's fallback gives the answer.
     const miss: Step = { child: "15.", read: { answers: [[15, "ones", "wrong"]] }, maya: [{ act: "guide", step: "ones", level: 3, lines: ["step.show"], repair: { throws: true } }] };
     const { told } = await play("A", [...C04.slice(0, 13).map(down), miss]);
     const close = told.find((t) => t.act === "close")!;
@@ -793,8 +758,6 @@ describe("backup handling", () => {
    expect(r.prop({ act: 'guide', step: pkg.steps[0].id, level: 1, parts: [{ line: 'step.point', slots: { step: pkg.steps[0].id } }] }).refusal).toMatchObject({ code: 'reveals_answer' });
   });
 });
-
-// Calm tone, feelings, cheer-off, close, and template checks live in src/lib/maya/first-ship-practice-tone.test.ts.
 
 describe("example collision", () => {
   it.each([

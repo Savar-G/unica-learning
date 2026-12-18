@@ -13,7 +13,6 @@ import "@/components/admin-pages.css";
 
 export const metadata = pageMetadata({ path: "/admin/reviews", title: "Admin: AI reviews", description: "Admin area.", index: false });
 
-/** How many reviews there are, how many the AI was not sure of, and how many of each kind: four counts, no rows. */
 async function reviewCounts(a: AdminSession, leaveOut: readonly string[]) {
   const out = notIn(leaveOut);
   const count = async (narrow: (q: ReturnType<typeof base>) => ReturnType<typeof base>) => {
@@ -31,8 +30,6 @@ async function reviewCounts(a: AdminSession, leaveOut: readonly string[]) {
   return reviewSummary({ total, low, slip, misunderstanding });
 }
 
-// How the AI marked shown work, and how sure it was: the counts first, then the reviews. Test families follow the "Show
-// test families" switch (D-313) in the list; the counts are of the real families only.
 export default async function ReviewsPage({ searchParams }: PageProps<"/admin/reviews">) {
   const admin = await requireAdmin();
   const query = await searchParams;

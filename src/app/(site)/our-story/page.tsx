@@ -4,7 +4,6 @@ import { pageMetadata } from "@/lib/metadata";
 import { BRAND } from "@/lib/site";
 import { Story } from "@/components/story";
 
-// Indexable like the home page: no index: false, and listed in sitemap.ts.
 const PAGE = {
   path: "/our-story",
   title: `Why we built ${BRAND}`,

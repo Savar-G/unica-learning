@@ -6,17 +6,14 @@ const CHILD = "22222222-2222-4222-8222-222222222222", OTHER_CHILD = "33333333-33
 const PHOTO = "44444444-4444-4444-8444-444444444444";
 const f = vi.hoisted(() => ({ marked: false, plan: { open: true, reason: "open" } as { open: boolean; reason: string }, asked: [] as unknown[], sent: [] as unknown[],
   later: [] as (() => unknown)[], afterFails: false, sendFails: false, readFails: false, rows: ["44444444-4444-4444-8444-444444444444"] as string[], siblingPlan: { open: false, reason: "no_plan" } as { open: boolean; reason: string } }));
-// The work after the answer is captured, not run: src/lib/scan-send-marking.test.ts runs it.
 vi.mock("next/server", () => ({ after: (task: () => unknown) => { if (f.afterFails) throw Error("no request scope"); f.later.push(task); } }));
 vi.mock("@/lib/supabase-auth", () => ({ adminClient: () => null }));
-// The real start rule; the run itself is recorded, so a test can read the start time the route gave it.
 const runs = vi.hoisted(() => [] as { parent: string; photos: readonly string[]; startedAt: number }[]);
 vi.mock("@/lib/scan-send-marking", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/scan-send-marking")>();
   return { ...actual, markSentPhotos: async (parent: string, photos: readonly string[], startedAt: number) => { runs.push({ parent, photos, startedAt }); return {}; } };
 });
 vi.mock("@/lib/scan-pages-access", () => ({ markedFamily: async () => f.marked }));
-// The real admission rule, with the plan gate answered by the test (the dashboard's gate is not on main yet).
 vi.mock("@/lib/scan-marking-access", async (importOriginal) => {
   const actual = await importOriginal<typeof import("@/lib/scan-marking-access")>();
   const gate = async (input: { parentId: string; childId: string }) => {
@@ -25,14 +22,12 @@ vi.mock("@/lib/scan-marking-access", async (importOriginal) => {
   };
   return { ...actual, childPlanAccess: gate, scanChecksDecision: (...args: Parameters<typeof actual.scanChecksDecision>) => actual.scanChecksDecision(args[0], args[1], args[2], args[3], gate), scanChecksAccess: (...args: Parameters<typeof actual.scanChecksAccess>) => actual.scanChecksAccess(args[0], args[1], args[2], args[3], gate) };
 });
-// The family's children: CHILD and SIBLING are this family's (only CHILD's plan is open); each photo is filed with a child.
 const SIBLING = "55555555-5555-4555-8555-555555555555", SIBLING_PHOTO = "66666666-6666-4666-8666-666666666666";
 const filed = vi.hoisted(() => new Map<string, string>());
 const children = { from: (table: string) => ({ select: () => ({ eq: (_c: string, id: string) => ({
   eq: (_p: string, owner: string) => ({
     maybeSingle: async () => ({ data: table === "children" && owner === "family" && ["22222222-2222-4222-8222-222222222222", "55555555-5555-4555-8555-555555555555"].includes(id) ? { id } : null, error: null }),
   }),
-  // scan_photos: this family's photos (parent_id "family"), with the child each is filed with.
   in: async (_i: string, ids: string[]) => ({ data: id === "family" ? ids.filter((p) => filed.has(p)).map((p) => ({ id: p, child_id: filed.get(p)! })) : [], error: f.readFails ? { message: "private diagnostic" } : null }),
 }) }) }) };
 vi.mock("@/lib/scan-photo-server", () => ({
@@ -83,7 +78,6 @@ it.each(["open", "ending_until_end"])("families mode sends a real family's pages
   const r = await send();
   expect(r.status).toBe(200); expect(await r.json()).toEqual({ sent: [PHOTO], marking: 1 });
   expect(f.sent).toEqual([{ name: "send_scan_photos_receipt", args: { p_parent: "family", p_child: CHILD, p_ids: [PHOTO] } }]);
-  // Send asks the plan gate, then the marking rule asks it again for the same child.
   expect(f.asked).toEqual([{ parentId: "family", childId: CHILD }, { parentId: "family", childId: CHILD }]);
   expect(f.later).toHaveLength(1);
 });
@@ -96,7 +90,6 @@ it.each(["no_plan", "ended", "payment_failed", "paused", "unknown", "read_failed
 });
 
 it("families mode refuses Send for another family's photo or a stopped sibling's", async () => {
-  // Another family's photo is not read at all; the child the page sends is no longer what decides.
   filed.delete(PHOTO);
   expect((await send(OTHER_CHILD)).status).toBe(404);
   expect((await send(CHILD, [SIBLING_PHOTO])).status).toBe(404);
@@ -150,7 +143,6 @@ it.each(["test-only", "off"])("with switch %s Send is unchanged: test families a
   f.marked = true;
   const r = await send();
   expect(r.status).toBe(200);
-  // test-only: marking starts for a test family. off: the pages are sent and no marking starts.
   expect(await r.json()).toEqual({ sent: [PHOTO], marking: flag === "test-only" ? 1 : 0 });
   expect(f.later).toHaveLength(flag === "test-only" ? 1 : 0);
   expect(f.asked).toEqual([]);
@@ -172,7 +164,6 @@ it("keeps the Send answer when the work after it cannot be scheduled, and says n
 it("gives the marking run the time the request started, not the time the work after the answer begins", async () => {
   const clock = vi.spyOn(Date, "now").mockReturnValue(1_000_000);
   await send();
-  // The answer has gone; the work after it begins 50 s later.
   clock.mockReturnValue(1_050_000);
   await f.later[0]();
   expect(runs).toEqual([{ parent: "family", photos: [PHOTO], startedAt: 1_000_000 }]);

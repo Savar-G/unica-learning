@@ -1,5 +1,3 @@
-/* The Progress tab (#1004, #1005): Option A's look (parent-option-a.css). A phone is one column with the tiles two by two;
-   when the tab itself is wide enough, the four tiles go in one row and the topics in two columns. */
 .pp { gap: 14px; }
 
 .pp-seg { display: flex; background: var(--pa-soft); border: 1px solid var(--pa-line); border-radius: 10px; padding: 3px; }
@@ -15,7 +13,6 @@
 .pp-tile.is-hot { background: var(--pa-gs); }
 .pp-tile.is-hot .pp-v { color: var(--pa-gt); }
 
-/* The line: a small drawing for a phone and a wide one for a laptop; the page shows the one that fits. */
 .pp-chart { padding: 18px 14px 10px; }
 .pp-chart svg { width: 100%; height: auto; display: block; }
 .pp-chart text { fill: var(--pa-tx3); font-size: 10.5px; font-family: var(--sans); }
@@ -42,7 +39,6 @@
 .support-page .pa .pp-empty p { color: var(--pa-tx2); }
 .pp-empty .pa-scanbtn { margin-top: 6px; }
 
-/* The laptop: the four tiles in one row, the line wide, the topics in two columns. */
 @container (min-width: 760px) {
   .pp-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; }
   .pp-chart-s { display: none !important; }

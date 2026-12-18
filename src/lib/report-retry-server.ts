@@ -5,25 +5,17 @@ import type { MailTransport } from "@/lib/email-delivery";
 import { REPORT_RETRY, runReportRetries, type ReportRetryPolicy, type ReportRetryResult, type ReportRetryStore } from "@/lib/report-retry";
 import { adminClient } from "@/lib/supabase-auth";
 
-// The retries' store in Supabase, with the secret key (#771, migration report_retries), and the run's part of the
-// /api/reminders run: each retry goes to the retry route (src/app/api/report-jobs/[id]/retry), which answers at once and
-// runs the report job after its answer, with its own 300 seconds.
-
-/** The part of the run ends this long after it began, inside the run's 60-second limit. */
 export const REPORT_RETRY_END_MS = 40_000;
 
 const seconds = (ms: number) => Math.round(ms / 1000);
 
-/** A claim of the give-up alert: the test and the claim's time, as the row keeps it. */
 interface GiveUpClaim {
   assessmentId: string;
   at: string;
 }
 
-/** The store over public.report_retries and its functions. */
 export function reportRetryStore(admin: SupabaseClient<Database>, policy: ReportRetryPolicy = REPORT_RETRY): ReportRetryStore<GiveUpClaim> {
   const ages = { p_min_age_s: seconds(policy.minAgeMs), p_email_age_s: seconds(policy.emailAgeMs) };
-  /** Writes to the row only while this claim holds it. Never throws. */
   const write = async (claim: GiveUpClaim, fields: Database["public"]["Tables"]["report_retries"]["Update"]) => {
     try {
       const { data, error } = await admin.from("report_retries").update(fields).eq("assessment_id", claim.assessmentId).eq("gave_up_at", claim.at).select("assessment_id");
@@ -75,19 +67,13 @@ export function reportRetryStore(admin: SupabaseClient<Database>, policy: Report
   };
 }
 
-/**
- * The retry route's check right before the parent email (#771 review): whether report_retry_need is still "send" by the
- * database's clock. False without the secret key. Throws on a database error (the job then sends nothing).
- */
 export async function reportEmailAllowed(assessmentId: string): Promise<boolean> {
   const admin = adminClient();
   return admin ? reportRetryStore(admin).mayEmail(assessmentId) : false;
 }
 
-/** The retry route's path for a test. */
 export const retryPath = (assessmentId: string) => `/api/report-jobs/${assessmentId}/retry`;
 
-/** Starts the report job of one test through the retry route, with CRON_SECRET (and the preview bypass when set). */
 async function startRetry(origin: string, assessmentId: string, { email, signal }: { email: boolean; signal: AbortSignal }): Promise<void> {
   const secret = process.env.CRON_SECRET;
   if (!secret) throw new Error("CRON_SECRET is not set");
@@ -98,10 +84,6 @@ async function startRetry(origin: string, assessmentId: string, { email, signal 
   if (!res.ok) throw new Error(`the retry route answered ${res.status}`);
 }
 
-/**
- * The run's part (#771): one signal, from `startedAt`, ends every database call, retry start and alert in it. `dry`
- * counts the due tests and starts nothing. Never throws.
- */
 export async function retryReportsNow({ origin, startedAt, transport, dry = false }: { origin: string; startedAt: number; transport?: MailTransport; dry?: boolean }): Promise<ReportRetryResult | { due: number } | { error: "run_failed" }> {
   const signal = AbortSignal.timeout(Math.max(0, startedAt + REPORT_RETRY_END_MS - Date.now()));
   const admin = adminClient(signal);

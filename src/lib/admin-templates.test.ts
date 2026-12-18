@@ -144,7 +144,6 @@ describe("templateTable", () => {
     expect(line.wrong).toHaveLength(WRONG_SHOWN);
     expect(line.wrong[0]).toEqual({ response: String(WRONG_SHOWN + 1), count: WRONG_SHOWN + 2, misconception: "remainder-zero", meaning: "Treats division as exact and reports no remainder" });
     expect(line.wrong[1]).toMatchObject({ response: String(WRONG_SHOWN), count: WRONG_SHOWN + 1, misconception: null });
-    // the two least chosen: counts 1 and 2
     expect(line.moreWrong).toEqual({ answers: 2, times: 3 });
   });
 

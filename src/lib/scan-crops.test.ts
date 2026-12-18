@@ -4,13 +4,12 @@ import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { QuestionPackage } from "@/lib/question-package";
 import { applyTransform, perspectiveTransform, photoPoint } from "@/lib/scan-calibration";
 import { isFenceRefusal, readScanPreview, runScanCrops, scanPartPath, type ScanCropStore, type ScanFrame } from "@/lib/scan-crops";
+import { findLookAlikes, lookAlikeKey, selectLookAlikePaths } from "@/lib/scan-look-alikes";
+import { sheetWriting } from "@/lib/scan-sheet-writing";
 import { memoryScanCropStore } from "@/lib/scan-crops-memory";
-import { blankPage, cropCut, curled, cutOut, drawBoxOutline, drawDigit, drawMark, drawPrintedContent, drawQr, fillBox, greyRaster, pagePng, photoJpeg, photographed, readDigit, shadowed, uprightCorners } from "@/lib/scan-synthetic";
+import { blankPage, cropCut, curled, cutOut, drawBoxOutline, drawDigit, drawMark, drawPrintedContent, drawQr, drawTextContent, fillBox, greyRaster, pagePng, photoJpeg, photographed, readDigit, shadowed, uprightCorners } from "@/lib/scan-synthetic";
 import { SCAN_MARKS, sha256Hex, type Box, type PagePrintContract, type Point } from "@/lib/workbook-print-contract";
 import { pageUrl } from "@/lib/workbook-render";
-
-// The crop job through its public functions and the in-memory store, with a clock the test holds. Each test names what
-// would disprove it. The real Storage fence and policies are proved on the hosted database: scripts/scan-crops-hosted.ts.
 
 const W = 1275, H = 1650, REVISION = "a".repeat(28);
 const PARENT = "00000000-0000-4000-8000-0000000000f1", PHOTO = "00000000-0000-4000-8000-0000000000a1";
@@ -95,7 +94,6 @@ describe("making the crops", () => {
       }));
       for (const slot of slots) drawDigit(written, slot.box, slot.digit);
       fillBox(written, slots[1].box.x + 26, box.y + 77, 4, 7, 30);
-      // A neighbour's handwritten stroke approaches the midpoint from the other side.
       fillBox(written, box.x + box.width + 42, box.y + 16, 46, 7, 30);
       return slots;
     });
@@ -151,7 +149,6 @@ describe("making the crops", () => {
   });
 
   it("stores the straightened page and one numbered crop per item, each holding its own written answer", async () => {
-    // Disproved if crop 2 holds another question's digit, or a stored crop is not a real image of its box.
     const m = setup();
     const preview = await runScanCrops(m.store, ref, token(1));
     if (preview.status !== "ready") throw new Error(JSON.stringify(preview));
@@ -160,7 +157,6 @@ describe("making the crops", () => {
     for (const [i, a] of ANSWERS.entries()) {
       const crop = await cropRaster(m, `crop-${i + 1}`, token(1));
       expect(readDigit(crop, shownBox(m, i + 1), a.box), `crop ${i + 1}`).toBe(a.digit);
-      // Adjacent positive control: the neighbour's digit differs, and this crop does not hold it.
       const next = ANSWERS[(i + 1) % ANSWERS.length];
       expect(next.digit).not.toBe(a.digit);
     }
@@ -170,7 +166,6 @@ describe("making the crops", () => {
   });
 
   it("keeps a colour photo in colour, and reads it the same", async () => {
-    // Disproved if the job only works on grey photos: a phone photo is colour.
     const grey = await greyRaster(photoBytes);
     const rgb = new Uint8Array(grey.width * grey.height * 3);
     for (let i = 0; i < grey.data.length; i++) { rgb[3 * i] = grey.data[i]; rgb[3 * i + 1] = Math.round(grey.data[i] * 0.97); rgb[3 * i + 2] = Math.round(grey.data[i] * 0.85); }
@@ -193,7 +188,6 @@ describe("making the crops", () => {
   });
 
   it("two calls at once: one works and one waits, and they converge on one set of files", async () => {
-    // Disproved if both write, which would leave two token sets.
     const m = setup();
     const answers = await Promise.all([runScanCrops(m.store, ref, token(1)), runScanCrops(m.store, ref, token(2))]);
     expect(answers.map((a) => a.status).sort()).toEqual(["busy", "ready"]);
@@ -224,8 +218,7 @@ describe("making the crops", () => {
 });
 
 describe("results made before the sheet check", () => {
-  it.each([undefined, 0])("rechecks a ready result with version %s before returning its crops", async (sheetCheck) => {
-    // Disproved if an old ready result reaches the preview without reading the photo again.
+  it.each([undefined, 0, 1])("rechecks a ready result with version %s before returning its crops", async (sheetCheck) => {
     const m = setup();
     expect((await runScanCrops(m.store, ref, token(1))).status).toBe("ready");
     m.calibrations.get(PHOTO)!.result!.sheetCheck = sheetCheck;
@@ -235,12 +228,29 @@ describe("results made before the sheet check", () => {
     const answers = await Promise.all([runScanCrops(store, ref, token(2)), runScanCrops(store, ref, token(3))]);
     expect(answers.map((a) => a.status).sort()).toEqual(["busy", "ready"]);
     expect(reads).toBe(1);
-    expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "ready", result: { sheetCheck: 1 } });
+    expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "ready", result: { sheetCheck: 2 } });
     expect(m.filesOf(PHOTO).every((name) => name.startsWith(token(2)))).toBe(true);
   });
 
+  it("returns a sent version-one preview without reopening or replacing its crops", async () => {
+    const m = setup();
+    await runScanCrops(m.store, ref, token(1));
+    const photo = m.photos.get(PHOTO)!;
+    photo.sent = true;
+    m.calibrations.get(PHOTO)!.result!.sheetCheck = 1;
+    const existing = structuredClone(await m.store.calibration(ref));
+    const files = m.filesOf(PHOTO);
+    const readBytes = vi.spyOn(m.store, "photoBytes");
+
+    const view = await readScanPreview(m.store, ref);
+    expect(view).toMatchObject({ status: "ready", crops: expect.any(Array) });
+    expect(await runScanCrops(m.store, ref, token(2))).toEqual(view);
+    expect(readBytes).not.toHaveBeenCalled();
+    expect(await m.store.calibration(ref)).toEqual(existing);
+    expect(m.filesOf(PHOTO)).toEqual(files);
+  });
+
   it("removes the old crops when the photo fails the new check", async () => {
-    // Disproved if an old ready result survives a failed recheck or its files remain available.
     const m = setup();
     await runScanCrops(m.store, ref, token(1));
     delete m.calibrations.get(PHOTO)!.result!.sheetCheck;
@@ -253,7 +263,6 @@ describe("results made before the sheet check", () => {
 
 describe("refusals and books with no contract", () => {
   it("a legacy book keeps its photo and makes no files", async () => {
-    // Disproved if a book with no contract gets a crop, or if its photo is touched.
     const m = setup({ book: null, contract: null, photoRevision: "2026-11-01 10:00:00+00" });
     expect(await runScanCrops(m.store, ref, token(1))).toEqual({ status: "unavailable", reason: "no-contract" });
     expect(m.filesOf(PHOTO)).toEqual([]);
@@ -262,7 +271,6 @@ describe("refusals and books with no contract", () => {
   });
 
   it("an old photo cannot use a new revision's contract", async () => {
-    // Positive control: the first test here makes crops from the same bytes under its own revision.
     const m = setup({ book: "b".repeat(28) });
     expect(await runScanCrops(m.store, ref, token(1))).toEqual({ status: "unavailable", reason: "other-revision" });
     expect(m.filesOf(PHOTO)).toEqual([]);
@@ -305,7 +313,6 @@ describe("refusals and books with no contract", () => {
       },
     } });
     expect(JSON.stringify(saved)).not.toContain(other);
-    // A confirmed page with one unambiguous four-mark fit can use its checked answer crops.
     const placed = setup({ bytes });
     const checked = await runScanCrops(placed.store, ref, token(2), { manualPlacement: true });
     expect(checked.status).toBe("ready");
@@ -313,7 +320,6 @@ describe("refusals and books with no contract", () => {
   });
 
   it("refuses when the stored page image is not the one the contract fingerprints", async () => {
-    // Disproved if a re-rendered or swapped page image can stand in for the printed one.
     const m = setup();
     m.printed.set("page.png", await pagePng(blankPage(W, H)));
     expect(await runScanCrops(m.store, ref, token(1))).toEqual({ status: "refused", reason: "printed-page-changed" });
@@ -322,7 +328,6 @@ describe("refusals and books with no contract", () => {
 });
 
 describe("the terminal state wins over a job in flight", () => {
-  /** Holds the first crop's commit until the test lets it go. */
   function held(m: ReturnType<typeof setup>) {
     let release!: () => void, reached!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
@@ -332,7 +337,6 @@ describe("the terminal state wins over a job in flight", () => {
   }
 
   it("a deletion during a held upload: the late file is refused, no crop survives and no result is saved", async () => {
-    // Disproved if a held upload restores a crop, or a late finish marks the photo ready.
     const m = setup();
     const { release, arrived } = held(m);
     const job = runScanCrops(m.store, ref, token(1));
@@ -349,7 +353,6 @@ describe("the terminal state wins over a job in flight", () => {
   });
 
   it("clock expiry during a held upload, with no terminal row yet, refuses the same way", async () => {
-    // Separate from deletion: only the clock moved, and nothing recorded a state.
     const m = setup();
     const { release, arrived } = held(m);
     const job = runScanCrops(m.store, ref, token(1));
@@ -385,7 +388,6 @@ describe("the terminal state wins over a job in flight", () => {
 
 describe("reading Storage's answer", () => {
   it("knows the fence's refusal by the messages hosted Storage really sends, and nothing else", () => {
-    // These two strings are what hosted Storage returned on 2026-11-05 (scripts/scan-crops-hosted.ts checks them again).
     expect(isFenceRefusal("database error, code: P0001")).toBe(true);
     expect(isFenceRefusal("database error, code: 55000")).toBe(true);
     for (const other of ["The resource already exists", "database error, code: 23505", "fetch failed", "Internal Server Error", "code: P00012"]) expect(isFenceRefusal(other), other).toBe(false);
@@ -394,7 +396,6 @@ describe("reading Storage's answer", () => {
 
 describe("leases", () => {
   it("a stalled job loses to the job that took over, and cannot remove its files", async () => {
-    // Disproved if the old job's late write lands, or its late finish replaces the new result.
     const m = setup();
     let release!: () => void, reached!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
@@ -409,7 +410,6 @@ describe("leases", () => {
     const after = m.filesOf(PHOTO).sort();
     release();
     expect(await stalled).toMatchObject({ status: "ready" });
-    // The old job's refused write and its stale finish changed nothing.
     expect(m.filesOf(PHOTO).sort()).toEqual(after);
     expect(after.every((n) => n.startsWith(token(2)))).toBe(true);
     expect((await m.store.calibration(ref))!.token).toBe(token(2));
@@ -428,7 +428,6 @@ describe("leases", () => {
 });
 
 describe("comparing with the child's other pages", () => {
-  /** A photo whose frame lists `count` other pages, and a store that counts how many it reads at once and can be slow. */
   function among(count: number, delay = 0) {
     const m = setup();
     m.photos.get(PHOTO)!.frame.page.others = Array.from({ length: count }, (_, i) => `other-${i}.png`);
@@ -448,33 +447,224 @@ describe("comparing with the child's other pages", () => {
   }
 
   it("reads them a few at a time, however long the child's history is", async () => {
-    // Disproved if the job holds every page at once: 200 pages took 2.21 GB (the PR #637 review).
-    const c = among(10, 2);
+    const c = among(40, 2);
     const preview = await runScanCrops(c.store, ref, token(1));
     expect(preview.status).toBe("ready");
-    expect(c.reads()).toBe(10);
-    expect(c.most()).toBeLessThanOrEqual(4);
+    expect(c.reads()).toBe(40);
+    expect(c.most()).toBeLessThanOrEqual(16);
   }, 60_000);
 
+  describe("a 96-page book (2026-12-13)", () => {
+    const NUMBER = { x: 840, y: 123, width: 55, height: 49 };
+    const twinOf = (written: boolean) => { const r = drawn(written); drawDigit(r, NUMBER, 8); return r; };
+    async function book(photo: Uint8Array, delay: number, distinct = false) {
+      const m = setup({ bytes: photo });
+      const texts = await Promise.all(Array.from({ length: 6 }, async (_, seed) => {
+        const r = blankPage(W, H);
+        for (const k of SCAN_MARKS) drawMark(r, k, POINTS[k]);
+        drawTextContent(r, seed + 11);
+        if (distinct) {
+          fillBox(r, 60, 80, W - 120, 650, 255);
+          for (let i = 0; i < 4; i++) drawDigit(r, { x: 210 + seed * 25, y: 770 + i * 140, width: 110, height: 90 }, i + seed);
+        }
+        drawQr(r, { x: 1020, y: 1440, width: 170, height: 170 }, pageUrl(`other-page-token-${seed}`));
+        return pagePng(r);
+      }));
+      const others = Array.from({ length: 95 }, (_, i) => `book-${i}.png`);
+      others.forEach((path, i) => m.printed.set(path, texts[i % texts.length]));
+      m.printed.set(others[47], await pagePng(twinOf(false)));
+      m.photos.get(PHOTO)!.frame.page.others = others;
+      let reads = 0;
+      const store: ScanCropStore = {
+        ...m.store,
+        async printedBytes(path) {
+          if (path.startsWith("book-")) { reads++; await new Promise((resolve) => setTimeout(resolve, delay)); }
+          return m.store.printedBytes(path);
+        },
+      };
+      return { m, store, reads: () => reads };
+    }
+
+    it("keeps both verdicts with a published list and downloads only the near twin", async () => {
+      const full = await book(photoBytes, 150, true);
+      const page = full.m.photos.get(PHOTO)!.frame.page;
+      const source = { id: token(100), workbook_id: "w", image_path: "page.png" };
+      const candidates = page.others.map((path, i) => ({ id: token(101 + i), workbook_id: "w", image_path: path }));
+      const writing = sheetWriting(page.questions, contract);
+      const pages = [source, ...candidates];
+      const bytes = new Map(pages.map((p) => [p.id, full.m.printed.get(p.image_path)!]));
+      const started = performance.now();
+      const lists = await findLookAlikes(pages.map((p) => ({
+        id: p.id, size: { width: W, height: H }, writing: p === source ? writing : [],
+      })), async (id) => bytes.get(id)!);
+      const publishMs = performance.now() - started;
+      expect(lists.get(candidates[0].id)).toBeNull();
+      const ids = lists.get(source.id);
+      if (!ids) throw new Error("Expected a short list for the source page");
+      expect(ids).toEqual([candidates[47].id]);
+      const comparison_key = lookAlikeKey(pages, source, contract, writing);
+      const list = { comparison_key, look_alike_ids: ids };
+      const selected = selectLookAlikePaths(candidates, source, contract, writing, list);
+      expect(selected).toEqual([candidates[47].image_path]);
+      expect(selectLookAlikePaths(candidates, source, contract, writing, null)).toEqual(page.others);
+      expect(selectLookAlikePaths(candidates, source, contract, [], list)).toEqual(page.others);
+      expect(selectLookAlikePaths(candidates.slice(1), source, contract, writing, list)).toEqual(page.others.slice(1));
+      const older = { id: token(99), workbook_id: "previous", image_path: "previous.png" };
+      expect(selectLookAlikePaths([older, ...candidates], source, contract, writing, list)).toEqual([older.image_path, ...selected]);
+      expect(selectLookAlikePaths([older], source, contract, writing, {
+        comparison_key: lookAlikeKey([source], source, contract, writing), look_alike_ids: [],
+      })).toEqual([older.image_path]);
+
+      const size = { width: 1500, height: 1900 };
+      const twin = await photoJpeg(photographed(twinOf(true), size, uprightCorners(size, { width: W, height: H }, 70), { shade: 0.2 }));
+      for (const [photo, review] of [[photoBytes, undefined], [twin, "another-page"]] as const) {
+        const before = await book(photo, 150, true);
+        const after = await book(photo, 150, true);
+        after.m.photos.get(PHOTO)!.frame.page.others = selected;
+        const oldStart = performance.now();
+        const original = await runScanCrops(before.store, ref, token(1));
+        const oldMs = performance.now() - oldStart;
+        const newStart = performance.now();
+        const indexed = await runScanCrops(after.store, ref, token(1));
+        const newMs = performance.now() - newStart;
+        expect(indexed).toEqual(original);
+        expect(after.m.calibrations.get(PHOTO)?.result).toEqual(before.m.calibrations.get(PHOTO)?.result);
+        expect(after.m.calibrations.get(PHOTO)?.result?.review).toBe(review);
+        expect(before.reads()).toBe(95);
+        expect(after.reads()).toBe(1);
+        if (process.env.SCAN_LOOK_ALIKE_BENCHMARK) {
+          console.info(`96-page book: ${review ?? "correct page"}, full ${Math.round(oldMs)} ms, indexed ${Math.round(newMs)} ms, publish ${Math.round(publishMs)} ms`);
+        }
+      }
+    }, 120_000);
+
+    it("checks all 95 other pages well inside the sheet check's time, over a slow network", async () => {
+      const c = await book(photoBytes, 150);
+      const started = Date.now();
+      const preview = await runScanCrops(c.store, ref, token(1));
+      const took = Date.now() - started;
+      expect(preview).toMatchObject({ status: "ready", crops: expect.any(Array) });
+      if (preview.status === "ready") expect(preview.original).toBeUndefined();
+      expect(c.reads()).toBe(95);
+      expect(took).toBeLessThan(20_000);
+    }, 60_000);
+
+    it("still refuses to mark a photo of the near twin among them", async () => {
+      const size = { width: 1500, height: 1900 };
+      const twin = await photoJpeg(photographed(twinOf(true), size, uprightCorners(size, { width: W, height: H }, 70), { shade: 0.2 }));
+      const c = await book(twin, 0);
+      const preview = await runScanCrops(c.store, ref, token(1));
+      expect(preview).toMatchObject({ status: "ready", original: true, crops: [] });
+      expect(c.m.calibrations.get(PHOTO)?.result?.review).toBe("another-page");
+    }, 60_000);
+  });
+
   it("runs out of time safely: it refuses, stores nothing, and a later call checks again", async () => {
-    // Disproved if a photo gets crops with its pages unchecked, or a slow day leaves a lasting refusal on it.
     const c = among(8, 400);
     const answer = await runScanCrops(c.store, ref, token(1), { sheetCheckMs: 50 });
-    if (answer.status !== "refused") throw new Error(JSON.stringify(answer));
-    expect(answer.reason).toBe("check-timeout");
-    // It says when the lease is over: not before the rest of its 90 s, and no later than a little after it.
-    expect(answer.retryInMs).toBeGreaterThan(80_000);
-    expect(answer.retryInMs).toBeLessThanOrEqual(92_000);
+    expect(answer).toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
     expect(c.m.filesOf(PHOTO)).toEqual([]);
-    expect(await readScanPreview(c.store, ref)).toEqual({ status: "busy" });
-    // A call inside the lease starts nothing.
-    const reads = c.reads();
-    expect(await runScanCrops(c.store, ref, token(3))).toEqual({ status: "busy" });
-    expect(c.reads()).toBe(reads);
-    // Once the lease has run out, the next call does the whole check.
-    c.m.advance(91_000);
+    expect(await readScanPreview(c.store, ref)).toEqual({ status: "not-started" });
     expect((await runScanCrops(c.store, ref, token(2))).status).toBe("ready");
   }, 60_000);
+
+  it("refunds the first three timeouts while a failed input read still counts against the limit", async () => {
+    const m = setup();
+    const store: ScanCropStore = {
+      ...m.store,
+      async photoBytes() { throw new Error("photo fetch failed"); },
+    };
+    await expect(runScanCrops(store, ref, token(1))).rejects.toThrow("photo fetch failed");
+    expect(m.calibrations.get(PHOTO)?.attempts).toBe(1);
+    m.advance(91_000);
+
+    for (let attempt = 2; attempt <= 4; attempt++) {
+      expect(await runScanCrops(store, ref, token(attempt), { sheetCheckMs: 0 }))
+        .toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
+      expect(m.calibrations.get(PHOTO)?.attempts).toBe(1);
+    }
+
+    for (let attempt = 5; attempt <= 8; attempt++) {
+      await expect(runScanCrops(store, ref, token(attempt))).rejects.toThrow("photo fetch failed");
+      m.advance(91_000);
+    }
+    expect(await runScanCrops(store, ref, token(9))).toEqual({ status: "refused", reason: "failed" });
+    expect(m.calibrations.get(PHOTO)?.attempts).toBe(5);
+  });
+
+  it("answers a timeout within its bound when the database stops answering the refund", async () => {
+    const m = setup();
+    const store: ScanCropStore = { ...m.store, releaseTimeout: () => new Promise<boolean>(() => {}) };
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const pending = runScanCrops(store, ref, token(1), { sheetCheckMs: 0 });
+      await vi.advanceTimersByTimeAsync(10_000);
+      const answer = await pending;
+      expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
+      expect(answer.status === "refused" && answer.retryInMs).toBeGreaterThan(80_000);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it("refuses an always-timing-out photo after three refunds and five charged attempts", async () => {
+    const m = setup();
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      expect(await runScanCrops(m.store, ref, token(attempt), { sheetCheckMs: 0 }))
+        .toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
+      expect(m.calibrations.has(PHOTO)).toBe(false);
+    }
+
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      const answer = await runScanCrops(m.store, ref, token(attempt + 3), { sheetCheckMs: 0 });
+      expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
+      expect(answer.status === "refused" && answer.retryInMs).toBeGreaterThan(0);
+      expect(m.calibrations.get(PHOTO)?.attempts).toBe(attempt);
+      expect(await runScanCrops(m.store, ref, token(9))).toEqual({ status: "busy" });
+      m.advance(91_000);
+    }
+    expect(await runScanCrops(m.store, ref, token(9))).toEqual({ status: "refused", reason: "failed" });
+    expect(m.filesOf(PHOTO)).toEqual([]);
+  });
+
+  it("only refunds the current running lease of the photo's parent", async () => {
+    const m = setup();
+    const current = { ...ref, token: token(2) };
+    const stale = { ...ref, token: token(1) };
+    expect(await m.store.begin(stale)).toMatchObject({ status: "started" });
+    m.advance(91_000);
+    expect(await m.store.releaseTimeout(stale)).toBe(false);
+    expect(await m.store.begin(current)).toMatchObject({ status: "started" });
+    expect(await m.store.releaseTimeout(stale)).toBe(false);
+    expect(await m.store.releaseTimeout({ ...current, parent: token(99) })).toBe(false);
+    expect(m.calibrations.get(PHOTO)?.attempts).toBe(2);
+    expect(await m.store.releaseTimeout(current)).toBe(true);
+    expect(await m.store.releaseTimeout(current)).toBe(false);
+    expect(m.calibrations.get(PHOTO)?.attempts).toBe(1);
+  });
+
+  it("keeps the lease retry delay when the release RPC is unavailable", async () => {
+    const m = setup();
+    const store: ScanCropStore = {
+      ...m.store,
+      async releaseTimeout() { throw new Error("release RPC unavailable"); },
+    };
+    const answer = await runScanCrops(store, ref, token(1), { sheetCheckMs: 0 });
+    expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
+    expect(answer.status === "refused" && answer.retryInMs).toBeGreaterThan(80_000);
+    expect(await runScanCrops(store, ref, token(2))).toEqual({ status: "busy" });
+  });
+
+  it("clears the old crops when rechecking an older ready result times out", async () => {
+    const m = setup();
+    expect((await runScanCrops(m.store, ref, token(1))).status).toBe("ready");
+    const stored = m.calibrations.get(PHOTO);
+    if (!stored?.result) throw new Error("Missing calibration result");
+    stored.result.sheetCheck = 0;
+    expect(m.filesOf(PHOTO).length).toBeGreaterThan(0);
+    expect(await runScanCrops(m.store, ref, token(2), { sheetCheckMs: 0 }))
+      .toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
+    expect(m.filesOf(PHOTO)).toEqual([]);
+    expect(await readScanPreview(m.store, ref)).toEqual({ status: "not-started" });
+  });
 
   it("a page image it cannot read fails the job rather than passing the page unchecked", async () => {
     const c = among(2);
@@ -484,7 +674,6 @@ describe("comparing with the child's other pages", () => {
   }, 60_000);
 
   it("refuses when the final batch consumes the remaining time, with no stored result or files", async () => {
-    // Disproved if a final batch can cross the deadline after its timer is cleared and still store ready.
     const c = among(1), start = Date.now();
     let clock = start;
     const now = vi.spyOn(Date, "now").mockImplementation(() => clock);
@@ -498,13 +687,12 @@ describe("comparing with the child's other pages", () => {
     };
     try {
       expect(await runScanCrops(store, ref, token(1))).toMatchObject({ status: "refused", reason: "check-timeout" });
-      expect(c.m.calibrations.get(PHOTO)).toMatchObject({ state: "running", result: null });
+      expect(c.m.calibrations.has(PHOTO)).toBe(false);
       expect(c.m.filesOf(PHOTO)).toEqual([]);
     } finally { now.mockRestore(); }
   });
 
   it.each(["frame", "photoBytes"] as const)("the deadline also bounds a held %s read", async (method) => {
-    // Disproved if a held input read ignores the sheet-check limit or stores a late ready result.
     const m = setup();
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
@@ -519,16 +707,13 @@ describe("comparing with the child's other pages", () => {
     release();
     await job;
     expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
-    expect(m.calibrations.get(PHOTO)).toMatchObject({ state: "running", result: null });
+    expect(m.calibrations.has(PHOTO)).toBe(false);
     expect(m.filesOf(PHOTO)).toEqual([]);
   });
 });
 
 describe("a question the photo's edge cuts off (#912)", () => {
   it("is not cropped, the preview names it, and every other question is cropped with its own answer", async () => {
-    // The photo's left edge runs through the first column of answer boxes: questions 1 and 4. The page is placed by its QR
-    // code, since both left marks are cut off. Disproved if a crop is made of a cut box (it would show white paper where
-    // the answer was), or a question in the photo is lost or holds another answer.
     const size = { width: 1500, height: 1900 }, corners = uprightCorners(size, { width: W, height: H }, 70);
     const t = perspectiveTransform([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }], corners)!;
     const left = Math.round(applyTransform(t, { x: 260, y: 0 }).x);
@@ -543,9 +728,7 @@ describe("a question the photo's edge cuts off (#912)", () => {
       const a = ANSWERS[n - 1];
       expect(readDigit(await cropRaster(m, `crop-${n}`, token(1)), shownBox(m, n), a.box), `crop ${n}`).toBe(a.digit);
     }
-    // What marking reads: the stored result names the cut questions, and the calibration says how the page was placed.
     const stored = await m.store.calibration(ref);
-    // Version 1 readers ignore cutOff. They must reject this result before they can mark its white border as blank.
     expect(stored?.result).toMatchObject({ cutOff: [1, 4], calibration: { version: 2, placedBy: "qr", missingMarks: ["tl", "bl"] } });
     expect(await readScanPreview(m.store, ref)).toEqual(preview);
   });
@@ -570,18 +753,18 @@ describe("readable QR with hidden marks", () => {
     if (distant) drawDigit(r, { x: 840, y: 123, width: 55, height: 49 }, other ? 8 : 2);
     for (const [i, a] of answers.entries()) {
       for (let k = 0; k < 4; k++) drawDigit(r, { x: a.box.x + 24 + k * 49, y: a.box.y - 56, width: 44, height: 42 }, other ? 8 - k : (k + i) % 4);
-      // One answer has no printed outline. Its digits above it locate the box.
       if (i !== 2) drawBoxOutline(r, a.box);
       if (written) drawDigit(r, a.box, other ? (a.digit + 3) % 10 : a.digit);
     }
     return r;
   };
 
-  async function scan(sheet: ReturnType<typeof fixture>, cover = false, curl = 0, distant = false) {
-    const printed = await pagePng(fixture(false, false, distant));
-    const photo = photographed(sheet, size, corners, { shade: 0.12 });
+  async function scan(sheet: ReturnType<typeof fixture>, cover = false, curl = 0, distant = false, faintPrint?: Box) {
+    const original = fixture(false, false, distant);
+    if (faintPrint) drawDigit(original, faintPrint, 8);
+    const printed = await pagePng(original);
+    const photo = faintPrint ? sheet : photographed(sheet, size, corners, { shade: 0.12 });
     const folded = curl ? curled(photo, curl, { edge: "right", reach: 0.65 }) : photo;
-    // The footer lies flat underneath the curl.
     if (curl) folded.data.set(photo.data.subarray(1450 * size.width), 1450 * size.width);
     const bytes = await photoJpeg(folded);
     const questions: ScanFrame["page"]["questions"] = answers.map((a, i) => ({
@@ -591,7 +774,12 @@ describe("readable QR with hidden marks", () => {
     m.printed.set("page.png", printed);
     if (cover) {
       m.photos.get(PHOTO)!.frame.page.others = ["other.png"];
-      m.printed.set("other.png", await pagePng(fixture(true, false, distant)));
+      const alternate = fixture(!faintPrint, false, distant);
+      if (faintPrint) {
+        fillBox(alternate, 835, 118, 65, 60, 255);
+        drawDigit(alternate, { x: 840, y: 123, width: 55, height: 49 }, 8);
+      }
+      m.printed.set("other.png", await pagePng(alternate));
     }
     const preview = await runScanCrops(m.store, ref, token(1));
     return { m, preview, result: (await m.store.calibration(ref))?.result };
@@ -604,7 +792,6 @@ describe("readable QR with hidden marks", () => {
   it("crops every question behind hidden marks, including an outline-less answer", async () => {
     const sheet = fixture(false, true);
     hideRight(sheet);
-    // Displace the far outlined box by (+6, -5) print-image pixels.
     const far = answers[5];
     fillBox(sheet, far.box.x - 3, far.box.y - 7, far.box.width + 14, far.box.height + 14, 248);
     const shifted = { ...far.box, x: far.box.x + 6, y: far.box.y - 5 };
@@ -655,6 +842,16 @@ describe("readable QR with hidden marks", () => {
     });
     expect(result?.crops?.map((c) => c.number)).toEqual([1, 2, 4, 5]);
   }, 30_000);
+
+  it("keeps the answer near one unreadable print cell when the rest of the sheet matches", async () => {
+    const sheet = fixture(false, true, true);
+    const { m, preview, result } = await scan(sheet, true, 0, true, { x: 1060, y: 740, width: 23, height: 24 });
+
+    expect(preview).toMatchObject({ status: "ready" });
+    expect(result?.held).toBeUndefined();
+    expect(result?.crops?.map((c) => c.number)).toEqual([1, 2, 3, 4, 5, 6]);
+    expect(readDigit(await cropRaster(m, "crop-3", token(1)), shownBox(m, 3), answers[2].box)).toBe(answers[2].digit);
+  });
 
   it("holds only the questions under a same-template sheet (#975)", async () => {
     const sheet = fixture(false, true), other = fixture(true, true);

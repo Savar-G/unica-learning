@@ -1,17 +1,13 @@
-// The checks of a curriculum's data (#361), the skeleton's own validation in code. The import script runs them before
-// it writes the data, and the tests run them on the data in the repo. Pure.
 import type { SkillMap } from "@/lib/assessment";
 import type { CurriculumData, CurriculumSkill } from "./types";
 import { stepFieldProblems } from "./step-source";
 
-/** Step pages by delivery: warm-up skills live in the daily warm-up, activity skills have one page. */
 function deliveryPagesProblem(s: CurriculumSkill): string | null {
   if (s.delivery === "warm-up") return s.pages === 0 ? null : `${s.id} is a warm-up skill with ${s.pages} pages; warm-up skills have 0`;
   if (s.delivery === "activity") return s.pages === 1 ? null : `${s.id} is an activity skill with ${s.pages} pages; activity skills have 1`;
   return s.pages >= 2 ? null : `${s.id} is a ${s.delivery} skill with ${s.pages} pages; it needs at least 2`;
 }
 
-/** 1st, 2nd, 3rd, 4th, 11th, 21st. */
 function ordinal(n: number): string {
   const teen = n % 100 >= 11 && n % 100 <= 13;
   return `${n}${teen ? "th" : (["th", "st", "nd", "rd"][n % 10] ?? "th")}`;
@@ -19,7 +15,6 @@ function ordinal(n: number): string {
 
 const gradeName = (grade: number) => (grade === 0 ? "Kindergarten" : `Grade ${grade}`);
 
-/** Skill ids in a fixed order, for comparing and printing prerequisite lists. */
 const idList = (ids: readonly string[]) => [...ids].sort().join(", ") || "nothing";
 
 function sumBy<T, K>(items: readonly T[], key: (item: T) => K, value: (item: T) => number): Map<K, number> {
@@ -34,13 +29,11 @@ function groupBy<T, K>(items: readonly T[], key: (item: T) => K): Map<K, T[]> {
   return groups;
 }
 
-/** A problem when the numbers are not exactly 1 to n. */
 function oneToN(what: string, numbers: number[]): string[] {
   const sorted = [...numbers].sort((a, b) => a - b);
   return sorted.every((n, i) => n === i + 1) ? [] : [`${what} runs ${sorted.join(", ")}, not 1 to ${sorted.length}`];
 }
 
-/** What is wrong with a curriculum's data, checked against its skill map, one line per problem; empty when sound. */
 export function curriculumProblems(data: CurriculumData, map: SkillMap): string[] {
   const problems: string[] = [];
   const mapSkills = new Map(map.standards.flatMap((s) => s.skills.map((k) => [k.id, k] as const)));
@@ -90,7 +83,6 @@ export function curriculumProblems(data: CurriculumData, map: SkillMap): string[
     problems.push(...oneToN(`${l.id} skill order`, (skillsOf.get(l.id) ?? []).map((s) => s.order)));
   }
 
-  // Each unit is listed once, by the level that holds it, and each level lists its units in the order its skills run.
   const listedIn = groupBy(
     data.levels.flatMap((l) => l.units.map((code) => ({ code, level: l.id }))),
     (u) => u.code,

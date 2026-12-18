@@ -1,13 +1,8 @@
-// UNI-311: the Assessment v2 launch bars as a check. Runs 20,000 simulated children per cell (band, child type, seed)
-// through the real placement engine on the invented ladder, in worker threads, then the fixed answer sequences and the
-// random-child rule check, prints the report with the six stated limits, and exits 1 when any bar fails.
-// Run: npm run assessment:bars [-- --children=20000 --seeds=1,2,3,4,5 --workers=<cores> --fuzz=2000]
 import { availableParallelism } from "node:os";
 import { Worker, isMainThread, parentPort } from "node:worker_threads";
 import { barsOptions, runBars } from "@/lib/assessment-v2-sim/bars";
 import { runCell, simSetup, type Cell, type CellStats } from "@/lib/assessment-v2-sim/simulate";
 
-/** Hands the cells out one at a time to `workers` threads, so a slow cell never holds the others up. */
 function inWorkers(cells: Cell[], workers: number): Promise<CellStats[]> {
   const out: CellStats[] = [];
   let given = 0;

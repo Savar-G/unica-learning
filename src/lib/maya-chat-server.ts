@@ -19,11 +19,11 @@ import { weekOf, type FamilyZone } from "@/lib/family-time";
 import { mayaSpendLedger } from "@/lib/maya-spend-server";
 import type { ChatSpend } from "@/lib/maya-chat";
 import type { WorkbookQuestionRef } from "@/lib/question-package";
+import { supabaseV2ItemReader } from "@/lib/maya-workbook-v2";
 import { familyWorkbookIsShipped, selectFamilyWorkbookQuestion, type FamilyWorkbookReader } from "@/lib/maya-workbook-question";
 
 type DB = SupabaseClient<Database>;
 
-/** The admitted payload is authoritative on both first use and recovery. Null fates are legacy messages. */
 function admittedChild(raw: { text?: unknown; fates?: unknown }): { type: "child"; text: string; fates: BoardFateReport[] } {
   const fates = raw.fates == null ? [] : readFateReports(raw.fates);
   if (typeof raw.text !== "string" || raw.text.length > 500 || raw.text.trim().length === 0 || fates === null) {
@@ -31,13 +31,6 @@ function admittedChild(raw: { text?: unknown; fates?: unknown }): { type: "child
   }
   return { type: "child", text: raw.text, fates };
 }
-/**
- * The family part of the chat check (#530), read once for all of a family's children: a test family; a child with an open
- * plan in child_plan_states (src/lib/plan-access.ts), with no list row and no switch; or a family on the admin list with the
- * switch on and a running plan. `MAYA_CHAT_ENABLED=off` stops all but test families. Stripe remains the plan authority for the
- * list path: unknown, canceled and past due fail closed, and a family off the list is refused before Stripe is read.
- * With no child named, any open plan of the family counts.
- */
 async function chatChecker(db: DB, parent: string): Promise<(child?: string) => boolean | Promise<boolean>> {
   const [{ data: test, error }, { data: listed, error: listError }, open] = await Promise.all([
     db.from("test_accounts").select("parent_id").eq("parent_id", parent).maybeSingle(),
@@ -55,7 +48,6 @@ async function chatChecker(db: DB, parent: string): Promise<(child?: string) => 
   };
 }
 
-/** Whether chat is open to this child, or with no child named, to any child of the family. */
 export async function chatAccess(db: DB, parent: string, child?: string): Promise<boolean> {
   return (await chatChecker(db, parent))(child);
 }
@@ -93,10 +85,6 @@ export async function readChatUsage(db: DB, parent: string, child: string, zone:
   return { ...chatUsage(count, now, zone), spend };
 }
 
-/**
- * The child's spending week (D-290), read with the secret key (the ledger has no parent access). A ledger that cannot be
- * read shows Maya as paused, as the call module refuses new paid work then.
- */
 async function readChatSpend(parent: string, child: string, zone: FamilyZone, now: number): Promise<ChatSpend> {
   try {
     const admin = adminClient();
@@ -109,13 +97,11 @@ async function readChatSpend(parent: string, child: string, zone: FamilyZone, no
   }
 }
 
-/** The whole chat check on every chat request: the family first, then the child's grade (Grade 3 and up). */
 export async function chatGate(db: DB, parent: string, grade: number | null | undefined, child?: string): Promise<"open" | "too_young" | "closed"> {
   if (!await chatAccess(db, parent, child)) return "closed";
   return chatServesGrade(grade) ? "open" : "too_young";
 }
 
-/** Chat usage for the children who can chat; a younger child has none. An empty map when the family has no chat. */
 export async function parentChatUsage(session: DB, parent: string, children: readonly { id: string; grade: number }[], zone: FamilyZone): Promise<Map<string, ChatUsage>> {
   try {
     const admin = adminClient();
@@ -126,7 +112,6 @@ export async function parentChatUsage(session: DB, parent: string, children: rea
   } catch { monitorProduct("dashboard.request_failed", { step: "usage" }); return new Map(); }
 }
 
-/** The children of this list who can chat now: chat is open to them, and their grade is served. Throws when the read fails. */
 export async function parentChatChildren(db: DB, parent: string, children: readonly { id: string; grade: number }[]): Promise<ReadonlySet<string>> {
   const check = await chatChecker(db, parent);
   const served = children.filter((c) => chatServesGrade(c.grade));
@@ -134,14 +119,6 @@ export async function parentChatChildren(db: DB, parent: string, children: reado
   return new Set(served.filter((_, i) => open[i]).map((c) => c.id));
 }
 
-/**
- * What the desk shows for one child: the chat usage, or why a younger child has none, or, when chat is closed to this child, why
- * (D-304). The reason is this child's own stored plan (childPlanRead), never the family's, so a sibling's plan changes nothing:
- * a stopped or unreadable plan gives its line (chatPlanClosedLine) and `planClosed`. A child with no plan, or whose plan is open
- * while chat is closed for another reason (the switch), gets no line: the desk then says chat starts soon. The line is read
- * only after the gate (chatGate) said closed, so it never shows while this child can chat; a gate that cannot be read counts
- * as closed, as chat does then.
- */
 export async function deskChat(session: DB, parent: string, child: { id: string; grade: number }, zone: FamilyZone, now = Date.now()): Promise<{ usage: ChatUsage | null; note: string | null; planClosed: boolean }> {
   const admin = adminClient();
   let gate: Awaited<ReturnType<typeof chatGate>> = "closed";
@@ -161,27 +138,16 @@ export type ChatAction = { type: "start"; id: string; question: WorkbookQuestion
   { type: "start"; id: string; workbookId: string; reference: string; question?: never } | { type: "read"; id: string } |
   { type: "child"; id: string; messageId: string; revision: number; text: string; fates?: BoardFateReport[] } | { type: "end"; id: string; revision: number };
 
-/**
- * The child's ink events of a chat from the desk (#534, #635): appended to the call's log at sequences `from`, `from + 1`,
- * …, each sequence once; only for a chat of this parent and child (the store checks it too), live or ended a few minutes
- * ago at most, one append a second. `held` is the last sequence the call holds. Never changes the chat's revision.
- */
 export async function appendChatInk(ctx: ChatContext, id: string, from: unknown, events: unknown): ReturnType<ReturnType<typeof mayaCalls>["appendInk"]> {
   const { db, parent, child } = ctx;
   return mayaCalls({ ...callSeams(db), canChat: async (p, c) => p === parent && c === child }).appendInk(id, { parentId: parent, childId: child }, from, events);
 }
 
-/** The ink log the call holds for a chat of this child (#635, R639-4), for the board the desk starts from; null when none. */
 export async function readChatInk(ctx: ChatContext, id: string): ReturnType<ReturnType<typeof mayaCalls>["readInk"]> {
   const { db, parent, child } = ctx;
   return mayaCalls({ ...callSeams(db), canChat: async (p, c) => p === parent && c === child }).readInk(id, { parentId: parent, childId: child });
 }
 
-/**
- * One authorized desk request. The database serializes message admission before the shared call module runs. `say`
- * (#1107) hears the checked sentences of this request's own admitted child turn while it runs, and nothing else: no
- * refusal, no recovered turn of an earlier request, no cap close.
- */
 export async function runChat(ctx: ChatContext, action: ChatAction, options: { say?: TextSay } = {}): Promise<ChatReply> {
   const { db, parent, child, name, zone } = ctx;
   const store = mayaCallStore(db);
@@ -191,14 +157,12 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
     const { data, error } = await db.from("workbook_pages").select("id").eq("workbook_id", workbookId).eq("page_number", page).maybeSingle();
     if (error) throw Error("Chat page could not be read");
     return data !== null;
-  } };
-  // The route rechecks plan and feature access before every request. The module keeps that authorization explicit.
+  }, v2: supabaseV2ItemReader(db) };
   const calls = mayaCalls({ ...seams, canChat: async (p, c) => p === parent && c === child });
   const usage = () => readChatUsage(db, parent, child, zone);
   const owned = (r: CallRecord | null): r is CallRecord => !!r && r.kind === "chat" && r.parentId === parent && r.childId === child;
   const shipped = async (r: CallRecord) => r.question.source === "workbook" && await familyWorkbookIsShipped(parent, child, r.question.workbookId, workbookReader);
   let childPending = false;
-  /** Recovery claims the child's original request under the same lock, even from another question or day. */
   const recoverChild = async () => {
     const { data, error } = await db.rpc("recover_maya_chat_message", { p_parent: parent, p_child: child });
     if (error) throw Error(error.message);
@@ -234,9 +198,7 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
   let record = await store.get(action.id);
   if (record && !owned(record)) return reply(null, "not_found", "refused");
   if (action.type === "start") {
-    // No new chat without a parent's agreement (#529). A chat already under way can still be read, answered and ended.
     if (!record && !await mayaNotice(noticeStore(db)).accepted(parent)) return reply(null, "notice_required", "refused");
-    // A request cannot choose between competing typed and tapped references.
     if (action.question !== undefined && (action.reference !== undefined || action.workbookId !== undefined)) return reply(null, "reference_again", "refused");
     const selected = await selectFamilyWorkbookQuestion(parent, child, action.question
       ? { workbookId: action.question.workbookId, page: action.question.page, question: action.question.question }
@@ -278,10 +240,8 @@ export async function runChat(ctx: ChatContext, action: ChatAction, options: { s
       childPending = claim.status === "busy" || claim.status === "recover";
       return reply(await store.get(record.id), claim.status, claim.admitted ? "accepted" : "refused");
     }
-    // B1: what the desk's board did with Maya's batches goes in first (the call ignores words it already has).
     const result = await calls.input(record.id, claim.revision, admittedChild(claim), name, options.say);
     record = await store.get(record.id);
-    // At the cap, finish through the same path as a call, including learning, notes and alerts.
     if (result.ok && record?.status === "live" && (await usage()).left === 0) {
       await calls.input(record.id, record.revision, { type: "end" }, name);
       record = await store.get(record.id);

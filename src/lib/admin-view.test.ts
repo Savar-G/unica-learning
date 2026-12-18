@@ -115,7 +115,6 @@ describe("which tests the filters keep (#77)", () => {
   });
 
   it("flagged: keeps the tests where help is likely, by the assessment core's rule", () => {
-    // Fast wrong answers make a level lower, not higher, so 2 fast right answers are not enough.
     expect(ids({ ...NO_FILTERS, help: true })).toEqual(["helped", "fast-right"]);
   });
 
@@ -215,7 +214,6 @@ describe("a test's answers beside its questions (#77)", () => {
       answer(2, "u1", { response: "9", correct: false, time_ms: 900 }),
     ];
     expect(answerLines(test, rushedAnswers, [], ["q1", "u1"]).map((l) => l.leftOut)).toEqual([true, false, true]);
-    // Stored before #189: no pace, so its score counted every answer, and nothing is marked.
     expect(answerLines(test, rushedAnswers, []).map((l) => l.leftOut)).toEqual([false, false, false]);
     expect(lines.map((l) => l.leftOut)).toEqual([false, false, false]);
   });

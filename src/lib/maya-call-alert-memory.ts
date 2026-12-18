@@ -1,11 +1,6 @@
 import type { AlertKey, AlertLedger } from "@/lib/maya-call-alert";
 import { shownAlert, type AlertState, type FlagLevel } from "@/lib/maya-call";
 
-// The alert ledger of Maya's call alerts (src/lib/maya-call-alert.ts, #333) in memory, for tests. It keeps the
-// database's rules (migration add_maya_call_flags): one row per call and flag level, claimed again only when its send
-// was refused. A claim left "sending" is never claimed again (R393-1-1): its email may have gone, so after
-// STALE_ALERT_MS it is shown as unknown (shownAlert), the same as an unknown send (#143).
-
 export interface MemoryAlertRow extends AlertState {
   callId: string;
   parentId: string;

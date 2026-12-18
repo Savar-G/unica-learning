@@ -19,10 +19,6 @@ import {
 } from "@/lib/assessment";
 import { allRight, allWrong, type Script } from "./scripted-child";
 
-// Shown work on the whiteboard (#67, D-083): 5 / 7 / 10 questions by grade band are marked show-your-work. Since D-125
-// the mark only ranks the work the report shows; the whiteboard is optional on every question.
-
-/** Takes a whole test through the public API and returns the questions as the browser saw them. */
 function walk(profile: ChildProfile, seed: number, isRight: Script, bank?: readonly Template[]) {
   let session = createSession(profile, seed, { bank });
   const seen: (PublicQuestion & { templateId: string })[] = [];
@@ -61,7 +57,6 @@ describe("shown work: which questions require it", () => {
   });
 
   it("a flag on a template means it may be required, not that it is: with every template flagged, still exactly 5", () => {
-    // The grades 1-2 bank (#74) flags about 13 questions per route; the test asks for work on only 5 of them.
     const bank = bankFor(2).map((t) => ({ ...t, whiteboard: true }));
     for (const seed of [1, 2, 3, 4]) {
       for (const [script, route] of ROUTES) {
@@ -84,7 +79,6 @@ describe("shown work: which questions require it", () => {
   });
 
   it("reads the template's flag: with enough suited templates, every required question comes from one", () => {
-    // Number operations and algebra suit shown work in this bank; nothing else does.
     const bank = bankFor(4).map((t) => ({ ...t, whiteboard: t.strand === "O" || t.strand === "A" }));
     const suits = new Set(bank.filter((t) => t.whiteboard).map((t) => t.id));
     for (const seed of [1, 2, 3, 4]) {
@@ -117,7 +111,6 @@ describe("shown work: which questions require it", () => {
   });
 });
 
-/** The session at the first question that is (or is not) a show-your-work question. */
 function at(profile: ChildProfile, showWork: boolean, bank?: readonly Template[]): Session {
   let session = createSession(profile, 1, { bank });
   for (let q = nextQuestion(session); q; q = nextQuestion(session)) {

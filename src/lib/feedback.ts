@@ -1,4 +1,3 @@
-/** Parent-only feedback. No workbook, assessment, child stage or release flag is an admission condition. */
 export const FEEDBACK_PATH = "/account/feedback";
 export const FEEDBACK_SIGN_IN = `/sign-in?next=${encodeURIComponent(FEEDBACK_PATH)}`;
 export const FEEDBACK_MAX = 5000;
@@ -14,7 +13,6 @@ export type FeedbackProduct = typeof FEEDBACK_PRODUCTS[number]["value"];
 export function feedbackProduct(value: unknown): FeedbackProduct | null {
   return FEEDBACK_PRODUCTS.find(p => p.value === value)?.value ?? null;
 }
-/** Only section names survive. Never retain query tokens, child/report IDs, fragments or external URLs. */
 export function feedbackSource(value: unknown): string {
   if (typeof value !== "string" || !value.startsWith("/account") || value.startsWith("//")) return FEEDBACK_PATH;
   const path = value.split(/[?#]/)[0];
@@ -22,7 +20,6 @@ export function feedbackSource(value: unknown): string {
   return ["feedback", "settings", "workbooks", "scan", "progress", "notes", "report", "plan", "pin", "password", "learning", "start", "finish", "maya-notice"].includes(section)
     ? `/account/${section}` : path === "/account" ? path : FEEDBACK_PATH;
 }
-/** A parent link passes only its known section, never the full current URL. */
 export const feedbackLink = (path: string) => `${FEEDBACK_PATH}?${new URLSearchParams({ from: feedbackSource(path) })}`;
 const uuid = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 export interface FeedbackInput { requestId: string; childId: string | null; product: FeedbackProduct; text: string; source: string }

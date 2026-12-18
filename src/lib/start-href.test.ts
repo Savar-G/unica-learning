@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 import { startHref } from "@/lib/visit-source";
 import { flyerDestination } from "@/lib/flyers";
 
-// The "Take free assessment" buttons link to /start with the visit's tags, because the signup form keeps the tags of
-// the page it is on. A flyer's QR code lands on the home page, so the tags have to survive the click.
-
 describe("the signup link", () => {
   it("is plain /start for a visit with no tags", () => {
     expect(startHref("")).toBe("/start");

@@ -4,6 +4,9 @@ import { tmpdir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { validateSnapshot } from "../bank/snapshot";
+import { canonicalJson, sha256 } from "../hash";
+import { planBook } from "./build-book";
 import { answerLine, type Answer, type Step } from "../contract";
 import rawSnapshot from "../fixtures/snapshot.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
@@ -16,7 +19,6 @@ const run = (args: string[], env: Record<string, string> = {}): Promise<{ code: 
     resolve({ code: typeof error?.code === "number" ? error.code : error ? 1 : 0, output: stdout + stderr }));
 });
 
-/** A snapshot of one question on each side, for the tests that look at the files and not at the pages. */
 let short = "";
 function writeShort(): void {
   const snapshot = structuredClone(rawSnapshot);
@@ -25,11 +27,8 @@ function writeShort(): void {
   writeFileSync(short, JSON.stringify(snapshot));
 }
 
-/** The command as npm runs it, which makes its bundle each time. */
 const WHOLE = "scripts/workbook-v2.mjs";
-/** The same command with a bundle that is made one time for this file: what npm runs, without its first step. */
 let bundled = "";
-/** The bank check and the freeze in the same way. */
 let bundledCheck = "";
 let bundledFreeze = "";
 beforeAll(async () => {
@@ -49,14 +48,12 @@ beforeAll(async () => {
 });
 afterAll(() => rmSync(folder, { recursive: true, force: true }));
 
-/** Runs the command in a process of its own. `hook` is code that runs there first. */
 function command(args: string[], env: Record<string, string> = {}, hook = "", script = bundled) {
   const first = hook ? ["--import", `data:text/javascript,${encodeURIComponent(hook)}`] : [];
   return run([...first, script, ...args], env);
 }
 const build = (out: string, env?: Record<string, string>, { snapshot = fixture("snapshot.json"), book = fixture("book.json"), hook = "", script = bundled } = {}) =>
   command(["--snapshot", snapshot, "--book", book, "--out", join(folder, out)], env, hook, script);
-/** Changes one function of node:fs/promises in the process of the command. */
 const hookOn = (name: string, body: string) =>
   `import fs from "node:fs/promises"; import { existsSync, writeFileSync } from "node:fs"; import { syncBuiltinESMExports } from "node:module"; const real = fs.${name}; fs.${name} = async (...args) => { ${body}; return real(...args); }; syncBuiltinESMExports();`;
 const files = (out: string) => readdirSync(join(folder, out)).sort();
@@ -87,10 +84,6 @@ describe.concurrent("the bank check command, before it checks", () => {
   });
 });
 
-/**
- * A draft of one sheet of long counts with one question a side, in a template of two places, so that little is drawn: the
- * invented level, a topic and a made-up source in a note of the sheet and of a row.
- */
 function writeSmallDraft(name: string, change: (draft: Record<string, unknown>) => unknown = () => {}): string {
   const counts = factsSnapshot.sheets[4];
   const sideOf = (side: typeof counts.front, id: string) => ({ ...side, rows: [{ ...side.rows[0], id, items: 1, limits: { ...side.rows[0].limits, blanks: { min: 1, max: 1 }, places: { min: 3, max: 3 } } }] });
@@ -104,7 +97,6 @@ function writeSmallDraft(name: string, change: (draft: Record<string, unknown>) 
 const freeze = (args: string[]) => command(args, {}, "", bundledFreeze);
 
 describe.concurrent("the freeze command, before it checks", () => {
-  // Its arguments are read as those of the other commands; one case says that they are read.
   it("stops with no output file", async () => expect(await freeze(["--draft", "a.json"])).toEqual({ code: 1, output: "Usage: npm run workbook:v2:freeze -- --draft FILE --out FILE\n" }));
 
   it("does not replace a file that is there, and does not start", async () => {
@@ -175,7 +167,6 @@ describe.skipIf(skipTypstTests()).concurrent("the freeze command, with the real 
 });
 
 describe.skipIf(skipTypstTests()).concurrent("the bank check command, with the real Typst", () => {
-  // A template with two places on each side, and one form: each place and each form costs drawings.
   const counts = factsSnapshot.sheets[4];
   const sideOf = (side: typeof counts.front, id: string, items: number) => ({
     ...side, rows: [{ ...side.rows[0], id, items, limits: { ...side.rows[0].limits, blanks: { min: 1, max: 1 }, places: { min: 3, max: 3 } } }],
@@ -198,19 +189,23 @@ describe.skipIf(skipTypstTests()).concurrent("the bank check command, with the r
 
   it("reports legacy layout findings and fails the command when full-page coverage is required", async () => {
     const file = join(folder, "sequence-coverage.json");
-    writeFileSync(file, JSON.stringify(snapshotOf(2)));
+    const snapshot = snapshotOf(2);
+    for (const side of [snapshot.sheets[0].front, snapshot.sheets[0].back]) {
+      side.template = "sequences-2x2";
+      side.rows = side.rows.map((row) => ({ ...row, limits: { ...row.limits, terms: { min: 5, max: 5 } } }));
+    }
+    writeFileSync(file, JSON.stringify(snapshot));
 
     const audit = await command(["--snapshot", file], {}, "", bundledCheck);
     expect(audit).toMatchObject({ code: 0, output: expect.stringContaining("Model-based page coverage findings") });
-    expect(audit.output).toMatch(/template "sequences-2x1".*unused side margin/);
+    expect(audit.output).toMatch(/template "sequences-2x2".*unused side margin/);
 
     const strict = await command(["--snapshot", file, "--require-full-page"], {}, "", bundledCheck);
-    expect(strict).toMatchObject({ code: 1, output: expect.stringMatching(/template "sequences-2x1".*unused side margin/) });
+    expect(strict).toMatchObject({ code: 1, output: expect.stringMatching(/template "sequences-2x2".*unused side margin/) });
   });
 });
 
 describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst", () => {
-  /** The example book, made by the whole command in an empty folder and, with other settings, in a folder that is not there yet. */
   let example: Promise<{ code: number; output: string }[]> | undefined;
   const makeExample = () => example ??= (() => {
     const other = join(folder, "other-temporary-folder");
@@ -221,6 +216,29 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
   })();
   const ALL_FILES = ["answers.json", "book.pdf", "page-1.png", "page-2.png", "pages.json", "positions.json", "record.json"];
   const [ONE, TWO] = ["empty/book", "new/deep/book"];
+
+  it("writes a native book and its proof mappings only when a face plan is used", async () => {
+    const source = structuredClone(rawSnapshot);
+    const { id } = source.sheets[0];
+    const bank = validateSnapshot(source);
+    if (!bank.ok) throw new Error(bank.problems.join("\n"));
+    const file = join(folder, "duplex-plan.json");
+    const book = JSON.parse(readFileSync(fixture("book.json"), "utf8"));
+    const approved = planBook({ snapshot: source, book });
+    if (!approved.ok) throw new Error(approved.problems.join("\n"));
+    const face = (side: "front" | "back") => ({
+      sheetId: id, side, questions: approved.items.filter(item => item.side === side)
+        .map(({ rowId, question, answer }) => ({ rowId, question, answers: answer.parts })),
+    });
+    writeFileSync(file, JSON.stringify({
+      sourceHash: bank.hash, requestHash: sha256(canonicalJson(book)), snapshotId: "cli-composed", topics: [{
+      id: source.topics[0].id, pairs: [{ id, front: face("front"), back: face("back") }],
+    }] }));
+    const args = ["--snapshot", fixture("snapshot.json"), "--book", fixture("book.json"), "--out", join(folder, "duplex-native")];
+    expect(await command([...args, "--face-plan", file])).toMatchObject({ code: 0 });
+    expect(files("duplex-native")).toEqual(expect.arrayContaining(["book.pdf", "book-input.json", "face-sources.json", "snapshot.json"]));
+    expect(json("duplex-native", "face-sources.json")).toMatchObject({ sourceHash: bank.hash, requestHash: sha256(canonicalJson(book)), pairs: [{ id, topicId: source.topics[0].id, composedSheetId: expect.stringMatching(/^composed-/) }] });
+  });
 
   it("writes the book, and a second fresh process on a computer with other settings writes the same bytes", async () => {
     const hash = expect.stringMatching(/^[0-9a-f]{64}$/) as unknown;
@@ -237,7 +255,7 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
     expect(answers).toHaveLength(16);
     expect(answers.every((item) => typeof item.shapeVersion === "number" && item.shapeVersion === SHAPES.get(item.shape)?.version)).toBe(true);
     for (const { answer, steps } of answers) expect(steps.at(-1)).toEqual({ text: answerLine(answer), marks: [] });
-    expect(json(ONE, "positions.json")).toEqual(expect.arrayContaining([{ id: "column-multiplication-1/1/front/answer-1", sheet: 1, rect: { x: 134, y: 178, w: 72, h: 42 } }]));
+    expect(json(ONE, "positions.json")).toEqual(expect.arrayContaining([{ id: "column-multiplication-1/1/front/answer-1", sheet: 1, rect: { x: 148, y: 173, w: 80.2075, h: 40 } }]));
     expect(json(ONE, "record.json")).toMatchObject({ bookId: "example-book", typst: "0.15.1", program: hash, template: hash, fonts: { "Geist-Regular.ttf": hash, "Geist-SemiBold.ttf": hash } });
   });
 
@@ -290,7 +308,6 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
     expect(readdirSync(place)).toEqual(["book"]);
   });
 
-  /** Independent single-process reference books for the race test (one for each book id). */
   let otherBookFile = "";
   let shortRefs: Promise<{ code: number; output: string }[]> | undefined;
   const makeShortRefs = () => shortRefs ??= (() => {
@@ -308,7 +325,6 @@ describe.skipIf(skipTypstTests()).concurrent("the command, with the real Typst",
     const place = join(folder, `shared-${kind}`);
     mkdirSync(place);
     if (kind === "empty") mkdirSync(join(place, "book"));
-    // Each process says that it is ready to publish and waits for the other one.
     const meet = (me: string, peer: string) => hookOn("rename", `if (String(args[1]).endsWith("/book")) { writeFileSync(${JSON.stringify(join(folder, `${kind}-${me}`))}, ""); for (let i = 0; i < 1000 && !existsSync(${JSON.stringify(join(folder, `${kind}-${peer}`))}); i++) await new Promise((r) => setTimeout(r, 10)); }`);
     const both = await Promise.all([
       build(`shared-${kind}/book`, {}, { snapshot: short, hook: meet("a", "b") }),

@@ -1,11 +1,11 @@
-// Each state list in the code must equal the values its database column allows (docs/state-machines.md, item 2). The
-// database side comes from src/lib/database.checks.ts: after a migration that changes a check, run npm run db:checks.
-// To add a machine, add one line here with its list and its column.
 import { describe, expect, it } from "vitest";
 import { CUSTOMER_ACTIVITY_KINDS, ACTIVITY_PAGES } from "@/lib/customer-activity";
 import { AD_STEPS } from "@/lib/ad-visit-steps";
 import { ATTEMPT_STATUSES } from "@/lib/assessment";
 import { ASSESSMENT_V2_STATUSES, REGION_COUNTRIES } from "@/lib/assessment-v2-attempt/types";
+import { TIMING_SOURCES } from "@/lib/assessment-v2-attempt/timing-store";
+import { CARD_ALERT_REASONS } from "@/lib/card-alerts";
+import { REPORT_CHECKOUT_VERSIONS } from "@/lib/saved-card";
 import { FAMILY_BUCKETS } from "@/lib/assessment/deletion";
 import { allowedValues, enumCheck } from "@/lib/database-checks";
 import { DATABASE_CHECKS } from "@/lib/database.checks";
@@ -34,6 +34,7 @@ import { LEVEL_TEST_STATES, PAGES_REQUESTS } from "@/lib/workbook-v2-results/typ
 import { REPORT_EVENTS, REPORT_EVENT_STATUSES } from "@/lib/report-events";
 import { START_OUTCOMES } from "@/lib/workbook-v2-publish/workbook-start";
 import { CURRICULUM_FOUNDERS, CURRICULUM_SHEET_STATUSES, CURRICULUM_SIGNOFF_SCOPES } from "@/lib/admin-curriculum";
+import { ASSESSMENT_WAITLIST_PROMO_CODES } from "@/lib/signup-promo";
 
 const LISTS: { name: string; list: readonly string[]; table: string; column: string }[] = [
   { name: "CUSTOMER_ACTIVITY_KINDS", list: CUSTOMER_ACTIVITY_KINDS, table: "customer_activity", column: "event" },
@@ -59,13 +60,10 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "SCAN_JOB_STATES", list: SCAN_JOB_STATES, table: "scan_marking_jobs", column: "state" },
   { name: "SCAN_BLOCKED_REASONS", list: SCAN_BLOCKED_REASONS, table: "scan_marking_jobs", column: "blocked_reason" },
   { name: "SCAN_CALIBRATION_STATES", list: SCAN_CALIBRATION_STATES, table: "scan_calibrations", column: "state" },
-  // #868: the one clean failure that frees a marking dispatch's hold (migration 20261114023202_scan_marking_clean_failures).
   { name: "SCAN_CLEAN_FAILURES", list: SCAN_CLEAN_FAILURES, table: "scan_marking_dispatches", column: "clean_failure" },
-  // D-325: the parent goals asked after signup.
   { name: "LEARNING_GOALS", list: LEARNING_GOALS.map((g) => g.id), table: "children", column: "learning_goal" },
   { name: "MATH_FEELINGS", list: MATH_FEELINGS.map((f) => f.id), table: "children", column: "math_feeling" },
   { name: "MATH_HELPS", list: MATH_HELPS.map((h) => h.id), table: "children", column: "math_help" },
-  // UNI-225: the parent's choice of pages a day for the next book.
   { name: "PACE_CHOICES", list: PACE_CHOICES, table: "children", column: "next_pace_choice" },
   { name: "GATE_OUTCOMES", list: GATE_OUTCOMES, table: "workbook_run_gates", column: "outcome" },
   { name: "REFERENCE_RECORD_KINDS", list: REFERENCE_RECORD_KINDS, table: "bank_reference_images", column: "kind" },
@@ -73,47 +71,39 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "TOPIC_METHOD_STATUSES", list: TOPIC_METHOD_STATUSES, table: "bank_reference_topic_methods", column: "status" },
   { name: "AI_USAGE_CONTEXTS", list: AI_USAGE_CONTEXTS, table: "ai_usage_events", column: "usage_context" },
   { name: "AI_KEY_ALIASES", list: AI_KEY_ALIASES, table: "ai_usage_events", column: "key_alias" },
-  // D-330: what made an AI call.
   { name: "AI_FEATURES", list: AI_FEATURES, table: "ai_usage_events", column: "feature" },
-  // UNI-141: v2 books in today's workbook tables (migration 20261127023500_workbook_v2_publish).
   { name: "WORKBOOK_GENERATORS", list: WORKBOOK_GENERATORS, table: "workbooks", column: "generator" },
   { name: "TIME_LOG_READING_STATES", list: TIME_LOG_READING_STATES, table: "workbook_time_logs", column: "reading_state" },
   { name: "ANSWER_KINDS", list: ANSWER_KINDS, table: "workbook_item_answers", column: "answer_kind" },
   { name: "LEARNING_EVENT_ASSISTANCE", list: LEARNING_EVENT_ASSISTANCE, table: "learning_events", column: "assistance" },
-  // UNI-241: the working copy of the bank (migration 20261127191913_bank_working_copy).
   { name: "BANK_LEVEL_STATUSES", list: BANK_LEVEL_STATUSES, table: "bank_levels", column: "status" },
   ...(["bank_topics", "bank_sheets", "bank_questions", "bank_scenarios", "bank_region_packs"] as const).map((table) => ({ name: "BANK_ITEM_STATUSES", list: BANK_ITEM_STATUSES, table, column: "status" })),
   { name: "BANK_SHEET_KINDS", list: BANK_SHEET_KINDS, table: "bank_sheets", column: "kind" },
-  // UNI-242: reviews and snapshots of the bank (migration 20261127205833_bank_freeze_snapshots).
   { name: "REVIEW_KINDS", list: REVIEW_KINDS, table: "bank_reviews", column: "item_kind" },
   { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_reviews", column: "decision" },
   { name: "REVIEW_DECISIONS", list: REVIEW_DECISIONS, table: "bank_sheet_decisions", column: "decision" },
-  // UNI-268: the side a sheet review comment names (migration 20261205230126_bank_sheet_review).
   { name: "SHEET_COMMENT_SIDES", list: SHEET_COMMENT_SIDES, table: "bank_sheet_comments", column: "side" },
   { name: "SNAPSHOT_ITEM_KINDS", list: SNAPSHOT_ITEM_KINDS, table: "bank_snapshot_items", column: "kind" },
-  // UNI-403: full workbook snapshot vs placement-test-only snapshot (migration 20261207200000_bank_test_only_freeze).
   { name: "SNAPSHOT_SCOPES", list: SNAPSHOT_SCOPES, table: "bank_snapshots", column: "scope" },
-  // UNI-243: a child's v2 sheet results, queue reason and bank state (migrations 20261127205443 & 20261127215019).
   { name: "SHEET_HELP_EMAIL_STATES", list: SHEET_HELP_EMAIL_STATES, table: "sheet_help_notices", column: "email_state" },
   { name: "SHEET_RESULTS", list: SHEET_RESULTS, table: "child_sheet_results", column: "result" },
   { name: "LEVEL_TEST_STATES", list: LEVEL_TEST_STATES, table: "child_bank_state", column: "level_test_state" },
   { name: "PAGES_REQUESTS", list: PAGES_REQUESTS, table: "child_bank_state", column: "pages_request" },
   { name: "QUEUE_REASONS", list: QUEUE_REASONS, table: "workbook_sheets", column: "queue_reason" },
-  // UNI-284: founder sign-off and missing opening sheets of a level (migration 20261129204500_bank_curriculum_signoffs).
   { name: "CURRICULUM_SIGNOFF_SCOPES", list: CURRICULUM_SIGNOFF_SCOPES, table: "bank_curriculum_signoffs", column: "scope" },
   { name: "CURRICULUM_FOUNDERS", list: CURRICULUM_FOUNDERS, table: "bank_curriculum_signoffs", column: "founder" },
   { name: "CURRICULUM_SHEET_STATUSES", list: CURRICULUM_SHEET_STATUSES, table: "bank_curriculum_missing_sheets", column: "status" },
-  // UNI-316: the v2 placement test attempt and the child's region (migration 20261204171000_assessment_v2_attempts).
   { name: "ASSESSMENT_V2_STATUSES", list: ASSESSMENT_V2_STATUSES, table: "assessment_v2_attempts", column: "status" },
+  { name: "ASSESSMENT_WAITLIST_PROMO_CODES", list: ASSESSMENT_WAITLIST_PROMO_CODES, table: "assessment_waitlist", column: "promo_code" },
   { name: "REGION_COUNTRIES", list: REGION_COUNTRIES, table: "children", column: "country" },
-  // UNI-364: the attempt's start decision (migration 20261205230338_workbook_start_once).
   { name: "START_OUTCOMES", list: START_OUTCOMES, table: "assessment_v2_attempts", column: "start_outcome" },
+  { name: "TIMING_SOURCES", list: TIMING_SOURCES, table: "assessment_v2_timing_benchmarks", column: "source" },
+  { name: "CARD_ALERT_REASONS", list: CARD_ALERT_REASONS, table: "card_setup_alerts", column: "reason" },
+  { name: "REPORT_CHECKOUT_VERSIONS", list: REPORT_CHECKOUT_VERSIONS, table: "report_checkout_sessions", column: "version" },
   { name: "REPORT_EVENTS", list: REPORT_EVENTS, table: "report_events", column: "event" },
   { name: "REPORT_EVENT_STATUSES", list: REPORT_EVENT_STATUSES, table: "report_events", column: "status" },
 ];
 
-// Grandfathered enum-like SQL checks not yet wired to an exported TS `as const` list.
-// Never add new entries here: when a migration adds an enum-like CHECK constraint, export the TS list and add it to LISTS.
 const LEGACY_UNREGISTERED_ENUM_CHECKS = new Set([
   "ai_usage_events.cost_basis", "ai_usage_events.provider", "anonymous_tests.province",
   "assessments.help", "assessments.province", "assessments.route", "assessments.stage3_route",

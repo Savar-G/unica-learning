@@ -1,9 +1,4 @@
 "use client";
-// The Curriculum page's controls (UNI-284): the save controller, a founder's mark, a missing sheet's toggle, and the
-// head's level tabs and "Approve all" button. One controller (CurriculumSaveProvider, around the whole frame) holds the
-// tab's one save at a time, so while any write is in flight every control on the page waits, the head's bulk button
-// too. A founder's own mark is a button; the other founder's mark is a status only, since the server records approval
-// only for the signed-in founder. After a save the page reads again.
 import { useRouter } from "next/navigation";
 import { createContext, useContext, useState, useTransition, type ReactNode } from "react";
 import { FOUNDER_NAME, type CurriculumAction, type CurriculumFounder, type Signed } from "@/lib/admin-curriculum";
@@ -11,7 +6,6 @@ import "./admin-curriculum.css";
 
 export const CURRICULUM_API = "/api/admin/curriculum";
 
-/** The tab's lock: one save at a time. A second save before the first ends is refused at once, before any request. */
 export function createSaveGate() {
   let held: string | null = null;
   return {
@@ -27,9 +21,7 @@ export function createSaveGate() {
 
 export interface CurriculumSave {
   save: (key: string, body: CurriculumAction, nextHref?: string) => void;
-  /** The control that saves now, or null. */
   busy: string | null;
-  /** A save is in flight or the page reads again: every control waits. */
   waiting: boolean;
   error: string | null;
   errorKey?: string;
@@ -73,7 +65,6 @@ export function CurriculumSaveProvider({ children }: { children: ReactNode }) {
   return <CurriculumSaveContext value={{ save, busy, waiting: busy !== null || refreshing, error: failure?.message ?? null, errorKey: failure?.key }}>{children}</CurriculumSaveContext>;
 }
 
-/** The page's save controller. Every control of the page is inside CurriculumSaveProvider. */
 export function useCurriculumSave(): CurriculumSave {
   const save = useContext(CurriculumSaveContext);
   if (!save) throw new Error("useCurriculumSave needs CurriculumSaveProvider");
@@ -87,10 +78,6 @@ const when = (iso: string) => {
   return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString("en-CA", { month: "short", day: "numeric", timeZone: "America/Vancouver" });
 };
 
-/**
- * One founder's mark on something they approve. `you`: the signed-in founder, or null. `what`: read aloud, for
- * example "topic 3-6". `label`: the visible text (the founder's name by default).
- */
 export function FounderMark({ founder, you, signed, what, label, disabled, onToggle }: {
   founder: CurriculumFounder; you: CurriculumFounder | null; signed: Signed | null; what: string; label?: string; disabled?: boolean; onToggle?: (approved: boolean) => void;
 }) {
@@ -111,7 +98,6 @@ export function FounderMark({ founder, you, signed, what, label, disabled, onTog
   </button>;
 }
 
-/** A missing opening sheet: still needed (warm dot) or sent (green check). Any admin can change it. */
 export function SheetToggle({ sheet, code, sent, label, disabled, onToggle }: {
   sheet: string; code: string; sent: boolean; label?: string; disabled?: boolean; onToggle: (sent: boolean) => void;
 }) {
@@ -124,10 +110,8 @@ export function SheetToggle({ sheet, code, sent, label, disabled, onToggle }: {
 
 export interface LevelTab { id: string; label: string; ready: boolean }
 
-/** The head of the page: the level tabs, who is signed in, and "Approve all" (with a confirmation) for the signed-in founder. */
 export function CurriculumHeadActions({ levels, level, you, signedByYou, topics, expectedUpdatedAt }: {
   levels: readonly LevelTab[]; level: string; you: CurriculumFounder | null; signedByYou: number; topics: number;
-  /** The latest of your topic rows the page saw: the server refuses "Approve all" when it changed since. */
   expectedUpdatedAt: string | null;
 }) {
   const { save, busy, waiting } = useCurriculumSave();

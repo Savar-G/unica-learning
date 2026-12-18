@@ -3,7 +3,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { toJson, type Database } from "@/lib/database";
 import type { ExplanationContext, ExplanationRef, ExplanationStore } from "@/lib/parent-problem-explanation";
 
-/** Generated RPC typing stays binding. Root installs the additive migration and regenerates official types. */
 export function parentExplanationStore(db: SupabaseClient<Database>): ExplanationStore {
   async function command(action: string, ref: ExplanationRef | null, context: string | null = null, token: string | null = null, extra: Record<string, unknown> = {}): Promise<unknown> {
     const result = await db.rpc("parent_explanation_command", { p_action: action, p_parent: ref?.parent ?? null,

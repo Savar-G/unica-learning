@@ -24,8 +24,6 @@ import {
   type RawImage,
 } from "@/lib/scan-photo-set";
 
-// A plain page image at the renderer's size (1275 x 1650): white, with an L-shaped scan mark at each corner and a
-// printed square for each answer box, as the real template prints them.
 const W = 1275, H = 1650;
 
 function blankPage(boxes: Box[]): RawImage {
@@ -64,7 +62,6 @@ function page(): PhotoPage {
 const hash = (img: RawImage) => createHash("sha256").update(img.data).digest("hex");
 const hashJson = (v: unknown) => createHash("sha256").update(JSON.stringify(v)).digest("hex");
 
-/** The pixels that ink changed: the inked page against the page as printed. */
 function changed(before: RawImage, after: RawImage): boolean[] {
   const out = new Array<boolean>(W * H).fill(false);
   for (let i = 0; i < W * H; i++) {
@@ -82,7 +79,6 @@ const inkIn = (mask: boolean[], b: Box) => {
   return n;
 };
 
-/** Every ink box the truth names: written answers (with their cross-out lines) and decoys. */
 const inkBoxes = (t: PhotoTruth) => [...t.questions.flatMap((q) => q.written.map((w) => w.inkBox)), ...t.decoys.map((d) => d.inkBox)];
 
 describe("scan photo set", () => {
@@ -105,7 +101,6 @@ describe("scan photo set", () => {
       const truth = result.truth;
       const mask = changed(p.image, result.inked);
       const named = inkBoxes(truth);
-      // No ink the truth does not name.
       let unnamed = 0, inked = 0;
       for (let y = 0; y < H; y++) {
         for (let x = 0; x < W; x++) {
@@ -124,9 +119,7 @@ describe("scan photo set", () => {
           expect(inkIn(mask, box!)).toBe(0);
         }
         for (const w of q.written) {
-          // Each character the truth names left ink in its own box, and the glyphs spell the text.
           expect(w.glyphs.map((g) => g.char).join("")).toBe(w.text);
-          // Each digit's ink starts clear of the one before it, so the text can be read in order.
           for (let i = 1; i < w.glyphs.length; i++) {
             const before = w.glyphs[i - 1].box;
             expect(w.glyphs[i].box.x).toBeGreaterThanOrEqual(before.x + before.width - 0.02);
@@ -159,9 +152,7 @@ describe("scan photo set", () => {
         }
         for (const w of q.written) expect([...w.text].every((ch) => FONT_CHARS.includes(ch))).toBe(true);
       }
-      // A question in another format stays as printed.
       expect(truth.questions.find((q) => q.number === 14)?.scope).toBe("not-drawn");
-      // A decoy is never the answer of the box it sits beside.
       for (const d of truth.decoys) expect(d.region).toBe("work");
     }
   });
@@ -170,7 +161,6 @@ describe("scan photo set", () => {
     const p = page();
     const { photo, truth } = makeScanPhoto(p, { seed: "geo", id: "U4-p05", effect: "plain" });
     expect(truth.expectedPhoto).toBe("mark");
-    // Each mark's outer corner in the photo sits at the dark L: dark ink just inside it.
     for (const m of Object.values(truth.photo.marks)) {
       expect(m.visible).toBe(true);
       let dark = 0;
@@ -287,12 +277,6 @@ describe("scan photo set", () => {
   });
 });
 
-// ---------- The whole seed-537 set ----------
-
-// Where each answer region printed on the 40 pages of the seed-537 set, with each write-number key and its package's
-// known mistakes (scan-photo-set.fixture.json; made from the fake books, no images and no child data). The printed text
-// is not in it, so each page is checked twice: on clear paper, and with every place outside the answer boxes printed,
-// which leaves no clear paper beside a box and forces every correction into its box (the worst case).
 interface FixturePage {
   id: string; level: string; page: number; label: string | null; effect: string;
   marks: PhotoPage["marks"];
@@ -306,7 +290,6 @@ function fixturePage(f: FixturePage, crowded: boolean): PhotoPage {
   const boxes = questions.flatMap((q) => q.regions.flatMap((r) => (r.box ? [r.box] : [])));
   const data = new Uint8Array(W * H * 3).fill(255);
   if (crowded) {
-    // Printed grey everywhere but inside the answer regions.
     for (let y = 0; y < H; y++) {
       for (let x = 0; x < W; x++) if (!boxes.some((b) => x > b.x + 2 && x < b.x + b.width - 2 && y > b.y + 2 && y < b.y + b.height - 2)) data.fill(120, (y * W + x) * 3, (y * W + x) * 3 + 3);
     }
@@ -338,12 +321,10 @@ describe("scan photo set: every page of the seed-537 set", () => {
         }
       }
       expect(problems).toEqual([]);
-      // (Crossed-out answers are still in the set: separation is met, not avoided.)
       expect(crossed).toBeGreaterThan(40);
     });
   }
 
-  // Only the pages where a correction sits outside its box need a photo here: the crop's other inputs are covered above.
   const beside = fixture.pages.filter((f) => inkScanPage(fixturePage(f, false), { seed: fixture.seed, id: f.id, mistakes: mistakesOf(f) })
     .questions.some((q) => q.written.some((w) => w.placement !== "in-box")));
 

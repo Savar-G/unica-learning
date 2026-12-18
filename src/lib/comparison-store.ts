@@ -3,13 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import type { ComparisonInput } from "@/lib/assessment";
 
-/**
- * Server-only completed-test source for #101. Read across grades: a child's later test in another grade must replace
- * the earlier one. The core selects latest per child, then grade and exclusions, from this same source.
- * Keyset pages continue until empty, even when the API caps a response below our requested 500 rows.
- * The cutoff excludes new completions during the scan. A changed/missing count or a failed page stops the report
- * rather than publishing a partial cohort. This is not a database transaction; deletion during a scan can require a retry.
- */
+// External (PostgREST): max-rows can cap responses below .limit(500), so paginate until an empty page.
 export async function loadComparisonInput(admin: SupabaseClient<Database>, assessmentId: string): Promise<ComparisonInput> {
   const cutoff = new Date().toISOString();
   const signal = AbortSignal.timeout(20_000);
@@ -29,7 +23,6 @@ export async function loadComparisonInput(admin: SupabaseClient<Database>, asses
     }
     if (data.length === 0) break;
     for (const row of data) {
-      // Typed here, so the cursor's type does not depend on the read that the cursor itself shapes.
       const id: string = row.id;
       if (cursor !== null && id <= cursor) throw new Error("comparison source: page did not advance");
       if (!row.parent || !row.placement || !row.completed_at || !Number.isFinite(Date.parse(row.completed_at))) throw new Error("comparison source: incomplete test");
@@ -41,7 +34,6 @@ export async function loadComparisonInput(admin: SupabaseClient<Database>, asses
   return {
     assessmentId,
     tests,
-    // No authoritative named exclusions exist yet. This empty-default list never reaches the report/browser.
     excludedEmails: (process.env.ASSESSMENT_COMPARISON_EXCLUDED_EMAILS ?? "").split(",").map((e) => e.trim()).filter(Boolean),
   };
 }

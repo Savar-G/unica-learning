@@ -123,8 +123,6 @@ export const inequalityIntersection: Shape<Limits, Question> = {
     const start = readStart(nums);
     if (!consistent(nums) || !Number.isInteger(start) || start < -3 || start > 5) return null;
     const question = { mode, start };
-    // Every boundary generated here is an integer strictly inside this window.
-    // Testing endpoints and half-integers distinguishes open and closed ends.
     const points = Array.from({ length: 201 }, (_, i) => (i - 100) / 2).filter((x) =>
       accepted(question.mode, nums, x),
     );

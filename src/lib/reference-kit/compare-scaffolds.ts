@@ -145,7 +145,6 @@ function compareSingleScaffold(
   }
 }
 
-// A list that names every item of the section says the same as "all". Other lists are sorted.
 function withAllItems(sc: Scaffold, itemNs: readonly number[] | undefined): Scaffold {
   if (!Array.isArray(sc.applies_to)) return sc;
   const listed = new Set(sc.applies_to);
@@ -178,8 +177,6 @@ export function compareScaffolds(
   const matchedBForA = new Map<number, number>();
   const usedB = new Set<number>();
 
-  // Pass 0: match scaffolds with equal content (after the applies_to normalisation), by the same
-  // field rules as the comparison itself (prose fields with the prose normalisation)
   const probeDiffs = (x: Scaffold, y: Scaffold): RecordDifference[] => {
     const probe: RecordDifference[] = [];
     compareSingleScaffold("probe", x, y, probe);
@@ -193,7 +190,6 @@ export function compareScaffolds(
     }
   });
 
-  // Pass 0b: match scaffolds that agree on every non-wording field
   aList.forEach((scA, idxA) => {
     if (matchedBForA.has(idxA)) return;
     const matchIdx = bList.findIndex((scB, j) => {
@@ -207,7 +203,6 @@ export function compareScaffolds(
     }
   });
 
-  // Pass 1: match by kind + applies_to (+ target for caption)
   aList.forEach((scA, idxA) => {
     if (matchedBForA.has(idxA)) return;
     const keyA = scaffoldPrimaryKey(scA);
@@ -218,7 +213,6 @@ export function compareScaffolds(
     }
   });
 
-  // Pass 2: match remaining by kind + applies_to
   aList.forEach((scA, idxA) => {
     if (matchedBForA.has(idxA)) return;
     const keyA = `${scA.kind}:${canonicalAppliesToKey(scA.applies_to)}`;
@@ -231,7 +225,6 @@ export function compareScaffolds(
     }
   });
 
-  // Pass 3: match remaining by kind in positional order
   aList.forEach((scA, idxA) => {
     if (matchedBForA.has(idxA)) return;
     const matchIdx = bList.findIndex((scB, j) => !usedB.has(j) && scB.kind === scA.kind);

@@ -14,7 +14,6 @@ import { previewWorkbook } from "@/lib/workbook-why";
 import { readWorkbookInstructions } from "@/lib/workbook-instructions-store";
 import { staleLearnerProfile, WORKBOOK_LEARNER_DERIVED_VERSION } from "@/lib/workbook-profile-freshness";
 
-// Only read operations. Use the admin's session, never a service-role client or a profile rebuild that saves.
 export async function loadPreviewPlan(admin: AdminSession, id: string) {
   if (!isUuid(id)) return null;
   const record = await getChild(admin, id);
@@ -34,7 +33,6 @@ export async function loadPreviewPlan(admin: AdminSession, id: string) {
   if (tests.error) throw new Error("Could not read the completed test.");
   if (previous.error) throw new Error("Could not read the saved profile notes.");
   const learning = fromRow(child);
-  // Discard free text before building the in-memory profile.
   const answers = learning && { styles: learning.styles, interests: learning.interests, feeling: learning.feeling, goal: learning.goal, weeklyTime: learning.weeklyTime };
   let assessment = null;
   let report = null;

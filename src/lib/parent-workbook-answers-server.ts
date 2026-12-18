@@ -5,7 +5,6 @@ import type { ParentWorkbookAnswerSource } from "@/lib/parent-workbook-answers";
 import { workbookDeliveryStore } from "@/lib/workbook-delivery-store";
 import { workbookStore } from "@/lib/workbook-store";
 
-/** The current parent's session supplies every read. Explicit identity filters precede the package read. */
 export function parentWorkbookAnswerSource(session: SupabaseClient<Database>, parent: string): ParentWorkbookAnswerSource {
   return {
     async child(id) {

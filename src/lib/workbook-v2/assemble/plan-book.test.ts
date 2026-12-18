@@ -4,13 +4,14 @@ import { validateSnapshot } from "../bank/snapshot";
 import { readBookRequest } from "../build/book-input";
 import { buildBook, PART_OF_BOOK, planBook, wholeBook, type BuiltBook } from "../build/build-book";
 import rawFacts from "../fixtures/snapshot-facts.json";
+import rawCarry from "../fixtures/snapshot.json";
 import rawStories from "../fixtures/snapshot-invented-topic.json";
 import storyBook from "../fixtures/book-invented-topic.json";
 import { canonicalJson } from "../hash";
 import { fakeRenderer } from "../testing/fake-renderer";
 import { formatFinding } from "../checks/findings";
 import { lateStartQueue, lateStartSnapshot } from "../testing/late-start";
-import { dayLengths, endsSnapshot, historyFromBooks, isWholeDay, MAX_SHEETS, nextBookSheets, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
+import { dayLengths, endsSnapshot, historyFromBooks, isWholeDay, MAX_SHEETS, nextBookSheets, physicalRequest, planNextBook, type BookRequestJson, type NextBookInput } from "./plan-book";
 import { levelOrder, type ChildPosition, type QueueEntry } from "./position";
 
 const bank = validateSnapshot(structuredClone(rawFacts));
@@ -20,7 +21,6 @@ const IDS = levelOrder(SNAPSHOT).map((s) => s.id);
 
 const positionOf = (queue: QueueEntry[]): ChildPosition => ({ ok: true, childId: "child-1", queue, done: [], assumedPassed: [], teamNotices: [], mayaNudges: [] });
 const newSheets = (count: number) => IDS.slice(0, count).map((sheetId): QueueEntry => ({ sheetId, attempt: 1, reason: "new" }));
-/** A queue of any length, with invented sheet ids, for the size rules alone. */
 const longQueue = (count: number) => Array.from({ length: count }, (_, i): QueueEntry => ({ sheetId: `sheet-${i + 1}`, attempt: 1, reason: "new" }));
 const tokens = (count: number) => Array.from({ length: count }, (_, i) => `https://unicalearning.com/tutor/p/next-${i + 1}`);
 const input = (change: Partial<NextBookInput> = {}): NextBookInput => ({
@@ -57,7 +57,6 @@ describe("the next book", () => {
     expect(problemsOf(planNextBook(input({ position: positionOf(newSheets(2)), pagesPerDay: 6, days: 1, qrTokens: tokens(4) }))))
       .toMatch(/^Day 1 of the book has 2 sheets, and at 6 pages a day this day needs 3 sheets \(the last day may have one more/);
     expect(problemsOf(planNextBook(input({ position: positionOf(newSheets(4)), pagesPerDay: 6, days: 2, qrTokens: tokens(8) })))).toMatch(/^Day 2 of the book has 1 sheet/);
-    // The same two sheets planned at 4 pages a day are a day of 4 pages: a whole book of 6 pages a day stops at its level check.
     const two = planNextBook(input({ position: positionOf(newSheets(2)), pagesPerDay: 4, days: 1, qrTokens: tokens(4) }));
     if (!two.ok) throw new Error(two.problems.join("\n"));
     const built = await buildBook({ snapshot: rawFacts, book: two.request }, fakeRenderer(), wholeBook(6));
@@ -156,7 +155,6 @@ describe("a book that ends its level", () => {
     planNextBook(input({ snapshot: late.snapshot, position: positionOf(queue), pagesPerDay, days: 10, qrTokens: tokens(2 * sheets) }));
   const daysOf = (request: BookRequestJson) => dayLengths(request.sheets.map((s) => s.startsDay === true));
 
-  // A start at topic 18 leaves 30 sheets of the level, and one at topic 19 leaves 20. The pages a day are the paces of Levels 3, 8, 10 and 12.
   it.each<[string, number, number, number[]]>([
     ["10 pages a day from topic 18 is 6 whole days, 30 sheets", 10, 18, [5, 5, 5, 5, 5, 5]],
     ["8 pages a day from topic 18 is 7 days of 4 sheets and a short last day of 2", 8, 18, [4, 4, 4, 4, 4, 4, 4, 2]],
@@ -173,11 +171,9 @@ describe("a book that ends its level", () => {
   });
 
   it("keeps the whole-day rule for a book that does not end its level: a short last day is refused", async () => {
-    // Topics 18 and 19 are 20 sheets, and topic 20 is still left: at 6 pages a day the last day would have 2 sheets.
     expect(problemsOf(plan(lateStartQueue(18, 19), 6, 20))).toMatch(/^Day 7 of the book has 2 sheets, and at 6 pages a day this day needs 3 sheets/);
     const ends = plan(lateStartQueue(19), 6, 20);
     if (!ends.ok) throw new Error(ends.problems.join("\n"));
-    // The same days on sheets that do not reach the end of the level do not build as a whole book.
     const early = lateStartQueue(18, 19);
     const book = { ...ends.request, sheets: ends.request.sheets.map((s, i) => ({ ...s, sheetId: early[i].sheetId })) };
     const built = await buildBook({ snapshot: raw, book }, fakeRenderer(), wholeBook(6));
@@ -214,10 +210,33 @@ describe("the history of a child from built books", () => {
     const stories = history.lastAttempts[2].items;
     expect(stories.map((i) => [i.side, i.rowId, i.shape])).toEqual(two.items.filter((i) => i.sheetId === "story-problems-1").map((i) => [i.side, i.rowId, "story"]));
     expect(stories.map((i) => i.form)).toEqual(two.items.filter((i) => i.sheetId === "story-problems-1").map((i) => canonicalJson(i.question)));
-    // A story is one question whatever its numbers: its key is its id.
     expect(stories.every((i) => /^"[a-z-]+"$/.test(i.key))).toBe(true);
     expect(history.seenPhrasings.length).toBeGreaterThan(0);
     expect(new Set(history.seenPhrasings.map((p) => `${p.question}/${p.phrasing}`)).size).toBe(history.seenPhrasings.length);
     expect(JSON.parse(JSON.stringify(history))).toEqual(history);
+  });
+});
+
+describe("a planned book with a note on a side", () => {
+  const carry = (note: { text: string; afterRow?: number }) => {
+    const raw = structuredClone(rawCarry);
+    for (const row of raw.sheets[0].front.rows) row.items = 3;
+    Object.assign(raw.sheets[0].front, { note });
+    const read = validateSnapshot(raw);
+    if (!read.ok) throw new Error(read.problems.join("\n"));
+    return Object.assign(read.snapshot, { raw });
+  };
+  const request = (snapshot: ReturnType<typeof carry>, id = levelOrder(snapshot)[0].id) => physicalRequest(
+    input({ snapshot, position: positionOf([{ sheetId: id, attempt: 1, reason: "new" }]), qrTokens: tokens(2) }),
+    [{ sheetId: id, attempt: 1, reason: "new" }], [true],
+  );
+
+  it.each([{ afterRow: 2 }, {}])("accepts a note that the whole book prints (%o)", (where) => {
+    const snapshot = carry({ text: "Think of the times table.", ...where });
+    const outcome = request(snapshot);
+    expect(outcome.ok ? [] : outcome.problems).toEqual([]);
+    if (!outcome.ok) return;
+    const built = planBook({ snapshot: snapshot.raw, book: outcome.request });
+    expect(built.ok ? [] : built.problems).toEqual([]);
   });
 });

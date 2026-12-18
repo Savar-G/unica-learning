@@ -1,5 +1,3 @@
-// Shared by the standalone workbook review pages. Keep the font on the grid so
-// 1ch is measured at digit size, including in rows with smaller carry marks.
 export const verticalExampleCss = `
 .worked-vertical {
   --digit-width: 1ch;
@@ -34,7 +32,6 @@ export const verticalExampleCss = `
 .worked-dividend { grid-area: 2 / 2; border-top: 1px solid; border-left: 1px solid; }
 `;
 
-/** A non-negative integer, supplied as a number or a base-10 digit string. */
 type WholeNumber = number | `${bigint}`;
 type Mark = number | string;
 type ColumnExample = {
@@ -42,7 +39,6 @@ type ColumnExample = {
   b: WholeNumber;
   sign: "+" | "−" | "×";
   answer: WholeNumber;
-  /** Places are counted from the ones column, starting at zero and staying within the displayed columns. */
   topMarks?: Readonly<Record<number, Mark>>;
   partialProducts?: readonly WholeNumber[];
 };
@@ -75,7 +71,6 @@ function digits(value: string): string {
   return Array.from(value, (digit) => cell(escapeHtml(digit))).join("");
 }
 
-/** Render a column calculation using whole numbers for operands, the answer and partial products. */
 export function renderColumnExample({
   a, b, sign, answer, topMarks = {}, partialProducts = [],
 }: ColumnExample): string {
@@ -117,7 +112,6 @@ ${partialRows}
 </div>`;
 }
 
-/** Render division with whole numbers. A null, undefined or empty remainder is omitted. */
 export function renderDivisionExample({ a, b, answer, remainder }: DivisionExample): string {
   const dividend = wholeNumberDigits(a, "dividend");
   const divisor = wholeNumberDigits(b, "divisor");

@@ -1,6 +1,3 @@
-// Reducing a proper fraction to lowest terms: 24/36 = 2/3. `frac.reduce` divides the top and the bottom by one common
-// prime a step, the smallest first (24/36 = 12/18 = 6/9 = 2/3); `frac.reduce-once` divides them by the greatest common
-// factor at once. `bottom` is the printed bottom number and `factor` the greatest common factor of the two numbers.
 import type { Step } from "../contract";
 import { expressionFace, fractionAnswer, fractionText, gcd, smallestCommonPrime, stackedFraction } from "./fraction";
 import { expressionOf, simplestOf, valueOf } from "./fraction-read";
@@ -32,7 +29,6 @@ function reduceShape(id: string, steps: (q: ReduceQuestion) => Step[]): Shape<Re
     ...smallSpace({
       list,
       item: (question): Item<ReduceQuestion> => ({ question, answer: answerOf(question) }),
-      // A larger common factor is harder, then a larger bottom.
       difficulty: (q) => gcd(q.top, q.bottom) * 1000 + q.bottom,
       width: (q) => fractionText(q.top, q.bottom).length,
     }),
@@ -42,7 +38,6 @@ function reduceShape(id: string, steps: (q: ReduceQuestion) => Step[]): Shape<Re
       const [top, bottom] = found ? [Number(found[1]), Number(found[2])] : [0, 0];
       if (!found || !within(bottom, BOTTOM) || top >= bottom) return null;
       const value = valueOf(found[0]), text = value && simplestOf(value);
-      // A fraction that is in lowest terms already is no question of reducing.
       if (!text || !value || value.bottom === BigInt(bottom) || !within(bottom / Number(value.bottom), FACTOR)) return null;
       return { question: { top, bottom }, answer: fractionAnswer("fraction", text) };
     },
@@ -51,7 +46,6 @@ function reduceShape(id: string, steps: (q: ReduceQuestion) => Step[]): Shape<Re
   };
 }
 
-/** One common prime a step, the smallest first. */
 export const reduce = reduceShape("frac.reduce", ({ top, bottom }) => {
   const out: Step[] = [];
   let [t, b] = [top, bottom];
@@ -62,7 +56,6 @@ export const reduce = reduceShape("frac.reduce", ({ top, bottom }) => {
   return [...out, line(fractionText(t, b))];
 });
 
-/** The greatest common factor at once: the top, the bottom, then the fraction. */
 export const reduceOnce = reduceShape("frac.reduce-once", (q) => {
   const factor = gcd(q.top, q.bottom);
   const [top, bottom] = [q.top / factor, q.bottom / factor];

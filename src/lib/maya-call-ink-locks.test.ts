@@ -2,8 +2,6 @@ import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 
-// One lock order for a chat (#639): parent, child, call, as a family's deletion takes them. The two-session probe against
-// the live database is in the PR; this keeps the newest definition of each function in that order.
 const DIR = join(process.cwd(), "supabase/migrations");
 const newest = (name: string) => {
   const open = new RegExp(`create (or replace )?function public\\.${name}\\(`);

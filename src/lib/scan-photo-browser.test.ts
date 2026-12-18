@@ -16,7 +16,6 @@ it("bounds the network JPEG and releases the decoded camera bitmap", async () =>
   vi.stubGlobal("document", { createElement: () => canvas });
   expect((await prepareScanPhoto({ size: 8_000_000 } as File)).size).toBe(3_500_000);
   expect(drawn).toEqual([[2800, 1867]]); expect(image.close).toHaveBeenCalledOnce();
-  // The canvas is freed when done (#9).
   expect(canvas.width).toBe(0); expect(canvas.height).toBe(0);
 });
 it("says unavailable, not too large, when the browser cannot encode the photo, and still frees the canvas (#9)", async () => {

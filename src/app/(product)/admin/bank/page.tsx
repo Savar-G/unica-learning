@@ -13,10 +13,6 @@ import "@/components/admin-bank.css";
 
 export const metadata = pageMetadata({ path: "/admin/bank", title: "Admin: bank", description: "Admin area.", index: false });
 
-// Workbooks > Bank (UNI-267, PS 12.2): the levels of the v2 bank's working copy with their sheets drafted, in review and
-// approved and their latest frozen version, then the topics of one level (?level=, the first that is not retired by
-// default) with each topic's ladder sign-off. A topic opens its page. The bank tables and the sign-offs are service-role
-// only, so they are read with the secret key after the admin check.
 export default async function BankPage({ searchParams }: PageProps<"/admin/bank">) {
   const admin = await requireAdmin();
   const level = (await searchParams).level;

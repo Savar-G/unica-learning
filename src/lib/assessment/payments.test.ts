@@ -1,13 +1,10 @@
 import { expect, it } from "vitest";
 import { checkFamilyPayments, type CustomerPayments, type FamilyPaymentStore, type PaymentOperation, type PaymentProgress } from "@/lib/assessment";
 
-// The fresh payment check after a family is frozen (#78, #191). It returns the retention decision. A family that
-// stays is never changed in Stripe: open card setups are closed only before a deletion.
 const NOW = Date.parse("2026-10-16T12:00:00Z");
 const NOTHING: CustomerPayments = { savedCard: false, subscriptions: [] };
 const SAVED: CustomerPayments = { savedCard: true, subscriptions: [] };
 const DELETE = { action: "delete", rule: "free_test" }, CUSTOMER = { action: "keep", reason: "customer" }, UNKNOWN = { action: "unknown" };
-/** A free-test family: its last test is long past 12 months. Its Stripe customers are the ones given. */
 const family = (customers: string[]) => ({ cards: customers.map(customer => ({ customer, saved: false })), lastTestAt: "2020-01-01T00:00:00Z" });
 const former = (endedAt: string): CustomerPayments => ({ savedCard: true, subscriptions: [{ status: "canceled", endedAt }] });
 
@@ -39,7 +36,7 @@ it("keeps a customer and changes nothing in Stripe, even with an open card page"
   f.intents.set("customer", [{ id: "unused", status: "requires_payment_method" }]);
   f.store.current = async () => ({ savedCard: true, subscriptions: [{ status: "active", endedAt: null }] });
   expect(await checkFamilyPayments(f.store, family(["customer"]), NOW)).toEqual(CUSTOMER);
-  f.store.current = async () => SAVED; // A saved card that waits for the first workbook.
+  f.store.current = async () => SAVED;
   expect(await checkFamilyPayments(f.store, family(["customer"]), NOW)).toEqual(CUSTOMER);
   expect(f.expired).toEqual([]);
   expect(f.canceled).toEqual([]);
@@ -55,14 +52,12 @@ it("keeps the site's record of a saved card, with or without a Stripe customer",
 it("deletes a former customer 6 months after the end, after closing open card setups; the finished card setup is history", async () => {
   const f = fixture();
   f.sessions.set("customer", ["open"]);
-  // Stripe lists the newest first: an unused setup from a later visit, then the setup that saved the card.
   f.intents.set("customer", [{ id: "unused", status: "requires_payment_method" }, { id: "saved", status: "succeeded" }]);
   f.store.current = async () => former("2026-04-16T12:00:00Z");
   const decision = { action: "delete", rule: "former_customer", endedAt: "2026-04-16T12:00:00.000Z" };
   expect(await checkFamilyPayments(f.store, family(["customer"]), NOW)).toEqual(decision);
   expect(f.expired).toEqual(["open"]);
   expect(f.canceled).toEqual(["unused"]);
-  // A later attempt resumes from the saved progress. The succeeded setup does not reset it.
   expect(await checkFamilyPayments(f.store, family(["customer"]), NOW)).toEqual(decision);
   expect(f.progress.get("customer")?.done).toBe(true);
   expect(f.canceled).toEqual(["unused"]);
@@ -184,7 +179,6 @@ it("checks new intent history after progress and preserves succeeded and process
   expect(await checkFamilyPayments(f.store, family(["customer"]), NOW)).toEqual(DELETE);
   f.intents.get("customer")!.unshift({ id: "new", status: "processing" });
   expect(await checkFamilyPayments(f.store, family(["customer"]), NOW)).toEqual(UNKNOWN);
-  // A family with no subscription that once saved a card is not a free-test family.
   f.intents.get("customer")![0].status = "succeeded";
   expect(await checkFamilyPayments(f.store, family(["customer"]), NOW)).toEqual(CUSTOMER);
   expect(f.canceled).toHaveLength(0);

@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
 import { SUPPORT_EMAIL } from "@/lib/contact";
 import type { MailTransport } from "@/lib/email-delivery";
+import { PARENT_NOTICE_SENDER } from "@/lib/parent-notice-email";
 import { newToken } from "@/lib/sign-in-link";
 import { isUuid } from "@/lib/workbook-content";
 import { scanMaintenanceRelease, type ScanMaintenanceEnvironment } from "@/lib/workbook-scan-release";
@@ -15,7 +16,6 @@ import { createWorkbookScanReminderSender } from "@/lib/workbook-scan-reminder-s
 import { readWorkbookScanReminderDue, workbookScanInactivityStore,
   workbookScanReminderSendStore, listWorkbookScanRecoveryBooks } from "@/lib/workbook-scan-reminder-store";
 
-/** Create once per cron invocation and use transport for every existing email in that invocation too. */
 export function createWorkbookScanMaintenanceServer(db: SupabaseClient<Database>, options: {
   env: ScanMaintenanceEnvironment; origin: string; provider: MailTransport; gapMs: number; signal?: AbortSignal;
 }) {
@@ -23,8 +23,6 @@ export function createWorkbookScanMaintenanceServer(db: SupabaseClient<Database>
   if (!release) return null;
   let permissionReadFailed = false;
   async function testDeliveries(limit: number) {
-    // This test-only sweep selects its allowed parents before the bound. Reusing a global due selector could
-    // repeatedly return excluded real families and never reach a test book. SQL still decides all eligibility.
     const { data, error, count } = await db.from("workbook_delivery_receipts")
       .select("workbook_id,parent_id,child_id,number,audit_id", { count: "exact" })
       .in("parent_id", [...release!.parents]).order("workbook_id").limit(limit + 1);
@@ -45,11 +43,6 @@ export function createWorkbookScanMaintenanceServer(db: SupabaseClient<Database>
     if (error) { permissionReadFailed = true; throw new Error("scan_maintenance_test_gate_read"); }
     return data?.parent_id === parent;
   }
-  /**
-   * Who may get a reminder email: a listed test parent with its marker; and, with reminders in `families` mode, a real
-   * family (no test marker). The plan is not read here (no email reads the plan gate): every due read, claim and
-   * admission in the database runs `_workbook_scan_reminder_program`, which refuses a family without a running plan.
-   */
   async function reminderParent(parent: string): Promise<boolean> {
     if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
     if (release!.parents.includes(parent.toLowerCase())) return testParent(parent);
@@ -87,7 +80,6 @@ export function createWorkbookScanMaintenanceServer(db: SupabaseClient<Database>
           } while (after);
           return selected;
         },
-        // This server runs only the reminders phase: its gate is who may get a reminder.
         allowed: async (parent, child) => !!child && await reminderParent(parent),
         clocks: { ...clockStore, reconcile: async ids => {
           await clockStore.reconcile(ids);
@@ -97,25 +89,21 @@ export function createWorkbookScanMaintenanceServer(db: SupabaseClient<Database>
         due: parent => readWorkbookScanReminderDue(db, parent),
         ...(release.delivery ? { send: async (parent: string, episodeIds: readonly string[], signal?: AbortSignal) => {
           if (!await reminderParent(parent)) return { status: "not_sent" as const, reason: "release-off", released: false };
-          const { data, error } = await db.from("parents").select("id,email").eq("id", parent).is("deletion_requested_at", null).maybeSingle();
+          const { data, error } = await db.from("parents").select("id,email,name").eq("id", parent).is("deletion_requested_at", null).maybeSingle();
           if (error) throw new Error("scan_maintenance_recipient_read");
           if (!data || data.id !== parent || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email)) {
-            // #962: note the family against the address it has, so the due list leaves it out until the address
-            // changes and it cannot hold up later families. Nothing is claimed; its episode stays as it was. A failed
-            // note only means it is picked again next run.
             if (data) await db.rpc("note_workbook_scan_reminder_unreachable", { p_parent: parent }).then(() => undefined, () => undefined);
             return { status: "not_sent" as const, reason: "recipient-unavailable", released: false };
           }
           const { token, hash: unsubscribeHash } = newToken();
-          const email = workbookScanReminderEmail({ origin: options.origin, token });
+          const scanned = await db.from("workbook_scan_receipts").select("id").eq("parent_id", parent).limit(1);
+          if (scanned.error) throw new Error("scan_maintenance_scanned_read");
+          const email = workbookScanReminderEmail({ origin: options.origin, token, parentName: data.name, hasScanned: scanned.data.length > 0 });
           return sender.send({ parentId: parent, episodeIds, unsubscribeHash, signal,
-            message: { sender: { to: "parent" }, to: data.email, replyTo: SUPPORT_EMAIL, ...email } });
+            message: { sender: PARENT_NOTICE_SENDER, to: data.email, replyTo: SUPPORT_EMAIL, ...email } });
         } } : {}),
       }, { phase: "reminders", limit: 5, clockVersion: workbookScanClockVersion(), time, signal: options.signal });
-      // The sender must retain an uncertain admission. It can therefore consume a thrown gate error itself.
-      // Keep the invocation failed even when no further parent remains to call allowed again.
       if (permissionReadFailed) throw new Error("scan_maintenance_test_gate_read");
-      // The cron response and ordinary logs contain counts only, never workbook or family identities.
       const counts = (rows: readonly { status: string }[]) => rows.reduce<Record<string, number>>((out, row) => {
         out[row.status] = (out[row.status] ?? 0) + 1; return out;
       }, {});

@@ -29,7 +29,6 @@ export function AdminParentDashboard({ selection }: { selection: PreviewSelectio
 
   useEffect(() => {
     let active = true;
-    // Import only for this Admin surface. Static rendering never mounts a parent component, so its effects cannot run.
     void import("@/components/admin-parent-preview").then(({ renderParentPreview }) => {
       const page = window.document;
       const html = renderParentPreview(selection, {
@@ -42,7 +41,7 @@ export function AdminParentDashboard({ selection }: { selection: PreviewSelectio
     return () => { active = false; };
   }, [key, selection]);
 
-  // The same-origin token permits local fonts. The sandbox never permits scripts, forms, downloads or top navigation.
+  // External (HTML iframe sandbox): allow-same-origin is safe only without allow-scripts (combining both allows sandbox escape).
   return <div className="apd">
     <p className="apd-note"><span className="adm-chip is-info">Sample data</span> Made-up families. Buttons and account links are read-only. Use the controls to change the view.</p>
     <form className="adm-filters apd-controls" onSubmit={event => event.preventDefault()} aria-label="Parent app preview controls">

@@ -12,8 +12,8 @@ it("ends signup with the approved message and only home links in the top bar", (
   expect(host.querySelector("header .logo")?.textContent).toBe("Unica Learning");
   expect(Array.from(host.querySelectorAll("header a"), (link) => link.getAttribute("href"))).toEqual(["/", "/"]);
   expect(Array.from(host.querySelectorAll("main h1, main p"), (element) => element.textContent)).toEqual([
-    "Thanks for signing up!",
-    "We're revamping our workbooks to give your child the best learning we can. We'll be back in 2 to 3 weeks, and we'll message you as soon as we're live.",
+    "You’re on the waitlist",
+    "Thanks for signing up. We’ll email you when the free math assessment is ready.",
   ]);
   expect(host.querySelector("main :is(a, button, input, form), footer")).toBeNull();
 });

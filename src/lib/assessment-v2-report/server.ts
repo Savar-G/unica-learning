@@ -1,9 +1,3 @@
-// Loads the parent's report of one v2 attempt (UNI-323), with the secret key. Only a completed attempt that this parent
-// claimed for one of their children is shown: any other id (another family's, unclaimed, unfinished) is not_found, the
-// same as an id that does not exist. A read that fails is unavailable, never not_found, so the page never shows a false
-// 404. Topic titles come from the snapshots the attempt pinned, so a later freeze never changes an old report; only the
-// snapshots of the levels the result names (its start and gap topics) are read, and on Supabase only their topic rows,
-// in one query. The team-only flags are never read into the view.
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { BOOKING_URL, safeBookingUrl } from "@/lib/contact";
@@ -23,6 +17,8 @@ import type { PlacementResult } from "@/lib/assessment-v2";
 import { readLadderAtVersions } from "@/lib/workbook-v2-bank/ladder-reader";
 import { supabaseBankStore } from "@/lib/workbook-v2-bank/supabase-store";
 import type { BankStore } from "@/lib/workbook-v2-bank/types";
+import { ladderPosition } from "@/lib/workbook-v2-bank/level-names";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { supabaseV2ChildReader, type V2ChildReader, type V2ReportChild } from "./child-reader";
 import { buildReportPlanning, reportPlanningMode, unresolvedFloorStart, type ReportPlanning, type ReportPlanningStore } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
@@ -31,6 +27,7 @@ import { floorRecommendation, liveFloorOf, retainedFloorRecommendation, v2Report
 import { childSwitchPath } from "@/lib/parent-shell";
 import { reportCardView, schoolGradeLabel, type ReportCardView } from "./card-view";
 import { reportQuestions } from "./findings";
+import { measuredReportPath, startLevelName } from "./path";
 import { readReportRetake } from "./rush-server";
 import { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds, type V2TopicTitleReader } from "./topic-titles";
 export { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds } from "./topic-titles";
@@ -38,7 +35,6 @@ export { bankTopicTitles, supabaseTopicTitles, titledSnapshotIds } from "./topic
 export interface V2ReportDeps {
   attemptStore: Pick<AssessmentV2Store, "readAttempt">;
   bankStore: BankStore;
-  /** The title reader; whole snapshots from `bankStore` by default. */
   readTopicTitles?: V2TopicTitleReader;
   childReader: V2ChildReader;
   parentId: string;
@@ -46,14 +42,10 @@ export interface V2ReportDeps {
   planningStore?: ReportPlanningStore;
   savedStartOnly?: boolean;
   isLatestResult?: () => Promise<boolean>;
+  placedLower?: (childId: string) => Promise<boolean>;
   card?: { src: ReportSrc };
 }
 
-/**
- * `purchase`: whether the report offers Workbook 1 (UNI-324). `province`: the child's v1 province, which the card step
- * names. `regionKnown`: the child's country is known (the purchase step's rule, R6); when it is not, the report asks
- * where the child lives, whatever the purchase step (UNI-346).
- */
 export interface LoadedV2Report {
   view: V2ReportView;
   childId: string;
@@ -64,15 +56,9 @@ export interface LoadedV2Report {
   planning?: ReportPlanning;
   card?: ReportCardView;
 }
-/** The report, or why there is none: not_found for an id this parent may not see, unavailable when a read failed. */
 export type V2ReportLoad = { status: "found"; report: LoadedV2Report } | { status: "not_found" } | { status: "unavailable" };
 const NOT_FOUND = { status: "not_found" } as const;
 
-/**
- * The region a parent recognises: the subdivision of its country by name, else the v1 province by name, else the
- * country. Null when the country is not known (no country and province "other", from Add child before UNI-346): the
- * report then names no region, as its next step asks where the child lives (the purchase step's rule, R6).
- */
 export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" | "subdivision">): string | null {
   const subdivision = regionSubdivisionLabel(child.country, child.subdivision);
   if (subdivision) return subdivision;
@@ -84,7 +70,6 @@ export function regionLabelOf(child: Pick<V2ReportChild, "province" | "country" 
 
 type StoredAttempt = NonNullable<Awaited<ReturnType<AssessmentV2Store["readAttempt"]>>>;
 
-/** The report input of a completed attempt, for one child's facts other than the name, with its titles already read. */
 function inputOf({ attempt, answers }: StoredAttempt, result: PlacementResult, completedAt: string, child: Omit<V2ReportChild, "firstName">, topicTitles: Record<string, string>, reportOnly: boolean): V2PreviewInput & { schoolGrade: string } {
   const totalTimeMs = answers.reduce((sum, answer) => sum + answer.timeMs, 0);
   return {
@@ -105,8 +90,7 @@ function inputOf({ attempt, answers }: StoredAttempt, result: PlacementResult, c
   };
 }
 
-/** The report, or not_found when this parent may not see one. A failed read throws. */
-export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore, savedStartOnly = false, isLatestResult, card }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
+export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopicTitles = bankTopicTitles(bankStore), childReader, parentId, attemptId, planningStore, savedStartOnly = false, isLatestResult, placedLower, card }: V2ReportDeps): Promise<Exclude<V2ReportLoad, { status: "unavailable" }>> {
   const stored = await attemptStore.readAttempt(attemptId);
   if (!stored) return NOT_FOUND;
   const { attempt, answers } = stored;
@@ -116,7 +100,8 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   const pins = [...attempt.ladderVersions].sort((a, b) => a.position - b.position);
   const baselineSnapshots = titledSnapshotIds(attempt.result, pins);
   const topicTitles = await readTopicTitles(baselineSnapshots);
-  const floor = liveFloorOf(attempt.result.start, attempt.rules.liveLevels);
+  const firstTopic = liveFloorOf(attempt.result.start, attempt.rules.liveLevels);
+  const floor = attempt.rules.liveLevels?.lower === 2 ? null : firstTopic;
   const mode = reportPlanningMode(floor, attempt.reportOnly, savedStartOnly);
   const planning = planningStore && (mode !== "saved-start" || floor !== null) ? await buildReportPlanning(planningStore, {
     attemptId: attempt.id, parentId, childId: attempt.childId, result: attempt.result, pins, topicTitles,
@@ -124,13 +109,15 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
   }, mode) : undefined;
   const workbook = planning?.workbook1;
   const unresolvedFloor = unresolvedFloorStart(floor, planning, attempt.reportOnly, mode);
-  const recommendation = retainedFloorRecommendation(floor, attempt.result, workbook);
+  const recommendation = retainedFloorRecommendation(firstTopic, attempt.result, workbook);
   const retainedFloor = recommendation && workbook ? {
     recommendation,
     workbookStart: fillWording("reach.workbookStill", {
       start: topicNames({ [workbook.code]: workbook.title }, { testData: false }).name(workbook.code),
     }) ?? "Workbook 1 keeps its earlier starting point.",
-  } : unresolvedFloor ? { recommendation: floorRecommendation(unresolvedFloor, attempt.result.status), workbookStart: null } : undefined;
+  } : firstTopic && planning?.retainedStartUnavailable ? {
+    recommendation: floorRecommendation(firstTopic, attempt.result.status), workbookStart: null,
+  } : undefined;
   const reportInput = {
     ...inputOf(stored, attempt.result, attempt.completedAt, child, topicTitles, attempt.reportOnly),
     childName: child.firstName,
@@ -138,41 +125,65 @@ export async function buildV2ReportFromStore({ attemptStore, bankStore, readTopi
       && (await isLatestResult?.() ?? false),
   };
   const view = v2ReportView(reportInput, () => monitorProduct("report_text_missing"), retainedFloor);
-  // The existing card step also respects enrolment that happened after this test finished.
   const enrolled = planning?.enrolment === "existing" || planning?.enrolment === "v2-book";
-  const purchase = attemptPurchase({ result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
+  const own = attemptPurchase({ ...attempt, result: attempt.result, reportOnly: attempt.reportOnly || enrolled }, child);
+  const purchase: V2Purchase = own.kind === "purchase" && await placedLower?.(attempt.childId) ? { kind: "waitlist" } : own;
+  const offer = purchase.kind === "waitlist" && planning?.enrolment !== "none" ? { kind: "none", reason: "report-only" } as const : purchase;
   const regionKnown = purchaseCurrency(child) !== null;
   let redesigned: ReportCardView | undefined;
-  // A planning read that failed leaves no enrolment to go on: the card step keeps the earlier report.
-  if (card && regionKnown && planning && planning.enrolment !== null && !unresolvedFloor) {
+  const fallbackFloor = floor && workbook && workbook.total === null && !workbook.stillStarts && !planning?.plan;
+  const cardPlanning = planning?.enrolment == null || (planning.enrolment === "none" && (unresolvedFloor || fallbackFloor))
+    ? undefined : planning;
+  if (card && regionKnown) {
     try {
-      const findingsSnapshots = titledSnapshotIds(attempt.result, pins, true).filter((id) => !baselineSnapshots.includes(id));
-      const [read, findingsTitles] = await Promise.all([
+      const working = startLevelName(attempt.result, pins);
+      const stop = planning?.path.stopsAt;
+      const assessed = pins.find(({ levelId }) => levelId === reportInput.result.workingLevel)?.levelName;
+      const continuationLevel = assessed ?? working;
+      const missingMeasuredTopics = stop && continuationLevel
+        && (ladderPosition(stop) ?? Infinity) <= (ladderPosition(continuationLevel) ?? -Infinity);
+      const measuredGrade = working ? ladderPosition(working) : null;
+      const missingCatchUpTopics = stop && measuredGrade !== null && attempt.grade - measuredGrade > 1
+        && (ladderPosition(stop) ?? Infinity) < attempt.grade;
+      const roadPlanning = attempt.result.status !== "clear" && attempt.result.start && planning?.enrolment === "none"
+        && (!planning.path.steps.length || missingMeasuredTopics || missingCatchUpTopics) ? planning : null;
+      const cardSnapshots = (roadPlanning ? pins.map(({ snapshotId }) => snapshotId) : titledSnapshotIds(attempt.result, pins, true))
+        .filter((id) => !baselineSnapshots.includes(id));
+      const [read, cardTitles] = await Promise.all([
         readLadderAtVersions(bankStore, pins),
-        findingsSnapshots.length > 0 ? readTopicTitles(findingsSnapshots) : {},
+        cardSnapshots.length > 0 ? readTopicTitles(cardSnapshots) : {},
       ]);
       if (!read.ok) throw new Error("The report's pinned questions could not be read.");
+      const titles = { ...topicTitles, ...cardTitles };
+      const start = cardPlanning?.workbook1;
+      const pinnedTopics = start?.total === null
+        ? read.ladder.find(({ id, name }) => id === start.levelId && name === start.levelName)?.groups.flatMap(({ topics }) => topics)
+        : undefined;
+      const pinnedIndex = pinnedTopics?.findIndex(({ id }) => id === start?.code) ?? -1;
       redesigned = reportCardView({
-        attempt: { ...reportInput, topicTitles: { ...topicTitles, ...findingsTitles } },
-        planning, questions: reportQuestions(read, answers), childName: view.childName,
+        attempt: { ...reportInput, topicTitles: titles },
+        planning: cardPlanning && start && pinnedTopics && pinnedIndex >= 0
+          ? { ...cardPlanning, workbook1: { ...start, index: pinnedIndex + 1, total: pinnedTopics.length } }
+          : cardPlanning,
+        curriculumPath: roadPlanning
+          ? measuredReportPath(attempt.result, read.ladder, titles, attempt.grade, roadPlanning)
+          : undefined,
+        questions: reportQuestions(read, answers), childName: view.childName,
         regionLabel: view.regionLabel, dateLabel: view.dateLabel, schoolGrade: reportInput.schoolGrade,
         subdivision: child.subdivision, dashboardHref: childSwitchPath(attempt.childId),
-        startPlanHref: opensCardPage(purchase)
+        startPlanHref: cardPlanning && opensCardPage(offer)
           ? reportReturnPath(attempt.id, { src: card.src, step: "plan" }) : null,
-        callHref: safeBookingUrl(BOOKING_URL),
+        callHref: cardPlanning ? safeBookingUrl(BOOKING_URL) : "",
+        clearWaitlist: offer.kind === "waitlist" && attempt.result.status === "clear",
         onMissingTopic: () => monitorProduct("report_text_missing"),
       }) ?? undefined;
     } catch {
       monitorProduct("report_text_missing");
     }
   }
-  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase, province: child.province, regionKnown, planning, card: redesigned } };
+  return { status: "found", report: { view, childId: attempt.childId, attemptId: attempt.id, purchase: offer, province: child.province, regionKnown, planning, card: redesigned } };
 }
 
-/**
- * A read-only report for an unsaved test on the device holding its attempt token. It carries no name (D-348): the
- * device adds the child's first name it keeps when it renders the view.
- */
 export type V2TokenChildFacts = Pick<V2ReportChild, "province" | "country" | "subdivision">;
 export type V2TokenReportLoad = { status: "found"; input: V2PreviewInput } | { status: "saved" | "not_found" | "unavailable" };
 
@@ -214,15 +225,11 @@ export async function loadV2TokenReport(admin: SupabaseClient<Database> | null, 
   }
 }
 
-/**
- * The stores of one report load. `plan: false` leaves out the planning store, so nothing is planned or stored: the
- * report page uses it behind the rushed retake card. A paused page can read a retained floor start with "saved-start".
- */
 type ReportLoadOptions = { plan?: boolean | "saved-start" };
 
 export function v2ReportDeps(
   admin: SupabaseClient<Database>, parentId: string, attemptId: string, card?: V2ReportDeps["card"], options: ReportLoadOptions = {},
-): V2ReportDeps {
+): V2ReportDeps & Required<Pick<V2ReportDeps, "placedLower">> {
   const bankStore = supabaseBankStore(admin);
   return {
     attemptStore: supabaseAssessmentV2Store(admin),
@@ -232,13 +239,13 @@ export function v2ReportDeps(
     readTopicTitles: supabaseTopicTitles(admin),
     childReader: supabaseV2ChildReader(admin),
     isLatestResult: async () => (await readReportRetake(admin, parentId, attemptId).catch(() => null))?.latest === attemptId,
+    placedLower: async (childId) => await lowerPlacement(admin, childId) !== null,
     parentId,
     attemptId,
     card,
   };
 }
 
-/** The report of a v2 attempt this parent owns; unavailable when the secret key is missing or a read fails. */
 export async function loadV2ReportView(
   admin: SupabaseClient<Database> | null, parentId: string, attemptId: string, card?: V2ReportDeps["card"], options: ReportLoadOptions = {},
 ): Promise<V2ReportLoad> {

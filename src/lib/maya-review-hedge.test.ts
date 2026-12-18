@@ -8,14 +8,8 @@ import { CONVERSATION_REVIEW_TIME_LIMIT_MS, fakeTalkReviewer, REVIEW_HEDGE_MS, r
 import { CHAT_MATH_REVIEW_TIME_LIMIT_MS, createTextSession, REVIEW_FLOOR_MS, VOICE_REPAIR_BUDGET_MS } from "@/lib/maya-text";
 import type { OperationPackage } from "@/lib/question-package";
 
-// 2026-11-15 (fallback rate). A real-model sample of desk chat lost teaching turns to review time-outs (the math review's
-// p50 was 2.2 s against a 4 s limit) and to a voice repair whose reviews got 76 ms. The fixes: a hedged review (a review
-// with no answer after REVIEW_HEDGE_MS is sent once more, the first answer counts), a longer math-review limit on a chat
-// turn, and a floor under a voice repair's review time. A time-out still never passes a sentence.
-
 afterEach(() => { vi.useRealTimers(); });
 
-/** A request fake: copy n answers `value` after `after[n]` ms, or fails with `error`; it records each start and abort. */
 function copies(after: (number | "fail" | "never")[], value = "answer") {
   const starts: number[] = [];
   const aborted: number[] = [];
@@ -99,7 +93,6 @@ describe("hedged: one request, sent once more after the delay, the first answer 
 const INPUT = { sentence: "12 minus 8 is 4." } as unknown as MathReviewInput;
 const TRUE: MathReviewResult = { verdict: "true", reason: "all true" };
 
-/** A math reviewer whose call n answers `answers[n]` after `after[n]` ms (it honours the abort signal). */
 function slowMath(after: number[], answers: (MathReviewResult | "bad_json")[] = []): MathReviewer & { calls: () => number } {
   let n = 0;
   return {
@@ -203,9 +196,7 @@ describe("the tutor safety review knows the board (talk review version 12)", () 
   });
 });
 
-// The text session on the real clock: a fake model, a fake safety review, and a math review that takes `mathMs`.
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
-/** A sentence code does not read whole (a judgment of the child's thinking): the math review must read it. */
 const REVIEWED = "You're right that 2 is too small to take 8 away. We trade 1 ten for 10 ones. What is 12 minus 8?";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
@@ -255,11 +246,6 @@ describe("the math review's time limit on a chat turn", () => {
 });
 
 describe("a voice repair keeps REVIEW_FLOOR_MS for its reviews inside the 4 s budget (review of #1099, P2)", () => {
-  /**
-   * The repair on fake timers: the first message is refused (a false equation); the repair's model takes `modelMs` and
-   * each math review `mathMs`. Returns the ms from the repair's start (the worker's thinking-phrase hook) to the first
-   * sentence said, and the words.
-   */
   async function voiceRepair(modelMs: number, mathMs: number) {
     vi.useFakeTimers({ now: 10_000 });
     let repairAt = 0;

@@ -51,7 +51,6 @@ describe("the invoice read", () => {
   });
 });
 
-/** The real SDK over a fake transport, so the checks read what goes to Stripe. */
 function recordingStripe(answer: (url: string, method: string) => { status?: number; body: unknown }) {
   const requests: { url: string; method: string; body: URLSearchParams }[] = [];
   const client = new Stripe("sk_test_billing", {
@@ -76,7 +75,6 @@ describe("the card update on Stripe", () => {
     expect(requests[0].url).toMatch(/\/checkout\/sessions$/);
     expect(body.get("mode")).toBe("setup");
     expect(body.get("customer")).toBe("cus_1");
-    // Cards only. Stripe refuses payment_method_types on a Checkout Session; allowed_payment_method_types gives a card-only page.
     expect(body.get("payment_method_types[0]")).toBeNull();
     expect(body.getAll("allowed_payment_method_types[0]")).toEqual(["card"]);
     expect(body.get("allowed_payment_method_types[1]")).toBeNull();
@@ -115,7 +113,6 @@ describe("the card update on Stripe", () => {
     await expect(stripeBillingProvider(null).readCardUpdate("cs_test_1")).rejects.toThrow("No Stripe key");
   });
 
-  /** A customer with no default card yet, whose list holds these subscriptions, all on the old card. */
   const onOldCard = (data: unknown[]) => recordingStripe((url, method) => (method === "POST"
     ? { body: { id: "written" } }
     : new URL(url).pathname === "/v1/subscriptions" ? { body: { object: "list", has_more: false, data } } : { body: { id: "cus_1", invoice_settings: { default_payment_method: null } } }));
@@ -225,7 +222,6 @@ describe("the billing store", () => {
     await expect(supabaseBillingStore(db([], {}, table)).family(P1)).rejects.toThrow();
   });
 
-  /** A store over a fake database whose functions answer in place, with the bodies they were sent. */
   const rpcStore = (answer: (name: string) => Response) => {
     const sent: { name: string; body: unknown }[] = [];
     const store = supabaseBillingStore(createClient<never>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
@@ -243,6 +239,13 @@ describe("the billing store", () => {
     expect(await store.recordCard("card-1", CARD)).toEqual({ state: "row", session: "cs_test_1", paymentMethod: "pm_new", needsRepair: true, recorded: true });
     expect(sent).toEqual([{ name: "record_card_update", body: { p_parent: P1, p_card: "card-1", p_session: "cs_test_1", p_session_created_at: new Date(1_800_000_000_000).toISOString(), p_payment_method: "pm_new" } }]);
     expect(await rpcStore(() => Response.json({ state: "no_match" })).store.recordCard("card-1", CARD)).toEqual({ state: "no_match" });
+  });
+
+  it("keeps the precision of the database's card update time through to the record", async () => {
+    const { store, sent } = rpcStore(() => Response.json({ state: "no_match" }));
+    const issuedAt = "2026-12-07T19:50:00.123456+00:00";
+    await store.recordCard("card-1", { ...CARD, issuedAt });
+    expect(sent[0].body).toMatchObject({ p_session_created_at: issuedAt });
   });
 
   it("throws on a record answer it cannot read or that fails, so no card is written", async () => {

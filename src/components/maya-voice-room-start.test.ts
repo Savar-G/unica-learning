@@ -5,12 +5,6 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { voiceStartMarks, voiceStartTrace, type VoiceStartMark } from "@/lib/maya-voice-start-trace";
 import { PREJOIN_WAIT_MS, useMayaVoiceRoom } from "./maya-voice-room";
 
-// The start of a call through the hook's public interface (prepare, connect, hangUp, leave, markTap), with a fake
-// LiveKit room whose connect and a ticket source that each wait until the test lets them go. What it proves: a tap
-// during a join before the tap takes that join (one ticket, one room), taps and hang-ups that overlap, a join for a call
-// id that was replaced, and the browser marks of the start. What it does not prove: real LiveKit timing, real audio, or
-// Safari's autoplay rule.
-
 interface TestRoom {
   remoteParticipants: Map<string, unknown>;
   state?: string;
@@ -43,7 +37,6 @@ vi.mock("livekit-client", () => {
 
 type Api = ReturnType<typeof useMayaVoiceRoom>;
 const latest: { api: Api | null } = { api: null };
-/** The hook's newest value, read by the tests after each render. */
 const api = new Proxy({} as Api, { get: (_, key) => (latest.api as unknown as Record<string | symbol, unknown>)[key] });
 let root: Root | undefined;
 let tickets = 0;
@@ -117,7 +110,6 @@ it("a join for a replaced call id is not used by the next call's tap, and leaves
   await rerender("call-b");
   await act(async () => { void api.connect(); });
   await settle();
-  // The tap for call-b joins in full with its own ticket and room.
   expect(tickets).toBe(2);
   expect(lk.rooms).toHaveLength(2);
   expect(lk.rooms[1].localParticipant.setMicrophoneEnabled).toHaveBeenCalledOnce();
@@ -141,7 +133,6 @@ it("a join that takes longer than the bound is left, and the tap joins in full o
   expect(lk.rooms).toHaveLength(2);
   expect(lk.rooms[0].disconnect).toHaveBeenCalled();
   expect(lk.rooms[1].localParticipant.setMicrophoneEnabled).toHaveBeenCalledOnce();
-  // The first join ending after that changes nothing.
   await release();
   expect(lk.rooms[0].localParticipant.setMicrophoneEnabled).not.toHaveBeenCalled();
   expect(lk.rooms).toHaveLength(2);
@@ -161,7 +152,6 @@ it("marks the start in order, on the browser clock, with closed fields only", as
     "prepare_requested", "ticket_begin", "tap", "prejoin_decision", "ticket_end", "module_ready", "room_connect_begin",
     "room_connect_end", "prejoin_wait_end", "mic_begin", "mic_end", "start_audio_begin", "start_audio_end",
   ]);
-  // One attempt from the join before the tap to the microphone: no second join.
   expect(new Set(marks.filter((m) => m.attempt !== null).map((m) => m.attempt))).toEqual(new Set([attempt]));
   expect(marks.find((m) => m.event === "tap")).toMatchObject({ attempt: null, label: "connect" });
   expect(marks.find((m) => m.event === "prejoin_decision")).toMatchObject({ decision: "reuse_pending", reason: "pending", prejoin: "ticket" });
@@ -314,7 +304,6 @@ it("fresh join attaches an already subscribed real SDK audio track only once", a
     await act(async () => lk.rooms[0].emit('TrackSubscribed', track, {}, maya));
     expect(track.attachedElements).toHaveLength(1);
     await release();
-    // The first element is already in the host. Reusing a track must not make a second audible player.
     expect(track.attachedElements).toHaveLength(1);
     expect(play).toHaveBeenCalledOnce();
   } finally { play.mockRestore(); Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', srcDescriptor); }
@@ -345,8 +334,7 @@ it("records reconnect observations without a Hang up mark or a new close", async
   expect(api.phase).toBe("live"); expect(lk.rooms[0].disconnect).not.toHaveBeenCalled();
 });
 
-// #992: livekit-client 2.23.0's full reconnect removes every remote participant, then enters Reconnecting in the same
-// task, and joins again. The screen waits through it; Maya missing after Reconnected, or with no reconnect, fails.
+// External (livekit-client): full reconnect removes remote participants before entering Reconnecting in the same task.
 const fullReconnect = async (room: TestRoom) => {
   await act(async () => {
     const p = room.remoteParticipants.get("maya");

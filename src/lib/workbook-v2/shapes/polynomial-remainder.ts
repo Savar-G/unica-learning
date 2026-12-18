@@ -3,7 +3,6 @@ import { readLimitFields, readLimitsThat, within, type Range, type Shape } from 
 import { smallSpace } from "./small-space";
 
 interface Limits {
-  /** Leading coefficient when the dividend is written in powers of px. */
   leading: Range;
   divisorScale: Range;
   divisorConstant: Range;
@@ -35,7 +34,6 @@ const prompt = ({ a, b, c, d, p, q }: Question) => {
   return `(${cubic}${square}${linear}${signed(d)})/(${xTerm(p)}${signed(q)})`;
 };
 
-// The printed polynomial is in powers of px. At the zero of the divisor, px = -q.
 const evaluate = ({ a, b, c, d, q }: Question) => ((a * -q + b) * -q + c) * -q + d;
 const key = (value: number): Answer => ({ parts: [{ name: "answer", kind: "signed-number", value: String(value) }] });
 const answer = (question: Question) => key(evaluate(question));
@@ -66,7 +64,6 @@ function solveAgain(rows: readonly string[]) {
   if (!Number.isInteger(a) || !within(a, bounds.leading) || cubic === "1" ||
       Math.abs(b) !== 2 || Math.abs(c) !== 1 || (p > 1 && q % p === 0)) return null;
 
-  // Substitute -q/p into the expanded printed polynomial, using a common denominator.
   const numerator = -A * q ** 3 + B * q ** 2 * p - C * q * p ** 2 + D * p ** 3;
   return { question: { a, b, c, d, p, q }, answer: key(numerator / p ** 3) };
 }

@@ -1,4 +1,3 @@
-// FAQ copy, shared by the FAQ section (sections.tsx) and /llms.txt.
 import { ADDITIONAL_CHILD_PRICE, BRAND, PLANS, cad } from "@/lib/site";
 
 export const FAQ = [

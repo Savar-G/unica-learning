@@ -28,11 +28,6 @@ import { makeProviders } from "./providers";
 import { CallTelemetry, setTelemetry, telemetry, type Emitted } from "./telemetry";
 import { TURN_PARTS, type VoiceTurnSample } from "./turn-timing";
 
-// Maya's first sentences said before her turn is done (D-341, the streaming contract of src/lib/maya-text.ts), through
-// LiveKit's own pipeline with the fake speech-to-text and voice. The model is stepped by the test: it streams its reply a
-// sentence at a time and returns only when the test lets it, so the test sees what reached the voice while the turn ran.
-// The fakes prove the order of events, never how long a real model or voice takes.
-
 initializeLogger({ pretty: false, level: "silent" });
 
 const PARENT = "11111111-1111-4111-8111-111111111111";
@@ -55,7 +50,6 @@ class SilentMicrophone extends voice.AudioInput {
   push(amplitude = 0) { this.controller.enqueue(new AudioFrame(new Int16Array(320).fill(amplitude), 16_000, 1, 320)); }
 }
 
-/** The child's speaker. It holds a playback while `held`, as a real phrase takes time to play. */
 class Speaker extends voice.AudioOutput {
   held = false;
   suppressStart = false;
@@ -120,18 +114,12 @@ const waitFor = async (check: () => boolean, what: string) => {
 };
 const pause = () => new Promise((r) => setTimeout(r, 120));
 
-/**
- * A conversational model the test steps through (D-341). For a child turn `script` answers, the reply's JSON goes to
- * `onText` only when the test calls `stream(n)` (the first n sentences of `say`, whole), and the reply returns only on
- * `finish()`. Every other turn is the rule player's, at once.
- */
 function steppedModel(script: (brief: TurnBrief) => ReturnType<typeof reply> | null) {
   const rule = ruleConversationalModel();
   let current: { text: string; say: string; onText?: (soFar: string) => void; done: () => void } | null = null;
   const state = {
     asked: 0,
     get running() { return current !== null; },
-    /** Streams the first `n` sentences of the reply's `say` as whole sentences. */
     stream(n: number) {
       const c = current!;
       const sentences = c.say.split(/(?<=[.?!])\s+/);
@@ -139,7 +127,6 @@ function steppedModel(script: (brief: TurnBrief) => ReturnType<typeof reply> | n
       const shown = n >= sentences.length ? `${JSON.stringify(c.say).slice(1, -1)}"` : `${JSON.stringify(sentences.slice(0, n).join(" ")).slice(1, -1)} ${sentences[n][0]}`;
       c.onText?.(c.text.slice(0, start) + shown);
     },
-    /** Streams the whole reply and returns it. */
     finish() { const c = current!; c.onText?.(c.text); current = null; c.done(); },
     model: { ...rule, propose: async (input, signal, onText) => {
       const brief = input as unknown as TurnBrief;
@@ -164,7 +151,6 @@ afterEach(async () => {
   vi.useRealTimers();
 });
 
-/** A speech-to-text the test drives one event at a time. */
 class ProbeSTT extends stt.STT {
   label = "probe.STT";
   events = new EventEmitter();
@@ -191,7 +177,6 @@ async function voiceCall(options: { model: MayaModel; ackLimitMs?: number; speec
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
   const seams: CallSeams = {
-    // These tests prove the controller's streaming path (D-341); the tutor core (D-345) does not stream yet.
     tutor: false,
     store,
     connections: memoryConnectionLog(store, () => Date.now()),
@@ -242,14 +227,11 @@ async function voiceCall(options: { model: MayaModel; ackLimitMs?: number; speec
 }
 
 const FIRST = "Let's look at the ones.";
-/** A hard feeling: its reply never streams (`hardFeeling` in src/lib/maya). */
 const FEELING = "I feel really bad today.";
-// Round 4: both sentences are math-only by the closed vocabulary, so they stream with no review (`mathOnly`).
 const SECOND = "What can you do in the ones?";
 const ACKS = new Set(ACK_PHRASES.map((p) => p.text));
 const count = (said: readonly string[], text: string) => said.filter((t) => t === text).length;
 const sum = (s: VoiceTurnSample) => TURN_PARTS.reduce((total, k) => total + s.parts![k], 0);
-/** A plain math turn that streams (streamRules): a wrong answer, answered with a guide. */
 const guideTurn = (say: string, draw?: (brief: TurnBrief) => { offer: string; place: string }[]) => (brief: TurnBrief) =>
   brief.childTurn === "I got 56." ? reply(say, "guide", { step: brief.help.step, level: 0, reading: { answers: [{ value: { type: "number", value: 56 }, step: "result", problem: "target", verdict: "wrong" }] }, ...(draw ? { draw: draw(brief) } : {}) }) : null;
 
@@ -261,7 +243,6 @@ describe("Maya's first sentence before her turn is done (D-341)", () => {
     c.say("I got 56.");
     await waitFor(() => m.running, "the model call");
     m.stream(1);
-    // The model has not returned: the turn is still running, and the first sentence is already in the voice.
     await waitFor(() => c.said().slice(before).includes(FIRST), "the first sentence");
     expect(m.running).toBe(true);
     expect(c.call.working).toBe(true);
@@ -271,13 +252,11 @@ describe("Maya's first sentence before her turn is done (D-341)", () => {
     await waitFor(() => c.samples.length === 1 && c.session.agentState === "listening", "the turn's end");
     await c.call.settled();
     await pause();
-    // Exactly once, and the stored turn holds exactly what the voice was given.
     expect(c.said().slice(before)).toEqual([FIRST, SECOND]);
     const view = (await c.calls.view(c.id))!;
     const maya = view.transcript.filter((l) => l.speaker === "maya").map((l) => l.text.replaceAll("{name}", "Leah"));
     expect(maya.at(-1)).toBe(`${FIRST} ${SECOND}`);
     expect(c.said().join(" ")).toBe(spokenMath(maya.join(" ")));
-    // The sample marks the first streamed sentence: its parts add up to its answer time.
     const [s] = c.samples;
     expect(s).toMatchObject({ outcome: "answered", streamed: true });
     expect(s.firstPartMs).not.toBeNull();
@@ -300,7 +279,6 @@ describe("Maya's first sentence before her turn is done (D-341)", () => {
     await pause();
     expect(c.said().slice(before).filter((t) => ACKS.has(t))).toEqual([]);
     expect(c.samples[0]).toMatchObject({ ack: null, ackSkipped: null });
-    // No phrase was saved as said, and none took the first sentence's plan: the rest of the reply was heard.
     expect(c.call.acknowledged).toEqual([]);
     expect(c.said().slice(before)).toEqual([FIRST, SECOND]);
   });
@@ -316,7 +294,6 @@ describe("Maya's first sentence before her turn is done (D-341)", () => {
     await waitFor(() => c.said().slice(before).some((t) => ACKS.has(t)), "the phrase");
     m.stream(1);
     await pause();
-    // The phrase still plays: the sentence waits for its end, and is not written into the phrase's stream.
     expect(c.said().slice(before).includes(FIRST)).toBe(false);
     c.speaker.release();
     await waitFor(() => c.said().slice(before).includes(FIRST), "the first sentence after the phrase");
@@ -339,7 +316,6 @@ describe("Maya's first sentence before her turn is done (D-341)", () => {
     m.stream(1);
     await waitFor(() => c.said().slice(before).includes(FIRST), "the first sentence");
     await waitFor(() => c.session.agentState === "speaking", "the first sentence to play");
-    // The child talks over it: LiveKit stops the speech.
     c.session.interrupt();
     await waitFor(() => c.speaker.cut > 0, "the cut");
     c.speaker.release();
@@ -363,18 +339,14 @@ describe("Maya's first sentence before her turn is done (D-341)", () => {
     await waitFor(() => c.session.agentState === "speaking", "the first sentence to play");
     m.finish();
     const guidance = SAFETY_GUIDANCE.immediate.split(/(?<=[.?!])\s+/);
-    // Round 4: the saved turn holds the streamed sentences, then the guidance. It starts with what the worker sent the
-    // voice, so the worker says only the guidance, and logs no difference.
     await waitFor(() => c.call.session.turns.at(-1)?.speaker === "maya", "the saved turn");
     expect(c.call.session.turns.at(-1)!.text).toBe(`${FIRST} ${SECOND} ${SAFETY_GUIDANCE.immediate}`);
     await waitFor(() => c.said().slice(before).includes(guidance.at(-1)!), "the guidance");
-    // The guidance stopped the first sentence's playback.
     expect(c.speaker.cut).toBeGreaterThan(0);
     c.speaker.release();
     await pause();
     const after = c.said().slice(before);
     expect(count(after, FIRST)).toBe(1);
-    // Nothing of the reply follows the first sentence: the guidance comes next, whole, and the sentence is not said again.
     expect(after.includes(SECOND)).toBe(false);
     expect(after.slice(1, 1 + guidance.length)).toEqual(guidance);
     expect(warn.mock.calls.some((a) => a[0] === "[maya voice] streamed words differ from the saved turn")).toBe(false);
@@ -388,7 +360,6 @@ describe("Maya's first sentence before her turn is done (D-341)", () => {
     await waitFor(() => m.running, "the model call");
     m.stream(1);
     await waitFor(() => c.said().slice(before).includes(FIRST), "the first sentence");
-    // Another worker takes the call: this worker's save of the turn is refused.
     const record = (await c.store.get(c.id))!;
     await c.store.update(c.id, record.revision, { status: record.status });
     m.finish();
@@ -400,7 +371,6 @@ describe("Maya's first sentence before her turn is done (D-341)", () => {
 });
 
 describe("the parts of a turn as the worker hears them (VoiceSay)", () => {
-  /** The call's own child turn replaced by one the test plays: parts, a cancel, and the finished turn it gives. */
   function playedTurn(c: Awaited<ReturnType<typeof voiceCall>>, play: (say: VoiceSay) => void, turn: VoiceTurn) {
     let finish = () => {};
     const done = new Promise<void>((resolve) => { finish = resolve; });
@@ -448,7 +418,6 @@ describe("the parts of a turn as the worker hears them (VoiceSay)", () => {
 
   it("says a turn's batches after the early sentence, with each cue moved, and the board ends as the turn says", async () => {
     const c = await voiceCall({ model: ruleConversationalModel() });
-    // The question the opening drew (one batch), and a note below it that this turn draws.
     const question = (await c.store.get(c.id))!.live!.text.board[0];
     const target = (question.commands[0] as { id: string }).id;
     const note: Batch = { transactionId: `${c.id}-note`, commands: [{ op: "write", id: "note-ones", text: "ones", place: { below: target } }] };
@@ -460,7 +429,6 @@ describe("the parts of a turn as the worker hears them (VoiceSay)", () => {
       return realStage(id, cues);
     });
     const before = c.said().length;
-    // The cue is at "seven" (word 16 of the whole reply): 5 words were said early, so it is word 11 of the rest.
     const words = `${FIRST} ${SECOND} ${third}`.split(/\s+/);
     expect(words.indexOf("seven.") + 1).toBe(16);
     const finish = playedTurn(c, (say) => { say.part!(FIRST, 0); }, { say: [`${FIRST} ${SECOND} ${third}`], newBatches: 1, boardCues: [{ batch: note, word: 16 }], safetyMessage: null, ended: false });
@@ -471,7 +439,6 @@ describe("the parts of a turn as the worker hears them (VoiceSay)", () => {
     await c.board.settled();
     await waitFor(() => c.session.agentState === "listening", "the rest to play");
     await c.board.settled();
-    // Speech A had an empty plan; speech B's plan holds the batch at its moved word, staged after A was said.
     expect(sends).toEqual([`${note.transactionId}@11`]);
     expect(c.said().slice(before)).toEqual([FIRST, SECOND, third]);
     const shown = c.receiver.snapshot().events.flatMap((e) => (e.kind === "batch" ? [e.batchId] : []));
@@ -485,7 +452,6 @@ describe("what is left of a turn after its early sentences (earlyRest)", () => {
   const turn = (say: string[], cues: { id: string; word: number }[] = []): VoiceTurn => ({ say, newBatches: cues.length, boardCues: cues.map((c) => ({ batch: batch(c.id), word: c.word })), safetyMessage: null, ended: false });
 
   it("moves a cue in sentence 2 of 3 back by the words said early", () => {
-    // Sentence 1 has 4 words, sentence 2 has 3, sentence 3 has 2: a cue at "two" (word 6) is word 2 of the rest.
     const rest = earlyRest([turn(["One two three four. Five two seven. Eight nine."], [{ id: "b", word: 6 }])], ["One two three four."]);
     expect(rest.turns[0].say).toEqual(["Five two seven. Eight nine."]);
     expect(rest.cues).toEqual([{ batch: batch("b"), word: 2 }]);
@@ -505,7 +471,6 @@ describe("what is left of a turn after its early sentences (earlyRest)", () => {
 
   it("counts a later turn's cue after the words of the turns before it", () => {
     const rest = earlyRest([turn(["A b."]), turn(["C d e."], [{ id: "x", word: 2 }])], ["A b."]);
-    // Word 2 of the second turn is word 4 of both; 2 words were said early.
     expect(rest.cues.map((c) => c.word)).toEqual([2]);
   });
 
@@ -519,14 +484,12 @@ describe("what is left of a turn after its early sentences (earlyRest)", () => {
 describe("when the thinking phrase comes (D-341)", () => {
   it("counts its limit from when the worker has the turn, not from the child's end of speech", async () => {
     const m = steppedModel((brief) => brief.childTurn === "I got fifty" ? reply(`${FIRST} ${SECOND}`, "guide", { step: brief.help.step, level: 0, reading: { answers: [{ value: { type: "number", value: 50 }, step: "result", problem: "target", verdict: "wrong" }] } }) : null);
-    // A number word that can go on ("fifty"): the worker holds the turn 1 s for more words before it answers.
     const c = await voiceCall({ model: m.model, ackLimitMs: ACK_LIMIT_MS, numberContinueMs: 1000 });
     const before = c.said().length;
     c.say("I got fifty");
     await pause();
     await c.clock.advance(1000);
     await waitFor(() => m.running, "the model call");
-    // From the child's end of speech the limit would end 1 s sooner; it ends ACK_LIMIT_MS after the turn reached the worker.
     await c.clock.advance(ACK_LIMIT_MS - 1);
     await pause();
     expect(c.said().slice(before).filter((t) => ACKS.has(t))).toEqual([]);
@@ -543,8 +506,6 @@ describe("when the thinking phrase comes (D-341)", () => {
     const before = c.said().length;
     c.say("I got 56.");
     await waitFor(() => m.running, "the model call");
-    // Real calls: the first streamed sentence came 1.6 to 2.2 s after the child stopped. A phrase at 1.5 s played just
-    // before it and held the answer back 1 to 1.4 s.
     await c.clock.advance(2200);
     await pause();
     m.stream(1);
@@ -556,10 +517,6 @@ describe("when the thinking phrase comes (D-341)", () => {
     expect(c.said().slice(before)).toEqual([FIRST, SECOND]);
   });
 
-  // Round 4: before the model call, code knows a turn will not stream only when `streamPlan` is null (a fixed reply due,
-  // code's own words, a state that is not teaching). Every turn a child can start with a word now has a plan: a hard
-  // feeling gets one, and the model's "kind" then holds its sentences for the review. So this rule is tested with the
-  // call's own answer played by the test (`begun` with no stream). Since final check 4 a hard feeling has no plan either.
   it("comes at once for a turn the call says will not stream", async () => {
     const c = await voiceCall({ model: ruleConversationalModel(), ackLimitMs: ACK_LIMIT_MS });
     let finish = () => {};
@@ -579,10 +536,7 @@ describe("when the thinking phrase comes (D-341)", () => {
     expect(c.samples[0].ack).not.toBeNull();
   });
 
-  // After #1072 (2026-11-15): a child must not sit in silence for up to 10 s. When the turn's repair starts, the phrase
-  // comes at once, not at the limit, by the same rules: one per turn, none after a sentence, no repeat in the call.
   describe("when the turn's repair starts (VoiceSay.repairing)", () => {
-    /** The call's child turn played by the test: `play` runs with the turn's ear, then the turn waits for `finish`. */
     function playedRepair(c: Awaited<ReturnType<typeof voiceCall>>, play: (say: VoiceSay) => Promise<void> | void, streams = true) {
       let finish = () => {};
       const done = new Promise<void>((resolve) => { finish = resolve; });
@@ -601,7 +555,6 @@ describe("when the thinking phrase comes (D-341)", () => {
       const finish = playedRepair(c, (say) => { ids.push(say.repairing!()); ids.push(say.repairing!()); });
       const before = c.said().length;
       c.say("I got 56.");
-      // No time passes on the worker's clock: the limit is far away.
       await waitFor(() => c.said().slice(before).some((t) => ACKS.has(t)), "the phrase at once");
       expect(ids[0]).not.toBeNull();
       expect(ids[1]).toBeNull();
@@ -611,7 +564,6 @@ describe("when the thinking phrase comes (D-341)", () => {
       await waitFor(() => c.said().slice(before).includes(FIRST), "the answer");
       await waitFor(() => c.samples.length === 1, "the sample");
       await pause();
-      // The phrase first, then the answer; the limit's phrase never comes as well.
       await c.clock.advance(ACK_LIMIT_MS);
       await pause();
       expect(c.said().slice(before)).toEqual([ACK_PHRASES.find((p) => p.id === ids[0])!.text, FIRST]);
@@ -619,7 +571,6 @@ describe("when the thinking phrase comes (D-341)", () => {
 
     it("says none when a sentence of the turn came first, or a phrase is still playing, or phrases are off", async () => {
       const endCall = async () => { await cleanup?.(); cleanup = null; };
-      // A sentence came first.
       const a = await voiceCall({ model: ruleConversationalModel(), ackLimitMs: ACK_LIMIT_MS });
       let first: string | null = "unset";
       const finishA = playedRepair(a, async (say) => { say.part!(FIRST, 0); await new Promise((r) => setTimeout(r, 20)); first = say.repairing!(); });
@@ -633,7 +584,6 @@ describe("when the thinking phrase comes (D-341)", () => {
       expect(a.said().slice(beforeA).filter((t) => ACKS.has(t))).toEqual([]);
       await endCall();
 
-      // The limit's phrase is still playing when the repair starts: the child is not in silence, so no second phrase.
       const b = await voiceCall({ model: ruleConversationalModel(), ackLimitMs: 500 });
       let later: string | null = "unset";
       let repairNow = () => {};
@@ -655,7 +605,6 @@ describe("when the thinking phrase comes (D-341)", () => {
       expect(b.said().slice(beforeB).filter((t) => ACKS.has(t))).toHaveLength(1);
       await endCall();
 
-      // Phrases are off (a limit of 0).
       const d = await voiceCall({ model: ruleConversationalModel(), ackLimitMs: 0 });
       let off: string | null = "unset";
       const finishD = playedRepair(d, (say) => { off = say.repairing!(); });
@@ -666,10 +615,6 @@ describe("when the thinking phrase comes (D-341)", () => {
       await waitFor(() => d.samples.length === 1, "the sample");
     });
 
-    // Call 21665dc6 (production, 2026-11-15 23:47 UTC), turn 10: a reply that cannot stream said its phrase at once
-    // (0.2 s); the model took 2.6 s and a math review timed out at 4 s, so the repair started at 6.6 s and code's line
-    // came at 10.6 s. "One phrase per turn" gave the repair no phrase (trace: counts.fillers 0, no `filler`), so the
-    // child heard 10 s of silence. A phrase that is over no longer stops the repair's own phrase.
     it("says a second, different phrase at the repair start when the turn's first phrase is over (call 21665dc6)", async () => {
       const c = await voiceCall({ model: ruleConversationalModel(), ackLimitMs: ACK_LIMIT_MS });
       let id: string | null = "unset";
@@ -681,7 +626,6 @@ describe("when the thinking phrase comes (D-341)", () => {
       c.say("Huh, that didn't make sense.");
       await pause();
       await c.clock.advance(1);
-      // The first phrase at once, played to its end (the model and its reviews still run).
       await waitFor(() => c.said().slice(before).some((t) => ACKS.has(t)), "the phrase at once");
       await pause();
       await c.clock.advance(6_600);
@@ -704,8 +648,6 @@ describe("when the thinking phrase comes (D-341)", () => {
     });
   });
 
-  // Final check 4 (2026-11-15): a turn that is not plainly about the math (no number, no operation word, no help read of
-  // code's) never streams before the model's reading is known, so code knows before the call: the phrase comes at once.
   it("comes at once on a hard feeling: a turn that is not plainly math does not stream", async () => {
     const m = steppedModel((brief) => brief.childTurn === FEELING ? { ...reply("I'm sorry you feel bad. We can go slowly.", "guide", { step: brief.help.step, level: 0 }), kind: "feeling" } : null);
     const c = await voiceCall({ model: m.model, ackLimitMs: ACK_LIMIT_MS });
@@ -733,7 +675,6 @@ describe("when the thinking phrase comes (D-341)", () => {
   });
 });
 
-/** A detector whose events the test sends (as in ./heard-signals.test.ts). */
 function fakeVad() {
   const queue: VADEvent[] = [];
   let wake: (() => void) | null = null;
@@ -768,9 +709,7 @@ describe("the wait of a turn the speech-to-text held (2026-11-13)", () => {
     speech.send(stt.SpeechEventType.START_OF_SPEECH);
     await v.send(VADEventType.START_OF_SPEECH, 60, true);
     await v.send(VADEventType.INFERENCE_DONE, 900, true);
-    // The detector hears the end after 250 ms of silence: the child stopped 250 ms ago.
     await v.send(VADEventType.END_OF_SPEECH, 900, false, 250);
-    // The speech-to-text holds the turn about 4 s more.
     c.clock.move(3750);
     speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, "Then 4 minus 2 is 2, so it's 24.");
     speech.send(stt.SpeechEventType.END_OF_SPEECH);
@@ -796,13 +735,11 @@ describe("the wait of a turn the speech-to-text held (2026-11-13)", () => {
     speech.send(stt.SpeechEventType.END_OF_SPEECH);
     await waitFor(() => c.samples.length === 1, "the sample");
     const clock = telemetry().turnClock(c.samples[0].turnId)!;
-    // Milliseconds after the earliest mark: the last loud frame.
     expect(clock).toMatchObject({ t0: loudAt, levelEnd: 0, detectorEnd: 150, detectorHeard: 400, sttFinal: 1400 });
   });
 });
 
 describe("the prepare signal (V2b)", () => {
-  /** The child speaks: loud frames, the speech-to-text's start and the detector's start. */
   async function speak(c: Awaited<ReturnType<typeof voiceCall>>, speech: ProbeSTT, v: ReturnType<typeof fakeVad>) {
     for (let i = 0; i < 5; i++) c.microphone.push(3000);
     speech.send(stt.SpeechEventType.START_OF_SPEECH);
@@ -818,12 +755,10 @@ describe("the prepare signal (V2b)", () => {
     await speak(c, speech, v);
     speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "twelve minus eight is four");
     await pause();
-    // The child still speaks: no hint.
     expect(prepare).not.toHaveBeenCalled();
     c.clock.move(300);
     await v.send(VADEventType.END_OF_SPEECH, 900, false, 250);
     expect(prepare).toHaveBeenCalledWith({ text: "twelve minus eight is four", reason: "interim" });
-    // The same words with other case and punctuation: no second hint.
     speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "Twelve minus eight is four.");
     await pause();
     c.clock.move(1000);
@@ -832,7 +767,6 @@ describe("the prepare signal (V2b)", () => {
     await waitFor(() => c.samples.length === 1, "the sample");
     expect(prepare).toHaveBeenCalledTimes(1);
     const [s] = c.samples;
-    // A partial says number words, its formatted final digits: not equal.
     expect(s).toMatchObject({ outcome: "answered", interimWordsAtEnd: 5, interimEqualsFinal: false, prepareLeadMs: 1000, prepares: 1 });
     expect(JSON.stringify(s)).not.toMatch(/twelve|minus|eight|four/i);
   });
@@ -848,7 +782,6 @@ describe("the prepare signal (V2b)", () => {
     speech.send(stt.SpeechEventType.FINAL_TRANSCRIPT, "I got 56.");
     speech.send(stt.SpeechEventType.END_OF_SPEECH);
     await waitFor(() => m.running, "the model call");
-    // The child talks on while the turn runs.
     await speak(c, speech, v);
     speech.send(stt.SpeechEventType.INTERIM_TRANSCRIPT, "um wait");
     await pause();
@@ -926,7 +859,6 @@ describe("a final transcript heard in silence (the drop rule)", () => {
     expect(states).not.toContain("speaking");
     const view = (await c.calls.view(c.id))!;
     expect(view.transcript.filter((l) => l.speaker === "child")).toEqual([]);
-    // Logged with its signals, and no words.
     const dropped = warn.mock.calls.find((a) => a[0] === "[maya voice] dropped transcript");
     expect(dropped?.[2]).toMatchObject({ words: 1, vadSpeechMs: 0, peakDbfs: -120 });
     expect(JSON.stringify(dropped)).not.toContain("Yes");
@@ -938,7 +870,6 @@ describe("a final transcript heard in silence (the drop rule)", () => {
     const c = await voiceCall({ model: ruleConversationalModel(), speech, heardVad: v.vad, dropSilentPeakDbfs: -50 });
     const before = c.said().length;
     const asked = vi.spyOn(c.call, "child");
-    // Soft speech: a level far below the limit (about -64 dBFS), and 120 ms the detector heard as speech.
     for (let i = 0; i < 20; i++) c.microphone.push(20);
     await v.send(VADEventType.START_OF_SPEECH, 60, true);
     await v.send(VADEventType.INFERENCE_DONE, 120, true);
@@ -974,12 +905,10 @@ describe("the child's first name on a voice call (Savar, 2026-11-12)", () => {
   });
 
   it("keeps the board cue on the right spoken word when the name has two words", async () => {
-    // A reply that does not stream (a hard feeling), with the name in its first sentence and a board offer drawn.
     const say = "Mary Ann, let's look at the ones column. What can you do there?";
     const m = steppedModel((brief) => brief.childTurn === FEELING
       ? reply(say, "guide", { step: brief.help.step, level: 0, draw: (brief.draw.guide ?? []).slice(0, 1).map((o) => ({ offer: o.id, place: "main" })) })
       : null);
-    // A feeling turn is read by the free-talk review: it passes here.
     const c = await voiceCall({ model: m.model, childName: "Mary Ann", reviewer: fakeTalkReviewer(() => ({ verdict: "pass" })) });
     const cues: number[] = [];
     const realStage = c.board.stage.bind(c.board);
@@ -991,9 +920,7 @@ describe("the child's first name on a voice call (Savar, 2026-11-12)", () => {
 
     await waitFor(() => c.said().slice(before).join(" ").includes("What can you do there?"), "the reply");
     await c.call.settled();
-    // The voice says both words of the name, and the math as words.
     expect(c.said().slice(before).join(" ")).toBe(spokenMath(say));
-    // The batch's cue is the last spoken word of the reply: word 13, not the 12 of "{name}, let's look ...".
     expect(c.call.session.batches).toBe(2);
     expect(cues).toEqual([say.split(/\s+/).length]);
     await c.run.hangUp();
@@ -1004,12 +931,10 @@ describe("the child's first name on a voice call (Savar, 2026-11-12)", () => {
 });
 
 describe("turns that ask no model (D-341, round 3)", () => {
-  /** The rule player, counting every model call. */
   function countedModel() {
     const rule = ruleConversationalModel();
     const state = {
       asked: 0,
-      /** While set, each model call waits for `release()`, in order. */
       hold: false,
       held: [] as (() => void)[],
       release() { state.held.shift()?.(); },
@@ -1021,7 +946,6 @@ describe("turns that ask no model (D-341, round 3)", () => {
     };
     return state;
   }
-  /** What the call said of each child turn before any model call, and each finished turn. */
   function watchTurns(c: Awaited<ReturnType<typeof voiceCall>>) {
     const plans: unknown[] = [];
     const turns: VoiceTurn[] = [];
@@ -1073,7 +997,6 @@ describe("turns that ask no model (D-341, round 3)", () => {
     const c = await voiceCall({ model: m.model, ackLimitMs: ACK_LIMIT_MS });
     const w = watchTurns(c);
     const before = c.said().length;
-    // Code says a patient line at most twice in a row; the third thinking turn gets no words.
     for (const [n, text] of ["Um.", "Hmm, wait.", "Um, let me think."].entries()) {
       c.say(text);
       await waitFor(() => w.turns.length === n + 1 && c.samples.length === n + 1, `thinking turn ${n + 1}`);
@@ -1091,10 +1014,6 @@ describe("turns that ask no model (D-341, round 3)", () => {
     expect(c.samples[3].outcome).toBe("answered");
   });
 
-  /**
-   * Real call c19531cb (2026-11-13): two patient lines, a thinking turn with no words, then the silence check-in with no
-   * words ("The child stayed quiet."), then a real turn that got no answer: `interrupted` at once, 13 s of silence.
-   */
   it("a check-in with no words after a silent thinking turn: the child's next turn is answered", async () => {
     const m = countedModel();
     const c = await voiceCall({ model: m.model, ackLimitMs: ACK_LIMIT_MS });
@@ -1108,8 +1027,6 @@ describe("turns that ask no model (D-341, round 3)", () => {
     expect(c.samples[2].outcome).toBe("no_words");
     const quiet = c.said().length;
     const ticks = vi.spyOn(c.call, "tick");
-    // The check-in asks the model, which takes its time: the child speaks while it runs, and the reply to them takes
-    // its time too.
     m.hold = true;
     for (let i = 0; i < 30 && ticks.mock.calls.length === 0; i++) { await c.clock.advance(1000); await pause(); }
     expect(ticks).toHaveBeenCalledTimes(1);
@@ -1118,19 +1035,15 @@ describe("turns that ask no model (D-341, round 3)", () => {
     await waitFor(() => w.plans.length === 4, "the child's turn");
     m.hold = false;
     m.release();
-    // The child's words come first: the check-in says nothing.
     const checkIn = await ticks.mock.results[0].value as VoiceTurn;
     expect(checkIn.say).toEqual([]);
     await waitFor(() => m.held.length === 1, "the reply's model call");
     await pause();
-    // The check-in did not end the child's turn.
     expect(c.samples.length).toBe(3);
     m.release();
     await waitFor(() => c.samples.length === 4, "the turn's sample");
     await waitFor(() => c.said().length > quiet, "the answer");
     expect(c.samples[3].outcome).toBe("answered");
-    // Round 4: the rule player's question to the child is not math-only, so with no reviewer it is not said; what is said is
-    // the saved turn, word for word.
     await c.call.settled();
     expect(c.said().slice(quiet).join(" ")).toBe(spokenMath(c.call.session.turns.filter((t) => t.speaker === "maya").at(-1)!.text));
   });
@@ -1166,12 +1079,9 @@ describe("turn-bound telemetry through a live call (latency audit 2026-11-14)", 
     const clock = telemetry().turnClock(turnId) as { ackTtsRequest: number; ttsRequest: number; utterances: { kind: string; ttsRequest: number; ttsFirstFrame?: number; playbackStarted?: number }[] };
     expect(clock.ackTtsRequest).toBeLessThanOrEqual(clock.ttsRequest);
     expect(clock.utterances.map((u) => u.kind)).toEqual(["ack", "answer"]);
-    // The answer's first words were accepted as a streamed sentence of this turn, before the turn ended.
     const sentence = events.find((e) => e.ev === "sentence" && e.turnId === turnId);
     expect(sentence).toMatchObject({ sentenceId: `${turnId}.s1`, via: "stream" });
-    // The spend gate's interval was measured at its seam for this turn.
     expect(events.find((e) => e.ev === "admission" && e.turnId === turnId)).toMatchObject({ outcome: "admitted" });
-    // The log of this turn holds no words.
     const log = JSON.stringify(events);
     for (const words of [FIRST, SECOND, "I got 56"]) expect(log).not.toContain(words);
   });
@@ -1190,7 +1100,6 @@ describe("turn-bound telemetry through a live call (latency audit 2026-11-14)", 
     expect(first.finals.map((f) => f.id)).toEqual([finals[0].finalId]);
     expect(second.finals.map((f) => f.id)).toEqual([finals[1].finalId]);
     expect(JSON.stringify(first)).not.toContain(finals[1].finalId);
-    // Each clock is on its own final's time: the later final is 5 s after the earlier one, never the same clock.
     expect(finals[1].at - finals[0].at).toBeGreaterThanOrEqual(5000);
     expect(c.samples[0].turnId).not.toBe(c.samples[1].turnId);
   });
@@ -1202,7 +1111,6 @@ describe("turn-bound telemetry through a live call (latency audit 2026-11-14)", 
     await pause();
     c.clock.move(300);
     c.say("six.");
-    // The second final reaches the worker while the first is still waited on; only then does the wait's time run out.
     await waitFor(() => events.filter((e) => e.ev === "final").length === 2, "the second final");
     await c.clock.advance(1000);
     await waitFor(() => c.samples.length === 1, "the paused answer's sample");

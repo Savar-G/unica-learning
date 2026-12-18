@@ -5,21 +5,14 @@ import { showTestFamilies } from "@/lib/admin-test-families-server";
 import { loadPosthogTraffic, posthogConfig, type PosthogTraffic } from "@/lib/posthog-traffic";
 import { parseSiteTraffic, trafficCall, trafficRange, type SiteTraffic, type TrafficRange } from "@/lib/site-traffic";
 
-// What the admin Traffic page (/admin/traffic) reads: the cookieless counter through the admin's own session
-// (the admin_site_traffic function), and PostHog's consenting visitors through a read-only API key. Admins only
-// (requireAdmin). PostHog failing or not being set up never stops the page: the cookieless numbers still show.
-
 export interface TrafficPage {
   who: string;
   range: TrafficRange;
   withTests: boolean;
-  /** Null when the counter's table or function is not there yet (the migration is not applied). */
   site: SiteTraffic | null;
   siteError: string | null;
-  /** Null when no PostHog key is set. */
   posthog: PosthogTraffic | null;
   posthogConfigured: boolean;
-  /** Whole days since the first counted visit, or null when none is counted yet. */
   counterDays: number | null;
 }
 

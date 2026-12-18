@@ -6,6 +6,7 @@ import { referralStore } from "@/lib/referral-store";
 import { stripeReferrals, referralPages } from "@/lib/referral-stripe";
 import { reconcileReferralInvoice, recoverReferrals, referralStarts, type Referrals } from "@/lib/referrals";
 import { sendReferralRewards } from "@/lib/referral-email";
+import { oldOfferFreeMonth } from "@/lib/referral-free-month-server";
 import type { MailTransport } from "@/lib/email-delivery";
 
 export const REFERRAL_EVENTS: ReadonlySet<string> = new Set([
@@ -17,11 +18,10 @@ export function liveReferrals(client = stripe(), signal?: AbortSignal): Referral
   const db = adminClient(signal);
   if (!db || !client) return null;
   const key = process.env.STRIPE_SECRET_KEY ?? "";
-  // An explicit key prefix decides mode. Unknown/restricted keys need an explicit verified setting.
   const mode = process.env.STRIPE_REFERRAL_MODE;
   const live = mode === "live" || (!mode && /^(?:sk|rk)_live_/.test(key));
   if (mode !== "live" && mode !== "test" && !/^(?:sk|rk)_(live|test)_/.test(key)) throw new Error("STRIPE_REFERRAL_MODE is required for an unknown key format");
-  return { store: referralStore(db), provider: stripeReferrals(client, live) };
+  return { store: referralStore(db), provider: stripeReferrals(client, live), freeMonth: oldOfferFreeMonth(db, client) };
 }
 export function liveReferralStarts(client: Stripe) {
   return {
@@ -38,7 +38,6 @@ export function liveReferralStarts(client: Stripe) {
   };
 }
 
-/** Signature verification stays in the route, before this function or any service read. */
 export async function handleReferralEvent(event: Stripe.Event): Promise<void> {
   if (!REFERRAL_EVENTS.has(event.type)) return;
   const endAt = Date.now() + 40_000;
@@ -58,7 +57,7 @@ export async function handleReferralEvent(event: Stripe.Event): Promise<void> {
   const customer = idOf(charge.customer);
   if (!customer) return;
   if (!await services.store.owner(customer)) return;
-  // Modern Stripe charges do not carry an invoice property. Follow every current invoice payment.
+  // External (Stripe API): modern API versions removed charge.invoice, requiring lookup via invoicePayments.list.
   const invoices = await services.provider.invoices(customer);
   const intent = idOf(charge.payment_intent);
   for (const invoice of invoices) {

@@ -1,4 +1,3 @@
-// The pattern deriver needs the exact printed form, template identity, template expression, slot roles and key.
 import { checkQuestionPackage, operationResult, sameValue, workedSteps, type QuestionPackage } from "@/lib/question-package";
 import { templateAnswer, templateAnswerValue, templateNumbers } from "@/lib/question-package-template";
 import { exampleGivesAway, patternText, readPattern, type PatternForm } from "@/lib/maya/pattern";
@@ -22,7 +21,6 @@ export function derivePattern(printed: QuestionPackage): QuestionPackage | null 
   if (!p || p.step < 2 || check.kind !== "template") return null;
   const [id, expression, derived] = TEMPLATES[p.form];
   const source = check.source;
-  // Exact expression roles prevent equal-valued, unrelated template calculations from passing.
   if (printed.templateId !== id || source.answer !== expression || source.values !== null ||
       JSON.stringify(source.derived) !== JSON.stringify(derived ? [["t", derived]] : []) ||
       source.slots.length !== 2 || !source.slots.some(s => s.name === "s") || !source.slots.some(s => s.name === "d")) return null;
@@ -32,8 +30,6 @@ export function derivePattern(printed: QuestionPackage): QuestionPackage | null 
   const answer = operationResult(p.operation);
   if (!values || values.s !== p.start || values.d !== p.step || (p.missing && values.t !== p.start + p.count * p.step) ||
       !("answer" in key) || !sameValue(templateAnswerValue(key.answer), answer) || box?.kind !== "box" || !box.answer || !sameValue(box.answer, answer)) return null;
-  // Keep the first safe same-form example. Missing increments can also use the supported ninth-term form: the
-  // same method with eight intervals avoids exposing a target answer of two or three through an example's count.
   const forms: PatternForm[] = p.form === "missing3" ? [p.form, "missing9"] : [p.form];
   for (const form of forms) for (const start of [1, 2, 3, 4, 5]) for (const step of [2, 3, 4, 5, 1]) {
     const small = readPattern(patternText(form, start, step))!;

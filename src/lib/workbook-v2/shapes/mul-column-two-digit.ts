@@ -1,5 +1,3 @@
-// Column multiplication with a two-digit multiplier. A partial product counts its outgoing carries,
-// including a carry that supplies the leading digit. Adding the aligned products has its own carry count.
 import type { Step } from "../contract";
 import { pick } from "../hash";
 import { isExactly, readLimitFields, readLimitsThat, wholeFields, wholeNumber, within, type Range, type Shape } from "./shape";

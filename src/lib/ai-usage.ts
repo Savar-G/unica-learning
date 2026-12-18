@@ -1,19 +1,8 @@
-// The AI usage ledger's writer (D-330, public.ai_usage_events). Each adapter of the AI client reports one reading for
-// each call that came back (the provider, the model, the tokens, the cost in US dollars when the provider gave one, the
-// generation id); the caller's tag says which feature made the call and for whom. `recordAiUsage` stores the reading.
-//
-// Rules: it never throws and never waits for the database. It starts the write and returns, so a failed or slow write never reaches the
-// caller (a child's request included). Nothing about a child but the ids goes in: no name, no prompt, no answer.
-// A call with no family has no parent id (team tools, sample runs). A write that fails is logged without data.
-// The ledger is for the admin overview (/admin/ai); the older ledgers keep their own jobs (Maya's cap, marking's cap).
-// For the server and the workers. No "server-only" import and no Supabase client, so that its tests can run and the
-// workers stay small.
 import { SUPABASE_URL } from "@/lib/supabase-public";
 import { randomUUID } from "node:crypto";
 import { appendFileSync, mkdirSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { AI_KEY_ALIASES, AI_USAGE_CONTEXTS, usageContext, type AiKeyAlias, type AiUsageContext } from "@/lib/ai-usage-context";
-/** What made the call. Matches the check on ai_usage_events.feature. */
 export const AI_FEATURES = [
   "workbook", "solve_check", "workbook_gate", "maya", "maya_review", "maya_note", "maya_speech", "child_profile",
   "learner_profile", "report", "work_review", "marking", "explain", "photo_check", "other",
@@ -22,33 +11,27 @@ export type AiFeature = (typeof AI_FEATURES)[number];
 
 export type AiProviderKind = "openrouter" | "anthropic" | "subscription";
 
-/** Who and what a call is for. Ids only. */
 export interface AiUsageTag {
   feature: AiFeature;
   context?: AiUsageContext;
   parentId?: string | null;
   childId?: string | null;
-  /** The thing that made the call, such as "workbook_run" and its id, or "maya_call" and its id. */
   source?: { kind: string; id: string } | null;
 }
 
-/** What an adapter knows about one call that came back. */
 export interface AiUsageReading {
   provider: AiProviderKind;
   model: string;
   inputTokens?: number | null;
   outputTokens?: number | null;
-  /** US dollars; null when the provider gave none (the subscription, or an answer with no cost). */
   costUsd?: number | null;
   generationId?: string | null;
-  /** More than one provider request in one reading (a decision call with retries). Default 1. */
   calls?: number;
   keyAlias?: AiKeyAlias;
   keyId?: string;
   costBasis?: "provider" | "estimate" | "unknown";
 }
 
-/** One row of the ledger, as the sink gets it. */
 export interface AiUsageRow {
   receipt_id: string;
   created_at: string;
@@ -73,14 +56,12 @@ export interface AiUsageRow {
 
 export type AiUsageSink = (row: AiUsageRow) => Promise<void>;
 
-/** The write stops after this long, so a slow database never holds a process open. */
 const WRITE_LIMIT_MS = 5_000;
 
 const count = (n: unknown): number | null => (typeof n === "number" && Number.isSafeInteger(n) && n >= 0 ? n : null);
 const money = (n: unknown): number | null => (typeof n === "number" && Number.isFinite(n) && n >= 0 && n < 1_000_000 ? Math.round(n * 1e8) / 1e8 : null);
 const text = (s: unknown, max: number): string | null => (typeof s === "string" && s.length > 0 ? s.slice(0, max) : null);
 
-/** The row of one reading. Null when the reading cannot be stored (no model name). */
 export function usageRow(tag: AiUsageTag, reading: AiUsageReading): AiUsageRow | null {
   const model = text(reading.model, 200);
   if (!model) return null;
@@ -103,20 +84,13 @@ export function usageRow(tag: AiUsageTag, reading: AiUsageReading): AiUsageRow |
     calls: Math.min(1000, Math.max(1, Math.trunc(reading.calls ?? 1))),
     generation_id: text(reading.generationId, 200),
     parent_id: parentId,
-    // The ledger holds a child only with the family.
     child_id: parentId ? text(tag.childId, 64) : null,
     source_kind: source ? source.kind.slice(0, 60) : null,
     source_id: source ? source.id.slice(0, 200) : null,
   };
 }
 
-/**
- * One insert through PostgREST with the server's secret key. No Supabase client: this file is bundled into the workbook
- * worker and the voice worker, which must not pull in cookie-based auth or more packages. A repeated generation id (409,
- * unique index) is the same call again: nothing to say.
- */
 export function usageImportNeedsOverlapCheck(row: AiUsageRow): boolean {
-  // Both features also settle an older spend ledger. A context label does not prove a distinct charge.
   return row.feature === "marking" || row.feature === "explain";
 }
 
@@ -132,28 +106,22 @@ export async function insertUsageRow(row: AiUsageRow, o: { url: string; key: str
     signal: AbortSignal.timeout(WRITE_LIMIT_MS),
   });
   if (res.ok) return true;
-  // A foreign-key failure can also return 409. Only an identified unique receipt or generation is a safe repeat.
   if (res.status === 409) {
     try {
       const body = await res.json();
       if (body.code === "23505" && typeof body.message === "string" &&
         ((row.generation_id && body.message.includes("ai_usage_events_generation_key")) || body.message.includes("ai_usage_receipt_key"))) return true;
-    } catch { /* Unknown conflicts remain failures. */ }
+    } catch { }
   }
   console.error(`[ai-usage] write failed: ${res.status}`);
   return false;
 }
 
 let configured: { url: string; key: string } | null = null;
-/**
- * For a process that gets its secret key some other way than the environment (the workbook worker on the Mac reads it
- * from the Keychain and the Management API, and never puts it in process.env): the url and key the live sink uses.
- */
 export function configureAiUsage(target: { url: string; key: string } | null): void {
   configured = target;
 }
 
-/** The live sink. With no secret key (a local run) or in a test run, nothing is written. Tests give their own sink. */
 const supabaseSink: AiUsageSink = async (row) => {
   if (process.env.VITEST) return;
   const key = configured?.key ?? process.env.SUPABASE_SECRET_KEY?.trim();
@@ -162,28 +130,19 @@ const supabaseSink: AiUsageSink = async (row) => {
 };
 
 const pending = new Set<Promise<void>>();
-// Next bundles instrumentation and request handlers separately. Share only the host callback,
-// not credentials or request state, across those module instances in the same process.
 const lifetimeKey = Symbol.for("unica.ai-usage.lifetime.v1");
 const host = globalThis as typeof globalThis & { [lifetimeKey]?: ((write: Promise<void>) => void) | null };
-/** The web host retains each write after its response. Workers and scripts use flushAiUsage instead. */
 export function configureAiUsageLifetime(retain: ((write: Promise<void>) => void) | null): void {
   host[lifetimeKey] = retain;
 }
 
-/**
- * Stores one reading without waiting for the database. Never throws. `sink` is for tests.
- * Local processes retain a synchronous file receipt. With no SUPABASE_SECRET_KEY the hosted sink writes nothing.
- */
 export function recordAiUsage(tag: AiUsageTag | null | undefined, reading: AiUsageReading, sink: AiUsageSink = supabaseSink): void {
   try {
     const row = usageRow(tag ?? { feature: "other" }, reading);
     if (!row) return;
-    // Local scripts retain a receipt before they can exit. This does not enable a hosted write. Production uses its
-    // existing sink. Local receipts contain only the same bounded metadata as the ledger, with no credentials or text.
     if (sink === supabaseSink && !process.env.VITEST && !process.env.VERCEL) {
       try {
-        const path = resolve(/*turbopackIgnore: true*/ process.env.AI_USAGE_RECEIPT_FILE?.trim() || ".ai-usage/receipts.jsonl");
+        const path = resolve( process.env.AI_USAGE_RECEIPT_FILE?.trim() || ".ai-usage/receipts.jsonl");
         mkdirSync(dirname(path), { recursive: true, mode: 0o700 });
         appendFileSync(path, `${JSON.stringify(row)}\n`, { mode: 0o600 });
       } catch { console.error("[ai-usage] local receipt write failed"); }
@@ -193,13 +152,11 @@ export function recordAiUsage(tag: AiUsageTag | null | undefined, reading: AiUsa
       .catch(() => { console.error("[ai-usage] write failed"); })
       .finally(() => { pending.delete(write); });
     pending.add(write);
-    try { host[lifetimeKey]?.(write); } catch { /* A process without a request still keeps its pending write. */ }
+    try { host[lifetimeKey]?.(write); } catch { }
   } catch {
-    // Recording is never the caller's problem.
   }
 }
 
-/** Waits for the writes in flight, for a script or a worker that is about to exit. Never throws. */
 export async function flushAiUsage(): Promise<void> {
   await Promise.allSettled([...pending]);
 }

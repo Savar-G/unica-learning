@@ -1,12 +1,11 @@
-// Six-question assessment blocks drawn from a stored pool. A lock alone advances the search.
-import { placeV2Workbook, workbookStartFromPrerequisites } from "@/lib/workbook-v2-placement";
+import { placeV2Workbook, workbookStartFromPrerequisites } from "@/lib/workbook-v2-from-v1-assessment";
 import { ALL_TEMPLATES, difficultyOf } from "./bank";
 import { atLeast, bandFor, REPORTED_STRAND, STRAND_MINIMUM_QUESTIONS, WORKING_LEVEL_PERCENT } from "./constants";
 import { LEGACY_TOP_LEVEL, TOP_LEVEL, UP_ROUTE_TOP } from "./grades";
 import { leftOutOfScore, paceOf } from "./rushing";
 import { rngFor } from "./rng";
 import { SKILL_TAGS, tagSkills } from "./skill-tags";
-import { fillTemplate, levelFor, sameQuestion } from "./session";
+import { fillTemplate, levelFor, sameQuestion } from "./question-template";
 import type { AdaptiveBlock, AdaptiveTest, Answer, ChildProfile, Level, Question, ReportedStrand, Session, StoredTest, Template } from "./types";
 
 export const BLOCK_SIZE = 6;
@@ -17,7 +16,7 @@ export const SEARCH_QUESTION_LIMIT = 36;
 export const ADAPTIVE_QUESTION_LIMIT = 72;
 export const LEVEL_EVIDENCE_MINIMUM = 12;
 const SECOND_LOOK_MINIMUM = LEVEL_EVIDENCE_MINIMUM + BLOCK_SIZE;
-export const UNKNOWN_RESPONSE = "I don't know yet";
+export { UNKNOWN_RESPONSE } from "./constants";
 export const UNKNOWN_WAIT_MS = 15_000;
 
 export const adaptiveQuestions = (a: AdaptiveTest): Question[] => a.blocks.flatMap(b => b.questions);
@@ -57,19 +56,13 @@ function available(a: AdaptiveTest): Question[] {
   return a.pool.filter(q => !ids.has(q.templateId) && !seen.has(sameQuestion(q)));
 }
 
-/** From this level up, a block asks every skill family once before it repeats one (UNI-221). Lower levels keep their routes. */
 export const SKILL_BALANCED_FROM = 10;
 
-/** A question's skill family: the main skill of its template's skill tag, or the template itself when it has no tag. */
 export function skillFamily(q: Pick<Question, "templateId">): string {
   const tag = SKILL_TAGS[q.templateId];
   return tag ? tagSkills(tag)[0] : q.templateId;
 }
 
-/**
- * Up to one block of questions from a level's pool, rotating the reported strands from `offset`. With `balanceSkills`,
- * a question whose skill family is already in the block is taken only when no other family is left.
- */
 export function blockQuestions(pool: readonly Question[], strands: readonly ReportedStrand[], offset: number, balanceSkills: boolean): Question[] {
   const chosen: Question[] = [];
   const families = new Set<string>();
@@ -86,7 +79,6 @@ export function blockQuestions(pool: readonly Question[], strands: readonly Repo
     chosen.push(q);
     families.add(skillFamily(q));
   }
-  // Easy questions first; a repeated skill family stays after every family's first question.
   const rank = (q: Question) => (repeats.has(q) ? 3 : 0) + { easy: 0, medium: 1, hard: 2 }[difficultyOf(q.templateId)];
   return chosen.sort((a, b) => rank(a) - rank(b));
 }
@@ -97,7 +89,6 @@ function selectBlock(a: AdaptiveTest, profile: ChildProfile, level: Level, purpo
   return { level, purpose, questions: blockQuestions(pool, strands, a.blocks.length * BLOCK_SIZE, level >= SKILL_BALANCED_FROM) };
 }
 
-/** Legacy v1 placement, including its coverage answers and 70% bar. */
 export function adaptiveEvidence(session: Session): { level: Level; sufficient: boolean } {
   const a = session.adaptive!;
   const questions = adaptiveQuestions(a);
@@ -106,7 +97,6 @@ export function adaptiveEvidence(session: Session): { level: Level; sufficient: 
     const answers = session.answers.filter((_, i) => questions[i]?.level === level && !out[i]);
     return { level: level as Level, n: answers.length, right: answers.filter(x => x.correct).length };
   });
-  // A few coverage questions must never move placement above a confirmed level.
   const cleared = tallies.filter(t => t.n >= LEVEL_EVIDENCE_MINIMUM && atLeast(t.right, t.n, WORKING_LEVEL_PERCENT));
   const best = cleared.at(-1);
   const floor = tallies[0];
@@ -114,7 +104,6 @@ export function adaptiveEvidence(session: Session): { level: Level; sufficient: 
     : { level: 0, sufficient: floor.n >= LEVEL_EVIDENCE_MINIMUM };
 }
 
-/** Locks the current block and selects at most one more. The store commits this with an answer snapshot. */
 export function lockAdaptiveBlock(session: Session): Session {
   const current = session.adaptive!;
   if (!current || current.complete || current.locked !== current.blocks.length - 1) throw new Error("No open block");
@@ -149,13 +138,11 @@ export function lockAdaptiveBlock(session: Session): Session {
     }
   }
   if (!next) {
-    // At the cap, confirm the highest level with evidence of a pass. If none passed, test K rather than infer a grade.
     const levels = [...new Set(questions.map(q => q.level))].sort((x,y) => y-x);
     const candidate = levels.find(level => pass(level)) ?? Math.max(0, Math.min(...levels) - 1) as Level;
     if (tally(candidate).length < LEVEL_EVIDENCE_MINIMUM) next = selectBlock(a, session.profile, candidate, "confirm");
   }
   if (!next) {
-    // Keep the report's six answers per area, all at or below school grade. Prefer work near the confirmed start.
     const evidence = adaptiveEvidence(session);
     next = coverageBlock(a, session.profile, scoredQuestions, evidence.level, BLOCK_SIZE);
   }
@@ -234,7 +221,6 @@ function highestPass(byLevel: ReadonlyMap<Level, Answer[]>, checkGrade: CheckGra
   return [...byLevel.keys()].sort((a, b) => b - a).find(level => checkGrade(level, byLevel.get(level) ?? []) === "pass");
 }
 
-/** Locks are final. A later fast answer can extend a rushing run across a block boundary. */
 function confirmedGrade(test: AdaptiveTest, answers: readonly Answer[], byLevel: ReadonlyMap<Level, Answer[]>, checkGrade: CheckGrade): Level | undefined {
   let best = highestPass(byLevel, checkGrade);
   let end = 0;
@@ -251,12 +237,10 @@ export type AdaptivePlacementScore =
   | { outcome: "retake"; level: null }
   | { outcome: "placed" | "insufficient"; level: Level; passed: boolean; clear: boolean };
 
-/** Apply the current placement rules to the stored form, without changing its questions, its version or its answers. */
 export function rescoreAdaptivePlacement(test: StoredTest, answers: readonly Answer[]): AdaptivePlacementScore {
   return scorePlacement(test, answers, gradeCheckFor(test, true));
 }
 
-/** Score a v2 attempt using the rule it started with, including completed attempts restored for reports. */
 export function scoreStoredAdaptivePlacement(session: Session): AdaptivePlacementScore {
   return scorePlacement(session, session.answers, gradeCheckFor(session));
 }
@@ -334,7 +318,6 @@ function lockPlacementBlock(session: Session, a: AdaptiveTest, questions: Questi
   const checkGrade = gradeCheckFor(session);
   const best = confirmedGrade(a, answers, byLevel, checkGrade);
   const levels = [...new Set(a.pool.map(question => question.level))].sort((x, y) => x - y);
-  // The workbook placement check comes after the assessment and outside its limit, so the assessment route never changes.
   const room = ADAPTIVE_QUESTION_LIMIT - questions.length;
   const searchCount = a.blocks.filter(b => b.purpose === "search").reduce((n, b) => n + b.questions.length, 0);
   const select = (level: Level, purpose: "search" | "confirm", limit = BLOCK_SIZE) => {
@@ -372,7 +355,6 @@ function lockPlacementBlock(session: Session, a: AdaptiveTest, questions: Questi
   return { ...session, adaptive: a };
 }
 
-/** Compare a measured level with the school-year expectation in the family's finish month (1–12). */
 export function schoolYearPlacement(schoolGrade: Level, workingLevel: Level, finishMonth: number) {
   const beforeFebruary = finishMonth >= 9 || finishMonth === 1;
   const expected = beforeFebruary ? Math.max(0, schoolGrade - 1) : schoolGrade;

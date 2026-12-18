@@ -4,15 +4,13 @@ import type { Database } from "@/lib/database";
 import { memoryTransport } from "@/lib/email-delivery-memory";
 import { memoryMonthlyStore } from "@/lib/monthly-summary-email-memory";
 import type { MonthlyStore } from "@/lib/monthly-summary-email";
-import { recoverV2ResultsEmails } from "@/lib/assessment-v2-report/results-email-server";
+import { recoverV2ResultsEmails } from "@/lib/assessment-v2-report/results-email-recovery";
 import { reverifyParentExplanationPrice } from "@/lib/parent-explanation-price-server";
 
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/parent-explanation-price-server", () => ({ reverifyParentExplanationPrice: vi.fn(async () => "not_due") }));
 vi.mock("@/lib/referral-server", () => ({ recoverReferralsNow: async () => ({ checked: 0, failed: 0, emails: { sent: 0, deferred: 0 } }) }));
 
-// The reminder job's part of the monthly summary email (#563): the dry path sends nothing, a real run shares the spaced
-// transport with the other emails, and a failed monthly run hides nothing else. Only the monthly email is real here.
 const h = vi.hoisted(() => ({
   mail: null as unknown as ReturnType<typeof memoryTransport>,
   store: null as unknown as ReturnType<typeof memoryMonthlyStore>,
@@ -107,7 +105,7 @@ vi.mock("@/lib/maya-call-sweep-server", () => ({
     return { due: 0 };
   },
 }));
-vi.mock("@/lib/assessment-v2-report/results-email-server", () => ({
+vi.mock("@/lib/assessment-v2-report/results-email-recovery", () => ({
   recoverV2ResultsEmails: vi.fn(async (_db: unknown, { transport }: { transport: unknown }) => {
     h.transports.add(transport);
     return { due: 1 };
@@ -205,7 +203,7 @@ it("runs results recovery only for the live report v2 rollout, sharing the paced
   expect(recover).not.toHaveBeenCalled();
   expect(await (await call()).json()).toMatchObject({ ok: true, reportV2Emails: { due: 1 } });
   expect(recover).toHaveBeenCalledExactlyOnceWith(expect.anything(), { transport: expect.anything(), signal: expect.any(AbortSignal) });
-  expect(h.transports.size).toBe(2); // One paced transport for each of the two live runs.
+  expect(h.transports.size).toBe(2);
 });
 
 it("the monthly release switch blocks dry eligibility and actual claims at the real store without stopping weekly email", async () => {
@@ -220,7 +218,6 @@ it("the monthly release switch blocks dry eligibility and actual claims at the r
     global: { fetch: async (input, init) => {
       const table = new URL(String(input)).pathname.split("/").pop()!;
       requests.push(`${init?.method ?? "GET"} ${table}`);
-      // This fixture permits reads only. A claim or copy write must fail the test.
       expect(init?.method ?? "GET").toBe("GET");
       return Response.json(tables[table] ?? []);
     } },
@@ -298,7 +295,7 @@ it("one transport carries everything the run sends, and sends that overlap still
   h.maySends = 2;
   await call();
   expect(h.transports.size).toBe(1);
-  expect(h.sendTimes).toHaveLength(7); // 3 card emails, 2 safety alerts, 1 weekly, 1 monthly.
+  expect(h.sendTimes).toHaveLength(7);
   const times = [...h.sendTimes].sort((a, b) => a - b);
   expect(Math.min(...times.slice(1).map((at, i) => at - times[i]))).toBeGreaterThanOrEqual(590);
 }, 15_000);
@@ -320,7 +317,7 @@ it("after 38 seconds of earlier work it reads nothing and sends nothing, and the
 
 it("a slow load stops at the time for one send: the run still answers, and nothing is claimed", async () => {
   h.loadHangs = true;
-  h.earlierWorkMs = 25_980; // The load's time ends 26 seconds after the run began.
+  h.earlierWorkMs = 25_980;
   expect(await (await call()).json()).toMatchObject({ ok: true, maya: { due: 0 }, monthly: { outOfTime: true, sent: 0 } });
   expect(h.loadSignal?.aborted).toBe(true);
   expect(h.store.rows()).toEqual([]);
@@ -368,7 +365,6 @@ it("retries the report jobs on the shared transport from the run's start, and on
 });
 
 it("a Book 1 baseline step that throws hides nothing else: the emails still go and the run answers (#870)", async () => {
-  // Wrong if: the failed step fails the run (500) or stops the weekly email, or a dry run starts the step.
   expect(await (await call("?dry=1")).json()).toMatchObject({ ok: true, dry: true });
   expect(h.book1Runs).toBe(0);
   h.book1Throws = true;
@@ -381,7 +377,6 @@ it("a Book 1 baseline step that throws hides nothing else: the emails still go a
 });
 
 it("sends the team digest after every parent email of the run, on the same transport, and a failed digest fails nothing", async () => {
-  // Wrong if: the digest starts beside the parent emails, so a slow digest send can sit in front of a ready parent email.
   vi.stubEnv("TEAM_DIGEST_EMAIL_ENABLED", "on");
   h.weeklySend = true;
   h.cardSends = 2;

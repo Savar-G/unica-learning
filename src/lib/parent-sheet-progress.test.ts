@@ -5,7 +5,6 @@ import { parentSheetProgress } from "./parent-sheet-progress";
 import { inventedSnapshotFile } from "./workbook-v2/testing/sample";
 
 const numbered = inventedSnapshotFile();
-/** The same level named Calc 1, as a book of a level with no number prints it. */
 const calc = { ...numbered, level: { ...numbered.level, name: "Calc 1" }, topics: numbered.topics.map((t, i) => ({ ...t, code: `Calc 1-${i + 1}` })) };
 let snapshot = numbered;
 
@@ -75,9 +74,11 @@ describe("parent sheet progress", () => {
     }
   });
 
-  it("distinguishes a final pending repeat from a completed level", async () => {
+  it("distinguishes a final pending repeat, evened by a practice-only sheet it does not show, from a completed level", async () => {
     const count = snapshot.sheets.length;
-    await expect(parentSheetProgress(database("v2", false, [], count), "family", "child")).rejects.toThrow("Next book unavailable");
+    const { firstPage } = snapshot.sheets[1];
+    expect(await parentSheetProgress(database("v2", false, [], count), "family", "child"))
+      .toMatchObject({ mastered: count - 1, pages: [`Pages ${firstPage}–${firstPage + 1}`] });
     expect(await parentSheetProgress(database("v2", false, [], count, -1), "family", "child"))
       .toMatchObject({ mastered: count, pages: [] });
   });

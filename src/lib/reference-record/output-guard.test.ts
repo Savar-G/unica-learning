@@ -107,7 +107,6 @@ describe("assertOutsideRepo", () => {
     expect(() => assertSafeOutputFile(linkOutside, root)).toThrow(/symlink|regular file/i);
     expect(() => assertSafeOutputFile(subDir, root)).toThrow(/symlink|regular file/i);
 
-    // Non-existent file and regular file outside repo are allowed
     expect(() => assertSafeOutputFile(join(outside, "new.json"), root)).not.toThrow();
     expect(() => assertSafeOutputFile(outsideTarget, root)).not.toThrow();
   });
@@ -180,7 +179,6 @@ describe("assertOutsideRepo", () => {
     writeFileSync(join(bare, "HEAD"), "ref: refs/heads/main\n", "utf8");
     mkdirSync(join(bare, "objects"));
     mkdirSync(join(bare, "refs"));
-    // A folder that only has a file named HEAD is not a repository.
     writeFileSync(join(lookalike, "HEAD"), "notes\n", "utf8");
 
     expect(() => assertOutsideRepo(join(bare, "reference-work"), repo)).toThrow(
@@ -191,7 +189,6 @@ describe("assertOutsideRepo", () => {
     );
     expect(() => assertOutsideRepo(join(lookalike, "out"), repo)).not.toThrow();
 
-    // A bare repository whose refs folder is a link to another place is still a repository.
     const linked = mkdtempSync(join(tmpdir(), "ref-guard-bare-linked-"));
     const elsewhere = mkdtempSync(join(tmpdir(), "ref-guard-refs-"));
     tempDirs.push(linked, elsewhere);

@@ -22,7 +22,6 @@ describe("next book from a frozen U16 capture", () => {
     const original = BC_CURRICULUM;
     const changed = structuredClone(original);
     const level = changed.levels.find(l => l.id === "U18")!;
-    // Unit 5.2 is in the real customer's frozen placement facts, but not in the U16 plan or printed skill records.
     expect(level.units[0]).toBe("5.2");
     level.units = ["5.16", ...level.units.filter(u => u !== "5.16")];
     let order = 0;
@@ -34,7 +33,6 @@ describe("next book from a frozen U16 capture", () => {
         for (const step of changed.steps.filter(s => s.skill === skill.id)) step.position = `${skill.position}.${step.number}`;
       });
     });
-    // A valid structural change must differ from the original, while all saved structural evidence stays equal.
     expect(curriculumProblems(original, BC_SKILL_MAP)).toEqual([]);
     expect(curriculumProblems(changed, BC_SKILL_MAP)).toEqual([]);
     const before = curriculumFromData(original), after = curriculumFromData(changed);
@@ -86,7 +84,6 @@ describe("next book from a frozen U16 capture", () => {
     expect(result.ok, JSON.stringify(result)).toBe(true);
     if (!result.ok) return;
     expect(result.planHash).toMatch(/^[0-9a-f]{64}$/);
-    // #476: the worker plans again from the saved (jsonb) input and must find the saved hash (nextBookRunBook).
     const stored = JSON.parse(JSON.stringify(result.planningInput));
     const again = planWorkbook(stored);
     expect(again.ok && sourceHash(JSON.parse(JSON.stringify({ planningInput: stored, plan: again.plan })))).toBe(result.planHash);
@@ -137,8 +134,6 @@ describe("next book from a frozen U16 capture", () => {
 });
 
 describe("next book after a curriculum change", () => {
-  // The curriculum now has another fingerprint than Book 1's; `structure` is today's structure, and the archive holds
-  // Book 1's. Each case runs the real planner on today's data through the public planning functions.
   const LATER = "f".repeat(28);
   const changedTo = (frozenVersion: string, structure: () => ReturnType<typeof curriculumStructure>): CurriculumCompatSource =>
     ({ version: () => LATER, structure, frozen: (key, version) => (version === frozenVersion ? curriculumStructure(key) : null) });
@@ -153,12 +148,10 @@ describe("next book after a curriculum change", () => {
     const job = await jobBook(5), { baseline, record } = baselineOf(job);
     const frozen = baseline.planning.placement.curriculum.version;
     expect(frozen).toBe(curriculumVersion("bc"));
-    // Unchanged curriculum: the same answer as before this rule, with or without the seam.
     const today = book2Planning(baseline), prepared = book2Planning(baseline, { prepareOnly: true });
     expect(today.ok && prepared.ok, JSON.stringify([today, prepared])).toBe(true);
     expect(book2Planning(baseline, { curricula: { version: curriculumVersion, structure: () => { throw Error("not read"); }, frozen: () => null } })).toEqual(today);
 
-    // Version-label change only: this seam does not change templates, which can affect the planned questions.
     const templates = changedTo(frozen, () => curriculumStructure("bc"));
     expect(book2Planning(baseline, { curricula: templates })).toEqual(today);
     expect(book2Planning(baseline, { prepareOnly: true, curricula: templates })).toEqual(prepared);
@@ -170,7 +163,6 @@ describe("next book after a curriculum change", () => {
       issuedSkills: [...new Set(baseline.initialIssues.map(i => i.selection.skill))] };
     const unchanged = planNextBookFromSnapshot({ sources, snapshot });
     expect(unchanged.ok, JSON.stringify(unchanged)).toBe(true);
-    // The saved plan records the curriculum it was planned on: today's version, not Book 1's label.
     if (!unchanged.ok) return;
     expect(unchanged.planningInput.curriculum).toEqual({ key: "bc", version: curriculumVersion("bc") });
     const relabelled = planNextBookFromSnapshot({ sources, snapshot }, { curricula: templates });
@@ -181,7 +173,6 @@ describe("next book after a curriculum change", () => {
     const unlabelled = (r: typeof unchanged & { ok: true }) => ({ ...r, planHash: "", planningInput: { ...r.planningInput, curriculum: undefined } });
     expect(unlabelled(relabelled)).toEqual(unlabelled(unchanged));
 
-    // Structural changes: each is refused with its first difference, by both planning paths.
     const issued = baseline.initialIssues.map(i => i.selection).find(s => s.step === 2)!;
     expect(issued).toBeDefined();
     const cases: [string, ReturnType<typeof curriculumStructure>, RegExp][] = [
@@ -210,7 +201,6 @@ describe("next book after a curriculum change", () => {
       expect(planned, name).toMatchObject({ ok: false, reason: expect.stringMatching(/^The curriculum changed since Book 1 was planned: /) });
     }
 
-    // A frozen version the archive does not hold, with the committed archive.
     const unknown = structuredClone(baseline);
     unknown.planning.placement.curriculum.version = LATER.replace(/f/g, "e");
     expect(book2Planning(unknown)).toEqual({ ok: false, reason: "curriculum-history-missing" });

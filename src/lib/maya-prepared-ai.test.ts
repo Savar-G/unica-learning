@@ -70,7 +70,6 @@ describe("one prepared request uses one existing budget handle", () => {
     const t = setup(refill.promise); await t.budget.open();
     const a = t.budget.seam.take("speculative")!;
     const b = t.budget.seam.take("speculative")!;
-    // Two speculative takes start one refill before either physical request. Its response stays held.
     expect(t.reserved).toEqual([200_000, 200_000]);
     expect(t.budget.attempts()).toBe(2);
     const seen: Handle[] = [];
@@ -78,7 +77,6 @@ describe("one prepared request uses one existing budget handle", () => {
       async () => { seen.push(handle); return stream(0.0042); });
     await Promise.all([client(a).json({ ...request, onText: () => {} }, signal()), client(b).json({ ...request, onText: () => {} }, signal())]);
     expect(seen).toEqual([a, b]);
-    // Neither client starts another reservation or spends the protected room while refill waits.
     expect(t.reserved).toEqual([200_000, 200_000]);
     expect(t.budget.attempts()).toBe(2);
     expect(t.budget.seam.take("speculative")).toBeNull();

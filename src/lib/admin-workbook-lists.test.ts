@@ -12,7 +12,6 @@ it("R428-6 both lists read the latest revision counts and render problems", asyn
     let rows: unknown[] = [];
     if (table === "workbook_runs") rows = [{ id: "run", child_id: child, draft_id: draft, errors: [] }];
     if (table === "workbook_drafts") rows = [{ id: draft, schema_version: 2, pages: 60, questions: 150, failed: 9, not_checked: 4, failed_pages: 3, cover: {} }];
-    // admin_latest_draft_revisions answers each draft's latest revision only (its SQL orders by revision, limit 1).
     if (table === "admin_latest_draft_revisions") {
       const ids = (JSON.parse(String(init?.body)) as { p_drafts: string[] }).p_drafts;
       asked.push(ids);

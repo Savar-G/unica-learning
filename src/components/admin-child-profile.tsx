@@ -1,8 +1,3 @@
-// The current profile of one child (#303, spec #295), for admins: when it was built and from what, what is secure and
-// what is not yet secure, each BC standard with the test's tally, the events' counts and links to its evidence, then
-// the AI findings (#304) with links to their events, then every learning event of the child, then the stored JSON that
-// the workbook planner, the generator and Maya read.
-// Server components over the stored profile (getChildProfile).
 import Link from "next/link";
 import { BC_SKILL_MAP } from "@/lib/assessment";
 import type { ChildProfileDetail, LearningEventRow } from "@/lib/admin-store";
@@ -21,13 +16,10 @@ const SOURCE: Record<LearningEventRow["source"], string> = { call: "Call", marki
 const RESULT: Record<LearningEventRow["result"], string> = { right: "Right", right_with_help: "Right with help", wrong: "Wrong", blank: "Blank" };
 const eventAnchor = (id: string) => `event-${id}`;
 
-/** The admin page of one child's profile. A profile stored at another schema version shows as its JSON only. */
 export function AdminChildProfile({ email, detail }: { email: string; detail: ChildProfileDetail }) {
   const { child: c, stored, events } = detail;
   const profile = stored ? storedChildProfile(stored.profile) : null;
-  // Each event's number in the list below, so a standard's evidence links to its rows.
   const numbers = new Map(events.map((e, i) => [e.id, i + 1]));
-  // The events the stored build counted: an event stored after it shows as not in this build.
   const counted = new Set(profile?.standards.flatMap((s) => s.evidence.events) ?? []);
   return <AdminFrame email={email} title={`${c.first_name}'s profile`}
     lead={<>What is secure and not yet secure for {c.first_name}, from the latest test and every learning event since. {gradeAndPlace(c.grade, c.province)}.</>}
@@ -135,7 +127,6 @@ function ProfileFacts({ profile, numbers }: { profile: ChildLearnerProfile; numb
   </>;
 }
 
-/** The AI's hypotheses, each with its standard and links to the events that show it. They never change the counts above. */
 function Findings({ profile, numbers }: { profile: ChildLearnerProfile; numbers: ReadonlyMap<string, number> }) {
   if (!profile.ai) return <p className="adm-note">No AI findings in this build: the AI is off, failed, found nothing that passed the checks, or a newer build is on the way.</p>;
   return <>
@@ -163,7 +154,6 @@ function EventCounts({ s }: { s: ChildStandard }) {
   </>;
 }
 
-/** The test's profile (when the test asked the standard) and each counted event, by its number in the events list. */
 function Evidence({ s, numbers }: { s: ChildStandard; numbers: ReadonlyMap<string, number> }) {
   const { assessmentId, events } = s.evidence;
   return <>

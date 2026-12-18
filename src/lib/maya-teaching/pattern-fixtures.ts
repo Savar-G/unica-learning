@@ -1,4 +1,3 @@
-// Synthetic packages for the pattern tests, gate and practice. No customer data.
 import { storedQuestion } from "./samples";
 import { patternText, type PatternForm } from "@/lib/maya/pattern";
 

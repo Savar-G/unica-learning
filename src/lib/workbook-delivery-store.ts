@@ -12,19 +12,12 @@ export function deliveryFromRow(r: ReceiptRow): DeliveryReceipt {
 }
 
 type Identity = { workbook_id: string; parent_id: string; child_id: string; number: number };
-/** A correction counts only for its own receipt: the same workbook, family, child and book number. */
 const sameBook = (c: Identity, r: Identity) => c.workbook_id === r.workbook_id && c.parent_id === r.parent_id && c.child_id === r.child_id && c.number === r.number;
 
-/** Ids per `in` filter, so a request URL stays short. */
 const IDS = 100;
-/** Rows per page: PostgREST caps each response. */
+// External (PostgREST): silently caps every response at max-rows (default 1,000) without error, requiring pagination.
 const ROWS = 500;
 
-/**
- * When each of these workbooks was delivered, by the same rule as `receipt` (the workbook detail): the latest
- * correction's time when there is one, else the receipt's; a latest correction of another book gives no delivery.
- * Two requests per 100 workbooks (receipts and corrections), for lists. Workbooks with no receipt are not in the map.
- */
 export async function deliveredTimes(db: SupabaseClient<Database>, workbookIds: readonly string[]): Promise<Map<string, string>> {
   const ids = [...new Set(workbookIds)].filter(isUuid);
   const out = new Map<string, string>();
@@ -58,7 +51,6 @@ export async function deliveredTimes(db: SupabaseClient<Database>, workbookIds: 
   return out;
 }
 
-/** Pass the current session. The RPC checks live admin membership; reads use RLS. */
 export function workbookDeliveryStore(db: SupabaseClient<Database>): DeliveryStore {
   const store: DeliveryStore = {
     async receipt(id) {
@@ -70,7 +62,6 @@ export function workbookDeliveryStore(db: SupabaseClient<Database>): DeliverySto
       const correction = await db.from("workbook_delivery_corrections").select("*").eq("workbook_id", id).order("audit_id", { ascending: false }).limit(1).maybeSingle();
       if (correction.error) throw new Error(`delivery correction read: ${correction.error.message}`);
       const c = correction.data;
-      // Validate the latest row after selecting it. Never ignore a mismatched correction and use an older receipt.
       if (c && !sameBook(c, data)) return null;
       return c ? { ...original, originalDeliveredAt: original.deliveredAt, deliveredAt: new Date(c.delivered_at).toISOString(), localTime: c.local_time,
         correction: { id: c.id, reason: c.reason, deliveredAt: new Date(c.delivered_at).toISOString(), recordedAt: new Date(c.recorded_at).toISOString(), actorId: c.actor_id, auditId: c.audit_id, previousDeliveredAt: new Date(c.previous_delivered_at).toISOString() } } : original;

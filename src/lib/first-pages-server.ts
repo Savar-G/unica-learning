@@ -1,32 +1,22 @@
 import "server-only";
 import { randomUUID } from "node:crypto";
 import type { FirstPagesResult } from "@/lib/first-pages";
-import { runFirstPagesWith } from "@/lib/first-pages-deps";
 import type { AdminFirstPagesSet } from "@/components/admin-first-pages";
+import { lowerPlacement, lowerPlacementProblem } from "@/lib/lower-placement";
 import { firstPagesCandidates, firstPagesOfChild, queueFirstPages, type QueueAnswer } from "@/lib/first-pages-store";
 import { STALE_SECONDS } from "@/lib/workbook-run-record";
 import { adminClient } from "@/lib/supabase-auth";
 import { workbookRunner } from "@/lib/workbook-ai";
 import { WORKBOOK_FILES_BUCKET } from "@/lib/workbook-content";
 
-// The first pages of Workbook 1 on the site (docs/first-pages.md): queued after the report job (only with
-// FIRST_PAGES_ENABLED "on"), or by an admin for one test; made by the Mac worker, or (WORKBOOK_RUNNER "server") here
-// through the protected run route; read for the parent's own report, with each page image signed for 15 minutes.
-
-/** Only the exact value "on" lets the report job queue first pages. Read on each call. */
 export const firstPagesEnabled = (env: Record<string, string | undefined> = process.env) => env.FIRST_PAGES_ENABLED === "on";
-/** Only the exact value "on" lets the /api/reminders run send the sample email. Read on each call. */
 export const firstPagesEmailEnabled = (env: Record<string, string | undefined> = process.env) => env.FIRST_PAGES_EMAIL_ENABLED === "on";
 
-/** The run route's path for a set. */
 export const firstPagesRunPath = (id: string) => `/api/first-pages/${id}/run`;
-/** Signed page images live this long, as the desk's. */
 const IMAGE_URL_SECONDS = 15 * 60;
 
-/** This server's code where no deploy commit names it (development): a set never goes on across a code reload. */
 const CODE_LOAD = `load-${randomUUID()}`;
 
-/** Starts a server job call of a set through the run route, with CRON_SECRET. */
 async function startOnServer(origin: string, id: string): Promise<void> {
   const secret = process.env.CRON_SECRET;
   if (!secret) throw new Error("CRON_SECRET is not set");
@@ -37,15 +27,16 @@ async function startOnServer(origin: string, id: string): Promise<void> {
   if (!res.ok) throw new Error(`the first pages run route answered ${res.status}`);
 }
 
-/**
- * Queues the first pages of a test and, on the server runner, starts them. `by` "report": the report job, only when the
- * switch is on; "admin": an admin's one test (the switch does not apply; the 48-hour window does not either). Never throws.
- */
 export async function queueFirstPagesNow(assessmentId: string, origin: string, by: "report" | "admin"): Promise<QueueAnswer | { status: "off" } | null> {
   if (by === "report" && !firstPagesEnabled()) return { status: "off" };
   const admin = adminClient();
   if (!admin) return null;
   try {
+    const test = await admin.from("assessments").select("child_id").eq("id", assessmentId).limit(1);
+    if (test.error) throw new Error("the test's child could not be read");
+    const childId = test.data?.[0]?.child_id;
+    const lower = childId ? await lowerPlacement(admin, childId) : null;
+    if (lower) return { status: "refused", reason: lowerPlacementProblem(lower).replace(/\.$/, "") };
     const runner = workbookRunner();
     const answer = await queueFirstPages(admin, assessmentId, { runner, by });
     if (answer.status === "queued" && runner === "server") await startOnServer(origin, answer.id).catch((e) => console.error("[first pages] start failed", answer.id, e instanceof Error ? e.message : e));
@@ -57,10 +48,6 @@ export async function queueFirstPagesNow(assessmentId: string, origin: string, b
   }
 }
 
-/**
- * On the server runner only: starts again each server set that is queued or stopped (no progress for STALE_SECONDS),
- * at most 3 a run. The count started. Never throws.
- */
 export async function restartFirstPagesNow(origin: string): Promise<number> {
   if (workbookRunner() !== "server") return 0;
   const admin = adminClient();
@@ -75,11 +62,11 @@ export async function restartFirstPagesNow(origin: string): Promise<number> {
   }
 }
 
-/** One job call of a set on the server (the API only). Never throws. */
 export async function runFirstPagesNow(id: string) {
   const admin = adminClient();
   if (!admin) return null;
   try {
+    const { runFirstPagesWith } = await import("@/lib/first-pages-deps");
     return await runFirstPagesWith(admin, id, { subscription: false, timeLimitMs: 60_000, build: process.env.VERCEL_GIT_COMMIT_SHA || CODE_LOAD });
   } catch (e) {
     console.error("[first pages] job failed", id, e instanceof Error ? e.message : String(e));
@@ -87,7 +74,6 @@ export async function runFirstPagesNow(id: string) {
   }
 }
 
-/** One page as the report shows it. */
 export interface FirstPageImage {
   number: number;
   kind: "cover" | "lesson" | "practice";
@@ -96,12 +82,6 @@ export interface FirstPageImage {
   height: number;
 }
 
-/**
- * The ready first pages of this parent's own test, with each page image signed, or null: none, not ready, hidden, or
- * not this parent's. The caller has already read the report with the parent's session, so the test is theirs; the row
- * is read with the secret key and filtered on the parent too, and only paths in the parent's own folder for the
- * reserved Workbook 1 id are signed.
- */
 export async function firstPagesForReport(parentId: string, assessmentId: string): Promise<FirstPageImage[] | null> {
   const admin = adminClient();
   if (!admin) return null;
@@ -125,10 +105,6 @@ export async function firstPagesForReport(parentId: string, assessmentId: string
   }
 }
 
-/**
- * The admin child page's first pages: each set of the child, newest first, with its pages and PDF signed for 10
- * minutes, and the child's newest finished test whose report offers the plan. The caller has checked the admin's session.
- */
 export async function loadAdminFirstPages(childId: string): Promise<{ sets: AdminFirstPagesSet[]; newestTest: string | null }> {
   const admin = adminClient();
   if (!admin) return { sets: [], newestTest: null };

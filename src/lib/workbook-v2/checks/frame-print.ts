@@ -1,16 +1,18 @@
-// What the frame of a page must print: the lines of each scan mark, the heading, the instruction, the footer and the number
-// of each question, at its place, in its size and weight. The places follow from the paper, the print rules, the QR code
-// and the print of the question (face-print.ts), never from a template. The words are for the rules of the page.
-import { CAPTURE_KINDS, PRINT_RULES, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { MIXED_DIVISION_TEMPLATE } from "../contract";
+import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
+import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
+import { dayTitleSplits, WRAPPED_DAY_TITLE } from "../layout/page-frame";
+import { mixedDivisionInstruction } from "../layout/division-review";
+import { fixedMathWidth, worksheetMathText } from "../layout/worksheet-math-ink";
+import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { faceTokens, type Area } from "./face-print";
-import { bottom, near, right } from "./rects";
+import { roleTextWidth } from "../layout/text-width";
+import { bottom, near } from "./rects";
 
-const { frame: { gap: GAP, mark: MARK, heading: HEADING, instruction: INSTRUCTION, footer: FOOTER }, label: LABEL, cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, figure: FIGURE } = PRINT_RULES;
+const { frame: { gap: GAP, heading: HEADING, instruction: INSTRUCTION, footer: FOOTER }, label: LABEL, cell: CELL, line: LINE, textHeight: TEXT_HEIGHT, figure: FIGURE, story: STORY } = PRINT_RULES;
 
-type Style = Pick<Extract<Ink, { kind: "text" }>, "size" | "weight" | "align">;
-/** One part of the frame. A line has no style, and an outline is a line round its rectangle with this width. */
+type Style = Pick<Extract<Ink, { kind: "text" }>, "role" | "align">;
 interface Print { rect: Rect; style: Style | null; outline?: number; text?: string }
-/** A rectangle of the frame with all that it prints. */
 interface Wanted { name: string; rect: Rect; prints: Print[] }
 
 const same = (a: Rect, b: Rect): boolean => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h);
@@ -20,11 +22,10 @@ const at = ({ x, y, w, h }: Rect) => `(${round(x)}, ${round(y)}, ${round(w)} by 
 
 function isPrint({ rect, style, outline, text }: Print, ink: Ink): boolean {
   const isLine = outline === undefined ? ink.kind === "fill" : ink.kind === "outline" && near(ink.width, outline);
-  const isKind = style === null ? isLine : ink.kind === "text" && ink.size === style.size && ink.weight === style.weight && ink.align === style.align && (text === undefined || ink.text === text);
+  const isKind = style === null ? isLine : ink.kind === "text" && ink.role === style.role && ink.align === style.align && (text === undefined || ink.text === text);
   return isKind && same(ink.rect, rect);
 }
 
-/** What a rectangle of the frame does not print, and what it prints more. */
 function regionProblems(region: Region, { name, rect, prints }: Wanted): string[] {
   const left = [...region.ink];
   const missing = prints.filter((wanted) => {
@@ -34,41 +35,68 @@ function regionProblems(region: Region, { name, rect, prints }: Wanted): string[
   });
   return [
     ...(same(region.rect, rect) ? [] : [`${name} is at ${at(region.rect)} and must be at ${at(rect)}`]),
-    ...missing.map((p) => `${name} must print ${p.style !== null ? `a text of ${p.style.size} points and weight ${p.style.weight} at the ${p.style.align}` : p.outline === undefined ? "a line" : "an outline"} in ${at(p.rect)}${p.text === undefined ? "" : ` saying "${p.text}"`}`),
+    ...missing.map((p) => `${name} must print ${p.style !== null ? `a text in the role "${p.style.role}" at the ${p.style.align}` : p.outline === undefined ? "a line" : "an outline"} in ${at(p.rect)}${p.text === undefined ? "" : ` saying "${p.text}"`}`),
     ...left.map((ink) => `${name} prints ${ink.kind === "text" ? `"${ink.text}"` : ink.kind === "flow" ? "flow text" : ink.kind === "outline" ? "an outline" : "a line"} that it does not have there`),
   ];
 }
 
-/** A text that fills its rectangle. */
-const textIn = (name: string, rect: Rect, size: number, weight: number, align: Style["align"]): Wanted => ({ name, rect, prints: [{ rect, style: { size, weight, align } }] });
+const textIn = (name: string, rect: Rect, role: TypeRoleName, align: Style["align"]): Wanted => ({ name, rect, prints: [{ rect, style: { role, align } }] });
+const onBaseline = (x: number, baseline: number, w: number, h: number, size: number): Rect => ({ x, y: baseline - 0.355 * size - h / 2, w, h });
 
-/** An L with its corner at the corner of the paper that it marks. */
-function markAt(corner: string, live: Rect): Wanted {
-  const [isBottom, isRight] = [corner.startsWith("b"), corner.endsWith("r")];
-  const rect = { x: isRight ? right(live) - MARK.size : live.x, y: isBottom ? bottom(live) - MARK.size : live.y, w: MARK.size, h: MARK.size };
-  const lines = [
-    { ...rect, y: isBottom ? bottom(rect) - MARK.line : rect.y, h: MARK.line },
-    { ...rect, x: isRight ? right(rect) - MARK.line : rect.x, w: MARK.line },
-  ];
-  return { name: `the scan mark "mark-${corner}"`, rect, prints: lines.map((line) => ({ rect: line, style: null })) };
+function headingWanted(page: PageModel, region: Region, left: number, timeLog: boolean): Wanted {
+  const end = timeLog ? TIME_FIELD.rect.x - GAP : left + CONTENT_WIDTH;
+  const divisionTitle = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
+  const rect = { x: left, y: HEADING.top, w: end - left, h: HEADING.h + divisionTitle.extra };
+  const codeSize = TYPE_ROLES[ROLE.unitCode].size;
+  const code = region.ink.find((i) => i.kind === "text" && i.role === ROLE.unitCode);
+  const codeWidth = [...(code?.kind === "text" ? code.text : page.topicCode)].length * 0.6 * codeSize;
+  const titleLeft = left + Math.max(HEADING.title.from, codeWidth + HEADING.title.gap);
+  const width = end - titleLeft;
+  const printed = region.ink.slice(1).map(ink => ink.kind === "text" ? ink.text : null);
+  const lines = divisionTitle.compact ? divisionTitle.lines
+    : timeLog && !isDivisionReviewTemplate(page.template) && printed.length === 2
+      ? dayTitleSplits(page.topicTitle).find(([a, b]) => a === printed[0] && b === printed[1])
+      : null;
+  const { top, line } = WRAPPED_DAY_TITLE;
+  const style = { role: ROLE.heading, align: "left" } as const;
+  const title = lines
+    ? lines.map((text, i) => ({ rect: { x: titleLeft, y: top + i * line, w: width, h: line }, style, text }))
+    : divisionTitle.lines.map((text, i) => ({
+      rect: onBaseline(titleLeft, HEADING.baseline + i * divisionTitle.pitch, width, HEADING.text, TYPE_ROLES[ROLE.heading].size), style, text,
+    }));
+  return {
+    name: "the heading", rect: lines ? { ...rect, y: top, h: 2 * line } : rect,
+    prints: [
+      { rect: onBaseline(left, HEADING.baseline, codeWidth + 1, HEADING.text, codeSize), style: { role: ROLE.unitCode, align: "left" }, text: page.topicCode },
+      ...title,
+    ],
+  };
 }
 
-/** What the frame of a page prints. `live` is the part of the page that may hold print. */
-export function framePrintProblems(page: PageModel, live: Rect): string[] {
+export function framePrintProblems(page: PageModel): string[] {
   const find = (role: Region["role"], name: string = role) => page.regions.find((r) => r.role === role && r.id.endsWith(`/${name}`));
-  const beside = MARK.size + GAP;
-  const [left, end] = [live.x + beside, right(live) - beside];
-  const wanted: [Region | undefined, Wanted | null][] = ["tl", "tr", "br", "bl"].map((corner) => [find("scan-mark", `mark-${corner}`), markAt(corner, live)]);
-  wanted.push([find("heading"), textIn("the heading", { x: left, y: live.y, w: end - left, h: HEADING.h }, HEADING.size, HEADING.weight, "left")]);
-  wanted.push([find("instruction"), textIn("the instruction", { x: live.x, y: live.y + INSTRUCTION.top, w: live.w, h: INSTRUCTION.h }, INSTRUCTION.size, INSTRUCTION.weight, "left")]);
-  // The footer stands between the QR code and the scan mark of the other corner.
-  const qr = find("qr");
-  const [from, to] = page.side === "front" ? [left, (qr?.rect.x ?? 0) - GAP] : [qr ? right(qr.rect) + GAP : 0, end];
-  wanted.push([find("footer"), qr ? textIn("the footer", { x: from, y: bottom(live) - FOOTER.h, w: to - from, h: FOOTER.h }, FOOTER.size, FOOTER.weight, page.side === "front" ? "left" : "right") : null]);
-  return wanted.flatMap(([region, print]) => (region && print ? regionProblems(region, print) : []));
+  const left = contentLeft(page.side);
+  const marks = page.regions.filter((r) => r.role === "scan-mark");
+  const problems = marks.length > 0 ? [`the page prints ${marks.length} scan marks, and the approved page has none`] : [];
+  const heading = find("heading");
+  const timeLog = page.captures.some((c) => c.kind === "time-log");
+  const divisionReview = isDivisionReviewTemplate(page.template);
+  const { extra } = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
+  const instruction = { x: left, y: INSTRUCTION.top + extra, w: CONTENT_WIDTH, h: INSTRUCTION.h * (divisionReview && extra === 0 ? 2 : 1) };
+  const mixed = page.template === MIXED_DIVISION_TEMPLATE;
+  const lines = mixed ? mixedDivisionInstruction(page.instruction, instruction) : divisionReviewInstruction(instruction, page.instruction);
+  const directionBox = mixed ? { ...instruction, h: Math.max(...lines.map(({ rect }) => rect.y + rect.h)) - instruction.y } : instruction;
+  const instr = textIn("the instruction", directionBox, ROLE.instruction, "left");
+  if (mixed || divisionReview) instr.prints = lines.map(({ rect, text }) => ({ rect, text, style: { role: ROLE.instruction, align: "left" } }));
+  const wanted: [Region | undefined, Wanted | null][] = [
+    [heading, heading ? headingWanted(page, heading, left, timeLog) : null],
+    [find("instruction"), instr],
+  ];
+  const front = page.side === "front";
+  wanted.push([find("footer"), textIn("the footer", { x: front ? left : left + CONTENT_WIDTH - FOOTER.w, y: FOOTER.top, w: FOOTER.w, h: FOOTER.h }, ROLE.footer, front ? "left" : "right")]);
+  return [...problems, ...wanted.flatMap(([region, print]) => (region && print ? regionProblems(region, print) : []))];
 }
 
-/** The top of the line that a question starts on: its upper number, its line of text, its first term or its number inside. */
 function lineTop(face: Face, question: Region, areas: ReadonlyMap<string, Area>): number | null {
   if (face.kind === "column") return question.rect.y;
   if (face.kind === "story") return question.rect.y + PRINT_RULES.story.top;
@@ -79,41 +107,50 @@ function lineTop(face: Face, question: Region, areas: ReadonlyMap<string, Area>)
   if (!area) return null;
   if (face.kind === "bracket") return bottom(area.reach) + LINE.height + LINE.gap;
   if (face.kind === "fields") return area.reach.y - TEXT_HEIGHT;
-  // A figure starts with its bars, which stand above the bracket and the line of its area.
   if (face.kind === "figure") return area.answer.y - 2 * FIGURE.gap - FIGURE.tick - FIGURE.bar + (FIGURE.bar - TEXT_HEIGHT) / 2;
   const middle = area.answer.y + area.answer.h / 2;
   return middle - TEXT_HEIGHT / 2 - (face.kind === "sequence" ? at * area.reach.h : 0);
 }
 
-/** The number of a question stands at the left end of its slot, on the line that the question starts on. */
-export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>): string[] {
-  const y = lineTop(face, question, areas);
+const COLUMN_LABEL = { above: 44.3, inset: 4, rule: 6 };
+export function labelProblems(face: Face, label: Region, slot: Region, question: Region, areas: ReadonlyMap<string, Area>, number?: number, inset = 0, pairedDivision = false, continuation = false, guidedTop?: number, monoBracket = false): string[] {
+  const size = TYPE_ROLES[ROLE.number].size;
+  const text = number === undefined ? undefined : `(${number})`;
+  const wanted = (rect: Rect) => regionProblems(label, { name: "its label", rect, prints: [{ rect, style: { role: ROLE.number, align: "left" }, text }] });
+  if (face.kind === "column") {
+    const boxTop = bottom(question.rect) - LINE.height + COLUMN_LABEL.rule;
+    return wanted(onBaseline(slot.rect.x + COLUMN_LABEL.inset, boxTop - COLUMN_LABEL.above, LABEL.w, 18, size));
+  }
+  if (face.kind === "story") {
+    const flowTop = question.rect.y + STORY.top;
+    return wanted(onBaseline(slot.rect.x, flowTop + 1.005 * TYPE_ROLES[ROLE.story].size, LABEL.w, STORY.label, size));
+  }
+  const quotient = pairedDivision ? areas.get("quotient")?.answer : undefined;
+  if (quotient && text) {
+    if (monoBracket) {
+      const width = fixedMathWidth(text);
+      const { rect } = worksheetMathText(text, quotient.x - DIVISION_REVIEW.gap - width, quotient.y + quotient.h / 2 + 4, width);
+      return regionProblems(label, { name: "its label", rect, prints: [{ rect, style: { role: ROLE.tokens, align: "left" }, text }] });
+    }
+    const w = roleTextWidth(text, ROLE.number);
+    return wanted({ x: quotient.x - DIVISION_REVIEW.gap - w, y: quotient.y + (quotient.h - CELL.h) / 2, w, h: CELL.h });
+  }
+  const y = guidedTop ?? (continuation && face.kind === "bracket" ? slot.rect.y : lineTop(face, question, areas));
   if (y === null) return [];
-  const h = face.kind === "column" || face.kind === "bracket" ? CELL.h : face.kind === "story" ? PRINT_RULES.story.label : TEXT_HEIGHT;
-  const rect = { x: slot.rect.x, y, w: face.kind === "column" ? CELL.w : LABEL.w, h };
-  return regionProblems(label, textIn("its label", rect, LABEL.size, LABEL.weight, "left"));
+  const h = face.kind === "bracket" ? CELL.h : TEXT_HEIGHT;
+  return wanted({ x: slot.rect.x + inset, y, w: LABEL.w, h });
 }
 
 const TIME_LOG = PRINT_RULES.timeLog;
 const show = (rect: Rect) => at(rect);
 
-/**
- * The time log of the first page of a day: a band above the footer, from its left end, with a label and an outlined box for
- * each field in reading order, and clear space round each box. The places follow from the live part of the page and the
- * print rules. A back page has none, and a page has one at most. `live` is the part of the page that may hold print. No
- * other ink stands in the clear space of a box: the time log prints exactly its labels and boxes, no region may overlap
- * it (`checkPage`), and the image check holds each box and its clear space blank but for the border of the box.
- */
-export function timeLogProblems(page: PageModel, live: Rect): string[] {
+export function timeLogProblems(page: PageModel): string[] {
   const problems: string[] = [];
   const regions = page.regions.filter((r) => r.role === "capture");
   if (page.side === "back" && (page.captures.length > 0 || regions.length > 0)) return ["a back page has no time log"];
   if (page.captures.length > 1) problems.push(`the page has ${page.captures.length} captures and may have one time log`);
   for (const region of regions) if (!page.captures.some((c) => c.id === region.id)) problems.push(`${region.id.slice(page.id.length + 1)} prints a capture that the page does not have`);
-  const left = live.x + MARK.size + GAP;
-  const reach = { w: TIME_LOG.box.w + 2 * TIME_LOG.reach, h: TIME_LOG.box.h + 2 * TIME_LOG.reach };
-  const pitch = TIME_LOG.label.w + TIME_LOG.labelGap + reach.w + TIME_LOG.gap;
-  const band = { x: left, y: TIME_LOG.top, w: TIME_LOG.fields.length * pitch - TIME_LOG.gap, h: TIME_LOG.h };
+  const band = TIME_FIELD.rect;
   for (const capture of page.captures) {
     const tell = (problem: string) => problems.push(`the time log ${problem}`);
     if (!(CAPTURE_KINDS as readonly string[]).includes(capture.kind) || capture.kind !== "time-log") tell(`has the kind "${capture.kind}"`);
@@ -121,25 +158,23 @@ export function timeLogProblems(page: PageModel, live: Rect): string[] {
     if (!same(capture.rect, band)) tell(`is at ${show(capture.rect)} and must be at ${show(band)}`);
     const names = capture.fields.map((f) => f.name);
     if (!sameList(names, TIME_LOG.fields)) tell(`has the fields ${names.join(", ") || "none"} and must have ${TIME_LOG.fields.join(", ")}, in this order`);
-    const prints: Wanted["prints"] = [];
-    TIME_LOG.fields.forEach((name, i) => {
-      const x = left + i * pitch;
-      const around = { x: x + TIME_LOG.label.w + TIME_LOG.labelGap, y: TIME_LOG.top + (TIME_LOG.h - reach.h) / 2, ...reach };
-      const box = { x: around.x + TIME_LOG.reach, y: around.y + TIME_LOG.reach, w: TIME_LOG.box.w, h: TIME_LOG.box.h };
+    TIME_FIELD.fields.forEach(({ name, box, reach }, i) => {
       const field = capture.fields[i];
-      if (field && !same(field.rect, box)) tell(`has the box "${name}" at ${show(field.rect)} and it must be at ${show(box)}`);
-      if (field && !same(field.reach, around)) tell(`has the clear space of "${name}" at ${show(field.reach)} and it must be at ${show(around)}`);
-      prints.push({ rect: { x, y: box.y, w: TIME_LOG.label.w, h: TIME_LOG.box.h }, style: { size: TIME_LOG.label.size, weight: TIME_LOG.label.weight, align: "right" }, text: TIME_LOG.labels[i] });
-      prints.push({ rect: box, style: null, outline: TIME_LOG.box.outline });
+      if (field && !same(field.rect, box)) tell(`has the field "${name}" at ${show(field.rect)} and it must be at ${show(box)}`);
+      if (field && !same(field.reach, reach)) tell(`has the clear space of "${name}" at ${show(field.reach)} and it must be at ${show(reach)}`);
     });
     const region = regions.find((r) => r.id === capture.id);
     if (!region) {
       tell("has no rectangle that prints it");
       continue;
     }
+    const prints: Print[] = [
+      ...TIME_FIELD.texts.map((t) => ({ rect: t.rect, style: { role: ROLE.timeLog, align: t.align }, text: t.text })),
+      { rect: TIME_FIELD.rule, style: null },
+    ];
     problems.push(...regionProblems(region, { name: "the time log", rect: band, prints }));
-    const words = region.ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
-    if (!sameList(words, TIME_LOG.labels)) tell(`prints ${words.map((w) => `"${w}"`).join(", ") || "no text"} and must print ${TIME_LOG.labels.map((w) => `"${w}"`).join(", ")}`);
+    const rule = region.ink.find((i) => i.kind === "fill");
+    if (rule && rule.kind === "fill" && rule.color !== "rule-grey") tell(`prints its rule in "${rule.color}", and the rule is grey ("rule-grey")`);
   }
   return problems;
 }
