@@ -12,10 +12,10 @@ import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { MIXED_DIVISION_INSTRUCTION_MAX, mixedDivisionInstruction } from "../layout/division-review";
-import { frame } from "../layout/page-frame";
+import { bestDayTitleSplit, frame, headingTexts, TITLE_ESTIMATE_BAND } from "../layout/page-frame";
 import { oversizedColumnItem, oversizedEquationAnswer } from "../layout/template-needs";
 import { fitProblem, noteRoom, placeProblem, questionText, supportsGraphTemplate, TEMPLATES, type PageTemplate } from "../layout/templates";
-import { roleTextWidth } from "../layout/text-width";
+import { roleAdvanceWidth, roleTextWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
 import { formsOf, isRecord } from "../shapes/shape";
@@ -417,8 +417,14 @@ export function readTopic(r: FieldReader, raw: unknown, index: number, levelName
   const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested"]);
   if (!fields) return null;
   const id = r.id(name, fields);
-  const title = r.text(name, fields, "title", PRINT_RULES.maxTitleCharacters);
   const code = r.text(name, fields, "code", TOPIC_CODE_LENGTH);
+  const rawTitle = fields.title;
+  const heading = frame("front").heading;
+  const max = PRINT_RULES.maxTitleCharacters;
+  const canWrap = code && typeof rawTitle === "string" && rawTitle.length > max && rawTitle.length <= 2 * max
+    && roleAdvanceWidth(rawTitle, PRINTED_ROLES.heading) <= headingTexts(heading, code, false).title.w * (1 + TITLE_ESTIMATE_BAND)
+    && bestDayTitleSplit(rawTitle, headingTexts(heading, code, true).title.w);
+  const title = r.text(name, fields, "title", canWrap ? 2 * max : max);
   const [label, number, ...more] = (code ?? "").split("-");
   const codeIsGood = code !== null && label === levelName && /^[1-9]\d?$/.test(number ?? "") && more.length === 0;
   if (code !== null && !codeIsGood) r.problem(name, `the code "${code}" must be the level name, a dash and a number, such as ${levelName}-1`);

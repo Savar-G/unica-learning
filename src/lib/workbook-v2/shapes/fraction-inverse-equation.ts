@@ -134,7 +134,14 @@ function readAnswer(question: Question): string | null {
 
 const printedPrompt = (equation: string) => givenFractionExpression(equation) ? equation
   : equation + (sidesOf(equation)?.given === null ? ", x" : ", value");
-const difficulty = ({ equation }: Question) => equation.length;
+function difficulty({ equation }: Question): number {
+  const prompt = givenFractionExpression(equation);
+  if (!prompt) return equation.length;
+  const exact = valueOf(prompt.left.replace("x", `(${prompt.given})`));
+  if (!exact) return equation.length;
+  const value = exact.bottom === BigInt(1) ? String(exact.top) : improperOf(exact);
+  return `${prompt.left} = ${value}, x = ${prompt.given}`.length;
+}
 const workOf = ({ equation }: Question) => {
   const result = worked(equation);
   if (!result) throw new Error("Invalid inverse fraction equation");
