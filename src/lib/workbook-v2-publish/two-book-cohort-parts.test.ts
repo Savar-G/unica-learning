@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { expect, it, vi } from "vitest";
 import { planBook } from "@/lib/workbook-v2/build/build-book";
 import { exerciseDenominator } from "@/lib/workbook-v2/checks/content-rules";
+import { valueOf } from "@/lib/workbook-v2/shapes/fraction-read";
 import { inventedLevelFiveCohort, inventedNewRulesLevelFive } from "@/lib/workbook-v2/testing/invented-level-five";
 import { allCases, casesOf, PARTS } from "./two-book-cohort.cases";
 import { topicStarts, twoBooks } from "./two-book-cohort.fixtures";
@@ -47,6 +48,20 @@ it("refuses a below-floor Workbook 1 before reserving or saving it", async () =>
   })]);
   expect(inputs).toEqual([]);
 }, 120_000);
+
+it("keeps the cap and practice floor together on the late synthetic 5-15 sheets", () => {
+  const snapshot = inventedLevelFiveCohort();
+  const ids = ["invented-15-8", "invented-15-9", "invented-15-10"];
+  const sheets = ids.map(sheetId => ({ sheetId, attempt: 1, qr: { front: `${sheetId}-a`, back: `${sheetId}-b` } }));
+  const plan = planBook({ snapshot, book: { bookId: "late-products", childId: "test-child", sheets } });
+  if (!plan.ok) throw new Error(plan.problems.join("\n"));
+  for (const sheetId of ids) {
+    const items = plan.items.filter(item => item.sheetId === sheetId && item.shape === "frac.mul");
+    expect(items).toHaveLength(16);
+    expect(items.filter(({ face }) => exerciseDenominator(face) >= 7).length).toBeGreaterThanOrEqual(8);
+    expect(items.every(({ answer }) => (valueOf(answer.parts[0].value)?.bottom ?? BigInt(61)) <= 60)).toBe(true);
+  }
+});
 
 // The sheets stored in the level say which pages print a Solution. A page that opens its topic without one prints no box.
 it("publishes a Workbook 2 that opens a topic on a page with two operations and no stored Solution", async () => {
