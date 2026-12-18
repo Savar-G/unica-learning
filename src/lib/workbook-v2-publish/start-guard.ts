@@ -13,6 +13,6 @@ export function startStop(newest: GuardTest | null, used: UsedStart | null): Sta
   const { code, levelName, open } = newest.start, label = levelLabel(levelName);
   if (!open) return { reason: "level-not-open", problem: `This child's newest test starts in ${label}, and ${label} workbooks aren't open yet. No workbook was made.` };
   if (!used || used.code === code) return null;
-  const whose = used.from === "staff" ? "which staff set before that test" : "from an older test";
+  const whose = used.from === "staff" ? "which staff set" : "from an older test";
   return { reason: "newer-start", problem: `This child's newest test starts at topic ${code}, but this workbook would start at topic ${used.code}, ${whose}. No workbook was made. Ask the product team which start to use.` };
 }

@@ -60,7 +60,7 @@ describe("the words", () => {
   it("are the approved ones", () => {
     const newest = { id: "n", start: { code: "6-2", levelName: "6", open: true } };
     expect(startStop(newest, { from: "test", code: "5-4" })).toEqual({ reason: "newer-start", problem: newer("6-2", "5-4", "from an older test") });
-    expect(startStop(newest, { from: "staff", code: "5-4" })).toEqual({ reason: "newer-start", problem: newer("6-2", "5-4", "which staff set before that test") });
+    expect(startStop(newest, { from: "staff", code: "5-4" })).toEqual({ reason: "newer-start", problem: newer("6-2", "5-4", "which staff set") });
     expect(startStop({ id: "n", start: null }, null)).toEqual({ reason: "newer-clear", problem: "This child's newest test found no topic to start at. No workbook was made. Ask the product team what to do next." });
     expect(startStop({ id: "n", start: { code: "9-3", levelName: "9", open: false } }, { from: "test", code: "5-4" }))
       .toEqual({ reason: "level-not-open", problem: "This child's newest test starts in Level 9, and Level 9 workbooks aren't open yet. No workbook was made." });
@@ -91,7 +91,7 @@ describe("a first workbook stops", () => {
   });
   it("when a newer test disagrees with a start no test saved, whatever the start's date", async () => {
     const tests: Test[] = [{ id: "a", on: 5, result: at("3-2"), outcome: "has-start" }];
-    for (const on of [3, 8]) expect(await check({ start: { on }, tests }), `saved on day ${on}`).toEqual({ reason: "newer-start", problem: newer("3-2", "3-1", "which staff set before that test") });
+    for (const on of [3, 8]) expect(await check({ start: { on }, tests }), `saved on day ${on}`).toEqual({ reason: "newer-start", problem: newer("3-2", "3-1", "which staff set") });
   });
   it("when a finished retake starts somewhere else, even a rushed one", async () => {
     rush.rushed.add("b");
