@@ -1,12 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { attemptState, decideStart, recordAnswer, startAttempt, startState, type Attempt } from "@/lib/assessment";
 
-// Stop, resume and retake (#72). The server passes every time; these tests use fixed instants.
 const HOUR = 60 * 60_000;
 const DAY = 24 * HOUR;
-const T0 = Date.UTC(2026, 9, 10, 18, 0); // 2026-10-10 18:00 UTC
+const T0 = Date.UTC(2026, 9, 10, 18, 0);
 
-/** An attempt started at `at` and scored `after` later. */
 const completed = (id: string, at: number, after = HOUR): Attempt => ({ ...startAttempt(id, at), status: "completed", completedAt: at + after });
 
 describe("the start screen", () => {
@@ -15,8 +13,8 @@ describe("the start screen", () => {
   });
 
   it("does not offer a new test until 30 days after the last completed one, and gives the date it opens", () => {
-    const done = completed("a1", T0); // scored at 2026-10-10 19:00 UTC
-    const opens = Date.UTC(2026, 10, 9, 19, 0); // 30 days later: 2026-11-09 19:00 UTC
+    const done = completed("a1", T0);
+    const opens = Date.UTC(2026, 10, 9, 19, 0);
     expect(startState([done], T0 + 10 * DAY)).toEqual({ kind: "wait", completedAt: T0 + HOUR, opensAt: opens });
     expect(startState([done], opens - 1)).toEqual({ kind: "wait", completedAt: T0 + HOUR, opensAt: opens });
     expect(startState([done], opens)).toEqual({ kind: "start", retake: true });
@@ -105,7 +103,6 @@ describe("a stopped test", () => {
     const answered = recordAnswer(startAttempt("a1", T0), T0 + HOUR);
     expect(answered.lastAnswerAt).toBe(T0 + HOUR);
     expect(answered.resumeUntil).toBe(T0 + 25 * HOUR);
-    // Opening the test again is not an answer: the start request hands it back unchanged.
     expect(decideStart([answered], T0 + 20 * HOUR, { restart: false })).toEqual({ action: "resume", attemptId: "a1" });
     expect(attemptState(answered, T0 + 25 * HOUR + 1)).toBe("expired");
   });
@@ -129,8 +126,6 @@ describe("a stopped test", () => {
   });
 });
 
-// #189 (spec #181): when more than 30% of the answers were very fast, the result may not be reliable, so the report
-// offers a new test at once, without the 30-day wait.
 describe("a new test after a result that may not be reliable", () => {
   it("opens at once when the last completed test may not be reliable", () => {
     const rushed = { ...completed("a1", T0), unreliable: true };
@@ -138,20 +133,18 @@ describe("a new test after a result that may not be reliable", () => {
     expect(decideStart([rushed], T0 + 2 * HOUR, { restart: false })).toEqual({ action: "create", expire: null });
   });
 
-  // Orchestrator decision (D-108): the new test at once comes at most once per 30 days. An unreliable latest test opens
-  // a new test at once only when no other test was completed in the 30 days before it.
   it("waits 30 days after a second unreliable test that followed the first within 30 days", () => {
-    const first = { ...completed("a1", T0), unreliable: true }; // scored T0 + 1 h
-    const second = { ...completed("a2", T0 + 2 * HOUR), unreliable: true }; // scored T0 + 3 h, the new test at once
+    const first = { ...completed("a1", T0), unreliable: true };
+    const second = { ...completed("a2", T0 + 2 * HOUR), unreliable: true };
     expect(startState([first, second], T0 + 4 * HOUR)).toEqual({ kind: "wait", completedAt: T0 + 3 * HOUR, opensAt: T0 + 3 * HOUR + 30 * DAY });
     expect(decideStart([first, second], T0 + 4 * HOUR, { restart: false })).toEqual({ action: "refuse", error: "retake_closed", opensAt: T0 + 3 * HOUR + 30 * DAY });
   });
 
   it("opens at once when the test before the unreliable one was completed 30 days or more before it, and not 1 ms less", () => {
     const rushedAt = T0 + 40 * DAY;
-    const rushed = { ...completed("a2", rushedAt - HOUR), unreliable: true }; // scored at rushedAt
-    const longBefore = completed("a1", rushedAt - 30 * DAY - HOUR); // scored exactly 30 days before
-    const justInside = completed("a1", rushedAt - 30 * DAY - HOUR + 1); // scored 30 days less 1 ms before
+    const rushed = { ...completed("a2", rushedAt - HOUR), unreliable: true };
+    const longBefore = completed("a1", rushedAt - 30 * DAY - HOUR);
+    const justInside = completed("a1", rushedAt - 30 * DAY - HOUR + 1);
     expect(startState([longBefore, rushed], rushedAt + HOUR)).toEqual({ kind: "start", retake: true });
     expect(startState([justInside, rushed], rushedAt + HOUR)).toMatchObject({ kind: "wait", opensAt: rushedAt + 30 * DAY });
   });

@@ -26,7 +26,6 @@ describe("closed pattern derivation", () => {
     expect(stored).toEqual(before);
     expect(patternOf(p.easierExample)?.form).toBe(form);
     expect(teachSteps(p).every(s => s.kind === "operate")).toBe(true);
-    // A supplied teaching mark never lets a changed equation bypass re-derivation.
     const forged = structuredClone(p);
     forged.text += " Use a different rule.";
     expect((teachingPackage(forged) as QuestionPackage).operation).toBeNull();
@@ -59,11 +58,9 @@ describe("closed pattern derivation", () => {
       expect(heldReason(p), `${s},${d}`).toBeNull();
       expect(p.answer.value).toEqual({ type: "number", value: d });
     }
-    // A ninth-term example finds the same missing increment without saying the target's structural answer of 2.
     const two = derivePattern(printedPattern("missing3", 31, 2))!;
     expect(patternOf(two.easierExample)?.form).toBe("missing9");
     expect(exampleGivesAway(patternOf(two)!, patternOf(two.easierExample)!)).toBe(false);
-    // The smallest question still has no smaller example with fresh numbers.
     expect(derivePattern(printedPattern("missing3", 1, 3))).toBeNull();
     const three = derivePattern(printedPattern("missing3", 4, 3))!;
     expect(exampleGivesAway(patternOf(three)!, patternOf(three.easierExample)!)).toBe(false);
@@ -83,7 +80,6 @@ describe("the easier pattern never gives the question away (lessons 11 and 12)",
       expect(exampleGivesAway(question, example), `${s},${d}`).toBe(false);
       const parts = workedSteps(question.operation).flatMap(st => (st.kind === "operate" ? [st.value] : []));
       const written = [...values(example), ...(example.text.match(/\d+/g) ?? []).map(Number)];
-      // Never the answer or a part value of the question, whatever the role; never its own printed numbers as a value.
       for (const n of parts) expect(written, `${s},${d}: ${example.text}`).not.toContain(n);
       for (const n of (question.text.match(/\d+/g) ?? []).map(Number)) {
         expect([example.start, example.missing ? example.start + example.count * example.step : example.step, ...workedSteps(example.operation).flatMap(st => (st.kind === "operate" ? [st.value] : []))], `${s},${d}`).not.toContain(n);
@@ -99,9 +95,9 @@ describe("the easier pattern never gives the question away (lessons 11 and 12)",
   });
 
   it("refuses an example whose answer is the question's answer times a power of 10 or its first digits", () => {
-    const q = readPattern("A pattern starts at 20 and adds 8 each time. What is the 4th term?")!; // 44
-    expect(exampleGivesAway(q, readPattern("A pattern starts at 1 and adds 1 each time. What is the 4th term?")!)).toBe(true); // 4: first digit of 44
-    expect(exampleGivesAway(q, readPattern("A pattern starts at 2 and adds 3 each time. What is the 4th term?")!)).toBe(false); // 11
+    const q = readPattern("A pattern starts at 20 and adds 8 each time. What is the 4th term?")!;
+    expect(exampleGivesAway(q, readPattern("A pattern starts at 1 and adds 1 each time. What is the 4th term?")!)).toBe(true);
+    expect(exampleGivesAway(q, readPattern("A pattern starts at 2 and adds 3 each time. What is the 4th term?")!)).toBe(false);
   });
 });
 
@@ -109,7 +105,6 @@ describe("pattern teaching and scope", () => {
   it.each(forms.flatMap(form => [[form, form === "missing9" ? 35 : 36, form === "missing9" ? 10 : 9], [form, 47, 12], [form, 50, 12]] as const))("keeps every new %s line within a grade 3 turn (start %i, step %i)", (form, start, step) => {
     const p = teachingPackage(printedPattern(form, start, step)) as OperationPackage, l = packageLines(p);
     expect(speechWords(workbookOpening(p)!)).toBeLessThanOrEqual(25);
-    // The opening never reads the method out (the expression is the way to the answer).
     expect(workbookOpening(p)).toMatch(/, the pattern\.$/);
     expect(workbookOpening(p)).not.toMatch(/[−+×÷]/);
     const offers = [...l.exampleIntro(), ...p.easierExample.steps.flatMap(s => l.exampleStep(s.id)),
@@ -141,7 +136,6 @@ describe("pattern teaching and scope", () => {
 });
 
 describe("the honest close writes the stuck step (lesson 10)", () => {
-  // The session through the text adapter, as the gate runs it, with a failing model: code's fallback says every turn.
   const closeStuck = async (turns: { text: string; read?: Parameters<ReturnType<typeof scenarioModel>["next"]>[1] }[]) => {
     let now = GATE_T0;
     const model = scenarioModel();
@@ -172,9 +166,6 @@ describe("the honest close writes the stuck step (lesson 10)", () => {
   });
 });
 
-// Pending for #735 (the Maya lane's shared final-answer confirm; brief, "My mom said 66."): another speaker's final answer
-// gets the base say-back confirm ("I think I heard 7. Is that it?"), and a "Yes." to it is accepted. The pattern path does
-// not touch that confirm, so it is not fixed here. Drop the `.skip` in #735: the run must not accept 7.
 describe("#735, pending: 'My mom said 7.' on a pattern", () => {
   it.skip("is not accepted after the say-back confirm and a yes", async () => {
     const store = memoryTraceStore();

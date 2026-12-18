@@ -1,11 +1,9 @@
-// The compare of two frozen versions: only the items whose hash differs, added or removed, by kind and place.
 import fc from "fast-check";
 import { describe, expect, it } from "vitest";
 import { compareSnapshots } from "./snapshot-compare";
 import { SNAPSHOT_ITEM_KINDS, type SnapshotManifestEntry } from "./types";
 
 const hashArb = fc.stringMatching(/^[0-9a-f]{64}$/);
-/** A manifest: unique kind and key, places from 0 within each kind. */
 const manifestArb = fc.uniqueArray(fc.record({ kind: fc.constantFrom(...SNAPSHOT_ITEM_KINDS), key: fc.stringMatching(/^[a-z0-9-]{1,8}$/), hash: hashArb }), {
   selector: (e) => `${e.kind}/${e.key}`, maxLength: 30,
 }).map((entries) => {

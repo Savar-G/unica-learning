@@ -1,15 +1,11 @@
 "use client";
 
-// The halfway break (#69, D-083, D-088): skippable. The message in the left pane; in the right pane a grainy colour field
-// with a slow breathing circle that stays still with reduced motion.
 import { useEffect, useRef } from "react";
 import { Button } from "@/ds";
 import { isBreakLength, type BreakRecord } from "@/lib/test-context";
 import "./test-base.css";
 import "./test-parts.css";
 
-// The break shows at most once per test, also after a reload or a resume in a new tab. The flag lives in this browser
-// (local storage, only the test's id); the in-memory set covers browsers that block storage.
 const BREAK_KEY = "unica-test-break-";
 const seen = new Set<string>();
 const pending = new Map<string, SavedBreak>();
@@ -19,7 +15,6 @@ export interface SavedBreak {
   end: Exclude<BreakRecord, { event: "shown" }> | null;
 }
 
-/** A pending break is separate from the old seen flag. Keep the clock basis and a captured end across reloads. */
 export function loadBreak(testId: string): SavedBreak | null {
   try {
     const value = JSON.parse(window.localStorage.getItem(STATE_KEY + testId) ?? "null");
@@ -28,7 +23,7 @@ export function loadBreak(testId: string): SavedBreak | null {
       return { startedAt: value.startedAt, end: value.end === null ? null : { event: value.end.event, lengthMs: value.end.lengthMs } };
     }
   } catch {
-    // Storage blocked or damaged: use this page's state, then the server's resume state.
+    // External (Browsers): localStorage/sessionStorage throws QuotaExceededError or SecurityError in private browsing or full storage.
   }
   return pending.get(testId) ?? null;
 }
@@ -38,11 +33,9 @@ export function saveBreak(testId: string, state: SavedBreak): void {
   try {
     window.localStorage.setItem(STATE_KEY + testId, JSON.stringify(state));
   } catch {
-    // The server keeps the start when local storage is not available.
   }
 }
 
-/** True when this browser completed the break (or holds the legacy seen flag). */
 export function breakSeen(testId: string): boolean {
   if (seen.has(testId)) return true;
   try {
@@ -57,7 +50,6 @@ export function markBreakSeen(testId: string): void {
   try {
     window.localStorage.setItem(BREAK_KEY + testId, "1");
   } catch {
-    // Storage blocked: the in-memory flag still covers this page.
   }
 }
 
@@ -66,14 +58,12 @@ export interface TestBreakProps {
   adaptive?: boolean;
   answered: number;
   total: number;
-  /** Called once. rested = "I am back from my break"; skipped = "Keep going". */
   onDone: (how: "rested" | "skipped") => void;
 }
 
 export function TestBreak({ name, adaptive = false, answered, total, onDone }: TestBreakProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
-  // One break, one answer: a double tap must not end it twice.
   const ended = useRef(false);
   const end = (how: "rested" | "skipped") => {
     if (ended.current) return;

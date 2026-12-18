@@ -12,8 +12,6 @@ import { placeIdentity } from "./answers";
 import { normalizeNotationText, normalizeProseText } from "./normalize";
 import { equationAnswers, equationUnknown, scalarAnswer, splitPrintedWorking } from "./canonical-record";
 
-// empty_answer: an answer place of the final record holds no answer and no "unclear" marker.
-// wording: the readers chose different words to describe something (not printed text); does not block.
 export type DiffKind =
   | "value"
   | "order"
@@ -28,14 +26,6 @@ export interface RecordDifference {
   a: unknown;
   b: unknown;
   kind: DiffKind;
-  // once_read and one-sided numbered entries: the reader that has the entry.
-  // On a fresh final record (= reader A's record):
-  // - entries reader A has and once-read scaffolds/examples/steps/marks carry final_path (ending
-  //   in "[]" for list end; reader-B steps with insert_before name the element to insert ahead of).
-  // - numbered entries (page items or contents topics) that only reader B has omit final_path and
-  //   insert_before and carry reader_b_after / reader_b_before from reader B's own list.
-  // On a kept record on disk (edited, human_checked, or invalid), final_path and insert_before are
-  // omitted. missing_step is set on a reader-b mark whose step has no partner in reader a's record.
   reader?: "a" | "b";
   final_path?: string;
   insert_before?: number;
@@ -90,7 +80,6 @@ export function isPartialWorking(value: unknown): value is Extract<Scaffold, { k
   return value !== null && typeof value === "object" && "kind" in value && value.kind === "partial_working";
 }
 
-/** Optional descriptions and one-sided printed scaffolds do not conflict with a second reading. */
 export function isDescriptionOnly(d: RecordDifference): boolean {
   if (d.kind === "wording" || d.optional === true) return true;
   if (d.kind === "once_read" && (PRINTED_WORKING_PATH.test(d.path) || isPartialWorking(d.a ?? d.b))) return true;
@@ -106,10 +95,6 @@ function isEmptyField(value: unknown): boolean {
   return value === null || value === undefined;
 }
 
-/**
- * Handles UNCLEAR and NOT_STATED sentinels consistently.
- * Returns true if the comparison was settled (either equal or diff pushed).
- */
 export function checkSentinels(
   path: string,
   a: unknown,
@@ -153,7 +138,6 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   return false;
 }
 
-/** Only an explicit working marker or empty printed boxes may trail a matching question. */
 export function questionScope(a: string, b: string): "a" | "b" | null {
   const matches = (long: string, short: string) => {
     const shared = normalizeNotationText(short);
@@ -161,7 +145,6 @@ export function questionScope(a: string, b: string): "a" | "b" | null {
     const workings = splitPrintedWorking(long);
     if (workings && normalizeNotationText(workings.question) === shared) return true;
     const boxes = /(?:\s*(?:□|_{2,}|\\(?:square|Box)(?![A-Za-z])))+\s*$/.exec(long);
-    // A blank used as a term is part of the question, even at the end of a line.
     return boxes !== null && !/(?:[+*\-/^_=<>≤≥≠√,]|√\[\d+\])$/.test(shared) &&
       normalizeNotationText(long.slice(0, boxes.index)) === shared;
   };
@@ -364,7 +347,6 @@ export function compareExpr(
 
 interface ResponsesOfReader {
   list: readonly ItemResponse[];
-  // The place name that the scaffold of this reader gives each response.
   scaffoldPlaces: readonly unknown[];
 }
 
@@ -373,7 +355,6 @@ function samePlaceName(a: unknown, b: unknown): boolean {
   return (placeIdentity(a) ?? normalizeProseText(a)) === (placeIdentity(b) ?? normalizeProseText(b));
 }
 
-/** A symbol must be the only variable in each reader's notation before its assignment is optional. */
 export function singleQuestionUnknown(a: Expr | null, b: Expr | null): string | null {
   if (a?.kind === "notation" && b?.kind === "notation" &&
       typeof a.latex === "string" && typeof b.latex === "string") {
@@ -393,7 +374,6 @@ function normalizedAnswer(value: string, unknown: string | null): string {
   }).join(",");
 }
 
-/** Compare answer lists in order. Generic slots can differ in how a delimited list is split. */
 export function sameResponseValues(a: readonly ItemResponse[], b: readonly ItemResponse[], unknown: string | null): boolean {
   const comparable = (r: ItemResponse): r is ItemResponse & { answer: string } =>
     typeof r.answer === "string" && r.answer.trim() !== "" && r.answer !== UNCLEAR && r.answer !== NOT_STATED;
@@ -404,7 +384,6 @@ export function sameResponseValues(a: readonly ItemResponse[], b: readonly ItemR
     (x.answer_source === "printed") === (y.answer_source === "printed");
   if (a.length === b.length && a.every((r, i) => sameSlot(r, b[i]) && value(r) === value(b[i]))) return true;
   if (![...a, ...b].every(r => r.position !== UNCLEAR && r.position !== NOT_STATED && !r.place && !r.unit && !r.cue && sameSlot(r, a[0]))) return false;
-  // Preserve separators and grouping. Do not concatenate digits or reorder values.
   return a.map(value).join(",") === b.map(value).join(",");
 }
 
@@ -433,7 +412,6 @@ export function compareResponses(
       recordDiff(diffs, { path: rPath, a: ra ?? null, b: rb ?? null, kind: "value" }, counts);
       continue;
     }
-    // An answer at another place is another answer: each reader has one that the other has not.
     const scaffoldNames = [readerA.scaffoldPlaces[i], readerB.scaffoldPlaces[i]];
     const placeA = placeIdentity(ra.place ?? scaffoldNames[0]);
     const placeB = placeIdentity(rb.place ?? scaffoldNames[1]);
@@ -457,8 +435,6 @@ export function compareResponses(
     } else {
       compareField(`${rPath}.answer`, ra.answer, rb.answer, {}, diffs, counts);
     }
-    // "reader" against "unchecked" or "computed" is no difference; an answer that one reader
-    // reads as printed on the page and the other does not is one.
     if ((ra.answer_source === "printed") !== (rb.answer_source === "printed")) {
       recordDiff(
         diffs,

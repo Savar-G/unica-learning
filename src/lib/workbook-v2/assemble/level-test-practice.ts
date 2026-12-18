@@ -1,8 +1,3 @@
-// The practice after a failed level test and the fresh retest after it (UNI-255, UNI-168, D-392). A failed test practises
-// each missed topic: a studied topic's struggle sheets again as repeats (its last sheets when none struggled), a topic below
-// the start sheet with its last (harder) sheets, never issued before. Once every practice sheet has a mastered result, the
-// child takes a fresh full level test: the same booklet at its next attempt, so new numbers. Pure, with no decision on a
-// level: the place of a sheet in the snapshot and the numbers of the config decide.
 import { validateSnapshot, type Snapshot, type SnapshotSheet, type TemplateLibrary } from "../bank/snapshot";
 import type { BookHistory } from "../build/book-history";
 import { TEMPLATES } from "../layout/templates";
@@ -16,24 +11,13 @@ import { evenBookSheets, pacedBook, planLevelEnd, testBookletDue, type LevelEndI
 type FailedMark = Pick<LevelTestResult, "outcome" | "attempt" | "topics">;
 
 export interface PracticeEntriesInput {
-  /** The mark of the level test (`markLevelTest`): only a fail has practice. */
   mark: FailedMark;
   snapshot: { sheets: ReadonlyMap<string, Pick<SnapshotSheet, "id" | "topic">> };
-  /** Every issued attempt of the level's sheets, for the next attempt of each practice sheet. */
   issued: readonly Pick<IssuedSheet, "sheetId" | "attempt">[];
-  /** The sheets of the struggle list (workbook-v2-results/struggle.ts). */
   struggleSheetIds: readonly string[];
-  /** The number of last sheets a missed topic practises (`readTestMarking`). */
   levelConfig: LevelConfig;
 }
 
-/**
- * The practice sheets of a failed level test, each at its next attempt (new numbers): for each missed topic, in the order
- * of the level, a studied topic's sheets on the struggle list, or its last `practiceSheetsPerTopic` sheets when none of them
- * struggled (it passed them, then slipped on the test); a topic below the start sheet its last `practiceSheetsPerTopic`
- * sheets (D-392). Repeats come first, then the sheets never issued, each part in the order of the level, as the level
- * check of each book wants. Every problem, when the test did not fail.
- */
 export function levelTestPracticeEntries(input: PracticeEntriesInput): QueueEntry[] | string[] {
   if (input.mark.outcome !== "fail") return [`Only a failed level test has practice, and this one is ${input.mark.outcome === "pass" ? "a pass" : "unknown"}.`];
   const config = readTestMarking(input.levelConfig);
@@ -54,16 +38,12 @@ export function levelTestPracticeEntries(input: PracticeEntriesInput): QueueEntr
   return [...entries.filter((e) => e.reason === "repeat"), ...entries.filter((e) => e.reason === "new")];
 }
 
-/** One book slot for the practice of a failed level test: its id, QR text for each page, and optional history. */
 export interface PracticeBookSpec { bookId: string; qrTokens: readonly string[]; history?: BookHistory }
 
 export interface LevelTestPracticeInput extends Omit<PracticeEntriesInput, "snapshot"> {
   childId: string;
-  /** The JSON of the level's snapshot. */
   snapshot: unknown;
-  /** The child's position in the level (`position`): the practice-only sheet that evens an odd book comes from it. */
   position: PositionOutcome;
-  /** One practice book, or several in order when the practice exceeds MAX_SHEETS (58) sheets. */
   practice: PracticeBookSpec | readonly PracticeBookSpec[];
   region?: string;
   scenario?: string;
@@ -72,21 +52,13 @@ export interface LevelTestPracticeInput extends Omit<PracticeEntriesInput, "snap
 export type LevelTestPracticePlan =
   | {
     ok: true;
-    /** The practice sheets (`levelTestPracticeEntries`), without a practice-only sheet: the retest waits for each of them. */
     entries: QueueEntry[];
-    /** All planned practice books in order (one when <= MAX_SHEETS, split evenly when larger). Empty when no topic was missed. */
     books: PacedBook[];
-    /** The first practice book for `buildBook`, or null when the test missed no topic. */
     practice: PacedBook | null;
     teamNotices: string[];
   }
   | { ok: false; problems: string[] };
 
-/**
- * Splits a practice sheet list into balanced chunks that each fit in one whole book (at most MAX_SHEETS sheets, even).
- * Every chunk before the last has an even number of sheets; only the last chunk can be odd (to be evened with one
- * practice-only sheet).
- */
 export function splitPracticeChunks(entries: readonly QueueEntry[]): QueueEntry[][] {
   if (entries.length === 0) return [];
   const evenTotal = entries.length + (entries.length % 2);
@@ -106,12 +78,6 @@ export function splitPracticeChunks(entries: readonly QueueEntry[]): QueueEntry[
   return chunks;
 }
 
-/**
- * The book(s) of a failed level test's practice (`levelTestPracticeEntries`) at the level's pace, each a whole book that
- * the three checks of each book judge: plans over MAX_SHEETS split into balanced books, and an odd final chunk adds one
- * practice-only sheet as its last sheet (UNI-328). A failed test that missed no topic by the bars of the config has no
- * practice, and a notice for the team: its retest is due at once.
- */
 export function planLevelTestPractice(input: LevelTestPracticeInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES): LevelTestPracticePlan {
   const pace = readLevelConfig(input.levelConfig);
   if (!pace.ok) return pace;
@@ -128,7 +94,6 @@ export function planLevelTestPractice(input: LevelTestPracticeInput, shapes: Sha
   return made.ok ? { ok: true, entries: plan, books: made.books, practice: made.books[0] ?? null, teamNotices: [] } : made;
 }
 
-/** One or more paced books of practice entries, each <= MAX_SHEETS and evened with a practice-only sheet if odd. */
 function practiceBooks(input: LevelTestPracticeInput, snapshot: Snapshot, plan: QueueEntry[], pace: ReadLevelConfig) {
   const chunks = splitPracticeChunks(plan);
   const specs = Array.isArray(input.practice) ? input.practice : [input.practice];
@@ -139,7 +104,6 @@ function practiceBooks(input: LevelTestPracticeInput, snapshot: Snapshot, plan: 
   const usedIds = new Set<string>();
   const plannedIds = new Set(plan.map((entry) => entry.sheetId));
   const basePosition = input.position as ChildPosition;
-  // Exclude sheets already planned in any book of this multi-book plan so padding in the last book never reuses an attempt.
   const paddingPosition: ChildPosition = {
     ...basePosition,
     practice: basePosition.practice?.filter((candidate) => !plannedIds.has(candidate.sheetId)),
@@ -159,21 +123,12 @@ function practiceBooks(input: LevelTestPracticeInput, snapshot: Snapshot, plan: 
   return { ok: true as const, books };
 }
 
-/** Where the practice of a failed level test stands. */
 export interface PracticeProgress {
-  /** The practice sheets with a mastered result at or after their practice attempt. */
   done: string[];
-  /** The practice sheets to print: never issued at their practice attempt, or failed there (at their next attempt). */
   due: QueueEntry[];
-  /** The practice sheets printed at or after their practice attempt with no result yet. */
   waiting: { sheetId: string; attempt: number }[];
 }
 
-/**
- * Where each practice sheet of a failed level test stands: its latest attempt at or after its practice attempt that is not
- * practice-only decides, as a sheet of the position. Mastered is done; a fail is due again at its next attempt; no result
- * waits for its marks. A sheet not yet issued at its practice attempt is due as planned.
- */
 export function practiceProgress(plan: readonly QueueEntry[], issued: readonly Pick<IssuedSheet, "sheetId" | "attempt" | "reason">[], results: readonly Pick<SheetResultRecord, "sheetId" | "attempt" | "result">[]): PracticeProgress {
   const progress: PracticeProgress = { done: [], due: [], waiting: [] };
   for (const entry of plan) {
@@ -191,34 +146,20 @@ export function practiceProgress(plan: readonly QueueEntry[], issued: readonly P
   return progress;
 }
 
-/**
- * Whether the fresh retest is due after a failed level test (UNI-168): every practice sheet is done, and every sheet from
- * the start sheet still has a mastered result (`testBookletDue`), so a studied repeat that failed or waits holds it back.
- */
 export function levelTestRetestDue(where: PositionOutcome, progress: PracticeProgress): boolean {
   return testBookletDue(where) && progress.due.length === 0 && progress.waiting.length === 0;
 }
 
 export interface LevelRetestInput extends Pick<LevelEndInput, "childId" | "snapshot" | "position" | "levelConfig" | "region" | "scenario"> {
-  /** Every issued attempt of the level's sheets, with its reason, and the results of the sheets. */
   issued: readonly IssuedSheet[];
   results: readonly SheetResultRecord[];
-  /** The practice sheets of the failed test (`planLevelTestPractice(...).entries`). */
   plan: readonly QueueEntry[];
-  /** The attempt of the failed booklet: the retest is the next. */
   failedAttempt: number;
-  /** The retest booklet: its id and the QR text of each page. */
   booklet: { bookId: string; qrTokens: readonly string[]; history?: BookHistory };
 }
 
 export type LevelRetestPlan = (Extract<LevelEndPlan, { ok: true }> & { teamNotices: string[] }) | { ok: false; problems: string[] };
 
-/**
- * The fresh full retest after the practice of a failed level test (UNI-168): the booklet of `planLevelEnd` at the next
- * attempt of its sheets, so every question has new numbers, alone in its delivery (the struggle list was reviewed before the
- * first test), with a notice for the team that the practice is mastered. Refused while the retest is not due
- * (`levelTestRetestDue`).
- */
 export function planLevelRetest(input: LevelRetestInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES): LevelRetestPlan {
   if (!Number.isSafeInteger(input.failedAttempt) || input.failedAttempt < 1) return { ok: false, problems: ["The attempt of the failed level test must be a whole number, 1 or more."] };
   if (!levelTestRetestDue(input.position, practiceProgress(input.plan, input.issued, input.results))) {

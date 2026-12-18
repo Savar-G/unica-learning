@@ -1,4 +1,3 @@
-// Synthetic records for public-interface tests and local screenshots. No hosted rows or providers.
 import { memoryWorkbookStore } from "@/lib/workbook-store-memory";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 import { learningEvents } from "@/lib/learning-events";

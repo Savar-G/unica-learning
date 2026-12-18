@@ -3,28 +3,13 @@ import { sendEmailOnceInTime, type MailTransport, type ReleasableLedger } from "
 import { resendTransport, TIME_LIMIT_MS } from "@/lib/email-resend";
 import { buildTeamDigest, digestDay, digestPeriod, readFrom, teamDigestEmail, type TeamDigestRows } from "@/lib/team-digest";
 
-// Sends the team's daily digest (docs/team-digest.md). The reminders run calls `runTeamDigest` on every pass (every 15 minutes).
-// From 7 a.m. Pacific, once per Pacific day, one email goes to SIGNUP_NOTIFY_EMAIL. The day is claimed in public.team_digest_days
-// through the delivery module (send key: the day): a refused send gives the claim back, so the next run tries again; an unknown
-// outcome keeps it, and nothing sends that day's email again.
-// R7 (UNI-324): the Clear section is a queue. Only after a "sent" result are the listed Clear tests marked told
-// (team_notified_at); a refused or unknown send, the switch off, or the rows a capped read left out stay queued.
-
-/** The store seam: the database in production (src/lib/team-digest-store.ts), memory in tests (src/lib/team-digest-memory.ts). */
 export interface TeamDigestStore {
-  /** Every row the digest needs, from `from` up to `to` (instants), and the current states. */
   read(from: number, to: number, signal?: AbortSignal): Promise<TeamDigestRows>;
-  /** Whether a run already claimed the day: a cheap check, so the runs after the send read nothing more. The claim still decides. */
   dayTaken(day: string, signal?: AbortSignal): Promise<boolean>;
-  /** Claims the day. False: another run holds it, or its email went or may have gone. */
   claimDay(day: string, weekly: boolean, signal?: AbortSignal): Promise<boolean>;
-  /** The email went. Never throws. */
   sent(day: string, emailId: string, signal?: AbortSignal): Promise<void>;
-  /** The email did not go: true when the day was given back. Never throws. */
   released(day: string, error: string, signal?: AbortSignal): Promise<boolean>;
-  /** The email may have gone: the day stays claimed. Never throws. */
   unknown(day: string, error: string, signal?: AbortSignal): Promise<void>;
-  /** The digest that listed these Clear tests was sent: mark exactly them told. A failure is logged, and they come again. Never throws. */
   markClearTold(attemptIds: readonly string[], signal?: AbortSignal): Promise<void>;
 }
 
@@ -34,7 +19,6 @@ export type TeamDigestResult =
 
 interface RunTime { now(): number; endAt: number }
 const DATABASE_MS = 2_000;
-/** The reads run in parallel; together they get this long. */
 const READ_MS = 15_000;
 const SEND_ROOM_MS = TIME_LIMIT_MS + DATABASE_MS;
 const OUT_OF_TIME = new Error("team_digest_out_of_time");
@@ -62,7 +46,6 @@ function dayLedger(store: TeamDigestStore, weekly: boolean, time?: RunTime): Rel
   };
 }
 
-/** After a sent digest. Out of time or failed: logged, and the tests come in the next digest (a repeat is acceptable, a lost notice is not). */
 async function markClearTold(store: TeamDigestStore, ids: string[], time?: RunTime) {
   if (!ids.length) return;
   try { await inTime((signal) => store.markClearTold(ids, signal), time, DATABASE_MS); }
@@ -74,7 +57,6 @@ export async function runTeamDigest(
   now: number,
   { enabled, to, origin, transport = resendTransport(), time }: { enabled: string | null | undefined; to: string | null | undefined; origin: string; transport?: MailTransport; time?: RunTime },
 ): Promise<TeamDigestResult> {
-  // TEAM_DIGEST_EMAIL_ENABLED: only the exact value "on" sends; unset or anything else reads nothing and sends nothing.
   if (enabled !== "on") return { status: "off" };
   const address = to?.trim();
   if (!address) {
@@ -96,8 +78,6 @@ export async function runTeamDigest(
     const timer = time ? setTimeout(() => controller.abort(), Math.max(0, time.endAt - time.now() - DATABASE_MS)) : undefined;
     try {
       const bounded: MailTransport = { send: (m, options) => transport.send(m, { ...options, signal: controller.signal }) };
-      // Every Clear test this run read, taken before the send: the listed real families' tests, and the test and admin
-      // families' tests that are never listed. All are marked after a sent digest, so test families never fill the queue.
       const readClear = rows.clearTests.map((c) => c.attemptId);
       const outcome = await sendEmailOnceInTime(dayLedger(store, weekly, time), day, message, { transport: bounded, inTime: mayStart });
       if (outcome.status === "busy") return { status: "already_sent" };

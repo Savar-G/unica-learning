@@ -63,7 +63,6 @@ function solveAgain(rows: readonly string[]) {
   const rootOf = (term: string) => term === "x" ? 0 : -Number(term.slice(2, -1));
   if (h >= k || rootOf(firstFactor) !== h || rootOf(secondFactor) !== k ||
       !within(Math.abs(y1), bounds.remainderMagnitude) || !within(Math.abs(y2), bounds.remainderMagnitude)) return null;
-  // Lagrange interpolation gives (y2(x-h) - y1(x-k)) / (k-h).
   const slope = (y2 - y1) / (k - h);
   const constant = (y1 * k - y2 * h) / (k - h);
   if (!Number.isInteger(slope) || !within(slope, bounds.slope) ||

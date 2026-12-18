@@ -1,5 +1,3 @@
-// The on-device report preview. The attempt token stays in the Authorization header. Before a claim the request
-// carries only the region (D-348): the child's first name stays on the device, which adds it to the view.
 import type { V2TokenReportLoad } from "@/lib/assessment-v2-report/server";
 import { attemptTokenOf, isAttemptId, parseJsonBody, readBody, v2Closed, v2Error, v2Json } from "./http";
 import { cleanRegion, regionColumns } from "./regions";
@@ -20,7 +18,6 @@ export async function previewReportRoute(
   if (!body.ok) return v2Error(body);
   const extra = Object.keys(body.value).filter((key) => key !== "region");
   const nested = body.value.region;
-  // Before a claim only the region leaves the device (D-348): a name or anything else nested in it is refused too.
   if (nested && typeof nested === "object" && !Array.isArray(nested)) {
     extra.push(...Object.keys(nested).filter((key) => key !== "country" && key !== "subdivision").map((key) => `region.${key}`));
   }

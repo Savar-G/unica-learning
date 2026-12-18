@@ -1,13 +1,8 @@
-// Rewards program copy and numbers (D-078), used by /rewards (components/rewards.tsx).
-// Points come from checked page scans (finished work), never from scores. The parent approves every prize.
-// The numbers are first values, approved by Savar 2026-10-09; change them here only.
-
 export const PER_PAGE = 10;
 export const WEEK_BONUS = 25;
 export const BOOK_BONUS = 50;
 const PAGES_PER_BOOK = 22;
 
-/** One subject, 5 days a week: every page, 4 full weeks and 1 finished book. */
 export const POINTS_PER_MONTH = PER_PAGE * PAGES_PER_BOOK + WEEK_BONUS * 4 + BOOK_BONUS;
 
 export const EARN: { title: string; text: string; points: number }[] = [

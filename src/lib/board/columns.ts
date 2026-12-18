@@ -1,6 +1,3 @@
-// Column arithmetic on the board: addition, subtraction and multiplication laid out on a digit grid, with the carry and
-// borrow lanes reserved above the top number before anything is drawn. The code computes every answer digit, carry and
-// borrow from the operands; the model only says which step to show, and a wrong value or an unneeded step is refused.
 import type { Point } from "@/lib/board/glyphs";
 import { arrowStrokes } from "@/lib/board/geometry";
 import {
@@ -20,13 +17,10 @@ import {
 import { PLACE_NAMES, type ChartPlace, type ColumnsCommand, type Ink, type Rect, type RegroupCommand, type Target } from "@/lib/board/types";
 
 interface CalcRow {
-  /** "answer", or "p0", "p1"... for the work rows of a multiplication by a number with several digits. */
   id: string;
   value: string;
-  /** The carry out of each place, computed from the math. */
   carries: number[];
   y: number;
-  /** The lane its carries are written in. */
   laneY: number;
 }
 
@@ -36,7 +30,6 @@ interface Regroup {
   rowId: string;
   from: number;
   to: number;
-  /** The carry value; 1 for a borrow. */
   value: number;
   seq: number;
   ink: Ink;
@@ -44,16 +37,13 @@ interface Regroup {
 
 export interface ColumnsState {
   operation: ColumnsCommand["operation"];
-  /** How many places the grid has. */
   places: number;
   seq: number;
   operands: { id: string; value: string; y: number }[];
   calc: CalcRow[];
-  /** Subtraction: how many times the standard method moves one unit from each place to the next lower one. */
   borrowPlan: number[];
   laneCount: number;
   rules: number[];
-  /** The row with the plus sign before the work rows are added, in a long multiplication. */
   plusY: number | null;
   height: number;
   written: Record<string, Record<number, WrittenDigit>>;
@@ -61,15 +51,12 @@ export interface ColumnsState {
 }
 
 const OPERATOR = { add: "+", subtract: "−", multiply: "×" } as const;
-/** Where a carry arrow runs in its lane, in cells from the lane's top: above the lane's digits (from 0.32 down). */
 const CARRY_ARROW_Y = 0.26;
 
 const digitAt = (value: string, place: number) => (place < value.length ? Number(value[value.length - 1 - place]) : 0);
 const placeName = (place: number) => PLACE_NAMES[place];
-/** A decimal place is not a place of the columns: its index is -1 and the callers refuse it. */
 const placeIndex = (name: ChartPlace) => (PLACE_NAMES as readonly string[]).indexOf(name);
 
-/** Adds rows of digits column by column: the carry out of each place. */
 function additionCarries(values: string[], places: number): number[] {
   const carries: number[] = [];
   let carry = 0;
@@ -81,7 +68,6 @@ function additionCarries(values: string[], places: number): number[] {
   return carries;
 }
 
-/** Multiplies a number by one digit, shifted by `shift` places: the carry out of each place. */
 function productCarries(top: string, digit: number, shift: number, places: number): number[] {
   const carries: number[] = Array(places).fill(0);
   let carry = 0;
@@ -93,7 +79,6 @@ function productCarries(top: string, digit: number, shift: number, places: numbe
   return carries;
 }
 
-/** The standard subtraction method: which places lend one unit to the next lower place, and how often. */
 function borrowPlan(top: string, bottom: string): number[] {
   const cur = [...top].reverse().map(Number);
   const plan = Array(cur.length).fill(0);
@@ -110,7 +95,6 @@ function borrowPlan(top: string, bottom: string): number[] {
   return plan;
 }
 
-/** The values the top number's places have shown, oldest first, after the given borrows. */
 function topHistory(state: ColumnsState, upTo: Regroup[] = state.regroups): number[][] {
   const history = [...state.operands[0].value].reverse().map((d) => [Number(d)]);
   for (const r of upTo) {
@@ -121,11 +105,8 @@ function topHistory(state: ColumnsState, upTo: Regroup[] = state.regroups): numb
   return history;
 }
 
-/** The grid column of a place: the operator sits in column 0, the highest place next to it. */
 const colX = (state: ColumnsState, place: number) => 1 + (state.places - 1 - place);
-/** The grid row of a borrow lane: lane 0 is right above the top number. */
 const borrowLaneRow = (state: ColumnsState, lane: number) => state.laneCount - 1 - lane;
-/** The box a small lane value is written in, centred over its place. */
 function laneBox(state: ColumnsState, place: number, y: number, text: string): Rect {
   const w = Math.min(0.7, 0.38 * text.length);
   return { x: colX(state, place) + 0.5 - w / 2, y: y + 0.32, w, h: 0.58 };
@@ -351,11 +332,6 @@ function removeOwned(state: ColumnsState, id: string): ColumnsState | RefusalBod
   return { ...state, regroups: state.regroups.filter((g) => g.id !== id) };
 }
 
-/**
- * What later steps may still write. Answer and work-row digits and carries are known now, so their strokes are exact: the
- * finished problem's strokes that are not drawn yet. A borrow's new values depend on the order the borrows are made, so
- * the lanes above the places that still borrow, and the top digits they cross out, are kept as boxes.
- */
 function reserved(state: ColumnsState, objectId: string, ctx: Ctx): Reserved {
   const now = new Set(draw(state, objectId, ctx).map((s) => s.key));
   const written = Object.fromEntries(
@@ -381,7 +357,6 @@ function reserved(state: ColumnsState, objectId: string, ctx: Ctx): Reserved {
   return { strokes, boxes };
 }
 
-/** A check means "this is right": only on a finished answer or work row, a written answer digit, or a finished problem. */
 function refuseMark(state: ColumnsState, target: Target, style: string): RefusalBody | null {
   if (style !== "check") return null;
   const answer = state.calc.at(-1)!;
@@ -422,15 +397,12 @@ function draw(state: ColumnsState, objectId: string, ctx: Ctx): LocalStroke[] {
       const lane = state.calc.find((c) => c.id === r.rowId)!.laneY;
       const box = laneBox(state, r.to, lane, String(r.value));
       out.push(...glyphStrokes(ctx.glyphs, String(r.value), box, base, `${r.id}/value`));
-      // The arrow stays in its own lane, in the strip above the lane's small digits: from over the place the carry
-      // leaves to just right of the carry digit. It never reaches the next lane up or the top number below.
       const y = lane + CARRY_ARROW_Y;
       const start: Point = [colX(state, r.from) + 0.5, y];
       const end: Point = [box.x + box.w + 0.05, y];
       arrowStrokes(start, end, 0.12).forEach((pts, i) => out.push({ ...base, key: `${r.id}/arrow/${i}`, kind: "arrow", pts }));
       continue;
     }
-    // A borrow: cross out what each place shows, write its new value in the next lane up, with an arrow between.
     const shownBox = (place: number, history: number[][]): Rect => {
       const len = history[place].length;
       return len === 1 ? { x: colX(state, place) + 0.15, y: state.operands[0].y + 0.12, w: 0.7, h: 0.76 } : laneBox(state, place, borrowLaneRow(state, len - 2), String(history[place].at(-1)));

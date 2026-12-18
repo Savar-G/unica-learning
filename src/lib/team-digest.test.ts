@@ -11,13 +11,10 @@ import { teamDigestStore } from "@/lib/team-digest-store";
 
 vi.mock("server-only", () => ({}));
 
-// The team's daily digest (docs/team-digest.md) through its builder, its run and the in-memory store, with a passed-in clock.
 const ORIGIN = "https://unicalearning.com";
 const TO = "team@unicalearning.com";
-/** 2026-11-<day> at hh:mm in Vancouver (permanent PDT, UTC-7, as the family time rules have it). */
 const pt = (day: number, hh: number, mm = 0) => Date.UTC(2026, 10, day, hh + 7, mm);
 const iso = (ms: number) => new Date(ms).toISOString();
-// 2026-11-12 is a Thursday, 2026-11-13 a Friday.
 const THURSDAY = "2026-11-12";
 const FRIDAY = "2026-11-13";
 
@@ -136,7 +133,6 @@ describe("the digest builder", () => {
 
   it("puts no child name, parent email or message text in the email: the rows carry none, and the output holds only ids and counts", () => {
     const at = iso(pt(12, 2));
-    // Extra fields a careless reader might pass through must not reach the email.
     const leaky = { parentId: REAL, status: "new", at, text: "My child Emma cannot log in", email: "parent@example.com", name: "Emma" };
     const d = buildTeamDigest(rows({ feedback: [leaky], signups: [leaky], finishedTests: [{ ...leaky, id: "aaaaaaaa-0000-4000-8000-000000000001" }] }), digestPeriod(FRIDAY));
     const email = teamDigestEmail(d, ORIGIN);
@@ -204,8 +200,6 @@ describe("the digest run", () => {
   });
 });
 
-// The database reader on a fixture that answers each table with its rows (filters are not applied: the reader's own rules are
-// what these tests prove).
 function fixtureReader(tables: Record<string, unknown[]>) {
   const db = createClient<Database>("https://fixture.invalid", "synthetic-key", {
     auth: { persistSession: false, autoRefreshToken: false },
@@ -223,7 +217,6 @@ describe("the review findings of PR #999", () => {
   const at = iso(pt(12, 9));
 
   it("never prints public campaign text that is not in our tag style, in either body", async () => {
-    // Wrong if: a name, an email address or a message typed into utm_campaign reaches the email.
     const privateText = "Emma parent@example.com cannot log in";
     const accepted = adVisitRow({ visitId: REAL, utm_source: "meta", utm_campaign: privateText });
     expect(accepted?.utm_campaign).toBe(privateText);
@@ -256,7 +249,6 @@ describe("the review findings of PR #999", () => {
     const other = "66666666-dddd-4ddd-8ddd-000000000006";
     const pending = (draftId: string, revision: number) => ({ draft_id: draftId, revision, child_id: CHILD, parent_id: REAL, reason: "planning-capture-missing", created_at: at });
     const approved = (id: number, workbookId: string, revision: number) => ({ id, workbook_id: workbookId, action: "workbook-approved", detail: { revision }, at });
-    // draft: revision 1 pending, then revision 2 approved and its baseline saved. other: revision 3 is still the newest.
     const fixture = fixtureReader({
       workbook_book1_baseline_pending: [pending(draft, 1), pending(other, 3)],
       workbook_audit: [approved(1, draft, 1), approved(2, draft, 2), approved(3, other, 3)],
@@ -298,19 +290,15 @@ describe("the review findings of PR #999", () => {
   });
 });
 
-// UNI-324 R7: a Clear child has no Workbook 1 and no purchase step, so the team is told, with any gap topics. The Clear
-// section is a queue: a test stays listed until a sent digest marks it told (team_notified_at), whatever its day.
 describe("Clear v2 results", () => {
   const ATTEMPT = "55555555-eeee-4eee-8eee-000000000005";
   const clear = (over: Partial<TeamDigestRows["clearTests"][number]> = {}): TeamDigestRows["clearTests"][number] => ({
     attemptId: ATTEMPT, childId: CHILD, parentId: REAL, at: iso(pt(11, 15)),
     gaps: [{ topicId: "4-7", explains: null }, { topicId: "3-2", explains: "Calc 1-1" }, { topicId: "not a code", explains: null }], ...over,
   });
-  /** Queued test number n, finished n minutes after 2026-11-01 00:00 Pacific. */
   const queued = (n: number, over: Partial<TeamDigestRows["clearTests"][number]> = {}) => clear({
     attemptId: `c${String(n).padStart(7, "0")}-0000-4000-8000-${String(n).padStart(12, "0")}`, at: iso(pt(1, 0, n)), gaps: [], ...over,
   });
-  /** The short test ids a sent email lists under Clear results, in order. */
   const listedIn = (m: { text?: string }) => [...(m.text ?? "").matchAll(/^- Clear, child \w{8}, test (\w{8}):/gm)].map((x) => x[1]);
   const short = (id: string) => id.slice(0, 8);
   function setup(data: TeamDigestRows, options?: { clearLimit?: number }) {
@@ -407,7 +395,6 @@ describe("Clear v2 results", () => {
     const data = rows({ clearTests: [real, testFamily, admin] });
     const late = queued(9);
     const { mail, db, run, last } = setup(data);
-    // A Clear test finished while the email is on its way: it was not listed, so it stays queued.
     const send = mail.transport.send;
     mail.transport.send = async (m, o) => { data.clearTests.push(late); return send(m, o); };
     expect(await run(pt(12, 8))).toEqual({ status: "sent", weekly: false });

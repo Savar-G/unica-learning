@@ -5,8 +5,6 @@ import { pageMetadata } from "@/lib/metadata";
 import { resourceCard, resourcePath, resourcesByCategory, RESOURCES } from "@/lib/resources";
 import { hubJsonLd } from "@/lib/structured-data";
 
-// Indexable; listed in sitemap.ts. Linked only from the footer (not from the home page body).
-// Timely posts live in the blog (/blog); guides here are kept up to date and have no publish date.
 export const metadata = pageMetadata({
   path: "/resources",
   title: "Guides for BC parents",
@@ -32,7 +30,6 @@ export default function ResourcesHub() {
           <section key={g.category} className="res-group" aria-labelledby={`grp-${slugify(g.category)}`}>
             <h2 id={`grp-${slugify(g.category)}`}>{g.category}</h2>
             {g.category === "BC curriculum" ? (
-              // Seven grade guides as compact tiles, so phones do not get a long list of near-identical cards.
               <ul className="res-grades">
                 {g.items.map((m) => (
                   <li key={m.slug}>

@@ -2,7 +2,6 @@ import { adminSession } from "@/lib/admin-store";
 import { isUuid } from "@/lib/assessment-store";
 import { resolveCardAlert } from "@/lib/card-alerts-server";
 
-// An admin marks a card alert resolved (UNI-360) after following up with the family. Same-origin JSON POST only.
 export async function POST(request: Request, ctx: RouteContext<"/api/admin/card-alerts/[id]">) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

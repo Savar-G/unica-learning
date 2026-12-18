@@ -1,13 +1,12 @@
 import { parentNoticeEmail } from "@/lib/parent-notice-email";
 import { scanPageUrl } from "@/lib/scan-tab";
 
-/**
- * One parent message works for one or several due children. It contains no child or page data. The approved one-button
- * format (2026-12-11): "Hi <first name>," when the parent's name is known, "Hi," otherwise.
- */
-/** The first sentence: a family that has sent a page before hears about its last scan; one that never has, about its workbook. */
 export function scanReminderOpener(hasScanned: boolean): string {
   return hasScanned ? "It's been a few days since your last scan." : "Your workbook arrived a few days ago.";
+}
+
+export function scanReminderSubject(hasScanned: boolean): string {
+  return hasScanned ? "Ready to scan your next page?" : "Ready to scan your first pages?";
 }
 
 export function workbookScanReminderEmail(input: { origin: string; token: string; parentName?: string | null; hasScanned: boolean }) {
@@ -20,7 +19,7 @@ export function workbookScanReminderEmail(input: { origin: string; token: string
   const unsubscribe = new URL(`/unsubscribe?t=${input.token}`, origin).href;
   const oneClick = new URL(`/api/unsubscribe?t=${input.token}`, origin).href;
   const email = parentNoticeEmail({
-    subject: "Ready to scan your next page?",
+    subject: scanReminderSubject(input.hasScanned),
     preview: "Send finished workbook pages from Scan pages.",
     parentName: input.parentName,
     paragraphs: [`${scanReminderOpener(input.hasScanned)} Send finished workbook pages from Scan pages in your account, and we'll use them to plan the next workbook. You may be asked to sign in first.`],

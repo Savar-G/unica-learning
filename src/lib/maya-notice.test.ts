@@ -8,7 +8,6 @@ import { noticeStore } from "@/lib/maya-notice-store";
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const OTHER = "44444444-4444-4444-8444-444444444444";
 
-/** The Supabase store on a fake PostgREST that keeps the table's primary key. */
 function supabaseStore(): NoticeStore {
   const rows: Record<string, string>[] = [];
   const db = createClient<Database>("https://test.invalid", "test", { global: { fetch: async (input, init) => {

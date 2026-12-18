@@ -1,9 +1,6 @@
-// Skill tags, grades 1-2 bank (#193): the BC skill map skills each template tests, main skill first. AI draft from
-// each template's generator and prompts, for review (#194). A tag with a skill from another standard has a note.
 import type { SkillTag } from "../kit";
 
 export const TAGS_GRADES_1_2: Readonly<Record<string, SkillTag>> = {
-  // Level K
   "k-count-shapes": ["K1-count-objects"],
   "k-number-after": ["K1-number-sequence"],
   "k-number-before": ["K1-number-sequence"],
@@ -28,7 +25,6 @@ export const TAGS_GRADES_1_2: Readonly<Record<string, SkillTag>> = {
   "k-can-roll": ["K8-shape-attributes"],
   "k-graph-which-more": ["K9-read-concrete-graph"],
   "k-graph-count": ["K9-read-concrete-graph"],
-  // Level K, D-158 additions
   "k-count-one-kind": ["K1-count-objects"],
   "k-numeral-match": ["K1-match-set-numeral"],
   "k-biggest-number": ["K2-compare-numbers"],
@@ -52,7 +48,6 @@ export const TAGS_GRADES_1_2: Readonly<Record<string, SkillTag>> = {
   "k-graph-fewer": ["K9-read-concrete-graph"],
   "k-season-likely": ["K10-which-more-likely"],
   "k-likely-event": ["K10-likelihood-words"],
-  // Level 1
   "1-ten-and-more": ["1.1-ten-and-ones"],
   "1-skip-count": ["1.1-skip-count-2-5"],
   "1-smallest-biggest": ["1.1-compare-order-20"],
@@ -89,7 +84,6 @@ export const TAGS_GRADES_1_2: Readonly<Record<string, SkillTag>> = {
   "1-length-together": ["1.7-non-standard-units"],
   "1-tallest-child": ["1.7-order-by-measure"],
   "1-heaviest-box": ["1.7-order-by-measure"],
-  // Level 2
   "2-digit-value": ["2.1-place-value-tens-ones"],
   "2-even-or-odd": ["2.1-even-odd"],
   "2-ten-more-less": ["2.1-ten-more-less"],
@@ -129,7 +123,6 @@ export const TAGS_GRADES_1_2: Readonly<Record<string, SkillTag>> = {
   "2-certain-possible": ["2.11-compare-likelihood"],
   "2-compare-lengths": ["2.8-compare-lengths"],
   "2-sides-in-all": ["2.9-name-2d-shapes"],
-  // Level 3
   "3-build-number": ["3.1-place-value-1000"],
   "3-ten-more-less": ["3.1-count-1000", "3.1-place-value-1000"],
   "3-greatest": ["3.1-compare-order-1000"],

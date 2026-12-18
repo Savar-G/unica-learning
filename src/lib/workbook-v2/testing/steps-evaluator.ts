@@ -1,9 +1,6 @@
-// Evaluates the text of a worked step against a closed clause grammar. It knows no shape.
-// Later shapes add new clause kinds in CLAUSE_KINDS and CLAUSE_PARSERS below, not in the shapes.
 import type { Step } from "../contract";
 
 const NUMBER = String.raw`-?(?:0|[1-9]\d*)(?:\.\d+)?`;
-/** One equation clause: "3 × 4 = 12", "2 + 3 + 4 = 9" or "2 - 3 = -1". */
 const EQUATION = new RegExp(String.raw`^(${NUMBER}(?: [-+×÷] ${NUMBER})+) = (${NUMBER})$`);
 const WHOLE = /^(?:0|[1-9]\d*)$/;
 const PLUS = /^plus ([1-9]\d*) is (0|[1-9]\d*)$/;
@@ -17,17 +14,12 @@ const TOO_MUCH = /^([1-9]\d*) × ([1-9]\d*) = ([1-9]\d*) is too much$/;
 const MULTIPLE = /^([1-9]\d*) × ([1-9]\d*)$/;
 const BRING_DOWN = /^bring down (\d)$/;
 const NOW = /^now (0|[1-9]\d*)$/;
-/** The value of one digit in its place: "3 hundreds is 300", and the word of one for the digit 1: "1 ten is 10". */
 const PLACE = /^(\d) (one|ten|hundred|thousand)(s?) is (0|[1-9]\d*)$/;
-/** The units that a place can give, by place. */
 export const UNITS = ["one", "ten", "hundred", "thousand"] as const;
 
-/** The closed list of clause kinds in a working step, in strict order. Later shapes add kinds here. */
 export const CLAUSE_KINDS = ["place", "borrow", "becomes", "less", "use", "equation", "digit", "too-much", "plus", "write", "carry", "bring-down", "now"] as const;
 export type ClauseKind = (typeof CLAUSE_KINDS)[number];
-/** The clauses that only a division says. */
 const DIVISION_KINDS: readonly ClauseKind[] = ["less", "use", "too-much", "bring-down", "now"];
-/** The clauses of each step with one of them: the two digits that are used together, a 0 of the quotient, the largest multiple, and what is left. */
 const DIVISION_STEPS: readonly string[] = ["less use", "less write", "less write bring-down now", "equation too-much write", "equation bring-down now"];
 
 export type StepClause =
@@ -37,7 +29,6 @@ export type StepClause =
   | { kind: "equation"; text: string; left: string; ok: boolean; value: bigint | null }
   | { kind: "digit"; text: string }
   | { kind: "plus"; text: string; added: bigint; result: bigint }
-  /** No digits for "write nothing". */
   | { kind: "write"; text: string; digits: string }
   | { kind: "carry"; text: string; digit: string }
   | { kind: "less"; text: string; part: number; divisor: number }
@@ -46,7 +37,6 @@ export type StepClause =
   | { kind: "bring-down"; text: string; digit: number }
   | { kind: "now"; text: string; part: number };
 
-/** An exact fraction. The bottom is 0 after a division by zero, and then no equation is true. */
 interface Exact { top: bigint; bottom: bigint }
 
 function exact(text: string): Exact {
@@ -61,7 +51,6 @@ function apply(a: Exact, sign: string, b: Exact): Exact {
   return { top: a.top * b.bottom + other * a.bottom, bottom: a.bottom * b.bottom };
 }
 
-/** The value of "2 + 3 × 4": first × and ÷, then + and -. */
 function valueOf(text: string): Exact {
   const parts = text.split(" ");
   const terms: Exact[] = [exact(parts[0])];
@@ -103,7 +92,6 @@ const CLAUSE_PARSERS: readonly ((part: string) => StepClause | null)[] = [
   },
   (part) => (/^\d$/.test(part) ? { kind: "digit", text: part } : null),
   (part) => {
-    // The minus sign and the en dash are a minus too.
     const found = EQUATION.exec(part.replace(/[−–]/g, "-"));
     if (!found) return null;
     const ok = isTrue(found[1], found[2]);
@@ -152,22 +140,17 @@ function parseClause(part: string): StepClause | null {
 }
 
 export interface ReadStep {
-  /** Clauses that are false, repeated, out of order, or inconsistent with the equation. */
   wrong: string[];
-  /** Clauses that the grammar does not know. */
   unread: string[];
 }
 
 export interface ParsedStep extends ReadStep {
   clauses: StepClause[];
-  /** True when the step is a plain final answer number with no working clauses. */
   answerOnly: boolean;
   problem: string | null;
-  /** True when the step has a clause that only a division says. */
   dividing: boolean;
 }
 
-/** The clause of a kind, if a step has it. */
 export function clauseOf<K extends ClauseKind>(clauses: readonly StepClause[], kind: K): Extract<StepClause, { kind: K }> | undefined {
   return clauses.find((c): c is Extract<StepClause, { kind: K }> => c.kind === kind);
 }
@@ -176,13 +159,11 @@ interface ClauseProblem { text: string; reason: string }
 
 const isDividing = (clauses: readonly StepClause[]): boolean => clauses.some((c) => DIVISION_KINDS.includes(c.kind));
 
-/** The two numbers of "4 × 9", or null. */
 export function multipleOf(text: string): { divisor: number; times: number } | null {
   const found = MULTIPLE.exec(text);
   return found && { divisor: Number(found[1]), times: Number(found[2]) };
 }
 
-/** The first clause of a step of a division that does not go with the others. */
 function divisionClauseProblem(clauses: readonly StepClause[]): ClauseProblem | null {
   const kinds = clauses.map((c) => c.kind).join(" ");
   if (!DIVISION_STEPS.includes(kinds)) return { text: "", reason: `has the clauses ${kinds}, which no step of a division has` };
@@ -205,7 +186,6 @@ function divisionClauseProblem(clauses: readonly StepClause[]): ClauseProblem | 
   return now.part === rest * 10 + down.digit ? null : wrong(now, `is not ${rest} with ${down.digit} next to it`);
 }
 
-/** The first clause that does not go with the others of its step. */
 function clauseProblem(clauses: readonly StepClause[]): ClauseProblem | null {
   if (isDividing(clauses)) return divisionClauseProblem(clauses);
   if (clauseOf(clauses, "place")) return clauses.length > 1 ? { text: "", reason: "says the value of a place and something more" } : null;
@@ -236,7 +216,6 @@ function clauseProblem(clauses: readonly StepClause[]): ClauseProblem | null {
   return write && write.digits !== String(total) && !(write.digits === "" && isZero) ? problem(write.text, `"${write.text}" does not match ${total}`) : null;
 }
 
-/** Parses one step against the closed clause grammar and checks its internal arithmetic. */
 export function parseStep(step: string): ParsedStep {
   if (WHOLE.test(step)) return { clauses: [], answerOnly: true, wrong: [], unread: [], problem: null, dividing: false };
   const clauses: StepClause[] = [];
@@ -270,10 +249,8 @@ export function parseStep(step: string): ParsedStep {
   return { clauses, answerOnly: false, wrong, unread, problem, dividing };
 }
 
-/** The steps before the answer, each read one time. */
 export const parseSteps = (steps: readonly Step[]): ParsedStep[] => steps.slice(0, -1).map(({ text }) => parseStep(text));
 
-/** Reads every clause of a step against the closed grammar so no part of a step is left unchecked. */
 export function readStep(step: string): ReadStep {
   const { wrong, unread } = parseStep(step);
   return { wrong, unread };

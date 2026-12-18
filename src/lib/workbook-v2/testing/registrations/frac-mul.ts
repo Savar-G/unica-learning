@@ -82,7 +82,6 @@ function* parts(bottom: typeof WIDE.bottom, whole: typeof WIDE.whole) {
   }
 }
 
-// This checker finds the divisor by Euclid on the exact integer pair, then measures the printed key's parts.
 function divisor(a: number, b: number): number {
   return b ? divisor(b, a % b) : a;
 }

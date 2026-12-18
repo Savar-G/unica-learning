@@ -1,7 +1,6 @@
 import { normalizeTimeZone } from "@/lib/family-time";
 import { deliveryDeadlines } from "@/lib/workbook-delivery";
 
-/** A service-owned request for the exact effective delivery audit. No browser clock enters this interface. */
 export interface ScanClockRequest {
   workbookId: string;
   deliveryAuditId: number;
@@ -14,26 +13,17 @@ export type ScanClockWriteStatus = "waiting" | "hold" | "claimed" | "missing-del
   | "stale-delivery" | "calendar-conflict";
 
 export interface ScanClockStore {
-  /** Also creates durable requests for deliveries that predate the migration. */
   reconcile(workbookIds: readonly string[]): Promise<void>;
-  /** Current requests without a calendar, in durable audit order. Maximum 100. */
   requests(limit: number): Promise<readonly ScanClockRequest[]>;
-  /** The database rechecks the exact identity and decision time after its book lock. */
   record(request: ScanClockRequest, calendar: { backstopAt: string; clockVersion: string }): Promise<ScanClockWriteStatus>;
 }
 
 export interface ScanClockRecovery {
   reconciledBooks: number;
   outcomes: { workbookId: string; deliveryAuditId: number; status: ScanClockWriteStatus | "invalid-request" | "write-failed" }[];
-  /** A full bounded read can leave more work. It is not a count of pending database rows. */
   moreMayRemain: boolean;
 }
 
-/**
- * One bounded service recovery pass. Lost replies leave durable requests for the next pass. A stale delivery causes
- * one fresh read, never a replay of the old identity. A stored conflicting clock is reported and never replaced.
- * This function computes a calendar only. SQL owns admission, the current clock, receipt sets, HOLD and claims.
- */
 export async function recoverWorkbookScanClocks(store: ScanClockStore, options: {
   workbookIds?: readonly string[];
   clockVersion: string;
@@ -72,7 +62,6 @@ export async function recoverWorkbookScanClocks(store: ScanClockStore, options: 
         outcomes.push({ ...identity, status });
         if (status === "stale-delivery") { refresh = true; moreMayRemain = true; }
       } catch {
-        // Do not lose the rest of the batch after one transport failure. SQL retains the unsatisfied request.
         outcomes.push({ ...identity, status: "write-failed" });
         moreMayRemain = true;
       }

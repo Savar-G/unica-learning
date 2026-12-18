@@ -1,6 +1,3 @@
-// How it works (D-216, prototype round r32, layout A): six steps from the free assessment to the next workbook, each
-// shown with the real product. Cards 01, 04 and 05 are animated (how-demos.tsx); cards 02, 03 and 06 show the paper:
-// Leah's sample workbook pages and her next cover (public/whats-included, whats-included-parts.tsx).
 /* eslint-disable @next/next/no-img-element -- fixed-size crops of the sample workbook pages inside the card picture */
 import type { ReactNode } from "react";
 import Link from "next/link";
@@ -26,8 +23,8 @@ const STEPS: { n: string; title: string; text: ReactNode; vis: ReactNode; label:
     text: "Made from the report, for your child only, and mailed home. Two a month. The first month is free.",
     vis: (
       <div className="how-v how-v-open">
-        <img src={`${ASSETS}/wb/leah-02-plan.jpg`} alt="" />
-        <img src={`${ASSETS}/wb/leah-03-d1p1.jpg`} alt="" />
+        <img src={`${ASSETS}/wb/leah-02-plan.jpg`} alt="" loading="lazy" width={880} height={1139} />
+        <img src={`${ASSETS}/wb/leah-03-d1p1.jpg`} alt="" loading="lazy" width={880} height={1139} />
         <i className="how-gutter" />
       </div>
     ),

@@ -1,11 +1,3 @@
-// Made-up children for the sample workbooks (#363): one per curriculum level, each with a level, a main unit (unit A),
-// a Unit B gap and a few weak skills, and the planner input (src/lib/workbook-plan.ts) for three kinds of book:
-// - "first": workbook 1, made from the assessment: units A and B need attention, earlier levels' units are secure.
-// - "second": workbook 2: the first step of each unit A skill passed, and last time's misses on the weak skills come
-//   back in Fix it (one miss a skill, with the step's first expected mistake when the curriculum names one).
-// - "test": the level's last book: every step passed, so the plan makes the test workbook (level test on Day 7).
-// Level samples and personas are made-up. The anonymous acceptance fixture below retains only the required profile
-// shape and counts. The sample script uses test families (D-099). Pure: no network, database, clock or randomness.
 import { BC_SKILL_MAP, REPORTED_STRAND, strandCertainty, strandStatus, type Grade, type LearnerProfile, type ProfileStandard } from "@/lib/assessment";
 import { childProfileFacts, type ChildLearnerProfile } from "@/lib/child-profile";
 import type { Curriculum } from "@/lib/workbook-curriculum";
@@ -14,29 +6,20 @@ import { DEFAULT_STEPS, planLevel, type PlanInput, type UnresolvedMiss } from "@
 export type SampleBookKind = "first" | "second" | "test";
 
 export interface SampleChild {
-  /** "U12". */
   level: string;
-  /** The first name printed on the book. */
   name: string;
-  /** The school grade the level belongs to (internal; 0 is Kindergarten). */
   grade: Grade;
-  /** Unit A: the BC standard code the books teach first. */
   mainUnit: string;
-  /** The Unit B gap: the next unit, also needing attention; null when the level has one unit. */
   unitB: string | null;
-  /** Skills the child got wrong last time: Fix it on the second workbook. */
   weakSkills: string[];
 }
 
-// Ordinary first names, all different. Never "Maya" (the teaching assistant), "Sam" (Sam's work on Spot the error) or
-// a real customer's name.
 const NAMES = [
   "Ava", "Leo", "Zoe", "Noah", "Zara", "Eli", "Priya", "Owen", "Lina", "Jun",
   "Sofia", "Kai", "Amara", "Ravi", "Nora", "Theo", "Isla", "Arjun", "Mila", "Ben",
   "Hana", "Luca", "Aria", "Omar", "Ella", "Kian", "Ruby", "Dev", "Lucy", "Finn",
 ];
 
-/** The made-up child of a level, or null when the curriculum has no such level. */
 export function sampleChild(curriculum: Curriculum, levelId: string): SampleChild | null {
   const level = curriculum.level(levelId);
   const plan = planLevel(curriculum, levelId);
@@ -52,12 +35,10 @@ export function sampleChild(curriculum: Curriculum, levelId: string): SampleChil
   };
 }
 
-/** The planner input for one of the child's books (see the header). */
 export function samplePlanInput(curriculum: Curriculum, child: SampleChild, kind: SampleBookKind): PlanInput {
   const level = planLevel(curriculum, child.level);
   if (!level) throw new Error(`sample profile: no level ${child.level}`);
   const own = new Set(level.units.map((u) => u.code));
-  // Earlier levels of the same grade are secure; this level's A and B need attention; its other units develop.
   const earlier = Array.from({ length: Math.max(0, level.number - 1) }, (_, i) => curriculum.level(`U${i + 1}`))
     .filter((l) => l && l.schoolGrade === child.grade)
     .flatMap((l) => l!.units)
@@ -68,7 +49,6 @@ export function samplePlanInput(curriculum: Curriculum, child: SampleChild, kind
   ];
   const stepsOf = (id: string) => {
     const s = level.units.flatMap((u) => u.skills).find((x) => x.id === id)!;
-    // An activity skill's one page is on its last step (#489).
     return s.steps.length || (s.delivery === "activity" ? 1 : DEFAULT_STEPS);
   };
   const taught = level.units.flatMap((u) => u.skills).filter((s) => s.delivery !== "warm-up");
@@ -96,7 +76,6 @@ export function samplePlanInput(curriculum: Curriculum, child: SampleChild, kind
 
 export type BookPersona = "ahead" | "catch-up" | "on-level" | "rushed";
 
-/** Anonymous shape checked read-only on 2026-11-04. Counts only: no name, live ID or answer text. */
 const FIRST_COUNTS: readonly [string, number, number][] = [
   ["4.1",2,2],["4.2",3,3],["4.3",2,2],["4.4",1,1],["4.5",1,1],["4.6",1,1],
   ["4.9",2,2],["4.10",2,2],["4.11",2,2],["4.12",1,1],["4.13",1,1],["4.14",1,1],
@@ -128,20 +107,16 @@ function learnerShape(counts: readonly (readonly [string, number, number])[] = F
   };
 }
 function asChild(profile: LearnerProfile): ChildLearnerProfile {
-  // Empty reference fields satisfy the profile contract without retaining real or invented customer identifiers.
   const child = childProfileFacts({ grade: 4, learning: { ...profile.preferences, ...profile.parent }, events: [], assessment: { assessmentId: "", completedAt: null, buildId: null, profile } });
   if (!child) throw new Error("sample assessment profile could not be built");
   return child;
 }
 
-/** The first-customer acceptance fixture. Always returns fresh data. Display only synthetic initials. */
 export function firstCustomerProfile(): ChildLearnerProfile {
   return asChild(learnerShape());
 }
 
-/** Made-up personas. They share the real profile's structure, not a customer's identity or answer text. */
 export function bookPersona(persona: BookPersona): { initials: string; profile: ChildLearnerProfile } {
-  // These counts are synthetic, including Ahead. FIRST_COUNTS belongs only to the anonymous acceptance fixture.
   const counts: [string, number, number][] = FIRST_COUNTS.map(([code, correct]) => [code, correct === 0 ? 0 : 2, correct === 0 ? 1 : 2]);
   if (persona === "catch-up") counts.push(["3.3",0,2]);
   const profile = learnerShape(counts.map(row => row[0] === "4.4" && persona === "catch-up" ? ["4.4",0,2] : row[0] === "4.3" && persona === "on-level" ? ["4.3",1,2] : row));

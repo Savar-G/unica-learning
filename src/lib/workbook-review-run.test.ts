@@ -20,15 +20,10 @@ import { fixedTemplateFonts } from "./workbook-template-fonts";
 const chromium=await findChromium();
 const run=promisify(execFile);
 
-// Two days (1 and 5: a new step, Friday 5, two Challenges) keep CI inside its 10 minutes; the full books run in the
-// sample command, not here.
 it.skipIf(!chromium)("completes the U4 review command for days 1 and 5 with real fit and fullness checks",async()=>{
   const out=await mkdtemp(join(tmpdir(),"workbook-u4-review-"));
-  // This seed lost final fullness after a template changed between capacity and output.
   const env:NodeJS.ProcessEnv={...process.env,WORKBOOK_SAMPLE_ID:"67126ea6-8ac8-4065-8036-5ae4da161812"};
   for(const key of ["WORKBOOK_OPENROUTER_API_KEY","WORKBOOK_OPENROUTER_API_KEY_FILE","ANTHROPIC_API_KEY","ANTHROPIC_API_KEY_FILE"]) delete env[key];
-  // A zero exit without a book used to hide the capacity failure. Require the
-  // actual draft, PDF, measured fullness, coverage and printed review summary.
   const result=await run(process.execPath,["scripts/workbook-samples.mjs","--fake","--no-store","--levels","U4","--days","1,5","--concurrency","2","--out",out],{cwd:process.cwd(),env,timeout:600_000,maxBuffer:2_000_000});
   const draft:GeneratedWorkbook=JSON.parse(await readFile(join(out,"U4-draft.json"),"utf8"));
   const index=await readFile(join(out,"index.md"),"utf8");
@@ -53,7 +48,6 @@ it.skipIf(!chromium)("completes the U4 review command for days 1 and 5 with real
   expect((await PDFDocument.load(await readFile(join(out,"U4.pdf")))).getPageCount()).toBe(20);
   for(const day of [5]) expect(draft.pages.filter(p=>p.day===day).flatMap(p=>p.questions).filter(q=>q.part==="friday-5")).toHaveLength(5);
   for(const day of [1,5]) expect(draft.pages.filter(p=>p.day===day).flatMap(p=>p.questions).filter(q=>q.place==="challenge")).toHaveLength(3);
-  // #482 review finding 3: the generated approved-v1 day-start page keeps 18 px below Name and Date (DESIGN 4).
   const starts=draft.pages.filter(p=>p.content?.kind==="day" && p.content.consistentLayout && p.pageOfDay===1).slice(0,2);
   expect(starts.length).toBe(2);
   const engine=chromiumPrintEngine(), template=workbookTemplate(await fixedTemplateFonts());
@@ -73,7 +67,6 @@ it("reports each level's covered and existing-path skills without changing the c
   const c=curriculumFor("bc")!;
   const report=workbookBuilderCoverage(c);
   expect(report).toHaveLength(30);
-  // #489: the taught skills take their step templates; U14's multiplication and fractions too.
   expect(report.find(r=>r.level==="U14")!.templates).toEqual(expect.arrayContaining(["4.5-multiply-1-digit","4.5-divide-1-digit","4.3-same-denominator"]));
   expect(report.find(r=>r.level==="U4")!.existing).toEqual([]);
   for(const row of report) {

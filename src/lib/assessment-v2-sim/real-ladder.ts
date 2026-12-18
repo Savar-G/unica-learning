@@ -1,37 +1,23 @@
-// The real ladder's structure for the launch bars (UNI-331, A26), and nothing else. real-ladder.json is public: it is
-// in the repo, so it holds only what the placement engine's search depends on. For each frozen level from 1 to 12: its
-// name, the content hash of the snapshot it came from, its groups (the number of each group's key topic) and its topics
-// in teaching order, each as { code, tested, buildsOn }. No title, test row, question, answer, limit, sheet, note or
-// source can be in it: every object is checked key by key, every string against a strict pattern, so the check refuses
-// any other field and any free text. `npm run assessment:bars:export` writes the file from the frozen bank
-// (scripts/assessment-bars-export-ladder.ts); the simulation (sim-ladder.ts) overlays these levels on the invented one.
 import { DEFAULT_PLACEMENT_RULES, type Ladder } from "@/lib/assessment-v2";
 import { findUnknownKeysDeep } from "@/lib/input-validation";
 
-/** The simulation ladder's levels: "1" to "12". */
 export const SIM_LEVELS = 12;
 export const MANIFEST_VERSION = 1;
-/** A topic builds on at most this many earlier topics (the engine's rule). */
 const MOST_LINKS = 2;
-/** More topics than any level has: a bound, so the file stays small and a mistake shows. */
 const MOST_TOPICS = 60;
 
 export interface RealTopic {
-  /** The topic code, "<level>-<n>" with n its number in the level from 1, such as "3-7". */
   code: string;
   tested: boolean;
-  /** Codes of up to two earlier topics of the frozen ladder. */
   buildsOn: string[];
 }
 
 export interface RealGroup {
-  /** The number (from 1) of the group's last topic, its key topic. */
   keyTopic: number;
 }
 
 export interface RealLevel {
   name: string;
-  /** The content hash of the frozen snapshot read for the level (hex). Metadata only. */
   snapshotHash?: string;
   groups: RealGroup[];
   topics: RealTopic[];
@@ -39,20 +25,14 @@ export interface RealLevel {
 
 export interface RealLadder {
   version: typeof MANIFEST_VERSION;
-  /** Lowest first; any of Levels 1 to 12, each at most once. */
   levels: RealLevel[];
 }
 
-/** The only keys the manifest may hold, at every depth (input-validation's shape). */
 const MANIFEST_SHAPE = { version: true, levels: true } as const;
 const LEVEL_SHAPE = { name: true, snapshotHash: true, groups: true, topics: true } as const;
 const GROUP_SHAPE = { keyTopic: true } as const;
 const TOPIC_SHAPE = { code: true, tested: true, buildsOn: true } as const;
 
-/**
- * Fields of a bank snapshot that are private (sheet and test content, titles, sources). The manifest refuses every key
- * outside its shape; these get a sentence that says why.
- */
 export const PRIVATE_FIELDS: readonly string[] = [
   "title", "test", "tests", "sheets", "sheet", "basis", "notes", "note", "source", "reference", "references", "questions", "question",
   "prompt", "prompts", "answer", "answers", "boxes", "limits", "rows", "stem", "stems", "entries", "scenarios", "regionPacks", "front", "back",
@@ -71,7 +51,6 @@ function unknownKeys(value: Rec, shape: Record<string, true>, at: string): strin
     : `${at}.${key} is not a manifest field.`);
 }
 
-/** The level and topic number of a code such as "3-7", or null. */
 export function codeParts(code: unknown): { level: number; topic: number } | null {
   const match = typeof code === "string" ? TOPIC_CODE.exec(code) : null;
   return match ? { level: Number(match[1]), topic: Number(match[2]) } : null;
@@ -125,11 +104,6 @@ function levelProblems(level: unknown, i: number): string[] {
   return problems;
 }
 
-/**
- * Every reason `value` is not a manifest: a key outside the shape at any depth (named as private when it is a bank
- * content field), a string that is not a level name, topic code or hex hash, levels out of order or twice, groups that
- * do not end at the last topic, an untested key topic, or a builds-on link that is not to a tested topic below it.
- */
 export function realLadderProblems(value: unknown): string[] {
   if (!isRec(value)) return ["The manifest is not an object."];
   const problems = unknownKeys(value, MANIFEST_SHAPE, "manifest");
@@ -154,7 +128,6 @@ export function realLadderProblems(value: unknown): string[] {
   return problems;
 }
 
-/** The manifest, or a throw with every problem. */
 export function parseRealLadder(value: unknown): RealLadder {
   const problems = realLadderProblems(value);
   if (problems.length > 0) throw new Error(`The real ladder manifest is not valid:\n${problems.join("\n")}`);
@@ -167,20 +140,12 @@ const sortKeys = (value: unknown): unknown => {
   return Object.fromEntries(Object.keys(value).sort().map((key) => [key, sortKeys(value[key])]));
 };
 
-/** The file's text: checked, keys sorted at every depth, two-space indent, one LF at the end. */
 export function serializeRealLadder(manifest: RealLadder): string {
   return `${JSON.stringify(sortKeys(parseRealLadder(manifest)), null, 2)}\n`;
 }
 
-/** The levels of a frozen ladder (readLadder) that the simulation uses, by level name. */
 export interface LadderPin { levelId: string; contentHash: string }
 
-/**
- * The public structure of a frozen ladder (readLadder's ladder and versions): its levels named 1 to 12, lowest first,
- * each with its groups (key topic numbers), and its topics' codes, tested flags and builds-on links to topics of those
- * levels. Titles, questions and every other field of the ladder are left out. Throws when the result is not a valid
- * manifest (for example, a level whose topic codes are not "<level>-<n>").
- */
 export function extractLadderStructure(ladder: Ladder, versions: readonly LadderPin[] = []): RealLadder {
   const hashOf = new Map(versions.map((pin) => [pin.levelId, pin.contentHash]));
   const kept = ladder.filter((level) => LEVEL_NAME.test(level.name)).sort((a, b) => Number(a.name) - Number(b.name));

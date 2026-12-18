@@ -61,7 +61,6 @@ function monicSurdRoots(id: string, form: "equation" | "zeros"): Shape<Limits, Q
       const match = printed.exec(expressionOf(rows) ?? "");
       if (!match) return null;
       const linear = Number(match[1] ?? 1), constant = Number(match[2]);
-      // Recover the squared offset from (x - linear/2)^2 after reading the paper.
       const squaredOffset = constant + (linear / 2) ** 2;
       const value = quadraticSurdAnswer(`(${linear}±√${4 * squaredOffset})/2`);
       return value ? { question: { linear, constant }, answer: key(value.value) } : null;

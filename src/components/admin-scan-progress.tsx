@@ -7,7 +7,6 @@ import "./admin-record.css";
 type View = ReturnType<typeof adminScanProgress>;
 const list = (pages: number[]) => pages.length ? pages.join(", ") : "None";
 
-/** The book's scanned pages: accepted scans of the pages its printed days require. */
 export function scanTotals(view: Pick<View, "days">): { accepted: number; required: number; percent: number } {
   const required = view.days.reduce((n, d) => n + d.required.length, 0);
   const accepted = view.days.reduce((n, d) => n + d.accepted.filter((p) => d.required.includes(p)).length, 0);

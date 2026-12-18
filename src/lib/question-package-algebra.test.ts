@@ -9,10 +9,6 @@ import {
   type OperationPackage,
 } from "@/lib/question-package";
 
-// The answer checker for expressions and one-variable equations (#307), through the one package check. Each problem is
-// worked by hand here (the expected steps are written out, not computed), then the check is driven with a right
-// package, a wrong answer, a wrong step and a wrong easier example.
-
 const num = (value: number): AnswerValue => ({ type: "number", value });
 
 function packageOf(operation: Operation, answer: number, easier: Operation, easierAnswer: number, standard: string): OperationPackage {

@@ -633,7 +633,6 @@ describe("private bind and revoke operations", () => {
     await expect(bind(keys, saved)).resolves.toBe(false);
     expect(query.mock.lastCall?.[0]).toBe("rollback");
 
-    // SET LOCAL limits this setting to each checked-out publisher transaction.
     const transactions = query.mock.calls.map(([sql]) => sql).filter(sql =>
       sql.startsWith("begin") || sql.startsWith("set local") || sql === "commit" || sql === "rollback");
     expect(transactions).toEqual(["rollback", "rollback", "rollback", "rollback", "commit", "rollback"].flatMap(end =>

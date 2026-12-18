@@ -15,9 +15,7 @@ export function NoteResult({ note }: { note: ParentNote }) {
 }
 
 export function NoteText({ note, name }: { note: ParentNote; name: string }) {
-  // The first sentence's question location is already in the heading. Keep every remaining stored sentence.
   const words = (s: string) => note.channel === "chat" ? s.replace(/\bcall\b/g, "chat").replace(/\bCall\b/g, "Chat") : s;
-  // Change only the stored code sentences, before restoring a name such as "Call".
   const sentences = noteSentences({ sentences: note.sentences.slice(1).map(words), warm: note.warm ? words(note.warm) : null }, name);
   return <div className="maya-note-text">{sentences.map((s, i) => <p key={i} className={note.warm && i === sentences.length - 1 ? "maya-note-warm" : undefined}>{s}</p>)}</div>;
 }

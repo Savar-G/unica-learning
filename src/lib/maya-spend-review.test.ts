@@ -4,10 +4,6 @@ import { callSpend, chargeOf, createSpendLedger, spendConfig, recordLocalSpend, 
 import { meteredAi, profileAi, SpendRefused } from "@/lib/maya-spend-ai";
 import { memorySpendStore } from "@/lib/maya-spend-memory";
 
-// The review of PR #640 through the ledger's public interface: no shared stop at the monthly total, one reservation for
-// each provider attempt, one speech-to-text block at a time, reservations that expire, and the profile's AI behind the
-// ledger.
-
 const P = "11111111-1111-4111-8111-111111111111";
 const C = "22222222-2222-4222-8222-222222222222";
 const WEEK = "2026-11-02";

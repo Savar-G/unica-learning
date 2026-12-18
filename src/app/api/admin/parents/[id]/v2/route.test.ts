@@ -2,8 +2,6 @@ import { beforeEach, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-// UNI-408: the family page's "v2 workbooks" switch. Admins only (404 for everyone else), the site's own origin, JSON with
-// a boolean `on`; the change goes to admin_set_v2_family with the admin's session.
 const h = vi.hoisted(() => ({ admin: true as boolean, calls: [] as { parentId: string; on: boolean }[], fail: false, refuse: "" }));
 vi.mock("@/lib/admin-store", () => ({
   adminSession: async () => (h.admin ? { userId: "00000000-0000-4000-8000-0000000000ad", email: "admin@example.com" } : null),
@@ -51,7 +49,6 @@ it("refuses another origin, another content type, a bad id and a body without a 
   expect(h.calls).toEqual([]);
 });
 
-// UNI-408 review round 2: a family with a v2 book still to go out stays on, and the switch shows why.
 it("answers 409 with the reason when the family still has a v2 workbook that is not shipped", async () => {
   h.refuse = "This family has v2 workbooks that are not shipped yet.";
   const res = await send({ on: false });

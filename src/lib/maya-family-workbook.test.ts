@@ -58,7 +58,6 @@ describe("#677 family chat workbook selection through runChat", () => {
     if (!book) throw Error("Missing book");
     const question = book.pages[0].questions[0];
     if (question.content.status !== "found") throw Error("Missing question");
-    // An edited whole-book response does not replace the stored printed page.
     const pkg = question.content.package;
     const operation = { kind: "missing-addend" as const, operands: [7, 10] as [number, number] };
     const easier = { kind: "missing-addend" as const, operands: [1, 2] as [number, number] };

@@ -3,29 +3,19 @@ import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { generateAttemptToken, hashAttemptToken } from "@/lib/assessment-v2-attempt/token";
 
-// POST /api/account/finish (#82): the one step that writes a family. Supabase is the system boundary. Both clients are
-// real supabase-js clients that talk to a fake Supabase: the parent's session (their cookies) and the secret-key client.
-// The fake Auth server keeps sessions the way hosted Supabase Auth does (checked on project cdjobwsyzndtltzfpyqa,
-// 2026-10-12): a password change by the user ends every other session of the user and keeps the caller's; a password
-// change by an admin ends every session of the user, the caller's too. A request with an ended session gets 403
-// session_not_found.
 vi.mock("server-only", () => ({}));
-/** Work the route leaves for after the answer (the founders' welcome, D-225). */
 let afterResponse: (() => unknown)[] = [];
 vi.mock("next/server", async (original) => ({ ...(await original<typeof import("next/server")>()), after: (task: () => unknown) => void afterResponse.push(task) }));
 
 type FakeUser = { id: string; email: string; email_confirmed_at: string | null } | null;
 let user: FakeUser;
-/** How the current session signed in (the JWT's amr claim): "otp" for the email code, "oauth" for Google. */
 let methods: string[];
 let db: SupabaseClient;
 let sessionDb: SupabaseClient;
 
-/** The parent's session in this browser, and the session of someone who signed in with an earlier password. */
 const PARENT = "5e55-parent";
 const STRANGER = "5e55-stranger";
 
-/** What the fake Auth server holds for the account. */
 let auth: { password: string | null; sessions: Set<string> };
 
 const b64 = (o: unknown) => Buffer.from(JSON.stringify(o)).toString("base64url");
@@ -54,50 +44,32 @@ const ATTEMPT = "7d9f3c4e-1111-4a2b-9c3d-000000000002";
 const ATTEMPT_TOKEN = generateAttemptToken();
 const LAPTOP = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/141.0 Safari/537.36";
 const PHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Mobile/15E148 Safari/604.1";
-/** The fake Auth server rejects this one as weak, like Supabase's leaked-password check. */
 const WEAK = "password123";
 
 interface World {
   createdAt?: string;
   attemptStartedAt?: string;
   pauseReadDown?: boolean;
-  /** A parent row already exists for this user. */
   existing?: boolean;
-  /** The parent read fails. */
   readDown?: boolean;
-  /** What the database function answers. */
   admission?: { status: "created"; child: string } | { status: "exists" | "busy" | "unavailable" };
-  /** Every password change fails. */
   passwordDown?: boolean;
-  /** Someone set this password for the email before its owner proved it, and signed in with it. */
   earlierPassword?: string;
-  /** The parent's session ends just after the route checks it (for example, a sign-out in another tab). */
   endsAfterCheck?: boolean;
-  /** "Secure password change" is on and the session is more than 24 hours old. */
   staleSession?: boolean;
-  /** Auth requires the current password at this password change (1 = random, 2 = chosen). */
   currentPasswordRequiredAt?: number;
-  /** A conflicting password change ends the parent's session after this route's last password change. */
   endsAfterPasswordChange?: number;
-  /** Auth fails (500) on the session check after the last password change. */
   sessionCheckDown?: boolean;
-  /** Another finish of this user holds a live claim (claim_family_finish answers busy) for this many claim calls. */
   claimHeldFor?: number;
-  /** claim_family_finish fails. */
   claimDown?: boolean;
-  /** claim_family_finish takes the claim, but its answer is lost. */
   claimAnswerLost?: boolean;
-  /** Each request waits a random few milliseconds, so parallel finishes interleave. */
   slow?: boolean;
   reportChildUnavailable?: boolean;
 }
 
-/** The finish claims the fake database holds (migration sign_in_races): user id to claim id. */
 let claims: Map<string, string>;
-/** Set when the fake create_family made the family, so a later claim answers exists. */
 let familyMade: boolean;
 
-/** Every request the route sends to Supabase, in order, with its body and Authorization header. */
 let calls: { method: string; path: string; query: string; body: unknown; auth: string | null }[];
 
 function supabase(world: World) {
@@ -117,7 +89,6 @@ function supabase(world: World) {
     if (world.slow) await new Promise((r) => setTimeout(r, Math.random() * 6));
     const json = (value: unknown, status = 200, headers: Record<string, string> = {}) =>
       new Response(JSON.stringify(value), { status, headers: { "content-type": "application/json", "x-supabase-api-version": "2024-01-01", ...headers } });
-    /** The calling session, or an error answer when Auth has ended it. */
     const caller = () => {
       const session = sessionOf(authorization);
       return session && auth.sessions.has(session) ? session : null;
@@ -129,7 +100,6 @@ function supabase(world: World) {
       return null;
     };
 
-    // The user's own requests, with the access token of their session.
     if (url.pathname === "/auth/v1/user") {
       const session = caller();
       if (!session) return ended();
@@ -153,7 +123,6 @@ function supabase(world: World) {
       auth.sessions = url.searchParams.get("scope") === "others" ? new Set([session]) : new Set();
       return new Response(null, { status: 204 });
     }
-    // Admin requests, with the secret key.
     if (url.pathname.startsWith("/auth/v1/admin/users/")) {
       if (typeof (body as { password?: unknown })?.password === "string") {
         const refused = newPassword((body as { password: string }).password);
@@ -188,7 +157,6 @@ function supabase(world: World) {
       }
       return json({ status: "claimed", childId: ID, reportOnly: false });
     }
-    // The finish claim: one step each, as the SQL functions do under their lock.
     if (url.pathname === "/rest/v1/rpc/claim_family_finish") {
       const { p_user, p_claim } = body as { p_user: string; p_claim: string };
       if (world.claimDown) return json({ code: "XX000", message: "down" }, 500);
@@ -207,7 +175,6 @@ function supabase(world: World) {
     }
     if (url.pathname === "/rest/v1/rpc/issue_sign_in_link") return json("created");
     if (url.pathname === "/rest/v1/parents") {
-      // The phone link step reads the new parent back by name; the existing-account check reads only the id.
       if (url.searchParams.get("select")?.includes("name")) {
         return json([{ name: "Priya Shah", email: "priya@family.ca", created_at: world.createdAt ?? "2026-12-07T20:00:00Z" }]);
       }
@@ -223,7 +190,6 @@ function supabase(world: World) {
   };
 
   db = createClient("https://fixture.invalid", "sb_secret_synthetic", { auth: { persistSession: false, autoRefreshToken: false }, global: { fetch } });
-  // The parent's cookies: the session of `user`, signed in with `methods`, until Auth tells the client it ended.
   let cleared = false;
   const cookies = {
     getItem: (key: string) => {
@@ -263,19 +229,14 @@ function claimReport(child: { existingChildId: string } | { firstName: string } 
   }), { params: Promise.resolve({ id: ATTEMPT }) });
 }
 
-/** The session check the route makes first: the parent's own request to Auth. */
 const WHO = "GET /auth/v1/user";
-/** Every request but the two reads that come before any write: the session check and the existing-account check. */
 const CLAIM = "POST /rest/v1/rpc/claim_family_finish";
 const RELEASE = "POST /rest/v1/rpc/release_family_finish";
-/** The sign-in link row for a phone signup (migration sign_in_races). */
 const LINK = "POST /rest/v1/rpc/issue_sign_in_link";
 const paths = () => calls.map((c) => `${c.method} ${c.path}`).filter((p) => p !== WHO && p !== "GET /rest/v1/parents" && p !== CLAIM && p !== RELEASE);
 const passwordsSet = () => calls.filter((c) => c.method === "PUT" && (c.body as { password?: unknown } | null)?.password !== undefined).map((c) => (c.body as { password: string }).password);
-/** The parent changes the password through their own session, so Auth keeps that session and ends every other one. */
 const OWN_PASSWORD = "PUT /auth/v1/user";
 const FAMILY = "POST /rest/v1/rpc/create_family";
-/** True when Auth still knows the parent's session: their next request in this browser is signed in. */
 const parentSignedIn = () => auth.sessions.has(PARENT);
 
 beforeEach(() => {
@@ -335,7 +296,6 @@ describe("a password set before the email was proved never reaches a family acco
     expect(random.length).toBeGreaterThanOrEqual(32);
     expect(own).toBe("a-long-password");
     expect(auth.password).toBe("a-long-password");
-    // Both changes go through the parent's own session, the one in their cookies.
     expect(calls.filter((c) => `${c.method} ${c.path}` === OWN_PASSWORD).map((c) => c.auth)).toEqual([`Bearer ${accessToken()}`, `Bearer ${accessToken()}`]);
     expect(calls.find((c) => c.path === "/rest/v1/rpc/create_family")?.body).toMatchObject({
       p_parent: ID, p_phone: "+16045550123", p_email: "priya@family.ca", p_name: "Priya Shah", p_postal: null, p_child_name: "Asha", p_child_grade: 4, p_child_province: "BC",
@@ -357,7 +317,6 @@ describe("a password set before the email was proved never reaches a family acco
     expect(res.status).toBe(200);
     expect(auth.sessions.has(STRANGER)).toBe(false);
     expect(parentSignedIn()).toBe(true);
-    // The family row comes only after the other session ended.
     const familyAt = calls.findIndex((c) => c.path === "/rest/v1/rpc/create_family");
     const firstChange = calls.findIndex((c) => (c.body as { password?: unknown } | null)?.password !== undefined);
     expect(firstChange).toBeGreaterThanOrEqual(0);
@@ -435,9 +394,6 @@ describe("a parent whose first finish failed (2026-10-12, #82)", () => {
     expect(paths()).not.toContain(FAMILY);
   });
 
-  // Before the fix, an admin password change ended the parent's own session too, and the request failed: the account
-  // had a password nobody knows, no session and no family. The parent signs in again with an emailed code, then
-  // submits the form again.
   it("finishes after a new email code sign-in, with the password they choose, and stays signed in", async () => {
     supabase({});
     auth.password = "random-password-nobody-knows";
@@ -564,7 +520,6 @@ describe("finishing on a phone (#63)", () => {
     vi.unstubAllGlobals();
     expect(await res.json()).toEqual({ ok: true, linkSent: true });
     expect(calls.find((c) => c.path === "/rest/v1/rpc/create_family")?.body).toMatchObject({ p_postal: null, p_child_name: "Asha" });
-    // Only the password that nobody knows was set: the stranger's is gone and the parent stays signed in.
     expect(passwordsSet()).toHaveLength(1);
     expect(auth.password).not.toBe("strangers-password");
     expect(parentSignedIn()).toBe(true);
@@ -648,8 +603,6 @@ describe("the founders' welcome (D-225)", () => {
   });
 });
 
-// Two tabs that finish the same signup at once (docs/state-machines.md, item 12). Before the claim, both changed the
-// password; the tab that lost create_family's race answered "existing" with its password change already done.
 describe("one finish at a time for a user (migration sign_in_races)", () => {
   const claimFirst = () => {
     const at = (p: string) => calls.findIndex((c) => `${c.method} ${c.path}` === p);
@@ -663,7 +616,6 @@ describe("one finish at a time for a user (migration sign_in_races)", () => {
     expect(answers).toContainEqual({ ok: true, linkSent: false });
     expect(answers).toContainEqual({ ok: true, existing: true });
     const winner = answers[0].existing ? "tab-two-password" : "tab-one-password";
-    // One random password, then the winner's: the other tab never changed it.
     expect(passwordsSet()).toHaveLength(2);
     expect(passwordsSet()[1]).toBe(winner);
     expect(auth.password).toBe(winner);

@@ -1,4 +1,3 @@
-// Root runs after review. Disposable local PostgreSQL only. No inference or hosted address is accepted.
 const { Client } = require('pg');
 const { readFileSync } = require('node:fs');
 const { createHash } = require('node:crypto');

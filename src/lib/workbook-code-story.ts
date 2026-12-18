@@ -1,11 +1,3 @@
-/**
- * A story's numbers and its question are code's (Codex at e6d79b6a, B1, P0, redesigned fail-closed). Code writes every
- * story's text: a step template, a planned item, or a code wording of the item's operation. The writer may choose the
- * person and the thing from the lists code offers; every other word stays code's. So a story prints exactly code's text
- * with only its names, things and pronouns changed (`storyKey`), and the item check and the book check refuse anything
- * else: "It puts 800 leaves in a jar" never replaces code's "It gives away 800 leaves". The take-away verbs then only
- * have to hold for code's own fixed frames, which a test enumerates.
- */
 import { bcStepProgressions } from "@/lib/workbook-curriculum";
 import type { QuestionPackage } from "@/lib/question-package";
 import { PEOPLE, printedMinus, THINGS } from "@/lib/workbook-wording";
@@ -25,7 +17,6 @@ function wordLists() {
   return lists;
 }
 
-/** A story's text with its person, thing and pronouns taken out, and its numbers as one form ("10 000" is 10000). */
 export function storyKey(text: string): string {
   const { names, things } = wordLists();
   return text.replace(/(\d)[   ](?=\d{3}\b)/g, "$1").replace(/[−–]/g, "-")
@@ -33,21 +24,14 @@ export function storyKey(text: string): string {
     .toLowerCase().replace(/\s+/g, " ").trim();
 }
 
-/** Whether a printed story is code's text with only its person, thing and pronouns changed. */
 export const sameStory = (printed: string, code: string): boolean => storyKey(printed) === storyKey(code);
 
-/** A story with numbers: a person or a named thing, and a digit. */
 export function isNumberStory(text: string): boolean {
   if (!/\d/.test(text)) return false;
   const { names, things } = wordLists();
   return new RegExp(names.source).test(text) || new RegExp(things.source, "i").test(text);
 }
 
-/**
- * Why a printed story is not code's, or null (Savar, 2026-11-04, B1 final): the writer edits no story text, so a number
- * story prints code's text character for character, its plan's or code's wording of its operation; with neither it fails.
- * Nothing is exempt.
- */
 export function codeStoryProblem(p: QuestionPackage, codeText: string | null | undefined): string | null {
   if (!isNumberStory(p.text)) return null;
   if (codeText && p.text === printedMinus(codeText)) return null;

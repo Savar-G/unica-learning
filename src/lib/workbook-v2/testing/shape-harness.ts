@@ -1,5 +1,3 @@
-// One harness for every shape (docs/workbook-v2-engine.md, "Adding a shape"). It compares a shape with the independent
-// facts of its registration, on questions that the production builder makes. Evidence that is missing is a failure.
 import vm from "node:vm";
 import fc from "fast-check";
 import type { TemplateLibrary } from "../bank/snapshot";
@@ -20,14 +18,11 @@ import { fingerprintProblem } from "./shape-fingerprints";
 import { isInside, printedProblem, registryProblems, type LargeSpace, type Limits, type Printed, type Rows, type ShapeRegistration } from "./shape-registration";
 import { canPrint, stepProblems } from "./shape-steps";
 
-/** How many production seeds each registered shape gets. */
 export const SEEDS = 1000;
-/** The seed of fast-check, so that every run uses the same limits and a failure can be repeated. */
 export const SAMPLE_SEED = 236;
 const ARBITRARY_LIMITS = 120;
 const TIME_LIMIT_MS = 2000;
 const MAX_REACH = 1000;
-/** A shape that gives few different questions makes the build try again and again. */
 const MAX_QUESTIONS = 20_000;
 
 export const CHECKS = [
@@ -41,7 +36,6 @@ export interface ShapeReport {
   shape: string;
   version: number;
   failures: { check: Check; message: string }[];
-  /** What the checks used. `spaces` are the limits that some question meets. */
   evidence: { seeds: number; limits: number; spaces: number; questions: number };
   durationMs: number;
 }
@@ -49,17 +43,12 @@ export interface ShapeReport {
 export interface HarnessOptions {
   fingerprints: unknown;
   templates?: TemplateLibrary;
-  /** Optional test fixture for reading rows whose full answer cannot fit the production templates. */
   diagnosticReadback?: PageTemplate;
-  /** How many limits fast-check makes. Only a test of the harness itself asks for fewer. */
   madeLimits?: number;
-  /** How long the limits of a registration may take to make. */
   timeLimitMs?: number;
-  /** How many questions the harness may ask for. */
   maxQuestions?: number;
 }
 
-/** Where the limits of a registration are made: a run there can be stopped after some time. */
 const CONTEXT = vm.createContext({});
 
 function makeLimits(
@@ -78,15 +67,13 @@ function makeLimits(
 const SIDES: readonly Side[] = ["front", "back"];
 const keyOf = (rows: Rows): string => rows.join("\n");
 const show = (rows: Rows): string => JSON.stringify(rows);
+export const hasExplicitUnitCoefficient = (rows: Rows): boolean =>
+  rows.some(row => /(^|[^\d./])[+−-]?1[a-z]/.test(row));
 
-/** All that the checks know about one question. */
 interface Inspected { question: unknown; rows: Rows; printed: Printed; answer: string; steps: string; score: number; needs: Needs; form: string }
-/** One question of a listed space: what the reader says of it, and the question of the shape if it has one. */
 interface Listed { rows: Rows; printed: Printed; asked: Inspected | null }
-/** All that the checks know about one set of limits. */
 interface Space { limits: Limits; json: string; count: number; easiest: number; hardest: number; widths: Readonly<Record<string, number>>; needs: Needs }
 
-/** What the layout printed, cached inside one harness run only. */
 function layoutRows(template: PageTemplate, face: Face, answer: Answer, cache: WeakMap<PageTemplate, Map<string, Rows>>): Rows {
   const known = cache.get(template) ?? new Map<string, Rows>();
   cache.set(template, known);
@@ -101,9 +88,7 @@ function layoutRows(template: PageTemplate, face: Face, answer: Answer, cache: W
 
 class Harness {
   readonly failures = new Map<Check, string>();
-  /** The seeds of the form that the build makes. */
   seeds = 0;
-  /** Every question that the harness asked for. */
   private calls = 0;
   private widthNames: string[] | null = null;
   readonly inspected = new Map<string, Inspected | null>();
@@ -115,7 +100,6 @@ class Harness {
   private readonly fit: FitChecks;
   private every: Listed[] | null = null;
   readonly shape: Shape;
-  /** The shape as the build gets it: its `generate` checks each question. */
   readonly watched: Shape;
 
   constructor(shape: Shape, readonly reg: ShapeRegistration, readonly wantedSeeds: number, readonly options: HarnessOptions) {
@@ -126,7 +110,6 @@ class Harness {
 
   get templates(): PageTemplate[] { return [...(this.options.templates ?? LAYOUTS).values()]; }
 
-  /** The first failure of each check is kept. */
   tell(check: Check, detail: string): null {
     if (!this.failures.has(check)) this.failures.set(check, `[${this.shape.id}] ${check}: ${detail} (fast-check seed ${SAMPLE_SEED})`);
     return null;
@@ -140,7 +123,6 @@ class Harness {
     }
   }
 
-  /** What the independent reader says of rows. */
   private read(rows: Rows): Printed | null {
     const printed = this.reg.read(rows);
     const problem = printed && printedProblem(this.reg, printed, this.widthNames ??= Object.keys(printed.widths));
@@ -148,7 +130,6 @@ class Harness {
     return printed;
   }
 
-  /** The rows that the real layout prints for a question. */
   private print(question: unknown, answer: Answer): { rows: Rows; needs: Needs; kind: Face["kind"]; form: string } {
     const face = this.shape.face(question);
     const { kind } = face;
@@ -160,7 +141,6 @@ class Harness {
     return { rows: layoutRows(template, face, answer, this.printedCache), needs: asked.needs, kind, form: asked.form };
   }
 
-  /** Everything about a question that no limits decide. Each question is inspected once. */
   private inspect(question: unknown): Inspected | null {
     const key = canonicalJson(question);
     const known = this.inspected.get(key);
@@ -180,6 +160,7 @@ class Harness {
     if (malformed) this.tell("answer-form", `${at}: ${answerJson} is no answer of the kind "${shape.answerKind}": it ${malformed}`);
     const { rows, needs, kind, form } = this.print(question, answer);
     if (!canPrint(rows)) this.tell("printed", `${at}: the fonts cannot print ${show(rows)}`);
+    if (hasExplicitUnitCoefficient(rows)) this.tell("printed", `${at}: omit the explicit unit coefficient in ${show(rows)}`);
     const printed = this.read(rows);
     if (!printed) return this.tell("printed", `${at}: the independent reader finds no question in ${show(rows)}`);
     const read = canonicalJson(printed.answer);
@@ -193,7 +174,6 @@ class Harness {
     return { question, rows, printed, answer: answerJson, steps: canonicalJson(steps), score, needs, form };
   }
 
-  /** The question that rows print, by the shape. */
   ask(rows: Rows): Inspected | null {
     const key = keyOf(rows);
     const known = this.byRows.get(key);
@@ -207,7 +187,6 @@ class Harness {
     return asked;
   }
 
-  /** The question of an item, with its answer compared. */
   private itemOf({ question, answer }: Item<unknown>, at: () => string): Inspected | null {
     const found = this.inspect(question);
     if (!isPlain({ question, answer })) this.tell("plain", `${at()} gave ${canonicalJson(question)}, which holds a value that is not plain data`);
@@ -215,7 +194,6 @@ class Harness {
     return found;
   }
 
-  /** Every question that the harness asks of `generate` comes through here. Only seeds of the form of the build count. */
   generate(limits: Limits, seed: string, counts = true): Item<unknown> {
     const at = () => `generate(${canonicalJson(limits)}, "${seed}")`;
     const first = this.shape.generate(limits, seed);
@@ -237,7 +215,6 @@ class Harness {
     return first;
   }
 
-  /** The independent facts of some limits; null when no question meets them. */
   spaceOf(limits: Limits): Space | null {
     const seen = this.seen.get(limits);
     if (seen !== undefined) return seen;
@@ -287,7 +264,6 @@ class Harness {
     if (small) this.tell("worst-case", `worstCase(${json}) needs ${capacity[small[0]]} ${small[0]} and the widest question needs ${small[1]}`);
   }
 
-  /** Limits that the registration names, then limits that fast-check makes inside a time limit. */
   sampleLimits(): { named: readonly Limits[]; made: readonly Limits[] } {
     const { reg } = this;
     const named = [...new Map([...reg.cases, ...reg.smallSpaces, ...reg.witnesses].map((c) => [canonicalJson(c.limits), c.limits])).values()];
@@ -315,7 +291,6 @@ class Harness {
     return spaces;
   }
 
-  /** The list of a shape has each question inside the limits one time, and no other. */
   private checkList({ limits, json, count }: Space): void {
     if (!this.shape.list) {
       if (this.shape.orderedRuns && !this.shape.space) this.tell("list", "a shape with rows in order has neither a list nor an indexed space");
@@ -333,13 +308,11 @@ class Harness {
     if (new Set(all.map((question) => questionKey(this.shape, question))).size < all.length) this.tell("list", `the list of ${json} has two questions with one identity`);
   }
 
-  /** A row in order: each question is the one that the registration says comes after the question before it. */
   orderedProblem(rows: readonly Rows[], limits: Limits): string | null {
     const wrong = rows.slice(1).findIndex((row, i) => keyOf(row) !== keyOf(this.reg.ordered?.next(rows[i], limits) ?? []));
     return wrong < 0 ? null : `has ${show(rows[wrong + 1])} after ${show(rows[wrong])}`;
   }
 
-  /** Every run that a row can be, for some lengths. The builder chooses among them. */
   private checkOrderedRow({ limits, json, count }: Space): void {
     const asked = this.reg.ordered?.asked(limits) ?? false;
     const lengths = this.reg.ordered?.lengths?.(count, limits) ?? [1, Math.min(2, count), Math.ceil(count / 2), count];
@@ -363,13 +336,11 @@ class Harness {
     }
   }
 
-  /** A swapped form is a question of the shape with the same answer, and its own swapped form is the first question. */
   private checkSwapped({ limits, json }: Space, index: number): void {
     const { shape, reg } = this;
     if (!shape.swapped !== !reg.swapped) this.tell("swapped", `the shape ${shape.swapped ? "has" : "has no"} swapped forms and the registration says the other`);
     if (!shape.swapped || !reg.swapped) return;
     if (!this.every) return void this.tell("swapped", "a shape with swapped forms must register a listed space");
-    // The limits decide only whether the swapped form is inside, so a few questions of each space are enough after the first.
     const questions = this.every.map((q) => q.asked).filter((q) => q !== null);
     for (const q of index === 0 ? questions : questions.slice(index % 7).filter((_, i) => i % 7 === 0)) {
       const at = `the swapped form of ${show(q.rows)} in ${json}`;
@@ -392,7 +363,6 @@ class Harness {
     if (this.shape.count(limits) !== 0) this.tell("count", `no question meets ${canonicalJson(limits)} and the count is ${this.shape.count(limits)}`);
   }
 
-  /** The count and the hardest score never go down when limits grow, and the easiest score never goes up. */
   private checkWidening(spaces: readonly Space[]): void {
     const sizes = spaces.map(({ limits }) => ({ limits, count: this.shape.count(limits), ...this.shape.difficultyRange(limits) }));
     sizes.slice(1).forEach((one, i) => {
@@ -405,7 +375,6 @@ class Harness {
     });
   }
 
-  /** Lists the space and proves that the rules tell inside from outside. */
   prepare(): void {
     const { space, witnesses, limits: rules } = this.reg;
     const listed = Array.isArray(space) ? (space as readonly Rows[]) : (space as LargeSpace).listed;
@@ -455,7 +424,6 @@ class Harness {
     }
   }
 
-  /** Named rows that print no question, and broken copies of good rows: the reader and the shape must agree on each. */
   checkRefusedRows(): void {
     const good = [...this.reg.examples.map((e) => e.rows), ...this.reg.smallSpaces.flatMap((s) => s.questions)].slice(0, 12);
     const accepted = this.reg.refusedRows.find(({ rows }) => this.reg.read(rows) !== null);
@@ -470,7 +438,6 @@ class Harness {
     }
   }
 
-  /** Each small space: the list of the shape, of the registration and of the rules must be the same questions. */
   checkSmallSpaces(): void {
     for (const { name, limits, questions } of this.reg.smallSpaces) {
       const wanted = new Set(questions.map(keyOf));
@@ -492,19 +459,15 @@ class Harness {
     }
   }
 
-  /** One book from the production builder: each template that fits, both sides, every place. */
   checkBook(spaces: readonly Space[]): void {
     const largest = [...new Set(spaces)].sort((a, b) => b.count - a.count);
-    // A test of the harness itself uses few seeds, and then its book holds only the largest spaces.
     const used = this.wantedSeeds < SEEDS ? largest.slice(0, 2 * Math.max(1, Math.ceil(this.wantedSeeds / 16))) : largest;
-    // The templates of some limits are found one time, for the book and for the check that it fills them.
     const fitting = new Map(largest.map((space) => [space, this.templates.filter((t) => this.fit.fitsRow(t, space))] as const));
     const withTemplates = (space: Space) => ({
       limits: space.limits, count: space.count,
       rowCapacity: this.reg.ordered?.capacity?.(space.limits), fitting: fitting.get(space) ?? [],
     });
     const bookSpaces = used.map(withTemplates);
-    // Use only real templates for books, including when a row was read on the diagnostic fixture.
     const printable = this.options.diagnosticReadback ? bookSpaces.filter((space) => space.fitting.length) : bookSpaces;
     if (!printable.length) return void this.tell("book", "no registered limits fit a production template");
     const { input, limitsOf } = sampleBook(this.shape.id, printable, this.wantedSeeds);
@@ -533,7 +496,6 @@ class Harness {
     }
   }
 
-  /** A book of a small space asks for few questions, so seeds of the same form fill the number. */
   fillSeeds(spaces: readonly Space[]): void {
     for (let i = 0; this.seeds < this.wantedSeeds && spaces.length > 0; i++) this.generate(spaces[i % spaces.length].limits, itemSeed(seedFrom("child", "more", i), SIDES[i % 2], "row", i % 8, 0));
     const different = new Set(spaces).size;
@@ -541,7 +503,6 @@ class Harness {
   }
 }
 
-/** All checks with a given number of seeds. Only a test of the harness itself calls this. */
 export function runChecks(shape: Shape, registration: ShapeRegistration, seeds: number, options: HarnessOptions): ShapeReport {
   const started = performance.now();
   const h = new Harness(shape, registration, seeds, { ...options, templates: options.templates ?? registration.templates });
@@ -566,10 +527,8 @@ export function runChecks(shape: Shape, registration: ShapeRegistration, seeds: 
   };
 }
 
-/** Every check of one shape. */
 export const checkShape = (shape: Shape, registration: ShapeRegistration, options: HarnessOptions): ShapeReport => runChecks(shape, registration, SEEDS, options);
 
-/** The whole library: the registry, then each shape with its registration. */
 export function checkShapes(shapes: ShapeLibrary, registrations: readonly ShapeRegistration[], options: HarnessOptions): { problems: string[]; reports: ShapeReport[] } {
   const reports = registrations.flatMap((r) => { const shape = shapes.get(r.id); return shape ? [checkShape(shape, r, options)] : []; });
   return { problems: registryProblems(shapes, registrations), reports };

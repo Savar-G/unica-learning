@@ -115,9 +115,6 @@ function drawForm({ inside, middle, last }: Form): Notation {
 const arithmetic = (text: string) => text.replace(/\(([^()]+)\)\^2/g, "($1)×($1)")
   .replace(/([a-z])\^2/g, "$1×$1").replace(/([0-9a-z)])(?=[a-z(])/g, "$1×");
 
-/** The discriminant recovers the offsets independently of the divisor
- * search. Degree at most two in each letter lets a 3×3 exact grid prove
- * that putting the factors back gives the printed expression. */
 function readAnswer(expression: string): Answer | null {
   const form = readForm(expression);
   if (!form) return null;
@@ -166,8 +163,6 @@ export const factorSubstitution: Shape<Limits, Question> = {
       const form = readForm(expression)!;
       const [a, b] = factorOffsets(form)!;
       const [first, second] = form.inside;
-      // A non-square trinomial needs two offsets. Substituting a literal
-      // offset and extracting new content add steps after recognizing it.
       const offsetSearch = !form.middle ? 2 : a === b ? 0 : 10;
       const extractsContent = [a, b].some(offset => {
         const factor = putBack(form, offset);

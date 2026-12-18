@@ -114,7 +114,6 @@ describe("normalisers", () => {
     expect(normalizeProseText("  Write 'yes'  ")).toBe(normalizeProseText("write 'yes'"));
     expect(normalizeProseText("Draw a box!")).toBe(normalizeProseText("Draw a box."));
     expect(normalizeProseText("Draw a box?")).toBe(normalizeProseText("Draw a box"));
-    // A raised digit is not a plain digit: "2 cubed" must not read as "23".
     expect(normalizeProseText("Evaluate 2\u00B3.")).not.toBe(normalizeProseText("Evaluate 23."));
     expect(normalizeProseText("Evaluate 2\u00B3.")).toBe(normalizeProseText("evaluate 2^3"));
     expect(normalizeProseText("Measure 3.5 cm.")).not.toBe(normalizeProseText("Measure 35 cm."));
@@ -148,7 +147,6 @@ describe("normalisers", () => {
     expect(normalizeNotationText("\\frac{1}{2x}")).toBe("((1)/(2x))");
     expect(normalizeNotationText("(x)")).not.toBe(normalizeNotationText("x"));
 
-    // Mixed numbers must stay distinct from whole-number fractions, while operator spaces collapse.
     expect(normalizeNotationText("2 1/2")).toBe("2 1/2");
     expect(normalizeNotationText("2  1/2")).toBe("2 1/2");
     expect(normalizeNotationText("2 1/2")).not.toBe(normalizeNotationText("21/2"));
@@ -232,7 +230,6 @@ describe("normalisers", () => {
       }),
       { numRuns: 1000 },
     );
-    // Inserting whitespace between two letters or digits must never compare equal to no whitespace.
     const arbAlnum = fc.constantFrom(..."0123456789abcxyzXYZ");
     const arbSpaces = fc.string({ unit: fc.constantFrom(" ", "\t"), minLength: 1, maxLength: 3 });
     fc.assert(
@@ -419,7 +416,6 @@ describe("compareRecords", () => {
       kind: "value",
     });
 
-    // Equivalent notation in printed compares equal
     const c = makePage();
     const d = makePage();
     c.sections[0].items[0].printed = "12 + 5 =";
@@ -635,7 +631,6 @@ describe("compareRecords", () => {
   });
 
   it("reports sentinel versus empty or absent on scaffolds, examples, topic.number, and response unit", () => {
-    // 1. scaffolds: not_stated vs [], unclear vs []
     const sa1 = makePage();
     const sb1 = makePage();
     sa1.sections[0].scaffolds = NOT_STATED;
@@ -658,7 +653,6 @@ describe("compareRecords", () => {
       kind: "one_unclear",
     });
 
-    // 2. examples: not_stated vs [], unclear vs []
     const ea1 = makePage({ examples: NOT_STATED });
     const eb1 = makePage({ examples: [] });
     expect(compareRecords(ea1, eb1)).toContainEqual({
@@ -677,7 +671,6 @@ describe("compareRecords", () => {
       kind: "one_unclear",
     });
 
-    // 3. topic.number: absent vs not_stated, absent vs unclear
     const ta1 = makePage({ topic: { title: "Adding Numbers" } });
     const tb1 = makePage({ topic: { title: "Adding Numbers", number: NOT_STATED } });
     expect(compareRecords(ta1, tb1)).toContainEqual({
@@ -696,7 +689,6 @@ describe("compareRecords", () => {
       kind: "one_unclear",
     });
 
-    // 4. response unit: absent vs not_stated, absent vs unclear, concrete vs not_stated
     const ua1 = makePage();
     const ub1 = makePage();
     ub1.sections[0].items[0].responses[0].unit = NOT_STATED;
@@ -777,7 +769,6 @@ describe("compareRecords", () => {
     expect(compareRecords(a, b)).toEqual([]);
     expect(needsPersonRead(a)).toBe(true);
 
-    // Step or mark present for only one reader is once_read
     const c = makePage({
       examples: [
         {
@@ -864,7 +855,6 @@ describe("answer sources, scaffold lists, once-read places, empty answers, and u
     const b = onlyOneItem([{ ...second, applies_to: "all" }, { ...first, applies_to: [1] }]);
     expect(compareRecords(a, b)).toEqual([]);
 
-    // Prose fields compare with the prose normalisation, also when the scaffolds are paired.
     const helpA = onlyOneItem([
       { kind: "helper_digit", applies_to: "all", description: "Carry the ones." },
       { kind: "helper_digit", applies_to: "all", description: "Carry the tens." },
@@ -915,7 +905,6 @@ describe("answer sources, scaffold lists, once-read places, empty answers, and u
   it("lists empty answer places of the final record with both readers' answers", () => {
     const a = makePage();
     const b = makePage();
-    // Code cannot compute a notation item, so its empty answer place stays empty.
     for (const page of [a, b]) {
       page.sections[0].items[1].expr = { kind: "notation", latex: "x + 6 = 26" };
     }
@@ -926,7 +915,6 @@ describe("answer sources, scaffold lists, once-read places, empty answers, and u
     ]);
     expect(classifyComparison(b, a).empty_answer).toEqual([]);
 
-    // A computable item: code writes the answer, as reference:check does, so it is not empty.
     const c = makePage();
     c.sections[0].items[0].responses[0] = { position: "after_equals", cue: null, answer: null, answer_source: "unchecked" };
     expect(classifyComparison(c, b).empty_answer).toEqual([]);
@@ -968,7 +956,6 @@ describe("sections that have another number in each reading", () => {
     expect(diffs.filter((d) => d.kind === "once_read").map((d) => d.path)).toEqual(
       expect.arrayContaining(["sections[0]", "sections[b:1]"]),
     );
-    // The tick box of the paired section is no answer, although reader B's section 1 has a box there.
     expect(diffs.map((d) => d.path)).toContain("sections[1].items[n=1].responses[1].answer");
     expect(findAnswerDisagreements(diffs, { a, b })).not.toContain("sections[1].items[n=1].responses[1].answer");
 
@@ -986,7 +973,6 @@ describe("decideStatus", () => {
       decideStatus({ hasA: true, hasB: true, familyA: "claude", familyB: "codex", diffs: [] }),
     ).toBe("double_read");
 
-    // A value that both readers mark unclear, or an empty answer place, is not a double read
     for (const kind of ["both_unclear", "empty_answer"] as const) {
       expect(
         decideStatus({
@@ -999,12 +985,10 @@ describe("decideStatus", () => {
       ).toBe("machine_read");
     }
 
-    // same family -> machine_read
     expect(
       decideStatus({ hasA: true, hasB: true, familyA: "claude", familyB: "claude", diffs: [] }),
     ).toBe("machine_read");
 
-    // unknown family -> machine_read with clear reason
     for (const [familyA, familyB] of [
       ["codex", "invented-reader"],
       ["invented-reader", "claude"],
@@ -1016,12 +1000,10 @@ describe("decideStatus", () => {
       ).toEqual({ status: "machine_read", stopReasons: ["same or unknown model family"] });
     }
 
-    // single reader -> machine_read
     expect(
       decideStatus({ hasA: true, hasB: false, familyA: "claude", familyB: null, diffs: [] }),
     ).toBe("machine_read");
 
-    // one_unclear or once_read -> machine_read
     expect(
       decideStatus({
         hasA: true,
@@ -1041,7 +1023,6 @@ describe("decideStatus", () => {
       }),
     ).toBe("machine_read");
 
-    // wording differences do not block double_read
     expect(
       decideStatus({
         hasA: true,
@@ -1077,7 +1058,6 @@ describe("worked-example step alignment and wording differences", () => {
   }
 
   it("aligns worked-example steps by normalized printed text across equal lists, middle merge, extra start, extra end, marks, and fully different lists", () => {
-    // 1. Equal lists (under notation normalization) -> zero diffs
     const eqA = pageWithExample([
       { n: 1, shows: "setup", printed: "\\frac{1}{2} + \\frac{1}{3}" },
       { n: 2, shows: "answer", printed: "\\frac{5}{6}" },
@@ -1088,7 +1068,6 @@ describe("worked-example step alignment and wording differences", () => {
     ]);
     expect(compareRecords(eqA, eqB)).toEqual([]);
 
-    // 2. One merged step in the middle: later steps pair with zero diffs and marks follow shifted steps
     const mergeA = pageWithExample(
       [
         { n: 1, shows: "setup", printed: "1/2 + 1/3" },
@@ -1128,7 +1107,6 @@ describe("worked-example step alignment and wording differences", () => {
       },
     ]);
 
-    // 3. Extra step at the start (reader B has an extra step 1; reader B's steps 2 and 3 align with A's 1 and 2)
     const startA = pageWithExample(
       [
         { n: 1, shows: "subtract", printed: "2x = 6" },
@@ -1159,7 +1137,6 @@ describe("worked-example step alignment and wording differences", () => {
       },
     ]);
 
-    // Extra step at the start on reader A
     const startRev = classifyComparison(startB, startA);
     expect(startRev.differences).toEqual([]);
     expect(startRev.once_read).toEqual([
@@ -1173,7 +1150,6 @@ describe("worked-example step alignment and wording differences", () => {
       },
     ]);
 
-    // 4. Extra step at the end (reader B has an extra step 2, plus a mark on that unpaired step)
     const endA = pageWithExample([{ n: 1, shows: "setup", printed: "2x = 6" }], []);
     const endB = pageWithExample(
       [
@@ -1204,7 +1180,6 @@ describe("worked-example step alignment and wording differences", () => {
       },
     ]);
 
-    // 5. Fully different step lists pair in order up to the shorter side and report extras as once_read
     const diffA = pageWithExample([
       { n: 1, shows: "setup", printed: "3x = 9" },
       { n: 2, shows: "answer", printed: "x = 3" },
@@ -1324,7 +1299,6 @@ describe("worked-example step alignment and wording differences", () => {
       }),
     ).toBe("double_read");
 
-    // Printed-text fields and known decimal places stay blocking ("value")
     const blockA = structuredClone(a);
     const blockB = structuredClone(b);
     if (Array.isArray(blockB.examples)) {
@@ -1361,7 +1335,6 @@ describe("worked-example step alignment and wording differences", () => {
       "sections[0].scaffolds[8].template",
     ]);
 
-    // One-sided wording field stays once_read; wording vs unclear stays one_unclear
     const edgeA = makePage();
     const edgeB = makePage();
     edgeA.sections[0].items[0].expr = { kind: "notation", latex: "x = 2", figure: "Number line" };
@@ -1443,7 +1416,6 @@ describe("worked-example step alignment and wording differences", () => {
         diffs: [...compareRecords(a, b), ...classifyComparison(a, b).empty_answer],
       });
 
-    // Probe 1a: different numbers in wording fields are blocking value diffs
     const numA = makePage();
     const numB = makePage();
     numA.sections[0].scaffolds = [{ kind: "helper_digit", applies_to: [1], description: "Small 1 above the tens digit" }];
@@ -1458,7 +1430,6 @@ describe("worked-example step alignment and wording differences", () => {
     ]);
     expect(statusOf(numA, numB)).toBe("machine_read");
 
-    // Decimals and reordered numbers in wording fields are also blocking
     const decA = makePage();
     const decB = makePage();
     decA.sections[0].items[0].expr = { kind: "notation", latex: "x = 1", figure: "Bar of length 1.5 and 2" };
@@ -1472,7 +1443,6 @@ describe("worked-example step alignment and wording differences", () => {
       },
     ]);
 
-    // Probe 1b: different math symbols in a wording field block double_read
     const opA = makePage();
     const opB = makePage();
     opA.sections[0].scaffolds = [{ kind: "partial_working", applies_to: [1], description: "The first line shows 2 + 3" }];
@@ -1487,7 +1457,6 @@ describe("worked-example step alignment and wording differences", () => {
     ]);
     expect(statusOf(opA, opB)).toBe("machine_read");
 
-    // Symbol mismatches across the full symbol set and symbol order are blocking; equivalent forms stay wording
     const blockSymbolPairs: Array<[string, string]> = [
       ["Line shows 6 \u00F7 2", "Line shows 6 / 2"],
       ["Shows a < b", "Shows a \u2264 b"],
@@ -1529,7 +1498,6 @@ describe("worked-example step alignment and wording differences", () => {
       expect(statusOf(sa, sb), `${descA} vs ${descB}`).toBe("double_read");
     }
 
-    // Probe 1c: arrow scaffold from/to are blocking prose (even when reworded in opposite direction)
     const arrowA = makePage();
     const arrowB = makePage();
     arrowA.sections[0].scaffolds = [{ kind: "arrow", applies_to: [1], from: "left box", to: "right box" }];
@@ -1540,14 +1508,12 @@ describe("worked-example step alignment and wording differences", () => {
     ]);
     expect(statusOf(arrowA, arrowB)).toBe("machine_read");
 
-    // Equal from and to on both readers agree
     const sameEndA = makePage();
     const sameEndB = makePage();
     sameEndA.sections[0].scaffolds = [{ kind: "arrow", applies_to: [1], from: "tens", to: "tens" }];
     sameEndB.sections[0].scaffolds = [{ kind: "arrow", applies_to: [1], from: "tens", to: "tens" }];
     expect(compareRecords(sameEndA, sameEndB)).toEqual([]);
 
-    // Probe 1d: worked-example mark of kind arrow blocks on differing description (even with no numbers)
     const arrowMarkA = pageWithExample(
       [{ n: 1, shows: "setup", printed: "2 + 3 = 5" }],
       [{ kind: "arrow", step: 1, description: "Points from left box to right box" }],
@@ -1566,7 +1532,6 @@ describe("worked-example step alignment and wording differences", () => {
     ]);
     expect(statusOf(arrowMarkA, arrowMarkB)).toBe("machine_read");
 
-    // Probe 1e: fractional place names in answer_boxes.places are blocking value diffs
     for (const [placesA, placesB] of [
       [["tenths"], ["hundredths"]],
       [["tenth place"], ["thousandths digit"]],
@@ -1576,7 +1541,6 @@ describe("worked-example step alignment and wording differences", () => {
       const placeB = makePage();
       placeA.sections[0].scaffolds = [{ kind: "answer_boxes", applies_to: [1], places: [...placesA] }];
       placeB.sections[0].scaffolds = [{ kind: "answer_boxes", applies_to: [1], places: [...placesB] }];
-      // (The place of the answer differs too; see "never pairs two entries" in compare-batch.test.ts.)
       const scaffoldDiffs = compareRecords(placeA, placeB).filter((d) => d.path.includes("scaffolds"));
       expect(scaffoldDiffs, `${placesA[0]} vs ${placesB[0]}`).toEqual([
         {
@@ -1591,7 +1555,6 @@ describe("worked-example step alignment and wording differences", () => {
   });
 
   it("carries the insertion index on once-read B steps, keeps marks on unmatched B steps unmatched, and prefers matching shows on repeated printed text", () => {
-    // Middle B step insertion index + mark on unmatched B step must not match A's mark on the same step number
     const midA = pageWithExample(
       [
         { n: 1, shows: "setup", printed: "2 + 3" },
@@ -1638,7 +1601,6 @@ describe("worked-example step alignment and wording differences", () => {
       },
     ]);
 
-    // B-only mark on a shifted step carries reader A's mapped step number in the reported entry
     const shiftedA = pageWithExample(
       [
         { n: 1, shows: "other", shows_other: "Given line", printed: "2x + 1 = 7" },
@@ -1675,7 +1637,6 @@ describe("worked-example step alignment and wording differences", () => {
       },
     ]);
 
-    // Anchors with repeated printed text prefer the pairing where `shows` agrees too
     const repA = pageWithExample([
       { n: 1, shows: "setup", printed: "2 + 3" },
       { n: 2, shows: "answer", printed: "5" },
@@ -1691,7 +1652,6 @@ describe("worked-example step alignment and wording differences", () => {
       { path: "examples[0].steps[n=1].printed", a: "2 + 3", b: "5", kind: "value" },
     ]);
 
-    // Repeated printed text with an inserted partial_sum before the answer
     const repInsB = pageWithExample([
       { n: 1, shows: "setup", printed: "2 + 3" },
       { n: 2, shows: "partial_sum", printed: "5" },
@@ -1744,9 +1704,6 @@ describe("worked-example step alignment and wording differences", () => {
 });
 
 describe("90% reader agreement rule", () => {
-  // Builds a clean page with `itemCount` simple arithmetic items and no examples/prose flags.
-  // Each item has 8 non-empty compared leaf fields (printed, form, op, 2 operands, position, answer, answer_source).
-  // Page header has 14 compared leaf fields (source_ref, topic.title, topic.number, 5x2 score_bands, section.instruction).
   function makeGridPage(itemCount: number): PageRecord {
     const items = Array.from({ length: itemCount }, (_, idx) => {
       const n = idx + 1;
@@ -1771,9 +1728,7 @@ describe("90% reader agreement rule", () => {
   }
 
   it("distinguishes 89% (machine_read), exactly 90% (agreement_accepted), and 100% (double_read)", () => {
-    // 14 header fields + 1 order check + 10 items * 8 fields = 95 compared fields.
     const base = makeGridPage(10);
-    // Add 5 more leaf fields via a 4-value number_strip scaffold: applies_to (1) + 4 values (4) = 5 -> total 100.
     base.sections[0].scaffolds = [
       { kind: "number_strip", applies_to: "all", values: [1, 2, 3, 4] },
     ];
@@ -1791,7 +1746,6 @@ describe("90% reader agreement rule", () => {
       }),
     ).toBe("double_read");
 
-    // Mutate exactly 10 fields -> 90/100 = 90% -> agreement_accepted
     const at90 = structuredClone(base);
     for (let i = 0; i < 10; i += 1) {
       at90.sections[0].items[i].form = "vertical";
@@ -1810,7 +1764,6 @@ describe("90% reader agreement rule", () => {
       }),
     ).toBe("agreement_accepted");
 
-    // Mutate 11 fields -> 89/100 = 89% -> machine_read (sent to a person)
     const at89 = structuredClone(at90);
     at89.topic.title = "Different Title";
     const cmp89 = compareRecordsWithCounts(base, at89);
@@ -1829,17 +1782,15 @@ describe("90% reader agreement rule", () => {
   });
 
   it("counts both_unclear and once_read as disagreements and wording as agreement", () => {
-    const a = makeGridPage(2); // 14 header + 1 order + 16 item fields = 31 compared fields
+    const a = makeGridPage(2);
     const b = structuredClone(a);
 
-    // 1. both_unclear counts as 1 disagreement
     a.topic.title = UNCLEAR;
     b.topic.title = UNCLEAR;
     const unclearCmp = compareRecordsWithCounts(a, b);
     expect(unclearCmp.diffs).toEqual([{ path: "topic.title", a: UNCLEAR, b: UNCLEAR, kind: "both_unclear" }]);
     expect(unclearCmp.counts).toEqual({ compared: 31, agreed: 30 });
 
-    // 2. once_read counts as 1 disagreeing compared field
     const aOnce = makeGridPage(2);
     const bOnce = structuredClone(aOnce);
     bOnce.sections[0].scaffolds = [{ kind: "arrow", applies_to: [1], label: "next" }];
@@ -1848,7 +1799,6 @@ describe("90% reader agreement rule", () => {
     expect(onceCmp.diffs[0].kind).toBe("once_read");
     expect(onceCmp.counts).toEqual({ compared: 32, agreed: 31 });
 
-    // 3. wording counts as agreement (100% -> double_read)
     const aWord = makeGridPage(2);
     const bWord = structuredClone(aWord);
     aWord.sections[0].scaffolds = [{ kind: "helper_digit", applies_to: [1], description: "Small 1 above tens" }];
@@ -1890,17 +1840,14 @@ describe("90% reader agreement rule", () => {
       counts: { agreed: 20, compared: 20 },
     };
 
-    // Control pages without any stop trigger pass as agreement_accepted (95%) and double_read (100%).
     expect(decidePageOutcome(base95)).toEqual({ status: "agreement_accepted", stopReasons: [] });
     expect(decidePageOutcome(base100)).toEqual({ status: "double_read", stopReasons: [] });
-    // needs_person_read is advisory and does not stop acceptance at >= 90%.
     expect(decidePageOutcome({ ...base95, needsPersonRead: true })).toEqual({
       status: "agreement_accepted",
       stopReasons: [],
     });
     expect(meetsAgreementThreshold(0, 0)).toBe(false);
 
-    // Worked-example shown_answer conflict helper feeds the real answer conflict flags.
     const makeExConflictPage = (shownA: string, shownB: string) => {
       const a = makeGridPage(3);
       a.examples = [
@@ -2088,7 +2035,6 @@ describe("90% reader agreement rule", () => {
       },
     ];
 
-    // Guard: every stop reason in PAGE_STOP_REASONS must have at least one case in the table.
     const coveredReasons = new Set<PageStopReason>(stopTable.map((row) => row.reason));
     expect([...coveredReasons].sort()).toEqual([...PAGE_STOP_REASONS].sort());
 
@@ -2132,14 +2078,13 @@ describe("90% reader agreement rule", () => {
   });
 
   it("maps entries absent from reader A to the existing containing list or object in single_read for both page and contents records", () => {
-    // Page: reader A omitted item 1 and a scaffold, and omitted optional topic.number and response unit.
     const pageA = makeGridPage(3);
     pageA.topic = { title: "Adding Numbers" };
-    pageA.sections[0].items = pageA.sections[0].items.slice(1); // items [2, 3]
+    pageA.sections[0].items = pageA.sections[0].items.slice(1);
     const pageB = makeGridPage(3);
     pageB.topic = { title: "Adding Numbers", number: 2 };
     pageB.sections[0].scaffolds = [{ kind: "arrow", applies_to: "all", from: "left", to: "right" }];
-    pageB.sections[0].items[1].responses[0].unit = "cm"; // on item n=2
+    pageB.sections[0].items[1].responses[0].unit = "cm";
 
     const pageCmp = compareRecordsWithCounts(pageA, pageB);
     const pagePaths = resolveSingleReadPaths(pageA, pageCmp.diffs);
@@ -2151,17 +2096,15 @@ describe("90% reader agreement rule", () => {
     ]);
     for (const p of pagePaths) expect(recordPathResolves(pageA, p)).toBe(true);
 
-    // Page: when item 2 IS in reader A and omitted by reader B, single_read resolves to exact item 2 (index 0).
     const aHasExtra = makeGridPage(3);
-    aHasExtra.sections[0].items = aHasExtra.sections[0].items.slice(1); // items [2, 3]
+    aHasExtra.sections[0].items = aHasExtra.sections[0].items.slice(1);
     const bMissing2 = makeGridPage(3);
-    bMissing2.sections[0].items = [bMissing2.sections[0].items[2]]; // items [3]
+    bMissing2.sections[0].items = [bMissing2.sections[0].items[2]];
     const extraCmp = compareRecordsWithCounts(aHasExtra, bMissing2);
     const extraPaths = resolveSingleReadPaths(aHasExtra, extraCmp.diffs);
     expect(extraPaths).toEqual(["sections[0].items[0]"]);
     for (const p of extraPaths) expect(recordPathResolves(aHasExtra, p)).toBe(true);
 
-    // Contents: reader A omitted topic 1 -> single_read marks "topics", never "topics[0]" (which is topic 2).
     const contentsA: ContentsRecord = {
       kind: "contents",
       source_ref: "sample:M:contents",
@@ -2177,7 +2120,6 @@ describe("90% reader agreement rule", () => {
     expect(contentsPaths).toEqual(["topics"]);
     for (const p of contentsPaths) expect(recordPathResolves(contentsA, p)).toBe(true);
 
-    // Contents: when topic 2 IS in reader A and omitted by reader B, single_read resolves to "topics[0]".
     const contentsBMissing2: ContentsRecord = {
       kind: "contents",
       source_ref: "sample:M:contents",
@@ -2217,8 +2159,6 @@ describe("90% reader agreement rule", () => {
       return page;
     };
 
-    // 1 source_ref + 1 topic.title + 10 score_bands + 1 instruction = 13 header fields.
-    // Each shared item contributes 8 compared fields; each unshared item contributes 1 diff.
     const orderCases: Array<{
       label: string;
       aNs: number[];
@@ -2319,7 +2259,6 @@ describe("90% reader agreement rule", () => {
       });
       const orderDiffs = cmp.diffs.filter((d) => d.kind === "order");
       expect(orderDiffs.length === 1, c.label).toBe(c.expectedOrderDiff);
-      // Confirm expectedOrderCounted matches compared minus header/shared/unshared field counts.
       const shared = c.aNs.filter((n) => c.bNs.includes(n)).length;
       const unshared = c.aNs.length + c.bNs.length - 2 * shared;
       expect(cmp.counts.compared - (13 + shared * 8 + unshared), c.label).toBe(
@@ -2327,7 +2266,6 @@ describe("90% reader agreement rule", () => {
       );
     }
 
-    // Same denominator at the 90% boundary: matching order passes (27/30), reversed fails (26/30).
     const aOrder = makeItemsFromNs([1, 2]);
     const bSameOrder = structuredClone(aOrder);
     bSameOrder.topic.title = "Alternate title";
@@ -2374,7 +2312,6 @@ describe("90% reader agreement rule", () => {
     base.sections[0].scaffolds = [
       { kind: "number_strip", applies_to: "all", values: [1, 2, 3, 4] },
     ];
-    // 100% matching page stays double_read.
     const sameCmp = compareRecordsWithCounts(base, structuredClone(base));
     expect(
       decidePageOutcome({
@@ -2389,7 +2326,6 @@ describe("90% reader agreement rule", () => {
       }),
     ).toEqual({ status: "double_read", stopReasons: [] });
 
-    // 95% page with only layout differences (5 out of 100) stays agreement_accepted.
     const nonAnswer95 = structuredClone(base);
     for (let i = 0; i < 5; i += 1) {
       nonAnswer95.sections[0].items[i].form = "vertical";
@@ -2411,7 +2347,6 @@ describe("90% reader agreement rule", () => {
       }),
     ).toEqual({ status: "agreement_accepted", stopReasons: [] });
 
-    // Same 95% page with one item answer difference (42 vs 43) -> machine_read with reason, counts unchanged.
     const ansBase = structuredClone(base);
     ansBase.sections[0].items[0].responses[0] = {
       position: "after_equals",
@@ -2442,7 +2377,6 @@ describe("90% reader agreement rule", () => {
       }),
     ).toEqual({ status: "machine_read", stopReasons: [ANSWER_DISAGREEMENT_REASON] });
 
-    // one_unclear on an answer
     const oneUnclearB = structuredClone(ansBase);
     oneUnclearB.sections[0].items[0].responses[0].answer = UNCLEAR;
     const oneUnclearCmp = compareRecordsWithCounts(ansBase, oneUnclearB);
@@ -2467,7 +2401,6 @@ describe("90% reader agreement rule", () => {
       }),
     ).toEqual({ status: "machine_read", stopReasons: [ANSWER_DISAGREEMENT_REASON] });
 
-    // both_unclear on an answer
     const bothA = structuredClone(ansBase);
     const bothB = structuredClone(ansBase);
     bothA.sections[0].items[0].responses[0].answer = UNCLEAR;
@@ -2494,7 +2427,6 @@ describe("90% reader agreement rule", () => {
       }),
     ).toEqual({ status: "machine_read", stopReasons: [ANSWER_DISAGREEMENT_REASON] });
 
-    // One-sided item that has an answer (both real compare diff and once_read diff) stops the page.
     const missingItemA = structuredClone(base);
     missingItemA.sections[0].items = missingItemA.sections[0].items.slice(1);
     const missingItemCmp = compareRecordsWithCounts(missingItemA, base);
@@ -2538,7 +2470,6 @@ describe("90% reader agreement rule", () => {
       stopReasons: [ANSWER_DISAGREEMENT_REASON, EXPRESSION_DISAGREEMENT_REASON],
     });
 
-    // One-sided action item with no answer (checkbox, answer: null) does NOT trigger the answer stop rule.
     const actionB = structuredClone(base);
     actionB.sections[0].items.push({
       n: 11,
@@ -2564,7 +2495,6 @@ describe("90% reader agreement rule", () => {
   });
 
   it("catches worked-example step answers, shown_answer, parts inside an answer (digit boxes, remainders, sub-paths), wording on an answer, and printed answers on worked_item scaffolds", () => {
-    // 1. Worked-example step answer (shows: "answer" and shows: "remainder"): value, one_unclear, both_unclear, once_read, and shows mismatch.
     const exBase = makeGridPage(10);
     exBase.examples = [
       {
@@ -2586,7 +2516,6 @@ describe("90% reader agreement rule", () => {
       },
     ];
 
-    // Non-answer step (shows: "setup") differing printed does NOT trigger answer rule.
     const setupDiff = structuredClone(exBase);
     if (Array.isArray(setupDiff.examples) && Array.isArray(setupDiff.examples[0].steps)) {
       setupDiff.examples[0].steps[0].printed = "10 / 2";
@@ -2607,7 +2536,6 @@ describe("90% reader agreement rule", () => {
       }).status,
     ).toBe("agreement_accepted");
 
-    // Step with shows: "answer" differing printed (value, one_unclear, both_unclear) and shows mismatch -> machine_read
     const stepAnsDiff = structuredClone(exBase);
     if (Array.isArray(stepAnsDiff.examples) && Array.isArray(stepAnsDiff.examples[0].steps)) {
       stepAnsDiff.examples[0].steps[1].printed = "5";
@@ -2662,7 +2590,6 @@ describe("90% reader agreement rule", () => {
       ).toEqual(["examples[0].steps[n=2].printed"]);
     }
 
-    // Whole once_read Example containing an answer stops the page; one with no answer does not.
     const noExPage = makeGridPage(10);
     const exWithAnsCmp = compareRecordsWithCounts(noExPage, exBase);
     expect(findAnswerDisagreements(exWithAnsCmp.diffs, { a: noExPage, b: exBase })).toEqual([
@@ -2681,7 +2608,6 @@ describe("90% reader agreement rule", () => {
     const exNoAnsCmp = compareRecordsWithCounts(noExPage, exNoAns);
     expect(findAnswerDisagreements(exNoAnsCmp.diffs, { a: noExPage, b: exNoAns })).toEqual([]);
 
-    // One-sided section with an answer item, one-sided example part with shown_answer, and one_unclear steps list containing an answer step
     const extraSecB = structuredClone(exBase);
     extraSecB.sections.push({
       instruction: "Extra.",
@@ -2729,7 +2655,6 @@ describe("90% reader agreement rule", () => {
       }),
     ).toEqual(["examples[0].steps"]);
 
-    // Step with shows: "remainder" differing printed -> machine_read
     const stepRemDiff = structuredClone(exBase);
     if (Array.isArray(stepRemDiff.examples) && Array.isArray(stepRemDiff.examples[0].steps)) {
       stepRemDiff.examples[0].steps[2].printed = "R2";
@@ -2739,7 +2664,6 @@ describe("90% reader agreement rule", () => {
       "examples[0].steps[n=3].printed",
     ]);
 
-    // once_read worked-example step that has shows: "answer" -> machine_read
     const missingAnsStep = structuredClone(exBase);
     if (Array.isArray(missingAnsStep.examples) && Array.isArray(missingAnsStep.examples[0].steps)) {
       missingAnsStep.examples[0].steps = [missingAnsStep.examples[0].steps[0]];
@@ -2750,7 +2674,6 @@ describe("90% reader agreement rule", () => {
       "examples[0].steps[n=3]",
     ]);
 
-    // ExamplePart.shown_answer differing value and once_read -> machine_read
     const shownDiff = structuredClone(exBase);
     if (Array.isArray(shownDiff.examples)) {
       shownDiff.examples[0].parts[0].shown_answer = "4 R2";
@@ -2769,7 +2692,6 @@ describe("90% reader agreement rule", () => {
       "examples[0].parts[0].shown_answer",
     ]);
 
-    // 2. Parts inside an answer value: digit boxes, separate remainder box, and nested path under .answer.
     const boxA = makeGridPage(10);
     boxA.sections[0].scaffolds = [
       { kind: "answer_boxes", applies_to: [1], box_count: 2, places: ["tens", "ones"] },
@@ -2791,7 +2713,6 @@ describe("90% reader agreement rule", () => {
       "sections[0].items[n=1].responses[1].answer",
     ]);
 
-    // Missing second digit box (whole response containing an answer)
     const oneBoxB = structuredClone(boxA);
     oneBoxB.sections[0].items[0].responses = [oneBoxB.sections[0].items[0].responses[0]];
     const oneBoxCmp = compareRecordsWithCounts(boxA, oneBoxB);
@@ -2799,7 +2720,6 @@ describe("90% reader agreement rule", () => {
       "sections[0].items[n=1].responses[1]",
     ]);
 
-    // Remainder inside an answer value ("4 R1" vs "4 R2") and separate remainder response box
     const remA = makeGridPage(10);
     remA.sections[0].items[0] = {
       n: 1,
@@ -2835,7 +2755,6 @@ describe("90% reader agreement rule", () => {
       "sections[0].items[n=1].responses[1].answer",
     ]);
 
-    // Nested sub-path inside an answer value (e.g. remainder part) and wording diff on an answer field
     expect(
       findAnswerDisagreements([
         { path: "sections[0].items[n=1].responses[0].answer.remainder", a: "1", b: "2", kind: "value" },
@@ -2850,7 +2769,6 @@ describe("90% reader agreement rule", () => {
       "sections[0].items[n=2].responses[0].answer",
     ]);
 
-    // 3. Scaffolds: non-answer scaffold diffs do not trigger, while printed answer on a worked_item does.
     const workedA = makeGridPage(10);
     workedA.sections[0].scaffolds = [
       { kind: "worked_item", applies_to: [1], description: "Item 1 printed solved" },
@@ -2874,8 +2792,6 @@ describe("90% reader agreement rule", () => {
       "sections[0].items[n=1].responses[0].answer",
     ]);
 
-    // 4. Non-answer slots (checkbox, secondary work_area) do not trigger the answer stop;
-    // a sole work_area on a question item still triggers it.
     const makeThreeItemPage = (): PageRecord =>
       makePage({
         sections: [
@@ -2929,13 +2845,11 @@ describe("90% reader agreement rule", () => {
         }),
       ).toEqual({ status: "agreement_accepted", stopReasons: [] });
 
-      // One-sided extra non-answer response (even with unclear) also does not stop.
       const oneSidedA = makeThreeItemPage();
       const oneSidedCmp = compareRecordsWithCounts(oneSidedA, b);
       expect(findAnswerDisagreements(oneSidedCmp.diffs, { a: oneSidedA, b })).toEqual([]);
     }
 
-    // Sole work_area on a question item IS answer-bearing and stops at >= 97%.
     const soleWorkA = makeThreeItemPage();
     soleWorkA.sections[0].items[0].responses = [
       { position: "work_area", cue: null, answer: "42", answer_source: "reader" },
@@ -3010,7 +2924,6 @@ describe("90% reader agreement rule", () => {
       return { cmp, outcome };
     };
 
-    // Real bug reproduction: printed "2 + 3 =", reader A stores 1 x 5, reader B stores 2 + 3, both answers are 5 (>= 90% agreement).
     const repro = makePlacePages(
       "item",
       { kind: "arith", op: "mul", operands: [1, 5] },
@@ -3029,7 +2942,6 @@ describe("90% reader agreement rule", () => {
       stopReasons: [EXPRESSION_DISAGREEMENT_REASON],
     });
 
-    // Both answer and expression disagreement on the same page shows both reasons (E3).
     const bothA = structuredClone(repro.a);
     const bothB = structuredClone(repro.b);
     bothB.sections[0].items[0].responses[0].answer = "6";
@@ -3040,7 +2952,6 @@ describe("90% reader agreement rule", () => {
       EXPRESSION_DISAGREEMENT_REASON,
     ]);
 
-    // Table over every Expr kind in EXPR_KINDS x both places x every reachable difference kind.
     const exprCases: Array<{
       exprKind: ExprKind;
       label: string;
@@ -3049,7 +2960,6 @@ describe("90% reader agreement rule", () => {
       expectedKind: "value" | "one_unclear" | "both_unclear" | "once_read";
       expectedSuffix: string;
     }> = [
-      // arith
       {
         exprKind: "arith",
         label: "arith op value",
@@ -3082,7 +2992,6 @@ describe("90% reader agreement rule", () => {
         expectedKind: "both_unclear",
         expectedSuffix: ".op",
       },
-      // chain
       {
         exprKind: "chain",
         label: "chain term value",
@@ -3115,7 +3024,6 @@ describe("90% reader agreement rule", () => {
         expectedKind: "both_unclear",
         expectedSuffix: ".step",
       },
-      // missing
       {
         exprKind: "missing",
         label: "missing result value",
@@ -3140,7 +3048,6 @@ describe("90% reader agreement rule", () => {
         expectedKind: "both_unclear",
         expectedSuffix: ".result",
       },
-      // linked
       {
         exprKind: "linked",
         label: "linked pair[0] value",
@@ -3246,7 +3153,6 @@ describe("90% reader agreement rule", () => {
         expectedKind: "value",
         expectedSuffix: ".pair[0].figure",
       },
-      // word
       {
         exprKind: "word",
         label: "word text value",
@@ -3295,7 +3201,6 @@ describe("90% reader agreement rule", () => {
         expectedKind: "value",
         expectedSuffix: ".expr.figure",
       },
-      // notation
       {
         exprKind: "notation",
         label: "notation latex value",
@@ -3338,7 +3243,6 @@ describe("90% reader agreement rule", () => {
       },
     ];
 
-    // Guard: every ExprKind in types.ts is covered in the table.
     expect([...new Set(exprCases.map((c) => c.exprKind))].sort()).toEqual([...EXPR_KINDS].sort());
 
     for (const place of ["item", "example_part"] as const) {
@@ -3349,7 +3253,6 @@ describe("90% reader agreement rule", () => {
         expect(cmp.diffs, tag).toHaveLength(1);
         expect(cmp.diffs[0]?.kind, tag).toBe(c.expectedKind);
         expect(cmp.diffs[0]?.path, tag).toBe(`${prefix}${c.expectedSuffix}`);
-        // One expression difference counts 1 disagreement; the stop rule never changes the counts.
         expect(cmp.counts.compared - cmp.counts.agreed, tag).toBe(1);
         expect(agreementPercentage(cmp.counts.agreed, cmp.counts.compared), tag).toBeGreaterThanOrEqual(95);
         expect(findExpressionDisagreements(cmp.diffs), tag).toEqual([`${prefix}${c.expectedSuffix}`]);
@@ -3359,7 +3262,6 @@ describe("90% reader agreement rule", () => {
         });
       }
 
-      // Kind mismatch and null vs Expr in both places
       const kindPair = makePlacePages(
         place,
         { kind: "arith", op: "add", operands: [2, 3] },
@@ -3380,7 +3282,6 @@ describe("90% reader agreement rule", () => {
         stopReasons: [EXPRESSION_DISAGREEMENT_REASON],
       });
 
-      // Direct order difference on an expression path also stops (E1).
       const orderPath = `${kindPair.prefix}.operands`;
       expect(
         findExpressionDisagreements([{ path: orderPath, a: [2, 3], b: [3, 2], kind: "order" }]),
@@ -3400,7 +3301,6 @@ describe("90% reader agreement rule", () => {
       ).toEqual({ status: "machine_read", stopReasons: [EXPRESSION_DISAGREEMENT_REASON] });
     }
 
-    // Must-pass controls: equal expressions after compare's normalisations stay double_read.
     const normCases: Array<{ label: string; a: Expr; b: Expr }> = [
       {
         label: "notation latex spacing and operator normalisation",
@@ -3447,7 +3347,6 @@ describe("90% reader agreement rule", () => {
       }
     }
 
-    // Must-pass controls: wording on expr.figure (same figure, same numbers and math symbols) never stops a page.
     const wordingCases: Array<{ label: string; a: Expr; b: Expr; suffix: string }> = [
       {
         label: "notation figure wording",
@@ -3490,7 +3389,6 @@ describe("90% reader agreement rule", () => {
         expect(findExpressionDisagreements(only.cmp.diffs), tag).toEqual([]);
         expect(only.outcome, tag).toEqual({ status: "double_read", stopReasons: [] });
 
-        // At 99% (one more difference, outside expr) the page stays agreement_accepted.
         b.topic.title = "Other title";
         const at99 = decide(a, b);
         expect(at99.cmp.diffs.map((d) => d.kind).sort(), tag).toEqual(["value", "wording"]);
@@ -3500,7 +3398,6 @@ describe("90% reader agreement rule", () => {
       }
     }
 
-    // Must-pass controls: differences and wording outside expr, plus paths containing "expr" elsewhere.
     const outsideBase = makeGridPage(12);
     outsideBase.examples = [
       {
@@ -3524,7 +3421,6 @@ describe("90% reader agreement rule", () => {
     expect(findExpressionDisagreements(outsideRes.cmp.diffs)).toEqual([]);
     expect(outsideRes.outcome).toEqual({ status: "machine_read", stopReasons: [QUESTION_DISAGREEMENT_REASON] });
 
-    // Wording outside expr only -> double_read.
     const nonExprWordingB = structuredClone(outsideBase);
     if (Array.isArray(nonExprWordingB.examples) && Array.isArray(nonExprWordingB.examples[0].marks)) {
       nonExprWordingB.examples[0].marks[0].description = "Frame around 2";
@@ -3533,7 +3429,6 @@ describe("90% reader agreement rule", () => {
     expect(findExpressionDisagreements(nonExprWordingRes.cmp.diffs)).toEqual([]);
     expect(nonExprWordingRes.outcome).toEqual({ status: "double_read", stopReasons: [] });
 
-    // Paths that merely contain the substring "expr" elsewhere never match.
     const decoyPaths = [
       "expr",
       "topic.expr",
@@ -3591,7 +3486,6 @@ describe("90% reader agreement rule", () => {
     const exprSection = { instruction: "Extra.", scaffolds: [], items: [exprItemNoAns] };
     const nullExprSection = { instruction: "Extra.", scaffolds: [], items: [nullExprItem] };
 
-    // Real compareRecordsWithCounts cases at >= 90% agreement (and with NO answer in the one-sided entry)
     const realContainerCases: Array<{
       label: string;
       mutateB: (b: PageRecord) => void;
@@ -3715,7 +3609,6 @@ describe("90% reader agreement rule", () => {
       }
     }
 
-    // Containing lists (sections, sections[i].items, examples, examples[i].parts) with and without expr.
     const listContainerCases: Array<{
       label: string;
       path: string;
@@ -3763,7 +3656,6 @@ describe("90% reader agreement rule", () => {
         ],
       });
 
-    // Reader-B-only numbered items: no final_path, no insert_before; exact neighbours in reader B's list.
     const itemStart = classifyComparison(makeItemsPage([2, 3]), makeItemsPage([1, 2, 3]));
     expect(itemStart.differences).toHaveLength(1);
     expect(itemStart.differences[0]).toMatchObject({
@@ -3795,7 +3687,6 @@ describe("90% reader agreement rule", () => {
     expect(itemEnd.differences[0].final_path).toBeUndefined();
     expect(itemEnd.differences[0].insert_before).toBeUndefined();
 
-    // Only item in reader B's list
     const itemOnly = classifyComparison(makeItemsPage([2, 3]), makeItemsPage([1]));
     const onlyDiff = itemOnly.differences.find((d) => d.path === "sections[0].items[n=1]");
     expect(onlyDiff).toMatchObject({
@@ -3807,7 +3698,6 @@ describe("90% reader agreement rule", () => {
     expect(onlyDiff?.final_path).toBeUndefined();
     expect(onlyDiff?.insert_before).toBeUndefined();
 
-    // Present only in reader A: keeps exact final_path resolving to reader A's entry
     const aOnlyPage = makeItemsPage([1, 2, 3]);
     const itemAOnly = classifyComparison(aOnlyPage, makeItemsPage([2, 3]));
     expect(itemAOnly.differences[0]).toMatchObject({
@@ -3864,7 +3754,6 @@ describe("90% reader agreement rule", () => {
       topicAOnly.differences[0].a,
     );
 
-    // Non-ascending reader B list and item numbers above 16 report reader B's actual printed neighbours
     const descendingItems = classifyComparison(makeItemsPage([3, 1]), makeItemsPage([3, 2, 1]));
     const descDiff = descendingItems.differences.find((d) => d.path === "sections[0].items[n=2]");
     expect(descDiff).toMatchObject({
@@ -3888,8 +3777,6 @@ describe("90% reader agreement rule", () => {
       reader_b_before: null,
     });
 
-    // Independent parent-object existence check for "[]" append paths (not using the kit's resolver).
-    // The list property itself may be absent (the person creates it), but its parent object must exist.
     const parentObjectExistsForAppend = (record: unknown, appendPath: string): boolean => {
       if (!appendPath.endsWith("[]")) return false;
       const listPath = appendPath.slice(0, -2);
@@ -3921,7 +3808,6 @@ describe("90% reader agreement rule", () => {
       return listVal === undefined || Array.isArray(listVal);
     };
 
-    // Absent optional lists (steps/marks omitted on reader A's example): parent object examples[0] exists.
     const absentListA = makeItemsPage([1]);
     absentListA.examples = [{ position: "top", relation: "sequence", parts: [{ form: "horizontal", expr: null }] }];
     const absentListB = makeItemsPage([1]);
@@ -3943,11 +3829,6 @@ describe("90% reader agreement rule", () => {
       expect(parentObjectExistsForAppend(absentListA, d.final_path!)).toBe(true);
     }
 
-    // Property over random items (including numbers above 16), once-read scaffolds, steps, and marks:
-    // - reader-B-only numbered items give exact neighbours and no final_path or insert_before;
-    // - step alignment insertion positions and scaffold/mark append paths match independent
-    //   expectations computed directly from the generated lists (not from the kit's resolver);
-    // - every "[]" path has an existing parent object in recA; every non-"[]" final_path resolves.
     const scaffoldPool: Scaffold[] = [
       { kind: "caption", applies_to: "all", text: "Hint A" },
       { kind: "arrow", applies_to: [1], from: "left", to: "right", label: "next" },
@@ -4031,9 +3912,6 @@ describe("90% reader agreement rule", () => {
             }
           }
 
-          // Independent expected step insertion positions from the strictly ascending unique pool indices:
-          // anchors are the exact set intersection in order; gaps pair positionally; extra B steps
-          // insert before the next anchor in A, or append with "[]" after the last anchor.
           const anchors: Array<[number, number]> = [];
           for (let ai = 0; ai < aStepIdx.length; ai += 1) {
             const bi = bStepIdx.indexOf(aStepIdx[ai]);
@@ -4072,8 +3950,6 @@ describe("90% reader agreement rule", () => {
             expect(d.final_path).toBe(exp!.final_path);
           }
 
-          // Independent expected scaffold appends: each scaffold in scaffoldPool has a unique kind,
-          // so B-only scaffolds are exactly those whose pool index is absent from aScIdx.
           const aScSet = new Set(aScIdx);
           const expectedBOnlyScaffolds = bScIdx
             .map((poolIdx, bIdx) => (aScSet.has(poolIdx) ? null : bIdx))
@@ -4155,7 +4031,6 @@ describe("90% reader agreement rule", () => {
       return { cmp, outcome };
     };
 
-    // Equal ids with a non-identity diff at >= 90% passes
     const sameA = makeSizedPage("sample:M:7a", 3);
     const sameB = makeSizedPage("sample:M:7a", 3);
     sameB.topic.title = "Different heading";
@@ -4163,7 +4038,6 @@ describe("90% reader agreement rule", () => {
     expect(agreementPercentage(sameRes.cmp.counts.agreed, sameRes.cmp.counts.compared)).toBeGreaterThanOrEqual(95);
     expect(sameRes.outcome).toEqual({ status: "agreement_accepted", stopReasons: [] });
 
-    // Nested `.kind` diff (not top-level page kind) does not trigger page identity stop
     const nestedA = makeSizedPage("sample:M:7a", 3);
     const nestedB = makeSizedPage("sample:M:7a", 3);
     nestedA.sections[0].scaffolds = [{ kind: "arrow", applies_to: "all", from: "top", to: "bottom" }];
@@ -4171,7 +4045,6 @@ describe("90% reader agreement rule", () => {
     const nestedRes = decide(nestedA, nestedB);
     expect(nestedRes.outcome.stopReasons).not.toContain("readers disagree on the page");
 
-    // Table of page identity differences: side (95% and 99%), level, sheet, source, kind
     const identityCases: Array<{
       label: string;
       a: ReferenceRecord;
@@ -4225,14 +4098,12 @@ describe("90% reader agreement rule", () => {
         expect(agreementPercentage(cmp.counts.agreed, cmp.counts.compared), c.label).toBeGreaterThanOrEqual(
           c.minPct,
         );
-        // source_ref counts as exactly one disagreement in the agreement count
         expect(cmp.counts.compared - cmp.counts.agreed, c.label).toBe(1);
       }
       expect(outcome.status, c.label).toBe("machine_read");
       expect(outcome.stopReasons, c.label).toContain("readers disagree on the page");
     }
 
-    // Different kind with artificially matching source_ref still stops
     const kindOnly = decidePageOutcome({
       hasA: true,
       hasB: true,
@@ -4244,7 +4115,6 @@ describe("90% reader agreement rule", () => {
     });
     expect(kindOnly).toEqual({ status: "machine_read", stopReasons: ["readers disagree on the page"] });
 
-    // Property: any two distinct valid source_refs stop at any item count
     fc.assert(
       fc.property(
         fc.constantFrom("sample", "demo"),
@@ -4395,10 +4265,6 @@ describe("90% reader agreement rule", () => {
       expect(outcome.stopReasons, row.label).toContain(row.expectedReason);
     }
 
-    // Schema-drift guard: parse src/lib/reference-record/types.ts with the TypeScript parser and
-    // verify every interface/type holding both an expr and an answer (directly or via a referenced
-    // member type) is in the covered set. Adding a new expr+answer type without wiring a stop fails.
-    // Note: intersection types (e.g. `A & B`) are out of scope for this AST guard.
     const typesPath = resolve(process.cwd(), "src/lib/reference-record/types.ts");
     const sourceFile = ts.createSourceFile(
       typesPath,
@@ -4483,11 +4349,8 @@ describe("90% reader agreement rule", () => {
       }
     }
     expect(typesWithExprAndAnswer.sort()).toEqual(["ExamplePart", "PageItem"]);
-    // Guard against any new type in types.ts holding an Expr without updating findExpressionDisagreements.
     expect(typesWithDirectExpr.sort()).toEqual(["ExamplePart", "LinkedExpr", "PageItem", "WordExpr"]);
 
-    // Also classify every top-level key of PageRecord and ContentsRecord from types.ts AST.
-    // Any new key added to either interface without an explicit classification fails here.
     type TopLevelFieldClass =
       | { kind: "identity" }
       | { kind: "compared" }

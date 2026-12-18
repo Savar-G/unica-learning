@@ -1,8 +1,5 @@
 "use client";
 
-// The pages-a-day choice on the Workbooks tab (UNI-225): three radio rows (more, fewer, keep as is), when the choice takes
-// effect, and one Save button. The wording is `child-pace-copy.ts` (proposed, not approved: the card only renders while
-// PACE_CHOICE_ENABLED is on). The server checks the choice and the book again (src/app/api/account/children/[id]/pace).
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { MOST_PAGES_A_DAY } from "@/lib/workbook-v2/assemble/level-config";
@@ -31,7 +28,7 @@ export function PaceChoiceCard({ childId, name, state }: { childId: string; name
     if (status === 401) { router.push(`/sign-in?next=${encodeURIComponent(location.pathname)}`); return; }
     if (status === 200) { setSaved(choice); router.refresh(); return; }
     setSaved(null);
-    if (status === 409) { setFailed(true); router.refresh(); return; } // A book was planned since this page opened: the page shows the newer one.
+    if (status === 409) { setFailed(true); router.refresh(); return; }
     setFailed(true);
   };
 

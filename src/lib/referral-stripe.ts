@@ -7,7 +7,6 @@ import { CARD_READ, CARD_WRITE, customerSubscriptions } from "@/lib/stripe-subsc
 export const REFERRAL_COUPON_ID = "unica-referral-half-v1";
 const idOf = (x: string | { id: string } | null | undefined) => typeof x === "string" ? x : x?.id ?? null;
 
-/** Complete pagination or an error. No truncation can prove billing eligibility or payment ownership. */
 export async function referralPages<T extends { id: string }>(load: (after?: string) => Promise<{ data: T[]; has_more: boolean }>): Promise<T[]> {
   const all: T[] = []; let after: string | undefined;
   for (let page = 0; page < 100; page++) {
@@ -54,13 +53,11 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
           const chargeId = idOf(payment.payment.charge);
           if (chargeId) charge = await s.charges.retrieve(chargeId, {}, CARD_READ);
         }
-        // Payment records and manually marked paid invoices are not card payments.
         if (!charge) continue;
         checkMode(charge.livemode);
         if (idOf(charge.customer) !== customer || !charge.paid || charge.status !== "succeeded" || !charge.captured || charge.amount_captured <= 0) continue;
         actualCents += Math.min(payment.amount_paid ?? 0, charge.amount_captured);
         refunded += Math.min(payment.amount_paid ?? 0, charge.amount_refunded);
-        // Current charge.disputed is not enough for a resolved lost dispute. Read all current disputes for this charge.
         const disputes = await referralPages(after => s.disputes.list({ charge: charge.id, limit: 100, ...(after ? { starting_after: after } : {}) }, CARD_READ));
         for (const dispute of disputes) {
           checkMode(dispute.livemode);
@@ -135,7 +132,6 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
       if (retained.length === raw.discounts.length) return;
       if (raw.status === "paid") return "committed";
       if (raw.status === "open" || raw.status === "uncollectible") {
-        // Finalization commits the discount to this period. Revocation cannot cancel the whole monthly debt.
         if (reservation.policy === "revoke") {
           if (raw.metadata?.referral_hold === reservation.id) {
             const previous = raw.metadata.referral_restore_auto;
@@ -182,7 +178,6 @@ export function stripeReferrals(s: Stripe, live: boolean): ReferralProvider {
         return;
       }
       if (current.status !== "draft" || current.otherDiscount || current.paidCents > 0) throw new Error("Referral invoice is not editable");
-      // This write cannot charge or finalize. It preserves Stripe's existing finalization setting.
       await s.invoices.update(current.id, { discounts: [{ coupon: reservation.coupon }] }, { ...CARD_WRITE, idempotencyKey: reservation.key });
       const confirmed = await invoice(current.id);
       if (!confirmed.couponIds.includes(reservation.coupon)) throw new Error("Referral discount unconfirmed");

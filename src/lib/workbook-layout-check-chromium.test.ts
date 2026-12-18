@@ -8,11 +8,6 @@ import { fixedTemplateFonts } from "@/lib/workbook-template-fonts";
 import { STRETCHED_BOOK, STRETCHED_PAGES } from "@/lib/workbook-layout-stretch-fixture";
 import practiceSectionGap from "./workbook-practice-section-gap.fixture.json";
 
-// The layout checks (src/lib/workbook-layout-check.ts) on pages printed by real Chromium: Codex's physical controls on
-// PR #516 at bfdae35. One practice page at its maximum, printed as the template lays it out, passes the render and the
-// fullness check; the same page with each fault put in by CSS fails one of them. And the content lane's two U4 pages
-// whose rows grew unevenly at their maximum now print with even rows. Runs where a Chromium is found.
-
 const chromium = await findChromium();
 const sharedEngine = sharedChromiumPrintEngine();
 afterAll(() => sharedEngine.close());
@@ -20,7 +15,6 @@ const draft = sampleBook({ level: "U12", workbookId: "55555555-5555-4555-8555-00
 const source = draft.pages.find((p) => p.content?.kind === "day" && p.questions.length >= 4)!;
 const base = source.questions.find((q) => !q.package.answer?.unit && q.package.answer?.value.type !== "quantity")!.package;
 
-/** A practice page of 6 questions (1 and 2 Getting started, the rest On your own), at its maximum. */
 function page(number: number, subtitle = "Write the answer in the box."): DraftPage {
   const c = source.content as DayContent;
   const content: DayContent = {
@@ -45,7 +39,6 @@ const CASES: [name: string, css: string, subtitle?: string][] = [
 
 describe.skipIf(!chromium)("the layout checks in Chromium", () => {
   it("keeps a row gap before Spot the error on Practice 2 without two ways (#908)", async () => {
-    // An anonymized test-family page: a 15px row gap but only 10px before its section label.
     const page = practiceSectionGap as unknown as DraftPage;
     const result = await renderWorkbook({ draft: { ...STRETCHED_BOOK,
       id: "55555555-5555-4555-8555-000000000908", pages: [page] },
@@ -57,7 +50,6 @@ describe.skipIf(!chromium)("the layout checks in Chromium", () => {
 
   it("pass the page as laid out, and fail each of Codex's faults", async () => {
     const template = workbookTemplate(await fixedTemplateFonts());
-    // Each fault on its own sheet only.
     const css = CASES.map(([, rule], i) => rule.replace(/(^|})([^}]+)\{/g, (_, end: string, sel: string) =>
       end + sel.split(",").map((x) => `[data-sheet="${i}"] .pg ${x.trim()}`).join(",") + "{")).join("\n");
     const pages = CASES.map(([, , subtitle], i) => page(101 + i, subtitle));

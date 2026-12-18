@@ -1,9 +1,6 @@
-// Skill tags, grades 6-7 bank, levels 5 and 6 (#193): the BC skill map skills each template tests, main skill first.
-// AI draft from each template's generator and prompts, for review (#194). A tag with a skill from another standard has a note.
 import type { SkillTag } from "../kit";
 
 export const TAGS_GRADES_6_7_LEVELS_5_6: Readonly<Record<string, SkillTag>> = {
-  // Level 5
   "g67-5-write-digits": ["5.1-read-write"],
   "g67-5-ten-thousand-more": ["5.1-place-value-million"],
   "g67-5-digit-value": ["5.1-place-value-million"],
@@ -43,7 +40,6 @@ export const TAGS_GRADES_6_7_LEVELS_5_6: Readonly<Record<string, SkillTag>> = {
   "g67-5-double-bar-graph": ["5.17-double-bar-graph", "5.17-scale"],
   "g67-5-pictograph": ["5.17-scale"],
   "g67-5-spinner-probability": ["5.18-probability-fraction"],
-  // Level 6
   "g67-6-large-digits": ["6.1-large-numbers"],
   "g67-6-greatest-large": ["6.1-compare-order"],
   "g67-6-decimal-digit-value": ["6.1-place-value"],

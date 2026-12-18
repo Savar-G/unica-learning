@@ -16,11 +16,6 @@ import { checkTrace, TRACE_VERSION, type MayaTrace } from "@/lib/maya-trace";
 import { ACK_PHRASES, nextAcknowledgement } from "@/lib/maya-voice-ack";
 import { operationResult, workedSteps, type OperationPackage } from "@/lib/question-package";
 
-// After #1072 (2026-11-15), the Chief of Staff rule: a child must not sit in silence for up to 10 s. On a voice turn,
-// when a refused tutor message gets its repair, the worker's thinking phrase is said at once (only when nothing of the
-// turn was said yet), and the repair with its reviews ends inside VOICE_REPAIR_BUDGET_MS, else code's line. Chat keeps
-// TUTOR_REPAIR_BUDGET_MS for the model. Fake models and fake reviews; the budgets run on the real clock.
-
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const op = { kind: "subtract" as const, operands: [83, 34] as [number, number] };
 const P83 = { ...SUB, id: "subtract-83-34", text: "83 − 34 = ?", operation: op, answer: { value: operationResult(op), accepted: [], unit: null }, steps: workedSteps(op) } as OperationPackage;
@@ -29,22 +24,15 @@ const FALSE: MathReviewResult = { verdict: "false", reason: "the judgment is fal
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const ACK_TEXT = new Set(ACK_PHRASES.map((p) => p.text));
 
-/** Refused by the math review (#1074's case): the first attempt. */
 const BAD = "You're right, so we trade.";
 const FIRST = `${BAD} What is 13 minus 4?`;
 const GOOD = "We trade 1 ten for 10 ones. What is 13 minus 4?";
-/** A repair the math review must read (an agreement with a true fact): its review time counts in the voice budget. */
 const REVIEWED = "You're right that 3 is too small to take 4 away. We trade 1 ten for 10 ones. What is 13 minus 4?";
 const CHILD = "I don't get 3 minus 4";
 const LINE = /^Let me say that another way\./;
 
 interface Heard { text: string; at: number }
 
-/**
- * One tutor session. `voice`: the hooks of a voice call (onSayPart and onRepairStart, modelRepair false); otherwise chat
- * (onRepairStart is still given, to prove chat never calls it). The worker fake picks a phrase by the worker's own rule
- * (`nextAcknowledgement`, no repeat) and returns null when `worker` says it said one already.
- */
 function call(voice: boolean, says: (n: number, heard: Heard[]) => string | Promise<string>, opts: { math?: ReturnType<typeof fakeMathReviewer>; worker?: "says" | "said_already"; reviewTimeLimitMs?: number; reading?: Record<string, unknown> } = {}) {
   let now = Date.UTC(2026, 10, 15, 18, 0, 0);
   const heard: Heard[] = [];
@@ -76,7 +64,6 @@ describe("the thinking phrase when a voice repair starts", () => {
     let fillerBeforeRepair = false;
     const c = call(true, async (n, heard) => {
       if (n === 0) return FIRST;
-      // The repair's model call: the phrase is already said.
       fillerBeforeRepair = heard.length === 1 && ACK_TEXT.has(heard[0].text);
       await sleep(300);
       return GOOD;
@@ -88,9 +75,7 @@ describe("the thinking phrase when a voice repair starts", () => {
     expect(fillerBeforeRepair).toBe(true);
     expect(ACK_TEXT.has(c.heard[0].text)).toBe(true);
     expect(c.heard.slice(1).map((h) => h.text).join(" ")).toBe(GOOD);
-    // The phrase came at the repair's start, the repair's words at least its model time later.
     expect(c.heard[1].at - c.heard[0].at).toBeGreaterThanOrEqual(250);
-    // The phrase is the worker's, not a turn: it is not in Maya's saved words.
     expect(out.say.join(" ")).toBe(GOOD);
     const trace = await c.session.finish({ reason: "child_stopped" });
     expect(checkTrace(trace)).toMatchObject({ ok: true });
@@ -100,7 +85,6 @@ describe("the thinking phrase when a voice repair starts", () => {
     expect(repair.filler).toBe(ACK_PHRASES.find((p) => p.text === c.heard[0].text)!.id);
     expect(attempts(trace).filter((a) => a.filler)).toHaveLength(1);
     expect(trace.counts).toMatchObject({ repairs: 1, fillers: 1, fallbacks: 0 });
-    // The trace contract: a phrase id only from version 13, only a known one, only on a repair attempt.
     expect(checkTrace({ ...trace, version: 12 } as never).ok).toBe(false);
     const bogus = structuredClone(trace);
     attempts(bogus).find((a) => a.source === "repair")!.filler = "ack.bogus";
@@ -144,7 +128,6 @@ describe("the thinking phrase when a voice repair starts", () => {
     expect(c.heard.map((h) => h.text).join(" ")).toBe(GOOD);
   });
 
-  // The AI disclosure, safety guidance and a stop are code's own turns: they come first, and a repair never follows them.
   const priority: [string, string, Record<string, unknown>][] = [
     ["the AI disclosure", "Are you an AI?", { aboutMaya: "identity" }],
     ["safety guidance", "Someone hurts me.", { safety: "concern" }],
@@ -152,7 +135,6 @@ describe("the thinking phrase when a voice repair starts", () => {
   ];
   for (const [what, child, reading] of priority) {
     it(`is never said on a turn of ${what}`, async () => {
-      // The model reads the turn as the child said it, with words the math review refuses: a repair would call the hook.
       const c = call(true, () => FIRST, { math: fakeMathReviewer(() => FALSE), reading });
       await c.session.start();
       c.heard.length = 0;
@@ -172,7 +154,6 @@ describe("the voice repair's own time (VOICE_REPAIR_BUDGET_MS)", () => {
   });
 
   it("a voice repair whose model runs past its part of the 4 s (4 s less REVIEW_FLOOR_MS) ends in code's line then", async () => {
-    // Review of #1099 (P2): the reviews' 1.5 s is kept inside the budget, so the model part ends at 2.5 s.
     const c = call(true, async (n) => { if (n === 0) return FIRST; await sleep(4_600); return GOOD; });
     await c.session.start();
     c.heard.length = 0;
@@ -182,7 +163,6 @@ describe("the voice repair's own time (VOICE_REPAIR_BUDGET_MS)", () => {
     expect(ms).toBeGreaterThanOrEqual(VOICE_REPAIR_BUDGET_MS - REVIEW_FLOOR_MS - 100);
     expect(ms).toBeLessThan(VOICE_REPAIR_BUDGET_MS);
     expect(out.say.join(" ")).toMatch(LINE);
-    // The phrase first, then code's line: never the late repair.
     expect(ACK_TEXT.has(c.heard[0].text)).toBe(true);
     expect(c.heard.slice(1).map((h) => h.text).join(" ")).toMatch(LINE);
     const trace = await c.session.finish({ reason: "child_stopped" });
@@ -199,7 +179,6 @@ describe("the voice repair's own time (VOICE_REPAIR_BUDGET_MS)", () => {
   }, 15_000);
 
   it("counts the repair's review in the 4 s on a voice turn: a review that ends past the cap gives code's line", async () => {
-    // The repair's model takes 2 s and its math review 2.5 s more: 4.5 s in all, with a review limit of 10 s.
     const asked: string[] = [];
     const slow = (repairs: { n: number }) => {
       const math = fakeMathReviewer((i: MathReviewInput) => (i.sentence === BAD ? FALSE : TRUE));
@@ -218,7 +197,6 @@ describe("the voice repair's own time (VOICE_REPAIR_BUDGET_MS)", () => {
     expect(checkTrace(trace)).toMatchObject({ ok: true });
     expect(trace.counts).toMatchObject({ repairs: 1, fallbacks: 1 });
 
-    // Chat: the same timing passes (the review keeps its own limit after the model's 6 s).
     const chatTurns = { n: 0 };
     const chat = call(false, async (n) => { if (n === 0) return FIRST; chatTurns.n++; await sleep(2_000); return REVIEWED; }, { math: slow(chatTurns) });
     await chat.session.start();

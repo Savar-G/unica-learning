@@ -1,13 +1,10 @@
-// Compares a screenshot with its reviewed baseline. Baselines are per platform because font rasterising differs;
-// CI (linux) owns the committed set. A missing or different image writes the actual image and a red diff for review.
+// External (OS font rasterization): font rasterization differs across macOS and Linux, so pixel-diff baselines cannot be shared across OSes.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import sharp from "sharp";
 
-// PARENT_JOURNEY_BASELINES points a local run at its own folder; only the linux set is committed.
 export const BASELINES = process.env.PARENT_JOURNEY_BASELINES ?? join(dirname(fileURLToPath(import.meta.url)), "baselines", process.platform);
-// A pixel differs when any channel moves more than this. The share of differing pixels must stay under MAX_SHARE.
 const CHANNEL_TOLERANCE = 24;
 const MAX_SHARE = 0.002;
 
@@ -16,7 +13,6 @@ async function raw(png) {
   return { data, width: info.width, height: info.height };
 }
 
-/** Pure pixel count, exported for the tooling test. */
 export function differingPixels(a, b, tolerance = CHANNEL_TOLERANCE) {
   if (a.width !== b.width || a.height !== b.height) return { count: Infinity, mask: null };
   const mask = new Uint8Array(a.width * a.height);

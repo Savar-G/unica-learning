@@ -21,15 +21,12 @@ const part = (page: PageModel, role: RegionRole) => {
   return found;
 };
 const qr = part(front, "qr");
-/** The problems of the front page when it has another image. */
 const problemsWith = (image: Uint8Array) => checkImages([front], [image]);
-/** The front page with a change in its image. */
 const changed = (change: (canvas: Canvas) => unknown): Uint8Array => {
   const canvas = drawPage(front);
   change(canvas);
   return toPng(canvas);
 };
-/** A QR code with its white edge, drawn in a square box at any place of the page. */
 const paintQr = (canvas: Canvas, text: string, x: number, y: number, side: number) => {
   const box = { x, y, w: side, h: side };
   const squares = qrSquares(box, text);
@@ -57,7 +54,6 @@ it("allows a black outline in a grey text rectangle and checks the ink inside it
 });
 
 it("refuses a role whose texts are lighter than its grey, also when their letters are too thin for a flat patch of grey", () => {
-  // The footer as strokes one pixel wide and three apart, as thin letters are: no 3 by 3 patch of one grey.
   const footer = part(front, "footer");
   const strokes = (grey: number) => changed((c) => {
     paint(c, footer.rect, 255);
@@ -65,7 +61,6 @@ it("refuses a role whose texts are lighter than its grey, also when their letter
     for (let x = box.left + 2; x < box.left + 60; x += 3) for (let y = box.top + 4; y < box.bottom - 4; y++) c.grey[y * c.width + x] = grey;
   });
   const role = TEXT_INKS["#52525B"];
-  // Its role prints 83, and the footer is its only text: the darkest ink may be 8 lighter, which a real page never is.
   expect(problemsWith(strokes(role))).toEqual([]);
   expect(problemsWith(strokes(role + 8))).toEqual([]);
   for (const grey of [role + 9, 148]) {
@@ -74,15 +69,11 @@ it("refuses a role whose texts are lighter than its grey, also when their letter
 });
 
 it("refuses one text that prints lighter than its role while another text of the role prints its grey", () => {
-  // Two question numbers share the role "number-label". Before each text was checked alone, the darkest pixel of the role
-  // came from the correct number, so a number printed in a lighter grey passed.
   const labels = front.regions.filter((r) => r.role === "label").slice(0, 2);
   const [light, right] = labels.map((label) => label.ink.find((ink) => ink.kind === "text"));
   if (labels.length < 2 || light?.kind !== "text" || right?.kind !== "text" || light.role !== right.role) throw new Error("two numbers of one role");
   const grey = TEXT_INKS["#0C0C0E"];
   const repaint = (paintText: (c: Canvas) => void) => changed((c) => { paint(c, labels[0].rect, 255); paintText(c); });
-  // A stem 3 pixels wide: its middle pixels are covered with all of their area. Each second line is 1 lighter, as an
-  // antialiased letter is, so that no 3 by 3 patch has one grey.
   const left = Math.ceil((light.rect.x * 150) / 72) + 2, top = Math.ceil((light.rect.y * 150) / 72) + 4;
   const solid = (value: number) => repaint((c) => {
     for (let y = top; y < top + 14; y++) for (let x = left; x < left + 3; x++) c.grey[y * c.width + x] = value + (y % 2);
@@ -92,7 +83,6 @@ it("refuses one text that prints lighter than its role while another text of the
   for (const value of [grey + 9, 75]) {
     expect(problemsWith(solid(value))).toEqual([`Page 381: "${light.text}" of "${labels[0].id.slice(labels[0].id.lastIndexOf("/") + 1)}" prints lighter than the grey ${grey} of its role "number-label": its darkest ink is ${value}.`]);
   }
-  // Strokes one pixel wide cover no pixel with all of its area, as a thin "-" of a small role: the role as a whole decides.
   const thin = repaint((c) => {
     for (let x = left; x < left + 12; x += 3) for (let y = top; y < top + 14; y++) c.grey[y * c.width + x] = 75;
   });
@@ -130,7 +120,6 @@ describe("the QR code of a page image", () => {
   });
 
   it("may not come with a second QR code of any text, size or place, in any quarter turn", () => {
-    // A small page with nothing but its QR code, because the time of a check is that of the pixels.
     const at = { x: 205, y: 205 };
     const small: PageModel = { ...front, size: { w: 270, h: 270 }, regions: [{ ...qr, rect: { ...qr.rect, ...at }, ink: qr.ink.map((i) => ({ ...i, rect: { ...i.rect, x: i.rect.x - qr.rect.x + at.x, y: i.rect.y - qr.rect.y + at.y } })) }] };
     expect(checkImages([small], [pagePng(small)])).toEqual([]);
@@ -176,7 +165,6 @@ describe("the QR code of a page image", () => {
       expect(strayQrTexts({ width: canvas.width, height: canvas.height, low: view, colour: null }, qrBox)).toEqual(["stray-unaligned"]);
       expect(strayQrTexts({ width: 10, height: 3, low: new Uint8Array(30 + offset).fill(255).subarray(offset), colour: null }, { left: 0, top: 0, right: 0, bottom: 0 })).toEqual([]);
     }
-    // A view that ends before the first aligned byte.
     expect(strayQrTexts({ width: 1, height: 1, low: new Uint8Array(2).fill(255).subarray(1), colour: null }, { left: 0, top: 0, right: 0, bottom: 0 })).toEqual([]);
   });
 });
@@ -265,7 +253,6 @@ describe("a page image that cannot be used", () => {
 });
 
 describe("reading a page image", () => {
-  // A second reader of PNG files says what the pixels are.
   const noise = Buffer.from(Array.from({ length: 64 * 48 * 4 }, (_, i) => (i * 2654435761) >>> 24));
   const source = () => sharp(noise, { raw: { width: 64, height: 48, channels: 4 } });
   it.each<[string, () => Promise<Buffer>]>([
@@ -286,7 +273,6 @@ describe("reading a page image", () => {
     }
   });
 
-  /** The lines of a file with one filter for each line, as the PNG standard defines them: the difference from a guess. */
   const filtered = (bytes: Uint8Array, stride: number, parts: number, filterOf: (y: number) => number): Uint8Array => {
     const height = bytes.length / stride;
     const at = (x: number, y: number) => (x < 0 || y < 0 ? 0 : bytes[y * stride + x]);
@@ -301,7 +287,6 @@ describe("reading a page image", () => {
   it.each([1, 3, 4].flatMap((parts) => [0, 1, 2, 3, 4].map((filter): [number, number] => [parts, filter])))("%i parts a pixel, filter %i on the first line and on each second one", async (parts, filter) => {
     const [width, height] = [13, 10];
     const bytes = Uint8Array.from({ length: width * height * parts }, (_, i) => (parts === 4 && i % 4 === 3 ? 255 : (i * 2654435761) >>> 24));
-    // The second line repeats a non-uniform row. For Up and Paeth, its differences are all zero.
     bytes.copyWithin(width * parts, 0, width * parts);
     const png = pngFile(width, height, { 1: 0, 3: 2, 4: 6 }[parts] ?? 0, filtered(bytes, width * parts, parts, (y) => (y % 2 === 0 ? filter : 4 - filter)));
     const other = await sharp(png).removeAlpha().toColourspace("srgb").raw().toBuffer();
@@ -312,8 +297,6 @@ describe("reading a page image", () => {
   });
 });
 
-// The panel of a note is a grey fill with words on it and round corners: the words and the corners are not grey paper.
-// (render/typst.test.ts draws one with the real program; this raster draws square corners.)
 describe("the panel of a note in a page image", () => {
   const notePage = (): PageModel => {
     const snapshot = structuredClone(carrySnapshot);
@@ -335,15 +318,11 @@ describe("the panel of a note in a page image", () => {
   it.each<[string, (c: Canvas, panel: PageModel["regions"][number]["rect"]) => void, RegExp]>([
     ["a panel that is not drawn", (c, p) => paint(c, { x: p.x - 1, y: p.y - 1, w: p.w + 2, h: p.h + 2 }, 255), /the image has no ink for a part of "note"/],
     ["a panel in another grey", (c, p) => paint(c, { x: p.x + 20, y: p.y + 1, w: 20, h: p.h - 2 }, 230), /the image has no ink for a part of "note"/],
-    // Paper inside the rectangle of the words is lighter than the panel: only ink darker than its grey may stand there.
     ["a patch of paper in the panel, inside the rectangle of its words", (c, p) => paint(c, { x: p.x + 20, y: p.y + 4, w: 20, h: 8 }, 255), /the image has no ink for a part of "note"/],
-    // The grey of the panel is allowed in the panel only: a patch of it elsewhere on the page is ink the model does not have.
     ["a patch of the panel's grey away from the panel", (c, p) => paint(c, { x: p.x + 40, y: p.y - 60, w: 18, h: 12 }, 245), /the image has the grey 245, which the model does not use/],
   ])("%s stops the book", (_name, change, problem) => expect(drawn(change)).toMatch(problem));
 });
 
-// The carry boxes of a worked example and the carry places (engine s30): the box of the carry that a step makes and each
-// carry place have a dashed border; the box of the carry that a step adds is grey under its digit, with a solid border.
 describe("the carry boxes in a page image", () => {
   const page = ((): PageModel => {
     const input = exampleSheetInput();
@@ -353,7 +332,6 @@ describe("the carry boxes in a page image", () => {
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     return plan.pages[0];
   })();
-  /** The problems of the page when its image draws `drawn` in place of it. */
   const check = (drawn: PageModel) => checkImages([page], [toPng(drawPage(drawn))]).join("\n");
   const changed = (change: (ink: Ink, region: Region) => Ink | null): PageModel => ({ ...page, regions: page.regions.map((r) => ({ ...r, ink: r.ink.flatMap((i) => change(i, r) ?? []) })) });
   const dashed = (role: RegionRole, dash: readonly [number, number]) => changed((i, r) => (r.role === role && i.kind === "outline" && i.dash ? { ...i, dash } : i));
@@ -368,12 +346,10 @@ describe("the carry boxes in a page image", () => {
   it.each<[string, PageModel, RegExp]>([
     ["carry places with solid borders", solid("carry"), /the image has no ink for a part of "carry"/],
     ["a carry box of step 1 with a solid border", solid("example"), /the image has no ink for a part of "example"/],
-    // The PDF has the dashes of the model; an image with other dashes is found by their lengths.
     ["carry places with dashes of 4 points and gaps of 2", dashed("carry", [4, 2]), /the image has no ink for a part of "carry"/],
     ["carry places with dashes of 2.25 points and gaps of 4.5", dashed("carry", [2.25, 4.5]), /the image has no ink for a part of "carry"/],
     ["a carry box of step 1 with dashes of 4 points and gaps of 2", dashed("example", [4, 2]), /the image has no ink for a part of "example"/],
     ["carry places with no border", changed((i, r) => (r.role === "carry" && i.kind === "outline" ? null : i)), /the image has no ink for a part of "carry"/],
-    // Its digit and its border cover the whole box but for the paper between the strokes of the digit.
     ["the grey box of step 2 with its digit and its border and no grey", changed((i, r) => (r.role === "example" && i.kind === "fill" && i.color === "note-grey" ? null : i)), /the image has no ink for a part of "example"/],
   ])("%s stop the book", (_name, drawn, problem) => expect(check(drawn)).toMatch(problem));
 

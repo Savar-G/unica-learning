@@ -5,12 +5,6 @@ import { BRAND } from "@/lib/site";
 import { CookieSettingsButton } from "@/components/cookie-consent";
 import { BUSINESS_NAME } from "@/lib/contact";
 
-/**
- * `wide` uses the full nav width, for the assessment report (D-087); a page with no `label` shows no eyebrow.
- * `titleAction` makes the title the page's first line, the child's name on the Overview (#1024): the h1 on the left and the
- * action (the desk button, or null for none) on its right. On a laptop the frame's top bar shows the name and the desk, so
- * this row keeps the h1 for screen readers and hides the rest (parent-shell.css).
- */
 export function SupportPage({ label, title, wide = false, titleAction, headerActions, children }: { label: string; title: string; wide?: boolean; titleAction?: ReactNode; headerActions?: ReactNode; children: ReactNode }) {
   return (
     <div className="look-root support-root" data-look="warm">

@@ -5,9 +5,6 @@ import { createFakeTimers, createMemoryChannels, createMemoryDraftStore, createM
 import { createBoardSession, type SessionNote } from "@/lib/board-session";
 import { HAND_OVER_MS, OPEN_RETRY_MS, OPEN_TRIES, leaseLocks, openBoardTab, type BoardChannel } from "@/lib/board-tab";
 
-// One tab's session on "Our board" (#320, R370-4-1, R370-4-2): a stroke in progress, and every way out of holding the
-// board. Each case checks that the stroke ends up in exactly one place, stored or kept, with all its points.
-
 const KEY = "unica-board:book-1:2:3";
 const QUESTION = {
   transactionId: "desk-question",
@@ -19,11 +16,9 @@ const question = (): BoardHistory => {
   return r.history;
 };
 
-/** Points of a test line from x: the first one at pointer down, then MOVES more. */
 const MOVES = 5;
 const line = (x: number) => Array.from({ length: MOVES + 1 }, (_, i) => [x + i * 0.004, 0.5 + i * 0.002] as const);
 
-/** A tab that hears only some messages: frozen in the background, it answers no "Use it here". */
 const filtered = (channel: BoardChannel, drop: (kind: string) => boolean): BoardChannel => ({
   post: channel.post,
   listen: (fn) => channel.listen((m) => (drop(m.kind) ? undefined : fn(m))),
@@ -52,7 +47,6 @@ function browser(options: { lease?: boolean } = {}) {
       session,
       tab,
       notes,
-      /** A whole stroke. */
       draw(x: number) {
         const [first, ...rest] = line(x);
         if (!session.penDown(first, false, 800)) return false;
@@ -60,20 +54,17 @@ function browser(options: { lease?: boolean } = {}) {
         session.penUp();
         return true;
       },
-      /** A stroke in progress: the pointer stays down. */
       begin(x: number) {
         const [first, ...rest] = line(x);
         expect(session.penDown(first, false, 800)).toBe(true);
         session.penMove(rest);
       },
-      /** The page leaves or the board closes, as the desk does it: end holding, then let the board go. */
       leave(reason: "pagehide" | "close") {
         session.endHolding(reason);
         tab.close();
       },
     };
   };
-  /** A first tab that holds the board, with Maya's question written and the pen passed to the child. */
   const first = async (tabId = "a", tabOptions: { hears?: (kind: string) => boolean } = {}) => {
     const t = await open(tabId, tabOptions);
     await timers.advance(2000);
@@ -84,7 +75,6 @@ function browser(options: { lease?: boolean } = {}) {
   return { store, timers, open, first };
 }
 
-/** Where a stroke from x is: stored strokes and kept ones with all its points (MOVES + 1). */
 function places(b: { store: ReturnType<typeof createMemoryDraftStore> }, x: number, kept: readonly InkStroke[]) {
   const whole = (s: InkStroke) => s.pts[0][0] === x && s.pts.length === MOVES + 1;
   const stored = loadDraft(b.store, KEY);
@@ -109,7 +99,6 @@ describe("a stroke in progress, and every way out of holding the board", () => {
 
   it("a forced takeover noticed through the new holder's save: the stroke is kept, not stored, and \"Use it here\" adds it back once (R370-4-1)", async () => {
     const b = browser({ lease: true });
-    // Frozen in the background: it hears no "Use it here", but it still hears that the board was saved.
     const a = await b.first("a", { hears: (k) => k !== "ask" });
     a.draw(0.1);
     a.begin(0.4);
@@ -119,12 +108,10 @@ describe("a stroke in progress, and every way out of holding the board", () => {
     expect(await taking).toBe(true);
     expect(c.draw(0.7)).toBe(true);
     await b.timers.advance(1);
-    // A heard C's save: the choke point ended its stroke and kept it.
     expect(a.session.view()).toMatchObject({ role: "reader", live: null });
     expect(places(b, 0.4, a.session.view().kept)).toEqual({ stored: 0, kept: 1 });
     expect(a.notes).toContain("moved");
     expect(places(b, 0.1, a.session.view().kept)).toEqual({ stored: 1, kept: 0 });
-    // "Use it here" in A: C answers, and A adds its kept stroke back after the stored ones.
     const back = a.tab.takeOver();
     await b.timers.advance(1000);
     expect(await back).toBe(true);
@@ -136,7 +123,6 @@ describe("a stroke in progress, and every way out of holding the board", () => {
 
   it("ownership lost and noticed by this tab itself (pointer up, or an edit): the stroke is kept, nothing is written", async () => {
     const b = browser({ lease: true });
-    // Hears nothing at all.
     const a = await b.first("a", { hears: () => false });
     a.draw(0.1);
     a.begin(0.4);
@@ -206,7 +192,6 @@ describe("a stroke in progress, and every way out of holding the board", () => {
     const taking = c.tab.takeOver();
     await b.timers.advance(HAND_OVER_MS + 1000);
     expect(await taking).toBe(true);
-    // The new holder gives the pen to Maya, and saves: A hears it and keeps its stroke.
     c.session.giveBack();
     await b.timers.advance(1);
     expect(penHolder(loadDraft(b.store, KEY)!)).toBe("maya");
@@ -215,7 +200,6 @@ describe("a stroke in progress, and every way out of holding the board", () => {
     await b.timers.advance(1000);
     expect(await back).toBe(true);
     expect(places(b, 0.4, a.session.view().kept)).toEqual({ stored: 1, kept: 0 });
-    // Logged as recovered ink, with its first times; the pen stays with Maya.
     const stored = loadDraft(b.store, KEY)!;
     const recovered = stored.events.filter((e) => e.kind === "recovered");
     expect(recovered).toHaveLength(1);
@@ -227,7 +211,6 @@ describe("a stroke in progress, and every way out of holding the board", () => {
   it("a kept stroke the board cannot take back stays kept, never cleared", async () => {
     const b = browser({ lease: true });
     const a = await b.first("a", { hears: (k) => k !== "ask" });
-    // A stroke on page 3, which the board does not have: it cannot be added back.
     expect(a.session.penDown([0.4, 0.5], false, 800, 0)).toBe(true);
     const c = await b.open("c");
     const taking = c.tab.takeOver();
@@ -248,7 +231,6 @@ describe("a stroke in progress, and every way out of holding the board", () => {
     const b = browser();
     const a = await b.first();
     expect(a.session.penDown([0.4, 0.5], true, 800, 1)).toBe(true);
-    // A second finger: it starts nothing, and its moves, lift and cancel change nothing.
     expect(a.session.penDown([0.1, 0.1], true, 800, 2)).toBe(false);
     a.session.penMove([[0.1, 0.1], [0.12, 0.12]], 2);
     a.session.penCancel(2);
@@ -295,9 +277,7 @@ describe("Maya's replies in a chat (#534)", () => {
     t.session.handBack();
     expect(penHolder(t.session.view().history)).toBe("child");
     expect(t.draw(0.3)).toBe(true);
-    // The same reply again writes nothing.
     expect(t.session.mayaReply([QUESTION, REPLY])).toBe(0);
-    // The draft holds Maya's work and both of the child's lines.
     const stored = loadDraft(b.store, KEY)!;
     expect(mayaIds(stored)).toEqual(["desk-question", "reply-1"]);
     expect(childStrokes(stored)).toHaveLength(2);
@@ -326,7 +306,6 @@ describe("Maya's replies in a chat (#534)", () => {
     const glow = { transactionId: "glow", commands: [{ op: "mark", id: "onesGlow", target: { objectId: "question", part: "column", column: "ones" }, style: "highlight", ink: "yellow" }] };
     expect(desk.mayaReply([QUESTION])).toBe(1);
     desk.handBack();
-    // The child draws across the sum at 6 s.
     const digits = boardPaths(boardScene(desk.view().history)).filter((p) => p.objectId === "question").flatMap((p) => p.pts);
     const y = (Math.min(...digits.map((p) => p[1])) + Math.max(...digits.map((p) => p[1]))) / 2;
     t = 6000;
@@ -334,7 +313,6 @@ describe("Maya's replies in a chat (#534)", () => {
     t = 6300;
     desk.penMove([[Math.max(...digits.map((p) => p[0])) + 0.02, y]]);
     desk.penUp();
-    // Maya's highlight was recorded at 5 s, but it reached the child's board at 7 s, over the line: the desk refused it.
     t = 7000;
     expect(desk.mayaReply([QUESTION, glow])).toBe(0);
     expect(desk.mayaReply([QUESTION, glow])).toBe(0);
@@ -367,13 +345,11 @@ describe("a chat's board rebuilt from the call's ink log (#635)", () => {
     }
     const whole = first.view().history;
     const log = inkLog(whole);
-    // The draft stopped before the last line: a storage write failed. The call holds all of it.
     const stale = historyFromLog(log.slice(0, -1), [QUESTION])!;
     const again = createBoardSession({ initial: historyFromLog(log, [QUESTION])!, restored: true, clock: () => t, wall: () => t, appendOnly: true });
     const saves: BoardHistory[] = [];
     again.attach({ owns: () => true, stored: () => stale, save: (h) => { saves.push(h); return { status: "saved", history: h }; } }, "holder", stale);
     expect(inkLog(again.view().history)).toEqual(log);
-    // The draft catches up at once.
     expect(inkLog(saves.at(-1)!)).toEqual(log);
     t = 50;
     expect(again.penDown([0.6, 0.6], false, 800)).toBe(true);
@@ -397,7 +373,6 @@ describe("a chat's board rebuilt from the call's ink log (#635)", () => {
       first.penMove([[x + 0.05, 0.82]]);
       first.penUp();
     }
-    // Another load of the desk, with no draft: the board comes from the call's log, and this page's clock starts at 0.
     t = 0;
     const again = createBoardSession({ initial: historyFromLog(inkLog(first.view().history), [QUESTION])!, restored: true, clock: () => t, wall: () => t, noStore: true });
     expect(penHolder(again.view().history)).toBe("child");

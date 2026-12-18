@@ -22,7 +22,7 @@ it("only the fixed event/status pairs enter the consent-bound transport without 
   const f = fixture(); expect(f.loads()).toBe(0);
   for (const [name, statuses] of Object.entries(SCAN_EVENTS)) for (const status of statuses) f.analytics.track(name, { status });
   await flush();
-  expect(f.sent).toHaveLength(13); expect(f.loads()).toBe(0); expect(f.captured).toEqual([]);
+  expect(f.sent).toHaveLength(15); expect(f.loads()).toBe(0); expect(f.captured).toEqual([]);
   for (const event of f.sent) {
     const packet = event as { event: string; properties: Record<string, unknown> };
     expect(packet.properties).toEqual({ status: expect.any(String), token: "synthetic-project", distinct_id: "scan-anonymous", $process_person_profile: false });
@@ -31,7 +31,8 @@ it("only the fixed event/status pairs enter the consent-bound transport without 
   f.analytics.track("scan_upload_outcome", { status: "raw private error" });
   f.analytics.track("scan_entry", { status: "opened", child: "PRIVATE" });
   f.analytics.track("scan_made_up", { status: "opened" });
-  expect(f.sent).toHaveLength(13);
+  await flush();
+  expect(f.sent).toHaveLength(15);
 });
 it("scan auto-pageviews and Admin calls remain blocked while safe explicit scan events work", async () => {
   const f = fixture(); f.analytics.track("scan_entry", { status: "opened" }); await flush();

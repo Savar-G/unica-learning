@@ -4,15 +4,9 @@ import { expressionOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-// A quadratic equation with whole or fractional solutions. "rearranged" is monic and written out of order or with a
-// term on the right, "leading" has a leading number of 2 to 5, and "cleared" has fraction or decimal coefficients that
-// the lowest common denominator clears (2, 3, 4, 5, or 10 for decimals). The solutions are whole numbers there, so the
-// denominator of every term divides that of the leading one: no larger denominator can be the lowest common one.
-// size is the largest solution, the leading number, or that denominator.
 const modes = ["rearranged", "leading", "cleared"] as const;
 type Mode = (typeof modes)[number];
 interface Limits { mode: Mode | "any"; size: Range }
-/** The whole-number equation a x^2 + b x + c = 0, how it is written, and (cleared) the number that cleared it. */
 interface Question { mode: Mode; a: number; b: number; c: number; style: "scrambled" | "sided" | "fractions" | "decimals" | "plain"; clearer: number }
 
 const bounds: Range = { min: 1, max: 10 };
@@ -24,7 +18,6 @@ const withSign = (text: string) => (text.startsWith("-") ? text : "+" + text);
 const join = (terms: readonly string[]) => terms.filter(term => term !== "").map((term, i) => (i === 0 ? first(term) : withSign(term))).join("");
 const whole = (n: number, letters: string) => (n === 0 ? "" : letters && Math.abs(n) === 1 ? (n < 0 ? "-" : "") + letters : String(n) + letters);
 
-/** One term over a number: x^2/2, 3x/4, 1/2, or in decimals 0.3x. */
 function scaled(top: number, clearer: number, style: Question["style"], letters: string): string {
   if (top === 0) return "";
   if (style === "decimals") {
@@ -74,7 +67,6 @@ for (const r of signedRoots) for (const s of signedRoots) {
   if (r >= s) continue;
   for (const style of ["scrambled", "sided"] as const) add({ mode: "rearranged", a: 1, b: -(r + s), c: r * s, style, clearer: 1 });
 }
-// (px + q)(rx + t) with whole or fractional solutions, or a whole-number multiple of two whole solutions.
 for (const p of [1, 2, 3, 4, 5]) for (const r of [1, 2, 3, 4, 5]) {
   if (p > r || p * r < 2 || p * r > 5) continue;
   for (const q of range(-9, 9)) for (const t of range(-9, 9)) {
@@ -88,7 +80,6 @@ for (const a of [2, 3, 4, 5]) for (const r of signedRoots) for (const s of signe
   const [b, c] = [-a * (r + s), a * r * s];
   if (Math.abs(b) <= 30 && Math.abs(c) <= 30) add({ mode: "leading", a, b, c, style: "plain", clearer: 1 });
 }
-// A whole-number equation divided by the lowest common denominator of what is printed.
 for (const a of [1, 2, 3, 4]) for (const r of signedRoots.filter(n => Math.abs(n) <= 8)) for (const s of signedRoots.filter(n => Math.abs(n) <= 8)) {
   if (r >= s) continue;
   const [b, c] = [-a * (r + s), a * r * s];
@@ -112,7 +103,6 @@ function list({ mode, size }: Limits): Question[] {
 
 const byText = new Map(POOL.map(q => [faceText(q), q]));
 
-/** Collect the printed equation into whole coefficients: the exact reading of fractions and decimals. */
 function readCoefficients(equation: string): [number, number, number] | null {
   const sides = equation.split("=");
   if (sides.length !== 2) return null;
@@ -173,7 +163,6 @@ export const quadraticSolve: Shape<Limits, Question> = {
     const g = gcd(gcd(Math.abs(q.a), Math.abs(q.b)), Math.abs(q.c));
     const [pa, pb, pc] = [q.a / g, q.b / g, q.c / g];
     const value = roots(q);
-    // One linear factor for each solution, and the whole number left in front of them.
     const factors = value.split(", ").map(text => { const [top, bottom = 1] = text.split("/").map(Number); return { top, bottom }; });
     const written = factors.map(({ top, bottom }) => `(${bottom === 1 ? "" : bottom}x${top > 0 ? "-" + top : "+" + -top})`).join("");
     const multiplier = pa / factors.reduce((product, { bottom }) => product * bottom, 1);

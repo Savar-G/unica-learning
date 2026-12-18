@@ -65,6 +65,13 @@ import { pointSlopeFacts } from "./registrations/line-point-slope";
 import { lineInterceptFacts } from "./registrations/line-intercept";
 import { vertexFormRegistration } from "./registrations/graph-vertex-form";
 import { parabolaGridRegistration } from "./registrations/graph-parabola-grid";
+import { graphReadSlopeRegistration } from "./registrations/graph-read-slope";
+import { graphReadYInterceptRegistration } from "./registrations/graph-read-y-intercept";
+import { graphReadXInterceptRegistration } from "./registrations/graph-read-x-intercept";
+import { graphReadMeetRegistration } from "./registrations/graph-read-meet";
+import { graphReadVertexRegistration } from "./registrations/graph-read-vertex";
+import { graphReadTurningPointRegistration } from "./registrations/graph-read-turning-point";
+import { graphReadLineParabolaRegistration } from "./registrations/graph-read-line-parabola";
 import { parabolaVertexFacts } from "./registrations/parabola-vertex";
 import { parabolaFeatureFacts } from "./registrations/parabola-feature";
 import { parabolaCoefficientRegistration } from "./registrations/parabola-coefficient";
@@ -79,7 +86,6 @@ import { complexRegistration } from "./registrations/complex-product";
 import { inequalityRegistration } from "./registrations/ineq-linear";
 import { simplifyRootRegistration } from "./registrations/root-simplify";
 import { productRootRegistration } from "./registrations/root-product";
-// The registration of every shape in shapes/index.ts, one file each (docs/workbook-v2-engine.md, "Adding a shape").
 import type { ShapeRegistration } from "./shape-registration";
 import { addColumnRegistration } from "./registrations/add-column";
 import { mulColumnRegistration } from "./registrations/mul-column";
@@ -161,9 +167,6 @@ import { fracAddSubReviewRegistration } from "./registrations/frac-add-sub-revie
 import { fracMulDivReviewRegistration } from "./registrations/frac-mul-div-review";
 import { fracMixedAlternationRegistration } from "./registrations/frac-mixed-alternation";
 
-// Keep at least three lines between the shape imports and the list below so git merge=union merges each block on its own.
-// Adding a shape on two branches inserts one line in each block without conflict or hand edits.
-// Every shape in SHAPES must appear here once; shapes.test.ts checks both lists.
 export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   addColumnRegistration,
   mulColumnRegistration,
@@ -219,6 +222,13 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   lineModelFacts,
   verticalLineFacts,
   parabolaGridRegistration,
+  graphReadSlopeRegistration,
+  graphReadYInterceptRegistration,
+  graphReadXInterceptRegistration,
+  graphReadMeetRegistration,
+  graphReadVertexRegistration,
+  graphReadTurningPointRegistration,
+  graphReadLineParabolaRegistration,
   parabolaVertexFacts,
   parabolaFeatureFacts,
   parabolaCoefficientRegistration,

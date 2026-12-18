@@ -5,11 +5,6 @@ import { assessmentQuestionReader } from "@/lib/assessment-questions";
 import { memoryAssessmentQuestions } from "@/lib/assessment-questions-memory";
 import type { AssessmentQuestionReader } from "@/lib/question-package-assessment";
 
-// The assessment question readers (#298): the Supabase reader and the in-memory reader pass the same tests, through
-// the reader's interface. A question of a stored test is read as a question package, "content unavailable" for an
-// unsupported template, or not found. The Supabase reader talks to a fake PostgREST that keeps public.assessments rows
-// and applies the request's id filter.
-
 const TEST = "00000000-0000-4000-8000-000000000001";
 const UNKNOWN = "00000000-0000-4000-8000-000000000009";
 
@@ -24,7 +19,6 @@ const SUBTRACT: Question = {
   wrong: [{ value: "43", misconception: "O1" }, { value: "47", misconception: "regroup-forget" }],
 };
 
-/** A grade 2 test with the addition first in stage 1 and the subtraction first in the up form. */
 function grade2Test(): StoredTest {
   const test = storedTest(createSession({ grade: 2, province: "BC" }, 42));
   test.stage1[0] = ADD;
@@ -34,7 +28,6 @@ function grade2Test(): StoredTest {
 
 interface Row { id: string; route: Route | null; test: StoredTest }
 
-/** A fake PostgREST with one table, public.assessments, that answers a select filtered on id. */
 function supabase(rows: Row[]): AssessmentQuestionReader {
   const db = createClient("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
     const url = new URL(String(input));

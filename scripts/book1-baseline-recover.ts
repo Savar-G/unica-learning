@@ -1,18 +1,3 @@
-// #870 Recovers the Book 1 baseline of one approved Book 1 run that the site could not capture: a frame with no planning
-// capture (runs made before #472), or a frame planned on a curriculum version that a later deploy changed. Both need
-// the frame's own build: the pinned original planner and its curriculum, built from this repository's Git objects
-// (src/lib/workbook-book1-pinned.ts). The record then copies the skills and steps of exactly the version Book 1 was
-// planned on. Run it on the Mac, from a checkout that has the frame's build commit.
-//
-//   npm run workbooks:book1-recover -- --run <run id>          # check only: saves nothing
-//   npm run workbooks:book1-recover -- --run <run id> --save   # saves the baseline for the latest approved version
-//
-// The check runs everything --save runs: it reads the latest approval (its version and its admin), proves or recovers
-// the planning input, makes the record (createBook1Baseline), and runs the database save in a transaction that is
-// always rolled back, so every SQL precondition is checked and nothing stays. It also says whether book 2 can be
-// planned on today's curriculum after this book (nextBookCurriculumCompat, #812). It never replaces a baseline: when
-// one binds that version, it prints it and stops. The secret key and the check's database call use the token in
-// SUPABASE_ACCESS_TOKEN or the macOS Keychain item "supabase-pagewise" (or SUPABASE_SECRET_KEY for the key).
 import { execFileSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { parseArgs } from "node:util";
@@ -40,7 +25,6 @@ async function secretKey(): Promise<string> {
   return key;
 }
 
-/** The real save function, in a block that always raises: the database checks every precondition, and nothing stays. */
 async function rolledBackSave(a: { actor: string; parent: string; child: string; run: string; draft: string; id: string; payload: string; hash: string }): Promise<unknown> {
   const tag = `$b1_${randomBytes(8).toString("hex")}$`;
   if (a.payload.includes(tag) || ![a.actor, a.parent, a.child, a.run, a.draft, a.id].every(isUuid) || !/^[0-9a-f]{64}$/.test(a.hash)) throw new Error("check-input");

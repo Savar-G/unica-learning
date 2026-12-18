@@ -11,9 +11,6 @@ import { blankPage, cropCut, curled, cutOut, drawBoxOutline, drawDigit, drawMark
 import { SCAN_MARKS, sha256Hex, type Box, type PagePrintContract, type Point } from "@/lib/workbook-print-contract";
 import { pageUrl } from "@/lib/workbook-render";
 
-// The crop job through its public functions and the in-memory store, with a clock the test holds. Each test names what
-// would disprove it. The real Storage fence and policies are proved on the hosted database: scripts/scan-crops-hosted.ts.
-
 const W = 1275, H = 1650, REVISION = "a".repeat(28);
 const PARENT = "00000000-0000-4000-8000-0000000000f1", PHOTO = "00000000-0000-4000-8000-0000000000a1";
 const ref = { parent: PARENT, photo: PHOTO };
@@ -97,7 +94,6 @@ describe("making the crops", () => {
       }));
       for (const slot of slots) drawDigit(written, slot.box, slot.digit);
       fillBox(written, slots[1].box.x + 26, box.y + 77, 4, 7, 30);
-      // A neighbour's handwritten stroke approaches the midpoint from the other side.
       fillBox(written, box.x + box.width + 42, box.y + 16, 46, 7, 30);
       return slots;
     });
@@ -153,7 +149,6 @@ describe("making the crops", () => {
   });
 
   it("stores the straightened page and one numbered crop per item, each holding its own written answer", async () => {
-    // Disproved if crop 2 holds another question's digit, or a stored crop is not a real image of its box.
     const m = setup();
     const preview = await runScanCrops(m.store, ref, token(1));
     if (preview.status !== "ready") throw new Error(JSON.stringify(preview));
@@ -162,7 +157,6 @@ describe("making the crops", () => {
     for (const [i, a] of ANSWERS.entries()) {
       const crop = await cropRaster(m, `crop-${i + 1}`, token(1));
       expect(readDigit(crop, shownBox(m, i + 1), a.box), `crop ${i + 1}`).toBe(a.digit);
-      // Adjacent positive control: the neighbour's digit differs, and this crop does not hold it.
       const next = ANSWERS[(i + 1) % ANSWERS.length];
       expect(next.digit).not.toBe(a.digit);
     }
@@ -172,7 +166,6 @@ describe("making the crops", () => {
   });
 
   it("keeps a colour photo in colour, and reads it the same", async () => {
-    // Disproved if the job only works on grey photos: a phone photo is colour.
     const grey = await greyRaster(photoBytes);
     const rgb = new Uint8Array(grey.width * grey.height * 3);
     for (let i = 0; i < grey.data.length; i++) { rgb[3 * i] = grey.data[i]; rgb[3 * i + 1] = Math.round(grey.data[i] * 0.97); rgb[3 * i + 2] = Math.round(grey.data[i] * 0.85); }
@@ -195,7 +188,6 @@ describe("making the crops", () => {
   });
 
   it("two calls at once: one works and one waits, and they converge on one set of files", async () => {
-    // Disproved if both write, which would leave two token sets.
     const m = setup();
     const answers = await Promise.all([runScanCrops(m.store, ref, token(1)), runScanCrops(m.store, ref, token(2))]);
     expect(answers.map((a) => a.status).sort()).toEqual(["busy", "ready"]);
@@ -227,7 +219,6 @@ describe("making the crops", () => {
 
 describe("results made before the sheet check", () => {
   it.each([undefined, 0, 1])("rechecks a ready result with version %s before returning its crops", async (sheetCheck) => {
-    // Disproved if an old ready result reaches the preview without reading the photo again.
     const m = setup();
     expect((await runScanCrops(m.store, ref, token(1))).status).toBe("ready");
     m.calibrations.get(PHOTO)!.result!.sheetCheck = sheetCheck;
@@ -260,7 +251,6 @@ describe("results made before the sheet check", () => {
   });
 
   it("removes the old crops when the photo fails the new check", async () => {
-    // Disproved if an old ready result survives a failed recheck or its files remain available.
     const m = setup();
     await runScanCrops(m.store, ref, token(1));
     delete m.calibrations.get(PHOTO)!.result!.sheetCheck;
@@ -273,7 +263,6 @@ describe("results made before the sheet check", () => {
 
 describe("refusals and books with no contract", () => {
   it("a legacy book keeps its photo and makes no files", async () => {
-    // Disproved if a book with no contract gets a crop, or if its photo is touched.
     const m = setup({ book: null, contract: null, photoRevision: "2026-11-01 10:00:00+00" });
     expect(await runScanCrops(m.store, ref, token(1))).toEqual({ status: "unavailable", reason: "no-contract" });
     expect(m.filesOf(PHOTO)).toEqual([]);
@@ -282,7 +271,6 @@ describe("refusals and books with no contract", () => {
   });
 
   it("an old photo cannot use a new revision's contract", async () => {
-    // Positive control: the first test here makes crops from the same bytes under its own revision.
     const m = setup({ book: "b".repeat(28) });
     expect(await runScanCrops(m.store, ref, token(1))).toEqual({ status: "unavailable", reason: "other-revision" });
     expect(m.filesOf(PHOTO)).toEqual([]);
@@ -325,7 +313,6 @@ describe("refusals and books with no contract", () => {
       },
     } });
     expect(JSON.stringify(saved)).not.toContain(other);
-    // A confirmed page with one unambiguous four-mark fit can use its checked answer crops.
     const placed = setup({ bytes });
     const checked = await runScanCrops(placed.store, ref, token(2), { manualPlacement: true });
     expect(checked.status).toBe("ready");
@@ -333,7 +320,6 @@ describe("refusals and books with no contract", () => {
   });
 
   it("refuses when the stored page image is not the one the contract fingerprints", async () => {
-    // Disproved if a re-rendered or swapped page image can stand in for the printed one.
     const m = setup();
     m.printed.set("page.png", await pagePng(blankPage(W, H)));
     expect(await runScanCrops(m.store, ref, token(1))).toEqual({ status: "refused", reason: "printed-page-changed" });
@@ -342,7 +328,6 @@ describe("refusals and books with no contract", () => {
 });
 
 describe("the terminal state wins over a job in flight", () => {
-  /** Holds the first crop's commit until the test lets it go. */
   function held(m: ReturnType<typeof setup>) {
     let release!: () => void, reached!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
@@ -352,7 +337,6 @@ describe("the terminal state wins over a job in flight", () => {
   }
 
   it("a deletion during a held upload: the late file is refused, no crop survives and no result is saved", async () => {
-    // Disproved if a held upload restores a crop, or a late finish marks the photo ready.
     const m = setup();
     const { release, arrived } = held(m);
     const job = runScanCrops(m.store, ref, token(1));
@@ -369,7 +353,6 @@ describe("the terminal state wins over a job in flight", () => {
   });
 
   it("clock expiry during a held upload, with no terminal row yet, refuses the same way", async () => {
-    // Separate from deletion: only the clock moved, and nothing recorded a state.
     const m = setup();
     const { release, arrived } = held(m);
     const job = runScanCrops(m.store, ref, token(1));
@@ -405,7 +388,6 @@ describe("the terminal state wins over a job in flight", () => {
 
 describe("reading Storage's answer", () => {
   it("knows the fence's refusal by the messages hosted Storage really sends, and nothing else", () => {
-    // These two strings are what hosted Storage returned on 2026-11-05 (scripts/scan-crops-hosted.ts checks them again).
     expect(isFenceRefusal("database error, code: P0001")).toBe(true);
     expect(isFenceRefusal("database error, code: 55000")).toBe(true);
     for (const other of ["The resource already exists", "database error, code: 23505", "fetch failed", "Internal Server Error", "code: P00012"]) expect(isFenceRefusal(other), other).toBe(false);
@@ -414,7 +396,6 @@ describe("reading Storage's answer", () => {
 
 describe("leases", () => {
   it("a stalled job loses to the job that took over, and cannot remove its files", async () => {
-    // Disproved if the old job's late write lands, or its late finish replaces the new result.
     const m = setup();
     let release!: () => void, reached!: () => void;
     const gate = new Promise<void>((r) => { release = r; });
@@ -429,7 +410,6 @@ describe("leases", () => {
     const after = m.filesOf(PHOTO).sort();
     release();
     expect(await stalled).toMatchObject({ status: "ready" });
-    // The old job's refused write and its stale finish changed nothing.
     expect(m.filesOf(PHOTO).sort()).toEqual(after);
     expect(after.every((n) => n.startsWith(token(2)))).toBe(true);
     expect((await m.store.calibration(ref))!.token).toBe(token(2));
@@ -448,7 +428,6 @@ describe("leases", () => {
 });
 
 describe("comparing with the child's other pages", () => {
-  /** A photo whose frame lists `count` other pages, and a store that counts how many it reads at once and can be slow. */
   function among(count: number, delay = 0) {
     const m = setup();
     m.photos.get(PHOTO)!.frame.page.others = Array.from({ length: count }, (_, i) => `other-${i}.png`);
@@ -468,8 +447,6 @@ describe("comparing with the child's other pages", () => {
   }
 
   it("reads them a few at a time, however long the child's history is", async () => {
-    // Disproved if the job holds every page at once: 200 pages took 2.21 GB (the PR #637 review). Only the files of the
-    // batches fetched ahead are in flight; one batch of four is decoded at a time.
     const c = among(40, 2);
     const preview = await runScanCrops(c.store, ref, token(1));
     expect(preview.status).toBe("ready");
@@ -478,9 +455,6 @@ describe("comparing with the child's other pages", () => {
   }, 60_000);
 
   describe("a 96-page book (2026-12-13)", () => {
-    // A stand-in book of 96 same-size practice pages timed out in production: every one of the 95 other pages was read in
-    // full to show it was not a near twin. Synthetic pages here: 94 pages of other text and one near twin that prints one
-    // number more than this page, away from where a child writes.
     const NUMBER = { x: 840, y: 123, width: 55, height: 49 };
     const twinOf = (written: boolean) => { const r = drawn(written); drawDigit(r, NUMBER, 8); return r; };
     async function book(photo: Uint8Array, delay: number, distinct = false) {
@@ -490,7 +464,6 @@ describe("comparing with the child's other pages", () => {
         for (const k of SCAN_MARKS) drawMark(r, k, POINTS[k]);
         drawTextContent(r, seed + 11);
         if (distinct) {
-          // Give these pages a different layout. The regular text fixture shares the source's header and rows.
           fillBox(r, 60, 80, W - 120, 650, 255);
           for (let i = 0; i < 4; i++) drawDigit(r, { x: 210 + seed * 25, y: 770 + i * 140, width: 110, height: 90 }, i + seed);
         }
@@ -525,7 +498,7 @@ describe("comparing with the child's other pages", () => {
         id: p.id, size: { width: W, height: H }, writing: p === source ? writing : [],
       })), async (id) => bytes.get(id)!);
       const publishMs = performance.now() - started;
-      expect(lists.get(candidates[0].id)).toBeNull(); // Repeated pages overflow instead of dropping a match.
+      expect(lists.get(candidates[0].id)).toBeNull();
       const ids = lists.get(source.id);
       if (!ids) throw new Error("Expected a short list for the source page");
       expect(ids).toEqual([candidates[47].id]);
@@ -566,8 +539,6 @@ describe("comparing with the child's other pages", () => {
     }, 120_000);
 
     it("checks all 95 other pages well inside the sheet check's time, over a slow network", async () => {
-      // Disproved if the check of a whole book's pages runs out of time again: before this fix the same book took over 35 s
-      // in production. 150 ms per page read; four at a time, reads alone would take 3.6 s.
       const c = await book(photoBytes, 150);
       const started = Date.now();
       const preview = await runScanCrops(c.store, ref, token(1));
@@ -579,7 +550,6 @@ describe("comparing with the child's other pages", () => {
     }, 60_000);
 
     it("still refuses to mark a photo of the near twin among them", async () => {
-      // Disproved if skipping work on pages that are not twins lets a twin's photo through as this page.
       const size = { width: 1500, height: 1900 };
       const twin = await photoJpeg(photographed(twinOf(true), size, uprightCorners(size, { width: W, height: H }, 70), { shade: 0.2 }));
       const c = await book(twin, 0);
@@ -590,7 +560,6 @@ describe("comparing with the child's other pages", () => {
   });
 
   it("runs out of time safely: it refuses, stores nothing, and a later call checks again", async () => {
-    // Disproved if a photo gets crops with its pages unchecked, or a slow day leaves a lasting refusal on it.
     const c = among(8, 400);
     const answer = await runScanCrops(c.store, ref, token(1), { sheetCheckMs: 50 });
     expect(answer).toEqual({ status: "refused", reason: "check-timeout", retryInMs: 0 });
@@ -631,7 +600,6 @@ describe("comparing with the child's other pages", () => {
       const pending = runScanCrops(store, ref, token(1), { sheetCheckMs: 0 });
       await vi.advanceTimersByTimeAsync(10_000);
       const answer = await pending;
-      // The refund was not confirmed, so the photo waits out its lease as before.
       expect(answer).toMatchObject({ status: "refused", reason: "check-timeout" });
       expect(answer.status === "refused" && answer.retryInMs).toBeGreaterThan(80_000);
     } finally { vi.useRealTimers(); }
@@ -706,7 +674,6 @@ describe("comparing with the child's other pages", () => {
   }, 60_000);
 
   it("refuses when the final batch consumes the remaining time, with no stored result or files", async () => {
-    // Disproved if a final batch can cross the deadline after its timer is cleared and still store ready.
     const c = among(1), start = Date.now();
     let clock = start;
     const now = vi.spyOn(Date, "now").mockImplementation(() => clock);
@@ -726,7 +693,6 @@ describe("comparing with the child's other pages", () => {
   });
 
   it.each(["frame", "photoBytes"] as const)("the deadline also bounds a held %s read", async (method) => {
-    // Disproved if a held input read ignores the sheet-check limit or stores a late ready result.
     const m = setup();
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
@@ -748,9 +714,6 @@ describe("comparing with the child's other pages", () => {
 
 describe("a question the photo's edge cuts off (#912)", () => {
   it("is not cropped, the preview names it, and every other question is cropped with its own answer", async () => {
-    // The photo's left edge runs through the first column of answer boxes: questions 1 and 4. The page is placed by its QR
-    // code, since both left marks are cut off. Disproved if a crop is made of a cut box (it would show white paper where
-    // the answer was), or a question in the photo is lost or holds another answer.
     const size = { width: 1500, height: 1900 }, corners = uprightCorners(size, { width: W, height: H }, 70);
     const t = perspectiveTransform([{ x: 0, y: 0 }, { x: W, y: 0 }, { x: W, y: H }, { x: 0, y: H }], corners)!;
     const left = Math.round(applyTransform(t, { x: 260, y: 0 }).x);
@@ -765,9 +728,7 @@ describe("a question the photo's edge cuts off (#912)", () => {
       const a = ANSWERS[n - 1];
       expect(readDigit(await cropRaster(m, `crop-${n}`, token(1)), shownBox(m, n), a.box), `crop ${n}`).toBe(a.digit);
     }
-    // What marking reads: the stored result names the cut questions, and the calibration says how the page was placed.
     const stored = await m.store.calibration(ref);
-    // Version 1 readers ignore cutOff. They must reject this result before they can mark its white border as blank.
     expect(stored?.result).toMatchObject({ cutOff: [1, 4], calibration: { version: 2, placedBy: "qr", missingMarks: ["tl", "bl"] } });
     expect(await readScanPreview(m.store, ref)).toEqual(preview);
   });
@@ -792,7 +753,6 @@ describe("readable QR with hidden marks", () => {
     if (distant) drawDigit(r, { x: 840, y: 123, width: 55, height: 49 }, other ? 8 : 2);
     for (const [i, a] of answers.entries()) {
       for (let k = 0; k < 4; k++) drawDigit(r, { x: a.box.x + 24 + k * 49, y: a.box.y - 56, width: 44, height: 42 }, other ? 8 - k : (k + i) % 4);
-      // One answer has no printed outline. Its digits above it locate the box.
       if (i !== 2) drawBoxOutline(r, a.box);
       if (written) drawDigit(r, a.box, other ? (a.digit + 3) % 10 : a.digit);
     }
@@ -805,7 +765,6 @@ describe("readable QR with hidden marks", () => {
     const printed = await pagePng(original);
     const photo = faintPrint ? sheet : photographed(sheet, size, corners, { shade: 0.12 });
     const folded = curl ? curled(photo, curl, { edge: "right", reach: 0.65 }) : photo;
-    // The footer lies flat underneath the curl.
     if (curl) folded.data.set(photo.data.subarray(1450 * size.width), 1450 * size.width);
     const bytes = await photoJpeg(folded);
     const questions: ScanFrame["page"]["questions"] = answers.map((a, i) => ({
@@ -833,7 +792,6 @@ describe("readable QR with hidden marks", () => {
   it("crops every question behind hidden marks, including an outline-less answer", async () => {
     const sheet = fixture(false, true);
     hideRight(sheet);
-    // Displace the far outlined box by (+6, -5) print-image pixels.
     const far = answers[5];
     fillBox(sheet, far.box.x - 3, far.box.y - 7, far.box.width + 14, far.box.height + 14, 248);
     const shifted = { ...far.box, x: far.box.x + 6, y: far.box.y - 5 };

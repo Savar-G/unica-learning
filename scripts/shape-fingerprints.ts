@@ -1,4 +1,3 @@
-// npm run workbook:v2:fingerprints - records fingerprints for new shape versions and refuses to alter existing ones.
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { join, resolve } from "node:path";
 import { parseArgs } from "node:util";

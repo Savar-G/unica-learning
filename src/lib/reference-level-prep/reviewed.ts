@@ -1,8 +1,6 @@
 import { isPlainObject } from "@/lib/reference-record/validate-parts";
 import { LINE_KINDS, PAGES_PER_TOPIC, SHEETS_PER_TOPIC, SIDES, type Ladder, type LadderLine, type LineKind, type LineRole, type Side } from "./types";
 
-// A ladder that the founders reviewed before (the topic pilot). Its lines must stay as they were reviewed.
-// Its kinds name the role, and its basis names the kind of each line.
 const ROLE_OF: Readonly<Record<string, LineRole>> = { example: "example", arithmetic: "practice", "word-reserved": "word" };
 
 interface ReviewedLine {
@@ -76,8 +74,6 @@ function readReviewed(value: unknown): { ok: true; topics: Map<number, ReviewedL
   return { ok: true, topics };
 }
 
-// Each difference between the ladder and the reviewed lines of the same topics.
-// When `expectedTopics` is given, every expected pilot topic must be present in the reviewed file.
 export function compareToReviewed(ladder: Ladder, reviewedValue: unknown, expectedTopics?: readonly number[]): string[] {
   const read = readReviewed(reviewedValue);
   if (!read.ok) return [read.problem];
@@ -114,7 +110,6 @@ export function compareToReviewed(ladder: Ladder, reviewedValue: unknown, expect
   return problems;
 }
 
-// The reviewed lines of one topic as ladder lines, for a person who builds a ladder.
 export function linesFromReviewed(reviewedValue: unknown, topic: number, code: string): LadderLine[] {
   const read = readReviewed(reviewedValue);
   if (!read.ok) throw new Error(read.problem);

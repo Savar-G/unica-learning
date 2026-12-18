@@ -10,10 +10,6 @@ import { TestsSummaryTiles } from "@/components/admin-tests";
 
 export const metadata = pageMetadata({ path: ADMIN_TESTS_PATH, title: "Admin: tests", description: "Admin area.", index: false });
 
-// The tests list (#77; it was /admin until the dashboard took that address, D-099): every test, newest first, with
-// the filters of the ticket. Admins only: everyone else gets the site's 404 (requireAdmin), and every read runs with
-// the admin's own session. Test families follow the "Show test families" switch (D-313). D-315: the summary tiles count
-// the real families' tests the page lists (no extra read), then the filters as a toolbar, then the table.
 export default async function AdminTests({ searchParams }: PageProps<"/admin/tests">) {
   const admin = await requireAdmin();
   const query = await searchParams;
@@ -21,7 +17,6 @@ export default async function AdminTests({ searchParams }: PageProps<"/admin/tes
   const offset = listOffset(query, LIST_MAX);
   const view = await loadTestFamilies(admin);
   const { rows, more, cut } = await listTests(admin, filters, offset, view.hidden);
-  // The counts: the real families' tests on this page only (test families are listed while the switch is on, never counted).
   const summary = testsSummary(rows, view.isTest);
   const scope = <>
     {more || offset > 0 || cut ? `Counts the ${summary.started} tests on this page, not older pages.` : "Counts every test that matches the filters."}

@@ -1,5 +1,6 @@
 import "server-only";
 import type { AdminSession } from "@/lib/admin-store";
+import { contactNoteText } from "@/lib/admin-placed-lower";
 import { activityCursor, inactivity, type ActivityRow } from "@/lib/customer-activity";
 import { isUuid } from "@/lib/workbook-content";
 import { familyZone } from "@/lib/family-time";
@@ -13,7 +14,6 @@ const obj = (v: unknown): Record<string, unknown> => { if (!v || typeof v !== "o
 const list = (v: unknown): unknown[] => { if (!Array.isArray(v)) throw new Error("Activity read unavailable"); return v; };
 const str = (v: unknown): string => { if (typeof v !== "string") throw new Error("Activity read unavailable"); return v; };
 const nullable = (v: unknown) => v === null ? null : str(v);
-/** Keys added by a later migration (UNI-361): absent before it applies, else the same strict check. */
 const optional = (v: unknown) => v === undefined ? null : nullable(v);
 const num = (v: unknown): number => { if (typeof v !== "number" || !Number.isFinite(v)) throw new Error("Activity read unavailable"); return v; };
 const bool = (v: unknown): boolean => { if (typeof v !== "boolean") throw new Error("Activity read unavailable"); return v; };
@@ -71,7 +71,6 @@ async function read<T>(call: PromiseLike<{ data: unknown; error: unknown }>, par
   catch { return { data: null, error: true as const }; }
 }
 export async function loadCustomerActivity(admin: AdminSession, filters: CustomerFilters, tests: boolean, now = Date.now()) {
-  // Three bounded calls, independent partial states. No polling or whole-database transfer.
   const signal = AbortSignal.timeout(10000);
   const loadChildren = async () => {
     const picked: ReturnType<typeof parseCustomerChildren> = [];
@@ -96,13 +95,13 @@ export async function loadCustomerActivity(admin: AdminSession, filters: Custome
   const [history, children, metrics] = await Promise.all([
     read(admin.db.rpc("admin_customer_history", { p_parent: filters.parent, p_child: filters.child, p_book: filters.book,
       p_from: filters.from, p_to: filters.to, p_type: filters.type, p_actor: filters.actor,
-      p_after_at: filters.cursor?.at ?? null, p_after_key: filters.cursor?.key ?? null, p_tests: tests, ...(filters.search ? { p_search: filters.search } : {}) }).abortSignal(signal), parseCustomerHistory),
+      p_after_at: filters.cursor?.at ?? null, p_after_key: filters.cursor?.key ?? null, p_tests: tests, ...(filters.search ? { p_search: filters.search } : {}) }).abortSignal(signal),
+      (data) => parseCustomerHistory(data).map((row) => ({ ...row, note: row.note === null ? null : contactNoteText(row.note) }))),
     loadChildren().then(result => ({ data: result.data, error: false as const })).catch(() => ({ data: null, error: true as const })),
     read(admin.db.rpc("admin_customer_metrics", { p_from: filters.from, p_to: filters.to }).abortSignal(signal), parseCustomerMetrics),
   ]);
   return { history, children, metrics };
 }
-/** Book identity does not depend on a truncated child or book list. The admin RPC checks visibility. */
 export async function loadSelectedCustomerBook(admin: AdminSession, filters: CustomerFilters, tests: boolean) {
   if (!filters.book) return null;
   try {
@@ -115,7 +114,6 @@ export async function loadSelectedCustomerBook(admin: AdminSession, filters: Cus
       progress: await loadCustomerBook(admin, parent, child, id) };
   } catch { return null; }
 }
-/** Read exactly one selected book. The existing canonical reader rechecks ownership and effective delivery. */
 export async function loadCustomerBook(admin: AdminSession, parentId: string, childId: string, workbookId: string) {
   const db = adminClient(AbortSignal.timeout(10000), { retry: false });
   if (!db) return null;

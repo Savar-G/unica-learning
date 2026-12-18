@@ -1,5 +1,3 @@
-// Checks one command from the model before anything changes. The model's output is untrusted: a command with an unknown
-// op, a missing or extra field, a coordinate, or a value out of bounds is refused with a reason, never repaired.
 import { parseModel } from "@/lib/board/model";
 import { refuse, type RefusalBody } from "@/lib/board/representation";
 import { MAX_NUMBER_TEXT, valueName } from "@/lib/board/rational";
@@ -9,7 +7,6 @@ const ID = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/;
 const PIECE = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
 const OPS = ["columns", "division", "write", "model", "put", "regroup", "mark", "arrow", "remove", "undo", "clear", "focus", "fraction", "number_line", "jump", "place_chart"] as const;
 const LATER: string[] = [];
-/** The longest value a put may carry: a number-line label, or a place chart's sentence ("5 × 10,000 = 50,000"). */
 const PUT_VALUE_MAX = Math.max(MAX_NUMBER_TEXT, 24);
 
 class Invalid extends Error {}
@@ -99,13 +96,11 @@ function wholeNumber(v: unknown, what: string, max: number, where: string): stri
   return value;
 }
 
-/** A whole number written as digits, without leading zeros. */
 function digits(v: unknown, what: string): string {
   const t = text(v, what, 3);
   if (!/^(0|[1-9]\d*)$/.test(t)) fail(`${what} must be a whole number of up to 3 digits, without leading zeros.`);
   return t;
 }
-/** An exact number as text ("-2", "0.25", "2/6", "1 1/2"), in its lowest-terms key ("1/3" for "2/6"). */
 function exactValue(v: unknown, what: string): string {
   const name = valueName(text(v, what, MAX_NUMBER_TEXT));
   return typeof name === "string" ? name : fail(`${what}: ${name.reason}`);
@@ -147,7 +142,6 @@ function parse(raw: unknown): Command {
     }
     case "put": {
       const c = object(raw, "put", ["op", "target"], ["value", "ink"]);
-      // A digit, an answer row or a number-line label: each representation checks its own form and length.
       return { op, target: target(c.target), ...(c.value === undefined ? {} : { value: text(c.value, "put.value", PUT_VALUE_MAX) }), ink: ink(c.ink) };
     }
     case "regroup": {
@@ -234,7 +228,6 @@ function parse(raw: unknown): Command {
   }
 }
 
-/** The command, or why it is refused. */
 export function parseCommand(raw: unknown): Command | RefusalBody {
   try {
     return parse(raw);

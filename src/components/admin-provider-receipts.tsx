@@ -6,7 +6,6 @@ import type { ProviderReceiptView, ReceiptGroup } from "@/lib/openrouter-provide
 const usd = (n: number) => `USD ${n > 0 && n < 1e-8 ? n.toString() : n.toLocaleString("en-CA", { minimumFractionDigits: 2, maximumFractionDigits: 8 })}`;
 const amount = (row: ReceiptGroup) => `${usd(row.known_cost_usd)}${row.unknown_cost_receipts ? ` + ${row.unknown_cost_receipts} unknown` : ""}`;
 
-/** Mount beside the application subtotal after #1129. Parent supplies period links and the server read result. */
 export function AdminProviderReceipts({ view, periodLabel, ranges = [] }: {
   view: ProviderReceiptView | null;
   periodLabel: string;

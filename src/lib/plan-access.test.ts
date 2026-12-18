@@ -16,7 +16,6 @@ const stateRow = (parent: string, child: string, kind: string, over: Row = {}): 
   parent_id: parent, child_id: child, kind, next_charge_at: kind === "free_month" ? later : null, ends_at: null, monthly_cents: 7999, ending_free: false, ...over,
 });
 
-/** The Supabase calls this module makes: from(table).select().eq().eq() and .in(), then maybeSingle() or the list. */
 function fakeDb(tables: Record<string, Row[]>, fail: readonly string[] = []) {
   const db = {
     from(table: string) {

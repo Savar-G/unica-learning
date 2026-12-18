@@ -27,16 +27,16 @@ Visit [unicalearning.com](https://unicalearning.com) to get started. A parent cr
 
 ## Contributing
 
-This is a private application repository. Report problems and propose changes through the repository's GitHub issues and pull requests. Read [AGENTS.md](AGENTS.md) for project rules, services and the full environment reference before making changes.
+This is a private application repository. Report problems and propose changes through the repository's GitHub issues and pull requests. Read [AGENTS.md](AGENTS.md) for project rules. If your agent does not load it automatically, point it there. The linked workflows are plain Markdown and work without a skill runner.
 
 ### Local setup
 
-Use Node.js 22.23.1, the version used in CI, and npm. You also need access to this private repository. Some product flows require credentials for external services.
+Use Node.js 22.23.2, the version used in CI, and npm. You also need access to this private repository. Some product flows require credentials for external services.
 
 ```bash
 git clone https://github.com/Savar-G/unica-learning.git
 cd unica-learning
-npm ci
+npm run worktree:deps
 cp .env.example .env.local
 npm run dev
 ```
@@ -75,24 +75,25 @@ See `.env.example` for common settings and [the Supabase defaults](src/lib/supab
 
 ### Checks
 
-Use `npm run check:plan` to see the local commands and GitHub scope. Before pushing, run these in sequence.
+Use `npm run check:plan` to see the local checks and GitHub scope. Before pushing, run the following command from the repository root.
 
 ```bash
-npm run check:fast
-npm run test:changed
+npm run verify
 ```
 
-The commands above, the push hook and the app and voice test scripts share one queue across linked Git worktrees. Each run defaults to two workers. Direct Vitest calls and separate clones do not share this limit. GitHub keeps its own parallelism.
+This runs `npm run check:fast`, `npm run test:changed` and `npm run check:coverage` in sequence and stops at the first failure. Coverage skips files outside its mapping. Follow the [verification guide](.agents/skills/verify/SKILL.md) for evidence specific to your change, including the [browser walkthrough](.agents/skills/qa/SKILL.md) for changes to user flows.
+
+These checks, the push hook and the app and voice test scripts share one queue across linked Git worktrees. Each run defaults to two workers. Direct Vitest calls and separate clones do not share this limit. GitHub keeps its own parallelism.
 
 The change check selects up to 12 related app test files. It prioritizes edited tests, recent failures, tests beside edited code and direct imports, using recorded test times to break ties. Known file readers, relevant tooling tests and the affected voice suite run separately. For a specific case, use `npm test -- path/to/example.test.ts`. A manual `npm test` still runs the full app suite.
 
 Commit before running the checks to let the next push reuse a successful `check:fast` for up to ten minutes. The hook checks that the commit, clean worktree, base, Node runtime and dependency installation still match. Run `npm run check:fast` to force a fresh check.
 
-For edits to the placement engine, marking, stored placement, test rows, coordinate parsing or workbook starts, run `npm run check:coverage`. GitHub runs it on pull requests. The focused suites in `scripts/changed-coverage.mjs` must execute statements and functions starting on added or edited lines. Add a test that checks the result, or include its existing suite in the mapping. Executing a line alone cannot establish that the result is correct.
+For edits to the placement engine, marking, stored placement, test rows, coordinate parsing or workbook starts, GitHub also runs `npm run check:coverage` on pull requests. The focused suites in `scripts/changed-coverage.mjs` must execute statements and functions starting on added or edited lines. Add a test that checks the result, or include its existing suite in the mapping. Executing a line alone cannot establish that the result is correct.
 
-GitHub runs the full suite for code pull requests. Documentation and design changes retain their targeted checks. Wait for both `test` and `Greptile Review` on the latest commit before merging. A main push can reuse a full passing PR run and isolated build from the last 24 hours when the base commit, PR head and merged files match. Main still checks lint, types, migration rules and CI tooling. Missing evidence or a rerun of the whole workflow triggers fresh tests. Stage the intended inputs before running sandbox or isolated build checks.
+GitHub runs the full suite for code pull requests. Documentation and design changes retain their targeted checks. Wait for `test` to pass on the latest commit before merging. A main push can reuse a full passing PR run and isolated build from the last 24 hours when the base commit, PR head and merged files match. Main still checks lint, types, migration rules and CI tooling. Missing evidence or a rerun of the whole workflow triggers fresh tests. Stage the intended inputs before running sandbox or isolated build checks.
 
-For a production-mode local run, use `npm run build` followed by `npm run start`. See [AGENTS.md](AGENTS.md) for browser checks and additional checks for specific areas.
+For a production-mode local run, use `npm run build` followed by `npm run start`.
 
 ## Project documentation
 

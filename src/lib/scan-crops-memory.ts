@@ -1,7 +1,4 @@
 import { SCAN_PENDING_WINDOW_MS } from "@/lib/scan-photo-active";
-// The in-memory store of the crop job, for tests: it keeps the same rules as the database's fence (fence_scan_object,
-// begin_scan_calibration, reopen_scan_calibration and finish_scan_calibration), with a clock the test passes in. The real policies are proved on the
-// hosted database by scripts/scan-crops-hosted.ts; this store cannot prove them.
 import { SCAN_LEASE_MS, scanPartPath, type BeginAnswer, type FinishAnswer, type PhotoRef, type ScanCalibrationResult, type ScanCropStore, type ScanFrame, type StoredScanCalibration } from "@/lib/scan-crops";
 
 export interface MemoryScanPhoto {
@@ -23,7 +20,6 @@ export function memoryScanCropStore(o: { now: () => number }) {
   const printed = new Map<string, Uint8Array>();
   const frozen = new Set<string>();
   const refusals: string[] = [];
-  /** Runs between the bytes arriving and the file's commit, as a held upload does. */
   const hooks: { beforeCommit?: (part: string) => Promise<void> } = {};
 
   const active = (p: MemoryScanPhoto) => p.expiresAt > o.now() && (p.state === "saved" || (p.state === "pending" && p.createdAt > o.now() - SCAN_PENDING_WINDOW_MS));
@@ -31,7 +27,6 @@ export function memoryScanCropStore(o: { now: () => number }) {
 
   const store: ScanCropStore = {
     async begin(ref): Promise<BeginAnswer> {
-      // (As the Supabase store reads the family fence's refusal: for this job, the photo has ended.)
       if (frozen.has(ref.parent)) return { status: "terminal" };
       const p = own(ref);
       if (!p) return { status: "unknown" };
@@ -58,7 +53,6 @@ export function memoryScanCropStore(o: { now: () => number }) {
       const c = calibrations.get(ref.photo);
       if (!c) return store.begin(ref);
       if (c.state === "ready" && p.sent) return { status: "ready" };
-      // Only a ready result of an older sheet check, as reopen_scan_calibration: anything else answers as begin does.
       const version = (c.result as { sheetCheck?: unknown } | null)?.sheetCheck;
       if (c.state !== "ready" || (typeof version === "number" && version >= ref.sheetCheck)) return store.begin(ref);
       const previous = c.token;
@@ -91,7 +85,6 @@ export function memoryScanCropStore(o: { now: () => number }) {
     async printedBytes(path) { return printed.get(path) ?? null; },
     async put(ref) {
       await hooks.beforeCommit?.(ref.part);
-      // The fence reads the state when the file commits, not when the job started.
       const p = own(ref), c = calibrations.get(ref.photo);
       if (frozen.has(ref.parent) || !p || !active(p) || !c || c.state !== "running" || c.token !== ref.token || c.leaseUntil <= o.now()) {
         refusals.push(ref.part);
@@ -128,7 +121,6 @@ export function memoryScanCropStore(o: { now: () => number }) {
 
   return {
     store, photos, calibrations, objects, printed, frozen, refusals, hooks,
-    /** The terminal state: recorded first, with the files left for the later cleanup, as the database does. */
     terminate(photo: string, state: "deleted" | "expired") { photos.get(photo)!.state = state; },
     filesOf(photo: string) { return [...objects.keys()].filter((n) => n.split("/")[1] === photo).map((n) => n.split("/")[2]); },
   };

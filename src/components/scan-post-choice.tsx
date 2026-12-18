@@ -1,7 +1,6 @@
 "use client";
 import { scanEventTicket } from "@/lib/scan-track";
 import { useScanContext } from "@/lib/use-scan-context";
-/** S9 and #337 are not released. This slice cannot start Maya. */
 export function ScanPostChoice({ parent, photo }: { parent: string; photo: string }) {
   const begin = useScanContext(parent, photo);
   return <section className="scan-post-choice" aria-label="After this page">

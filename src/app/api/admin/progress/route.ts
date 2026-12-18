@@ -1,11 +1,7 @@
 import { progressSnapshot } from "@/lib/admin-progress";
 import { adminSession, progressRows } from "@/lib/admin-store";
 
-// Live test progress for the admin pages (admin-progress.ts): POST {"ids": [...]} gives those tests (up to PROGRESS_MAX).
-// The ids go in the body, not the address: a page can watch up to 500 tests, too long for one request URL. Admins only,
-// with the same checks as the other admin routes (a live admin, the site's own origin, and JSON): everyone else gets 404
-// and nothing is read. The admin's browser asks every few seconds while the page is open, so the answer is small: one
-// short row per test (public.admin_test_progress_for).
+// External (HTTP / proxies): use POST instead of GET because up to 500 UUIDs exceed URL length limits.
 export async function POST(request: Request) {
   const admin = await adminSession();
   if (!admin) return new Response("Not found", { status: 404 });

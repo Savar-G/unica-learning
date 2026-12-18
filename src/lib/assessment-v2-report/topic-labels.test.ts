@@ -7,7 +7,6 @@ import grade7 from "../../../docs/workbook-v2-levels/level-7/topic-map.json";
 import grade8 from "../../../docs/workbook-v2-levels/level-8/topic-map.json";
 import { reportTopicLabel } from "./topic-labels";
 
-// Grades 6 and 7 have approved Unica stand-ins in the map's title field.
 const sourceTitles = new Set([grade3, grade4, grade5, grade8].flatMap(({ topics }) => topics.map(({ title }) => title)));
 const sourceSeries = new Set([...sourceTitles].filter((title) => / \d+$/.test(title))
   .map((title) => title.replace(/ \d+$/, "").toLowerCase()));

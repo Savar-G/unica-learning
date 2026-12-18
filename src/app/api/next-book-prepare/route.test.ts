@@ -8,8 +8,6 @@ import { setProductObserver } from "@/lib/product-monitoring";
 vi.mock("server-only", () => ({}));
 vi.mock("next/headers", () => ({ cookies: async () => ({ getAll: () => [], set: () => {} }) }));
 
-// The next-book cron route (#476): its secret, its dry run, the step's budget, and no email. The step itself is tested in
-// src/lib/next-book-step.test.ts; here it is a fake, except in the stalled-read case, which runs the real step server.
 const h = vi.hoisted(() => ({
   real: false,
   stalledRequest: vi.fn<() => void>(),
@@ -36,7 +34,6 @@ vi.mock("@/lib/supabase-auth", () => ({
       rpc: (name: string, args: unknown) => name === "claim_workbook_start_alerts" ? h.claimStarts(args) : h.claimAlerts(),
     };
     if (!(h.real && signal && options?.retry === false)) return null;
-    // Every request stalls until its signal aborts, as a database that does not answer.
     return createClient<Database>("https://fixture.invalid", "synthetic-key", {
       auth: { persistSession: false }, db: { retry: false },
       global: { fetch: (_input, init) => {
@@ -123,7 +120,6 @@ describe("the next-book cron route", () => {
     expect(JSON.stringify(await res.json())).not.toContain("private family diagnostic");
   });
 
-  // UNI-260: the day-7 v2 phase runs after the v1 step only while WORKBOOK_V2_NEXT_BOOK is "test-only".
   it("runs the v1 step first and then the day-7 v2 phase when its switch is on, inside the step's budget, and answers counts only", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 10, 9, 18) });
     const order: string[] = [];
@@ -149,7 +145,6 @@ describe("the next-book cron route", () => {
     vi.useFakeTimers({ toFake: ["Date"], now: Date.UTC(2026, 10, 9, 18) });
     vi.stubEnv("WORKBOOK_V2_NEXT_BOOK", "test-only");
     const answer = { status: "ran", due: 3, prepared: 3, skipped: 0, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes: { queued: 3 } };
-    // The v1 step uses 15 of the 55 seconds: 40 are left, under the v2 reserve of 45.
     h.create.mockReturnValue({ run: h.run.mockImplementation(async () => { vi.setSystemTime(Date.now() + 15_000); return answer; }) });
     const due = vi.fn(async () => []);
     const make = vi.fn();
@@ -208,7 +203,6 @@ describe("the next-book cron route", () => {
     h.stalledRequest.mockImplementationOnce(entered.resolve);
     let answeredAt = 0;
     const answer = post().then(async (res) => { answeredAt = Date.now(); return res.json(); });
-    // Wait for the fetch itself. Import completion can precede the first request on a cold worker.
     await Promise.race([entered.promise, answer]);
     expect(h.stalledRequest).toHaveBeenCalledTimes(1);
     await vi.advanceTimersByTimeAsync(60_000);
@@ -379,8 +373,6 @@ describe("workbook job alerts on the cron route", () => {
   });
 });
 
-// The route must not reach email delivery through any code import, so it never counts as a sender for the plan-gate guard.
-// `import type` carries no code (database.ts takes types from reminders.ts), so it is not followed, as in that guard.
 function resolve(from: string, spec: string): string | null {
   const base = spec.startsWith("@/") ? path.posix.join("src", spec.slice(2)) : spec.startsWith(".") ? path.posix.join(path.posix.dirname(from), spec) : null;
   if (!base) return null;
@@ -408,4 +400,25 @@ it("imports no email delivery module, directly or through any module it imports,
   expect(files.has("src/lib/next-book-step.ts")).toBe(true);
   for (const delivery of ["src/lib/email-delivery.ts", "src/lib/email-resend.ts", "src/lib/workbook-email-server.ts"]) expect(files.has(delivery), delivery).toBe(false);
   expect([...files].filter((f) => /\bfetch\(\s*["'`]https:\/\/api\.resend\.com/.test(readFileSync(f, "utf8")))).toEqual([]);
+});
+
+describe("the daily note about a child placed below the levels sold", () => {
+  const ran = (outcomes: Record<string, number>) => ({ status: "ran", due: 1, prepared: 0, skipped: 1, errors: 0, outOfTime: false, timedOut: false, readFailed: false, outcomes });
+  async function alerts(at: number, outcomes: Record<string, number>) {
+    vi.useFakeTimers({ toFake: ["Date"], now: at });
+    const seen: unknown[] = [];
+    setProductObserver((event) => { seen.push(event); });
+    h.run.mockResolvedValue(ran(outcomes));
+    h.create.mockReturnValue({ run: h.run });
+    expect((await post()).status).toBe(200);
+    return seen.filter((event) => (event as { code: string }).code === "workbook.v2_book_failed");
+  }
+  const lower = { "refused:placed-lower": 1 };
+  it("goes out once a day, with no child or family in it", async () => {
+    expect(await alerts(Date.UTC(2026, 11, 18, 16, 3), lower)).toEqual([{ code: "workbook.v2_book_failed", attributes: { step: "level" } }]);
+    for (const [hour, minute] of [[15, 59], [16, 15], [16, 45], [17, 0], [4, 3]]) expect(await alerts(Date.UTC(2026, 11, 18, hour, minute), lower), `${hour}:${minute}`).toEqual([]);
+  });
+  it("does not go out when no child was left out for it", async () => {
+    expect(await alerts(Date.UTC(2026, 11, 18, 16, 3), { queued: 1 })).toEqual([]);
+  });
 });

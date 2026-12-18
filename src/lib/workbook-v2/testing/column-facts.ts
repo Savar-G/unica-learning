@@ -1,20 +1,13 @@
-// The questions of two numbers in columns, counted for the registrations of add.column and sub.column. The shapes fill
-// the columns from the ones up. This goes from the first column down and decides in each column whether the one below it
-// must carry. It knows only sums: 302 - 147 = 155 is read as 155 + 147 = 302, and what that subtraction borrows from a
-// place is what the sum carries into the place.
 import type { Range } from "../shapes/shape";
 import type { Limits, Rows } from "./shape-registration";
 
-/** One column of a sum. `low` is null where the second number has no digit. */
 export interface SumColumn { place: number; isFirst: boolean; first: number; low: number | null; total: number; gets: boolean; gives: boolean }
-/** How hard a question is, next to the size of its numbers, and what the limits ask of a whole question. */
 export interface SumKind { columns: number; lowDigits: number; carries: number; chain: boolean; zeros: number; equal: boolean }
 
 export interface SumRules {
   sign: "+" | "-";
   columns: Range;
   lowDigits: Range;
-  /** The numbers of the sum: for a subtraction the first is the difference and the total is the top number. */
   first: Range;
   low: Range;
   total: Range;
@@ -22,12 +15,10 @@ export interface SumRules {
   kind(kind: SumKind): boolean;
 }
 
-/** A question as one number: the sum of its two numbers times 100,000, and its top number. */
 const BOTH = 100_000;
 interface Ways { n: number; least: number; most: number }
 interface Move { top: number; low: number; digits: readonly [number, number, number]; gets: 0 | 1; gives: 0 | 1; chain: boolean; zero: boolean; equal: boolean }
 
-/** What each column may be. */
 function movesOf(rules: SumRules, place: number, columns: number, lowDigits: number): Move[] {
   const isFirst = place === columns - 1;
   const moves: Move[] = [];
@@ -48,7 +39,6 @@ function movesOf(rules: SumRules, place: number, columns: number, lowDigits: num
   return moves;
 }
 
-/** A state from the first column down: the carry that the next column must give, what came so far, and the bounds that are still touched. */
 const [CARRY, COUNT, CHAIN, RUN, ZEROS, EQUAL, TOUCHED] = [1, 2, 8, 16, 64, 256, 512];
 const field = (state: number, unit: number, size: number) => Math.floor(state / unit) % size;
 
@@ -62,14 +52,12 @@ function addWays(to: Map<number, Ways>, state: number, { n, least, most }: Ways,
 
 const digitOf = (bound: number, place: number, isFirst: boolean) => (isFirst ? Math.floor(bound / 10 ** place) : Math.floor(bound / 10 ** place) % 10);
 
-/** The questions with these numbers of digits, by their kinds. */
 function waysOf(rules: SumRules, columns: number, lowDigits: number): Map<number, Ways> {
   const ofDigits = (range: Range, digits: number): Range => ({ min: Math.max(range.min, 10 ** (digits - 1)), max: Math.min(range.max, 10 ** digits - 1) });
   const [top, low] = [ofDigits(rules.sign === "+" ? rules.first : rules.total, columns), ofDigits(rules.low, lowDigits)];
   const other = rules.sign === "+" ? rules.total : rules.first;
   if (top.min > top.max || low.min > low.max || other.min > other.max) return new Map();
   const bounds = rules.sign === "+" ? [top, low, other] : [other, low, top];
-  // A bound that no number of these digits passes is not looked at.
   const free = rules.sign === "+" ? { min: top.min + low.min, max: top.max + low.max } : { min: Math.max(0, top.min - low.max), max: top.max - low.min };
   const loose = bounds.map((b, i) => (b === other ? [b.min <= free.min, b.max >= free.max] : [b.min === 10 ** ((i === 1 ? lowDigits : columns) - 1), b.max === 10 ** (i === 1 ? lowDigits : columns) - 1]));
   const start = loose.reduce((all, [least, most], i) => all + (least ? 0 : TOUCHED * 4 ** i) + (most ? 0 : 2 * TOUCHED * 4 ** i), 0);
@@ -105,7 +93,6 @@ const hardnessOf = (k: SumKind): number => ((k.columns * 10 + k.carries) * 10 + 
 
 export interface SumEnds { count: number; easiest: Rows; hardest: Rows; widest: Rows }
 
-/** The number of questions inside some rules, and the questions at their ends. */
 export function sumEnds(rules: SumRules): SumEnds {
   let count = 0;
   let [easiest, hardest, widest] = [0, 0, 0];
@@ -128,7 +115,6 @@ export function sumEnds(rules: SumRules): SumEnds {
   return { count, easiest: rows(easiest), hardest: rows(hardest), widest: rows(widest) };
 }
 
-/** The ends of any limits, worked out one time for each. */
 export function endsOf(rulesOf: (limits: Limits) => SumRules): (limits: Limits) => SumEnds {
   const known = new Map<string, SumEnds>();
   return (limits) => {
@@ -142,11 +128,9 @@ export function endsOf(rulesOf: (limits: Limits) => SumRules): (limits: Limits) 
 export const inside = (n: number, range: unknown): boolean => n >= (range as Range).min && n <= (range as Range).max;
 export const meets = (word: unknown, has: boolean): boolean => word === "allowed" || word === (has ? "only" : "never");
 
-/** Whether a number has a zero at a place, after its first digit. */
 export const zeroAt = (n: number, place: number): boolean => n >= 10 ** (place + 1) && Math.floor(n / 10 ** place) % 10 === 0;
 const A_ZEROS = ["aZeroInOnes", "aZeroInTens", "aZeroInHundreds"];
 const B_ZEROS = ["bZeroInOnes", "bZeroInTens", "bZeroInHundreds"];
-/** The zero limits of both numbers for one column, and for the places that a number does not have. */
 export const zerosMeet = (limits: Limits, { place, isFirst, low }: SumColumn, top: number, lowDigits: number): boolean =>
   place > 2 || (meets(limits[A_ZEROS[place]], top === 0 && !isFirst) && meets(limits[B_ZEROS[place]], low === 0 && place < lowDigits - 1));
 export const absentMeet = (limits: Limits, columns: number, into: readonly string[]): boolean =>

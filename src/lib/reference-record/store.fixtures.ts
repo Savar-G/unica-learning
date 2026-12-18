@@ -1,6 +1,5 @@
 import type { MemoryReferenceStore, StoredRow } from "./import-store.fixtures";
 
-// One request as the Supabase client sent it.
 export interface SentRequest {
   method: string;
   path: string;
@@ -23,13 +22,9 @@ function matches(row: StoredRow, column: string, filter: string): boolean {
   throw new Error(`filter ${column}=${filter} is not modelled`);
 }
 
-// The database and the bucket behind the Supabase client, with the rows and objects of a memory store.
-// It keeps every request, so that a test can see what the client really sends.
 export class FakeSupabase {
   sent: SentRequest[] = [];
-  // Set to make each request fail with this message.
   failWith: string | null = null;
-  // Runs before a request is answered.
   onRequest?: (request: SentRequest) => void;
 
   constructor(readonly state: MemoryReferenceStore) {}

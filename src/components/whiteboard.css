@@ -1,5 +1,3 @@
-/* The whiteboard (#67, D-088): dotted paper at full height, tools in a side rail on the right. Every tap target is
-   44 px or more. Loads after test-base.css, which holds the tokens. */
 .wb { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
 .wb-head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 0 4px; }
 [data-look="warm"] .wb-head h2 { margin: 0; font: 500 17px/1.2 var(--sans); letter-spacing: -0.01em; }
@@ -15,7 +13,6 @@
 .wb-surface canvas { position: absolute; inset: 0; display: block; touch-action: none; cursor: crosshair; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
 .wb-surface.is-eraser canvas { cursor: cell; }
 .wb-hint { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; padding: 16px; pointer-events: none; font: 400 28px/1.2 var(--pen); color: var(--ink-3); text-align: center; }
-/* Typing: the drawing stays, faint, under the text. */
 .wb[data-mode="type"] canvas { opacity: 0.25; pointer-events: none; }
 .wb-text { position: absolute; inset: 0; width: 100%; height: 100%; padding: 16px 18px; border: 0; resize: none; background: transparent; font: 400 22px/32px var(--sans); color: var(--ink); outline: none; }
 .wb-text::placeholder { color: var(--ink-2); }

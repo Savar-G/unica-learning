@@ -6,7 +6,6 @@ import { finishTest, nextStep, startStates, startTest } from "@/lib/test-attempt
 const T0 = Date.UTC(2026, 10, 12), HOUR = 3_600_000;
 const child = { id: "child-1", parentId: "parent-1", grade: 4, province: "BC" } as const;
 
-/** A real completed block test: rushed shape errors leave too little evidence, or careful answers allow scoring. */
 function family(scorable = false) {
   const created = createAdaptiveSession(child, 1);
   let session: Session = { ...created, adaptive: { ...created.adaptive!, version: 1 } };

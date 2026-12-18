@@ -2,7 +2,6 @@ import type { Point } from "@/lib/workbook-print-contract";
 
 type PrintSample = Point & { grey: number };
 
-/** Normalized correlation of fixed print samples at each translation in native photo pixels. */
 export function snapPrint(groups: readonly (readonly PrintSample[])[], photo: Uint8Array, width: number, limit: number, subpixel = false): { offset: Point; atLimit: boolean } | null {
   const scores = groups.map((samples) => printScore(samples, photo, width));
   if (scores.some((score) => !score)) return null;
@@ -41,7 +40,6 @@ function printScore(samples: readonly PrintSample[], photo: Uint8Array, width: n
   });
   const spread = centered.reduce((s, p) => s + p.grey * p.grey, 0);
   if (spread < n * 16) return null;
-  // Read the paper shade once for the toner-shine fold. The upper middle of the sample is usually blank paper.
   const tones = centered.map((s) => photo[s.index]).sort((a, b) => a - b);
   const paper = tones[Math.floor(n * 0.7)];
   return (x: number, y: number) => {

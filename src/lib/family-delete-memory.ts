@@ -1,38 +1,23 @@
 import type { DeleteCodeStore } from "@/lib/family-delete-code";
 import type { AttemptClaim, FamilyDeleteStore, FamilyPlans } from "@/lib/family-delete";
 
-// The self-serve delete's seams in memory, for tests. The store follows the database functions claim_family_delete_attempt,
-// begin_family_delete_hold, end_family_delete_hold and request_parent_family_deletion_held; the codes follow
-// begin_family_delete_code, read_family_delete_code and consume_family_delete_code. `memoryPlanStart` follows the admin's
-// start route. `log` records the order of every change, so a test can read what happened first.
-
-/** As `interval '5 minutes'` in begin_family_delete_hold. */
 export const HOLD_LEASE_MS = 5 * 60_000;
 
 export interface MemoryFamily {
-  /** Every running plan, by Stripe customer. A stopped plan leaves its list. */
   plans: Record<string, string[]>;
   holds: number;
-  /** An open plan start record, as public.plan_starts with state 'open'. */
   openPlanStart: () => boolean;
   admin: boolean;
   gone: boolean;
   fenced: boolean;
-  /** The request's record that the plans stopped, as family_deletions.plans_stopped_at. */
   plansStopped: boolean;
-  /** The delete hold, as a row of family_delete_holds. A lease that has ended stays until it is replaced. */
   deleteHold: { token: string; until: number } | null;
-  /** The database's clock, for the lease and the end of a code. */
   time: number;
-  /** Stripe or the database fails here. `stop` lists plans whose stop fails; `stopLost` lists plans that stop with no answer. */
   fail: { customers?: boolean; read?: boolean; readAfterStop?: boolean; stop?: string[]; stopLost?: string[]; request?: boolean; check?: boolean; hold?: boolean; release?: boolean };
-  /** The family's card hold appears after the check and before the final request. */
   holdBeforeRequest: boolean;
   log: string[];
   attempts: { failed: number; lockedUntil: number | null };
-  /** The live code, as family_delete_codes. Only the hash is here. */
   code: { hash: string; expiresAt: number } | null;
-  /** Every send still inside the day's window, as family_delete_codes.send_times. */
   codeSends: number[];
 }
 
@@ -137,10 +122,6 @@ export function memoryPlans(f: MemoryFamily): FamilyPlans {
   };
 }
 
-/**
- * The admin's start route, whole: its hold, its Stripe call, its release. A hold is refused under the fence and under a live
- * delete hold, as begin_family_card_operation is. Started, the plan is in Stripe and the hold has ended.
- */
 export function memoryPlanStart(f: MemoryFamily) {
   return (customer: string, plan: string): "started" | "family_unavailable" => {
     if (f.fenced || (f.deleteHold && f.deleteHold.until > f.time)) return "family_unavailable";

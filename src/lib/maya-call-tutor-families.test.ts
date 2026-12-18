@@ -10,10 +10,6 @@ import { fakeTalkReviewer } from "@/lib/maya-talk-review";
 import { fakeMathReviewer } from "@/lib/maya-math-review";
 import { SAMPLE_PACKAGES } from "@/lib/maya-samples";
 
-// D-345: the tutor core on the family desk path (desk chat, kind "chat", and family voice, kind "family") behind the
-// MAYA_TUTOR_FAMILIES switch, passed to the call module as `tutorFamilies`. Off keeps the controller; admin test calls
-// are unchanged; a resumed call keeps what it started with.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const T0 = Date.UTC(2026, 10, 15, 16, 0, 0);
@@ -23,7 +19,6 @@ const PKG = { ...SAMPLE_PACKAGES["subtract-52-28"], ref: { source: "workbook" as
 const answer = (brief: TurnBrief) =>
   /hi/i.test(brief.childTurn ?? "") ? reply("Hi Leah! Let's start with the ones. What do you see there?", "guide", { step: "ones" }) : reply("What is 12 minus 8?", "guide", { step: "ones" });
 
-/** A brief from the tutor core (tutorBrief) carries mode "tutor"; the controller's brief does not. */
 const isTutorBrief = (brief: unknown) => (brief as { mode?: string }).mode === "tutor";
 
 function setup(store = memoryCallStore({ testFamilies: [PARENT] })) {
@@ -59,7 +54,6 @@ const ok = (r: CallResult) => {
   return r;
 };
 
-/** The saved session of a stored call. */
 const savedSession = (s: ReturnType<typeof setup>, id: string) => s.store.rows().find((x) => x.id === id)!.live!.text.session;
 
 async function chat(s: ReturnType<typeof setup>, calls: ReturnType<typeof mayaCalls>) {
@@ -103,7 +97,6 @@ describe("the tutor core on family calls (MAYA_TUTOR_FAMILIES)", () => {
     expect(s.model.briefs.length).toBeGreaterThan(0);
     expect(s.model.briefs.every(isTutorBrief)).toBe(true);
     expect(r.output.say.join(" ")).toBe("Hi Leah! Let's start with the ones. What do you see there?");
-    // The reviewer is present on the chat call, and it read the sentence that is not plain teaching.
     expect(s.reviewer).toHaveBeenCalledWith("fake-v3", expect.objectContaining({ kind: "chat", id: r.view.id }));
     expect(s.review.requests.length).toBeGreaterThan(0);
   });
@@ -136,7 +129,6 @@ describe("the tutor core on family calls (MAYA_TUTOR_FAMILIES)", () => {
   });
 
   it("a resumed family call keeps the flag it started with, whatever the switch is now", async () => {
-    // Started with the switch on, picked up again with it off: still the tutor core.
     const on = setup();
     const first = await familyVoice(on, on.calls(true));
     expect(first.session.tutor).toBeDefined();
@@ -147,7 +139,6 @@ describe("the tutor core on family calls (MAYA_TUTOR_FAMILIES)", () => {
     await resumed.child("Hi, Maya");
     expect(on.model.briefs.slice(before).every(isTutorBrief)).toBe(true);
 
-    // Started with the switch off, picked up again with it on: still the controller.
     const off = setup();
     const chatOff = await chat(off, off.calls(false));
     const calls = off.calls(true);

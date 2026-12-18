@@ -1,14 +1,7 @@
-// The plan state module's store and provider (src/lib/plan-state.ts) in memory, for tests. The store keeps the rules of
-// the database function save_child_plan_state: one row per child, a write with no event only fills a missing row, and an
-// event replaces a row from another event or a fill when its take is larger. Its takes count up, as the database's
-// sequence does. supabase/tests/child_plan_states.sql checks the same cases on the database. The provider keeps Stripe's
-// list of the customer's subscriptions and reads it through parentPlan. Every operation yields first, so two calls started
-// together interleave as two requests would; the check and the write after it happen together, as in one statement.
 import type { PlanReadRows } from "@/lib/card-reconcile";
 import { parentPlan, type KnownPlan, type PlanSubscription } from "@/lib/parent-plan";
 import { PLAN_READ_KINDS, PLAN_START_READ_KINDS, type PlanOwner, type PlanRead, type PlanStates, type StoredPlanState } from "@/lib/plan-state";
 
-/** One public.plan_starts record, as the re-read sees it. finishedAt is on the database's clock (`now`), null while open. */
 export interface MemoryPlanStart {
   childId: string;
   generation: number;
@@ -26,20 +19,13 @@ type Operation = "owner" | "load" | "take" | "save" | "plan";
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/**
- * The store over `cards` (card_setups) and the provider over `subscriptions` (Stripe). The returned `rows` are the
- * store's rows and `subscriptions` is Stripe's list per customer, so a test can change and check them.
- */
 export function memoryPlanStates({ cards, subscriptions: initial = {}, now = Date.now, starts = [] }: { cards: PlanOwner[]; subscriptions?: Record<string, PlanSubscription[]>; now?: () => number; starts?: MemoryPlanStart[] }) {
   const rows: MemoryPlanRow[] = [];
-  /** read_at and read_tried_at, on the database's clock (`now`). */
   const readAt = new Map<string, number>();
   const triedAt = new Map<string, number>();
   const subscriptions = { ...initial };
   const calls: Record<Operation, number> = { owner: 0, load: 0, take: 0, save: 0, plan: 0 };
-  /** Set an operation's error to make every call of it throw, as a database or Stripe error would. */
   const fail: Partial<Record<Operation, Error>> = {};
-  /** Operations held at their answer, already worked out, until the test lets them go. */
   const held = new Map<Operation, { reached: () => void; release: Promise<void> }>();
   let writes = 0;
   let takes = 0;
@@ -110,18 +96,12 @@ export function memoryPlanStates({ cards, subscriptions: initial = {}, now = Dat
   const DAY = 24 * 60 * 60 * 1000;
   const lookedAt = (childId: string) => Math.max(readAt.get(childId) ?? 0, triedAt.get(childId) ?? 0);
   const byLookedAt = (a: PlanRead, b: PlanRead) => lookedAt(a.childId) - lookedAt(b.childId) || a.childId.localeCompare(b.childId);
-  /** The child's newest plan start record, by generation. */
   const newestStart = (childId: string) => starts.filter((p) => p.childId === childId).sort((a, b) => b.generation - a.generation)[0];
-  /** plan_starts.read_tried_at, per record (`child:generation`), on the database's clock (`now`). */
   const startTriedAt = new Map<string, number>();
   const startTried = (r: PlanRead) => {
     const newest = newestStart(r.childId);
     return newest ? startTriedAt.get(`${r.childId}:${newest.generation}`) : undefined;
   };
-  /**
-   * The rules of the database functions due_plan_reads, note_plan_read_tried, due_plan_start_reads and note_plan_start_read_tried;
-   * supabase/tests/child_plan_states.sql and supabase/tests/plan_start_reads.sql check the same cases.
-   */
   const reads: PlanReadRows = {
     async duePlanReads(limit) {
       await tick();
@@ -137,7 +117,6 @@ export function memoryPlanStates({ cards, subscriptions: initial = {}, now = Dat
       await tick();
       if (rows.some((r) => r.childId === childId)) triedAt.set(childId, now());
     },
-    /** The newest start is `started` and finished in the last 40 days, and the row does not show it yet. Never tried first. */
     async dueStartReads(limit) {
       await tick();
       const due = cards.flatMap((card): PlanRead[] => {
@@ -163,19 +142,13 @@ export function memoryPlanStates({ cards, subscriptions: initial = {}, now = Dat
     ...seams,
     reads,
     rows,
-    /** public.plan_starts. A test pushes the record startPlan leaves. */
     starts,
     subscriptions,
     calls,
     fail,
-    /** How many times the store wrote a row. */
     get writes() {
       return writes;
     },
-    /**
-     * Holds the next call of an operation once it has its answer. `reached` resolves when the call gets there; the call
-     * returns that answer after `release()`. A held read returns what was true when it read.
-     */
     hold(operation: Operation) {
       let reached!: () => void;
       let release!: () => void;

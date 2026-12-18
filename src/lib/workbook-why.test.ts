@@ -147,7 +147,6 @@ describe("Why this book and read-only preview", () => {
     expect(why.pages.some(p => p.choices.some(c => c.includes("Teach Numbers to a million (5.1) from step 1") && c.includes("secure, but the evidence is limited")))).toBe(true);
   });
 
-  // Codex's source-isolation reproduction from /tmp/pr570-source-probe.cjs.
   it("keeps a later-learning suggestion out of the test AI row", () => {
     const profile = bookPersona("catch-up").profile;
     profile.assessment!.profile.ai = { nextChallenge: { model: "test", value: ["6.8"] } };

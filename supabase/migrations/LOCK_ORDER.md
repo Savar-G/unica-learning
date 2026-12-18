@@ -21,6 +21,10 @@ Checkout registration, completion, card update and Workbook 1 publication take t
 
 `record_report_card_v1` (UNI-360) takes ranks 3, 5 (`FOR SHARE` on the attempt the purchase decision read) and 6, then writes the `public.card_setups` row. Nothing locks `card_setups` and then a child, so the card row write comes after rank 6. Region writes (`update_child_region`, the v2 claim) wait on the child lock while a card record holds it.
 
+A family's v2 group row (`public.workbook_v2_families`) is taken `FOR SHARE` after the parent and before the attempt (`assessment_v2_commit_start`), so leaving the group and writing a start wait for each other. `admin_set_v2_family` takes no lock after its delete, so checkout can also reach this row while it holds later ranks. Do not lock `public.test_accounts` the same way inside checkout: deleting that row runs a trigger that takes the checkout lock (rank 7).
+
+`mark_workbook`, `admin_void_workbook` and `approve_workbook_draft` take the child (rank 6), then the `public.workbook_drafts` row, then the `public.workbooks` row. The edit functions take the draft, the workbook, then the edit, and never a child lock stronger than `FOR KEY SHARE`.
+
 ## Migration-first safety rules (enforced by `repo-guard`)
 
 1. **Bound every `ALTER TABLE`:** use an explicit transaction with `BEGIN; SET LOCAL lock_timeout = '5s'; SET LOCAL statement_timeout = '30s';` before any `ALTER TABLE` so an `ACCESS EXCLUSIVE` lock never queues traffic indefinitely.

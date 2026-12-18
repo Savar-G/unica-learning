@@ -15,17 +15,12 @@ import { canonicalJson } from "@/lib/workbook-v2/hash";
 type Identity = { parent: string; child: string; workbook: string; page: string; revision: string; number: number };
 type AnswerRow = Pick<Tables<"workbook_item_answers">, "shape" | "params" | "parent_id" | "child_id" | "workbook_id" | "page_id" | "page_number" | "printed_revision" |
   "question_number" | "item_id" | "sheet_id" | "attempt" | "snapshot_id" | "parts" | "answer_kind" | "answer_value" | "accepted_forms" | "unit">;
-/**
- * A question of the page: `regions` are placed by the calibration's snaps; `printed` is the question's box and regions as
- * the print contract stores them, before any snap.
- */
 type Question = PageForObservation["questions"][number] & RegionQuestion & {
   printedItemId: unknown;
   drawingInPhoto?: (box: Box) => boolean;
   printed?: { box: Box | null; regions: readonly PrintedRegion[] | null };
 };
 
-/** Bind every answer to the scan's authorized print identity. A damaged or incomplete page has no automatic score. */
 export async function v2MarkingQuestions(db: SupabaseClient<Database>, key: Identity, questions: readonly Question[]) {
   if (!questions.length) return null;
   let rows: AnswerRow[];
@@ -63,7 +58,6 @@ export async function v2MarkingQuestions(db: SupabaseClient<Database>, key: Iden
 
 const rect = (box: Box) => ({ x: box.x, y: box.y, w: box.width, h: box.height });
 
-/** The one area of each part, in the order of the parts, or null when a part has none or two. */
 function areasOf(regions: readonly PrintedRegion[] | null | undefined, parts: readonly AnswerPart[]): Box[] | null {
   const boxesOnly = regions?.filter(r => r.kind !== DRAWING_REGION);
   if (boxesOnly?.length !== parts.length) return null;
@@ -74,12 +68,6 @@ function areasOf(regions: readonly PrintedRegion[] | null | undefined, parts: re
   return boxes.every(box => box !== null) ? boxes : null;
 }
 
-/**
- * Each part has exactly one area of its name and kind. As the print contract stores them, every area lies inside its own
- * question's box and a reader meets them in the order of the parts. A calibration snap moves an area by a few pixels only,
- * so after the snaps the centre of each area is still inside its own stored area: no snap moves an answer onto another
- * part or another question.
- */
 function boundByGeometry(q: Question, parts: readonly AnswerPart[]): boolean {
   const own = q.printed?.box, printed = areasOf(q.printed?.regions, parts), placed = areasOf(q.regions, parts);
   if (!own || !printed || !placed) return false;
@@ -88,18 +76,15 @@ function boundByGeometry(q: Question, parts: readonly AnswerPart[]): boolean {
     printed.slice(1).every((box, i) => isBefore(rect(printed[i]), rect(box)));
 }
 
-/** The mark of a v2 item from the readings of its areas (`itemResult` holds the rule). */
 export function v2ItemResult(parts: readonly AnswerPart[], regions: readonly RegionReading[]): PartResult {
   return itemResult(parts, regions.map(r => r.certainty === "certain" ? r.result as PartResult : null));
 }
 
-/** The mark of a v2 item with a line drawing: `text` is set only when the item has a drawing. */
 export function v2MarkedParts(parts: readonly AnswerPart[], regions: readonly RegionReading[]): { result: PartResult; text?: string | null } {
   const drawing = regions.find(r => r.regionId === DRAWING_REGION);
   const boxed = regions.filter(r => r !== drawing);
   const boxResult = v2ItemResult(parts, boxed);
   if (!drawing) return { result: boxResult };
-  // The drawing counts as one more part: a right box never hides a wrong, missing or unsure line.
   const both = [boxResult, drawing.certainty === "certain" ? drawing.result as PartResult : null];
   const result: PartResult = both.includes(null) ? null : both.includes("wrong") ? "wrong" : both.every(r => r === "right") ? "right" : both.every(r => r === "blank") ? "blank" : null;
   const text = boxed.map(r => r.text).filter(Boolean).join("; ").slice(0, MAX_READ_TEXT) ||
@@ -110,7 +95,6 @@ export function v2MarkedParts(parts: readonly AnswerPart[], regions: readonly Re
 export function readV2Region(region: V2MarkingRegion, reading: Record<string, unknown>, text: string | null, issue: ReadingIssue | null): RegionReading {
   const supported = reading.issue === null && reading.verdict == null && reading.reason == null;
   const checked = supported && reading.state === "written" ? matchAnswer(text?.trim() ?? "", region.part) : null;
-  // As in v1: a blank area with no text and no issue is blank.
   const blank = supported && reading.state === "blank" && (text === "" || reading.text === null);
   return { regionId: region.id, text: blank ? "" : text, value: checked?.value ?? null, certainty: blank || checked ? "certain" : "uncertain",
     result: blank ? "blank" : checked?.result ?? null, ...(!blank && checked?.note && { note: checked.note }), issue: blank || checked ? null : issue ?? "answer-form" };

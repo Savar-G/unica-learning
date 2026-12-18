@@ -91,8 +91,6 @@ function readAnswer(expression: string) {
   const form = readForm(expression);
   const result = form && complete(form);
   if (!form || !result) return null;
-  // The unexpanded expressions both have degree at most five in x and four in y.
-  // Compare the ink and candidate factors exactly over a grid of enough inputs.
   const prefactors = [form.left, form.right].map(term => {
     const inside = writtenMonomial(term).replace(/([0-9xy])(?=\()/g, "$1×");
     return inside + `(x+${form.shift})`;

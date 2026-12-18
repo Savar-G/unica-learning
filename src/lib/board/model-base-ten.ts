@@ -1,6 +1,3 @@
-// Base-ten blocks: hundreds as flats, tens as rods and ones as cubes, laid out left to right by place and standing on one
-// baseline. A rod is ten cubes tall and a flat is ten rods wide, so the sizes show the place values. Each block is a
-// named part ("hundred-2", "ten-3", "one-5") and each place a group ("hundreds", "tens", "ones").
 import { fields, grow, int, invalid, rectOutline, serpentine, union, type ModelKind } from "@/lib/board/model-kind";
 import type { Point } from "@/lib/board/glyphs";
 import type { LocalStroke, LocalTarget } from "@/lib/board/representation";
@@ -13,10 +10,8 @@ export interface BaseTenSpec {
   ones: number;
 }
 
-/** The most blocks of each place: up to 19 tens or ones shows a group before or after an exchange. */
 export const BASE_TEN_LIMITS = { hundreds: 9, tens: 19, ones: 19 } as const;
 
-/** A cube's side in cells. */
 const U = 0.3;
 const PAD = 0.2;
 const GROUP_GAP = 1;
@@ -34,7 +29,6 @@ interface Block {
   rect: Rect;
 }
 
-/** Every block with its rectangle, and the size of the whole model. */
 function arrange(spec: BaseTenSpec): { blocks: Block[]; w: number; h: number } {
   const used = GROUPS.filter((g) => spec[g.group] > 0).map((g) => {
     const n = spec[g.group];
@@ -57,7 +51,6 @@ function arrange(spec: BaseTenSpec): { blocks: Block[]; w: number; h: number } {
   return { blocks, w: Math.ceil(x - GROUP_GAP + PAD), h: Math.ceil(height + 2 * PAD) };
 }
 
-/** The inner lines of a block: one per cube it is made of. */
 function innerLines(r: Rect): { across: [Point, Point][]; down: [Point, Point][] } {
   const across: [Point, Point][] = [];
   const down: [Point, Point][] = [];

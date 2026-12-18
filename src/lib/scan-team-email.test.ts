@@ -6,10 +6,8 @@ import { memoryScanTeamEmailStore } from "@/lib/scan-team-email-memory";
 
 vi.mock("server-only", () => ({}));
 
-// The team's daily email (#718) through its public run and store seam.
 const ORIGIN = "https://unicalearning.com";
 const TO = "team@unicalearning.com";
-/** 2026-11-<day> at hh:mm in Vancouver (permanent PDT, UTC-7, as the family time rules have it). */
 const pst = (day: number, hh: number, mm = 0) => Date.UTC(2026, 10, day, hh + 7, mm);
 
 function setup(waiting: number) {
@@ -89,7 +87,6 @@ describe("the team's daily scan email", () => {
     expect(mail.delivered[0]).toMatchObject({ to: TO, sender: { to: "savar" } });
     expect(mail.delivered[0].subject).toBe("4 answers are waiting for our team to mark");
     expect(db.days.get("2026-11-13")).toMatchObject({ state: "sent", waiting: 4, emailId: "email-1" });
-    // The next team day sends again; a run just after midnight Pacific still belongs to the day before's end, and 8 a.m. starts the new day.
     expect((await run(pst(14, 8))).status).toBe("sent");
     expect(mail.delivered).toHaveLength(2);
   });

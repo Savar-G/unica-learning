@@ -154,7 +154,6 @@ describe("importReferenceRecords", () => {
     writeFileSync(join(dir, name), bytes);
   }
 
-  // Saves the digests of one checked page, as reference:check does.
   function tieChecked(
     dir: string,
     fileName: string,
@@ -219,7 +218,6 @@ describe("importReferenceRecords", () => {
       source_ref: ref,
     });
 
-    // Control: valid batch with two records and photos writes both rows and photos.
     const controlDir = mkdtempSync(join(rootDir, "control-"));
     const controlRecs = join(controlDir, "records");
     const controlPhotos = join(controlDir, "photos");
@@ -251,7 +249,6 @@ describe("importReferenceRecords", () => {
     expect(controlRes.ok).toBe(true);
     expect(controlRes.counts).toMatchObject({ inserted: 2, photosUploaded: 2 });
 
-    // Valid agreement_accepted records with leaf and containing-list paths are accepted.
     const okDir = mkdtempSync(join(rootDir, "ok-accepted-"));
     const okStore = new MemoryReferenceStore();
     writeJson(okDir, "page.json", {
@@ -270,8 +267,6 @@ describe("importReferenceRecords", () => {
     expect(okRes.ok).toBe(true);
     expect(okRes.counts.inserted).toBe(2);
 
-    // Controls for the report and for a check that does not count: each of these folders imports with
-    // the status that it gives.
     const pageRow = (hash: string | null | undefined, photo_sha256?: string | null) => ({
       pages: [{ source_ref: "sample:M:3a", final_record_sha256: hash, photo_sha256 }],
     });
@@ -319,7 +314,6 @@ describe("importReferenceRecords", () => {
       }
     }
 
-    // A run that sends no photo does not look at the photo of the report.
     for (const status of ["machine_read", "agreement_accepted", "double_read"]) {
       const recs = mkdtempSync(join(rootDir, "ok-no-photo-"));
       const noPhotoStore = new MemoryReferenceStore();
@@ -334,8 +328,6 @@ describe("importReferenceRecords", () => {
       expect(noPhotoStore.rows.get("sample:M:3a")?.path, status).toBeNull();
     }
 
-    // A checked page follows its digests, not the older hash of the report. A page that only lost its
-    // mark still has the text and the photo of the check.
     for (const status of ["human_checked", "machine_read"]) {
       const dir = mkdtempSync(join(rootDir, "ok-checked-"));
       const recs = join(dir, "records");
@@ -355,8 +347,6 @@ describe("importReferenceRecords", () => {
       expect(okCheckedStore.rows.get("sample:M:3a")?.transcript_status).toBe(status);
     }
 
-    // Every refusal kind in import.ts, import-photos.ts, record-path.ts, and import-replace.ts,
-    // paired with a valid first record (01-good.json + good.jpg) so any write before refusal fails.
     interface RefusalCase {
       name: string;
       usePhotos?: boolean;
@@ -376,9 +366,6 @@ describe("importReferenceRecords", () => {
       return Buffer.concat([Buffer.from(left, "utf8"), Buffer.of(0xff), Buffer.from(right, "utf8")]);
     };
 
-    // A page that a person checked, with a valid photo. The change comes after the digests are saved.
-    // Each row runs for human_checked and for a check that lapsed (machine_read in status.json, or not
-    // listed there), and also with --replace over an existing row.
     const checkedRef = "sample:M:2a";
     const checkedCase = (
       name: string,
@@ -511,7 +498,6 @@ describe("importReferenceRecords", () => {
         },
         expectedProblem: /sample:M:2a.*checked before the photo check was saved/,
       },
-      // A damaged digest file stops the run, also when no page is human_checked.
       ...["{ bad", "", "null"].map((text) => ({
         name: `damaged digest file ${JSON.stringify(text)}`,
         setup: ({ recs }: { recs: string }) => writeFileSync(join(recs, CHECKED_DIGESTS_FILE), text),
@@ -525,7 +511,6 @@ describe("importReferenceRecords", () => {
         },
         expectedProblem: /symlink.*checked-pages\.digests/,
       },
-      // G1: missing checked-pages.digests, but report.json remembers a checked page.
       ...(["machine_read", null, "double_read", "agreement_accepted"] as const).flatMap((status) =>
         (["kept_human_checked", "check_problems"] as const).flatMap((source) =>
           [false, true].map((replace) => ({
@@ -584,7 +569,6 @@ describe("importReferenceRecords", () => {
           })),
         ),
       ),
-      // G1: malformed kept_human_checked or check_problems refuses import.
       ...(
         [
           ["kept_human_checked is an object", JSON.stringify({ pages: [], kept_human_checked: {} }), /kept_human_checked is not a list/],
@@ -602,8 +586,6 @@ describe("importReferenceRecords", () => {
       })),
     ];
 
-    // A page that the report of the last compare lists, and whose file is not the file that compare
-    // wrote (or whose row cannot be used). Each row also runs with --replace over an existing row.
     const otherHash = "0".repeat(64);
     const reportCases: RefusalCase[] = (
       [
@@ -669,8 +651,6 @@ describe("importReferenceRecords", () => {
       })),
     );
 
-    // The agreed text belongs to the photo that the readers saw (report.json). The photo that would
-    // be sent is another one, or the row cannot be used.
     const photoCases: RefusalCase[] = (
       [
         ["double_read", [{ photo_sha256: otherHash }], /sample:M:2a.*another photo.*run reference:compare/],
@@ -684,7 +664,6 @@ describe("importReferenceRecords", () => {
           [{ photo_sha256: sha256Hex(secondImg) }, { photo_sha256: otherHash }],
           /report\.json.*second photo_sha256 for sample:M:2a/,
         ],
-        // G4: final_photo_sha256 takes precedence over photo_sha256 and uses mergeDigest validation.
         ["double_read", [{ photo_sha256: null, final_photo_sha256: otherHash }], /sample:M:2a.*another photo/],
         ["agreement_accepted", [{ photo_sha256: null, final_photo_sha256: otherHash }], /sample:M:2a.*another photo/],
         ["machine_read", [{ photo_sha256: null, final_photo_sha256: otherHash }], /sample:M:2a.*another photo/],
@@ -1443,7 +1422,6 @@ describe("importReferenceRecords", () => {
       photosUploaded: 0,
     });
 
-    // Mutate page2 on disk and add a photo for page2 - existing row must not change and photo must not upload.
     writeJson(recordsDir, "p2.json", makePage("sample:M:4a", "Changed title"));
     const img = new Uint8Array([0xff, 0xd8, 0xff, 0xd9]);
     writeBytes(photosDir, "IMG_0002.jpg", img);
@@ -1512,7 +1490,6 @@ describe("importReferenceRecords", () => {
           source_ref: "sample:M:3b",
         },
         {
-          // Manifest entry for a record not in this batch: ignored
           file: "OTHER.jpg",
           sha256: sha256Hex(other),
           original_name: "OTHER.jpg",
@@ -1521,7 +1498,6 @@ describe("importReferenceRecords", () => {
           source_ref: "sample:M:99a",
         },
         {
-          // No source_ref yet: ignored
           file: "UNIDENTIFIED.jpg",
           sha256: "0".repeat(64),
           original_name: "UNIDENTIFIED.jpg",
@@ -1531,7 +1507,6 @@ describe("importReferenceRecords", () => {
       ],
     });
 
-    // Pre-populate the matching object for sample:M:3b so import reuses it without overwriting.
     const path3a = contentPath("sample:M:3a", "jpg", img1);
     const path3b = contentPath("sample:M:3b", "png", img2);
     store.objects.set(path3b, {
@@ -1556,7 +1531,6 @@ describe("importReferenceRecords", () => {
     expect(store.objects.get(path3b)?.bytes).toEqual(img2);
     expect([...store.objects.keys()].sort()).toEqual([path3a, path3b]);
 
-    // Upload must happen before row insert for sample:M:3a.
     const uploadIdx = store.calls.indexOf(`uploadObject:${path3a}`);
     const insertIdx = store.calls.indexOf("insertRow:sample:M:3a");
     expect(uploadIdx).toBeGreaterThan(-1);
@@ -1611,7 +1585,6 @@ describe("importReferenceRecords", () => {
     writeJson(recordsDir, "p1.json", page1);
     writeJson(recordsDir, "p2.json", page2);
 
-    // Simulate another writer inserting both rows after initial findExisting returns empty.
     let initialLookupDone = false;
     const baseFindExisting = store.findExisting.bind(store);
     store.findExisting = async (sourceRefs: string[]) => {
@@ -1822,7 +1795,6 @@ describe("importReferenceRecords", () => {
       expect(titleOf("sample:M:3a")).toBe("First title");
       expect(formatImportResult(res)).toContain("inserted=0 replaced=0 skipped=0 skipped_different=1");
 
-      // A new photo for the existing row: still no write, and no lookup of which rows use a path.
       writePhotos([{ file: "IMG_0001.jpg", bytes: newImg, ref: "sample:M:3a" }]);
       store.calls = [];
       const withPhoto = await importReferenceRecords({ recordsDir, photosDir, store });
@@ -1832,7 +1804,6 @@ describe("importReferenceRecords", () => {
     });
 
     it("refuses two records of one run that plan the same photo path", () => {
-      // buildReferencePhotoPath gives each source_ref its own path, so files alone cannot make this.
       const problems = findSharedPhotoPaths([
         { ref: "sample:M:3a", plannedPhotoPath: "sample/M/3a.jpg", decision: null },
         { ref: "sample:M:3b", plannedPhotoPath: "sample/M/3a.jpg", decision: null },
@@ -1892,12 +1863,10 @@ describe("importReferenceRecords", () => {
       expect(up.statusLowered).toEqual([]);
       expect(rowOf("sample:M:3a").transcript_status).toBe("human_checked");
 
-      // A saved digest is checked under each status, so the run needs the photo of the check.
       writeJson(recordsDir, "status.json", { "sample:M:3a": "double_read" });
       const noPhoto = await importReferenceRecords({ recordsDir, store, replace: true });
       expect(noPhoto.problems.join("\n")).toMatch(/sample:M:3a.*photo of the check is missing/);
 
-      // The page was read again in a new folder: it has no digests there.
       rmSync(join(recordsDir, CHECKED_DIGESTS_FILE));
       const down = await importReferenceRecords({ recordsDir, store, replace: true });
       expect(down.counts.replaced).toBe(1);
@@ -1909,7 +1878,6 @@ describe("importReferenceRecords", () => {
         "status_lowered: sample:M:3a (human_checked -> double_read)",
       );
 
-      // A record left out of status.json is machine_read, which is also a change down.
       rmSync(join(recordsDir, "status.json"));
       const dropped = await importReferenceRecords({ recordsDir, store, replace: true });
       expect(dropped.statusLowered).toEqual([
@@ -1929,7 +1897,6 @@ describe("importReferenceRecords", () => {
       expect(first.counts.inserted).toBe(1);
       expect(rowOf("sample:M:3a").transcript_status).toBe("agreement_accepted");
 
-      // Upgrading agreement_accepted -> double_read is not a lowering.
       writeJson(recordsDir, "p1.json", makePage("sample:M:3a"));
       writeJson(recordsDir, "status.json", { "sample:M:3a": "double_read" });
       const up = await importReferenceRecords({ recordsDir, store, replace: true });
@@ -1937,7 +1904,6 @@ describe("importReferenceRecords", () => {
       expect(up.statusLowered).toEqual([]);
       expect(rowOf("sample:M:3a").transcript_status).toBe("double_read");
 
-      // Lowering double_read -> agreement_accepted and agreement_accepted -> machine_read are both reported.
       writeJson(recordsDir, "p1.json", {
         ...makePage("sample:M:3a"),
         single_read: ["topic.title"],
@@ -1999,8 +1965,6 @@ describe("importReferenceRecords", () => {
     });
 
     it("prints a stored path in one quoted form with quote, backslash, control and direction marks escaped", async () => {
-      // Escape, Arabic letter mark, left-to-right and right-to-left marks, embeddings and
-      // overrides, isolates, and the byte order mark.
       const marks = [0x1b, 0x61c, 0x200e, 0x200f, 0x202a, 0x202b, 0x202c, 0x202d, 0x202e]
         .concat([0x2066, 0x2067, 0x2068, 0x2069, 0xfeff])
         .map((code) => String.fromCodePoint(code));
@@ -2030,7 +1994,6 @@ describe("importReferenceRecords", () => {
     it("leaves the photo of another row that uses the same object, and does not name it as a leftover", async () => {
       writeJson(recordsDir, "z.json", makeContents("demo:Z:contents"));
       writePhotos([{ file: "chart.jpg", bytes: newImg, ref: "demo:Z:contents" }]);
-      // demo:Y:contents is not in this run and points to the same object.
       for (const ref of ["demo:Z:contents", "demo:Y:contents"]) {
         store.rows.set(ref, {
           source_ref: ref,
@@ -2059,7 +2022,6 @@ describe("importReferenceRecords", () => {
       writePhotos([{ file: "IMG_0001.jpg", bytes: oldImg, ref: "sample:M:3a" }]);
       await importReferenceRecords({ recordsDir, photosDir, store });
       const shared = contentPath("sample:M:3a", "jpg", oldImg);
-      // sample:M:3b uses the same object as sample:M:3a.
       rowOf("sample:M:3b").path = shared;
       const dryAndReal = async () => {
         const dry = await importReferenceRecords({ recordsDir, photosDir, store, replace: true, dryRun: true });
@@ -2068,7 +2030,6 @@ describe("importReferenceRecords", () => {
         return real;
       };
 
-      // The run holds only sample:M:3a and moves it to a new path; sample:M:3b still uses the old one.
       rmSync(join(recordsDir, "p2.json"));
       writePhotos([{ file: "IMG_0001.png", bytes: newImg, ref: "sample:M:3a" }]);
       const one = await dryAndReal();
@@ -2078,7 +2039,6 @@ describe("importReferenceRecords", () => {
       expect(rowOf("sample:M:3b").path).toBe(shared);
       expect(store.objects.get(shared)?.bytes).toEqual(oldImg);
 
-      // Both rows use the old path again, and this run moves both away: one leftover line.
       rowOf("sample:M:3a").path = shared;
       writeJson(recordsDir, "p2.json", makePage("sample:M:3b"));
       writePhotos([
@@ -2118,7 +2078,6 @@ describe("importReferenceRecords", () => {
       expect(retry).toMatchObject({ ok: true, replacedRefs: [refs[1]], leftoverPhotos: ["sample/M/3a.jpg"] });
       expect((await run()).leftoverPhotos).toEqual([]);
 
-      // The row of sample:M:3a points to its own path, where no object is.
       start(false);
       store.rows.delete(refs[1]);
       rmSync(join(recordsDir, "p1.json"));
@@ -2137,7 +2096,6 @@ describe("importReferenceRecords", () => {
       ]);
       await importReferenceRecords({ recordsDir, photosDir, store });
 
-      // Lowering sample:M:3b without a manifest entry keeps its stored path and touches no object.
       writeJson(recordsDir, "status.json", { "sample:M:3a": "double_read", "sample:M:3b": "machine_read" });
       writePhotos([{ file: "IMG_0001.jpg", bytes: oldImg, ref: "sample:M:3a" }]);
       store.calls = [];
@@ -2151,7 +2109,6 @@ describe("importReferenceRecords", () => {
       expect(store.calls.some((c) => c.includes("sample/M/3b"))).toBe(false);
       expect(partial.leftoverPhotos).toEqual([]);
 
-      // No --photos at all: lowering sample:M:3a is allowed and touches no storage object.
       writeJson(recordsDir, "status.json", { "sample:M:3a": "machine_read", "sample:M:3b": "machine_read" });
       store.calls = [];
       const none = await importReferenceRecords({ recordsDir, store, replace: true });
@@ -2163,7 +2120,6 @@ describe("importReferenceRecords", () => {
       ).toEqual([]);
       expect(none.leftoverPhotos).toEqual([]);
 
-      // Raising status back to double_read without a planned photo is refused before any write.
       writeJson(recordsDir, "status.json", { "sample:M:3a": "double_read", "sample:M:3b": "double_read" });
       store.calls = [];
       const raised = await importReferenceRecords({ recordsDir, store, replace: true });
@@ -2218,7 +2174,6 @@ describe("importReferenceRecords", () => {
         }
       }
 
-      // With the photos of the pages, or when the rows have no stored photo, the text is replaced.
       for (const stored of [true, false]) {
         await setUp(stored);
         const res = await importReferenceRecords({
@@ -2374,7 +2329,6 @@ describe("importReferenceRecords", () => {
       const firstRun = await importReferenceRecords({ recordsDir, photosDir, store });
       expect(firstRun.problems).toEqual([]);
 
-      // The page was read again in a new folder: it has no digests there.
       writeJson(recordsDir, "status.json", {});
       rmSync(join(recordsDir, CHECKED_DIGESTS_FILE));
       writeJson(recordsDir, "p2.json", makePage("sample:M:3b", "Changed title"));
@@ -2471,7 +2425,6 @@ describe("importReferenceRecords", () => {
       expect(first.unreferencedPhotos).toEqual([contentPath("sample:M:3b", "jpg", newImg)]);
       expect(first.problems.some((p) => p.includes("replaced 1"))).toBe(true);
       expect(formatImportResult(first)).toContain("Import stopped after a write error");
-      // The row still has its old text with its old photo.
       expect(store.objects.get(rowOf("sample:M:3b").path ?? "")?.bytes).toEqual(oldImg);
       expect(titleOf("sample:M:3b")).toBe("First title");
 
@@ -2498,7 +2451,6 @@ describe("importReferenceRecords", () => {
       writeJson(recordsDir, "p1.json", makePage("sample:M:3a", "First title"));
       await importReferenceRecords({ recordsDir, store });
       writeJson(recordsDir, "p1.json", makePage("sample:M:3a", "Changed title"));
-      // Another person removes the row after this run read it.
       store.updateRow = async (row) => {
         store.rows.delete(row.source_ref);
         return false;
@@ -2570,13 +2522,7 @@ describe("importReferenceRecords", () => {
         expected: "ok" | RegExp;
       };
 
-      // Existing row is machine_read with stored photo (oldImg) and same text, so:
-      // - A saved digest (digests=present) is checked under every status: photo=other and photo=none stop.
-      // - G1 triggers when digests=missing and report=kept_checked (any status).
-      // - G2 triggers on status raises (agreement_accepted, double_read) with photo=none.
-      // - G4 triggers on machine statuses with report having final_photo_sha256 (photo_sha256=null) and photo=other.
       const grid: GridRow[] = [
-        // machine_read (same status as stored row)
         { status: "machine_read", digests: "present", report: "machine", photo: "same", expected: "ok" },
         { status: "machine_read", digests: "present", report: "machine", photo: "other", expected: /another photo/ },
         { status: "machine_read", digests: "present", report: "machine", photo: "none", expected: /photo of the check is missing/ },
@@ -2596,7 +2542,6 @@ describe("importReferenceRecords", () => {
         { status: "machine_read", digests: "missing", report: "none", photo: "other", expected: "ok" },
         { status: "machine_read", digests: "missing", report: "none", photo: "none", expected: "ok" },
 
-        // agreement_accepted (raises stored machine_read)
         { status: "agreement_accepted", digests: "present", report: "machine", photo: "same", expected: "ok" },
         { status: "agreement_accepted", digests: "present", report: "machine", photo: "other", expected: /photo changed after the check/ },
         { status: "agreement_accepted", digests: "present", report: "machine", photo: "none", expected: /photo of the check is missing/ },
@@ -2616,7 +2561,6 @@ describe("importReferenceRecords", () => {
         { status: "agreement_accepted", digests: "missing", report: "none", photo: "other", expected: "ok" },
         { status: "agreement_accepted", digests: "missing", report: "none", photo: "none", expected: /raise the status.*--photos/ },
 
-        // double_read (raises stored machine_read)
         { status: "double_read", digests: "present", report: "machine", photo: "same", expected: "ok" },
         { status: "double_read", digests: "present", report: "machine", photo: "other", expected: /photo changed after the check/ },
         { status: "double_read", digests: "present", report: "machine", photo: "none", expected: /photo of the check is missing/ },
@@ -2636,7 +2580,6 @@ describe("importReferenceRecords", () => {
         { status: "double_read", digests: "missing", report: "none", photo: "other", expected: "ok" },
         { status: "double_read", digests: "missing", report: "none", photo: "none", expected: /raise the status.*--photos/ },
 
-        // human_checked
         { status: "human_checked", digests: "present", report: "machine", photo: "same", expected: "ok" },
         { status: "human_checked", digests: "present", report: "machine", photo: "other", expected: /photo changed after the check/ },
         { status: "human_checked", digests: "present", report: "machine", photo: "none", expected: /photo of the check is missing/ },
@@ -2657,7 +2600,6 @@ describe("importReferenceRecords", () => {
         { status: "human_checked", digests: "missing", report: "none", photo: "none", expected: /checked before the photo check was saved/ },
       ];
 
-      // Confirm every cell in status x digests x report x photo is present once.
       expect(grid).toHaveLength(4 * 2 * 3 * 3);
 
       for (const cell of grid) {

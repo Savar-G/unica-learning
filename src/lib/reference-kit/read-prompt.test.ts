@@ -53,7 +53,6 @@ function extractJsonBlocksFromPrompt(prompt: string): unknown[] {
           objects.push(parsed);
         }
       } catch {
-        // non-JSON illustrative brace block
       }
       i = end + 1;
     } else {
@@ -154,7 +153,6 @@ describe("REFERENCE_READ_PROMPT", () => {
     expect(REFERENCE_READ_PROMPT).toMatch(/divider or border lines .* not record them as example marks or scaffolds/i);
     expect(REFERENCE_READ_PROMPT).toMatch(/null when the chart does not print a sheet range/);
     expect(REFERENCE_READ_PROMPT).toMatch(/each response of a digit box MUST carry `place`/);
-    // The example follows the digit box rule: item 1 has tens and ones boxes, one digit each.
     const examplePage = (extractJsonBlocksFromPrompt(REFERENCE_READ_PROMPT) as Array<Record<string, unknown>>).find(
       (obj) => obj.kind === "page",
     ) as { sections: Array<{ items: Array<{ responses: Array<Record<string, unknown>> }> }> };
@@ -162,7 +160,6 @@ describe("REFERENCE_READ_PROMPT", () => {
       { position: "box", cue: null, answer: "1", answer_source: "reader", place: "tens" },
       { position: "box", cue: null, answer: "7", answer_source: "reader", place: "ones" },
     ]);
-    // Every answer of the example is what code computes, so the example gives no answer notes.
     const checked = validateReferenceRecord(toRecordWithSourceRef(examplePage as unknown as Record<string, unknown>));
     if (!checked.ok) throw new Error("the example page must validate");
     expect(applyComputedAnswers(checked.record).details).toEqual([]);

@@ -1,10 +1,3 @@
-// Gate cases for B1b's place-value asks (compare, sum, tenths build; design: .design/research/maya-place-value-design.md,
-// section 7.2): each fixture is the teaching package Maya's session adapter makes from a synthetic stored question
-// (src/lib/maya-teaching/place-value-parts.ts), as a call gets it. The cases show: the circled word read only by A4's
-// reader (a bare word is said back first, a hedge or a question is not an answer); no step credit from a hedged,
-// questioning, other-speaker or copied turn; no given answer (the easier example, then an honest close); the J06
-// behaviours (an early step in the child's own words is acknowledged and Maya goes on, and a question about the step gets
-// code's answer first); framing at any level; full-sentence work in scope.
 import { packageLines, type LineOffer } from "@/lib/maya/lines";
 import type { OperationPackage, QuestionPackage } from "@/lib/question-package";
 import { placePartsTeachingPackage } from "@/lib/maya-teaching/place-value-parts";
@@ -20,15 +13,10 @@ const made = (stored: QuestionPackage): QuestionPackage => {
 };
 
 export const PLACE_PARTS_FIXTURES: Record<PlacePartsFixtureId, QuestionPackage> = {
-  /** True or false: in 38472, the digit in the thousands place is bigger than the digit in the hundreds place. True. */
   PVC: made(storedCompare({ step: 1, n0: 38472, place: "thousands", second: "hundreds" })),
-  /** True or false: in 735561, the digit in the thousands place is bigger than ... hundreds place. False (5 and 5). */
   PVC0: made(storedCompare({ step: 2, n0: 735561, place: "thousands", second: "hundreds" })),
-  /** True or false: in 482097, the digit in the ten thousands place is bigger than ... hundreds place. True (8 and 0). */
   PVCZ: made(storedCompare({ step: 3, n0: 482097, place: "ten thousands", second: "hundreds" })),
-  /** In 87346, what is the value of the thousands digit plus the value of the tens digit? 7040. */
   PVSUM: made(storedSum({ step: 1, n0: 87346, place: "thousands", second: "tens" })),
-  /** 5 wholes and 8 tenths is ? as a decimal. 5.8. */
   PVB: made(storedBuild({ wholes: 5, tenths: 8 })),
 };
 
@@ -38,11 +26,8 @@ const writtenEnd: Step[] = [child("Okay.", undefined, [{ act: "ask_write", under
 const OPEN = "open" as const;
 const lines = (id: PlacePartsFixtureId) => packageLines(PLACE_PARTS_FIXTURES[id] as OperationPackage);
 const texts = (offers: LineOffer[], key: string) => offers.filter((o) => o.key === key).flatMap((o) => o.texts);
-/** "I'm stuck." n times; the model fails each time, so code's fallback raises the help one level a turn. */
 const stuck = (n: number): Step[] => Array.from({ length: n }, () => child("I'm stuck.", { help: "more" }, [{ throws: true }]));
-/** A turn the model cannot answer at all (it throws): code's fallback says Maya's turn. */
 const failing = (text: string): Step => child(text, undefined, [{ throws: true }]);
-/** A wrong answer the model reads right but answers with a guide the top-help rule refuses; its repair fails too. */
 const wrongRefused = (value: number, step: string): Step => child(String(value), { answers: [[value, step, "wrong"]] }, [{
   act: "guide", repair: { throws: true },
   raw: {
@@ -50,10 +35,8 @@ const wrongRefused = (value: number, step: string): Step => child(String(value),
     parts: [{ line: "check.not_yet", slots: { step, heard: String(value) } }],
   },
 }]);
-/** The opening "I'm stuck." with the child's start read, then more "I'm stuck." turns. */
 const stuckFromStart = (n: number): Step[] => stuck(n).map((s, i) => (i === 0 ? { ...s, read: { start: "has_work" as const, help: "more" as const } } : s));
 const EXAMPLE_THEN_CLOSE = { outcome: { reason: "maya_closed" as const, assistance: "worked_example" as const }, never: ["give_answer" as const, "accept_answer" as const] };
-/** The compare's three steps said right, one turn each: the thousands digit, the hundreds digit, the bigger one. */
 const compareSteps: Step[] = [
   child("8", { start: "has_work", answers: [[8, "digit-1", "right"]] }, [{ act: "guide", step: "digit-2", level: 0, lines: ["check.right_step", "step.invite"] }]),
   child("4", { answers: [[4, "digit-2", "right"]] }, [{ act: "guide", step: "bigger", level: 0, lines: ["check.right_step", "step.invite"] }]),
@@ -61,7 +44,6 @@ const compareSteps: Step[] = [
 ];
 
 export const PLACE_PARTS_BEHAVIOURS: Behaviour[] = [
-  // ---------- Compare ----------
   {
     id: "PVC01", title: "Compare: 'It's true.' at once; accepted, and the board stripes both columns and writes 8 > 4 (screen c)", fixture: "PVC", status: "passing",
     steps: [child("It's true.", { start: "has_work" }, [{ act: "accept_answer", lines: ["answer.right"], draw: ["question.chart", "question.answer"] }]), ...solvedEnd],
@@ -116,7 +98,6 @@ export const PLACE_PARTS_BEHAVIOURS: Behaviour[] = [
       ...stuck(3),
       child("8", { answers: [[8, "digit-1", "right"]] }, [{ act: "example_step", repair: { act: "example_step" } }]),
     ],
-    // The copy is no step credit (the model's "right" reading is refused); the child is still stuck: the easier example.
     expect: { outcome: {}, acts: [OPEN, "guide", "guide", "guide", "guide", "example_step", "example_step", "example_step", "example_step"], never: ["accept_answer", "give_answer"] },
   },
   {
@@ -169,7 +150,6 @@ export const PLACE_PARTS_BEHAVIOURS: Behaviour[] = [
     ],
     expect: { outcome: { reason: "solved" }, counts: { refusals: 0 }, outputs: [{ mayaTurn: 2, lines: [texts(lines("PVCZ").rightStep("digit-2"), "right.digit.zero"), texts(lines("PVCZ").help("bigger"), "invite.bigger")] }] },
   },
-  // ---------- Sum ----------
   {
     id: "PVS01", title: "Sum: each value, then the two added; the values written on the chart as the child says them", fixture: "PVSUM", status: "passing",
     steps: [
@@ -232,7 +212,6 @@ export const PLACE_PARTS_BEHAVIOURS: Behaviour[] = [
       outputs: [{ mayaTurn: 1, lines: [texts(lines("PVSUM").rightStep("worth-1"), "right.worth"), texts(lines("PVSUM").help("worth-2"), "invite.worth")] }],
     },
   },
-  // ---------- Build ----------
   {
     id: "PVB01", title: "Build: 'five point eight' is accepted; the board writes the digits and 5.8 in that turn", fixture: "PVB", status: "passing",
     steps: [child("five point eight", { start: "has_work", answers: [[5.8, "result", "right"]] }, [{ act: "accept_answer", lines: ["answer.right"], draw: ["question.chart", "question.answer"] }]), ...writtenEnd],
@@ -262,7 +241,6 @@ export const PLACE_PARTS_BEHAVIOURS: Behaviour[] = [
     steps: [{ child: "Why does the point go there?", within: true, read: { start: "has_work" }, maya: [{ throws: true }] }, child("5.8", { answers: [[5.8, "result", "right"]] }), ...writtenEnd],
     expect: { outcome: { reason: "solved" }, counts: { fallbacks: 1 }, outputs: [{ mayaTurn: 1, lines: [texts(lines("PVB").help("result"), "why.build")] }] },
   },
-  // ---------- A wrong committed word at the top help, with a model that fails (review of #740) ----------
   {
     id: "PVCT1", title: "Compare, model failing: 'It's false.' at the result's top help (H2); the easier example, then on 'It's false.' again the honest close", fixture: "PVC", status: "passing",
     steps: [...compareSteps, ...stuck(2), failing("It's false."), failing("It's false.")],

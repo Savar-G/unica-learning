@@ -1,8 +1,3 @@
-// The repeat rule of architecture 9.3, read back from a finished book: a sheet repeats a question only when its row has no
-// other; on a repeat with the child's history, a question the child has not seen comes before a seen one, a question of the
-// last attempt prints in its swapped form when its limits allow it, and a side does not print the last attempt's order.
-// A row in order prints one whole run of its table. It decides from the items, the rows and the history alone, with no code
-// of the original choice for legacy inputs. Selection 2 also compares complete assignments.
 import type { SnapshotRow } from "../bank/snapshot";
 import { listedQuestions, type FixedTableQuestion } from "../build/items";
 import { ZERO, type Cost } from "../build/selection-matching";
@@ -18,16 +13,13 @@ import { firstBookRepeatHistory, printedRepeatDigest } from "./earlier-sheet-rep
 import type { RowHas } from "./membership";
 
 const SIDES: readonly Side[] = ["front", "back"];
-/** The largest space of questions that the check reads whole. The build reads spaces up to this size whole too (build/items.ts). */
 const MOST_QUESTIONS = 20_000;
-/** A fixed seed: the identity of a question of a space does not depend on it. */
 const SEED = "repeat-check";
 
 const keyOf = (shape: Shape, question: unknown): string => historyKey(shape.id, questionKey(shape, question));
 
 interface Printed { item: BookItem; row: SnapshotRow; key: string; form: string; identity: HistoryItem }
 
-/** The legal runs of a row in order, each as its question keys and its printed forms, or null for a row that mixes its questions. */
 interface Run { keys: string[]; forms: string }
 const RUNS = new WeakMap<SnapshotRow, Run[] | null>();
 function runsOf(row: SnapshotRow): Run[] | null {
@@ -38,10 +30,6 @@ function runsOf(row: SnapshotRow): Run[] | null {
   return runs;
 }
 
-/**
- * The questions of a row that mixes them: every key when the space is small enough to read whole, or else how many there
- * are and a way to know whether a key is one of them. A key of a shape with no identity is its question as JSON.
- */
 type Pool = { keys: ReadonlySet<string> } | { count: number; holds: (key: string) => boolean | null };
 
 function poolOf(row: SnapshotRow, cache: Map<string, Pool | null>, has: RowHas, selection?: 2): Pool | null {
@@ -71,11 +59,6 @@ function poolOf(row: SnapshotRow, cache: Map<string, Pool | null>, has: RowHas, 
   return pool;
 }
 
-/**
- * Whether a row that mixes its questions has one that the sheet does not print and that `free` allows. A large space is
- * not read: it has one when it has more questions than the keys that the sheet prints or `free` refuses (`taken`). A key
- * that cannot be read back counts as one of the row's, so the rule is never broken by a doubt.
- */
 function hasOther(pool: Pool, onSheet: ReadonlyMap<string, number>, free: (key: string) => boolean, taken: Iterable<string>): boolean {
   if ("keys" in pool) {
     for (const key of pool.keys) if (!onSheet.has(key) && free(key)) return true;
@@ -86,7 +69,6 @@ function hasOther(pool: Pool, onSheet: ReadonlyMap<string, number>, free: (key: 
   return pool.count > inPool;
 }
 
-/** The printed questions of one sheet and attempt, each with its row, in printed order. */
 function printedOf({ sheet, attempt }: CheckedSheet, items: readonly BookItem[]): Printed[] {
   const rows = new Map(SIDES.flatMap((side) => sheet[side].rows.map((row) => [`${side}/${row.id}`, row] as const)));
   return items.flatMap((item) => {
@@ -99,13 +81,11 @@ function printedOf({ sheet, attempt }: CheckedSheet, items: readonly BookItem[])
 
 const keysOf = (last: LastAttempt): Set<string> => new Set(last.items.map((i) => historyKey(i.shape, i.key)));
 
-/** The swapped form of a printed question, when its limits allow one. */
 function turnedKey({ item, row }: Printed): string | null {
   const turned = row.shape.swapped?.(item.question, row.limits);
   return turned?.inLimits ? keyOf(row.shape, turned.question) : null;
 }
 
-/** The printed questions of each row in order, by side and row id. */
 function byRow(printed: readonly Printed[]): Map<string, Printed[]> {
   const rows = new Map<string, Printed[]>();
   for (const one of printed) {
@@ -115,7 +95,6 @@ function byRow(printed: readonly Printed[]): Map<string, Printed[]> {
   return rows;
 }
 
-/** How a run of a row in order compares with the other legal runs of its table: each number is better when it is less. */
 interface RunCost { twice: number; seen: number; age: number; last: number }
 const RUN_RULES: readonly { cost: keyof RunCost; rule: string; says: string }[] = [
   { cost: "twice", rule: "no-repeat", says: "prints questions that another row in order of the sheet prints, and its table has a run with fewer of them" },
@@ -124,15 +103,6 @@ const RUN_RULES: readonly { cost: keyof RunCost; rule: string; says: string }[] 
   { cost: "last", rule: "new-order", says: "prints the run of the last attempt, and its table has another run" },
 ];
 
-/**
- * A row in order prints a whole legal run of its table (`runsOf`), and none that another legal run beats: one that is
- * no worse on every count and better on one. The counts are the questions that the other rows in order of its side (and
- * of the front, for a row of the back) print too; on a repeat with the child's history, the questions that the child
- * has seen; and whether the run is the one that the row printed in the last attempt. The rest of the sheet stays as it
- * is printed, so a run beats only when it fits the sheet as well as the printed one: it has no more questions that the
- * other rows of its side print, and no more that the other rows of the sheet print (rows that mix their questions too).
- * The rules of repeats come before a seen question, so a run that would repeat one more question does not beat.
- */
 function orderedRunFindings(rows: ReadonlyMap<string, Printed[]>, own: SheetHistory | null, placeOf: (item: BookItem) => Place): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("source", found);
@@ -210,7 +180,6 @@ function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Print
     const wanted = reference();
     const seen = printed.flatMap(row => {
       const runs = runsOf(row[0].row);
-      // A grant cannot make a malformed run legal.
       if (runs && !runs.some(run => run.forms === row.map(one => one.form).join("\n"))) return [];
       return row.flatMap((one, place) => history.recency.has(one.key) ? [{
         one, fixed: { side: one.item.side, rowId: one.row.id, place, question: one.item.question },
@@ -220,8 +189,6 @@ function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Print
       for (const { one, fixed } of seen) {
         if (!offered(one)) continue;
         const forced = reference([fixed]);
-        // If ordinary selection can keep this exact occurrence at its minimum seen count,
-        // no exception is needed. Its grant must remain unconsumed.
         if (sameRepeatCost(forced, wanted) && forced[2] > wanted[2]) needed.add(one.item.id);
       }
     }
@@ -237,8 +204,6 @@ function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Print
       const rule = ["no-repeat", "no-repeat", "unseen-first", "new-order", "oldest-first"];
       const first = actual.findIndex((cost, i) => cost !== expected[i]);
       const worse = first >= 0 && actual[first] > expected[first];
-      // Fixing one question in a run can force other exposures. All ungranted exposures
-      // must still fit an ordinary minimum-seen assignment by themselves.
       const ungranted = fixed.length ? reference(seen.filter(({ one }) => !granted.has(one.item.id)).map(entry => entry.fixed)) : wanted;
       const excess = !sameRepeatCost(ungranted, wanted) || ungranted[2] > wanted[2];
       if (worse || excess) {
@@ -252,7 +217,6 @@ function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Print
   return { needed, findings };
 }
 
-/** What the repeat rule finds wrong with the sheets of a book. */
 export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [] }: Pick<BookCheckData, "sheets" | "items" | "history" | "earlierSheetRepeats">, placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("source", found);
@@ -285,7 +249,6 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
     for (const { key } of printed) onSheet.set(key, (onSheet.get(key) ?? 0) + 1);
     const rows = byRow(printed);
 
-    // A row in order prints one whole run of its table, in the order of the table.
     for (const own of rows.values()) {
       const runs = runsOf(own[0].row);
       const forms = own.map((p) => p.form).join("\n");
@@ -301,7 +264,6 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
       : undefined;
     if (!listed) found.push(...orderedRunFindings(rows, own?.bookWide || checked.attempt >= 2 ? own : null, placeOf));
 
-    // A question twice on a sheet only when its row has no question that the sheet does not print.
     const met = new Set<string>();
     for (const one of printed) {
       const twice = met.has(one.key);
@@ -314,7 +276,6 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
     const before = historyApplies?.last ? keysOf(historyApplies.last) : new Set<string>();
     if (historyApplies) {
       const seen = (key: string) => historyApplies.recency.has(key);
-      // Read grants in physical order across listed assignments and independently checked pools.
       for (const one of printed) {
         if (!seen(one.key)) continue;
         if (selection === 2 && (one.row.shape.list || runsOf(one.row))) {
@@ -323,7 +284,6 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
         }
         const pool = poolOf(one.row, cache, has, selection);
         if (!pool) continue;
-        // A swap of the last attempt does not count as an unseen choice.
         const swappedFrom = turnedKey(one);
         if (swappedFrom !== null && before.has(swappedFrom)) continue;
         if (hasOther(pool, onSheet, (key) => !seen(key), historyApplies.recency.keys())) {
@@ -338,7 +298,6 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
     if (listed) found.splice(listedPosition, 0, ...listed.findings(approvedListed));
     if (!own?.last || !historyApplies) continue;
 
-    // A question of the last attempt prints in its swapped form when the limits allow it and the sheet does not print that form.
     for (const one of printed) {
       if (!before.has(one.key) || runsOf(one.row) !== null) continue;
       const turned = turnedKey(one);
@@ -347,7 +306,6 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
       tell("swapped-form", placeOf(one.item), `question ${one.item.number} prints as in the last attempt, and its limits allow its swapped form`);
     }
 
-    // A side does not print the last attempt's questions in the same order when two questions of one row and difficulty can change places.
     for (const side of SIDES) {
       const now = printed.filter((p) => p.item.side === side);
       const last = own.last.items.filter((i) => i.side === side).map((i) => i.form);

@@ -11,7 +11,6 @@ export const postNextStep = async <T,>(url: string, body: CardRequest | Waitlist
   }
 };
 
-/** Only a 200 that says the child joined (or was already on) the waitlist confirms it; anything else can be retried. */
 export function waitlistAnswer(status: number, result: WaitlistResult | null): "joined" | "already" | null {
   if (status !== 200 || result?.ok !== true) return null;
   return result.state === "joined" || result.state === "already" ? result.state : null;

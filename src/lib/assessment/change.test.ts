@@ -15,12 +15,8 @@ import {
   type Session,
 } from "@/lib/assessment";
 
-// Back and change an answer (#249, #250), in the assessment core: the child can change an answered question of the
-// open section; the change marks the answer again, its time is the total of every visit, and a question outside the
-// open section never changes. Asha, grade 4 in BC, seed 7: stage 1 has 18 questions.
 const ASHA = { grade: 4, province: "BC" } as const;
 
-/** Asha's session with the first `count` questions answered: right, in 20 seconds each. */
 function answered(count: number): Session {
   let session = createSession(ASHA, 7);
   for (let i = 0; i < count; i++) {
@@ -30,13 +26,10 @@ function answered(count: number): Session {
   return session;
 }
 
-/** The refusal of a change to a question that is not answered, or not in the open section. */
 const NOT_OPEN = /is not an answered question of the open section/;
 
-/** A wrong response to a question: another choice, or another number. */
 const wrongFor = (q: Question) => (q.format === "choice" ? q.choices!.find((c) => c !== q.answer)! : String(Number(q.answer) + 1));
 
-/** The question at a place of the session's route. */
 const at = (session: Session, position: number): Question =>
   [...session.stage1, ...(session.route ? session.stage2[session.route] : [])][position];
 
@@ -46,7 +39,6 @@ describe("changing an answer (#249)", () => {
     const q = at(session, 1);
     const changed = changeAnswer(session, { questionId: q.id, response: q.wrong[0].value, timeMs: 5_000 });
     expect(changed.answers[1]).toMatchObject({ questionId: q.id, response: q.wrong[0].value, correct: false, misconception: q.wrong[0].misconception });
-    // The other answers and the place in the test do not move.
     expect(changed.answers.map((a) => a.response)).toEqual([at(session, 0).answer, q.wrong[0].value, at(session, 2).answer, at(session, 3).answer]);
     expect(nextQuestion(changed)?.id).toBe(at(session, 4).id);
   });
@@ -93,7 +85,6 @@ describe("changing an answer (#249)", () => {
     expect(session.route).not.toBeNull();
     const q = at(session, 4);
     expect(() => changeAnswer(session, { questionId: q.id, response: q.wrong[0].value, timeMs: 1_000 })).toThrow(NOT_OPEN);
-    // Stage 2 is the open section now: its first answer can change.
     const s2 = at(session, 18);
     expect(changeAnswer(session, { questionId: s2.id, response: wrongFor(s2), timeMs: 1_000 }).answers[18].correct).toBe(false);
   });
@@ -135,7 +126,6 @@ describe("the open section (#249)", () => {
 });
 
 describe("the score reads the final answers and the total time (#249)", () => {
-  /** Asha's whole test, every answer right in 20 seconds. */
   const whole = () => {
     let session = createSession(ASHA, 7);
     for (let q = nextQuestion(session); q; q = nextQuestion(session)) session = checked(submitAnswer(session, { questionId: q.id, response: q.answer, timeMs: 20_000 }));
@@ -154,7 +144,6 @@ describe("the score reads the final answers and the total time (#249)", () => {
   it("a fast second visit after a long first one is not very fast: rushing and help flags read the total", () => {
     const session = whole();
     let changed = session;
-    // Three quick looks back in a row, each under the very fast time on its own.
     for (const p of [session.answers.length - 3, session.answers.length - 2, session.answers.length - 1]) {
       const q = at(session, p);
       changed = changeAnswer(changed, { questionId: q.id, response: wrongFor(q), timeMs: TOO_FAST_MS - 1_000 });

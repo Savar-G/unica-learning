@@ -1,5 +1,3 @@
-// The BC skill map for reviewers (#192, #194): every standard by grade and strand, its skills, and what each skill
-// needs first. A server component with no JavaScript; each prerequisite links to the row of that skill.
 import { STRAND_NAMES, type SkillMap, type Strand } from "@/lib/assessment";
 import { Chip, Table } from "@/components/admin";
 import { SectionHead, Tiles } from "@/components/admin-blocks";

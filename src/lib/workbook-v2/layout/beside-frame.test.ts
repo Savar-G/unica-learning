@@ -11,9 +11,6 @@ import { workedExample } from "./example";
 import { frame } from "./page-frame";
 import { sidePlaces, TEMPLATES, type ColumnPlace } from "./templates";
 
-// A carry page with its note after row 1 (Carry-final): the note moves row 3 below the bottom of the rows, and the row
-// runs beside the QR code. Disproved if a part of a question enters the QR code with its quiet zone, stands over the QR
-// code across the page below the bottom of the rows, or enters the page number, or if such a page is not refused.
 const right = (r: Rect) => r.x + r.w;
 const bottom = (r: Rect) => r.y + r.h;
 const overlaps = (a: Rect, b: Rect) => a.x < right(b) && b.x < right(a) && a.y < bottom(b) && b.y < bottom(a);
@@ -55,12 +52,10 @@ describe("a row that a note moves beside the QR code", () => {
   });
 
   it("keeps every part of a question out of the QR code with its quiet zone, and out of the page number", () => {
-    // The QR region is the code with its quiet zone of 4 modules: its modules stand inside that border (checkQr).
     for (const region of parts) {
       expect(overlaps(region.rect, qr), `${region.id} enters the QR code`).toBe(false);
       expect(overlaps(region.rect, footer), `${region.id} enters the page number`).toBe(false);
     }
-    // Below the bottom of the rows, nothing stands over the QR code across the page.
     for (const region of low) expect(isAcross(region.rect, qr), `${region.id} stands over the QR code`).toBe(false);
   });
 
@@ -72,7 +67,6 @@ describe("a row that a note moves beside the QR code", () => {
     expect(left.rect.h).toBeGreaterThanOrEqual(PRINT_RULES.stackWork.h);
     expect(right(atQr.rect)).toBeCloseTo(qr.x, 6);
     expect(atQr.rect.w).toBeGreaterThanOrEqual(PRINT_RULES.stackWork.besideQr);
-    // The answer box and its reach do not move or shrink.
     const answers = low.filter((r) => r.role === "answer");
     for (const answer of answers) expect(answer.rect.w).toBeGreaterThanOrEqual(PRINT_RULES.answer.minWidth);
   });
@@ -103,13 +97,10 @@ describe("a row that a note moves beside the QR code", () => {
     };
     const { qr: frameQr, footer: frameFooter } = frame("front");
     const [left, rightPlace] = [...moved].sort((a, b) => a.slot.x - b.slot.x);
-    // Its answer box reaches over the QR code across the page.
     const overQr = besideFrame(shift(rightPlace, frameQr.x - right(rightPlace.answer) + 10, 0), "front");
     expect(overQr).toEqual({ problem: "would stand over the QR code below the bottom of the rows" });
-    // Its answer box goes down into the page number.
     const overFooter = besideFrame(shift(left, 0, frameFooter.y - bottom(left.answer) + 5), "front");
     expect(overFooter).toEqual({ problem: "would stand over the page number" });
-    // The same row as planned stands beside both.
     expect("place" in besideFrame(left, "front")).toBe(true);
   });
 });

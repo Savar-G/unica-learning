@@ -5,7 +5,6 @@ import { expressionOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
-// Powers and products in two variables with integer coefficients, to expand and collect.
 const forms = [
   "monomial-power",
   "square-or-conjugates",
@@ -21,9 +20,7 @@ type Form = (typeof forms)[number];
 interface Limits { form: Form | "any"; n: Range }
 interface Question { form: Form; n: number }
 
-/** A term c·x^a·y^b. */
 interface Term { c: number; a: number; b: number }
-/** A written factor: its terms, how many times it is multiplied by itself, and whether it is in brackets. */
 interface Factor { terms: Term[]; power: number; bracket: boolean }
 
 const t = (c: number, a: number, b: number): Term => ({ c, a, b });
@@ -67,7 +64,6 @@ function expand(factors: readonly Factor[]): Polynomial {
 
 const letters = (a: number, b: number) =>
   (a ? (a === 1 ? "x" : `x^${a}`) : "") + (b ? (b === 1 ? "y" : `y^${b}`) : "");
-/** A collected polynomial, the highest total degree first, then x before y. */
 function collected(polynomial: Polynomial): string {
   const terms = [...polynomial].filter(([, c]) => c !== 0).map(([key, c]) => ({ c, a: Number(key.split(",")[0]), b: Number(key.split(",")[1]) }))
     .sort((p, q) => q.a + q.b - (p.a + p.b) || q.a - p.a);
@@ -132,16 +128,10 @@ function list({ form, n }: Limits): Question[] {
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "simplified-expression", value }] });
 const answer = (question: Question): Answer => key(collected(expand(factorsOf(question))));
 
-// Every question that any limits can ask, found again from its printed text.
 const BOUND: Range = { min: 2, max: 18 };
 const printed = new Map<string, Question>();
 for (const form of forms) for (let n = BOUND.min; n <= BOUND.max; n++) printed.set(compact({ form, n }), { form, n });
 
-/**
- * Read the printed expression again without the generator: evaluate it exactly with x = 2^40 and y = 2^400. No exponent
- * of x reaches ten and no coefficient reaches 2^39, so the balanced digits of the result in base 2^40 are the signed
- * coefficients of the collected polynomial, the place of a digit saying its powers of x and of y.
- */
 function readAnswer(text: string): Answer | null {
   const base = BigInt(2) ** BigInt(40), values = { x: base, y: base ** BigInt(10) };
   let at = 0;

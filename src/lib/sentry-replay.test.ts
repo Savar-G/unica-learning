@@ -54,7 +54,6 @@ describe("replaySwitch", () => {
     await t.sw.check(`${ORIGIN}/admin`);
     expect(t.handle.stop).toHaveBeenCalledWith({ flush: false });
     expect(t.mode()).toBeUndefined();
-    // The admin page is still on screen when the move back starts: no new buffer in this document.
     await t.sw.check(`${ORIGIN}/account`);
     expect(t.handle.startBuffering).not.toHaveBeenCalled();
     expect(t.mode()).toBeUndefined();

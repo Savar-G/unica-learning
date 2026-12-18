@@ -1,4 +1,3 @@
-// Deterministic synthetic ink on the final Robin render. No browser, font service, generator, inference or storage.
 import { suppliedMethodText } from "@/lib/scan-marking-methods";
 import { copyFile, mkdir, readFile, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -8,7 +7,6 @@ import { markingRegions, type MarkingRegion } from "@/lib/scan-marking-regions";
 import { COMPARISON_FORMATS, SYNTHETIC_IDS, comparisonItemFormat, hashBytes, syntheticPrintRevision, validateComparisonManifest, type ComparisonManifest, type ComparisonPhoto, type LabelledReading } from "@/lib/scan-marking-comparison";
 import { durableJson, loadComparisonAssets } from "@/lib/scan-marking-comparison-io";
 
-// Each coordinate is a single-line code-drawn glyph. This is not real handwriting evidence.
 const GLYPHS: Record<string, number[][][]> = {
   "0": [[[.5,0],[.1,0],[0,.3],[0,.8],[.2,1],[.5,1],[.6,.7],[.6,.2],[.5,0]]],
   "1": [[[.1,.2],[.35,0],[.35,1]]], "2": [[[0,.2],[.15,0],[.5,0],[.6,.2],[.5,.4],[0,1],[.6,1]]],
@@ -43,7 +41,6 @@ export function syntheticReading(region: MarkingRegion, variant: number): Labell
     region.answer.type === "mixed" ? `${region.answer.whole + (wrong ? 1 : 0)} ${region.answer.numerator}/${region.answer.denominator}` : region.answer.type === "fraction" ? `${region.answer.numerator + (wrong ? 1 : 0)}/${region.answer.denominator}` : String(region.answer.value + (wrong ? 1 : 0));
   return { regionId: region.id, state: "written", text, issue: null };
 }
-/** Find the printed option geometry in its measured region, rather than guess its positions. */
 export async function syntheticChoiceCenters(bytes: Uint8Array, region: Extract<MarkingRegion, { kind: "choice" }>): Promise<{ x: number; y: number; width: number; height: number }[]> {
   const left = Math.floor(region.box.x), top = Math.floor(region.box.y), width = Math.ceil(region.box.width), height = Math.ceil(region.box.height);
   const { data, info } = await sharp(bytes).extract({ left, top, width, height }).removeAlpha().greyscale().raw().toBuffer({ resolveWithObject: true });
@@ -111,7 +108,6 @@ export async function makeComparisonPhotos(source: string, output: string): Prom
           const b = r.box; drawing += polyline([[b.x+10,b.y+15],[b.x+b.width-10,b.y+b.height-15],[b.x+10,b.y+b.height-15],[b.x+b.width-10,b.y+15]],5);
         } else drawing += syntheticTextSvg(label.text!, r.box);
       }
-      // Work-space decoys test that show-work scoring reads only the final box.
       if (format === "show-work" && variant < 2) for (const r of q.regions ?? []) if (r.kind === "work" && r.box) drawing += syntheticTextSvg("999", { ...r.box, width: Math.min(130, r.box.width), height: Math.min(70, r.box.height) });
     }
     const svg = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${photo.image.width}" height="${photo.image.height}">${drawing}</svg>`);

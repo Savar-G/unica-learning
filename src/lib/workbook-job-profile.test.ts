@@ -28,7 +28,6 @@ const COMPLETED = "2026-10-28T17:00:00.000Z";
 const ADMIN = { id: "admin", email: "admin@example.com" };
 const BC = curriculumFor("bc")!;
 
-/** A finished test, learner profiles and child profiles in memory. No real names, ids or answer text. */
 function setup({ test = true, ahead = false, grade = 4 }: { test?: boolean; ahead?: boolean; grade?: 1 | 4 } = {}) {
   const right = ahead ? allRight : knowsUpTo(2);
   const { asked, placement } = takeTest({ grade, province: "BC" }, 71, right);
@@ -45,7 +44,6 @@ function setup({ test = true, ahead = false, grade = 4 }: { test?: boolean; ahea
   const readers = memoryReportReaders(tables);
   const learner = memoryLearnerProfileStore(tables);
   const family = memoryChildProfiles({ children: [{ id: CHILD, parentId: PARENT, grade }], tests: [{ id: TEST, childId: CHILD, completedAt: COMPLETED, profile: null }] });
-  // Both adapters read the same in-memory learner profile rows, as the live stores do.
   const profiles: ChildProfileStore = {
     ...family.profiles,
     async inputs(childId) {
@@ -111,7 +109,6 @@ describe("P2 profile at plan time", () => {
     expect(await readChildProfile(s.profiles, CHILD)).toBeNull();
     expect(s.rebuilds).toEqual({ prepare: 0, learner: 0, child: 0 });
     const id = await s.start();
-    // Starting the run does not backfill either profile.
     expect(await readChildProfile(s.profiles, CHILD)).toBeNull();
     expect(await runWorkbookJob(id, s.deps)).toBe("handed-on");
     const profile = await readChildProfile(s.profiles, CHILD);
@@ -143,7 +140,6 @@ describe("P2 profile at plan time", () => {
       const before = await latest(childId);
       if (first) {
         first = false;
-        // Codex's reproduction: completion is visible to the child build, but no learner row exists yet.
         s.tables.assessments!.push(...completed.tables.assessments!);
       }
       return before;
@@ -281,7 +277,6 @@ describe("P2 profile at plan time", () => {
         parentId: PARENT, grade: 4, learning: null,
         assessment: { assessmentId: "another-test", completedAt: COMPLETED, buildId: null, profile: { ...s.facts, workbookDerivedVersion: WORKBOOK_LEARNER_DERIVED_VERSION } },
       });
-      // A readable profile from another test cannot satisfy this test's preparation.
       s.seams.child.profiles.save = async (row, expected) => s.profiles.save({ ...row, assessmentId: null }, expected);
     }
     const id = await s.start();

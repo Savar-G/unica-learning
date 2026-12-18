@@ -1,7 +1,6 @@
 import { assertTemplateInput, assertContextInput, INPUT_LIMITS } from "./limits";
 import { MISCONCEPTIONS } from "@/lib/assessment/misconceptions";
 import { watchOutProblems } from "./watch-out";
-/** Read source JSON as data. This module validates structure before any typed consumer sees it. */
 import type { CurriculumStep, StepProgressions, TemplateContexts } from "./types";
 import { CONTEXT_NAMES, domainProblems, placeholders, prepareTemplateForAudit } from "./template";
 function object(x: unknown): x is Record<string, unknown> { return !!x && typeof x === "object" && !Array.isArray(x); }
@@ -12,7 +11,6 @@ function domain(x: unknown): boolean {
 }
 const pair = (x: unknown, keys: string[]) => object(x) && keys.every(k => typeof x[k] === "string");
 const difficulty = (x: unknown) => ["easy", "medium", "hard"].includes(String(x));
-/** Reject dangerous object keys even when they occur in an unused part of the document. */
 function safeKeys(input: unknown): void {
   let size = 0;
   const visit = (value: unknown, depth: number): void => {
@@ -33,7 +31,6 @@ function safeKeys(input: unknown): void {
   visit(input, 0);
 }
 export function parseStepProgressions(input: unknown): StepProgressions {
-  // Reject aggregate template input before the general shape walk or expression compilation.
   if (object(input) && Array.isArray(input.steps)) {
     if (input.steps.length > 2048) throw new Error("Source steps exceed the length limit");
     for (const step of input.steps) {
@@ -78,7 +75,6 @@ export function parseStepProgressions(input: unknown): StepProgressions {
       }
     }
   }
-  // The shape checks above include every required member and every optional member we consume.
   return input as unknown as StepProgressions;
 }
 export function stepFieldProblems(step: CurriculumStep, contexts?: TemplateContexts): string[] {

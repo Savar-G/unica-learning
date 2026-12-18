@@ -1,23 +1,16 @@
 import { localDay, PACIFIC_ZONE, type FamilyZone } from "@/lib/family-time";
 import type { DayPage, PageMarks, StackPhoto, StackTile } from "@/lib/scan-stack";
 
-// The new scan screen's day strip (#915, round r915-scan-flow): the day the parent is on, one tile per printed page,
-// each with a state that has its own glyph and words, never a colour alone. Pure: no clock but the one passed in.
-
-/** Where one page of the day stands. */
 export type StripState = "marked" | "marking" | "sent" | "ready" | "checking" | "saved" | "retake" | "todo";
 
 export interface StripTile {
   pageId: string;
   pageNumber: number;
-  /** The page's kind in plain words ("Practice"), or null. */
   name: string | null;
   state: StripState;
-  /** The stack tile of this page's photo, to open its sheet; null for a page with no photo. */
   tileKey: string | null;
   photoId: string | null;
   marks: PageMarks | null;
-  /** What a screen reader says for the tile: "Page 19, marked". */
   label: string;
 }
 
@@ -25,20 +18,13 @@ export interface DayStrip {
   workbookId: string;
   day: string;
   tiles: StripTile[];
-  /** Pages counted as done: marked when marking is on, else scanned (a photo that does not need retaking). */
   done: number;
   total: number;
-  /** "5 of 8 pages marked". */
   countText: string;
-  /** Every page of the day is done. */
   complete: boolean;
-  /** The next day of the same book when this one is complete, or null. */
   nextDay: string | null;
-  /** This is the last day of the book, and it is complete. */
   allDone: boolean;
-  /** How many days back from the current day this strip is (0: the current day), after clamping to Day 1. */
   back: number;
-  /** ‹ can move to an earlier day of the same book; it stops at the book's first day. */
   hasPrevious: boolean;
 }
 
@@ -57,12 +43,6 @@ function stateOf(tile: StackTile | undefined, photo: StackPhoto | undefined, mar
   return "checking";
 }
 
-/**
- * The day to show: the day of the latest page, in book order, of the newest book that has a photo; with no photo yet,
- * the first day of the newest book. A day whose pages are all done stays in view, marked done, with the next day named.
- * `back` (2026-11-14, Cedric): the strip's ‹ and › step to earlier days of the same book, with the same tiles, states and
- * marks; it never goes past Day 1 or ahead of the current day. An earlier day names no next day.
- */
 export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly DayPage[]; tiles: readonly StackTile[]; marking: boolean; back?: number }): DayStrip | null {
   if (!o.pages.length) return null;
   const order = new Map(o.pages.map((p, i) => [p.id, i]));
@@ -82,7 +62,6 @@ export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly Day
   const back = Math.min(Math.max(0, Math.floor(o.back ?? 0)), currentAt);
   const anchor = { day: days[currentAt - back] };
   const tileOf = new Map(o.tiles.filter((t) => t.photoId).map((t) => [t.photoId!, t]));
-  // The newest photo of each page speaks for it.
   const photoOf = new Map<string, StackPhoto>();
   for (const p of [...known].sort((a, b) => a.createdAt.localeCompare(b.createdAt))) photoOf.set(p.pageId, p);
   const tiles = inBook.filter((p) => p.day === anchor.day).map((p): StripTile => {
@@ -106,7 +85,6 @@ export function dayStrip(o: { photos: readonly StackPhoto[]; pages: readonly Day
   };
 }
 
-/** A sent page's score: "7 of 8 · 1 to practise", "3 of 3", "2 so far · 1 being checked", or "Marking…". */
 export function pageScore(marks: PageMarks | null | undefined): string {
   if (marks?.unfinished) return "Looks unfinished: scan it when it's done";
   if (!marks || (!marks.scored && !marks.complete)) return "Marking…";
@@ -115,10 +93,6 @@ export function pageScore(marks: PageMarks | null | undefined): string {
   return `${marks.right} of ${marks.scored} so far · ${marks.waiting} being checked`;
 }
 
-/**
- * The pages sent today, newest book order, and the day's score over the answers marked so far:
- * "Danyal got 17 of 19 right on today's pages". Null when nothing sent today has a mark yet.
- */
 export function todaysPages(photos: readonly StackPhoto[], now: number, timeZone: FamilyZone = PACIFIC_ZONE): { pages: StackPhoto[]; right: number; scored: number; marking: number } {
   const today = localDay(now, timeZone);
   const pages = photos.filter((p) => p.sentAt && localDay(p.sentAt, timeZone) === today).sort((a, b) => a.book - b.book || a.pageNumber - b.pageNumber);
@@ -136,5 +110,4 @@ export function scoreLine(name: string, today: { right: number; scored: number; 
   return `${name} got ${today.right} of ${today.scored} right on today's pages${still}`;
 }
 
-/** "3 pages need another photo". */
 export const retakeLine = (n: number) => (n === 1 ? "1 page needs another photo" : `${n} pages need another photo`);

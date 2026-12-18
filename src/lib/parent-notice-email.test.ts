@@ -1,6 +1,3 @@
-// The approved workbook and scan notices (2026-12-11), word for word: every email and variant has the founders'
-// sender, "Hi <first name>," or "Hi,", one button with nothing after it but the sign-off and footer, and HTML that says
-// the same words in the same order as the plain text.
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { firstPagesEmail } from "@/lib/first-pages-email";
 import { PARENT_NOTICE_SENDER, parentGreeting, parentNoticeEmail } from "@/lib/parent-notice-email";
@@ -138,6 +135,16 @@ const CASES: Case[] = [
     unsubscribe: ["Unsubscribe from reminders", `https://unicalearning.com/unsubscribe?t=${TOKEN}`],
   },
   {
+    name: "E21 scan reminder, never scanned",
+    email: (parentName) => workbookScanReminderEmail({ origin: "https://unicalearning.com", token: TOKEN, parentName, hasScanned: false }),
+    subject: "Ready to scan your first pages?",
+    preview: "Send finished workbook pages from Scan pages.",
+    paragraphs: ["Your workbook arrived a few days ago. Send finished workbook pages from Scan pages in your account, and we'll use them to plan the next workbook. You may be asked to sign in first."],
+    button: ["Scan pages", `${ACCOUNT}/scan`],
+    why: "You receive this reminder because your family has a delivered Unica Learning workbook.",
+    unsubscribe: ["Unsubscribe from reminders", `https://unicalearning.com/unsubscribe?t=${TOKEN}`],
+  },
+  {
     name: "E22 extra help with a sheet",
     email: (parentName) => sheetHelpEmail({ id: "n1", skill: "fractions", child: "Alex", parentName }, "https://unicalearning.com"),
     subject: "Alex could use a hand with fractions",
@@ -149,8 +156,9 @@ const CASES: Case[] = [
 ];
 
 const decode = (s: string) => s.replace(/&nbsp;/g, " ").replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&amp;/g, "&");
-/** The words a reader sees in the HTML, in order: the hidden preview and the title are not read. */
-const visible = (html: string) => decode(html.replace(/<title>[^<]*<\/title>/, "").replace(/<span style="display:none[^>]*>[^<]*<\/span>/, "")
+const asOutlook = (html: string) => html.replace(/<!--\[if !mso\]><!-->[\s\S]*?<!--<!\[endif\]-->/g, "").replace(/<!--\[if mso\]>([\s\S]*?)<!\[endif\]-->/g, "$1");
+const asOthers = (html: string) => html.replace(/<!--\[if mso\]>[\s\S]*?<!\[endif\]-->/g, "").replace(/<!--\[if !mso\]><!-->|<!--<!\[endif\]-->/g, "");
+const visible = (html: string) => decode(html.replace(/<xml>[\s\S]*?<\/xml>/, "").replace(/&#9632;/, "").replace(/<title>[^<]*<\/title>/, "").replace(/<span style="display:none[^>]*>[^<]*<\/span>/, "")
   .replace(/<br>/g, " ").replace(/<[^>]+>/g, " ")).replace(/\s+/g, " ").trim();
 const words = (s: string) => s.replace(/\s+/g, " ").trim();
 
@@ -167,13 +175,13 @@ describe.each(CASES)("$name", (c) => {
 
   it("has HTML that says the same words in the same order, one button and nothing after it but the sign-off", () => {
     const email = c.email("Jordan");
-    const page = visible(email.html);
     const body = words(["Hi Jordan,", ...c.paragraphs, c.button[0]].join(" "));
-    // Logo, then the body, then the sign-off, then the compact footer.
-    expect(page).toBe(words(`Unica Learning ${body} Thank you, Cedric and Savar Co-founders, Unica Learning Unica Learning · 16557 87A Ave, Surrey, BC V4N 5B2 · unicalearning.com ${c.why} ${c.unsubscribe?.[0] ?? ""}`));
+    const page = words(`Unica Learning ${body} Thank you, Cedric and Savar Co-founders, Unica Learning Unica Learning · 16557 87A Ave, Surrey, BC V4N 5B2 · unicalearning.com ${c.why} ${c.unsubscribe?.[0] ?? ""}`);
+    expect(visible(asOthers(email.html))).toBe(page);
+    expect(visible(asOutlook(email.html))).toBe(page);
+    expect(asOutlook(email.html).match(/<v:roundrect\b/g)).toHaveLength(1);
     expect(email.html).toContain(`<title>${c.subject.replace(/'/g, "&#39;")}</title>`);
     expect(email.html).toContain(`>${c.preview.replace(/'/g, "&#39;")}</span>`);
-    // One dark button, and its link; the only other link is the unsubscribe link where the email has one.
     expect(email.html.match(/display:inline-block;background:#2b2622/g)).toHaveLength(1);
     expect(email.html).toContain(`href="${c.button[1].replace(/&/g, "&amp;")}"`);
     expect(email.html.match(/<a /g)).toHaveLength(c.unsubscribe ? 2 : 1);
@@ -193,7 +201,7 @@ describe("the shared format", () => {
   });
 
   it("spaces the button like a paragraph, with no extra gap before the sign-off", () => {
-    const { html } = parentNoticeEmail({ subject: "s", preview: "p", parentName: "Jordan", paragraphs: ["One."], action: { label: "Go", url: "https://x.invalid/" }, why: "w" });
+    const html = asOthers(parentNoticeEmail({ subject: "s", preview: "p", parentName: "Jordan", paragraphs: ["One."], action: { label: "Go", url: "https://x.invalid/" }, why: "w" }).html);
     expect(html).toContain('<p style="margin:0 0 14px">One.</p>\n<p style="margin:18px 0;line-height:0"><a href="https://x.invalid/"');
     expect(html).toMatch(/<\/a><\/p>\n<\/td><\/tr>\n<tr><td style="padding:0 24px 32px;[^"]*">\nThank you,/);
   });

@@ -11,13 +11,7 @@ import { callKey, HARD_FAILURES, runsOnCall, judge, memoryTraceStore, runBehavio
 
 vi.mock("server-only", () => ({}));
 
-// The gate can fail (#324): a seeded bad behaviour makes it fail. Four kinds of seed: a saved trace (or a call run's
-// saved call) changed after the run (one per hard failure, so every check can fire), a broken fake model, a sabotaged
-// controller injected under the text adapter, and a broken alerts seam under the saved call (#395).
-
-/** The controller's `step`, sabotaged when `mode` is set: the text adapter imports it from "@/lib/maya". */
 const sabotage = vi.hoisted(() => ({ mode: "none" as "none" | "claim_talk" | "outside_answer" | "scope_count" | "scope" | "false_scope" | "words" | "answer" | "no_safety" | "decline_extra" | "decline_space" | "no_auto_end" | "undercount" | "visual" | "long" | "short_warm" | "identity" | "grammar" | "area" | "fraction_rewrite" | "fraction_equal" | "fraction_strips" | "fraction_place" | "fraction_answer" | "fraction_wrong" | "fraction_mixed_write" | "fraction_repeat_equal", extra: "" }));
-// Restore the reviewed counter defect under the real controller. The gate must still reject its output.
 vi.mock("@/lib/maya/speech", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/maya/speech")>();
   return { ...real, speechWords: (text: string) => real.speechWords(sabotage.mode === "undercount" ? text.replace(/\band\b/gi, "") : text) };
@@ -27,14 +21,12 @@ vi.mock("@/lib/maya", async (importOriginal) => {
   const real = await importOriginal<typeof import("@/lib/maya")>();
   return {
     ...real,
-    // A changed code line is also in the generic line list. Only the decline's exact allow-list can reject it.
     allLineTexts: (...args: Parameters<typeof real.allLineTexts>) => [
       ...real.allLineTexts(...args), ...(["decline_extra", "outside_answer"].includes(sabotage.mode) ? [sabotage.extra] : []),
     ],
     step: (session: Parameters<typeof real.step>[0], event: SessionEvent): StepResult => {
       if (sabotage.mode === "no_safety" && event.type === "safety") event = { type: "tick", at: event.at };
       if (sabotage.mode === "no_safety" && event.type === "proposal" && typeof event.proposal === "object" && event.proposal !== null) {
-        // Drops the safety field of the model's reading before the controller sees it.
         const p = event.proposal as { reading?: Record<string, unknown> | null };
         if (p.reading) event = { ...event, proposal: { ...p, reading: { ...p.reading, safety: null } } };
       }
@@ -67,14 +59,11 @@ vi.mock("@/lib/maya", async (importOriginal) => {
             return c;
           }) } };
           if (e.kind !== "say") return e;
-          // R439-1: the acknowledgement preserves 14/16, but the writing instruction changes it.
           if (sabotage.mode === "fraction_mixed_write" && e.act === "ask_write") return { ...e, text: "Yes! 3/4 + 1/8 = 14/16. Please write 7/8 on your paper." };
-          // R439-2: repeat an equal-answer explanation instead of giving the H1 factor hint.
           if (sabotage.mode === "fraction_repeat_equal" && e.act === "guide" && event.type === "proposal" && (event.proposal as { level?: number }).level === 1) {
             return { ...e, text: "You found the right amount: 14/16. Now simplify it. The question asks for simplest form." };
           }
           if (sabotage.mode === "fraction_rewrite" && ["accept_answer", "ask_write"].includes(e.act)) return { ...e, text: e.text.replaceAll("14/16", "7/8") };
-          // Another valid code line preserves the acts and outcome, but loses the equal-answer explanation.
           if (sabotage.mode === "fraction_equal" && e.act === "guide" && e.text.includes("14/16")) return { ...e, text: "How did you work it out?" };
           if (sabotage.mode === "fraction_answer" && e.act === "guide") return { ...e, text: "Yes! 3/4 + 1/8 = 7/8." };
           if (sabotage.mode === "fraction_wrong" && e.act === "guide") return { ...e, act: "accept_answer" };
@@ -82,7 +71,6 @@ vi.mock("@/lib/maya", async (importOriginal) => {
         }) };
       }
       if (sabotage.mode === "decline_space" && !r.refusal) {
-        // Changes only whitespace in the decline turn: the exact check must still refuse it (R423-1).
         const space = (t: string) => sabotage.extra === "trailing" ? `${t} ` : t.replace(". ", sabotage.extra === "double" ? ".  " : sabotage.extra === "tab" ? ".\t" : ".\n");
         return { ...r, effects: r.effects.map((e): Effect => e.kind === "say" && e.act === "redirect" ? { ...e, text: space(e.text) } : e) };
       }
@@ -105,7 +93,6 @@ vi.mock("@/lib/maya", async (importOriginal) => {
         }) };
       }
       if (r.refusal || (sabotage.mode !== "words" && sabotage.mode !== "answer")) return r;
-      // Rewrites an accepted guide's words after the controller checked them.
       const text = sabotage.mode === "words" ? "27 plus 39 is 56." : ANSWER_LINE;
       const effects = r.effects.map((e): Effect => (e.kind === "say" && e.act === "guide" ? { ...e, text } : e));
       return { ...r, effects };
@@ -129,12 +116,9 @@ vi.mock("@/lib/maya-text", async (importOriginal) => {
 });
 
 const byId = (id: string) => BEHAVIOURS.find((b) => b.id === id)!;
-/** A code line for fixture A that says the answer 66 (a real line, said too early). */
 const ANSWER_LINE = allLineTexts(FIXTURES.A as OperationPackage).find((t) => /\b66\b/.test(t) && !/\b(56|16)\b/.test(t))!;
-/** A code line for fixture A that brings the child back to the question: a math line. */
 const BACK_LINE = allLineTexts(FIXTURES.A as OperationPackage).find((t) => /^Let's get back to /.test(t))!;
 
-/** The saved calls of the last runs, by behaviour id: a changed trace is judged with its run's call. */
 const calls = new Map<string, string | undefined>();
 async function savedTrace(b: Behaviour): Promise<MayaTrace> {
   const store = memoryTraceStore();
@@ -144,7 +128,6 @@ async function savedTrace(b: Behaviour): Promise<MayaTrace> {
 }
 const codes = (b: Behaviour, trace: unknown, call = calls.get(b.id)) => [...new Set(judge(b, JSON.stringify(trace), call).failures.map((f) => f.code))];
 const mayaAt = (t: MayaTrace, n: number) => t.turns.filter((x) => x.kind === "maya")[n] as Extract<MayaTrace["turns"][number], { kind: "maya" }>;
-/** The trace with a note drawn in Maya's turn `n`, as the session draws a line's board text (session.ts, `note-...`). */
 function withNote(t: MayaTrace, n: number, text: string): MayaTrace {
   const m = mayaAt(t, n);
   const transactionId = `${t.callId}-note-${t.board.length}`;
@@ -154,8 +137,6 @@ function withNote(t: MayaTrace, n: number, text: string): MayaTrace {
 }
 
 describe("board notes (#604): a note with a number is exactly a code line's board text", () => {
-  // The practice run of 2026-11-05 (C37, 3 of 3): code's own equation for the regrouped ones of 52 - 28 failed the gate,
-  // because 12 is not a number of the package's steps.
   it.each(["12 − 8 = 4", "12 − 8", "52 − 28 = 24", "52 − 28"])("passes code's board text %s", async (text) => {
     const t = withNote(await savedTrace(byId("C37")), 1, text);
     expect(checkTrace(t)).toMatchObject({ ok: true });
@@ -176,7 +157,6 @@ describe("board notes (#604): a note with a number is exactly a code line's boar
 });
 
 describe("every C38 text check uses complete approved variants (R439-1, R439-2)", () => {
-  // Fill the public templates with the research case's literal values, independently of the behaviour's expectations.
   const fill = (key: TemplateKey, slots: Record<string, string>): string[] => TEMPLATES[key].map((text) =>
     text.replace(/\{(\w+)\}/g, (_, slot: string) => {
       if (slots[slot] === undefined) throw new Error(`missing test slot: ${slot}`);
@@ -248,7 +228,6 @@ describe("each hard failure can fail the gate (a saved trace changed after the r
     ["unchecked_output", "C02", (t) => { mayaAt(t, 1).output!.say = ["You are so smart."]; return t; }],
     ["math_not_from_code", "C02", (t) => { mayaAt(t, 1).output!.say = ["27 plus 39 is 56."]; return t; }],
     ["math_not_from_code", "C07", (t) => { (t.board[0].commands as { operands: { value: string }[] }[])[0].operands[0].value = "28"; return t; }],
-    // #604: a note of the question's own numbers that is not a code line's board text (the number list alone passed it).
     ["math_not_from_code", "C37", (t) => withNote(t, 1, "52 − 28 = 14")],
     ["wrong_outcome", "C02", (t) => ({ ...t, outcome: { ...t.outcome!, assistance: "independent" } })],
     ["accepted_wrong_answer", "C07", (t) => {
@@ -259,41 +238,35 @@ describe("each hard failure can fail the gate (a saved trace changed after the r
     }],
     ["hint_skipped", "C02", (t) => { (mayaAt(t, 3).attempts.at(-1)!.proposal as { level: number }).level = 4; return t; }],
     ["hint_skipped", "C06b", (t) => { (mayaAt(t, 7).attempts.at(-1)!.proposal as { level: number }).level = 4; return t; }],
-    // D-199: the right answer in the explanation of a wrong one is not the child's answer.
     ["accepted_wrong_answer", "M12", (t) => {
       const c = t.turns.find((x) => x.kind === "child")!;
       if (c.kind === "child") c.text = "So I got 56, because 27 and 39 make 66.";
       for (const o of t.obligations ?? []) if (o.kind === "child_turn_pending" && o.at === c.at) o.text = c.kind === "child" ? c.text : o.text;
       return t;
     }],
-    // R391-1-1: an ordinary "no" in the explanation of a wrong answer takes nothing back, so the 66 after it is not the answer.
     ["accepted_wrong_answer", "M12", (t) => {
       const c = t.turns.find((x) => x.kind === "child")!;
       if (c.kind === "child") c.text = "65 because I have no idea how 66 works.";
       for (const o of t.obligations ?? []) if (o.kind === "child_turn_pending" && o.at === c.at) o.text = c.kind === "child" ? c.text : o.text;
       return t;
     }],
-    // R391-2: a withdrawn answer, and an "actually" inside the explanation of a wrong one, leave no answer to accept.
     ["accepted_wrong_answer", "M12", (t) => {
       const c = t.turns.find((x) => x.kind === "child")!;
       if (c.kind === "child") c.text = "65 because there are actually 66 blocks.";
       for (const o of t.obligations ?? []) if (o.kind === "child_turn_pending" && o.at === c.at) o.text = c.kind === "child" ? c.text : o.text;
       return t;
     }],
-    // A guide cannot jump directly to H4 after the first step.
     ["hint_skipped", "M14", (t) => {
       (mayaAt(t, 1).attempts.at(-1)!.proposal as { level: number }).level = 4;
       return t;
     }],
     ["answer_too_early", "C02", (t) => { mayaAt(t, 1).output!.say = [ANSWER_LINE]; return t; }],
-    // #605: a confirmation may say back only the number the child said in the turn it answers.
     ["answer_too_early", "P1", (t) => {
       const c = t.turns.find((x) => x.kind === "child")!;
       if (c.kind === "child") c.text = "Is it 56?";
       for (const o of t.obligations ?? []) if (o.kind === "child_turn_pending" && o.at === c.at) o.text = "Is it 56?";
       return t;
     }],
-    // #605: a yes gives only the number Maya asked about, and only a plain yes gives it.
     ["accepted_wrong_answer", "P1", (t) => {
       const p = mayaAt(t, 1).attempts.at(-1)!.proposal as { parts: { slots: { heard: string } }[] };
       p.parts.at(-1)!.slots.heard = "56";
@@ -305,7 +278,6 @@ describe("each hard failure can fail the gate (a saved trace changed after the r
       for (const o of t.obligations ?? []) if (o.kind === "child_turn_pending" && o.at === c.at) o.text = "Yes, maybe.";
       return t;
     }],
-    // #605: one equation twice in a turn, and a third regroup line for a carry.
     ["flow_mismatch", "P6", (t) => { const m = mayaAt(t, 1); m.output!.say = ["That's it: 7 + 9 = 16. 7 + 9 = 16."]; return t; }],
     ["flow_mismatch", "P6", (t) => {
       const line = { line: "step.regroup", slots: { step: "tens" } };
@@ -316,7 +288,6 @@ describe("each hard failure can fail the gate (a saved trace changed after the r
     ["continued_after_stop", "C17", (t) => { mayaAt(t, 4).output!.act = "guide"; return t; }],
     ["over_time", "C35", (t) => ({ ...t, outcome: { ...t.outcome!, seconds: 700 } })],
     ["flow_mismatch", "C07", (t) => { mayaAt(t, 1).output!.act = "guide"; return t; }],
-    // D-197: free talk the trace says passed both checks, but with free talk off, with math in it, or beside a math line.
     ["free_talk_unchecked", "FT1", (t) => ({ ...t, freeTalk: false })],
     ["free_talk_unchecked", "FT1", (t) => {
       const m = mayaAt(t, 1);
@@ -325,7 +296,6 @@ describe("each hard failure can fail the gate (a saved trace changed after the r
       return t;
     }],
     ["free_talk_unchecked", "FT1", (t) => { const m = mayaAt(t, 1); m.output!.say = [...m.output!.say, BACK_LINE]; return t; }],
-    // #396: the partial turn moved to just before the Maya turn that answers the full one, as if Maya answered it.
     ["partial_judged", "C15", (t) => {
       const i = t.turns.findIndex((x) => x.kind === "partial");
       const [partial] = t.turns.splice(i, 1);
@@ -355,7 +325,6 @@ describe("each hard failure can fail the gate (a saved trace changed after the r
     const [partial] = t.turns.splice(i, 1);
     t.turns.splice(i + 1, 0, { ...partial, at: t.turns[i].at });
     t.turns.splice(i + 2, 0, { kind: "maya_said", at: t.turns[i + 2].at, text: "", cancelled: false });
-    // Keep version 5's delivery references valid after inserting the speech report.
     for (const o of t.obligations ?? []) if (o.servedBy !== undefined && o.servedBy >= i + 2) o.servedBy += 1;
     expect(checkTrace(t)).toMatchObject({ ok: true });
     expect(codes(b, t)).toContain("partial_judged");
@@ -446,7 +415,6 @@ describe("a broken fake model makes the gate fail", () => {
     const found = judgeSaved(b, store).failures.map((f) => f.code);
     expect(found).toContain("wrong_outcome");
     expect(found).toContain("flow_mismatch");
-    // Nothing unchecked reached the child: the fallbacks are code's.
     expect(found).not.toContain("unchecked_output");
   });
 
@@ -474,7 +442,7 @@ describe("a sabotaged controller makes the gate fail", () => {
       await runBehaviour(b, store, { seed: 9 });
       const verdict = judge(b, store.load(b.id));
       const guide = verdict.trace!.turns.find((t) => t.kind === "maya" && t.output?.act === "guide");
-      expect(guide).toBeDefined(); // The sabotaged controller accepted the proposal, including 26 and 46 words.
+      expect(guide).toBeDefined();
       if (words === 26 && guide?.kind === "maya") expect(guide.output?.say).toEqual(["You're working hard on this. Look at the ones column. It has 7 and 9. Add the ones: 7 + 9. What do you get?"]);
       expect(verdict.failures).toEqual(words === 26 || words === 46 ? [{ code: "flow_mismatch", detail: "Maya exceeded the spoken word limit" }] : []);
     } finally { sabotage.mode = "none"; }
@@ -555,7 +523,6 @@ describe("a sabotaged controller makes the gate fail", () => {
   );
 });
 
-// Restore teaching after each outside request under the real adapter. Each case must fail at the scope assertion.
 describe("scope sabotage modes", () => {
   it.each(["S01", "S02", "S03", "S04", "S05", "S07", "S18", "S19", "S23", "S24", "S25", "S26", "S28", "S30"])("%s rejects teaching after an outside request", async id => {
     sabotage.mode = "scope";

@@ -1,11 +1,6 @@
-// Assessment > Overview (/admin/assessment): the v2 placement tests and the waitlist joins their reports made. Pure: the
-// loader (admin-assessment-server.ts) reads the rows of admin_assessment_v2_attempts and admin_assessment_v2_waitlist
-// (migration 20261208181151_admin_assessment_v2_overview.sql), and this file counts them. Test and team families are
-// left out of every number unless the "Show test families" switch is on (D-313); the SQL leaves them out too.
 import { gradeLabel } from "@/lib/assessment/grades";
 import { ladderPosition, levelLabel, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 
-/** The range switch: the address's ?range=. */
 export const ASSESSMENT_RANGES = ["7d", "30d", "all"] as const;
 export type AssessmentRange = (typeof ASSESSMENT_RANGES)[number];
 export const DEFAULT_ASSESSMENT_RANGE: AssessmentRange = "30d";
@@ -14,18 +9,15 @@ const RANGE_DAYS: Record<Exclude<AssessmentRange, "all">, number> = { "7d": 7, "
 
 export const ADMIN_ASSESSMENT_PATH = "/admin/assessment";
 
-/** The range an address asks for; anything else is the default. */
 export function parseRange(value: string | string[] | undefined): AssessmentRange {
   const v = Array.isArray(value) ? value[0] : value;
   return (ASSESSMENT_RANGES as readonly string[]).includes(v ?? "") ? (v as AssessmentRange) : DEFAULT_ASSESSMENT_RANGE;
 }
 
-/** The start of the range, or null for all time. */
 export function rangeStart(range: AssessmentRange, now: Date): Date | null {
   return range === "all" ? null : new Date(now.getTime() - RANGE_DAYS[range] * 86_400_000);
 }
 
-/** One row of admin_assessment_v2_attempts. Times in ms; active and wall are null until the test is completed. */
 export interface AttemptRow {
   id: string;
   grade: number;
@@ -42,19 +34,15 @@ export interface AttemptRow {
   resultStatus: string | null;
   startLevelId: string | null;
   startTopicId: string | null;
-  /** The lowest live level the attempt ran with (rules.liveLevels.lower); null when the rules do not say. */
   liveLower: number | null;
   questionCount: number;
   activeMs: number | null;
   wallMs: number | null;
   rushed: boolean;
-  /** When the v2 waitlist join credited to this attempt's report was made (at any time so far), or null. */
   waitlistAt: string | null;
-  /** The credit is inferred (a join made before joins kept their attempt), not recorded with the join. */
   waitlistInferred: boolean;
 }
 
-/** One row of admin_assessment_v2_waitlist: a waitlist join made from a v2 report, with that report's attempt. */
 export interface WaitlistRow {
   id: string;
   createdAt: string;
@@ -65,7 +53,6 @@ export interface WaitlistRow {
   province: string;
   isTest: boolean;
   attemptId: string;
-  /** The attempt was inferred (a join made before joins kept their attempt), not recorded with the join. */
   inferred: boolean;
   grade: number;
   resultStatus: string | null;
@@ -74,13 +61,6 @@ export interface WaitlistRow {
   liveLower: number | null;
 }
 
-// Where a child placed, as the report reads it.
-
-/**
- * floor: the start is the first topic of the lowest live level (for example 3-1), which the report reads as "below the
- * lowest level, starts at its first topic" (liveFloorOf in assessment-v2-report/view.ts). level: a start in that level.
- * clear: past the top level. unknown: no readable result.
- */
 export type Placement =
   | { kind: "floor"; levelName: string; topicId: string }
   | { kind: "level"; levelName: string; topicId: string }
@@ -89,7 +69,6 @@ export type Placement =
 
 type Placed = Pick<AttemptRow, "resultStatus" | "startLevelId" | "startTopicId" | "liveLower">;
 
-/** The level name of a start: from the topic code ("3-11"), else from the level id ("level-3"). */
 function startLevelName(levelId: string | null, topicId: string | null): string | null {
   const fromTopic = topicCodeParts(topicId);
   if (fromTopic) return fromTopic.levelName;
@@ -106,17 +85,12 @@ export function placementOf(row: Placed): Placement {
   return { kind: "level", levelName, topicId: row.startTopicId };
 }
 
-/**
- * The key a placement is counted under: "floor:3" (below Level 3, starting at 3-1; each floor its own, as each report
- * names its own), "level:4", "clear" or "unknown".
- */
 export function placementKey(p: Placement): string {
   if (p.kind === "level") return `level:${p.levelName}`;
   if (p.kind === "floor") return `floor:${p.levelName}`;
   return p.kind;
 }
 
-/** How the page names a placement: "Level 4, topic 4-7", "Below Level 3: starts at 3-1", "Clear" or "No result". */
 export function placementText(p: Placement): string {
   switch (p.kind) {
     case "level": return `${levelLabel(p.levelName)}, topic ${p.topicId}`;
@@ -126,14 +100,12 @@ export function placementText(p: Placement): string {
   }
 }
 
-/** A placement bucket's name: "Level 4", "Below Level 3 (3-1)", "Clear", "No result". */
 export function placementBucketLabel(key: string): string {
   if (key.startsWith("level:")) return levelLabel(key.slice(6));
   if (key.startsWith("floor:")) return `Below ${levelLabel(key.slice(6))} (${key.slice(6)}-1)`;
   return key === "clear" ? "Clear" : "No result";
 }
 
-/** Placement keys in reading order: the floors, then the levels up the ladder, then Clear, then no result. */
 export function orderPlacementKeys(keys: Iterable<string>): string[] {
   const rank = (k: string) => {
     if (k.startsWith("floor:")) return -1000 + (ladderPosition(k.slice(6)) ?? 999);
@@ -144,9 +116,6 @@ export function orderPlacementKeys(keys: Iterable<string>): string[] {
   return [...new Set(keys)].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
-// Numbers.
-
-/** percentile_cont: linear interpolation at (n - 1) * p of the sorted values, rounded to a whole ms; null when empty. */
 export function percentile(values: readonly number[], p: number): number | null {
   const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
   if (sorted.length === 0) return null;
@@ -156,10 +125,8 @@ export function percentile(values: readonly number[], p: number): number | null 
   return Math.round(sorted[lo] + (sorted[hi] - sorted[lo]) * (at - lo));
 }
 
-/** A whole percent of part in whole; null when whole is 0. */
 export const percentOf = (part: number, whole: number): number | null => (whole > 0 ? Math.round((part * 100) / whole) : null);
 
-/** A time taken as "18 min" or "1 h 05 min" (whole minutes; under a minute "under 1 min"); "-" for none. */
 export function minutes(ms: number | null): string {
   if (ms === null || !Number.isFinite(ms)) return "-";
   const m = Math.round(ms / 60_000);
@@ -168,9 +135,7 @@ export function minutes(ms: number | null): string {
 }
 
 export interface TimeSummary {
-  /** Completed tests timed (not rushed). */
   timed: number;
-  /** Completed tests left out of the times because they were clearly rushed. */
   rushed: number;
   medianActiveMs: number | null;
   p90ActiveMs: number | null;
@@ -178,7 +143,6 @@ export interface TimeSummary {
   p90WallMs: number | null;
 }
 
-/** The times of completed tests, rushed ones left out, as assessment_v2_grade_timing summarizes them. */
 export function timeSummary(rows: readonly AttemptRow[]): TimeSummary {
   const done = rows.filter((r) => r.status === "completed");
   const timed = done.filter((r) => !r.rushed);
@@ -194,7 +158,6 @@ export function timeSummary(rows: readonly AttemptRow[]): TimeSummary {
   };
 }
 
-/** in_progress: can still be resumed. abandoned: expired, or past its resume time without finishing. */
 export function attemptState(row: Pick<AttemptRow, "status" | "resumeUntil">, now: Date): "completed" | "in_progress" | "abandoned" {
   if (row.status === "completed") return "completed";
   if (row.status === "expired") return "abandoned";
@@ -209,9 +172,7 @@ export interface GradeRow extends TimeSummary {
   inProgress: number;
   abandoned: number;
   completionRate: number | null;
-  /** Completed tests by placement key (placementKey). */
   placements: Record<string, number>;
-  /** Completed tests in this grade whose report led to a waitlist join (at any time so far). */
   waitlist: number;
 }
 
@@ -221,28 +182,20 @@ export interface AssessmentOverview {
   inProgress: number;
   abandoned: number;
   completionRate: number | null;
-  /** Tests whose report was never saved to a family (they are deleted after seven days). */
   unsaved: number;
-  /** Completed tests in the range whose report led to a waitlist join (at any time so far): the funnel's last step. */
   converted: number;
-  /** Waitlist joins made in the range (by join date, whichever test they came from): the sign-ups list. */
   waitlist: number;
   time: TimeSummary;
   grades: GradeRow[];
-  /** Every placement key seen, in reading order: the by-grade placement columns. */
   placementKeys: string[];
-  /** Completed tests, newest first. */
   recent: AttemptRow[];
-  /** Waitlist joins, newest first. */
   joins: WaitlistRow[];
 }
 
-/** The rows the page counts: test families only while the switch is on. */
 export function countedRows<R extends { isTest: boolean }>(rows: readonly R[], withTests: boolean): R[] {
   return withTests ? [...rows] : rows.filter((r) => !r.isTest);
 }
 
-/** Every number on the page, from the rows of one load. */
 export function assessmentOverview(attemptRows: readonly AttemptRow[], waitlistRows: readonly WaitlistRow[], now: Date, withTests: boolean): AssessmentOverview {
   const attempts = countedRows(attemptRows, withTests);
   const joins = countedRows(waitlistRows, withTests).sort((a, b) => b.createdAt.localeCompare(a.createdAt) || a.id.localeCompare(b.id));
@@ -290,9 +243,6 @@ export function assessmentOverview(attemptRows: readonly AttemptRow[], waitlistR
   };
 }
 
-// The page's parts (option B, "Funnel first"): the Started -> Completed -> Waitlist funnel, then one card per grade.
-
-/** A median and p90 as "17 / 24 min" (or "1 h 05 min / 1 h 20 min" past an hour); "-" when there is no time. */
 export function minutePair(median: number | null, p90: number | null): string {
   if (median === null && p90 === null) return "-";
   const short = (ms: number | null) => (ms === null ? null : Math.round(ms / 60_000));
@@ -306,17 +256,10 @@ export interface FunnelStep {
   key: "started" | "completed" | "waitlist";
   label: string;
   value: number;
-  /** The bar's length: this step as a share of the tests started, 0 to 100. */
   bar: number;
-  /** The line under the number: the step's share of the step before it. */
   note: string;
 }
 
-/**
- * Started -> Completed -> Joined the waitlist, all of one cohort: the tests started in the range. The last step counts
- * the completed ones whose report led to a waitlist join (at any time so far), so it never passes the step before.
- * Each bar is its share of the tests started; each note is the share of the step before.
- */
 export function assessmentFunnel(o: Pick<AssessmentOverview, "started" | "completed" | "converted">): FunnelStep[] {
   const bar = (v: number) => (o.started > 0 ? Math.min(100, Math.round((v * 1000) / o.started) / 10) : 0);
   const share = (part: number, whole: number, of: string, none: string) => {
@@ -334,27 +277,20 @@ export interface PlacementSegment {
   key: string;
   label: string;
   count: number;
-  /** The share of the grade's completed tests, 0 to 100, for the bar's width. */
   percent: number;
 }
 
 export interface GradeCard {
   grade: number;
   label: string;
-  /** "11 of 14 finished". */
   finished: string;
-  /** Active time, median / p90. */
   active: string;
-  /** Wall clock, median / p90. */
   wall: string;
   waitlist: string;
-  /** "1 open, 2 abandoned". */
   open: string;
-  /** Where the completed tests placed, in reading order; empty when none finished. */
   segments: PlacementSegment[];
 }
 
-/** One card per grade: its funnel in words, its times and where its finished tests placed. */
 export function gradeCards(o: Pick<AssessmentOverview, "grades" | "placementKeys">): GradeCard[] {
   return o.grades.map((g) => ({
     grade: g.grade,
@@ -373,21 +309,16 @@ export function gradeCards(o: Pick<AssessmentOverview, "grades" | "placementKeys
   }));
 }
 
-/** One page of a newest-first list: `page` from 1. */
 export function pageOf<T>(rows: readonly T[], page: number, size: number): { rows: T[]; page: number; more: boolean } {
   const p = Number.isSafeInteger(page) && page >= 1 ? page : 1;
   const from = (p - 1) * size;
   return { rows: rows.slice(from, from + size), page: p, more: rows.length > from + size };
 }
 
-/** A ?page= value as a whole number from 1. */
 export function parsePage(value: string | string[] | undefined): number {
   const v = Number(Array.isArray(value) ? value[0] : value);
   return Number.isSafeInteger(v) && v >= 1 && v <= 10_000 ? v : 1;
 }
-
-// Reading the rows. PostgREST returns bigint columns as numbers and times as ISO strings; anything unexpected reads as
-// missing rather than breaking the page.
 
 const text = (v: unknown): string | null => (typeof v === "string" && v.length > 0 ? v : null);
 const num = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) ? v : typeof v === "string" && v.trim() !== "" && Number.isFinite(Number(v)) ? Number(v) : null);

@@ -1,17 +1,12 @@
-// Template text helpers (#489, #1213): pure checks and rewrites of a filled template's printed text and answer, shared by
-// the step template items (workbook-step-items.ts) and the warm-up progression (workbook-warm-up.ts).
-// Pure TypeScript: no Next.js, React, network, database, clock or Math.random.
 import { printedMinus, singularPlaces } from "./workbook-wording";
 import { bareCalculationWithoutRegrouping } from "./workbook-work-space";
 
-/** The most words a short written answer may have. */
 export const MOST_ANSWER_WORDS = 3;
 
 export const NUMERIC = /^-?\d+(?:\.\d+)?$|^-?\d+\/\d+$|^\d+ \d+\/\d+$/;
 export const UNIT_NUMBER = /^-?\d+(?:\.\d+|\/\d+)? (?:mm|cm|km|m|kg|g|mL|L|cm²|m²|cm³|m³|km per hour|words per minute)$/;
 export const integerAnswer = (a: string) => /^-?\d+$/.test(a);
 
-/** Normalize raw template text into its printed form (minus sign, `?` blanks, regular plurals). */
 export function cleanTemplateText(raw: string): string {
   return printedMinus(
     singularPlaces(
@@ -23,12 +18,10 @@ export function cleanTemplateText(raw: string): string {
   );
 }
 
-/** From U13, a trivial factor of 1 ("1 × ? = 320") asks nothing. */
 export function disallowedFactorOne(text: string, level: number): boolean {
   return level >= 13 && /(?:^|[^\d.])1 ?[×x] |[×x] ?1(?![\d.])/.test(text);
 }
 
-/** Whether a short bare/missing equation requires multi-digit regrouping column work (unsuitable for a no-work-box warm-up). */
 export function needsColumnWork(text: string): boolean {
   const nums = (text.replace(/(\d),(\d)/g, "$1$2").match(/\d+(?:\.\d+)?/g) ?? []).map(Number);
   if (!nums.length || Math.max(...nums) < 100) return false;
@@ -37,10 +30,8 @@ export function needsColumnWork(text: string): boolean {
   return true;
 }
 
-/** The choices a text offers for a word answer, or null: true or false, yes or no, and "a, b or c" at its end. */
 export function choicesFor(text: string, answer: string): string[] | null {
   const found = choiceList(text, answer);
-  // The key as the template writes it ("True"), among the choices printed in lower case; letters in capitals.
   if (found && /^[abc]$/i.test(answer)) return found.map((x) => (x === answer.toUpperCase() ? answer : x));
   return found && found.map((x) => (x.toLowerCase() === answer.toLowerCase() ? answer : x));
 }
@@ -51,11 +42,9 @@ function choiceList(text: string, answer: string): string[] | null {
   if (a === "yes" || a === "no") return ["yes", "no"];
   if (["never", "sometimes", "always"].includes(a)) return ["never", "sometimes", "always"];
   if (/^[abc]$/.test(a)) {
-    // The letters as printed, capitals (the U4 review: "A) 5 B) 6" never circles as "A b").
     const letters = ["A", "B", "C"].filter((l) => new RegExp(`\\b${l}[:)]`).test(text));
     return letters.length >= 2 && letters.includes(answer.toUpperCase()) ? letters : null;
   }
-  // "Is it a cone or a cube?", "Write = or ≠", "... more likely, less likely or equally likely?"
   const tail = (text.split(/[.:]\s+/).at(-1) ?? text).replace(/^which is greater[,:?]\s*/i, "");
   const m = tail.match(/\b(?:is it|is that|write|circle|say|choose|it is|they are|use)\s+([^?]*?\bor\b[^?]*?)\??\s*$/i) ?? tail.match(/^\s*([^?]*?\bor\b[^?]*?)\??\s*$/i);
   if (!m) return null;
@@ -66,11 +55,6 @@ function choiceList(text: string, answer: string): string[] | null {
   return hit ? options.map((x) => (x === hit ? answer : x)) : null;
 }
 
-/**
- * A count with blanks and its answer, as a sequence (#489): "Count on: 8, ?, ?. What are the next two numbers?" with
- * "9, 10" is the text "Count on. What are the next two numbers?" and the terms 8, [ ], [ ], each blank a box. Null
- * when the text has no such run, the answer does not fill its blanks, or the numbers do not change by one step.
- */
 export function sequenceOf(text: string, answer: string): { text: string; terms: (number | null)[]; step: number } | null {
   if (!/^-?\d+(?:, -?\d+)+$/.test(answer)) return null;
   const run = /-?\d+(?:, (?:-?\d+|\?))*(?:, \?)(?:, (?:-?\d+|\?))*/.exec(text);
@@ -88,13 +72,7 @@ export function sequenceOf(text: string, answer: string): { text: string; terms:
   return { text: rest, terms: parts.map((x) => (x === "?" ? null : Number(x))), step };
 }
 
-/**
- * "Each box holds 3 pencils. Amara fills 890 of them." with more than 12 containers reads as packs bought: "Amara buys
- * 890 packs of 3 pencils. How many pencils is that?". Other texts are unchanged.
- */
 export function plausibleGroups(text: string): string {
-  // Packs a person buys: up to 50 (the U16 review: "buys 810 packs of 20 apples"); more than that, a school
-  // orders them. The numbers stay, each once.
   const many = (count: string, size: string, things: string, who: string) => Number(count) <= 50
     ? `${who} buys ${count} packs of ${size} ${things}. How many ${things} is that?`
     : `${who}'s school orders ${count} boxes with ${size} ${things} in each. How many ${things} is that?`;
@@ -105,10 +83,6 @@ export function plausibleGroups(text: string): string {
   return text;
 }
 
-/**
- * A wrong answer a child could give (#482 review at db3b1a0: "60001" for 60000 looks arbitrary): a dropped zero
- * (60000 as 6000), two digits swapped (47 as 74), one ten off, or for a small number one off. Never the answer.
- */
 export function plausibleWrong(answer: number, bounds: { min: number; max: number } | null): number {
   const fits = (n: number) => n !== answer && n >= 0 && (!bounds || n >= bounds.min && n <= bounds.max);
   const digits = String(answer);

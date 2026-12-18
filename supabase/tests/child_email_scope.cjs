@@ -1,5 +1,3 @@
-// Local PostgreSQL public-interface regressions. Use only the disposable fixture database.
-// CHILD_EMAIL_SCOPE_SOCKET must name its Unix socket directory. No network or credentials.
 const { Client } = require('pg');
 const { readFileSync } = require('node:fs');
 const { randomUUID } = require('node:crypto');
@@ -88,10 +86,8 @@ await test('mixed scopes remove the whole copy, sibling data stays',async()=>{
 await test('old unknown daily and monthly claims stop deletion without touching sibling copies',async()=>{
  for(const kind of ['maya_daily','monthly_summary']) {
   const f=await family();
-  // Seed a pre-migration row. The fixture owner disables only the new capture trigger.
   if(scoped)await db.query('alter table email_log disable trigger capture_email_copy_scope');
   let id;try {id=await claim(f,null,kind);}finally{if(scoped)await db.query('alter table email_log enable trigger capture_email_copy_scope');}
-  // The old body can predate the new copy fence too.
   if(scoped)await db.query('alter table email_copies disable trigger fence_redacted_email_copy');
   try{await copy(f,id);}finally{if(scoped)await db.query('alter table email_copies enable trigger fence_redacted_email_copy');}
   await blocked(()=>request(f),'unknown scope was guessed');
@@ -164,7 +160,6 @@ await test('unchanged family deletion cascades through scoped logs and copies',a
  assert.equal((await db.query('select count(*)::int n from email_log where id=$1',[id])).rows[0].n,0);
  assert.equal((await db.query('select count(*)::int n from email_copies where email_log_id=$1',[id])).rows[0].n,0);
 });
-// Observe the real server wait, then commit the winner. No scheduling delay substitutes for a lock assertion.
 async function waiting(pid) {
  for(let i=0;i<200;i++) {
   const r=await db.query("select wait_event_type from pg_stat_activity where pid=$1",[pid]);

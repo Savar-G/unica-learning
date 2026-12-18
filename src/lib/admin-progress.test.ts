@@ -3,15 +3,12 @@ import { createSession, type Route, type Session } from "@/lib/assessment";
 import { progressSnapshot, testProgress, type ProgressInput } from "@/lib/admin-progress";
 import { progressTestIds, type Family } from "@/lib/admin-dashboard";
 
-// The admin's live view of a test: the next question to answer, of how many, in which part, and since when.
 const T0 = Date.parse("2026-10-20T00:53:00Z");
 const iso = (minutes: number) => new Date(T0 + minutes * 60_000).toISOString();
 const NOW = T0 + 40 * 60_000;
 
-/** A grade 7 test (21 questions in Part 1, then a routed Part 2) from seed 1. */
 const grade7 = createSession({ grade: 7, province: "BC" }, 1);
 
-/** The lengths and the next prompt of a stored test, as public.admin_test_progress() returns them. */
 function stored(s: Session, route: Route | null, answered: number): Pick<ProgressInput, "lengths" | "nextPrompt"> {
   const onRoute = [...s.stage1, ...(route ? s.stage2[route] : [])];
   return {
@@ -20,7 +17,6 @@ function stored(s: Session, route: Route | null, answered: number): Pick<Progres
   };
 }
 
-/** A grade 7 test with `answered` answers, the last one at minute 27, and the next question served then. */
 function input(answered: number, over: Partial<ProgressInput> = {}): ProgressInput {
   const route = over.route !== undefined ? over.route : answered > 21 ? "stay" : null;
   return {
@@ -34,11 +30,9 @@ describe("testProgress", () => {
   it("counts the third stage once stage 2 locked into it, and names it Part 3 (D-282)", () => {
     const lengths = { stage1: 18, up: 24, stay: 18, down: 18, stage3Up: 8, stage3Down: 8 };
     const open = { lengths, route: "up", nextPrompt: "Next?" } as const;
-    // On the Part 2 grid, before the lock: the test ends at Part 2 as far as anyone can tell.
     expect(testProgress(input(42, { ...open, lastShown: null }), NOW)).toMatchObject({ total: 42, part3: 0, phase: "check", current: null });
     const going = testProgress(input(43, { ...open, stage3Route: "up" }), NOW);
     expect(going).toMatchObject({ total: 50, part3: 8, answered: 43, current: { number: 44, part: "Part 3" } });
-    // Locked with no third stage: same as a test that had none.
     expect(testProgress(input(42, { ...open, stage3Route: "none", lastShown: null }), NOW)).toMatchObject({ total: 42, part3: 0, phase: "check" });
   });
 
@@ -64,7 +58,6 @@ describe("testProgress", () => {
   it("counts a test from before the stage 1 lock, with Part 2 answers and no stored route, as Part 2", () => {
     const p = testProgress(input(25, { route: null }), NOW);
     expect(p).toMatchObject({ phase: "question", text: `Next question: 26 of ${p.total}`, current: { number: 26, part: "Part 2", prompt: null }, open: true });
-    // With enough answers for the shortest form, it may have every main answer in: it is not closed at the deadline.
     expect(testProgress(input(42, { route: null }), Date.parse(iso(27 + 25 * 60))).open).toBe(true);
     expect(testProgress(input(25, { route: null }), Date.parse(iso(27 + 25 * 60))).phase).toBe("closed");
   });
@@ -108,7 +101,6 @@ describe("testProgress", () => {
   });
 
   it("counts a finished test from before the removal of the extra round (#190, D-145) without the round's answers", () => {
-    // 42 main answers and 8 round answers stored: the count stops at the test's length.
     expect(testProgress(input(50, { route: "stay", status: "completed", completedAt: iso(39) }), NOW)).toMatchObject({ phase: "finished", text: "Finished: 42 of 42 answered", answered: 42, total: 42 });
   });
 

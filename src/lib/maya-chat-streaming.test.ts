@@ -16,11 +16,6 @@ import { checkTrace } from "@/lib/maya-trace";
 import type { TutorBrief } from "@/lib/maya/tutor-prompt";
 import type { OperationPackage } from "@/lib/question-package";
 
-// #1107: desk chat says Maya's checked sentences as they pass, each with the drawing fixed for it, and saves each one in
-// the call before the desk gets it. Tested at the call module's public interface with the in-memory seams. Fake models
-// and fake reviewers only; the model is held open with `beforeEnd`, so each test sees what reached the desk (and the
-// store) while the reply was still coming in.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const WORKBOOK = "44444444-4444-4444-8444-444444444444";
@@ -36,7 +31,6 @@ const STUCK = "I don't get 2 minus 8.";
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const WEEK = { childId: CHILD, week: "2026-11-09", month: "2026-11-01" };
 
-/** Maya's outputs for a child's words: the first, then the repair. */
 type Script = Record<string, (string | Record<string, unknown>)[]>;
 type Heard = { text: string; board: Batch[] };
 
@@ -50,7 +44,6 @@ function setup(script: Script, opts: { kind?: "chat" | "admin_test"; streamChat?
   const events = learningEvents(memoryLearningEventStore({ children: [{ id: CHILD, parentId: PARENT }], tests: [] }));
   const appended: unknown[] = [];
   let reservation = 0;
-  /** One process: its own model (held open until `release`) and reviewers, on the shared store and ledger. */
   function worker() {
     let release: () => void = () => {};
     let hold = false;
@@ -65,13 +58,10 @@ function setup(script: Script, opts: { kind?: "chat" | "admin_test"; streamChat?
       },
       stream: { chunk: 9, beforeEnd: () => (hold ? new Promise<void>((r) => { release = r; }) : Promise.resolve()) },
     });
-    // As a metered request (maya-spend-ai): reserved before it goes, settled when it answers.
     const send = model.propose.bind(model);
     model.propose = async (input, signal, onText, onCost) => {
       const id = `reservation-${++reservation}`;
       await spend.reserve({ id, charge: "child", parentId: PARENT, childId: CHILD, callId: null, what: "model", micros: 100, week: WEEK.week, weekMicros: 10_000_000, month: WEEK.month, force: false });
-      // Let each network chunk arrive after the preceding chunk's saves and review callbacks. Separate tests hold
-      // a save and deliver later metadata before releasing it, so both possible orders are covered.
       let chunks = Promise.resolve();
       const out = await send(input, signal, onText ? (text) => {
         chunks = chunks.then(async () => { onText(text); await new Promise<void>((resolve) => setImmediate(resolve)); });
@@ -83,7 +73,6 @@ function setup(script: Script, opts: { kind?: "chat" | "admin_test"; streamChat?
     const talk = fakeTalkReviewer((i) => (opts.talk ?? (() => PASS))(i));
     const math = fakeMathReviewer((i) => (opts.math ?? (() => TRUE))(i));
     const seams: CallSeams = {
-      // Positive feature cases opt in. Null exercises the production default, which has no writer permission.
       tutorFamilies: true, ...(opts.streamChat === null ? {} : { streamChat: opts.streamChat ?? true }), store, history: memoryWordingHistoryStore(),
       events: { ...events, append: async (e) => { appended.push(e); return events.append(e); } } as typeof events,
       rebuild: vi.fn(async () => true), model: () => model,
@@ -94,7 +83,6 @@ function setup(script: Script, opts: { kind?: "chat" | "admin_test"; streamChat?
       clock: () => now, newId: () => `00000000-0000-4000-8000-${String(++n).padStart(12, "0")}`, seed: () => 42,
     };
     const api = mayaCalls(seams);
-    /** One child turn with the desk's ear; the model stays open until `release`. */
     const turn = (view: { id: string; revision: number }, text: string) => {
       hold = true;
       now += 5000;
@@ -120,7 +108,6 @@ const count = (text: string, part: string) => text.split(part).length - 1;
 const texts = (heard: Heard[]) => heard.filter(Boolean).map((h) => h.text);
 const ids = (bs: readonly { transactionId: string }[]) => bs.map((b) => b.transactionId);
 const isTrade = (b: Batch) => b.commands.some((c) => (c as { op?: string }).op === "regroup");
-/** The stored session of a call, read back as a fresh process reads it. */
 async function stored(store: CallStore, id: string) {
   const r = (await store.get(id))!;
   return { record: r, session: createTextSession({ callId: id, package: r.live!.package, model: conversationalFake({ answer: () => { throw Error("not asked"); } }), clock: () => 0, resume: r.live!.text }) };
@@ -128,7 +115,6 @@ async function stored(store: CallStore, id: string) {
 
 describe("#1107: a chat child turn streams its checked sentences, each saved first", () => {
   it.each([null, false])("a writer without server permission (streamChat=%s) never saves parts, even with a streaming listener", async (streamChat) => {
-    // Falsifier: enabling writes by a header or a listener creates a checkpoint a supported old reader cannot read.
     const checkpoint = vi.fn(async () => true);
     const s = setup({ [STUCK]: [`${TRADE} ${FIRST} ${NEXT}`] }, { streamChat, store: (base) => ({ ...base, checkpoint }) });
     const view = await s.begin();
@@ -144,7 +130,6 @@ describe("#1107: a chat child turn streams its checked sentences, each saved fir
   });
 
   it("an early accepted sentence reaches the desk before the model resolves; the saved message and the parent note hold the same words", async () => {
-    // Falsifier: with no hooks for chat (the JSON-only path), nothing reaches the desk while the model is held.
     const s = setup({ "Is it 36?": [`${FIRST} ${NEXT}`] });
     const view = await s.begin();
     const t = s.first.turn(view, "Is it 36?");
@@ -164,7 +149,6 @@ describe("#1107: a chat child turn streams its checked sentences, each saved fir
   });
 
   it("each sentence goes with the drawing fixed for it, before the model resolves; the final snapshot holds each batch once, same id and commands", async () => {
-    // Falsifier: a drawing that waits for the whole message (no board with the sentence), or a batch twice in the reply.
     const s = setup({ [STUCK]: [`${TRADE} ${FIRST} ${NEXT}`] });
     const view = await s.begin();
     const t = s.first.turn(view, STUCK);
@@ -177,7 +161,6 @@ describe("#1107: a chat child turn streams its checked sentences, each saved fir
     const finalIds = ids(r.view.batches);
     expect(new Set(finalIds).size).toBe(finalIds.length);
     for (const b of early) expect(r.view.batches.filter((x) => x.transactionId === b.transactionId)).toEqual([b]);
-    // The saved trace ties each early batch to its sentence.
     const board = (await stored(s.store, view.id)).session.trace().board;
     for (const [i, h] of t.heard.entries()) for (const b of h.board) expect(board.find((x) => x.transactionId === b.transactionId)?.sentence).toBe(i);
   });
@@ -198,7 +181,6 @@ describe("#1107: a chat child turn streams its checked sentences, each saved fir
     ["missing", { noDraw: null }],
     ["malformed", { noDraw: ["one"] as unknown as number[] }],
   ])("a \"noDraw\" %s allows no early drawing, and the streamed sentence never draws later", async (_, extra) => {
-    // Falsifier: an early batch without a valid decision before "say", or a late decision that draws a sentence already sent.
     const s = setup({ [STUCK]: [`${TRADE} ${NEXT}`] }, { extra });
     const view = await s.begin();
     const t = s.first.turn(view, STUCK);
@@ -263,7 +245,6 @@ describe("#1107: a chat child turn streams its checked sentences, each saved fir
 
 describe("#1107: progress is saved before the desk gets it, and a fresh process recovers it", () => {
   it.each(["refused", "threw"] as const)("a store that %s the save sends nothing early; the reply still holds the whole message", async (fail) => {
-    // Falsifier: a part on the desk that the store did not take.
     const s = setup({ "Is it 36?": [`${FIRST} ${NEXT}`] }, { store: (b) => ({ ...b, checkpoint: async () => { if (fail === "threw") throw Error("store down"); return false; } }) });
     const view = await s.begin();
     const t = s.first.turn(view, "Is it 36?");
@@ -276,9 +257,6 @@ describe("#1107: progress is saved before the desk gets it, and a fresh process 
   });
 
   it("after the first saved part the process goes away; a fresh process recovers the same words and board with no model call, no second child turn and one record", async () => {
-    // Falsifiers: the store holds nothing of the part while the model is held; the recovery asks a model or a review,
-    // takes the child's words again, loses the sentence, its drawing or its help, credits a success, or writes a second
-    // outcome, event or note; the old process writes or sends after the recovery took over.
     const s = setup({ [STUCK]: [`${TRADE} ${FIRST} ${NEXT}`] }, { math: (i) => (i.sentence === NEXT ? { verdict: "unsure", reason: "held" } as MathReviewResult : TRUE) });
     const view = await s.begin();
     const claim = view.revision;
@@ -286,15 +264,12 @@ describe("#1107: progress is saved before the desk gets it, and a fresh process 
     await vi.waitFor(() => expect(old.heard[0]?.board.some(isTrade)).toBe(true), { timeout: 2000, interval: 5 });
     await sleep(50);
     const delivered = structuredClone(old.heard.filter(Boolean));
-    // While held: the store holds every delivered part and its drawing, at the claim's own revision (still pending).
     const held = await stored(s.store, view.id);
     expect(held.record.revision).toBe(claim);
     expect(held.session.interrupted).toEqual({ text: STUCK });
     const savedHelp = held.session.session.assistance;
     expect(savedHelp.length).toBeGreaterThan(0);
     expect(s.spend.rows().filter((r) => !r.settled)).toHaveLength(1);
-    // The process goes away (its final save never comes). The claim's recovery takes a new revision, then a fresh
-    // process gives the same admitted message.
     expect(await s.store.update(view.id, claim, {})).toBe(true);
     const fresh = s.worker();
     s.advance(130_000);
@@ -303,7 +278,6 @@ describe("#1107: progress is saved before the desk gets it, and a fresh process 
     expect(fresh.talk.requests).toHaveLength(0);
     expect(fresh.math.requests).toHaveLength(0);
     expect(s.spend.rows()).toHaveLength(1);
-    // The delivered words first, then code's line; each delivered drawing once, with the same id and commands.
     const said = lastMaya(r.view);
     expect(said.startsWith(texts(delivered).join(" "))).toBe(true);
     expect(count(said, TRADE)).toBe(1);
@@ -315,17 +289,14 @@ describe("#1107: progress is saved before the desk gets it, and a fresh process 
     expect(saved.outcome?.assistance).not.toBe("independent");
     const checked = checkTrace(saved.trace!);
     expect(checked.ok ? null : checked.reason).toBeNull();
-    // The dead request's reservation counts only until it expires (the ledger's rule); the recovery reserved nothing.
     const settled = s.spend.rows().filter((x) => x.settled).length;
     expect((await s.spend.used(WEEK)).week).toBe(100 * (settled + 1));
     s.advance(RESERVATION_TTL_MS + 1);
     expect((await s.spend.used(WEEK)).week).toBe(100 * settled);
-    // The old process wakes: its save is refused, and the desk gets nothing more from it.
     old.release();
     expect(await old.result).toEqual({ ok: false, error: "conflict" });
     expect(old.heard.filter(Boolean)).toEqual(delivered);
     expect((await s.store.get(view.id))!.revision).toBe(r.view.revision);
-    // One end: one outcome, one learning event, one note.
     const ended = ok(await fresh.api.input(view.id, r.view.revision, { type: "end" }, "Leah"));
     expect(ended.view.status).toBe("ended");
     expect(ended.view.outcome?.reason).not.toBe("solved");
@@ -363,7 +334,6 @@ describe("#1107: progress is saved before the desk gets it, and a fresh process 
 });
 
 describe("#1107: a streaming chat keeps chat's own timing; voice keeps voice's", () => {
-  /** A tutor session as chat (channel "chat") or voice, both streaming, with a repair that takes `repairMs`. */
   function timed(voice: boolean, repairMs: number) {
     const heard: string[] = [];
     let k = 0;
@@ -384,7 +354,6 @@ describe("#1107: a streaming chat keeps chat's own timing; voice keeps voice's",
   }
 
   it("a chat repair past the voice budget still teaches (chat's repair budget), while voice ends in code's line", async () => {
-    // Falsifier: chat that streams takes the voice repair budget (the old `onSayPart` test): its repair runs out.
     const repairMs = VOICE_REPAIR_BUDGET_MS - REVIEW_FLOOR_MS + 400;
     const chat = timed(false, repairMs);
     await chat.s.start();

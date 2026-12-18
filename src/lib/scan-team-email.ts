@@ -4,24 +4,11 @@ import { sendEmailOnceInTime, type MailTransport, type ReleasableLedger } from "
 import { resendTransport, TIME_LIMIT_MS } from "@/lib/email-resend";
 import { PACIFIC_ZONE, localDateTime, localDay } from "@/lib/family-time";
 
-// The team's daily email when answers wait for a team mark (#718, D-303). The reminders run calls `runScanTeamEmail` on every
-// pass. From 8 a.m. Pacific, once per team day (a Pacific calendar day), when the waiting count is above 0, one email goes to
-// SIGNUP_NOTIFY_EMAIL: the count and the /admin/scans link. It never holds a family, a child, an answer or a photo.
-// The count is the real families' waiting answers (the database function scan_team_waiting_count, the same rule as the admin
-// list). The day is claimed in public.scan_team_email_days through the delivery module (send key: the day): a refused send gives
-// the claim back, so the next run tries again; an unknown outcome keeps it, and nothing sends the day's email again.
-
-/** The store seam: the database in production (src/lib/scan-team-email-store.ts), memory in tests. */
 export interface ScanTeamEmailStore {
-  /** How many real families' answers wait for our team now. */
   waitingCount(signal?: AbortSignal): Promise<number>;
-  /** Claims the team day. False: another run holds it, or its email went or may have gone. */
   claimDay(day: string, waiting: number, signal?: AbortSignal): Promise<boolean>;
-  /** The email went. Never throws. */
   sent(day: string, emailId: string, signal?: AbortSignal): Promise<void>;
-  /** The email did not go: true when the day was given back. Never throws. */
   released(day: string, error: string, signal?: AbortSignal): Promise<boolean>;
-  /** The email may have gone: the day stays claimed. Never throws. */
   unknown(day: string, error: string, signal?: AbortSignal): Promise<void>;
 }
 
@@ -33,7 +20,6 @@ export const SCAN_TEAM_EMAIL_HOUR = 8;
 
 export const scanTeamEmailDay = (now: number): string => localDay(now, PACIFIC_ZONE);
 
-/** The email: a count and the admin link, in plain words. No family, child or answer details. */
 export function scanTeamEmail(waiting: number, origin: string): { subject: string; text: string } {
   const answers = waiting === 1 ? "1 answer is" : `${waiting} answers are`;
   return {
@@ -44,7 +30,6 @@ export function scanTeamEmail(waiting: number, origin: string): { subject: strin
 
 interface RunTime { now(): number; endAt: number }
 const DATABASE_MS = 2_000;
-// Resend stops a request after 15 seconds. Keep two more seconds for the ledger write.
 const SEND_ROOM_MS = TIME_LIMIT_MS + DATABASE_MS;
 const OUT_OF_TIME = new Error("scan_team_email_out_of_time");
 
@@ -76,7 +61,6 @@ export async function runScanTeamEmail(
   now: number,
   { enabled, to, origin, transport = resendTransport(), time }: { enabled: string | null | undefined; to: string | null | undefined; origin: string; transport?: MailTransport; time?: RunTime },
 ): Promise<ScanTeamEmailResult> {
-  // SCAN_TEAM_EMAIL_ENABLED: only the exact value "on" sends; unset or anything else reads nothing and sends nothing.
   if (enabled !== "on") return { status: "off" };
   const address = to?.trim();
   if (!address) {

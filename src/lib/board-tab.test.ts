@@ -4,9 +4,6 @@ import { createFakeTimers, createMemoryChannels, createMemoryDraftStore, createM
 import { HAND_OVER_MS, LEASE_ROOT, OPEN_RETRY_MS, OPEN_TRIES, boardLockName, leaseLocks, openBoardTab, type BoardChannel, type TabRole } from "@/lib/board-tab";
 import { addPoint, capturedPoints, startCapture, type Capture } from "@/lib/child-ink-svg";
 
-// One tab writes a board (#320, R370-2-1, R370-2-2, R370-3-1, R370-3-2): the first tab holds it; another shows it
-// read-only and can take it over with "Use it here". Every stroke is written by one tab, exactly once.
-
 const KEY = "unica-board:book-1:2:3";
 const QUESTION = {
   transactionId: "desk-question",
@@ -22,13 +19,8 @@ const stroke = (x: number, t: number): InkStroke => ({ erase: false, w: 4, board
 const start = () => ok(takePen(ok(mayaWrites(createHistory(), QUESTION, 0)), 2000));
 const xs = (h: BoardHistory | null) => (h ? childStrokes(h).map((s) => s.pts[0][0]) : []);
 
-/** A tab that hears nothing (frozen in the background, or crashed without letting go). */
 const deaf: BoardChannel = { post: () => {}, listen: () => () => {} };
 
-/**
- * One browser: shared storage, locks and channel. Each tab works as the desk does: it checks that it holds the board
- * before every edit, saves after every finished stroke, and ends a stroke in progress before it lets the board go.
- */
 function browser(options: { lease?: boolean } = {}) {
   const store = createMemoryDraftStore();
   const locks = createMemoryLocks();
@@ -53,7 +45,6 @@ function browser(options: { lease?: boolean } = {}) {
         screen = history;
       },
       beforeRelease: () => {
-        // As if the pointer went up: the stroke in progress is kept, then saved.
         commit();
         if (screen) tab.save(screen, timers.now());
       },
@@ -64,15 +55,12 @@ function browser(options: { lease?: boolean } = {}) {
     return {
       tab,
       seen,
-      /** What the tab shows. */
       screen: () => screen,
-      /** A finished stroke: refused unless this tab holds the board now; saved after it is drawn. */
       draw(x: number, t: number): string {
         if (!tab.owns()) return "refused";
         screen = ok(drawStroke(screen ?? start(), stroke(x, t)));
         return tab.save(screen, timers.now()).status;
       },
-      /** A stroke in progress: the pointer is still down. */
       begin(x: number, t: number) {
         capture = startCapture([x, 0.5, t]);
         for (let i = 1; i <= 5; i++) capture = addPoint(capture, [x + i * 0.004, 0.5 + i * 0.002, t + i * 8], 0).capture;
@@ -93,7 +81,6 @@ describe("one tab writes a board", () => {
     expect(c.draw(0.5, 2200)).toBe("refused");
     expect(c.tab.save(ok(drawStroke(start(), stroke(0.5, 2200))), 3_000)).toEqual({ status: "reader" });
     expect(xs(loadDraft(b.store, KEY))).toEqual([0.1]);
-    // The reader is told the holder saved, and shows the stored board.
     await b.timers.advance(1);
     expect(c.seen.at(-1)).toEqual({ role: "reader", history: loadDraft(b.store, KEY) });
   });
@@ -208,7 +195,6 @@ describe("storage leases where the browser has no Web Locks (R370-3-1)", () => {
     const taking = c.tab.takeOver();
     await b.timers.advance(HAND_OVER_MS + 1000);
     await taking;
-    // The frozen tab wakes up: it holds nothing now, so it neither draws nor saves.
     expect(a.tab.owns()).toBe(false);
     expect(a.tab.role()).toBe("reader");
     expect(a.draw(0.9, 2400)).toBe("refused");

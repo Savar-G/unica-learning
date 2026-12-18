@@ -27,7 +27,6 @@ export const REWRITE_BOX = { w: 42, h: 34 };
 export const rewriteBox = (style: RewriteStyle) => style === "triple" ? { ...REWRITE_BOX, w: 56 } : REWRITE_BOX;
 export const REWRITE_GAP = 4;
 export const DEFAULT_REWRITE_NUMERATOR_DIGITS = 2;
-// Keep the existing box edge while using the real advance of the equals sign.
 export const REWRITE_EQUALS_OFFSET = 2 * REWRITE_GAP - WORKSHEET_EQUALS_BOX_GAP
   + roleTextWidth("=", PRINTED_ROLES.tokens) - worksheetMathWidth("=");
 const BELOW_BOX = 2;
@@ -44,7 +43,6 @@ export function rewriteNumeratorFits(value: string, maxDigits = DEFAULT_REWRITE_
   return value.length <= maxDigits && /^\d+$/.test(value);
 }
 
-/** The native single or double rewrite face retains its slash notation for replay. */
 export function rewriteTerms(face: Face): Term[] | null {
   if (face.kind !== "equation" || (![5, 10, 15].includes(face.tokens.length))) return null;
   const target = face.tokens.length === 15 ? /^[1-9]\d{0,3}$/ : /^[1-9]\d{0,2}$/;
@@ -70,7 +68,6 @@ function text(value: string, x: number, y: number, w = roleTextWidth(value, toke
   return { kind: "text", text: value, role: tokenRole(value), rect: rect(x, y, w, TEXT_HEIGHT), align };
 }
 
-/** The answer's bottom edge is the only bar over the given denominator. */
 export function numeratorReach(answer: Rect, style: RewriteStyle): Rect {
   const { bottom: margin } = PRINT_RULES.reach;
   const top = 2.5;
@@ -142,7 +139,6 @@ function layoutOf(id: string, rewrite: RewriteStyle, columns: number, rows: numb
     const pageFrame = frame(side);
     return { frame: pageFrame, places: Array.from({ length: columns * rows }, (_, i): RewritePlace => {
       const x = contentLeft(side) + i % columns * step;
-      // Keep the approved spacing of the paired terms and leave the QR column outside the fitted row envelope.
       const width = id === STACKED_REWRITE_TEMPLATE && maxNumeratorDigits ? pageFrame.qr.x - PRINT_RULES.line.gap - x : step - 10;
       const slot = rect(x, 90 + Math.floor(i / columns) * pitch, width, pitch);
       return { rewrite, ...(pairedOnLine && { pairedOnLine: true as const }), ...(maxNumeratorDigits && { maxNumeratorDigits }),

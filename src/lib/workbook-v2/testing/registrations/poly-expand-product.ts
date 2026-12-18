@@ -32,8 +32,6 @@ fixtures.set(quartic, { value: "x^4+x^2+1", middle: "x^4-x^3+x^2+x^3-x^2+x+x^2-x
 const basic = "(x+1)(x+2)";
 const cancellation = "(x-1)(x+1)";
 const all = [...fixtures.keys()].sort();
-// The printed-row harness also flips the first addition sign. The resulting
-// quartic is valid algebra, although too wide for the registered layout.
 fixtures.set("(x^2-x+1)(x^2-x+1)", {
   value: "x^4-2x^3+3x^2-2x+1", middle: "x^4-x^3+x^2-x^3+x^2-x+x^2-x+1",
 });
