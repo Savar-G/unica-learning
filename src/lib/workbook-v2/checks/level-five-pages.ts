@@ -1,10 +1,11 @@
 import { physicalPageNumber } from "../assemble/physical-schedule";
-import { contentLeft, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
+import { contentLeft, isBookMathLine, isMixedBookDivision, MIXED_REWRITE_TEMPLATE, practiceTemplate, PRINT_RULES, templateFamily, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { drawnRowGapSpreads } from "../layout/row-fit";
 import { placeTexts } from "./texts";
-import { isCompactBookFraction } from "../layout/guided-fraction";
+import { GUIDED_FRACTION_TEMPLATE, isCompactBookFraction } from "../layout/guided-fraction";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "../layout/story-place";
 import { NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
+import { BOOK_NUMBER_BOX } from "../layout/book-math-layout";
 import { WORKSHEET_EQUALS_RIGHT_BEARING, worksheetMathWidth } from "../layout/worksheet-math-ink";
 import { REFERENCE_LABEL_GAP, referenceMathTextLeft } from "../layout/reference-label-gap";
 import { PRINTED_ROLES } from "../type-roles";
@@ -22,7 +23,9 @@ const spread = (values: readonly number[]) => values.length ? Math.max(...values
 const columns = (values: readonly number[]) => [...new Set(values.map(value => Math.round(value * 100) / 100))].sort((a, b) => a - b);
 
 function itemGaps(ink: Region["ink"], answers: readonly Region[]) {
-  const expression: number[] = [], box: number[] = [];
+  const expression: number[] = [], inline: number[] = [], final: number[] = [];
+  const lastEquals = ink.findLastIndex(mark => mark.kind === "text" && mark.text === "=");
+  const finalAnswer = answers.find(answer => answer.rect.h !== NUMERATOR_BOX.h);
   for (const [i, mark] of ink.entries()) {
     if (mark.kind !== "text" || mark.text !== "=") continue;
     const equals = mark.rect;
@@ -32,17 +35,38 @@ function itemGaps(ink: Region["ink"], answers: readonly Region[]) {
       .map(term => right(term.rect));
     if (prior.length) expression.push(equals.x - Math.max(...prior));
     const nextMark = ink[i + 1];
-    const answer = answers.find(({ rect }) => rect.x >= right(equals) - EPSILON && y >= rect.y - EPSILON && y <= rect.y + rect.h + EPSILON);
-    if (answer && (!nextMark || answer.rect.x <= nextMark.rect.x + EPSILON || nextMark.rect.y >= answer.rect.y + answer.rect.h)) {
-      box.push(answer.rect.x - right(equals) + WORKSHEET_EQUALS_RIGHT_BEARING - PRINT_RULES.answer.outline / 2);
+    const terminal = i === lastEquals ? finalAnswer : undefined;
+    const numerator = answers.find(({ rect }) => rect.h === NUMERATOR_BOX.h &&
+      rect.x >= right(equals) - EPSILON && y >= rect.y - EPSILON && y <= bottom(rect) + EPSILON);
+    const answer = terminal ?? numerator;
+    if (answer && (terminal || !nextMark || answer.rect.x <= nextMark.rect.x + EPSILON || nextMark.rect.y >= bottom(answer.rect))) {
+      const gap = answer.rect.x - right(equals) + WORKSHEET_EQUALS_RIGHT_BEARING - PRINT_RULES.answer.outline / 2;
+      (terminal ? final : inline).push(gap);
     }
   }
-  return { expression, box };
+  return { expression, inline, final };
 }
 
 const singleColumn = (template: string) => isCompactBookFraction(template) ||
   template === "book-lcm-1x8" || template === "example-book-lcm-1x8" ||
   template === MIXED_REWRITE_TEMPLATE || template === "book-rewrite-pairs-1x8";
+
+const isStory = (template: string) => template === BOOK_FRACTION_STORY_TEMPLATE || template === BOOK_STORY_TEMPLATE;
+
+function usesWorksheetType(page: PageModel): boolean {
+  if (!isCompactBookFraction(page.template) && !page.template.includes("book-lcm")) return true;
+  return page.regions.every(region => (region.role !== "question" && region.role !== "label") ||
+    region.ink.every(mark => mark.kind === "fill" || (mark.kind === "text" && mark.role === PRINTED_ROLES.tokens)));
+}
+
+function lcmBoxesFit(page: PageModel): boolean {
+  const { template, regions } = page;
+  if (!template.includes("book-lcm") && template !== MIXED_REWRITE_TEMPLATE) return true;
+  const lcmItems = new Set(regions.flatMap(region => region.role === "question" &&
+    region.ink.some(mark => mark.kind === "text" && mark.text.startsWith("LCM(")) ? [region.item] : []));
+  return regions.every(region => region.role !== "answer" || (template === MIXED_REWRITE_TEMPLATE && !lcmItems.has(region.item)) ||
+    (near(region.rect.w, BOOK_NUMBER_BOX.w) && near(region.rect.h, BOOK_NUMBER_BOX.h)));
+}
 
 function labelGaps(template: string, labels: readonly Region[], questions: readonly Region[], answers: readonly Region[]) {
   return labels.flatMap(label => {
@@ -64,37 +88,45 @@ function labelGaps(template: string, labels: readonly Region[], questions: reado
       template === "fraction-rewrite-singles-2x6" ? LABEL_GAP : REFERENCE_LABEL_GAP.equation;
     const stackedLeft = stacked ? Math.min(...marks.slice(0, 3).flatMap(mark => mark.kind === "text" ? [referenceMathTextLeft(mark)] : [])) : left;
     const gap = stacked ? stackedLeft - printedLabel.rect.x - worksheetMathWidth(printedLabel.text) : left - labelEnd;
-    return [{ gap, expected, guideOffset: foldedLeft - left, guided }];
+    const final = answers.some(answer => answer.item === label.item && answer.rect.h !== NUMERATOR_BOX.h);
+    return [{ gap, expected, guideOffset: foldedLeft - left, guided, final }];
   });
 }
 
 export function levelFivePageMeasurements(page: PageModel) {
-  const { template, regions } = page;
+  const { regions, sourceLayout = false } = page;
+  const template = practiceTemplate(page.template);
   const labels = regions.filter(region => region.role === "label");
   const answers = regions.filter(region => region.role === "answer");
   const questions = regions.filter(region => region.role === "question");
   const anchors = labelGaps(template, labels, questions, answers);
-  const guidedPage = isCompactBookFraction(template) && anchors.some(({ guided }) => guided);
+  const compactFraction = isCompactBookFraction(template);
+  const mixed = compactFraction && anchors.some(row => row.final && row.guided) && anchors.some(row => row.final && !row.guided);
+  const guidedPage = compactFraction && anchors.some(({ guided }) => guided);
   const finalAnswers = answers.filter(region => region.rect.h !== NUMERATOR_BOX.h);
   const questionColumns = columns(labels.map(({ rect }) => rect.x));
   const finalBoxColumns = columns(finalAnswers.map(({ rect }) => rect.x));
-  const compact = isCompactBookFraction(template) || template.includes("book-lcm") || template.includes("book-facts") ||
-    isMixedBookDivision(template) || template === MIXED_REWRITE_TEMPLATE;
+  const compact = compactFraction || isBookMathLine(template) || isMixedBookDivision(template) ||
+    sourceLayout && (template === "fraction-rewrite-singles-2x6" || template === "book-rewrite-pairs-1x8");
   const gaps = compact ? questions
     .filter(region => region.ink.some(mark => mark.kind === "text" && mark.role === PRINTED_ROLES.tokens && mark.text === "="))
     .map(region => {
       const boxes = answers.filter(answer => answer.item === region.item);
       const gaps = itemGaps(region.ink, boxes);
       const rewriteOnly = boxes.every(answer => answer.rect.h === NUMERATOR_BOX.h);
-      return { ...gaps, limit: rewriteOnly ? REWRITE_EXPRESSION_GAP : EXPRESSION_GAP };
+      return { ...gaps, column: labels.find(label => label.item === region.item)?.rect.x, limit: rewriteOnly ? REWRITE_EXPRESSION_GAP : EXPRESSION_GAP };
     }) : [];
   const equationGaps = gaps.flatMap(gap => gap.expression);
-  const boxGaps = gaps.flatMap(gap => gap.box);
+  const boxGaps = gaps.flatMap(gap => [...gap.inline, ...gap.final]);
+  const boxesInColumn = sourceLayout && page.leftAnchored && !mixed;
+  const nearGaps = !boxesInColumn ? boxGaps : [...gaps.flatMap(gap => gap.inline),
+    ...columns(gaps.flatMap(gap => gap.final.length && gap.column !== undefined ? [gap.column] : [])).map(x =>
+      Math.min(...gaps.filter(gap => gap.column !== undefined && near(gap.column, x)).flatMap(gap => gap.final)))];
   const solution = regions.some(region => region.role === "example" &&
     region.ink.some(mark => mark.kind === "text" && mark.role === PRINTED_ROLES.exampleCaption && mark.text === "Solution") &&
     region.ink.some(mark => mark.kind === "text" && mark.role !== PRINTED_ROLES.exampleCaption && mark.text.trim() !== ""));
   return {
-    page: page.page, template, alignment: questionColumns.length === 1 ? "one column" : "two columns",
+    page: page.page, template: page.template, alignment: questionColumns.length === 1 ? "one column" : "two columns",
     questionColumns, finalBoxColumns, solution,
     maxLabelGap: anchors.length ? Math.max(...anchors.map(({ gap }) => gap)) : null,
     hasOffsetExpression: anchors.some(({ gap, expected }) => Math.abs(gap - expected) > REFERENCE_LABEL_GAP.tolerance),
@@ -102,7 +134,7 @@ export function levelFivePageMeasurements(page: PageModel) {
     firstLabelTop: labels.length ? Math.min(...labels.map(({ rect }) => rect.y)) : null,
     lastBoxBottom: answers.length ? Math.max(...answers.map(({ rect }) => bottom(rect))) : null,
     maxExpressionGap: equationGaps.length ? Math.max(...equationGaps) : null,
-    maxBoxGap: boxGaps.length ? Math.max(...boxGaps) : null,
+    maxBoxGap: nearGaps.length ? Math.max(...nearGaps) : null,
     expressionGapSpread: spread(equationGaps),
     hasWideExpressionGap: gaps.some(({ expression, limit }) => expression.some(gap => gap > limit + EPSILON)),
     boxGapSpread: spread(boxGaps),
@@ -113,31 +145,39 @@ export function levelFivePageProblems(pages: readonly PageModel[], drawn?: reado
   const gapSpreads = drawn && drawnRowGapSpreads(pages, placeTexts(pages, drawn));
   return pages.flatMap((page, i) => {
     const measured = levelFivePageMeasurements(page);
+    const template = practiceTemplate(page.template);
     const problems: string[] = [];
     const wanted = physicalPageNumber(i);
     if (page.page !== wanted) problems.push(`the physical page number must be ${wanted}`);
-    if (pages[i - 1]?.topicCode !== page.topicCode && !measured.solution) problems.push("the topic opener needs a worked Solution");
+    const needsSolution = page.sourceLayout ? page.regions.some(region => region.role === "example") : pages[i - 1]?.topicCode !== page.topicCode;
+    if (needsSolution && !measured.solution) problems.push(page.sourceLayout ? "the panel needs a worked Solution" : "the topic opener needs a worked Solution");
+    if (templateFamily(page.template) === "fractions" || page.template === GUIDED_FRACTION_TEMPLATE) {
+      problems.push("fraction practice must use the compact stacked worksheet");
+    }
+    if (!usesWorksheetType(page)) problems.push("fraction and LCM questions must use the worksheet type");
+    if (!lcmBoxesFit(page)) problems.push("each LCM answer must use the 72 by 40 point box");
+    const fitRows = singleColumn(template) || page.sourceLayout && (isStory(template) || isBookMathLine(template) || isMixedBookDivision(template));
+    if (fitRows && page.rowFit !== "balanced") problems.push("the rows must use measured equal gaps");
     const spreadPt = gapSpreads?.[i];
     if (page.rowFit && spreadPt !== undefined && spreadPt > ROW_GAP_TOLERANCE) {
       problems.push(`the clear row gaps differ by ${spreadPt.toFixed(2)} pt`);
     }
-    if (singleColumn(page.template)) {
+    if (singleColumn(template)) {
       if (measured.questionColumns.length !== 1 || !near(measured.questionColumns[0], contentLeft(page.side))) {
         problems.push("the questions must use one left-aligned column");
       }
       if (measured.finalBoxColumns.length > 1) problems.push("the final answers must use one column");
-      if (page.rowFit !== "balanced") problems.push("the rows must use measured equal gaps");
     }
     if (page.leftAnchored && measured.hasOffsetExpression) problems.push("each expression must match the reference gap after its question number");
     if (page.leftAnchored && measured.hasOffsetGuidedRow) problems.push("guided and plain rows on the same page must start from their labels without an inset");
-    if (page.leftAnchored && drawn && (page.template === BOOK_FRACTION_STORY_TEMPLATE || page.template === BOOK_STORY_TEMPLATE) &&
+    if (page.leftAnchored && drawn && isStory(template) &&
         (measured.lastBoxBottom === null || Math.abs(measured.lastBoxBottom - STORY_BOTTOM) > ROW_GAP_TOLERANCE)) {
       problems.push("the last story answer must meet the 699.14-point bottom line");
     }
     if (measured.hasWideExpressionGap) {
       problems.push(`the expression is too far from its equals sign (${measured.maxExpressionGap?.toFixed(2)} pt on ${page.template})`);
     }
-    if (!page.leftAnchored && measured.maxBoxGap !== null && measured.maxBoxGap > VISIBLE_BOX_GAP + EPSILON) {
+    if ((page.sourceLayout || !page.leftAnchored) && measured.maxBoxGap !== null && measured.maxBoxGap > VISIBLE_BOX_GAP + EPSILON) {
       problems.push(`the equals sign is too far from its answer box (${measured.maxBoxGap.toFixed(2)} pt on ${page.template})`);
     }
     return problems.map(problem => `Page ${page.page}: ${problem}.`);

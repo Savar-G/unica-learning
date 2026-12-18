@@ -7,7 +7,7 @@ import { divFact } from "@/lib/workbook-v2/shapes/div-fact";
 import { exactApprovalDigest, APPROVAL_MISMATCH, type ApprovedBookSource } from "./approved-request";
 import type { ApprovedComposition } from "./approved-composition";
 import { publishApprovedV2Book, resumeApprovedV2Book } from "./job";
-import { SECOND_CHILD, approvedDeps as deps, fakeSupabase, memory } from "./publish.fixtures";
+import { SECOND_CHILD, approvedDeps as deps, fakeSupabase, memory, stopsBeforeUpload } from "./publish.fixtures";
 import { parseSavedBook } from "./saved-approved-input";
 import { v2Files, v2PublishStore } from "./supabase-store";
 
@@ -113,8 +113,8 @@ describe("trusted exact workbook composition", () => {
   it("recovers the exact bytes and QR tokens on a cold retry with the same approval", async () => {
     const { source, keys, frozen } = request();
     const first = memory();
-    const failure = deps(first.store, first.files, { renderer: async () => { throw new Error("synthetic renderer stop"); } });
-    await expect(publishApprovedV2Book(failure, source, keys)).rejects.toThrow("synthetic renderer stop");
+    const failure = deps(first.store, stopsBeforeUpload(first.files, new Error("synthetic upload stop")));
+    await expect(publishApprovedV2Book(failure, source, keys)).rejects.toThrow("synthetic upload stop");
     const [allocation] = first.store.tables.allocations;
     const bytes = await first.files.get(allocation.inputPath);
     if (!bytes) throw new Error("the interrupted job did not save its input");

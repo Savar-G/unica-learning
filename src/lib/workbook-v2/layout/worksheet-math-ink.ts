@@ -3,6 +3,7 @@ import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
 export const WORKSHEET_MATH_GAP = 4;
 export const WORKSHEET_MATH_ROW_BASELINE = 5;
+export const REFERENCE_LABEL_GAP = { equation: 4.33, stackedRewrite: 6.44, tolerance: 0.05 } as const;
 const role = PRINTED_ROLES.tokens;
 const { size, tracking } = TYPE_ROLES[role];
 const capHalfHeight = 0.355 * size;

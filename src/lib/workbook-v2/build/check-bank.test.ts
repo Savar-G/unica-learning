@@ -3,13 +3,14 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import fc from "fast-check";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { mathToken, notationToken, tokenText, wordToken, type FlowToken, type Notation, type PageModel, type Rect } from "../contract";
+import { mathToken, notationToken, tokenText, wordToken, type FlowToken, type Ink, type Notation, type PageModel, type Rect } from "../contract";
 import { notationNumbers, notationText } from "../notation";
 import divisionSnapshot from "../fixtures/snapshot-division.json";
 import factsSnapshot from "../fixtures/snapshot-facts.json";
 import placesSnapshot from "../fixtures/snapshot-place-value.json";
 import wideSnapshot from "../fixtures/snapshot-4-digits.json";
 import rawSnapshot from "../fixtures/snapshot.json";
+import { itemRegions } from "../layout/build-pages";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { placesForPage, TEMPLATES, type ItemPlace, type PageTemplate } from "../layout/templates";
 import { RenderError, type Renderer } from "../renderer";
@@ -186,6 +187,54 @@ describe("the texts of a row", () => {
         && /^\/\d+$/.test(ink.text) ? [ink.text] : []);
       expect(new Set(guides)).toEqual(new Set(["/4"]));
     }
+  });
+
+  const operands = { bottom: { min: 5, max: 12 }, whole: { min: 1, max: 3 }, left: "mixed", right: "fraction" };
+  it.each([
+    ["frac.sub", { ...operands, common: { min: 5, max: 12 }, relation: "equal", borrow: "only", reduces: "allowed", equalWholes: "allowed", zero: "never" }],
+    ["frac.mul", { ...operands, cancel: "any", wholeAnswer: "allowed" }],
+    ["frac.div", { ...operands, cancel: "allowed", result: "any" }],
+    ["frac.mul-div-review", { bottom: { min: 2, max: 6 }, result: "any", operation: "either" }],
+  ] as const)("measures every indexed fragment at its real slot width for %s", (id, raw) => {
+    const shape = SHAPES.get(id)!;
+    const read = shape.readLimits(raw);
+    if (!read.ok) throw new Error(read.problem);
+    const space = shape.space!(read.limits);
+    expect(space.seedIndependent).toBe(true);
+    const template = TEMPLATES.get("example-book-fractions-1x8")!;
+    const { texts, problems } = rowTexts({ id, shape, limits: read.limits, items: 1 }, template, { side: "front", first: 0 });
+    expect(problems).toEqual([]);
+    const signature = (ink: Extract<Ink, { kind: "text" }>) =>
+      [ink.text, ink.role, ink.rect.w, ink.rect.h, ink.rect.x, ink.rect.y, ink.align].join("|");
+    const printed = new Set<string>();
+    for (let index = 0; index < space.count; index++) {
+      const item = space.at(index, "first");
+      expect(space.at(index, "second")).toEqual(item);
+      for (const region of itemRegions(template.sides.front.places[0], {
+        id, number: 1, face: shape.face(item.question), answer: item.answer,
+      }, name => name)) {
+        if (region.role === "question") for (const ink of region.ink) if (ink.kind === "text") printed.add(signature(ink));
+      }
+    }
+    expect(new Set(texts.flatMap(({ ink }) => ink.kind === "text" ? [signature(ink)] : []))).toEqual(printed);
+  });
+
+  it("retains conservative witnesses when an index can print different fragments by seed", () => {
+    const base = SHAPES.get("frac.mul")!;
+    const read = base.readLimits({ ...operands, cancel: "any", wholeAnswer: "allowed" });
+    if (!read.ok) throw new Error(read.problem);
+    const underlying = base.space!(read.limits);
+    const shape: Shape = {
+      ...base,
+      space: () => ({
+        count: 1,
+        at: (_, seed) => underlying.at(seed === "bank-text-width" ? 0 : underlying.count - 1, seed),
+      }),
+    };
+    const template = TEMPLATES.get("example-book-fractions-1x8")!;
+    const { texts, problems } = rowTexts({ id: "variants", shape, limits: read.limits, items: 1 }, template, { side: "front", first: 0 });
+    expect(problems).toEqual([]);
+    expect(texts.some(({ ink }) => ink.kind === "text" && /^0{3,}$/.test(ink.text))).toBe(true);
   });
 
   it("have every digit in each place of a stack that a shape with no list can fill, on both sides", () => {
@@ -582,7 +631,8 @@ describe.skipIf(skipTypstTests())("with the real Typst", () => {
     const phrasing = (id: string, start: string) => ({ id, tokens: `${start}, before opening the shop, the [place] [verb] [groups] [containers] for the school fair. She puts [each] [things] in each container before she puts everything on the counter for the fair. How many [things] are in the containers altogether?`.split(" ").map((word) => ({ word })) });
     const level = storyLevel(["muffin-boxes"], ["muffin-boxes"], (s) => {
       canadaOnly(s);
-      s.questions.find((q) => q.id === "muffin-boxes")!.phrasings = [phrasing("morning", "This morning"), phrasing("saturday", "On Saturday")];
+      const muffins = s.questions.find((q) => q.id === "muffin-boxes")!;
+      muffins.phrasings = [muffins.phrasings[0], phrasing("morning", "This morning"), phrasing("saturday", "On Saturday")];
     });
     const renderer = await typst();
     expect((await checkBank(level, renderer, QUICK_STORY)).problems).toEqual([]);

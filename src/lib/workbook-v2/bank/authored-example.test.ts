@@ -44,7 +44,7 @@ describe("Solution panel fit", () => {
   it.each(["7 × 3 = 21", "1/2 + 1/4 = 2/4 + 1/4 = 3/4"])("fits %s and its explanation in a standard facts panel", (equation) => {
     const template = "example-facts-2x6";
     expect(TEMPLATES.get(template)?.sides.front.example?.h).toBe(130);
-    const plan = planBook(exampleInput(template, multiply, { ...sampleExample, equation }));
+    const plan = planBook(exampleInput(template, multiply, { ...sampleExample, equation }), undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     for (const page of plan.pages) {
       expect(checkPage(page, plan.items.filter((item) => item.side === page.side))).toEqual([]);
@@ -59,7 +59,7 @@ describe("Solution panel fit", () => {
     expect(validateSnapshot(exampleInput(template, row).snapshot)).toMatchObject({
       ok: false, problems: expect.arrayContaining([expect.stringContaining("compact Solution panel requires an authored example")]),
     });
-    const plan = planBook(exampleInput(template, row, { ...sampleExample, equation }));
+    const plan = planBook(exampleInput(template, row, { ...sampleExample, equation }), undefined, undefined, { legacyContent: true });
     if (!plan.ok) throw new Error(plan.problems.join("\n"));
     for (const page of plan.pages) {
       expect(checkPage(page, plan.items.filter((item) => item.side === page.side))).toEqual([]);

@@ -4,6 +4,7 @@ import { FRACTION_BOX, FRACTION_RULE_HEIGHT, NUMERATOR_BOX, isFractionNumber } f
 import type { Notation } from "../notation";
 
 export const FRACTION_GAP = 4;
+export const BOOK_REWRITE_ASIDE_LABEL = "Rewrite";
 const STYLE = TYPE_ROLES[ROLE.tokens];
 const DIGIT = 0.6 * STYLE.size;
 const TYPE_HEIGHT = 13.5;
@@ -71,11 +72,11 @@ export function fractionAtomWidth(term: FractionAtom, rewritten = false): number
     Math.max(fractionWidth(term.top, term.bottom), rewritten ? NUMERATOR_BOX.w : 0);
 }
 
-export function paintFractionAtom(term: Exclude<FractionAtom, { kind: "blank" }>, x: number, axis: number, rewritten = false): Ink[] {
+export function paintFractionAtom(term: Exclude<FractionAtom, { kind: "blank" }>, x: number, axis: number, rewritten = false, extraWidth = 0): Ink[] {
   if (term.kind === "text") return [monoText(term.text, x, axis + 5)];
   const whole = term.whole ? [monoText(term.whole, x, axis + 5)] : [];
   const left = x + (term.whole ? monoWidth(term.whole) + FRACTION_GAP : 0);
-  const w = Math.max(fractionWidth(term.top, term.bottom), rewritten ? NUMERATOR_BOX.w : 0);
+  const w = Math.max(fractionWidth(term.top, term.bottom), rewritten ? NUMERATOR_BOX.w : 0) + extraWidth;
   return [
     ...whole,
     monoText(term.top, left, axis - (rewritten ? 10 : 5), w, "center"),

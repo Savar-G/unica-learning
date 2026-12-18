@@ -17,7 +17,7 @@ import { firstBookDecisionSource, type FirstBookDecisionStore } from "./first-bo
 import { createBugFixture, readBugFixture, runBugFixture } from "./bug-fixture";
 import { bookInput } from "./input";
 import { publishApprovedV2Book, publishV2Book, resumeApprovedV2Book } from "./job";
-import { CHILD, PARENT, SECOND_CHILD, approvedDeps as deps, memory } from "./publish.fixtures";
+import { CHILD, PARENT, SECOND_CHILD, approvedDeps as deps, memory, stopsBeforeUpload } from "./publish.fixtures";
 
 vi.mock("server-only", () => ({}));
 
@@ -34,10 +34,11 @@ function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "spa
   const side = (id: string, sheetId: string) => ({ instruction: "Multiply.", template: listed ? "facts-2x10" : "columns-2x4",
     rows: [{ id, shape: listed ? "fact.mul" : "mul.column", items: perSide, limits: kind === "required-listed" && sheetId === "second"
       ? { ...facts, tables: id === "front" ? [2] : [3], second: { min: 2, max: id === "front" ? 2 : 3 } }
+      : kind === "ordered" && id === "back" ? { ...facts, tables: [3], second: { min: 4, max: 9 } }
       : listed ? facts : limits }] });
   const sheetIds = ["first", "second"];
   const snapshot = {
-    format: 1, id: "repeat-source", level: { id: "test-level", name: "5" },
+    format: 1, id: "repeat-source", level: { id: "test-level", name: "5", contentRules: "source-content-v1" },
     topics: [{ id: "multiply", code: "5-1", title: "Multiplying", sheets: sheetIds }],
     sheets: sheetIds.map((id, i) => ({ id, firstPage: 2 * i + 1, front: side("front", id), back: side("back", id) })),
   };
@@ -56,7 +57,8 @@ function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "spa
   };
   const pin = (sheetId: string, faceId: string, a: number) => ({
     sheetId, faceId, questions: Array.from({ length: perSide }, (_, i) => {
-      const question = listed ? { a: a - 10, b: reversed ? perSide + 1 - i : i + 2 } : { a, b: 2 };
+      const b = kind === "ordered" && faceId === "back" ? 4 : 2;
+      const question = listed ? { a: a - 10, b: b + (reversed ? perSide - 1 - i : i) } : { a, b: 2 };
       return { rowId: faceId, question, answers: (listed ? factMul : mulColumn).answer(question).parts };
     }),
   });
@@ -68,7 +70,7 @@ function fixture(kind: "space" | "listed" | "ordered" | "required-listed" = "spa
   const compiled = compileApprovedComposition(request, release.contentHash, faces, []);
   if (!compiled.ok) throw new Error(compiled.problem);
   const syntheticBook = bookInput(compiled.request, CHILD, Array.from({ length: 4 }, (_, i) => String(i).repeat(24)), undefined, undefined, compiled.composition);
-  const printed = planBook({ snapshot: compiled.request.snapshot, book: syntheticBook });
+  const printed = planBook({ snapshot: compiled.request.snapshot, book: syntheticBook }, undefined, undefined, { legacyContent: true });
   if (!printed.ok) throw new Error(printed.problems.join("\n"));
   const occurrences = printed.items.slice(perSide * 2).map((item, i) => {
     const [identity] = historyItems([item]);
@@ -101,7 +103,7 @@ describe("exact earlier-sheet repeat grants", () => {
     const rejected = memory();
     reseal(grant.occurrences.slice(0, -1));
     await expect(publishApprovedV2Book(deps(rejected.store, rejected.files), source, keys))
-      .resolves.toMatchObject({ status: "invalid", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]) });
+      .resolves.toMatchObject({ status: "invalid", problems: expect.arrayContaining([expect.stringContaining("repeats an exercise")]) });
     expect(rejected.store.tables.allocations).toHaveLength(0);
 
     const accepted = memory();
@@ -121,18 +123,47 @@ describe("exact earlier-sheet repeat grants", () => {
     };
     const ungranted = publish([requiredA]);
     await expect(ungranted.result).resolves.toMatchObject({
-      status: "invalid", problems: expect.arrayContaining([expect.stringContaining("better complete question assignment")]),
+      status: "invalid", problems: expect.arrayContaining([expect.stringContaining("repeats an exercise")]),
     });
     expect(ungranted.store.tables.allocations).toHaveLength(0);
 
-    const redundant = publish([requiredA, avoidableB]);
-    await expect(redundant.result).resolves.toMatchObject({
-      status: "invalid", problems: expect.arrayContaining([expect.stringContaining("grants do not match the ordered occurrences")]),
-    });
-    expect(redundant.store.tables.allocations).toHaveLength(0);
-
-    await expect(publish([avoidableB]).result).resolves.toMatchObject({ status: "published" });
+    await expect(publish([avoidableB]).result).resolves.toMatchObject({ status: "invalid" });
+    await expect(publish([requiredA, avoidableB]).result).resolves.toMatchObject({ status: "published" });
   });
+
+  it.each(["request", "release", "ordered pins", "predecessor", "another book"] as const)(
+    "refuses reuse with a different %s before allocation", async mismatch => {
+      const { source, authority, keys, approval, grant } = fixture("listed");
+      const world = memory();
+      const amended = { ...keys };
+      const expected = {
+        request: APPROVAL_MISMATCH,
+        release: "the pinned approved workbook input is unavailable",
+        "ordered pins": "the approved exact face order or question pins changed",
+        predecessor: "repeats an exercise",
+        "another book": REPEAT_APPROVAL_MISMATCH,
+      }[mismatch];
+      if (mismatch === "request") amended.requestKey = "different-request";
+      if (mismatch === "release") approval.release = { ...approval.release, version: approval.release.version + 1 };
+      if (mismatch === "ordered pins") approval.exact!.faces.pairs.reverse();
+      if (mismatch === "predecessor") {
+        const [first, other] = grant.occurrences;
+        const occurrences = [{ ...first, predecessorId: other.predecessorId, predecessorDigest: other.predecessorDigest }, other];
+        approval.repeatApproval = { digest: repeatApprovalDigest(keys.approvalId, approval.approvedBy, approval.exact!.digest, occurrences), occurrences };
+      }
+      if (mismatch === "another book") {
+        amended.childId = CHILD;
+        approval.plan = { ...approval.plan, childId: CHILD };
+        const faces = approval.exact!.faces;
+        approval.exact = { faces, digest: exactApprovalDigest(approval.plan, approval.release, faces) };
+        authority.issue = async () => ({ ...amended, id: "other-book-issue", authorizedBy: CHILD, approvalDigest: hashOf(approval), status: "authorized" });
+      }
+      await expect(publishApprovedV2Book(deps(world.store, world.files), source, amended)).resolves.toMatchObject({
+        status: "invalid", problems: expect.arrayContaining([expect.stringContaining(expected)]),
+      });
+      expect(world.store.tables.allocations).toHaveLength(0);
+      expect(world.files.files.size).toBe(0);
+    });
 
   it("still refuses pins that are not a legal ordered run", async () => {
     const { source, keys } = fixture("ordered", true);
@@ -170,7 +201,7 @@ describe("exact earlier-sheet repeat grants", () => {
     const { source, authority, keys, approval, grant } = fixture();
     const first = memory();
     const stop = new Error("synthetic pause after saving input");
-    await expect(publishApprovedV2Book(deps(first.store, first.files, { renderer: async () => { throw stop; } }), source, keys)).rejects.toBe(stop);
+    await expect(publishApprovedV2Book(deps(first.store, stopsBeforeUpload(first.files, stop)), source, keys)).rejects.toBe(stop);
     const [allocation] = first.store.tables.allocations;
     const saved = await first.files.get(allocation.inputPath);
     expect(saved).not.toBeNull();
@@ -233,7 +264,7 @@ describe("exact earlier-sheet repeat grants", () => {
     for (const occurrences of [[first], [second, first], [{ ...first, predecessorId: second.predecessorId }, second]]) {
       reseal(occurrences);
       await expect(publishApprovedV2Book(job, source, keys)).resolves.toMatchObject({ status: "invalid", problems: expect.arrayContaining([
-        expect.stringContaining("has questions that the child has not seen"),
+        expect.stringContaining("repeats an exercise"),
       ]) });
     }
     expect(world.store.tables.allocations).toHaveLength(0);

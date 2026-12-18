@@ -30,17 +30,17 @@ function areaAt(answer: Rect, rightClear: number, vertical: { top: number; botto
   };
 }
 
-export function divisionReview(mixed = false): PageTemplate<BracketPlace> {
+export function divisionReview(mixed = false, firstRow = TOP, rowGap = 0): PageTemplate<BracketPlace> {
   const { template: id, gap, quotient, remainder, workLines } = DIVISION_REVIEW;
   const workHeight = workLines * PRINT_RULES.workLine;
   const vertical = mixed ? MIXED_DIVISION_REACH : reach;
   const body = quotient.h + vertical.top + vertical.bottom + PRINTED_LINE.height + PRINTED_LINE.gap + CELL.h;
-  const pitch = (ROWS_BOTTOM - TOP - body - workHeight) / 2;
+  const pitch = (ROWS_BOTTOM - firstRow - body - workHeight) / 2;
   const rWidth = roleTextWidth("R", tokenRole("R"));
   const labelWidth = roleTextWidth("(6)", PRINTED_ROLES.number);
   const place = (side: Side, index: number): BracketPlace => {
     const x = contentLeft(side) + (index % 2) * (COLUMN_WIDTH + COLUMN_GAP);
-    const top = TOP + Math.floor(index / 2) * pitch;
+    const top = firstRow + Math.floor(index / 2) * pitch;
     const height = index < 4 ? pitch : body + workHeight;
     const qLeft = x + (mixed ? Math.max(bracket.outside + bracket.sign, fixedMathWidth("(10)") + gap) : bracket.outside + bracket.sign);
     const qTop = top + vertical.top;
@@ -66,7 +66,7 @@ export function divisionReview(mixed = false): PageTemplate<BracketPlace> {
       sign: rect(sign, bar + PRINTED_LINE.height, bracket.sign, PRINTED_LINE.gap + CELL.h),
       inside,
       line: rect(sign, bar, bracket.sign + quotient.w, PRINTED_LINE.height),
-      work: mixed ? rect(sign, top + body, bracket.sign + quotient.w, workHeight) : rect(x, top + body, COLUMN_WIDTH, height - body),
+      work: mixed ? rect(sign, top + body, bracket.sign + quotient.w, workHeight) : rect(x, top + body, COLUMN_WIDTH, height - body - (index < 4 ? rowGap : 0)),
     };
   };
   const layout = (side: Side) => ({ frame: frame(side), places: Array.from({ length: 6 }, (_, i) => place(side, i)) });

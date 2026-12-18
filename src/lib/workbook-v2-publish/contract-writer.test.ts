@@ -26,6 +26,7 @@ import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
 import { DRAWING_REGION, LINE_GRAPH_TEMPLATE } from "@/lib/workbook-v2/line-graph";
 import { waitsForTeam } from "@/lib/scan-observation";
 import { IMAGE, SCALE, answerValueOf, boxOf, payloadProblem, pngSize, writeBook } from "./contract-writer";
+import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { allocationOf } from "./input";
 import { promptOf } from "./package-copy";
 import { markPublishedPage } from "./scan.fixtures";
@@ -40,10 +41,12 @@ const tokens = Array.from({ length: 8 }, (_, i) => `contract${String(i).padStart
 let built: BuiltBook;
 let allocation: Allocation;
 beforeAll(async () => {
-  const planned = allocationOf(request(), { workbookId: WORKBOOK, qrTokens: tokens, allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT });
+  const planned = allocationOf(request({ snapshot: CONFORMANCE_SNAPSHOT }), { workbookId: WORKBOOK, qrTokens: tokens,
+    allocatedAt: "2026-11-27T02:35:00.000Z", parentId: PARENT });
   if (!planned.ok) throw new Error(planned.problems.join("\n"));
   allocation = { ...planned.candidate, parentId: PARENT, workbookNumber: 3 };
-  const result = await buildBook({ snapshot: request().snapshot, book: allocation.allocation.book }, fakeRenderer(), wholeBook(allocation.allocation.pagesPerDay));
+  const result = await buildBook({ snapshot: CONFORMANCE_SNAPSHOT, book: allocation.allocation.book }, fakeRenderer(),
+    wholeBook(allocation.allocation.pagesPerDay));
   if (result.status !== "built") throw new Error(result.problems.join("\n"));
   built = result;
 });
@@ -303,8 +306,7 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
   const fixed = (n: number) => ({ min: n, max: n });
   const base = scanConformanceRequest().snapshot as typeof import("./conformance-book.fixtures").CONFORMANCE_SNAPSHOT;
   const input = request({ snapshot: {
-    ...base, level: { id: "level-9", name: "9" },
-    topics: base.topics.map(t => ({ ...t, code: t.code.replace(/^3-/, "9-") })),
+    ...base,
     sheets: base.sheets.map(sheet => sheet.id !== "times-facts" ? sheet : {
       ...sheet,
       front: { instruction: "Draw the lines. Fill the boxes.", template: LINE_GRAPH_TEMPLATE, rows: [
