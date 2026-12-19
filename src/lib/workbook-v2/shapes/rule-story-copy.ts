@@ -7,6 +7,15 @@ interface Copy {
   second: string;
   relation: Relation;
   gap?: string;
+  valid?: (values: Record<string, string>) => boolean;
+}
+
+const positiveCounts = (...amounts: string[]) => amounts.every(amount => /^[1-9]\d*$/.test(amount));
+
+function cents(amount: string): number {
+  if (!/^\d+(?:\.\d{1,2})?$/.test(amount)) return NaN;
+  const [dollars, digits = ""] = amount.split(".");
+  return Number(dollars) * 100 + Number(digits.padEnd(2, "0"));
 }
 
 const copy: Record<string, Copy> = {
@@ -49,6 +58,22 @@ const copy: Record<string, Copy> = {
   "bakery-orders": {
     prompt: "A baker fills @a boxes with x rolls and @b extra rolls per box. The baker fills @c more boxes with x rolls and @d extra rolls per box. Write and simplify an expression for the total.",
     first: "@a(x + @b)", second: "@c(x + @d)", relation: "sum",
+  },
+  "kit-restock": {
+    prompt: "Each of @a kits starts with x clips. Remove @b clips from each kit, then add @c loose clips to the total. Use x of at least @b. Simplify an expression for the total.",
+    first: "@a(x - @b)", second: "@c", relation: "sum",
+    valid: v => positiveCounts(v["@a"], v["@b"], v["@c"]) && Number(v["@a"]) > 1,
+  },
+  "two-kit-sizes": {
+    prompt: "Each kit starts with x clips. Remove @b clips each from @a kits and add @d clips each to @c other kits. Use x of at least @b. Simplify an expression for the total.",
+    first: "@a(x - @b)", second: "@c(x + @d)", relation: "sum",
+    valid: v => positiveCounts(v["@a"], v["@b"], v["@c"], v["@d"]) && v["@a"] !== v["@c"],
+  },
+  "ribbon-kit-shares": {
+    prompt: "Two rolls each hold x m of ribbon. Cut one into @b equal pieces and the other into @c equal pieces. Each of @a kits gets one piece from each roll. Simplify an expression for the total length used.",
+    first: "@a(x/@b)", second: "@a(x/@c)", relation: "sum",
+    valid: v => [v["@a"], v["@b"], v["@c"]].every(n => positiveCounts(n) && Number(n) > 1)
+      && v["@b"] !== v["@c"] && Number(v["@a"]) <= Math.min(Number(v["@b"]), Number(v["@c"])),
   },
   "tank-shares": {
     prompt: "A bucket holds x L. Share @a buckets of water and @b extra L among @c tanks. Share @d buckets and @e extra L among @f tanks. Each set shares equally. Simplify an expression for one tank from each set combined.",
@@ -174,6 +199,21 @@ const copy: Record<string, Copy> = {
     prompt: "A hall offers two booking plans for x hours. Plan A costs $@a per hour plus $@b. Plan B costs $@c per hour plus $@d. The plans cost the same. Write an equation and find x.",
     first: "@ax + @b", second: "@cx + @d", relation: "equal",
   },
+  "skate-included-time": {
+    prompt: "A skate rental bills $@a per hour after the first @b hours. A second plan bills $@c per hour plus $@d. For a rental of x hours, with x greater than @b, write an equation for equal costs and find x.",
+    first: "@a(x - @b)", second: "@cx + @d", relation: "equal",
+    valid: v => positiveCounts(v["@b"]) && cents(v["@a"]) > cents(v["@c"])
+      && cents(v["@c"]) > 0 && cents(v["@d"]) > 0,
+  },
+  "room-included-time": {
+    prompt: "Book a room for x hours, more than both included times. Plan A bills $@a per hour beyond @b hours. Plan B bills $@c per hour beyond @d hours. Write an equation for equal costs and find x.",
+    first: "@a(x - @b)", second: "@c(x - @d)", relation: "equal",
+    valid: v => {
+      const a = cents(v["@a"]), c = cents(v["@c"]);
+      const b = Number(v["@b"]), d = Number(v["@d"]);
+      return positiveCounts(v["@b"], v["@d"]) && a > 0 && c > 0 && (a - c) * (b - d) > 0;
+    },
+  },
   "booking-time": {
     prompt: "One bike rental charges $@a per hour for x hours plus @b extra hours. Another charges $@c per hour for x hours plus @d extra hours. The costs are equal. Write an equation and find x.",
     first: "@a(x + @b)", second: "@c(x + @d)", relation: "equal",
@@ -201,13 +241,14 @@ export function ruleStoryPrompt(story: RuleStory): string | null {
   const spec = copy[story.setup];
   const values: Record<string, string> = {};
   return story.relation === spec.relation && fields(spec.first, story.first, values) && fields(spec.second, story.second, values) &&
-    (!spec.gap || fields(spec.gap, String(story.gap), values)) ? moneyForPrint(fill(spec.prompt, values)) : null;
+    (!spec.gap || fields(spec.gap, String(story.gap), values)) && (!spec.valid || spec.valid(values))
+    ? moneyForPrint(fill(spec.prompt, values)) : null;
 }
 
 export function readRuleStoryPrompt(prompt: string): RuleStory | null {
   for (const [setup, spec] of Object.entries(copy)) {
     const values: Record<string, string> = {};
-    if (fields(spec.prompt, moneyForReadback(prompt), values)) return {
+    if (fields(spec.prompt, moneyForReadback(prompt), values) && (!spec.valid || spec.valid(values))) return {
       setup, first: fill(spec.first, values), second: fill(spec.second, values), relation: spec.relation,
       ...(spec.gap && { gap: Number(fill(spec.gap, values)) }),
     };
