@@ -51,8 +51,36 @@ export function printedAnswerGaps(model: PageModel, printed: PrintedFace) {
   });
 }
 
+function checkPartialProductRows(model: PageModel, items: RuleFace["items"], report: Report) {
+  if (model.topicCode !== "6-1") return;
+  const started = model.regions.some(region => region.role === "example");
+  for (const item of items) {
+    if (item.shape !== "mul.column-two-digit" || item.face.kind !== "column") continue;
+    const question = model.regions.find(region => region.item === item.id && region.role === "question");
+    const answer = model.regions.find(region => region.item === item.id && region.role === "answer");
+    const guides = (question?.ink ?? []).filter(mark => mark.kind === "fill" && mark.rect.w === question?.rect.w)
+      .sort((a, b) => a.rect.y - b.rect.y);
+    const [operands, ones, tens] = guides;
+    if (!question || !operands || !ones || !tens || !answer || ones.rect.y - operands.rect.y < 16 ||
+        tens.rect.y - ones.rect.y < 16 ||
+        (answer.rect.y <= tens.rect.y + tens.rect.h && answer.rect.x <= tens.rect.x + tens.rect.w) ||
+        guides.some(guide => Math.abs(guide.rect.x - question.rect.x) > 0.01)) {
+      report("R6", "column-partial-product-rows", "Both partial-product lines must align below the operands and clear the boxed answer", item.number);
+      continue;
+    }
+    const cue = question.ink.flatMap(mark => mark.kind === "text" && mark.rect.y >= operands.rect.y &&
+      mark.rect.y + mark.rect.h <= ones.rect.y ? [mark.text] : []).join("");
+    const expected = String(Number(item.face.top) * Number(item.face.bottom.at(-1)));
+    if (started ? cue !== expected : cue !== "") {
+      report("R6", "column-partial-product-cue", started ? "The first line must show the ones partial product" :
+        "Independent practice leaves both partial products for the child", item.number);
+    }
+  }
+}
+
 export function checkLayout(face: RuleFace, report: Report) {
   const { model, items, printed } = face;
+  checkPartialProductRows(model, items, report);
   const shapes = new Set(items.map(item => item.face.kind));
   const slots = model.regions.filter(region => region.role === "slot");
   const rowTops = new Set(slots.map(slot => slot.rect.y));
