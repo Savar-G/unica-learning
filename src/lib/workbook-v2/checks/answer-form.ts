@@ -1,6 +1,13 @@
 import { isDiscriminantAnswer } from "../discriminant";
 import { answerPartProblem, canonicalPartOrder } from "../answer-kinds";
-import type { Answer, AnswerKind } from "../contract";
+import type { Answer, AnswerKind, StoredAnswerKind } from "../contract";
+
+export function storedAnswerProblem(answer: Answer, kind: StoredAnswerKind, shape: string): string | null {
+  if (shape !== "word.linear-model") return answerProblem(answer, kind);
+  return kind === "simplified-expression"
+    ? answerProblem(answer, "linear-model")
+    : "a linear model must use the algebra answer category";
+}
 
 export function answerProblem(answer: Answer, kind: AnswerKind): string | null {
   const { parts, ...more } = answer;

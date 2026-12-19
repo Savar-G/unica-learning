@@ -23,7 +23,7 @@ import { GATE_OUTCOMES } from "@/lib/workbook-run-gates";
 import { REFERENCE_RECORD_KINDS, TRANSCRIPT_STATUSES } from "@/lib/reference-record/import";
 import { TOPIC_METHOD_STATUSES } from "@/lib/reference-method/types";
 import { LEARNING_EVENT_ASSISTANCE } from "@/lib/learning-events";
-import { ANSWER_KINDS } from "@/lib/workbook-v2/contract";
+import { STORED_ANSWER_KINDS } from "@/lib/workbook-v2/contract";
 import { TIME_LOG_READING_STATES, WORKBOOK_GENERATORS } from "@/lib/workbook-v2-publish/types";
 import { BANK_ITEM_STATUSES, BANK_LEVEL_STATUSES, BANK_SHEET_KINDS, REVIEW_DECISIONS, REVIEW_KINDS, SHEET_COMMENT_SIDES, SNAPSHOT_ITEM_KINDS, SNAPSHOT_SCOPES } from "@/lib/workbook-v2-bank/types";
 import { PACE_CHOICES } from "@/lib/workbook-v2/assemble/pace-choice";
@@ -74,7 +74,7 @@ const LISTS: { name: string; list: readonly string[]; table: string; column: str
   { name: "AI_FEATURES", list: AI_FEATURES, table: "ai_usage_events", column: "feature" },
   { name: "WORKBOOK_GENERATORS", list: WORKBOOK_GENERATORS, table: "workbooks", column: "generator" },
   { name: "TIME_LOG_READING_STATES", list: TIME_LOG_READING_STATES, table: "workbook_time_logs", column: "reading_state" },
-  { name: "ANSWER_KINDS", list: ANSWER_KINDS, table: "workbook_item_answers", column: "answer_kind" },
+  { name: "STORED_ANSWER_KINDS", list: STORED_ANSWER_KINDS, table: "workbook_item_answers", column: "answer_kind" },
   { name: "LEARNING_EVENT_ASSISTANCE", list: LEARNING_EVENT_ASSISTANCE, table: "learning_events", column: "assistance" },
   { name: "BANK_LEVEL_STATUSES", list: BANK_LEVEL_STATUSES, table: "bank_levels", column: "status" },
   ...(["bank_topics", "bank_sheets", "bank_questions", "bank_scenarios", "bank_region_packs"] as const).map((table) => ({ name: "BANK_ITEM_STATUSES", list: BANK_ITEM_STATUSES, table, column: "status" })),

@@ -13,7 +13,7 @@ import {
   type QuestionPackage,
   type WorkbookQuestionRef,
 } from "@/lib/question-package";
-import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
+import { BRACKET_SIGN, faceTokenText, tokenText, writtenFraction, type AnswerKind, type StoredAnswerKind, type BookItem, type Face, type FaceToken } from "@/lib/workbook-v2/contract";
 import type { Expr } from "@/lib/workbook-v2/themes/solver";
 import { FRACTION_STANDARD, upgradedFractionPackage } from "./fraction-copy";
 
@@ -39,12 +39,14 @@ function standardOf(shape: string): string {
   return "3.5";
 }
 
-export function answerKindOf(item: BookItem): AnswerKind {
+export function answerKindOf(item: BookItem): StoredAnswerKind {
   if (isDiscriminantAnswer(item.answer.parts)) return "solution-kind";
-  if (item.answer.parts[0]?.kind === "linear-model") return "linear-model";
+  if (item.shape === "word.linear-model") return "simplified-expression";
   if (item.shape === "frac.add-guided" || item.shape === "frac.add-both-guided") return "fraction";
   const kinds = [...new Set(item.answer.parts.map((p) => p.kind))];
-  if (kinds.length !== 1) throw new Error(`question ${item.id}: its answer parts have ${kinds.length} kinds`);
+  if (kinds.length !== 1 || kinds[0] === "linear-model") {
+    throw new Error(`question ${item.id}: its answer parts have no single stored answer kind`);
+  }
   return kinds[0];
 }
 

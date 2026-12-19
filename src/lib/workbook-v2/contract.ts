@@ -9,7 +9,9 @@ export const ENGINE_VERSION = "2.0.0-s32";
 
 export type Side = "front" | "back";
 
-export const ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots", "linear-model"] as const;
+export const STORED_ANSWER_KINDS = ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"] as const;
+export type StoredAnswerKind = (typeof STORED_ANSWER_KINDS)[number];
+export const ANSWER_KINDS = [...STORED_ANSWER_KINDS, "linear-model"] as const;
 export type AnswerKind = (typeof ANSWER_KINDS)[number];
 
 export interface AnswerPart {
