@@ -191,6 +191,7 @@ export const PRINT_RULES = {
   maxAnswerColumns: 2,
   maxInstructionCharacters: 80,
   maxTitleCharacters: 44,
+  maxLevelEightTitleCharacters: 58,
 } as const;
 
 export const ROUND_CORNERS: Readonly<Partial<Record<RegionRole, number>>> = { note: PRINT_RULES.note.radius, example: PRINT_RULES.example.radius, answer: PRINT_RULES.answer.radius };
@@ -380,5 +381,5 @@ export function timeLogCapture(place: TimeLogPlace, id: string): Capture {
 export interface ScanLayoutId { version: ScanLayoutVersion; side: Side }
 
 // External (Typst / bundled fonts): Typst silently renders missing glyphs as empty .notdef boxes with no warning, so allowlist printable characters.
-const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②←→]*$/;
+const PRINTABLE = /^[ -~×÷·–‘’“”°²½¼¾①②←→]*$/;
 export const isPrintable = (text: string): boolean => PRINTABLE.test(text);

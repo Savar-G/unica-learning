@@ -16,8 +16,11 @@ export function workedEquationPrint(
   const [variable, equals] = expression ? [undefined, answerLine[0]] : answerLine;
   const labelMark = label?.ink[0];
   const written = prompt?.kind === "math" && expression ? notationText(prompt.notation) : prompt?.kind === "text" ? prompt.text : null;
-  if (!area || !labelMark || !work || !prompt || written === null || equals?.kind !== "text" || equals.text !== "=" ||
-      answerLine.length !== (expression ? 1 : 2) || (!expression && (variable?.kind !== "text" || variable.text !== "x")) ||
+  const separateAnswer = expression && page.leftAnchored;
+  const usesEquals = equals?.kind === "text" && equals.text === "=";
+  const expectedMarks = separateAnswer ? 0 : expression ? 1 : 2;
+  if (!area || !labelMark || !work || !prompt || written === null || (!separateAnswer && !usesEquals) ||
+      answerLine.length !== expectedMarks || (!expression && (variable?.kind !== "text" || variable.text !== "x")) ||
       written + (expression ? "=" : ", x=") !== faceText(item.face)) {
     tell(`question ${item.number} must print its full prompt above the answer line`);
     return;
@@ -25,10 +28,10 @@ export function workedEquationPrint(
   if ([labelMark, prompt, ...answerLine].some(mark => !("role" in mark) || mark.role !== PRINTED_ROLES.tokens) ||
       right(labelMark.rect) + WORKSHEET_MATH_GAP > prompt.rect.x + EPSILON ||
       (page.leftAnchored ? !matchesEquationLabelGap(labelMark.rect, prompt.rect.x) : !near(right(prompt.rect), right(question.rect) - WORKSHEET_MATH_GAP)) ||
-      !near(right(equals.rect) + worksheetAnswerGap("="), area.answer.x) ||
-      !near(worksheetMathBaseline(equals.rect), area.answer.y + area.answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE) ||
-      (variable && (!near(right(variable.rect) + WORKSHEET_MATH_GAP, equals.rect.x) ||
-        !near(worksheetMathBaseline(variable.rect), worksheetMathBaseline(equals.rect))))) {
+      (equals && (!near(right(equals.rect) + worksheetAnswerGap("="), area.answer.x) ||
+        !near(worksheetMathBaseline(equals.rect), area.answer.y + area.answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE) ||
+        (variable && (!near(right(variable.rect) + WORKSHEET_MATH_GAP, equals.rect.x) ||
+          !near(worksheetMathBaseline(variable.rect), worksheetMathBaseline(equals.rect))))))) {
     tell(`question ${item.number} must align its prompt and keep the four-point gap before the answer box`);
   }
   if (bottom(prompt.rect) > area.reach.y + EPSILON || work.rect.y < bottom(area.reach) - EPSILON ||

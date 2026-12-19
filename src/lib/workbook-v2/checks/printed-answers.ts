@@ -80,6 +80,9 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
   if (template && (isWorkingMath(template) || template === WORKING_MIXED) && rows.length === 2 && rows[1] === "=□") {
     return [printedRows(ink, blanks, " ")[0] + rows[1]];
   }
+  if (template && isWorkedPolynomial(template) && face.kind === "equation" && rows.length === 2 && rows[1] === BLANK) {
+    return [`${rows[0]}=${BLANK}`];
+  }
   if ((!template || isWorkedPolynomial(template)) && face.kind === "equation" && rows.length === 2 && rows[1] === `=${BLANK}`) return [rows.join("")];
   return rows;
 }

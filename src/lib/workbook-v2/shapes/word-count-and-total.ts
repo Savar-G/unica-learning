@@ -57,23 +57,33 @@ function key({ first, second }: Story, values: readonly number[]): Answer {
 const answer = (question: Story) => key(question, counts(question)!);
 const capitalized = (value: string) => value[0].toUpperCase() + value.slice(1);
 
+const weightOpenings = new Map([
+  ["riveting kit", "In the riveting kit"],
+  ["coat rack tray", "In the tray by the coat rack"],
+  ["supply bin", "In the supply bin"],
+]);
+const weightSettings = new Map([...weightOpenings].map(([setting, opening]) => [opening, setting]));
+
 function face(story: Story): FieldsFace {
   const { setting, first, second, count, total } = story;
   const shownFirst = capitalized(first);
   const prompt = "firstWeight" in story
-    ? `At the ${setting}, ${count} items weigh ${total} g altogether. ${shownFirst} weigh ${story.firstWeight} g each and ${second} weigh ${story.secondWeight} g each. How many of each are there?`
+    ? `${weightOpenings.get(setting) ?? `At the ${setting}`}, ${count} items weigh ${total} g altogether. ${shownFirst} weigh ${story.firstWeight} g each and ${second} weigh ${story.secondWeight} g each. How many of each are there?`
     : `At the ${setting}, ${count} items were sold for $${total} altogether. ${shownFirst} cost $${story.firstPrice} each and ${second} cost $${story.secondPrice} each. How many of each were sold?`;
   return { kind: "fields", prompt, rows: [first, second].map((label, i) => ({ label: capitalized(label), blank: names[i] })) };
 }
 
 const prices = /^At the ([a-z ]+), ([1-9]\d?) items were sold for \$([1-9]\d{0,3}) altogether\. ([A-Z][a-z ]+) cost \$([1-9]\d?) each and ([a-z ]+) cost \$([1-9]\d?) each\. How many of each were sold\?$/;
-const weights = /^At the ([a-z ]+), ([1-9]\d?) items weigh ([1-9]\d{0,3}) g altogether\. ([A-Z][a-z ]+) weigh ([1-9]\d?) g each and ([a-z ]+) weigh ([1-9]\d?) g each\. How many of each are there\?$/;
+const weights = /^((?:At|In) the [a-z ]+), ([1-9]\d?) items weigh ([1-9]\d{0,3}) g altogether\. ([A-Z][a-z ]+) weigh ([1-9]\d?) g each and ([a-z ]+) weigh ([1-9]\d?) g each\. How many of each are there\?$/;
 
 function solveAgain([prompt = "", ...answers]: readonly string[]) {
   const weight = weights.exec(prompt);
   const match = weight ?? prices.exec(prompt);
   if (!match) return null;
-  const [, setting, countText, totalText, printedFirst, a, second, b] = match;
+  const [, opening, countText, totalText, printedFirst, a, second, b] = match;
+  const setting = weight
+    ? weightSettings.get(opening) ?? (opening.startsWith("At the ") ? opening.slice(7) : "")
+    : opening;
   const first = printedFirst.toLowerCase();
   if (answers.length !== 2 || answers[0] !== printedFirst + "□" || answers[1] !== capitalized(second) + "□" ||
       !location.test(setting) || setting.length > 32 || !itemName.test(first) || first.length > 24 ||

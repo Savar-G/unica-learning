@@ -73,7 +73,7 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
     ? { kind: "math", role: PRINTED_ROLES.tokens, notation: prompt.notation, align: place.leftAnchored ? "left" : "right",
       rect: rect(x, slot.y, worksheetMathWidth(equation), POLYNOMIAL_NOTATION_HEIGHT) }
     : worksheetMathText(equation, x, slot.y + EQUATION_BASELINE);
-  const ink = [equationInk,
+  const ink = expression && place.leftAnchored ? [equationInk] : [equationInk,
     ...(expression ? [] : [worksheetMathText("x", equalsLeft - WORKSHEET_MATH_GAP - worksheetMathWidth("x"), axis)]),
     worksheetMathText("=", equalsLeft, axis),
   ];

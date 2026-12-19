@@ -1,4 +1,5 @@
 import { lcm } from "../shapes/fraction";
+import { polynomialIdentity } from "../shapes/polynomial-identity";
 import { evaluateExpression } from "../shapes/rational-expression";
 import type { FieldReader } from "./fields";
 
@@ -14,7 +15,10 @@ function trueEquation(equation: string): boolean {
   const terms = equation.replaceAll("−", "-").split(" = ");
   if (terms.length < 2 || terms.length > 6) return false;
   const [first, ...rest] = terms.map(term => evaluateExpression(term));
-  return first !== null && rest.every(term => term?.top === first.top && term.bottom === first.bottom);
+  if (first !== null && rest.every(term => term?.top === first.top && term.bottom === first.bottom)) return true;
+  if (terms.length !== 2) return false;
+  const expansion = polynomialIdentity.solveAgain([`${terms[0]}=□`]);
+  return expansion?.answer.parts[0]?.value === terms[1].replaceAll(" ", "");
 }
 
 export function readAuthoredExample(r: FieldReader, location: string, raw: unknown): AuthoredExample | null {
