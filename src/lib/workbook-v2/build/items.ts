@@ -1,7 +1,7 @@
 import type { BookItem, Side } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { practicePrompt, similarPracticePrompts } from "../checks/practice-quality";
-import { practiceCopiesSolution, practiceVariety } from "../checks/practice-variety";
+import { practiceCopiesSolution, practiceVariety, varietyPrompt } from "../checks/practice-variety";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
@@ -276,7 +276,7 @@ function variedTableSide(sheet: SnapshotSheet, side: Side, items: readonly BookI
       const key = keyOf(shape, question);
       if (used.has(key)) return [];
       const face = shape.face(question);
-      return practiceCopiesSolution(face, sheet[side].authoredExample) ? [] : [{ question, key, prompt: practicePrompt(face) }];
+      return practiceCopiesSolution(face, sheet[side].authoredExample) ? [] : [{ question, key, prompt: varietyPrompt(face) }];
     });
     const start = available.length ? pick(asked.seedOf(0, 3), available.length) : 0;
     const choices = [...available.slice(start), ...available.slice(0, start)];
@@ -284,12 +284,12 @@ function variedTableSide(sheet: SnapshotSheet, side: Side, items: readonly BookI
     choices.sort((a, b) => compareRank(recency(a.key) ?? -1, recency(b.key) ?? -1));
     return Array.from({ length: row.items }, () => ({ shape, choices, output }));
   });
-  const prompts: string[] = [];
+  const prompts: (string | string[])[] = [];
   let remaining = 12_000;
   function fill(index: number, repeatsLeft: number): RowItem[] | null {
     if (index === slots.length) {
       const sideRows = sideItems(sheet.id, side, rows, last, sheet[side].rowOrder);
-      return practiceVariety(sideRows.map(({ face }) => practicePrompt(face))).length === 0 ? sideRows : null;
+      return practiceVariety(sideRows.map(({ face }) => varietyPrompt(face))).length === 0 ? sideRows : null;
     }
     const { shape, choices, output } = slots[index];
     for (const { question, key, prompt } of choices) {
@@ -325,7 +325,7 @@ export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: numbe
 
   const allPairProblems = (given: readonly BookItem[], side: Side): number => {
     const faces = given.filter(item => item.side === side).map(item => item.face);
-    return practiceVariety(faces.map(practicePrompt)).length +
+    return practiceVariety(faces.map(varietyPrompt)).length +
       faces.filter(face => practiceCopiesSolution(face, sheet[side].authoredExample)).length;
   };
   const repetitions = (items: readonly BookItem[]) => SIDES.reduce((sum, side) => {

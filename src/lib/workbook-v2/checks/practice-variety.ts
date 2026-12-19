@@ -35,15 +35,27 @@ export interface VarietyFinding {
   questions: number[];
 }
 
-export function practiceVariety(prompts: readonly string[]): VarietyFinding[] {
-  const rows = prompts.map(describe);
+export function varietyPrompt(face: Face): string | string[] {
+  return face.kind === "fields" ? [face.prompt, ...face.rows.map(row => row.label)] : practicePrompt(face);
+}
+
+function nearDuplicate(a: ReturnType<typeof describe>, b: ReturnType<typeof describe>) {
+  return a.syntax === b.syntax && a.values.length === b.values.length && a.values.length >= 2 &&
+    a.values.filter(({ key }, i) => key !== b.values[i].key).length <= 1;
+}
+
+export function practiceVariety(prompts: readonly (string | string[])[]): VarietyFinding[] {
+  const rows = prompts.map(prompt => ({
+    ...describe(typeof prompt === "string" ? prompt : prompt.join(" ")),
+    fields: typeof prompt === "string" ? [] : prompt.slice(1).map(describe),
+  }));
   const findings: VarietyFinding[] = [];
   for (const [i, a] of rows.entries()) {
     for (let j = i + 1; j < rows.length; j++) {
       const b = rows[j];
       const questions = [i + 1, j + 1];
-      if (a.prompt === b.prompt || (a.syntax === b.syntax && a.values.length === b.values.length &&
-          a.values.length >= 2 && a.values.filter(({ key }, k) => key !== b.values[k].key).length <= 1)) {
+      if (a.prompt === b.prompt || nearDuplicate(a, b) ||
+          a.fields.some((field, k) => b.fields[k] && nearDuplicate(field, b.fields[k]))) {
         findings.push({ rule: "near-duplicate", questions });
       }
       if (a.values.some(x => b.values.some(y => x.key === y.key && x.raw !== y.raw))) {
@@ -87,15 +99,15 @@ export function practiceCopiesSolution(face: Face, example?: AuthoredExample): b
   return forms.some(form => {
     const comparable = comparableExpression(form);
     return chains.some(([question, answer]) => {
-      if (form.includes(" = ")) return comparable === comparableExpression(`${question} = ${answer}`);
       if (form.startsWith("At ") && example.at) {
         const given = Object.entries(example.at).map(([letter, value]) => `${letter} = ${value}`).join(", ");
         const variableOrder = (text: string) => {
-          const names = [...new Set(text.match(/[a-z]/g))];
-          return comparableExpression(text.replace(/[a-z]/g, letter => String.fromCharCode(97 + names.indexOf(letter))));
+          const names = [...new Set(text.match(/\b[a-z]\b/g))];
+          return comparableExpression(text.replace(/\b[a-z]\b/g, letter => String.fromCharCode(97 + names.indexOf(letter))));
         };
         return variableOrder(form) === variableOrder(`At ${given}, ${question}`);
       }
+      if (form.includes(" = ")) return comparable === comparableExpression(`${question} = ${answer}`);
       return comparable === comparableExpression(question);
     });
   });

@@ -1,5 +1,5 @@
 import { withTrueMinus } from "../layout/true-minus";
-import { practiceCopiesSolution, practiceVariety } from "../checks/practice-variety";
+import { practiceCopiesSolution, practiceVariety, varietyPrompt } from "../checks/practice-variety";
 import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
@@ -11,7 +11,7 @@ import { physicalPageNumber } from "../assemble/physical-schedule";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
-import { practiceProblems, practicePrompt } from "../checks/practice-quality";
+import { practiceProblems } from "../checks/practice-quality";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
@@ -176,7 +176,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
       const current = items.filter(item => item.side === side);
       const copied = current.find(item => practiceCopiesSolution(item.face, sheet[side].authoredExample));
       if (copied) return stop([`Sheet "${sheet.id}", ${side}, question ${copied.number}: repeats its worked Solution.`]);
-      const findings = practiceVariety(current.map(item => practicePrompt(item.face)));
+      const findings = practiceVariety(current.map(item => varietyPrompt(item.face)));
       if (findings.length) return stop(findings.map(({ rule, questions }) =>
         `Sheet "${sheet.id}", ${side}, questions ${questions.join(", ")}: ${rule}.`));
     }
