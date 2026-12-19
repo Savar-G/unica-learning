@@ -69,8 +69,9 @@ function structureKey(op: string, left: string, right: string): string {
   return `${op}(${children.join(",")})`;
 }
 
-function formulaStructure(raw: string): string | undefined {
-  const text = normalizeMath(raw.replace(/\b[a-z]\b/g, "1"))
+function formulaStructure(raw: string, named: (index: number) => string = () => "#"): string | undefined {
+  const leaf = /\d/.test(raw) ? () => "#" : named;
+  const text = normalizeMath(raw.replace(/\b[a-z]\b/g, key => String(key.charCodeAt(0) - 96)))
     .replace(/\s*([+×÷-])\s*/g, " $1 ").replace(/\(\s+/g, "(").replace(/\s+\)/g, ")");
   const tokens = expressionTokens(text);
   if (!tokens) return undefined;
@@ -86,9 +87,41 @@ function formulaStructure(raw: string): string | undefined {
     }
     const split = additive >= 0 ? additive : multiplicative;
     if (split >= 0) return structureKey(tokens![split], read(start, split), read(split + 1, end));
-    return tokens![start] === "(" && tokens![end - 1] === ")" ? read(start + 1, end - 1) : "#";
+    if (tokens![start] === "(" && tokens![end - 1] === ")") return read(start + 1, end - 1);
+    return /^\d+$/.test(tokens![start]) ? leaf(Number(tokens![start]) - 1) : "#";
   }
   return read(0, tokens.length);
+}
+
+const MEASURE_UNITS = new Set(["l", "ml", "m", "cm", "mm", "km", "kg", "g", "h", "min", "litre", "litres", "liter", "liters", "metre", "metres", "meter", "meters"]);
+const PART_WORDS = new Set(["of", "full"]);
+const wordAfter = (tokens: readonly { kind: string; pieces: readonly string[] }[], at: number) =>
+  tokens.slice(at + 1).find(token => token.kind === "word")?.pieces.join("").toLowerCase().replace(/[.,;:?!]+$/, "");
+
+function quantityRoles(question: Record<string, unknown>, operands: readonly unknown[]): string[] | undefined {
+  if (!Array.isArray(question.tokens)) return undefined;
+  const tokens = question.tokens.filter(isRecord).map(token => ({
+    kind: String(token.kind), pieces: Array.isArray(token.pieces) ? token.pieces.map(String) : [],
+  }));
+  const used = new Set<number>();
+  const roles = operands.map(operand => {
+    const at = tokens.findIndex((token, i) => !used.has(i) && token.kind === "math" && token.pieces.join("") === String(operand));
+    if (at < 0) return undefined;
+    used.add(at);
+    const next = wordAfter(tokens, at);
+    if (next !== undefined && MEASURE_UNITS.has(next)) return "measure";
+    if (/^\d+$/.test(String(operand))) return next === "of" ? "part" : "count";
+    return next === undefined || PART_WORDS.has(next) || !MEASURE_UNITS.has(next) ? "part" : "measure";
+  });
+  return roles.every(role => role !== undefined) ? roles as string[] : undefined;
+}
+
+function askedRole(question: Record<string, unknown>): string {
+  const text = Array.isArray(question.tokens)
+    ? question.tokens.filter(isRecord).map(token => Array.isArray(token.pieces) ? token.pieces.join("") : "").join(" ") : "";
+  const asked = (text.split(/(?<=[.!])\s+/).filter(sentence => sentence.includes("?")).at(-1) ?? text).toLowerCase();
+  if (/\bwhat fraction\b/.test(asked)) return "part";
+  return /\bhow many\b/.test(asked) ? "count" : "measure";
 }
 
 function treeStructure(node: Record<string, unknown>): string {
@@ -96,9 +129,19 @@ function treeStructure(node: Record<string, unknown>): string {
   return structureKey(node.op, treeStructure(node.left), treeStructure(node.right));
 }
 
-export function storyStructure(item: BookItem): string | undefined {
+export function storyArithmetic(item: BookItem): string | undefined {
   const solver = solverOf(item);
   if (!solver) return undefined;
   if (isRecord(solver.rational) && typeof solver.rational.formula === "string") return formulaStructure(solver.rational.formula);
   return treeStructure(solver);
+}
+
+export function storyStructure(item: BookItem): string | undefined {
+  const solver = solverOf(item);
+  const arithmetic = storyArithmetic(item);
+  if (!solver || !arithmetic || !isRecord(item.question) || !isRecord(solver.rational) ||
+      typeof solver.rational.formula !== "string" || !Array.isArray(solver.rational.operands)) return arithmetic;
+  const roles = quantityRoles(item.question, solver.rational.operands);
+  const tree = roles && formulaStructure(solver.rational.formula, index => roles[index] ?? "#");
+  return tree ? `${tree}→${askedRole(item.question)}` : arithmetic;
 }

@@ -2,6 +2,7 @@ import { expect, it } from "vitest";
 import { mathToken, type BookItem, type PageModel, type Region } from "../../contract";
 import { PRINTED_ROLES } from "../../type-roles";
 import { auditLevelSix, assertLevelSixRules, type RuleFace } from "./index";
+import { storyArithmetic, storyStructure } from "./exercise-math";
 import { printedAnswerGaps } from "./print";
 
 const item = (number: number, text: string, answer = "5/6"): BookItem => ({
@@ -482,4 +483,21 @@ it("needs separate partial-product lines under two-digit column multiplication",
   const rows = (regions: Region[]) => questionRows(regions, column.face);
   expect(rows(started)).toEqual(rows(regionsOf(plain)));
   expect(rows(beside)).toEqual(rows(regionsOf(plain)));
+});
+
+it("compares story structure by quantity roles and the question asked, not arithmetic alone", () => {
+  const story = (formula: string, operands: string[], text: string): BookItem => ({
+    ...item(1, ""),
+    question: { solver: { rational: { formula, operands, answer: "fraction" } }, tokens: text.split(/(\d+ \d+\/\d+|\d+\/\d+|\d+)/)
+      .flatMap((part, i) => i % 2 ? [{ kind: "math", pieces: [part] }] : part.split(" ").filter(Boolean).map(word => ({ kind: "word", pieces: [word] }))) },
+  });
+  const stock = story("a + b - c", ["3 1/2", "1 1/5", "2 1/4"], "Ken has 3 1/2 L of milk. He adds 1 1/5 L and uses 2 1/4 L. How much milk is left?");
+  const sameRoles = story("a + b - c", ["4 2/15", "1 8/15", "2 4/15"], "Ruth has 4 2/15 L of stock, adds 1 8/15 L and uses 2 4/15 L. How much stock is left?");
+  const boxes = story("a + b - c", ["4", "3/8", "1"], "Nia has 4 full boxes and 3/8 of a box. She gives away 1 box. How many boxfuls are left?");
+  const refill = story("a - b + c", ["3 1/2", "2 1/4", "1 1/5"], "Ken has 3 1/2 L of milk. He uses 2 1/4 L and adds 1 1/5 L. How much milk does Ken have now?");
+  expect(storyStructure(stock)).toBe("-(+(measure,measure),measure)→measure");
+  expect(storyStructure(sameRoles)).toBe(storyStructure(stock));
+  expect(storyArithmetic(boxes)).toBe(storyArithmetic(stock));
+  expect(storyStructure(boxes)).toBe("-(+(count,part),count)→count");
+  expect(storyStructure(refill)).toBe("+(-(measure,measure),measure)→measure");
 });

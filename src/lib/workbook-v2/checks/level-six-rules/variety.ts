@@ -1,6 +1,6 @@
 import type { BookItem } from "../../contract";
 import { closePairSlots } from "./close-pair-calibration";
-import { bracketGroups, storyStructure } from "./exercise-math";
+import { bracketGroups, storyArithmetic, storyStructure } from "./exercise-math";
 import { arithmeticRun, magnitude, normalizeMath, numbers, readableFace, valueKey } from "./numbers";
 import type { Report } from "./types";
 
@@ -197,7 +197,7 @@ export function checkVariety(items: readonly BookItem[], report: Report, require
       if (previous !== undefined) report("R1", "reused-story-template", `Same story stem as Q${previous}`, n);
       stems.set(key, n);
       const math = storyStructure(item);
-      if (math && math !== requiredStoryStructure) {
+      if (math && storyArithmetic(item) !== requiredStoryStructure) {
         const earlier = storyStructures.get(math);
         if (earlier !== undefined) report("R1", "reused-story-structure", `Same story structure as Q${earlier}: ${math}`, n);
         else storyStructures.set(math, n);
