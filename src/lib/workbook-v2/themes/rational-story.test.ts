@@ -136,6 +136,36 @@ describe("fixed rational stories", () => {
     expect(matchAnswer("-1 3/8 litres", part)?.result).toBe("wrong");
   });
 
+  it("prints an explicit plus on a signed rise, solves with the plain value and marks the sign", () => {
+    const draft = structuredClone(snapshot);
+    draft.questions[0].solver.rational = { formula: "a ÷ b × c", operands: ["+20", "5", "2"], answer: "signed-fraction" };
+    draft.questions[0].phrasings = [
+      phrasing("start", "A balloon's height changes by [a] m over [b] minutes at a steady rate. Find the signed change in [c] minutes."),
+      phrasing("share", "Over [b] minutes the height changes by [a] m at a steady rate. Find the signed change in [c] minutes."),
+    ];
+    const plan = planBook({ snapshot: draft, book: practice });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const items = plan.items.filter(item => item.answer.parts[0].value === "8");
+    expect(items).toHaveLength(2);
+    for (const item of items) {
+      const regions = plan.pages.find(page => page.side === item.side)!.regions.filter(region => region.item === item.id);
+      expect(storyAnswerProblem(item, regions)).toBeNull();
+      const flow = structuredClone(regions).flatMap(region => region.ink).find(ink => ink.kind === "flow")!;
+      expect(flow.tokens.some(token => token.pieces.join("") === "+20")).toBe(true);
+      const [part] = item.answer.parts;
+      for (const right of ["8", "+8", "8 litres", "+8 litres"]) expect(matchAnswer(right, part)?.result).toBe("right");
+      for (const wrong of ["-8", "−8", "9", "4"]) expect(matchAnswer(wrong, part)?.result).toBe("wrong");
+      const unsigned = structuredClone(regions);
+      const ink = unsigned.flatMap(region => region.ink).find(ink => ink.kind === "flow")!;
+      const index = ink.tokens.findIndex(token => token.pieces.join("") === "+20");
+      ink.tokens[index] = { kind: "math", pieces: ["20"] };
+      expect(storyAnswerProblem(item, unsigned)).toMatch(/printed on the page disagree/);
+    }
+    const unsignedAnswer = structuredClone(draft);
+    unsignedAnswer.questions[0].solver.rational.answer = "fraction";
+    expect(validateSnapshot(unsignedAnswer).ok).toBe(false);
+  });
+
   it("rejects a missing operand or a nonterminating decimal key during admission", () => {
     const draft = structuredClone(snapshot);
     draft.questions[0].phrasings[0].tokens.splice(2, 1);

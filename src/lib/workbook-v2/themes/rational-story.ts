@@ -15,7 +15,7 @@ export const rationalSlot = (name: string): number => /^(?:magnitude-)?[a-d]$/.t
 
 export function isRationalOperand(value: unknown): value is string {
   if (typeof value !== "string") return false;
-  const magnitude = value.startsWith("-") ? value.slice(1) : value;
+  const magnitude = /^[-+]/.test(value) ? value.slice(1) : value;
   return (decimalLiteral.test(magnitude) || wholeLiteral.test(magnitude) || fractionLiteral.test(magnitude))
     && expressionTokens(magnitude) !== null;
 }
@@ -26,7 +26,7 @@ export function rationalExpression(formula: string, operands: readonly string[])
   const used = [...new Set(formula.match(letter))].join("");
   if (operands.length < 2 || operands.length > 4 || used !== LETTERS.slice(0, operands.length)) return null;
   return formula.replace(letter, name => {
-    const operand = operands[LETTERS.indexOf(name)];
+    const operand = operands[LETTERS.indexOf(name)].replace(/^\+/, "");
     return operand.startsWith("-") ? `(${operand})` : operand;
   });
 }
@@ -36,7 +36,7 @@ export function readRationalStory(raw: unknown): RationalStory | null {
   const { formula, operands, answer } = raw.rational;
   if (Object.keys(raw.rational).length !== 3 || typeof formula !== "string" || !Array.isArray(operands)
     || !operands.every(isRationalOperand) || (answer !== "fraction" && answer !== "decimal" && answer !== "signed-fraction")) return null;
-  if (answer !== "signed-fraction" && operands.some(value => value.startsWith("-"))) return null;
+  if (answer !== "signed-fraction" && operands.some(value => /^[-+]/.test(value))) return null;
   return rationalExpression(formula, operands) === null ? null : { rational: { formula, operands: [...operands], answer } };
 }
 
