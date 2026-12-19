@@ -33,6 +33,46 @@ RULING_DIRECTIONS = {
     **dict.fromkeys((230, 238), "Simplify each product or power."),
     **dict.fromkeys((250, 256, 258), "Expand or divide as shown. Simplify each answer."),
 }
+PRACTICE_DIRECTIONS = {
+    "alg.collect-terms": r"collect like terms|clear the denominators, then simplify",
+    "alg.column-binomial": r"collect like terms",
+    "alg.divide-monomials": r"divide|cancel matching|reduce coefficients",
+    "alg.multiply-monomials": r"multiply|group matching letters|combine matching variables|simplify each product",
+    "alg.power-monomials": r"power|raise the coefficient|raise the signed fraction",
+    "alg.substitute-exact": r"put the given value in brackets|work out each answer",
+    "eq.linear-exact": r"solve for x|work out each answer",
+    "eq.literal": r"solve for x",
+    "poly.distribute-monomial": r"expand|distribute|multiply every term",
+    "poly.divide-monomial": r"divide",
+    "poly.expand-identity": r"expand|square rule",
+    "poly.expand-product": r"expand|multiply each",
+    "poly.factor-bracket-extended": r"factor|take out the bracket",
+    "poly.factor-common-bracket": r"factor|take out the (?:greatest common factor|largest shared bracket)",
+    "poly.factor-gcf": r"factor|take out the greatest",
+    "poly.factor-power-difference": r"factor|square difference|check each factor",
+    "poly.factor-quadratic": r"factor",
+    "poly.factor-substitution": r"factor",
+    "system.linear": r"solve|eliminat|find .+ values|write .+ values|subtract the equations|match .+ coefficient|"
+                     r"remove .+letter|put .+ into .+ equation|rearrange or clear|use the equation that already gives one letter",
+}
+LOCAL_TASKS = {
+    "poly.factoring-coefficients": r"^(?:find the middle coefficient|complete the factors|complete the square|"
+                                   r"take out the common bracket|factor completely)\b",
+    "story": r"\b(?:how many|how much|find the (?:amount|number|price)|what is .+ price|write an equation and solve)\b",
+    "word.count-and-total": r"\bhow many of each are there\?",
+    "word.expression": r"\bwrite the .+ as an expression in x\.",
+    "word.factored-measure": r"\bfactor (?:its|the) (?:area|volume)|\bfind its (?:side length|width|length|height)\b",
+    "word.monomial-measure": r"\bwrite its (?:area|volume) .+ as one monomial\.",
+    "word.one-equation": r"\bwhat is x\?",
+    "word.perimeter": r"\bsimplify its perimeter|\bwrite a simplified expression for its perimeter",
+    "word.polynomial-measure": r"\b(?:write .+ (?:area|volume|difference).+ (?:expression|polynomial)|expand .+ (?:area|volume|difference))\b",
+    "word.polynomial-quotient": r"\bwrite .+ as a simplified expression\.",
+    "word.reversed-digits": r"\bwhat are the original tens and ones digits\?",
+    "word.sentence-equation": r"\b(?:(?:what is|find) (?:the number|x)|solve .+ for x)\b",
+    "word.three-quantities": r"\bfind each item.s weight\.",
+    "word.two-equations": r"\b(?:how many|what was|what is|find (?:each item.s weight|the weight of each|the weights of|(?:the (?:original )?|last year.s )counts))\b",
+    "word.two-speeds": r"\bhow long do they spend at each speed\?",
+}
 MIXED_ALGEBRA_TASKS = {
     230: {"alg.multiply-monomials", "alg.power-monomials"},
     238: {"alg.multiply-monomials", "alg.power-monomials"},
@@ -348,6 +388,20 @@ def ruled_directions(page):
     return issues
 
 
+def unmatched_directions(page):
+    for item in page["items"]:
+        shape = item["shape"]
+        if shape in LOCAL_TASKS:
+            if not re.search(LOCAL_TASKS[shape], item["prompt"], re.I):
+                yield item, "The question itself must name the result to write."
+        elif shape in PRACTICE_DIRECTIONS:
+            direction = page["instruction"]
+            if not re.search(PRACTICE_DIRECTIONS[shape], direction, re.I):
+                yield item, "The page direction must describe the operation shown."
+        else:
+            yield item, None
+
+
 def solution_problems(page):
     if "solutionProblems" in page:
         return page["solutionProblems"]
@@ -600,19 +654,23 @@ def report_for(atlas, approvals, ladder, evidence):
         if directions is not None:
             for check, current, proposed in directions:
                 finding("R7", page, check, current, proposed, "The direction must name the actual assigned work.")
+        else:
+            for item, reason in unmatched_directions(page):
+                if reason is None:
+                    needs("R7", page, "actualTask", f"No direction check covers question {item['number']} ({item['shape']}).")
+                else:
+                    finding("R7", page, "actualTask", [page["instruction"], item["prompt"]], None, reason)
         for rule, required in {
             "R2": ("skillMatchesLadder", "everyNewSkillHasFixedSolution"),
             "R3": ("solutionRelativeSize", "ladderClimbAndExplicitExceptions"),
             "R4": ("trivialAndSelfAnsweringAudit",),
             "R5": ("naturalWording", "eachDiscreteStepIntegral", "questionAndAnswerFit", "wrapAndUnits"),
             "R6": ("measuredRows", "measuredEquals", "solutionPadding"),
-            "R7": ("actualTask", "minusGlyph", "multiplyGlyph"),
+            "R7": ("minusGlyph", "multiplyGlyph"),
         }.items():
             if rule == "R5" and not any(story(item) for item in items):
                 continue
             for requirement in required:
-                if requirement == "actualTask" and directions is not None:
-                    continue
                 result = proof.get(requirement)
                 if result is False:
                     finding(rule, page, requirement, proof.get("example", proof.get("details")), None, "The recorded evidence check failed.")

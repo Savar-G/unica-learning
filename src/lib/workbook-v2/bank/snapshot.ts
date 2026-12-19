@@ -255,8 +255,9 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   const rawRows = r.list(place, fields, "rows");
   const rows = rawRows.map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
   const exampleRow = Object.hasOwn(fields, "exampleRow") ? readRow(r, `${place}, Solution`, fields.exampleRow, 0, libraries) : null;
-  if (exampleRow && (!panel || authoredExample || exampleRow.items !== 1 || !exampleRow.shape.list ||
-      exampleRow.shape.count(exampleRow.limits) !== 1 || exampleRow.shape.id === STORY_SHAPE_ID)) {
+  if (exampleRow && (!panel || authoredExample || exampleRow.items !== 1 ||
+      (!exampleRow.shape.list && exampleRow.shape.id !== STORY_SHAPE_ID) ||
+      exampleRow.shape.count(exampleRow.limits) !== 1)) {
     r.problem(place, "a separate Solution needs a panel and exactly one listed question");
   }
   const secondExampleRow = Object.hasOwn(fields, "secondExampleRow")

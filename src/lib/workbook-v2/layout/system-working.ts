@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, SYSTEM_COMPARISON, SYSTEM_EXAMPLE, SYSTEM_REVIEW, WORKED_SYSTEMS, type FieldsFace, type Ink, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, PRINT_RULES, SYSTEM_COMPARISON, SYSTEM_EXAMPLE, FOUR_SYSTEM_EXAMPLE, isCompactSystemTemplate, SYSTEM_REVIEW, WORKED_SYSTEMS, type FieldsFace, type Ink, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES } from "../type-roles";
 import { ROWS_BOTTOM } from "./beside-frame";
@@ -57,12 +57,12 @@ export function systemPlaces(side: Side, count: number, top = TOP, compact = fal
 export function systemTemplate(id = WORKED_SYSTEMS): PageTemplate<FieldsPlace> {
   const review = id === SYSTEM_REVIEW;
   const comparison = id === SYSTEM_COMPARISON;
-  const compact = id !== WORKED_SYSTEMS && !comparison;
+  const compact = isCompactSystemTemplate(id);
   const side = (s: Side) => {
-    const example = id === SYSTEM_EXAMPLE ? exampleBox(s) : undefined;
+    const example = id === SYSTEM_EXAMPLE || id === FOUR_SYSTEM_EXAMPLE ? exampleBox(s) : undefined;
     const top = example && example.y + example.h + PRINT_RULES.frame.gap;
     const places = comparison ? [systemPlace(rect(contentLeft(s), TOP, CONTENT_WIDTH, ROWS_BOTTOM - TOP), 6, 1, false, true)]
-      : systemPlaces(s, review ? 3 : ROWS, top, compact);
+      : systemPlaces(s, review ? 3 : id === FOUR_SYSTEM_EXAMPLE ? 1 : ROWS, top, compact);
     return { frame: frame(s), places, ...(example && { example }) };
   };
   return {

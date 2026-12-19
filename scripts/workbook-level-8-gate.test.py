@@ -100,6 +100,15 @@ class RulingTests(unittest.TestCase):
                           "fractionalCoefficientDenominator": (6, 5)})
         self.assertIsNone(gate.opener_comparison([item("8x + x/5")], None)[1])
 
+    def test_checks_global_and_question_local_directions(self):
+        algebra = item("4x^2-9", shape="poly.factor-quadratic")
+        story = item("Find its side length in centimetres.", shape="word.factored-measure")
+        page = {"instruction": "Factor completely.", "items": [algebra, story]}
+        self.assertEqual(list(gate.unmatched_directions(page)), [])
+        page["instruction"] = "Solve for x."
+        story["prompt"] = "A square tile is on the table."
+        self.assertEqual([exercise for exercise, _ in gate.unmatched_directions(page)], [algebra, story])
+
     def test_mixed_story_direction_requires_each_question_to_name_its_task(self):
         direction = "Read each problem. Show your work."
         about_counts = item("How many of each are there?", shape="word.count-and-total")
