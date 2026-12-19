@@ -9,7 +9,8 @@ type Method = (typeof TYPES)[number];
 interface Problem { method: Method; expression: string }
 interface Limits { problems: Problem[] }
 
-const squarePattern = /^x\^2([+-])mx\+([1-9]\d{0,2})=\(x\1n\)\^2$/;
+type SquareFacts = { sign: "+" | "-"; given: "constant" | "middle" | "binomial"; value: number };
+const binomialSquare = /^\(([a-lo-z])([+-])(n|[1-9]\d?)\)\^2$/;
 const middlePattern = /^\(([2357])x\+([1-9])\)\(x\+([1-9])\)=\1x\^2\+mx\+([1-9]\d?)$/;
 const primePattern = /^([2357])x\^2\+([1-9]\d?)x\+([1-9]\d?)=\(\1x\+m\)\(x\+n\)$/;
 const names = (method: Method) => method === "square" || method === "prime" ? ["m", "n"] : [method === "middle" ? "m" : "Factors"];
@@ -19,10 +20,6 @@ const key = (values: readonly (number | string)[]): Answer => ({ parts: values.m
 })) });
 
 function factsOf({ method, expression }: Problem): number[] | null {
-  if (method === "square") {
-    const fit = squarePattern.exec(expression);
-    return fit ? [Number(fit[2])] : null;
-  }
   if (method === "middle") {
     const fit = middlePattern.exec(expression);
     return fit ? fit.slice(1).map(Number) : null;
@@ -34,6 +31,41 @@ function factsOf({ method, expression }: Problem): number[] | null {
   return null;
 }
 
+function squareFacts(expression: string): SquareFacts | null {
+  const [left, right, ...extra] = expression.split("=");
+  const leftSquare = binomialSquare.exec(left);
+  const square = leftSquare ?? binomialSquare.exec(right ?? "");
+  if (!right || extra.length || !square) return null;
+  const [, letter, sign, binomial] = square;
+  const givenTrinomial = leftSquare ? right : left;
+  if ((givenTrinomial.match(/[a-lo-z]/g) ?? []).some(variable => variable !== letter)) return null;
+  const trinomial = givenTrinomial.replaceAll(letter, "x");
+  const descending = /^x\^2([+-])(mx|[1-9]\d?x)\+(m|n|[1-9]\d{0,2})$/.exec(trinomial);
+  const constantFirst = /^(m|n|[1-9]\d{0,2})([+-])(mx|[1-9]\d?x)\+x\^2$/.exec(trinomial);
+  const terms = descending?.slice(1) ?? (constantFirst && [constantFirst[2], constantFirst[3], constantFirst[1]]);
+  if (!terms || terms[0] !== sign) return null;
+  const [, middle, constant] = terms;
+  const orientation = sign === "+" ? "+" : "-";
+  if (middle === "mx" && constant !== "m" && constant !== "n" && binomial === "n") {
+    return { sign: orientation, given: "constant", value: Number(constant) };
+  }
+  if (middle !== "mx" && constant === "m" && binomial === "n") {
+    return { sign: orientation, given: "middle", value: Number(middle.slice(0, -1)) };
+  }
+  if (middle === "mx" && constant === "n" && binomial !== "n") {
+    return { sign: orientation, given: "binomial", value: Number(binomial) };
+  }
+  return null;
+}
+
+function squareKey(facts: SquareFacts, root: number): Answer {
+  return key([facts.given === "middle" ? root * root : 2 * root, facts.given === "binomial" ? root * root : root]);
+}
+
+function squareRoot(facts: SquareFacts) {
+  return facts.given === "constant" ? Math.sqrt(facts.value) : facts.given === "middle" ? facts.value / 2 : facts.value;
+}
+
 function valuesOf(problem: Problem): Answer | null {
   if (problem.method === "quadratic") {
     return factorQuadratic.readLimits({ polynomials: [problem.expression] }).ok
@@ -43,12 +75,14 @@ function valuesOf(problem: Problem): Answer | null {
     return commonBracket.readLimits({ expressions: [problem.expression] }).ok
       ? key([commonBracket.answer({ expression: problem.expression }).parts[0].value]) : null;
   }
+  if (problem.method === "square") {
+    const facts = squareFacts(problem.expression);
+    if (!facts) return null;
+    const root = squareRoot(facts);
+    return Number.isInteger(root) && root >= 2 && root <= 12 ? squareKey(facts, root) : null;
+  }
   const facts = factsOf(problem);
   if (!facts) return null;
-  if (problem.method === "square") {
-    const root = Math.sqrt(facts[0]);
-    return Number.isInteger(root) && root >= 2 && root <= 12 ? key([2*root, root]) : null;
-  }
   const [a,b,c,d] = facts;
   if (problem.method === "middle") return b*c === d ? key([a*c+b]) : null;
   const polynomial = `${a}x^2+${b}x+${c}`;
@@ -74,17 +108,20 @@ function readValues(problem: Problem): Answer | null {
     const read = method === "quadratic" ? factorQuadratic.solveAgain([`${expression}=□`]) : commonBracket.solveAgain([`${expression}=□`]);
     return read ? key([read.answer.parts[0].value]) : null;
   }
+  if (method === "square") {
+    const facts = squareFacts(expression);
+    if (!facts) return null;
+    for (let n = 2; n <= 12; n++) {
+      const shown = facts.given === "constant" ? n * n : facts.given === "middle" ? n + n : n;
+      if (shown === facts.value) return squareKey(facts, n);
+    }
+    return null;
+  }
   const facts = factsOf(problem);
   if (!facts) return null;
   if (method === "middle") {
     const [a,b,c,d] = facts;
     return b*c === d ? key([(a+b)*(1+c)-a-d]) : null;
-  }
-  if (method === "square") {
-    for (let n=2;n<=12;n++) {
-      if (n*n === facts[0]) return key([(n+1)*(n+1)-1-facts[0],n]);
-    }
-    return null;
   }
   const [a,b,c] = facts;
   const pairs: [number, number][] = [];
@@ -144,7 +181,8 @@ export const factoringCoefficients: Shape<Limits, Problem> = {
       }
       const method = TYPES.find(kind => kind === entry.method);
       const problem = method && { method, expression: entry.expression };
-      const id = problem && `${problem.method}/${problem.expression}`;
+      const square = problem?.method === "square" ? squareFacts(problem.expression) : null;
+      const id = problem && (square ? JSON.stringify(square) : `${problem.method}/${problem.expression}`);
       if (!problem || !id || !valuesOf(problem) || seen.has(id)) return { ok: false, problem: "problems: use distinct factoring exercises with known coefficient answers" };
       seen.add(id);
       problems.push(problem);
@@ -165,11 +203,17 @@ export const factoringCoefficients: Shape<Limits, Problem> = {
     const result = answer(question);
     if (question.method === "common-bracket") return commonBracket.steps({ expression: question.expression });
     if (question.method === "quadratic") return factorQuadratic.steps({ polynomial: question.expression });
+    if (question.method === "square") {
+      const facts = squareFacts(question.expression)!;
+      const root = squareRoot(facts);
+      const product = `${root} × ${root} = ${root * root}`;
+      const sum = `${root} + ${root} = ${2 * root}`;
+      return [...(facts.given === "middle" ? [sum, product] : [product, sum]), answerLine(result)].map(text => ({ text, marks: [] }));
+    }
     const [m, n] = result.parts.map(part => Number(part.value));
     const [a, b, c, d] = factsOf(question)!;
     const work = question.method === "middle" ? [`${a} × ${c} + ${b} = ${m}`, `${b} × ${c} = ${d}`]
-      : question.method === "square" ? [`${n} × ${n} = ${a}`, `${n} + ${n} = ${m}`]
-        : [`${a} × ${n} + ${m} = ${b}`, `${m} × ${n} = ${c}`];
+      : [`${a} × ${n} + ${m} = ${b}`, `${m} × ${n} = ${c}`];
     return [...work, answerLine(result)].map(text => ({ text, marks: [] }));
   },
 };

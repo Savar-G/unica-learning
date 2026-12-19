@@ -82,6 +82,26 @@ class RulingTests(unittest.TestCase):
         self.assertTrue(gate.progression(map(Fraction, [9, 2, 4, 6, 13])))
         self.assertFalse(gate.progression(map(Fraction, [9, 2, 7, 6, 13])))
 
+    def test_polynomial_duplicate_key_ignores_term_order_and_letter_names(self):
+        first = item("4 x^2 − 49 = □", shape="poly.factor-quadratic")
+        first["question"] = {"polynomial": "4x^2-49"}
+        reordered = item("−49 + 4 b^2 = □", shape="poly.factor-quadratic")
+        reordered["question"] = {"polynomial": "-49+4b^2"}
+        self.assertEqual(gate.factoring_polynomial_key(first), gate.factoring_polynomial_key(reordered))
+        reordered["question"]["polynomial"] = "49-4b^2"
+        self.assertNotEqual(gate.factoring_polynomial_key(first), gate.factoring_polynomial_key(reordered))
+
+    def test_square_signature_preserves_missing_positions_and_normalizes_presentation(self):
+        exercise = item("", shape="poly.factoring-coefficients")
+        exercise["question"] = {"method": "square", "expression": "x^2-mx+16=(x-n)^2"}
+        first = gate.square_task_signature(exercise)
+        exercise["question"]["expression"] = "(t-n)^2=16-mt+t^2"
+        self.assertEqual(first, gate.square_task_signature(exercise))
+        exercise["question"]["expression"] = "(t-n)^2=m-8t+t^2"
+        self.assertEqual(gate.square_task_signature(exercise), ("middle", "-", 8))
+        exercise["question"]["expression"] = "(t-4)^2=t^2-mt+n"
+        self.assertEqual(gate.square_task_signature(exercise), ("binomial", "-", 4))
+
     def test_real_prism_is_a_distinct_story_template(self):
         figure = item("Write the volume of a rectangular tray.", "12x^3", "word.monomial-measure", "simplified-expression", "story")
         figure["question"] = {"length": 2, "width": 2, "height": 3}

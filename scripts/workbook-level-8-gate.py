@@ -119,6 +119,8 @@ def quantities(text):
 
 
 def starter(text, numbers, shape=None):
+    text = re.sub(r"^(?:Complete the square|Find the middle coefficient|Complete the factors|Factor completely|"
+                  r"Take out the common bracket and factor completely)\.\s+", "", text)
     if shape == "eq.literal":
         left = re.sub(r"\s+", "", text.replace("−", "-")).split("=", 1)[0]
         term = re.match(r"^((?:\d+)?[a-z](?:[/⁄]\d+)?)", left)
@@ -127,6 +129,10 @@ def starter(text, numbers, shape=None):
     group = re.match(r"\s*(\([^()]+\))", text)
     if group:
         return re.sub(r"\s+", "", group[1].replace("−", "-"))
+    if shape and shape.startswith(("alg.", "eq.", "poly.", "system.")):
+        term = re.match(r"^([−+-]?\s*(?:\d+(?:[/⁄]\d+)?\s*)?(?:[a-z](?:\^\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?)+)(?![a-z])", text)
+        if term:
+            return re.sub(r"\s+", "", term[1].replace("−", "-"))
     return str(numbers[0][1]) if numbers else None
 
 
@@ -139,6 +145,67 @@ def literal_equation_key(item):
         equation = item["prompt"].split(",", 1)[0]
     sides = re.sub(r"\s+", "", equation.replace("−", "-").replace("⁄", "/")).split("=")
     return tuple(sorted(sides)) if len(sides) == 2 else None
+
+
+def square_task_signature(item):
+    question = item.get("question") or {}
+    if item["shape"] != "poly.factoring-coefficients" or question.get("method") != "square":
+        return None
+    sides = question["expression"].replace("−", "-").replace(" ", "").split("=")
+    if len(sides) != 2:
+        return None
+    first, second = sides
+    binomial_pattern = r"\(([a-lo-z])([+-])(n|\d+)\)\^2"
+    binomial = re.fullmatch(binomial_pattern, second)
+    if binomial is None:
+        binomial = re.fullmatch(binomial_pattern, first)
+        first = second
+    if binomial is None:
+        return None
+    letter, sign, offset = binomial.groups()
+    terms = {term.lstrip("+") for term in re.findall(r"[+-]?[^+-]+", first)}
+    if len(terms) != 3:
+        return None
+    if f"{letter}^2" not in terms:
+        return None
+    middle = next((term for term in terms if term.endswith(letter)), "")
+    constant = next((term for term in terms if term not in (middle, f"{letter}^2")), "")
+    if middle.startswith("-") != (sign == "-"):
+        return None
+    if middle.lstrip("-") == "m" + letter and constant.isdigit() and offset == "n":
+        return "constant", sign, int(constant)
+    if constant == "m" and middle.lstrip("-")[:-1].isdigit() and offset == "n":
+        return "middle", sign, int(middle.lstrip("-")[:-1])
+    if constant == "n" and middle.lstrip("-") == "m" + letter and offset.isdigit():
+        return "binomial", sign, int(offset)
+    return None
+
+
+def factoring_polynomial_key(item):
+    question = item.get("question") or {}
+    shape = item["shape"]
+    if shape in ("poly.factor-quadratic", "poly.factor-monic"):
+        raw = question.get("polynomial")
+    elif shape == "poly.factor-power-difference" or shape == "poly.factoring-coefficients" and question.get("method") == "quadratic":
+        raw = question.get("expression")
+    else:
+        return None
+    if not isinstance(raw, str):
+        return None
+    polynomial = re.sub(r"\s", "", raw.replace("−", "-"))
+    written = re.findall(r"[+-]?[^+-]+", polynomial)
+    if len(written) < 2 or "".join(written) != polynomial:
+        return None
+    variables = {letter: str(i) for i, letter in enumerate(sorted(set(re.findall("[a-z]", polynomial))))}
+    terms = []
+    for term in written:
+        match = re.fullmatch(r"([+-]?)(\d*)((?:[a-z](?:\^\d+)?)*)", term)
+        if not match:
+            return None
+        sign, size, letters = match.groups()
+        monomial = tuple(sorted((variables[letter], int(power or 1)) for letter, power in re.findall(r"([a-z])(?:\^(\d+))?", letters)))
+        terms.append((monomial, (-1 if sign == "-" else 1) * int(size or 1)))
+    return tuple(sorted(terms))
 
 
 def progression(values):
@@ -316,6 +383,11 @@ def numeric_metrics(item, *, include_answer_coefficients=True):
     else:
         algebra = [prompt, *item["printed"]]
     coefficients = [value for line in algebra for value in algebra_coefficients(line)]
+    if item["shape"] == "poly.factoring-coefficients" and include_answer_coefficients:
+        method = (item.get("question") or {}).get("method")
+        square = square_task_signature(item)
+        if keys and (method == "middle" or square and square[0] != "middle") and re.fullmatch(r"-?\d+", keys[0]["value"]):
+            coefficients.append(Fraction(keys[0]["value"]))
     if item["shape"] in ("word.two-equations", "word.three-quantities"):
         for row, _ in mixture_rows(item) or []:
             coefficients.extend(Fraction(value) for value in row)
@@ -678,6 +750,10 @@ def report_for(atlas, approvals, ladder, evidence):
         numerals = [quantities(item["prompt"]) for item in items]
         repeated = collections.defaultdict(set)
         step = metadata.get("step", "") if metadata else ""
+        for index, model in enumerate(solution_problems(page), start=1):
+            for check, observed, limit in r3_issues(model, step, numeric_metrics(model)):
+                finding("R3", page, "Solution " + check, str(observed), limit,
+                        f"Fixed Solution {index} exceeds the Level 8 ruling.")
         face_metrics = [numeric_metrics(item) for item in items]
         for item, measured in zip(items, face_metrics):
             for key, value in measured.items():
@@ -794,9 +870,18 @@ def report_for(atlas, approvals, ladder, evidence):
             changed = sum(x != y for x, y in zip(lhs, rhs))
             near = len(lhs) == len(rhs) >= 2 and (changed == 1 or (same_stem and changed == 0))
             same_equation = literal_equation_key(a)
+            factor_key = factoring_polynomial_key(a)
+            square_a, square_b = square_task_signature(a), square_task_signature(b)
             if same_equation is not None and same_equation == literal_equation_key(b):
                 finding("R1", page, "literal equation repeated across equality directions", [a["prompt"], b["prompt"]], None,
                         f"Questions {a['number']} and {b['number']} give the same two sides of the equality.")
+            elif factor_key is not None and factor_key == factoring_polynomial_key(b):
+                finding("R1", page, "equivalent polynomial repeated", [a["prompt"], b["prompt"]], None,
+                        f"Questions {a['number']} and {b['number']} have the same terms after normalizing order and letter names.")
+            elif square_a is not None and square_b is not None:
+                if square_a[0] == square_b[0] and (square_a[1] == square_b[1] or square_a[2] == square_b[2]):
+                    finding("R1", page, "same or one changed quantity", [a["prompt"], b["prompt"]], None,
+                            f"Questions {a['number']} and {b['number']} use the same missing positions with only one change after normalization.")
             elif a["prompt"] == b["prompt"] or near:
                 finding("R1", page, "same or one changed quantity", [a["prompt"], b["prompt"]], None,
                         f"Questions {a['number']} and {b['number']} repeat a prompt, share all numbers but one, or repeat a stem with equivalent numbers.")
@@ -844,6 +929,9 @@ def report_for(atlas, approvals, ladder, evidence):
                 finding("R7", page, "hyphen as minus outside a question", line, line.replace("-", "−"),
                         "The instructions and worked examples must use the same minus glyph as practice.")
         directions = ruled_directions(page)
+        if number in (309, 310) and "use positive m and n." not in page["instruction"].lower():
+            finding("R7", page, "positive missing-number directions", page["instruction"], "Use positive m and n.",
+                    "State the positive values so the square equation has one pair of answers.")
         if directions is not None:
             for check, current, proposed in directions:
                 finding("R7", page, check, current, proposed, "The direction must name the actual assigned work.")
