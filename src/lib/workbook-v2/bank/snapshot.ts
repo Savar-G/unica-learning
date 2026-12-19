@@ -32,7 +32,7 @@ export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { fixedExample?: true; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
+export interface SnapshotSide { printSymbols?: true; fixedExample?: true; exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
@@ -196,7 +196,7 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
-export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "fixedExample"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "fixedExample", "printSymbols"] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -250,6 +250,8 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   }
   const rawRows = r.list(place, fields, "rows");
   const rows = rawRows.map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
+  const printSymbols = fields.printSymbols === true;
+  if (Object.hasOwn(fields, "printSymbols") && !printSymbols) r.problem(place, "printSymbols must be true");
   const fixedExample = fields.fixedExample === true;
   if (Object.hasOwn(fields, "fixedExample") && (!fixedExample || !panel || !rows.length || rows.some(row => !row.shape.list))) {
     r.problem(place, "a fixed example needs a Solution panel and rows with listed questions");
@@ -265,7 +267,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(fixedExample && { fixedExample: true as const }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(fixedExample && { fixedExample: true as const }), ...(printSymbols && { printSymbols: true as const }), ...(rowOrder && { rowOrder }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 

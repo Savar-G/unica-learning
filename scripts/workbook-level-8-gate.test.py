@@ -1,0 +1,72 @@
+import importlib.util
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location("gate", Path(__file__).with_name("workbook-level-8-gate.py"))
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+
+
+def item(prompt, value="3", shape="alg.collect-terms", kind="fraction", face_kind="equation"):
+    return {"number": 1, "shape": shape, "faceKind": face_kind, "prompt": prompt, "question": {},
+            "answer": [{"name": "answer", "kind": kind, "value": value}], "printed": [prompt]}
+
+
+def limits(question, step=""):
+    return {name for name, _, _ in gate.r3_issues(question, step, gate.numeric_metrics(question))}
+
+
+class RulingTests(unittest.TestCase):
+    def test_common_and_answer_denominators(self):
+        self.assertEqual(limits(item("1/12 + 1/5", "1/60")), set())
+        self.assertIn("commonDenominator", limits(item("1/7 + 1/11")))
+        self.assertIn("answerDenominator", limits(item("1 + x", "1/61")))
+        self.assertIn("unsimplifiedAnswer", limits(item("1 + x", "2/6")))
+
+    def test_algebra_coefficient_and_solution_limits(self):
+        self.assertEqual(limits(item("12x+(1/12)y", "1/12", "eq.linear-exact")), set())
+        self.assertIn("integerCoefficient", limits(item("−13x + y")))
+        self.assertIn("fractionalCoefficientDenominator", limits(item("(1/13)x + y")))
+        self.assertIn("algebraSolutionDenominator", limits(item("12x+y", "1/13", "eq.linear-exact")))
+
+    def test_system_fraction_allowed_only_by_matching_step(self):
+        system = item("2x+3y=15;3x+4y=22", "1/12", "system.linear")
+        self.assertIn("systemSolutionDenominator", limits(system, "Clear fractional coefficients."))
+        self.assertNotIn("systemSolutionDenominator", limits(system, "Solve systems with fractional answers."))
+        system["answer"][0]["value"] = "1/13"
+        self.assertIn("algebraSolutionDenominator", limits(system, "Solve systems with fractional answers."))
+
+    def test_decimals_and_stories(self):
+        self.assertEqual(limits(item("1.234 + 2.3")), set())
+        self.assertIn("decimalPlaces", limits(item("1.2345 + 2.3")))
+        self.assertNotIn("decimalPlaces", limits(item("1.2345 + 2.3"), "Round to thousandths."))
+        self.assertIn("repeatingDecimalStory", limits(item("Use 0.333… litres.", shape="word.three-quantities", face_kind="story")))
+
+    def test_missing_evidence_is_not_zero_findings(self):
+        atlas = {"head": "sample-head", "bankSha256": "sample-bank", "pages": []}
+        found = gate.report_for(atlas, {"topics": {}}, {"lines": []}, {})
+        self.assertFalse(found["passed"])
+        self.assertEqual(found["observedFaces"], 0)
+        self.assertGreaterEqual(len(found["omissions"]["bundle"]), 800)
+
+    def test_face_rules_flag_negative_controls(self):
+        a = item("1/2 + 9")
+        b = item("0.50 + 4")
+        c = item("x - 4", "0", shape="eq.linear-exact")
+        page = {"region": "CA", "page": 1, "topic": "8-1", "sheet": "sheet", "side": "front",
+                "title": "Unapproved wording", "solution": ["Try this"], "note": [],
+                "instruction": gate.PLACEHOLDER, "items": [a, b, c]}
+        atlas = {"head": "h", "bankSha256": "b", "pages": [page]}
+        line = {"unicaPage": 1, "code": "8-1", "side": "a", "sheet": 1, "role": "example", "step": "Solve."}
+        found = gate.report_for(atlas, {"topics": {"8-1": {"title": "Approved wording"}}}, {"lines": [line]}, {})
+        self.assertFalse(found["passed"])
+        for rule, check in (
+            ("R1", "same or one changed quantity"), ("R1", "equivalent numeric spelling"),
+            ("R2", "approved title"), ("R2", "approved worked opener"), ("R4", "zero answer"),
+            ("R7", "missing next directions"),
+        ):
+            self.assertIn(check, [entry["check"] for entry in found["findings"][rule]])
+
+
+if __name__ == "__main__":
+    unittest.main()

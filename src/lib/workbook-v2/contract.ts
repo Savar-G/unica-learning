@@ -5,7 +5,7 @@ import type { TypeRoleName } from "./type-roles";
 export type { Notation } from "./notation";
 export { pagePixels, type Rect } from "./page-geometry";
 
-export const ENGINE_VERSION = "2.0.0-s33";
+export const ENGINE_VERSION = "2.0.0-s34";
 
 export type Side = "front" | "back";
 
@@ -37,6 +37,7 @@ export const BRACKET_SIGN = ")";
 export interface FieldsFace {
   kind: "fields"; prompt: string; rows: { label: string; blank: string }[];
   systemGuide?: readonly (readonly string[])[];
+  systemComparison?: true;
 }
 export interface BarModelFigure { kind: "bar-model"; parts: string[]; totalLabel: string }
 export type FigureData = BarModelFigure;
@@ -106,6 +107,7 @@ export interface PageModel {
   instruction: string;
   template: string;
   rowFit?: "balanced";
+  printSymbols?: true;
   leftAnchored?: true;
   measuredExampleRowTop?: number;
   size: { w: number; h: number };
@@ -232,7 +234,8 @@ export const SYSTEM_VARIABLE_PAIRS: readonly string[] = ["xy", "ab", "mn", "pq"]
 export const WORKED_SYSTEMS = "worked-systems-1x2";
 export const SYSTEM_REVIEW = "worked-systems-1x3";
 export const SYSTEM_EXAMPLE = "example-worked-systems-1x2";
-export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS || id === SYSTEM_REVIEW || id === SYSTEM_EXAMPLE;
+export const SYSTEM_COMPARISON = "worked-system-comparison-1x1";
+export const isSystemTemplate = (id: string): boolean => id === WORKED_SYSTEMS || id === SYSTEM_REVIEW || id === SYSTEM_EXAMPLE || id === SYSTEM_COMPARISON;
 export const STORY_TRIPLE_TEMPLATE = "worked-story-triples-1x2";
 export const FRACTION_STORY_PAIRS = "worked-fraction-story-pairs-1x3";
 export const STORY_PAIR_REVIEW = "worked-story-pairs-1x3";

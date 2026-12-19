@@ -122,11 +122,25 @@ function printedMathLine(rect: Rect, text: string, role: TypeRoleName, align: "l
   return { kind: "text", rect, role, text, align };
 }
 
+function printMinus(text: string): string {
+  const mathematical = !/[a-z]{3}/i.test(text);
+  const numbers = text.replace(/(^|[\s(=])-(?=[\d(])/g, "$1−")
+    .replace(/\s+-\s+(?=[\da-z(])/gi, gap => gap.replace("-", "−"))
+    .replace(/(?<=[\d])-(?=[\da-z(])/gi, "−");
+  return mathematical ? numbers.replace(/(?<=[a-z)])-(?=[\da-z(])|^-$|^-(?=[a-z])/gi, "−") : numbers;
+}
+
 export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
   return pages.map(page => {
     const regions = page.regions.map(region => {
       if (region.role !== "question" && region.role !== "example") return region;
-      const ink = region.ink.map(mark => {
+      const ink = region.ink.map(source => {
+        const mark = page.printSymbols && source.kind === "text" && (source.role === PRINTED_ROLES.tokens || region.role === "example")
+          ? { ...source, text: printMinus(source.text) } : source;
+        if (page.printSymbols && mark.kind === "text" && region.role === "question" && /×\s*x\b|\bx\s*×/.test(mark.text)) {
+          const notation = printedExpression(mark.text);
+          if (notation) return { kind: "math" as const, role: mark.role, align: mark.align, rect: mark.rect, notation };
+        }
         if (mark.kind === "text" && NEEDS_NOTATION.test(mark.text)) {
           const prompt = printedPrompt(mark.text);
           if (region.role === "question" && !prompt.includes("^")) return { ...mark, text: prompt };
@@ -144,9 +158,9 @@ export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
             }),
           };
         }
-        return mark;
+        return mark.kind === "text" && source.kind === "text" && source.text === mark.text ? source : mark;
       });
-      const spaced = page.leftAnchored && region.role === "question" ? ink.flatMap(mark => {
+      const spaced = page.printSymbols && page.leftAnchored && region.role === "question" ? ink.flatMap(mark => {
         if (mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens || mark.align !== "left") return [mark];
         const pieces = worksheetEquationPieces(mark.text);
         if (pieces.length === 1) return [mark];

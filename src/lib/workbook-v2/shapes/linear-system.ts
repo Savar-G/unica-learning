@@ -10,7 +10,7 @@ const VARIABLES = ["x", "y", "z", "w"];
 const WHOLE = /^-?(?:0|[1-9]\d{0,3})$/;
 const ELIMINATE_Z_START = "(2 - 1): (";
 
-const GUIDES = ["subtract-y", "subtract-y-check", "eliminate-z", "multiply-y", "clear-fractions", "substitute-y", "four-total", "compare-triples", "adjust-triple"] as const;
+const GUIDES = ["subtract-y", "subtract-y-check", "eliminate-z", "multiply-y", "clear-fractions", "substitute-y", "four-total", "compare-triples", "adjust-triple", "adjust-triple-both"] as const;
 type Guide = (typeof GUIDES)[number];
 const GUIDE_PREFIX: Record<Exclude<Guide, "subtract-y-check">, string> = {
   "subtract-y": "Subtract: ",
@@ -21,6 +21,7 @@ const GUIDE_PREFIX: Record<Exclude<Guide, "subtract-y-check">, string> = {
   "four-total": "Add all four: 3(x+y+z+w) = ",
   "compare-triples": "Compare (1): ",
   "adjust-triple": "Change equation (1): ",
+  "adjust-triple-both": "Then change equation (1): ",
 };
 const printedGuide = (line: string) => GUIDES.find(guide => guide !== "subtract-y-check" && line.startsWith(GUIDE_PREFIX[guide]));
 interface Question { equations: string[]; guide?: Guide }
@@ -94,8 +95,21 @@ function equationsOf(equations: readonly string[]): number[][] | null {
   return wholeEquations(equations, variables) ?? expandedEquations(equations, variables);
 }
 
+const isAdjustment = (guide?: Guide): guide is "adjust-triple" | "adjust-triple-both" =>
+  guide === "adjust-triple" || guide === "adjust-triple-both";
+
+const comparisonLabels = (variables: readonly string[]) => [
+  ...variables.map(name => ({ label: "A " + name + "=", blank: "before-" + name })),
+  ...variables.map(name => ({ label: "B " + name + "=", blank: "after-" + name })),
+];
+
+const comparisonAnswer = (before: Answer, after: Answer): Answer => ({ parts: [
+  ...before.parts.map(part => ({ ...part, name: "before-" + part.name })),
+  ...after.parts.map(part => ({ ...part, name: "after-" + part.name })),
+] });
+
 function changedRows(rows: number[][], guide?: Guide): number[][] {
-  if (guide !== "adjust-triple") return rows;
+  if (!isAdjustment(guide)) return rows;
   const [first, ...rest] = rows;
   return [[first[0] + 1, ...first.slice(1)], ...rest];
 }
@@ -135,7 +149,7 @@ function guideLines(equations: readonly string[], guide: Guide): string[][] | nu
   if (guide === "compare-triples") {
     return rows?.length === 3 ? scaledTriple(rows).map((row, i) => [`Compare (${i + 1}): ${rowText(row)}`]) : null;
   }
-  if (guide === "adjust-triple") {
+  if (isAdjustment(guide)) {
     if (rows?.length !== 3 || !rows[0][0]) return null;
     const [first] = changedRows(rows, guide);
     return [[GUIDE_PREFIX[guide] + rowText(first.map(value => fraction(value, 1)))]];
@@ -233,7 +247,9 @@ function readPrinted(rows: readonly string[]) {
     if (!expected || expected.map(line => line.join("")).join("\n") !== lines.slice(guideAt).join("\n").replace(/[−–]/g, "-")) return null;
   }
   const variables = variablesOf(equations);
-  const expectedLabels = variables.map(name => `${name}=□`).join("");
+  const labels = guide === "adjust-triple-both" ? comparisonLabels(variables).map(row => row.label)
+    : variables.map(name => name + "=");
+  const expectedLabels = labels.map(label => label + "□").join("");
   if (rows.slice(lines.length).join("") !== expectedLabels) return null;
   const matrix = wholeEquations(equations, variables) ?? printedThreeEquations(equations);
   if (!matrix) {
@@ -241,13 +257,18 @@ function readPrinted(rows: readonly string[]) {
     const pair = system ? twoVariableSystem.solveAgain([`${system}:□`]) : null;
     return pair ? { question: { equations, ...(guide && { guide }) }, answer: labelledPair(pair.answer) } : null;
   }
-  if (guide === "adjust-triple" && determinant(matrix.map(row => row.slice(0, -1))) === 0) return null;
-  const scored = changedRows(matrix, guide);
-  const divisor = determinant(scored.map(row => row.slice(0, -1)));
-  if (!divisor) return null;
-  const values = scored.map((_, column) => fraction(determinant(scored.map(row =>
-    row.slice(0, -1).map((value, i) => i === column ? row[row.length - 1] : value))), divisor));
-  return { question: { equations, ...(guide && { guide }) }, answer: key(values, variables) };
+  const read = (system: number[][]): Answer | null => {
+    const divisor = determinant(system.map(row => row.slice(0, -1)));
+    if (!divisor) return null;
+    const values = system.map((_, column) => fraction(determinant(system.map(row =>
+      row.slice(0, -1).map((value, i) => i === column ? row[row.length - 1] : value))), divisor));
+    return key(values, variables);
+  };
+  const after = read(changedRows(matrix, guide));
+  const before = isAdjustment(guide) ? read(matrix) : null;
+  if (!after || (isAdjustment(guide) && !before)) return null;
+  const answer = guide === "adjust-triple-both" && before ? comparisonAnswer(before, after) : after;
+  return { question: { equations, ...(guide && { guide }) }, answer };
 }
 
 function required({ equations, guide }: Question) {
@@ -271,10 +292,11 @@ function required({ equations, guide }: Question) {
     const comparison = scaledTriple(rows).map((row, i) => `Multiply (${i + 1}) by ${i + 2}: ${rowText(row)}`);
     return { ...work, steps: [...comparison, "Both groups give the same values.", ...work.steps] };
   }
-  if (guide === "adjust-triple") {
+  if (isAdjustment(guide)) {
     const before = eliminate(rows, variables)!;
     const earlier = before.answer.parts.map(part => `${part.name} = ${part.value}`).join(", ");
-    return { ...work, steps: [`First solve the original equations: ${earlier}`, guideLines(equations, guide)![0][0], ...work.steps] };
+    return { ...work, ...(guide === "adjust-triple-both" && { answer: comparisonAnswer(before.answer, work.answer) }),
+      steps: [`First solve the original equations: ${earlier}`, guideLines(equations, guide)![0][0], ...work.steps] };
   }
   if (guide === "multiply-y") {
     const [first, second] = rows;
@@ -337,7 +359,7 @@ export const linearSystem: Shape<Limits, Question> = {
       const rows = equationsOf(entry);
       const id = [...entry].sort().join(";");
       const uniqueSolution = rows ? withinArithmetic(rows) : twoVariableQuestion(entry);
-      if (seen.has(id) || !uniqueSolution || (rows && guide === "adjust-triple" && !withinArithmetic(changedRows(rows, guide)))) {
+      if (seen.has(id) || !uniqueSolution || (rows && isAdjustment(guide) && !withinArithmetic(changedRows(rows, guide)))) {
         return { ok: false, problem: "systems must contain distinct groups of two to four linear equations with exactly one solution" };
       }
       if (guide && !guideLines(entry, guide)) return { ok: false, problem: "the guide needs equations with matching terms in the variable being removed" };
@@ -357,7 +379,11 @@ export const linearSystem: Shape<Limits, Question> = {
   answer,
   face({ equations, guide }): FieldsFace {
     const systemGuide = guide && guideLines(equations, guide);
-    return { kind: "fields", prompt: equations.join(";"), rows: variablesOf(equations).map(name => ({ label: `${name}=`, blank: name })), ...(systemGuide && { systemGuide }) };
+    const variables = variablesOf(equations);
+    const comparison = guide === "adjust-triple-both";
+    const rows = comparison ? comparisonLabels(variables) : variables.map(name => ({ label: name + "=", blank: name }));
+    return { kind: "fields", prompt: equations.join(";"), rows, ...(systemGuide && { systemGuide }),
+      ...(comparison && { systemComparison: true }) };
   },
   solveAgain: readPrinted,
   steps(question) {

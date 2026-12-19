@@ -338,7 +338,7 @@ function around(ink: readonly Ink[]): Rect {
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method, rowFit, authoredExample } = sheet[side];
+  const { template, instruction, note, method, rowFit, authoredExample, printSymbols } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
@@ -403,7 +403,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
-    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }),
+    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), ...(printSymbols && { printSymbols }),
     ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),

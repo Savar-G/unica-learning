@@ -1,6 +1,6 @@
 import { systemPlaces, systemTemplate } from "./system-working";
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
-import { WORKED_POLYNOMIALS, POLYNOMIAL_EXAMPLE, LINEAR_EQUATION_EXAMPLE, FACTORING_GUIDE_TEMPLATE, FACTORING_GUIDE_EXAMPLE, ALGEBRA_BRACKETS_TEMPLATE, isWorkedPolynomial, isWorkedLinearEquation, STORY_TRIPLE_TEMPLATE, FRACTION_STORY_PAIRS, STORY_PAIR_REVIEW, STORY_PAIR_EXAMPLE, isStoryPairTemplate, WORKING_MIXED, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
+import { WORKED_POLYNOMIALS, POLYNOMIAL_EXAMPLE, LINEAR_EQUATION_EXAMPLE, FACTORING_GUIDE_TEMPLATE, FACTORING_GUIDE_EXAMPLE, ALGEBRA_BRACKETS_TEMPLATE, isWorkedPolynomial, isWorkedLinearEquation, STORY_TRIPLE_TEMPLATE, FRACTION_STORY_PAIRS, STORY_PAIR_REVIEW, STORY_PAIR_EXAMPLE, isStoryPairTemplate, WORKING_MIXED, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, SYSTEM_COMPARISON, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
 import { algebraBracketPlaces, algebraBracketTemplate, columnPlace, EXAMPLE_STACK_ROWS, STACK, STACK_ROWS, stackWidth } from "./column-places";
@@ -479,7 +479,7 @@ function storyOpener(): PageTemplate<StoryPlace> {
 
 const WITH_EXAMPLES = [
   ...BASE, withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"), storyPairTemplate(), storyPairTemplate(FACTORING_GUIDE_TEMPLATE), storyPairTemplate(FACTORING_GUIDE_EXAMPLE), storyPairTemplate(STORY_PAIR_EXAMPLE), storyPairTemplate(STORY_PAIR_REVIEW), storyPairTemplate(FRACTION_STORY_PAIRS), storyPairTemplate(STORY_TRIPLE_TEMPLATE),
-  systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE),
+  systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE), systemTemplate(SYSTEM_COMPARISON),
   algebraBracketTemplate(), linearWorkingTemplate(POLYNOMIAL_EXAMPLE), linearWorkingTemplate(LINEAR_EQUATION_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), mixedWorkingTemplate(columnsWide2x3, rewriteLayouts, workingMathTemplate(false)), workingMathTemplate(false), workingMathTemplate(true), linearWorkingTemplate(), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), storiesTemplate(POLYNOMIAL_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,

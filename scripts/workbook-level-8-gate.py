@@ -1,0 +1,385 @@
+"""Check a synthetic Level 8 atlas model against its approvals and print evidence."""
+
+import argparse
+import collections
+from fractions import Fraction
+from itertools import combinations
+import json
+from math import lcm
+from pathlib import Path
+import re
+import sys
+
+NUMBER = re.compile(r"(?<![.\d])[−+-]?(?:\d+ +\d+/\d+|\d+[/⁄]\d+|\d+(?:\.\d+)?)(?![.\d])")
+RAISED = str.maketrans("⁰¹²³⁴⁵⁶⁷⁸⁹", "0123456789")
+DISCRETE = re.compile(r"\b(apples?|books?|boxes?|cards?|children|counts?|cups?|digits?|hooks?|items?|pegs?|people|rivets?|screws?|students?|tickets?)\b", re.I)
+COEFFICIENT = re.compile(r"(?<![\d./])(?:\(([−+-]?\d+/\d+)\)|([−+-]?\d+(?:[/⁄.]\d+)?))\s*(?=[a-z](?:[a-z]{0,2})(?![a-z]))", re.I)
+FRACTION_ANSWERS = re.compile(r"fraction(?:al)? (?:answers|solutions|values)|answers? (?:as|in) fractions?", re.I)
+MEASURE = r"(?:cm|mm|m|g|kg|L|litres?|liters?|hours?|minutes?)"
+PLACEHOLDER = "Start with question 1. Then follow the next directions."
+TASKS = {
+    "system.linear": "solve", "eq.linear-exact": "solve",
+    "poly.expand-product": "expand", "poly.expand-identity": "expand", "poly.distribute-monomial": "expand",
+    "poly.factor-gcf": "factor", "poly.factor-common-bracket": "factor", "poly.factor-quadratic": "factor",
+    "poly.factor-bracket-extended": "factor", "poly.factor-power-difference": "factor", "poly.factor-substitution": "factor",
+}
+RULES = tuple(f"R{i}" for i in range(1, 8))
+
+
+def exact(text):
+    value = text.replace("−", "-").replace("⁄", "/")
+    if " " in value:
+        whole, rest = value.split()
+        return Fraction(whole) + (-1 if whole.startswith("-") else 1) * Fraction(rest)
+    return Fraction(value)
+
+
+def quantities(text):
+    value = re.sub(r"[⁰¹²³⁴⁵⁶⁷⁸⁹]+", lambda m: "^" + m[0].translate(RAISED), text)
+    tokens = [match[0] for match in NUMBER.finditer(value)]
+    return [(token, exact(token)) for token in tokens if not token.endswith("/0")]
+
+
+def starter(text, numbers):
+    group = re.match(r"\s*(\([^()]+\))", text)
+    if group:
+        return re.sub(r"\s+", "", group[1].replace("−", "-"))
+    return str(numbers[0][1]) if numbers else None
+
+
+def progression(values):
+    ordered = sorted(set(values))
+    if len(ordered) < 3:
+        return False
+    return len({b - a for a, b in zip(ordered, ordered[1:])}) == 1
+
+
+def story_template(item):
+    value = item.get("question")
+    question = value if isinstance(value, dict) else {}
+    return (item["shape"], str(question.get("kind") or question.get("form") or question.get("templateId") or ""))
+
+
+def story_cast(item):
+    value = item.get("question")
+    question = value if isinstance(value, dict) else {}
+    cast = [question.get(key) for key in ("setting", "place", "first", "second", "actor", "actors", "names", "scenarioId")]
+    named = [json.dumps(value, sort_keys=True) for value in cast if value]
+    if named:
+        return tuple(named)
+    opening = item["prompt"].split(",", 1)[0].split(".", 1)[0]
+    return (NUMBER.sub("#", opening.lower()),)
+
+
+def story(item):
+    return item["faceKind"] == "story" or item["shape"].startswith("word.") or item["shape"] == "story"
+
+
+def skill(item):
+    value = item.get("question")
+    question = value if isinstance(value, dict) else {}
+    return (item["shape"], str(question.get("guide") or question.get("kind") or question.get("form") or ""))
+
+
+def numeric_metrics(item):
+    prompt = item["prompt"]
+    keys = item["answer"]
+    digits = quantities(prompt)
+    written_denominators = [int(token.replace("⁄", "/").split("/")[-1]) for token, _ in digits if "/" in token or "⁄" in token]
+    coefficients = [
+        exact(match[1] or match[2]) for match in COEFFICIENT.finditer(prompt + " " + " ".join(item["printed"]))
+    ] if not story(item) else []
+    coefficients.extend(exact(match[1] or match[2]) for part in keys
+                        if part["kind"] == "simplified-expression" for match in COEFFICIENT.finditer(part["value"]))
+    answer_numbers = [
+        (token, value) for part in keys if part["kind"] != "place-name" for token, value in quantities(part["value"])
+    ]
+    common = lcm(*written_denominators)
+    if item["shape"].startswith("lcm."):
+        common = lcm(*(int(value) for _, value in digits if value.denominator == 1 and value > 0))
+    return {
+        "commonDenominator": common,
+        "answerDenominator": max((value.denominator for _, value in answer_numbers), default=1),
+        "integerCoefficient": max((abs(value.numerator) for value in coefficients if value.denominator == 1), default=0),
+        "fractionalCoefficientDenominator": max((value.denominator for value in coefficients), default=1),
+        "largestInput": max((abs(value) for _, value in digits), default=Fraction(0)),
+        "decimalPlaces": max((len(m[1]) for value in [prompt, *(part["value"] for part in keys)]
+                              for m in re.finditer(r"\d+\.(\d+)", value)), default=0),
+    }
+
+
+def r3_issues(item, step, metrics):
+    for field, maximum in (("commonDenominator", 60), ("answerDenominator", 60),
+                           ("integerCoefficient", 12), ("fractionalCoefficientDenominator", 12)):
+        if metrics[field] > maximum:
+            yield field, metrics[field], maximum
+    if metrics["decimalPlaces"] > 3 and not re.search(r"thousandths", step, re.I):
+        yield "decimalPlaces", metrics["decimalPlaces"], 3
+    if item["shape"] in ("eq.linear-exact", "eq.literal", "eq.fraction", "system.linear", "system.compare"):
+        parts = [exact(part["value"]) for part in item["answer"] if part["kind"] in ("fraction", "improper-fraction", "decimal")]
+        highest = max((value.denominator for value in parts), default=1)
+        if highest > 12:
+            yield "algebraSolutionDenominator", highest, 12
+        if item["shape"].startswith("system.") and highest > 1 and not FRACTION_ANSWERS.search(step):
+            yield "systemSolutionDenominator", highest, 1
+    for part in item["answer"]:
+        if part["kind"] not in ("fraction", "improper-fraction"):
+            continue
+        for token, value in quantities(part["value"]):
+            if ("/" in token or "⁄" in token) and int(token.replace("⁄", "/").split("/")[-1]) != value.denominator:
+                yield "unsimplifiedAnswer", token, str(value)
+    if story(item):
+        text = item["prompt"] + " " + " ".join(p["value"] for p in item["answer"])
+        if re.search(r"\d+\.\d+(?:\.{3}|…)|\d+\.\(\d+\)", text):
+            yield "repeatingDecimalStory", text, "an exact whole, mixed, or terminating decimal amount"
+
+
+def report_for(atlas, approvals, ladder, evidence):
+    pages = atlas["pages"]
+    expected = {(region, page) for region in ("CA", "US") for page in range(1, 401)}
+    present = {(p["region"], p["page"]) for p in pages}
+    problems = collections.defaultdict(list)
+    omissions = collections.defaultdict(list)
+    populations = collections.Counter()
+    bounds = collections.defaultdict(lambda: collections.defaultdict(Fraction))
+    exceptions = []
+    opener_sizes = []
+    by_topic = collections.defaultdict(list)
+    by_sheet = collections.defaultdict(list)
+    ladder_pages = {p["unicaPage"]: p for p in ladder["lines"]}
+    titles = approvals["topics"]
+
+    def finding(rule, page, check, current, proposed, reason):
+        problems[rule].append({
+            "region": page["region"], "page": page["page"], "topic": page["topic"], "check": check,
+            "current": current, "proposed": proposed, "reason": reason,
+        })
+
+    def needs(rule, page, check, reason):
+        omissions[rule].append({
+            "region": page["region"], "page": page["page"], "topic": page["topic"], "check": check, "reason": reason,
+        })
+
+    omissions["bundle"] = [
+        {"check": "required face", "region": region, "page": page, "reason": "The requested atlas face is missing."}
+        for region, page in sorted(expected - present)
+    ]
+    if len(pages) != len(present) or present - expected:
+        omissions["bundle"].append({"check": "unique inventory", "reason": "The inventory contains duplicates or out-of-range faces."})
+    if set(ladder_pages) != set(range(1, 401)) or len(ladder["lines"]) != 400 or len(titles) != 20:
+        omissions["bundle"].append({"check": "level approvals", "reason": "The approved topic map or ladder is incomplete."})
+    if atlas.get("trackedDiffSha256"):
+        omissions["bundle"].append({"check": "exact head", "reason": "The model came from tracked changes outside its recorded commit."})
+    if evidence and (evidence.get("head"), evidence.get("bankSha256")) != (atlas["head"], atlas["bankSha256"]):
+        omissions["bundle"].append({"check": "evidence identity", "reason": "Print evidence belongs to a different commit or bank."})
+        evidence = {}
+    else:
+        evidence = evidence or {}
+    face_evidence = evidence.get("faces", {})
+    seen_skills = collections.defaultdict(set)
+    front_by_sheet = {(p["region"], p["sheet"]): p for p in pages if p["side"] == "front"}
+    for page in sorted(pages, key=lambda p: (p["region"], p["page"])):
+        region, number, topic = (page[k] for k in ("region", "page", "topic"))
+        items = page["items"]
+        by_topic[(region, topic)].append(page)
+        by_sheet[page["sheet"]].append(page)
+        populations["items"] += len(items)
+        populations["pairs"] += len(items) * (len(items) - 1) // 2
+        metadata = ladder_pages.get(number)
+        if not metadata or metadata["code"] != topic or metadata["side"] != ("a" if page["side"] == "front" else "b"):
+            finding("R2", page, "ladder placement", topic, metadata, "The printed face must follow its approved ladder entry.")
+        approved = titles.get(topic, {}).get("title")
+        if approved != page["title"]:
+            finding("R2", page, "approved title", page["title"], approved, "Use the Unica-approved Level 8 title.")
+        solution = page["solution"]
+        first = front_by_sheet.get((region, page["sheet"]))
+        if metadata and metadata["role"] == "example" and "Solution" not in solution:
+            finding("R2", page, "approved worked opener", solution, "Solution", "A worked face must show its fixed Solution.")
+        numerals = [quantities(item["prompt"]) for item in items]
+        repeated = collections.defaultdict(set)
+        step = metadata.get("step", "") if metadata else ""
+        face_metrics = [numeric_metrics(item) for item in items]
+        for item, measured in zip(items, face_metrics):
+            for key, value in measured.items():
+                bounds[(region, topic)][key] = max(bounds[(region, topic)][key], value)
+            for check, observed, limit in r3_issues(item, step, measured):
+                finding("R3", page, check, str(observed), limit, f"Question {item['number']} exceeds the Level 8 ruling.")
+            if item["shape"].startswith("system.") and FRACTION_ANSWERS.search(step):
+                denominators = [exact(part["value"]).denominator for part in item["answer"] if part["kind"] == "fraction"]
+                if any(value > 1 for value in denominators):
+                    exceptions.append({"region": region, "page": number, "topic": topic, "question": item["number"],
+                                       "step": step, "allowance": "fractional system answers", "observedDenominators": denominators})
+        if metadata and metadata["sheet"] <= 2:
+            maxima = {field: str(max((x[field] for x in face_metrics), default=0))
+                      for field in ("largestInput", "integerCoefficient", "fractionalCoefficientDenominator")}
+            opener_sizes.append({"region": region, "topic": topic, "page": number,
+                                 "solution": (first or page)["solution"], "observed": maxima})
+        starts = collections.Counter()
+        for item, numbers in zip(items, numerals):
+            tag = skill(item)
+            if tag not in seen_skills[region]:
+                seen_skills[region].add(tag)
+                if not first or "Solution" not in first["solution"]:
+                    finding("R2", page, "new-skill Solution", item["prompt"], "Fixed Solution on this sheet",
+                            f"The model first uses {tag[0]} ({tag[1] or 'base form'}) on this sheet.")
+            for token, value in numbers:
+                repeated[value].add(token.replace("−", "-").lstrip("+"))
+            first_operand = starter(item["prompt"], numbers)
+            if first_operand:
+                starts[first_operand] += 1
+            for part in item["answer"]:
+                value = part["value"]
+                if value in ("0", "-0", "−0"):
+                    finding("R4", page, "zero answer", item["prompt"], None, f"Question {item['number']} has key {value}.")
+                var = part["name"]
+                if re.fullmatch(r"[a-z]", var) and re.fullmatch(
+                    rf"\s*{var}\s*=\s*{re.escape(value)}\s*[,;]?\s*(?:{var}\s*=\s*□)?\s*",
+                    item["prompt"],
+                ):
+                    finding("R4", page, "answer given", item["prompt"], None, "The equation already assigns the requested variable its key.")
+                if re.search(r"\.\d*0\b", value):
+                    finding("R4", page, "trailing decimal zero", value, None, "The exact decimal key contains a trailing zero.")
+            if story(item):
+                populations["stories"] += 1
+                for shown in re.finditer(rf"\b(\d+)[/⁄](\d+)\s+({MEASURE})\b", item["prompt"], re.I):
+                    if int(shown[2]) and int(shown[1]) >= int(shown[2]):
+                        finding("R5", page, "improper measured quantity", shown[0], None, "Use a mixed number or an exact whole or decimal amount.")
+                for part in item["answer"]:
+                    if not DISCRETE.search(part.get("unit", "")):
+                        continue
+                    try:
+                        count = exact(part["value"])
+                    except (ValueError, ZeroDivisionError):
+                        count = None
+                    if count is None or count.denominator != 1:
+                        finding("R5", page, "discrete answer", part, None, "A count of discrete objects must be integral.")
+                if re.search(r"\s+,", item["prompt"]):
+                    finding("R5", page, "space before comma", item["prompt"], None, "Attach the comma to its preceding word or amount.")
+            for line in item["printed"]:
+                if re.search(r"(?:(?<=\d)|(?<=[(=]))\s*-\s*(?=\d|[a-z](?![a-z]))|(?:^|[\s(])-(?=[\d(])|(?<=[\d)])\s+-\s+(?=[\d(])", line):
+                    finding("R7", page, "hyphen as minus", line, line.replace("-", "−"), "Print subtraction and negative values with a minus sign.")
+                if re.search(r"[×]\s*x\b|\bx\s*[×]", line):
+                    needs("R7", page, "multiply sign next to x", "Actual glyph distinction requires a rendered-face check.")
+        for (a, left), (b, right) in combinations(zip(items, numerals), 2):
+            lhs, rhs = [v for _, v in left], [v for _, v in right]
+            exactly_one = len(lhs) == len(rhs) >= 2 and sum(x != y for x, y in zip(lhs, rhs)) == 1
+            if a["prompt"] == b["prompt"] or exactly_one:
+                finding("R1", page, "same or one changed quantity", [a["prompt"], b["prompt"]], None,
+                        f"Questions {a['number']} and {b['number']} repeat a prompt or change only one quantity.")
+        for value, tokens in repeated.items():
+            if len(tokens) > 1:
+                finding("R1", page, "equivalent numeric spelling", sorted(tokens), None, f"The same value {value} repeats in different forms.")
+        for value, n in starts.items():
+            if n > 2:
+                finding("R1", page, "repeated starter", value, None, f"{n} questions share the same first operand or bracket group.")
+        decimal_starts = collections.defaultdict(set)
+        for numbers in numerals:
+            if numbers and "." in numbers[0][0]:
+                spelling, value = numbers[0]
+                decimal_starts[spelling.split(".")[0]].add(value)
+        for whole, values in decimal_starts.items():
+            if len(values) > 2:
+                finding("R1", page, "decimal counting pattern", sorted(str(x) for x in values), None,
+                        f"More than two opening decimals share the whole part {whole}.")
+        if progression(numbers[0][1] for numbers in numerals if numbers):
+            finding("R1", page, "counting progression", [x[0][0] for x in numerals if x], None, "First quantities step by a constant.")
+        templates = collections.Counter(story_template(item) for item in items if story(item))
+        for template, n in templates.items():
+            if n > 1:
+                finding("R1", page, "duplicate story template", template, None, f"This side repeats the same template {n} times.")
+        slot_columns = collections.defaultdict(int)
+        for item in items:
+            if item.get("slot"):
+                slot_columns[round(item["slot"]["y"], 2)] += 1
+        if len(set(slot_columns.values())) > 1 and any(n == 1 for n in slot_columns.values()):
+            finding("R6", page, "mixed layout", dict(slot_columns), None, "The side mixes single rows and a grid.")
+        if page["instruction"] == PLACEHOLDER and not page.get("note"):
+            finding("R7", page, "missing next directions", PLACEHOLDER, None, "The instruction refers to further directions without a note.")
+        expected_tasks = {TASKS[item["shape"]] for item in items if item["shape"] in TASKS}
+        stated = next((task for task in ("expand", "factor", "solve") if page["instruction"].lower().startswith(task)), None)
+        if stated and expected_tasks and stated not in expected_tasks:
+            finding("R7", page, "instruction contradicts task", page["instruction"], sorted(expected_tasks), "The direction must describe the actual work.")
+        proof = face_evidence.get(f"{region}:{number}", {})
+        for rule, required in {
+            "R2": ("skillMatchesLadder", "everyNewSkillHasFixedSolution"),
+            "R3": ("solutionRelativeSize", "ladderClimbAndExplicitExceptions"),
+            "R4": ("trivialAndSelfAnsweringAudit",),
+            "R5": ("naturalWording", "eachDiscreteStepIntegral", "questionAndAnswerFit", "wrapAndUnits"),
+            "R6": ("measuredRows", "measuredEquals", "solutionPadding"),
+            "R7": ("actualTask", "minusGlyph", "multiplyGlyph"),
+        }.items():
+            if rule == "R5" and not any(story(item) for item in items):
+                continue
+            for requirement in required:
+                result = proof.get(requirement)
+                if result is False:
+                    finding(rule, page, requirement, proof.get("example"), None, "The independent evidence check failed.")
+                elif result is not True:
+                    needs(rule, page, requirement, "A matching source or rendered check is required for this face.")
+
+    for pages_in_topic in by_topic.values():
+        story_sides = [(p, [i for i in p["items"] if story(i)]) for p in pages_in_topic]
+        entries = [(p, i) for p, group in story_sides for i in group]
+        if not entries:
+            finding("R1", pages_in_topic[0], "topic story variety", [], "Four distinct story templates", "The topic has no story templates to audit.")
+            continue
+        for inquiry, distinct in (
+            ("topic story template variety", {story_template(i) for _, i in entries}),
+            ("topic story cast variety", {story_cast(i) for _, i in entries}),
+        ):
+            required = 4 if inquiry == "topic story template variety" else 2
+            if len(distinct) < required:
+                finding("R1", entries[0][0], inquiry, [list(x) for x in sorted(distinct)], f"At least {required} distinct entries",
+                        f"Only {len(distinct)} different entries occur across this topic.")
+        lanes = collections.defaultdict(list)
+        for p, item in entries:
+            q = quantities(item["prompt"])
+            for position, (_, value) in enumerate(q):
+                lanes[(story_template(item), position)].append((p, value))
+        for (template, position), values in lanes.items():
+            if progression(value for _, value in values):
+                finding("R1", values[0][0], "topic story amount progression", [str(value) for _, value in values], None,
+                        f"Amount {position + 1} of {template[0]} steps by a constant across this topic.")
+
+    for same_sheet in by_sheet.values():
+        front = [p for p in same_sheet if p["side"] == "front"]
+        if len(front) == 2 and front[0]["solution"] != front[1]["solution"]:
+            finding("R2", front[0], "Solution varies by locale", [p["solution"] for p in front], "One fixed Solution",
+                    "Both regions should show the same maths on this sheet.")
+
+    def counts(rule):
+        found = problems[rule]
+        missing = omissions[rule]
+        return {"instances": len(found), "uniqueFaces": len({(p["region"], p["page"]) for p in found}),
+                "omissions": len(missing), "omittedFaces": len({(p["region"], p["page"]) for p in missing}),
+                "examples": found[:5]}
+
+    return {
+        "head": atlas["head"], "bankSha256": atlas["bankSha256"], "faceDenominator": 800,
+        "observedFaces": len(present), "topicDenominator": 40, "observedTopics": len(by_topic),
+        "pairDenominator": populations["pairs"], "itemDenominator": populations["items"], "storyDenominator": populations["stories"],
+        "r3ObservedMaxima": [
+            {"region": region, "topic": topic, **{key: str(value) for key, value in found.items()}}
+            for (region, topic), found in sorted(bounds.items())
+        ],
+        "r3OpenerSizes": opener_sizes, "r3Exceptions": exceptions,
+        "rules": {rule: counts(rule) for rule in RULES}, "findings": dict(problems), "omissions": dict(omissions),
+        "passed": not any(problems.values()) and not any(omissions.values()),
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    for flag in ("atlas", "approvals", "ladder", "output"):
+        parser.add_argument(f"--{flag}", type=Path, required=True)
+    parser.add_argument("--evidence", type=Path)
+    args = parser.parse_args()
+    read = lambda path: json.loads(path.read_text())
+    report = report_for(read(args.atlas), read(args.approvals), read(args.ladder), read(args.evidence) if args.evidence else None)
+    args.output.write_text(json.dumps(report, indent=2, ensure_ascii=False) + "\n")
+    print(json.dumps({key: report[key] for key in ("observedFaces", "pairDenominator", "rules", "passed")}, ensure_ascii=False))
+    return 0 if report["passed"] else 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
