@@ -1,3 +1,6 @@
+import type { AuthoredExample } from "../bank/authored-example";
+import type { Face } from "../contract";
+import { practicePrompt } from "./practice-quality";
 import { valueOf } from "../shapes/fraction-read";
 
 const quantity = /(?<![\^\d])(?:\d+ +\d+ *\/ *\d+|\d+ *\/ *\d+|\d+(?:\.\d+)?)/g;
@@ -69,4 +72,31 @@ export function practiceVariety(prompts: readonly string[]): VarietyFinding[] {
     if (progresses.some(Boolean)) findings.push({ rule: "counting-pattern", questions: [i + 1, i + 2, i + 3] });
   }
   return findings;
+}
+
+function comparableExpression(text: string): string {
+  return normalize(text).replace(/\((-\d+(?:[./]\d+)?)\)/g, "$1").replace(/\s/g, "");
+}
+
+export function practiceCopiesSolution(face: Face, example?: AuthoredExample): boolean {
+  if (!example) return false;
+  const prompt = practicePrompt(face).trim().replace(/ =$/, "").replace(/, x$/, "");
+  const forms = face.kind === "fields" ? face.rows.map(({ label }) => label) : [prompt];
+  if (example.story && comparableExpression(example.story) === comparableExpression(face.kind === "fields" ? face.prompt : prompt)) return true;
+  const chains = example.equation.split(", ").map(chain => chain.split(" = "));
+  return forms.some(form => {
+    const comparable = comparableExpression(form);
+    return chains.some(([question, answer]) => {
+      if (form.includes(" = ")) return comparable === comparableExpression(`${question} = ${answer}`);
+      if (form.startsWith("At ") && example.at) {
+        const given = Object.entries(example.at).map(([letter, value]) => `${letter} = ${value}`).join(", ");
+        const variableOrder = (text: string) => {
+          const names = [...new Set(text.match(/[a-z]/g))];
+          return comparableExpression(text.replace(/[a-z]/g, letter => String.fromCharCode(97 + names.indexOf(letter))));
+        };
+        return variableOrder(form) === variableOrder(`At ${given}, ${question}`);
+      }
+      return comparable === comparableExpression(question);
+    });
+  });
 }

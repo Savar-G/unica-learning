@@ -1,7 +1,7 @@
 import type { BookItem, Side } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { practicePrompt, similarPracticePrompts } from "../checks/practice-quality";
-import { practiceVariety } from "../checks/practice-variety";
+import { practiceCopiesSolution, practiceVariety } from "../checks/practice-variety";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
@@ -272,9 +272,12 @@ function variedTableSide(sheet: SnapshotSheet, side: Side, items: readonly BookI
   }
   const slots = rows.flatMap(({ row, asked, items: output }) => {
     const { shape, limits } = row;
-    const available = shape.list!(limits).map(question => ({
-      question, key: historyKey(shape.id, questionKey(shape, question)), prompt: practicePrompt(shape.face(question)),
-    })).filter(({ key }) => !used.has(key));
+    const available = shape.list!(limits).flatMap(question => {
+      const key = keyOf(shape, question);
+      if (used.has(key)) return [];
+      const face = shape.face(question);
+      return practiceCopiesSolution(face, sheet[side].authoredExample) ? [] : [{ question, key, prompt: practicePrompt(face) }];
+    });
     const start = available.length ? pick(asked.seedOf(0, 3), available.length) : 0;
     const choices = [...available.slice(start), ...available.slice(0, start)];
     const recency = (key: string) => history?.recency.get(key);
@@ -320,11 +323,16 @@ export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: numbe
   };
   if (!sheet.front.variedPractice && !sheet.back.variedPractice) return draw(seed, phrasings);
 
+  const allPairProblems = (given: readonly BookItem[], side: Side): number => {
+    const faces = given.filter(item => item.side === side).map(item => item.face);
+    return practiceVariety(faces.map(practicePrompt)).length +
+      faces.filter(face => practiceCopiesSolution(face, sheet[side].authoredExample)).length;
+  };
   const repetitions = (items: readonly BookItem[]) => SIDES.reduce((sum, side) => {
     const rule = sheet[side].variedPractice;
     if (!rule) return sum;
+    if (rule === "all-pairs") return sum + allPairProblems(items, side);
     const prompts = items.filter(item => item.side === side).map(item => practicePrompt(item.face));
-    if (rule === "all-pairs") return sum + practiceVariety(prompts).length;
     return sum + prompts.filter((prompt, i) => i > 0 && similarPracticePrompts(prompts[i - 1], prompt)).length;
   }, 0);
   const seen = phrasings && [...phrasings];
@@ -342,7 +350,7 @@ export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: numbe
   if (score > 0) {
     for (const side of SIDES) {
       if (sheet[side].variedPractice !== "all-pairs" ||
-          !practiceVariety(best.items.filter(item => item.side === side).map(item => practicePrompt(item.face))).length) continue;
+          allPairProblems(best.items, side) === 0) continue;
       const repaired = variedTableSide(sheet, side, best.items, history, lastForms(side), seed);
       if (!repaired) continue;
       const own = repaired.map((item, i) => ({ ...item, id: `${sheet.id}/${attempt}/${side}/${i + 1}`, number: i + 1 }));

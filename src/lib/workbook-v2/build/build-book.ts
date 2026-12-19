@@ -1,5 +1,5 @@
 import { withTrueMinus } from "../layout/true-minus";
-import { practiceVariety } from "../checks/practice-variety";
+import { practiceCopiesSolution, practiceVariety } from "../checks/practice-variety";
 import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
@@ -174,6 +174,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     for (const side of ["front", "back"] as const) {
       if (sheet[side].variedPractice !== "all-pairs") continue;
       const current = items.filter(item => item.side === side);
+      const copied = current.find(item => practiceCopiesSolution(item.face, sheet[side].authoredExample));
+      if (copied) return stop([`Sheet "${sheet.id}", ${side}, question ${copied.number}: repeats its worked Solution.`]);
       const findings = practiceVariety(current.map(item => practicePrompt(item.face)));
       if (findings.length) return stop(findings.map(({ rule, questions }) =>
         `Sheet "${sheet.id}", ${side}, questions ${questions.join(", ")}: ${rule}.`));

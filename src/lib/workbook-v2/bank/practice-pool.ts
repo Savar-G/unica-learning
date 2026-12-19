@@ -31,8 +31,10 @@ export function practicePool(shape: Shape, limits: unknown, rules: readonly Prac
     },
     worstCase: other => fits(other) ? widest(promptWidth) : shape.worstCase(other),
     forms: other => fits(other) ? [widest(promptWidth), widest(outputWidth)] : shape.forms?.(other) ?? [shape.worstCase(other)],
-    orderedRuns: undefined,
-    alwaysOrdered: undefined,
+    orderedRuns: shape.orderedRuns && ((other, count) => {
+      const runs = shape.orderedRuns?.(other, count) ?? null;
+      return fits(other) ? runs?.filter(run => run.every(question => known.has(canonicalJson(question)))) ?? null : runs;
+    }),
     space: undefined,
     swapped: undefined,
   };

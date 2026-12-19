@@ -64,6 +64,17 @@ function exampleInput(template: string, row: typeof multiply | typeof commonMult
 }
 
 describe("Solution panel fit", () => {
+  it("refuses an all-pair practice pool containing only the worked exercise", () => {
+    const input = exampleInput("example-book-facts-2x8", {
+      ...multiply, items: 1, limits: { ...multiply.limits, second: { min: 7, max: 7 } },
+    }, { ...sampleExample, equation: "5 × 7 = 35" });
+    const [sheet] = input.snapshot.sheets;
+    const checked = planBook({ ...input, snapshot: { ...input.snapshot, sheets: [{
+      ...sheet, front: { ...sheet.front, variedPractice: "all-pairs" },
+    }] } });
+    expect(checked).toMatchObject({ ok: false, problems: [expect.stringContaining("repeats its worked Solution")] });
+  });
+
   it.each(["7 × 3 = 21", "1/2 + 1/4 = 2/4 + 1/4 = 3/4"])("fits %s and its explanation in a standard facts panel", (equation) => {
     const template = "example-facts-2x6";
     expect(TEMPLATES.get(template)?.sides.front.example?.h).toBe(130);
