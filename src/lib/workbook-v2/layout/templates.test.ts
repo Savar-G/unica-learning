@@ -163,7 +163,7 @@ describe("every template", () => {
       expect(TEMPLATES.get(`${id}-open`)?.open, id).toBe(true);
     }
     expect(LEVEL_3_LAYOUTS.filter(isExampleTemplate)).toEqual([
-      "example-columns-2x3", "example-columns-wide-2x3", "example-facts-2x7", "example-facts-2x6", "example-sums-1x7", "example-blanks-1x7",
+      "example-mixed-products-2x3", "example-columns-2x3", "example-columns-wide-2x3", "example-facts-2x7", "example-facts-2x6", "example-sums-1x7", "example-blanks-1x7",
       "example-sequences-2x1", "example-remainders-1x7", "example-brackets-2x3", "example-brackets-1x3", "example-figures-1x3",
     ]);
     for (const id of LEVEL_3_LAYOUTS.filter(isExampleTemplate)) {

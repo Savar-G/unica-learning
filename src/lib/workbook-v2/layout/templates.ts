@@ -237,13 +237,18 @@ function innerBlank(id: string): PageTemplate<TokenPlace> {
     const x = liveLeft(s);
     const y = rowTop(i);
     const areaLeft = x + LABEL + number + sign;
+    const row = { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), from: "first", rule: null } as const;
+    const pairNumber = (LIVE - LABEL - number - sign - 2 * CLEAR_WIDTH - 5 * sign) / 4;
     return {
-      slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), from: "first", rule: null,
-      question: rect(x + LABEL, y, 4 * (number + sign) + CLEAR_WIDTH, LINE.pitch),
+      ...row, question: rect(x + LABEL, y, 4 * (number + sign) + CLEAR_WIDTH, LINE.pitch),
       forms: [lineCells(areaLeft, y, ["area", sign, number, sign, number]), lineCells(x + LABEL, y, [number, sign, "area", sign, number])],
+      linkedFact: {
+        ...row, question: rect(areaLeft, y, x + LIVE - areaLeft, LINE.pitch),
+        forms: [lineCells(areaLeft, y, ["area", sign, pairNumber, sign, pairNumber, sign, pairNumber, sign, pairNumber, sign, "area"])],
+      },
     };
   };
-  return { id, faces: ["equation"], holds: { "places in its line": 5, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
+  return { id, faces: ["equation"], holds: { "places in its line": 11, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
 }
 
 const LADDER = { top: ROWS_TOP, pitch: PRINT_RULES.reach.top + AREA.h + PRINT_RULES.reach.bottom, gap: 5.4 };
@@ -392,8 +397,24 @@ function bookFractionRows(id: string, top: number, rows: number, worked = false)
   return { id, faces: ["equation"], holds: { ...guidedFractions.holds, "characters in an answer": 9 }, sides: { front: side("front"), back: side("back") } };
 }
 
+function mixedProducts(rows = STACK_ROWS): PageTemplate<TokenPlace> {
+  const offset = STACK.slotW - stackWidth(3) - PRINT_RULES.reach.right;
+  const layout = { columns: 2, texts: [22, 14, 22, 14], gap: PRINT_RULES.equationGap, width: offset + AREA.w + PRINT_RULES.reach.right } as const;
+  return {
+    id: "mixed-products-2x4", faces: ["column", "equation"],
+    holds: { "digit places": 3, "places in its line": 5, "characters in a number": 2, "characters in an inline answer": 3 },
+    sides: bothSides(rows.rows * STACK.columns, (side, index) => {
+      const boxTop = rows.top + Math.floor(index / STACK.columns) * rows.pitch;
+      const columnVariant = columnPlace(side, 3, index % STACK.columns, boxTop, offset);
+      const { slot } = columnVariant;
+      const line = endBlankPlace(layout, slot.x, slot.y + (slot.h - LINE.pitch) / 2);
+      return { ...line, slot, columnVariant };
+    }),
+  };
+}
+
 const BASE: readonly PageTemplate[] = [
-  columns2x4, columns2x4Wide,
+  columns2x4, columns2x4Wide, mixedProducts(),
   endBlank("facts-2x10", 2, FACT_LINE, FACT_GAP, TWO.w, 3),
   practiceFacts("facts-2x8"),
   endBlank("sums-1x10", 1, SUM_LINE, 0, LIVE, 2),
@@ -419,6 +440,7 @@ const baseTemplate = (id: string): PageTemplate => {
 };
 
 const LEVEL_3_EXAMPLES: readonly PageTemplate[] = [
+  withExample(mixedProducts(EXAMPLE_STACK_ROWS), "example-mixed-products-2x3"),
   withExample(stacks("columns-2x4", 3, EXAMPLE_STACK_ROWS), "example-columns-2x3"),
   withExample(stacks("columns-2x4-wide", 5, EXAMPLE_STACK_ROWS), "example-columns-wide-2x3"),
   ...([
@@ -430,7 +452,7 @@ const LEVEL_3_EXAMPLES: readonly PageTemplate[] = [
 ];
 
 export const LEVEL_3_LAYOUTS: readonly string[] = [
-  "columns-2x4", "columns-2x4-wide", "facts-2x10", "facts-2x8", "sums-1x10", "blanks-1x10", "sequences-2x2", "sequences-2x1", "remainders-1x10",
+  "columns-2x4", "columns-2x4-wide", "mixed-products-2x4", "facts-2x10", "facts-2x8", "sums-1x10", "blanks-1x10", "sequences-2x2", "sequences-2x1", "remainders-1x10",
   "brackets-2x6", "brackets-2x4", "brackets-2x3", "brackets-1x4", "brackets-1x3", "figures-1x4", "stories-1x3",
   ...LEVEL_3_EXAMPLES.map((t) => t.id),
 ];

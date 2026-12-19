@@ -9,7 +9,11 @@ export const wholeNumber = (value: number | string): Answer => ({ parts: [{ name
 
 export interface Swapped<Q> { question: Q; inLimits: boolean }
 
-export interface ShapeSpace<Q> { count: number; at(index: number, seed: string): Item<Q> }
+export interface ShapeSpace<Q> {
+  count: number;
+  at(index: number, seed: string): Item<Q>;
+  containsIdentity?(identity: unknown): boolean;
+}
 
 export interface Shape<L = unknown, Q = unknown> {
   id: string;
