@@ -50,7 +50,7 @@ it("subtracts the half stroke and ignores equals outside the answer row", () => 
 it("enforces 60 and simplified answers, using only a relevant ladder conversion exception", () => {
   const fromFraction = { ...item(1, "61/100 =", "0.61"), shape: "decimal.from-fraction" };
   const input: RuleFace = {
-    model: { ...model, instruction: "Convert the fraction to a decimal." },
+    model: { ...model, page: 385, instruction: "Convert the fraction to a decimal." },
     items: [fromFraction, item(2, "3/4 + 5/67 =", "32/67"), item(3, "1/3 + 2/3 =", "4/4")],
     ladder: "Practise converting fractions whose denominators fit hundredths.",
     printed: { page: 2, lines: [], equals: [], outlines: [] },
@@ -96,4 +96,58 @@ it("catches repeated ordered operands across faces and an unintroduced story act
   const { hits } = auditLevelSix([base, repeat, story], "US");
   expect(hits.filter(hit => hit.code === "cross-page-operand-pair").map(hit => hit.page)).toEqual([2, 3]);
   expect(hits).toContainEqual(expect.objectContaining({ page: 4, code: "unintroduced-reference" }));
+});
+
+it("finds near steps across changing skeletons, close slots, and denominator majorities", () => {
+  const page: RuleFace = {
+    model, printed: { page: 2, lines: [], equals: [], outlines: [] },
+    items: [item(1, "10 + 1/7 + 3/7 ="), item(2, "14 + 2/7 ="), item(3, "19 - 4/7 ="),
+      item(4, "2/5 × 3/5 ="), item(5, "3/5 × 4/5 ="), item(6, "4/7 × 8/9 =")],
+  };
+  const findings = auditLevelSix([page], "CA").hits;
+  expect(findings).toEqual(expect.arrayContaining([
+    expect.objectContaining({ code: "near-operand-step", question: 3 }),
+    expect.objectContaining({ code: "close-operand-pair", question: 5 }),
+    expect.objectContaining({ code: "denominator-majority", detail: expect.stringContaining("/7 recurs in 4/6") }),
+  ]));
+  expect(findings.some(hit => hit.code === "denominator-majority" && hit.detail.startsWith("/5"))).toBe(false);
+});
+
+it("checks each practice item and only exempts declared ladder review rows", () => {
+  const items = [
+    { ...item(1, "(1/2 + 1/3) × (1/5 + 2/7) ="), rowId: "b-practice-1" },
+    { ...item(2, "(1/2 + 1/3) × 1/5 ="), rowId: "b-practice-2" },
+    { ...item(3, "(2/3 + 1/4) × 1/6 ="), rowId: "b-review-3" },
+  ];
+  const page: RuleFace = { model, items, printed: { page: 2, lines: [], equals: [], outlines: [] } };
+  const wrong = (face: RuleFace) => auditLevelSix([face], "CA").hits
+    .filter(hit => hit.code === "missing-topic-skill").map(hit => hit.question);
+  expect(wrong(page)).toEqual([2, 3]);
+  expect(wrong({ ...page, ladder: "Start with review of a previous skill at the top. Continue combining two groups." })).toEqual([2]);
+});
+
+it("flags a sheet jump below the absolute LCD cap", () => {
+  const first: RuleFace = { model: { ...model, page: 101, sheetId: "test-s01", topicCode: "6-6" },
+    items: [item(1, "1/7 + 2/7 - 2/7 =")], printed: { page: 101, lines: [], equals: [], outlines: [] } };
+  const second: RuleFace = { ...first, model: { ...first.model, page: 102, side: "back" }, items: [item(1, "1/9 + 2/9 - 2/9 =")] };
+  const third: RuleFace = { ...first, model: { ...first.model, page: 103, sheetId: "test-s02" }, items: [item(1, "1/3 + 1/4 - 1/5 =")] };
+  const fourth: RuleFace = { ...first, model: { ...first.model, page: 121, topicCode: "6-7" }, items: [item(1, "1/2 + 2/5 - 2/7 =")] };
+  const jumps = auditLevelSix([first, second, third, fourth], "CA").hits.filter(hit => hit.code === "sheet-size-jump");
+  expect(jumps).toEqual([expect.objectContaining({ page: 103, detail: expect.stringContaining("LCD 9 → 60") })]);
+});
+
+it("exempts decimal place value while enforcing written fraction and answer denominators", () => {
+  const base: RuleFace = { model: { ...model, topicCode: "6-16" },
+    items: [item(1, "(1/3 + 0.24) =", "43/75"), item(2, "(1/61 + 0.2) =", "0.25"),
+      item(3, "(1/25 + 0.032) =", "0.072")], printed: { page: 2, lines: [], equals: [], outlines: [] } };
+  const result = auditLevelSix([base], "CA");
+  expect(result.hits.filter(hit => hit.code === "common-denominator-cap").map(hit => hit.question)).toEqual([2]);
+  expect(result.hits.filter(hit => hit.code === "answer-denominator-cap").map(hit => hit.question)).toEqual([1]);
+  expect(result.sizeBounds[0].commonDenominator).toBe(61);
+  const thousandths: RuleFace = { ...base, model: { ...base.model, page: 387, topicCode: "6-20" },
+    items: [{ ...item(1, "1/100 =", "0.010"), shape: "decimal.from-fraction" },
+      { ...item(2, "1/125 =", "0.008"), shape: "decimal.from-fraction" },
+      { ...item(3, "1/80 =", "0.0125"), shape: "decimal.from-fraction" }],
+    ladder: "Practise converting terminating fractions through thousandths." };
+  expect(auditLevelSix([thousandths], "CA").hits.filter(hit => hit.code === "common-denominator-cap").map(hit => hit.question)).toEqual([2, 3]);
 });

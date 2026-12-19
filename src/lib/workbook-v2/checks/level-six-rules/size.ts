@@ -6,10 +6,12 @@ import type { Report, RuleFace } from "./types";
 
 const DENOMINATOR_CAP = 60;
 const DECIMAL_PLACES = 3;
+const PLACE_VALUE_TOPICS = new Set(["6-14", "6-15", "6-16", "6-19", "6-20"]);
+const HUNDREDTHS_ROWS = new Set([265, 266, 385, 386, 387, 388]);
 const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
 const lcm = (a: number, b: number): number => a / gcd(a, b) * b;
 
-export function expressionSize(text: string) {
+export function expressionSize(text: string, placeValueExempt = false) {
   const normalized = normalizeMath(text);
   const operands = numbers(normalized);
   const denominators = operands.flatMap(value => {
@@ -17,7 +19,8 @@ export function expressionSize(text: string) {
     return found ? [found] : [];
   });
   if (denominators.length) for (const operand of operands) {
-    if (!operand.includes(".")) continue;
+    const places = operand.match(/\.(\d+)$/)?.[1].length;
+    if (places === undefined || placeValueExempt && places <= DECIMAL_PLACES) continue;
     const rational = valueOf(operand);
     if (rational) denominators.push(Number(rational.bottom));
   }
@@ -29,12 +32,12 @@ export function expressionSize(text: string) {
   };
 }
 
-export function sizeException(step: string | undefined, shape: string) {
-  if (!step || shape !== "decimal.from-fraction" && shape !== "decimal.to-fraction") return undefined;
+export function sizeException(page: number, step: string | undefined, shape: string) {
+  if (!step || !HUNDREDTHS_ROWS.has(page) || shape !== "decimal.from-fraction" && shape !== "decimal.to-fraction") return undefined;
   const practice = step.split(/\bContinue\b|\bThen practise\b/i).at(-1) ?? step;
   const unit = /\b(thousandths|hundredths)\b/i.exec(practice)?.[1].toLowerCase();
   if (!unit) return undefined;
-  return { denominator: unit === "thousandths" ? 1000 : 100, thousandths: unit === "thousandths", ladder: step };
+  return { denominator: 100, thousandths: unit === "thousandths", ladder: step };
 }
 
 type Size = ReturnType<typeof expressionSize>;
@@ -43,18 +46,22 @@ const bigger = (a: Size, b: Size) => a.commonDenominator > b.commonDenominator |
 
 export function checkSize(face: RuleFace, openerSolution: string | undefined, report: Report) {
   const { model, items } = face;
-  const solution = openerSolution && expressionSize(openerSolution.split("=")[0]);
+  const placeValueExempt = PLACE_VALUE_TOPICS.has(model.topicCode);
+  const solution = openerSolution && expressionSize(openerSolution.split("=")[0], placeValueExempt);
   const firstSheet = /-s01$/.test(model.sheetId);
-  const bounds = { commonDenominator: 1, answerDenominator: 1, decimalPlaces: 0, opener: null as Size | null,
+  const bounds = { commonDenominator: 1, answerDenominator: 1, decimalPlaces: 0, maxOperand: 0, opener: null as Size | null,
     solution: solution || null, exceptions: [] as { page: number; ladder: string; denominator: number }[], difficulty: [] as number[] };
   for (const item of items) {
     const prompt = readableFace(item.face);
-    const size = expressionSize(prompt);
-    const exception = sizeException(face.ladder, item.shape);
-    const cap = exception?.denominator ?? DENOMINATOR_CAP;
+    const size = expressionSize(prompt, placeValueExempt);
+    const mixedWithDecimal = placeValueExempt && /\d+\s*[/⁄]\s*\d+/.test(prompt) && size.decimalPlaces > 0;
+    const exception = sizeException(model.page, face.ladder, item.shape);
+    const violatesDenominator = (denominator: number) => denominator > DENOMINATOR_CAP && denominator !== exception?.denominator;
+    const denominatorLimit = exception ? `${DENOMINATOR_CAP} or the approved /${exception.denominator}` : String(DENOMINATOR_CAP);
     bounds.commonDenominator = Math.max(bounds.commonDenominator, size.commonDenominator);
     bounds.decimalPlaces = Math.max(bounds.decimalPlaces, size.decimalPlaces);
-    if (exception && !bounds.exceptions.length) bounds.exceptions.push({ page: model.page, ladder: exception.ladder, denominator: cap });
+    bounds.maxOperand = Math.max(bounds.maxOperand, size.maxOperand);
+    if (exception && !bounds.exceptions.length) bounds.exceptions.push({ page: model.page, ladder: exception.ladder, denominator: exception.denominator });
     if (firstSheet) {
       const previous = bounds.opener ?? { commonDenominator: 1, maxOperand: 0, decimalPlaces: 0 };
       bounds.opener = {
@@ -65,16 +72,19 @@ export function checkSize(face: RuleFace, openerSolution: string | undefined, re
       if (solution && bigger(size, solution)) report("R3", "opener-exceeds-solution", `Practice ${JSON.stringify(size)}; Solution ${JSON.stringify(solution)}`, item.number);
     }
     bounds.difficulty.push(item.difficulty);
-    if (size.commonDenominator > cap) report("R3", "common-denominator-cap", `LCD ${size.commonDenominator} exceeds ${cap}`, item.number);
+    if (violatesDenominator(size.commonDenominator)) report("R3", "common-denominator-cap", `LCD ${size.commonDenominator}; allowed ${denominatorLimit}`, item.number);
     for (const part of item.answer.parts) {
       const value = normalizeMath(part.value);
       const fraction = writtenFraction(value.replace(/^[-+]/, ""))?.fraction;
       if (fraction) {
         bounds.answerDenominator = Math.max(bounds.answerDenominator, fraction.bottom);
-        if (fraction.bottom > cap) report("R3", "answer-denominator-cap", `Answer ${value}; cap ${cap}`, item.number);
+        if (violatesDenominator(fraction.bottom)) report("R3", "answer-denominator-cap", `Answer ${value}; allowed ${denominatorLimit}`, item.number);
         if (gcd(Math.abs(fraction.top), fraction.bottom) > 1 || fraction.bottom === 1) {
           report("R3", "unsimplified-answer", value, item.number);
         }
+      }
+      if (mixedWithDecimal && (part.kind === "decimal" || part.decimalQuantity) && !/^[+-]?(?:\d+|\d*\.\d+)$/.test(value)) {
+        report("R3", "mixed-answer-not-terminating-decimal", value, item.number);
       }
       const places = expressionSize(value).decimalPlaces;
       bounds.decimalPlaces = Math.max(places, bounds.decimalPlaces);
@@ -97,4 +107,38 @@ export function checkSize(face: RuleFace, openerSolution: string | undefined, re
     }
   }
   return bounds;
+}
+
+type SheetSize = Size & { answerDenominator: number };
+const jumpMetrics = [
+  ["commonDenominator", "LCD", 20],
+  ["answerDenominator", "answer denominator", 20],
+  ["maxOperand", "largest operand", 1],
+  ["decimalPlaces", "decimal places", 2],
+] as const;
+
+export function checkSheetSizeJumps(
+  faces: readonly RuleFace[],
+  sizes: readonly SheetSize[],
+  reportFor: (face: RuleFace) => Report,
+): void {
+  const sheets = new Map<string, { first: RuleFace; size: SheetSize }>();
+  for (const [i, face] of faces.entries()) {
+    const previous = sheets.get(face.model.sheetId);
+    if (!previous) {
+      sheets.set(face.model.sheetId, { first: face, size: { ...sizes[i] } });
+      continue;
+    }
+    for (const [key] of jumpMetrics) previous.size[key] = Math.max(previous.size[key], sizes[i][key]);
+  }
+  const ordered = [...sheets.values()];
+  for (let i = 1; i < ordered.length; i++) {
+    const before = ordered[i - 1], after = ordered[i];
+    const jumps = jumpMetrics.flatMap(([key, label, minimum]) => {
+      const from = before.size[key], to = after.size[key];
+      return to >= 2 * from && to - from >= minimum ? [`${label} ${Number(from.toPrecision(5))} → ${Number(to.toPrecision(5))}`] : [];
+    });
+    if (jumps.length) reportFor(after.first)("R3", "sheet-size-jump",
+      `From p${before.first.model.page}: ${jumps.join("; ")}`);
+  }
 }

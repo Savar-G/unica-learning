@@ -38,8 +38,81 @@ function initialGroup(text: string): string | undefined {
   return undefined;
 }
 
+const operatorPattern = (prompt: string) => prompt.match(/[+×÷=-]/g)?.join("") ?? "";
+const genuinelyClose = (difference: number) => difference > 1e-8 && difference <= 2;
+
+function worksheetStep(values: number[]): boolean {
+  if (values.some(value => !Number.isFinite(value))) return false;
+  const [first, second, third] = values;
+  const a = second - first, b = third - second;
+  return Math.abs(a) > 1e-8 && Math.sign(a) === Math.sign(b) &&
+    Math.abs(a - b) <= Math.max(Math.abs(a), Math.abs(b)) / 4;
+}
+
+function checkBroaderVariety(prompts: string[], items: readonly BookItem[], report: Report) {
+  const operands = prompts.map(numbers);
+  const values = operands.map(row => row.map(magnitude));
+  const patterns = prompts.map(operatorPattern);
+  const denominators = new Map<string, number[]>();
+  const wholeParts = new Map<string, { questions: number[]; places: Set<number> }>();
+  for (const [index, row] of operands.entries()) {
+    const n = items[index].number;
+    const writtenDenominators = new Set(row.flatMap(written => {
+      const fraction = /\/(\d+)$/.exec(written);
+      const decimal = /\.(\d+)$/.exec(written);
+      if (fraction) return [fraction[1]];
+      return decimal ? [String(10 ** decimal[1].length)] : [];
+    }));
+    for (const denominator of writtenDenominators) {
+      const seen = denominators.get(denominator) ?? [];
+      seen.push(n);
+      denominators.set(denominator, seen);
+    }
+    for (const written of row) {
+      const decimal = /^(\d*)\.(\d+)$/.exec(written);
+      if (!decimal) continue;
+      const whole = decimal[1] || "0";
+      const seen = wholeParts.get(whole) ?? { questions: [], places: new Set<number>() };
+      if (seen.questions.at(-1) !== n) seen.questions.push(n);
+      seen.places.add(decimal[2].length);
+      wholeParts.set(whole, seen);
+    }
+    if (!patterns[index] || items[index].face.kind === "story") continue;
+    for (let other = 0; other < index; other++) {
+      if (items[other].face.kind === "story" || patterns[other] !== patterns[index] || row.length !== operands[other].length) continue;
+      const close = values[index].flatMap((value, slot) =>
+        genuinelyClose(Math.abs(value - values[other][slot])) ? [slot + 1] : []);
+      if (close.length >= 2) report("R1", "close-operand-pair",
+        `Q${items[other].number} and Q${n} share operators; slots ${close.join(", ")} differ by at most 2`, n);
+    }
+  }
+  for (const [denominator, used] of denominators) {
+    if (items.length >= 3 && used.length > items.length / 2) report("R1", "denominator-majority",
+      `/${denominator} recurs in ${used.length}/${items.length} questions (Q${used.join(", Q")})`);
+  }
+  for (const [whole, { questions, places }] of wholeParts) {
+    if (questions.length >= 3 && questions.length > items.length / 2 && places.size > 1) {
+      report("R1", "decimal-whole-part-majority", `Whole part ${whole} recurs at different precisions in Q${questions.join(", Q")}`);
+    }
+  }
+  for (let i = 2; i < items.length; i++) {
+    const rows = values.slice(i - 2, i + 1);
+    const slots = Math.min(...rows.map(row => row.length));
+    for (let slot = 0; slot < slots; slot++) {
+      const run = rows.map(row => row[slot]);
+      if (!worksheetStep(run)) continue;
+      const oldMatch = rows.every(row => row.length === rows[0].length) &&
+        items.slice(i - 2, i + 1).every(item => item.face.kind !== "story") && arithmeticRun(run);
+      if (oldMatch) continue;
+      report("R1", "near-operand-step", `Slot ${slot + 1} steps ${operands.slice(i - 2, i + 1).map(row => row[slot]).join(", ")}`, items[i].number);
+      break;
+    }
+  }
+}
+
 export function checkVariety(items: readonly BookItem[], report: Report) {
   const prompts = items.map(item => normalizeMath(readableFace(item.face)));
+  checkBroaderVariety(prompts, items, report);
   const firsts = new Map<string, number[]>();
   const forms = new Map<string, { written: string; question: number }>();
   const stems = new Map<string, number>();
