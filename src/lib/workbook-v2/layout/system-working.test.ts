@@ -48,6 +48,27 @@ const guidedSnapshot = {
 };
 
 describe("subtraction and substitution guides", () => {
+  it("shows direct addition when coefficients are opposites", () => {
+    const equations = ["3x+4y=2", "2x-4y=-12"];
+    const steps = linearSystem.steps({ equations }).map(step => step.text);
+    expect(steps.slice(0, 2)).toEqual([
+      "Add: 5x=-10, so x = -2",
+      "Substitute x = -2 into (1) to get y = 2.",
+    ]);
+    expect(linearSystem.solveAgain([...equations, "x=□y=□"])?.answer).toEqual(linearSystem.answer({ equations }));
+  });
+
+  it("scales both equations by the smallest multipliers before subtracting", () => {
+    const equations = ["2x+3y=5", "3x+5y=8"];
+    const steps = linearSystem.steps({ equations }).map(step => step.text);
+    expect(steps.slice(0, 3)).toEqual([
+      "Multiply (1) by 3: 6x+9y=15",
+      "Multiply (2) by 2: 6x+10y=16",
+      "Subtract: -y=-1, so y = 1",
+    ]);
+    expect(linearSystem.solveAgain([...equations, "x=□y=□"])?.answer).toEqual(linearSystem.answer({ equations }));
+  });
+
   it("keeps the recall first and puts unscored boxes above the labelled answers", () => {
     const result = planBook({ snapshot: guidedSnapshot, book: {
       bookId: "guided-system-book", childId: "test-child",

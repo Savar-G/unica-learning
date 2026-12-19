@@ -18,6 +18,29 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_elimination_choice_requires_both_operations_on_the_named_letter(self):
+        add = item("3x+4y=2;2x-4y=-12", shape="system.linear")
+        subtract = item("5x+3y=29;2x+3y=17", shape="system.linear")
+        wrong_letter = item("5x+4y=29;5x+3y=23", shape="system.linear")
+        self.assertTrue(gate.elimination_step_matches("choose-y", [add, subtract]))
+        self.assertFalse(gate.elimination_step_matches("choose-y", [add, add]))
+        self.assertFalse(gate.elimination_step_matches("choose-y", [add, wrong_letter]))
+
+    def test_elimination_rejects_scaling_when_one_equation_would_suffice(self):
+        one = item("2x+2y=22;3x+y=25", shape="system.linear")
+        both = item("2x+3y=5;3x+5y=8", shape="system.linear")
+        self.assertTrue(gate.elimination_step_matches("scale-both", [both]))
+        self.assertFalse(gate.elimination_step_matches("scale-both", [one]))
+        face = {"page": 67, "items": [both], "solution": ["Subtract:", "Substitute"]}
+        self.assertIn("Multiply (1)", gate.elimination_ladder_issue(face))
+        face["solution"] += ["Multiply (1)", "Multiply (2)"]
+        self.assertIsNone(gate.elimination_ladder_issue(face))
+
+    def test_unary_minus_on_a_variable_in_worked_prose(self):
+        self.assertTrue(gate.HYPHEN_MINUS.search("Subtract: -y=−1"))
+        self.assertFalse(gate.HYPHEN_MINUS.search("Subtract: −y=−1"))
+        self.assertFalse(gate.HYPHEN_MINUS.search("Subtract in a two-step problem."))
+
     def test_common_and_answer_denominators(self):
         self.assertEqual(limits(item("1/12 + 1/5", "1/60")), set())
         self.assertIn("commonDenominator", limits(item("1/7 + 1/11")))

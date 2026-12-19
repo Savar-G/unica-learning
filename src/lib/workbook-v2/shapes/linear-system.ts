@@ -1,5 +1,5 @@
 import { answerLine, SYSTEM_VARIABLE_PAIRS, type Answer, type FieldsFace } from "../contract";
-import { add, divide, fraction, lcm, multiply, simplestText, subtract, type Fraction } from "./fraction";
+import { add, divide, fraction, gcd, lcm, multiply, simplestText, subtract, type Fraction } from "./fraction";
 import { printedThreeEquations } from "./printed-three-equations";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
@@ -271,6 +271,32 @@ function readPrinted(rows: readonly string[]) {
   return { question: { equations, ...(guide && { guide }) }, answer };
 }
 
+function twoRowSteps(rows: number[][], variables: string[], solution: Answer): string[] {
+  const [first, second] = rows;
+  const multipliers = variables.map((_, i) => {
+    const common = gcd(first[i], second[i]);
+    return [Math.abs(second[i]) / common, Math.abs(first[i]) / common];
+  });
+  const cost = (pair: number[]) => pair[0] + pair[1];
+  const column = cost(multipliers[0]) < cost(multipliers[1]) ? 0 : 1;
+  const [a, b] = multipliers[column];
+  const sign = Math.sign(first[column]) === Math.sign(second[column]) ? -1 : 1;
+  const scaledText = (row: number[], multiple: number) =>
+    rowText(row.map(value => fraction(multiple * value, 1)), variables);
+  const instructions = [
+    ...(a > 1 ? [`Multiply (1) by ${a}: ${scaledText(first, a)}`] : []),
+    ...(b > 1 ? [`Multiply (2) by ${b}: ${scaledText(second, b)}`] : []),
+  ];
+  const reduced = first.map((value, i) => fraction(a * value + sign * b * second[i], 1));
+  const other = solution.parts[1 - column];
+  const removed = solution.parts[column];
+  return [
+    ...instructions,
+    `${sign === 1 ? "Add" : "Subtract"}: ${rowText(reduced, variables)}, so ${other.name} = ${other.value}`,
+    `Substitute ${other.name} = ${other.value} into (1) to get ${removed.name} = ${removed.value}.`,
+  ];
+}
+
 function required({ equations, guide }: Question) {
   const variables = variablesOf(equations);
   const whole = wholeEquations(equations, variables);
@@ -326,6 +352,9 @@ function required({ equations, guide }: Question) {
     const steps = [`Subtract: ${rowText(difference)}, so x = ${x.value}`, `Substitute x = ${x.value} into the first equation to get y = ${y.value}`];
     if (guide === "subtract-y-check") steps.push("Check x and y in both equations.");
     return { ...work, steps };
+  }
+  if (whole?.length === 2 && whole.every(row => row[0] && row[1])) {
+    return { ...work, steps: twoRowSteps(whole, variables, work.answer) };
   }
   return whole ? work : {
     ...work,

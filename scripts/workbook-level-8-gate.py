@@ -5,7 +5,7 @@ import collections
 from fractions import Fraction
 from itertools import combinations
 import json
-from math import lcm
+from math import gcd, lcm
 from pathlib import Path
 import re
 import sys
@@ -24,7 +24,7 @@ MEASURE = r"(?:cm|mm|m|g|kg|L|litres?|liters?|hours?|minutes?)"
 FRACTION_OPERAND = r"(?:[−-]?\d+\s+)?\d+[/⁄]\d+"
 FRACTION_GROUP = re.compile(rf"\(({FRACTION_OPERAND})\s*([+−-])\s*({FRACTION_OPERAND})\)")
 FRACTION_RIGHT_SIDE = re.compile(rf"=\s*({FRACTION_OPERAND})\s*([+−-])\s*({FRACTION_OPERAND})(?=\s*[,;]|\s*$)")
-HYPHEN_MINUS = re.compile(r"(?:(?<=\d)|(?<=[(=]))\s*-\s*(?=\d|[a-z](?![a-z]))|(?:^|[\s(])-(?=[\d(])|(?<=[\d)])\s+-\s+(?=[\d(])")
+HYPHEN_MINUS = re.compile(r"(?:(?<=\d)|(?<=[(=]))\s*-\s*(?=\d|[a-z](?![a-z]))|(?:^|[\s(])-(?=[\d(]|[a-z](?:[ \t]*=|[+)]))|(?<=[\d)])\s+-\s+(?=[\d(])")
 PLACEHOLDER = "Start with question 1. Then follow the next directions."
 TASKS = {
     "system.linear": "solve", "eq.linear-exact": "solve",
@@ -544,6 +544,121 @@ def geometry_story_ladder_issue(page):
         practice = items[-1:] if number == 340 else items
         if any("square centimetres" not in item["prompt"] or " cm" not in item["prompt"] for item in practice):
             return "Supply the area and known side with their units in the question."
+    return None
+
+
+ELIMINATION_STEPS = {
+    41: "check", 43: "subtract", 45: "negative-subtract", 47: "add",
+    49: "choose-y", 51: "subtract-x", 53: "negative-mix", 55: "fractions",
+    57: "other-letters", 61: "scale-one", 63: "scale-small", 65: "negative-one",
+    67: "scale-both", 69: "mixed-signs", 71: "negative-both",
+    73: "choose-letter", 75: "large-scale", 77: "mix-scaling",
+}
+ELIMINATION_TEACHING_LINES = {
+    41: ("Subtract:", "Substitute", "Check"),
+    43: ("Subtract:", "Substitute"),
+    45: ("Subtract:", "Substitute"),
+    47: ("Add:", "Substitute"),
+    55: ("Subtract:", "Substitute"),
+    61: ("Multiply (2)", "Subtract:", "Substitute"),
+    67: ("Multiply (1)", "Multiply (2)", "Subtract:", "Substitute"),
+}
+
+
+def elimination_options(item):
+    if item["shape"] != "system.linear":
+        return {}
+    equations = item["prompt"].replace("−", "-").split(";")
+    rows = []
+    for equation in equations:
+        if not re.fullmatch(r"-?(?:[1-9]\d?)?[a-z](?:[+-](?:[1-9]\d?)?[a-z])+=-?\d+", equation):
+            return {}
+        terms = re.findall(r"([+-]?)(\d*)([a-z])", equation.split("=")[0])
+        if len(terms) != 2 or terms[0][2] == terms[1][2]:
+            return {}
+        rows.append({letter: (-1 if sign == "-" else 1) * int(number or "1") for sign, number, letter in terms})
+    if len(rows) != 2 or len(rows[0]) != 2 or rows[0].keys() != rows[1].keys():
+        return {}
+    first, second = rows
+    return {letter: (abs(second[letter]) // gcd(abs(a), abs(second[letter])),
+                     abs(a) // gcd(abs(a), abs(second[letter])),
+                     "subtract" if a * second[letter] > 0 else "add")
+            for letter, a in first.items()}
+
+
+def elimination_step_matches(kind, items):
+    if not items:
+        return False
+    methods = [elimination_options(item) for item in items]
+    if not all(methods):
+        return False
+    pairs = [set(option[-1] for option in row.values() if option[:2] == (1, 1)) for row in methods]
+    cheapest = [
+        {letter: option for letter, option in row.items()
+         if sum(option[:2]) == min(sum(other[:2]) for other in row.values())}
+        for row in methods
+    ]
+    levels = [min(sum(multiple > 1 for multiple in option[:2]) for option in row.values()) for row in methods]
+    negatives = [any(exact(part["value"]) < 0 for part in item["answer"]) for item in items]
+    fractional = any(exact(part["value"]).denominator != 1 for item in items for part in item["answer"])
+    negative_coefficients = [re.search(r"-\d*[a-z]", item["prompt"]) is not None for item in items]
+    both_operations = set.union(*pairs) == {"subtract", "add"}
+    can_remove = lambda letter, operation: all(letter in row and row[letter][:2] == (1, 1) and
+                                                row[letter][-1] == operation for row in methods)
+    matches = {
+        "check": lambda: can_remove("y", "subtract") and all(
+            item.get("question", {}).get("guide") == "subtract-y-check" for item in items),
+        "subtract": lambda: can_remove("y", "subtract") and all(
+            item.get("question", {}).get("guide") == "subtract-y" for item in items),
+        "negative-subtract": lambda: can_remove("y", "subtract") and all(negatives),
+        "add": lambda: can_remove("y", "add"),
+        "choose-y": lambda: all(row.get("y", (0, 0))[:2] == (1, 1) for row in methods)
+                            and {row["y"][-1] for row in methods} == {"subtract", "add"},
+        "subtract-x": lambda: can_remove("x", "subtract"),
+        "negative-mix": lambda: all(negative_coefficients) and both_operations,
+        "fractions": lambda: all(pairs) and fractional,
+        "other-letters": lambda: all(set(row).isdisjoint({"x", "y"}) for row in methods) and both_operations,
+        "scale-one": lambda: set(levels) == {1},
+        "scale-small": lambda: set(levels) == {1} and all(any(max(option[:2]) <= 4 and min(option[:2]) == 1
+                                  for option in row.values()) for row in cheapest),
+        "negative-one": lambda: set(levels) == {1} and all(negatives),
+        "scale-both": lambda: set(levels) == {2},
+        "mixed-signs": lambda: set(levels) == {2} and all(negative_coefficients),
+        "negative-both": lambda: set(levels) == {2} and all(negatives),
+        "choose-letter": lambda: set(levels) == {2} and all(len(row) == 1 for row in cheapest) and
+                                 set().union(*(set(row) for row in cheapest)) == {"x", "y"},
+        "large-scale": lambda: set(levels) == {2} and all(
+            any(abs(value) >= 8 for value in algebra_coefficients(item["prompt"])) for item in items),
+        "mix-scaling": lambda: set(levels) == {1, 2},
+    }
+    return matches[kind]()
+
+
+def elimination_ladder_issue(page):
+    number = page["page"]
+    practice = page["items"]
+    method = ELIMINATION_STEPS[number if number % 2 else number - 1]
+    if number % 2 == 0:
+        if len(practice) < 2 or "review" not in (practice[0].get("rowId") or ""):
+            return "Put the earlier review question first, before the current system method."
+        previous = ELIMINATION_STEPS.get(number - 3, method)
+        previous = {"choose-y": "add", "negative-mix": "subtract-x",
+                    "choose-letter": "scale-both"}.get(previous, previous)
+        if not elimination_step_matches(previous, practice[:1]):
+            return "The review must use the previous case before the current system method."
+        practice = practice[1:]
+    if number in (61, 62):
+        guided = page["items"][0].get("question", {}).get("guide")
+        if guided != "multiply-y":
+            return "Show the first multiplier in the guided question."
+    if not elimination_step_matches(method, practice):
+        return "Use the equation structure, signs, multipliers and method variety specified for this row."
+    if number in ELIMINATION_TEACHING_LINES:
+        missing = [text for text in ELIMINATION_TEACHING_LINES[number] if not any(
+            text in line for line in page["solution"]
+        )]
+        if missing:
+            return "Show each required operation in the worked Solution: " + ", ".join(missing) + "."
     return None
 
 
@@ -1084,6 +1199,8 @@ def report_for(atlas, approvals, ladder, evidence):
         teaching_issue = first_teaching_model_issue(page) if number in FIRST_TEACHING_MODELS else None
         equation_story_issue = equation_story_ladder_issue(page) if number in EQUATION_AND_STORY_STEPS else None
         early_review_issue = early_review_ladder_issue(page) if number in EARLY_REVIEW_STEPS else None
+        is_elimination = (number if number % 2 else number - 1) in ELIMINATION_STEPS
+        elimination_issue = elimination_ladder_issue(page) if is_elimination else None
         if geometry_issue:
             finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, geometry_issue)
@@ -1095,6 +1212,9 @@ def report_for(atlas, approvals, ladder, evidence):
         if early_review_issue:
             finding("R2", page, "early review ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, early_review_issue)
+        if elimination_issue:
+            finding("R2", page, "system elimination ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, elimination_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -1333,6 +1453,8 @@ def report_for(atlas, approvals, ladder, evidence):
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in EQUATION_AND_STORY_STEPS and not equation_story_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in EARLY_REVIEW_STEPS and not early_review_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and is_elimination and not elimination_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue
