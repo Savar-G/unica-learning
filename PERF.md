@@ -1,0 +1,42 @@
+# Public page performance
+
+## Baseline
+
+The production build at `741305a0a` served the same homepage to Chrome and visitors. The three performance-only runs gave a **100 mobile and 100 desktop** median. Separate all-category runs scored as follows.
+
+| Path | Device | Performance | Accessibility | Best Practices | SEO | Agentic Browsing |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| / | Mobile | 99 | 94 | 96 | 69 | 67 |
+| / | Desktop | 99 | 100 | 92 | 69 | 67 |
+| /whats-included | Mobile | 76 | 92 | 96 | 69 | 100 |
+| /whats-included | Desktop | 92 | 96 | 96 | 69 | 100 |
+| /curriculum | Mobile | 89 | 100 | 96 | 66 | 100 |
+| /curriculum | Desktop | 99 | 100 | 96 | 66 | 100 |
+| /start | Mobile | 90 | 100 | 96 | 66 | 100 |
+| /start | Desktop | 100 | 100 | 96 | 66 | 100 |
+
+The main navigation, Learn links and assessment signup path on [Unica Learning](https://unicalearning.com/) determined the seven key pages. Pricing and FAQ also have homepage anchors. The scope ends at signed-out form validation.
+
+| Path | Mobile runs | Median | Desktop runs | Median |
+| --- | --- | ---: | --- | ---: |
+| / | 99, 100, 100 | 100 | 100, 100, 100 | 100 |
+| /whats-included | 76, 94, 77 | 77 | 91, 92, 92 | 92 |
+| /curriculum | 90, 89, 90 | 90 | 99, 99, 100 | 99 |
+| /pricing | 100, 100, 100 | 100 | 100, 100, 100 | 100 |
+| /math-assessment | 100, 100, 99 | 100 | 100, 100, 100 | 100 |
+| /sample-report | 100, 100, 100 | 100 | 100, 100, 100 | 100 |
+| /start | 96, 95, 95 | 95 | 100, 100, 100 | 100 |
+
+## Method
+
+Windows, Node 22.23.5, Chrome 159, Lighthouse 13.9.1 with its default mobile and desktop presets. Run `npm run build` with `NEXT_BUILD_SKIP_TYPECHECK=1` as on Vercel, then `npm run start -- -H 127.0.0.1 -p 3197`. Set `NEXT_PUBLIC_SITE_URL=http://127.0.0.1:3197`, both Supabase URLs to loopback port 54321 and the public key to a dummy value. No credentials, indexing or production switches. Local SEO reflects noindex. Vercel Analytics and Speed Insights URLs return 404 on next start, affecting local Best Practices.
+
+Use `bash scripts/perf/lh.sh http://127.0.0.1:3197/ .lh/home` per URL, with a distinct output directory for each batch. On Windows without Bash on PATH, the same Lighthouse CLI flags ran from PowerShell. Omit `--only-categories=performance` for a separate full report. Raw local JSON files live in `.lh/before`. A preliminary tool check used Lighthouse 13.7.0 and is excluded from the results.
+
+Install the isolated test runner with `npm install --prefix scripts/perf --no-save --package-lock=false @playwright/test@1.65.0` and run `node scripts/perf/node_modules/playwright/cli.js install chromium --only-shell`. Set `URL=http://127.0.0.1:3197` and run `node scripts/perf/node_modules/playwright/cli.js test scripts/perf --workers=2 --output=.lh/results`. The Windows baselines in `866481fbe` passed twice without updates. Full-page screenshots cover 390 × 844 and 1440 × 900 with animations disabled and a maximum changed pixel ratio of 0.001. The test loads hidden responsive images after scrolling because they never intersect the viewport. No masks.
+
+## Stack and findings
+
+The lockfile pins Next.js 16.5.2 and React 19.3.1. The bundled [production checklist](https://nextjs.org/docs/app/guides/production-checklist) recommends static rendering, route-level splitting and testing with next start. The homepage already uses [self-hosted fonts](https://nextjs.org/docs/app/api-reference/components/font) and an [eager hero image](https://nextjs.org/docs/app/api-reference/components/image). [Vercel image optimization](https://vercel.com/docs/image-optimization) uses the configured formats and widths. Keep the original workbook pixels and preserve caching of shared stylesheets.
+
+The homepage render-blocking audit estimated a 600 ms saving on the first run, but both medians are already 100. On Curriculum, the lead paragraph waits for hydration and an intersection observer before its entrance starts. Mobile median LCP was 3.62 s. On What's Included the desktop heading had the same dependency. Mobile reported a workbook face below the fold as LCP in all three runs, with 6.16 s median LCP and 2.37 MB transferred. Inspect the initial layout and competing requests on this page.
