@@ -14,6 +14,8 @@ import { checkPositions } from "./positions";
 import { renderingProblems } from "./rendering";
 import { referenceFactGutterProblem } from "./reference-fact-gutter";
 import { placeTexts } from "./texts";
+import { titleInstructionGaps } from "./title-instruction-gap";
+import { EPSILON } from "./rects";
 
 const PAGES_A_FOLD = 4;
 
@@ -52,6 +54,11 @@ export function checkLayout({ pages, items, drawn, wholeBook, compactAnswerClear
   const placed = placeTexts(pages, drawn.texts);
   for (const problem of [...placed.problems, ...checkPositions(pages, drawn.positions)]) tell("fit", named(problem), problem);
   for (const { page, problem } of drawnRowProblems(pages, placed)) tell("fit", pagePlace(page), problem);
+  for (const { page, measured, minimum } of titleInstructionGaps(pages, placed)) {
+    if (measured === undefined || minimum === undefined) tell("title-gap", pagePlace(page, "instruction"), "could not measure the title-to-instruction gap");
+    else if (measured < minimum - EPSILON) tell("title-gap", pagePlace(page, "instruction"),
+      `the title leaves ${measured.toFixed(2)} points before the instruction and a single-line title leaves ${minimum.toFixed(2)} points`);
+  }
   if (compactAnswerClearance) {
     for (const { page, region, gap } of answerGapProblems(placed)) {
       tell("fit", pagePlace(page, tailOf(region.id)), `the equals sign leaves ${gap.toFixed(2)} points before the answer box and needs the compact gap`);

@@ -1,7 +1,7 @@
 import { hasSetQuestions, setItems } from "../bank/set-questions";
 import type { Snapshot, SnapshotSheet } from "../bank/snapshot";
 import { contentProblems, contentRulesFor, visibleQuestionKeys, visibleSolutionKeys } from "../checks/content-rules";
-import { fixedProjectionAnswerLeaks, fixedProjectionNearDuplicates } from "../checks/fixed-projection-answer-leaks";
+import { fixedProjectionAnswerLeaks, fixedProjectionNearDuplicates, fixedProjectionWholeGroups } from "../checks/fixed-projection-answer-leaks";
 import { allowsSetQuestionRepeat } from "../checks/set-question-repeats";
 import { solutionOverlapProblems } from "../checks/solution-operands";
 import type { BookItem, Side } from "../contract";
@@ -49,6 +49,7 @@ function printedSetProblems(sheet: SnapshotSheet, items: BookItem[], levelName: 
   return [
     ...fixedProjectionAnswerLeaks(plan.pages, items).map(hit => `${place(hit.side)}, question ${hit.question} prints its expected answer "${hit.expected}".`),
     ...fixedProjectionNearDuplicates(plan.pages, items).map(hit => `${place(hit.side)}, questions ${hit.first} and ${hit.second} differ only in the last digit of one number.`),
+    ...fixedProjectionWholeGroups(plan.pages, items).map(hit => `${place(hit.side)}, question ${hit.question} has a bracketed group "(${hit.group})" with whole value ${hit.value}.`),
   ];
 }
 

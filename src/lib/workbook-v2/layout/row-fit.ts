@@ -4,6 +4,7 @@ import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRA
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
 import { fitDrawnDayHeadings } from "./fit-day-heading";
+import { titleBodyOffset } from "./title-clearance";
 import { fitStoryRows } from "./fit-story-rows";
 import { BRACKET_SIGN, DIVISION_REVIEW, PRINT_RULES, type DrawnText, type PageModel, type Rect, type Region } from "../contract";
 import { bottom } from "../checks/rects";
@@ -157,8 +158,9 @@ function rowPlan(
       : isBookFractionTemplate(page.template) || page.template === "example-book-lcm-1x8" ? 160
       : page.template === "example-book-facts-2x8" ? 164 : undefined;
     const answerTops = rows[0].groups.flat().filter(region => region.role === "answer").map(region => region.rect.y);
+    const titleOffset = page.preserveTitleGap ? titleBodyOffset(page.regions.find(region => region.role === "heading")) : 0;
     const fittedTop = firstBox === undefined || answerTops.length === 0 ? rows[0].bounds.top
-      : rows[0].bounds.top + firstBox - Math.min(...answerTops);
+      : rows[0].bounds.top + firstBox + titleOffset - Math.min(...answerTops);
     exampleRowTop = page.measuredExampleRowTop ?? (checking ? undefined : fittedTop);
     if (exampleRowTop === undefined) return { problem: "the first row below the worked example was not measured before fitting" };
   }

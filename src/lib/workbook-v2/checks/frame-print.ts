@@ -2,6 +2,7 @@ import { MIXED_DIVISION_TEMPLATE } from "../contract";
 import { CAPTURE_KINDS, CONTENT_WIDTH, DIVISION_REVIEW, contentLeft, PRINT_RULES, TIME_FIELD, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { dayTitleSplits, WRAPPED_DAY_TITLE } from "../layout/page-frame";
+import { titleBodyOffset } from "../layout/title-clearance";
 import { mixedDivisionInstruction } from "../layout/division-review";
 import { fixedMathWidth, worksheetMathText } from "../layout/worksheet-math-ink";
 import { divisionReviewHeading, divisionReviewInstruction, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -82,7 +83,8 @@ export function framePrintProblems(page: PageModel): string[] {
   const timeLog = page.captures.some((c) => c.kind === "time-log");
   const divisionReview = isDivisionReviewTemplate(page.template);
   const { extra } = divisionReviewHeading(page.template, timeLog, page.topicTitle, page.instruction);
-  const instruction = { x: left, y: INSTRUCTION.top + extra, w: CONTENT_WIDTH, h: INSTRUCTION.h * (divisionReview && extra === 0 ? 2 : 1) };
+  const titleOffset = page.preserveTitleGap ? titleBodyOffset(heading) : 0;
+  const instruction = { x: left, y: INSTRUCTION.top + extra + titleOffset, w: CONTENT_WIDTH, h: INSTRUCTION.h * (divisionReview && extra === 0 ? 2 : 1) };
   const mixed = page.template === MIXED_DIVISION_TEMPLATE;
   const lines = mixed ? mixedDivisionInstruction(page.instruction, instruction) : divisionReviewInstruction(instruction, page.instruction);
   const directionBox = mixed ? { ...instruction, h: Math.max(...lines.map(({ rect }) => rect.y + rect.h)) - instruction.y } : instruction;

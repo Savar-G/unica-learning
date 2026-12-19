@@ -93,3 +93,24 @@ export function fixedProjectionNearDuplicates(pages: readonly PageModel[], items
       firstPrompt: previous.prompt, secondPrompt: prompt }];
   });
 }
+
+export function wholeNumberGroups(prompt: string) {
+  const openings: number[] = [];
+  const findings: { group: string; value: string }[] = [];
+  for (let index = 0; index < prompt.length; index++) {
+    if (prompt[index] === "(") openings.push(index);
+    if (prompt[index] !== ")") continue;
+    const start = openings.pop();
+    if (start === undefined) continue;
+    const group = prompt.slice(start + 1, index);
+    const result = valueOf(group, true);
+    if (result?.bottom === BigInt(1)) findings.push({ group, value: result.top.toString() });
+  }
+  return findings;
+}
+
+export function fixedProjectionWholeGroups(pages: readonly PageModel[], items: readonly BookItem[]) {
+  return fixedProjectionPrompts(pages, items).flatMap(({ item, page, prompt }) => wholeNumberGroups(prompt).map(group => ({
+    sheet: item.sheetId, side: item.side, page, row: item.rowId, question: item.number, prompt, ...group,
+  })));
+}

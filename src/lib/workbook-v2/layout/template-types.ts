@@ -53,6 +53,7 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   endBlankLayout?: EndBlankLayout;
   fractionLayout?: true;
   equalWorkingGaps?: true;
+  preserveTitleGap?: true;
   stackedWorking?: Readonly<Pick<Rect, "w" | "h">>;
   leftAnchored?: true;
   sourceLayout?: true;

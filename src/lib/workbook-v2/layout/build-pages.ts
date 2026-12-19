@@ -10,6 +10,7 @@ import { ownCopy } from "./copies";
 import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 import { exampleInk, workedExample, type Worked } from "./example";
 import { dayTitleLines, WRAPPED_DAY_TITLE } from "./page-frame";
+import { moveTitleBody, titleBodyOffset } from "./title-clearance";
 import { qrSquares } from "./qr";
 import { columnSignInset, columnTrailingPlaces } from "./decimal-stack-positions";
 import { carryPlaceOf } from "./carry-place";
@@ -392,11 +393,12 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const directionBox = mixedBack ? { ...instructionRect, h: Math.max(...directions.map(({ rect }) => rect.y + rect.h)) - instructionRect.y } : instructionRect;
   const worked = example && !authoredExample ? workedExample(sheet, side, onSide) : null;
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
-  return ownCopy<PageModel>({
+  const model = ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }),
     ...(template.stackedWorking && { stackedWorking: true as const }),
     ...(template.equalWorkingGaps && { equalWorkingGaps: true as const }),
+    ...(template.preserveTitleGap && { preserveTitleGap: true as const }),
     ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), ...(template.sourceLayout && { sourceLayout: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),
@@ -414,6 +416,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
     ],
     captures: timeLog ? [timeLog.capture] : [],
   });
+  return model.preserveTitleGap ? moveTitleBody(model, titleBodyOffset(model.regions[0])) : model;
 }
 
 export const pageText = (page: number, attempt: number): string => `Page ${page}${attempt > 1 ? ` · #${attempt}` : ""}`;

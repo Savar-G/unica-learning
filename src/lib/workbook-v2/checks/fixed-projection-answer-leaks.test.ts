@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { answerLeaksForShape, answersShownInQuestion, isNearDuplicatePrompt } from "./fixed-projection-answer-leaks";
+import { answerLeaksForShape, answersShownInQuestion, isNearDuplicatePrompt, wholeNumberGroups } from "./fixed-projection-answer-leaks";
 
 it("catches an expected value printed as an equivalent fraction or decimal", () => {
   expect(answersShownInQuestion("x + 3/4 = 5/2, x = 7/4, value = □", "2 1/2")).toEqual(["5/2"]);
@@ -29,4 +29,10 @@ it("identifies a single changed terminal digit in an adjacent prompt", () => {
   expect(isNearDuplicatePrompt("2/3 + 1/5 = □", "2/3 + 1/7 = □")).toBe(true);
   expect(isNearDuplicatePrompt("2/3 + 1/5 = □", "2/3 + 2/7 = □")).toBe(false);
   expect(isNearDuplicatePrompt("x = 5/3. Work out x + 3/4=□", "x = 7/3. Work out x + 3/4=□")).toBe(false);
+});
+
+it("reports whole-valued numeric groups, including nested groups, without rounding", () => {
+  expect(wholeNumberGroups("((1/2 + 1/2) ÷ (1/4 + 1/4)) + (3/4 - 1/4) = □"))
+    .toEqual([{ group: "1/2 + 1/2", value: "1" }, { group: "(1/2 + 1/2) ÷ (1/4 + 1/4)", value: "2" }]);
+  expect(wholeNumberGroups("LCM(2, 3, 6), x + (3/4 + 1/2499)")).toEqual([]);
 });

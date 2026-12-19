@@ -61,6 +61,7 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
         || isWorkingMath(id) && namePlace && onSide.some(item => item.shape !== "decimal.place-name"));
       const template = {
         ...planned.template,
+        preserveTitleGap: true as const,
         ...(stacked && { stackedWorking: workingAnswerBox(onSide.filter(item => item.face.kind === "equation" && item.answer.parts.length === 1)) }),
         ...(balance && { equalWorkingGaps: true as const }),
       };

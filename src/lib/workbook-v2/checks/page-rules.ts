@@ -13,6 +13,7 @@ import { MIXED_DIVISION_INSTRUCTION_MAX } from "../layout/division-review";
 import { DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
 import { checkGuidedFinalColumn, guidedFractionPrint } from "./guided-fraction-print";
 import { framePrintProblems, labelProblems, timeLogProblems } from "./frame-print";
+import { titleBodyOffset } from "../layout/title-clearance";
 import { checkFactWidth, pageCoverageProblems } from "./page-coverage";
 import { bottom, EPSILON, inside, near, outlineLines, overlaps, regionLocation, regionName, right, sameRect } from "./rects";
 import { LINE_GRAPH_TEMPLATE, lineGraphOf } from "../line-graph";
@@ -400,6 +401,7 @@ function checkExample(page: PageModel, tell: Tell): void {
     const division = page.sourceLayout ? divisionExamplePrintProblem(panel.ink) : undefined;
     if (division) tell(`${place} ${division}`);
     const box = exampleBox(page.side, style);
+    if (page.preserveTitleGap) box.y += titleBodyOffset(page.regions.find(region => region.role === "heading"));
     const captionPlace = style ? compactCaption : E.caption;
     if (!sameRect(panel.rect, box)) tell(`${place} must be ${size(box.w)} by ${box.h} points at (${size(box.x)}, ${box.y})`);
     const instruction = page.regions.find((r) => r.role === "instruction");
