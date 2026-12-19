@@ -5,7 +5,7 @@ import { planBook } from "../build/build-book";
 import { SHAPES, shapeLibrary, type Shape, type ShapeLibrary } from "../shapes";
 import { wholeNumber } from "../shapes/shape";
 import { bookOf, divisionBook, factsBook, goodBook, inventedBook, stackOf, type GoodBook } from "../testing/sample";
-import { answerProblem } from "./answer-form";
+import { answerProblem, storedAnswerProblem } from "./answer-form";
 import { BLANK, checkPrintedAnswers, printedRows, questionRows } from "./printed-answers";
 
 const MUL = SHAPES.get("mul.column");
@@ -453,4 +453,15 @@ describe("a word problem", () => {
     ["a last step that draws", 5, ({ steps }) => { steps[steps.length - 1].marks = [{ mark: "write", place: 0, digit: "1" }]; }, /the last worked step is the answer and must draw nothing/],
     ["an answer with no unit", 5, ({ answer: { parts } }) => { Reflect.deleteProperty(parts[0], "unit"); }, /the answer the part "answer" of the kind "quantity" has no unit/],
   ])("%s stops the book", (_name, number, change, problem) => expect(after(number, change)).toMatch(problem));
+});
+
+it("reads a stored algebra model and its solution as separate, typed answer parts", () => {
+  const answer: Answer = { parts: [
+    { name: "blank-1", kind: "linear-model", value: "2x + 2 = 8" },
+    { name: "x", kind: "fraction", value: "3" },
+  ] };
+  expect(storedAnswerProblem(answer, "simplified-expression", "word.linear-model")).toBeNull();
+  expect(storedAnswerProblem(answer, "simplified-expression", "alg.collect-terms")).not.toBeNull();
+  expect(storedAnswerProblem(answer, "fraction", "word.linear-model")).not.toBeNull();
+  expect(storedAnswerProblem({ parts: answer.parts.slice(0, 1) }, "simplified-expression", "word.linear-model")).not.toBeNull();
 });
