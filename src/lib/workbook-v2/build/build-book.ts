@@ -8,7 +8,7 @@ import { pageCountFindings } from "../checks/layout-check";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
-import { regionalizeItem, regionalizePage, regionalWording } from "../themes/regional-wording";
+import { missingUnitTokens, regionalizeItem, regionalizePage, regionalWording, sourceReader } from "../themes/regional-wording";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
@@ -72,16 +72,16 @@ export interface BookPlan {
   items: BookItem[];
   pages: PageModel[];
   notices: string[];
-  source: { snapshot: Snapshot; sheets: CheckedSheet[]; history: BookHistory | null; dayPlan?: DayPlan };
+  source: { snapshot: Snapshot; region?: string; sheets: CheckedSheet[]; history: BookHistory | null; dayPlan?: DayPlan };
 }
 
 type Stopped = { ok: false; problems: string[]; findings?: BookFinding[] };
 type PagePlan = { ok: true; pages: PageModel[] } | Stopped;
 
-function pageFindings(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary, startsDay: (page: PageModel) => boolean): BookFinding[] {
+function pageFindings(pages: readonly PageModel[], items: readonly BookItem[], shapes: ShapeLibrary, startsDay: (page: PageModel) => boolean, readBack?: (text: string) => string): BookFinding[] {
   const found: BookFinding[] = [];
   const placeOf = itemPlaces(pages, items);
-  const check = printedAnswerChecker(pages, shapes);
+  const check = printedAnswerChecker(pages, shapes, undefined, readBack);
   for (const item of items) {
     const problem = check(item);
     if (problem) finder("source", found)("answer-twice", placeOf(item), `question ${item.number} (${problem.rows.join(" ")}): ${problem.problem}`);
@@ -124,10 +124,11 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
     if (!wanted && has) return [`Page ${page.page}: a page that does not start a day must not have a time log.`];
     return [];
   });
-  const problems = [...checkPrintedAnswers(pages, items, shapes), ...pages.flatMap((page) => checkPage(page, items)), ...logProblems];
+  const readBack = sourceReader(wording);
+  const problems = [...checkPrintedAnswers(pages, items, shapes, readBack), ...pages.flatMap((page) => checkPage(page, items)), ...logProblems];
   if (problems.length === 0) return { ok: true, pages };
   const wantsLog = (page: PageModel) => page.side === "front" && startsDay.get(`${page.sheetId}/${page.attempt}`) === true;
-  return { ok: false, problems, findings: pageFindings(pages, items, shapes, wantsLog) };
+  return { ok: false, problems, findings: pageFindings(pages, items, shapes, wantsLog, readBack) };
 }
 
 export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templates: TemplateLibrary = TEMPLATES, { sealedProofSides = false }: Pick<SnapshotOptions, "sealedProofSides"> = {}): BookPlan | Stopped {
@@ -144,7 +145,8 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const snapshot = whole ? { id: whole.id, hash: whole.hash } : { id: bank.snapshot.id, hash: bank.hash };
 
   const { stories } = bank.snapshot;
-  const wording = stories && book.stories && bank.snapshot.level.regionalSpelling ? regionalWording(stories, book.stories.region) : new Map<string, string>();
+  const regional = stories && book.stories && bank.snapshot.level.regionalSpelling ? { stories, region: book.stories.region } : null;
+  const wording = regional ? regionalWording(regional.stories, regional.region) : new Map<string, string>();
   const { history } = book;
   const seen = seenPhrasingIds(history);
   const exposure = history && bookExposure(history);
@@ -175,23 +177,25 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
   const layout = planPages(presented, shapes, undefined, wording);
   if (!layout.ok) return layout;
+  const unitProblems = regional ? layout.pages.flatMap(page => missingUnitTokens(regional.stories, regional.region, page)) : [];
+  if (unitProblems.length) return stop(unitProblems);
   const items = presented.flatMap((s) => s.items);
   const presentationProblems = levelFive ? levelFivePageProblems(layout.pages) : [];
   if (presentationProblems.length) return stop(presentationProblems);
   const inputHash = bookInputHash(snapshot.hash, request.value);
   return {
     ok: true, ...(levelFive && { levelFiveLayout: true as const }), bookId: book.bookId, snapshot, inputHash, items, pages: layout.pages, notices: sheets.flatMap((s) => repeatNotices(s.sheet, s.items)),
-    source: { snapshot: bank.snapshot, sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({ sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}) })), history,
+    source: { snapshot: bank.snapshot, ...(regional ? { region: regional.region } : {}), sheets: presented.map(({ sheet, attempt, startsDay }, i) => ({ sheet, attempt, startsDay: startsDay === true, ...(book.sheets[i].practice ? { practice: true } : {}) })), history,
       ...(book.dayPlan === undefined ? {} : { dayPlan: book.dayPlan }) },
   };
 }
 
 export function wholeBookFindings(plan: BookPlan, pagesPerDay: number, volume?: import("../assemble/physical-schedule").Volume): BookFinding[] {
-  const { snapshot, sheets, dayPlan } = plan.source;
+  const { snapshot, region, sheets, dayPlan } = plan.source;
   const repeats = sheets.some(({ sheet }) => sheet.front.fixedQuestions)
     ? repeatFindings({ ...plan.source, items: plan.items, book: "whole" }, itemPlaces(plan.pages, plan.items), rowMembership())
     : [];
-  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume }), ...repeats];
+  return [...pageCountFindings(plan.pages, true), ...checkLevel({ snapshot, ...(region === undefined ? {} : { region }), sheets, pages: plan.pages, items: plan.items, dayPlan, book: "whole", pagesPerDay, volume }), ...repeats];
 }
 
 export function bookCheckInput(plan: BookPlan, drawn: Rendering, options: BookCheckOptions, shapes: ShapeLibrary = SHAPES): BookCheckInput {

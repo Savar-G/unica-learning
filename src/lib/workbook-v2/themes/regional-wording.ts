@@ -37,6 +37,20 @@ export const REGIONAL_PAIRS: ReadonlyArray<readonly [ca: string, us: string]> = 
 const CA_FORMS = new Set(REGIONAL_PAIRS.map(([ca]) => ca));
 const US_FORMS = new Set(REGIONAL_PAIRS.map(([, us]) => us));
 
+export interface MetricWord { token: string; plural: boolean }
+function metricWords(): Map<string, MetricWord> {
+  const words = new Map<string, MetricWord>();
+  for (const measure of MEASURES) for (const prefix of PREFIXES) {
+    const token = prefix + measure;
+    for (const [ending, plural] of [["", false], ["s", true]] as const) {
+      words.set(token + ending, { token, plural });
+      words.set(prefix + measure.replace(/re$/, "er") + ending, { token, plural });
+    }
+  }
+  return words;
+}
+export const METRIC_WORDS: ReadonlyMap<string, MetricWord> = metricWords();
+
 export function packConvention(bank: StoryBank, region: string): SpellingConvention | null {
   const pack = bank.packs.get(region);
   if (!pack) return null;
@@ -52,6 +66,7 @@ export function regionalWording(bank: StoryBank, region: string): ReadonlyMap<st
   if (!target) return wording;
   const convention = packConvention(bank, region);
   if (convention) for (const [ca, us] of REGIONAL_PAIRS) {
+    if (METRIC_WORDS.has(ca)) continue;
     if (convention === "US") wording.set(ca, us);
     else wording.set(us, ca);
   }
@@ -59,10 +74,35 @@ export function regionalWording(bank: StoryBank, region: string): ReadonlyMap<st
     if (other === target) continue;
     for (const [key, expected] of Object.entries(target.spelling)) {
       const source = other.spelling[key];
-      if (source && source !== expected) for (const ending of ["", "s"]) wording.set(source + ending, expected + ending);
+      if (source && source !== expected) for (const ending of ["", "s"]) {
+        if (!METRIC_WORDS.has(source + ending)) wording.set(source + ending, expected + ending);
+      }
     }
   }
+  for (const [word, { token, plural }] of METRIC_WORDS) {
+    const forms = Object.hasOwn(target.units, token) ? target.units[token] : undefined;
+    const spelled = forms && (plural ? forms.many : forms.one);
+    if (spelled && spelled !== word) wording.set(word, spelled);
+  }
   return wording;
+}
+
+export function missingUnitTokens(bank: StoryBank, region: string, page: PageModel): string[] {
+  const units = bank.packs.get(region)?.units ?? {};
+  const problems = new Set<string>();
+  for (const text of pageTexts(page)) for (const match of text.matchAll(WORD)) {
+    const lower = match[0].toLowerCase();
+    const metric = METRIC_WORDS.get(lower);
+    if (!metric) continue;
+    if (DEVICE_SPELLINGS.has(lower) && !UNIT_BEFORE.test(text.slice(0, match.index)) && !UNIT_AFTER.test(text.slice(match.index + lower.length))) continue;
+    const own = Object.hasOwn(units, metric.token) ? units[metric.token] : undefined;
+    const spelled = own && (metric.plural ? own.many : own.one);
+    if (spelled && lower === spelled.toLowerCase()) continue;
+    problems.add(spelled
+      ? `Page ${page.page} prints "${match[0]}", and region pack "${region}" spells units.${metric.token} as "${spelled}".`
+      : `Page ${page.page} prints "${match[0]}", and region pack "${region}" has no units.${metric.token} token for it.`);
+  }
+  return [...problems];
 }
 
 const WORD = /\p{L}+/gu;
@@ -103,7 +143,27 @@ export function regionalWordingHits(text: string, wording: ReadonlyMap<string, s
 const CA_SOURCE = new Map(REGIONAL_PAIRS.map(([ca, us]) => [us, ca]));
 
 export const sourceSpelling = (text: string): string => regionalizeText(text, CA_SOURCE);
+
+export function sourceReader(wording: ReadonlyMap<string, string>): (text: string) => string {
+  const back = new Map<string, string>();
+  for (const [from, to] of wording) {
+    const source = CA_FORMS.has(from) ? from : CA_SOURCE.get(from);
+    if (source && to !== source && !back.has(to.toLowerCase())) back.set(to.toLowerCase(), source);
+  }
+  if (back.size === 0) return sourceSpelling;
+  return (text: string) => sourceSpelling(regionalizeText(text, back));
+}
+
+function inkTexts(mark: Ink): string[] {
+  if (mark.kind === "text") return [mark.text];
+  if (mark.kind === "flow") return [mark.tokens.map(flow => flow.pieces.join("")).join(" ")];
+  return [];
+}
+
+const pageTexts = (page: PageModel): string[] =>
+  [page.topicTitle, page.instruction, ...page.regions.flatMap(region => region.ink.flatMap(inkTexts))];
 export const sourceSpellingInk = (marks: readonly Ink[]): Ink[] => marks.map(mark => ink(mark, CA_SOURCE));
+export const regionalizeInk = (marks: readonly Ink[], wording: ReadonlyMap<string, string>): Ink[] => marks.map(mark => ink(mark, wording));
 
 function regionalizeTokens(flows: readonly FlowToken[], wording: ReadonlyMap<string, string>): FlowToken[] {
   const texts = flows.map(flow => flow.pieces.join(""));
