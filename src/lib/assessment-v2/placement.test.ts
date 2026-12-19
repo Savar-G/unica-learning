@@ -200,6 +200,11 @@ describe("answer", () => {
 });
 
 describe("rules", () => {
+  it("refuses an unknown saved Level 2 adding rule", () => {
+    const rules = { ...DEFAULT_PLACEMENT_RULES, level2AddingGap: "unknown" } as unknown as PlacementRules;
+    expect(() => begin(3, 7, inventedLadder(), rules)).toThrow("Rule level2AddingGap needs a known version.");
+  });
+
   it.each([
     ["fastClimbStep", 0],
     ["fastClimbStep", -1],
@@ -1668,6 +1673,17 @@ describe("Level 2 adding check at the early Level 3 boundary", () => {
     const checked = take(child, pinned);
     expect(checked.asked).toEqual(baseline.asked);
     expect(checked.outcome).toEqual(baseline.outcome);
+  });
+
+  it("keeps the legacy path when the previous rung lacks a tested adding target", () => {
+    const missing = structuredClone(ladder);
+    for (const topic of missing[0].groups.flatMap(({ topics }) => topics)) {
+      if (topic.id === "2-10") topic.tested = false;
+    }
+    const before = takeTest(begin(3, 7, missing, legacy), knows(0));
+    const after = takeTest(begin(3, 7, missing, rules), knows(0));
+    expect(after.asked).toEqual(before.asked);
+    expect(after.outcome).toEqual(before.outcome);
   });
 
   it("leaves the ordinary path after a fail then a pass", () => {
