@@ -13,7 +13,6 @@ worker/*/node_modules
 
 # testing
 /.lh/
-/scripts/perf/node_modules/
 /.vitest-local/
 /coverage
 
