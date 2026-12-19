@@ -20,14 +20,24 @@ const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
 const lcm = (a: number, b: number): number => a / gcd(a, b) * b;
 
 export function checkStandaloneLcm(pages: readonly RuleFace[], reportFor: (face: RuleFace) => Report) {
+  const introduction = pages.find(face => face.model.page === 61 && /\bintroduce\b/i.test(face.ladder ?? ""));
+  if (introduction && !/\bLCM\s*\(\s*\d+\s*,\s*\d+\s*,\s*\d+\s*\)\s*=/.test(introduction.solution ?? "")) {
+    reportFor(introduction)("R2", "standalone-lcm-trio-solution", "The first Solution must model the LCM of three numbers.");
+  }
   const opener = pages.find(face => face.model.page === 63 && /\btrio with a shared factor\b/i.test(face.ladder ?? ""));
   const equation = opener?.solution ?? pages[0]?.solution;
   const worked = equation && /\bLCM\s*\([^)]*\)\s*=\s*(\d+)\b/i.exec(equation);
   const solutionLcm = worked ? Number(worked[1]) : null;
   const records = pages.flatMap(face => {
     const report = reportFor(face);
+    let pairs = 0;
+    let trios = 0;
     const answers = face.items.flatMap(item => {
-      if (!/^LCM\s*\(/i.test(readableFace(item.face))) return [];
+      const prompt = readableFace(item.face);
+      if (!/^LCM\s*\(/i.test(prompt)) return [];
+      const inputs = numbers(prompt).length;
+      if (inputs === 2) pairs++;
+      if (inputs === 3) trios++;
       const answer = Number(item.answer.parts[0]?.value);
       if (!Number.isInteger(answer) || answer < 1) return [];
       if (answer > STANDALONE_LCM_CEILING) report("R3", "standalone-lcm-ceiling",
@@ -37,7 +47,10 @@ export function checkStandaloneLcm(pages: readonly RuleFace[], reportFor: (face:
       }
       return [answer];
     });
-    return answers.length ? [{ page: face.model.page, ladder: face.ladder ?? "", answers }] : [];
+    if (pairs > 0 && pairs > trios && /\b(?:trio with a shared factor|only a pair shares a factor)\b/i.test(face.ladder ?? "")) {
+      report("R3", "standalone-lcm-trio-majority", `Only ${trios} of ${trios + pairs} standalone LCM questions use three inputs`);
+    }
+    return answers.length ? [{ page: face.model.page, ladder: face.ladder ?? "", answers, pairs, trios }] : [];
   });
   if (opener && solutionLcm === null) reportFor(opener)("R3", "standalone-lcm-opener-reference", "The opener requires a worked LCM to set its size bound.");
   return records.length ? { ceiling: STANDALONE_LCM_CEILING, solutionLcm, pages: records } : null;
