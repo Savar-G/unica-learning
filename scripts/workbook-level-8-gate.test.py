@@ -18,6 +18,37 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_monomial_geometry_preserves_the_approved_prism_and_square_then_cube(self):
+        def measure(question, value, label):
+            prompt = "Write its " + label + " as one monomial."
+            problem = item(prompt, value, "word.monomial-measure", "simplified-expression")
+            problem["question"] = question
+            return problem
+        rectangle = measure({"length": 6, "width": 2}, "12x^2", "area in square centimetres")
+        square = measure({"side": 3}, "9x^2", "area in square centimetres")
+        prism = measure({"length": 2, "width": 2, "height": 3}, "12x^3", "volume in cubic centimetres")
+        cube = measure({"edge": 2}, "8x^3", "volume in cubic centimetres")
+        self.assertIsNone(gate.geometry_story_ladder_issue({"page": 239, "items": [rectangle, square, prism]}))
+        prism["question"] = {"length": 3, "width": 2, "height": 2}
+        self.assertIn("approved rectangular prism", gate.geometry_story_ladder_issue({"page": 239, "items": [rectangle, square, prism]}))
+        self.assertIsNone(gate.geometry_story_ladder_issue({"page": 240, "items": [square, cube]}))
+        self.assertIn("earlier review", gate.geometry_story_ladder_issue({"page": 240, "items": [cube, square]}))
+
+    def test_bracket_mix_requires_both_a_repeat_and_a_factor_after_the_bracket(self):
+        def bracket(expression, answer, extended=False):
+            shape = "poly.factor-bracket-extended" if extended else "poly.factor-common-bracket"
+            question = item(expression, answer, shape, "simplified-expression")
+            question["question"] = {"expression": expression}
+            return question
+        further_factor = bracket("x^2(x+7)-4(x+7)", "(x+7)(x-2)(x+2)", True)
+        variable_powers = bracket("5xy^2(x+3)+2xy(x+3)", "xy(x+3)(5y+2)", True)
+        opposite = bracket("3(x-2)^2+2(2-x)", "(x-2)(3x-8)")
+        letter = bracket("3x(x+2)^2+2x(x+2)", "x(x+2)(3x+8)")
+        face = {"page": 377, "items": [further_factor, variable_powers, opposite, letter]}
+        self.assertIsNone(gate.bracket_factoring_ladder_issue(face))
+        face["items"][1] = further_factor
+        self.assertIn("prescribed repeated bracket", gate.bracket_factoring_ladder_issue(face))
+
     def test_full_factoring_duplicate_keys_cross_the_practice_shape_and_print_order(self):
         earlier = item("2x^2+5x+3", "(2x+3)(x+1)", "poly.factor-quadratic", "simplified-expression")
         earlier["question"] = {"polynomial": "2x^2+5x+3"}

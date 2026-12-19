@@ -5,7 +5,7 @@ import collections
 from fractions import Fraction
 from itertools import combinations
 import json
-from math import gcd, lcm
+from math import gcd, lcm, prod
 from pathlib import Path
 import re
 import sys
@@ -335,6 +335,10 @@ RELATIONAL_STORY_PAGES = {
 }
 
 GEOMETRY_STORY_PAGES = {
+    239: (("word.monomial-measure", "rectangle"), ("word.monomial-measure", "square"), ("word.monomial-measure", "prism")),
+    240: (("word.monomial-measure", "square"), ("word.monomial-measure", "cube")),
+    259: (("word.polynomial-quotient", "rectangle"), ("word.polynomial-quotient", "rectangle-length")),
+    260: (("word.polynomial-quotient", "rectangle"), ("word.polynomial-quotient", "sharing"), ("word.polynomial-quotient", "packing")),
     279: (("word.polynomial-measure", "rectangle"), ("word.polynomial-measure", "rectangle")),
     280: (("word.polynomial-measure", "rectangle"), ("word.polynomial-measure", "box")),
     299: (("word.polynomial-measure", "square"), ("word.polynomial-measure", "square")),
@@ -545,13 +549,46 @@ def equation_story_ladder_issue(page):
     return None
 
 
+def monomial_measure_sides(question):
+    if "edge" in question:
+        return "cube", (question["edge"],) * 3
+    if "side" in question:
+        return "square", (question["side"],) * 2
+    if "height" in question:
+        return "prism", tuple(question.get(field) for field in ("length", "width", "height"))
+    return "rectangle", tuple(question.get(field) for field in ("length", "width"))
+
+
 def geometry_story_ladder_issue(page):
     items = page["items"]
     number = page["page"]
     questions = [item.get("question") or {} for item in items]
-    actual = tuple((item["shape"], question.get("form")) for item, question in zip(items, questions))
+    actual = tuple((item["shape"], monomial_measure_sides(question)[0] if item["shape"] == "word.monomial-measure"
+                    else question.get("form")) for item, question in zip(items, questions))
     if actual != GEOMETRY_STORY_PAGES[number]:
         return "Keep the specified practice form and put the earlier review first on the back."
+    if number in (239, 240):
+        for item, question in zip(items, questions):
+            kind, sides = monomial_measure_sides(question)
+            if any(not isinstance(side, int) or side <= 0 for side in sides):
+                return "Give every length as a positive multiple of x."
+            unit = "square centimetres" if len(sides) == 2 else "cubic centimetres"
+            measure = "area" if len(sides) == 2 else "volume"
+            if (f"{measure} in {unit} as one monomial" not in item["prompt"] or
+                    item["answer"][0]["value"] != f"{prod(sides)}x^{len(sides)}"):
+                return "Ask for the area or volume as one monomial and multiply all the written dimensions."
+            if kind == "prism" and sides != (2, 2, 3):
+                return "Keep the approved rectangular prism dimensions of 2x, 2x and 3x."
+    if number in (259, 260):
+        for index, (item, question) in enumerate(zip(items, questions)):
+            total = question.get("total", "")
+            terms = signed_polynomial_terms(total)
+            expected = 3 if number == 260 and index > 0 else 2
+            if len(terms) != expected or not re.fullmatch(r"[2-9]?x", question.get("divisor", "")):
+                return "Give the polynomial total and the direct monomial divisor."
+            if (question["form"] in ("rectangle", "rectangle-length")
+                    and any(unit not in item["prompt"] for unit in ("square centimetres", " cm"))):
+                return "Give the area and one side with units before asking for the other side."
     if number == 320:
         first = questions[0]
         prompt = items[0]["prompt"]
@@ -1396,6 +1433,102 @@ def nonmonic_ladder_issue(page):
     return None
 
 
+BRACKET_FACTORING_STEPS = {
+    361: "one squared bracket", 363: "bracket and letter", 365: "simplify after bracket",
+    367: "bracket and variable powers", 369: "factor after bracket", 371: "bracket and common number",
+    373: "opposite brackets", 375: "common bracket power", 377: "repeated bracket mix",
+    381: "square in two-letter bracket", 383: "square in letter-number bracket", 385: "square with letter outside bracket",
+    387: "non-square bracket trinomial", 389: "simplify both factors", 391: "difference with a bracket",
+    393: "factor another square", 395: "fourth powers", 397: "bracket substitution mix",
+}
+
+
+def bracket_factoring_forms(item):
+    shape = item["shape"]
+    expression = (item.get("question") or {}).get("expression", "")
+    groups = re.findall(r"\(([^()]+)\)(?:\^([234]))?", expression)
+    key = item["answer"][0]["value"] if item["answer"] else ""
+    forms = set()
+    if not groups:
+        return forms
+    if shape == "poly.factor-common-bracket":
+        if len(groups) == 2 and groups[0][0] == groups[1][0]:
+            if [power for _, power in groups] == ["2", "2"]:
+                forms.add("common bracket power")
+            if [power for _, power in groups] == ["2", ""]:
+                forms.add("one squared bracket")
+                if re.match(r"x\(", key):
+                    forms.add("bracket and letter")
+                if re.match(r"[2-9]\d*\(", key):
+                    forms.add("bracket and common number")
+        if len(groups) == 3 and len({group for group, _ in groups}) == 2:
+            forms.add("simplify after bracket")
+        if len(groups) == 2 and (opposite := re.fullmatch(r"x-(\d+)", groups[0][0])):
+            if groups[1][0] == opposite[1] + "-x":
+                forms.add("opposite brackets")
+        return forms
+    if shape == "poly.factor-bracket-extended":
+        if re.search(r"[a-z]\^\d+", expression) and "y" in expression:
+            forms.add("bracket and variable powers")
+        if "^2" in expression and key.count("(") == 3 and "y" not in expression:
+            forms.add("factor after bracket")
+        return forms
+    if shape == "poly.factor-power-difference" and key.count("(") >= 2:
+        if groups[0][1] == "4":
+            forms.add("fourth powers")
+        if groups[0][1] == "2" and "^2" in groups[0][0] and key.count("(") >= 3:
+            forms.add("factor another square")
+        return forms
+    if shape != "poly.factor-substitution":
+        return forms
+    bracket, exponent = groups[0]
+    if len(groups) == 1 and exponent == "2" and re.fullmatch(r"\([^()]+\)\^2-\d+", expression):
+        forms.add("difference with a bracket")
+    if len(groups) == 2 and groups[1][0] == bracket:
+        if key.endswith(")^2"):
+            forms.add("perfect bracket square")
+            if len(set(re.findall("[a-z]", bracket))) == 2:
+                forms.add("square in two-letter bracket")
+                if re.search(r"[a-z]\^2$", expression):
+                    forms.add("square with letter outside bracket")
+            elif re.search(r"[+-]\d+$", bracket):
+                forms.add("square in letter-number bracket")
+        else:
+            forms.add("non-square bracket trinomial")
+            if re.match(r"[2-9]\d*[a-z]", bracket) and key.count("(") >= 1:
+                forms.add("simplify both factors")
+    return forms
+
+
+def bracket_factoring_ladder_issue(page):
+    number = page["page"]
+    front = number if number % 2 else number - 1
+    method = BRACKET_FACTORING_STEPS[front]
+    practice = page["items"]
+    review = set()
+    if number % 2 == 0:
+        if len(practice) < 2 or "review" not in (practice[0].get("rowId") or ""):
+            return "Keep the earlier bracket problem as the first question."
+        previous = BRACKET_FACTORING_STEPS.get(front - 2, method)
+        review, practice = bracket_factoring_forms(practice[0]), practice[1:]
+        if previous not in review:
+            return "Use the previous bracket method for the easier review."
+    forms = [bracket_factoring_forms(item) for item in practice]
+    tags = set().union(*forms, review)
+    if method == "repeated bracket mix":
+        required = {"bracket and variable powers", "factor after bracket"}
+        required.update({"opposite brackets", "bracket and letter"} if number == 377 else {
+            "common bracket power", "simplify after bracket"})
+        valid = required <= tags
+    elif method == "bracket substitution mix":
+        valid = {"fourth powers", "factor another square", "perfect bracket square", "non-square bracket trinomial"} <= tags
+    else:
+        valid = bool(forms) and all(method in row for row in forms)
+    if not valid:
+        return "Use the prescribed repeated bracket, common power, substitution, or complete factorization."
+    return None
+
+
 STORY_TEACHING_CALCULATIONS = {
     59: ("Add:",), 79: ("Multiply", "Subtract:"), 99: ("Rearrange:", "Add:"),
     119: ("Substitute:",), 139: ("Substitute:",), 159: ("Eliminate",), 179: ("Eliminate",),
@@ -2015,6 +2148,8 @@ def report_for(atlas, approvals, ladder, evidence):
         factoring_issue = factoring_ladder_issue(page) if is_factoring else None
         is_nonmonic = (number if number % 2 else number - 1) in NONMONIC_FACTORING_STEPS
         nonmonic_issue = nonmonic_ladder_issue(page) if is_nonmonic else None
+        is_bracket_factoring = (number if number % 2 else number - 1) in BRACKET_FACTORING_STEPS
+        bracket_factoring_issue = bracket_factoring_ladder_issue(page) if is_bracket_factoring else None
         if geometry_issue:
             finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, geometry_issue)
@@ -2047,6 +2182,9 @@ def report_for(atlas, approvals, ladder, evidence):
         if nonmonic_issue:
             finding("R2", page, "non-monic factoring ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, nonmonic_issue)
+        if bracket_factoring_issue:
+            finding("R2", page, "repeated bracket factoring ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, bracket_factoring_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -2319,6 +2457,8 @@ def report_for(atlas, approvals, ladder, evidence):
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_factoring and not factoring_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_nonmonic and not nonmonic_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and is_bracket_factoring and not bracket_factoring_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue
