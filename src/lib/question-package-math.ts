@@ -548,6 +548,14 @@ export function stepText(step: WorkedStep, operation: Operation): string {
       return `Divide the numerator and the denominator by ${step.divisor}: ${partsText(step.from)} = ${partsText(step.to)}.`;
     case "to-mixed":
       return `${partsText(step.from)} is ${step.whole} ${step.whole === 1 ? "whole" : "wholes"} and ${partsText(step.rest)} more: ${step.whole} ${partsText(step.rest)}.`;
+    case "combine-wholes": {
+      const [a, b] = step.wholes;
+      return step.op === "add" ? `Add the whole numbers: ${a} + ${b} = ${step.total}.` : `Subtract the whole numbers: ${a} ${MINUS} ${b} = ${step.total}.`;
+    }
+    case "regroup-fraction":
+      return `${partsText(step.from)} is 1 whole${step.rest.numerator > 0 ? ` and ${partsText(step.rest)} more` : ""}. Add that 1 whole to the ${step.whole} ${step.whole === 1 ? "whole" : "wholes"}.`;
+    case "borrow-whole":
+      return `Take 1 whole from the ${step.whole}: ${step.whole} ${MINUS} 1 = ${step.left}. 1 whole is ${step.from.denominator}/${step.from.denominator}, so ${partsText(step.from)} becomes ${partsText(step.to)}.`;
     case "scale-fraction":
       return `${capital(step.by)} the numerator and the denominator by ${step.factor}: ${partsText(step.from)} = ${partsText(step.to)}.`;
     case "count-up":

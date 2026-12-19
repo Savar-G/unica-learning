@@ -164,6 +164,9 @@ export type WorkedStep =
   | { id: string; kind: "multiply-fractions"; numerators: number[]; denominators: number[]; numerator: number; denominator: number }
   | { id: string; kind: "simplify"; from: FractionParts; divisor: number; to: FractionParts }
   | { id: string; kind: "to-mixed"; from: FractionParts; whole: number; rest: FractionParts }
+  | { id: string; kind: "combine-wholes"; op: "add" | "subtract"; wholes: [number, number]; total: number }
+  | { id: string; kind: "regroup-fraction"; from: FractionParts; whole: number; rest: FractionParts; total: number }
+  | { id: string; kind: "borrow-whole"; whole: number; from: FractionParts; to: FractionParts; left: number }
   | { id: string; kind: "scale-fraction"; from: FractionParts; by: "multiply" | "divide"; factor: number; to: FractionParts }
   | {
       id: string;

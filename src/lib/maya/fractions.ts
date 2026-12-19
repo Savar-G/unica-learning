@@ -9,6 +9,7 @@ const EQUAL_FORM_KINDS: readonly OperationKind[] = ["fraction-add", "fraction-su
 export const TAUGHT_STEP_KINDS: readonly WorkedStep["kind"][] = [
   "add-column", "subtract-column", "multiply-digit", "partial-product", "place-point", "divide-digit",
   "common-denominator", "combine-numerators", "simplify", "to-mixed", "result",
+  "combine-wholes", "regroup-fraction", "borrow-whole",
   "read-digit",
   "bigger", "place-worth",
   "missing-frame", "drop-zeros", "try-factor",

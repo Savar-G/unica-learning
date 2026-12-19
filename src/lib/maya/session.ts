@@ -31,6 +31,7 @@ import { freeTalkProblem, hardFeeling, CALM_PHRASES, replyFor, workProblem, FALL
 import { chooseWording, heardInCall, nameNow, newVariety, withName, type Variety, type WordingHistory } from "./variety";
 import { kindOf, writtenFractions, claimWordsOnly, committedText, confirmWordsOnly, echoedClaim, echoesShown, falseEquationResults, nextStepQuestion, numberSentences, onlyNextStepQuestions, plainNumber, stepTurnBody, withoutNextStepQuestions, wholeSum, wholeTurn, wholeValue, wholeYes, retainedText, readAnswer, showsDoubt, readNumbers, additionSetup, saysDone, saysGuess, saysStuck, saysYes, saysWritten, takenBack, unreadableAnswer, valuesIn, withoutExplanations, type AnswerRead, type ReadOptions } from "./numbers";
 import { isEqualForm, readOptionsFor, rightForQuestion, simplestWords, teachSteps, untaughtSteps } from "./fractions";
+import { mixedView } from "./mixed";
 import { patternOf, patternRows } from "./pattern";
 import { frameOwed, topicQuestion } from "./topic-frame";
 import { clockAnswers, clockValues } from "./clock-lines";
@@ -453,7 +454,7 @@ function teachableOf(raw: unknown): { pkg: OperationPackage | null; held: string
   if (!hasOperation(check.package)) return { pkg: null, held: "Maya cannot teach items with no operation yet" };
   const evaluate = evaluateTeaching(check.package);
   if (evaluate && "held" in evaluate) return { pkg: null, held: evaluate.held };
-  const shaped = withEvaluateExample(check.package);
+  const shaped = mixedView(withEvaluateExample(check.package));
   const claim = spotSessionPackage(shaped) ?? claimSessionPackage(shaped);
   if (claim && "held" in claim) return { pkg: null, held: claim.held };
   const pkg = structuredClone(claim ? claim.pkg : shaped);
@@ -543,6 +544,12 @@ function stepAnswers(step: WorkedStep): AnswerValue[] {
       return [number(step.numerator), fraction({ numerator: step.numerator, denominator: step.denominator })];
     case "simplify":
       return [fraction(step.to)];
+    case "combine-wholes":
+      return [number(step.total)];
+    case "regroup-fraction":
+      return [number(step.total), ...(step.rest.numerator > 0 ? [{ type: "mixed" as const, whole: 1, ...step.rest }] : [])];
+    case "borrow-whole":
+      return [fraction(step.to), number(step.to.numerator)];
     case "read-digit":
       return [number(step.digit)];
     case "bigger":
