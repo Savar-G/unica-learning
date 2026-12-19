@@ -1,0 +1,160 @@
+import type { PageModel } from "../../contract";
+import { WORKSHEET_MATH_GAP, worksheetAnswerGap } from "../../layout/worksheet-math-ink";
+import { normalizeMath, readableFace } from "./numbers";
+import type { Bounds, PrintedFace, Region, Report, RuleFace } from "./types";
+
+const ROW_GAP_SPREAD = 2;
+const INSTRUCTION_GAP = 6;
+const PANEL_CLEARANCE = 4;
+const center = (bounds: Bounds) => (bounds[1] + bounds[3]) / 2;
+const contains = (bounds: Bounds, x: number, y: number) =>
+  x >= bounds[0] - 0.5 && x <= bounds[2] + 0.5 && y >= bounds[1] - 0.5 && y <= bounds[3] + 0.5;
+
+export function printedAnswerGaps(model: PageModel, printed: PrintedFace) {
+  const answers = model.regions.filter(region => region.role === "answer" && region.ink.some(ink => ink.kind === "outline"));
+  const boxes = printed.outlines.filter(({ bounds: [x, , right, top], stroke }) => stroke > 0 &&
+    answers.some(({ rect }) => Math.abs(rect.x - x) < 0.25 && Math.abs(rect.w - (right - x)) < 0.25 &&
+      rect.h > 0 && top > rect.y - 40));
+  const labels = printed.lines.flatMap(line => {
+    const label = /^\((\d+)\)/.exec(line.text.trim());
+    return label ? [{ number: Number(label[1]), x: line.bounds[0], y: center(line.bounds) }] : [];
+  });
+  return printed.equals.flatMap(equals => {
+    if (equals.baseline > 710) return [];
+    const box = boxes.filter(({ bounds }) => bounds[0] >= equals.x && contains(bounds, bounds[0], equals.baseline))
+      .sort((a, b) => a.bounds[0] - b.bounds[0])[0];
+    if (!box) return [];
+    const [left] = box.bounds;
+    if (printed.lines.some(line => line.bounds[0] > equals.advanceRight + 0.5 && line.bounds[0] < left - 0.5 &&
+      equals.baseline >= line.bounds[1] && equals.baseline <= line.bounds[3] && /[\d\p{L}]/u.test(line.text))) return [];
+    const label = labels.filter(row => row.x < equals.x && Math.abs(row.y - equals.baseline) < 23)
+      .sort((a, b) => b.x - a.x)[0];
+    const minimum = model.stackedWorking ? WORKSHEET_MATH_GAP : worksheetAnswerGap("=");
+    const gap = left - box.stroke / 2 - equals.advanceRight;
+    return [{ question: label?.number, gap, minimum, centerGap: left - equals.advanceRight }];
+  });
+}
+
+export function checkLayout(face: RuleFace, report: Report) {
+  const { model, items, printed } = face;
+  const shapes = new Set(items.map(item => item.face.kind));
+  if (shapes.has("column") && shapes.has("equation")) {
+    report("R6", "mixed-column-and-rows", "Column work and inline question rows share a side");
+  }
+  const instruction = printed.lines.filter(line => line.text.trim() === model.instruction.trim());
+  const first = printed.lines.find(line => /^\(1\)(?:\s|$)/.test(line.text.trim()));
+  if (first && instruction.length) {
+    const gap = first.bounds[1] - Math.max(...instruction.map(line => line.bounds[3]));
+    if (gap < INSTRUCTION_GAP) report("R6", "instruction-to-first-question", `${gap.toFixed(2)} pt, proposed minimum ${INSTRUCTION_GAP} pt`);
+  }
+  const numbered = printed.lines.filter(line => /^\(\d+\)/.test(line.text.trim()));
+  if (numbered.length >= 3 && numbered.every(line => Math.abs(line.bounds[0] - numbered[0].bounds[0]) < 3)) {
+    const ys = numbered.map(line => center(line.bounds)).sort((a, b) => a - b);
+    const pitches = ys.slice(1).map((y, i) => y - ys[i]);
+    if (Math.max(...pitches) - Math.min(...pitches) > ROW_GAP_SPREAD) {
+      report("R6", "printed-row-pitch-spread", `Printed question pitches ${pitches.map(value => value.toFixed(2)).join(", ")} pt`);
+    }
+  }
+  const slots = model.regions.filter(region => region.role === "slot");
+  const answerRegions = model.regions.filter(region => region.role === "answer");
+  const lefts = [...new Set(slots.map(region => region.rect.x))];
+  for (const left of lefts) {
+    const rows = slots.filter(region => region.rect.x === left).sort((a, b) => a.rect.y - b.rect.y);
+    const gaps = rows.slice(1).map((row, i) => row.rect.y - rows[i].rect.y - rows[i].rect.h);
+    if (gaps.length >= 2 && Math.max(...gaps) - Math.min(...gaps) > ROW_GAP_SPREAD) {
+      report("R6", "row-gap-spread", `Model gaps ${gaps.map(gap => gap.toFixed(2)).join(", ")} pt`);
+      break;
+    }
+  }
+  const placeItems = items.filter(item => item.answer.parts.some(part => part.kind === "place-name"));
+  if (placeItems.length) {
+    const ids = new Set(placeItems.map(item => item.id));
+    const boxes = answerRegions.filter(region => region.item && ids.has(region.item));
+    for (const line of printed.lines.filter(line => /Place of last digit/i.test(line.text))) {
+      const nextEquals = printed.equals.find(mark => mark.baseline > line.bounds[3] + 2 && mark.baseline < line.bounds[3] + 35);
+      if (nextEquals) {
+        report("R6", "place-name-prompt-fold", "Place-name prompt ends above the equals and answer rail");
+        break;
+      }
+    }
+    const widths = boxes.map(box => box.rect.w);
+    if (widths.length > 1 && Math.max(...widths) - Math.min(...widths) > 0.25) {
+      report("R6", "place-name-box-width", `Widths ${[...new Set(widths.map(x => x.toFixed(2)))].join(", ")} pt`);
+    }
+    const rails = boxes.map(box => box.rect.x);
+    if (rails.length > 1 && Math.max(...rails) - Math.min(...rails) > 0.25) {
+      report("R6", "place-name-rail", `Answer left edges ${[...new Set(rails.map(x => x.toFixed(2)))].join(", ")} pt`);
+    }
+    for (const box of boxes) {
+      const question = model.regions.find(region => region.role === "question" && box.item === region.item);
+      if (question && box.rect.y >= question.rect.y + question.rect.h - 0.01) {
+        report("R6", "place-name-box-off-line", "Place-name answer starts below its question");
+      }
+    }
+    if (face.solution && /=.+\+/.test(face.solution) || model.regions.filter(region => region.role === "example").some(region => region.ink.some(mark =>
+      mark.kind === "text" && /expanded form|=.+\+/.test(mark.text)))) {
+      report("R6", "place-name-solution-form", "Solution shows expanded form for place-name answers");
+    }
+  }
+  for (const { question, gap, minimum, centerGap } of printedAnswerGaps(model, printed)) {
+    if (gap < minimum - 0.03) report("R6", "equals-box-clearance",
+      `${gap.toFixed(2)} pt from equals advance to near edge of outline; ${centerGap.toFixed(2)} pt to stroke centre; minimum ${minimum.toFixed(2)} pt`, question);
+  }
+  for (const panel of printed.outlines) {
+    const [left, top, right, bottom] = panel.bounds;
+    if (right - left < model.size.w * 0.55 || top > 200) continue;
+    const lines = printed.lines.filter(line => contains(panel.bounds, line.bounds[0], center(line.bounds)));
+    if (!lines.some(line => /\bSolution\b/.test(line.text))) continue;
+    const explanation = lines.filter(line => /[a-z]{3}/i.test(line.text) && !/^Solution$/.test(line.text));
+    if (!explanation.length) continue;
+    const gap = bottom - panel.stroke / 2 - Math.max(...explanation.map(line => line.bounds[3]));
+    if (gap < PANEL_CLEARANCE) report("R6", "solution-border-clearance", `${gap.toFixed(2)} pt; proposed minimum ${PANEL_CLEARANCE} pt`);
+  }
+}
+
+export function checkInstructions(face: RuleFace, report: Report) {
+  const { model, items, printed } = face;
+  const instruction = model.instruction;
+  const solution = model.regions.some(region => region.role === "example");
+  if (/\bas shown\b/i.test(instruction) && !solution) report("R7", "missing-shown-example", instruction);
+  if (/\blcm\b/.test(instruction)) report("R7", "lowercase-lcm", instruction);
+  if (/\breduce once\b|otherwise, find x/i.test(instruction)) report("R7", "ambiguous-direction", instruction);
+  const conversion = items.length > 0 && items.some(item => item.shape === "decimal.from-fraction" || item.shape === "decimal.to-fraction");
+  if (conversion && (!/\bconvert\b|as (?:a |an )?(?:decimal|fraction)/i.test(instruction) || /^Calculate\./i.test(instruction))) {
+    report("R7", "conversion-direction", instruction);
+  }
+  const modelMath = items.map(item => normalizeMath(readableFace(item.face)));
+  if (modelMath.some(prompt => /×\s*x\b|\bx\s*×/.test(prompt)) || printed.lines.some(line => /×\s*x\b|\bx\s*×/.test(line.text))) {
+    report("R7", "multiplication-letter-x", "Multiplication sign is adjacent to the variable x");
+  }
+  if (printed.lines.some(line => /(?:\d|\))\s*-\s*(?:\d|\(|x\b)|^\s*-\s*\d/.test(line.text)) &&
+    modelMath.some(prompt => /[-−]/.test(prompt))) report("R7", "printed-hyphen-subtraction", "PDF extracts a hyphen in numeric subtraction");
+}
+
+export function checkPrintedStories(face: RuleFace, report: Report) {
+  const storyIds = new Set(face.items.filter(item => item.face.kind === "story").map(item => item.id));
+  const boxes = face.model.regions.filter(region => region.role === "slot" && region.item && storyIds.has(region.item));
+  for (const line of face.printed.lines) {
+    const [x] = line.bounds;
+    const within = boxes.some(({ rect }) => contains([rect.x, rect.y, rect.x + rect.w, rect.y + rect.h], x, center(line.bounds)));
+    if (!within) continue;
+    const continuation = /^(?:m|cm|km|L|mL|kg|g|lit(?:re|er)s?|met(?:re|er)s?)(?:[,.?]|\s|$)/i.test(line.text.trim());
+    const startsLine = !face.printed.lines.some(other => other.bounds[2] <= x + 0.2 &&
+      x - other.bounds[2] < 12 && Math.abs(center(other.bounds) - center(line.bounds)) < 3);
+    const answerLabel = face.model.regions.some(region => region.role === "answer" && x >= region.rect.x && Math.abs(center(line.bounds) - center([region.rect.x, region.rect.y, region.rect.x + region.rect.w, region.rect.y + region.rect.h])) < 16);
+    if (continuation && startsLine && !answerLabel) {
+      report("R5", "isolated-unit-line", line.text);
+    }
+    if (/\s+,/.test(line.text)) report("R5", "space-before-comma-print", line.text);
+  }
+}
+
+export function checkSpelling(face: RuleFace, region: Region, report: Report) {
+  const wrong = region === "US" ? /\b(?:litres?|metres?|centimetres?|kilometres?|millilitres?|colours?|favourites?|centres?)\b/gi
+    : /\b(?:liters?|meters?|centimeters?|kilometers?|milliliters?|colors?|favorites?|centers?)\b/gi;
+  for (const line of face.printed.lines) {
+    for (const term of line.text.match(wrong) ?? []) {
+      report("R8", "regional-spelling", `“${term}” in ${line.text.trim()}`);
+    }
+  }
+}
