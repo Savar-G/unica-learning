@@ -25,7 +25,7 @@ export function storyTemplate(text: string): string {
 }
 
 export function storyCast(text: string): string {
-  const actor = /\b([A-Z][a-z]+)\s+(?:has|shares|uses|takes|makes|pours|mixes|cuts|buys|measures|fills|packs|delivers|starts|sets|puts|works|weighs|needs|gets|adds|does|records|reads)\b/.exec(text)?.[1];
+  const actor = /\b([A-Z][a-z]+)\s+(?:has|shares|uses|takes|makes|pours|mixes|cuts|buys|measures|fills|packs|delivers|starts|sets|puts|works|weighs|needs|gets|adds|does|records|reads|lays|joins|trims|sews|presses|tips)\b/.exec(text)?.[1];
   const group = /^The ([a-z ]+?) (?:has|brings|receives|starts|takes|pours|uses|sets|keeps|mixes|needs)\b/i.exec(text)?.[1];
   return actor ?? group ?? unit.exec(text)?.[0].toLowerCase() ?? "unidentified";
 }
