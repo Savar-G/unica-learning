@@ -5,6 +5,7 @@ import { checkBook, formatFinding, type BookCheckInput, type BookCheckOptions, t
 import { tailOf } from "../checks/blank";
 import { finder, itemPlaces, pagePlace, placeNamer, withoutPage } from "../checks/findings";
 import { pageCountFindings } from "../checks/layout-check";
+import { physicalPageNumber } from "../assemble/physical-schedule";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
@@ -20,7 +21,7 @@ import { RenderError, type Renderer, type Rendering } from "../renderer";
 import { SHAPES, type ShapeLibrary } from "../shapes";
 import { bindSheet } from "../themes/sheets";
 import { bookExposure, historyItems, seenPhrasingIds, type BookHistory } from "./book-history";
-import { bookInputHash, LEVEL_5_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
+import { bookInputHash, LEVEL_5_PAGE_LAYOUT, LEVEL_7_PAGE_LAYOUT, readBookRequest, REFERENCE_PAGE_ALIGNMENT } from "./book-input";
 import { rowMembership } from "../checks/membership";
 import { pinnedItems } from "./pinned-questions";
 import { repeatNotices, sheetItems } from "./items";
@@ -174,8 +175,11 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
     sheets.push({ ...s, sheet, items, levelName: bank.snapshot.level.name });
   }
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
-  const presented = levelFive ? levelFivePages(sheets, templates)
-    : book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
+  const levelSeven = book.pageLayout === LEVEL_7_PAGE_LAYOUT;
+  const aligned = levelSeven || book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
+  const presented = levelFive ? levelFivePages(sheets, templates) : levelSeven
+    ? aligned.map((entry, i) => ({ ...entry, printedFrontPage: physicalPageNumber(2 * i) }))
+    : aligned;
   const layout = planPages(presented, shapes);
   if (!layout.ok) return layout;
   const items = presented.flatMap((s) => s.items);

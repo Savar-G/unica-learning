@@ -1,4 +1,4 @@
-import { LEVEL_5_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "../workbook-v2/build/book-input";
+import { LEVEL_5_PAGE_LAYOUT, LEVEL_7_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT, type BookPageLayout } from "../workbook-v2/build/book-input";
 import type { CompiledComposition } from "./approved-composition";
 import { explicitDayPlanProblem, volumeSchedule } from "../workbook-v2/assemble/physical-schedule";
 import { DEFAULT_ITEMS_PER_BOOK, MOST_PAGES_A_DAY, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
@@ -163,9 +163,9 @@ export function allocationOf(request: PublishRequest, source: AllocationSource):
     return { ok: false, problems: ["the approved plan does not match the family's region"] };
   }
   const snapshot = request.snapshot as { level?: { name?: string } } | null;
-  const pageLayout = source.priorPageLayout === undefined
-    ? approval ? null : snapshot?.level?.name === "5" ? LEVEL_5_PAGE_LAYOUT : REFERENCE_PAGE_ALIGNMENT
-    : source.priorPageLayout;
+  const level = snapshot?.level?.name;
+  const defaultLayout = level === "5" ? LEVEL_5_PAGE_LAYOUT : level === "7" ? LEVEL_7_PAGE_LAYOUT : REFERENCE_PAGE_ALIGNMENT;
+  const pageLayout = source.priorPageLayout === undefined ? approval ? null : defaultLayout : source.priorPageLayout;
   const layout = pageLayout ? { pageLayout } : {};
   const book = { ...bookInput(request, source.workbookId, source.qrTokens, source.history, familyRegion, composition), ...layout };
   const plan = planBook({ snapshot: request.snapshot, book });
