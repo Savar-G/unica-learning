@@ -26,7 +26,7 @@ function lineText(row: Term[], working: boolean): string | null {
   const leftToRight = row.sort((a, b) => a.rect.x - b.rect.x);
   if (leftToRight.some((term, i) => i > 0 && right(leftToRight[i - 1].rect) > term.rect.x && !near(right(leftToRight[i - 1].rect), term.rect.x))) return null;
   if (working) return leftToRight.map(term => term.text).join(" ")
-    .replace(/\( /g, "(").replace(/ \)/g, ")").replace(/ ,/g, ",").replace(/ = □$/, "=□");
+    .replace(/\( /g, "(").replace(/ \)/g, ")").replace(/ ([,.])/g, "$1").replace(/ = □$/, "=□");
   return leftToRight.map((term, i) =>
     /^\d+\/\d+$/.test(term.text) && isFractionNumber(leftToRight[i - 1]?.text ?? "") ? " " + term.text : term.text,
   ).join("");

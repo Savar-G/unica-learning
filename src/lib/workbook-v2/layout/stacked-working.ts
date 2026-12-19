@@ -9,7 +9,7 @@ import { WORKSHEET_MATH_GAP, worksheetMathText, worksheetMathWidth } from "./wor
 type Equation = Pick<BookItem, "face" | "answer" | "number">;
 type PromptAtom = Exclude<FractionAtom, { kind: "blank" }>;
 const CLEAR = 3.5;
-const FORMULA_ATOMS = /(?:\d+ )?\d+\/\d+|\d+(?:\.\d+)?|, (?:x|value)$|[^\s]/gu;
+const FORMULA_ATOMS = /(?:\d+ )?\d+\/\d+|\d+(?:\.\d+)?|\. Work out\b|, (?:x|value)$|[^\s]/gu;
 const FRACTION = /^(?:(\d+) )?(\d+)\/(\d+)$/;
 
 function promptAtoms(item: Equation): PromptAtom[] | null {
@@ -31,7 +31,7 @@ function promptAtoms(item: Equation): PromptAtom[] | null {
 const atomWidth = (atom: PromptAtom) => atom.kind === "text" ? worksheetMathWidth(atom.text) : fractionAtomWidth(atom);
 const after = (atom: PromptAtom, next: PromptAtom | undefined) =>
   (atom.kind === "text" && atom.text === "(") ||
-  (next?.kind === "text" && (next.text === ")" || next.text.startsWith(","))) ? 0 : FRACTION_GAP;
+  (next?.kind === "text" && (next.text === ")" || /^[,.]/.test(next.text))) ? 0 : FRACTION_GAP;
 const promptWidth = (atoms: PromptAtom[]) => atoms.reduce((width, atom, i) =>
   width + atomWidth(atom) + (i + 1 === atoms.length ? 0 : after(atom, atoms[i + 1])), 0);
 const promptStart = (slot: Rect, number: number) => slot.x + worksheetMathWidth(`(${number})`) + REFERENCE_LABEL_GAP.equation;

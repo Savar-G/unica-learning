@@ -3,6 +3,7 @@ import { LEVEL_6_PAGE_LAYOUT, REFERENCE_PAGE_ALIGNMENT } from "../build/book-inp
 import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
 import { checkPage } from "../checks/page-rules";
 import { answerGapProblems } from "../checks/compact-answer-gaps";
+import { questionRows } from "../checks/printed-answers";
 import { placeTexts } from "../checks/texts";
 import { WORKING_MATH } from "../contract";
 import { openRenderer } from "../render/typst";
@@ -30,6 +31,21 @@ const book = {
 };
 
 describe("Level 6 print layout", () => {
+  it("keeps the given-x cue as words beside stacked fractions", () => {
+    const front = side("substitute", "eq.fraction-inverse", {
+      equations: ["x = 11/5. Work out x + 2/5", "x = 5/3. Work out x + 1/4", "x = 7/4. Work out x + 3/4"],
+    }, "Put in the given x. Work out the value.");
+    const input = { ...snapshot, sheets: [{ ...snapshot.sheets[0], front }] };
+    const candidate = planBook({ snapshot: input, book: { ...book, pageLayout: LEVEL_6_PAGE_LAYOUT } });
+    if (!candidate.ok) throw new Error(candidate.problems.join("\n"));
+    const page = candidate.pages[0];
+    for (const item of candidate.items.filter(item => item.side === "front")) {
+      const own = page.regions.filter(region => region.item === item.id);
+      expect(questionRows(own, item.face, page.template)).toEqual([expect.stringMatching(/^x = \d+\/\d+\. Work out x \+ \d+\/\d+=□$/)]);
+      expect(own.find(region => region.role === "question")?.ink).toContainEqual(expect.objectContaining({ text: ". Work out" }));
+    }
+  });
+
   it("stacks fractions beside left anchors and aligns answer boxes without changing the questions", () => {
     const baseline = planBook({ snapshot, book: { ...book, pageLayout: REFERENCE_PAGE_ALIGNMENT } });
     const candidate = planBook({ snapshot, book: { ...book, pageLayout: LEVEL_6_PAGE_LAYOUT } });
