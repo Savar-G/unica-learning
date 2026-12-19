@@ -18,6 +18,14 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_worked_coefficient_caps_cover_intermediate_algebra(self):
+        lines = ["Add: 13 x = 26, so x = 2", "Substitute: (2/13)y = 4", "Giving 12t = 36 and t = 3",
+                 "The bags weigh 17 g. Then use 3x = 12.", "z = 21 − 15    w = 21 − 14"]
+        self.assertEqual(list(gate.worked_coefficient_issues(lines)), [
+            ("integerCoefficient", lines[0], Fraction(13)),
+            ("fractionalCoefficientDenominator", lines[1], Fraction(2, 13)),
+        ])
+
     def test_monomial_geometry_preserves_the_approved_prism_and_square_then_cube(self):
         def measure(question, value, label):
             prompt = "Write its " + label + " as one monomial."

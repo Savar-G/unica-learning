@@ -1634,9 +1634,12 @@ def skill(item):
     return (item["shape"], str(question.get("method") or question.get("guide") or question.get("kind") or question.get("form") or ""))
 
 
-def algebra_coefficients(line):
+def algebra_coefficients(line, *, includes_prose=False):
     for match in COEFFICIENT.finditer(line):
         divisor = int(match[3]) if match[3] else 1
+        if (includes_prose and re.search(r"\s+[a-z]", match[0], re.I)
+                and not re.match(r"\s*[-=+−*/×÷)]", line[match.end():])):
+            continue
         if divisor:
             yield exact(match[1] or match[2]) / divisor
     for match in re.finditer(r"(?<![\d./^])([−+-]?\d+(?:[/⁄.]\d+)?)\s*\([^()]*[a-z]", line):
@@ -1899,6 +1902,19 @@ def r3_issues(item, step, metrics):
         text = item["prompt"] + " " + " ".join(p["value"] for p in item["answer"])
         if re.search(r"\d+\.\d+(?:\.{3}|…)|\d+\.\(\d+\)", text):
             yield "repeatingDecimalStory", text, "an exact whole, mixed, or terminating decimal amount"
+
+
+def worked_coefficient_issues(lines):
+    for line in lines:
+        if "=" not in line:
+            continue
+        equations = re.split(r"\s{2,}(?=[a-z]\s*=)", line)
+        coefficients = {value for equation in equations for value in algebra_coefficients(equation, includes_prose=True)}
+        for coefficient in sorted(coefficients):
+            if coefficient.denominator == 1 and abs(coefficient) > 12:
+                yield "integerCoefficient", line, coefficient
+            elif coefficient.denominator > 12:
+                yield "fractionalCoefficientDenominator", line, coefficient
 
 
 def ruled_directions(page):
@@ -2231,6 +2247,9 @@ def report_for(atlas, approvals, ladder, evidence):
         numerals = [quantities(item["prompt"]) for item in items]
         repeated = collections.defaultdict(set)
         step = metadata.get("step", "") if metadata else ""
+        for check, line, coefficient in worked_coefficient_issues(solution):
+            finding("R3", page, "worked " + check, line, 12,
+                    f"The worked algebra coefficient {coefficient} exceeds the Level 8 ruling.")
         for index, model in enumerate(solution_problems(page), start=1):
             for check, observed, limit in r3_issues(model, step, numeric_metrics(model)):
                 finding("R3", page, "Solution " + check, str(observed), limit,
