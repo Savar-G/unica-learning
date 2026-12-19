@@ -1,8 +1,8 @@
 import { expect, it } from "vitest";
 import { readV2Region } from "@/lib/scan-marking-v2";
-import { planBook } from "../build/build-book";
-import { SYSTEM_COMPARISON } from "../contract";
-import { linearSystem } from "./linear-system";
+import { planBook } from "@/lib/workbook-v2/build/build-book";
+import { SYSTEM_COMPARISON } from "@/lib/workbook-v2/contract";
+import { linearSystem } from "@/lib/workbook-v2/shapes/linear-system";
 
 const equations = ["2x+2y=-2", "x-y+z=-5", "2y+z=6"];
 const guide = "adjust-triple-both";
@@ -34,8 +34,9 @@ it("draws one comparison with six separately marked answers", () => {
   expect(plan.items[0].answer.parts.map(part => part.value)).toEqual(expected);
   expect(boxes.map(box => box.part)).toEqual(["before-x", "before-y", "before-z", "after-x", "after-y", "after-z"]);
   for (const [i, part] of plan.items[0].answer.parts.entries()) {
-    const { rect } = boxes[i];
-    const mark = (text: string) => readV2Region({ id: part.name, kind: "v2-answer", part, box: rect, printedReach: rect },
+    const { x, y, w, h } = boxes[i].rect;
+    const box = { x, y, width: w, height: h };
+    const mark = (text: string) => readV2Region({ id: part.name, kind: "v2-answer", part, box, printedReach: box },
       { state: "written", issue: null }, text, null).result;
     expect(mark(part.name.slice(-1) + " = " + expected[i])).toBe("right");
     expect(mark("0")).toBe("wrong");
