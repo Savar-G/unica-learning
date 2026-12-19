@@ -236,10 +236,6 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   }
   if (maxInstruction === PRINT_RULES.maxInstructionCharacters && instruction !== null && roleTextWidth(instruction, PRINTED_ROLES.instruction) > CONTENT_WIDTH) r.problem(place, "the instruction does not fit on one line of the content");
   if (!template) r.problem(place, `there is no template ${JSON.stringify(fields.template)}`);
-  const fixedExample = fields.fixedExample === true;
-  if (Object.hasOwn(fields, "fixedExample") && (!fixedExample || !panel || !rows.length || rows.some(row => !row.shape.list))) {
-    r.problem(place, "a fixed example needs a Solution panel and rows with listed questions");
-  }
   const authoredExample = Object.hasOwn(fields, "authoredExample") ? readAuthoredExample(r, place, fields.authoredExample) : undefined;
   const panel = template?.sides[side].example;
   if (panel && panel.h < PRINT_RULES.example.h && !Object.hasOwn(fields, "authoredExample")) {
@@ -254,6 +250,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   }
   const rawRows = r.list(place, fields, "rows");
   const rows = rawRows.map((row, i) => readRow(r, place, row, i, libraries)).filter((row) => row !== null);
+  const fixedExample = fields.fixedExample === true;
+  if (Object.hasOwn(fields, "fixedExample") && (!fixedExample || !panel || !rows.length || rows.some(row => !row.shape.list))) {
+    r.problem(place, "a fixed example needs a Solution panel and rows with listed questions");
+  }
   libraries.climbRead?.set(place, !rowOrder && rawRows.length > 0 && rows.length === rawRows.length);
   if (!rowOrder) checkRowsRise(r, place, rows, stories);
   if (template && isBookFractionTemplate(template.id) && (!rowOrder || note)) {
