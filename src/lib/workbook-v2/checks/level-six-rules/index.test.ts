@@ -77,3 +77,23 @@ it("allows a small taught fraction conversion and the Canadian spelling", () => 
   expect(auditLevelSix([page], "CA").hits).toEqual([]);
   expect(() => assertLevelSixRules([page], "US")).toThrow(/R8\/regional-spelling/);
 });
+
+it("catches repeated ordered operands across faces and an unintroduced story action", () => {
+  const base: RuleFace = {
+    model, printed: { page: 2, lines: [], equals: [], outlines: [] },
+    items: [item(1, "1/4 + 1/3 ="), item(2, "1/6 + 1/4 ="), item(3, "1/5 + 1/8 =")],
+  };
+  const repeat: RuleFace = {
+    ...base, model: { ...model, page: 3 },
+    items: [item(1, "1/4 ÷ 1/3 ="), item(2, "1/6 ÷ 1/4 ="), item(3, "1/5 ÷ 1/8 =")],
+  };
+  const story: RuleFace = {
+    ...base, model: { ...model, page: 4 },
+    items: [{ ...item(1, ""), face: { kind: "story", tokens: [
+      mathToken("The team keeps 1/2 of the water. What amount is used?"),
+    ], blank: "answer" } }],
+  };
+  const { hits } = auditLevelSix([base, repeat, story], "US");
+  expect(hits.filter(hit => hit.code === "cross-page-operand-pair").map(hit => hit.page)).toEqual([2, 3]);
+  expect(hits).toContainEqual(expect.objectContaining({ page: 4, code: "unintroduced-reference" }));
+});

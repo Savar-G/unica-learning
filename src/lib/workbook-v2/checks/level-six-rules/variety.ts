@@ -28,6 +28,16 @@ export function storyCast(text: string): string {
 
 const structure = (text: string) => normalizeMath(text).replace(/\d+(?:\.\d+)?/g, "#").replace(/\s+/g, "");
 const digits = (text: string) => normalizeMath(text).match(/\d+(?:\.\d+)?/g) ?? [];
+function initialGroup(text: string): string | undefined {
+  if (!text.startsWith("(")) return undefined;
+  let depth = 0;
+  for (const [i, char] of [...text].entries()) {
+    if (char === "(") depth++;
+    if (char === ")" && --depth === 0) return text.slice(1, i);
+  }
+  return undefined;
+}
+
 export function checkVariety(items: readonly BookItem[], report: Report) {
   const prompts = items.map(item => normalizeMath(readableFace(item.face)));
   const firsts = new Map<string, number[]>();
@@ -49,7 +59,7 @@ export function checkVariety(items: readonly BookItem[], report: Report) {
       if (previous !== undefined) report("R1", "reused-story-template", `Same story stem as Q${previous}`, n);
       stems.set(key, n);
     } else {
-      const group = /^\s*\(([^()]*)\)/.exec(prompt)?.[1];
+      const group = initialGroup(prompt);
       const first = group ? group.replace(/\s/g, "") : operands[0] && valueKey(operands[0]);
       if (first) {
         const used = firsts.get(first) ?? [];
