@@ -23,7 +23,7 @@ const copy: Record<string, Copy> = {
     first: "@ax + @b", second: "x + @c", relation: "sum",
   },
   "ticket-difference": {
-    prompt: "One window sells @a bundles and @b loose tickets, then another bundle and @c tickets. A second window sells @d bundles and @e loose tickets. Each bundle holds x tickets. How many more did the first window sell?",
+    prompt: "Each ticket bundle holds x tickets. One clerk sells @a bundles and @b loose tickets, then a bundle and @c tickets. Another sells @d bundles and @e tickets. How many more did the first sell?",
     first: "@ax + @b + (x + @c)", second: "@dx + @e", relation: "difference",
   },
   "paper-packets-extra": {
@@ -51,7 +51,7 @@ const copy: Record<string, Copy> = {
     first: "@ax + @b", second: "@c", relation: "equal",
   },
   "camp-water": {
-    prompt: "A camp counselor splits x L of water equally among @a containers. One container holds @b L. Write an equation and find the starting amount of water.",
+    prompt: "A camp counselor shares x L of water equally among @a jugs. Each jug holds @b L. Write an equation and find x.",
     first: "x/@a", second: "@b", relation: "equal",
   },
   "camp-water-split": {
@@ -59,7 +59,7 @@ const copy: Record<string, Copy> = {
     first: "@a(x + @b)", second: "(1/2)(@cx + @d)", relation: "equal",
   },
   "print-shop-equal": {
-    prompt: "A print shop divides @a stacks of x sheets plus @b sheets among @c trays, and one stack plus @e sheets among @f other trays. Each tray holds the same number of sheets. Write an equation and find x.",
+    prompt: "A print shop fills @c trays from @a stacks of x sheets and @b loose sheets. It fills @f more trays from one stack and @e loose sheets. Every tray holds the same number. Find x.",
     first: "(@ax + @b)/@c", second: "(x + @e)/@f", relation: "equal",
   },
   "print-shop-extra": {
