@@ -84,11 +84,15 @@ export default async function ReportPage({ params, searchParams }: PageProps<"/a
   if (lower === "unread") return readOnly;
   if (lower === "lower") {
     const admin = adminClient();
-    const enrolment = admin && await readV2ReportEnrolment(admin, { parentId: parent, childId }).catch(() => null);
+    // Neither read needs the other, so the page waits once.
+    const [enrolment, joined] = await Promise.all([
+      admin && readV2ReportEnrolment(admin, { parentId: parent, childId }).catch(() => null),
+      waitlistJoined(db, childId),
+    ]);
     if (enrolment !== "none") return readOnly;
     const child = report.view.childName;
     const nextSlot = <ReportPlanWaitlist
-      state={{ reportId: id, province: report.view.province, src, joined: await waitlistJoined(db, childId) }}
+      state={{ reportId: id, province: report.view.province, src, joined }}
       id="legacy-report-waitlist" title={null}
       heading={fillWording("next.head", { child })} label={fillWording("next.start", { child }) ?? "Start Plan"}
       joinedTitle={fixedWording("next.waitlistJoined")} joinedMessage={fillWording("next.waitlistAvailability", { child })}

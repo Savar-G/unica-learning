@@ -63,6 +63,7 @@ const state = vi.hoisted(() => ({
   saved: false,
   checkout: null as { status: string; reportId?: string } | null,
   joined: false,
+  joinedRead: () => {},
   testAccount: false,
   adminAvailable: false,
   previewFlow: false,
@@ -105,7 +106,7 @@ vi.mock("@/lib/supabase-auth", () => ({
     from: (table: string) => ({
       select: () => ({
         eq: () => ({
-          maybeSingle: async () => ({
+          maybeSingle: async () => (table === "waitlist_joins" && state.joinedRead(), {
             data: table === "card_setups" ? (state.saved ? { plan: "one", card_saved_at: "2026-11-01T00:00:00Z" } : null)
               : table === "waitlist_joins" ? (state.joined ? { child_id: CHILD } : null)
               : table === "parents" ? { created_at: state.createdAt } : {},
@@ -265,6 +266,7 @@ beforeEach(() => {
   state.saved = false;
   state.checkout = null;
   state.joined = false;
+  state.joinedRead = () => {};
   state.testAccount = false;
   state.adminAvailable = false;
   state.previewFlow = false;
@@ -359,6 +361,30 @@ describe("an older report of a child since placed in Level 2", () => {
     expect(out).not.toContain("CAD 79.99");
     expect(planOffer).not.toHaveBeenCalled();
     expect(firstPages).not.toHaveBeenCalled();
+  });
+
+  it("reads the enrolment and the waitlist together", async () => {
+    state.adminAvailable = true;
+    lowerPlacementForReport.mockResolvedValue("lower");
+    const order: string[] = [];
+    state.joinedRead = () => { order.push("waitlist started"); };
+    readV2ReportEnrolment.mockImplementation(async () => {
+      await new Promise((done) => setTimeout(done));
+      order.push("enrolment finished");
+      return "none";
+    });
+    expect(await open()).toContain("Start Leah&#x27;s Plan");
+    expect(order).toEqual(["waitlist started", "enrolment finished"]);
+  });
+
+  it.each(["existing", "v2-book", "failed"])("offers no waitlist when the enrolment read is %s", async (enrolment) => {
+    state.adminAvailable = true;
+    lowerPlacementForReport.mockResolvedValue("lower");
+    if (enrolment === "failed") readV2ReportEnrolment.mockRejectedValue(new Error("test"));
+    else readV2ReportEnrolment.mockResolvedValue(enrolment);
+    const out = await open();
+    expect(out).toContain("Leah");
+    expect(out).not.toContain("legacy-report-waitlist");
   });
 
   it("still opens, and sells nothing", async () => {
