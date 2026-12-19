@@ -129,6 +129,28 @@ class RulingTests(unittest.TestCase):
         face["fixedSolution"] = False
         self.assertIn("fixed worked Solution", gate.first_teaching_model_issue(face))
 
+    def test_mixed_like_terms_cover_both_letter_counts_and_coefficient_kinds(self):
+        mixed = [item(expression) for expression in ("3x + 6x - x", "2a - 3b + 4a", "x/3 + 4x/5", "a + b/3 - a/5")]
+        self.assertIsNone(gate.early_review_ladder_issue({"page": 9, "items": mixed}))
+        mixed[-1]["prompt"] = "3x/5 + 4x/7"
+        self.assertIn("one-letter and two-letter", gate.early_review_ladder_issue({"page": 9, "items": mixed}))
+
+    def test_fraction_equation_review_precedes_the_later_mixed_work(self):
+        givens = ["(1/3)x + 4 = (2/5)x + 3", "(x + 3)/3 = (2x - 1)/4", "x/2 + 2 = 5", "(x + 6)/2 + (x - 5)/3 = 3"]
+        items = [dict(item(prompt, shape="eq.linear-exact"), question={"equation": prompt}) for prompt in givens]
+        face = {"page": 38, "items": items}
+        self.assertIsNone(gate.early_review_ladder_issue(face))
+        items[0], items[2] = items[2], items[0]
+        self.assertIn("earlier review", gate.early_review_ladder_issue(face))
+
+    def test_weight_story_front_requires_two_mixtures(self):
+        mixtures = item("3 steel pins and 1 of the brass pins weigh 34 g. 1 of the steel pins and 3 brass pins weigh 46 g. Find each item's weight.",
+                        shape="word.two-equations")
+        difference = item("There are 18 buns and rolls altogether. There are 12 more buns than rolls. How many are there of each kind?",
+                          shape="word.two-equations")
+        self.assertIsNone(gate.equation_story_ladder_issue({"page": 203, "items": [mixtures, mixtures]}))
+        self.assertIn("mixture weights", gate.equation_story_ladder_issue({"page": 203, "items": [mixtures, difference]}))
+
     def test_real_prism_is_a_distinct_story_template(self):
         figure = item("Write the volume of a rectangular tray.", "12x^3", "word.monomial-measure", "simplified-expression", "story")
         figure["question"] = {"length": 2, "width": 2, "height": 3}

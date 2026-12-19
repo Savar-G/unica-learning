@@ -327,6 +327,191 @@ FIRST_TEACHING_MODELS = frozenset((
     385, 387, 389, 391, 393, 395,
 ))
 
+EQUATION_AND_STORY_STEPS = {
+    181: ("literal isolate", None), 182: ("literal isolate", "literal isolate"),
+    183: ("numeric division", None), 184: ("fraction equation", "literal isolate"),
+    185: ("literal two steps", None), 186: ("literal two steps", "literal divide"),
+    187: ("number sentence", None), 188: ("number on both sides", "literal sentence"),
+    189: ("fractional number puzzle", None), 190: ("fractional number puzzle", "two-step puzzle"),
+    191: ("one unknown", None), 192: ("one unknown", "fractional number puzzle"),
+    193: ("relative expression", None), 194: ("relative expression", "one unknown"),
+    195: ("sum and difference", None), 196: ("sum and difference", "relative expression"),
+    197: ("transfer", None), 198: ("transfer", "sum and difference"),
+    199: ("one unknown", None), 200: ("share with leftovers", "one unknown"),
+    201: ("count and weight", None), 202: ("count and weight", "count and weight"),
+    203: ("mixture weights", None), 204: ("mixture weights", "count and weight"),
+    205: ("sum and difference", None), 206: ("sum and difference", "mixture weights"),
+    207: ("sum and difference", None), 208: ("sum and difference", "sum and difference"),
+    209: ("container contents", None), 210: ("container contents", "sum and difference"),
+    211: ("percent allocation", None), 212: ("percent allocation", "container contents"),
+    213: ("change in percent", None), 214: ("change in percent", "percent allocation"),
+    215: ("reverse digits", None), 216: ("reverse digits", "change in percent"),
+    217: ("distance and speeds", None), 218: ("distance and speeds", "reverse digits"),
+    219: ("count and weight", None), 220: ("distance and speeds", "count and weight"),
+}
+
+EARLY_REVIEW_STEPS = {
+    1: ("one letter", None), 2: ("one letter", "one letter"), 3: ("one letter", None), 4: ("one letter", "one letter"),
+    5: ("two letters", None), 6: ("two letters", "one letter"), 7: ("fraction terms", None),
+    8: ("fraction terms", "two letters"), 9: ("mixed terms", None), 10: ("mixed terms", "fraction terms"),
+    11: ("column brackets", None), 12: ("column brackets", "mixed terms"),
+    13: ("inline brackets", None), 14: ("inline brackets", "column brackets"),
+    15: ("distribute and collect", None), 16: ("distribute and collect", "inline brackets"),
+    17: ("clear fractions and collect", None), 18: ("clear fractions and collect", "distribute and collect"),
+    19: ("perimeter", None), 20: ("perimeter", "perimeter"),
+    21: ("substitute a negative", None), 22: ("substitute a negative", "substitute a negative"),
+    23: ("substitute in a square", None), 24: ("substitute in a square", "substitute a negative"),
+    25: ("x on both sides", None), 26: ("x on both sides", "substitute in a square"),
+    27: ("expand brackets first", None), 28: ("expand brackets first", "x on both sides"),
+    29: ("one fraction term", None), 30: ("one fraction term", "expand brackets first"),
+    31: ("fraction expressions on one side", None), 32: ("fraction expressions on one side", "one fraction term"),
+    33: ("fraction expressions on both sides", None),
+    34: ("fraction expressions on both sides", "fraction expressions on one side"),
+    35: ("fraction coefficients", None), 36: ("fraction coefficients", "fraction expressions on both sides"),
+    37: ("mixed fraction equations", None), 38: ("mixed fraction equations", "fraction coefficients"),
+    39: ("one-step puzzle", None), 40: ("fraction puzzle", "one-step puzzle"),
+}
+
+
+def early_review_method(item):
+    shape = item["shape"]
+    prompt = item["prompt"]
+    question = item.get("question") or {}
+    if shape == "alg.collect-terms":
+        if "(" in prompt:
+            if re.match(r"\d+\s*\(", prompt):
+                return "clear fractions and collect" if re.search(r"[/⁄]", prompt) else "distribute and collect"
+            return "inline brackets"
+        if re.search(r"[/⁄]", prompt):
+            return "fraction terms"
+        return "one letter" if len(set(re.findall(r"[a-z]", prompt))) == 1 else "two letters"
+    if shape == "alg.column-binomial":
+        return "column brackets"
+    if shape == "word.perimeter":
+        return "perimeter"
+    if shape == "alg.substitute-exact" and re.search(r"=\s*[−-]\d", prompt):
+        return "substitute in a square" if "^2" in prompt or "²" in prompt else "substitute a negative"
+    if shape == "word.one-equation":
+        if question.get("operation") == "divide":
+            return "fraction puzzle"
+        if not question.get("operation") or not question.get("change"):
+            return "one-step puzzle"
+    if shape == "eq.linear-exact":
+        left, _, right = question.get("equation", "").partition("=")
+        fraction = re.compile(r"[/⁄]")
+        if re.search(r"\(\s*[1-9]\d*[/⁄]\d+\s*\)\s*x", left) and re.search(r"\(\s*[1-9]\d*[/⁄]\d+\s*\)\s*x", right):
+            return "fraction coefficients"
+        if fraction.search(left) and fraction.search(right):
+            return "fraction expressions on both sides"
+        if len(fraction.findall(left + right)) == 1 and not re.search(r"\)\s*[/⁄]", left + right):
+            return "one fraction term"
+        if fraction.search(left + right):
+            return "fraction expressions on one side"
+        if "(" in left + right:
+            return "expand brackets first"
+        if "x" in left and "x" in right:
+            return "x on both sides"
+    return None
+
+
+def early_review_ladder_issue(page):
+    number = page["page"]
+    expected, review = EARLY_REVIEW_STEPS[number]
+    items = page["items"]
+    observed = [early_review_method(item) for item in items]
+    if review is not None:
+        allowed = {"one letter", "two letters", "fraction terms"} if review == "mixed terms" else {review}
+        if not observed or observed[0] not in allowed:
+            return "Keep the prescribed earlier review as the first question."
+    if expected == "mixed terms":
+        kinds = {(len(set(re.findall(r"[a-z]", item["prompt"]))), bool(re.search(r"[/⁄]", item["prompt"]))) for item in items}
+        if {item["shape"] for item in items} != {"alg.collect-terms"} or kinds != {(1, False), (1, True), (2, False), (2, True)}:
+            return "Use one-letter and two-letter expressions with whole and fractional coefficients."
+        return None
+    practice = observed if review is None else observed[1:]
+    if expected == "mixed fraction equations":
+        types = {"one fraction term", "fraction expressions on one side", "fraction expressions on both sides", "fraction coefficients"}
+        if (not practice or any(kind not in types for kind in practice) or
+                (number == 37 and set(practice) != types) or (number == 38 and len(set(practice)) < 3)):
+            return "Revisit the fraction-equation methods and keep the back's earlier review first."
+        return None
+    if not practice or any(kind != expected for kind in practice):
+        return f"Use {expected} on every practice row."
+    if number in (11, 13):
+        signs = {match[1] for item in items if (match := re.search(r"\)\s*([+−-])\s*\(", item["prompt"]))}
+        if len(signs) < 2:
+            return "Include both adding and subtracting bracketed expressions."
+    return None
+
+
+def equation_and_story_method(item):
+    shape = item["shape"]
+    question = item.get("question") or {}
+    prompt = item["prompt"]
+    if shape == "eq.literal":
+        left, _, right = question.get("equation", "").partition("=")
+        term = left if "x" in left else right
+        if re.fullmatch(r"x[/⁄]\d+", term):
+            return "literal divide"
+        if re.match(r"[2-9]x[+-]", term):
+            return "literal two steps"
+        if re.match(r"x[+-]", term):
+            return "literal isolate"
+    if shape == "eq.linear-exact":
+        if re.fullmatch(r"x\s*[/⁄]\s*\d+\s*=\s*[−+-]?\d+", question.get("equation", "")):
+            return "numeric division"
+        if re.search(r"[/⁄]", prompt):
+            return "fraction equation"
+    if shape == "word.sentence-equation":
+        if prompt.startswith("Solve "):
+            return "literal sentence"
+        return "number on both sides" if "the same number" in prompt else "number sentence"
+    if shape == "word.one-equation":
+        return "fractional number puzzle" if question.get("operation") == "divide" else "two-step puzzle"
+    if shape == "word.expression":
+        return "relative expression"
+    if shape == "story":
+        givens = {value["name"] for value in question.get("slots", [])}
+        if {"total", "gap"} <= givens:
+            return "sum and difference"
+        if {"total", "moved"} <= givens:
+            return "transfer"
+        if {"small", "large", "extra", "short"} <= givens:
+            return "share with leftovers"
+        if {"count", "groups"} <= givens or {"total", "base", "groups"} <= givens:
+            return "one unknown"
+    if shape == "word.count-and-total" and {"count", "total", "firstWeight", "secondWeight"} <= question.keys():
+        return "count and weight"
+    if shape == "word.two-equations":
+        if mixture_rows(item):
+            return "mixture weights"
+        form = story_template(item)[1]
+        if form in {"total and difference", "pair opposite kinds to expose a difference", "equal counts after a donation"}:
+            return "sum and difference"
+        if form.startswith("container"):
+            return "container contents"
+        if form in {"percentage donation", "percentage kept and remaining stock"}:
+            return "percent allocation"
+        if form in {"year-to-year percentage change", "percent change with a difference in total"}:
+            return "change in percent"
+    if shape == "word.reversed-digits":
+        return "reverse digits"
+    if shape == "word.two-speeds":
+        return "distance and speeds"
+    return None
+
+
+def equation_story_ladder_issue(page):
+    practice, review = EQUATION_AND_STORY_STEPS[page["page"]]
+    actual = [equation_and_story_method(item) for item in page["items"]]
+    if review is not None:
+        if not actual or actual[0] != review:
+            return "The earlier skill must be the first question."
+        actual = actual[1:]
+    if not actual or any(method != practice for method in actual):
+        return f"Use the prescribed {practice} method on every practice row."
+    return None
+
 
 def geometry_story_ladder_issue(page):
     items = page["items"]
@@ -897,11 +1082,19 @@ def report_for(atlas, approvals, ladder, evidence):
         solution = page["solution"]
         geometry_issue = geometry_story_ladder_issue(page) if number in GEOMETRY_STORY_PAGES and items else None
         teaching_issue = first_teaching_model_issue(page) if number in FIRST_TEACHING_MODELS else None
+        equation_story_issue = equation_story_ladder_issue(page) if number in EQUATION_AND_STORY_STEPS else None
+        early_review_issue = early_review_ladder_issue(page) if number in EARLY_REVIEW_STEPS else None
         if geometry_issue:
             finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, geometry_issue)
         if teaching_issue:
             finding("R2", page, "first teaching Solution", solution, metadata.get("step") if metadata else None, teaching_issue)
+        if equation_story_issue:
+            finding("R2", page, "equation or story ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, equation_story_issue)
+        if early_review_issue:
+            finding("R2", page, "early review ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, early_review_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -1136,6 +1329,10 @@ def report_for(atlas, approvals, ladder, evidence):
                     if rule == "R3" and requirement == "ladderClimbAndExplicitExceptions" and (opener_checked or larger_checked):
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in GEOMETRY_STORY_PAGES and items and not geometry_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and number in EQUATION_AND_STORY_STEPS and not equation_story_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and number in EARLY_REVIEW_STEPS and not early_review_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue
