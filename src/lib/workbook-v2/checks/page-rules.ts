@@ -1,4 +1,4 @@
-import { isLevelFiveOpener, LEVEL_FIVE_OPENERS, practiceTemplate, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { isLevelFiveOpener, LEVEL_FIVE_OPENERS, practiceTemplate, isMixedWorking, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 import { DIVISION_REVIEW, isExampleTemplate, isBookLcm, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
@@ -159,7 +159,7 @@ function checkBelowRows(page: PageModel, tell: Tell): void {
 
 function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stories: ReadonlySet<string | null>, tell: Tell, guidedFinals?: ReadonlyMap<string, string | undefined>, guidedRewrites?: ReadonlySet<string>): void {
   const withLabel = pairedDivisionTemplate(page.template);
-  const opticalAnswerGap = page.template === WORKING_MIXED || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
+  const opticalAnswerGap = isMixedWorking(page.template) || isWorkedLinearEquation(page.template) || isWorkedPolynomial(page.template) || page.template === FULL_WIDTH_WIDE_ANSWER || isSystemTemplate(page.template) || isBookMathLine(page.template) || isMixedBookDivision(page.template) || rewriteStyle(page.template) !== undefined;
   page.regions.forEach((a, i) => {
     for (const b of page.regions.slice(i + 1)) {
       if (!overlaps(a.rect, b.rect)) continue;
@@ -170,7 +170,7 @@ function checkOverlaps(page: PageModel, inLine: ReadonlySet<string | null>, stor
       if (page.rowFit && ((a.role === "instruction" && b.item !== null) || (b.role === "instruction" && a.item !== null))) continue;
       const sameItem = a.item !== null && a.item === b.item;
       if (sameItem && (a.role === "slot" || b.role === "slot")) continue;
-      const withWork = stories.has(a.item) || isWorkingMath(page.template) || page.template === WORKING_MIXED;
+      const withWork = stories.has(a.item) || isWorkingMath(page.template) || isMixedWorking(page.template);
       if (sameItem && inLine.has(a.item) && (isInLine(a, b, withWork, withLabel) || isInLine(b, a, withWork, withLabel))) continue;
       const reach = a.role === "reach" ? a : b.role === "reach" ? b : null;
       const other = reach === a ? b : a;
@@ -263,7 +263,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
   const parts = new Map<RegionRole, Region>();
   const workLines = item.face.kind === "bracket" ? item.face.workLines : 0;
   const mixed = isMixedBookDivision(page.template);
-  const mixedWorking = page.template === WORKING_MIXED;
+  const mixedWorking = isMixedWorking(page.template);
   const tripleRewrite = mixedWorking && rewriteTerms(item.face)?.length === 3;
   const compactEquation = isBookMathLine(page.template) || ((mixed || mixedWorking) && item.face.kind === "equation" && !tripleRewrite);
   const pairedDivision = pairedDivisionTemplate(page.template) && item.face.kind === "bracket";

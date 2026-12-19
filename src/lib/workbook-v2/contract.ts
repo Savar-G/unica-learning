@@ -250,6 +250,8 @@ export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LIN
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
 export const WORKING_MIXED = "working-mixed-6";
+export const EXAMPLE_WORKING_MIXED = "example-book-working-mixed-6";
+export const isMixedWorking = (id: string): boolean => id === WORKING_MIXED || id === EXAMPLE_WORKING_MIXED;
 export const EXAMPLE_WORKING_MATH = "example-book-working-math-6";
 export const EXAMPLE_WORKING_STORIES = "example-book-stories-1x3";
 export const isWorkingMath = (id: string): boolean => id === WORKING_MATH || id === EXAMPLE_WORKING_MATH;

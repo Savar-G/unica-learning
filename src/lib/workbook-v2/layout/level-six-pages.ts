@@ -1,4 +1,4 @@
-import { isWorkingMath, WORKING_MATH, WORKING_MIXED, type BookItem } from "../contract";
+import { isWorkingMath, WORKING_MATH, WORKING_MIXED, isMixedWorking, type BookItem } from "../contract";
 import { expressionFace } from "../shapes/fraction";
 import { decimalPlaceName } from "../shapes/expression-shapes";
 import { TEMPLATES } from "./templates";
@@ -80,9 +80,9 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
       });
       const base = inlineDecimals ? { ...TEMPLATES.get(WORKING_MATH)!, leftAnchored: true as const } : planned.template;
       const { id } = base;
-      const instruction = workingInstruction(planned.instruction, onSide);
+      const instruction = inlineDecimals ? "Write each answer as a decimal." : workingInstruction(planned.instruction, onSide);
       const namePlace = onSide.some(item => item.shape === "decimal.place-name");
-      const stacked = isWorkingMath(id) || id === WORKING_MIXED;
+      const stacked = isWorkingMath(id) || isMixedWorking(id);
       const kinds = new Set(onSide.map(item => item.face.kind === "column" ? "column"
         : rewriteTerms(item.face)?.length === 3 ? "rewrite" : "equation"));
       const balance = !planned.note && (id === WORKING_MIXED && kinds.size > 1 || namePlace || inlineDecimals);
@@ -91,6 +91,7 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
         preserveTitleGap: true as const,
         ...(stacked && { stackedWorking: workingAnswerBox(onSide.filter(item => item.face.kind === "equation" && item.answer.parts.length === 1)) }),
         ...(balance && { equalWorkingGaps: true as const }),
+        ...(isMixedWorking(id) && kinds.size > 1 && kinds.has("column") && { singleColumnMixed: true as const }),
       };
       const { authoredExample } = planned;
       const decimal = authoredExample?.equation.split(" = ")[0];

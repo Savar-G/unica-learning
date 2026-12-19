@@ -38,8 +38,10 @@ export function printedAnswerGaps(model: PageModel, printed: PrintedFace) {
 export function checkLayout(face: RuleFace, report: Report) {
   const { model, items, printed } = face;
   const shapes = new Set(items.map(item => item.face.kind));
-  if (shapes.has("column") && shapes.has("equation")) {
-    report("R6", "mixed-column-and-rows", "Column work and inline question rows share a side");
+  const slots = model.regions.filter(region => region.role === "slot");
+  const rowTops = new Set(slots.map(slot => slot.rect.y));
+  if (shapes.has("column") && shapes.has("equation") && rowTops.size < slots.length) {
+    report("R6", "mixed-column-and-rows", "The side switches between single-column and paired slots");
   }
   const instruction = printed.lines.filter(line => line.text.trim() === model.instruction.trim());
   const first = printed.lines.find(line => /^\(1\)(?:\s|$)/.test(line.text.trim()));
@@ -55,7 +57,6 @@ export function checkLayout(face: RuleFace, report: Report) {
       report("R6", "printed-row-pitch-spread", `Printed question pitches ${pitches.map(value => value.toFixed(2)).join(", ")} pt`);
     }
   }
-  const slots = model.regions.filter(region => region.role === "slot");
   const answerRegions = model.regions.filter(region => region.role === "answer");
   const lefts = [...new Set(slots.map(region => region.rect.x))];
   for (const left of lefts) {
@@ -120,7 +121,7 @@ export function checkInstructions(face: RuleFace, report: Report) {
   if (/\blcm\b/.test(instruction)) report("R7", "lowercase-lcm", instruction);
   if (/\breduce once\b|otherwise, find x/i.test(instruction)) report("R7", "ambiguous-direction", instruction);
   const conversion = items.length > 0 && items.some(item => item.shape === "decimal.from-fraction" || item.shape === "decimal.to-fraction");
-  if (conversion && (!/\bconvert\b|as (?:a |an )?(?:decimal|fraction)/i.test(instruction) || /^Calculate\./i.test(instruction))) {
+  if (conversion && !/\bconvert\b|\b(?:as|write) (?:a |an )?(?:decimal|fraction)/i.test(instruction)) {
     report("R7", "conversion-direction", instruction);
   }
   const modelMath = items.map(item => normalizeMath(readableFace(item.face)));

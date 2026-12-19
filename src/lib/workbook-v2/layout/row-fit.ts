@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, WORKING_MIXED, isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_DIVISION_OPENER, MIXED_REWRITE_TEMPLATE, practiceTemplate } from "../contract";
+import { CONTENT_WIDTH, isMixedWorking, isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_DIVISION_OPENER, MIXED_REWRITE_TEMPLATE, practiceTemplate } from "../contract";
 import { mixedEndsInBrackets } from "../mixed-review-bands";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
@@ -91,7 +91,7 @@ interface MeasuredRow {
   bracketDepth: number | null;
 }
 
-const balancesMixedWorking = (page: PageModel) => page.stackedWorking && page.template === WORKING_MIXED;
+const balancesMixedWorking = (page: PageModel) => page.stackedWorking && isMixedWorking(page.template);
 
 function measureRows(page: PageModel, printed: ReadonlyMap<Region, Span[]>): MeasuredRow[] {
   const byItem = new Map<string, Region[]>();

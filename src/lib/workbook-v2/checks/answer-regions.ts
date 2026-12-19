@@ -4,7 +4,7 @@ import { isDivisionContinuation, isDivisionReviewTemplate } from "../layout/divi
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isRationalStoryTemplate, rationalStoryAnswerWidth } from "../layout/rational-story-place";
 import { COMPACT_STORY_WORK, FRACTION_STORY_BOX, isFractionStoryTemplate } from "../layout/story-place";
-import { WORKING_MIXED, DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, isWorkedLinearEquation, isWorkedPolynomial, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
+import { isMixedWorking, DIVISION_REVIEW, EXAMPLE_WORKING_STORIES, PRINT_RULES, isWorkedLinearEquation, isWorkedPolynomial, isBookMathLine, isOpenTemplate, type AnswerPart, type BookItem, type PageModel, type Rect, type Region } from "../contract";
 import { tokenRole } from "../type-roles";
 import { FRACTION_BOX, NUMERATOR_BOX } from "../layout/stacked-fraction-geometry";
 import { BOOK_REWRITE_ASIDE_LABEL, fractionReach, resultReach } from "../layout/stacked-fraction-line";
@@ -84,7 +84,7 @@ export function checkParts(page: PageModel, item: BookItem, question: Region | u
   const rationalStory = isRationalStoryTemplate(template);
   const wideStory = rationalStory || isFractionStoryTemplate(template);
   const storyAnswerWidth = rationalStory ? rationalStoryAnswerWidth(template) : FRACTION_STORY_BOX.w;
-  const compactLine = (page.template === WORKING_MIXED && item.face.kind === "equation") || isBookMathLine(page.template) || (isMixedBookDivision(page.template) && item.face.kind === "equation");
+  const compactLine = (isMixedWorking(page.template) && item.face.kind === "equation") || isBookMathLine(page.template) || (isMixedBookDivision(page.template) && item.face.kind === "equation");
   const guided = isGuidedFractionTemplate(page.template);
   const bookGuided = isBookFractionTemplate(page.template);
   const finalBlank = guided ? guidedFinalBlank(item.face, item.answer) : undefined;
@@ -177,7 +177,7 @@ function checkAnswerColumns(answers: readonly Region[], limit: number, tell: Tel
 export function checkAnswerRails(page: PageModel, onPage: readonly BookItem[], tell: Tell): void {
   if (isGuidedFractionTemplate(page.template)) return;
   const answers = page.regions.filter((r) => r.role === "answer");
-  if (page.template === WORKING_MIXED) {
+  if (isMixedWorking(page.template)) {
     const stacks = new Set(onPage.filter(item => item.face.kind === "column").map(item => item.id));
     const rewrites = new Set(onPage.filter(item => item.answer.parts.length === 3).map(item => item.id));
     checkAnswerColumns(answers.filter(answer => answer.item && stacks.has(answer.item)), 2, tell);

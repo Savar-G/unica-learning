@@ -1,4 +1,4 @@
-import { isWorkingMath, MIXED_DIVISION_TEMPLATE, WORKING_MIXED, type Rect, type Region } from "../contract";
+import { isWorkingMath, MIXED_DIVISION_TEMPLATE, isMixedWorking, type Rect, type Region } from "../contract";
 import { WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE, worksheetAnswerGap, worksheetMathBaseline } from "../layout/worksheet-math-ink";
 import { PRINTED_ROLES } from "../type-roles";
 import { STACKED_WORKING_EQUALS_GAP } from "../layout/stacked-working";
@@ -17,7 +17,7 @@ export function checkCompactEquationPrint(template: string, number: number, labe
       question.ink.some(mark => !(stackedWorking && mark.kind === "fill") && (mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens))) {
     tell(`question ${number} must use the worksheet maths type and leave at least four points after its label`);
   }
-  const working = isWorkingMath(template) || template === WORKING_MIXED;
+  const working = isWorkingMath(template) || isMixedWorking(template);
   const minStart = question.ink[0]?.rect.x ?? Infinity;
   const boxInColumn = leftAnchored && !(working && sourceLayout);
   if (leftAnchored && mark && !matchesEquationLabelGap(mark.rect, minStart)) {
