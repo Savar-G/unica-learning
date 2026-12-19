@@ -266,8 +266,8 @@ function numberLineInk(box: Rect, example: AuthoredExample): Ink[] {
   const ceil = Math.max(0, ...moves.flatMap(({ start, end }) => [start, end]));
   const role = ROLE.exampleStep;
   const caption = (label: string, x: number, y: number, align: "left" | "center" = "center") => {
-    const width = roleTextWidth(label, role) + 0.1;
-    return text(onBaseline(align === "center" ? x - width / 2 : x, box.y + y, width, 10, size(role)), label, role, align);
+    const width = roleTextWidth(label, role) + 2 + (label.match(/-/g)?.length ?? 0);
+    return text(onBaseline(align === "center" ? x - width / 2 : x, box.y + y, width, 12, size(role)), label, role, align);
   };
   const rule = (x: number, y: number, w: number, h: number): Ink =>
     ({ kind: "fill", rect: { x, y: box.y + y, w, h }, color: "black" });
@@ -279,14 +279,16 @@ function numberLineInk(box: Rect, example: AuthoredExample): Ink[] {
       const at = (n: number) => x + 18 + (n - floor) * pitch;
       return [
         caption(example.equation.split(", ")[index], x + halves / 2, 18),
-        rule(at(floor), 38, at(ceil) - at(floor), 0.7),
-        ...Array.from({ length: ceil - floor + 1 }, (_, i) => rule(at(floor + i), 36, 0.7, 4)),
-        rule(end > start ? at(start) : at(end) + 6, 28, Math.abs(at(start) - at(end)) - 6, 0.7),
+        rule(at(floor), 35, at(ceil) - at(floor), PRINT_RULES.line.height),
+        ...Array.from({ length: ceil - floor + 1 }, (_, i) =>
+          rule(at(floor + i), 34, PRINT_RULES.line.height, 3)),
+        ...(Math.abs(at(start) - at(end)) > 10
+          ? [rule(end > start ? at(start) : at(end) + 10, 28, Math.abs(at(start) - at(end)) - 10, PRINT_RULES.line.height)] : []),
         caption(end > start ? "→" : "←", at(end), 31),
-        ...[...new Set([start, end, 0])].map(n => caption(String(n), at(n), 49)),
+        ...[...new Set([start, end, 0])].map(n => caption(String(n), at(n), 47)),
       ];
     }),
-    caption(example.explanation, left, 60, "left"),
+    caption(example.explanation, left, 59, "left"),
   ];
 }
 
