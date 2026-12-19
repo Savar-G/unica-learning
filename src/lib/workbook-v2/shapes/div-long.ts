@@ -77,8 +77,8 @@ function pairsOf(limits: DivLongLimits): number[] {
 }
 
 function scoreOf(dividend: number, divisor: number, facts: Facts): number {
-  const { quotientDigits, zeros, dividendDigits, leftOver, bringDownZero, remainder } = facts;
-  return [[zeros, 3], [dividendDigits, 4], [leftOver, 3], [bringDownZero ? 1 : 0, 2], [remainder > 0 ? 1 : 0, 2], [tableRank(divisor), 11], [dividend, 1000]]
+  const { quotientDigits, start, zeros, leftOver, bringDownZero, remainder } = facts;
+  return [[start === "two" ? 1 : 0, 2], [zeros, 3], [leftOver, 3], [bringDownZero ? 1 : 0, 2], [remainder > 0 ? 1 : 0, 2], [tableRank(divisor), 11], [dividend, 1000]]
     .reduce((score, [value, size]) => score * size + value, quotientDigits);
 }
 
@@ -93,7 +93,7 @@ const widthOf = (index: number): number => FACTS[index].dividendDigits * 4 + FAC
 
 export const divLong: Shape<DivLongLimits, DivisionQuestion> = {
   id: "div.long",
-  version: 2,
+  version: 3,
   answerKind: "whole-number",
   readLimits: (raw) => readDivisionLimits<DivLongLimits>(
     readLimitFields(raw, RANGES, { start: ["one", "two", "either"], bringDownZero: WORD, zeroInside: WORD, zeroAtEnd: WORD, form: FORMS }, {}, { remainder: readRemainder }),
