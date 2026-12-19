@@ -59,6 +59,16 @@ const copy: Record<string, Copy> = {
     prompt: "A baker fills @a boxes with x rolls and @b extra rolls per box. The baker fills @c more boxes with x rolls and @d extra rolls per box. Write and simplify an expression for the total.",
     first: "@a(x + @b)", second: "@c(x + @d)", relation: "sum",
   },
+  "washer-repairs": {
+    prompt: "Each of @a repairs uses one bag from each of @b bins. Every bag has x washers. Add @c loose washers per repair. Write and simplify an expression for the total across all repairs.",
+    first: "@a(@bx)", second: "@a(@c)", relation: "sum",
+    valid: v => positiveCounts(v["@a"], v["@b"], v["@c"]) && Number(v["@a"]) > 1 && Number(v["@b"]) > 1,
+  },
+  "soil-after-changes": {
+    prompt: "Two piles each start with x kg of soil. Add @a kg to the first and use @b kg from the second. Use x greater than @b. Split the first into @c equal shares and the second into @d. Simplify an expression for one share from each together.",
+    first: "(x + @a)/@c", second: "(x - @b)/@d", relation: "sum",
+    valid: v => positiveCounts(v["@a"], v["@b"], v["@c"], v["@d"]) && Number(v["@c"]) > 1 && Number(v["@d"]) > 1,
+  },
   "kit-restock": {
     prompt: "Each of @a kits starts with x clips. Remove @b clips from each kit, then add @c loose clips to the total. Use x of at least @b. Simplify an expression for the total.",
     first: "@a(x - @b)", second: "@c", relation: "sum",

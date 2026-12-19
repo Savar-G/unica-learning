@@ -23,6 +23,8 @@ test("currency prose prints cents without changing the equation or its answer", 
 });
 
 test.each([
+  [{ setup: "washer-repairs", first: "5(3x)", second: "5(2)", relation: "sum" }, "15x+10"],
+  [{ setup: "soil-after-changes", first: "(x + 5)/3", second: "(x - 2)/3", relation: "sum" }, "2/3x+1"],
   [{ setup: "kit-restock", first: "2(x - 4)", second: "9", relation: "sum" }, "2x+1"],
   [{ setup: "two-kit-sizes", first: "2(x - 3)", second: "4(x + 2)", relation: "sum" }, "6x+2"],
   [{ setup: "ribbon-kit-shares", first: "3(x/4)", second: "3(x/6)", relation: "sum" }, "5/4x"],
@@ -59,4 +61,14 @@ test("included time can be compared with a fixed fee plus hourly rate", () => {
   expect(wordLinearModel.solveAgain([prompt, "Model equation□", "Value of x□"])?.answer.parts.map(p => p.value))
     .toEqual(["0.65(x-2) = 0.25x+1", "5 3/4"]);
   expect(ruleStoryPrompt({ ...story, first: "0.2(x - 2)" })).toBeNull();
+});
+
+test("the new groups keep each loose amount local and each changed share positive", () => {
+  const washers = { setup: "washer-repairs", first: "5(3x)", second: "5(2)", relation: "sum" } as const;
+  const soil = { setup: "soil-after-changes", first: "(x + 5)/3", second: "(x - 2)/3", relation: "sum" } as const;
+  expect(ruleStoryPrompt(washers)).toContain("Add 2 loose washers per repair");
+  expect(ruleStoryPrompt({ ...washers, second: "2" })).toBeNull();
+  expect(ruleStoryPrompt(soil)).toContain("Use x greater than 2");
+  expect(ruleStoryPrompt({ ...soil, second: "(x + 2)/3" })).toBeNull();
+  expect(ruleStoryPrompt({ ...soil, second: "(x - 2)/1" })).toBeNull();
 });
