@@ -62,6 +62,7 @@ describe("the chart of a snapshot", () => {
     if (chart === "not-found") throw new Error("not found");
     expect(chart.source).toBe("Version 1 (test only)");
     expect(chartSvg(chart)).not.toContain("of 10 sheets");
+    expect(chartSvg(chart)).not.toContain("sheets (20 pages) each");
     expect(chart.topics.map((t) => t.code)).toEqual(Array.from({ length: 20 }, (_, i) => `3-${i + 1}`));
     expect(chart.topics[3].title).toBe("Invented topic 4");
     expect(chartSources(await store.readSnapshots(LEVEL))).toEqual([{ id: null, label: "Working copy" }, { id: frozen.snapshotId, label: "Version 1 (test only)" }]);

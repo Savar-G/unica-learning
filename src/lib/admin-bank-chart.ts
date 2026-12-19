@@ -90,7 +90,7 @@ export function chartSvg(chart: LadderChart): string {
     `<style>text{font:15px system-ui,-apple-system,Segoe UI,sans-serif;fill:#1d1d1b}.title{font-size:22px;font-weight:700}.sub{font-size:13px;fill:#5d5a53}.head{font-size:12px;font-weight:700;fill:#5d5a53;text-transform:uppercase;letter-spacing:.04em}.code{font-weight:700;font-variant-numeric:tabular-nums}.pages{text-anchor:end;font-variant-numeric:tabular-nums}.note{font-size:13px;fill:#a8380f}</style>`,
     `<rect width="${WIDTH}" height="${height}" fill="#fff"/>`,
     `<text x="${PAD}" y="${PAD + 10}" class="title">${escape(chart.levelName)} ladder chart</text>`,
-    `<text x="${PAD}" y="${PAD + 30}" class="sub">${escape(chart.source)}. ${chart.topics.length} topics, ${SHEETS_PER_TOPIC} sheets (${PAGES_PER_TOPIC} pages) each.</text>`,
+    `<text x="${PAD}" y="${PAD + 30}" class="sub">${escape(chart.source)}. ${chart.topics.length} topics${chart.testOnly ? "" : `, ${SHEETS_PER_TOPIC} sheets (${PAGES_PER_TOPIC} pages) each`}.</text>`,
     `<text x="${COL_CODE}" y="${HEAD - 6}" class="head">Topic</text><text x="${COL_TITLE}" y="${HEAD - 6}" class="head">Title</text><text x="${COL_PAGES}" y="${HEAD - 6}" class="head pages">Pages</text>`,
     ...lines, empty,
     `</svg>`,
