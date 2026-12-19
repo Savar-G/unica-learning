@@ -942,7 +942,7 @@ describe("the place of the time log", () => {
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 41 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 4 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 5 + 5 + 1);
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 43 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 4 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 5 + 5 + 1);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;

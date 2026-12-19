@@ -4,8 +4,11 @@ import { polynomialQuotient } from "./polynomial-quotient";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
+const forms = ["rectangle", "rectangle-length", "sharing", "packing"] as const;
+type Form = (typeof forms)[number];
+
 interface Story {
-  form: "rectangle" | "sharing";
+  form: Form;
   object: string;
   total: string;
   divisor: string;
@@ -27,34 +30,46 @@ function totalToken(total: string) {
 
 function readStory(raw: unknown): Story | null {
   if (!isRecord(raw) || Object.keys(raw).length !== 4) return null;
-  const { form, object, total, divisor } = raw;
-  if ((form !== "rectangle" && form !== "sharing") || typeof object !== "string" ||
+  const { object, total, divisor } = raw;
+  const form = forms.find(value => value === raw.form);
+  if (!form || typeof object !== "string" ||
       object.length > 24 || !objectName.test(object) || typeof total !== "string" || !totalExpression.test(total) ||
       typeof divisor !== "string" || !dimension.test(divisor)) return null;
   const story = { form, object, total, divisor } satisfies Story;
   const { quotient } = quotientOf(story);
   if (!polynomialQuotient.readLimits({ quotients: [quotient] }).ok) return null;
-  if (form === "sharing" && polynomialQuotient.answer({ quotient }).parts[0].value.includes("/")) return null;
+  if ((form === "sharing" || form === "packing") && polynomialQuotient.answer({ quotient }).parts[0].value.includes("/")) return null;
   return story;
 }
 
 function face({ form, object, total, divisor }: Story): StoryFace {
-  const prompt = form === "rectangle"
-    ? `A rectangular ${object} has area ${total} square centimetres and length ${divisor} cm. Write its width in centimetres as a simplified expression.`
-    : `Share ${total} ${object} equally among ${divisor} boxes. Write the number in each box as a simplified expression.`;
+  const prompts: Record<Form, () => string> = {
+    rectangle: () => `A rectangular ${object} has area ${total} square centimetres and length ${divisor} cm. Write its width in centimetres as a simplified expression.`,
+    "rectangle-length": () => `A rectangular ${object} is ${divisor} cm wide. Its area is ${total} square centimetres. Write its length in centimetres as a simplified expression.`,
+    sharing: () => `Share ${total} ${object} equally among ${divisor} boxes. Write the number in each box as a simplified expression.`,
+    packing: () => `Pack ${total} ${object} into boxes with ${divisor} in each box. Write the number of boxes as a simplified expression.`,
+  };
+  const prompt = prompts[form]();
   return { kind: "story", tokens: prompt.split(" ").map(word => word === total ? totalToken(total) : word === divisor ? mathToken(word) : wordToken(word)), blank: "answer" };
 }
 
 const rectangle = /^A rectangular ([a-z ]+) has area ([0-9x^+ ]+) square centimetres and length ([2-9]?x) cm\. Write its width in centimetres as a simplified expression\.□$/;
+const rectangleLength = /^A rectangular ([a-z ]+) is ([2-9]?x) cm wide\. Its area is ([0-9x^+ ]+) square centimetres\. Write its length in centimetres as a simplified expression\.□$/;
+const packing = /^Pack ([0-9x^+ ]+) ([a-z ]+) into boxes with ([2-9]?x) in each box\. Write the number of boxes as a simplified expression\.□$/;
 const sharing = /^Share ([0-9x^+ ]+) ([a-z ]+) equally among ([2-9]?x) boxes\. Write the number in each box as a simplified expression\.□$/;
 const fromPrint = (total: string) => /\d +\d/.test(total) ? "" : total.replaceAll(" ", "");
 
 function solveAgain([row = "", ...rest]: readonly string[]) {
   if (rest.length) return null;
-  const area = rectangle.exec(row);
-  const equal = sharing.exec(row);
-  const question = area ? readStory({ form: "rectangle", object: area[1], total: fromPrint(area[2]), divisor: area[3] }) :
-    equal ? readStory({ form: "sharing", object: equal[2], total: fromPrint(equal[1]), divisor: equal[3] }) : null;
+  const byLength = rectangle.exec(row);
+  const byWidth = rectangleLength.exec(row);
+  const byBoxCount = sharing.exec(row);
+  const byItemsPerBox = packing.exec(row);
+  const question = byLength ? readStory({ form: "rectangle", object: byLength[1], total: fromPrint(byLength[2]), divisor: byLength[3] })
+    : byWidth ? readStory({ form: "rectangle-length", object: byWidth[1], total: fromPrint(byWidth[3]), divisor: byWidth[2] })
+    : byBoxCount ? readStory({ form: "sharing", object: byBoxCount[2], total: fromPrint(byBoxCount[1]), divisor: byBoxCount[3] })
+    : byItemsPerBox ? readStory({ form: "packing", object: byItemsPerBox[2], total: fromPrint(byItemsPerBox[1]), divisor: byItemsPerBox[3] })
+    : null;
   if (!question) return null;
   const read = polynomialQuotient.solveAgain([`${quotientOf(question).quotient}=□`]);
   return read ? { question, answer: read.answer } : null;
@@ -69,7 +84,7 @@ export const wordPolynomialQuotient: Shape<Limits, Story> = {
     const unknown = Object.keys(raw).find(field => field !== "stories");
     if (unknown !== undefined) return { ok: false, problem: `unknown limit "${unknown}"` };
     if (!Array.isArray(raw.stories) || raw.stories.length < 1 || raw.stories.length > 100) {
-      return { ok: false, problem: "stories must list 1 to 100 rectangle or sharing problems" };
+      return { ok: false, problem: "stories must list 1 to 100 rectangle, sharing or packing problems" };
     }
     const stories: Story[] = [];
     const seen = new Set<string>();
@@ -77,7 +92,7 @@ export const wordPolynomialQuotient: Shape<Limits, Story> = {
       const story = readStory(entry);
       const signature = story && identity(story).join("/");
       if (!story || !signature || seen.has(signature)) {
-        return { ok: false, problem: "stories must have distinct positive polynomials divided by a monomial; equal shares must be whole" };
+        return { ok: false, problem: "stories must have distinct positive polynomials divided by a monomial; box counts and shares must be whole" };
       }
       seen.add(signature);
       stories.push(story);

@@ -130,15 +130,23 @@ function printMinus(text: string): string {
   return mathematical ? numbers.replace(/(?<=[a-z)])-(?=[\da-z(])|^-$|^-(?=[a-z])/gi, "−") : numbers;
 }
 
+function printTokenMinus(token: FlowToken): FlowToken {
+  if (token.notation) return token;
+  const text = tokenText(token);
+  const printed = printMinus(text);
+  return text === printed ? token : { ...token, pieces: wordToken(printed).pieces };
+}
+
 export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
   return pages.map(page => {
     const regions = page.regions.map(region => {
-      if (region.role !== "question" && region.role !== "example") return region;
+      const mathematical = region.role === "question" || region.role === "example";
+      const directions = page.printSymbols && (region.role === "note" || region.role === "instruction");
+      if (!mathematical && !directions) return region;
       const ink = region.ink.map(source => {
         const mark = !page.printSymbols ? source
           : source.kind === "text" ? { ...source, text: printMinus(source.text) }
-          : source.kind === "flow" ? { ...source, tokens: source.tokens.map(token => token.notation ? token
-            : { ...token, pieces: token.pieces.map(printMinus) }) }
+          : source.kind === "flow" ? { ...source, tokens: source.tokens.map(printTokenMinus) }
           : source;
         if (page.printSymbols && mark.kind === "text" && region.role === "question" && /×\s*x\b|\bx\s*×/.test(mark.text)) {
           const notation = printedExpression(mark.text);

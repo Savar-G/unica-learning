@@ -54,7 +54,10 @@ def starter(text, numbers):
 
 
 def progression(values):
-    ordered = sorted(set(values))
+    amounts = list(values)
+    if any(a != b and b - a == c - b for a, b, c in zip(amounts, amounts[1:], amounts[2:])):
+        return True
+    ordered = sorted(set(amounts))
     if len(ordered) < 3:
         return False
     return len({b - a for a, b in zip(ordered, ordered[1:])}) == 1
@@ -109,6 +112,8 @@ def story(item):
 def skill(item):
     value = item.get("question")
     question = value if isinstance(value, dict) else {}
+    if item["shape"] == "word.polynomial-quotient":
+        return item["shape"], "divide a polynomial by a monomial"
     if item["shape"] == "eq.literal":
         prompt = item["prompt"].split(", x", 1)[0].split("=", 1)[0]
         form = "divide" if re.search(r"[/⁄]\d+", prompt) else "multiply" if re.match(r"\s*\d+", prompt) else "isolate"
@@ -160,8 +165,12 @@ def numeric_metrics(item):
     common = lcm(*written_denominators)
     if item["shape"].startswith("lcm."):
         common = lcm(*(int(value) for _, value in digits if value.denominator == 1 and value > 0))
+    algebra_answers = item["shape"] in ("eq.linear-exact", "eq.literal", "eq.fraction", "system.linear", "system.compare")
+    solution_denominators = [exact(part["value"]).denominator for part in keys
+                             if algebra_answers and part["kind"] in ("fraction", "improper-fraction", "decimal")]
     return {
         "commonDenominator": common,
+        "algebraSolutionDenominator": max(solution_denominators, default=1),
         "answerDenominator": max(answer_denominators, default=1),
         "integerCoefficient": max((abs(value.numerator) for value in coefficients if value.denominator == 1), default=0),
         "fractionalCoefficientDenominator": max((value.denominator for value in coefficients), default=1),
@@ -231,8 +240,7 @@ def r3_issues(item, step, metrics):
     if metrics["decimalPlaces"] > 3 and not re.search(r"thousandths", step, re.I):
         yield "decimalPlaces", metrics["decimalPlaces"], 3
     if item["shape"] in ("eq.linear-exact", "eq.literal", "eq.fraction", "system.linear", "system.compare"):
-        parts = [exact(part["value"]) for part in item["answer"] if part["kind"] in ("fraction", "improper-fraction", "decimal")]
-        highest = max((value.denominator for value in parts), default=1)
+        highest = metrics["algebraSolutionDenominator"]
         if highest > 12:
             yield "algebraSolutionDenominator", highest, 12
         if item["shape"].startswith("system.") and highest > 1 and not FRACTION_ANSWERS.search(step):
@@ -314,6 +322,7 @@ def report_for(atlas, approvals, ladder, evidence):
         approved = titles.get(topic, {}).get("title")
         if approved != page["title"]:
             finding("R2", page, "approved title", page["title"], approved, "Use the Unica-approved Level 8 title.")
+        proof = face_evidence.get(f"{region}:{number}", {})
         solution = page["solution"]
         first = front_by_sheet.get((region, page["sheet"]))
         if metadata and metadata["role"] == "example" and "Solution" not in solution:
@@ -356,27 +365,31 @@ def report_for(atlas, approvals, ladder, evidence):
                 for name, (actual, maximum) in over.items():
                     finding("R3", page, "opener " + name, str(actual), str(maximum),
                             f"First and second sheets must stay at or below their Solution on page {model_page}.")
-        if re.search(r"\blarger (?:coefficients|numbers)\b", step, re.I):
-            axis = "integerCoefficient" if "larger coefficients" in step.lower() else "largestInput"
-            earlier = [p for p in (by_face.get((region, n)) for n in range(max(1, number - 20), number))
-                       if p and p["topic"] == topic and ladder_pages[p["page"]]["sheet"] <= 2]
-            ladder_practice = [item for item in items if step_for_item(step, item.get("rowId")) == step or "-review-" not in (item.get("rowId") or "")]
-            practice_tags = {story_template(item) if story(item) else skill(item) for item in ladder_practice}
-            values = [numeric_metrics(item)[axis] for p in earlier for item in p["items"]
-                      if (story_template(item) if story(item) else skill(item)) in practice_tags]
-            if "total and difference" in step.lower():
-                current_face = [p for p in earlier if any(story(item) for item in p["items"])]
-                values = values or [numeric_metrics(item)[axis] for p in current_face for item in p["items"]]
-
-            current = extrema(face_metrics)[axis]
-            early = max(values) if values else None
+        larger = re.compile(r"\blarger (coefficients|numbers)\b", re.I)
+        by_axis = collections.defaultdict(list)
+        for item in items:
+            if match := larger.search(step_for_item(step, item.get("rowId"))):
+                by_axis["integerCoefficient" if match[1].lower() == "coefficients" else "largestInput"].append(item)
+        for axis, practice in by_axis.items():
+            tags = {story_template(item) if story(item) else skill(item) for item in practice}
+            comparable = collections.defaultdict(list)
+            for prior in by_topic[(region, topic)]:
+                sheet = ladder_pages.get(prior["page"], {}).get("sheet")
+                if sheet is None or metadata is None or sheet >= metadata["sheet"]:
+                    continue
+                comparable[sheet].extend(numeric_metrics(item)[axis] for item in prior["items"]
+                                         if (story_template(item) if story(item) else skill(item)) in tags)
+            first_sheet = min((sheet for sheet, values in comparable.items() if values), default=None)
+            early = max(comparable[first_sheet]) if first_sheet is not None else None
+            current = max(numeric_metrics(item)[axis] for item in practice)
             progression_rows.append({"region": region, "topic": topic, "page": number, "step": step, "axis": axis,
-                                     "firstTwoSheetMaximum": str(early) if early is not None else None, "observed": str(current)})
+                                     "comparisonSheet": first_sheet, "firstComparableMaximum": str(early) if early is not None else None,
+                                     "observed": str(current)})
             if early is None:
-                needs("R3", page, "larger-value ladder comparison", "Identify comparable early problems for this larger-value row.")
+                needs("R3", page, "larger-value ladder comparison", "Identify comparable early practice for this larger-value row.")
             elif current <= early:
                 finding("R3", page, "larger-value ladder step", str(current), f"> {early}",
-                        "The largest printed input in the approved larger-value row must exceed the opening practice range.")
+                        f"The larger-value row should exceed the range of the same form on sheet {first_sheet}.")
         starts = collections.Counter()
         for item, numbers in zip(items, numerals):
             tag = skill(item)
@@ -425,7 +438,7 @@ def report_for(atlas, approvals, ladder, evidence):
             for line in item["printed"]:
                 if HYPHEN_MINUS.search(line):
                     finding("R7", page, "hyphen as minus", line, line.replace("-", "−"), "Print subtraction and negative values with a minus sign.")
-                if re.search(r"[×]\s*x\b|\bx\s*[×]", line):
+                if re.search(r"×\s*x\b|\bx\s*×", line) and proof.get("multiplyGlyph") is not True:
                     needs("R7", page, "multiply sign next to x", "Actual glyph distinction requires a rendered-face check.")
         for (a, left), (b, right) in combinations(zip(items, numerals), 2):
             lhs, rhs = [v for _, v in left], [v for _, v in right]
@@ -478,7 +491,6 @@ def report_for(atlas, approvals, ladder, evidence):
             if HYPHEN_MINUS.search(line):
                 finding("R7", page, "hyphen as minus outside a question", line, line.replace("-", "−"),
                         "The instructions and worked examples must use the same minus glyph as practice.")
-        proof = face_evidence.get(f"{region}:{number}", {})
         for rule, required in {
             "R2": ("skillMatchesLadder", "everyNewSkillHasFixedSolution"),
             "R3": ("solutionRelativeSize", "ladderClimbAndExplicitExceptions"),
@@ -492,7 +504,7 @@ def report_for(atlas, approvals, ladder, evidence):
             for requirement in required:
                 result = proof.get(requirement)
                 if result is False:
-                    finding(rule, page, requirement, proof.get("example"), None, "The independent evidence check failed.")
+                    finding(rule, page, requirement, proof.get("example", proof.get("details")), None, "The recorded evidence check failed.")
                 elif result is not True:
                     needs(rule, page, requirement, "A matching source or rendered check is required for this face.")
 

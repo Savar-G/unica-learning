@@ -3,12 +3,15 @@ import { rect } from "../page-geometry";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { frame, onBaseline } from "./page-frame";
+import { exampleBox } from "./variants";
 import type { PageTemplate, StoryPlace } from "./template-types";
 
 const LABEL_WIDTH = PRINT_RULES.label.w;
 const LABEL_SIZE = TYPE_ROLES[PRINTED_ROLES.number].size;
 
 export const POLYNOMIAL_STORY_TEMPLATE = "polynomial-stories-1x2";
+export const POLYNOMIAL_STORY_EXAMPLE = "example-book-polynomial-stories-1x2";
+export const POLYNOMIAL_TRIPLE_STORY_TEMPLATE = "book-polynomial-stories-1x3";
 export const FRACTION_STORY_TEMPLATE = "fraction-stories-1x3";
 export const NARROW_ANSWER_STORY_TEMPLATE = "stories-narrow-answer-1x3";
 export const BOOK_STORY_TEMPLATE = "book-stories-1x3";
@@ -31,14 +34,18 @@ const STORY_SIZE = TYPE_ROLES[PRINTED_ROLES.story].size;
 
 export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
   const fraction = isFractionStoryTemplate(id);
-  const polynomial = id === POLYNOMIAL_STORY_TEMPLATE;
-  const compact = id.startsWith("book-");
+  const polynomialExample = id === POLYNOMIAL_STORY_EXAMPLE;
+  const polynomial = id === POLYNOMIAL_STORY_TEMPLATE || polynomialExample;
+  const polynomialTriple = id === POLYNOMIAL_TRIPLE_STORY_TEMPLATE;
+  const compact = id.startsWith("book-") || polynomialExample;
   const { w: standardWidth, h, reach: clearRight } = fraction ? FRACTION_STORY_BOX : STORY.answer;
   const wideUnit = id === NARROW_ANSWER_STORY_TEMPLATE;
   const w = polynomial ? 24 * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra :
-    wideUnit ? PRINT_RULES.answer.minWidth : standardWidth;
+    polynomialTriple ? 10 * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra :
+      wideUnit ? PRINT_RULES.answer.minWidth : standardWidth;
   const workGap = wideUnit ? 1 : 4;
-  const top = polynomial ? 94 : STORIES.top;
+  const top = polynomialExample ? PRINT_RULES.example.top + PRINT_RULES.example.h + PRINT_RULES.frame.gap
+    : polynomial ? 94 : STORIES.top;
   const rowCount = polynomial ? 2 : 3;
   const pitch = polynomial ? (ROWS_BOTTOM - top) / rowCount : STORIES.pitch;
   const place = (s: Side, i: number): StoryPlace => {
@@ -47,7 +54,9 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
     const left = x + LABEL_WIDTH;
     const flow = rect(left, y + STORY.top, x + CONTENT_WIDTH - left, compact ? COMPACT_STORY_FLOW : STORY.flow.h);
     const { answer: A } = STORY;
-    const answer = polynomial ? rect(x + CONTENT_WIDTH - w - 24, y + pitch - h - 12, w, h) : rect(x + A.x, flow.y + A.top, w, h);
+    const answerX = polynomialTriple ? x + CONTENT_WIDTH - w - clearRight - 4 : x + A.x;
+    const answer = polynomial ? rect(x + CONTENT_WIDTH - w - 24, y + pitch - h - 12, w, h)
+      : rect(answerX, flow.y + A.top, w, h);
     const clear = PRINT_RULES.reach;
     const reach = rect(answer.x - clear.left, answer.y - A.above, w + clear.left + clearRight, h + A.above + (compact ? 3.5 : clear.bottom));
     const workTop = flow.y + flow.h + STORY.gap;
@@ -63,7 +72,8 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
     };
   };
   const { extra, perCharacter } = PRINT_RULES.answer;
-  const side = (s: Side) => ({ frame: frame(s), places: Array.from({ length: rowCount }, (_, i) => place(s, i)) });
+  const side = (s: Side) => ({ frame: frame(s), places: Array.from({ length: rowCount }, (_, i) => place(s, i)),
+    ...(polynomialExample && { example: exampleBox(s) }) });
   const characters = Math.floor((w - extra + 1e-6) / perCharacter);
   return { id, faces: ["story"], holds: { "characters in an answer": characters }, sides: { front: side("front"), back: side("back") } };
 }

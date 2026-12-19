@@ -1,3 +1,4 @@
+from fractions import Fraction
 import importlib.util
 from pathlib import Path
 import unittest
@@ -60,6 +61,23 @@ class RulingTests(unittest.TestCase):
         self.assertIn("decimalPlaces", limits(item("1.2345 + 2.3")))
         self.assertNotIn("decimalPlaces", limits(item("1.2345 + 2.3"), "Round to thousandths."))
         self.assertIn("repeatingDecimalStory", limits(item("Use 0.333… litres.", shape="word.three-quantities", face_kind="story")))
+
+    def test_story_algebra_includes_written_polynomial_coefficients(self):
+        story = item("A mat has area 25x^2 + 20x.", "5x+4", "word.polynomial-quotient", "simplified-expression", "story")
+        story["question"] = {"form": "rectangle", "total": "25x^2+20x", "divisor": "5x"}
+        self.assertIn("integerCoefficient", limits(story))
+        self.assertEqual(gate.story_template(story), ("word.polynomial-quotient", "rectangle"))
+
+    def test_progression_in_written_order_among_other_amounts(self):
+        self.assertTrue(gate.progression(map(Fraction, [9, 2, 4, 6, 13])))
+        self.assertFalse(gate.progression(map(Fraction, [9, 2, 7, 6, 13])))
+
+    def test_real_prism_is_a_distinct_story_template(self):
+        figure = item("Write the volume of a rectangular tray.", "12x^3", "word.monomial-measure", "simplified-expression", "story")
+        figure["question"] = {"length": 2, "width": 2, "height": 3}
+        self.assertEqual(gate.story_template(figure), ("word.monomial-measure", "prism"))
+        del figure["question"]["height"]
+        self.assertEqual(gate.story_template(figure), ("word.monomial-measure", "rectangle"))
 
     def test_story_counts_cover_inputs_and_intermediate_work(self):
         story = item("There are 2/3 screws in the tray.", shape="word.three-quantities", face_kind="story")

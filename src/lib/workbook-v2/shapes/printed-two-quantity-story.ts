@@ -15,7 +15,7 @@ const eachWhole = (p: number, q: number) => (x: number, y: number) => (p * x) % 
 const total = (n: number): Balance => (x, y) => x + y - n;
 
 function weighed(prompt: string, a: string, b: string): Facts | null {
-  const mixes = new RegExp(String.raw`^${count} ${a} and ${count} of the ${b} weigh ${count} g\. ${count} of the ${a} and ${count} ${b} weigh ${count} g\. Find each item\x27s weight\.$`).exec(prompt);
+  const mixes = new RegExp(String.raw`^${count} ${a} and ${count} of the ${b} weigh ${count} g\. ${count} of the ${a} and ${count} ${b} weigh ${count} g\. (?:Find each item\x27s weight\.|Write an equation for each mix\. Find the weight of each kind in grams\.)$`).exec(prompt);
   if (mixes) {
     const [p, q, first, r, s, second] = mixes.slice(1).map(fact);
     return Math.max(p, q, r, s) <= 9 ? { balances: [(x, y) => p * x + q * y - first, (x, y) => r * x + s * y - second] } : null;
@@ -63,7 +63,7 @@ const counting: readonly CountStory[] = [
       ? { balances: [total(n), (x, y) => p * x + q * y - 100 * donated], valid: eachWhole(p, q) } : null,
   },
   {
-    printed: (a, b) => String.raw`A stall sold ${count} ${a} and ${b} last year\. Sales of ${a} rose ${count}% and sales of ${b} fell ${count}%\. It sold ${count} this year\. Find last year\x27s counts\.`,
+    printed: (a, b) => String.raw`A stall sold ${count} ${a} and ${b} last year\. Sales of ${a} rose ${count}% and sales of ${b} fell ${count}%\. It sold ${count} this year\. (?:Find last year\x27s counts\.|How many of each did the stall sell last year\?)`,
     facts: ([n, gain, loss, sold]) => gain < 100 && loss < 100
       ? { balances: [total(n), (x, y) => 100 * (x + y - sold) + gain * x - loss * y], valid: eachWhole(gain, loss) } : null,
   },

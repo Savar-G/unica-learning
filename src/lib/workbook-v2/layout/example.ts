@@ -2,7 +2,7 @@ import { expressionTokens } from "../shapes/rational-expression";
 import type { AuthoredExample } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
-import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step } from "../contract";
+import { answerLine, tokenText, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step, type StoryFace } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
@@ -25,7 +25,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
     try {
       const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(...seed) : seedFrom(...seed, k));
       const face = row.shape.face(question);
-      if (face.kind === "story") return null;
+      if (face.kind === "story" && !exampleRow) return null;
       if (faces.has(canonicalJson(face)) || (!allowSharedAnswer && answers.has(answerLine(answer)))) continue;
       const worked = { face, answer, steps: row.shape.steps(question) };
       const box = sheet[side].template.sides[side].example;
@@ -202,9 +202,27 @@ function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: rea
   ));
 }
 
+function storyExampleInk(box: Rect, face: StoryFace, answer: Answer, steps: readonly Step[]): Ink[] | null {
+  const left = box.x + E.step.left;
+  const width = box.w - 2 * E.step.left;
+  const capacity = Math.floor((box.h - FIELD_EXAMPLE.first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
+  const prompt = wrapExampleText(face.tokens.map(tokenText).join(" "), width);
+  const result = wrapExampleText(answerLine(answer), width);
+  const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
+  const room = capacity - prompt.length - result.length;
+  if (room < 1 || working.length === 0) return null;
+  const lines = [...prompt, ...firstAndLast(working, room), ...result];
+  if (lines.some(line => roleTextWidth(line, ROLE.exampleStep) > width)) return null;
+  return lines.map((line, i) => text(
+    onBaseline(left, box.y + FIELD_EXAMPLE.first + i * FIELD_EXAMPLE.pitch, width, FIELD_EXAMPLE.pitch, size(ROLE.exampleStep)),
+    line, ROLE.exampleStep, "left",
+  ));
+}
+
 function questionFits(box: Rect, { face, answer, steps }: Worked): boolean {
   if (face.kind === "column" && columnInk(box, face, answer, steps) !== null) return true;
   if (face.kind === "fields") return fieldExampleInk(box, face, answer, steps) !== null;
+  if (face.kind === "story") return storyExampleInk(box, face, answer, steps) !== null;
   return roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) <= box.w - 2 * E.step.left;
 }
 
@@ -292,6 +310,7 @@ export function exampleInk(box: Rect, worked: Worked | null, caption: string = E
   if (!worked) return ink;
   const { face, answer, steps } = worked;
   const working = face.kind === "column" ? columnInk(box, face, answer, steps)
-    : face.kind === "fields" ? fieldExampleInk(box, face, answer, steps) : null;
+    : face.kind === "fields" ? fieldExampleInk(box, face, answer, steps)
+    : face.kind === "story" ? storyExampleInk(box, face, answer, steps) : null;
   return [...ink, ...(working ?? lineInk(box, worked))];
 }
