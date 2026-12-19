@@ -2,6 +2,7 @@ import type { BookItem } from "../../contract";
 import { lcm } from "../../shapes/fraction";
 import { valueOf } from "../../shapes/fraction-read";
 import { isRecord } from "../../shapes/shape";
+import { identityExerciseProblem } from "../content-rules";
 import { wholeNumberGroups } from "../fixed-projection-answer-leaks";
 import { groupCount, magnitude, normalizeMath, numbers, readableFace } from "./numbers";
 import { storyParts } from "./variety";
@@ -53,6 +54,12 @@ export function newSkill(item: BookItem, previous?: string): string {
 
 export function checkTrivial(item: BookItem, report: Report) {
   const prompt = normalizeMath(readableFace(item.face));
+  const identity = identityExerciseProblem(item.face, false);
+  if (identity) report("R4", "identity-operation", identity, item.number);
+  if (item.shape === "frac.to-mixed" && isRecord(item.question) &&
+      typeof item.question.top === "number" && item.question.top === item.question.bottom) {
+    report("R4", "identity-quotient", prompt, item.number);
+  }
   const answers = item.answer.parts.map(part => valueOf(normalizeMath(part.value)));
   if (answers.some(answer => answer?.top === BigInt(0))) report("R4", "zero-answer", prompt, item.number);
   const ownDecimal = /^\s*1\.(\d+)\s*-\s*(\d+\/\d+|0\.\d+)/.exec(prompt);

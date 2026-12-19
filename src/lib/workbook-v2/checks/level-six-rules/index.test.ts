@@ -78,6 +78,23 @@ it("allows a small taught fraction conversion and the Canadian spelling", () => 
   expect(() => assertLevelSixRules([page], "US")).toThrow(/R8\/regional-spelling/);
 });
 
+it("flags identity operations and exact conversions with equal numerator and denominator", () => {
+  const conversion = (number: number, top: number, bottom: number): BookItem => ({
+    ...item(number, `${top}/${bottom} =`, String(top / bottom)),
+    shape: "frac.to-mixed",
+    question: { top, bottom },
+  });
+  const page: RuleFace = {
+    model: { ...model, topicCode: "6-1" },
+    items: [conversion(1, 9, 9), conversion(2, 12, 4), item(3, "2/3 × 1 =", "2/3")],
+    printed: { page: 2, lines: [], equals: [], outlines: [] },
+  };
+  expect(auditLevelSix([page], "CA").hits.filter(hit => hit.rule === "R4").map(hit => [hit.question, hit.code])).toEqual([
+    [1, "identity-quotient"],
+    [3, "identity-operation"],
+  ]);
+});
+
 it("catches repeated ordered operands across faces and an unintroduced story action", () => {
   const base: RuleFace = {
     model, printed: { page: 2, lines: [], equals: [], outlines: [] },
