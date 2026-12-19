@@ -15,7 +15,6 @@ const LEAVES = 5;
 const HALF = 220;
 
 function pageImage(page: string) {
-  // Both halves share the same high-resolution sheet, including during page turns.
   const { props } = getImageProps({ src: `${ASSETS}/wb/${page}.jpg`, width: 440, height: 570, alt: "" });
   return `url("${props.src}")`;
 }

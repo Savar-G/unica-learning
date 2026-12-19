@@ -19,7 +19,6 @@ for (const path of pages) {
         }
         window.scrollTo({ top: 0, behavior: "instant" });
         await document.fonts.ready;
-        // Hidden responsive variants never enter the lazy loading viewport.
         await Promise.all(Array.from(document.images, (img) => {
           if (!img.complete) img.loading = "eager";
           return img.decode();
