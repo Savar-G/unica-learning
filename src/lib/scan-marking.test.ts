@@ -286,7 +286,7 @@ function client(answer: unknown | (() => Promise<unknown>), requests: AiJsonRequ
 }
 const run = (s: Store, photo: string, ai: MarkingClientFactory, token = photo) => runScanMarking(s, { parent: P, photo }, token, ai, () => new Date(s.clock).toISOString());
 
-const FROZEN_PROMPT_SHA256 = "4ee5a0da55777bb51b173511c966efd64c5db2382d040c4d0b333270adf91a6b";
+const FROZEN_PROMPT_SHA256 = "8255096cae3c6db451fb27134377019d794f30d2e87ade4607305bb74829f9da";
 const FROZEN_CONTENT_SHA256 = "803ea308db4014ebdb55c9c685cb27ca84b4ce050edd81be7ccb0ef13553fb52";
 const GOOD_ONE = "27 + 30 = 57\n57 + 9 = 66", GOOD_TWO = "39 + 30 = 69\n69 - 3 = 66";
 type Verdict = "solves" | "does-not-solve" | "unsure" | null;
@@ -1770,6 +1770,29 @@ describe("the second look: unsure answers are read once more by the escalation m
     expect(first[0].system).toContain("print-through");
     expect(item(s, 2)).toMatchObject({ state: "scored", result: "blank", certainty: "certain" });
     expect(asked).toHaveLength(0);
+  });
+
+  it("tells the reader that pale print-through or a shadow in an empty box is blank, and that faint real ink never is", async () => {
+    const first: AiJsonRequest[] = [];
+    await go(withOpus(new Store(f())), client(output(["0", "", "9"]), first));
+    const system = first[0].system!;
+    expect(system).toMatch(/mirrored or pale printed glyphs, boxes, lines or fractions, is printed text/);
+    expect(system).toMatch(/A soft shadow edge or uneven lighting across a box is not ink/);
+    expect(system).toMatch(/has only print-through or shadow, return blank with empty text and null issue/);
+    expect(system).toMatch(/Faint or partial pencil or pen strokes on this side are handwriting, never blank/);
+    expect(system).toMatch(/only when handwriting is present but cannot be read/);
+  });
+
+  it("does not turn faint or unreadable ink into blank (synthetic readings)", async () => {
+    const faint = withOpus(new Store(f()));
+    expect(await go(faint, client(output(["0", "7", "9"])), client(second("7"), [], 3_000, MARKING_ESCALATION_MODEL))).toBe("finished");
+    expect(item(faint, 2)).toMatchObject({ readAnswerText: "7", state: "scored" });
+    expect(item(faint, 2).result).not.toBe("blank");
+    const unreadable = withOpus(new Store(f()));
+    const reading = output(["0", null, "9"]);
+    Object.assign(reading.readings[1], { issue: "unreadable" });
+    expect(await go(unreadable, client(reading), client(second(null), [], 3_000, MARKING_ESCALATION_MODEL))).toBe("finished");
+    expect(item(unreadable, 2)).toMatchObject({ state: "pending", result: null, issue: "unreadable" });
   });
 
   it("preserves overwrite review and stops the recovery run when Opus hits the credit cooldown", async () => {
