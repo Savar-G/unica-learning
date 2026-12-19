@@ -30,7 +30,7 @@ import { dayTitleSplits } from "../layout/page-frame";
 import { notationNumbers, notationText, readNotation } from "../notation";
 import { rewriteStyle, rewriteTerms, stackedRewriteNumeratorDigits } from "../layout/fraction-rewrite-place";
 import { MIXED_REWRITE_NUMERATOR_DIGITS, MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
-import { checkCompactEquationPrint } from "./compact-equation-print";
+import { checkCompactEquationPrint, foldedVariableCue } from "./compact-equation-print";
 import { rewritePrintProblems } from "./rewrite-print";
 
 const { spineZone, outerMargin, qrMin } = PRINT_RULES;
@@ -325,7 +325,9 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (!isSystemTemplate(page.template) && question && !bookGuided && !isStoryPairTemplate(page.template)) {
-    const problem = faceTextProblem(item.face, texts(question.ink).join(""), compactEquation, isWorkingMath(page.template) || mixedWorking);
+    const printed = texts(question.ink);
+    if (compactEquation && page.fullEqualsClearance && foldedVariableCue(question)) printed.splice(-2, 0, ", ");
+    const problem = faceTextProblem(item.face, printed.join(""), compactEquation, isWorkingMath(page.template) || mixedWorking);
     if (problem) tell(`question ${item.number} ${problem}`);
   }
   const areas = checkParts(page, item, question, tell);

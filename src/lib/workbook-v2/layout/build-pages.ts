@@ -7,7 +7,7 @@ import type { PairStack, SnapshotSheet } from "../bank/snapshot";
 import { BRACKET_SIGN, PAPER, partRegionName, PRINT_RULES, timeLogCapture, wordToken, type BookItem, type Capture, type FaceToken, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import { PRINTED_ROLES as ROLE, STACK_DIGIT_PITCH, TYPE_ROLES, tokenRole, type TypeRoleName } from "../type-roles";
 import { ownCopy } from "./copies";
-import { bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
+import { bookEquationFolds, bookEquationOf, bookEquationRails, bookLinePlace } from "./book-equation";
 import { exampleInk, workedExample, type Worked } from "./example";
 import { dayTitleLines, WRAPPED_DAY_TITLE } from "./page-frame";
 import { qrSquares } from "./qr";
@@ -207,7 +207,7 @@ function faceRegions(make: MakeRegion, place: Exclude<ItemPlace, RewritePlace | 
 
 export const labelText = (number: number): string => `(${number})`;
 
-export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number): Region[] {
+export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: string) => string, boxed = true, answerRail?: number, fold = false): Region[] {
   const { number } = item;
   const place = placeForFace(basePlace, item.face);
   const make: MakeRegion = Object.assign((role: RegionRole, rect: Rect, ink: Ink[] = [], part: string | null = null): Region => ({ id: at(partRegionName(role, number, part)), role, rect, item: item.id, part, ink }), { boxed });
@@ -221,7 +221,7 @@ export function itemRegions(basePlace: ItemPlace, item: LaidOut, at: (name: stri
   }
   if (bookLinePlace(place)) {
     const left = answerRail ?? bookEquationRails([place], [item]).get(place.slot.x);
-    const line = left === undefined ? null : bookEquationOf(place, item, left);
+    const line = left === undefined ? null : bookEquationOf(place, item, left, fold);
     if (!line) throw new Error("the compact equation does not fit");
     return [make("slot", place.slot), make("label", line.label.rect, [line.label]), make("question", line.question, line.ink),
       ...areaRegions(make, line.area, line.name), ...(line.work ? [make("work", line.work)] : [])];
@@ -363,6 +363,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
     if ("graph" in places[i] && !lineGraphOf(shape, question)) return fail(`slot-${number}`, `question ${number} has no supported line drawing`);
   }
   const rails = bookEquationRails(places, onSide);
+  const folds = bookEquationFolds(places, onSide, rails);
   const finalColumn = guidedFinalColumn(places, onSide);
   const bookColumn = bookGuidedColumn(places, onSide);
   for (const [i, item] of onSide.entries()) {
@@ -374,7 +375,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
     }
     if (!bookLinePlace(place)) continue;
     const left = rails.get(place.slot.x);
-    if (left === undefined || !bookEquationOf(place, item, left)) {
+    if (left === undefined || !bookEquationOf(place, item, left, folds.has(place.slot.x))) {
       return fail(`slot-${item.number}`, `question ${item.number} does not fit the compact answer column`);
     }
   }
@@ -413,7 +414,8 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
       ...(carries.length > 0 ? [region("carry", "carry", around(carries), carries)] : []),
       ...onSide.flatMap((item, i) => {
         const place = places[i];
-        return itemRegions(place, item, at, !template.open, "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x));
+        const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
+        return itemRegions(place, item, at, !template.open, rail, folds.has(place.slot.x));
       }),
       ...(laid.note && note ? [region("note", "note", laid.note, noteInk(laid.note, note.text, note.pair))] : []),
       region("footer", "footer", footer, [text(footer, pageText(page, attempt), ROLE.footer, side === "front" ? "left" : "right")]),

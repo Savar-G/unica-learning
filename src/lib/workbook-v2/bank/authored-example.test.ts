@@ -1,9 +1,22 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { planBook } from "../build/build-book";
 import { checkPage } from "../checks/page-rules";
 import { TEMPLATES } from "../layout/templates";
 import { validateSnapshot } from "./snapshot";
-import { readAuthoredExample } from "./authored-example";
+import { readAuthoredExample, writtenSubstitution } from "./authored-example";
+
+test("complete solving examples retain exact roots and a visible substitution", () => {
+  const example = {
+    equation: "4(x + 2) = 14",
+    explanation: "Check by putting the value into the original equation.",
+    solving: { steps: ["4x + 8 = 14", "4x = 6", "x = 1 1/2"], check: true },
+  };
+  expect(readAuthoredExample(new FieldReader(), "front", example)).toEqual(example);
+  expect(writtenSubstitution(example.equation, "1 1/2")).toBe("Check: 4((1 1/2) + 2) = 14");
+  for (const steps of [["4x = 5", "x = 1 1/2"], ["4x = 6"], ["x = 2"]]) {
+    expect(readAuthoredExample(new FieldReader(), "front", { ...example, solving: { steps } })).toBeNull();
+  }
+});
 import { FieldReader } from "./fields";
 
 describe("authored Solution examples", () => {

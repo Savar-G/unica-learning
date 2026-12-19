@@ -1,4 +1,4 @@
-import { PRINT_RULES, isWorkedPolynomial, type BookItem, type PageModel, type Region } from "../contract";
+import { PRINT_RULES, isCheckedLinear, isWorkedPolynomial, type BookItem, type PageModel, type Region } from "../contract";
 import { worksheetAnswerGap, worksheetMathBaseline, WORKSHEET_MATH_GAP, WORKSHEET_MATH_ROW_BASELINE } from "../layout/worksheet-math-ink";
 import { notationText } from "../notation";
 import { PRINTED_ROLES } from "../type-roles";
@@ -12,7 +12,10 @@ export function workedEquationPrint(
 ): void {
   const expression = isWorkedPolynomial(page.template);
   const area = areas.get(expression ? "answer" : "x");
-  const [prompt, ...answerLine] = question.ink;
+  const checked = isCheckedLinear(page.template);
+  const [prompt, ...rest] = question.ink;
+  const answerLine = checked ? rest.slice(0, -1) : rest;
+  const cue = checked ? rest.at(-1) : undefined;
   const [variable, equals] = expression ? [undefined, answerLine[0]] : answerLine;
   const labelMark = label?.ink[0];
   const written = prompt?.kind === "math" && expression ? notationText(prompt.notation) : prompt?.kind === "text" ? prompt.text : null;
@@ -21,6 +24,11 @@ export function workedEquationPrint(
       written + (expression ? "=" : ", x=") !== faceText(item.face)) {
     tell(`question ${item.number} must print its full prompt above the answer line`);
     return;
+  }
+  if (checked && (cue?.kind !== "text" || cue.text !== "Check:" || cue.role !== PRINTED_ROLES.tokens ||
+      !variable || right(cue.rect) >= variable.rect.x ||
+      !near(worksheetMathBaseline(cue.rect), worksheetMathBaseline(equals.rect)))) {
+    tell(`question ${item.number} needs a visible substitution check cue outside the scan reach`);
   }
   if ([labelMark, prompt, ...answerLine].some(mark => !("role" in mark) || mark.role !== PRINTED_ROLES.tokens) ||
       right(labelMark.rect) + WORKSHEET_MATH_GAP > prompt.rect.x + EPSILON ||

@@ -6,6 +6,17 @@ import { placeProblems } from "../checks/level-check";
 import { checkPage } from "../checks/page-rules";
 import { TEMPLATES } from "./templates";
 import { withSourceMinus } from "./true-minus";
+import { worksheetMathText } from "./worksheet-math-ink";
+import { regionWithSourceMinus, regionWithTrueMinus } from "./true-minus";
+import type { Region } from "../contract";
+
+test("substitution prints a mathematical unary minus and superscript while preserving exact readback", () => {
+  const mark = worksheetMathText("At x = -9, -x^2 (re-check)", 0, 20);
+  const region: Region = { role: "question", id: "question", item: "one", part: null, rect: mark.rect, ink: [mark] };
+  const printed = regionWithTrueMinus(region);
+  expect(printed.ink[0]).toMatchObject({ text: "At x = −9, −x² (re-check)" });
+  expect(regionWithSourceMinus(printed)).toEqual(region);
+});
 
 test("the Level 7 check requires the printed minus and checks the same arithmetic", () => {
   const front = {

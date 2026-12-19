@@ -1,7 +1,8 @@
 import { affineExpression } from "../shapes/affine-expression";
 import { collectExpression } from "../shapes/collect-expression";
 import { lcm } from "../shapes/fraction";
-import { isSame, valueOf } from "../shapes/fraction-read";
+import { isSame, simplestOf, valueOf } from "../shapes/fraction-read";
+import { exactLinearEquation } from "../shapes/exact-linear-equation";
 import type { FieldReader } from "./fields";
 
 export interface AuthoredExample {
@@ -11,6 +12,42 @@ export interface AuthoredExample {
   at?: Record<string, number>;
   compactPadding?: "roomy";
   numberLine?: true;
+  solving?: { steps: string[]; check?: true };
+}
+
+function equationRoot(equation: string): string | undefined {
+  return exactLinearEquation.solveAgain([`${equation}, x=□`])?.answer.parts[0].value;
+}
+
+export function writtenSubstitution(equation: string, root: string): string {
+  const [left, right] = equation.split(" = ");
+  const written = (side: string) => side.replaceAll("x", `(${root})`);
+  const fn = affineExpression(left);
+  const value = fn && valueOf(`(${fn.coefficient.top}/${fn.coefficient.bottom}) × (${root}) + (${fn.constant.top}/${fn.constant.bottom})`, true);
+  const sign = value && value.top < BigInt(0) ? "-" : "";
+  const magnitude = value && simplestOf({ ...value, top: value.top < BigInt(0) ? -value.top : value.top });
+  const checked = magnitude !== null && magnitude !== undefined ? sign + magnitude : right;
+  return `Check: ${written(left)} = ${written(right)}${written(right) === checked ? "" : ` = ${checked}`}`;
+}
+
+function readSolving(r: FieldReader, place: string, raw: unknown, equation: string): AuthoredExample["solving"] | null {
+  const fields = r.object(place, raw, ["steps"], ["check"]);
+  if (!fields) return null;
+  const steps = r.list(place, fields, "steps");
+  const root = equationRoot(equation);
+  if (!root || steps.length < 1 || steps.length > 4 ||
+      !steps.every((step): step is string => typeof step === "string" && step.length <= 64) ||
+      steps.at(-1) !== `x = ${root}` ||
+      new Set([equation, ...steps]).size !== steps.length + 1 ||
+      steps.slice(0, -1).some(step => equationRoot(step) !== root)) {
+    r.problem(place, "the solving steps must preserve the equation's unique solution and end with the exact value of x");
+    return null;
+  }
+  if (Object.hasOwn(fields, "check") && fields.check !== true) {
+    r.problem(place, "the check must be true");
+    return null;
+  }
+  return { steps, ...(fields.check === true && { check: true }) };
 }
 
 export function numberLineMoves(equation: string) {
@@ -58,7 +95,7 @@ function trueEquation(equation: string, at: Readonly<Record<string, number>>): b
 
 export function readAuthoredExample(r: FieldReader, location: string, raw: unknown): AuthoredExample | null {
   const place = `${location}, authored example`;
-  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story", "compactPadding", "numberLine"]);
+  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story", "compactPadding", "numberLine", "solving"]);
   if (!fields) return null;
   const equation = r.text(place, fields, "equation", 70);
   const explanation = r.text(place, fields, "explanation", 125);
@@ -85,7 +122,13 @@ export function readAuthoredExample(r: FieldReader, location: string, raw: unkno
       at[letter] = value;
     }
   }
-  if (!trueEquation(equation, at)) {
+  const solving = Object.hasOwn(fields, "solving") ? readSolving(r, place, fields.solving, equation) : undefined;
+  if (solving === null) return null;
+  if (solving && (story || fields.numberLine || Object.hasOwn(fields, "at"))) {
+    r.problem(place, "a solving example supplies its own equation steps and exact solution");
+    return null;
+  }
+  if (!solving && !trueEquation(equation, at)) {
     r.problem(place, "the written equalities must evaluate to the same value");
     return null;
   }
@@ -93,6 +136,6 @@ export function readAuthoredExample(r: FieldReader, location: string, raw: unkno
     r.problem(place, "a number line needs a rightward addition and a leftward subtraction within 20 places");
     return null;
   }
-  return { equation, explanation, ...(compactPadding && { compactPadding }), ...(story && { story }),
+  return { equation, explanation, ...(solving && { solving }), ...(compactPadding && { compactPadding }), ...(story && { story }),
     ...(fields.numberLine === true && { numberLine: true }), ...(Object.hasOwn(fields, "at") && { at }) };
 }

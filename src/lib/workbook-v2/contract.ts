@@ -232,6 +232,9 @@ export const PRACTICE_FACTS = { templates: ["facts-2x8", "example-facts-2x6"], l
 export const WORKED_POLYNOMIALS = "worked-polynomials-1x4";
 export const WORKED_LINEAR_EQUATIONS = "worked-linear-equations-1x4";
 export const LEFT_WORKED_LINEAR = "book-worked-linear-1x4";
+export const CHECKED_LINEAR = "book-checked-linear-1x4";
+export const CHECKED_LINEAR_EXAMPLE = "example-book-checked-linear-1x4";
+export const isCheckedLinear = (id: string): boolean => id === CHECKED_LINEAR || id === CHECKED_LINEAR_EXAMPLE;
 export const WORKED_STORY_PAIRS = "worked-story-pairs-1x2";
 export const WORKED_MODEL_STORIES = "worked-model-stories-1x2";
 export const EXAMPLE_MODEL_STORIES = "example-worked-model-stories-1x2";
@@ -253,7 +256,7 @@ export const ALGEBRA_BRACKETS_TEMPLATE = "algebra-brackets-1x4";
 export const POLYNOMIAL_EXAMPLE = "example-worked-polynomials-1x3";
 export const LINEAR_EQUATION_EXAMPLE = "example-worked-linear-equations-1x3";
 export const isWorkedPolynomial = (id: string): boolean => id === WORKED_POLYNOMIALS || id === POLYNOMIAL_EXAMPLE || id === ALGEBRA_BRACKETS_TEMPLATE;
-export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LEFT_WORKED_LINEAR || id === LINEAR_EQUATION_EXAMPLE;
+export const isWorkedLinearEquation = (id: string): boolean => id === WORKED_LINEAR_EQUATIONS || id === LEFT_WORKED_LINEAR || id === LINEAR_EQUATION_EXAMPLE || isCheckedLinear(id);
 export const FULL_WIDTH_MATH = "full-width-math-6";
 export const WORKING_MATH = "working-math-6";
 export const WORKING_MIXED = "working-mixed-6";

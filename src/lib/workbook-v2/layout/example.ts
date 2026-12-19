@@ -1,5 +1,5 @@
 import { expressionTokens } from "../shapes/rational-expression";
-import { numberLineMoves, type AuthoredExample } from "../bank/authored-example";
+import { numberLineMoves, writtenSubstitution, type AuthoredExample } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import type { SnapshotSheet } from "../bank/snapshot";
 import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step } from "../contract";
@@ -252,6 +252,20 @@ export function authoredEquationFits(equation: string, box: Rect): boolean {
   return authoredEquationInk(equation, 0, 0).every(({ rect }) => rect.x + rect.w <= room);
 }
 
+function solvingLines({ equation, explanation, solving }: AuthoredExample): string[] {
+  if (!solving) return [];
+  const ending = solving.check ? writtenSubstitution(equation, solving.steps.at(-1)!.slice(4)) : explanation;
+  return [equation, ...solving.steps, ending];
+}
+
+export function authoredSolvingFits(example: AuthoredExample, box: Rect): boolean {
+  const gap = box.h < E.h ? 9 : 14;
+  const first = box.h < E.h ? 26 : 35;
+  const lines = solvingLines(example);
+  return first + (lines.length - 1) * gap + 4 < box.h &&
+    lines.every(line => roleTextWidth(line, ROLE.exampleStep) <= box.w - 2 * E.step.left);
+}
+
 export function authoredStoryFits(story: string, box: Rect): boolean {
   const width = box.w - 2 * compactCaption.x;
   const lines = wrapExampleText(story, width);
@@ -295,6 +309,15 @@ function numberLineInk(box: Rect, example: AuthoredExample): Ink[] {
 function authoredInk(box: Rect, example: AuthoredExample): Ink[] {
   const left = box.x + compactCaption.x;
   if (example.numberLine) return numberLineInk(box, example);
+  if (example.solving) {
+    const gap = box.h < E.h ? 9 : 14;
+    const first = box.h < E.h ? 26 : 35;
+    const role = ROLE.exampleStep;
+    const width = box.w - 2 * E.step.left;
+    return solvingLines(example).map((line, i) => text(
+      onBaseline(box.x + E.step.left, box.y + first + i * gap, width, gap, size(role)), line, role, "left",
+    ));
+  }
   if (example.story) {
     const width = box.w - 2 * compactCaption.x;
     const role = ROLE.exampleStep;

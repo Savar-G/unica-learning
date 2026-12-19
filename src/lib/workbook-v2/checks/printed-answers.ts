@@ -1,5 +1,5 @@
 import { regionWithSourceMinus } from "../layout/true-minus";
-import { isWorkingMath, WORKING_MIXED } from "../contract";
+import { isCheckedLinear, isWorkingMath, WORKING_MIXED } from "../contract";
 import { answerLine, isWorkedLinearEquation, isWorkedPolynomial, tokenText, type Answer, type BookItem, type Face, type Ink, type PageModel, type Rect, type Region } from "../contract";
 import { GUIDED_FRACTION_TEMPLATE } from "../layout/guided-fraction";
 import { FRACTION_GLYPH_ROLE } from "../layout/stacked-fraction-geometry";
@@ -75,12 +75,16 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       : rows;
   }
   if (template === GUIDED_FRACTION_TEMPLATE && !guidedDenominatorsAlign(ink, blanks)) return [];
-  const rows = printedRows(ink, blanks, rowSeparator(face));
+  const check = template && isCheckedLinear(template);
+  const checkLabels = check ? ink.filter(mark => mark.kind === "text" && mark.text === "Check:") : [];
+  if (check && checkLabels.length !== 1) return [];
+  const rows = printedRows(ink.filter(mark => !checkLabels.includes(mark)), blanks, rowSeparator(face));
   if (template && isWorkedLinearEquation(template) && rows.length === 2 && rows[1] === `x=${BLANK}`) {
     return [`${rows[0]}, ${rows[1]}`];
   }
   if (template && (isWorkingMath(template) || template === WORKING_MIXED)) {
     if (rows.length === 2 && rows[1] === "=□") return [printedRows(ink, blanks, " ")[0] + rows[1]];
+    if (rows.length === 2 && rows[1] === "x=□") return [`${printedRows(ink, blanks, " ")[0]}, ${rows[1]}`];
     if (face.kind === "equation" && rows.length === 1 && face.tokens.some(token =>
       "text" in token && /^[-−]?\d+(?: [−+×÷-] \d+)+$/.test(token.text))) {
       return [rows[0].replace(/(?<=\d)[−+×÷-](?=\d)/g, " $& ")];

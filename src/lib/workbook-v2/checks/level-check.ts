@@ -5,7 +5,7 @@ import { dayLengths, endsLevel, isWholeDay } from "../assemble/plan-book";
 import { PRINT_RULES, tokenText, type BookItem, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
 import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
-import { bookEquationRails } from "../layout/book-equation";
+import { bookEquationFolds, bookEquationRails } from "../layout/book-equation";
 import { bookGuidedColumn } from "../layout/book-guided-fraction";
 import { guidedFinalColumn } from "../layout/guided-fraction";
 import { exampleInk, workedExample, type Worked } from "../layout/example";
@@ -206,6 +206,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
   const at = (name: string) => `${page.id}/${name}`;
   const used = places.slice(0, onPage.length);
   const rails = bookEquationRails(used, onPage);
+  const folds = bookEquationFolds(used, onPage, rails);
   const finalColumn = guidedFinalColumn(used, onPage);
   const bookColumn = bookGuidedColumn(used, onPage);
   return [...panelProblems(page, template, method, worked, authoredExample, trueMinus), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
@@ -217,7 +218,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     let wanted;
     try {
       const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
-      wanted = itemRegions(place, item, at, !template.open, rail).filter((r) => PLACED.has(r.role));
+      wanted = itemRegions(place, item, at, !template.open, rail, folds.has(place.slot.x)).filter((r) => PLACED.has(r.role));
       if (trueMinus) wanted = wanted.map(regionWithTrueMinus);
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);

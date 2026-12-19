@@ -64,6 +64,26 @@ test("Level 7 denominator limits include 60 and reject 61", () => {
   expect(practiceProblems(prompt("0.1250"), answer("1/8"), rules)).toHaveLength(2);
 });
 
+test("mixed linear equations include reduced decimal coefficients in the common denominator", () => {
+  const answer = { parts: [{ name: "x", kind: "fraction" as const, value: "2" }] };
+  const problems = (equation: string) => practiceProblems(expressionFace(equation), answer, ["bounded-denominators"]);
+  expect(problems("0.1x - x/9 = 1")).toHaveLength(1);
+  expect(problems("0.3x - x/7 = 8")).toHaveLength(1);
+  expect(problems("0.6x - x/12 = 8")).toEqual([]);
+  expect(problems("0.5x + x/3 = 2")).toEqual([]);
+  expect(problems("0.25x + 0.125 = 1")).toEqual([]);
+});
+
+test("positive coefficient practice permits an implicit one and filters negative or zero coefficients", () => {
+  const check = (value: string) => practiceProblems(expressionFace("8x - 7x"),
+    { parts: [{ name: "answer", kind: "simplified-expression", value }] }, ["positive-coefficient-result"]);
+  expect(check("x")).toEqual([]);
+  expect(check("7x")).toEqual([]);
+  expect(check("-x")).toHaveLength(1);
+  expect(check("0")).toHaveLength(1);
+  expect(check("2x+1")).toHaveLength(1);
+});
+
 test("an exact mixed divisor is different from dividing by one", () => {
   const answer = { parts: [{ name: "answer", kind: "fraction" as const, value: "2" }] };
   expect(practiceProblems(expressionFace("2 ÷ 1"), answer, ["nontrivial-division"])).toEqual(["divide by a non-unit value"]);

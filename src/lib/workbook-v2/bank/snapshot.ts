@@ -2,13 +2,13 @@ import { readPinnedQuestions, type PinnedQuestion } from "../build/pinned-questi
 import { PRACTICE_RULES, type PracticeRule } from "../checks/practice-quality";
 import { practicePool } from "./practice-pool";
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
-import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
+import { CHECKED_LINEAR_EXAMPLE, CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isCheckedLinear, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
 import { deepFrozen, ownCopy } from "../layout/copies";
 import { assignedFractionSlots, fractionRowPlaces } from "../layout/authored-fraction-slots";
 import { isBookFractionTemplate } from "../layout/guided-fraction";
 import { STORY_PANEL_HEIGHT } from "../layout/variants";
-import { authoredEquationFits, authoredStoryFits } from "../layout/example";
+import { authoredEquationFits, authoredSolvingFits, authoredStoryFits } from "../layout/example";
 import { MIXED_REWRITE_ROWS } from "../layout/mixed-rewrite-review";
 import { isStackedRewriteFront } from "../layout/fraction-rewrite-place";
 import { DIVISION_CONTINUATIONS, DIVISION_REVIEW as CONTINUATION_LAYOUT, isDivisionReviewTemplate } from "../layout/division-continuations";
@@ -277,8 +277,17 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (authoredExample?.numberLine && panel && panel.h < 67) {
     r.problem(place, "the two number line moves need a Solution panel at least 67 points high");
   }
-  if (authoredExample && panel && !authoredEquationFits(authoredExample.equation, panel)) {
-    r.problem(place, "the authored equation is too wide for the Solution panel");
+  if (authoredExample && panel) {
+    if (authoredExample.solving && !authoredSolvingFits(authoredExample, panel)) {
+      r.problem(place, "the solving steps do not fit in the Solution panel");
+    } else if (!authoredExample.solving && !authoredEquationFits(authoredExample.equation, panel)) {
+      r.problem(place, "the authored equation is too wide for the Solution panel");
+    }
+  }
+  if (template && isCheckedLinear(template.id) &&
+      (!instruction || !/check.+substitut/i.test(instruction) ||
+        (template.id === CHECKED_LINEAR_EXAMPLE && !authoredExample?.solving?.check))) {
+    r.problem(place, "the checked equation template must ask for substitution and any Solution must show it");
   }
   if (authoredExample && roleTextWidth(authoredExample.explanation, PRINTED_ROLES.exampleStep) > METHOD_ROOM) {
     r.problem(place, "the authored explanation does not fit across the Solution panel");

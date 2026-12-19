@@ -8,6 +8,14 @@ export function matchesEquationLabelGap(label: Rect, x: number): boolean {
   return Math.abs(x - right(label) - REFERENCE_LABEL_GAP.equation) <= REFERENCE_LABEL_GAP.tolerance;
 }
 
+export function foldedVariableCue(question: Region): boolean {
+  const cue = question.ink.at(-2);
+  const equals = question.ink.at(-1);
+  const first = question.ink[0];
+  return cue?.kind === "text" && cue.text === "x" && equals?.kind === "text" && equals.text === "=" &&
+    cue.rect.y > first.rect.y && near(worksheetMathBaseline(cue.rect), worksheetMathBaseline(equals.rect));
+}
+
 export function checkCompactEquationPrint(template: string, number: number, label: Region | undefined, question: Region, answer: Rect | undefined, tell: (problem: string) => void, leftAnchored = false, fullEqualsClearance = false): void {
   const mark = label?.ink[0];
   const last = question.ink.at(-1);
@@ -29,8 +37,9 @@ export function checkCompactEquationPrint(template: string, number: number, labe
     tell(`question ${number} must clear its answer column`);
   }
   if (axis !== undefined && folded) {
+    const variableCue = foldedVariableCue(question);
     if (!mark || !last || !near(worksheetMathBaseline(last.rect), axis) ||
-      question.ink.slice(0, -1).some(ink => !near(worksheetMathBaseline(ink.rect), worksheetMathBaseline(mark.rect)))) {
+      question.ink.slice(0, variableCue ? -2 : -1).some(ink => !near(worksheetMathBaseline(ink.rect), worksheetMathBaseline(mark.rect)))) {
       tell("question " + number + " must keep its long prompt above the equals and answer line");
     }
   } else if (axis !== undefined && question.ink.some(ink => !near(worksheetMathBaseline(ink.rect), axis))) {
