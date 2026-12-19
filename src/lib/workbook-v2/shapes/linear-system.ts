@@ -10,7 +10,7 @@ const VARIABLES = ["x", "y", "z", "w"];
 const WHOLE = /^-?(?:0|[1-9]\d{0,3})$/;
 const ELIMINATE_Z_START = "(2 - 1): (";
 
-const GUIDES = ["subtract-y", "subtract-y-check", "eliminate-z", "multiply-y", "clear-fractions", "substitute-y", "four-total", "compare-triples", "adjust-triple", "adjust-triple-both"] as const;
+const GUIDES = ["subtract-y", "subtract-y-check", "eliminate-z", "multiply-y", "clear-fractions", "substitute-y", "substitution", "compare-methods", "four-total", "compare-triples", "adjust-triple", "adjust-triple-both"] as const;
 type Guide = (typeof GUIDES)[number];
 const GUIDE_PREFIX: Record<Exclude<Guide, "subtract-y-check">, string> = {
   "subtract-y": "Subtract: ",
@@ -18,6 +18,8 @@ const GUIDE_PREFIX: Record<Exclude<Guide, "subtract-y-check">, string> = {
   "multiply-y": "Multiply equation (2) by ",
   "clear-fractions": "First equation: multiply by ",
   "substitute-y": "Replace y: ",
+  substitution: "Solve by substitution.",
+  "compare-methods": "Solve both ways and compare.",
   "four-total": "Add all four: 3(x+y+z+w) = ",
   "compare-triples": "Compare (1): ",
   "adjust-triple": "Change equation (1): ",
@@ -139,6 +141,10 @@ function guideLines(equations: readonly string[], guide: Guide): string[][] | nu
     if (equations.length !== 2 || !/^y=[2-5]x[+-][1-8]$/.test(first) || !twoVariableQuestion(equations)) return null;
     const second = /^(-?(?:[1-9][0-9]?)?x)([+-](?:[1-9][0-9]?)?)y=(-?\d+)$/.exec(equations[1]);
     return second ? [[`${GUIDE_PREFIX[guide]}${second[1]}${second[2]}(`, `) = ${second[3]}`]] : null;
+  }
+  if (guide === "substitution" || guide === "compare-methods") {
+    const pair = rows?.length === 2 || twoVariableQuestion(equations);
+    return pair ? [[GUIDE_PREFIX[guide]]] : null;
   }
   if (guide === "four-total") {
     if (rows?.length !== 4) return null;
@@ -297,6 +303,73 @@ function twoRowSteps(rows: number[][], variables: string[], solution: Answer): s
   ];
 }
 
+function normalizedPair(equations: string[]) {
+  const rows: number[][] = [];
+  const steps: string[] = [];
+  for (const [index, equation] of equations.entries()) {
+    const [left, right] = equation.split("=").map(readLinearForm);
+    if (!left || !right) return null;
+    const values = [difference(left.x, right.x), difference(left.y, right.y), difference(right.constant, left.constant)];
+    const written = [
+      ...[...equation.matchAll(/\/(\d+)/g)].map(([, denominator]) => Number(denominator)),
+      ...[...equation.matchAll(/\.(\d+)/g)].map(([, decimals]) => 10 ** decimals.length),
+    ];
+    const multiple = [...written, ...values.map(value => value.bottom)].reduce(lcm, 1);
+    const row = values.map(value => multiply(value, fraction(multiple, 1)));
+    if (row.some(value => value.bottom !== 1)) return null;
+    rows.push(row.map(value => value.top));
+    const label = multiple > 1 ? `Multiply (${index + 1}) by ${multiple} and collect`
+      : equation.includes("(") ? `Expand and collect (${index + 1})` : `Collect (${index + 1})`;
+    const normal = rowText(row, ["x", "y"]);
+    if (normal !== equation) steps.push(`${label}: ${normal}`);
+  }
+  return { rows, steps };
+}
+
+function substitutionSteps(equations: string[], rows: number[][], solution: Answer) {
+  const isolated = equations.findIndex(equation => /^[xy]=/.test(equation));
+  const row = isolated === -1 ? rows.findIndex(coefficients => coefficients.slice(0, 2).some(value => Math.abs(value) === 1)) : isolated;
+  const first = row < 0 ? 0 : row;
+  const [a, b, total] = rows[first];
+  const column = isolated !== -1 ? Number(equations[isolated][0] === "y") :
+    a !== 0 && (b === 0 || Math.abs(a) <= Math.abs(b)) ? 0 : 1;
+  const coefficient = column === 0 ? a : b;
+  const other = column === 0 ? b : a;
+  const variable = solution.parts[column].name;
+  const unknown = solution.parts[1 - column].name;
+  const express = fraction(-other, coefficient), constant = fraction(total, coefficient);
+  const term = express.top ? rowText([express, fraction(0, 1)], [unknown]).split("=")[0] : "";
+  const scalar = constant.top || !term ? (term && constant.top > 0 ? "+" : "") + signed(constant) : "";
+  const rewrite = isolated !== -1 ? equations[isolated].slice(2) : term + scalar;
+  const target = equations[1 - first];
+  const [left, right] = target.split("=").map(text => text.replaceAll(variable, `(${rewrite})`));
+  const showProducts = (text: string) => text.replace(/(\d)\(/g, "$1×(");
+  return [
+    `Isolate ${variable} in (${first + 1}): ${variable}=${rewrite}`,
+    `Substitute in (${2 - first}): ${showProducts(left)}=${showProducts(right)}, so ${unknown} = ${solution.parts[1 - column].value}`,
+  ];
+}
+
+function workedPairSteps(equations: string[], guide: Guide | undefined, answer: Answer): string[] | null {
+  try {
+    const ordinary = wholeEquations(equations, ["x", "y"]);
+    const normalized = ordinary ? { rows: ordinary, steps: [] } : normalizedPair(equations);
+    if (!normalized) return null;
+    const { rows, steps } = normalized;
+    const elimination = rows.every(row => row[0] && row[1]) ? twoRowSteps(rows, ["x", "y"], answer) : eliminate(rows)?.steps;
+    if (!elimination) return null;
+    if (guide === "substitute-y" || guide === "substitution") return substitutionSteps(equations, rows, answer);
+    if (guide === "compare-methods") {
+      const operations = elimination.slice(0, -1).join(". ");
+      return [...substitutionSteps(equations, rows, answer), ...steps, operations, "Both methods give the same values."];
+    }
+    return [...steps, ...elimination];
+  } catch (error) {
+    if (error instanceof Error && error.message.startsWith("the fraction arithmetic left the safe whole numbers")) return null;
+    throw error;
+  }
+}
+
 function required({ equations, guide }: Question) {
   const variables = variablesOf(equations);
   const whole = wholeEquations(equations, variables);
@@ -345,6 +418,7 @@ function required({ equations, guide }: Question) {
     const [x, y, z] = work.answer.parts;
     return { ...work, steps: [...steps, `Solve: x = ${x.value}, y = ${y.value}. Substitute: z = ${z.value}.`] };
   }
+  if (guide === "substitution" || guide === "compare-methods") return work;
   if (guide) {
     const [first, second] = rows;
     const [x, y] = work.answer.parts;
@@ -353,9 +427,6 @@ function required({ equations, guide }: Question) {
     if (guide === "subtract-y-check") steps.push("Check x and y in both equations.");
     return { ...work, steps };
   }
-  if (whole?.length === 2 && whole.every(row => row[0] && row[1])) {
-    return { ...work, steps: twoRowSteps(whole, variables, work.answer) };
-  }
   return whole ? work : {
     ...work,
     steps: [...rows.map(row => `Collect: ${rowText(row.map(value => fraction(value, 1)), variables)}`), ...work.steps],
@@ -363,6 +434,25 @@ function required({ equations, guide }: Question) {
 }
 
 const answer = (question: Question) => required(question).answer;
+
+export function workedLinearSystemSteps(question: Question) {
+  const work = required(question);
+  const { equations, guide } = question;
+  const variables = variablesOf(equations);
+  const explicitPairMethod = guide === "clear-fractions" || guide === "substitute-y" ||
+    guide === "substitution" || guide === "compare-methods";
+  let revised: string[] | null = null;
+  if (equations.length === 2 && (!guide || explicitPairMethod)) {
+    const whole = wholeEquations(equations, variables);
+    if (!guide && whole?.every(row => row[0] && row[1])) {
+      revised = twoRowSteps(whole, variables, work.answer);
+    } else if (variables.join("") === "xy" && (!whole || explicitPairMethod)) {
+      revised = workedPairSteps(equations, guide, work.answer);
+    }
+  }
+  return [...(revised ?? work.steps), answerLine(work.answer)].map(text => ({ text, marks: [] }));
+}
+
 
 export const linearSystem: Shape<Limits, Question> = {
   id: "system.linear",
@@ -415,6 +505,7 @@ export const linearSystem: Shape<Limits, Question> = {
       ...(comparison && { systemComparison: true }) };
   },
   solveAgain: readPrinted,
+  workedSteps: workedLinearSystemSteps,
   steps(question) {
     const work = required(question);
     return [...work.steps, answerLine(work.answer)].map(text => ({ text, marks: [] }));

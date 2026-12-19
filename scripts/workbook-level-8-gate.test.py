@@ -18,6 +18,40 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_repeat_gate_covers_both_worked_and_practice_questions_in_each_locale(self):
+        question = item("x+2=4")
+        question["fixedBookKey"] = "eq.linear-exact same-question"
+        first = {"page": 1, "region": "CA", "items": [], "solutionProblems": [question]}
+        repeated = {"page": 72, "region": "CA", "items": [question]}
+        seen = {}
+        self.assertEqual(list(gate.repeated_book_questions(first, seen)), [])
+        self.assertEqual(list(gate.repeated_book_questions({**repeated, "region": "US"}, seen)), [])
+        self.assertEqual(list(gate.repeated_book_questions(repeated, seen)), [("repeat", "Question 1", (1, "Solution 1"))])
+        later = {**repeated, "page": 145}
+        self.assertEqual(list(gate.repeated_book_questions(later, seen)), [])
+        no_identity = {**repeated, "items": [item("x+2=4")]}
+        self.assertEqual(list(gate.repeated_book_questions(no_identity, seen)), [("missing", "Question 1", None)])
+
+    def test_fraction_pairs_require_written_coefficients_and_expressions(self):
+        both = item("(x+y)/2=(1/3)x+2;(2x-y)/5=(1/2)y+1", shape="system.linear")
+        expressions = item("(x+y)/2=(x-4)/3;(2x-y)/4=(y+1)/2", shape="system.linear")
+        self.assertTrue({"clear", "bracket-and-coefficient"} <= gate.pair_forms(both))
+        self.assertNotIn("bracket-and-coefficient", gate.pair_forms(expressions))
+        face = {"page": 117, "items": [expressions, both], "instruction": "Clear, then solve.", "solution": []}
+        self.assertIsNone(gate.pair_transformation_issue(face))
+        face["items"] = [expressions, expressions]
+        self.assertIn("assigned equations", gate.pair_transformation_issue(face))
+
+    def test_comparison_requires_the_two_procedures_and_the_instruction(self):
+        pair = item("y=2x+1;3x+y=6", shape="system.linear")
+        face = {"page": 129, "items": [pair], "instruction": "Solve.",
+                "solution": ["Substitute in (2)", "Subtract:", "Both methods give the same values."]}
+        self.assertIn("both solving methods", gate.pair_transformation_issue(face))
+        face["instruction"] = "Solve by elimination and substitution."
+        self.assertIsNone(gate.pair_transformation_issue(face))
+        face["solution"].pop()
+        self.assertIn("actual system operation", gate.pair_transformation_issue(face))
+
     def test_story_solution_needs_the_method_between_equations_and_answer(self):
         lesson = item("Mixes weigh 33 g and 59 g.", shape="word.two-equations")
         face = {"page": 79, "items": [lesson], "solution": ["Solution", "2x+3y=33", "4x+5y=59"],

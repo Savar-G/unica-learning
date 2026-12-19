@@ -120,6 +120,18 @@ function solveAgain([prompt = "", ...rows]: readonly string[]) {
   return null;
 }
 
+function storySteps(question: Story, worked: boolean) {
+  const parts = answer(question);
+  const equations = question.trials.map(({ amounts, weight }) => {
+    const terms = amounts.flatMap((amount, i) => amount ? [`${amount === 1 ? "" : amount}${"xyz"[i]}`] : []);
+    return `${terms.join(" + ")} = ${weight}`;
+  });
+  const solution = worked
+    ? linearSystem.steps({ equations: equations.map(line => line.replaceAll(" ", "")) }).slice(0, 2).map(step => step.text).join(". ")
+    : parts.parts.map(({ value }, i) => `${"xyz"[i]} = ${value}`).join(", ");
+  return [...equations, solution, answerLine(parts)].map(text => ({ text, marks: [] }));
+}
+
 export const wordThreeQuantities: Shape<Limits, Story> = {
   id: "word.three-quantities",
   version: 1,
@@ -154,14 +166,6 @@ export const wordThreeQuantities: Shape<Limits, Story> = {
   answer,
   face,
   solveAgain,
-  steps(question) {
-    const parts = answer(question);
-    const equations = question.trials.map(({ amounts, weight }) => {
-      const terms = amounts.flatMap((amount, i) => amount ? [`${amount === 1 ? "" : amount}${"xyz"[i]}`] : []);
-      return `${terms.join(" + ")} = ${weight}`;
-    });
-    const steps = linearSystem.steps({ equations: equations.map(line => line.replaceAll(" ", "")) });
-    const reductions = steps.slice(0, 2).map(step => step.text).join(". ");
-    return [...equations, reductions, answerLine(parts)].map(text => ({ text, marks: [] }));
-  },
+  steps: question => storySteps(question, false),
+  workedSteps: question => storySteps(question, true),
 };

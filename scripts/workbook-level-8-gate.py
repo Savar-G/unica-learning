@@ -662,6 +662,129 @@ def elimination_ladder_issue(page):
     return None
 
 
+PAIR_TRANSFORMATIONS = {
+    81: "rearrange", 83: "rearrange-y", 85: "expand", 87: "one-tenths", 89: "two-decimals-fraction-answer",
+    91: "hundredths", 93: "one-fraction", 95: "two-fractions", 97: "rearrange-decimal-fraction-mix",
+    101: "clear", 103: "clear-negative", 105: "bracket-both", 107: "fraction-multiple",
+    109: "fraction-multiple-and-bracket", 111: "bracket-and-coefficient", 113: "decimal-and-bracket",
+    115: "bracket-both", 117: "fraction-form-mix",
+    121: "substitute-y", 123: "substitute-x", 125: "isolate-and-substitute", 127: "substitute-negative",
+    129: "compare-with-isolated", 131: "compare-after-isolating", 133: "choose-method",
+    135: "decimal-and-expand", 137: "choose-method-mix",
+}
+PAIR_TEACHING_CALCULATIONS = {
+    81: ("Collect (1)", "Collect (2)"), 85: ("Expand and collect",), 87: ("by 10 and collect",),
+    93: ("by 6 and collect",), 101: ("(1) by 3", "(2) by 4"), 103: ("Multiply (1)", "Multiply (2)"),
+    105: ("Multiply (1)", "Multiply (2)"), 107: ("Multiply (1)",), 109: ("Multiply (1)", "Multiply (2)"),
+    121: ("Isolate y", "Substitute in"), 125: ("Isolate", "Substitute in"), 127: ("Isolate", "Substitute in"),
+    129: ("Substitute in", "Subtract:", "Both methods give the same values."),
+}
+
+
+def pair_forms(item):
+    if item["shape"] != "system.linear":
+        return set()
+    equations = [line.replace("−", "-") for line in item["prompt"].split(";")]
+    if len(equations) != 2 or any(eq.count("=") != 1 for eq in equations):
+        return set()
+    sides = [eq.split("=") for eq in equations]
+    decimal_lengths = [re.findall(r"\.(\d+)[xy]", eq) for eq in equations]
+    fraction_sides = sum("/" in part for pair in sides for part in pair)
+    equation_fractions = sum("/" in eq for eq in equations)
+    divided_bracket = re.compile(r"\([^()]*[xy][^()]*\)/\d+")
+    bracket_divisions = sum(bool(divided_bracket.search(part)) for pair in sides for part in pair)
+    fractional_coefficient = any(re.search(r"\(\d+/\d+\)[xy]", eq) for eq in equations)
+    fractional_multiple = any(re.fullmatch(r"[xy]=\(\d+/\d+\)[xy]", eq) for eq in equations)
+    isolated = {left for left, right in sides if left in ("x", "y") and re.search("[xy]", right)}
+    expand = any(re.search(r"\d\([^)]*[xy]", eq) for eq in equations)
+    answer_values = [exact(value["value"]) for value in item["answer"]]
+    forms = set()
+    if all(re.search("[xy]", right) for _, right in sides):
+        forms.add("rearrange-y" if "y" in isolated else "rearrange")
+    if expand:
+        forms.add("expand")
+    if sum(bool(lengths) for lengths in decimal_lengths) == 1 and all(
+            len(value) == 1 for lengths in decimal_lengths for value in lengths):
+        forms.add("one-tenths")
+    if all(decimal_lengths) and any(value.denominator > 1 for value in answer_values):
+        forms.add("two-decimals-fraction-answer")
+    if any(len(value) == 2 for lengths in decimal_lengths for value in lengths):
+        forms.add("hundredths")
+    if fractional_coefficient:
+        forms.add("one-fraction" if equation_fractions == 1 else "two-fractions")
+    if fraction_sides == 4:
+        forms.add("clear")
+        if any(value < 0 for value in answer_values):
+            forms.add("clear-negative")
+        if bracket_divisions == 4:
+            forms.add("bracket-both")
+    if fractional_multiple:
+        forms.add("fraction-multiple-and-bracket" if bracket_divisions else "fraction-multiple")
+    if fractional_coefficient and bracket_divisions:
+        forms.add("bracket-and-coefficient")
+    if any(decimal_lengths) and bracket_divisions:
+        forms.add("decimal-and-bracket")
+    if expand and any(decimal_lengths):
+        forms.add("decimal-and-expand")
+    for letter in isolated:
+        forms.add("substitute-" + letter)
+    if any(re.search(r"-\d*[xy]", right) for left, right in sides if left in isolated):
+        forms.add("substitute-negative")
+    if isolated:
+        forms.add("compare-with-isolated")
+    elif (options := elimination_options(item)):
+        forms.update(("isolate-and-substitute", "compare-after-isolating") if any(
+            1 in option[:2] and re.search(r"(?:^|[+-])[xy](?:[+-]|=)", eq)
+            for option in options.values() for eq in equations) else ())
+        if any(option[:2] == (1, 1) for option in options.values()):
+            forms.add("direct-elimination")
+    return forms
+
+
+def pair_mix_matches(kind, forms, all_forms):
+    if kind == "rearrange-decimal-fraction-mix":
+        return all_forms.intersection({"expand", "rearrange"}) and all_forms.intersection({"one-tenths", "hundredths"}) and "two-fractions" in all_forms
+    if kind == "fraction-form-mix":
+        return "bracket-both" in all_forms and "bracket-and-coefficient" in all_forms and all("clear" in row for row in forms)
+    if kind == "choose-method":
+        return "direct-elimination" in all_forms and all_forms.intersection({"substitute-x", "substitute-y"})
+    if kind == "choose-method-mix":
+        return "isolate-and-substitute" in all_forms and "direct-elimination" in all_forms
+    return all(kind in row for row in forms)
+
+
+def pair_transformation_issue(page):
+    number = page["page"]
+    front = number if number % 2 else number - 1
+    practice = page["items"]
+    review = set()
+    if number % 2 == 0:
+        if len(practice) < 2 or "review" not in (practice[0].get("rowId") or ""):
+            return "Put the easier case before the current system procedure."
+        review, practice = pair_forms(practice[0]), practice[1:]
+        review_kind = PAIR_TRANSFORMATIONS.get(front - 2, PAIR_TRANSFORMATIONS[front])
+        review_kind = {"choose-method": "direct-elimination"}.get(review_kind, review_kind)
+        if review_kind not in review:
+            return "The first question must review the previous system procedure."
+    forms = [pair_forms(item) for item in practice]
+    all_forms = set().union(review, *forms)
+    method = PAIR_TRANSFORMATIONS[front]
+    if number == 118:
+        valid = "bracket-both" in review and {"fraction-multiple", "decimal-and-bracket"} <= all_forms
+    else:
+        valid = bool(forms) and pair_mix_matches(method, forms, all_forms)
+    if not valid:
+        return "The assigned equations must require the prescribed clearing, collection, substitution or choice."
+    if front in (129, 131) and "both methods" not in page["instruction"] and "elimination and substitution" not in page["instruction"]:
+        return "Tell students to use both solving methods with the same pair."
+    for line in PAIR_TEACHING_CALCULATIONS.get(number, ()):
+        if not any(line in text for text in page["solution"]):
+            return "Show the actual system operation in the fixed Solution."
+    if number == 103 and not any("clear-negative" in pair_forms(item) for item in solution_problems(page)):
+        return "Show a negative solution in the worked fraction equations."
+    return None
+
+
 STORY_TEACHING_CALCULATIONS = {
     59: ("Add:",), 79: ("Multiply", "Subtract:"), 99: ("Rearrange:", "Add:"),
     119: ("Substitute:",), 139: ("Substitute:",), 159: ("Eliminate",), 179: ("Eliminate",),
@@ -673,7 +796,12 @@ def first_teaching_model_issue(page):
     models = solution_problems(page)
     if not practice or not models or not page.get("fixedSolution") or "Solution" not in page["solution"]:
         return "The first teaching front needs a fixed worked Solution."
-    if skill(models[0]) != skill(practice[0]):
+    if page.get("page") in (125, 127, 129):
+        named_method = PAIR_TRANSFORMATIONS[page["page"]]
+        matching_skill = all(named_method in pair_forms(item) for item in (models[0], practice[0]))
+    else:
+        matching_skill = skill(models[0]) == skill(practice[0])
+    if not matching_skill:
         return "The fixed Solution must work through the first new procedure on this front."
     required_calculation = STORY_TEACHING_CALCULATIONS.get(page.get("page"), ())
     if any(not any(part in line for line in page["solution"]) for part in required_calculation):
@@ -1133,6 +1261,26 @@ def mixture_problem(number, item):
     return None
 
 
+def repeated_book_questions(page, last_seen):
+    current_sheet = (page["page"] - 1) // 2
+    for index, model in enumerate(solution_problems(page), 1):
+        yield from observe_book_question(page, current_sheet, last_seen, model, f"Solution {index}")
+    for item in page["items"]:
+        yield from observe_book_question(page, current_sheet, last_seen, item, f"Question {item['number']}")
+
+
+def observe_book_question(page, current_sheet, last_seen, item, label):
+    identity = item.get("fixedBookKey")
+    if not isinstance(identity, str) or not identity:
+        yield "missing", label, None
+        return
+    key = (page["region"], identity)
+    previous = last_seen.get(key)
+    last_seen[key] = current_sheet, page["page"], label
+    if previous and current_sheet - previous[0] < 36:
+        yield "repeat", label, previous[1:]
+
+
 def report_for(atlas, approvals, ladder, evidence):
     pages = atlas["pages"]
     expected = {(region, page) for region in ("CA", "US") for page in range(1, 401)}
@@ -1178,6 +1326,7 @@ def report_for(atlas, approvals, ladder, evidence):
         evidence = evidence or {}
     face_evidence = evidence.get("faces", {})
     seen_skills = collections.defaultdict(set)
+    book_questions = {}
     front_by_sheet = {(p["region"], p["sheet"]): p for p in pages if p["side"] == "front"}
     topic_opener = {(p["region"], p["topic"]): p for p in pages
                     if ladder_pages.get(p["page"], {}).get("sheet") == 1 and p["side"] == "front"}
@@ -1194,6 +1343,12 @@ def report_for(atlas, approvals, ladder, evidence):
             needs("R4", page, "trivialAndSelfAnsweringAudit", "Every question needs a readable prompt and marked answer.")
         by_topic[(region, topic)].append(page)
         by_sheet[page["sheet"]].append(page)
+        for kind, label, previous in repeated_book_questions(page, book_questions):
+            if kind == "missing":
+                needs("R1", page, "fixed book question identity", f"{label} needs the publisher's question key to check book-wide repeats.")
+            else:
+                finding("R1", page, "question repeated inside a book", [previous, (number, label)], None,
+                        "One book can include both occurrences within 36 sheets.")
         populations["items"] += len(items)
         populations["pairs"] += len(items) * (len(items) - 1) // 2
         metadata = ladder_pages.get(number)
@@ -1210,6 +1365,8 @@ def report_for(atlas, approvals, ladder, evidence):
         early_review_issue = early_review_ladder_issue(page) if number in EARLY_REVIEW_STEPS else None
         is_elimination = (number if number % 2 else number - 1) in ELIMINATION_STEPS
         elimination_issue = elimination_ladder_issue(page) if is_elimination else None
+        is_pair_transformation = (number if number % 2 else number - 1) in PAIR_TRANSFORMATIONS
+        pair_issue = pair_transformation_issue(page) if is_pair_transformation else None
         if geometry_issue:
             finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, geometry_issue)
@@ -1224,6 +1381,9 @@ def report_for(atlas, approvals, ladder, evidence):
         if elimination_issue:
             finding("R2", page, "system elimination ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, elimination_issue)
+        if pair_issue:
+            finding("R2", page, "system transformation ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, pair_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -1464,6 +1624,8 @@ def report_for(atlas, approvals, ladder, evidence):
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in EARLY_REVIEW_STEPS and not early_review_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_elimination and not elimination_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and is_pair_transformation and not pair_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue

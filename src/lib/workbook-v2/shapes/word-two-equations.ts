@@ -2,7 +2,7 @@ import { answerLine, type Answer, type FieldsFace } from "../contract";
 import { readPairedMixtures } from "./mixture-story";
 import { fieldForms } from "./field-forms";
 import { fraction } from "./fraction";
-import { linearSystem } from "./linear-system";
+import { workedLinearSystemSteps } from "./linear-system";
 import { readPrintedTwoQuantities } from "./printed-two-quantity-story";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
@@ -188,9 +188,20 @@ function solveStoryStep(story: Story, x: number, y: number): string {
     return `Substitute: (${isolated}) + y = ${first[2]}, giving ${written}y = ${first[2] - total / a} and y = ${y}.`;
   }
   const equations = story.rows.map(row => equationText(row, false).replaceAll(" ", ""));
-  const method = linearSystem.steps({ equations }).slice(0, -2).map(step => step.text);
+  const method = workedLinearSystemSteps({ equations }).slice(0, -2).map(step => step.text);
   const rearranged = story.writtenRows ? [`Rearrange: ${equationText(second, false)}`] : [];
   return [...rearranged, ...method].join(". ") || fallback;
+}
+
+function storySteps(question: Question, worked: boolean) {
+  const story = parse(question.prompt)!;
+  const [x, y] = valuesOf(story)!;
+  return [
+    "Let x be the first quantity and y the second.",
+    ...(story.writtenRows ?? [equationText(story.rows[0], false), equationText(story.rows[1], Boolean(story.percent))]),
+    worked ? solveStoryStep(story, x, y) : `x = ${x}, y = ${y}`,
+    answerLine(answer(question)),
+  ].map(text => ({ text, marks: [] }));
 }
 
 export const wordTwoEquations: Shape<Limits, Question> = {
@@ -225,14 +236,6 @@ export const wordTwoEquations: Shape<Limits, Question> = {
   answer,
   face,
   solveAgain,
-  steps(question) {
-    const story = parse(question.prompt)!;
-    const [x, y] = valuesOf(story)!;
-    return [
-      `Let x be the first quantity and y the second.`,
-      ...(story.writtenRows ?? [equationText(story.rows[0], false), equationText(story.rows[1], Boolean(story.percent))]),
-      solveStoryStep(story, x, y),
-      answerLine(answer(question)),
-    ].map(text => ({ text, marks: [] }));
-  },
+  steps: question => storySteps(question, false),
+  workedSteps: question => storySteps(question, true),
 };

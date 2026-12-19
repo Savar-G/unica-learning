@@ -6,7 +6,7 @@ import { checkPage } from "../checks/page-rules";
 import { PRINT_RULES, SYSTEM_EXAMPLE, SYSTEM_REVIEW, WORKED_SYSTEMS } from "../contract";
 import { questionRows } from "../checks/printed-answers";
 import { openRenderer } from "../render/typst";
-import { linearSystem } from "../shapes/linear-system";
+import { linearSystem, workedLinearSystemSteps } from "../shapes/linear-system";
 import { fourEquations, threeEquations } from "../testing/registrations/system-linear";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { WORKSHEET_EQUALS_RIGHT_BEARING } from "./worksheet-math-ink";
@@ -50,7 +50,7 @@ const guidedSnapshot = {
 describe("subtraction and substitution guides", () => {
   it("shows direct addition when coefficients are opposites", () => {
     const equations = ["3x+4y=2", "2x-4y=-12"];
-    const steps = linearSystem.steps({ equations }).map(step => step.text);
+    const steps = workedLinearSystemSteps({ equations }).map(step => step.text);
     expect(steps.slice(0, 2)).toEqual([
       "Add: 5x=-10, so x = -2",
       "Substitute x = -2 into (1) to get y = 2.",
@@ -60,13 +60,35 @@ describe("subtraction and substitution guides", () => {
 
   it("scales both equations by the smallest multipliers before subtracting", () => {
     const equations = ["2x+3y=5", "3x+5y=8"];
-    const steps = linearSystem.steps({ equations }).map(step => step.text);
+    const steps = workedLinearSystemSteps({ equations }).map(step => step.text);
     expect(steps.slice(0, 3)).toEqual([
       "Multiply (1) by 3: 6x+9y=15",
       "Multiply (2) by 2: 6x+10y=16",
       "Subtract: -y=-1, so y = 1",
     ]);
     expect(linearSystem.solveAgain([...equations, "x=□y=□"])?.answer).toEqual(linearSystem.answer({ equations }));
+  });
+
+  it("clears the denominators in both equations before showing elimination", () => {
+    const equations = ["(x+2y)/3=13/3", "(3x-y)/4=18/4"];
+    const steps = workedLinearSystemSteps({ equations, guide: "clear-fractions" }).map(step => step.text);
+    expect(steps.slice(0, 2)).toEqual([
+      "Multiply (1) by 3 and collect: x+2y=13",
+      "Multiply (2) by 4 and collect: 3x-y=18",
+    ]);
+    expect(steps).toContain("Add: 7x=49, so x = 7");
+  });
+
+  it("shows two actual procedures and preserves the two-field marking key", () => {
+    const question = { equations: ["y=2x+1", "3x+y=6"], guide: "compare-methods" } as const;
+    const pair = { ...question, equations: [...question.equations] };
+    const steps = workedLinearSystemSteps(pair).map(step => step.text);
+    expect(steps).toContain("Substitute in (2): 3x+(2x+1)=6, so x = 1");
+    expect(steps).toContain("Subtract: -5x=-5, so x = 1");
+    expect(steps).toContain("Both methods give the same values.");
+    const printed = [...pair.equations, "Solve both ways and compare.", "x=□y=□"];
+    expect(linearSystem.solveAgain(printed)?.answer).toEqual(linearSystem.answer(pair));
+    expect(linearSystem.solveAgain([...printed.slice(0, -1), "y=□x=□"])).toBeNull();
   });
 
   it("keeps the recall first and puts unscored boxes above the labelled answers", () => {

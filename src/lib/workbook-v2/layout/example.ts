@@ -32,7 +32,8 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
       const box = sheet[side].template.sides[side].example;
       const compactQuestion = exampleRow && box && face.kind === "equation" &&
         roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) > box.w - 2 * E.step.left;
-      const worked = { face, answer, steps: row.shape.steps(question), question,
+      const steps = exampleRow ? row.shape.workedSteps?.(question) ?? row.shape.steps(question) : row.shape.steps(question);
+      const worked = { face, answer, steps, question,
         ...(compactQuestion && { compactQuestion: true as const }) };
       if (box && !questionFits(box, worked)) continue;
       return worked;

@@ -14,7 +14,7 @@ describe("printed two-quantity facts", () => {
     ["There are 18 red flags and blue flags altogether. The number of red flags is 3 times the number of blue flags, plus 2. Find the counts.",
       "Substitute: (3y + 2) + y = 18, giving 4y = 16 and y = 4."],
   ])("works through the required method after writing the equations for %s", (prompt, calculation) => {
-    expect(wordTwoEquations.steps({ prompt }).at(-2)?.text).toBe(calculation);
+    expect(wordTwoEquations.workedSteps!({ prompt }).at(-2)?.text).toBe(calculation);
   });
 
   it.each([

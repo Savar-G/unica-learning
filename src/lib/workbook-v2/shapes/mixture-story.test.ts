@@ -26,7 +26,7 @@ it.each(MIXTURE_TOTAL_FORMS)("recovers independent three-weight totals from the 
     ] as [Trial, Trial, Trial],
     form };
   expect(wordThreeQuantities.readLimits({ stories: [trial] }).ok).toBe(true);
-  const working = wordThreeQuantities.steps(trial);
+  const working = wordThreeQuantities.workedSteps!(trial);
   expect(working.slice(0, 3).every(step => step.text.includes(" = "))).toBe(true);
   expect(working[3].text.match(/Eliminate x:/g)).toHaveLength(2);
 
