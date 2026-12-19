@@ -139,6 +139,11 @@ describe("the source check", () => {
     const input = bookCheckInput(plan, await fakeRenderer().render(plan.pages), PART_OF_BOOK, SHAPES);
     expect(checkBook(input)).toEqual([]);
     const item = input.items.find((i) => i.face.kind === "story")!;
+    const wrapped = structuredClone(input.pages);
+    const question = wrapped.flatMap(page => page.regions).find(region => region.item === item.id && region.role === "question")!;
+    const flow = question.ink.find(ink => ink.kind === "flow")!;
+    flow.tokens[1].keepWithPrevious = true;
+    expect(BOOK_CHECK_STEPS.source({ ...input, pages: wrapped })).toEqual([]);
     const asks = (tokens: FlowToken[]): FlowToken[] => {
       const at = tokens.findLastIndex((t) => tokenText(t) === "How");
       return [...tokens.slice(0, at), ...["How", "much", "was", "cut", "off?"].map(wordToken)];

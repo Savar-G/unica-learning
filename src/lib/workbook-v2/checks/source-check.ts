@@ -46,7 +46,12 @@ function printedStoryProblem(item: BookItem, limits: unknown, own: readonly Regi
   const ink = own.find((r) => r.role === "question")?.ink ?? [];
   const flow = ink.find((i) => i.kind === "flow");
   const printed = flow?.kind === "flow" ? flow.tokens : [];
-  if (canonicalJson(printed) !== canonicalJson(rendering.tokens)) {
+  const content = printed.map(token => {
+    const copy = { ...token };
+    delete copy.keepWithPrevious;
+    return copy;
+  });
+  if (canonicalJson(content) !== canonicalJson(rendering.tokens)) {
     return `the page prints "${printed.map(tokenText).join(" ")}", and the frozen phrasing "${rendering.phrasing}" filled for this question prints "${rendering.tokens.map(tokenText).join(" ")}"`;
   }
   const units = ink.flatMap((i) => (i.kind === "text" ? [i.text] : []));
