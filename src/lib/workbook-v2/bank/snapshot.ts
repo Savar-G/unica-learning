@@ -417,10 +417,12 @@ export type ReadTopic = SnapshotTopic & { sheets: string[] };
 
 export function readTopic(r: FieldReader, raw: unknown, index: number, levelName: string, shapes: ShapeLibrary, allowEmptySheets: boolean): ReadTopic | null {
   const name = nameOf("Topic", raw, index);
-  const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested"]);
+  const fields = r.object(name, raw, ["id", "code", "title", "sheets"], ["buildsOn", "test", "tested", "titleFit"]);
   if (!fields) return null;
   const id = r.id(name, fields);
-  const titleLimit = levelName === "7" ? PRINT_RULES.maxLevelSevenTitleCharacters : PRINT_RULES.maxTitleCharacters;
+  const { titleFit } = fields;
+  if (titleFit !== undefined && titleFit !== "wrap") r.problem(name, 'titleFit must be "wrap" when provided');
+  const titleLimit = titleFit === "wrap" ? PRINT_RULES.maxWrappedTitleCharacters : PRINT_RULES.maxTitleCharacters;
   const title = r.text(name, fields, "title", titleLimit);
   const code = r.text(name, fields, "code", TOPIC_CODE_LENGTH);
   const [label, number, ...more] = (code ?? "").split("-");
