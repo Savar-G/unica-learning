@@ -77,3 +77,38 @@ These are individual Google PageSpeed Insights runs against the existing deploym
 | Sample report | [99](https://pagespeed.web.dev/analysis/https-unicalearning-com-sample-report/z4a69f7fkzyioiz7ewkzuv?form_factor=mobile) | [100](https://pagespeed.web.dev/analysis/https-unicalearning-com-sample-report/z4a69f7fkzyioiz7ewkzuv?form_factor=desktop) |
 
 The public homepage's desktop run recorded 120 ms blocking time compared with zero in the three local desktop runs. What's Included varied by more than three seconds of mobile LCP in the local baseline alone. Network conditions, Vercel services and Lighthouse versions differ. The public reports measure the pre-change pages.
+
+## Verification
+
+All 16 original screenshots matched and the two visitor walkthroughs passed. No masks or baseline changes. The walkthroughs covered cookie preference persistence, navigation, reviews, FAQ, workbook controls, the dashboard, curriculum expansion, practice links, form errors and the placement flow through the instructions screen. No account, assessment attempt or payment was created. The entrance now begins before hydration on two pages. Screenshots disable animation, so I also checked its timing in Chrome.
+
+The repository guard now permits only the `@playwright/test` import in the three named performance specs. The guard tests cover both a different spec and a direct browser import. The first verification flagged the imports and three comments. After scoping the exception and removing the comments, `npm run verify` passed, including 29 guard tests and 114 tests across 12 selected files. The full suite remains with CI.
+
+Full reports repeated on the five routes with baseline category data. All ten device comparisons matched the original Accessibility, Best Practices, SEO and Agentic Browsing scores. Full-report Performance was 100/100 for home and signup, 95/98 for What's Included, 89/100 for Curriculum and 90/100 for assessment entry. Pricing, Math Assessment and Sample Report had performance-only checks. These single full reports are separate from the three-run medians.
+
+## Summary
+
+The homepage, pricing, math assessment and sample report held 100/100. Removing two unnecessary client imports brought signup from 95/100 to 100/100. Earlier entrances, lazy loading and optimized workbook backgrounds brought What's Included from 77/92 to 95/98. Curriculum gained one desktop point. The live assessment entry has a separate result from the default signup form.
+
+Raw JSON is local in `.lh/final` and `.lh/standard` (What's Included). The first final mobile batches for Curriculum (89, 88, 90) and assessment entry (89, 90, 89) overlapped local verification. I repeated both without competing tests in `.lh/serial`. LCP below is the median simulated Largest Contentful Paint in seconds.
+
+| Path | Mobile runs | Median | LCP (s) | Desktop runs | Median | LCP (s) |
+| --- | --- | ---: | ---: | --- | ---: | ---: |
+| / | 100, 100, 100 | 100 | 1.36 | 100, 100, 100 | 100 | 0.33 |
+| /whats-included | 95, 95, 80 | 95 | 2.94 | 98, 98, 98 | 98 | 1.07 |
+| /curriculum | 90, 90, 90 | 90 | 3.62 | 100, 100, 100 | 100 | 0.81 |
+| /pricing | 100, 100, 100 | 100 | 1.06 | 100, 100, 100 | 100 | 0.29 |
+| /math-assessment | 100, 100, 100 | 100 | 1.05 | 100, 100, 100 | 100 | 0.28 |
+| /sample-report | 100, 100, 100 | 100 | 1.21 | 100, 100, 100 | 100 | 0.28 |
+| /start | 100, 100, 100 | 100 | 1.05 | 100, 100, 100 | 100 | 0.29 |
+| /start/test | 89, 90, 89 | 89 | 3.61 | 100, 100, 100 | 100 | 0.78 |
+
+### Decisions still open
+
+The gaps below are observed distances from 100. They are not guaranteed gains from a design change. [Lighthouse gives LCP 25% of the score](https://developer.chrome.com/docs/lighthouse/performance/performance-scoring). [Chrome excludes fully transparent content](https://web.dev/articles/lcp) from LCP candidates. The traces in `.lh/traces` distinguish actual local paint times from Lighthouse's simulated mobile times.
+
+* **What's Included, 5 mobile and 2 desktop points.** Chrome initially sees a workbook face in the oversized mobile layout. Prioritizing a cover that ends up well below the viewport could compete with visible content. The desktop LCP is the fading headline. Keep the current reader and entrance, or approve testing a revised initial reader layout together with a shorter headline entrance. Clipping alone regressed performance in experiment 6.
+* **Curriculum, 10 mobile points.** The trace showed the lead paragraph painting at 910 ms after the 800 ms movement ended, with 3.65 s simulated LCP. Cold Chrome trials of a CSS transition and an individual translate property showed no consistent improvement. Keep the current entrance or approve testing an immediately visible lead paragraph.
+* **Assessment entry, 11 mobile points.** The “What to expect” panel painted during the 250 ms entrance. Its grain is an inline SVG with no image download. The trace showed 736 ms observed and 3.64 s simulated LCP. This page went from 90 to 89. Median LCP improved slightly from 3.64 to 3.61 s, script transfers differed by three bytes and median blocking time rose from 82 to 93 ms. One run also recorded 0.04 layout shift on the panel. On mobile the existing form gap changes from 20 to 12 px when the cookie banner appears. Keep this behavior, or approve testing a stable gap and a static initial panel. The assessment screen, consent and analytics code were left intact.
+
+No deployment or merge was performed. All 16 baselines remain unmasked.
