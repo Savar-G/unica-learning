@@ -1,24 +1,29 @@
 import { valueOf } from "../shapes/fraction-read";
 
-const quantity = /(?<!\^)(?:\d+ +\d+ *\/ *\d+|\d+ *\/ *\d+|\d+(?:\.\d+)?)/g;
+const quantity = /(?<![\^\d])(?:\d+ +\d+ *\/ *\d+|\d+ *\/ *\d+|\d+(?:\.\d+)?)/g;
 const glyphs: Record<string, string> = { "½": "1/2", "¼": "1/4", "¾": "3/4" };
 const normalize = (text: string) => text.replace(/[½¼¾]/g, glyph => glyphs[glyph]).replaceAll("⁄", "/")
   .replaceAll("−", "-").replace(/(?<=\d),(?=\d{3}\b)/g, "").replace(/\s+/g, " ").trim();
 
-function describe(text: string) {
-  const prompt = normalize(text);
-  const values = [...prompt.matchAll(quantity)].map(match => {
-    const raw = match[0].replace(/ *\/ */g, "/");
+function operands(text: string) {
+  return [...text.matchAll(quantity)].map(match => {
+    const negative = match.index > 0 && text[match.index - 1] === "-";
+    const raw = (negative ? "-" : "") + match[0].replace(/ *\/ */g, "/");
     const value = valueOf(raw);
     return { raw, value, key: value ? `${value.top}/${value.bottom}` : raw };
   });
+}
+
+function describe(text: string) {
+  const prompt = normalize(text);
+  const values = operands(prompt.replace(/ to the (?:left|right) of 0\b/g, ""));
   const syntax = prompt.replace(quantity, "#").replace(/\s/g, "");
-  const group = /^[-+]?(\((?:[^()]|\([^()]*\))*\))/.exec(prompt)?.[1];
+  const group = /^([-+]?\((?:[^()]|\([^()]*\))*\))/.exec(prompt)?.[1];
   const first = values[0];
-  const starter = group ? group.replace(quantity, raw => {
+  const starter = group && / [-+×÷] |\)\(/.test(group) ? group.replace(quantity, raw => {
     const number = valueOf(raw.replace(/ *\/ */g, "/"));
     return number ? `${number.top}/${number.bottom}` : raw;
-  }).replace(/\s/g, "") : first && `${prompt.startsWith("-") ? "-" : ""}${first.key}`;
+  }).replace(/\s/g, "") : first?.key;
   return { prompt, syntax, values, starter };
 }
 

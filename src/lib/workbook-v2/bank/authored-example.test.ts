@@ -27,6 +27,14 @@ describe("authored Solution examples", () => {
     expect(reader.problems).toHaveLength(1);
   });
 
+  it("requires both directions on a signed number line", () => {
+    const choice = { numberLine: true, explanation: "Move right to add. Move left to subtract." };
+    const valid = { ...choice, equation: "-4 + 7 = 3, 2 - 6 = -4" };
+    expect(readAuthoredExample(new FieldReader(), "front", valid)).toEqual(valid);
+    expect(readAuthoredExample(new FieldReader(), "front", { ...valid, equation: "-4 + 7 = 3" })).toBeNull();
+    expect(readAuthoredExample(new FieldReader(), "front", { ...valid, equation: "-4 + 7 = 3, 2 - 6 = 4" })).toBeNull();
+  });
+
   it.each(["7 × 3 = 24", "1/2 + 1/4 = 2/4", "LCM(8, 12) = 48", "7 × 3", "5 ÷ 0 = 5", "LCM(8, 9, 12) = 24", "(1/2 + 1/6) × 3/4 = 5/8"])("refuses an incorrect equation %s", equation => {
     const r = new FieldReader();
     expect(readAuthoredExample(r, "front", { equation, explanation: "Work through each step." })).toBeNull();

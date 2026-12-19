@@ -189,7 +189,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   }
   const levelFive = book.pageLayout === LEVEL_5_PAGE_LAYOUT;
   const levelSeven = book.pageLayout === LEVEL_7_PAGE_LAYOUT;
-  const aligned = levelSeven || book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets) : sheets;
+  const aligned = levelSeven || book.pageLayout === REFERENCE_PAGE_ALIGNMENT ? referenceAlignedSheets(sheets, levelSeven) : sheets;
   const presented = levelFive ? levelFivePages(sheets, templates) : levelSeven
     ? aligned.map((entry, i) => ({ ...entry, printedFrontPage: physicalPageNumber(2 * i) }))
     : aligned;

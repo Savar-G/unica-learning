@@ -1,6 +1,6 @@
 import { canonicalJson } from "../hash";
 import { withSourceMinus, regionWithTrueMinus } from "../layout/true-minus";
-import { EXAMPLE_MODEL_STORIES, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
+import { EXAMPLE_MODEL_STORIES, EXAMPLE_LINKED_CALCULATIONS, WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, isWorkedLinearEquation, isWorkedPolynomial, EXAMPLE_WORKING_STORIES, isWorkingMath, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, FULL_WIDTH_MATH_PROMPT_HEIGHT, MIXED_DIVISION_TEMPLATE, isMixedBookDivision, pairedDivisionTemplate } from "../contract";
 import { compactCaption } from "../layout/example";
 import { exampleBox } from "../layout/variants";
 import { DIVISION_REVIEW, isExampleTemplate, isBookMathLine, isPracticeFacts, labelInset, isPrintable, MIXED_REWRITE_TEMPLATE, PAPER, ROUND_CORNERS, partRegionName, PRINT_RULES, SCAN_QR_QUIET_MODULES, templateFamily, tokenText, wordToken, type BookItem, type FlowToken, type Ink, type PageModel, type Rect, type Region, type RegionRole } from "../contract";
@@ -336,7 +336,7 @@ function checkItem(page: PageModel, item: BookItem, tell: Tell, finalColumn?: nu
     return;
   }
   if (compactEquation) {
-    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored);
+    checkCompactEquationPrint(page.template, item.number, label, question, areas.get(item.answer.parts[0]?.name)?.answer, tell, page.leftAnchored, page.fullEqualsClearance);
     return;
   }
   if (isStoryPairTemplate(page.template) && item.face.kind === "fields" && slot && label) {
@@ -388,7 +388,7 @@ function checkExample(page: PageModel, tell: Tell): void {
   if (panels.length !== wanted) tell(`a page of the template "${page.template}" must have ${wanted === 1 ? "one example" : "no example"}, not ${panels.length}`);
   const E = PRINT_RULES.example;
   const style = page.template === EXAMPLE_RATIONAL_STORY || page.template === EXAMPLE_MODEL_STORIES ? "story"
-    : page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? "dense-fraction" : page.template.startsWith("example-book-") ? page.template.includes("facts") ? "fact" : "fraction" : undefined;
+    : page.template === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? "dense-fraction" : (page.template.startsWith("example-book-") || page.template === EXAMPLE_LINKED_CALCULATIONS) ? page.template.includes("facts") ? "fact" : "fraction" : undefined;
   for (const panel of panels) {
     const place = regionLocation(panel);
     const box = exampleBox(page.side, style);

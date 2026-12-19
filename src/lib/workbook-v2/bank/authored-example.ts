@@ -1,4 +1,5 @@
 import { affineExpression } from "../shapes/affine-expression";
+import { collectExpression } from "../shapes/collect-expression";
 import { lcm } from "../shapes/fraction";
 import { isSame, valueOf } from "../shapes/fraction-read";
 import type { FieldReader } from "./fields";
@@ -9,22 +10,36 @@ export interface AuthoredExample {
   story?: string;
   at?: Record<string, number>;
   compactPadding?: "roomy";
+  numberLine?: true;
+}
+
+export function numberLineMoves(equation: string) {
+  const moves = equation.replaceAll("−", "-").split(", ").map(chain =>
+    /^(-?\d+) ([+-]) ([1-9]\d?) = (-?\d+)$/.exec(chain));
+  if (moves.length !== 2 || moves[0]?.[2] !== "+" || moves[1]?.[2] !== "-") return null;
+  const parsed = moves.map(match => ({ start: Number(match![1]), end: Number(match![4]) }));
+  const points = [0, ...parsed.flatMap(({ start, end }) => [start, end])];
+  return Math.max(...points) - Math.min(...points) <= 20 ? parsed : null;
 }
 
 function trueChain(chain: string, at: Readonly<Record<string, number>>): boolean {
   const terms = chain.split(" = ");
   if (terms.length < 2 || terms.length > 6) return false;
 
-  if (Object.keys(at).length === 0 && terms.some(term => term.includes("x"))) {
-    const [first, ...rest] = terms.map(affineExpression);
-    return first !== null && rest.every(term => term !== null &&
-      term.coefficient.top === first.coefficient.top && term.coefficient.bottom === first.coefficient.bottom &&
-      term.constant.top === first.constant.top && term.constant.bottom === first.constant.bottom);
+  if (Object.keys(at).length === 0 && terms.some(term => /[a-z]/.test(term))) {
+    const [first, ...rest] = terms.map(term => {
+      const affine = affineExpression(term);
+      if (affine) return [affine.coefficient, affine.constant].map(({ top, bottom }) => `${top}/${bottom}`).join(",");
+      return collectExpression(term);
+    });
+    if (first !== null && rest.every(term => term === first)) return true;
+    const [collected, ...others] = terms.map(collectExpression);
+    return collected !== null && others.every(term => term === collected);
   }
 
   const [first, ...rest] = terms.map(term => {
     const substituted = term.replace(/[abx]/g, letter => Object.hasOwn(at, letter) ? `(${at[letter]})` : letter);
-    const arithmetic = substituted.replace(/(\d)\(/g, "$1 × (").replace(/^\+/, "");
+    const arithmetic = substituted.replace(/(\d)\(/g, "$1 × (").replace(/(^|\()\+/g, "$1");
     const affine = affineExpression(term);
     if (affine && Object.hasOwn(at, "x")) {
       const { coefficient, constant } = affine;
@@ -43,7 +58,7 @@ function trueEquation(equation: string, at: Readonly<Record<string, number>>): b
 
 export function readAuthoredExample(r: FieldReader, location: string, raw: unknown): AuthoredExample | null {
   const place = `${location}, authored example`;
-  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story", "compactPadding"]);
+  const fields = r.object(place, raw, ["equation", "explanation"], ["at", "story", "compactPadding", "numberLine"]);
   if (!fields) return null;
   const equation = r.text(place, fields, "equation", 70);
   const explanation = r.text(place, fields, "explanation", 125);
@@ -74,5 +89,10 @@ export function readAuthoredExample(r: FieldReader, location: string, raw: unkno
     r.problem(place, "the written equalities must evaluate to the same value");
     return null;
   }
-  return { equation, explanation, ...(compactPadding && { compactPadding }), ...(story && { story }), ...(Object.hasOwn(fields, "at") && { at }) };
+  if (Object.hasOwn(fields, "numberLine") && (fields.numberLine !== true || story || !numberLineMoves(equation))) {
+    r.problem(place, "a number line needs a rightward addition and a leftward subtraction within 20 places");
+    return null;
+  }
+  return { equation, explanation, ...(compactPadding && { compactPadding }), ...(story && { story }),
+    ...(fields.numberLine === true && { numberLine: true }), ...(Object.hasOwn(fields, "at") && { at }) };
 }

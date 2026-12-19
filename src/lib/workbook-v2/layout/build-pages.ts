@@ -404,6 +404,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
     topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }),
+    ...(template.fullEqualsClearance && { fullEqualsClearance: true as const }),
     ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),

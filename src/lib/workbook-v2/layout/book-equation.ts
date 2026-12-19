@@ -48,7 +48,7 @@ export function bookEquationRails(places: readonly ItemPlace[], items: readonly 
       }
       limits.set(place.slot.x, Math.min(edge, limits.get(place.slot.x) ?? edge));
     }
-    const gap = place.leftAnchored ? worksheetAnswerGap(words[words.length - 1]) : WORKSHEET_MATH_GAP;
+    const gap = place.leftAnchored ? worksheetAnswerGap(words[words.length - 1], place.fullEqualsClearance) : WORKSHEET_MATH_GAP;
     const edge = lineStart(place, item) + promptWidth(place, words) + gap;
     rails.set(place.slot.x, Math.max(edge, rails.get(place.slot.x) ?? edge));
   }
@@ -81,7 +81,7 @@ function foldedWorkingLine(place: TokenPlace, item: EquationItem, words: readonl
   const label = worksheetMathText("(" + item.number + ")", slot.x, promptBaseline);
   const answer = { ...baseAnswer, y: slot.y + 27 };
   const reach = { x: answer.x - WORKSHEET_MATH_GAP, y: answer.y - 3.5, w: answer.w + 2 * WORKSHEET_MATH_GAP, h: answer.h + 7 };
-  const equalsX = answer.x - worksheetAnswerGap("=") - worksheetMathWidth("=");
+  const equalsX = answer.x - worksheetAnswerGap("=", place.fullEqualsClearance) - worksheetMathWidth("=");
   ink.push(worksheetMathText("=", equalsX, answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE));
   const question = { x: left, y: slot.y, w: slot.x + slot.w - left, h: slot.h };
   const work = { x: left, y: slot.y + 24, w: equalsX - WORKSHEET_MATH_GAP - left, h: slot.h - 24 };
@@ -95,7 +95,7 @@ export function bookEquationOf(place: TokenPlace, item: EquationItem, x: number)
   if (!words?.length || !part || !working && part.kind !== "whole-number" || !area || item.answer.parts.length !== 1) return null;
   const answerWidth = !working ? area.answer.w : place.leftAnchored ? workingWidth(item) : area.answer.x + area.answer.w - x;
   const width = promptWidth(place, words);
-  const gap = worksheetAnswerGap(words.at(-1)!);
+  const gap = worksheetAnswerGap(words.at(-1)!, place.fullEqualsClearance);
   const start = place.fixedMathCells || place.leftAnchored ? lineStart(place, item) : x - gap - width;
   const inlineEnd = start + width + (place.leftAnchored ? gap : 0);
   const answerLeft = working && place.leftWorking ? Math.min(x, inlineEnd) : x;

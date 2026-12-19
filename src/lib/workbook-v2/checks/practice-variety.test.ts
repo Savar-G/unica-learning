@@ -18,3 +18,9 @@ test("compares exact values and detects an exact fractional counting sequence", 
     .toContainEqual({ rule: "counting-pattern", questions: [1, 2, 3] });
   expect(practiceVariety(["3/5 + 2/7", "4/9 + 5/6", "11/12 + 2/5"])).toEqual([]);
 });
+
+test("checks signed values and treats the origin as a reference point", () => {
+  expect(practiceVariety(["-1/2 + 3", "-0.50 + 4"])).toContainEqual({ rule: "equivalent-notation", questions: [1, 2] });
+  expect(practiceVariety(["-1/2 + 3", "0.50 + 4"])).toEqual([]);
+  expect(practiceVariety(["3 to the left of 0", "8 to the right of 0", "6 to the left of 0"])).toEqual([]);
+});

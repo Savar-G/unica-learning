@@ -57,6 +57,8 @@ test("Level 7 denominator limits include 60 and reject 61", () => {
   expect(practiceProblems(prompt("1/60"), answer("1/60"), rules)).toEqual([]);
   expect(practiceProblems(prompt("1/61"), answer("1/60"), rules)).toHaveLength(1);
   expect(practiceProblems(prompt("1/60"), answer("1/61"), rules)).toHaveLength(1);
+  expect(practiceProblems(prompt("(x + 4)/61"), answer("x/2"), rules)).toHaveLength(1);
+  expect(practiceProblems(prompt("x/12 + x/25"), answer("x/3"), rules)).toHaveLength(1);
   expect(practiceProblems(prompt("1/12 + 1/15"), answer("9/60"), rules)).toHaveLength(1);
   expect(practiceProblems(prompt("0.125"), answer("1/8"), rules)).toEqual([]);
   expect(practiceProblems(prompt("0.1250"), answer("1/8"), rules)).toHaveLength(2);

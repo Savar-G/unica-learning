@@ -26,6 +26,7 @@ export interface ColumnPlace extends PlaceFrame, AnswerArea {
 export interface TokenCell { text: Rect | null; area: AnswerArea | null; align?: "left" | "right" }
 
 export interface TokenPlace extends PlaceFrame {
+  fullEqualsClearance?: true;
   forms: TokenCell[][]; from: "first" | "last"; rule: Rect | null; work?: Rect; linearWork?: true | "expression";
   longPrompt?: TokenPlace; linkedFact?: TokenPlace; columnVariant?: ColumnPlace; fixedMathCells?: true; leftAnchored?: true; leftWorking?: true; run?: true | "book" | "book-work";
 }
@@ -51,6 +52,7 @@ export interface PageTemplate<P extends ItemPlace = ItemPlace> {
   open?: true;
   endBlankLayout?: EndBlankLayout;
   fractionLayout?: true;
+  fullEqualsClearance?: true;
   leftAnchored?: true;
 }
 

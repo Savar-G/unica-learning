@@ -14,20 +14,26 @@ export function practicePrompt(face: Face): string {
 }
 
 function fractions(text: string): [number, number][] {
-  return [...text.matchAll(/(\d+)\s*[/⁄]\s*(\d+)/g)].map(([, top, bottom]) => [Number(top), Number(bottom)]);
+  return [...text.matchAll(/(\d+)\s*[/⁄]\s*(\d+)(?![\d.])/g)].map(([, top, bottom]) => [Number(top), Number(bottom)]);
+}
+
+function denominators(text: string): number[] {
+  return [...text.matchAll(/(?<=[\d)\p{L}])\s*[/⁄]\s*(\d+)/gu)].map(([, bottom]) => Number(bottom));
 }
 
 export function practiceProblems(face: Face, answer: Answer, rules: readonly PracticeRule[]): string[] {
   const printed = practicePrompt(face).replaceAll("−", "-");
-  const sources = fractions([printed, ...answer.parts.filter(part => part.kind === "linear-model").map(part => part.value)].join(" "));
+  const source = [printed, ...answer.parts.filter(part => part.kind === "linear-model").map(part => part.value)].join(" ");
+  const sources = fractions(source);
+  const responses = answer.parts.filter(part => part.kind !== "linear-model").map(part => part.value);
   const results = answer.parts.filter(part => part.kind !== "linear-model").flatMap(part => fractions(part.value));
   return rules.flatMap(rule => {
     switch (rule) {
       case "distinct-answer":
         return answer.parts.some(part => answerPrinted(printed, part.value)) ? ["the answer must differ from the values printed in the question"] : [];
       case "bounded-denominators":
-        return sources.reduce((common, [, d]) => lcm(common, d), 1) > LEVEL_SEVEN_DENOMINATOR_CAP ||
-          results.some(([, d]) => d > LEVEL_SEVEN_DENOMINATOR_CAP)
+        return denominators(source).reduce(lcm, 1) > LEVEL_SEVEN_DENOMINATOR_CAP ||
+          responses.some(value => denominators(value).some(d => d > LEVEL_SEVEN_DENOMINATOR_CAP))
           ? [`common and answer denominators must be at most ${LEVEL_SEVEN_DENOMINATOR_CAP}`] : [];
       case "level-seven-answer": {
         const decimals = [printed, ...answer.parts.map(part => part.value)].flatMap(value => [...value.matchAll(/\d+\.(\d+)/g)]);

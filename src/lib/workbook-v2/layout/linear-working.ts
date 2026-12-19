@@ -71,7 +71,7 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
     answer.x - WORKSHEET_MATH_GAP, answer.y - PRINT_RULES.reach.top,
     answer.w + WORKSHEET_MATH_GAP + PRINT_RULES.reach.right, answer.h + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom,
   );
-  const equalsLeft = answer.x - worksheetAnswerGap("=") - worksheetMathWidth("=");
+  const equalsLeft = answer.x - worksheetAnswerGap("=", place.fullEqualsClearance) - worksheetMathWidth("=");
   const axis = answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const equationInk: Ink = "notation" in prompt
     ? { kind: "math", role: PRINTED_ROLES.tokens, notation: prompt.notation, align: place.leftAnchored ? "left" : "right",

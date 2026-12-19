@@ -1,4 +1,4 @@
-import { CONTENT_WIDTH, contentLeft, PRINT_RULES, WORKED_LINKED_CALCULATIONS, EXAMPLE_MODEL_STORIES, isModelStoryTemplate, WORKED_STORY_PAIRS, FACTORING_GUIDE_EXAMPLE, isFactoringGuide, wordToken, type Answer, type FieldsFace, type Rect, type Side } from "../contract";
+import { CONTENT_WIDTH, contentLeft, PRINT_RULES, EXAMPLE_LINKED_CALCULATIONS, isLinkedCalculationsTemplate, EXAMPLE_MODEL_STORIES, isModelStoryTemplate, WORKED_STORY_PAIRS, FACTORING_GUIDE_EXAMPLE, isFactoringGuide, wordToken, type Answer, type FieldsFace, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 import { areaAt } from "./answer-area";
@@ -23,7 +23,7 @@ export const storyPairTokens = (prompt: string) => prompt.split(" ").map(wordTok
 export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): FieldsPlace {
   const guide = isFactoringGuide(template);
   const model = isModelStoryTemplate(template);
-  const stacked = model || template === WORKED_LINKED_CALCULATIONS;
+  const stacked = model || isLinkedCalculationsTemplate(template);
   const flowHeight = guide ? 38 : template === EXAMPLE_MODEL_STORIES ? 58 : FLOW_HEIGHT;
   const captionHeight = guide ? TYPE_ROLES[PRINTED_ROLES.fieldsLabel].lineHeight : CAPTION_HEIGHT;
   const boxWidth = answerCharacters(template) * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra;
@@ -66,6 +66,7 @@ export function storyPairPlace(slot: Rect, template = WORKED_STORY_PAIRS): Field
 
 function pairExample(id: string, side: Side): Rect | undefined {
   if (id === EXAMPLE_MODEL_STORIES) return exampleBox(side, "story");
+  if (id === EXAMPLE_LINKED_CALCULATIONS) return exampleBox(side, "fraction");
   return id === FACTORING_GUIDE_EXAMPLE ? exampleBox(side) : undefined;
 }
 

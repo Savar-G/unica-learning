@@ -263,6 +263,9 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
     r.problem(place, "the authored story must fit on two lines of a story Solution");
   }
   if (authoredExample && !panel) r.problem(place, "an authored example needs a worksheet with a Solution panel");
+  if (authoredExample?.numberLine && panel && panel.h < 67) {
+    r.problem(place, "the two number line moves need a Solution panel at least 67 points high");
+  }
   if (authoredExample && panel && !authoredEquationFits(authoredExample.equation, panel)) {
     r.problem(place, "the authored equation is too wide for the Solution panel");
   }

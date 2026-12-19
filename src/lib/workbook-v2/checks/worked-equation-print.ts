@@ -25,11 +25,11 @@ export function workedEquationPrint(
   if ([labelMark, prompt, ...answerLine].some(mark => !("role" in mark) || mark.role !== PRINTED_ROLES.tokens) ||
       right(labelMark.rect) + WORKSHEET_MATH_GAP > prompt.rect.x + EPSILON ||
       (page.leftAnchored ? !matchesEquationLabelGap(labelMark.rect, prompt.rect.x) : !near(right(prompt.rect), right(question.rect) - WORKSHEET_MATH_GAP)) ||
-      !near(right(equals.rect) + worksheetAnswerGap("="), area.answer.x) ||
+      !near(right(equals.rect) + worksheetAnswerGap("=", page.fullEqualsClearance), area.answer.x) ||
       !near(worksheetMathBaseline(equals.rect), area.answer.y + area.answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE) ||
       (variable && (!near(right(variable.rect) + WORKSHEET_MATH_GAP, equals.rect.x) ||
         !near(worksheetMathBaseline(variable.rect), worksheetMathBaseline(equals.rect))))) {
-    tell(`question ${item.number} must align its prompt and keep the four-point gap before the answer box`);
+    tell(`question ${item.number} must align its prompt and keep the required gap before the answer box`);
   }
   if (bottom(prompt.rect) > area.reach.y + EPSILON || work.rect.y < bottom(area.reach) - EPSILON ||
       work.rect.h < 3 * PRINT_RULES.workLine - EPSILON) {
