@@ -22,6 +22,8 @@ class RulingTests(unittest.TestCase):
         self.assertIn("commonDenominator", limits(item("1/7 + 1/11")))
         self.assertIn("answerDenominator", limits(item("1 + x", "1/61")))
         self.assertIn("unsimplifiedAnswer", limits(item("1 + x", "2/6")))
+        self.assertIn("answerDenominator", limits(item("1 + x", "2/120")))
+        self.assertIn("commonDenominator", limits(item("x/7 + (2x+1)/11")))
 
     def test_algebra_coefficient_and_solution_limits(self):
         self.assertEqual(limits(item("12x+(1/12)y", "1/12", "eq.linear-exact")), set())
@@ -38,9 +40,17 @@ class RulingTests(unittest.TestCase):
 
     def test_decimals_and_stories(self):
         self.assertEqual(limits(item("1.234 + 2.3")), set())
+        self.assertEqual(limits(item("0.123", "0.123", kind="decimal")), set())
         self.assertIn("decimalPlaces", limits(item("1.2345 + 2.3")))
         self.assertNotIn("decimalPlaces", limits(item("1.2345 + 2.3"), "Round to thousandths."))
         self.assertIn("repeatingDecimalStory", limits(item("Use 0.333… litres.", shape="word.three-quantities", face_kind="story")))
+
+    def test_opener_is_bounded_by_solution_inputs(self):
+        solution = item("8x + x/5")
+        self.assertEqual(gate.opener_comparison([item("8x + x/5")], solution)[2], {})
+        self.assertEqual(gate.opener_comparison([item("9x + x/6")], solution)[2],
+                         {"largestInput": (9, 8), "commonDenominator": (6, 5), "integerCoefficient": (9, 8)})
+        self.assertIsNone(gate.opener_comparison([item("8x + x/5")], None)[1])
 
     def test_missing_evidence_is_not_zero_findings(self):
         atlas = {"head": "sample-head", "bankSha256": "sample-bank", "pages": []}

@@ -24,6 +24,7 @@ TASKS = {
     "poly.factor-bracket-extended": "factor", "poly.factor-power-difference": "factor", "poly.factor-substitution": "factor",
 }
 RULES = tuple(f"R{i}" for i in range(1, 8))
+SIZE_FIELDS = ("largestInput", "commonDenominator", "integerCoefficient", "fractionalCoefficientDenominator")
 
 
 def exact(text):
@@ -85,27 +86,43 @@ def numeric_metrics(item):
     prompt = item["prompt"]
     keys = item["answer"]
     digits = quantities(prompt)
-    written_denominators = [int(token.replace("⁄", "/").split("/")[-1]) for token, _ in digits if "/" in token or "⁄" in token]
+    written_denominators = []
+    for line in (prompt, *item["printed"]):
+        written_denominators.extend(int(match[1]) for match in re.finditer(r"(?:[/⁄]|\bdivided by )\s*(\d+)(?![\d.])", line, re.I))
     coefficients = [
         exact(match[1] or match[2]) for match in COEFFICIENT.finditer(prompt + " " + " ".join(item["printed"]))
     ] if not story(item) else []
     coefficients.extend(exact(match[1] or match[2]) for part in keys
                         if part["kind"] == "simplified-expression" for match in COEFFICIENT.finditer(part["value"]))
-    answer_numbers = [
-        (token, value) for part in keys if part["kind"] != "place-name" for token, value in quantities(part["value"])
+    answer_denominators = [
+        int(token.replace("⁄", "/").split("/")[-1]) for part in keys if part["kind"] != "place-name"
+        for token, _ in quantities(part["value"]) if "/" in token or "⁄" in token
     ]
     common = lcm(*written_denominators)
     if item["shape"].startswith("lcm."):
         common = lcm(*(int(value) for _, value in digits if value.denominator == 1 and value > 0))
     return {
         "commonDenominator": common,
-        "answerDenominator": max((value.denominator for _, value in answer_numbers), default=1),
+        "answerDenominator": max(answer_denominators, default=1),
         "integerCoefficient": max((abs(value.numerator) for value in coefficients if value.denominator == 1), default=0),
         "fractionalCoefficientDenominator": max((value.denominator for value in coefficients), default=1),
         "largestInput": max((abs(value) for _, value in digits), default=Fraction(0)),
         "decimalPlaces": max((len(m[1]) for value in [prompt, *(part["value"] for part in keys)]
                               for m in re.finditer(r"\d+\.(\d+)", value)), default=0),
     }
+
+
+def extrema(measures):
+    return {name: max((metrics[name] for metrics in measures), default=0) for name in SIZE_FIELDS}
+
+
+def opener_comparison(items, solution):
+    observed = extrema([numeric_metrics(item) for item in items])
+    if not solution:
+        return observed, None, {}
+    size = extrema([numeric_metrics(solution)])
+    over = {name: (observed[name], size[name]) for name in SIZE_FIELDS if observed[name] > size[name]}
+    return observed, size, over
 
 
 def r3_issues(item, step, metrics):
@@ -144,6 +161,7 @@ def report_for(atlas, approvals, ladder, evidence):
     bounds = collections.defaultdict(lambda: collections.defaultdict(Fraction))
     exceptions = []
     opener_sizes = []
+    progression_rows = []
     by_topic = collections.defaultdict(list)
     by_sheet = collections.defaultdict(list)
     ladder_pages = {p["unicaPage"]: p for p in ladder["lines"]}
@@ -178,6 +196,9 @@ def report_for(atlas, approvals, ladder, evidence):
     face_evidence = evidence.get("faces", {})
     seen_skills = collections.defaultdict(set)
     front_by_sheet = {(p["region"], p["sheet"]): p for p in pages if p["side"] == "front"}
+    topic_opener = {(p["region"], p["topic"]): p for p in pages
+                    if ladder_pages.get(p["page"], {}).get("sheet") == 1 and p["side"] == "front"}
+    by_face = {(p["region"], p["page"]): p for p in pages}
     for page in sorted(pages, key=lambda p: (p["region"], p["page"])):
         region, number, topic = (page[k] for k in ("region", "page", "topic"))
         items = page["items"]
@@ -209,11 +230,35 @@ def report_for(atlas, approvals, ladder, evidence):
                 if any(value > 1 for value in denominators):
                     exceptions.append({"region": region, "page": number, "topic": topic, "question": item["number"],
                                        "step": step, "allowance": "fractional system answers", "observedDenominators": denominators})
+        opener = topic_opener.get((region, topic), {})
         if metadata and metadata["sheet"] <= 2:
-            maxima = {field: str(max((x[field] for x in face_metrics), default=0))
-                      for field in ("largestInput", "integerCoefficient", "fractionalCoefficientDenominator")}
-            opener_sizes.append({"region": region, "topic": topic, "page": number,
-                                 "solution": (first or page)["solution"], "observed": maxima})
+            example = opener.get("solutionProblem")
+            observed, example_size, over = opener_comparison(items, example)
+            opener_sizes.append({
+                "region": region, "topic": topic, "page": number, "sheetOfTopic": metadata["sheet"],
+                "solutionPage": opener.get("page"), "solution": example,
+                "observed": {field: str(value) for field, value in observed.items()},
+                "solutionSize": {field: str(value) for field, value in example_size.items()} if example_size else None,
+            })
+            if not example:
+                needs("R3", page, "opener Solution inputs", "Identify the actual problem in the fixed topic Solution.")
+            for name, (actual, maximum) in over.items():
+                finding("R3", page, "opener " + name, str(actual), str(maximum),
+                        f"First and second sheets must stay at or below the Solution on page {opener['page']}.")
+        if re.search(r"\blarger (?:coefficients|numbers)\b", step, re.I):
+            axis = "integerCoefficient" if "larger coefficients" in step.lower() else "largestInput"
+            earlier = [p for p in (by_face.get((region, n)) for n in range(max(1, number - 20), number))
+                       if p and p["topic"] == topic and ladder_pages[p["page"]]["sheet"] <= 2]
+            values = [numeric_metrics(item)[axis] for p in earlier for item in p["items"] if not story(item)]
+            current = extrema(face_metrics)[axis]
+            early = max(values) if values else None
+            progression_rows.append({"region": region, "topic": topic, "page": number, "step": step, "axis": axis,
+                                     "firstTwoSheetMaximum": str(early) if early is not None else None, "observed": str(current)})
+            if early is None:
+                needs("R3", page, "larger-value ladder comparison", "Identify comparable early problems for this larger-value row.")
+            elif current <= early:
+                finding("R3", page, "larger-value ladder step", str(current), f"> {early}",
+                        "The largest printed input in the approved larger-value row must exceed the opening practice range.")
         starts = collections.Counter()
         for item, numbers in zip(items, numerals):
             tag = skill(item)
@@ -362,7 +407,7 @@ def report_for(atlas, approvals, ladder, evidence):
             {"region": region, "topic": topic, **{key: str(value) for key, value in found.items()}}
             for (region, topic), found in sorted(bounds.items())
         ],
-        "r3OpenerSizes": opener_sizes, "r3Exceptions": exceptions,
+        "r3OpenerSizes": opener_sizes, "r3ProgressionRows": progression_rows, "r3Exceptions": exceptions,
         "rules": {rule: counts(rule) for rule in RULES}, "findings": dict(problems), "omissions": dict(omissions),
         "passed": not any(problems.values()) and not any(omissions.values()),
     }
