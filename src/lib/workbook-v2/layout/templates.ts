@@ -143,9 +143,9 @@ export function placesForPage(template: PageTemplate, side: Side, count: number,
   return sidePlaces(template, side, count, note).places;
 }
 
-export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = [], fullAdvanceClearance = false): SidePlaces {
+export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = [], fullAdvanceClearance = false, compactReview = false): SidePlaces {
   const base = template.id === WORKING_MIXED && faces.length
-    ? mixedWorkingPlaces(template.sides[side].places, faces) : basePlaces(template, side, count, fullAdvanceClearance);
+    ? mixedWorkingPlaces(template.sides[side].places, faces) : basePlaces(template, side, count, fullAdvanceClearance, compactReview);
   const shaped = isBookFractionTemplate(template.id) ? base.map((place, i): ItemPlace => {
     const terms = faces[i] && rewriteTerms(faces[i]);
     return terms ? { slot: place.slot, label: place.label, question: place.slot, rewrite: terms.length === 2 ? "pair" : "stack", pairedOnLine: true } : place;
@@ -157,7 +157,9 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
     if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
     return place;
   }) : shaped;
-  const places = storyPlaces(aligned, faces);
+  const placed = fullAdvanceClearance ? aligned.map((place): ItemPlace =>
+    "forms" in place ? { ...place, fullAdvanceClearance: true } : place) : aligned;
+  const places = storyPlaces(placed, faces);
   const used = places.slice(0, count);
   if (!note || used.length === 0) return { places, note: null };
   const rows = [...new Set(used.map((p) => p.slot.y))].sort((a, b) => a - b);
@@ -196,11 +198,14 @@ const overlapsRect = (a: Rect, b: Rect) => a.x < b.x + b.w - 1e-6 && b.x < a.x +
 const bottom = (r: Rect) => r.y + r.h;
 const areasOf = (p: ItemPlace): AnswerArea[] => ("forms" in p ? p.forms.flat().flatMap((c) => (c.area ? [c.area] : [])) : "fields" in p ? p.fields.map((f) => f.area) : "above" in p ? p.above.flatMap((c) => (c.area ? [c.area] : [])) : []);
 
-function basePlaces(template: PageTemplate, side: Side, count: number, fullAdvanceClearance: boolean): readonly ItemPlace[] {
+function basePlaces(template: PageTemplate, side: Side, count: number, fullAdvanceClearance: boolean, compactReview: boolean): readonly ItemPlace[] {
   const { places } = template.sides[side];
   if (count > 0 && isBookFractionTemplate(template.id)) {
     const end = template.id === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 726 : undefined;
     return guidedFractionSlots(side, count, places[0].slot.y, true, isCompactBookFraction(template.id), end);
+  }
+  if (compactReview && count > 0 && template.id === ALGEBRA_BRACKETS_TEMPLATE) {
+    return algebraBracketPlaces(side, count, true);
   }
   if (count > 0 && template.id === FULL_WIDTH_WIDE_ANSWER && fullAdvanceClearance) {
     return fullWidthMathPlaces(side, count, undefined, true, undefined, true);

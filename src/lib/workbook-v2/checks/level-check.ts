@@ -7,7 +7,7 @@ import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
 import { bookEquationRails } from "../layout/book-equation";
 import { bookGuidedColumn } from "../layout/book-guided-fraction";
 import { guidedFinalColumn } from "../layout/guided-fraction";
-import { exampleInk, workedExample, type Worked } from "../layout/example";
+import { exampleInk, fixedWorkedExample, workedExample, type Worked } from "../layout/example";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
 import { qrSquares } from "../layout/qr";
@@ -198,7 +198,7 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
 }
 
 export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
-  const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
+  const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face), page.fullAdvanceClearance, page.compactReview);
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
@@ -215,7 +215,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     let wanted;
     try {
       const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
-      wanted = itemRegions(place, item, at, !template.open, rail).filter((r) => PLACED.has(r.role));
+      wanted = itemRegions(place, item, at, !template.open, rail, page.fullAdvanceClearance).filter((r) => PLACED.has(r.role));
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -247,13 +247,15 @@ function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[],
       tell("page-order", pagePlace(page), `page ${i + 1} of the book prints the ${page.side} of attempt ${page.attempt} of "${page.sheetId}", and the plan has the ${plan.side} of attempt ${plan.attempt} of "${plan.sheet.id}" there`);
       return;
     }
-    const { template, rowFit } = plan.sheet[plan.side];
+    const { template, rowFit, fullAdvanceClearance, compactReview } = plan.sheet[plan.side];
+    if (page.fullAdvanceClearance !== fullAdvanceClearance) tell("page-template", pagePlace(page), "the equals clearance does not match its sheet");
+    if (page.compactReview !== compactReview) tell("page-template", pagePlace(page), "the compact review does not match its sheet");
     if (page.rowFit !== rowFit) tell("page-template", pagePlace(page), "the page row placement does not match its sheet");
     if (page.template !== template.id) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${template.id}" for the ${plan.side} of "${plan.sheet.id}"`);
     else {
       const onPage = items.filter((item) => item.sheetId === page.sheetId && item.side === page.side && item.id.startsWith(`${page.id}/`));
       const { note, method, authoredExample } = plan.sheet[plan.side];
-      const worked = template.sides[plan.side].example && !authoredExample ? workedExample(plan.sheet, plan.side, onPage) : null;
+      const worked = template.sides[plan.side].example && !authoredExample ? fixedWorkedExample(plan.sheet, plan.side) ?? workedExample(plan.sheet, plan.side, onPage) : null;
       for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked, authoredExample)) tell("page-template", pagePlace(page, slot), message);
     }
     const log = timeLogOf(page);

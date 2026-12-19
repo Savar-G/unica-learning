@@ -58,11 +58,11 @@ function checkInLine(answer: Region, question: Region, notation: boolean, tell: 
   if (!inside(answer.rect, question.rect) && !(sameLine && gap >= -EPSILON && gap <= MAX_GAP_BESIDE_ANSWER)) tell(`${regionName(answer)} is not in the line of its question`);
 }
 
-export function checkWork(work: Region, { face, answer }: BookItem, question: Region, areas: ReadonlyMap<string, Area>, qr: Rect | undefined, tell: Tell, pairedDivision: boolean, compactStory = false): void {
+export function checkWork(work: Region, { face, answer }: BookItem, question: Region, areas: ReadonlyMap<string, Area>, qr: Rect | undefined, tell: Tell, pairedDivision: boolean, compactStory = false, compactReview = false): void {
   const { rect } = work;
   if (face.kind === "column" || face.kind === "story") {
     const cutAtQr = face.kind === "column" && qr !== undefined && bottom(rect) > ROWS_BOTTOM + EPSILON && (near(right(rect), qr.x) || near(rect.x, right(qr)));
-    const least = face.kind === "column" ? { ...PRINT_RULES.stackWork, ...(cutAtQr ? { w: PRINT_RULES.stackWork.besideQr } : {}) } : { ...PRINT_RULES.storyWork, ...(compactStory && { h: COMPACT_STORY_WORK }) };
+    const least = face.kind === "column" ? { ...PRINT_RULES.stackWork, ...(compactReview ? { h: 3 * PRINT_RULES.workLine } : {}), ...(cutAtQr ? { w: PRINT_RULES.stackWork.besideQr } : {}) } : { ...PRINT_RULES.storyWork, ...(compactStory && { h: COMPACT_STORY_WORK }) };
     if (rect.w < least.w - EPSILON || rect.h < least.h - EPSILON) tell(`${regionName(work)} is ${size(rect.w)} by ${size(rect.h)} points and needs ${least.w} by ${least.h}`);
   }
   const flow = question.ink.find((i) => i.kind === "flow");

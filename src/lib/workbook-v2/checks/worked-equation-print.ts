@@ -34,7 +34,10 @@ export function workedEquationPrint(
           !near(worksheetMathBaseline(variable.rect), worksheetMathBaseline(equals.rect))))))) {
     tell(`question ${item.number} must align its prompt and keep the four-point gap before the answer box`);
   }
-  if (bottom(prompt.rect) > area.reach.y + EPSILON || work.rect.y < bottom(area.reach) - EPSILON ||
+  const workMisplaced = page.compactReview && item.number === 1
+    ? work.rect.x < right(area.reach) + WORKSHEET_MATH_GAP - EPSILON
+    : work.rect.y < bottom(area.reach) - EPSILON;
+  if (bottom(prompt.rect) > area.reach.y + EPSILON || workMisplaced ||
       work.rect.h < 3 * PRINT_RULES.workLine - EPSILON) {
     tell(`question ${item.number} needs three lines of working separated from the equation and scan reach`);
   }

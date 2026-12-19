@@ -1,6 +1,7 @@
 import { ALGEBRA_BRACKETS_TEMPLATE, PRINT_RULES, contentLeft, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
+import { WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import { areaAt } from "./answer-area";
 import { linearWorkingPlaces, linearWorkingTemplate } from "./linear-working";
 import { frame, onBaseline } from "./page-frame";
@@ -48,13 +49,19 @@ export function columnPlace(side: Side, digits: number, column: number, boxTop: 
 const right = (r: Rect) => r.x + r.w;
 
 const ALGEBRA_STACK_PLACES = 10;
-export function algebraBracketPlaces(side: Side, count: number): TokenPlace[] {
-  return linearWorkingPlaces(side, count, ALGEBRA_BRACKETS_TEMPLATE).map(row => {
+export function algebraBracketPlaces(side: Side, count: number, compactReview = false): TokenPlace[] {
+  return linearWorkingPlaces(side, count, ALGEBRA_BRACKETS_TEMPLATE).map((row, index) => {
     const { slot } = row;
     const stack = columnPlace(side, ALGEBRA_STACK_PLACES, 0, slot.y + STACK.slotTop);
     const workLeft = right(stack.reach) + STACK.workGap;
     const work = rect(workLeft, slot.y, right(slot) - workLeft, slot.h);
-    return { ...row, columnVariant: { ...stack, slot, work } };
+    if (!compactReview || index !== 0) return { ...row, columnVariant: { ...stack, slot, work } };
+    const reviewX = right(stack.reach) + WORKSHEET_MATH_GAP;
+    const reviewWork = rect(reviewX, slot.y, right(slot) - reviewX, 3 * PRINT_RULES.workLine);
+    return {
+      ...row, compactReview: { answer: stack.answer, work: reviewWork },
+      columnVariant: { ...stack, slot, work: reviewWork },
+    };
   });
 }
 export function algebraBracketTemplate(): PageTemplate<TokenPlace> {

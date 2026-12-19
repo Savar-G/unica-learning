@@ -109,6 +109,7 @@ export interface PageModel {
   rowFit?: "balanced";
   printSymbols?: true;
   fullAdvanceClearance?: true;
+  compactReview?: true;
   leftAnchored?: true;
   measuredExampleRowTop?: number;
   size: { w: number; h: number };

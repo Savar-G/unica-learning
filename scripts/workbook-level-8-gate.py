@@ -60,19 +60,41 @@ def progression(values):
     return len({b - a for a, b in zip(ordered, ordered[1:])}) == 1
 
 
+TWO_QUANTITY_FORMS = {
+    r"^\d+ .+ weigh": "two mixes",
+    r"^There are .+ more": "total and difference",
+    r"^A .+ and its": "container and remaining contents",
+    r"^A club has": "percentage donation",
+    r"^A stall sold": "year-to-year percentage change",
+    r"^The .+ and .+ held": "move to make equal",
+    r"^Two orders": "same amounts at two prices",
+    r"^There are .+ as many": "total and ratio",
+    r"^There were .+ as many": "ratio before delivery",
+    r"^There are .+ times the number": "total and scaled difference",
+}
+
+
 def story_template(item):
     value = item.get("question")
     question = value if isinstance(value, dict) else {}
     if item["shape"] == "word.monomial-measure":
-        form = "cube" if "edge" in question else "square" if "side" in question else "rectangle"
+        form = "prism" if "height" in question else "cube" if "edge" in question else "square" if "side" in question else "rectangle"
         return item["shape"], form
+    if item["shape"] == "word.two-equations":
+        return item["shape"], next((form for pattern, form in TWO_QUANTITY_FORMS.items() if re.search(pattern, item["prompt"])), "")
+    if item["shape"] == "word.count-and-total":
+        return item["shape"], question.get("form") or ("weight totals" if "firstWeight" in question else "price totals")
+    if item["shape"] == "word.one-equation":
+        return item["shape"], str(question.get("operation") or ("add" if question.get("change", 0) >= 0 else "subtract"))
+    if item["shape"] == "story":
+        return (item["shape"], str(question.get("phrasing", "")))
     return (item["shape"], str(question.get("kind") or question.get("form") or question.get("templateId") or ""))
 
 
 def story_cast(item):
     value = item.get("question")
     question = value if isinstance(value, dict) else {}
-    cast = [question.get(key) for key in ("setting", "place", "first", "second", "actor", "actors", "names", "scenarioId")]
+    cast = [question.get(key) for key in ("setting", "place", "first", "second", "actor", "actors", "names", "scenario", "scenarioId", "route", "object", "items")]
     named = [json.dumps(value, sort_keys=True) for value in cast if value]
     if named:
         return tuple(named)
@@ -87,6 +109,10 @@ def story(item):
 def skill(item):
     value = item.get("question")
     question = value if isinstance(value, dict) else {}
+    if item["shape"] == "eq.literal":
+        prompt = item["prompt"].split(", x", 1)[0].split("=", 1)[0]
+        form = "divide" if re.search(r"[/⁄]\d+", prompt) else "multiply" if re.match(r"\s*\d+", prompt) else "isolate"
+        return item["shape"], form
     return (item["shape"], str(question.get("guide") or question.get("kind") or question.get("form") or ""))
 
 
@@ -113,7 +139,18 @@ def numeric_metrics(item):
     written_denominators = []
     for line in (prompt, *item["printed"]):
         written_denominators.extend(int(match[1]) for match in re.finditer(r"(?:[/⁄]|\bdivided by )\s*(\d+)(?![\d.])", line, re.I))
-    coefficients = [value for line in (prompt, *item["printed"]) for value in algebra_coefficients(line)] if not story(item) else []
+    if story(item):
+        question = item.get("question")
+        question = question if isinstance(question, dict) else {}
+        algebra = [question[field] for field in ("expression", "length", "width", "divisor", "total")
+                   if isinstance(question.get(field), str)]
+        if isinstance(question.get("sides"), list):
+            algebra.extend(question["sides"])
+        if item["shape"] == "word.monomial-measure":
+            algebra.extend(match[0] for match in re.finditer(r"\d+x\b", prompt))
+    else:
+        algebra = [prompt, *item["printed"]]
+    coefficients = [value for line in algebra for value in algebra_coefficients(line)]
     coefficients.extend(value for part in keys if part["kind"] == "simplified-expression"
                         for value in algebra_coefficients(part["value"]))
     answer_denominators = [
@@ -161,9 +198,9 @@ def step_for_item(step, row):
 def trivial_inputs(item):
     prompt = item["prompt"]
     plain = prompt.replace("−", "-")
-    tail = re.search(r"(?<![\d.])(1\.\d+)\s*-\s*(0\.\d+)(?![\d.])", plain)
-    if tail and exact(tail[1]) - exact(tail[2]) == 1:
-        yield "decimal minus its decimal part", tail[0], "The printed subtraction immediately returns 1."
+    tail = re.search(r"(?<![\d.])(\d+\.\d+)\s*-\s*(0\.\d+)(?![\d.])", plain)
+    if tail and (exact(tail[1]) - exact(tail[2])).denominator == 1:
+        yield "decimal minus its decimal part", tail[0], "The printed subtraction removes only the decimal part."
     for group in FRACTION_GROUP.finditer(prompt):
         a, b = exact(group[1]), exact(group[3])
         result = a + b if group[2] == "+" else a - b
@@ -260,6 +297,10 @@ def report_for(atlas, approvals, ladder, evidence):
     topic_opener = {(p["region"], p["topic"]): p for p in pages
                     if ladder_pages.get(p["page"], {}).get("sheet") == 1 and p["side"] == "front"}
     by_face = {(p["region"], p["page"]): p for p in pages}
+    fixed_openers = collections.defaultdict(list)
+    for p in pages:
+        if p.get("solutionProblem") and ladder_pages.get(p["page"], {}).get("sheet", 0) in (1, 2):
+            fixed_openers[(p["region"], p["topic"], skill(p["solutionProblem"]))].append(p)
     for page in sorted(pages, key=lambda p: (p["region"], p["page"])):
         region, number, topic = (page[k] for k in ("region", "page", "topic"))
         items = page["items"]
@@ -295,24 +336,38 @@ def report_for(atlas, approvals, ladder, evidence):
                                        "observedDenominators": denominators})
         opener = topic_opener.get((region, topic), {})
         if metadata and metadata["sheet"] <= 2:
-            example = opener.get("solutionProblem")
-            observed, example_size, over = opener_comparison(items, example)
-            opener_sizes.append({
-                "region": region, "topic": topic, "page": number, "sheetOfTopic": metadata["sheet"],
-                "solutionPage": opener.get("page"), "solution": example,
-                "observed": {field: str(value) for field, value in observed.items()},
-                "solutionSize": {field: str(value) for field, value in example_size.items()} if example_size else None,
-            })
-            if not example:
-                needs("R3", page, "opener Solution inputs", "Identify the actual problem in the fixed topic Solution.")
-            for name, (actual, maximum) in over.items():
-                finding("R3", page, "opener " + name, str(actual), str(maximum),
-                        f"First and second sheets must stay at or below the Solution on page {opener['page']}.")
+            practice_by_model = collections.defaultdict(list)
+            for item in items:
+                matches = [p for p in fixed_openers[(region, topic, skill(item))] if p["page"] <= number]
+                model = max(matches, key=lambda p: p["page"]) if matches else opener
+                practice_by_model[model.get("page")].append(item)
+            for model_page, practice in practice_by_model.items():
+                model = by_face.get((region, model_page), {})
+                example = model.get("solutionProblem")
+                observed, example_size, over = opener_comparison(practice, example)
+                opener_sizes.append({
+                    "region": region, "topic": topic, "page": number, "sheetOfTopic": metadata["sheet"],
+                    "solutionPage": model_page, "solution": example, "questions": [item["number"] for item in practice],
+                    "observed": {field: str(value) for field, value in observed.items()},
+                    "solutionSize": {field: str(value) for field, value in example_size.items()} if example_size else None,
+                })
+                if not example:
+                    needs("R3", page, "opener Solution inputs", "Identify the actual problem in the fixed topic Solution.")
+                for name, (actual, maximum) in over.items():
+                    finding("R3", page, "opener " + name, str(actual), str(maximum),
+                            f"First and second sheets must stay at or below their Solution on page {model_page}.")
         if re.search(r"\blarger (?:coefficients|numbers)\b", step, re.I):
             axis = "integerCoefficient" if "larger coefficients" in step.lower() else "largestInput"
             earlier = [p for p in (by_face.get((region, n)) for n in range(max(1, number - 20), number))
                        if p and p["topic"] == topic and ladder_pages[p["page"]]["sheet"] <= 2]
-            values = [numeric_metrics(item)[axis] for p in earlier for item in p["items"] if not story(item)]
+            ladder_practice = [item for item in items if step_for_item(step, item.get("rowId")) == step or "-review-" not in (item.get("rowId") or "")]
+            practice_tags = {story_template(item) if story(item) else skill(item) for item in ladder_practice}
+            values = [numeric_metrics(item)[axis] for p in earlier for item in p["items"]
+                      if (story_template(item) if story(item) else skill(item)) in practice_tags]
+            if "total and difference" in step.lower():
+                current_face = [p for p in earlier if any(story(item) for item in p["items"])]
+                values = values or [numeric_metrics(item)[axis] for p in current_face for item in p["items"]]
+
             current = extrema(face_metrics)[axis]
             early = max(values) if values else None
             progression_rows.append({"region": region, "topic": topic, "page": number, "step": step, "axis": axis,

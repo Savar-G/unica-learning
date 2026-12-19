@@ -338,7 +338,7 @@ function around(ink: readonly Ink[]): Rect {
 }
 
 function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, printedFrontPage }: PlannedSheet, side: Side): PageModel | PageFailure {
-  const { template, instruction, note, method, rowFit, authoredExample, printSymbols, fullAdvanceClearance } = sheet[side];
+  const { template, instruction, note, method, rowFit, authoredExample, printSymbols, fullAdvanceClearance, compactReview } = sheet[side];
   const divisionReview = isDivisionReviewTemplate(template.id);
   const mixedBack = template.id === MIXED_DIVISION_TEMPLATE;
   const { frame, places: fullPlaces, example } = template.sides[side];
@@ -354,10 +354,9 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   if (onSide.length > 0 && isMixedBookDivision(template.id) && (rowFit !== "balanced" || onSide.length !== fullPlaces.length || (mixedBack && side !== "back"))) {
     return fail("page", "mixed division needs all assigned places and a balanced side");
   }
-  const laid = sidePlaces(template, side, onSide.length, note, onSide.map((item) => item.face), fullAdvanceClearance);
+  const laid = sidePlaces(template, side, onSide.length, note, onSide.map((item) => item.face), fullAdvanceClearance, compactReview);
   if (typeof laid.note === "string") return fail("note", laid.note);
-  const places = fullAdvanceClearance ? laid.places.map((place): ItemPlace =>
-    "forms" in place ? { ...place, fullAdvanceClearance: true } : place) : laid.places;
+  const { places } = laid;
   for (const [i, { number, face, answer, shape, question }] of onSide.entries()) {
     const problem = placeProblem(template, places[i], face, answer, number);
     if (problem) return fail(`slot-${number}`, `question ${number} ${problem}`);
@@ -405,7 +404,7 @@ function buildPage({ sheet, levelName, attempt, qr, items, startsDay = false, pr
   const carries = example ? carryInk(worked, places.slice(0, onSide.length)) : [];
   return ownCopy<PageModel>({
     id, sheetId: sheet.id, attempt, side, page, levelName, instruction, template: template.id, qr: qr[side],
-    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), ...(printSymbols && { printSymbols }), ...(fullAdvanceClearance && { fullAdvanceClearance }),
+    topicCode: sheet.topic.code, topicTitle: sheet.topic.title, ...(rowFit && { rowFit }), ...(printSymbols && { printSymbols }), ...(fullAdvanceClearance && { fullAdvanceClearance }), ...(compactReview && { compactReview }),
     ...((printedFrontPage !== undefined || template.leftAnchored) && { leftAnchored: true as const }), size: { ...PAPER },
     regions: [
       region("heading", "heading", headingRect, [text(head.code, sheet.topic.code, ROLE.unitCode, "left"), ...titleInk]),

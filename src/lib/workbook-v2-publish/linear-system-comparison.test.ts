@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
 import { readV2Region } from "@/lib/scan-marking-v2";
 import { planBook } from "@/lib/workbook-v2/build/build-book";
+import { checkLevel } from "@/lib/workbook-v2/checks/level-check";
 import { SYSTEM_COMPARISON } from "@/lib/workbook-v2/contract";
 import { linearSystem } from "@/lib/workbook-v2/shapes/linear-system";
 
@@ -17,6 +18,7 @@ const rows = [
 it("draws one comparison with six separately marked answers", () => {
   const side = {
     template: SYSTEM_COMPARISON,
+    fullAdvanceClearance: true,
     instruction: "Solve the original system (A), then the changed system (B).",
     rows: [{ id: "compare", shape: linearSystem.id, items: 1, limits: { systems: [equations], guide } }],
   };
@@ -28,6 +30,7 @@ it("draws one comparison with six separately marked answers", () => {
       sheets: [{ sheetId: "comparison-sheet", attempt: 1, qr: { front: "comparison-front", back: "comparison-back" } }] },
   });
   if (!plan.ok) throw new Error(plan.problems.join("\n"));
+  expect(checkLevel({ ...plan.source, pages: plan.pages, items: plan.items, book: "part" })).toEqual([]);
   const page = plan.pages[0];
   const boxes = page.regions.filter(region => region.role === "answer");
   const expected = ["-3 1/2", "2 1/2", "1", "-2 6/11", "2 9/11", "4/11"];
