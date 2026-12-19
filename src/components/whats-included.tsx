@@ -160,7 +160,7 @@ export function WhatsIncluded() {
       <NavBar brand={BRAND} home="/" links={LINKS} cta={<StartLink className="btn sm" src="included-nav">Free assessment</StartLink>} />
       <div className="frame">
         <main id="main" className="wi">
-          <Rise className="wi-hero">
+          <div className="wi-hero rise-on-load">
             <Eyebrow>What&apos;s included</Eyebrow>
             <h1>Everything your child gets, in the order it happens.</h1>
             <p className="lead">A free assessment, a workbook made for your child, and help when they get stuck. Then each new workbook is built from everything that came before.</p>
@@ -168,7 +168,7 @@ export function WhatsIncluded() {
               <StartLink src="included-hero">{START_LABEL}</StartLink>
               <Link className="btn ghost" href="/sample-report">See a sample report</Link>
             </div>
-          </Rise>
+          </div>
 
           <Section className="wi-row" aria-labelledby="wiAs">
             <StepHead id="wiAs" eyebrow="Free assessment" title="It starts with a free assessment." lead="Your child takes a short test online, on a laptop or tablet. Then you get a report: the level your child works at, and the skills to work on next.">

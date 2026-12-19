@@ -73,6 +73,10 @@ sup a{text-decoration:none;color:var(--sky);font-weight:600}
 
 .js .rise{opacity:0;transform:translateY(18px);transition:opacity .7s var(--ease), transform .8s var(--ease);transition-delay:var(--d,0s)}
 .js .rise.is-in{opacity:1;transform:none}
+/* First-screen headings can start the same entrance before hydration. */
+.js .rise-on-load{animation:riseFade .7s var(--ease),riseMove .8s var(--ease)}
+@keyframes riseFade{from{opacity:0}}
+@keyframes riseMove{from{transform:translateY(18px)}}
 
 .tiles{display:grid;grid-template-columns:repeat(var(--c,6), 1fr);border-top:1px solid var(--line);border-left:1px solid var(--line)}
 .tiles i{aspect-ratio:1;border-right:1px solid var(--line);border-bottom:1px solid var(--line);transition:background .5s var(--ease)}

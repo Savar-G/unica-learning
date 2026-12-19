@@ -14,6 +14,8 @@ The production build at `741305a0a` served the same homepage to Chrome and visit
 | /curriculum | Desktop | 99 | 100 | 96 | 66 | 100 |
 | /start | Mobile | 90 | 100 | 96 | 66 | 100 |
 | /start | Desktop | 100 | 100 | 96 | 66 | 100 |
+| /start/test | Mobile | 89 | 96 | 96 | 66 | 100 |
+| /start/test | Desktop | 100 | 96 | 96 | 66 | 100 |
 
 The main navigation, Learn links and assessment signup path on [Unica Learning](https://unicalearning.com/) determined the seven key pages. Pricing and FAQ also have homepage anchors. The scope ends at signed-out form validation.
 
@@ -26,6 +28,7 @@ The main navigation, Learn links and assessment signup path on [Unica Learning](
 | /math-assessment | 100, 100, 99 | 100 | 100, 100, 100 | 100 |
 | /sample-report | 100, 100, 100 | 100 | 100, 100, 100 | 100 |
 | /start | 96, 95, 95 | 95 | 100, 100, 100 | 100 |
+| /start/test | 90, 90, 90 | 90 | 100, 100, 100 | 100 |
 
 ## Method
 
@@ -40,3 +43,9 @@ Install the isolated test runner with `npm install --prefix scripts/perf --no-sa
 The lockfile pins Next.js 16.5.2 and React 19.3.1. The bundled [production checklist](https://nextjs.org/docs/app/guides/production-checklist) recommends static rendering, route-level splitting and testing with next start. The homepage already uses [self-hosted fonts](https://nextjs.org/docs/app/api-reference/components/font) and an [eager hero image](https://nextjs.org/docs/app/api-reference/components/image). [Vercel image optimization](https://vercel.com/docs/image-optimization) uses the configured formats and widths. Keep the original workbook pixels and preserve caching of shared stylesheets.
 
 The homepage render-blocking audit estimated a 600 ms saving on the first run, but both medians are already 100. On Curriculum, the lead paragraph waits for hydration and an intersection observer before its entrance starts. Mobile median LCP was 3.62 s. On What's Included the desktop heading had the same dependency. Mobile reported a workbook face below the fold as LCP in all three runs, with 6.16 s median LCP and 2.37 MB transferred. Inspect the initial layout and competing requests on this page.
+
+## Experiments
+
+1. Started the two above-the-fold marketing entrances in CSS with the original 18 px movement, easing, 700 ms fade and 800 ms translation. Kept after 14 screenshots and both walkthroughs passed. Curriculum scored 90/100 and What's Included 79/92. Chrome's median observed LCP for the Curriculum lead fell from 1,149 to 957 ms and for the desktop What's Included heading from 1,214 to 1,068 ms. The simulated Curriculum mobile LCP stayed at 3.62 s.
+
+PageSpeed revealed that the deployed /start redirects to /start/test. The default local server shows the earlier signup form. A second loopback server with `ASSESSMENT_V2_ENABLED=on` and `PLACEMENT_URL=http://127.0.0.1:3198` covers the deployed flow. Its extra baseline was recorded and rechecked before touching assessment code, after the unrelated marketing entrance change. It checks name and grade selection, the rules screen and retaining input on Back without creating an attempt.
