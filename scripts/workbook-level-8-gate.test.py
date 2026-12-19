@@ -82,6 +82,12 @@ class RulingTests(unittest.TestCase):
         self.assertTrue(gate.progression(map(Fraction, [9, 2, 4, 6, 13])))
         self.assertFalse(gate.progression(map(Fraction, [9, 2, 7, 6, 13])))
 
+    def test_first_operand_uses_the_fraction_that_is_printed(self):
+        prompt = "x/7 + 5 = −2, x = □"
+        self.assertEqual(gate.starter(prompt, gate.quantities(prompt), "eq.linear-exact"), "x/7")
+        prompt = "x/5 = 8, x = □"
+        self.assertEqual(gate.starter(prompt, gate.quantities(prompt), "eq.linear-exact"), "x/5")
+
     def test_polynomial_duplicate_key_ignores_term_order_and_letter_names(self):
         first = item("4 x^2 − 49 = □", shape="poly.factor-quadratic")
         first["question"] = {"polynomial": "4x^2-49"}

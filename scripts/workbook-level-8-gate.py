@@ -130,7 +130,7 @@ def starter(text, numbers, shape=None):
     if group:
         return re.sub(r"\s+", "", group[1].replace("−", "-"))
     if shape and shape.startswith(("alg.", "eq.", "poly.", "system.")):
-        term = re.match(r"^([−+-]?\s*(?:\d+(?:[/⁄]\d+)?\s*)?(?:[a-z](?:\^\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?)+)(?![a-z])", text)
+        term = re.match(r"^([−+-]?\s*(?:\d+(?:[/⁄]\d+)?\s*)?(?:[a-z](?:\^\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹]+)?)+(?:[/⁄]\d+)?)(?![a-z])", text)
         if term:
             return re.sub(r"\s+", "", term[1].replace("−", "-"))
     return str(numbers[0][1]) if numbers else None
@@ -264,8 +264,16 @@ def story_template(item):
         return item["shape"], "total distance from a route marker" if question.get("markerDistance") else "given total distance"
     if item["shape"] == "word.one-equation":
         operation, change = question.get("operation"), question.get("change", 0)
-        return item["shape"], (f"{operation} then adjust" if operation and change else
-                               operation or ("add" if change >= 0 else "subtract"))
+        return item["shape"], (question.get("presentation") or (f"{operation} then adjust" if operation and change else
+                               operation or ("add" if change >= 0 else "subtract")))
+    if item["shape"] == "word.expression":
+        return item["shape"], question.get("presentation") or "given relative to the previous group"
+    if item["shape"] == "word.sentence-equation":
+        sentence = question.get("sentence") or item["prompt"]
+        form = "literal equation" if sentence.startswith("Solve ") else (
+            "multiply then adjust" if sentence.startswith("Multiply ") else
+            "adjust first then multiply" if sentence.startswith(("Add ", "Subtract ")) else "the number on both sides")
+        return item["shape"], form
     if item["shape"] == "story":
         return (item["shape"], str(question.get("phrasing", "")))
     if item["shape"] in {"word.polynomial-measure", "word.factored-measure"} and question.get("presentation"):

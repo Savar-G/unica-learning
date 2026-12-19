@@ -20,6 +20,12 @@ function parse(sentence: string): Form | null {
     const [, multiplier, direction, amount, total] = short;
     return { left: [Number(multiplier), signOf(direction, amount)], right: [0, Number(total)] };
   }
+  const before = /^(Add ([1-9]\d?) to|Subtract ([1-9]\d?) from) a number, then multiply by ([2-9])\. The result is (-?[1-9]\d?|0)\. What is the number\?$/.exec(sentence);
+  if (before) {
+    const [, , added, subtracted, multiplier, total] = before;
+    const coefficient = Number(multiplier);
+    return { left: [coefficient, coefficient * (Number(added || 0) - Number(subtracted || 0))], right: [0, Number(total)] };
+  }
   const both = /^([2-9]) times a number (plus|minus) ([1-9]\d?) equals ([2-9]) times the same number (plus|minus) ([1-9]\d?)\. What is the number\?$/.exec(sentence);
   if (!both) return null;
   const [, a, aSign, aOffset, b, bSign, bOffset] = both;

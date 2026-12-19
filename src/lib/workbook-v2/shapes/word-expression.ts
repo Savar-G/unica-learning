@@ -4,8 +4,8 @@ import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
 type Changes = [number] | [number, number];
-interface Question { changes: Changes }
-interface Limits { changes: Changes[] }
+interface Question { changes: Changes; presentation?: "reverse-first" }
+interface Limits { changes: (Changes | Question)[] }
 
 const magnitudeFits = (delta: number) => Number.isInteger(delta) && Math.abs(delta) >= 2 && Math.abs(delta) <= 20;
 function readChanges(raw: unknown): Changes | null {
@@ -24,8 +24,10 @@ function comparison(place: string, previous: string, delta: number): string {
   return `The ${place} box holds ${Math.abs(delta)} ${delta > 0 ? "more" : "fewer"} cards than the ${previous} box.`;
 }
 
-function face({ changes: [first, second] }: Question): StoryFace {
-  const firstLine = comparison("blue", "red", first);
+function face({ changes: [first, second], presentation }: Question): StoryFace {
+  const firstLine = presentation === "reverse-first"
+    ? `It has ${Math.abs(first)} ${first > 0 ? "fewer" : "more"} cards than the blue box.`
+    : comparison("blue", "red", first);
   const rest = second === undefined ? "" : " " + comparison("green", "blue", second);
   const target = second === undefined ? "blue" : "green";
   const prose = `The red box holds x cards. ${firstLine}${rest} Write the number of cards in the ${target} box as an expression in x.`;
@@ -33,19 +35,22 @@ function face({ changes: [first, second] }: Question): StoryFace {
 }
 
 const printed = /^The red box holds x cards\. The blue box holds ([1-9]\d?) (more|fewer) cards than the red box\.(?: The green box holds ([1-9]\d?) (more|fewer) cards than the blue box\.)? Write the number of cards in the (blue|green) box as an expression in x\.□$/;
+const printedReverse = /^The red box holds x cards\. It has ([1-9]\d?) (more|fewer) cards than the blue box\.(?: The green box holds ([1-9]\d?) (more|fewer) cards than the blue box\.)? Write the number of cards in the (blue|green) box as an expression in x\.□$/;
 
 function solveAgain(rows: readonly string[]) {
-  const match = rows.length === 1 ? printed.exec(rows[0]) : null;
+  if (rows.length !== 1) return null;
+  const reversed = printedReverse.exec(rows[0]);
+  const match = reversed ?? printed.exec(rows[0]);
   if (!match) return null;
   const [, a, comparisonA, b, comparisonB, target] = match;
   if (Boolean(b) !== (target === "green")) return null;
-  const first = comparisonA === "more" ? Number(a) : -Number(a);
+  const first = Number(a) * (comparisonA === "more" ? 1 : -1) * (reversed ? -1 : 1);
   const second = comparisonB === "more" ? Number(b) : -Number(b);
   const changes = readChanges(b === undefined ? [first] : [first, second]);
   if (!changes) return null;
-  const arithmetic = `x ${comparisonA === "more" ? "+" : "-"} ${a}` + (b === undefined ? "" : ` ${comparisonB === "more" ? "+" : "-"} ${b}`);
+  const arithmetic = `x ${first > 0 ? "+" : "-"} ${a}` + (b === undefined ? "" : ` ${comparisonB === "more" ? "+" : "-"} ${b}`);
   const value = collectedFromPrint(arithmetic);
-  return value === null ? null : { question: { changes }, answer: key(value) };
+  return value === null ? null : { question: { changes, ...(reversed && { presentation: "reverse-first" }) }, answer: key(value) };
 }
 
 export const wordExpression: Shape<Limits, Question> = {
@@ -59,22 +64,24 @@ export const wordExpression: Shape<Limits, Question> = {
     if (!Array.isArray(raw.changes) || raw.changes.length < 1 || raw.changes.length > 100) {
       return { ok: false, problem: "changes must list 1 to 100 different comparisons" };
     }
-    const changes: Changes[] = [];
+    const changes: Limits["changes"] = [];
     const seen = new Set<string>();
     for (const entry of raw.changes) {
-      const read = readChanges(entry);
+      const reversed = isRecord(entry) && entry.presentation === "reverse-first" && Object.keys(entry).length === 2;
+      const read = readChanges(reversed ? entry.changes : entry);
       if (!read || seen.has(read.join(","))) return { ok: false, problem: "use distinct changes of magnitude 2 to 20, with opposite signs in a chain" };
-      changes.push(read);
+      changes.push(reversed ? { changes: read, presentation: "reverse-first" } : read);
       seen.add(read.join(","));
     }
     return { ok: true, limits: { changes } };
   },
   ...smallSpace<Limits, Question>({
-    list: ({ changes }) => changes.map(change => ({ changes: change })),
+    list: ({ changes }) => changes.map(change => Array.isArray(change) ? ({ changes: change }) : change),
     item: question => ({ question, answer: answer(question) }),
     difficulty: ({ changes }) => changes.length,
     width: question => answer(question).parts[0].value.length,
   }),
+  identity: ({ changes }) => ({ changes }),
   answer,
   face,
   solveAgain,
