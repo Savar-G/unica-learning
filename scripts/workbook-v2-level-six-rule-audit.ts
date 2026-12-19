@@ -3,12 +3,12 @@ import { readFileSync } from "node:fs";
 import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
 import { setItems } from "@/lib/workbook-v2/bank/set-questions";
 import { planPages } from "@/lib/workbook-v2/build/build-book";
-import { auditLevelSix, type PrintedFace } from "@/lib/workbook-v2/checks/level-six-rules";
+import { auditLevelSix, blockingLevelSixHits, type LevelSixReview, type PrintedFace } from "@/lib/workbook-v2/checks/level-six-rules";
 import { levelSixPages } from "@/lib/workbook-v2/layout/level-six-pages";
 import { bindSheet } from "@/lib/workbook-v2/themes/sheets";
 import { SHAPES } from "@/lib/workbook-v2/shapes";
 
-const [bank, pdfFacts, region, ladderFile] = process.argv.slice(2);
+const [bank, pdfFacts, region, ladderFile, reviewFile] = process.argv.slice(2);
 assert(region === "CA" || region === "US");
 const admitted = validateSnapshot(JSON.parse(readFileSync(bank, "utf8")));
 if (!admitted.ok) throw new Error(admitted.problems.join("\n"));
@@ -32,10 +32,15 @@ assert.equal(plan.pages.length, 400);
 const faces = plan.pages.map(model => {
   assert.equal(printed[model.page - 1].page, model.page);
   assert(ladder.has(model.page));
+  const example = sheets.find(({ sheet }) => sheet.id === model.sheetId)?.sheet[model.side].authoredExample;
+  const solution = example?.placeName ? `${example.placeName.decimal} → ${example.placeName.name}` : example?.equation;
   return { model, items: items.filter(item => item.sheetId === model.sheetId && item.side === model.side),
     printed: printed[model.page - 1], ladder: ladder.get(model.page),
-    solution: snapshot.sheets.get(model.sheetId)?.[model.side].authoredExample?.equation };
+    solution };
 });
 const result = auditLevelSix(faces, region);
-console.log(JSON.stringify({ region, canonicalHash: admitted.hash, faces: faces.length, items: items.length, ...result }, null, 2));
-process.exitCode = result.hits.length ? 1 : 0;
+const reviews: LevelSixReview[] = reviewFile === undefined ? [] : JSON.parse(readFileSync(reviewFile, "utf8"));
+const blocking = blockingLevelSixHits(result.hits, reviews);
+console.log(JSON.stringify({ region, canonicalHash: admitted.hash, faces: faces.length, items: items.length, ...result,
+  blocking, reviews: reviews.filter(review => review.region === region) }, null, 2));
+process.exitCode = blocking.length ? 1 : 0;

@@ -9,6 +9,7 @@ import { WORKSHEET_MATH_GAP, worksheetMathText, worksheetMathWidth } from "./wor
 type Equation = Pick<BookItem, "face" | "answer" | "number">;
 type PromptAtom = Exclude<FractionAtom, { kind: "blank" }>;
 const CLEAR = 3.5;
+export const STACKED_WORKING_EQUALS_GAP = 6;
 const FORMULA_ATOMS = /(?:\d+ )?\d+\/\d+|\d+(?:\.\d+)?|\. Work out\b|, (?:x|value)$|[^\s]/gu;
 const FRACTION = /^(?:(\d+) )?(\d+)\/(\d+)$/;
 
@@ -42,7 +43,7 @@ export function workingAnswerX(place: TokenPlace, item: Equation): number | null
   const terms = promptAtoms(item);
   if (!terms?.length || !place.stackedWorking) return null;
   const end = place.slot.x + place.slot.w - WORKSHEET_MATH_GAP - place.stackedWorking.w;
-  const edge = promptStart(place.slot, item.number) + promptWidth(terms) + WORKSHEET_MATH_GAP + join;
+  const edge = promptStart(place.slot, item.number) + promptWidth(terms) + STACKED_WORKING_EQUALS_GAP + join;
   return Math.min(edge, end);
 }
 
@@ -53,7 +54,7 @@ export function stackedWorkingEquation(place: TokenPlace, item: Equation, x: num
   const { slot } = place;
   const start = promptStart(slot, item.number);
   const width = promptWidth(terms);
-  if (start + width + WORKSHEET_MATH_GAP + join > x + 0.01) return null;
+  if (start + width + STACKED_WORKING_EQUALS_GAP + join > x + 0.01) return null;
   const answer = rect(x, slot.y + CLEAR, box.w, box.h);
   const reach = rect(x - WORKSHEET_MATH_GAP, slot.y, box.w + 2 * WORKSHEET_MATH_GAP, box.h + 2 * CLEAR);
   const workTop = reach.y + reach.h;

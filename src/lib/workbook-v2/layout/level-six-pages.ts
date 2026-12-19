@@ -1,14 +1,26 @@
-import { isWorkingMath, WORKING_MIXED, type BookItem } from "../contract";
+import { isWorkingMath, WORKING_MATH, WORKING_MIXED, type BookItem } from "../contract";
+import { expressionFace } from "../shapes/fraction";
+import { decimalPlaceName } from "../shapes/expression-shapes";
+import { TEMPLATES } from "./templates";
 import type { PlannedSheet } from "./build-pages";
 import { referenceAlignedSheets } from "./reference-label-gap";
 import { rewriteTerms } from "./fraction-rewrite-place";
 import { workingAnswerBox } from "./stacked-working";
+import { worksheetMinus } from "./worksheet-math-ink";
+
+function withTrueMinus(item: BookItem): BookItem {
+  const { face } = item;
+  if (face.kind === "column" && face.sign === "-") return { ...item, face: { ...face, sign: "−" } };
+  if (face.kind !== "equation") return item;
+  const tokens = face.tokens.map(token => "text" in token ? { ...token, text: worksheetMinus(token.text) } : token);
+  return { ...item, face: { ...face, tokens } };
+}
 
 const GROUP_DIRECTIONS: Readonly<Record<string, string>> = {
   "frac.to-mixed": "Write a mixed or whole number",
   "frac.to-improper": "Write an improper fraction",
   "frac.reduce": "Simplify",
-  "frac.reduce-once": "Reduce once",
+  "frac.reduce-once": "Divide top and bottom by one common factor",
   "mul.column-two-digit": "Multiply",
   "decimal.to-fraction": "Write a fraction or mixed number",
   "decimal.place-name": "Name the last digit’s place",
@@ -31,18 +43,22 @@ function groupInstruction(items: readonly BookItem[], split: boolean): string | 
     else groups.push({ first: number, last: number, direction });
   }
   return groups.length === 1 ? groups[0].direction + "." : groups.map(({ first, last, direction }) =>
-    (first === last ? String(first) : first + "–" + last) + " " + direction.toLowerCase() + ".").join(" ");
+    (first === last ? String(first) : first + "–" + last) + " " +
+    (direction === GROUP_DIRECTIONS["frac.reduce-once"] ? "divide top and bottom once" : direction[0].toLowerCase() + direction.slice(1)) + ".").join(" ");
 }
 
-function workingInstruction(original: string, topic: string, items: readonly BookItem[]): string {
-  if (topic === "6-18") {
-    if (original === "Find the missing value. Check it in the equation.") return "Find x. Check it in the equation.";
-    if (original === "Substitute the value. Write the common value.") return "Use the given x. Write the value of both sides.";
+function workingInstruction(original: string, items: readonly BookItem[]): string {
+  if (items.length > 0 && items.every(item => item.shape === "eq.fraction-inverse")) {
+    const given = items.filter(item => item.face.kind === "equation" &&
+      item.face.tokens.some(token => "text" in token && token.text.includes("Work out")));
+    if (given.length === items.length) return "Put in the given x. Work out the value.";
+    if (given.length > 0) return "Find each missing value.";
+    return "Find x. Check it in the equation.";
   }
-  if (original === "Follow the direction for each group." && items.length > 0 && items.every(item => item.shape === "decimal.from-fraction")) {
-    return "Calculate. Write each answer as a decimal.";
+  if (items.length > 0 && items.every(item => item.shape === "decimal.from-fraction")) {
+    return "Write each answer as a decimal.";
   }
-  return groupInstruction(items, original === "Follow the direction for each group.") ?? original;
+  return groupInstruction(items, original === "Follow the direction for each group." || original === "Convert or simplify as shown.") ?? original;
 }
 
 export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
@@ -50,23 +66,43 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
     const { sheet, items } = entry;
     const face = (side: "front" | "back") => {
       const planned = sheet[side];
-      const onSide = items.filter(item => item.side === side);
-      const instruction = workingInstruction(planned.instruction, sheet.topic.code, onSide);
-      const { id } = planned.template;
+      const own = items.filter(item => item.side === side);
+      const inlineDecimals = own.some(item => item.shape === "decimal.stack") && own.some(item => item.shape === "decimal.from-fraction") &&
+        own.every(item => item.shape === "decimal.stack" || item.shape === "decimal.from-fraction");
+      const onSide = own.map(item => {
+        if (item.shape === "decimal.place-name") {
+          return { ...item, face: expressionFace((item.question as { expression: string }).expression) };
+        }
+        if (inlineDecimals && item.face.kind === "column") {
+          return withTrueMinus({ ...item, face: expressionFace(`${item.face.top} ${item.face.sign} ${item.face.bottom}`) });
+        }
+        return withTrueMinus(item);
+      });
+      const base = inlineDecimals ? { ...TEMPLATES.get(WORKING_MATH)!, leftAnchored: true as const } : planned.template;
+      const { id } = base;
+      const instruction = workingInstruction(planned.instruction, onSide);
       const namePlace = onSide.some(item => item.shape === "decimal.place-name");
-      const stacked = (isWorkingMath(id) || id === WORKING_MIXED) && !namePlace;
+      const stacked = isWorkingMath(id) || id === WORKING_MIXED;
       const kinds = new Set(onSide.map(item => item.face.kind === "column" ? "column"
         : rewriteTerms(item.face)?.length === 3 ? "rewrite" : "equation"));
-      const balance = !planned.note && (stacked && id === WORKING_MIXED && kinds.size > 1
-        || isWorkingMath(id) && namePlace && onSide.some(item => item.shape !== "decimal.place-name"));
+      const balance = !planned.note && (id === WORKING_MIXED && kinds.size > 1 || namePlace || inlineDecimals);
       const template = {
-        ...planned.template,
+        ...base,
         preserveTitleGap: true as const,
         ...(stacked && { stackedWorking: workingAnswerBox(onSide.filter(item => item.face.kind === "equation" && item.answer.parts.length === 1)) }),
         ...(balance && { equalWorkingGaps: true as const }),
       };
-      return { ...planned, instruction, template, ...(balance && { rowFit: "balanced" as const }) };
+      const { authoredExample } = planned;
+      const decimal = authoredExample?.equation.split(" = ")[0];
+      const placeName = namePlace && decimal ? decimalPlaceName.solveAgain([`${decimal}=□`])?.answer.parts[0].value : undefined;
+      const example = authoredExample && {
+        ...authoredExample, bottomClearance: true as const, trueMinus: true as const,
+        ...(decimal && placeName && { placeName: { decimal, name: placeName } }),
+      };
+      return { plan: { ...planned, instruction, template, ...(example && { authoredExample: example }),
+        ...(balance && { rowFit: "balanced" as const }) }, items: onSide };
     };
-    return { ...entry, sheet: { ...sheet, front: face("front"), back: face("back") } };
+    const front = face("front"), back = face("back");
+    return { ...entry, items: [...front.items, ...back.items], sheet: { ...sheet, front: front.plan, back: back.plan } };
   });
 }

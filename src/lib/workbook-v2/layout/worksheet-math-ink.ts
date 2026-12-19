@@ -2,6 +2,7 @@ import { PRINT_RULES, type Ink, type Rect } from "../contract";
 import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
 
 export const WORKSHEET_MATH_GAP = 4;
+export const LEVEL_SIX_EQUALS_CLEARANCE = 4.8;
 export const WORKSHEET_MATH_ROW_BASELINE = 5;
 export const REFERENCE_LABEL_GAP = { equation: 4.33, stackedRewrite: 6.44, tolerance: 0.05 } as const;
 const role = PRINTED_ROLES.tokens;
@@ -18,6 +19,9 @@ export const equalsBoxGap = (sourceLayout = false): number => WORKSHEET_EQUALS_B
 
 export const worksheetAnswerGap = (last: string, sourceLayout = false): number =>
   last.endsWith("=") ? equalsBoxGap(sourceLayout) : WORKSHEET_MATH_GAP;
+
+export const worksheetMinus = (text: string): string =>
+  text.replace(/^-|(?<=\s)-(?=\s)|(?<=[\d)x])-(?=[\d(x])/g, "−");
 
 export function worksheetMathInkRect(mark: Ink): Rect {
   if (mark.kind === "text" && mark.role === role && mark.align === "left" &&

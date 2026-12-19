@@ -20,3 +20,5 @@ R3 uses 60 for common and answer denominators and at most three decimal places. 
 The adjacent-sheet check compares topic-local peaks across both faces. A jump must at least double and increase by at least 20 for common or answer denominators, by 1 for the largest operand, or by 2 for decimal places. The baseline change from 9 to 60 at p103 exceeds this threshold. Story references, context ranges, and Solution fit still include machine signals that need review.
 
 R4 permits nested LCM inputs on the two explicit teaching faces of 6-4 sheet 1. The ladder rows are p61 and p62. R1 applies on both faces. From p63 onward, removing any listed input must change the LCM.
+
+The audit lists the ladder rows that explicitly teach shared denominators. A final optional JSON argument documents residual close pairs and denominator majorities after re-selection. Each entry gives the region, page, code and reason. The report retains those findings for review, and every other finding must pass.

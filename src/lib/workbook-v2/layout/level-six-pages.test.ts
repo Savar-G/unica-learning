@@ -9,6 +9,7 @@ import { WORKING_MATH } from "../contract";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 import { WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
+import { STACKED_WORKING_EQUALS_GAP } from "./stacked-working";
 
 const side = (id: string, shape: string, limits: unknown, instruction: string) => ({
   template: WORKING_MATH, instruction,
@@ -93,10 +94,10 @@ describe("Level 6 print layout", () => {
     expect(answerGapProblems(placed)).toEqual([]);
     const first = placed.texts.find(text => text.region.role === "question" && text.drawn.text === "=" &&
       text.ink === text.region.ink.at(-1) && text.page.regions.some(region => region.role === "answer" &&
-        region.item === text.region.item && Math.abs(region.rect.x - text.drawn.end.x - WORKSHEET_MATH_GAP) < 0.01))!;
+        region.item === text.region.item && Math.abs(region.rect.x - text.drawn.end.x - STACKED_WORKING_EQUALS_GAP) < 0.01))!;
     expect(first).toBeDefined();
-    const short = { ...first, drawn: { ...first.drawn, end: { ...first.drawn.end, x: first.drawn.end.x + 1 } } };
+    const short = { ...first, drawn: { ...first.drawn, end: { ...first.drawn.end, x: first.drawn.end.x + 3 } } };
     const broken = { ...placed, texts: placed.texts.map(text => text === first ? short : text) };
-    expect(answerGapProblems(broken)).toEqual([{ page: first.page, region: first.region, gap: expect.closeTo(3) }]);
+    expect(answerGapProblems(broken)).toEqual([{ page: first.page, region: first.region, gap: expect.closeTo(2.5) }]);
   });
 });

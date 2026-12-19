@@ -1,5 +1,5 @@
 import type { PageModel } from "../../contract";
-import { WORKSHEET_MATH_GAP, worksheetAnswerGap } from "../../layout/worksheet-math-ink";
+import { LEVEL_SIX_EQUALS_CLEARANCE } from "../../layout/worksheet-math-ink";
 import { normalizeMath, readableFace } from "./numbers";
 import type { Bounds, PrintedFace, Region, Report, RuleFace } from "./types";
 
@@ -29,7 +29,7 @@ export function printedAnswerGaps(model: PageModel, printed: PrintedFace) {
       equals.baseline >= line.bounds[1] && equals.baseline <= line.bounds[3] && /[\d\p{L}]/u.test(line.text))) return [];
     const label = labels.filter(row => row.x < equals.x && Math.abs(row.y - equals.baseline) < 23)
       .sort((a, b) => b.x - a.x)[0];
-    const minimum = model.stackedWorking ? WORKSHEET_MATH_GAP : worksheetAnswerGap("=");
+    const minimum = LEVEL_SIX_EQUALS_CLEARANCE;
     const gap = left - box.stroke / 2 - equals.advanceRight;
     return [{ question: label?.number, gap, minimum, centerGap: left - equals.advanceRight }];
   });

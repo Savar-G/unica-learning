@@ -63,7 +63,9 @@ export function questionRows(regions: readonly Region[], face: Face, template?: 
       label.kind === "text" && Math.abs(leftToRight[i].x - label.rect.x) <= EPSILON &&
       bottom(label.rect) < leftToRight[i].y ? [label.text + BLANK] : [])];
   }
-  if (ink.some((mark) => mark.kind === "fill") && rewriteTerms(face)) return readStackedRewrites(ink, blanks) ?? readStackedRewrites(ink, blanks, true) ?? [];
+  if (ink.some((mark) => mark.kind === "fill") && rewriteTerms(face)) {
+    return readStackedRewrites(ink, blanks) ?? readStackedRewrites(ink, blanks, true) ?? readStackedRewrites(ink, blanks, false, true) ?? [];
+  }
   const mathLabel = regions.some(region => region.role === "label" &&
     region.ink.some(mark => mark.kind === "text" && mark.role === FRACTION_GLYPH_ROLE));
   if (face.kind === "equation" && mathLabel && ink.some(mark => mark.kind === "fill")) {

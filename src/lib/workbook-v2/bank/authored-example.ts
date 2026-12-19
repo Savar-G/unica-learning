@@ -6,6 +6,9 @@ import type { FieldReader } from "./fields";
 export interface AuthoredExample {
   equation: string;
   explanation: string;
+  placeName?: { decimal: string; name: string };
+  bottomClearance?: true;
+  trueMinus?: true;
   storyPrompt?: readonly FlowToken[];
   bracketDivision?: { dividend: string; divisor: string; result: string; lines: readonly string[] };
   barModel?: { parts: readonly string[]; total: string };

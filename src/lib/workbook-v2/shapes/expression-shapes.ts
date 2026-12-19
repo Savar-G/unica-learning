@@ -95,8 +95,8 @@ function expressionShape(family: ExpressionFamily): Shape<Limits, Question> {
     face: q => expressionFace(prompt(q.expression)),
     solveAgain(rows) {
       const row = expressionOf(rows);
-      if (!row || !row.startsWith(prefix)) return null;
-      const expression = row.slice(prefix.length).replaceAll("⁄", "/").replaceAll("−", "-");
+      if (!row || (family !== "place-name" && !row.startsWith(prefix))) return null;
+      const expression = (row.startsWith(prefix) ? row.slice(prefix.length) : row).replaceAll("⁄", "/").replaceAll("−", "-");
       if (!printedExpressionFits(family, expression)) return null;
       if (family === "place-name") {
         const name = expression.at(-2) === "." ? "tenths" : expression.at(-3) === "." ? "hundredths" : "thousandths";

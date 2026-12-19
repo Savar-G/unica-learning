@@ -15,6 +15,7 @@ import { renderingProblems } from "./rendering";
 import { referenceFactGutterProblem } from "./reference-fact-gutter";
 import { placeTexts } from "./texts";
 import { titleInstructionGaps } from "./title-instruction-gap";
+import { levelSixPrintProblems } from "./level-six-layout";
 import { EPSILON } from "./rects";
 
 const PAGES_A_FOLD = 4;
@@ -74,6 +75,7 @@ export function checkLayout({ pages, items, drawn, wholeBook, compactAnswerClear
     if (problem) tell("fit", pagePlace(one.page, tailOf(one.region.id)), `the notation "${one.drawn.text}" of ${regionName(one.region)} ${problem}`);
   }
   for (const page of pages) {
+    for (const problem of levelSixPrintProblems(page, items, placed)) tell("page-rule", pagePlace(page), problem);
     for (const problem of checkPage(page, items)) tell("page-rule", named(problem, page), withoutPage(problem));
     const gutter = page.sourceLayout ? referenceFactGutterProblem(page) : undefined;
     if (gutter) tell("page-rule", pagePlace(page), gutter);

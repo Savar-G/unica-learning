@@ -44,7 +44,7 @@ it("fails independently on defects across all eight rules", () => {
 it("subtracts the half stroke and ignores equals outside the answer row", () => {
   const printed = { page: 2, lines: [], outlines: [{ bounds: [200, 100, 250, 130] as [number, number, number, number], stroke: 1 }],
     equals: [{ x: 186, baseline: 113, advanceRight: 195.5 }, { x: 186, baseline: 150, advanceRight: 196 }] };
-  expect(printedAnswerGaps(model, printed)).toEqual([{ gap: 4, centerGap: 4.5, minimum: 4, question: undefined }]);
+  expect(printedAnswerGaps(model, printed)).toEqual([{ gap: 4, centerGap: 4.5, minimum: 4.8, question: undefined }]);
 });
 
 it("enforces 60 and simplified answers, using only a relevant ladder conversion exception", () => {

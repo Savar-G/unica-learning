@@ -166,7 +166,7 @@ function rowPlan(
   }
   const template = practiceTemplate(page.template);
   const instructionBottom = extent(measured).bottom;
-  let first = exampleRowTop ?? instructionBottom + ROW_FIT.headerGap;
+  let first = exampleRowTop ?? instructionBottom + (page.preserveTitleGap ? 12 : ROW_FIT.headerGap);
   const referenceBrackets = page.leftAnchored && template === DIVISION_REVIEW.template;
   if (template === DIVISION_REVIEW.template) {
     const quotients = rows[0].groups.flat().filter(region => region.role === "reach" && region.part === "quotient");

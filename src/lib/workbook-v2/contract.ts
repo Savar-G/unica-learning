@@ -400,5 +400,5 @@ export interface ScanLayoutId {
 }
 
 // External (Typst / bundled fonts): Typst silently renders missing glyphs as empty .notdef boxes with no warning, so allowlist printable characters.
-const PRINTABLE = /^[ -~×÷·–‘’“”°½¼¾①②←→]*$/;
+const PRINTABLE = /^[ -~×÷·−–‘’“”°½¼¾①②←→]*$/;
 export const isPrintable = (text: string): boolean => PRINTABLE.test(text);

@@ -160,7 +160,9 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
     if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
     return place;
   }) : shaped;
-  const places = storyPlaces(template.sourceLayout ? aligned.map(sourcePlace) : aligned, faces);
+  const placed = template.sourceLayout ? aligned.map(sourcePlace) : aligned;
+  const places = storyPlaces(template.preserveTitleGap ? placed.map(place =>
+    "rewrite" in place ? { ...place, levelSixClearance: true as const } : place) : placed, faces);
   const used = places.slice(0, count);
   if (!note || used.length === 0) return { places, note: null };
   const rows = [...new Set(used.map((p) => p.slot.y))].sort((a, b) => a - b);

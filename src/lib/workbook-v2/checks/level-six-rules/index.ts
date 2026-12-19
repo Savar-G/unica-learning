@@ -7,8 +7,22 @@ import type { Region, Report, RuleFace, RuleHit } from "./types";
 
 export type { PrintedFace, RuleFace, RuleHit } from "./types";
 
+export interface LevelSixReview {
+  region: Region;
+  page: number;
+  code: "close-operand-pair" | "denominator-majority";
+  reason: string;
+}
+
+export function blockingLevelSixHits(hits: readonly RuleHit[], reviews: readonly LevelSixReview[] = []) {
+  return hits.filter(hit => hit.rule !== "R1" || hit.code !== "close-operand-pair" && hit.code !== "denominator-majority" ||
+    !reviews.some(review => review.region === hit.region && review.page === hit.page &&
+      review.code === hit.code && typeof review.reason === "string" && review.reason.trim() !== ""));
+}
+
 export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
   const hits: RuleHit[] = [];
+  const denominatorExemptions: { page: number; ladder: string }[] = [];
   const topics = new Map<string, RuleFace[]>();
   const at = ({ model }: RuleFace): Report => (rule, code, detail, question) => {
     hits.push({ rule, code, detail, page: model.page, topic: model.topicCode, region, ...(question === undefined ? {} : { question }) });
@@ -19,7 +33,12 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     const topic = topics.get(model.topicCode) ?? [];
     topic.push(face);
     topics.set(model.topicCode, topic);
-    checkVariety(items, report);
+    const rung = face.ladder?.split(/\bContinue\b|\bThen practise\b/i).at(-1);
+    const sharedDenominator = rung !== undefined && /\b(?:shared|same|matching|equal|like) denominators?\b/i.test(rung);
+    if (sharedDenominator && face.ladder) denominatorExemptions.push({ page: model.page, ladder: face.ladder });
+    checkVariety(items, (rule, code, detail, question) => {
+      if (code !== "denominator-majority" || !sharedDenominator) report(rule, code, detail, question);
+    });
     checkLayout(face, report);
     checkPrintedStories(face, report);
     checkInstructions(face, report);
@@ -82,6 +101,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     }));
     if (stories.length) {
       if (templates.size < 4) at(stories[0].face)("R1", "topic-story-template-count", `${templates.size} story stems in ${stories.length} problems; needs 4`);
+      if (actors.size < 3) at(stories[0].face)("R1", "topic-story-cast-count", `${actors.size} identified actors across the topic; needs 3`);
       cast.push({ topic, stories: stories.length, templates: templates.size, cast: [...actors].sort() });
     }
     for (let i = 2; i < stories.length; i++) {
@@ -112,11 +132,11 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
         !items.some(item => topicFits(topic, item))) at(face)("R2", "solution-and-practice-off-skill", "Worked sheet and practice lack the title skill");
     }
   }
-  return { hits, cast, sizeBounds };
+  return { hits, cast, sizeBounds, denominatorExemptions };
 }
 
-export function assertLevelSixRules(faces: readonly RuleFace[], region: Region): void {
-  const { hits } = auditLevelSix(faces, region);
+export function assertLevelSixRules(faces: readonly RuleFace[], region: Region, reviews: readonly LevelSixReview[] = []): void {
+  const hits = blockingLevelSixHits(auditLevelSix(faces, region).hits, reviews);
   if (hits.length) throw new Error(hits.map(hit =>
     `${hit.region} p${hit.page} ${hit.rule}/${hit.code}${hit.question ? ` Q${hit.question}` : ""} — ${hit.detail}`).join("\n"));
 }
