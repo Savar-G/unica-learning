@@ -40,7 +40,7 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
   const workGap = wideUnit ? 1 : 4;
   const place = (s: Side, i: number): StoryPlace => {
     const x = contentLeft(s);
-    const y = STORIES.top + i * (bookNarrow ? STORIES.h : STORIES.pitch);
+    const y = STORIES.top + i * (bookNarrow ? STORIES.pitch - STORY.gap : STORIES.pitch);
     const left = x + LABEL_WIDTH;
     const flow = rect(left, y + STORY.top, x + CONTENT_WIDTH - left, flowHeight);
     const { answer: A } = STORY;
