@@ -33,6 +33,13 @@ RULING_DIRECTIONS = {
     **dict.fromkeys((230, 238), "Simplify each product or power."),
     **dict.fromkeys((250, 256, 258), "Expand or divide as shown. Simplify each answer."),
 }
+MIXED_ALGEBRA_TASKS = {
+    230: {"alg.multiply-monomials", "alg.power-monomials"},
+    238: {"alg.multiply-monomials", "alg.power-monomials"},
+    250: {"alg.divide-monomials", "poly.distribute-monomial"},
+    256: {"poly.distribute-monomial", "poly.divide-monomial"},
+    258: {"alg.divide-monomials", "poly.distribute-monomial", "poly.divide-monomial"},
+}
 MIXED_STORY_TASKS = {
     "story": (r"(?:how many|find the number).*?(?:[.?]|$)", r"write (?:an|one) equation and solve"),
     "word.one-equation": (r"what is x\?",),
@@ -139,6 +146,8 @@ def skill(item):
         return item["shape"], "divide a polynomial by a monomial"
     if item["shape"] == "word.perimeter":
         return item["shape"], "sum the side lengths"
+    if item["shape"] == "system.linear" and re.search(r"[/⁄]\d", item["prompt"]):
+        return item["shape"], ("fraction expressions" if re.search(r"=[(a-z]", item["prompt"]) else "fraction totals")
     if item["shape"] == "eq.literal":
         prompt = item["prompt"].split(", x", 1)[0].split("=", 1)[0]
         form = "divide" if re.search(r"[/⁄]\d+", prompt) else "multiply" if re.match(r"\s*\d+", prompt) else "isolate"
@@ -162,7 +171,7 @@ def stem(item):
     return re.sub(r"\s+", "", NUMBER.sub("#", item["prompt"].lower().replace("−", "-")))
 
 
-def numeric_metrics(item):
+def numeric_metrics(item, *, include_answer_coefficients=True):
     prompt = item["prompt"]
     keys = item["answer"]
     digits = quantities(prompt)
@@ -181,8 +190,9 @@ def numeric_metrics(item):
     else:
         algebra = [prompt, *item["printed"]]
     coefficients = [value for line in algebra for value in algebra_coefficients(line)]
-    coefficients.extend(value for part in keys if part["kind"] == "simplified-expression"
-                        for value in algebra_coefficients(part["value"]))
+    if include_answer_coefficients:
+        coefficients.extend(value for part in keys if part["kind"] == "simplified-expression"
+                            for value in algebra_coefficients(part["value"]))
     answer_denominators = [
         int(token.replace("⁄", "/").split("/")[-1]) for part in keys if part["kind"] != "place-name"
         for token, _ in quantities(part["value"]) if "/" in token or "⁄" in token
@@ -210,10 +220,10 @@ def extrema(measures):
 
 
 def opener_comparison(items, solution):
-    observed = extrema([numeric_metrics(item) for item in items])
+    observed = extrema([numeric_metrics(item, include_answer_coefficients=False) for item in items])
     if not solution:
         return observed, None, {}
-    size = extrema([numeric_metrics(solution)])
+    size = extrema([numeric_metrics(solution, include_answer_coefficients=False)])
     over = {name: (observed[name], size[name]) for name in SIZE_FIELDS if observed[name] > size[name]}
     return observed, size, over
 
@@ -245,6 +255,33 @@ def trivial_inputs(item):
         for a, b in combinations(values, 2):
             if max(a, b) % min(a, b) == 0:
                 yield "redundant LCM operand", [str(a), str(b)], "One listed number divides the other and adds no constraint."
+
+
+def answer_in_question(item, part):
+    variable = part["name"]
+    if not re.fullmatch(r"[a-z]", variable):
+        return False
+    prompt = item["prompt"].replace("−", "-")
+    value = part["value"].replace("−", "-")
+    assignment = rf"(?<![\da-z]){variable}\s*=\s*{re.escape(value)}(?![\w/⁄]|\.\d)"
+    if re.fullmatch(rf"\s*{assignment}\s*[,;]?\s*(?:{variable}\s*=\s*□)?\s*", prompt):
+        return True
+    return bool(re.search(assignment + rf"\s*[,;.].*\b(?:what is|find|write)\s+{variable}\b", prompt, re.I))
+
+
+def story_answer_issues(item):
+    prompt = item["prompt"]
+    parts = item["answer"]
+    if re.search(r"\b(?:write|give)\b[^.?]+\b(?:expression|monomial)\b", prompt, re.I) and (
+        len(parts) != 1 or parts[0]["kind"] != "simplified-expression"
+    ):
+        yield "expression requested", "Use one expression field when the question asks for an expression."
+    if re.search(r"\b(?:how many of each|find (?:the )?weight of each kind|how long do they spend at each speed)\b", prompt, re.I) and len(parts) != 2:
+        yield "two quantities requested", "Give one field for each quantity named by the question."
+    if re.search(r"\btens and ones digits\b", prompt, re.I) and [part["kind"] for part in parts] != ["digit", "digit"]:
+        yield "two digits requested", "Give the tens digit and the ones digit separate fields."
+    if re.search(r"\b(?:1|one) (?:grams|hours|minutes|centimetres|centimeters|kilometres|kilometers)\b", prompt, re.I):
+        yield "singular measure", "Spell a unit in the singular when its amount is one."
 
 
 def bad_story_counts(item):
@@ -305,9 +342,8 @@ def ruled_directions(page):
             if not all(re.search(pattern, item["prompt"], re.I) for pattern in patterns):
                 issues.append(("question-local direction", item["prompt"], "Name the result and any required equation."))
     else:
-        allowed = ({"alg.multiply-monomials", "alg.power-monomials"} if number in (230, 238)
-                   else {"poly.distribute-monomial", "poly.divide-monomial", "alg.divide-monomials"})
-        if not shapes or not shapes <= allowed:
+        allowed = MIXED_ALGEBRA_TASKS[number]
+        if shapes != allowed:
             issues.append(("ruled page tasks", sorted(shapes), sorted(allowed)))
     return issues
 
@@ -478,11 +514,7 @@ def report_for(atlas, approvals, ladder, evidence):
                 value = part["value"]
                 if value in ("0", "-0", "−0"):
                     finding("R4", page, "zero answer", item["prompt"], None, f"Question {item['number']} has key {value}.")
-                var = part["name"]
-                if re.fullmatch(r"[a-z]", var) and re.fullmatch(
-                    rf"\s*{var}\s*=\s*{re.escape(value)}\s*[,;]?\s*(?:{var}\s*=\s*□)?\s*",
-                    item["prompt"],
-                ):
+                if answer_in_question(item, part):
                     finding("R4", page, "answer given", item["prompt"], None, "The equation already assigns the requested variable its key.")
                 if re.search(r"\.\d*0\b", value):
                     finding("R4", page, "trailing decimal zero", value, None, "The exact decimal key contains a trailing zero.")
@@ -490,6 +522,8 @@ def report_for(atlas, approvals, ladder, evidence):
                 finding("R4", page, check, current, None, reason)
             if story(item):
                 populations["stories"] += 1
+                for check, reason in story_answer_issues(item):
+                    finding("R5", page, check, item["prompt"], item["answer"], reason)
                 for count in bad_story_counts(item):
                     finding("R5", page, "nonintegral discrete step", count, None, "Every count of discrete objects must be integral.")
                 for shown in re.finditer(rf"\b(\d+)[/⁄](\d+)\s+({MEASURE})\b", item["prompt"], re.I):

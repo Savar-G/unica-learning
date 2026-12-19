@@ -117,6 +117,24 @@ class RulingTests(unittest.TestCase):
                 "items": [item("x^2+x", shape="poly.factor-gcf")]}
         self.assertEqual([issue[0] for issue in gate.ruled_directions(face)], ["ruled page tasks"])
 
+    def test_fraction_totals_and_fraction_expressions_have_separate_models(self):
+        totals = item("(x+2y)/3=13/3;(3x-y)/4=18/4", shape="system.linear")
+        expressions = item("(x+1)/2=(y+2)/3;(x+2)/3=(y+3)/4", shape="system.linear")
+        self.assertNotEqual(gate.skill(totals), gate.skill(expressions))
+
+    def test_detects_leaked_variable_but_allows_a_different_named_target(self):
+        question = item("The label says x = 4. What is x?", "4", shape="story")
+        part = {"name": "x", "value": "4"}
+        self.assertTrue(gate.answer_in_question(question, part))
+        question["prompt"] = "The label says x = 4. What is y?"
+        self.assertFalse(gate.answer_in_question(question, part))
+
+    def test_mismatched_story_answer_fields_fail(self):
+        example = item("Write the length as a simplified expression.", shape="word.polynomial-quotient")
+        self.assertEqual([a for a, _ in gate.story_answer_issues(example)], ["expression requested"])
+        example = item("How many of each are there?", shape="word.count-and-total")
+        self.assertEqual([a for a, _ in gate.story_answer_issues(example)], ["two quantities requested"])
+
     def test_two_factoring_tasks_need_their_own_fixed_models(self):
         middle = item("Find the middle coefficient.", shape="poly.factoring-coefficients")
         factors = item("Complete the factors.", shape="poly.factoring-coefficients")
@@ -127,6 +145,14 @@ class RulingTests(unittest.TestCase):
         self.assertNotEqual(gate.skill(middle), gate.skill(factors))
         face["solutionProblems"] = [middle, middle]
         self.assertFalse(gate.factoring_solution_matches(face))
+
+    def test_opener_compares_givens_and_still_enforces_caps_on_answers(self):
+        worked = item("x - b = c", "b+c", "eq.literal", "simplified-expression")
+        practice = item("x - c = c", "2c", "eq.literal", "simplified-expression")
+        self.assertEqual(gate.opener_comparison([practice], worked)[2], {})
+        practice["answer"][0]["value"] = "13c"
+        self.assertEqual(gate.opener_comparison([practice], worked)[2], {})
+        self.assertIn("integerCoefficient", limits(practice))
 
     def test_missing_evidence_is_not_zero_findings(self):
         atlas = {"head": "sample-head", "bankSha256": "sample-bank", "pages": []}
