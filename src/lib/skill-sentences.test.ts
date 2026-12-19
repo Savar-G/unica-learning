@@ -5,17 +5,13 @@ import type { HelpMark } from "@/lib/needs-help";
 import { PARENT_MISTAKE_TEXT } from "@/lib/skill-sentence-causes";
 import { MISTAKE_FIT, MISTAKE_MIN, STEADY_RUN, firstAnswerAt, skillSentence, type MistakeFact, type SkillSentenceFacts } from "@/lib/skill-sentences";
 
-// The plain sentence under each skill (#989), through the module's public interface. The family is in Pacific time (UTC-7
-// in November 2026). "Now" is Thursday 2026-11-12, noon in Vancouver; the mistake window is 2026-10-30 to 2026-11-12.
 const NOW = Date.parse("2026-11-12T20:00:00Z");
 
 const mark = (right: boolean, at: string, extra: Partial<HelpMark> = {}): HelpMark => ({ standard: "3.3", right, review: false, at, blank: false, ...extra });
 const wrongOn = (n: number, cause: string, day = "2026-11-10"): MistakeFact[] => Array.from({ length: n }, (_, i) => ({ cause, at: `${day}T${String(17 + i).padStart(2, "0")}:00:00Z` }));
-/** Marks of one standard in the order given, one a day from 2026-11-01. */
 const marks = (...results: ("r" | "w" | "b")[]): HelpMark[] =>
   results.map((r, i) => mark(r === "r", `2026-11-${String(i + 1).padStart(2, "0")}T18:00:00Z`, { blank: r === "b" }));
 
-/** Marks of one standard that share one time (the answers on one scanned page), in the order given. */
 const onePage = (at: string, ...results: ("r" | "w" | "b")[]): HelpMark[] => results.map((r) => mark(r === "r", at, { blank: r === "b" }));
 
 const facts = (over: Partial<SkillSentenceFacts>): SkillSentenceFacts => ({
@@ -38,7 +34,6 @@ describe("Mastered: when it was mastered, nothing about how", () => {
   });
   it("says nothing with no recorded date (the starting state has none), and never how it was mastered", () => {
     expect(text({ group: "mastered", state: "mastered", masteredOn: null })).toBeNull();
-    // Marks and mistakes change nothing: no "right on its practice pages", no count.
     expect(text({ group: "mastered", state: "mastered", masteredOn: "Tuesday", marks: marks("r", "r", "r", "r", "r"), mistakes: wrongOn(3, "O3") })).toBe("Mastered Tuesday");
   });
 });
@@ -50,22 +45,17 @@ describe("Learning: how it is going, in words", () => {
   });
   it("says right every time on the pages so far when all of at least 3 page answers are right: a test is not on the pages", () => {
     expect(skillSentence(facts({ marks: marks("r", "r", "r") }))).toEqual({ text: "Right every time on the pages so far", basis: { kind: "right_so_far", answers: 3 } });
-    // A blank is not an answer: 2 right and a blank is not 3.
     expect(text({ marks: marks("r", "b", "r", "r") })).toBe("Right every time on the pages so far");
     expect(text({ marks: marks("r", "b", "r") })).toBeNull();
   });
   it("groups the answers of one page by their shared time: the order inside the page never decides", () => {
     const at = "2026-11-05T18:00:00Z";
-    // A wrong answer and three right ones on ONE page, in either order: there is no later run, so no "steadier".
     expect(text({ marks: onePage(at, "w", "r", "r", "r") })).toBeNull();
     expect(text({ marks: onePage(at, "r", "r", "r", "w") })).toBeNull();
     expect(text({ marks: onePage(at, "r", "w", "r", "r") })).toBeNull();
-    // The same wrong page, then three right answers on a later page, is a run of whole right pages.
     expect(text({ marks: [...onePage(at, "w", "r", "r", "r"), ...onePage("2026-11-06T18:00:00Z", "r", "r", "r")] })).toBe("Getting steadier: right the last 3 times");
     expect(text({ marks: [...onePage(at, "r", "r", "r", "w"), ...onePage("2026-11-06T18:00:00Z", "r", "r", "r")] })).toBe("Getting steadier: right the last 3 times");
-    // A run across separate pages, one right answer each, after a wrong one.
     expect(text({ marks: marks("w", "r", "r", "r") })).toBe("Getting steadier: right the last 3 times");
-    // Right pages only: right every time. A last page with a wrong answer is not part of the run, whichever way it is ordered.
     expect(text({ marks: [...onePage(at, "r", "r"), ...onePage("2026-11-06T18:00:00Z", "r", "r")] })).toBe("Right every time on the pages so far");
     expect(text({ marks: [...onePage(at, "r", "r", "r"), ...onePage("2026-11-06T18:00:00Z", "w", "r")] })).toBeNull();
     expect(text({ marks: [...onePage(at, "r", "r", "r"), ...onePage("2026-11-06T18:00:00Z", "r", "w")] })).toBeNull();
@@ -114,7 +104,6 @@ describe("Learning: how it is going, in words", () => {
 });
 
 describe("Needs help: what goes wrong, then what we do next", () => {
-  // A slip the rule found on a test: a wrong test answer is a real one.
   const help = (over: Partial<SkillSentenceFacts>) => facts({ group: "needs_help", state: "needs_review", reason: "failed_review", evidence: "test", evidenceAt: "2026-11-08T18:00:00Z", ...over });
 
   it("names a mistake from its reviewed parent text when the same cause was recorded on 2 wrong answers lately", () => {
@@ -133,10 +122,8 @@ describe("Needs help: what goes wrong, then what we do next", () => {
     expect(text(help({ mistakes: wrongOn(1, "O3") }))).toBe("Was right before, then slipped on a later answer.");
   });
   it("the same cause twice counts only inside the last 14 days of family time, today included", () => {
-    // Window: 2026-10-30 to 2026-11-12 in Vancouver. 2026-10-30T07:00Z is Oct 30 at midnight there; one hour earlier is Oct 29.
     expect(text(help({ mistakes: [{ cause: "O3", at: "2026-10-30T07:00:00Z" }, { cause: "O3", at: "2026-11-12T20:00:00Z" }] }))).toBe("Forgets to carry when adding.");
     expect(text(help({ mistakes: [{ cause: "O3", at: "2026-10-30T06:59:59Z" }, { cause: "O3", at: "2026-11-12T20:00:00Z" }] }))).not.toContain("carry");
-    // Dated after today, or with no readable time: left out.
     expect(text(help({ mistakes: [{ cause: "O3", at: "2026-11-13T20:00:00Z" }, { cause: "O3", at: "2026-11-12T20:00:00Z" }] }))).not.toContain("carry");
     expect(text(help({ mistakes: [{ cause: "O3", at: "soon" }, { cause: "O3", at: "2026-11-12T20:00:00Z" }] }))).not.toContain("carry");
   });
@@ -147,12 +134,10 @@ describe("Needs help: what goes wrong, then what we do next", () => {
   });
   it("names no cause without a reviewed parent text: not an unknown id, and not a technical or overclaiming table text", () => {
     expect(text(help({ mistakes: wrongOn(3, "not-a-cause") }))).toBe("Was right before, then slipped on a later answer.");
-    // These are in the misconception table, with team-facing words: no entry here, so never named.
     for (const cause of ["N5", "unknown-divisor", "coefficient-product", "benchmark-zero", "change-order", "D5"]) {
       expect(Object.hasOwn(MISCONCEPTIONS, cause) && !Object.hasOwn(PARENT_MISTAKE_TEXT, cause)).toBe(true);
       expect(text(help({ mistakes: wrongOn(3, cause) }))).toBe("Was right before, then slipped on a later answer.");
     }
-    // Inherited object keys are not causes.
     expect(text(help({ mistakes: wrongOn(3, "constructor") }))).toBe("Was right before, then slipped on a later answer.");
   });
   it("names the place value cause in the reviewed words, not the table's", () => {
@@ -166,7 +151,6 @@ describe("Needs help: what goes wrong, then what we do next", () => {
     const days = [mark(false, "2026-11-09T18:00:00Z", { day: "wb:1" }), mark(false, "2026-11-10T18:00:00Z", { day: "wb:2" }), mark(false, "2026-11-11T18:00:00Z", { day: "wb:3" })];
     expect(skillSentence(help({ marks: days }))).toEqual({ text: "Tricky on 3 workbook days in the last two weeks.", basis: { kind: "tricky_days", days: 3, next: false } });
     expect(text(help({ marks: days, inNextWorkbook: true }))).toBe("Tricky on 3 workbook days in the last two weeks. Back in the next workbook.");
-    // One workbook day is not a pattern, however many answers; a blank is not wrong.
     expect(text(help({ marks: [days[0], { ...days[0] }, { ...days[1], day: "wb:1" }] }))).toBe("Was right before, then slipped on a later answer.");
     expect(text(help({ marks: [days[0], { ...days[1], blank: true }] }))).toBe("Was right before, then slipped on a later answer.");
   });
@@ -181,19 +165,14 @@ describe("Needs help: what goes wrong, then what we do next", () => {
   });
   it("says slipped only after a real wrong answer: a wrong test answer, or a wrong answer on a page that was not left blank", () => {
     const pages = (over: Partial<SkillSentenceFacts>) => help({ evidence: "pages", evidenceAt: "2026-11-08T18:00:00Z", ...over });
-    // A wrong test answer after the mastery.
     expect(text(help({ marks: [] }))).toBe("Was right before, then slipped on a later answer.");
-    // A wrong page answer, at the time the rule found the slip or after it.
     expect(text(pages({ marks: [mark(false, "2026-11-08T18:00:00Z")] }))).toBe("Was right before, then slipped on a later answer.");
     expect(text(pages({ marks: [mark(false, "2026-11-09T18:00:00Z")] }))).toBe("Was right before, then slipped on a later answer.");
-    // The rule reads a blank as not right: a slip that rests on a blank alone says nothing, and so does a wrong answer from before the slip.
     expect(text(pages({ marks: [mark(false, "2026-11-08T18:00:00Z", { blank: true })] }))).toBeNull();
     expect(text(pages({ marks: [mark(false, "2026-11-08T18:00:00Z", { blank: true }), mark(false, "2026-11-04T18:00:00Z")] }))).toBeNull();
     expect(text(pages({ marks: [] }))).toBeNull();
     expect(text(pages({ evidenceAt: null, marks: [mark(false, "2026-11-08T18:00:00Z")] }))).toBeNull();
-    // A blank first, then a real wrong answer later: real.
     expect(text(pages({ marks: [mark(false, "2026-11-08T18:00:00Z", { blank: true }), mark(false, "2026-11-10T18:00:00Z")] }))).toBe("Was right before, then slipped on a later answer.");
-    // A tricky-days sentence rests on real wrong marks, so it still shows; the named mistake still comes first.
     const days = [mark(false, "2026-11-09T18:00:00Z", { day: "wb:1" }), mark(false, "2026-11-10T18:00:00Z", { day: "wb:2" })];
     expect(text(pages({ marks: days }))).toBe("Tricky on 2 workbook days in the last two weeks.");
   });

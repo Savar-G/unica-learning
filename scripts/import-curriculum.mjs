@@ -1,9 +1,3 @@
-// Curriculum import (#361): reads the curriculum skeleton (the source of truth, D-192) and writes the BC workbook
-// curriculum, src/lib/workbook-curriculum/bc.ts: levels, units, skills and the final K-9 steps. It checks the data first
-// (every skill in the BC skill map, prerequisites before the skills that need them, pages and workbooks adding up to
-// the grade budgets) and writes nothing while a check fails. A build-time tool: nothing in src imports it.
-//
-// Usage: npm run import:curriculum [-- <skeleton.xlsx> <step-progressions.json>]
 import { build } from "esbuild";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -31,7 +25,6 @@ const ARITHMETIC = { "Verified by code": "checked", "No arithmetic (picture or j
 
 const problems = [];
 
-/** The rows of a tab as objects, keyed by the given names; each header is found by its text, else by its start. */
 function table(sheets, name, columns) {
   const sheet = sheets.find((s) => s.sheet === name);
   if (!sheet) throw new Error(`The skeleton has no tab "${name}"`);
@@ -58,7 +51,6 @@ function oneOf(where, value, allowed) {
   return Object.hasOwn(allowed, value) ? allowed[value] : fail(where, `"${value}" is not one of ${Object.keys(allowed).join(", ")}`);
 }
 
-/** "4-6", "8", "15-20 min" -> { min, max }. */
 function range(where, value) {
   const m = String(value).match(/^(\d+(?:\.\d+)?)(?:-(\d+(?:\.\d+)?))?(?: min)?$/);
   if (!m) return fail(where, `"${value}" is not a number or a range`);
@@ -73,7 +65,6 @@ function text(where, value) {
   return typeof value === "string" && value.trim() ? value.trim() : fail(where, "is empty");
 }
 
-/** "Kindergarten" -> 0, "Grade 3" -> 3. */
 function schoolGrade(where, value) {
   if (value === "Kindergarten") return 0;
   const m = String(value).match(/^Grade (\d)$/);
@@ -179,7 +170,6 @@ function parseSkills(sheets, { DELIVERIES, RESPONSE_TYPES, SCORABLE }) {
   return { units: [...units.values()], skills };
 }
 
-/** The module's data checks and value lists, and the BC skill map, bundled from TypeScript. */
 async function loadModule() {
   const outdir = mkdtempSync(join(tmpdir(), "unica-curriculum-import-"));
   try {
@@ -242,7 +232,6 @@ const progressions = curriculum.parseStepProgressions(JSON.parse(readFileSync(st
 const levelRows = parseLevels(sheets);
 const { units, skills } = parseSkills(sheets, curriculum);
 const data = { key: "bc", levels: levelRows.map((l) => l.level), units, skills, steps: progressions.steps, contexts: progressions.contexts, grades: parseGrades(sheets) };
-// Explicit approved decisions over the preserved skeleton. Expected old values prevent silent drift.
 const adjustments = JSON.parse(readFileSync(ADJUSTMENTS, "utf8"));
 if (!Array.isArray(adjustments) || adjustments.length > 20) throw new Error("Invalid approved curriculum adjustments");
 for (const change of adjustments) {

@@ -1,4 +1,3 @@
-// Closed readers for checked two-sided comparisons. The session supplies the common commitment and order checks.
 import { sameValue, type AnswerValue, type OperationPackage, type WorkedStep } from "../question-package";
 import { comparisonAnswer, comparisonProblem, comparisonSides, comparisonWords, type ComparisonOperation } from "../question-package-comparison";
 import { readClaimWord, type WordRead } from "./claim";
@@ -8,7 +7,6 @@ export function comparisonOf(pkg: Pick<OperationPackage, "operation"> | null): C
   return pkg?.operation.kind === "comparison" && comparisonProblem(pkg.operation) === null ? pkg.operation : null;
 }
 
-/** Preserve a wrong asserted direction. The controller, not this parser, judges its truth. */
 export function comparisonRelation(text: string, op: ComparisonOperation, step: Extract<WorkedStep, { kind: "comparison" }>, choseGreater = false): AnswerValue | null {
   const body = wholeTurn(text);
   if (!body) return null;
@@ -37,7 +35,6 @@ export function comparisonFinal(text: string, op: ComparisonOperation): WordRead
       const relation = comparisonRelation(reason, op, { id: "compare", kind: "comparison", left, right, value });
       if (!relation || !sameValue(relation, value)) continue;
       const read = comparisonFinal(answer, op);
-      // A checked reason makes this a complete asserted choice; an isolated word still uses its original reading.
       if (read) return "word" in read ? { ...read, committed: true } : read;
     }
     return null;

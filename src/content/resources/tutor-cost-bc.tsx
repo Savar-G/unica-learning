@@ -1,5 +1,3 @@
-// Resource article: /resources/tutor-cost-bc
-// Writers: replace `meta` and `Body` only. Blocks: see src/components/article.tsx.
 import Link from "next/link";
 import type { ResourceMeta } from "@/lib/resources";
 import { AssessmentCta, Callout, Cite, DataTable, KeyFacts, Section } from "@/components/article";
@@ -160,7 +158,7 @@ export default function Body() {
           week.<Cite n={4} /> Ask the centre for its total.
         </p>
         <p>
-          Unica is a third format: personalized math workbooks for ages 5 to 14, mailed home. Math is
+          Unica is a third format: personalized math workbooks for Grades 3 to 12, mailed home. Math is
           CAD 79.99 a month, delivery included. Your child works on paper for
           15-30 minutes a day, 5 days a week, and you can cancel anytime.
         </p>

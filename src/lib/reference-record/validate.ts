@@ -31,7 +31,6 @@ import {
 const PAGE_SOURCE_REF_RE = /^[A-Za-z0-9_-]+:[A-Za-z0-9_-]+:\d+[a-z]$/;
 const CONTENTS_SOURCE_REF_RE = /^[A-Za-z0-9_-]+:[A-Za-z0-9_-]+:contents$/;
 
-// The source_ref of a page record or of a contents record.
 export function isSourceRef(value: unknown): value is string {
   return (
     typeof value === "string" &&

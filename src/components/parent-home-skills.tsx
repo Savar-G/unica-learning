@@ -3,10 +3,6 @@
 import { useState } from "react";
 import type { HomeSkillsView, SkillItemView } from "@/lib/parent-view";
 
-// The Home's skills (#1003, Option A v9): the three counts since the child started (Mastered, Learning, Needs help), and
-// the list of the one picked. Each number shows once, on its button; no count sits beside a heading. Under each skill name
-// is one short grey line (#989, src/lib/skill-sentences.ts), written by code; with no sentence, the name stands alone.
-
 type Focus = "mastered" | "learning" | "needsHelp";
 const FOCUS: { key: Focus; count: string; heading: string; tone: "g" | "s" | "a"; empty: string }[] = [
   { key: "mastered", count: "Mastered", heading: "Mastered", tone: "g", empty: "Nothing here right now." },
@@ -14,7 +10,6 @@ const FOCUS: { key: Focus; count: string; heading: string; tone: "g" | "s" | "a"
   { key: "needsHelp", count: "Needs help", heading: "Needs help with", tone: "a", empty: "Nothing here right now." },
 ];
 
-/** The list opens on Needs help when there is any (what a parent can act on), else Learning, else Mastered. */
 const firstFocus = (s: HomeSkillsView): Focus => (s.needsHelp.length ? "needsHelp" : s.learning.length ? "learning" : "mastered");
 
 function Row({ item }: { item: SkillItemView }) {

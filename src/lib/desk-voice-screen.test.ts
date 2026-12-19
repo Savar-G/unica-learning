@@ -30,7 +30,6 @@ it("shows the end as soon as the worker or the saved call says so, even over a f
   expect(screen("call", "ended")).toBe("after");
   expect(screen("call", "failed", { callEnded: true })).toBe("after");
   expect(screen("call", "live", { callEnded: true })).toBe("after");
-  // A new ticket for a call that is already over.
   expect(screen("call", "failed", { error: "ended" })).toBe("after");
 });
 
@@ -64,7 +63,6 @@ it("counts the minutes down while a call is live, and never below zero", () => {
 });
 
 it("names the weekday the voice week starts again, in the family's zone", () => {
-  // Monday 00:00 in Vancouver is Monday 08:00 UTC (PST), so a UTC reading would say Monday as well; use a time that differs by day.
   const resetsAt = "2026-11-17T03:00:00.000Z";
   expect(voiceWeekUsedLine({ resetsAt, zone: "America/Vancouver" })).toBe("You've used Maya's call time for this week. She'll be back on Monday.");
   expect(voiceWeekUsedLine({ resetsAt, zone: "America/Toronto" })).toBe("You've used Maya's call time for this week. She'll be back on Monday.");
@@ -73,7 +71,6 @@ it("names the weekday the voice week starts again, in the family's zone", () => 
 
 it("says a general day when the reset time or the zone cannot be read", () => {
   expect(voiceWeekUsedLine({ resetsAt: "not a time", zone: "America/Vancouver" })).toBe("You've used Maya's call time for this week. She'll be back next week.");
-  // An unknown zone falls back to the family rule's default; it never throws.
   expect(voiceWeekUsedLine({ resetsAt: "2026-11-17T03:00:00.000Z", zone: "Not/AZone" })).toMatch(/She'll be back (on \w+day|next week)\.$/);
 });
 
@@ -124,7 +121,6 @@ it("draws Maya's board from the browser's snapshot: one step for each batch, in 
   const one = boardOfSnapshot({ events: [sum("a")] });
   expect(one?.steps).toHaveLength(1);
   expect(one!.steps[0].drawn.length).toBeGreaterThan(0);
-  // Events that are not batches (the child's ink, presentation marks) add no step.
   const more = boardOfSnapshot({ events: [sum("a"), { kind: "presented", batchId: "a" }, sum("b")] });
   expect(more?.steps).toHaveLength(2);
 });

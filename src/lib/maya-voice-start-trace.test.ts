@@ -1,8 +1,6 @@
 import { expect, it } from "vitest";
 import { createVoiceStartTrace } from "./maya-voice-start-trace";
 
-// The browser marks of a voice call's start, with a passed-in clock: their shape, order and limit.
-
 it("stamps each mark with the version, the browser clock, the origin and an order, rounded to 0.1 ms", () => {
   let t = 10.04;
   const trace = createVoiceStartTrace({ now: () => t, origin: () => 1_000 });

@@ -16,7 +16,6 @@ const PARENT = "11111111-1111-4111-8111-111111111111";
 const CARD = "22222222-2222-4222-8222-222222222222";
 const NOW = Date.UTC(2026, 10, 5, 22);
 
-/** The real clients use a synthetic database and provider. Every unexpected write fails. */
 function world({ made = false, phase = "checking", cancelFails = false, readFails = false }:
   { made?: boolean; phase?: "checking" | "deleting"; cancelFails?: boolean; readFails?: boolean } = {}) {
   const log: string[] = [];
@@ -35,7 +34,6 @@ function world({ made = false, phase = "checking", cancelFails = false, readFail
       log.push(name);
       const args = JSON.parse(String(init?.body ?? "{}"));
       switch (name) {
-        // The old reader hides the fenced family. The recovery reader admits only its open start.
         case "card_check_rows": return Response.json([]);
         case "card_recovery_rows": return Response.json(row.start_state === "open" ? [{ ...row }] : []);
         case "finish_plan_start":

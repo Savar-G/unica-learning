@@ -12,7 +12,6 @@ import { count, showLines, topicLines } from "./show";
 import { checkSummary } from "./summary";
 import type { MethodKey, MethodSentence, TopicEvidence, TopicMethodRecord } from "./types";
 
-// What is different between the facts in a record and the facts that code computes now.
 function evidenceChanges(stored: TopicEvidence, current: TopicEvidence): string[] {
   const entriesOf = (e: TopicEvidence) => new Map([...(Array.isArray(e.pages) ? e.pages : []), e.contents].map((p) => [p?.ref, p]));
   const before = entriesOf(stored);
@@ -24,8 +23,6 @@ function evidenceChanges(stored: TopicEvidence, current: TopicEvidence): string[
     : ["its facts are not what code computes from the page records"];
 }
 
-// A record against the page records of now: facts that are out of date or changed by hand, and sentences
-// that break a rule.
 export function checkAgainstRecords(record: TopicMethodRecord, level: LevelRecords): BuiltEvidence {
   const built = buildEvidence({ key: record, ...level, includeMachineRead: record.evidence.include_machine_read });
   if (!built.ok) return built;
@@ -42,7 +39,6 @@ interface TopicOptions extends Folders {
   now: () => Date;
 }
 
-// missing: there is no file. problems: no command may use or replace this file.
 async function readTopicFile(opts: TopicOptions) {
   const name = methodFileName(opts.key);
   const path = join(resolve(opts.methodsDir), name);
@@ -54,7 +50,6 @@ async function readTopicFile(opts: TopicOptions) {
   return { path, name, file, problems, missing: !file.bytes && problems.length === 0 };
 }
 
-// The valid and current record of a topic, for a person to read or approve.
 async function openRecord(opts: TopicOptions) {
   const { path, name, file, problems, missing } = await readTopicFile(opts);
   const { record } = file;
@@ -73,15 +68,12 @@ async function openRecord(opts: TopicOptions) {
 
 export interface DraftOptions extends TopicOptions {
   includeMachineRead?: boolean;
-  // Compute the facts again and keep the summary. No model runs.
   keepSummary?: boolean;
-  // Write over a summary that a person changed or approved.
   replace?: boolean;
   model?: string;
   runCli?: RunCli;
 }
 
-// Why a draft may not write over the file, or null.
 function keptWork(file: MethodFile): string | null {
   if (!file.record) return file.bytes ? `it is not a valid method record (${file.problems[0]})` : null;
   if (isEditedByPerson(file.record)) return "its summary was changed by a person";
@@ -157,7 +149,6 @@ async function draftUnderLock(opts: DraftOptions): Promise<CommandResult> {
   return { ok: true, lines, problems: [] };
 }
 
-// The whole record in plain words, with the digest that approve needs.
 export async function showTopicMethod(opts: TopicOptions): Promise<CommandResult> {
   const folderProblems = checkFolders(opts);
   if (folderProblems.length > 0) return stopped(...folderProblems);
@@ -167,7 +158,6 @@ export async function showTopicMethod(opts: TopicOptions): Promise<CommandResult
 
 export interface ApproveOptions extends TopicOptions {
   by: string;
-  // The digest that show printed for the content that the person read.
   digest: string;
 }
 
@@ -176,7 +166,6 @@ export async function approveTopicMethod(opts: ApproveOptions): Promise<CommandR
   if (folderProblems.length > 0) return stopped(...folderProblems);
   const by = cleanApproverName(opts.by);
   if (by === null) return stopped("give the name of the approver with --by");
-  // Before the lock, so a wrong folder or topic is not made.
   const { name, missing } = await readTopicFile(opts);
   if (missing) return stopped(`${name}: there is no method record`);
   return withTopicLock(opts, "approve", async () => {
@@ -187,7 +176,6 @@ export async function approveTopicMethod(opts: ApproveOptions): Promise<CommandR
     if (opts.digest !== sha256) {
       return stopped("--digest is not the digest of this record. Nothing was approved. Read the record with show: its last line is the digest");
     }
-    // An approval that is already there keeps its time.
     const added = { by, at: opts.now().toISOString(), content_sha256: sha256 };
     const record = settleStatus({ ...settled, approvals: [...settled.approvals, added] });
     if (!deepEqualJson(record, opened.record)) {
@@ -210,7 +198,6 @@ export interface GapsOptions extends Omit<Folders, "methodsDir"> {
   includeMachineRead: boolean;
 }
 
-// The steps with no method, for each topic of a level, from the page records as they are now.
 export async function listGaps(opts: GapsOptions): Promise<CommandResult> {
   const folderProblems = checkFolders(opts);
   if (folderProblems.length > 0) return stopped(...folderProblems);

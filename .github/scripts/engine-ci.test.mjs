@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
@@ -35,7 +35,6 @@ function extractExcludes(line) {
   return [...line.matchAll(/--exclude=(?:'([^']+)'|"([^"]+)"|(\S+))/g)].map((m) => m[1] ?? m[2] ?? m[3]);
 }
 
-/** The test files the scan matrix job names, one for each runner of its matrix. */
 function scaleTargets(scaleJob) {
   const listed = scaleJob.match(/\n {6}matrix:\n {8}file: \[([^\]]*)\]\n/);
   assert.ok(listed, "scan-binding-scale must list its files in matrix.file");
@@ -86,7 +85,7 @@ test("every engine test file is owned by exactly one job in full mode and in aff
 
   const unitExcludes = extractExcludes(unitTestLine);
   const prUnitExcludes = extractExcludes(prUnitTestLine);
-  // Vitest takes this argument as a part of a path, so it must end at the folder.
+  // External (Vitest): CLI file arguments match substrings of paths, so directory filters must end with a slash.
   const engineTarget = engineTestLine.trim().match(/^npm test -- (\S+) --shard="\$ENGINE_SHARD"$/)?.[1];
   assert.equal(engineTarget, "src/lib/workbook-v2/");
   const inEngineJob = (file) => file.includes(engineTarget);
@@ -95,13 +94,12 @@ test("every engine test file is owned by exactly one job in full mode and in aff
   const engineTests = walkTests(path.join(ROOT, "src/lib/workbook-v2"));
   assert.ok(engineTests.length >= 10, `expected engine test files, got ${engineTests.length}`);
 
-  // Full mode: engine runs all engine tests; unit excludes engine, maya-behaviour, and scan-binding-scale.
   for (const file of allTests) {
     const owners = [];
     if (!matchesAny(file, unitExcludes)) owners.push("unit");
     if (inEngineJob(file)) owners.push("engine");
     if (mayaTestLine.includes(file)) owners.push("maya-behaviour");
-    // Vitest takes each argument as a part of a path, so a name that is part of another would run that file twice.
+    // External (Vitest): CLI file arguments match path substrings, so overlapping file names would run twice.
     for (const target of scaleFiles) if (file.includes(target)) owners.push("scan-binding-scale");
     assert.equal(owners.length, 1, `full mode: ${file} must have exactly 1 owner, got ${JSON.stringify(owners)}`);
     if (file.startsWith("src/lib/workbook-v2/")) {
@@ -109,7 +107,6 @@ test("every engine test file is owned by exactly one job in full mode and in aff
     }
   }
 
-  // Affected mode when an engine file changes (engine-only and engine + app).
   for (const changedFiles of [
     ["src/lib/workbook-v2/build/build-book.ts"],
     ["src/lib/workbook-v2/build/build-book.ts", "src/components/referral-card.tsx"],
@@ -134,7 +131,6 @@ test("every file of the scan matrix runs on its own runner in full mode and only
   assert.deepEqual(scaleTargets(scaleJob).sort(), onDisk);
   assert.match(scaleJob, /\n {4}if: needs\.scope\.outputs\.mode == 'full'\n/);
   assert.match(scaleJob, /\n {6}fail-fast: false\n/);
-  // The job is skipped only as a whole (the gate reads that), and its one test command has one file.
   assert.equal((scaleJob.match(/^\s*(?:- )?if:/gm) ?? []).length, 1);
   assert.deepEqual(
     scaleJob.split("\n").map((l) => l.trim().replace(/^- /, "")).filter((l) => /^run:/.test(l)),
@@ -144,7 +140,6 @@ test("every file of the scan matrix runs on its own runner in full mode and only
     assert.equal(scaleJob.includes(weaker), false, `scan-binding-scale must not use ${weaker}`);
   }
 
-  // Affected mode: the scan matrix job does not run, and nothing keeps its files out of pr-unit.
   const prUnitLine = getJobBlock(workflow, "pr-unit").split("\n").find((l) => l.includes("--changed="));
   const scope = classifyScope({ eventName: "pull_request", changedFiles: ["src/lib/scan-calibration.ts"] });
   assert.equal(scope.mode, "affected");
@@ -158,7 +153,7 @@ test("the required test job shell fails when engine is required and does not suc
   assert.ok(testJob, "test job must exist");
   assert.match(testJob, /needs: \[[^\]]*\bengine\b[^\]]*\]/, "test job must depend on engine");
   assert.match(testJob, /RUN_ENGINE:\s*\$\{\{\s*needs\.scope\.outputs\.run_engine\s*\}\}/);
-  for (const [name, job] of [["ENGINE", "engine"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"], ["BARS", "assessment-bars"]]) {
+  for (const [name, job] of [["ENGINE", "engine"], ["SCAN_BINDING", "scan-binding-scale"], ["UNIT", "unit"], ["PR_UNIT", "pr-unit"], ["MAYA", "maya-behaviour"], ["ZONES", "family-zones"], ["REPORT_CHECKOUT", "report-checkout"], ["WORKBOOK_COMPLETED_RETRY", "workbook-completed-retry"], ["LINT", "lint-and-types"], ["VOICE", "voice-worker"], ["BARS", "assessment-bars"]]) {
     assert.equal(testJob.split(`\n          ${name}_RESULT: \${{ needs.${job}.result }}\n`).length, 2, `${name}_RESULT is the result of ${job}`);
   }
 
@@ -166,6 +161,8 @@ test("the required test job shell fails when engine is required and does not suc
   const baseEnv = {
     PATH: process.env.PATH,
     SCOPE_RESULT: "success",
+    RUN_BUILD: "false",
+    BUILD_RESULT: "skipped",
     MODE: "affected",
     REASON: "scoped-pr",
     RUN_PR_UNIT: "true",
@@ -181,6 +178,9 @@ test("the required test job shell fails when engine is required and does not suc
     ENGINE_RESULT: "success",
     MAYA_RESULT: "skipped",
     ZONES_RESULT: "skipped",
+    RUN_REPORT_CHECKOUT: "false",
+    REPORT_CHECKOUT_RESULT: "skipped",
+    WORKBOOK_COMPLETED_RETRY_RESULT: "skipped",
     LINT_RESULT: "success",
     VOICE_RESULT: "skipped",
     BARS_RESULT: "skipped",
@@ -191,21 +191,23 @@ test("the required test job shell fails when engine is required and does not suc
     encoding: "utf8",
   });
 
-  // Required engine job: only success passes; failure, cancelled, skipped all fail.
+  assert.equal(runGate({ RUN_BUILD: "true", BUILD_RESULT: "success" }).status, 0);
+  for (const bad of ["skipped", "failure", "cancelled"]) {
+    assert.notEqual(runGate({ RUN_BUILD: "true", BUILD_RESULT: bad }).status, 0);
+  }
+  assert.notEqual(runGate({ RUN_BUILD: "", BUILD_RESULT: "skipped" }).status, 0);
   assert.equal(runGate({ RUN_ENGINE: "true", ENGINE_RESULT: "success" }).status, 0);
   for (const bad of ["failure", "cancelled", "skipped"]) {
     const res = runGate({ RUN_ENGINE: "true", ENGINE_RESULT: bad });
     assert.notEqual(res.status, 0, `expected failure when engine is required and result=${bad}`);
   }
 
-  // Non-required engine job: only skipped passes; success, failure, cancelled all fail.
   assert.equal(runGate({ RUN_ENGINE: "false", ENGINE_RESULT: "skipped" }).status, 0);
   for (const bad of ["success", "failure", "cancelled"]) {
     const res = runGate({ RUN_ENGINE: "false", ENGINE_RESULT: bad });
     assert.notEqual(res.status, 0, `expected failure when engine is not required and result=${bad}`);
   }
 
-  // Full mode requires engine to succeed too.
   assert.equal(runGate({
     MODE: "full",
     RUN_PR_UNIT: "false",
@@ -220,6 +222,8 @@ test("the required test job shell fails when engine is required and does not suc
     ENGINE_RESULT: "success",
     MAYA_RESULT: "success",
     ZONES_RESULT: "success",
+    REPORT_CHECKOUT_RESULT: "success",
+    WORKBOOK_COMPLETED_RETRY_RESULT: "success",
     LINT_RESULT: "success",
     VOICE_RESULT: "success",
     BARS_RESULT: "success",
@@ -238,18 +242,31 @@ test("the required test job shell fails when engine is required and does not suc
     ENGINE_RESULT: "skipped",
     MAYA_RESULT: "success",
     ZONES_RESULT: "success",
+    REPORT_CHECKOUT_RESULT: "success",
+    WORKBOOK_COMPLETED_RETRY_RESULT: "success",
     LINT_RESULT: "success",
     VOICE_RESULT: "success",
     BARS_RESULT: "success",
   }).status, 0);
 
-  // The flags cannot turn a full run off or a skip run on.
   const jobs = ["ENGINE", "MAYA", "ZONES", "LINT", "VOICE", "BARS"];
   const all = (result, flagValue) => Object.fromEntries(jobs.flatMap((j) => [[`RUN_${j}`, flagValue], [`${j}_RESULT`, result]]));
-  const full = { MODE: "full", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true") };
-  const skip = { MODE: "skip", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", ...all("skipped", "false") };
+  const full = { MODE: "full", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", UNIT_RESULT: "success", SCAN_BINDING_RESULT: "success", ...all("success", "true"), REPORT_CHECKOUT_RESULT: "success", WORKBOOK_COMPLETED_RETRY_RESULT: "success" };
+  const skip = { MODE: "skip", RUN_PR_UNIT: "false", PR_UNIT_RESULT: "skipped", ...all("skipped", "false"), REPORT_CHECKOUT_RESULT: "skipped" };
   assert.equal(runGate(full).status, 0);
   assert.equal(runGate(skip).status, 0);
+  const verified = { ...skip, MODE: "verified", VERIFIED_RUN: "123", EVENT: "push", REF: "refs/heads/main",
+    RUN_LINT: "true", LINT_RESULT: "success" };
+  assert.equal(runGate(verified).status, 0);
+  assert.notEqual(runGate({ ...full, EVENT: "push" }).status, 0);
+  assert.equal(runGate({ ...full, EVENT: "push", RUN_BUILD: "true", BUILD_RESULT: "success" }).status, 0);
+  assert.notEqual(runGate({ ...skip, EVENT: "push" }).status, 0);
+  assert.notEqual(runGate({ EVENT: "push" }).status, 0);
+  for (const override of [{ EVENT: "pull_request" }, { REF: "refs/heads/topic" }, { VERIFIED_RUN: "" },
+    { VERIFIED_RUN: "x" }, { LINT_RESULT: "failure" }, { RUN_LINT: "false", LINT_RESULT: "skipped" },
+    { UNIT_RESULT: "failure" }, { BUILD_RESULT: "cancelled" }]) {
+    assert.notEqual(runGate({ ...verified, ...override }).status, 0, JSON.stringify(override));
+  }
   for (const job of jobs) {
     for (const flagValue of ["true", "false"]) {
       assert.notEqual(runGate({ ...full, [`RUN_${job}`]: flagValue, [`${job}_RESULT`]: "skipped" }).status, 0, `full ${job} ${flagValue}`);
@@ -257,12 +274,21 @@ test("the required test job shell fails when engine is required and does not suc
     }
   }
 
-  // The scan matrix: required in full mode (one failed or cancelled part makes the job's result not success), never run otherwise.
   for (const bad of ["failure", "cancelled", "skipped"]) assert.notEqual(runGate({ ...full, SCAN_BINDING_RESULT: bad }).status, 0, `full scan matrix ${bad}`);
   assert.notEqual(runGate({ SCAN_BINDING_RESULT: "success" }).status, 0);
   assert.notEqual(runGate({ ...skip, SCAN_BINDING_RESULT: "success" }).status, 0);
 
-  // Guard against silent empty/typo flags or unknown mode.
+  for (const bad of ["failure", "cancelled", "skipped"]) {
+    assert.notEqual(runGate({ ...full, REPORT_CHECKOUT_RESULT: bad }).status, 0);
+    assert.notEqual(runGate({ ...full, WORKBOOK_COMPLETED_RETRY_RESULT: bad }).status, 0);
+  }
+  assert.equal(runGate({ RUN_REPORT_CHECKOUT: "true", REPORT_CHECKOUT_RESULT: "success" }).status, 0);
+  for (const result of ["skipped", "cancelled", "failure"]) {
+    assert.notEqual(runGate({ RUN_REPORT_CHECKOUT: "true", REPORT_CHECKOUT_RESULT: result }).status, 0);
+  }
+  assert.notEqual(runGate({ REPORT_CHECKOUT_RESULT: "success" }).status, 0);
+  assert.notEqual(runGate({ ...skip, REPORT_CHECKOUT_RESULT: "success" }).status, 0);
+
   assert.notEqual(runGate({ RUN_ENGINE: "", ENGINE_RESULT: "skipped" }).status, 0);
   assert.notEqual(runGate({ MODE: "bogus" }).status, 0);
   for (const flagValue of ["", "tru", "TRUE"]) {
@@ -308,28 +334,30 @@ test("engine summary reports seconds and 15 s budget, and never fails on slow or
       assert.match(missing, /not recorded/i);
     }
 
-    // Verify the workflow test step records duration_ms even on failure and summary step runs always().
     const workflow = readWorkflow();
     const engineJob = getJobBlock(workflow, "engine");
     assert.ok(engineJob, "engine job must exist");
     assert.match(engineJob, /- name: Report engine test time\n\s+if: \$\{\{ always\(\) \}\}/);
 
     const testStepScript = extractIndentedRunBlock(engineJob, "Engine tests");
-      const outPass = path.join(dir, "out-pass.txt");
+    const outPass = path.join(dir, "out-pass.txt");
     const outFail = path.join(dir, "out-fail.txt");
     writeFileSync(outPass, "");
     writeFileSync(outFail, "");
 
     const runWithFakeNpm = (exitCode, outFile) => {
-      const binDir = path.join(dir, `bin-${exitCode}`);
-      spawnSync("mkdir", ["-p", binDir]);
-      const npmStub = path.join(binDir, "npm");
-      writeFileSync(npmStub, `#!/usr/bin/env bash\nexit ${exitCode}\n`);
-      chmodSync(npmStub, 0o755);
-      return spawnSync("bash", ["-e", "-c", testStepScript], {
-        env: { PATH: `${binDir}:${process.env.PATH}`, GITHUB_OUTPUT: outFile, ENGINE_SHARD: "1/2" },
+      const marker = path.join(dir, `called-${exitCode}`);
+      const script = [
+        'npm() { printf "%s" "$*" > "$MARKER"; return "$NPM_EXIT"; }',
+        '[[ $(type -t npm) == function ]] || exit 99',
+        testStepScript,
+      ].join("\n");
+      const result = spawnSync("bash", ["-e", "-c", script], {
+        env: { PATH: process.env.PATH, GITHUB_OUTPUT: outFile, ENGINE_SHARD: "1/2", MARKER: marker, NPM_EXIT: String(exitCode) },
         encoding: "utf8",
       });
+      assert.equal(readFileSync(marker, "utf8"), "test -- src/lib/workbook-v2/ --shard=1/2");
+      return result;
     };
 
     const passRes = runWithFakeNpm(0, outPass);
@@ -380,8 +408,8 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
   const engineJob = getJobBlock(workflow, "engine");
   assert.ok(engineJob);
   assert.match(engineJob, /runs-on: ubuntu-24\.04/);
-  assert.match(engineJob, /strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3\]\n/);
-  assert.match(engineJob, /ENGINE_SHARD: \$\{\{ matrix\.shard \}\}\/3/);
+  assert.match(engineJob, /strategy:\n {6}fail-fast: false\n {6}matrix:\n {8}shard: \[1, 2, 3, 4\]\n/);
+  assert.match(engineJob, /ENGINE_SHARD: \$\{\{ matrix\.shard \}\}\/4/);
   assert.match(engineJob, /exit "\$status"\n {8}timeout-minutes: 4\n/);
   for (const step of ["Architectural guardrails", "Engine type check", "Committed bug fixtures (with pinned Typst)", "Workbook scan conformance"]) {
     assert.ok(engineJob.includes(`- name: ${step}\n        if: matrix.shard == 1\n`), `${step} must run once`);
@@ -393,9 +421,14 @@ test("engine job uses a dedicated tsconfig, runs fast without Chromium or DB, an
   assert.match(engineJob, /run: npm run check:guard/);
   assert.match(engineJob, /run: npm run engine:typecheck/);
 
-  // CI tooling self-tests must run this test file.
   const lintJob = getJobBlock(workflow, "lint-and-types");
-  assert.ok(lintJob.includes(".github/scripts/engine-ci.test.mjs"), "lint-and-types must run engine-ci.test.mjs");
+  assert.ok(lintJob.includes("node --test .github/scripts/*.test.mjs scripts/*.test.mjs"), "lint-and-types must run engine-ci.test.mjs");
+});
+
+test("migration checks cover the whole push and compare PR merges with their first parent", () => {
+  const lint = getJobBlock(readWorkflow(), "lint-and-types");
+  assert.ok(lint.includes("fetch-depth: ${{ github.event_name == 'push' && github.event.commits[1].id && '0' || '2' }}"));
+  assert.ok(lint.includes("MIGRATION_BASE: ${{ github.event_name == 'push' && github.event.before || 'HEAD^1' }}"));
 });
 
 test("engine CI job runs guardrails, engine typecheck, and workbook-v2 tests", () => {
@@ -416,9 +449,13 @@ test("CI job timeout-minutes ceilings never increase without an explicit budget 
     "maya-behaviour": 8,
     "scan-binding-scale": 12,
     "family-zones": 8,
+    "report-checkout": 5,
+    "workbook-completed-retry": 5,
     "lint-and-types": 8,
+    "staged-build": 12,
     "voice-worker": 8,
     "assessment-bars": 8,
+    "parent-journey": 6,
     test: 3,
   };
   for (const [jobName, maxMinutes] of Object.entries(ceilings)) {
@@ -447,4 +484,25 @@ test("the assessment launch bars run as their own job, on one machine with every
   }
   const pkg = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
   assert.equal(pkg.scripts["assessment:bars"], "node scripts/assessment-bars.mjs");
+});
+
+test("the parent-journey pilot is advisory, full-run only, and keeps small failure-only evidence for three days", () => {
+  const workflow = readWorkflow();
+  const job = getJobBlock(workflow, "parent-journey");
+  assert.ok(job, "parent-journey job must exist");
+  assert.match(job, /if: needs\.scope\.outputs\.mode == 'full'\n/);
+  assert.match(job, /timeout-minutes: 6\n/);
+  assert.match(job, /runs-on: ubuntu-24\.04\n/);
+  assert.doesNotMatch(getJobBlock(workflow, "test"), /parent-journey/);
+  const upload = job.slice(job.indexOf("- name: Upload failure evidence"));
+  assert.match(upload, /if: failure\(\)\n/);
+  assert.match(upload, /retention-days: 3\n/);
+  assert.match(upload, /include-hidden-files: true\n/, "the .parent-journey folder is uploaded");
+  const trim = job.slice(job.indexOf("- name: Keep failure evidence under 5 MiB"), job.indexOf("- name: Upload failure evidence"));
+  assert.match(trim, /if: failure\(\)\n/);
+  assert.match(trim, /-gt 5242880/, "failure evidence stays under 5 MiB");
+  assert.match(job, /run: node scripts\/parent-journey\/run\.mjs build\n/);
+  assert.match(job, /run: node scripts\/parent-journey\/run\.mjs journey\n/);
+  assert.match(job, /sha256sum -c -/);
+  for (const weaker of ["continue-on-error", "|| true", "--retry=", "retry:"]) assert.equal(job.includes(weaker), false, `parent-journey must not use ${weaker}`);
 });

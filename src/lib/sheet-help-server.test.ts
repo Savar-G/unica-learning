@@ -13,7 +13,7 @@ const child = "Avery";
 const email = "parent@example.invalid";
 const HOUR = 60 * 60 * 1000;
 
-function fixture({ test = false, markTestOnAdmission = false, failOutcomeWrite = false, deleteOnAdmission = false } = {}) {
+function fixture({ parentName = "Jordan Lee", test = false, markTestOnAdmission = false, failOutcomeWrite = false, deleteOnAdmission = false } = {}) {
   let now = Date.parse("2026-01-01T00:00:00.000Z");
   const row = { ...notice, email_state: "pending", email_due_at: new Date(now).toISOString(), email_first_attempt_at: null };
   let testLookups = 0;
@@ -24,7 +24,7 @@ function fixture({ test = false, markTestOnAdmission = false, failOutcomeWrite =
       fetch: async (input, init) => {
         const url = new URL(String(input));
         const table = url.pathname.split("/").at(-1);
-        if (table === "parents") return Response.json([{ email, deletion_requested_at: null }]);
+        if (table === "parents") return Response.json([{ email, name: parentName, deletion_requested_at: null }]);
         if (table === "test_accounts") {
           testLookups++;
           return Response.json(test || (markTestOnAdmission && testLookups > 1) ? [{ parent_id: notice.parent_id }] : []);
@@ -77,6 +77,14 @@ describe("sheet help email", () => {
       idempotencyKey: `sheet-help/${notice.id}`,
     });
     expect(f.state()).toBe("sent");
+    expect(f.mail.delivered[0].sender).toEqual({ to: "parent", from: "results-founders" });
+    expect(f.mail.delivered[0].text.startsWith(`Hi Jordan,\n\n${child} has worked on`)).toBe(true);
+  });
+
+  it("says Hi, when the parent's name is blank", async () => {
+    const f = fixture({ parentName: " " });
+    await f.run();
+    expect(f.mail.delivered[0].text.startsWith(`Hi,\n\n${child} has worked on`)).toBe(true);
   });
 
   it("never sends for a marked test account", async () => {

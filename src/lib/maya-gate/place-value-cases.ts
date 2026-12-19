@@ -1,9 +1,3 @@
-// Gate cases for place-value questions (B1a, design: .design/research/maya-place-value-design.md, section 7.2): each
-// fixture is the teaching package Maya's session adapter makes from a synthetic stored "which digit" or "value of the
-// digit" question (src/lib/maya-teaching/place-value.ts), as a call gets it. The cases show: a digit question never gives
-// its digit away, the targeted fixes, a zero said only after the child says it, the easier example then an honest close
-// after two misses (no given answer), and the J06 behaviours: an early correct digit is acknowledged and the help goes
-// on to the value, and a question about a place is answered with code's line before going on.
 import { packageLines, type LineOffer } from "@/lib/maya/lines";
 import type { OperationPackage, QuestionPackage } from "@/lib/question-package";
 import { placeValueTeachingPackage } from "@/lib/maya-teaching/place-value";
@@ -19,13 +13,9 @@ const made = (stored: QuestionPackage): QuestionPackage => {
 };
 
 export const PLACE_VALUE_FIXTURES: Record<PlaceValueFixtureId, QuestionPackage> = {
-  /** In 53172, which digit is in the thousands place? 3. */
   PVD: made(storedPlaceValue({ variant: "1.1", n0: 53172, place: "thousands" })),
-  /** In 530172, which digit is in the thousands place? 0. */
   PVD0: made(storedPlaceValue({ variant: "3.1", n0: 530172, place: "thousands" })),
-  /** What is the value of the digit in the ten thousands place of 785243? 80000. */
   PVV: made(storedPlaceValue({ variant: "2.2", n0: 785243, place: "ten thousands" })),
-  /** 402561: value of the ten thousands digit? 0. */
   PVV0: made(storedPlaceValue({ variant: "3.2", n0: 402561, place: "ten thousands", form: "short" })),
 };
 
@@ -36,7 +26,6 @@ const lines = (id: PlaceValueFixtureId) => packageLines(PLACE_VALUE_FIXTURES[id]
 const texts = (offers: LineOffer[], key: LineOffer["key"]) => offers.filter((o) => o.key === key).flatMap((o) => o.texts);
 const num = (value: number) => ({ type: "number" as const, value });
 
-/** A guide proposal sent as the model would, with the targeted check line it picks by its `heard` slot. */
 const fix = (heard: number, invite: string): Plan => ({
   act: "guide",
   raw: {
@@ -190,7 +179,6 @@ export const PLACE_VALUE_BEHAVIOURS: Behaviour[] = [
       outputs: [{ mayaTurn: 1, lines: [texts(lines("PVD").help("result"), "where.place")] }],
     },
   },
-  // Framing at any hint level (review lesson 2): the first line on a step says where the place is or what it is worth.
   {
     id: "PV15", title: "Which digit: 'I'm stuck.' first; code's first line says where the place is, counted from the right", fixture: "PVD", status: "passing",
     steps: [child("I'm stuck.", { start: "has_work" }, [{ throws: true }]), child("3", { answers: [[3, "result", "right"]] }), ...solvedEnd],
@@ -217,7 +205,6 @@ export const PLACE_VALUE_BEHAVIOURS: Behaviour[] = [
       outputs: [{ mayaTurn: 2, lines: [texts(lines("PVV").help("result"), "point.times")] }],
     },
   },
-  // The scope check (review lesson 1): the child's work in a full sentence is this question's work, never off topic.
   {
     id: "PVS1", title: "Value: '8 times 10,000 is 80,000.' in a full sentence is the answer, not another problem", fixture: "PVV", status: "passing",
     steps: [{ child: "8 times 10,000 is 80,000.", within: true, read: { start: "has_work", answers: [[80000, "result", "right"]] } }, ...solvedEnd],
@@ -247,7 +234,6 @@ export const PLACE_VALUE_BEHAVIOURS: Behaviour[] = [
     steps: [{ child: "3 times 1000 is 3000.", within: true, read: { start: "has_work", answers: [[3000, "result", "wrong"]] }, maya: [fix(3000, "result")] }, child("3", { answers: [[3, "result", "right"]] }), ...solvedEnd],
     expect: { outcome: { reason: "solved" }, acts: [OPEN, "guide", "accept_answer", "ask_write", "close"], counts: { refusals: 0 } },
   },
-  // J06 on the value step: a "why" question gets code's answer before anything else.
   {
     id: "PVJ3", title: "J06, value: 'Why do I multiply by 10,000?' gets code's answer, then the child says the value", fixture: "PVV", status: "passing",
     steps: [
@@ -274,7 +260,6 @@ export const PLACE_VALUE_BEHAVIOURS: Behaviour[] = [
       outputs: [{ mayaTurn: 2, lines: [texts(lines("PVV").help("result"), "why.value")] }],
     },
   },
-  // Review of #738, P2b: a value question whose digit is 0 never shows the 0 before the child says it.
   {
     id: "PV18", title: "Value, zero digit: stuck twice; H1 names the places with no stripe, H2 stripes the empty column of a chart with no digits", fixture: "PVV0", status: "passing",
     steps: [
@@ -291,7 +276,6 @@ export const PLACE_VALUE_BEHAVIOURS: Behaviour[] = [
       ],
     },
   },
-  // Review of #738, P2c: a child who keeps asking for help on a last step gets out: the top help, then the example, then a close.
   {
     id: "PV19", title: "Which digit: 'I'm stuck.' four times; help rises to H2, the top of a last step, then the easier example, then the honest close", fixture: "PVD", status: "passing",
     steps: [
@@ -304,7 +288,6 @@ export const PLACE_VALUE_BEHAVIOURS: Behaviour[] = [
     expect: {
       outcome: { reason: "maya_closed", assistance: "worked_example", highestHint: 2 }, acts: [OPEN, "guide", "guide", "guide", "example_step", "close"],
       never: ["give_answer", "accept_answer"],
-      // The honest close (brief lesson 10): hard, fine to stop, one next step, never the answer.
       outputs: [{ mayaTurn: 5, lines: [texts(lines("PVD").closeUnsolved(), "close.later")] }],
     },
   },

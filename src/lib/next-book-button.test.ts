@@ -7,14 +7,10 @@ import { PrepareFromSnapshot } from "@/components/prepare-from-snapshot";
 import { nextBookButtonState } from "./next-book-button";
 import { nextBookWiring } from "./next-book-planner";
 
-// #476: what the admin child page shows for "Prepare from snapshot". With no planner it reads nothing; a failed read
-// gives a note instead of an error, so the rest of the child page still renders.
-
 const BOOK = "00000000-0000-4000-8000-000000000013";
 
 describe("nextBookButtonState", () => {
   it("the planner is wired, so the child page asks for the delivery", () => {
-    // The child page passes ready: nextBookWiring() !== null.
     expect(nextBookWiring()).not.toBeNull();
   });
 

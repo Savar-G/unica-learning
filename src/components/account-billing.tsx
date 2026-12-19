@@ -36,7 +36,6 @@ function Invoices({ invoices, zone }: { invoices: FamilyInvoice[]; zone: FamilyZ
   );
 }
 
-/** Each child's plan and the family's invoices, as `loadFamilyBilling` read them. `closed`: what the closed plan note above says, when it shows. */
 export function AccountBilling({ billing, zone, closed }: { billing: FamilyBilling; zone: FamilyZone; closed?: ClosedPlan | null }) {
   if (billing.state === "unavailable") return <Unavailable>We cannot load billing now.</Unavailable>;
   return (

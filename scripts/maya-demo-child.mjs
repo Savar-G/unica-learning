@@ -1,4 +1,3 @@
-// Builds scripts/maya-demo-child.ts and runs it with the same arguments (#323). See that file for usage.
 import { build } from "esbuild";
 import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";

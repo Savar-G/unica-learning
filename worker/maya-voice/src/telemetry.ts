@@ -1,26 +1,3 @@
-// Turn-bound telemetry of one voice call's worker (the latency audit of 2026-11-14, replaces the process-wide marks of
-// the deep dive). Every identity is allocated once and its marks are kept under it, so a later final transcript, an
-// interruption or an overlapping request can never reset or borrow them. Every ID starts with its immutable job scope:
-//   final f<N>        one final transcript: its own marks (STT final, detector end, prepare).
-//   turn t<N>         one reply to one or more finals (a paused answer joins two). Immutable `finalIds`.
-//   request r<N>      one physical request to the model provider: source, owning turn (or none yet), and its own
-//                     sent / response headers / first response body chunk marks. A body chunk is not a first token.
-//   utterance u<N>    one speech of the voice: kind (ack, answer, guidance, opening, other), its TTS request, first
-//                     audio frame and output playback time. `published` is a legacy alias of output playback start,
-//                     not a network-publication or physical-sound mark. An acknowledgement is never an answer.
-//   prepare p<N>      one interim hint the worker gave the call to prepare a reply.
-// A request made before its turn is known (a prepared reply) stays `unbound`; the final that follows lists it as a
-// CANDIDATE (`prepare_candidates`, selection `unreported`) and never as the turn's own: which request the controller
-// used is the controller's to say (docs: logging-build/report.md, "Controller seam"). No link is made by time.
-// preparation_decision d<N>  what the call's controller reported about one prepared reply (VoiceCall.onPreparation): kind,
-// used|discarded, lead, closed reason, the exact diagnostic handle id, cost only when the record states it. `used` means
-// SELECTED by the controller, never that its proposal passed validation: a selected proposal that is later refused stays
-// "used" here. Silence is not "none" and not acceptance: with no decision a turn's `preparationSelection` stays
-// `unreported`. A decision joins a physical prepared request ONLY by the exact handle id inside this registry; no id, an
-// id this registry never saw, an evicted request or two requests with one id leave the request null. A decision made
-// before its request keeps `binding: unresolved` and gets one `preparation_binding` update if that exact request comes.
-// Logs hold ids, closed reason codes and clock times only: no words, prompts, model output, audio, keys, URLs or
-// provider error text. Memory and output are bounded (`LIMITS`).
 import { randomUUID } from "node:crypto";
 import { requestContext, withRequestContext, type RequestSource } from "@/lib/maya-request-trace";
 import type { PrepareRecord } from "@/lib/maya-prepared";
@@ -36,14 +13,11 @@ export type RequestMark = "sent" | "headers" | "firstBodyChunk" | "end";
 export type UtteranceMark = "ttsRequest" | "ttsFirstFrame" | "playbackStarted" | "published";
 export type TurnMark = "firstSentence" | "answerQueued" | "turnReady";
 
-/** The admission/spend-gate interval of one turn, measured at its seam (src/lib/maya-call.ts `turn`). */
 export interface AdmissionSample {
   startedAt: number;
   endedAt: number;
-  /** The speech-to-text coverage: no meter, a cached state, or a network read (`meter.ensure`) that was awaited. */
   stt: SttRead;
   sttMs: number;
-  /** The model block: synchronous in memory, or `awaited` (the allowance was 0 and the refill decided). */
   block: "memory" | "awaited";
   blockMs: number;
   outcome: AdmissionOutcome;
@@ -70,12 +44,10 @@ export type TelemetryEvent =
   | { ev: "preparation_binding"; decisionId: string; requestId: string | null; binding: Exclude<DecisionBinding, "none"> }
   | { ev: "truncated"; dropped: number };
 
-/** exact: one physical request carries the decision's handle id. unresolved: none seen yet. ambiguous: several do. none: the record named no usable handle. */
 export type DecisionBinding = "exact" | "unresolved" | "ambiguous" | "none";
 
 export type Emitted = TelemetryEvent & { v: typeof TELEMETRY_VERSION; seq: number; callId: string | null };
 
-/** The bounds of one call's telemetry: entries kept in memory, and events written to the log. */
 export const LIMITS = { finals: 64, turns: 64, requests: 128, utterances: 96, decisions: 64, events: 4000 } as const;
 
 const KINDS: readonly string[] = ["interim", "expected"];
@@ -90,7 +62,6 @@ interface FinalRecord {
 interface TurnRecord {
   id: string;
   finalIds: string[];
-  /** Copies of the last final's marks at the turn's creation, plus the turn's own later marks. */
   marks: Record<string, number>;
   requestIds: string[];
   utteranceIds: string[];
@@ -136,15 +107,12 @@ interface UtteranceRecord {
 
 const statusClass = (status: number): StatusClass => (status >= 200 && status < 300 ? "2xx" : status >= 300 && status < 400 ? "3xx" : status >= 400 && status < 500 ? "4xx" : status >= 500 && status < 600 ? "5xx" : "other");
 
-/** A diagnostic handle id is logged only when it has the closed shape of src/lib/maya-handle-diagnostic.ts; any other text is dropped. */
 const closedId = (id: string | null | undefined): string | null => (typeof id === "string" && /^[\w.:-]{1,80}#h\d{1,6}$/.test(id) ? id : null);
 
-/** The oldest entries leave when a map is over its bound. */
 function bounded<V>(map: Map<string, V>, limit: number) {
   while (map.size > limit) map.delete(map.keys().next().value as string);
 }
 
-/** What the voice synthesis reports about one speech. Both calls are first-only; `request` runs once per synthesis call. */
 export interface UtteranceProbe {
   request(): void;
   firstFrame(): void;
@@ -167,16 +135,12 @@ export class CallTelemetry {
   private readonly requests = new Map<string, RequestRecord>();
   private readonly utterances = new Map<string, UtteranceRecord>();
   private readonly decisions = new Map<string, DecisionRecord>();
-  /** Duplicate knowledge survives request eviction. Each handle keeps constant-size state, never an expanding ID list. */
   private readonly handleRequests = new Map<string, { requestId: string | null; ambiguous: boolean; historyKnown: boolean }>();
-  /** Once the bounded handle history loses an entry, an unseen handle cannot be assumed new. */
   private handleHistoryLost = false;
-  /** Hints given since the last final, and prepared requests sent with no turn since the last final. */
   private hintsSince: string[] = [];
   private unboundPrepared: string[] = [];
 
   constructor(private readonly options: { callId?: string | null; scopeId?: string; now?: () => number; sink?: (event: Emitted) => void } = {}) {
-    // Only a closed job identity or a random diagnostic scope can enter the log.
     this.scopeId = options.scopeId && /^[\w-]{1,80}$/.test(options.scopeId) ? options.scopeId : randomUUID();
   }
 
@@ -195,15 +159,12 @@ export class CallTelemetry {
   }
   private write(event: TelemetryEvent) {
     const out = { v: TELEMETRY_VERSION, seq: ++this.seq, callId: this.options.callId ?? null, ...event } as Emitted;
-    try { (this.options.sink ?? ((e) => console.log("[maya voice] telemetry", JSON.stringify(e))))(out); } catch { /* A log never fails a call. */ }
+    try { (this.options.sink ?? ((e) => console.log("[maya voice] telemetry", JSON.stringify(e))))(out); } catch { }
   }
-  /** Events that the log bound refused, for the closing line. */
   get droppedEvents() { return this.dropped; }
 
   private id(kind: keyof CallTelemetry["ids"]) { return `${this.scopeId}:${kind}${++this.ids[kind]}`; }
 
-  /** One run captures this registry and owns its first close cause. Later SDK Close reentry is observation only.
-   * The per-run cap also bounds repeated room/error callbacks. No global reset or call replacement can borrow it. */
   closeProbe(segment: number): CloseProbe {
     let originId: string | null = null;
     let count = 0;
@@ -217,18 +178,13 @@ export class CallTelemetry {
     };
   }
 
-  // ----- finals and hints -----
-
-  /** An id for a hint about to be offered to the call. Nothing is logged until the call accepts the hint. */
   reserveHint(): string { return this.id("p"); }
 
-  /** The call accepted the hint `prepareId`, so a prepared reply may be under way for it. */
   hintAccepted(prepareId: string, at = this.now()) {
     this.hintsSince.push(prepareId);
     this.emit({ ev: "prepare_hint", prepareId, at });
   }
 
-  /** One final transcript reached the worker. Its marks are its own for good. */
   final(input: { at: number; detectorEndAt?: number | null; detectorHeardAt?: number | null; levelEndAt?: number | null; prepareAt?: number | null }): string {
     const id = this.id("f");
     const marks: Record<string, number> = { sttFinal: input.at };
@@ -241,14 +197,10 @@ export class CallTelemetry {
     const hintIds = this.hintsSince.splice(0);
     const requestIds = this.unboundPrepared.splice(0);
     this.emit({ ev: "final", finalId: id, at: input.at, detectorEndAt: input.detectorEndAt ?? null, detectorHeardAt: input.detectorHeardAt ?? null, levelEndAt: input.levelEndAt ?? null, prepareAt: input.prepareAt ?? null, hintIds });
-    // Candidates, never a selection: nothing here says which request the controller used.
     if (hintIds.length || requestIds.length) this.emit({ ev: "prepare_candidates", finalId: id, prepareIds: hintIds, requestIds, selection: "unreported" });
     return id;
   }
 
-  // ----- turns -----
-
-  /** One reply. `finalIds` are the finals it answers (several when a paused answer joined them); missing ids are skipped. */
   turn(finalIds: readonly (string | null | undefined)[], at = this.now()): string {
     const id = this.id("t");
     const ids = finalIds.filter((x): x is string => typeof x === "string");
@@ -266,11 +218,9 @@ export class CallTelemetry {
     this.emit({ ev: "mark", scope: "turn", id: turn.id, name, at });
   }
 
-  /** A sentence of the turn passed the accepted-output seam (`VoiceSay.part`, or the turn's end for a whole reply). */
   sentence(turnId: string | null | undefined, index: number, via: "stream" | "turn_end", at = this.now()): string | null {
     const turn = turnId ? this.turns.get(turnId) : undefined;
     if (!turn) return null;
-    // A whole reply's end adds a sentence only when no sentence streamed before it.
     if (via === "turn_end" && turn.sentences > 0) return null;
     turn.sentences++;
     const sentenceId = `${turn.id}.s${index + 1}`;
@@ -285,14 +235,10 @@ export class CallTelemetry {
     this.emit({ ev: "admission", turnId: turn.id, startedAt: sample.startedAt, endedAt: sample.endedAt, ms: Math.max(0, sample.endedAt - sample.startedAt), stt: sample.stt, sttMs: Math.max(0, sample.sttMs), block: sample.block, blockMs: Math.max(0, sample.blockMs), outcome: sample.outcome });
   }
 
-  /** Runs `fn` so that model requests it starts belong to `turnId`. */
   runInTurn<T>(turnId: string, fn: () => T): T {
     return withRequestContext({ turnId }, fn);
   }
 
-  // ----- requests -----
-
-  /** Wraps fetch so requests to the model provider leave their own marks. Nothing in the request or response changes. */
   fetch(inner: typeof fetch, host = "openrouter.ai"): typeof fetch {
     return async (input, init) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
@@ -355,8 +301,6 @@ export class CallTelemetry {
     return record;
   }
 
-  // ----- preparation decisions -----
-
   private requestOfHandle(handleId: string): { binding: Exclude<DecisionBinding, "none">; requestId: string | null } {
     const h = this.handleRequests.get(handleId);
     if (h?.ambiguous) return { binding: "ambiguous", requestId: null };
@@ -364,7 +308,6 @@ export class CallTelemetry {
     return { binding: "exact", requestId: h.requestId };
   }
 
-  /** A prepared request appeared. Eviction can remove detail, but it cannot prove uniqueness. */
   private joinRequest(handleId: string, requestId: string) {
     const prior = this.handleRequests.get(handleId);
     const retainedDuplicate = [...this.decisions.values()].some(d => d.handleId === handleId &&
@@ -387,19 +330,12 @@ export class CallTelemetry {
     }
   }
 
-  /**
-   * What the controller reported about one prepared reply (VoiceCall.onPreparation). Only closed fields are read and
-   * kept; a record without a closed kind, status and lead is dropped whole. `used` is the controller's SELECTION: this
-   * never says the proposal was accepted. The owning turn is the async request context's turn, when this registry has
-   * it; a decision made at the call's end or outside a child turn keeps a null turn.
-   */
   preparationDecision(input: unknown): string | null {
     if (!input || typeof input !== "object") return null;
     const r = input as Record<string, unknown>;
     if (typeof r.kind !== "string" || !KINDS.includes(r.kind) || typeof r.status !== "string" || !STATUSES.includes(r.status)) return null;
     if (typeof r.leadMs !== "number" || !Number.isFinite(r.leadMs) || r.leadMs < 0) return null;
     const reason = typeof r.reason === "string" && REASONS.includes(r.reason) ? (r.reason as NonNullable<PrepareRecord["reason"]>) : null;
-    // A cost is known only when the record states one: absent stays null, a stated zero stays zero.
     const usd = typeof r.usd === "number" && Number.isFinite(r.usd) && r.usd >= 0 ? r.usd : null;
     const handleId = closedId(typeof r.diagnosticHandleId === "string" ? r.diagnosticHandleId : null);
     const ctxTurn = requestContext().turnId;
@@ -426,14 +362,6 @@ export class CallTelemetry {
     this.emit({ ev: "mark", scope: "request", id: record.id, name, at });
   }
 
-  // ----- utterances -----
-
-  /**
-   * One speech of the voice. `kind` can be decided when the first words reach the voice (a reply's stream carries the
-   * acknowledgement or the answer, and only then is it known which). Each physical sentence synthesis has its own
-   * probe under the TTS node's speech ID.
-   */
-  /** One TTS node's spoken sentences. These IDs describe synthesis, not the controller's checked sentence index. */
   speech(owner: UtteranceOwner): (sentenceIndex: number) => UtteranceProbe {
     const speechId = this.id("g");
     return sentenceIndex => this.utterance({ ...owner, speechId, sentenceIndex });
@@ -468,27 +396,17 @@ export class CallTelemetry {
     this.emit({ ev: "mark", scope: "utterance", id: u.id, name, at });
   }
 
-  /** The player started the first audio of a turn's `kind` speech: the turn's first such speech without that mark. */
   playbackStarted(turnId: string | null | undefined, kind: "ack" | "answer") {
     if (!turnId) return;
     const u = [...this.utterances.values()].find(x => x.turnId === turnId && x.kind === kind && !x.cancelled && !x.isCancelled?.() && !("playbackStarted" in x.marks));
     if (u) { this.utteranceMark(u, "playbackStarted"); this.published(u.id); }
   }
 
-  /** Publication belongs only to a speech identified by actual output playback. A state change alone has no owner. */
   published(utteranceId?: string) {
     const u = utteranceId ? this.utterances.get(utteranceId) : undefined;
     if (u && !u.cancelled && !u.isCancelled?.() && "playbackStarted" in u.marks) this.utteranceMark(u, "published");
   }
 
-  // ----- views -----
-
-  /**
-   * One turn's own clock for the "voice turn" log line: its own entities only, in milliseconds after its earliest
-   * mark. Nothing of another turn can appear in it, however the finals interleaved. The legacy first-only names
-   * (`modelSent`, `ttsRequest`...) are the turn's FIRST bound request and its first ANSWER speech: an acknowledgement's
-   * audio is under `ackTts*`. Null when the turn has no marks.
-   */
   turnClock(turnId: string | null | undefined): Record<string, unknown> | null {
     const turn = turnId ? this.turns.get(turnId) : undefined;
     if (!turn) return null;
@@ -511,7 +429,6 @@ export class CallTelemetry {
       ...(first ? { modelSent: first.marks.sent !== undefined ? first.marks.sent - t0 : null, modelHeaders: first.marks.headers !== undefined ? first.marks.headers - t0 : null, modelFirstChunk: first.marks.firstBodyChunk !== undefined ? first.marks.firstBodyChunk - t0 : null } : {}),
       ...(answer ? { ttsRequest: answer.marks.ttsRequest !== undefined ? answer.marks.ttsRequest - t0 : null, ttsFirstFrame: answer.marks.ttsFirstFrame !== undefined ? answer.marks.ttsFirstFrame - t0 : null } : {}),
       ...(ack ? { ackTtsRequest: ack.marks.ttsRequest !== undefined ? ack.marks.ttsRequest - t0 : null, ackTtsFirstFrame: ack.marks.ttsFirstFrame !== undefined ? ack.marks.ttsFirstFrame - t0 : null } : {}),
-      // Explicit decisions only. No decision: `unreported`, never "none" and never "accepted".
       preparationSelection: turn.decisionCount ? "reported" : "unreported",
       preparationDecisionCount: turn.decisionCount,
       preparationDetailsEvicted: Math.max(0, turn.decisionCount - decisions.length),
@@ -525,7 +442,6 @@ export class CallTelemetry {
   }
 }
 
-/** The telemetry of this process. One job process serves one call, as `globalThis.fetch` is the process's. */
 let current = new CallTelemetry();
 export const telemetry = (): CallTelemetry => current;
 export function setTelemetry(next: CallTelemetry): CallTelemetry {
@@ -533,7 +449,6 @@ export function setTelemetry(next: CallTelemetry): CallTelemetry {
   return current;
 }
 
-/** Wraps fetch with the process's telemetry. Kept as the old name of ./marks.ts. */
 export function markedFetch(inner: typeof fetch, host = "openrouter.ai", t?: CallTelemetry): typeof fetch {
   return (input, init) => (t ?? current).fetch(inner, host)(input, init);
 }

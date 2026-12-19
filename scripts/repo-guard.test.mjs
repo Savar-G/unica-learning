@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { parseEnv } from "node:util";
+import { readFileSync, cpSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { buildRatchetedBaseline, checkRepo, pageFileToRoute, scanRepo } from "./repo-guard.mjs";
+import { DESIGN_FILE, TABLE_END, TABLE_START, TOKENS_FILE, typeTable, withTypeTable } from "./workbook-type-guard.mjs";
 
 function makeTempRepo(files) {
   const root = mkdtempSync(join(tmpdir(), "repo-guard-test-"));
@@ -95,16 +98,16 @@ test("ratchet freezes legacy files and only lowers ceilings, never raises them",
   try {
     const initial = buildRatchetedBaseline(scanRepo(root), null);
     assert.equal(initial.useEffectCounts["src/components/legacy.tsx"], 2);
+    const grown = { ...scanRepo(root), lineCounts: { "src/lib/new.ts": 900 } };
+    assert.deepEqual(buildRatchetedBaseline(grown, initial).maxLines, {});
     assert.equal(checkRepo(root, initial).ok, true);
 
-    // Growing legacy file past baseline fails.
     writeFileSync(
       join(root, "src/components/legacy.tsx"),
       "import { useEffect } from 'react';\nexport function L() { useEffect(() => {}, []); useEffect(() => {}, []); useEffect(() => {}, []); return null; }\n",
     );
     assert.equal(checkRepo(root, initial).ok, false);
 
-    // Shrinking legacy file passes and reports a tightenable ceiling; ratcheting lowers it to 1.
     writeFileSync(
       join(root, "src/components/legacy.tsx"),
       "import { useEffect } from 'react';\nexport function L() { useEffect(() => {}, []); return null; }\n",
@@ -194,7 +197,7 @@ const ENGINE_CLEAN = {
   [`${ENGINE}/layout/pages.ts`]: "import QRCode from 'qrcode';\nimport { EDGE, type Rect } from '../contract';\nimport raw from '../fixtures/a.json';\nexport const p = (r: Rect, level: { name: string } | null) => (level === null ? raw : [QRCode, r.x + EDGE, Math.max(1, 2), `Level ${level.name}`, { date: 1, errorCorrectionLevel: 'M' }]);\n",
   [`${ENGINE}/renderer.ts`]: "export interface Renderer { render(): Promise<void> }\n",
   [`${ENGINE}/render/typst.ts`]: "import { execFile } from 'node:child_process';\nimport { readFile } from 'node:fs/promises';\nimport type { Renderer } from '../renderer';\nexport const r: Renderer = { render: async () => { execFile('typst'); await readFile('a'); } };\n",
-  [`${ENGINE}/render/page.typ`]: "// Draws a level page.\n#let model = json(\"pages.json\")\n",
+  [`${ENGINE}/render/page.typ`]: "// External (Typst): draws a level page model.\n#let model = json(\"pages.json\")\n",
   [`${ENGINE}/testing/sample.ts`]: "import { existsSync } from 'node:fs';\nexport const ci = existsSync('a') && process.env.CI;\n",
   [`${ENGINE}/layout/pages.test.ts`]: "import { expect, it } from 'vitest';\nimport fc from 'fast-check';\nimport { p } from './pages';\nimport { ci } from '../testing/sample';\nit('x', () => expect([p, fc, ci, new Date()]).toBeTruthy());\n",
 };
@@ -372,10 +375,10 @@ test("a drawing file of the workbook engine depends on nothing but the pages and
     '#eval("datetime.today()")',
     "#let seed = random()",
     '#raw(read("x"))',
-    "/* a note */ #datetime.today()",
-    'http: #link("x") \n// a note\n#datetime.today()',
+    "/* External (Typst): a note here */ #datetime.today()",
+    'http: #link("x") \n// External (Typst): a note here\n#datetime.today()',
     '#let a = "//" + str(datetime.today())',
-    '#let a = 1 /* a note */ + datetime.today().day()',
+    '#let a = 1 /* External (Typst): a note here */ + datetime.today().day()',
     '#json("pages.json").at(sys.inputs.name)',
   ];
   for (const line of bad) assert.deepEqual(engineViolations({ [file]: `${line}\n` }), [`engine-purity ${file}`], line);
@@ -383,7 +386,7 @@ test("a drawing file of the workbook engine depends on nothing but the pages and
     '#let model = json("pages.json")',
     '#assert(str(sys.version) == model.typst)',
     '#let reports = "report" in sys.inputs',
-    "// datetime.today() and read and sys are words of a note",
+    "// External (Typst): datetime.today() and read and sys are words of a note",
     "#let already = ready + spread",
     "#let reading = thread.read-only",
   ];
@@ -444,6 +447,7 @@ test("policy-guard allows type-only @sentry/nextjs imports and Vitest .vite cach
     ...CLEAN_FILES,
     "package.json": JSON.stringify({ name: "unica-learning-landing-page" }),
     "worker/maya-voice/node_modules/.vite/deps/cache.json": "{}\n",
+    "worker/maya-voice/node_modules/.vite-temp/vitest.config.mjs": "export default {};\n",
     "worker/maya-voice/src/entry.ts": "import { opt } from '@/lib/opts';\nexport const x = opt;\n",
     "src/lib/opts.ts": "import type { BrowserOptions } from '@sentry/nextjs';\nexport const opt: Partial<BrowserOptions> = {};\n",
   });
@@ -465,6 +469,8 @@ test("policy-guard catches banned schema, competitor leaks, banned copy, desk tu
     "src/components/desk-clean.tsx": 'import Link from "next/link";\nexport const C = () => <Link href="/tutor/forgot-pin">Forgot PIN</Link>;\n',
     "scripts/bad-e2e.ts": 'import { chromium } from "playwright";\nexport const b = chromium;\n',
     "src/lib/print-engine-chromium.ts": 'import puppeteer from "puppeteer-core";\nexport const p = puppeteer;\n',
+    "scripts/parent-journey/journey.mjs": 'import puppeteer from "puppeteer-core";\nexport const j = puppeteer;\n',
+    "scripts/parent-journey/other.mjs": 'import puppeteer from "puppeteer-core";\nexport const o = puppeteer;\n',
   });
   try {
     const res = checkRepo(root, { maxLines: {}, useEffectCounts: {}, suppressionCounts: {}, sprawlTests: [], accentContrastCounts: {}, legacyMigrations: [] });
@@ -477,6 +483,8 @@ test("policy-guard catches banned schema, competitor leaks, banned copy, desk tu
     assert.ok(!pairs.includes("no-banned-copy-phrases:src/components/desk-clean.tsx"));
     assert.ok(pairs.includes("no-browser-automation-import:scripts/bad-e2e.ts"));
     assert.ok(!pairs.includes("no-browser-automation-import:src/lib/print-engine-chromium.ts"));
+    assert.ok(!pairs.includes("no-browser-automation-import:scripts/parent-journey/journey.mjs"));
+    assert.ok(pairs.includes("no-browser-automation-import:scripts/parent-journey/other.mjs"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -513,6 +521,52 @@ test("policy-guard catches heavy parent weights (explicit, shorthand, and var fa
       "parent-font-weight-cap:src/components/parent-fallback.css",
       "parent-font-weight-cap:src/components/parent-shorthand.css",
     ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("wizard preserves spaces, backslashes and apostrophes for Node dotenv readers", () => {
+  const root = makeTempRepo({});
+  try {
+    const template = readFileSync(new URL("../.agents/skills/wizard/template.sh", import.meta.url), "utf8");
+    const helpers = template.match(/^(?:_existing|ask_secret|write_env)\(\) \{[^]*?^\}/gm).join("\n");
+    const file = join(root, ".env");
+    for (const secret of ["foo'bar", "  a\\b\\  "]) {
+      execFileSync("bash", ["-eu", "-c", `${helpers}\nGREEN= RESET= BOLD= DIM=\nask_secret KEY test\nwrite_env KEY "$KEY"`], {
+        env: { ...process.env, ENV_FILE: file },
+        input: secret + "\n",
+      });
+      assert.equal(parseEnv(readFileSync(file, "utf8")).KEY, secret);
+    }
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test("the pinned Matt Pocock and Tstack packs require explicit invocation for every skill", () => {
+  const root = makeTempRepo(CLEAN_FILES);
+  try {
+    for (const path of ["skills-lock.json", ".agents/skills"]) {
+      cpSync(new URL("../" + path, import.meta.url), join(root, path), { recursive: true });
+    }
+    const violations = () => checkRepo(root, {}).violations.filter(v => v.rule === "no-third-party-skills");
+    assert.deepEqual(violations(), []);
+    const config = join(root, ".agents/skills/full-send/agents/openai.yaml");
+    const original = readFileSync(config, "utf8");
+    writeFileSync(config, original.replace("allow_implicit_invocation: false", "allow_implicit_invocation: true"));
+    assert.ok(violations().some(v => v.file === ".agents/skills/full-send"));
+    writeFileSync(config, original);
+    const build = join(root, ".agents/skills/tdd/build");
+    mkdirSync(build);
+    writeFileSync(join(build, "extra.sh"), "exit 0");
+    assert.ok(violations().length > 0);
+    rmSync(build, { recursive: true });
+    writeFileSync(join(root, ".agents/skills/tdd/SKILL.md"), "# Replacement\n");
+    assert.ok(violations().length > 0);
+    cpSync(new URL("../.agents/skills/tdd/SKILL.md", import.meta.url), join(root, ".agents/skills/tdd/SKILL.md"));
+    writeFileSync(join(root, ".agents/skills/tdd/agents/openai.yaml"), "policy:\n  allow_implicit_invocation: true\n");
+    assert.ok(violations().some(v => v.file === ".agents/skills/tdd"));
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
@@ -576,9 +630,12 @@ test("migration-guard catches unbounded ALTER TABLE, parents FOR UPDATE, lock in
       "$$;",
     ].join("\n"),
     "supabase/migrations/20261207010200_good_migration.sql": [
-      "-- compat: live_rpc keeps all existing status codes accepted by origin/main",
+      "begin;",
+      "set local statement_timeout = 15000;",
       "set local lock_timeout = '5s';",
       "alter table public.assessment_v2_attempts add column if not exists ok boolean;",
+      "commit;",
+      "-- compat: live_rpc keeps all existing status codes accepted by origin/main",
       "create or replace function public.live_rpc(p_parent_id uuid, p_attempt_id uuid, p_child_id uuid) returns void language plpgsql security definer set search_path = '' as $$",
       "begin",
       "  perform 1 from public.parents where id = p_parent_id for share;",
@@ -620,4 +677,123 @@ test("policy-guard forbids new ad-hoc email regexes outside src/lib/input-valida
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+const TOKENS = {
+  lineBoxEms: 1.3,
+  fonts: { "Geist-Medium": { family: "Geist", weight: 500 } },
+  inks: { "#0C0C0E": 12 },
+  roles: { instruction: { name: "Instruction", font: "Geist-Medium", size: 12, lineHeight: 18, tracking: 0, ink: "#0C0C0E" } },
+  elements: { instruction: "instruction" },
+};
+const DESIGN = `# Workbook design\n\n## 2. Type\n\n${TABLE_START}\n${typeTable(TOKENS)}\n${TABLE_END}\n\nWhere each role is used.\n`;
+
+test("the type table in the workbook design file is the one that the token file writes", () => {
+  const files = { [TOKENS_FILE]: JSON.stringify(TOKENS), [DESIGN_FILE]: DESIGN };
+  assert.deepEqual(engineViolations(files), []);
+  assert.match(typeTable(TOKENS), /^\| Instruction \| Geist \| Medium 500 \| 12 \(16\) \| 18 \(150%\) \| 0 \| `#0C0C0E` \|$/m);
+  assert.match(typeTable(TOKENS), /^\| `#0C0C0E` \| 12 \|$/m);
+  const stale = { ...TOKENS, roles: { instruction: { ...TOKENS.roles.instruction, size: 13 } } };
+  assert.deepEqual(engineViolations({ ...files, [TOKENS_FILE]: JSON.stringify(stale) }), [`type-table-current ${DESIGN_FILE}`]);
+  assert.deepEqual(engineViolations({ ...files, [DESIGN_FILE]: DESIGN.replace(TABLE_END, "") }), [`type-table-current ${DESIGN_FILE}`]);
+  const written = withTypeTable(DESIGN, stale);
+  assert.match(written, /\| 13 \(17\.33\) \|/);
+  assert.ok(written.endsWith("\n\nWhere each role is used.\n"));
+  assert.deepEqual(engineViolations({ [TOKENS_FILE]: JSON.stringify(stale), [DESIGN_FILE]: written }), []);
+});
+
+test("the render and layout code of the workbook engine names no font, weight or text size of its own", () => {
+  for (const [file, line] of [
+    [`${ENGINE}/render/page.typ`, '#text(font: "Geist", ink.text)'],
+    [`${ENGINE}/render/page.typ`, '#text(font: ("Courier", "Symbol"), ink.text)'],
+    [`${ENGINE}/render/page.typ`, "#set text(weight: 600)"],
+    [`${ENGINE}/render/page.typ`, '#set text(weight: "bold")'],
+    [`${ENGINE}/render/page.typ`, "#set text(size: 12pt)"],
+    [`${ENGINE}/layout/pages.ts`, "export const HEADING = { size: 15 };"],
+    [`${ENGINE}/layout/pages.ts`, "export const LABEL = { textSize: 12 };"],
+    [`${ENGINE}/layout/pages.ts`, 'export const family = "Geist Mono";'],
+    [`${ENGINE}/render/typst.ts`, "export const font = { fontWeight: 700 };"],
+  ]) assert.deepEqual(engineViolations({ [file]: `${line}\n` }), [`workbook-type-literals ${file}`], line);
+  for (const [file, line] of [
+    [`${ENGINE}/render/page.typ`, "// External (Typst): each text is Geist of the size of its role.\n#let style = style-of(ink.role)"],
+    [`${ENGINE}/render/page.typ`, "#text(font: style.family, size: points(style.size), weight: style.weight, ink.text)"],
+    [`${ENGINE}/render/pins.ts`, 'export const fonts = { "Geist-Regular.ttf": "2c46", "GeistMono-Bold.ttf": "8e4d" };'],
+    [`${ENGINE}/layout/pages.ts`, "export const page = { size: { w: 612, h: 792 } }; // Geist"],
+    [`${ENGINE}/layout/pages.test.ts`, 'export const font = "Geist";'],
+  ]) assert.deepEqual(engineViolations({ [file]: `${line}\n` }), [], line);
+});
+
+test("a raised baseline cannot hide a regression even if the source fits the new limits", async t => {
+  const { execFileSync } = await import("node:child_process");
+  const root = makeTempRepo({ ...CLEAN_FILES, "scripts/repo-guard-baseline.json": JSON.stringify({
+    maxLinesDefault: 600, maxLines: { "src/legacy.ts": 700 }, suppressionCounts: { "src/legacy.ts": 1 },
+    legacyMigrations: ["old.sql"], migrationSqlHistoricThrough: "20260101000000",
+  }) });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const git = (...args) => execFileSync("git", args, { cwd: root, stdio: "pipe", env: {
+    PATH: process.env.PATH, HOME: root, GIT_CONFIG_NOSYSTEM: "1",
+  } });
+  git("init", "-q");
+  git("add", ".");
+  git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "base");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const check = candidate => checkRepo(root, candidate).violations.filter(v => v.rule === "baseline-increase");
+  assert.deepEqual(check({ maxLines: { "src/legacy.ts": 650 }, legacyMigrations: [] }), []);
+  for (const candidate of [
+    { maxLinesDefault: 601 }, { maxLines: { "src/legacy.ts": 701 } }, { maxLines: { "src/new.ts": 800 } },
+    { suppressionCounts: { "src/legacy.ts": 2 } }, { useEffectCounts: { "src/new.tsx": 1 } },
+    { legacyMigrations: ["new.sql"] }, { migrationSqlHistoricThrough: "20261201000000" },
+    { migrationSqlEnforceAfter: "20261201000000" }, { suppressionCounts: { x: "invalid" } },
+  ]) assert.equal(check(candidate).length, 1, JSON.stringify(candidate));
+  git("rm", "-q", "scripts/repo-guard-baseline.json");
+  git("-c", "user.name=Fixture", "-c", "user.email=test@example.invalid", "commit", "-qm", "missing baseline");
+  git("update-ref", "refs/remotes/origin/main", "HEAD");
+  const unreadable = checkRepo(root, {}).violations.filter(v => v.rule === "baseline-unreadable");
+  assert.equal(unreadable.length, 1);
+  assert.equal(unreadable[0].file, "scripts/repo-guard-baseline.json");
+});
+
+test("guide references resolve across onboarding, skills and CI", t => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "README.md": "[setup](docs/guide.md#setup) [external](https://example.com/a.md)",
+    "docs/guide.md": "# Setup",
+    ".agents/skills/reference-extract/SKILL.md": "See `docs/guide.md` and `<work>/report.md`",
+    ".github/workflows/ci.yml": "# See docs/guide.md",
+    "AGENTS.md": "Follow `docs/guide.md`.",
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const check = () => checkRepo(root, {}).violations.filter(v => v.rule === "missing-guide");
+  assert.deepEqual(check(), []);
+  rmSync(join(root, "docs/guide.md"));
+  assert.equal(check().length, 4);
+});
+
+test("skill-local guides resolve from the owning skill and both skill directories are checked", t => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    ".agents/skills/reference-extract/SKILL.md": "[example](references/example.md)",
+    ".agents/skills/reference-extract/references/example.md": "# Example",
+    ".claude/skills/reference-extract/SKILL.md": "See `references/other.md`",
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const files = checkRepo(root, {}).violations.filter(v => v.rule === "missing-guide").map(v => v.file);
+  assert.deepEqual(files, [".claude/skills/reference-extract/SKILL.md"]);
+});
+
+test("policy-guard forbids redefining .sr outside src/ds/styles/base.css and engine-guard keeps contract leaves node-free", t => {
+  const root = makeTempRepo({
+    ...CLEAN_FILES,
+    "src/ds/styles/base.css": ".sr { position: absolute; }\n",
+    "src/components/bad-sr.css": ".sr { display: block; }\n",
+    "src/components/ok-sr-prefix.css": ".sr-review { display: grid; }\n",
+    "src/lib/workbook-v2/fields.ts": "export const isRecord = (v: unknown) => typeof v === 'object';\n",
+    "src/lib/workbook-v2/line-graph.ts": "import { createHash } from 'node:crypto';\nexport const h = createHash;\n",
+  });
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const res = checkRepo(root, {});
+  const sr = res.violations.filter(v => v.rule === "no-reserved-sr-class").map(v => v.file);
+  assert.deepEqual(sr, ["src/components/bad-sr.css"]);
+  const eng = res.violations.filter(v => v.rule === "engine-imports").map(v => v.file);
+  assert.deepEqual(eng, ["src/lib/workbook-v2/line-graph.ts"]);
 });

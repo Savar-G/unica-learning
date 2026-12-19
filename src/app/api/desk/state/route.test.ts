@@ -1,9 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-// What the desk guard asks before it shows a parent page restored by the back button, or a parent tab that comes back
-// into view (#301, src/lib/desk-guard.ts), through the route's GET export. The same rule as the proxy: open only for the
-// signed-in parent's own desk, and kept closed to the account when the session cannot be read.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const OTHER_PARENT = "44444444-4444-4444-8444-444444444444";
 const CHILD = "22222222-2222-4222-8222-222222222222";

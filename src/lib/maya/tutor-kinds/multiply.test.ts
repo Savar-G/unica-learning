@@ -16,7 +16,6 @@ const skill = (op: Operation) => ({ standard: "4.8", skills: [op.kind === "multi
 const wrongOf = (values: number[], description = "One more than the answer.") => values.map((w) => ({ value: num(w), cause: "careless", description, step: null }));
 const printed = (op: Operation) => `${op.operands[0]} ${op.kind === "multiply" ? "×" : "÷"} ${op.operands[1]} = ?`;
 
-/** A package from an operation, with its own worked steps. */
 function opPkg(text: string, operation: Operation, easier: Operation, wrong: number[] = []): OperationPackage {
   const value = (op: Operation) => { const [a, b] = op.operands as [number, number]; return op.kind === "multiply" ? a * b : a / b; };
   return {
@@ -27,7 +26,6 @@ function opPkg(text: string, operation: Operation, easier: Operation, wrong: num
   } as OperationPackage;
 }
 
-/** A framed missing factor ("80 × ? = 11200"), as Maya's missing-number code builds it. */
 function missingPkg(known: number, total: number, easier: [number, number]): OperationPackage {
   const w = missingWork({ sign: "×", known, unknownFirst: false, total })!;
   const e = missingWork({ sign: "×", known: easier[0], unknownFirst: false, total: easier[1] })!;
@@ -92,11 +90,9 @@ describe("multiply kind: numberMeaning names real mistakes", () => {
     expect(multiplyKind.numberMeaning(P.partials, 26400)).toMatch(/likely mistake: one zero too many/);
   });
   it("a partial product in the wrong place", () => {
-    // 6 × 440: the tens row 240 written as 24, then 24 + 2400.
     expect(multiplyKind.numberMeaning(P.partials, 2424)).toMatch(/likely mistake: the tens row put in the wrong place/);
   });
   it("a carry forgotten in a product", () => {
-    // 373 × 6 = 2238; with no carries 8, 2 and 8 are written: 828.
     expect(multiplyKind.numberMeaning(P.story, 828)).toMatch(/likely mistake: a carry left out/);
   });
   it("one group too many in a fact", () => expect(multiplyKind.numberMeaning(P.factCarry, 45)).toMatch(/one group too many/));
@@ -160,15 +156,12 @@ describe("multiply kind: the fallback question", () => {
   });
 });
 
-// The Sol review of #1014 (#1020): one binding test per item, each with a true-sentence or right-answer control.
 describe("#1020 review fixes", () => {
   const ctx = (pkg: OperationPackage) => ({ stance: "none" as const, answer: (pkg.answer.value as { value: number }).value, claims: (x: string) => multiplyKind.claimProblems(pkg, x) });
   const ok = (pkg: OperationPackage, x: string) => checkTutorSay(x, ctx(pkg)).ok;
 
   it("1. reads claims with number words, and refuses a false one", () => {
     for (const x of ["The missing number is sixty-seven.", "Half of thirteen is thirteen.", "Double twenty is twenty.", "Twice twenty is thirty.", "Half of 1340 is 670 and half of 13 is 7."]) expect(ok(P.divide, x), x).toBe(false);
-    // Controls: the same forms, true.
-    // (The core's own reader refuses any "half of 20 is 10" today; the kind's reader passes the true forms.)
     for (const x of ["Half of twenty is ten.", "Double twenty is forty.", "Twice 20 is 40.", "Ten is half of twenty."]) expect(multiplyKind.claimProblems(P.divide, x), x).toEqual([]);
     expect(ok(P.divide, "What is the missing number?")).toBe(true);
     expect(ok(P.fact, "The missing number is six.")).toBe(true);
@@ -177,7 +170,6 @@ describe("#1020 review fixes", () => {
 
   it("2. checks every \"goes into\" claim and its remainder", () => {
     for (const x of ["2 goes into 13 6 times with a remainder of 2.", "2 goes into 13 6 times, and 2 goes into 14 8 times.", "2 goes into 13 6 times with 3 left over.", "2 goes into 13 6 times, remainder 2.", "2 goes into 13 6 times with some more."]) expect(ok(P.divide, x), x).toBe(false);
-    // Controls: true, with and without the remainder.
     for (const x of ["2 goes into 13 6 times with a remainder of 1.", "2 goes into 13 6 times, and 2 goes into 14 7 times.", "2 goes into 13 6 times with 1 left over.", "2 goes into 14 7 times."]) expect(ok(P.divide, x), x).toBe(true);
   });
 
@@ -186,13 +178,11 @@ describe("#1020 review fixes", () => {
     expect(multiplyKind.numberMeaning(P.trial, 1708)).toMatch(/right for the try 244 × 7 = 1708, which is too big/);
     expect(multiplyKind.numberMeaning(P.trial, 7)).toMatch(/likely mistake/);
     expect(multiplyKind.workValues(P.trial)).not.toContain(7);
-    // Through the call: Maya says the child's true try product is right, and it reaches the child.
     const say = "Yes, 244 times 7 is 1708. Try a smaller number.";
     let now = Date.UTC(2026, 10, 15);
     const session = createTextSession({ callId: "f2-trial", package: P.trial, model: conversationalFake({ answer: () => reply(say, "guide") }), clock: () => (now += 100), mathReviewer: fakeMathReviewer(), reviewer: fakeTalkReviewer(), tutor: true });
     await session.start();
     expect((await session.child("244 times 7 is 1708.")).say).toEqual([say]);
-    // Control: a "yes" to the tried factor as the answer is still refused.
     const yesToSeven = "Yes, 7 is the missing number.";
     let later = Date.UTC(2026, 10, 15);
     const wrong = createTextSession({ callId: "f2-trial-wrong", package: P.trial, model: conversationalFake({ answer: () => reply(yesToSeven, "guide") }), clock: () => (later += 100), mathReviewer: fakeMathReviewer(), reviewer: fakeTalkReviewer(), tutor: true });
@@ -203,9 +193,7 @@ describe("#1020 review fixes", () => {
   it("4. does not fit a story whose words are not its operation's", () => {
     expect(multiplyKind.fits(opPkg("A ribbon is 6 cm long. Each piece is 2 cm long. How many pieces can be cut?", mul(6, 2), mul(2, 2)))).toBe(false);
     expect(multiplyKind.fits(opPkg("Sam shares 12 apples equally with 3 friends. How many does each get?", div(12, 3), div(8, 2)))).toBe(false);
-    // Pre-launch check 2: "How many in all?" of 12 apples and 3 pears asks for 15, not 12 × 3 (no closed product ask).
     expect(multiplyKind.fits(opPkg("12 apples and 3 pears are in a bag. How many in all?", mul(12, 3), mul(2, 2)))).toBe(false);
-    // Controls: product stories fit.
     expect(multiplyKind.fits(P.story)).toBe(true);
     expect(multiplyKind.fits(opPkg("A bus carries 60 people. How many people can 100 buses carry?", mul(60, 100), mul(20, 10)))).toBe(true);
     expect(multiplyKind.fits(opPkg("Kai buys 20 packs of 3 books. How many books is that?", mul(20, 3), mul(2, 2)))).toBe(true);

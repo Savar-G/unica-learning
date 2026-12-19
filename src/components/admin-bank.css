@@ -1,6 +1,6 @@
-/* Workbooks > Bank (UNI-267): the topic page's ladder approval, climb line and sheet cards. Prefix ab-. */
 .ab-topic { display: grid; gap: var(--s2); }
 .ab-nav { display: flex; flex-wrap: wrap; gap: var(--s4); font-size: 14px; }
+.ab-nav a { display: inline-flex; align-items: center; min-height: 44px; }
 .ab-meta { color: var(--ink-2); font-size: 13px; }
 .ab-warn { margin: 0; padding: 6px 10px; border-left: 3px solid var(--tang); background: var(--adm-bad); font-size: 13.5px; }
 .ab-list, .ab-founders, .ab-tags { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--s1); font-size: 14px; }
@@ -11,6 +11,7 @@
 .ab-climb { display: flex; flex-wrap: wrap; gap: 4px; margin: 0; padding: 0; list-style: none; }
 .ab-climb li { display: grid; justify-items: center; min-width: 34px; padding: 4px 2px; border: 1px solid var(--line); border-radius: 4px; background: #fff; font-size: 12px; }
 .ab-climb li.is-down { border-color: var(--tang); background: var(--adm-bad); }
+.ab-climb li.is-unchecked { border-style: dashed; color: var(--ink-2); }
 .ab-climb-mark { font-size: 14px; line-height: 1; }
 .ab-sheets { display: grid; gap: var(--s3); margin: 0; padding: 0; list-style: none; }
 .ab-sheet { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: var(--s4); padding: var(--s3); border: 1px solid var(--line); border-radius: var(--r); background: var(--soft); }

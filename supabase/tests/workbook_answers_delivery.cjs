@@ -1,4 +1,3 @@
-// Disposable local PostgreSQL only. Reduced RLS fixture; no hosted URL or Storage signing API.
 const { Client } = require('pg');
 const { readFileSync, mkdtempSync, rmSync } = require('node:fs');
 const { tmpdir } = require('node:os');
@@ -7,7 +6,7 @@ const { execFileSync } = require('node:child_process');
 const assert = require('node:assert/strict');
 const root = mkdtempSync(join(tmpdir(), 'unica-answer-policy-'));
 const data = join(root, 'data');
-const port = 55476; // Unix socket is unique to this run; TCP listening is disabled.
+const port = 55476;
 const run = (command, args) => execFileSync(command, args, { stdio: 'pipe', timeout: 30000 });
 const migration = name => readFileSync(join(__dirname, '..', 'migrations', name), 'utf8');
 let started = false, db, passed = 0;
@@ -95,8 +94,6 @@ const A = '55555555-5555-4555-8555-555555555555', SIBLING = '66666666-6666-4666-
     await receipt(); await db.query("update workbook_delivery_receipts set delivered_at=now()+interval '1 day',recorded_at=now()+interval '2 days'"); await count(0);
     await reset(); await count(0);
   });
-  // Invalid identity cannot be inserted under the real composite foreign keys. Also fault-inject visible
-  // mismatches without those two keys to prove the policy checks the latest row rather than an older row.
   await test('real delivery identity foreign keys reject foreign parent, child and number', async () => {
     await receipt();
     for (const change of ["parent_id='"+F+"'", "child_id='"+SIBLING+"'", 'number=2']) {

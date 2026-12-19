@@ -15,8 +15,6 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// The parent notice before a child's first chat or call with Maya (#529). A parent page: while the desk is open, the proxy
-// sends this address back to the desk, so a child never sees it. `child`, `w`, `p` and `from` keep where the parent was going.
 export default async function MayaNotice({ searchParams }: PageProps<"/account/maya-notice">) {
   const db = await sessionClient();
   const parent = await parentId(db);

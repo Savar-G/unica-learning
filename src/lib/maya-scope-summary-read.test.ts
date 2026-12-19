@@ -1,6 +1,3 @@
-// The admin Maya call page's scope count (childScopeSummary) reads only each call's refusal list (two JSON paths), never
-// the whole trace or live state, and counts what scopeSummary counts over the whole rows, for every stored shape:
-// a trace with refusals, a trace with none, a live chat with no trace yet, and a call with neither.
 import { createClient } from "@supabase/supabase-js";
 import { expect, it, vi } from "vitest";
 import type { Database } from "@/lib/database";
@@ -26,7 +23,6 @@ const calls: Call[] = [
   ...Array.from({ length: 450 }, (_, i) => ({ id: id(100 + i), child_id: child, trace: i % 3 ? null : { version: 7, scopeRefusals: [refusal("outside_work", i)] }, live: i % 3 ? { text: { session: { scopeRefusals: i % 2 ? [refusal("other_subject", i)] : undefined } } } : null })),
 ];
 
-/** `trace->a->b`, as PostgREST reads a JSON path: null where any step is missing. */
 const path = (row: Record<string, unknown>, expr: string) =>
   expr.split("->").slice(1).reduce<unknown>((v, k) => (v && typeof v === "object" ? (v as Record<string, unknown>)[k] ?? null : null), row[expr.split("->")[0]]);
 
@@ -54,11 +50,9 @@ it("reads only the two refusal paths and counts what the whole rows count", asyn
   expect(got).toEqual(whole);
   expect(Object.keys(got.reasons)).toEqual(Object.keys(whole.reasons));
   expect(got.count).toBe(whole.count);
-  // never the whole trace or live column
   for (const s of new Set(selects)) expect(s.split(",").map((x) => x.trim()).every((x) => x === "id" || /^refusals:(trace|live)->/.test(x))).toBe(true);
 });
 
-/** One call, read through the same PostgREST filters, with a change that lands between the two passes. */
 function oneCallClient(finishing: Call, between: (traceFilter: string | null) => void) {
   const fetch = async (input: RequestInfo | URL) => {
     const url = new URL(String(input instanceof Request ? input.url : input));

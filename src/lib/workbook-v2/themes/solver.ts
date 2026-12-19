@@ -1,6 +1,3 @@
-// The formula of a defined question: slots, whole numbers, printable fractions, arithmetic and division remainders.
-// It is data, never code: nothing here runs a text. Each operation is one worked step, and each step must give a whole
-// number of 0 or more, so that a child can write it.
 import { isRecord } from "../shapes/shape";
 
 export type Operation = "+" | "-" | "×" | "÷" | "remainder";
@@ -11,10 +8,8 @@ export type Expr =
   | { op: Operation; left: Expr; right: Expr };
 
 const OPERATIONS: readonly string[] = ["+", "-", "×", "÷", "remainder"];
-/** The fractions that every bundled font holds as one character. */
 const FRACTIONS: Readonly<Record<string, string>> = { "1/2": "½", "1/4": "¼", "3/4": "¾" };
 const MAX_NUMBER = 1000;
-/** A word problem of a workbook takes few steps. */
 const MAX_OPERATIONS = 4;
 
 export type ReadExpr = { ok: true; expr: Expr } | { ok: false; problem: string };
@@ -50,7 +45,6 @@ function readNode(raw: unknown, slots: readonly string[], inProduct: boolean, co
   return { op, left, right };
 }
 
-/** The formula, or the first thing that is wrong with it. `slots` are the names of the slots of its question. */
 export function readExpr(raw: unknown, slots: readonly string[]): ReadExpr {
   const expr = readNode(raw, slots, false, { operations: 0 });
   return typeof expr === "string" ? { ok: false, problem: expr } : { ok: true, expr };
@@ -58,7 +52,6 @@ export function readExpr(raw: unknown, slots: readonly string[]): ReadExpr {
 
 export type Solved = { ok: true; value: number; lines: string[] } | { ok: false; problem: string };
 
-/** A value while it is worked out: a whole number, or a fraction that is only ever multiplied. */
 interface Value { n: number; d: number; text: string }
 
 function work(expr: Expr, values: Readonly<Record<string, number>>, lines: string[]): Value | string {
@@ -98,18 +91,15 @@ function work(expr: Expr, values: Readonly<Record<string, number>>, lines: strin
   return { n: value, d: 1, text: String(value) };
 }
 
-/** The printable fractions that a formula uses, in order. */
 export function exprFractions(expr: Expr): string[] {
   if ("fraction" in expr) return [FRACTIONS[expr.fraction.join("/")] ?? "?"];
   return "op" in expr ? [...exprFractions(expr.left), ...exprFractions(expr.right)] : [];
 }
 
-/** Whether a formula reads at least one slot of its question. */
 export function exprHasSlot(expr: Expr): boolean {
   return "slot" in expr || ("op" in expr && (exprHasSlot(expr.left) || exprHasSlot(expr.right)));
 }
 
-/** The answer of a formula for these numbers, with one line for each operation, or why a child could not work it. */
 export function solve(expr: Expr, values: Readonly<Record<string, number>>): Solved {
   const lines: string[] = [];
   const result = work(expr, values, lines);

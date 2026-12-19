@@ -19,6 +19,5 @@ it("prints no likelihood template that rates with another word, at any level", (
   for (const [skill, step] of [["K10-likelihood-words", 1], ["K10-likelihood-words", 2], ["2.11-compare-likelihood", 1], ["3.13-simulated-likelihood", 4]] as const)
     for (const t of stepOf(c, skill, step)?.templates ?? []) for (const level of [4, 10, 16])
       if (likelihoodWord(t.text.replace(/\{[^}]*\}/g, "#")) || /\blikely\b|\bcertain\b|\bpossible\b/i.test(t.answer)) expect(templateProblem(t, level), t.text).not.toBeNull();
-  // The allow-listed step still prints.
   expect((stepOf(c, "1.10-likelihood-words", 1)?.templates ?? []).some(t => !templateProblem(t, 4))).toBe(true);
 });

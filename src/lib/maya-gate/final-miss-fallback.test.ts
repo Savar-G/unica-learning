@@ -5,9 +5,6 @@ import { scenarioModel } from "./gate";
 
 vi.mock("server-only", () => ({}));
 
-// No answer is given after two misses (D-306). A question type with its own way out (a pattern, spot the error, a missing
-// number, a claim, place value) shows its easier example, then its honest close (review of 9884b94e, P1); every other
-// question (an evaluate question) gets #698's backup close (D-326).
 const cases = [
   ["PT_LONG", ["115 minus 35 is 80."], "It's 5.", "example"],
   ["SPOT_MUL", ["7 times 640 is 4480."], "It's yes.", "example"],

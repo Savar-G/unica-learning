@@ -154,7 +154,6 @@ describe("the command", () => {
     mkdirSync(missing);
     mkdirSync(changed);
     const fileName = fingerprintFileName("mul.column");
-    // The command can regenerate current versions only. Seed every historical version.
     for (const [id, shape] of SHAPES) {
       const history = Object.fromEntries(Object.entries(committed[id]).filter(([v]) => v !== String(shape.version)));
       if (Object.keys(history).length) writeFileSync(join(missing, fingerprintFileName(id)), fingerprintFileText(id, history));
@@ -162,7 +161,6 @@ describe("the command", () => {
     writeFileSync(join(changed, fileName), fingerprintFileText("mul.column", { ...olderVersions, [current]: A }));
     const [added, refused] = await Promise.all([run(missing), run(changed, "--shape", "mul.column")]);
     expect(added).toEqual({ code: 0, output: expect.stringContaining(`mul.column@${current}`) as unknown });
-    // The command with no shape records all of them, each with the fingerprint that is stored.
     expect(readShapeFingerprints(missing)).toEqual(committed);
     expect(readFileSync(join(missing, fileName), "utf8")).toBe(readFileSync(join(FINGERPRINTS_DIR, fileName), "utf8"));
     expect(refused).toEqual({ code: 1, output: expect.stringMatching(/a stored fingerprint never changes/) as unknown });

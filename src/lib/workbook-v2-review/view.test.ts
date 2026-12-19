@@ -6,8 +6,6 @@ import { sheetInputsOf } from "@/lib/workbook-v2-bank/sheet-inputs";
 import { addToday, editQuestions, reviewWorld, SYNTH_LEVEL, SYNTH_SHEETS, type ReviewWorld } from "./review.fixtures";
 import { sheetList, sheetReviewView } from "./view";
 
-// What the review page shows: the decision on the current revision, every decision of the sheet, and its comments.
-
 let world: ReviewWorld;
 beforeEach(async () => { world = await reviewWorld(); });
 const decide = (revision: number, decision: ReviewDecision, reviewer = "Savar") =>
@@ -17,7 +15,7 @@ const view = async () => sheetReviewView(await world.bank.readLevel(SYNTH_LEVEL)
 describe("sheetReviewView", () => {
   it("names the sheet by level, topic code, place and pages", async () => {
     expect((await view())!.header).toEqual({
-      levelId: SYNTH_LEVEL, levelName: "99", sheetId: SYNTH_SHEETS.bars, topicCode: "99-1", topicTitle: "Invented topic for the sheet review check",
+      levelId: SYNTH_LEVEL, levelName: "99", sheetId: SYNTH_SHEETS.bars, topicCode: "99-1", topicTitle: "Invented review topic",
       number: 2, firstPage: 3, revision: 1, retired: false, inputsHash: expect.stringMatching(/^[0-9a-f]{64}$/),
     });
   });

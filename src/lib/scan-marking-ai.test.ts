@@ -103,7 +103,6 @@ describe("#868: the transport names a clean provider failure", () => {
   });
 });
 
-// #900 (D-337): a child's page photo goes to Claude only on Anthropic or Azure's global endpoint, never to Google.
 it("sends production marking to Anthropic or Azure global only, never to Google", async () => {
   const bodies: Record<string, unknown>[] = [];
   const fake: typeof fetch = async (_url, init) => {

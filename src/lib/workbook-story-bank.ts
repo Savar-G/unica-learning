@@ -1,4 +1,3 @@
-// Candidate story frames for Savar's review. Each uses a different real setting.
 export const STORY_FRAMES = {
   add: [
     "{name} packs {a} books for a trip. {other} brings {b} more books. How many books does {name} pack?",
@@ -36,7 +35,6 @@ export const STORY_FRAMES = {
   ],
 } as const;
 
-/** Short forms for three-line cards. The operation and its numbers stay fixed. */
 export const COMPACT_STORY_FRAMES = {
   add: [
     "{name} has {a} {thing}. {He} gets {b} more. How many {thing} now?",

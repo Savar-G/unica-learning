@@ -3,17 +3,11 @@ import { DEFAULT_DAYS, type LevelConfig } from "./level-config";
 export const PACE_CHOICES = ["more", "fewer", "keep"] as const;
 export type PaceChoice = (typeof PACE_CHOICES)[number];
 
-/** A day takes less than this many minutes, unless the parent asked for more pages. */
 export const DAY_MINUTES_LIMIT = 25;
-/** A sheet is two pages, so a change of one sheet a day is two pages a day. */
 export const SHEET_PAGES = 2;
-/** The level’s starting range. Parent choices can move outside it. */
 export interface PaceRange { min: number; max: number }
 export interface PacePreference { choice: PaceChoice; range: PaceRange }
 
-/**
- * Starting pace bands, keyed by the level name stored in the snapshot.
- */
 export const PACE_RANGES: readonly { names: readonly string[]; range: PaceRange }[] = [
   { names: ["1", "2", "3", "4", "5", "6"], range: { min: 8, max: 10 } },
   { names: ["7", "8", "9"], range: { min: 6, max: 8 } },
@@ -26,21 +20,15 @@ export type PaceOutcome = "more" | "fewer" | "kept" | "shortened" | "at-least";
 
 export interface PaceResult {
   choice: PaceChoice;
-  /** The pages a day of the last book. */
   from: number;
-  /** The pages a day of the next book. */
   pagesPerDay: number;
-  /** The minutes of a day at the next book's pace. */
   minutesPerDay: number;
   outcome: PaceOutcome;
 }
 
 export interface PaceInput {
-  /** Pages a day of the child's last book (for Workbook 2, the level's Workbook 1 pace). */
   base: number;
-  /** The minutes that one page takes: the level's estimate, or the child's own time logs when the caller has them. */
   minutesPerPage: number;
-  /** The days of the next book. */
   days: number;
   range: PaceRange;
   choice: PaceChoice;
@@ -50,7 +38,6 @@ const isEvenWhole = (n: unknown, min: number): n is number => typeof n === "numb
 export const isPaceRange = (range: PaceRange | undefined): range is PaceRange =>
   isEvenWhole(range?.min, 2) && isEvenWhole(range?.max, 2) && range.min <= range.max;
 
-/** The pace of the next book, or every problem with the input. */
 export function choosePace(input: PaceInput): ({ ok: true } & PaceResult) | { ok: false; problems: string[] } {
   const { base, minutesPerPage, days, range, choice } = input;
   const problems: string[] = [];
@@ -70,7 +57,6 @@ export function choosePace(input: PaceInput): ({ ok: true } & PaceResult) | { ok
   return result(base - steps * SHEET_PAGES, steps ? "shortened" : "kept");
 }
 
-/** The level config of the next book: the same config at the chosen pace. */
 export function applyPaceChoice(config: LevelConfig, range: PaceRange, choice: PaceChoice): { ok: true; config: LevelConfig; pace: PaceResult } | { ok: false; problems: string[] } {
   const chosen = choosePace({ base: config.pagesPerDay, minutesPerPage: config.minutesPerPage, days: config.days ?? DEFAULT_DAYS, range, choice });
   if (!chosen.ok) return chosen;

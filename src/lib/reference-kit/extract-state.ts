@@ -23,9 +23,6 @@ import {
 import type { PhotoRunEntry, ReaderFamily, ReadPhotoResult } from "./read";
 import { loadReaderNotes } from "./reader-notes";
 
-// The saved state of a work folder between runs: the run.json entries of each reader, the
-// record files they name, and the cleanup of photos that left the photos folder.
-
 const PREPARED_FILE_RE = /^[0-9a-f]{12}\.jpg$/;
 
 export function readJsonIfExists<T>(filePath: string): T | null {
@@ -46,15 +43,12 @@ function pathExists(filePath: string): boolean {
   }
 }
 
-// Removes a plain file name inside dir. A name that is not a plain child name is ignored.
 export function unlinkChild(dir: string, name: string | undefined): void {
   if (!name) return;
   const path = resolveSafeChildPath(dir, name);
   if (path && pathExists(path)) unlinkSync(path);
 }
 
-// Loads the run.json entries of one reader folder. A folder that holds readings of another
-// model family is refused, because the two families must not mix in one reader folder.
 export function loadRunEntries(slotDir: string, expectedFamily: ReaderFamily): PhotoRunEntry[] {
   const { meta, run } = loadReaderNotes(slotDir);
   const entries = (run?.photos ?? []).filter((e) => e.photo_sha256 !== undefined);
@@ -67,7 +61,6 @@ export function loadRunEntries(slotDir: string, expectedFamily: ReaderFamily): P
   return entries;
 }
 
-// True when the entry is "ok" and its record file holds a valid record with the same source_ref.
 export function isValidReading(slotDir: string, entry: PhotoRunEntry | undefined): boolean {
   if (
     !entry ||
@@ -83,7 +76,6 @@ export function isValidReading(slotDir: string, entry: PhotoRunEntry | undefined
   return check.ok && check.record.source_ref === entry.source_ref;
 }
 
-// Replaces entries by photo digest and keeps every entry of another digest in its place.
 export function mergeRunEntries(
   existing: readonly PhotoRunEntry[],
   updated: readonly PhotoRunEntry[],
@@ -105,7 +97,6 @@ export function mergeRunEntries(
   return merged;
 }
 
-// Every page id that the manifest or a reader gives for one photo digest.
 export function refsForDigest(
   sha256: string,
   manifest: PhotosManifest,
@@ -141,7 +132,6 @@ export interface PruneRemovedPhotosResult {
   removedPhotos: RemovedPhotoReport[];
 }
 
-// The final files of a checked page stay, also when a ref names them in other letter case.
 function removeFinalPages(
   workDir: string,
   refs: Iterable<string>,
@@ -165,16 +155,10 @@ function removeFinalPages(
   }
 }
 
-// The photos folder is the truth: a digest that has readings or a manifest entry but is no longer
-// in the photos folder is a removed photo. Its prepared file, manifest entry, readings, and final
-// record and view are deleted. The photo of a saved check is kept with its readings while the record
-// of the check is there, and so is each photo of a page that was checked before the digests existed.
-// A person who removes the record lets the page go with its photos.
 export function pruneRemovedPhotos(opts: PruneRemovedPhotosOptions): PruneRemovedPhotosResult {
   const { presentDigests, manifest, entriesA, entriesB, checked } = opts;
   const finalDir = join(opts.workDir, "final");
   const keptRefs = keptCheckedRefs(finalDir, checked);
-  // Prepared files that a photo of the folder or the photo of a check needs.
   const keptFiles = new Set(
     [...presentDigests, ...keptPhotoDigests(finalDir, checked)].map(preparedFileNameForHash),
   );
@@ -210,7 +194,6 @@ export function pruneRemovedPhotos(opts: PruneRemovedPhotosOptions): PruneRemove
       kept_human_checked: checkedRef !== undefined,
     });
     if (checkedRef !== undefined) {
-      // Also a photo that only the readings know.
       keptFiles.add(preparedFileNameForHash(sha));
       continue;
     }
@@ -218,7 +201,6 @@ export function pruneRemovedPhotos(opts: PruneRemovedPhotosOptions): PruneRemove
     for (const droppedRef of refs) droppedRefs.add(droppedRef);
     droppedFiles.add(preparedFileNameForHash(sha));
   }
-  // Two digests can share a file name, so nothing is removed before every kept photo is known.
   for (const file of droppedFiles) if (!keptFiles.has(file)) unlinkChild(opts.preparedPhotosDir, file);
 
   const keepEntries = (slotDir: string, entries: readonly PhotoRunEntry[]): PhotoRunEntry[] =>
@@ -235,7 +217,6 @@ export function pruneRemovedPhotos(opts: PruneRemovedPhotosOptions): PruneRemove
     photos: manifest.photos.filter((p) => !dropped.has(p.sha256)),
   };
 
-  // A page id that a remaining photo still claims keeps its final record; the compare step rewrites it.
   const stillClaimed = new Set<string>();
   for (const entry of [...nextA, ...nextB]) if (entry.source_ref) stillClaimed.add(entry.source_ref);
   for (const p of nextManifest.photos) if (p.source_ref) stillClaimed.add(p.source_ref);
@@ -246,7 +227,6 @@ export function pruneRemovedPhotos(opts: PruneRemovedPhotosOptions): PruneRemove
     opts.repoRoot,
   );
 
-  // Prepared files that nothing needs are left over.
   for (const p of nextManifest.photos) keptFiles.add(p.file);
   if (existsSync(opts.preparedPhotosDir)) {
     for (const name of readdirSync(opts.preparedPhotosDir)) {
@@ -257,8 +237,6 @@ export function pruneRemovedPhotos(opts: PruneRemovedPhotosOptions): PruneRemove
   return { manifest: nextManifest, entriesA: nextA, entriesB: nextB, removedPhotos };
 }
 
-// Two photos can claim the same page id in one reader. Each keeps its own record file: the first
-// gets "<slug>.json" and a later one "<slug>-<first 12 hex of its digest>.json".
 function chooseRecordFileName(
   slotDir: string,
   sourceRef: string,

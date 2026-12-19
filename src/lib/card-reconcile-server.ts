@@ -1,10 +1,9 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { CardUpdateDeferred } from "@/lib/billing";
 import type { CardRecord, CardRow, CardRows, CardSettle, PlanEmail, PlanStart, PlanStartState } from "@/lib/card-reconcile";
 import type { Database } from "@/lib/database";
 import { adminClient } from "@/lib/supabase-admin";
-
-// The row's seam on the live site: the service-only functions of migrations card_row_reconcile and plan_starts.
 
 type Answer = Record<string, unknown>;
 const object = (data: unknown): Answer => {
@@ -76,7 +75,6 @@ function readStart(data: unknown): PlanStart {
   };
 }
 
-// The generator types a function's table columns as not null. The session, the card and the whole start can each be null here.
 type RowColumns = Database["public"]["Functions"]["card_recovery_rows"]["Returns"][number];
 const readRow = (r: RowColumns): CardRow => ({
   cardId: r.card_id, customer: r.customer, session: r.session_id, paymentMethod: r.payment_method_id, needsRepair: r.needs_repair,
@@ -98,8 +96,9 @@ export function supabaseCardRows(db: SupabaseClient<Database>): CardRows {
     },
     async recordCard(cardId, card) {
       const { data, error } = await db.rpc("record_card_update", {
-        p_parent: card.parentId, p_card: cardId, p_session: card.session, p_session_created_at: new Date(card.created * 1000).toISOString(), p_payment_method: card.paymentMethod,
+        p_parent: card.parentId, p_card: cardId, p_session: card.session, p_session_created_at: card.issuedAt ?? new Date(card.created * 1000).toISOString(), p_payment_method: card.paymentMethod,
       });
+      if (error?.code === "PT409" && error.message === "report_checkout_plan_start_pending") throw new CardUpdateDeferred();
       if (error) throw new Error(`card row record: ${error.message}`);
       return readRecord(data);
     },
@@ -163,7 +162,6 @@ export function supabaseCardRows(db: SupabaseClient<Database>): CardRows {
   };
 }
 
-/** The rows on the live site, or null without the secret key. */
 export function liveCardRows(): CardRows | null {
   const db = adminClient();
   return db && supabaseCardRows(db);

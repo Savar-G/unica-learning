@@ -8,9 +8,6 @@ import { mayaWeeklyStore } from "@/lib/maya-weekly-email-store";
 
 vi.mock("server-only", () => ({}));
 
-// The weekly Maya email's Supabase store (#332, review of PR #421): PostgREST answers at most 1,000 rows per request
-// (max-rows), so every read the run needs must page. The fake below keeps the tables in memory, applies the filters,
-// the order and the range of each request, and never answers more than MAX_ROWS rows.
 const MAX_ROWS = 1000;
 type Row = Record<string, unknown>;
 
@@ -71,7 +68,6 @@ function fakeDb(tables: Record<string, Row[]>, afterPage?: (table: string, page:
   return createClient<Database>("https://fixture.invalid", "synthetic-key", { global: { fetch }, auth: { persistSession: false } });
 }
 
-/** 2026-11-02 at hh:mm in Vancouver (permanent PDT, UTC-7). */
 const pdt = (day: number, hh: number, mm = 0, ss = 0) => Date.UTC(2026, 10, day, hh + 7, mm, ss);
 const NOW = pdt(9, 8);
 
@@ -88,6 +84,13 @@ const child = (id: string, parentId: string) => ({ id, parent_id: parentId, firs
 const dayBefore = (n: number) => new Date(Date.UTC(2026, 9, 31) - n * 24 * 60 * 60_000).toISOString().slice(0, 10);
 
 describe("the weekly Maya email store under the 1,000-row limit", () => {
+  it("skips notes and family reads when no calls ended in the window", async () => {
+    const tables: string[] = [];
+    const db = fakeDb({ maya_calls: [] }, table => { tables.push(table); });
+    expect(dueWeeklyEmails(await mayaWeeklyStore(db).load(NOW), NOW)).toEqual([]);
+    expect(tables).toEqual(["maya_calls"]);
+  });
+
   it("reads only recent call coverage, the current slot and unsubscribe state, while keeping audit rows", async () => {
     const log: Row[] = Array.from({ length: 1200 }, (_, i) => ({ id: `old-${i}`, parent_id: "p1", kind: "maya_weekly", week_start: dayBefore(i), status: "sent", attempts: 1, call_ids: [`old-call-${i}`] }));
     log.push(
@@ -182,8 +185,6 @@ describe("weekly store completeness and concurrent deletion", () => {
   });
 
   it("leaves out a voice call Maya never joined (the desk cancelled a call made for the microphone check): the parent sees nothing", async () => {
-    // A cancelled call is an ended family voice call with no connected time, no note and no pending note
-    // (src/lib/maya-voice-desk-server.test.ts). Without this rule it made a recap with no call in it but "a missing note".
     const at = new Date(pdt(3, 15)).toISOString();
     const real = new Date(pdt(4, 15)).toISOString();
     const cancelled = (id: string, parentId: string, childId: string) => ({ id, parent_id: parentId, child_id: childId, status: "ended", kind: "family", mode: "voice", connected_seconds: 0, ended_at: at, note_pending: null });
@@ -194,7 +195,6 @@ describe("weekly store completeness and concurrent deletion", () => {
     ], parents: [parent("p1"), parent("p2")], children: [child("c1", "p1"), child("c2", "p2")], email_log: [] });
     for (const day of [NOW, pdt(15, 8)]) {
       const due = dueWeeklyEmails(await mayaWeeklyStore(db).load(day), day);
-      // p1 only cancelled: no email. p2's email holds its real call only, so no note is missing from it.
       expect(due.map((d) => [d.parentId, d.callIds])).toEqual([["p2", ["talked"]]]);
     }
   });

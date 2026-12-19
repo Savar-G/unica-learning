@@ -23,7 +23,6 @@ async function solved(work: string, fraction: boolean) {
 }
 
 const pairs = [
-  // Result 80 belongs to the problem. The unknown-result rule must not hide a false sum.
   ["seventy and ten is eighty", "seventy and nine is eighty"],
   ["forty and forty is eighty", "forty and seven is eighty"],
   ["70 plus 10 is... 80", "70 plus 9 is... 80"],

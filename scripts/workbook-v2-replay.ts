@@ -1,24 +1,13 @@
-// npm run workbook:v2:replay - rebuilds a v2 book and proves the same bytes (docs/workbook-v2-engine.md, "Replay").
-//   --workbook <uuid>       a published book: its identity and fingerprints from Supabase, its input file from Storage
-//                           (SUPABASE_URL or NEXT_PUBLIC_SUPABASE_URL, and SUPABASE_SECRET_KEY)
-//   --bundle <folder>       offline: <folder>/input.json and <folder>/expected.json (ReplayExpected)
-//   --input-file <file> --expected-pdf-sha256 <hex> --expected-page-sha256s <file> [--expected-input-hash <hex>]
-//                           offline: a page hash a line; with no input hash, the input hash and the identity of this
-//                           computer are taken as expected, so only the bytes are compared
-//   --expected-snapshot-hash <hex>  with --input-file: the snapshot hash of the book, so a changed snapshot is named first
-// It names the first difference in causal order (input format, plan, snapshot, input hash, engine, renderer, a font or
-// the drawing file, build, page count, a page model, a page's pixels, the PDF), then each part that differs, and exits 1.
 import { readFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { isUuid } from "@/lib/workbook-content";
-import { planBook } from "@/lib/workbook-v2/build/build-book";
 import { ENGINE_VERSION } from "@/lib/workbook-v2/contract";
 import type { Renderer } from "@/lib/workbook-v2/renderer";
 import { openRenderer, projectAssets } from "@/lib/workbook-v2/render/typst";
 import { fontHashes, rendererVersion } from "@/lib/workbook-v2-publish/contract-writer";
-import { readReplayExpected, readSavedInput, replayBook, type FirstDifference, type ReplayExpected } from "@/lib/workbook-v2-publish/replay";
+import { planStoredBook, readReplayExpected, readSavedInput, replayBook, type FirstDifference, type ReplayExpected } from "@/lib/workbook-v2-publish/replay";
 import { storedReplayBundle } from "./workbook-v2-stored-book";
 
 const USAGE = "Usage: npm run workbook:v2:replay -- --workbook UUID | --bundle FOLDER | --input-file FILE --expected-pdf-sha256 HEX --expected-page-sha256s FILE [--expected-input-hash HEX] [--expected-snapshot-hash HEX]";
@@ -37,7 +26,7 @@ async function fromFiles(values: Record<string, string | undefined>, renderer: R
   if (inputHash === undefined) {
     const input = readSavedInput(saved);
     if (typeof input === "string") throw new Error(input);
-    const plan = planBook({ snapshot: input.snapshot, book: input.book });
+    const plan = planStoredBook(input);
     if (!plan.ok) throw new Error(["First difference (plan): the saved input does not plan a book", "", "Every difference:", ...plan.problems.map((p) => `- ${p}`)].join("\n"));
     inputHash = plan.inputHash;
   }
@@ -52,7 +41,6 @@ async function fromFiles(values: Record<string, string | undefined>, renderer: R
   };
 }
 
-/** What to do next for the first cause. Archived Typst binaries and their pins live in private storage and `src/lib/workbook-v2/render/pins.ts`. */
 const NEXT_STEP: Partial<Record<FirstDifference["kind"], string>> = {
   renderer: "Fetch the Typst program of that version from the private archive (check out the matching commit's src/lib/workbook-v2/render/pins.ts for its pinned SHA-256), install it, and replay again.",
   engine: "Check out the commit of that engine version and replay again.",

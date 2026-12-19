@@ -5,15 +5,11 @@ import { answerFact, answerQuestion, nextStep, finishTest, recordBreak, recordDe
 import { memoryAttemptStore, type MemoryTest } from "@/lib/test-attempt-memory";
 import type { TestDevice } from "@/lib/test-context";
 
-// The test context (#185) through the test attempt module, against the in-memory store with the clock passed in:
-// the time for each quick fact (from the server, and from the browser when it sent one), the halfway break and the
-// device. The facts section's other rules are in test-attempt.test.ts.
 const HOUR = 60 * 60_000;
 const T0 = Date.UTC(2026, 10, 2, 18, 0);
 const P1 = "parent-1";
 const ASHA = { grade: 4, province: "BC" } as const;
 
-/** Asha's test (grade 4, BC, seed 7), with the first `answered` answers right. */
 function stored(attempt: Attempt, { parent = P1, answered = 0 }: { parent?: string; answered?: number } = {}): MemoryTest {
   const test = beforeThirdStage(storedTest(createSession(ASHA, 7)));
   let session = restoreSession(test, []);
@@ -22,12 +18,10 @@ function stored(attempt: Attempt, { parent = P1, answered = 0 }: { parent?: stri
     answers.push({ questionId: q.id, response: q.answer, timeMs: 20_000 });
     session = checked(submitAnswer(session, answers.at(-1)!));
   }
-  // #253: past stage 1, its lock record (the route) is stored: 18 answers is the halfway break.
   return { ...attempt, parentId: parent, childId: "child-1", seed: 7, test, answers, ...(session.route && { route: session.route }) };
 }
 
 const open = (id: string, at: number) => startAttempt(id, at);
-/** Asha's open test with `answered` answers in: 18 is the halfway break (the end of stage 1), 42 is every answer (all right routes up, #188). */
 const testWith = (answered: number) => memoryAttemptStore({ tests: [stored(open("a1", T0), { answered })] });
 
 afterEach(() => vi.restoreAllMocks());
@@ -39,9 +33,7 @@ describe("the time for each quick fact", () => {
     const memory = testWith(18);
     await startFacts(memory.store, P1, "a1", T0 + HOUR);
     await answerFact(memory.store, P1, "a1", T0 + HOUR + 2_500, { factId: f0.id, response: String(f0.answer), browserMs: 1_900 });
-    // Answers that waited behind a slow save arrive close together; the browser's time is still the child's own.
     await answerFact(memory.store, P1, "a1", T0 + HOUR + 2_700, { factId: f1.id, response: "", browserMs: 1_200 });
-    // An older screen sends no time: the server's time is all there is.
     await answerFact(memory.store, P1, "a1", T0 + HOUR + 6_000, { factId: f2.id, response: String(f2.answer) });
     expect(memory.facts[0].answers).toEqual([
       { position: 0, factId: f0.id, response: String(f0.answer), correct: true, atMs: 2_500, serverMs: 2_500, browserMs: 1_900 },
@@ -66,7 +58,6 @@ describe("the time for each quick fact", () => {
     const memory = testWith(42);
     await startFacts(memory.store, P1, "a1", T0 + HOUR);
     const facts = createFacts(ASHA, 7).facts;
-    // The child took about 3 seconds on each fact, but the saves queued, so the answers reached the server in a burst.
     const browser = [3_000, 3_400, 3_200, 3_600, 3_100];
     const arrival = [3_500, 3_700, 3_900, 15_000, 16_500];
     for (const [i, fact] of facts.slice(0, 5).entries()) {
@@ -77,9 +68,7 @@ describe("the time for each quick fact", () => {
   });
 });
 
-/** Keeps the expected store failures out of the test output, and lets a test read what was logged. */
 const logs = () => vi.spyOn(console, "error").mockImplementation(() => {});
-/** The break's stored fields, with "not stored" as null. */
 const breakOf = (t: MemoryTest) => ({
   startedAt: t.breakStartedAt ?? null,
   endedAt: t.breakEndedAt ?? null,
@@ -88,7 +77,6 @@ const breakOf = (t: MemoryTest) => ({
 });
 const NO_BREAK = { startedAt: null, endedAt: null, skipped: null, lengthMs: null };
 const SHOWN = { event: "shown" } as const;
-/** The end of the break as the screen sends it: how it ended, and its length as the browser measured it. */
 const skipped = (lengthMs: number) => ({ event: "skipped", lengthMs }) as const;
 const rested = (lengthMs: number) => ({ event: "rested", lengthMs }) as const;
 
@@ -146,14 +134,12 @@ describe("the halfway break", () => {
   it("keeps the length the browser measured, not the time between the two requests", async () => {
     const memory = testWith(18);
     await recordBreak(memory.store, P1, "a1", SHOWN, T0 + HOUR);
-    // The child pressed Keep going after 1.5 seconds; the end reached the server 8 seconds after the start did.
     await recordBreak(memory.store, P1, "a1", skipped(1_500), T0 + HOUR + 8_000);
     expect(breakOf(memory.tests[0])).toMatchObject({ startedAt: T0 + HOUR, skipped: true, lengthMs: 1_500 });
   });
 
   it("a slow 'shown' save does not make the stored break longer: the end saved first sets the start from its length", async () => {
     const memory = testWith(18);
-    // The "shown" request reads the test at once, but its write lands only after the end is saved.
     let land!: () => void;
     const slow = new Promise<void>((resolve) => (land = resolve));
     const store = { ...memory.store, startBreak: async (id: string, at: number) => { await slow; return memory.store.startBreak(id, at); } };

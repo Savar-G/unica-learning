@@ -1,5 +1,3 @@
-// Workbooks > Bank (UNI-267): the parts of /admin/bank. Server components: nothing here changes on the page; the
-// ladder is approved on the Curriculum page and a sheet is decided on its review page.
 import Image from "next/image";
 import Link from "next/link";
 import { bankLevelPath, bankTopicPath, type BucketCounts, type SideView, type TopicPageView, type TopicSheetView, type TopicSignoff } from "@/lib/admin-bank";
@@ -14,13 +12,12 @@ const SIGNOFF: Record<TopicSignoff["status"], { tone: Tone; text: string }> = {
   "needs-look": { tone: "warn", text: "Approved, sheets differ" },
   partial: { tone: "warn", text: "One approval" },
   none: { tone: "muted", text: "Not approved" },
+  unmatched: { tone: "warn", text: "No Curriculum topic" },
 };
 export const SignoffChip = ({ signoff }: { signoff: TopicSignoff }) => <Chip tone={SIGNOFF[signoff.status].tone}>{SIGNOFF[signoff.status].text}</Chip>;
 
-/** "3 drafted · 2 in review · 5 approved". */
 export const countsText = (c: BucketCounts): string => `${c.drafted} drafted · ${c.inReview} in review · ${c.approved} approved`;
 
-/** Who approved the ladder and when, as the Curriculum page stored it, and what no longer follows it. */
 export function SignoffPanel({ signoff, approveHref }: { signoff: TopicSignoff; approveHref: string | null }) {
   return <div className="ab-signoff">
     <ul className="ab-founders">
@@ -29,11 +26,14 @@ export function SignoffPanel({ signoff, approveHref }: { signoff: TopicSignoff; 
         {f.at && <span className="ab-meta"> {f.approved ? "approved" : "changed"} {when(f.at)} (Pacific)</span>}
       </li>)}
     </ul>
+    {signoff.status === "unmatched" && <p className="ab-warn">This topic&apos;s code names no topic of the prepared ladder, so no approval from the Curriculum page is shown for it.</p>}
     {signoff.differences.length > 0 && <>
-      <p className="ab-warn">These sides no longer follow the ladder that was approved. Look at them again on the Curriculum page:</p>
+      <p className="ab-warn">{signoff.status === "signed" || signoff.status === "needs-look"
+        ? "These sides no longer follow the ladder that was approved. Look at them again on the Curriculum page:"
+        : "These sides differ from the prepared ladder:"}</p>
       <ul className="ab-list">{signoff.differences.map((d) => <li key={d}>{d}</li>)}</ul>
     </>}
-    {!signoff.compared && <p className="ab-meta">This level has no prepared ladder in the repository, so the sheets are not compared with an approved ladder.</p>}
+    {!signoff.compared && signoff.status !== "unmatched" && <p className="ab-meta">This level has no prepared ladder in the repository, so the sheets are not compared with an approved ladder.</p>}
     {approveHref && <p><Link className="btn ghost adm-btn" href={approveHref} prefetch={false}>Approve the ladder on the Curriculum page</Link></p>}
   </div>;
 }
@@ -44,7 +44,7 @@ function Side({ side }: { side: SideView }) {
       <span className="adm-mono">Page {side.page}</span> <span className="adm-mono">{side.ref ?? "no ladder line"}</span>
       {side.kind && <Chip tone={side.kind === "own" ? "info" : "muted"}>{side.kind}</Chip>}
       {side.role && <span className="ab-meta">{side.role}</span>}
-      {side.drops.length > 0 ? <Chip tone="bad">Goes down</Chip> : null}
+      {!side.checked ? <Chip tone="muted">Not checked</Chip> : side.drops.length > 0 ? <Chip tone="bad">Goes down</Chip> : null}
     </p>
     {side.step ? <p className="ab-step">{side.step}</p> : <p className="ab-meta">No step in the basis.</p>}
     <p className="ab-meta">Cites: {side.cites.length > 0 ? side.cites.join(", ") : "none"}</p>
@@ -59,7 +59,6 @@ function SheetCard({ sheet, thumbnail }: { sheet: TopicSheetView; thumbnail: str
   return <li className="ab-sheet">
     <Link className="ab-thumb" href={href} prefetch={false} aria-label={`Open sheet ${sheet.number} for review`}>
       {thumbnail
-        // unoptimized, as on the sheet review: a short signed link to a private render that no proxy may keep.
         ? <Image unoptimized src={thumbnail} alt={`Front of sheet ${sheet.number}, seed 1`} width={1275} height={1650} />
         : <span className="ab-thumb-empty">Not drawn yet. Open the sheet to draw it.</span>}
     </Link>
@@ -74,14 +73,13 @@ function SheetCard({ sheet, thumbnail }: { sheet: TopicSheetView; thumbnail: str
   </li>;
 }
 
-/** The climb: each side in order, marked where a row is easier than the row of the same shape above it. */
 function Climb({ view }: { view: TopicPageView }) {
-  const marks = view.sheets.flatMap((sheet) => sheet.sides.map((side) => ({ key: `${sheet.sheetId}-${side.side}`, label: `${sheet.number}${side.side === "front" ? "a" : "b"}`, down: side.drops.length > 0 })));
-  if (!view.climb.checked) return <p className="ab-warn">Not checked: the check stopped before it read this topic&apos;s rows. {view.climb.other.slice(0, 3).join(" ")} <Link href={`/admin/bank-check?level=${encodeURIComponent(view.level.id)}`} prefetch={false}>Run the bank check</Link></p>;
+  const marks = view.sheets.flatMap((sheet) => sheet.sides.map((side) => ({ key: `${sheet.sheetId}-${side.side}`, label: `${sheet.number}${side.side === "front" ? "a" : "b"}`, down: side.drops.length > 0, checked: side.checked })));
+  if (view.climb.checked === 0 && view.climb.sides > 0) return <p className="ab-warn">Not checked: the check stopped before it read this topic&apos;s rows. {view.climb.other.slice(0, 3).join(" ")} <Link href={`/admin/bank-check?level=${encodeURIComponent(view.level.id)}`} prefetch={false}>Run the bank check</Link></p>;
   return <>
     <ol className="ab-climb" aria-label="Sides in order">
-      {marks.map((m) => <li key={m.key} className={m.down ? "is-down" : undefined} title={m.down ? "A row is easier than the row above it" : "Climbs"}>
-        <span className="adm-mono">{m.label}</span><span className="ab-climb-mark" aria-hidden="true">{m.down ? "↓" : "↑"}</span><span className="sr">{m.down ? "goes down" : "climbs"}</span>
+      {marks.map((m) => <li key={m.key} className={!m.checked ? "is-unchecked" : m.down ? "is-down" : undefined} title={!m.checked ? "Not checked: the check did not read every row of this side" : m.down ? "A row is easier than the row above it" : "Climbs"}>
+        <span className="adm-mono">{m.label}</span><span className="ab-climb-mark" aria-hidden="true">{!m.checked ? "?" : m.down ? "↓" : "↑"}</span><span className="sr">{!m.checked ? "not checked" : m.down ? "goes down" : "climbs"}</span>
       </li>)}
     </ol>
     {view.climb.other.length > 0 && <p className="ab-meta">
@@ -108,7 +106,7 @@ export function TopicPage({ view, thumbnails }: { view: TopicPageView; thumbnail
       <SignoffPanel signoff={view.signoff} approveHref={view.approveHref} />
     </section>
     <section className="rec-sec" aria-labelledby="ab-climb">
-      <SectionHead id="ab-climb" title="Climb" hint={view.climb.checked ? `${view.climb.climbing} of ${view.climb.sides} sides climb: no row is easier than the row of the same shape above it.` : "Not checked."} />
+      <SectionHead id="ab-climb" title="Climb" hint={view.climb.checked === 0 && view.climb.sides > 0 ? "Not checked." : `${view.climb.climbing} of ${view.climb.sides} sides climb: no row is easier than the row of the same shape above it.${view.climb.checked < view.climb.sides ? ` ${view.climb.sides - view.climb.checked} not checked.` : ""}`} />
       <Climb view={view} />
     </section>
     <section className="rec-sec" aria-labelledby="ab-sheets">

@@ -10,9 +10,6 @@ import { resendTransport } from "@/lib/email-resend";
 import { firstPagesActionUrl, firstPagesFilename, runFirstPagesEmails, type DueFirstPagesEmail, type FirstPagesEmailStore } from "@/lib/first-pages-email";
 import { START_PLAN_TODAY } from "@/lib/first-pages-words";
 
-// The first pages' sample email (docs/first-pages.md) through its public interface: an in-memory store whose checks
-// read a state the test changes, the in-memory ledger (one claim per test) and the in-memory transport.
-
 const ORIGIN = "https://unicalearning.com";
 const PDF = new Uint8Array([37, 80, 68, 70, 45, 49, 46, 55, 10, 1, 2, 3]);
 const due = (over: Partial<DueFirstPagesEmail> = {}): DueFirstPagesEmail => ({
@@ -49,20 +46,17 @@ describe("the first pages' sample email", () => {
     const [m] = s.mail.delivered;
     expect(m).toMatchObject({ to: "ana@example.com", sender: { to: "parent", from: "results-founders" }, subject: "The first pages of Leah's Workbook 1" });
     expect(m.attachments).toEqual([{ filename: "leah-workbook-1-first-pages.pdf", contentType: "application/pdf", content: PDF }]);
-    // The action opens the report's plan choice and card step.
     const action = firstPagesActionUrl(ORIGIN, "report-1");
     expect(action).toBe(`${ORIGIN}/account/report/report-1?step=plan#rpt-next`);
     expect(m.text).toContain(`${START_PLAN_TODAY}: ${action}`);
     expect(m.html).toContain(`href="${action.replace("&", "&amp;")}"`);
     expect(m.html).toContain(START_PLAN_TODAY);
-    // The free month starts with the delivery, in the approved words; CASL: unsubscribe link and one-click headers.
-    expect(m.text).toContain("Your family gets one free month. It starts when your first workbook arrives.");
+    expect(m.text).not.toMatch(/free month/i);
+    expect(m.text).toContain(`${START_PLAN_TODAY}: ${action}\n\nThank you,`);
     expect(m.text).toContain(`${ORIGIN}/unsubscribe?t=tok1`);
-    // Same sign-off as the report email (D-322).
     expect(m.text).toContain("Thank you,\nCedric and Savar\nCo-founders, Unica Learning");
     expect(m.html).toContain("Cedric and Savar");
     expect(m.headers).toEqual({ "List-Unsubscribe": `<${ORIGIN}/api/unsubscribe?t=tok1>`, "List-Unsubscribe-Post": "List-Unsubscribe=One-Click" });
-    // No AI words and no grade: only the parent's first name, the child's name and code's sentences.
     expect(m.text.startsWith("Hi Ana,")).toBe(true);
     expect(m.text).not.toMatch(/grade|level/i);
 
@@ -85,7 +79,6 @@ describe("the first pages' sample email", () => {
       const counts = await s.run();
       expect(counts).toMatchObject({ due: 1, sent: 0 });
       expect(s.mail.delivered).toEqual([]);
-      // Nothing was claimed: when the reason goes away, the email can still go.
       expect(s.mem.entry(due())).toBeUndefined();
     }
     const s = setup();
@@ -119,19 +112,16 @@ describe("the last check", () => {
     let release!: () => void;
     const held = new Promise<void>((resolve) => { release = resolve; });
     let order = 0;
-    // A slow earlier email holds the shared paced transport.
     const paced = pacedTransport({ send: async (m, opts) => { if (order++ === 0) await held; return s.mail.transport.send(m, opts); } }, 0);
     const earlier = paced.send({ sender: { to: "parent" }, to: "x@example.com", subject: "earlier", text: "t" });
     const run = runFirstPagesEmails(s.store, { enabled: true, origin: ORIGIN, transport: paced, newToken: () => ({ token: "t", hash: "a".repeat(64) }) });
     await new Promise((r) => setTimeout(r, 20));
-    // Claimed and queued; now the parent unsubscribes.
     expect(s.mem.entry(due())?.state).toBe("claimed");
     s.state.unsubscribed = true;
     release();
     await earlier;
     expect(await run).toMatchObject({ sent: 0, refused: 1 });
     expect(s.mail.delivered.map((m) => m.subject)).toEqual(["earlier"]);
-    // The claim is released: the next run checks again (and is blocked).
     expect(s.mem.entry(due())?.state).toBe("refused");
   });
 });
@@ -176,7 +166,6 @@ describe("attachments", () => {
         attachments: [{ filename: "leah-workbook-1-first-pages.pdf", contentType: "application/pdf", content: PDF }] });
       expect(out).toEqual({ status: "sent", emailId: "e1" });
       expect(body.attachments).toEqual([{ filename: "leah-workbook-1-first-pages.pdf", content: Buffer.from(PDF).toString("base64"), content_type: "application/pdf" }]);
-      // An email without files sends no attachments key.
       await resendTransport({ fetch }).send({ sender: { to: "parent" }, to: "ana@example.com", subject: "s", text: "t" });
       expect("attachments" in body).toBe(false);
     } finally {

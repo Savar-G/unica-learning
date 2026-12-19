@@ -1,4 +1,3 @@
-// Render real email functions without sending mail. Usage: node scripts/render-emails.mjs OUTPUT_DIRECTORY
 import { build } from "esbuild";
 import { mkdir, writeFile } from "node:fs/promises";
 import { resolve } from "node:path";
@@ -11,7 +10,7 @@ const bundled = await build({
     export { reportEmail } from './src/lib/report-email';
     export { linkEmail } from './src/lib/sign-in-link';
     export { AUTH_EMAIL_KINDS, authEmail } from './src/lib/auth-email';
-    export { welcomeEmail, phoneWelcomeEmail, waitlistEmail } from './src/lib/founder-emails';
+    export { welcomeEmail, phoneWelcomeEmail, waitlistEmail, testOpenEmail, ASSESSMENT_WAITLIST_UNSUBSCRIBE_URL } from './src/lib/founder-emails';
     export { reportModel } from './src/lib/assessment';
     export { knowsUpTo, takeTest } from './src/lib/assessment/scripted-child';
   `, resolveDir: process.cwd() },
@@ -25,8 +24,12 @@ const common = {
 };
 const samples = {};
 for (const kind of ["continue", "come_back", "start", "start_followup"]) {
-  samples[`reminder-${kind}`] = api.reminderEmail({ ...common, url: common.url.replace("reminder=start", `reminder=${kind}`), kind, answered: 8, resumeUntil: Date.parse("2026-10-19T19:00:00Z") });
+  const reminder = { ...common, url: common.url.replace("reminder=start", `reminder=${kind}`), kind, answered: 8, resumeUntil: Date.parse("2026-10-19T19:00:00Z") };
+  samples[`reminder-${kind}`] = api.reminderEmail(reminder);
+  samples[`reminder-${kind}-no-name`] = api.reminderEmail({ ...reminder, parentName: null });
 }
+samples["reminder-continue-no-answers"] = api.reminderEmail({ ...common, url: common.url.replace("reminder=start", "reminder=continue"), kind: "continue", answered: 0, resumeUntil: Date.parse("2026-10-19T19:00:00Z") });
+samples["reminder-continue-one-answer"] = api.reminderEmail({ ...common, url: common.url.replace("reminder=start", "reminder=continue"), kind: "continue", answered: 1, resumeUntil: Date.parse("2026-10-19T19:00:00Z") });
 samples["sign-in-link"] = api.linkEmail({ ...common, url: "https://unicalearning.com/sign-in/link?t=sample-token" });
 for (const province of ["BC", "ON"]) {
   const { placement } = api.takeTest({ grade: 4, province }, 1, api.knowsUpTo(3));
@@ -41,6 +44,11 @@ for (const province of ["BC", "ON"]) {
 samples["founders-welcome"] = api.welcomeEmail({ parentName: common.parentName, childName: common.childName, url: "https://unicalearning.com/account/start/sample" });
 samples["founders-phone-welcome"] = api.phoneWelcomeEmail({ parentName: common.parentName, childName: common.childName, url: "https://unicalearning.com/sign-in/link?t=sample-token" });
 samples["founders-waitlist"] = api.waitlistEmail({ parentName: common.parentName, childName: common.childName, curriculum: "Ontario", reportUrl: "https://unicalearning.com/account/report/sample", bookingUrl: "https://cal.com/unicalearning/15min" });
+for (const grade of [7, 8]) {
+  samples[`test-open-grade-${grade}`] = api.testOpenEmail({
+    grade, parentName: "Jordan Example", url: "https://unicalearning.com/start", unsubscribeUrl: api.ASSESSMENT_WAITLIST_UNSUBSCRIBE_URL,
+  });
+}
 for (const kind of api.AUTH_EMAIL_KINDS) samples[kind] = api.authEmail(kind);
 await mkdir(output, { recursive: true });
 for (const [name, email] of Object.entries(samples)) await writeFile(resolve(output, `${name}.html`), email.html);

@@ -1,5 +1,3 @@
-// The v2 report's wording (UNI-365): the one table of sentences, the typed fill, the topic-name seam and the
-// known-mistake notes. See table.ts for the rules.
 export {
   EMAIL_ORDER, EMAIL_STATES, GRADE_FITS, REPORT_STATES, RUSH_STATES, SECTIONS, SECTION_LABELS, START_STATES, STATE_PART_LABELS, STATUSES, WORDING, WORDING_KEYS,
   emailActions, stateLabel, wordingFor, wordingShows,

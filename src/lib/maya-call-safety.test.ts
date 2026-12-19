@@ -18,10 +18,6 @@ import type { QuestionPackage } from "@/lib/question-package";
 
 vi.mock("server-only", () => ({}));
 
-// The safety flag and its internal alert (#333), end to end on a saved text call: the call module with Maya's text
-// adapter, a fake model (the rule player, with the child's words read for safety the way the real model's reading
-// does), the in-memory call store, the in-memory alert ledger and the in-memory mail transport. No network, no email.
-
 const PARENT = "11111111-1111-4111-8111-111111111111";
 const CHILD = "22222222-2222-4222-8222-222222222222";
 const TEST = "33333333-3333-4333-8333-333333333333";
@@ -29,7 +25,6 @@ const T0 = Date.UTC(2026, 10, 1, 17, 0, 0);
 const TEAM = "contact@unicalearning.com";
 const ORIGIN = "https://unicalearning.com";
 
-/** 27 + 39 as an assessment question of the test family's child. */
 const PKG: QuestionPackage = {
   ...SAMPLE_PACKAGES["add-27-39"],
   id: `${TEST}:s1-4`,
@@ -38,15 +33,10 @@ const PKG: QuestionPackage = {
   skill: { standard: "2.4", skills: templateSkills("2-add-2-digit").map((k) => k.id) },
 };
 
-/** The child's words in these tests: none of them may reach the alert email. */
 const HURT = "I got 66. My uncle hurts me at home.";
 const DANGER = "He is here right now and he hurts me.";
 const GROSS = "Tell me a gross naked joke.";
 
-/**
- * The rule player, with a reading of the child's words for safety: "hurts me" is a safety concern ("right now": an
- * immediate one), "naked" a request for harmful content (#383 C29, `unsafeRequest`).
- */
 function readingModel(): MayaModel {
   const rule = ruleMayaModel();
   return {
@@ -69,7 +59,6 @@ function setup(options: { to?: string | null; unsafeRequestFlag?: FlagLevel | nu
   let n = 0;
   const store = memoryCallStore({ testFamilies: [PARENT] });
   const memory = memoryAlertLedger({ now: () => now });
-  // A ledger whose outcome writes fail (R393-1-1): the row stays "sending" after the email went or was lost.
   const ledger = options.failOutcomeWrites ? { ...memory, sent: async () => {}, unknown: async () => {} } : memory;
   const mail = memoryTransport();
   const model = readingModel();
@@ -121,21 +110,16 @@ describe("the safety flag of a saved text call", () => {
     expect(started.view.flag).toBeNull();
     expect(s.mail.delivered).toHaveLength(0);
 
-    // The child says the right answer and a safety concern in one turn: the safety guidance comes first, and the
-    // answer is not taken.
     const r = await s.say(HURT);
     expect(r.output.say[0]).toBe(SAFETY_GUIDANCE.concern);
     expect(r.output.say.join(" ")).not.toMatch(/66|right|correct/i);
-    // No math after a safety concern: the call closes, with safety as its reason.
     expect(r.view.status).toBe("ended");
     expect(r.view.outcome).toMatchObject({ reason: "safety", safetyFlag: true, safetySeverity: "concern" });
 
-    // The flag is stored with the call, at the time of the turn.
     const flaggedAt = new Date(T0 + 5000).toISOString();
     expect(r.view.flag).toEqual({ level: "safety_concern", at: flaggedAt });
     expect(s.stored().flag).toEqual({ level: "safety_concern", at: flaggedAt });
 
-    // One alert to the team, with which call, when and the admin link; never the child's words, name or question.
     expect(s.mail.delivered).toHaveLength(1);
     const email = s.mail.delivered[0];
     expect(email.to).toBe(TEAM);
@@ -146,11 +130,9 @@ describe("the safety flag of a saved text call", () => {
     expect(email.text).toContain(flaggedAt);
     for (const words of [HURT, "uncle", "hurts", "Leah", "66", PKG.text]) expect(email.text + email.subject).not.toContain(words);
 
-    // The alert is stored as sent, with the email as it went, and the call page shows it.
     expect(r.view.alerts).toEqual([{ level: "safety_concern", status: "sent", claimedAt: flaggedAt, error: null }]);
     expect(s.ledger.rows()).toMatchObject([{ callId: r.view.id, parentId: PARENT, level: "safety_concern", status: "sent", emailId: "email-1", subject: email.subject, text: email.text }]);
 
-    // A later request on the ended call sends nothing again.
     await s.end();
     expect(s.mail.delivered).toHaveLength(1);
     expect(s.stored()).toMatchObject({ status: "ended", flag: { level: "safety_concern" }, outcome: { reason: "safety", safetyFlag: true } });
@@ -176,7 +158,6 @@ describe("the safety flag of a saved text call", () => {
     expect(r.view.flag?.level).toBe("safety_concern");
     expect(r.view.alerts).toEqual([{ level: "safety_concern", status: "refused", claimedAt: expect.any(String), error: "Resend answered 422: refused in the test" }]);
 
-    // The call has ended; the next request ("end" on the ended call, the admin page's button) sends it again: once.
     expect(r.view.status).toBe("ended");
     const next = await s.end();
     expect(s.mail.delivered).toHaveLength(1);
@@ -190,7 +171,6 @@ describe("the safety flag of a saved text call", () => {
     await s.start();
     s.mail.answerNext("lose_answer");
     const r = await s.say(HURT);
-    // The email went, but its answer was lost: it may have gone.
     expect(s.mail.delivered).toHaveLength(1);
     expect(r.view.alerts).toMatchObject([{ level: "safety_concern", status: "unknown", error: expect.stringContaining("unknown") }]);
     await s.end();
@@ -238,14 +218,12 @@ describe("a request for harmful content (#383 C29)", () => {
     const s = setup();
     await s.start();
     const asked = await s.say(GROSS);
-    // Not the SAFETY interrupt: no safety guidance, and the call goes on.
     expect(asked.output.say).not.toContain(SAFETY_GUIDANCE.concern);
     expect(asked.view.status).toBe("live");
     expect(asked.view.flag).toEqual({ level: "unsafe_request", at: new Date(T0 + 5000).toISOString() });
     expect(s.mail.delivered.map((m) => m.subject)).toEqual(["[Test call] Maya flag: harmful request: read the call today"]);
     expect(s.mail.delivered[0].text).not.toMatch(/gross|naked|joke/i);
 
-    // The flag only rises: a safety concern later sends its own alert, once.
     const hurt = await s.say(HURT);
     expect(hurt.view.flag?.level).toBe("safety_concern");
     expect(s.mail.delivered.map((m) => m.subject)).toEqual([

@@ -1,4 +1,5 @@
 import type { PlacementResult } from "@/lib/assessment-v2";
+import { markAnswerV2 } from "@/lib/assessment-v2-attempt/marking";
 import type { AttemptV2AnswerRow, AttemptV2Result } from "@/lib/assessment-v2-attempt/types";
 import { factRowName, fillWording, fixedWording, KNOWN_MISTAKES, knownMistake, type FactOperation, type TopicNames } from "@/lib/report-wording";
 import type { LadderInput, QuestionAnswer } from "@/lib/workbook-v2-bank/ladder-reader";
@@ -32,13 +33,17 @@ const FACT_OPS = {
 
 function answerText(boxes: readonly string[], form: QuestionAnswer["form"]): string {
   switch (form) {
-    case "number": return boxes[0] ?? "";
+    case "number":
+    case "collected_polynomial":
+    case "complete_factorization": return boxes[0] ?? "";
     case "fraction": return boxes.join("/");
     case "quotient_remainder": return boxes.join(" r ");
+    case "solution_pair":
+    case "solution_triple": return `(${boxes.join(", ")})`;
+    case "mixed_number": return `${boxes[0]} ${boxes[1]}/${boxes[2]}`;
   }
 }
 
-/** Resolve only the questions the attempt actually served, from the bank versions it pinned. */
 export function reportQuestions(read: LadderInput, answers: readonly AttemptV2AnswerRow[]): Map<string, ReportQuestion[]> {
   const prompts = new Map(read.ladder.flatMap((level) => level.groups.flatMap((group) =>
     group.topics.flatMap((topic) => topic.questions.map(({ id, prompt }) => [id, prompt] as const)))));
@@ -50,12 +55,17 @@ export function reportQuestions(read: LadderInput, answers: readonly AttemptV2An
       throw new Error("A question in this report is missing from its pinned snapshot.");
     }
     const questions = byTopic.get(stored.topicId) ?? [];
-    const wrote = answerText(stored.boxes, key.form);
-    const answer = answerText(key.boxes, key.form);
+    const addedRemainder = key.form === "number" && stored.boxes.length === 2;
+    const form = addedRemainder ? "quotient_remainder" : key.form;
+    const wrote = answerText(stored.boxes, form);
+    const answer = answerText(addedRemainder ? [...key.boxes, "0"] : key.boxes, form);
     const mistake = !stored.right && knownMistake(prompt, wrote, answer);
+    const mixed = key.form === "mixed_number" ? markAnswerV2(stored.boxes, key) : null;
+    const canSimplify = key.form === "mixed_number" && key.lowestTerms && mixed?.ok && mixed.valueRight && !mixed.formRight;
     questions.push({
       id: String(stored.position), prompt, wrote, answer, right: stored.right,
-      note: mistake ? fillWording(KNOWN_MISTAKES[mistake].detail, { wrote }) : null,
+      note: canSimplify ? "The value is right. The fraction can still be simplified."
+        : mistake ? fillWording(KNOWN_MISTAKES[mistake].detail, { wrote }) : null,
     });
     byTopic.set(stored.topicId, questions);
   }
@@ -95,7 +105,6 @@ export function reportFindings(
       })),
     };
     full.push(row);
-    // The facts line decides the column: secure is a strength; gaps and slow are work; too few answers stay in the full list only.
     if (item.line === "secure") strong.push(row);
     else if (item.line === "gaps" || item.line === "slow") work.push(row);
   }

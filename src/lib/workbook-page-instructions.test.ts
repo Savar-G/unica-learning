@@ -30,7 +30,6 @@ describe("truthful printed U16 instructions",()=>{
   expect(circleProblem(p.content,qs)).toMatch(/does not match/);
   expect(circleProblem({...p.content,subtitle:workbookPageInstruction(p)!},qs)).toBeNull();
  });
- // #1215: a practice page names each kind of written answer it has, boxes and lines on their own.
  it("names boxes, writing lines and circling separately on a practice page",()=>{
   const lines: AnswerRegion={id:"why",kind:"lines",label:"How do you know?"};
   const boxed=question(1,"Read the digit.",[box],"boxes"), reasoned=question(2,"Is 9 prime? How do you know?",[lines],"written-reason"), truth=question(3,"True or false?",[circle],"circle");
@@ -43,7 +42,6 @@ describe("truthful printed U16 instructions",()=>{
  it("requires written work only for the numbered calculation and method questions",()=>{
   const p=page([question(1,"Which digit is in the tens place?",[box]),question(2,"True or false?",[circle],"circle"),question(7,"245 + 126 = ?",[box]),question(8,"Use two methods.",[{id:"method",kind:"work",label:"Method 1"},box],"two-ways")]);
   expect(workQuestionNumbers(p)).toEqual([7,8]);
-  // The work is asked on its own line, never in the instruction too (Savar, 2026-11-09).
   expect(workbookPageInstruction(p)).toBe("Write in boxes. Circle one choice.");
   expect(workbookWorkLine(p)).toBe("Show your work under questions 7 and 8.");
  });
@@ -91,7 +89,6 @@ describe("truthful printed U16 instructions",()=>{
    expect(root.querySelector('[data-measure="slot-work-line"]')?.textContent).toBe("Show your work under question 7.");
    expect(root.querySelector(".sw b")).not.toBeNull();
   }
-  // Only work alone: the page says where to write.
   const p=page([question(7,"245 + 126 = ?",[box])]);p.content.level=12;p.content.subtitle="Show your work in the white space under a question.";
   expect(printedInstruction(p)).toBe("Write in boxes.");
  });
@@ -107,13 +104,11 @@ describe("truthful printed U16 instructions",()=>{
    expect(root.querySelector('[data-measure="slot-work-line"]')).toBeNull();
   }
  });
- // (The review of 42bd5a6d: at U8 and U9 the warm-up sentence and "Circle yes or no." ran to 733 px of 688.)
  it("joins the warm-up sentences only on a warm-up page; a stored instruction elsewhere prints as written", () => {
   const qs=[question(1,"5 + 4 = ?",[box])];
   const p=page(qs);p.content.level=15;p.content.consistentLayout=false;p.content.subtitle="Do every question. Write in boxes.";
   p.content.blocks=[{slot:"on-your-own",items:[1]}];
   expect(printedInstruction(p)).toBe("Do every question. Write in boxes.");
-  // (A stored warm-up says "Write in boxes." with the retired counting words; the warm-up sentence is added at print.)
   p.content.blocks=[{slot:"warm-up",items:[1]}];p.content.subtitle="Write in boxes. Do as many as you can.";
   expect(printedInstruction(p)).toBe("A warm-up on things you learned before. Answer every question in its box.");
  });
@@ -132,10 +127,8 @@ describe("truthful printed U16 instructions",()=>{
    const card=(n:number)=>root.querySelector(`[data-measure="question-${n}"]`)?.textContent ?? "";
    expect(card(2)).toContain("Circle one");
    expect(card(3)).toContain("Tick one");
-   // (Its own text says it already.)
    expect(card(4)).not.toContain("Circle one");
   }
-  // Another page keeps its choice words and prints no extra cue.
   const other=page([question(2,"Is 7 + 6 = 13?",[said],"circle")]);other.content.level=level;other.content.subtitle="Circle yes or no.";
   const root=new Window().document.createElement("div");
   root.innerHTML=workbookTemplate().page(other,{qr:"",qrUrl:""},sample())!;

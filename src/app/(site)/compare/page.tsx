@@ -4,7 +4,6 @@ import { pageMetadata } from "@/lib/metadata";
 import { BRAND } from "@/lib/site";
 import { ComparePage } from "@/components/compare-page";
 
-// Indexable like the home page: no index: false, and listed in sitemap.ts.
 const PAGE = {
   path: "/compare",
   title: `How ${BRAND} compares`,

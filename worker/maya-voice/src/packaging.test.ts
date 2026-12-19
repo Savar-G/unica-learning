@@ -4,10 +4,6 @@ import { dirname, resolve } from "node:path";
 import { build } from "esbuild";
 import { describe, expect, it } from "vitest";
 
-// The worker's image (#533): its runtime package.json holds every npm package the bundle leaves outside, at the root
-// lockfile's versions (the versions the tests and the typecheck ran with), and the Dockerfile runs the bundle as the
-// worker does locally. These read files only; building the image is `docker build` (docs/maya-voice-deploy.md).
-
 const here = dirname(fileURLToPath(import.meta.url));
 const worker = resolve(here, "..");
 const root = resolve(worker, "../..");
@@ -24,7 +20,6 @@ describe("the worker image's packages", () => {
       expect(rootLock[`node_modules/${name}`]?.version, name).toBe(version);
       expect(workerLock[`node_modules/${name}`]?.version, name).toBe(version);
     }
-    // LiveKit's native module for the image's platform is in the worker's lockfile.
     expect(workerLock["node_modules/@livekit/rtc-ffi-bindings-linux-x64-gnu"]).toBeDefined();
   });
 
@@ -37,7 +32,6 @@ describe("the worker image's packages", () => {
       else if (root.version !== entry.version || root.integrity !== entry.integrity) drift.push(`${path}: root ${root.version}, image ${entry.version}`);
     }
     expect(drift).toEqual([]);
-    // The image runs these with --omit=dev: none of the runtime tree may be marked dev.
     const flags = workerLock as Record<string, { dev?: boolean }>;
     expect(flags["node_modules/@livekit/agents"].dev).toBeUndefined();
     expect(flags["node_modules/@livekit/protocol"].dev).toBeUndefined();
@@ -55,12 +49,10 @@ describe("the worker image's packages", () => {
       packages: "external", alias: { "@": resolve(root, "src") }, conditions: ["react-server"], write: false, metafile: true, logLevel: "silent",
       outfile: resolve(worker, "dist/main.mjs"),
     });
-    // The bundle's own imports, as it runs (type-only imports are gone by then).
     const output = Object.values(r.metafile.outputs)[0];
     const imported = new Set(output.imports.filter(x => x.external && !x.path.startsWith("node:")).map(x => packageOf(x.path)));
     expect([...imported].filter(p => p.startsWith("@/"))).toEqual([]);
     expect([...imported].sort()).toEqual(Object.keys(deps).sort());
-    // Only the site's src/lib and the worker's own sources are bundled: what the Dockerfile copies.
     for (const f of Object.keys(r.metafile.inputs)) expect(f).toMatch(/^(src\/lib\/|worker\/maya-voice\/src\/)/);
   });
 });
@@ -77,7 +69,6 @@ describe("the Dockerfile", () => {
     expect(docker).toMatch(/^CMD \["node", "dist\/main\.mjs", "start"\]$/m);
     expect(docker).toMatch(/NODE_OPTIONS=--conditions=react-server/);
     expect(docker).toMatch(/^USER appuser$/m);
-    // No secret is baked into the image.
     expect(docker).not.toMatch(/LIVEKIT_API_SECRET=|_KEY=/);
   });
 
@@ -94,7 +85,6 @@ describe("the Dockerfile", () => {
     expect(toml).toMatch(/^\[project\]\s*\n\s*subdomain = "[^"]*"/m);
     expect(toml).toMatch(/^\[agent\]\s*\n\s*id = "[^"]*"/m);
     const stage = (await import(resolve(root, "scripts/voice-deploy-context.mjs") as string)) as { agentId(toml: string): string };
-    // The deployed agent (2026-11-12, docs/maya-voice-deploy.md).
     expect(toml).toMatch(/subdomain = "unica-ai-teacher-[a-z0-9]+"/);
     expect(stage.agentId(toml)).toMatch(/^CA_[A-Za-z0-9]+$/);
     expect(stage.agentId('[project]\n  subdomain = "unica"\n\n[agent]\n  id = "CA_abc123"\n')).toBe("CA_abc123");

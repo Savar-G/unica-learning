@@ -1,17 +1,12 @@
-// Level 6 (BC grade 6) for the grades 6-7 bank: stage 1 for a grade 6 child, and the "down" form for a grade 7 child.
-// Standards: curriculum map, section 1 (6.1-6.19); example items: section 3, grade 6. Province tags: see ./index.ts.
 import { draw, NAMES, ordinal, wrong, type TaggedTemplate } from "../kit";
 import { distinct, distinctNumbers, fmt, frac, gcd, lcm, mixed, money, sayFrac, sayMixed, sayMoney, typed } from "./helpers";
 
 const PRIMES = [11, 13, 17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97];
-/** Odd composite numbers: a child who thinks "odd means prime" picks them (N5). */
 const ODD_COMPOSITES = [9, 15, 21, 25, 27, 33, 35, 39, 45, 49, 51, 55, 57, 63, 65, 69, 75, 77, 81, 85, 87, 91, 93, 95];
 const PARTS: Record<number, string> = { 2: "halves", 3: "thirds", 4: "fourths", 5: "fifths", 6: "sixths", 8: "eighths", 10: "tenths" };
 
 export const LEVEL_6: readonly TaggedTemplate[] = [
-  // ---------- Number and operations ----------
   {
-    // Map, grade 6: write 3.2 billion in digits.
     id: "g67-6-large-digits",
     strand: "N", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 7 }, format: "number", whiteboard: false, standard: "6.1",
     fill(rng) {
@@ -29,18 +24,12 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Compare large numbers: line them up by place value, not by their first digits.
-    // Triage: AB 5: AB current K-6, MAT5-OI1-GQ1-LO1-KO1-SP (Grade 5).
     id: "g67-6-greatest-large",
     strand: "N", grades: { BC: 6, AB: 5, SK: 6, MB: 6, ON: 7 }, format: "choice", whiteboard: false, standard: "6.1",
     fill(rng) {
-      // p > a (#187): a child who lines the numbers up by their first digits sees the short number as the greatest,
-      // and the million that starts with a and then the smaller digit q as the least.
       const [a, p, q] = draw(rng, (g) => [g.int(1, 8), g.int(2, 9), g.int(1, 8)], ([a, p, q]) => p > q && p > a);
       const M = 1_000_000;
       const big = a * M + p * 100_000 + q * 10_000, swapped = a * M + q * 100_000 + p * 10_000, short = p * 100_000 + q * 10_000 + a * 1000;
-      // Greatest, or least (#187: the ask varies): short < swapped < big. A child who lines numbers up by their first
-      // digits, not by place value, misses either way.
       const greatest = rng.int(0, 1) === 1;
       return {
         values: { a, p, q, greatest: greatest ? 1 : 0 },
@@ -54,8 +43,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Place value to thousandths (6.1).
-    // Triage: AB 5: AB current K-6, MAT5-OI1-GQ1-LO1-KO1-SP (Grade 5); SK 5: SK gr5, N5.6; MB 5: MB gr5, 5.N.8.
     id: "g67-6-decimal-digit-value",
     strand: "N", grades: { BC: 6, AB: 5, SK: 5, MB: 5, ON: 6 }, format: "number", whiteboard: false, standard: "6.1",
     fill(rng) {
@@ -73,12 +60,10 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: the least common multiple of 4 and 6.
     id: "g67-6-lcm",
     strand: "N", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 7 }, format: "number", whiteboard: true, standard: "6.4",
     fill(rng) {
       const [a, b] = draw(rng, (g) => [g.int(3, 15), g.int(3, 15)], ([a, b]) => a < b && gcd(a, b) > 1 && b % a !== 0);
-      // The numbers only. The same skill as a story is g67-6-lcm-story (#187: one template, one wording).
       const prompt = `What is the least common multiple of ${a} and ${b}?`;
       return {
         values: { a, b, story: 0 },
@@ -90,7 +75,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // The least common multiple as a story (#187: split from g67-6-lcm, which held both forms). Same tags as g67-6-lcm.
     id: "g67-6-lcm-story",
     strand: "N", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 7 }, format: "number", whiteboard: true, standard: "6.4",
     fill(rng) {
@@ -106,14 +90,11 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 7 (carried from 6.4): the greatest common factor of 24 and 36.
-    // Triage: AB 4: AB current K-6, MAT4-OI1-GQ3-LO1-KO1-SP (Grade 4).
     id: "g67-6-gcf",
     strand: "N", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 7 }, format: "number", whiteboard: true, standard: "6.4",
     fill(rng) {
       const [a, b] = draw(rng, (g) => [g.int(12, 60), g.int(12, 60)], ([a, b]) => a < b && gcd(a, b) >= 4 && gcd(a, b) < a && b % a !== 0);
       const g = gcd(a, b);
-      // The biggest common factor below the greatest one: a common factor, but not the greatest.
       const smaller = Array.from({ length: g - 1 }, (_, i) => g - 1 - i).find((f) => g % f === 0)!;
       const wrongs = [wrong(lcm(a, b), "gcf-lcm")];
       if (smaller > 1) wrongs.push(wrong(smaller, "factor-not-greatest"));
@@ -127,14 +108,11 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6 and misconception N5: which number is prime.
-    // Triage: AB 4: AB current K-6, MAT4-OI1-GQ3-LO1-KO1-SP (Grade 4).
     id: "g67-6-which-prime",
     strand: "N", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 6 }, format: "choice", whiteboard: false, standard: "6.4",
     fill(rng) {
       const p = rng.pick(PRIMES.filter((x) => x < 50));
       const others = rng.shuffle(ODD_COMPOSITES.filter((x) => x < 60)).slice(0, 3);
-      // By its name or by its definition (#187: the ask varies).
       const byName = rng.int(0, 1) === 1;
       return {
         values: { p, byName: byName ? 1 : 0 },
@@ -146,13 +124,11 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Triage: AB 4: AB current K-6, MAT4-OI1-GQ3-LO1-KO1-SP (Grade 4).
     id: "g67-6-which-composite",
     strand: "N", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 6 }, format: "choice", whiteboard: false, standard: "6.4",
     fill(rng) {
       const c = rng.pick(ODD_COMPOSITES.filter((x) => x > 20 && x % 5 !== 0));
       const others = rng.shuffle(PRIMES).slice(0, 3);
-      // By its name or by its definition (#187: the ask varies).
       const byName = rng.int(0, 1) === 1;
       return {
         values: { c, byName: byName ? 1 : 0 },
@@ -164,8 +140,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6 and misconception O7: 6 + 4 x 3.
-    // Triage: AB 4: AB current K-6, MAT4-OI2-GQ1-LO1-KO1-SP (Grade 4).
     id: "g67-6-order-of-operations",
     strand: "O", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 6 }, format: "number", whiteboard: true, standard: "6.3",
     fill(rng) {
@@ -186,8 +160,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Order of operations with brackets (6.3: includes brackets, excludes exponents).
-    // Triage: AB 5: AB current K-6, MAT5-OI2-GQ1-LO1-KO1-SP (Grade 5).
     id: "g67-6-brackets",
     strand: "O", grades: { BC: 6, AB: 5, SK: 6, MB: 6, ON: 6 }, format: "number", whiteboard: true, standard: "6.3",
     fill(rng) {
@@ -213,7 +185,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: 0.125 x 3.
     id: "g67-6-decimal-times",
     strand: "O", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 6 }, format: "number", whiteboard: true, standard: "6.8",
     fill(rng) {
@@ -231,7 +202,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: 7.2 / 9.
     id: "g67-6-decimal-divide",
     strand: "O", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 6 }, format: "number", whiteboard: true, standard: "6.8",
     fill(rng) {
@@ -248,8 +218,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: double-double to multiply 23 x 4 (misconception O5 writes 8 and 12 side by side).
-    // Triage: AB 4: AB current K-6, MAT4-OI1-GQ4-LO1-KO1-SP (Grade 4); SK 4: SK gr4, N4.4; MB 4: MB gr4, 4.N.6; ON 4: ON gr4, B2.5 Multiplication and Division.
     id: "g67-6-times-four",
     strand: "O", grades: { BC: 6, AB: 4, SK: 4, MB: 4, ON: 4 }, format: "number", whiteboard: true, standard: "6.2",
     fill(rng) {
@@ -264,8 +232,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, 6.19: weeks of allowance to buy a bicycle.
-    // Triage: MB 5: MB gr5, 5.N.6; ON 5: ON gr5, B2.7 Multiplication and Division.
     id: "g67-6-save-weeks",
     strand: "O", grades: { BC: 6, AB: 6, SK: 6, MB: 5, ON: 5 }, format: "number", whiteboard: true, standard: "6.19",
     fill(rng) {
@@ -281,7 +247,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Dividing money equally (6.8, a decimal divided by a whole number).
     id: "g67-6-share-money",
     strand: "O", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 6 }, format: "number", whiteboard: true, standard: "6.8",
     fill(rng) {
@@ -297,10 +262,7 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Fractions, ratio and percent ----------
   {
-    // Map, grade 6: write 17/5 as a mixed number.
-    // AB MAT5-OI1-GQ5-LO1-KO1-SP and ON5 B1.3 (halves through twelfths): improper fractions and mixed numbers. SK N6.7, MB 6.N.4.
     id: "g67-6-improper-to-mixed",
     strand: "F", grades: { BC: 6, AB: 5, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: true, standard: "6.5",
     fill(rng) {
@@ -319,7 +281,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Misconception F8: 2 1/3 becomes 21/3 or 3/3.
     id: "g67-6-mixed-to-improper",
     strand: "F", grades: { BC: 6, AB: 5, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: true, standard: "6.5",
     fill(rng) {
@@ -354,9 +315,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.5: unlike denominators. Each wrong choice isolates a numerator or denominator error.
-    // AB MAT4-OI1-GQ5-LO1-KO1-SP compares and orders fractions; ON6 B1.3 (ON5 B1.4 stops at twelfths).
-    // SK N5.5 and MB 5.N.7 compare fractions with like and unlike denominators.
     id: "g67-6-greatest-fraction",
     strand: "F", grades: { BC: 6, AB: 4, SK: 5, MB: 5, ON: 6 }, format: "choice", whiteboard: true, standard: "6.5",
     fill(rng) {
@@ -364,8 +322,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
         const b = g.int(3, 11), n = g.int(2, b - 1);
         return { n, b };
       }, (v) => gcd(v.n, v.b) === 1 && gcd(v.n + 1, 2 * v.b + 1) === 1 && gcd(v.n, 2 * v.b + 3) === 1);
-      // Greatest, or least (#187: the ask varies). n/(2b+3) < (n+1)/(2b+1) < n/b. Asked for the least, a child who
-      // thinks a bigger denominator is bigger picks n/b.
       const greatest = rng.int(0, 1) === 1;
       return {
         values: { n, b, greatest: greatest ? 1 : 0 },
@@ -379,7 +335,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: 3 red and 5 blue marbles, the ratio of red to blue.
     id: "g67-6-ratio-part-part",
     strand: "F", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 6 }, format: "choice", whiteboard: false, standard: "6.6",
     fill(rng) {
@@ -390,13 +345,11 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
         prompt: `${where} has ${a} ${x} and ${b} ${y}. What is the ratio of ${x} to ${y}?`,
         readAloud: `${where} has ${a} ${x} and ${b} ${y}. What is the ratio of ${x} to ${y}?`,
         answer: `${a}:${b}`,
-        // Each wrong choice needs one mistake. The other part to the whole needs two, so it is not offered.
         wrong: [wrong(`${b}:${a}`, "ratio-order"), wrong(`${a}:${a + b}`, "ratio-whole")],
       };
     },
   },
   {
-    // Triage: AB 5: AB current K-6, Grade 5 outcome _tTreLA_0Ey9KlNK1XSxIA, SP YiUSHtoZp0SU1hZnpLYy4Q; ON 5: ON gr5, B2.9 Multiplication and Division (key concepts).
     id: "g67-6-ratio-part-whole",
     strand: "F", grades: { BC: 6, AB: 5, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "6.6",
     fill(rng) {
@@ -415,8 +368,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, misconception F9: 2 cups of juice to 3 cups of water; for 6 cups of juice, water = 9, not 7.
-    // Triage: ON 5: ON gr5, B2.9 Multiplication and Division.
     id: "g67-6-equivalent-ratio",
     strand: "F", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 5 }, format: "number", whiteboard: true, standard: "6.6",
     fill(rng) {
@@ -433,7 +384,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Triage: ON 5: ON gr5, B2.9 Multiplication and Division (key concepts).
     id: "g67-6-equivalent-ratio-choice",
     strand: "F", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "6.6",
     fill(rng) {
@@ -449,8 +399,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A ratio as a fraction of the whole (6.6, part-to-part and part-to-whole).
-    // Triage: AB 5: AB current K-6, Grade 5 outcome _tTreLA_0Ey9KlNK1XSxIA, SP YiUSHtoZp0SU1hZnpLYy4Q; ON 5: ON gr5, B2.9 Multiplication and Division (key concepts).
     id: "g67-6-ratio-to-fraction",
     strand: "F", grades: { BC: 6, AB: 5, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "6.6",
     fill(rng) {
@@ -465,15 +413,12 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6 and misconception F10: 25% of 80.
-    // Triage: MB 7: MB gr7, 7.N.3; ON 6: ON gr6, B2.3 Mental Math.
     id: "g67-6-percent-of",
     strand: "F", grades: { BC: 6, AB: 6, SK: 6, MB: 7, ON: 6 }, format: "number", whiteboard: true, standard: "6.7",
     fill(rng) {
       const [p, whole] = draw(rng, (g) => [g.pick([10, 20, 25, 30, 40, 50, 60, 75]), g.int(4, 40) * 10], ([p, w]) => (p * w) % 100 === 0 && w > p && w - p !== p * w / 100);
       const answer = (p * whole) / 100;
       const wrongs = [wrong(whole - p, "F10")];
-      // 80 / 25 = 3.2: only when the division ends.
       if (((whole * 1000) / p) % 1 === 0 && whole / p !== answer) wrongs.push(wrong(typed(whole / p), "F10"));
       return {
         values: { p, whole },
@@ -485,8 +430,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.7: a 10 x 10 grid, described in words.
-    // Triage: AB 4: AB current K-6, Grade 4 outcome (Students interpret percentages), SP TIwBFOnV5ESvaoxr_Yk4_.
     id: "g67-6-percent-grid",
     strand: "F", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 5 }, format: "number", whiteboard: false, standard: "6.7",
     fill(rng) {
@@ -501,8 +444,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.7: find the missing whole.
-    // Triage: MB 7: MB gr7, 7.N.3.
     id: "g67-6-percent-whole",
     strand: "F", grades: { BC: 6, AB: 6, SK: 6, MB: 7, ON: 6 }, format: "number", whiteboard: true, standard: "6.7",
     fill(rng) {
@@ -519,8 +460,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.7: percentage discounts.
-    // Triage: MB 7: MB gr7, 7.N.3.
     id: "g67-6-discount",
     strand: "F", grades: { BC: 6, AB: 6, SK: 6, MB: 7, ON: 6 }, format: "number", whiteboard: true, standard: "6.7",
     fill(rng) {
@@ -536,8 +475,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.7: 50% = 1/2 = 0.5.
-    // Triage: AB 4: AB current K-6, Grade 4 outcome (Students interpret percentages), K hhqmorO36kSqE2sYhgisLg; ON 5: ON gr5, B1.7 Fractions, Decimals, and Percents (key concepts).
     id: "g67-6-percent-to-decimal",
     strand: "F", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 5 }, format: "number", whiteboard: false, standard: "6.7",
     fill(rng) {
@@ -552,10 +489,7 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Patterns and algebra ----------
   {
-    // Map, grade 6: 3, 5, 7, 9 follows 2n + 1; the 10th term.
-    // AB MAT5-OI2-GQ1-LO1-KO2-SP and ON5 C2.2: evaluate an expression for a given value.
     id: "g67-6-nth-term",
     strand: "A", grades: { BC: 6, AB: 5, SK: 6, MB: 6, ON: 5 }, format: "number", whiteboard: true, standard: "6.9",
     fill(rng) {
@@ -571,8 +505,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.9: a table of values continued.
-    // Triage: ON 4: ON gr4, C1.3 Patterns.
     id: "g67-6-table-value",
     strand: "A", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 4 }, format: "number", whiteboard: true, standard: "6.9",
     fill(rng) {
@@ -588,8 +520,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, 6.9: "1 more than twice a number" is 2n + 1.
-    // Triage: AB 5: AB current K-6, MAT5-OI2-GQ1-LO1-KO2-SP (Grade 5); ON 5: ON gr5, C2.1 Variables and Expressions.
     id: "g67-6-expression-words",
     strand: "A", grades: { BC: 6, AB: 5, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "6.9",
     fill(rng) {
@@ -605,8 +535,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.9: a decreasing pattern as an expression.
-    // Triage: AB 6: AB current K-6, MAT6-OI6-GQ1-LO1-KO1-SP (Grade 6); SK 6: SK gr6, P6.3; MB 6: MB gr6, 6.PR.3.
     id: "g67-6-shrinking-rule",
     strand: "A", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 6 }, format: "choice", whiteboard: false, standard: "6.9",
     fill(rng) {
@@ -622,8 +550,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: 3x = 12.
-    // AB MAT4-OI2-GQ1-LO1-KO2-SP; SK P5.2 and MB 5.PR.2 (letter variable, whole-number coefficient); ON6 C2.3 (products past 100).
     id: "g67-6-equation-times",
     strand: "A", grades: { BC: 6, AB: 4, SK: 5, MB: 5, ON: 6 }, format: "number", whiteboard: true, standard: "6.10",
     fill(rng) {
@@ -639,9 +565,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: x + 5 = 11, with larger numbers.
-    // AB MAT3-OI2-GQ1-LO1-KO2-SP, SK P3.2, MB 3.PR.3 (sums to 1000 in grade 3); ON6 C2.3 (totals pass the ON5 limit of 100).
-    // ON3 C2.3: equivalent relationships for whole numbers up to 1000 (totals reach 175).
     id: "g67-6-equation-plus",
     strand: "A", grades: { BC: 6, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "6.10",
     fill(rng) {
@@ -656,11 +579,9 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // AB MAT4-OI1-GQ4-LO1-KO1-SP and ON4 B2.6: three-digit by one-digit division; SK and MB divide three-digit numbers in grade 5.
     id: "g67-6-equation-words",
     strand: "A", grades: { BC: 6, AB: 4, SK: 5, MB: 5, ON: 4 }, format: "number", whiteboard: true, standard: "6.10",
     fill(rng) {
-      // One-digit factors, so the undo is a one-digit division (ON4 B2.6).
       const [a, x] = draw(rng, (g) => [g.int(3, 9), g.int(4, 15)], ([a, x]) => a !== x);
       return {
         values: { a, x },
@@ -672,13 +593,10 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // A story as a one-step equation.
-    // AB MAT5-OI2-GQ1-LO1-KO3-SP, SK P5.2, MB 5.PR.2: write a one-step equation for a situation.
     id: "g67-6-story-equation",
     strand: "A", grades: { BC: 6, AB: 5, SK: 5, MB: 5, ON: 6 }, format: "choice", whiteboard: false, standard: "6.10",
     fill(rng) {
       const [a, x] = draw(rng, (g) => [g.int(3, 9), g.int(4, 15)], ([a, x]) => a !== x);
-      // The plural is written out: "boxes", not "boxs" (#187).
       const [box, boxes, things, v] = rng.pick([["pack", "packs", "pencils", "p"], ["box", "boxes", "crayons", "c"], ["bag", "bags", "apples", "a"], ["tray", "trays", "muffins", "m"]] as const);
       return {
         values: { a, x },
@@ -690,8 +608,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.10: preservation of equality on a balance, described in words.
-    // AB MAT3-OI2-GQ1-LO1-KO2-SP (with a balance), SK P3.2, MB 3.PR.3, ON2 C2.2-C2.3.
     id: "g67-6-balance-box",
     strand: "A", grades: { BC: 6, AB: 3, SK: 3, MB: 3, ON: 2 }, format: "number", whiteboard: true, standard: "6.10",
     fill(rng) {
@@ -706,8 +622,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.10: keep both sides equal.
-    // Triage: AB 4: AB current K-6, MAT4-OI2-GQ1-LO1-KO2-K (Grade 4).
     id: "g67-6-keep-balance",
     strand: "A", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 6 }, format: "choice", whiteboard: false, standard: "6.10",
     fill(rng) {
@@ -728,7 +642,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.9: expressions; the value for a given n.
     id: "g67-6-evaluate",
     strand: "A", grades: { BC: 6, AB: 5, SK: 7, MB: 7, ON: 5 }, format: "number", whiteboard: true, standard: "6.9",
     fill(rng) {
@@ -743,7 +656,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.9: a relation as discrete points in the first quadrant.
     id: "g67-6-point-on-rule",
     strand: "A", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 6 }, format: "choice", whiteboard: false, standard: "6.9",
     fill(rng) {
@@ -760,8 +672,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.9: visual patterning, described in words.
-    // Triage: AB 5: AB current K-6, MAT5-OI6-GQ1-LO1-KO1-SP (Grade 5); SK 5: SK gr5, P5.1; MB 5: MB gr5, 5.PR.1.
     id: "g67-6-figure-pattern",
     strand: "A", grades: { BC: 6, AB: 5, SK: 5, MB: 5, ON: 4 }, format: "number", whiteboard: true, standard: "6.9",
     fill(rng) {
@@ -777,7 +687,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // AB MAT4-OI2-GQ1-LO1-KO2-SP, SK P4.2, MB 4.PR.6: one-step equations; products within 100 (ON5 C2.3).
     id: "g67-6-equation-check",
     strand: "A", grades: { BC: 6, AB: 4, SK: 4, MB: 4, ON: 5 }, format: "choice", whiteboard: false, standard: "6.10",
     fill(rng) {
@@ -792,10 +701,7 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
 
-  // ---------- Shapes, measurement and data ----------
   {
-    // Map, grade 6 and misconception M3: a triangle with base 10 cm and height 6 cm.
-    // Triage: AB 6: AB current K-6, MAT6-OI5-GQ1-LO1-KO1-SP (Grade 6); ON 5: ON gr5, E2.5 Area.
     id: "g67-6-triangle-area",
     strand: "MG", grades: { BC: 6, AB: 6, SK: 7, MB: 7, ON: 5 }, format: "number", whiteboard: true, standard: "6.12",
     fill(rng) {
@@ -810,8 +716,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Misconception M3: a parallelogram's area uses the height, not the slanted side.
-    // Triage: AB 6: AB current K-6, MAT6-OI5-GQ1-LO1-KO1-SP (Grade 6); ON 5: ON gr5, E2.5 Area.
     id: "g67-6-parallelogram-area",
     strand: "MG", grades: { BC: 6, AB: 6, SK: 7, MB: 7, ON: 5 }, format: "number", whiteboard: true, standard: "6.12",
     fill(rng) {
@@ -829,7 +733,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // ON6 E2.4 names the area of trapezoids; no AB, SK or MB outcome does.
     id: "g67-6-trapezoid-area",
     strand: "MG", grades: { BC: 6, AB: 7, SK: 7, MB: 7, ON: 6 }, format: "number", whiteboard: true, standard: "6.12",
     fill(rng) {
@@ -847,7 +750,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: an angle of 120 degrees is obtuse.
     id: "g67-6-angle-type",
     strand: "MG", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 6 }, format: "choice", whiteboard: false, standard: "6.13",
     fill(rng) {
@@ -864,8 +766,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.13: angles of polygons; the angles of a triangle add to 180 degrees.
-    // Triage: ON 6: ON gr6, E2.3 Angles.
     id: "g67-6-triangle-angle",
     strand: "MG", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 6 }, format: "number", whiteboard: true, standard: "6.13",
     fill(rng) {
@@ -880,8 +780,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.13: angles on a straight line add to 180 degrees.
-    // Triage: AB 4: AB current K-6, MAT4-OI3-GQ1-LO1-KO1-K (Grade 4); ON 6: ON gr6, E2.3 Angles.
     id: "g67-6-straight-line-angle",
     strand: "MG", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 6 }, format: "number", whiteboard: true, standard: "6.13",
     fill(rng) {
@@ -898,8 +796,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6 and misconception M9: a box 4 cm by 3 cm by 2 cm.
-    // Triage: ON 7: ON gr7, E2.7 Volume and Surface Area.
     id: "g67-6-box-volume",
     strand: "MG", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 7 }, format: "number", whiteboard: true, standard: "6.14",
     fill(rng) {
@@ -914,8 +810,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.14: capacity units (mL and L).
-    // Triage: SK 5: SK gr5, SS5.4; MB 5: MB gr5, 5.SS.4.
     id: "g67-6-litres",
     strand: "MG", grades: { BC: 6, AB: 6, SK: 5, MB: 5, ON: 6 }, format: "number", whiteboard: true, standard: "6.14",
     fill(rng) {
@@ -934,7 +828,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.14: relationships between units: 1 cm3 holds 1 mL; 1 m3 is 1,000,000 cm3 (misconception M11).
     id: "g67-6-cubic-units",
     strand: "MG", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 7 }, format: "number", whiteboard: false, standard: "6.14",
     fill(rng) {
@@ -960,8 +853,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.15: triangles by their sides.
-    // Triage: AB 4: AB current K-6, MAT4-OI3-GQ1-LO1-KO1-SP (Grade 4); ON 5: ON gr5, E1.1 Geometric Reasoning (key concepts).
     id: "g67-6-triangle-sides",
     strand: "MG", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "6.15",
     fill(rng) {
@@ -986,8 +877,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.15: triangles by their angles.
-    // Triage: AB 4: AB current K-6, MAT4-OI3-GQ1-LO1-KO1-SP (Grade 4); ON 5: ON gr5, E1.1 Geometric Reasoning (key concepts).
     id: "g67-6-triangle-angles",
     strand: "MG", grades: { BC: 6, AB: 4, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "6.15",
     fill(rng) {
@@ -1008,8 +897,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: plot the point (3, 2) on a first-quadrant grid.
-    // Triage: AB 5: AB current K-6, MAT5-OI4-GQ1-LO1-KO1-SP (Grade 5).
     id: "g67-6-plot-point",
     strand: "MG", grades: { BC: 6, AB: 5, SK: 6, MB: 6, ON: 4 }, format: "choice", whiteboard: false, standard: "6.16",
     fill(rng) {
@@ -1025,7 +912,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.16: a translation of a point in the first quadrant.
     id: "g67-6-translate-point",
     strand: "MG", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 4 }, format: "choice", whiteboard: true, standard: "6.16",
     fill(rng) {
@@ -1042,16 +928,12 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: a line graph read in words. Five points in time; the child compares the four changes between
-    // neighbouring points to find the steepest rise (6.17: interpreting a line graph, not one subtraction).
     id: "g67-6-line-graph",
     strand: "DP", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 6 }, format: "choice", whiteboard: true, standard: "6.17",
     fill(rng) {
       const [what, unit, sayUnit, canFall] = rng.pick([["the temperature outside", "°C", "degrees Celsius", true], ["the height of a plant", "cm", "centimetres", false], ["the water in a tank", "L", "litres", true]] as const);
       const [times, kind] = rng.pick([[["day 1", "day 2", "day 3", "day 4", "day 5"], "days"], [["week 1", "week 2", "week 3", "week 4", "week 5"], "weeks"],
         [["8 a.m.", "9 a.m.", "10 a.m.", "11 a.m.", "noon"], "times"]] as const);
-      // Four different changes; at most one fall where the quantity can fall. The highest point and the smallest change
-      // must each name a different pair from the steepest rise, so every wrong choice has one cause.
       const { start, changes } = draw(rng, (g) => ({ start: g.int(3, 20), changes: [0, 1, 2, 3].map(() => g.int(canFall ? -6 : 1, 12)) }), ({ start, changes }) => {
         const values = changes.reduce((all, c) => [...all, all[all.length - 1] + c], [start]);
         const best = changes.indexOf(Math.max(...changes)), least = changes.indexOf(Math.min(...changes));
@@ -1075,8 +957,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6: a spinner numbered 1 to 5; the probability of an odd number.
-    // Triage: ON 5: ON gr5, D2.1 Probability.
     id: "g67-6-spinner-event",
     strand: "DP", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "6.18",
     fill(rng) {
@@ -1098,8 +978,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // Map, grade 6 and misconception D5: 7 heads in 10 tosses; the theoretical probability is still 1/2.
-    // Triage: ON 5: ON gr5, D2.2 Probability.
     id: "g67-6-theoretical",
     strand: "DP", grades: { BC: 6, AB: 6, SK: 6, MB: 6, ON: 5 }, format: "choice", whiteboard: false, standard: "6.18",
     fill(rng) {
@@ -1126,9 +1004,6 @@ export const LEVEL_6: readonly TaggedTemplate[] = [
     },
   },
   {
-    // 6.11: perimeter of a complex shape (an L shape), with every side given so no picture is needed.
-    // AB MAT3-OI5-GQ1-LO1-KO2-SP: perimeter of a polygon.
-    // ON3 E2.1: perimeters of polygons, every side given.
     id: "g67-6-l-shape-perimeter",
     strand: "MG", grades: { BC: 6, AB: 3, SK: 3, MB: 3, ON: 3 }, format: "number", whiteboard: true, standard: "6.11",
     fill(rng) {

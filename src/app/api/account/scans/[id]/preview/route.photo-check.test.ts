@@ -1,7 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
-// The preview route and the photo check (#855): a ready page claims the check before it answers (so the answer says
-// "pending") and runs it after the answer; GET returns the stored state; nothing starts for a page that is not ready.
 const ID = "00000000-0000-4000-8000-000000000001";
 const f = vi.hoisted(() => ({
   status: "ready" as string, client: true, claimed: [] as string[], ran: 0, afters: [] as (() => unknown)[],
@@ -56,7 +54,6 @@ beforeEach(() => {
 
 describe("the preview route's photo check (#855)", () => {
   it("a ready page answers pending at once, runs the check only after the answer, and GET then returns the result", async () => {
-    // Disproved if the decision request runs before the answer, or the answer does not say pending.
     const answer = await (await post()).json();
     expect(answer).toMatchObject({ preview: { status: "ready" }, photoCheck: { state: "pending" } });
     expect(f.ran).toBe(0);
@@ -64,7 +61,6 @@ describe("the preview route's photo check (#855)", () => {
     await f.afters[0]();
     expect(f.ran).toBe(1);
     expect(await (await get()).json()).toMatchObject({ photoCheck: { state: "done", problem: "blurry" } });
-    // A second POST claims nothing more.
     expect((await (await post()).json()).photoCheck).toEqual({ state: "done", problem: "blurry" });
     expect(f.afters).toHaveLength(1);
   });

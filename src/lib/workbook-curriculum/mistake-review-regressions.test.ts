@@ -8,8 +8,6 @@ const report = JSON.parse(readFileSync("data/curriculum/mistake-verification.jso
   records: { id: string; attempts: { verified: boolean; reason: string }[] }[];
 };
 
-// These are independent expected methods for the review's concrete counterexamples.
-// A source inconsistency may instead have three recorded rejections and no printable pair.
 const cases: [string, string, number, string, RegExp][] = [
   ["F01 rectangle side", "5.12-missing-side", 1, "inverse-operation", /divid|÷/i],
   ["F02 larger places", "5.1-compare-order-million", 1, "digit-compare", /left|greatest|hundred|thousand/i],

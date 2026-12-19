@@ -1,14 +1,9 @@
-// Analytics gate. PostHog is imported, initialized, and called only while the stored consent is "granted".
-// Events fired without consent are dropped, never queued, so nothing replays after a later accept.
-// The banner and the footer trigger never import this file. They write the choice in consent.ts,
-// and this file reacts to the change event (this tab) and the storage event (other tabs).
 import { getConsent, subscribeConsent, type ConsentState } from "@/lib/consent";
 import { isScanEvent, scanStatus } from "@/lib/scan-events";
-import { adminRoute, scanRoute, redactPathTokens } from "@/lib/url-tokens";
+import { adminRoute, decodedRoute, scanRoute, redactPathTokens } from "@/lib/url-tokens";
 
 type Props = Record<string, unknown>;
 
-// The slice of the posthog-js instance this file uses.
 export interface Client {
   init(key: string, config: Props): unknown;
   capture(event: string, props?: Props, options?: Props): unknown;
@@ -19,16 +14,12 @@ export interface Client {
 
 export interface Deps {
   key: string;
-  /** Fixed scan packets use no SDK identity, batching or retry queue. */
   sendScan?: (packet: { event: string; properties: { status: string; token: string; distinct_id: string; $process_person_profile: false } }, signal: AbortSignal) => Promise<void>;
   load: () => Promise<Client>;
   getConsent: () => ConsentState;
   subscribe: (onChange: () => void) => () => void;
   clearStorage: () => void;
-  // Runs the first state check after the page is idle, so a returning visitor's load stays off the first paint.
   whenIdle: (run: () => void) => void;
-  // The current page's path. The admin area (#77) never loads PostHog and drops every event, also the page views
-  // PostHog sends by itself after a client-side move into it.
   path?: () => string;
 }
 
@@ -40,8 +31,7 @@ function adminEvent(event: Scrubbable): boolean {
   return adminPath(url);
 }
 
-// Only anonymous offer and flow fields reach analytics. Name, email, postal code and child grade never do.
-const PROP_KEYS = new Set(["src", "plan", "subject", "curriculum", "price", "status", "code", "card", "channel", "section", "depth", "seconds", "report_key"]);
+const PROP_KEYS = new Set(["src", "plan", "subject", "curriculum", "price", "status", "code", "card", "channel", "section", "depth", "seconds", "report_key", "count"]);
 
 export function sanitizeProps(props: Props = {}): Props {
   const out: Props = {};
@@ -64,7 +54,6 @@ function stripUrl(value: string): string {
   }
 }
 
-// A referrer path or query can hold search terms or an email-link token, so only the origin stays.
 function referrerOrigin(value: string): string {
   if (!/^https?:/i.test(value)) return value.length <= 64 && !/[?#@/]/.test(value) ? value : "";
   try {
@@ -77,8 +66,7 @@ function referrerOrigin(value: string): string {
 function scrubBag(bag: unknown): void {
   if (!bag || typeof bag !== "object") return;
   const o = bag as Props;
-  // PostHog updates previous-page state before before_send, even when that pageview is dropped.
-  // A later public pageview must contain neither the admin record path nor time spent on that page.
+  // External (posthog-js): mutates internal previous-page state before before_send runs even when the pageview is dropped, leaking admin paths unless cleared.
   if (Object.entries(o).some(([key, value]) => key.startsWith("$prev_pageview_") && typeof value === "string" && adminPath(value))) {
     for (const key of Object.keys(o)) if (key.startsWith("$prev_pageview_")) delete o[key];
   }
@@ -89,7 +77,6 @@ function scrubBag(bag: unknown): void {
     if (scanRoute(value) || adminRoute(value)) { o[key] = redactPathTokens(value); continue; }
     if (key.includes("referrer")) o[key] = referrerOrigin(value);
     else if (key.includes("url")) o[key] = stripUrl(value);
-    // A page's QR code holds a token in its path (#301).
     else if (key.includes("pathname")) o[key] = redactPathTokens(value);
   }
 }
@@ -103,10 +90,8 @@ interface Scrubbable {
   $set_once?: Props;
 }
 
-// Backstop for fields that sanitizeProps already blocks.
 const PII_KEYS = ["email", "name", "postal", "grade", "$email", "$name"];
 
-// Removes query strings, hashes and referrer paths from PostHog's own URL fields, and any personal field.
 export function scrubEvent<T extends Scrubbable>(event: T): T {
   scrubBag(event);
   for (const bag of [event.properties, event.$set, event.$set_once]) {
@@ -116,13 +101,71 @@ export function scrubEvent<T extends Scrubbable>(event: T): T {
   return event;
 }
 
+export const FUNNEL_EVENT_PROPS: Readonly<Record<string, readonly string[]>> = {
+  placement_test_started: ["channel"],
+  placement_test_finished: ["channel", "status"],
+  placement_questions_asked: ["channel", "count"],
+  placement_early_sign: ["channel"],
+  placement_email_entered: ["channel", "src"],
+  placement_test_flagged: ["status"],
+};
+
+const FUNNEL_SDK_PROPS = new Set([
+  "token", "distinct_id", "$device_id", "$session_id", "$window_id", "$lib", "$lib_version", "$insert_id", "$time",
+  "$process_person_profile", "$is_identified", "$geoip_disable", "$host", "$current_url", "$pathname",
+]);
+
+const isFunnelEvent = (event: unknown): event is string => typeof event === "string" && event.startsWith("placement_");
+
+export function funnelPage(value: string): { url: string; path: string } | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(value, "https://unicalearning.com");
+  } catch {
+    return null;
+  }
+  const path = redactPathTokens(decodedRoute(parsed.pathname))
+    .replace(/^(\/+account\/+report)\/+[^/]+/i, "$1/[id]")
+    .split("/")
+    .map((part) => (/^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i.test(part) || (/^[\w-]{20,}$/.test(part) && /\d/.test(part)) ? "[id]" : part))
+    .join("/");
+  return { url: parsed.origin + path, path };
+}
+
+export function funnelOnly<T extends Scrubbable>(event: T): T | null {
+  const own = event.event && Object.hasOwn(FUNNEL_EVENT_PROPS, event.event) ? FUNNEL_EVENT_PROPS[event.event] : null;
+  if (!own) return null;
+  const from = event.properties ?? {};
+  const properties: Props = {};
+  for (const key of Object.keys(from)) {
+    if (own.includes(key) || FUNNEL_SDK_PROPS.has(key)) properties[key] = from[key];
+  }
+  for (const key of ["$current_url", "$pathname"] as const) {
+    const value = properties[key];
+    if (value === undefined) continue;
+    const page = typeof value === "string" ? funnelPage(value) : null;
+    if (!page) delete properties[key];
+    else properties[key] = key === "$current_url" ? page.url : page.path;
+  }
+  if (typeof properties.$host === "string" && /[/?#@]/.test(properties.$host)) delete properties.$host;
+  for (const key of own) {
+    const value = properties[key];
+    if (value === undefined) continue;
+    const fine = (typeof value === "string" && value.length <= 40 && !value.includes("@")) || (typeof value === "number" && Number.isFinite(value));
+    if (!fine) delete properties[key];
+  }
+  const out = { event: event.event, properties } as T;
+  if (event.uuid !== undefined) out.uuid = event.uuid;
+  if (event.timestamp !== undefined) out.timestamp = event.timestamp;
+  return out;
+}
+
 export function createAnalytics(deps: Deps) {
   let client: Client | null = null;
   let loading: Promise<void> | null = null;
   let lastState: ConsentState = "unset";
   let started = false;
   let optedOut = false;
-  // Bumps on every consent change. A queued capture runs only in the epoch that queued it.
   let epoch = 0;
   const scanRequests = new Set<AbortController>();
 
@@ -135,7 +178,6 @@ export function createAnalytics(deps: Deps) {
     ui_host: process.env.NEXT_PUBLIC_POSTHOG_UI_HOST ?? "https://us.posthog.com",
     defaults: "2025-05-24",
     person_profiles: "identified_only",
-    // Off: autocapture, form values, replay, heatmaps, dead clicks, errors, surveys, feature flags, IP storage.
     autocapture: false,
     capture_pageleave: false,
     capture_heatmaps: false,
@@ -151,15 +193,13 @@ export function createAnalytics(deps: Deps) {
     ip: false,
     save_referrer: false,
     respect_dnt: true,
-    // Host-only cookie, so revocation can always find and delete it.
     cross_subdomain_cookie: false,
-    // Last gate: an event captured after a revoke, or one with a stray field, never leaves the page.
     before_send: (event: Scrubbable | null) => {
       if (!event) return null;
       if (event.event?.startsWith("scan_") && !isScanEvent(event.event)) return null;
-      // Scan events can leave only through the fixed transport below. SDK defaults never cross this boundary.
       if (event.event && isScanEvent(event.event)) return null;
-      return allowed() && !adminEvent(event) ? scrubEvent(event) : null;
+      if (!allowed() || adminEvent(event)) return null;
+      return isFunnelEvent(event.event) ? funnelOnly(event) : scrubEvent(event);
     },
   };
 
@@ -176,10 +216,9 @@ export function createAnalytics(deps: Deps) {
       .load()
       .then((posthog) => {
         loading = null;
-        // Consent changed while the import was in flight: do not initialize.
         if (!allowed() || client) return;
         posthog.init(deps.key, config);
-        // A marker left by an earlier opt-out must not mute a visitor who accepted now.
+        // External (posthog-js): persists prior opt-out state in browser storage across loads, so call opt_in_capturing after init when consent is granted.
         posthog.opt_in_capturing({ captureEventName: false });
         client = posthog;
       })
@@ -193,7 +232,7 @@ export function createAnalytics(deps: Deps) {
     scanRequests.clear();
     if (client) {
       try {
-        // Reset first: it returns PostHog to its default consent, so the opt-out comes after it.
+        // External (posthog-js): posthog.reset() restores default consent, so call opt_out_capturing() after reset().
         client.reset(true);
         client.opt_out_capturing();
         optedOut = true;
@@ -212,10 +251,9 @@ export function createAnalytics(deps: Deps) {
     if (state === "granted") {
       if (startPublic && !offPage()) start();
     } else if (state === "denied" || prev === "granted") revoke();
-    // "unset" from the start: nothing is loaded, stored or sent.
   }
 
-  // beacon: the page is going away (#72), so send now with sendBeacon, which the browser finishes after the page closes.
+  // External (Browsers): page navigation cancels fetch requests, so dispatch via navigator.sendBeacon to survive teardown.
   function track(event: string, props?: Props, options: { beacon?: boolean; current?: () => boolean } = {}) {
     if (event.startsWith("scan_") && !isScanEvent(event)) return;
     const scanning = isScanEvent(event);
@@ -251,7 +289,7 @@ export function createAnalytics(deps: Deps) {
 }
 
 const COOKIE_OR_KEY = /^(ph_|__ph_)/;
-// PostHog's opt-out marker holds 0 or 1 and no identifier. It stays so a reload cannot resume capture.
+// External (posthog-js): opt-out flag stores only 0/1 (no user ID) and must be preserved across cookie cleanup so reloads do not resume capture.
 const OPT_OUT_MARKER = /^__ph_opt_in_out_/;
 
 function expireCookie(name: string) {
@@ -270,7 +308,6 @@ function clearStore(store: Storage) {
   for (const name of names) store.removeItem(name);
 }
 
-// Deletes PostHog's identity cookies and storage entries. Our own consent key does not match.
 export function clearPostHogStorage() {
   if (typeof document === "undefined") return;
   try {
@@ -292,7 +329,7 @@ function whenIdle(run: () => void) {
   else setTimeout(run, 1500);
 }
 
-// One instance per page, kept on globalThis in case the bundler loads this file twice.
+// External (Next.js / bundlers): store singleton on globalThis because chunking can load duplicate module copies in one runtime.
 const holder = globalThis as typeof globalThis & { __unicaAnalytics?: ReturnType<typeof createAnalytics> | null };
 
 export function getAnalytics() {

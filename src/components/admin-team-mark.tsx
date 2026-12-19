@@ -12,7 +12,6 @@ const MESSAGES: Record<string, string> = {
   failed: "The mark was not saved. Reload and try again.",
 };
 
-/** #715: our team sets the mark of an answer the AI was unsure of. Nothing is chosen until the admin presses one. */
 export function AdminTeamMark({ item, version, number }: { item: string; version: number; number: number }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false), [message, setMessage] = useState("");

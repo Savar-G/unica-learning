@@ -73,7 +73,7 @@ it("fits notation in the prompt band above a coordinate grid", () => {
 });
 
 describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("typed notation on an equation face", () => {
-  it.each([["expressions-1x10", "center"], ["fractions-1x8", "right"]] as const)("prints and scans equations in %s", async (template, align) => {
+  it.each([["expressions-1x10", "center", "center"], ["fractions-1x8", "left", "right"]] as const)("prints and scans equations in %s", async (template, align, shortAlign) => {
     const snapshot = {
       ...CONFORMANCE_SNAPSHOT,
       sheets: CONFORMANCE_SNAPSHOT.sheets.map((sheet) => sheet.id !== "times-facts" ? sheet : {
@@ -95,7 +95,6 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     const shapes = new Map(SHAPES).set(fractionExpression.id, {
       ...fractionExpression,
       solveAgain(rows: Parameters<typeof fractionExpression.solveAgain>[0]) {
-        // The integral shape is a fixture. Its fixed answer is 2.
         return rows.length === 1 && rows[0] === "∫[0,2] x dx=□"
           ? fractionExpression.solveAgain([`${INTEGRAL_FIXTURE}=□`])
           : fractionExpression.solveAgain(rows);
@@ -151,11 +150,12 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
       expect(questionRows(regions.get(integralItem.id) ?? [], integralItem.face)).toEqual(["∫[0,2] x dx=□"]);
       expect(printedAnswerProblem(item, own, shapes)).toBeNull();
       expect(questionRows(regions.get(mixed.id) ?? [], mixed.face)).toEqual(["1 1⁄2 − 1⁄4=□"]);
+      expect(regions.get(mixed.id)?.find((region) => region.role === "question")?.ink[0]).toMatchObject({ kind: "math", align: shortAlign });
       expect(printedAnswerProblem(mixed, regions.get(mixed.id) ?? [], shapes)).toBeNull();
       const wrong = stacked("2", "5");
       const tamper = (changes: Partial<MathInk>) => ({ ...question, ink: [{ ...math, ...changes }, ...question.ink.slice(1)] });
       const otherAlign = align === "center" ? "right" : "center";
-      for (const changes of [{ notation: wrong }, { align: otherAlign }, { size: math.size + 1 }] satisfies Partial<MathInk>[]) {
+      for (const changes of [{ notation: wrong }, { align: otherAlign }, { role: "example-maths" }] satisfies Partial<MathInk>[]) {
         const page = { ...pages[0], regions: pages[0].regions.map((region) => region === question ? tamper(changes) : region) };
         expect(checkPage(page, items)).toEqual(expect.arrayContaining([expect.stringContaining('must print "(2⁄5 + 1⁄10) × 3"')]));
       }

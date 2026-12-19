@@ -1,24 +1,16 @@
-// The parent PIN store (src/lib/parent-pin.ts, #300) in memory, for tests. It keeps the database's rules, which the
-// Supabase function claim_pin_attempt keeps in one statement under a row lock: a claim counts the attempt before the hash
-// is checked; the attempt that reaches the limit starts the lock; a lock that has ended gives a fresh count; a claim in a
-// lock changes nothing. Every operation yields first, so calls started together interleave as requests would, and the
-// read and the write after it happen together with no yield between them, as in one statement.
 import type { PinClaim, PinPolicy, PinStore, ResetClaim } from "@/lib/parent-pin";
 
-/** A row of public.parent_pins. */
 export interface MemoryPinRow {
   parentId: string;
   hash: string;
   failedAttempts: number;
   lockedUntil: number | null;
-  /** Forgot PIN tries (#301), counted apart from the PIN's. */
   resetFailedAttempts?: number;
   resetLockedUntil?: number | null;
 }
 
 const tick = () => new Promise((resolve) => setTimeout(resolve, 0));
 
-/** A store over the rows given. `rows()` returns the stored rows, so a test can check what is held. */
 export function memoryPinStore(initial: MemoryPinRow[] = []): PinStore & { rows(): MemoryPinRow[] } {
   const rows = initial.map((r) => ({ ...r }));
   const find = (parentId: string) => rows.find((r) => r.parentId === parentId);
@@ -47,7 +39,6 @@ export function memoryPinStore(initial: MemoryPinRow[] = []): PinStore & { rows(
       if (!row) return { kind: "none" };
       if (row.lockedUntil !== null) {
         if (row.lockedUntil > now) return { kind: "locked", until: row.lockedUntil };
-        // The lock has ended: a fresh set of attempts.
         row.failedAttempts = 0;
         row.lockedUntil = null;
       }

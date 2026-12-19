@@ -6,10 +6,6 @@ import { INK_AFTER_END_MS, INK_SAVE_GAP_MS, type CallChange, type CallRecord, ty
 import type { SweepCallSource, SweepCursor } from "@/lib/maya-call-sweep";
 import type { QuestionRef } from "@/lib/question-package";
 
-// The call store of Maya's calls (src/lib/maya-call.ts, #323) in Supabase: public.maya_calls with the secret key (only
-// the server writes; admins read with their own session). An update names the revision it read and raises it by one,
-// so of two requests about one call only the first writes. Tests use src/lib/maya-call-memory.ts.
-
 type Row = Database["public"]["Tables"]["maya_calls"]["Row"];
 type Insert = Database["public"]["Tables"]["maya_calls"]["Insert"];
 type Update = Database["public"]["Tables"]["maya_calls"]["Update"];
@@ -165,7 +161,6 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
     },
     async appendInk(id, owner, from, events) {
       if (!UUID.test(id) || !UUID.test(owner.parentId) || !UUID.test(owner.childId)) return { status: "not_found", held: 0 };
-      // One transaction under the call's row lock appends each sequence once (#635); the call's revision stays.
       const { data, error } = await admin.rpc("append_maya_call_ink", {
         p_id: id.toLowerCase(), p_parent: owner.parentId.toLowerCase(), p_child: owner.childId.toLowerCase(),
         p_from: from, p_events: events as unknown as Json, p_gap_ms: INK_SAVE_GAP_MS, p_after_end_ms: INK_AFTER_END_MS,
@@ -179,7 +174,6 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
     readInk: (id) => readInkLog(admin, id),
     async checkpoint(id, revision, live) {
       if (!UUID.test(id)) return false;
-      // #1107: the chat's saved progress inside a turn, at the revision its claim holds; the revision stays (the claim's fence).
       const { data, error } = await admin
         .from("maya_calls")
         .update({ live: live as unknown as Update["live"], updated_at: new Date().toISOString() })
@@ -205,23 +199,16 @@ export function mayaCallStore(admin: SupabaseClient<Database>): CallStore {
   };
 }
 
-/** A stored time as the database writes it, microseconds and offset kept (so the cursor is exact). */
 const STORED_TIME = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,6})?(?:Z|[+-]\d{2}:\d{2})$/;
 
-/** A PostgREST filter for rows after a cursor, by `column`, then id. Only a stored time and an id reach the filter text. */
 function afterFilter(column: string, c: SweepCursor): string {
   const at = c.at;
   if (!STORED_TIME.test(at) || !Number.isFinite(Date.parse(at)) || !UUID.test(c.id)) throw new Error("maya sweep: bad cursor");
   return `${column}.gt.${at},and(${column}.eq.${at},id.gt.${c.id.toLowerCase()})`;
 }
 
-/** An ended call with a step missing (src/lib/maya-call-sweep.ts `unfinished`), as the partial index of migration maya_calls_unfinished_index reads it. */
 const UNFINISHED = "live.not.is.null,note_pending.not.is.null,and(learning_event_id.not.is.null,profile_rebuilt_at.is.null)";
 
-/**
- * The calls the sweep of abandoned calls (#528) reads, on the partial indexes of migrations maya_calls_live_index and
- * maya_calls_unfinished_index. "Last written" is updated_at, which every write of the call store sets.
- */
 export function sweepCallSource(admin: SupabaseClient<Database>): SweepCallSource {
   const bounded = (limit: number) => Math.max(1, Math.min(limit, 50));
   return {
@@ -239,7 +226,6 @@ export function sweepCallSource(admin: SupabaseClient<Database>): SweepCallSourc
       if (error) throw new Error(`maya unfinished calls: ${error.message}`);
       return (data ?? []).map(fromCallRow);
     },
-    // The sweep's place in each list (#586): public.maya_call_sweep_cursors, one row per kind.
     async readPlace(kind) {
       const { data, error } = await admin.from("maya_call_sweep_cursors").select("at, call_id, until_at").eq("kind", kind).maybeSingle();
       if (error) throw new Error(`maya sweep place: ${error.message}`);
@@ -257,10 +243,6 @@ export function sweepCallSource(admin: SupabaseClient<Database>): SweepCallSourc
   };
 }
 
-/**
- * The connection events of voice calls (#326) in public.maya_call_connections: append only, with the secret key. The
- * database checks the revision and appends in one transaction, with its own monotonic receipt time.
- */
 export function mayaConnectionLog(admin: SupabaseClient<Database>): ConnectionLog {
   return {
     async append(e, revision) {
@@ -277,10 +259,6 @@ export function mayaConnectionLog(admin: SupabaseClient<Database>): ConnectionLo
   };
 }
 
-/**
- * A chat's ink log in sequence order (#635), read in pages (the API returns at most 1000 rows a request). The server
- * reads with the secret key; an admin page reads with the admin's own session (admins read the table).
- */
 export async function readInkLog(db: SupabaseClient<Database>, id: string): Promise<InkEvent[]> {
   if (!UUID.test(id)) return [];
   const log: InkEvent[] = [];
@@ -288,7 +266,6 @@ export async function readInkLog(db: SupabaseClient<Database>, id: string): Prom
     const { data, error } = await db.from("maya_call_ink_events").select("seq, event").eq("call_id", id.toLowerCase()).order("seq").range(from, from + 999);
     if (error) throw new Error(`maya call ink: ${error.message}`);
     for (const row of data ?? []) {
-      // The log is contiguous from 1; an event that does not read back ends it there.
       const e = row.seq === log.length + 1 ? readInkEvent(row.event) : null;
       if (!e) return log;
       log.push(e);

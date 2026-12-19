@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { SHAPES, shapeLibrary, type Shape } from "../shapes";
-import { checkedRow, ROW_QUESTIONS, type TestRow } from "./test-rows";
+import { FieldReader } from "./fields";
+import { checkedRow, readTestRows, ROW_QUESTIONS, type ShapeTestRow, type TestRow } from "./test-rows";
 
 const sevens = { tables: [7], second: { min: 0, max: 10 }, result: { min: 0, max: 100 }, order: "mixed" };
 const shaped = (shape: string, limits: unknown, form: TestRow["form"], more: Partial<TestRow> = {}): TestRow => ({ id: "row", shape, limits, form, ...more }) as TestRow;
@@ -20,6 +21,81 @@ describe("the checked questions of a shape row", () => {
     expect(seven?.key).not.toMatch(/\s/);
   });
 
+  const greatestInteger = {
+    id: "greatest-integer",
+    shape: "inequality.linear",
+    form: "number",
+    response: "greatest-integer",
+    limits: { mode: "shift", start: { min: 0, max: 0 } },
+  } satisfies ShapeTestRow;
+
+  it("refuses placement wording for the wrong shape at either entry point", () => {
+    const row = shaped("fact.mul", sevens, "number", { promptStyle: "find-vertex" });
+    const reader = new FieldReader();
+    expect(readTestRows(reader, "Test topic", [row], SHAPES)).toBeNull();
+    expect(reader.problems.join(" ")).toContain("promptStyle must name supported wording");
+    expect(problemOf(row)).toContain("promptStyle must name supported wording");
+  });
+
+  it("rejects supported wording when the printed row cannot use it", () => {
+    const row = shaped("quadratic.factor", { mode: "nonmonic", size: { min: 1, max: 1 } }, "number", {
+      promptStyle: "larger-root-decimal",
+    });
+    expect(problemOf(row)).toContain('cannot use the wording "larger-root-decimal"');
+  });
+
+  it("keeps a supported numeric response through reading and checking the row", () => {
+    const reader = new FieldReader();
+    const rows = readTestRows(reader, "Test topic", [greatestInteger], SHAPES);
+    expect(reader.problems).toEqual([]);
+    expect(rows).toEqual([greatestInteger]);
+    const row = rows?.[0];
+    if (!row) throw new Error("Expected a parsed numeric row");
+    expect(checkedRow(row, SHAPES)).toMatchObject({ ok: true, questions: [{
+      prompt: "What is the greatest integer that satisfies x-5<-5?",
+      boxes: ["-1"],
+    }] });
+  });
+
+  it("refuses the numeric response in a fraction row at both entry points", () => {
+    const reader = new FieldReader();
+    const row = { ...greatestInteger, form: "fraction" } satisfies ShapeTestRow;
+    expect(readTestRows(reader, "Test topic", [row], SHAPES)).toBeNull();
+    expect(reader.problems).toEqual([
+      'Test topic, test row "greatest-integer": response must name a supported numeric question for this shape and use the number form.',
+    ]);
+    expect(problemOf(row)).toBe("response must name a supported numeric question for this shape and use the number form");
+  });
+
+  it("refuses to ask for a greatest integer when the checked key is a lower bound", () => {
+    const row = { ...greatestInteger, limits: { mode: "negative", start: { min: 2, max: 2 } } };
+    expect(problemOf(row)).toContain('cannot ask for the response "greatest-integer"');
+  });
+
+  it("checks placement-only shapes through the row reader without adding them to the workbook library", () => {
+    const row = shaped("placement.algebra", { mode: "discriminant", size: { min: 2, max: 4 } }, "number");
+    const reader = new FieldReader();
+    const rows = readTestRows(reader, "Test topic", [row], SHAPES);
+    expect(reader.problems).toEqual([]);
+    expect(rows).toEqual([row]);
+    const parsed = rows?.[0];
+    if (!parsed) throw new Error("Expected a parsed placement algebra row");
+    expect(checkedRow(parsed, SHAPES)).toMatchObject({ ok: true, questions: [
+      { prompt: "For x^2-4x+2=0, discriminant=□", boxes: ["8"] },
+      { prompt: "For x^2-6x+12=0, discriminant=□", boxes: ["-12"] },
+      { prompt: "For x^2-8x+16=0, discriminant=□", boxes: ["0"] },
+    ] });
+    expect(SHAPES.has("placement.algebra")).toBe(false);
+  });
+
+  it("refuses unrecognized placement algebra limits at both entry points", () => {
+    const row = shaped("placement.algebra", { mode: "unrecognized", size: { min: 2, max: 4 } }, "number");
+    const reader = new FieldReader();
+    expect(readTestRows(reader, "Test topic", [row], SHAPES)).toBeNull();
+    expect(reader.problems[0]).toContain("mode must be");
+    expect(problemOf(row)).toContain("mode must be");
+  });
+
   it("gives at most 30 questions of wide limits, the same ones for the same limits", () => {
     const wide = { digits: { min: 2, max: 2 }, a: { min: 11, max: 99 }, b: { min: 2, max: 9 }, carries: { min: 0, max: 1 }, carryIntoTens: { min: 0, max: 1 }, carryIntoHundreds: { min: 0, max: 1 }, carryIntoThousands: { min: 0, max: 0 }, product: { min: 10, max: 999 }, zeroInProduct: "allowed", wholeTens: "allowed" };
     const once = checkedRow(shaped("mul.column", wide, "number"), SHAPES);
@@ -36,6 +112,18 @@ describe("the checked questions of a shape row", () => {
     const improper = checkedRow(shaped("frac.to-improper", { bottom: { min: 4, max: 4 }, whole: { min: 2, max: 2 } }, "fraction", { lowestTerms: true }), SHAPES);
     if (!improper.ok) throw new Error(improper.problem);
     expect(improper.questions.map((q) => q.boxes)).toEqual([["9", "4"], ["11", "4"]]);
+  });
+
+  it("rereads reducible improper fractions and checks their mixed answers in three boxes", () => {
+    const limits = { bottom: { min: 10, max: 10 }, whole: { min: 1, max: 1 }, wholeAnswer: "never", reduces: "only", unitFractionResult: "never" };
+    const row = shaped("frac.to-mixed", limits, "mixed_number", { lowestTerms: true });
+    const result = checkedRow(row, SHAPES);
+    if (!result.ok) throw new Error(result.problem);
+    expect(result.questions.map(({ boxes, lowestTerms }) => ({ boxes, lowestTerms }))).toEqual(
+      ["2", "3", "4"].map((top) => ({ boxes: ["1", top, "5"], lowestTerms: true })),
+    );
+    expect(problemOf(shaped("frac.to-mixed", { ...limits, unitFractionResult: "sometimes" }, "mixed_number"))).toMatch(/^unitFractionResult must be /);
+    expect(problemOf(shaped("frac.to-mixed", { ...limits, wholeAnswer: "only", reduces: "allowed" }, "mixed_number"))).toMatch(/not a mixed number in three boxes$/);
   });
 
   it("refuses an answer that is not in the form of the row", () => {

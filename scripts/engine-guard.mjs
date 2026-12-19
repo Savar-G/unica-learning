@@ -1,33 +1,12 @@
-/**
- * Keeps the workbook engine (src/lib/workbook-v2, docs/workbook-v2-engine.md) pure and apart from the app. Run by
- * repo-guard.mjs; its tests are in repo-guard.test.mjs.
- *
- *   engine-imports:      the engine imports only its own modules and the packages listed here. The pure part never
- *                        imports render/, the one place that may read files and start Typst. No code imports tests.
- *   engine-purity:       no clock, random source, network, timer, setting or locale in the engine. render/ may use
- *                        files and programs, through its imports, and nothing else of these.
- *                        A drawing file (.typ) takes its pages, its version and the report input from outside, and no more.
- *   engine-level-branch: no decision on a level or grade. A difference between levels is data.
- *   engine-asset-use:    app code under src/ names no file of the engine that is not code (a drawing, a font, a fixture).
- *                        The type check finds a removed module and Vitest finds the tests of a changed one, but neither
- *                        sees these files, so CI would run no app test for them. A file with no extension is not seen.
- *
- * It reads the text of one file at a time and knows no types. It does not see: a name put together at run time
- * ("toLocale" + "String"), a value that passes through a parameter, a field, a list or a function of the engine before
- * it is compared, or a table that one value from the snapshot selects without the word level or grade. It sees an alias
- * of a level only in the function that makes it. A review looks for these.
- */
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { join, posix } from "node:path";
 import ts from "typescript";
 
 const ENGINE = "src/lib/workbook-v2";
 
-// jsqr and inflateSync are pure: checks/ reads a finished page image back with them, from bytes to pixels to text.
 const PURE_PACKAGES = ["jsqr", "node:crypto", "node:zlib", "qrcode"];
 const RENDER_PACKAGES = ["node:child_process", "node:crypto", "node:fs", "node:fs/promises", "node:os", "node:path", "node:util"];
 const TEST_PACKAGES = /^(vitest|fast-check|jsqr|sharp|node:.+)$/;
-/** The only names that code of the engine may take from a module that also does other things, such as random values. */
 const ONLY_NAMES = { "node:crypto": ["createHash"], "node:zlib": ["inflateSync"] };
 
 const RENDER_BANNED = new Set([
@@ -35,7 +14,6 @@ const RENDER_BANNED = new Set([
   "fetch", "XMLHttpRequest", "WebSocket", "EventSource", "eval", "Function",
   "toLocaleString", "toLocaleDateString", "toLocaleTimeString", "toLocaleUpperCase", "toLocaleLowerCase", "localeCompare",
 ]);
-/** Methods that any value has, so their names are banned in every place and as text. `constructor` can make code. */
 const METHODS_BANNED = new Set([...[...RENDER_BANNED].filter((name) => /locale/i.test(name)), "constructor"]);
 const PURE_BANNED = new Set([...RENDER_BANNED, "setTimeout", "setInterval", "setImmediate", "queueMicrotask", "__dirname", "__filename"]);
 
@@ -46,7 +24,6 @@ const COMPARISONS = new Set([
   ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken,
   ts.SyntaxKind.LessThanToken, ts.SyntaxKind.LessThanEqualsToken, ts.SyntaxKind.GreaterThanToken, ts.SyntaxKind.GreaterThanEqualsToken,
 ]);
-/** Operators that give one of their values, and not an answer about it. */
 const JOINS = new Set([ts.SyntaxKind.QuestionQuestionToken, ts.SyntaxKind.BarBarToken, ts.SyntaxKind.PlusToken]);
 const LOOKUPS = new Set(["get", "has", "includes", "indexOf", "test", "exec"]);
 const TEXT_QUESTIONS = new Set(["startsWith", "endsWith", "includes", "indexOf", "match", "search"]);
@@ -61,51 +38,70 @@ function engineFiles(rootDir, dir = ENGINE, out = []) {
   return out;
 }
 
-/** Tests and their helpers may read files and settings; they still may not use the app. */
+const CONTRACT_LEAVES = new Set([
+  `${ENGINE}/contract.ts`,
+  `${ENGINE}/design/tokens.json`,
+  `${ENGINE}/fields.ts`,
+  `${ENGINE}/graph-spec.ts`,
+  `${ENGINE}/line-graph.ts`,
+  `${ENGINE}/notation.ts`,
+  `${ENGINE}/page-geometry.ts`,
+  `${ENGINE}/type-roles.ts`,
+  `${ENGINE}/written-numbers.ts`,
+]);
+
 function zoneOf(file) {
   if (/\.test\.[cm]?tsx?$/.test(file) || file.startsWith(`${ENGINE}/testing/`)) return "test";
+  if (CONTRACT_LEAVES.has(file)) return "contract";
   return file.startsWith(`${ENGINE}/render/`) ? "render" : "pure";
 }
 
 function importAllowed(file, zone, target) {
   if (!target.startsWith(".")) {
+    if (zone === "contract") return false;
     if (zone === "test") return TEST_PACKAGES.test(target) || RENDER_PACKAGES.includes(target) || target === "qrcode";
     return (zone === "render" ? RENDER_PACKAGES : PURE_PACKAGES).includes(target);
   }
   const path = posix.normalize(posix.join(posix.dirname(file), target));
   if (!path.startsWith(`${ENGINE}/`)) return false;
+  if (zone === "contract") return CONTRACT_LEAVES.has(`${path}.ts`) || CONTRACT_LEAVES.has(path);
   if (zone === "test") return true;
   if (path.startsWith(`${ENGINE}/testing/`) || /\.test(\.[cm]?tsx?)?$/.test(path)) return false;
   return zone === "render" || !path.startsWith(`${ENGINE}/render/`);
 }
 
-/** The import targets of a file: a text, or null when the target is not a plain text. */
-export function importsOf(source) {
+export function importsOf(source, { runtimeOnly = false } = {}) {
   const found = [];
   const add = (node, names = null) => found.push({ target: node && ts.isStringLiteralLike(node) ? node.text : null, names });
   const visit = (node) => {
     if (ts.isImportDeclaration(node)) {
       const bindings = node.importClause?.namedBindings;
+      if (runtimeOnly && (node.importClause?.isTypeOnly || (!node.importClause?.name && bindings
+        && ts.isNamedImports(bindings) && bindings.elements.length && bindings.elements.every(e => e.isTypeOnly)))) return;
       const named = bindings && ts.isNamedImports(bindings) && !node.importClause.name ? bindings.elements.map((e) => (e.propertyName ?? e.name).text) : null;
       add(node.moduleSpecifier, named);
-    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) add(node.moduleSpecifier);
-    else if (ts.isImportTypeNode(node)) add(ts.isLiteralTypeNode(node.argument) ? node.argument.literal : null);
-    else if (ts.isImportEqualsDeclaration(node)) add(null);
-    else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) add(node.arguments[0]);
+    } else if (ts.isExportDeclaration(node) && node.moduleSpecifier) {
+      const clause = node.exportClause;
+      if (runtimeOnly && (node.isTypeOnly || (clause && ts.isNamedExports(clause)
+        && clause.elements.length && clause.elements.every(e => e.isTypeOnly)))) return;
+      add(node.moduleSpecifier);
+    } else if (!runtimeOnly && ts.isImportTypeNode(node)) add(ts.isLiteralTypeNode(node.argument) ? node.argument.literal : null);
+    else if (ts.isImportEqualsDeclaration(node)) {
+      if (!runtimeOnly) add(null);
+      else if (!node.isTypeOnly && ts.isExternalModuleReference(node.moduleReference)) add(node.moduleReference.expression);
+    } else if (ts.isCallExpression(node) && (node.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(node.expression) && node.expression.text === "require"))) add(node.arguments[0]);
     ts.forEachChild(node, visit);
   };
   visit(source);
   return found;
 }
 
-/** A name that declares a field or is a plain key says nothing about a global of that name. */
 function isFieldName(node) {
   const parent = node.parent;
   if (ts.isPropertyAssignment(parent) || ts.isPropertySignature(parent) || ts.isPropertyDeclaration(parent) || ts.isMethodSignature(parent) || ts.isMethodDeclaration(parent)) return parent.name === node;
   return ts.isBindingElement(parent) && parent.propertyName === node;
 }
 
-/** A text that is a plain key of an object, such as `{ "constructor": 1 }`. */
 const isKey = (node) => ts.isPropertyAssignment(node.parent) && node.parent.name === node;
 
 function impureName(source, banned) {
@@ -127,7 +123,6 @@ function impureName(source, banned) {
 
 const isMemberName = (node) => (ts.isPropertyAccessExpression(node.parent) && node.parent.name === node) || isFieldName(node);
 
-/** Whether a value is a level, a part of one, or a plain change of form of one. */
 function isLevelValue(node, isAlias) {
   const also = (child) => isLevelValue(child, isAlias);
   if (ts.isIdentifier(node)) return LEVEL_NAME.test(node.text) || isAlias(node);
@@ -140,7 +135,6 @@ function isLevelValue(node, isAlias) {
   return ts.isPropertyAccessExpression(node.expression) ? also(node.expression.expression) : ["Number", "String"].includes(node.expression.getText()) && node.arguments.some(also);
 }
 
-/** The names that hold a level under another name, each with the function (or the file) that declares it. */
 function levelAliases(source) {
   const aliases = [];
   const isAlias = (node) => !isMemberName(node) && aliases.some(({ name, home }) => name === node.text && home.pos <= node.pos && node.end <= home.end);
@@ -148,7 +142,6 @@ function levelAliases(source) {
   const add = (nameNode, home) => {
     if (!LEVEL_NAME.test(nameNode.text) && !isAlias(nameNode)) aliases.push({ name: nameNode.text, home });
   };
-  /** Whether a part of a pattern such as `{ level: { name } }` comes from a level. */
   const fromLevel = (element) => {
     if (element.propertyName && ts.isIdentifier(element.propertyName) && LEVEL_NAME.test(element.propertyName.text)) return true;
     const owner = element.parent.parent;
@@ -198,12 +191,9 @@ function levelBranch(source) {
   return found && found.getText(source).slice(0, 80);
 }
 
-/** What a drawing file may take from outside: its pages, the version that it is pinned to, and whether it reports. */
-const TYPST_GIVEN = ['json("pages.json")', "str(sys.version)", '"report" in sys.inputs'];
-/** What depends on the time or the computer, or reads another file, or can make any of these from a text. */
+const TYPST_GIVEN = ['json("pages.json")', 'json("tokens.json")', "str(sys.version)", '"report" in sys.inputs'];
 const TYPST_BANNED = /(?<![\w-])(datetime|sys|random|eval|read|json|csv|yaml|toml|xml|cbor|image|plugin|bibliography|import|include)(?![\w-])/;
 
-/** Only a line that is a note is left out, so a word after code on a line counts, and a word in a text too. */
 function checkTypst(file, text) {
   const code = text.replace(/^\s*\/\/.*$/gm, "");
   const violations = [];
@@ -230,7 +220,6 @@ function checkCode(file, text) {
 }
 
 const ENGINE_PATH = /\bworkbook-v2\/[^"'`\s)?#]+/g;
-/** A path whose last extension is not one of code. A path with no extension is taken for a module. */
 const isAsset = (path) => /\.\w+$/.test(path) && !/\.[cm]?[jt]sx?$/.test(path);
 
 function appFiles(rootDir, dir = "src", out = []) {

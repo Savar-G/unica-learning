@@ -1,6 +1,3 @@
-// schema.org JSON-LD for the home page (see node_modules/next/dist/docs/01-app/02-guides/json-ld.md).
-// Only facts the page states: no ratings, reviews or counts (DESIGN.md: no proof we do not have).
-// No FAQPage or HowTo markup (D-319): the FAQ stays on the page as text.
 import { SITE_DESCRIPTION, SITE_URL } from "@/lib/metadata";
 import { BRAND, PLANS, SOCIAL_LINKS } from "@/lib/site";
 import { BUSINESS_NAME, SUPPORT_EMAIL } from "@/lib/contact";
@@ -43,14 +40,13 @@ export function homeJsonLd() {
         description: SITE_DESCRIPTION,
         provider: { "@id": ORG_ID },
         areaServed: { "@type": "Country", name: "Canada" },
-        audience: { "@type": "PeopleAudience", suggestedMinAge: 5, suggestedMaxAge: 14 },
+        audience: { "@type": "PeopleAudience", suggestedMinAge: 8, suggestedMaxAge: 18 },
         offers: [offer(PLANS.one)],
       },
     ],
   };
 }
 
-// Resources and Blog sections (/resources, /blog and their articles). Facts come from each article's meta.
 type Crumb = { name: string; path: string };
 
 function breadcrumbs(items: Crumb[]) {
@@ -60,7 +56,6 @@ function breadcrumbs(items: Crumb[]) {
   };
 }
 
-/** A section hub (/resources or /blog): a CollectionPage that lists its articles. */
 export function hubJsonLd(section: ArticleSection, name: string, articles: { title: string; path: string; published?: string }[]) {
   const sec = ARTICLE_SECTIONS[section];
   return {
@@ -109,7 +104,6 @@ export function articleJsonLd(a: { section: ArticleSection; path: string; title:
   };
 }
 
-/** A site page outside Resources and Blog (D-319): its page type, a breadcrumb from Home, and the publisher. */
 export function pageJsonLd(p: { path: string; title: string; description: string }, type: "WebPage" | "AboutPage" | "ContactPage" = "WebPage") {
   const url = `${SITE_URL}${p.path}`;
   return {
@@ -122,5 +116,4 @@ export function pageJsonLd(p: { path: string; title: string; description: string
   };
 }
 
-/** Safe JSON-LD script body: escapes "<" so content cannot close the script tag. */
 export const jsonLdHtml = (data: unknown) => JSON.stringify(data).replace(/</g, "\\u003c");

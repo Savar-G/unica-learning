@@ -35,7 +35,6 @@ function radicalShape(simplify: boolean): Shape<Limits, Question> {
       const m = (simplify ? /^Simplify sqrt\(([1-9]\d{0,3})\)$/ : /^sqrt\(([1-9]\d{0,2})\) × sqrt\(([2357])\)$/).exec(text);
       if (!m) return null;
       const radicand = Number(m[1]) * Number(m[2] ?? 1);
-      // Remove the largest square divisor and check that squaring restores the operand.
       for (let factor = Math.floor(Math.sqrt(radicand)); factor >= 2; factor--) {
         if (radicand % (factor * factor)) continue;
         const base = radicand / (factor * factor);

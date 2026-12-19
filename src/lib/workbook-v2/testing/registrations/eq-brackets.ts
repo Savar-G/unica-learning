@@ -9,7 +9,6 @@ function fact(factor: number, offset: number, right: number, x: number) {
   return { text, answer, steps, features: { factor, offset }, widths: { characters: text.length } };
 }
 
-// Solve each candidate by substitution into the two sides.
 const space = new Map<string, ReturnType<typeof fact>>();
 for (let right = 2; right <= 14; right++) {
   for (let factor = 2; factor <= right; factor++) {

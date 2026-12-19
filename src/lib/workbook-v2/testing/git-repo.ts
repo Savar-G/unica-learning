@@ -1,17 +1,8 @@
-// Whether a path is inside a git repository, so that real-level golden files and real families' books are never written
-// into one (or read from one, for a private snapshot). It looks at the path as written and at the path with every symbolic
-// link resolved, also links in parts that do not exist yet, and finds a ".git" folder or file (a worktree has a file) in
-// the path or any folder above it.
 import { lstatSync, readlinkSync } from "node:fs";
 import { dirname, isAbsolute, join, parse, relative, resolve, sep } from "node:path";
 
 const MAX_LINKS = 40;
 
-/**
- * Resolves symbolic links step by step in POSIX order, BEFORE collapsing `..`, so `/var/../.` follows `/var` to
- * `/private/var` and then steps to `/private` just as the filesystem does. Never passes unwalked segments through
- * `path.join` or `path.resolve`, which would collapse `..` lexically before following an intermediate symlink.
- */
 export function resolvedPath(path: string, links = 0): string {
   const splitParts = (p: string): string[] => p.split(/[\\/]+/).filter((seg) => seg !== "" && seg !== ".");
   let current = isAbsolute(path) ? parse(path).root : resolvedPath(process.cwd(), links);
@@ -70,12 +61,10 @@ function repoAbove(path: string): string | null {
   }
 }
 
-/** The repository that holds the path, as written or with its links resolved in POSIX order, or null when there is none. */
 export function gitRepoOf(path: string): string | null {
   return repoAbove(resolve(path)) ?? repoAbove(resolvedPath(path));
 }
 
-/** Stops when the path is in a git repository and returns the POSIX-resolved path to use for I/O. */
 export function refuseInsideGit(path: string, what: string): string {
   const safe = resolvedPath(path);
   const repo = repoAbove(resolve(path)) ?? repoAbove(safe);
@@ -83,7 +72,6 @@ export function refuseInsideGit(path: string, what: string): string {
   return safe;
 }
 
-/** True when two paths resolve to the same place or one sits inside the other. */
 export function pathsOverlap(a: string, b: string): boolean {
   const [ra, rb] = [resolvedPath(a), resolvedPath(b)];
   if (ra === rb) return true;

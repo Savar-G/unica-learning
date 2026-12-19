@@ -2,8 +2,6 @@ import type { Example, ExamplePart, PageItem, PageRecord, PageSection } from "@/
 import { isConcreteAnswer } from "./answer-text";
 import { normalizeNotationText, normalizeProseText } from "./normalize";
 
-// Pairs two lists in order, so that the pairs never cross. A pair with the same name counts for more
-// than all pairs without one; a score of 0 is never paired. Equal choices take the earliest pair.
 function alignInOrder<T>(
   a: readonly T[],
   b: readonly T[],
@@ -35,7 +33,6 @@ function nameKey(name: unknown): string | null {
   return isConcreteAnswer(name) ? normalizeNotationText(normalizeProseText(name)) : null;
 }
 
-// Two names: equal (also after the normalisers), different, or at least one is not given.
 function compareNames(a: unknown, b: unknown): "same" | "different" | "open" {
   const keyA = nameKey(a);
   const keyB = nameKey(b);
@@ -55,14 +52,10 @@ export function pairExampleParts(a: readonly ExamplePart[], b: readonly ExampleP
   return alignInOrder(a, b, (x, y, sameName) => scoreByName(x.caption, y.caption, sameName));
 }
 
-// "top" and "foot" are never one place. Readers also give "inline" for an example that another
-// reader calls "top" or "foot", so that difference alone does not say that there are two examples.
 export function atDifferentEnds(a: Example, b: Example): boolean {
   return a.position !== b.position && [a, b].every((ex) => ex.position === "top" || ex.position === "foot");
 }
 
-// The last resort for examples that nothing else pairs: in order, never two with different labels,
-// and with another place only when no value of them differs.
 export function pairRemainingExamples(
   a: readonly Example[],
   b: readonly Example[],
@@ -79,8 +72,6 @@ export function pairedSection(from: PageRecord, to: PageRecord, index: number): 
   return pairSections(from.sections, to.sections).find(([i]) => i === index)?.[1] ?? null;
 }
 
-// The item of `to` that is item n of a section of `from`: in the paired section, or anywhere when
-// each page has one item with that number. Undefined when it cannot be known.
 export function pairedItem(from: PageRecord, to: PageRecord, section: number, n: number): PageItem | undefined {
   const idx = pairedSection(from, to, section);
   const own = idx === null ? undefined : to.sections[idx].items.find((item) => item.n === n);
@@ -91,9 +82,6 @@ export function pairedItem(from: PageRecord, to: PageRecord, section: number, n:
   return numbered(from).length === 1 && found.length === 1 ? found[0] : undefined;
 }
 
-// Where an entry that only reader B has belongs in reader A's list. It is sure only right after
-// reader A's last entry, when every entry of reader A is the same as the one at that place in reader
-// B's list. In all other cases the entry gets its neighbours in reader B's own list (numbered from 1).
 export function readerBPlace(
   j: number,
   lengthA: number,

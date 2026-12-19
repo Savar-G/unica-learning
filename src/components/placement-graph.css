@@ -1,0 +1,6 @@
+.pv2-graph svg { display: block; width: 100%; height: auto; overflow: visible; }
+.pv2-graph-rule { stroke: #d4d4d8; }
+.pv2-graph-axis { stroke: var(--ink); stroke-linecap: square; }
+.pv2-graph-curve { stroke: var(--sky); stroke-linecap: round; stroke-linejoin: round; }
+.pv2-graph-point { fill: var(--ink); stroke: #ffffff; stroke-width: 2; }
+.pv2-graph-number, .pv2-graph-label { fill: var(--ink-2); font-family: var(--sans); font-variant-numeric: tabular-nums; }

@@ -5,8 +5,6 @@ import { LOG_STATUSES } from "@/lib/email-log-kinds";
 const T = "2026-11-09T20:00:00.000Z";
 
 describe("the send state of each ledger row", () => {
-  // Every reachable row of the report email (report-row-ledger.ts): claim sets emailed_at, sent sets email_id, refused
-  // clears emailed_at and sets email_error, unknown keeps emailed_at and sets email_error.
   it.each<[string, { emailed_at: string | null; email_id: string | null; email_error: string | null }, DeliveryState]>([
     ["not claimed yet", { emailed_at: null, email_id: null, email_error: null }, "unsent"],
     ["claimed, no answer yet", { emailed_at: T, email_id: null, email_error: null }, "claimed"],
@@ -16,7 +14,6 @@ describe("the send state of each ledger row", () => {
     ["unknown (claim kept)", { emailed_at: T, email_id: null, email_error: "timeout" }, "unknown"],
   ])("report email: %s", (_, row, state) => expect(reportEmailState(row)).toBe(state));
 
-  // The alert has no id column: sent only clears alert_error, so a held claim and a sent alert look the same.
   it.each<[string, { alerted_at: string | null; alert_error: string | null }, DeliveryState]>([
     ["not claimed yet", { alerted_at: null, alert_error: null }, "unsent"],
     ["claimed or sent", { alerted_at: T, alert_error: null }, "sent"],
@@ -24,7 +21,6 @@ describe("the send state of each ledger row", () => {
     ["unknown (claim kept)", { alerted_at: T, alert_error: "timeout" }, "unknown"],
   ])("report alert: %s", (_, row, state) => expect(reportAlertState(row)).toBe(state));
 
-  // email_log (reminder-store.ts and the two stores of the same shape): unknown is "claimed" with an error.
   it.each<[string, (typeof LOG_STATUSES)[number] | null, string | null, DeliveryState]>([
     ["no status (an unsubscribe row)", null, null, "unsent"],
     ["claimed, no answer yet", "claimed", null, "claimed"],

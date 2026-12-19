@@ -1,4 +1,3 @@
-/** Bound both memory use and the time spent waiting for an authenticated activity request. */
 export class ActivityBodyError extends Error {
   constructor(readonly status: number) { super("Activity request body unavailable"); }
 }

@@ -1,4 +1,3 @@
-// A bounded speech-only connection. It has no Maya call, model, package, transcript store or recording.
 import { stt, type JobContext } from "@livekit/agents";
 import { AudioStream, RoomEvent, RpcError, TrackSource, type RemoteParticipant, type RemoteTrack, type RemoteTrackPublication } from "@livekit/rtc-node";
 import type { SupabaseClient } from "@supabase/supabase-js";
@@ -7,7 +6,6 @@ import { referenceJoiner, REFERENCE_LIMIT_MS, REFERENCE_RPC, REFERENCE_TOPIC, ty
 import { voiceProviders } from "@/lib/maya-voice";
 import { makeProviders } from "./providers";
 
-/** Only completed, confident speech becomes a reference. All other forms ask again in the picker. */
 export async function readWorkbookReference(stream: stt.SpeechStream, deliver: (text: string) => Promise<void>) {
   for await (const event of stream) {
     if (event.type !== stt.SpeechEventType.FINAL_TRANSCRIPT) continue;
@@ -71,7 +69,6 @@ export async function runWorkbookReference(ctx: JobContext, job: ReferenceRoom, 
     if (publication.track) attach(publication.track, publication, participant);
   }
   const local = ctx.room.localParticipant!;
-  // The SDK starts its STT task on the next timer. Admit test speech only after it has a listener.
   while (made.fakeSpeech && !made.fakeSpeech.listening && !stopped) await new Promise(resolve => setTimeout(resolve, 1));
   if (stopped) return;
   if (made.fakeSpeech) local.registerRpcMethod(REFERENCE_RPC, async data => {

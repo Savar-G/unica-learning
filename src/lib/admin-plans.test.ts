@@ -22,7 +22,6 @@ describe("planState", () => {
     expect(planState(card({ card_saved_at: null }))).toBe("not_saved");
     expect(planState(card({ planKind: "not_started" }))).toBe("card_saved");
     expect(planState(card())).toBe("card_saved");
-    // a completed start with no stored running plan, or a failed read
     expect(planState(card({ planStarted: true }))).toBe("check");
     expect(planState(card({ planStarted: null, planKind: undefined }))).toBe("check");
   });

@@ -3,16 +3,10 @@ import type { TopicMethodRecord } from "@/lib/reference-method/types";
 import { isPlainObject } from "@/lib/reference-record/validate-parts";
 import { addMath, addSequence, emptyMathIndex, solvedForm, type MathIndex } from "./expressions";
 
-// The text that the page records and method records print, collected for the leak check. Everything here is raw
-// reference text: it never goes into the checkout.
 export interface RawTexts {
-  // Instructions, printed items, worked-example steps and captions, scaffold text, method sentences.
   texts: string[];
-  // Short worked-example captions (three words or more), matched as whole phrases.
   phrases: string[];
-  // Short printed math, matched as normalised expressions.
   math: MathIndex;
-  // Refs of the page records and method records that were read.
   pageRefs: Set<string>;
   methodRefs: Set<string>;
 }
@@ -23,7 +17,6 @@ const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : []);
 const text = (value: unknown): string | null => (typeof value === "string" && value.trim() !== "" ? value : null);
 const SIGN: Record<string, string> = { add: "+", sub: "−", mul: "×", div: "÷" };
 
-// "a op b" from a structured expression with number operands, for worked-example parts that print no text.
 function exprText(expr: unknown): string | null {
   if (!isPlainObject(expr) || typeof expr.op !== "string" || !Object.hasOwn(SIGN, expr.op)) return null;
   const operands = list(expr.operands);
@@ -89,8 +82,6 @@ export function addMethodRecord(raw: RawTexts, record: TopicMethodRecord): void 
   for (const sentence of record.summary) addPrinted(raw, ref, sentence.text);
 }
 
-// The page and method records must be the ones of the checked level: every photographed or unverified page of the
-// topic map, and the method record of every topic, read from the given folders.
 export function checkCoverage(
   map: { source: string; level: string; topics: ReadonlyArray<{ photographed: string[]; notVerified: string[]; method: { ref: string } }> },
   source: string,

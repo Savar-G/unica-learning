@@ -2,7 +2,6 @@ import { upperAlgebraSide } from "../workbook-v2/testing/upper-algebra-side";
 import { algebraSide } from "../workbook-v2/testing/algebra-side";
 import { FULL_BOOK_SNAPSHOT } from "./full-book";
 
-// Keep the route snapshot stable for replay of allocated requests. Scan fixtures add fraction and algebra questions.
 const fractionSide = { instruction: "Write each fraction in the form it asks for.", template: "expressions-1x10", rows: [
         {"id": "to-mixed", "shape": "frac.to-mixed", "items": 3, "limits": {"bottom": {"min": 2, "max": 12}, "whole": {"min": 1, "max": 9}, "wholeAnswer": "allowed", "reduces": "allowed"}},
         {"id": "to-improper", "shape": "frac.to-improper", "items": 3, "limits": {"bottom": {"min": 2, "max": 12}, "whole": {"min": 1, "max": 9}}},

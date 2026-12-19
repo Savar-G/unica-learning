@@ -43,7 +43,6 @@ function work(equation: string) {
 }
 const answer = ({ equation }: Question) => key(signed(work(equation).x));
 
-/** Spell out the written scalar products and divisions for the independent reader. */
 function explicitSide(text: string): string | null {
   if (text.length > 64 || /[\d.]\s+[\d.]/.test(text)) return null;
   const compact = text.replace(/\s+/g, "");

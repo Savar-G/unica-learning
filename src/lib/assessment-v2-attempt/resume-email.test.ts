@@ -1,4 +1,5 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { startAttempt } from "./test-client";
 import type { TablesInsert } from "@/lib/database";
 import { readLadderAtVersions, type LadderInput } from "@/lib/workbook-v2-bank/ladder-reader";
 import type { MemoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
@@ -14,7 +15,7 @@ const { memoryAssessmentV2Store } = await import("./memory-store");
 const { clearLocalChildName, localChildNameKey, parseResumeParams, resolveResumeState, saveLocalChildName } = await import("./resume-client");
 const { resumeLinkUrl, sendResumeLinkEmail } = await import("./resume-email");
 const { resumeLinkRoute } = await import("./resume-route");
-const { resumePageState, startAttemptRoute } = await import("./routes");
+const { resumePageState, startAttemptRoute, submitAnswerRoute } = await import("./routes");
 const { readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
 const { supabaseAssessmentV2Store } = await import("./supabase-store");
 const { generateAttemptToken } = await import("./token");
@@ -28,7 +29,6 @@ const T0 = Date.parse("2026-12-04T17:00:00.000Z");
 const ORIGIN = "https://unicalearning.test";
 const EMAIL = "priya.parent@family.example";
 
-/** One store under test, and every row it holds as text, to search for an address. */
 interface StoreCase { name: string; make(): { store: AssessmentV2Store; dump(): string; status(id: string): unknown; sends(): unknown[] } }
 
 const CASES: StoreCase[] = [
@@ -99,7 +99,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     return read;
   }
 
-  /** The key's boxes for level two, a wrong number for every other level. */
   const boxesFor = (ladder: LadderInput, questionId: string) => {
     const key = ladder.answers[questionId];
     return key.levelId === twoId ? [...key.boxes] : key.boxes.map((box, i) => (i === 0 ? `${Number(box) + 1}` : box));
@@ -111,7 +110,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     return started;
   }
 
-  /** Runs one test to the end with the same scripted child; after `pauseAfter` answers the clock jumps `pauseMs`. */
   async function run(pauseAfter: number, pauseMs: number) {
     const { attemptId, token } = await start("same-token");
     const ladder = await pinned(attemptId);
@@ -120,7 +118,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     while (view.ok && view.view.status === "in_progress") {
       if (asked.length === pauseAfter) {
         clock += pauseMs;
-        // Resuming reads the attempt again: the same next question, nothing asked twice.
         const resumed = await readAttempt({ attemptId, token, ...deps(token) });
         expect(resumed).toEqual(view);
       }
@@ -168,6 +165,8 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(mail.delivered).toHaveLength(1);
     const [message] = mail.delivered;
     expect(message.to).toBe(EMAIL);
+    expect(message.subject).toBe("Finish your child's math test");
+    expect(message.text).toContain("If you didn't ask for this email, you can ignore it.\n\nFinish the test:");
     expect(message.log).toBeUndefined();
     const url = resumeLinkUrl(ORIGIN, attemptId, token);
     expect(message.text).toContain(url);
@@ -176,10 +175,9 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(message.text).toMatch(/first name again/);
     expect(`${message.subject}${message.text.replace(url, "")}`).not.toMatch(/pagewise|attempt|token/i);
     expect(parseResumeParams(new URL(url).searchParams)).toEqual({ attemptId, token });
-    // The send log row of a secret kind: kind, outcome and Resend's id only.
     expect(SECRET_SEND_KINDS).toContain("assessment_v2_resume_link");
     expect(rows).toEqual([{
-      kind: "assessment_v2_resume_link", parent_id: null, child_id: null, outcome: "sent", email_id: "email-1", error: null, from_address: "Unica Learning <contact@unicalearning.com>",
+      kind: "assessment_v2_resume_link", parent_id: null, child_id: null, outcome: "sent", email_id: "email-1", error: null, from_address: '"Cedric and Savar, co-founders of Unica Learning" <contact@unicalearning.com>',
       to_address: null, reply_to: null, subject: null, text_body: null, html_body: null,
     }]);
     expect(JSON.stringify(rows)).not.toContain("family.example");
@@ -208,7 +206,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     const limits = { maxSends: 3, globalMax: 4, windowMinutes: V2_GLOBAL_RESUME_WINDOW_MINUTES };
     const ask = (attempt: { attemptId: string; token: string }) =>
       sendResumeLinkEmail({ ...attempt, email: EMAIL, origin: ORIGIN, store, now: () => clock, send, limits });
-    // Fresh anonymous attempts, one after another: 2 + 2 sends reach the cap of 4 though no attempt reached its own 3.
     for (let i = 0; i < 2; i++) {
       const attempt = await start();
       clock += MINUTE;
@@ -220,7 +217,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(mail.delivered).toHaveLength(4);
     expect(sends()).toHaveLength(4);
     expect(JSON.stringify(sends())).not.toMatch(/@|family|priya/i);
-    // The window counts from the first send (T0 + 1 min): 10 minutes and 1 ms later that send has left it.
     clock = T0 + MINUTE + V2_GLOBAL_RESUME_WINDOW_MINUTES * MINUTE + 1;
     expect(await ask(fresh)).toMatchObject({ ok: true });
     expect(mail.delivered).toHaveLength(5);
@@ -230,7 +226,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
 
   it.each(["refused", "unknown"] as const)("keeps the address and the token out of the send log and the server log when a send is %s", async (outcome) => {
     const { attemptId, token } = await start();
-    // A transport whose error text echoes the whole message: the address and the link with its token.
     const echo = { send: async (m: EmailMessage) => ({ status: outcome, error: `Rejected ${m.to}: ${m.text}` }) };
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const sent = await sendResumeLinkEmail({ attemptId, token, email: EMAIL, origin: ORIGIN, store, now: () => clock, send: (m) => sendEmail(m, { transport: echo }) });
@@ -239,6 +234,52 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     const written = JSON.stringify([rows, logged.mock.calls]);
     expect(logged).toHaveBeenCalledWith("[assessment-v2] resume link email failed:", outcome);
     for (const secret of [EMAIL, token, encodeURIComponent(token)]) expect(written).not.toContain(secret);
+  });
+
+  it("blocks a new guest start while the existing token resumes and submits", async () => {
+    const { attemptId, token, question } = await start();
+    const gate = () => assessmentV2Access(process.env, { signedIn: async () => null, db: null });
+    const routeDeps = vi.fn(() => deps(token));
+    const request = (body: unknown, bearer = token) => new Request(ORIGIN, {
+      method: "POST", headers: { authorization: `Bearer ${bearer}` }, body: JSON.stringify(body),
+    });
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "2026-12-07T20:00:00Z");
+    const before = dump();
+    for (const body of [{ grade: 3 }, { grade: 3, attemptId }]) {
+      const paused = await startAttemptRoute(request(body), gate, routeDeps);
+      expect(paused.status).toBe(409);
+      expect(paused.headers.get("cache-control")).toBe("no-store");
+      expect(await paused.json()).toEqual({ error: "signup_paused" });
+    }
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "off");
+    const closed = await startAttemptRoute(request({ grade: 3 }), gate, routeDeps);
+    expect(closed.status).toBe(404);
+    expect(await closed.json()).toEqual({ error: "not_found" });
+    expect(routeDeps).not.toHaveBeenCalled();
+    vi.stubEnv("ASSESSMENT_V2_ENABLED", "on");
+    expect(await resumePageState(new URLSearchParams({ attempt: attemptId, token: generateAttemptToken() }), gate, routeDeps)).toEqual({ kind: "missing" });
+    expect(dump()).toBe(before);
+    expect(await resumePageState(new URLSearchParams({ attempt: attemptId, token }), gate, routeDeps)).toMatchObject({ kind: "test", attemptId, token });
+    const questionId = question.question.id;
+    const boxes = boxesFor(await pinned(attemptId), questionId);
+    const answer = { questionId, boxes, timeMs: 9000 };
+    expect((await submitAnswerRoute(request(answer, generateAttemptToken()), attemptId, gate, routeDeps)).status).toBe(404);
+    const continued = await submitAnswerRoute(request(answer), attemptId, gate, routeDeps);
+    expect(continued.status).toBe(200);
+    expect(await continued.json()).toMatchObject({ attemptId, answeredCount: 1 });
+
+    vi.stubEnv("SIGNUP_PAUSE_FROM", "");
+    const afterRollback = await startAttemptRoute(request({ grade: 3 }), gate, () => deps(generateAttemptToken()));
+    expect(afterRollback.status).toBe(201);
+    const body = await afterRollback.clone().json();
+    expect(body.attemptId).not.toBe(attemptId);
+    const fetchStub = vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(afterRollback);
+    try {
+      expect(await startAttempt(3)).toEqual({ ok: true, body });
+    } finally {
+      fetchStub.mockRestore();
+    }
   });
 
   it("refuses a wrong token, an unknown attempt, a finished test, a bad address and a closed gate, sending nothing", async () => {
@@ -255,16 +296,10 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     const routeDeps = () => deps(token);
     const closed = () => assessmentV2Access({ ASSESSMENT_V2_ENABLED: "off" }, { signedIn: async () => null, db: null });
     const visitor = () => assessmentV2Access({}, { signedIn: async () => null, db: null });
-    const pause = () => assessmentV2Access({
-      ASSESSMENT_V2_ENABLED: "on", SIGNUP_PAUSE_FROM: "2026-12-07T20:00:00Z",
-    }, { signedIn: async () => null, db: null });
     const open = async () => ({ open: true, parentId: null });
     const options = { origin: () => ORIGIN, send };
     expect((await resumeLinkRoute(post({ email: EMAIL }), attemptId, closed, routeDeps, options)).status).toBe(404);
     expect((await resumeLinkRoute(post({ email: EMAIL }), attemptId, visitor, routeDeps, options)).status).toBe(404);
-    expect((await resumeLinkRoute(post({ email: EMAIL }), attemptId, pause, routeDeps, options)).status).toBe(404);
-    expect(await resumePageState(new URLSearchParams({ attempt: attemptId, token }), pause, routeDeps)).toBeNull();
-    expect((await startAttemptRoute(post({ grade: 4 }), pause, routeDeps)).status).toBe(404);
     expect((await resumeLinkRoute(post({ email: EMAIL }, {}), attemptId, open, routeDeps, options)).status).toBe(404);
     expect((await resumeLinkRoute(post({ email: EMAIL, firstName: "Asha" }), attemptId, open, routeDeps, options)).status).toBe(400);
     expect((await resumeLinkRoute(post({ email: "nope" }), attemptId, open, routeDeps, options)).status).toBe(400);
@@ -278,7 +313,6 @@ describe.each(CASES)("resume and the finish-later email over $name", ({ make }) 
     expect(text).not.toContain("family.example");
     mail.delivered.length = 0;
     rows.length = 0;
-    // A refused send is a 502; a finished test is a 409.
     mail.answerNext("refuse");
     vi.spyOn(console, "error").mockImplementation(() => {});
     expect(await ask({})).toMatchObject({ ok: false, code: "email_failed", status: 502 });

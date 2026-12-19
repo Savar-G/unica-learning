@@ -1,5 +1,3 @@
-// Reads the database's check constraints (src/lib/database.checks.ts, written by npm run db:checks) so a test can
-// prove that a state list in the code equals the values the database allows. Pure: no network, no file reads.
 import { DATABASE_CHECKS } from "@/lib/database.checks";
 
 export interface DatabaseCheck { table: string; name: string; definition: string }
@@ -89,11 +87,6 @@ function parseOrEqualityChain(definition: string): { column: string; values: str
   return column ? { column, values: [...new Set(values)] } : null;
 }
 
-/**
- * The column and its allowed values when a check is exactly "column is one of these values", as Postgres prints
- * `check (column in (...))`, `check (column = 'x')`, or an OR chain of same-column equalities; null for every other
- * check (ranges, two-column rules, jsonb paths).
- */
 export function enumCheck(definition: string): { column: string; values: string[] } | null {
   const m = ENUM.exec(definition) ?? SINGLE.exec(definition);
   if (m) {
@@ -103,10 +96,6 @@ export function enumCheck(definition: string): { column: string; values: string[
   return parseOrEqualityChain(definition);
 }
 
-/**
- * The values the database allows in `table.column`, from its "one of these values" check; null when the column has no
- * such check. Two such checks on one column must agree, or this throws, since then no single list is the truth.
- */
 export function allowedValues(table: string, column: string, checks: readonly DatabaseCheck[] = DATABASE_CHECKS): readonly string[] | null {
   const found = checks.filter((c) => c.table === table).map((c) => enumCheck(c.definition)).filter((e) => e?.column === column);
   if (found.length === 0) return null;

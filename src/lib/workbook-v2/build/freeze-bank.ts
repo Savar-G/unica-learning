@@ -1,6 +1,3 @@
-// The freeze of a level: a draft becomes a snapshot that books are made from. A draft is a snapshot in which the level, a
-// topic, a sheet, a side and a row may also hold `basis`, a note about where the content came from. The freeze copies the
-// content only, runs every check of a level, and gives the snapshot with its capacity, or every problem and no snapshot.
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotRow, type SnapshotSheet } from "../bank/snapshot";
 import { registeredAnswerKind } from "../answer-kinds";
@@ -13,48 +10,44 @@ import { STORY_SHAPE_ID } from "../shapes/story";
 import { bindSheet } from "../themes/sheets";
 import { DEFAULT_INTEREST, type StoryBank } from "../themes/types";
 import { TEMPLATES } from "../layout/templates";
+import { dayTitleLines, dayTitleSplits, frame, headingTexts, TITLE_ESTIMATE_BAND } from "../layout/page-frame";
+import { roleAdvanceWidth } from "../layout/text-width";
+import { PRINTED_ROLES } from "../type-roles";
 import { checkBank, type BankOptions, type BankReport } from "./check-bank";
 import { launchPackProblems, packConventionProblems, PACK_CONVENTIONS } from "../themes/pack-conventions";
 
-/** The field of a note about a source. It never travels with the content. */
 export const BASIS = "basis";
-/** A full level: 20 topics of 10 sheets. */
 export const FULL_LEVEL = { topics: 20, sheets: 10 };
-/** A row can make this many attempts of its sheet before a question comes back: fewer is less than one full unseen repeat. */
 export const UNSEEN_ATTEMPTS = 2;
 
 export interface FreezeOptions extends BankOptions {
-  /** A level that goes live must have all its topics and sheets. One topic can be frozen on its own to try it. */
   requireFullLevel?: boolean;
+  climbRead?: Map<string, boolean>;
 }
 
 export interface RowCapacity {
   row: string;
   side: Side;
-  /** The places that the row fills on its side. */
+  faceId?: string;
   items: number;
-  /** The different questions that its limits allow. */
   possible: number;
-  /** How many attempts of the sheet can each have questions of this row that no earlier attempt had. */
   attemptsWithoutRepeat: number;
   warnings: string[];
 }
 export interface SheetCapacity {
   sheet: string;
   attemptsWithoutRepeat: number;
-  /** False when rows of a shape with no list have different limits whose pools were too large to compare for overlap, so `attemptsWithoutRepeat` is an upper bound. */
   exact: boolean;
   rows: RowCapacity[];
   warnings: string[];
 }
 
 export type FreezeResult =
-  | { ok: true; snapshot: Record<string, unknown>; hash: string; capacity: SheetCapacity[]; checked: BankReport["checked"] }
+  | { ok: true; snapshot: Record<string, unknown>; hash: string; capacity: SheetCapacity[]; checked: BankReport["checked"]; warnings: string[] }
   | { ok: false; problems: string[] };
 
 const SIDES: readonly Side[] = ["front", "back"];
 
-/** A copy of a record without its note. Anything else stays as it is, for the checks of the snapshot to name. */
 const withoutBasis = (value: unknown): unknown => (isRecord(value) ? Object.fromEntries(Object.entries(value).filter(([key]) => key !== BASIS)) : value);
 const each = (value: unknown, change: (one: unknown) => unknown): unknown => (Array.isArray(value) ? value.map(change) : value);
 
@@ -64,10 +57,8 @@ const packContent = (value: unknown): unknown => isRecord(value)
 
 const own = (value: Record<string, unknown>, key: string): boolean => Object.hasOwn(value, key);
 
-/** The lists of word problems at the top of a draft, whose entries may each hold a note. */
 const NOTED_LISTS = ["topics", "questions", "scenarios", "regionPacks"];
 
-/** The frozen content of a draft omits source notes and working-copy region conventions. */
 export function contentOf(draft: Record<string, unknown>): Record<string, unknown> {
   const side = (raw: unknown) => {
     const one = withoutBasis(raw);
@@ -82,18 +73,15 @@ export function contentOf(draft: Record<string, unknown>): Record<string, unknow
   return { ...root, ...lists, ...(own(root, "sheets") ? { sheets: each(root.sheets, sheet) } : {}) };
 }
 
-/** Each place of the content that still holds a note: one in a place where a draft may not have it. */
 function notesIn(value: unknown, place: string): string[] {
   if (Array.isArray(value)) return value.flatMap((one, i) => notesIn(one, `${place}[${i}]`));
   if (!isRecord(value)) return [];
   return Object.entries(value).flatMap(([key, one]) => (key === BASIS ? [place] : notesIn(one, place === "" ? key : `${place}.${key}`)));
 }
 
-/** A problem for each note that `contentOf` left in the content: a note in a place where a draft may not have one. */
 export const misplacedNotes = (content: Record<string, unknown>): string[] =>
   notesIn(content, "").map((place) => `The draft has a note "${BASIS}" at ${place}, where a draft may not have one: only the level, a topic, a sheet, a side, a row, a question, a scenario and a region pack may.`);
 
-/** The pages of the sheets of each topic follow one another, in the order of the topic. */
 function pageProblems(content: Record<string, unknown>, sheets: ReadonlyMap<string, SnapshotSheet>): string[] {
   const topics = Array.isArray(content.topics) ? content.topics.filter(isRecord) : [];
   return topics.flatMap((topic) => {
@@ -116,27 +104,60 @@ function levelProblems(content: Record<string, unknown>): string[] {
   return problems;
 }
 
-/** Marking reads only the kinds of answer that it knows: a row of another kind could print a question that nobody can mark. */
-function kindProblems(sheets: ReadonlyMap<string, SnapshotSheet>): string[] {
-  return [...sheets.values()].flatMap((sheet) => SIDES.flatMap((side) => sheet[side].rows.flatMap(({ id, shape }) =>
-    (registeredAnswerKind(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${side} side, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`]))));
+const points = (n: number) => Math.round(n * 100) / 100;
+
+export interface TitleFit { problems: string[]; warnings: string[] }
+
+export function titleFit(content: Record<string, unknown>): TitleFit {
+  const fit: TitleFit = { problems: [], warnings: [] };
+  const topics = Array.isArray(content.topics) ? content.topics.filter(isRecord) : [];
+  for (const { code, title } of topics) {
+    if (typeof code !== "string" || typeof title !== "string") continue;
+    const heading = frame("front").heading;
+    const width = roleAdvanceWidth(title, PRINTED_ROLES.heading);
+    const place = headingTexts(heading, code, true).title.w;
+    const ordinary = headingTexts(heading, code, false).title.w;
+    if (width > ordinary * (1 + TITLE_ESTIMATE_BAND)) {
+      fit.problems.push(`Topic "${code}": the title "${title}" needs ${points(width)} points on one line and its place on pages without a Time field is ${points(ordinary)} points.`);
+      continue;
+    }
+    if (dayTitleLines(title, place)) continue;
+    const said = `Topic "${code}": the title "${title}" is ${points(width)} points wide by the advances of its letters and its place on a first page of a day is ${points(place)}`;
+    const band = `${TITLE_ESTIMATE_BAND * 100}%`;
+    if (width > place * (1 + TITLE_ESTIMATE_BAND)) {
+      if (!dayTitleSplits(title).length) fit.problems.push(`${said}. It does not fit in two lines beside the Time field.`);
+    } else if (width >= place * (1 - TITLE_ESTIMATE_BAND)) fit.warnings.push(`${said}, within ${band}: the drawn check of the freeze decides whether it fits.`);
+  }
+  return fit;
 }
 
-function rowCapacity(sheet: SnapshotSheet, side: Side, { id, shape, limits, items }: SnapshotRow): RowCapacity {
+function capacitySides(sheet: SnapshotSheet): { side: Side; rows: SnapshotRow[]; faceId?: string }[] {
+  return [
+    ...SIDES.map((side) => ({ side, rows: sheet[side].rows })),
+    ...(sheet.supplementalFaces ?? []).map((face) => ({ side: "front" as const, rows: face.side.rows, faceId: face.id })),
+  ];
+}
+
+const printsOn = (side: Side, faceId?: string) => faceId ? `supplemental face "${faceId}"` : `${side} side`;
+
+function kindProblems(sheets: ReadonlyMap<string, SnapshotSheet>): string[] {
+  return [...sheets.values()].flatMap((sheet) => capacitySides(sheet).flatMap(({ side, rows, faceId }) => rows.flatMap(({ id, shape }) =>
+    registeredAnswerKind(shape.answerKind) ? [] : [`Sheet "${sheet.id}", ${printsOn(side, faceId)}, row "${id}": the shape "${shape.id}" has the answer kind "${shape.answerKind}", which marking cannot read.`])));
+}
+
+function rowCapacity(sheet: SnapshotSheet, side: Side, { id, shape, limits, items }: SnapshotRow, faceId?: string): RowCapacity {
   const possible = shape.count(limits);
   const attempts = Math.floor(possible / items);
-  const warnings = attempts < UNSEEN_ATTEMPTS ? [`Sheet "${sheet.id}", ${side} side, row "${id}": its limits allow ${possible} ${possible === 1 ? "question" : "questions"} for ${items} ${items === 1 ? "place" : "places"}, so the next attempt of the sheet repeats ${attempts === 0 ? "a question" : "questions"} of this row.`] : [];
-  return { row: id, side, items, possible, attemptsWithoutRepeat: attempts, warnings };
+  const warnings = attempts < UNSEEN_ATTEMPTS ? [`Sheet "${sheet.id}", ${printsOn(side, faceId)}, row "${id}": its limits allow ${possible} ${possible === 1 ? "question" : "questions"} for ${items} ${items === 1 ? "place" : "places"}, so the next attempt of the sheet repeats ${attempts === 0 ? "a question" : "questions"} of this row.`] : [];
+  return { row: id, side, ...(faceId && { faceId }), items, possible, attemptsWithoutRepeat: attempts, warnings };
 }
 
-/** Largest pool of a shape with no list that we draw in full to check overlap across different limits (covers all of figure.bar, max 490). */
 const OVERLAP_ENUM_LIMIT = 500;
 
 interface SharedLimit { rows: { id: string; attempts: number }[]; items: number; possible: number; attempts: number }
 interface RowEntry { side: Side; row: SnapshotRow; capacity: RowCapacity; limitKey: string }
 interface KeyGroup { entries: RowEntry[]; items: number; keys: Set<string> }
 
-/** Exact question keys of a row: from its list, or by drawing all of a bounded space of a shape with no list. */
 function rowKeys(sheetId: string, { side, row, capacity }: RowEntry): Set<string> | null {
   const { shape, limits } = row;
   if (shape.list) return new Set(shape.list(limits).map((q) => questionKey(shape, q)));
@@ -149,10 +170,6 @@ function rowKeys(sheetId: string, { side, row, capacity }: RowEntry): Set<string
   return keys.size === capacity.possible ? keys : null;
 }
 
-/**
- * Tests whether every group `g` can receive `cap[g]` distinct questions via bipartite max-flow (Hopcroft-Karp).
- * Returns null if achievable, or the Hall-violating subset of groups otherwise.
- */
 function findViolation(groups: readonly KeyGroup[], adj: readonly number[][], keyCount: number, cap: readonly number[]): { groups: KeyGroup[]; unionSize: number } | null {
   if (cap.every((c) => c <= 0)) return null;
   const n = groups.length;
@@ -197,7 +214,6 @@ function findViolation(groups: readonly KeyGroup[], adj: readonly number[][], ke
   return { groups: picked, unionSize: union.size };
 }
 
-/** Splits groups into connected components that share at least one question key. */
 function connectedComponents(groups: readonly KeyGroup[]): KeyGroup[][] {
   const byKey = new Map<string, number[]>();
   groups.forEach((g, i) => {
@@ -225,7 +241,6 @@ function connectedComponents(groups: readonly KeyGroup[]): KeyGroup[][] {
   return components;
 }
 
-/** Exact repeat-free capacity of one connected component and any multi-row conflicts below UNSEEN_ATTEMPTS. */
 function componentCapacity(component: readonly KeyGroup[]): { attempts: number; conflicts: SharedLimit[] } {
   const indexOf = (groups: readonly KeyGroup[]) => {
     const keyIndex = new Map<string, number>();
@@ -255,7 +270,6 @@ function componentCapacity(component: readonly KeyGroup[]): { attempts: number; 
     else hi = mid - 1;
   }
   if (lo >= UNSEEN_ATTEMPTS) return { attempts: lo, conflicts: [] };
-  // First check connected components of groups that can each support UNSEEN_ATTEMPTS on their own so a low-capacity row cannot hide or merge their conflicts.
   const healthy = component.filter((g) => g.entries.length >= 2 || g.keys.size >= UNSEEN_ATTEMPTS * g.items);
   const healthyConflicts = connectedComponents(healthy)
     .map((part) => {
@@ -264,13 +278,11 @@ function componentCapacity(component: readonly KeyGroup[]): { attempts: number; 
     })
     .filter((c): c is SharedLimit => c !== null);
   if (healthyConflicts.length > 0) return { attempts: lo, conflicts: healthyConflicts };
-  // Otherwise cap each single-row group at its own pool size so only genuine cross-row conflicts fail matching.
   const jointCaps = component.map((g) => (g.entries.length === 1 ? Math.min(UNSEEN_ATTEMPTS * g.items, g.keys.size) : UNSEEN_ATTEMPTS * g.items));
   const joint = conflictOf(findViolation(component, adj, keyCount, jointCaps));
   return { attempts: lo, conflicts: joint ? [joint] : [] };
 }
 
-/** Shared-question capacity and conflicts across rows of one shape on a sheet, and whether overlap analysis was exact. */
 function shapeSharedCapacity(sheet: SnapshotSheet, entries: readonly RowEntry[]): { attempts: number; conflicts: SharedLimit[]; exact: boolean } {
   let attempts = Math.min(...entries.map((e) => e.capacity.attemptsWithoutRepeat));
   if (entries.length < 2) return { attempts, conflicts: [], exact: true };
@@ -317,8 +329,8 @@ function shapeSharedCapacity(sheet: SnapshotSheet, entries: readonly RowEntry[])
 }
 
 function sheetCapacity(sheet: SnapshotSheet): SheetCapacity {
-  const entries: RowEntry[] = SIDES.flatMap((side) =>
-    sheet[side].rows.map((row) => ({ side, row, capacity: rowCapacity(sheet, side, row), limitKey: canonicalJson(row.limits) })),
+  const entries: RowEntry[] = capacitySides(sheet).flatMap(({ side, rows, faceId }) =>
+    rows.map((row) => ({ side, row, capacity: rowCapacity(sheet, side, row, faceId), limitKey: canonicalJson(row.limits) })),
   );
   const byShape = new Map<string, RowEntry[]>();
   for (const entry of entries) {
@@ -343,7 +355,6 @@ function sheetCapacity(sheet: SnapshotSheet): SheetCapacity {
   return { sheet: sheet.id, attemptsWithoutRepeat, exact, rows, warnings };
 }
 
-/** Merges per-region capacities of a sheet with word problems, taking the tightest region and tagging region-only warnings. */
 function mergeRegionCapacities(perRegion: readonly [string, SheetCapacity][]): SheetCapacity {
   const shared = (list: readonly string[][], warning: string) => list.every((one) => one.includes(warning));
   const mergeWarnings = (list: readonly [string, readonly string[]][]): string[] => {
@@ -361,6 +372,7 @@ function mergeRegionCapacities(perRegion: readonly [string, SheetCapacity][]): S
   const rows: RowCapacity[] = first.rows.map((row, i) => ({
     row: row.row,
     side: row.side,
+    ...(row.faceId && { faceId: row.faceId }),
     items: row.items,
     possible: Math.min(...perRegion.map(([, c]) => c.rows[i].possible)),
     attemptsWithoutRepeat: Math.min(...perRegion.map(([, c]) => c.rows[i].attemptsWithoutRepeat)),
@@ -375,7 +387,6 @@ function mergeRegionCapacities(perRegion: readonly [string, SheetCapacity][]): S
   };
 }
 
-/** How many attempts each sheet allows before a row or shared group repeats a question, with warnings under two. */
 export function capacityOf(sheets: ReadonlyMap<string, SnapshotSheet>, stories: StoryBank | null = null): SheetCapacity[] {
   return [...sheets.values()].map((sheet) => {
     const hasStory = SIDES.some((side) => sheet[side].rows.some((row) => row.shape.id === STORY_SHAPE_ID));
@@ -384,37 +395,32 @@ export function capacityOf(sheets: ReadonlyMap<string, SnapshotSheet>, stories: 
   });
 }
 
-/**
- * What the freeze finds before the drawings, in plain words. `bank` is the checked snapshot once its content is valid, so
- * a caller can still read the capacity of its sheets when a later rule (a full level, say) refuses it.
- */
-export interface ContentCheck { problems: string[]; content: Record<string, unknown> | null; bank: { snapshot: Snapshot; hash: string } | null }
+export interface ContentCheck { problems: string[]; content: Record<string, unknown> | null; bank: { snapshot: Snapshot; hash: string } | null; warnings: string[] }
 
-/** Every check of `freezeBank` that draws nothing. It changes nothing, and the same draft gives the same result. */
 export function freezeContent(draft: unknown, options: FreezeOptions = {}): ContentCheck {
-  const { requireFullLevel = false, shapes = SHAPES, templates = TEMPLATES } = options;
-  if (!isRecord(draft)) return { problems: ["The draft must be an object."], content: null, bank: null };
+  const { requireFullLevel = false, shapes = SHAPES, templates = TEMPLATES, climbRead } = options;
+  const refused = (problems: string[], content: Record<string, unknown> | null = null): ContentCheck => ({ problems, content, bank: null, warnings: [] });
+  if (!isRecord(draft)) return refused(["The draft must be an object."]);
   const plain = plainCopy("The draft", draft);
-  if (!plain.ok) return { problems: plain.problems, content: null, bank: null };
+  if (!plain.ok) return refused(plain.problems);
   const copied = plain.value as Record<string, unknown>;
   const content = contentOf(copied);
   const left = [...packConventionProblems(copied.regionPacks), ...misplacedNotes(content)];
-  if (left.length > 0) return { problems: left, content: null, bank: null };
-  const valid = validateSnapshot(content, shapes, templates);
-  if (!valid.ok) return { problems: valid.problems, content, bank: null };
+  if (left.length > 0) return refused(left);
+  const valid = validateSnapshot(content, shapes, templates, { climbRead });
+  if (!valid.ok) return refused(valid.problems, content);
   const bank = { snapshot: valid.snapshot, hash: valid.hash };
   const { sheets, stories } = bank.snapshot;
-  const problems = [...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
-  if (problems.length > 0) return { problems, content, bank };
-  return { problems: requireFullLevel ? launchPackProblems(stories, copied.regionPacks) : [], content, bank };
+  const titles = titleFit(content);
+  const problems = [...titles.problems, ...kindProblems(sheets), ...pageProblems(content, sheets), ...(requireFullLevel ? levelProblems(content) : [])];
+  if (problems.length > 0) return { problems, content, bank, warnings: titles.warnings };
+  return { problems: requireFullLevel ? launchPackProblems(stories, copied.regionPacks) : [], content, bank, warnings: titles.warnings };
 }
 
-/** The frozen snapshot of a draft, or every problem of it. It changes nothing, and the same draft gives the same result. */
 export async function freezeBank(draft: unknown, renderer: Renderer, options: FreezeOptions = {}): Promise<FreezeResult> {
-  // The drawings take most of the time of a freeze, so they wait until the content is whole.
-  const { problems, content, bank } = freezeContent(draft, options);
+  const { problems, content, bank, warnings } = freezeContent(draft, options);
   if (problems.length > 0 || !content || !bank) return { ok: false, problems };
   const report = await checkBank(content, renderer, options);
   if (report.problems.length > 0) return { ok: false, problems: report.problems };
-  return { ok: true, snapshot: content, hash: bank.hash, capacity: capacityOf(bank.snapshot.sheets, bank.snapshot.stories), checked: report.checked };
+  return { ok: true, snapshot: content, hash: bank.hash, capacity: capacityOf(bank.snapshot.sheets, bank.snapshot.stories), checked: report.checked, warnings };
 }

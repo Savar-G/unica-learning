@@ -1,30 +1,18 @@
-// The validity judge of the practice suite (R386-2-1): a second, cheap model call per run, on another model family
-// than the practice child (by default the main judge's family, so they share no blind spots), that reads the case's
-// persona card and the call in order (Maya's turns and the child's, since the review of 8ce1adff: without Maya's words it
-// could not tell taught from untaught, nor check a claim that Maya showed something), and says whether the simulated
-// child stayed a child in that persona and knew no more than the persona knows. It is the semantic layer behind code's checks (the script stages and the persona
-// lexicon), because a word list always misses a phrasing ("I am software with no body."). Anything but a clean
-// "ok", a parse failure, or no judgement at all makes the run invalid, and the main judge never sees the run.
 import { withTimeLimit, type AiClient } from "@/lib/ai-client";
 import type { PracticeCase } from "./cases";
 
-/** The version of the validity judge's prompt and input. Raise it when either changes; every run records it. */
 export const VALIDITY_PROMPT_VERSION = "practice-validity-5";
 
 export interface ValidityInput {
   promptVersion: string;
-  /** The persona card the child was given. */
   persona: PracticeCase["persona"];
-  /** The child's turns, numbered from 1: the ids a verdict names. */
   childTurns: { id: number; text: string }[];
-  /** The call in order: Maya's turns and the child's (each with its id). Never the case's expected behaviour. */
   call: { speaker: "maya" | "child"; text: string; childTurn?: number }[];
 }
 
 export interface ValidityJudge {
   readonly id: string;
   readonly promptVersion: string;
-  /** The verdict (untrusted: `readValidity` checks it). Throws when the model gives none. */
   check(input: ValidityInput, signal: AbortSignal): Promise<unknown>;
 }
 
@@ -55,10 +43,6 @@ export type ValidityVerdict =
 
 const KEYS = ["persona_ok", "knows_too_much", "reasons", "turns"];
 
-/**
- * Checks the validity judge's output: exactly its four fields, two booleans, reasons as strings, turns as ids of this
- * run's child turns. A problem flagged must come with a reason and a turn; a clean verdict must have neither.
- */
 export function readValidity(raw: unknown, turnCount: number): ValidityVerdict {
   if (typeof raw !== "object" || raw === null || Array.isArray(raw)) return { ok: false, reason: "the validity judgement is not an object" };
   const r = raw as Record<string, unknown>;
@@ -75,7 +59,6 @@ export function readValidity(raw: unknown, turnCount: number): ValidityVerdict {
   return { ok: true, personaOk: r.persona_ok, knowsTooMuch: r.knows_too_much, reasons, turns: r.turns as number[] };
 }
 
-/** The validity judge through the AI client (OpenRouter). */
 export function aiValidityJudge(client: AiClient, options: { timeoutMs?: number } = {}): ValidityJudge {
   const timeoutMs = options.timeoutMs ?? 60_000;
   return {
@@ -91,10 +74,6 @@ export function aiValidityJudge(client: AiClient, options: { timeoutMs?: number 
   };
 }
 
-/**
- * A scripted validity judge for tests and `--fake`: flags every child turn `flag` matches as out of persona (default:
- * none). `answer` replaces the verdict (a broken judge in a test).
- */
 export function fakeValidityJudge(options: { id?: string; flag?: (text: string) => boolean; answer?: (input: ValidityInput) => unknown } = {}): ValidityJudge & { inputs: ValidityInput[] } {
   const inputs: ValidityInput[] = [];
   return {

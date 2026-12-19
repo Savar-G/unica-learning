@@ -1,4 +1,3 @@
-// #675. Disposable local PostgreSQL only. Starts no TCP listener and accepts no URL, password or hosted target.
 const { Client } = require('pg');
 const { build } = require('esbuild');
 const { Module } = require('node:module');
@@ -97,7 +96,6 @@ async function waiting(c) { for (let n = 0; n < 1000; n++) { const r = await db.
    assert.equal(await admit(f),null,phase+' admission');
    assert.equal(await call('finish',f,f.token,{explanation}),null,phase+' save');
    assert.equal(await call('read',f),null,phase+' cached read');
-   // The supported parent correction completes the sibling and permits the existing key again.
    const changed=(await db.query("select scan_marking_command('change',$1,$2,null,$3) v",[f.p,f.photo,{itemId:'sibling',version:1,result:'right'}])).rows[0].v;
    assert.equal(changed.status,'saved');
    assert.equal((await call('context',f)).context,f.context);
@@ -115,7 +113,6 @@ async function waiting(c) { for (let n = 0; n < 1000; n++) { const r = await db.
    let observation=production.firstObservation(expected,f.photo);
    if(kind==='parent-checked') observation={...observation,state:'parent-checked',method:'parent',actor:'parent',result:'right',certainty:'certain',readAnswerText:'425'};
    if(kind==='scored'||kind==='partial-regions') observation={...observation,state:'scored',result:'right',certainty:'certain',readAnswerText:'425',regions:expected.scoredRegions.map(regionId=>({regionId,text:'425',certainty:'certain',result:'right'}))};
-   // An incomplete region set is not terminal even when its state says scored.
    if(kind==='partial-regions') expected.scoredRegions.push('missing-region');
    if(kind!=='missing') await db.query("insert into scan_marking_items(parent_id,child_id,workbook_id,printed_revision,page_id,item_id,expected,observation,result_version) values($1,$2,$3,'immutable',$4,'sibling',$5,$6,1)",[f.p,f.c,f.w,f.page,expected,observation]);
    const complete=production.pageCompletion([expected],kind==='missing'?[]:[observation]).status==='complete';
@@ -135,7 +132,6 @@ async function waiting(c) { for (let n = 0; n < 1000; n++) { const r = await db.
  await test('wrong-to-right before dispatch, after dispatch and on cached read refuses the old version', async () => {
   for (const phase of ['before', 'after', 'cache']) {
    const f = await fixture(); await claim(f); if (phase !== 'before') await admit(f); if (phase === 'cache') assert.equal(await call('finish', f, f.token, { explanation }), true);
-   // Use the production public marking-correction RPC, without changing scoring semantics.
    const change = (await db.query("select scan_marking_command('change',$1,$2,null,$3) v", [f.p, f.photo, { itemId: f.item, version: 2, result: 'right' }])).rows[0].v;
    assert.equal(change.status, 'saved'); assert.equal(await call('context', f), null); assert.equal(await admit(f), null); assert.equal(await call('finish', f, f.token, { explanation }), null); assert.equal(await call('read', f), null);
   }
@@ -223,7 +219,6 @@ async function waiting(c) { for (let n = 0; n < 1000; n++) { const r = await db.
  });
  await clearBudget();
  await test('UTC month is selected after global lock wait (synthetic database-clock seam, with old-order control)', async () => {
-  // The RPC and lock path remain real. Only clock_timestamp is replaced to cross a month without changing the Mac clock.
   await db.query("create table public.pd675_clock_value(at timestamptz); insert into public.pd675_clock_value values('2026-11-30T23:59:59Z'); create function public.pd675_clock() returns timestamptz language sql volatile as 'select at from public.pd675_clock_value'");
   const body = migration.slice(migration.indexOf('create function public.parent_explanation_command'), migration.indexOf('revoke all on function public.parent_explanation_command')).replace('create function', 'create or replace function').replaceAll('clock_timestamp()', 'public.pd675_clock()');
   for (const control of [true, false]) {

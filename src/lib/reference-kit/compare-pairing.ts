@@ -115,8 +115,6 @@ function resolveOriginalName(
   return null;
 }
 
-// Every valid reading in the reader folder: the "ok" entries of run.json, then each valid record
-// file that no run.json entry names (it is paired by page id, as it has no photo digest).
 function collectOkReadings(
   slot: LoadedSlot,
   slotLabel: "a" | "b",
@@ -341,12 +339,10 @@ export function pairSlotPages(
   return { pairs, failedPhotos, bothFailedPhotos: [] };
 }
 
-// The page id of a pair: reader A's id, or reader B's when reader A has no reading.
 export function pairSourceRef(pair: PairedPage): string | null {
   return (pair.recA ?? pair.recB)?.source_ref ?? null;
 }
 
-// The photo digest that a pair's final record belongs to (reader A's when A has a record, else reader B's).
 export function pairDigest(pair: PairedPage): string | null {
   if (pair.recA) return pair.digestMismatch ? pair.digestMismatch.a : pair.photoSha256;
   return pair.photoSha256;
@@ -359,9 +355,6 @@ function compareByOriginalName(x: PairedPage, y: PairedPage): number {
   return nx.localeCompare(ny, undefined, { numeric: true });
 }
 
-// Among the photos that claim one page id, the photo where both readers give that id wins; when
-// several such photos exist (or none), the first by original name wins. Every other photo is a
-// conflict: it gets no final record and keeps its readings.
 export function pickPageWinners(pairs: readonly PairedPage[]): {
   winners: PairedPage[];
   conflicts: SamePageIdConflict[];
@@ -378,7 +371,6 @@ export function pickPageWinners(pairs: readonly PairedPage[]): {
   const conflicts: SamePageIdConflict[] = [];
   for (const [ref, group] of byRef) {
     if (group.length < 2) continue;
-    // Agreement counts only when both readings come from the same photo.
     const agreeing = group.filter(
       (p) => !p.digestMismatch && p.recA?.source_ref === ref && p.recB?.source_ref === ref,
     );

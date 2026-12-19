@@ -1,7 +1,3 @@
-// Golden books (architecture 11.1, product spec 18): a book is compared page by page with its baseline by the page model
-// and by the pixels of the page image. The PDF hash is only information: a PDF can change bytes with the same pages, and
-// two different pages are found in the pages. A changed page fails unless it is listed as accepted with the hashes of
-// the new page: Cedric accepts a page that a child sees changed (its pixels), Savar or Cedric the others.
 import { readPngPixels, type PngPixels } from "../checks/page-image";
 import type { PageModel, Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
@@ -9,10 +5,9 @@ import { toPng } from "./raster";
 
 export const APPROVERS = ["cedric", "savar"] as const;
 export type Approver = (typeof APPROVERS)[number];
-/** A page that a person read and accepted. `page` is the page in the book, from 1. A removed page has the hashes "none". */
-export interface AcceptedChange { book: string; page: number; approver: Approver; reason: string; modelSha256: string; imageSha256: string }
+export const PENDING = "pending";
+export interface AcceptedChange { book: string; page: number; approver: Approver | typeof PENDING; reason: string; modelSha256: string; imageSha256: string }
 
-/** What a baseline keeps of a page: its hashes, and a short hash of each part of its model, so a change can be named. */
 export interface GoldenPageRecord {
   page: number;
   printedPage: number;
@@ -20,23 +15,19 @@ export interface GoldenPageRecord {
   attempt: number;
   side: Side;
   modelSha256: string;
-  /** The SHA-256 of the pixels, as colours on white paper: the same picture packed in another way has the same hash. */
   imageSha256: string;
   outline: Record<string, string>;
 }
 export interface GoldenBookRecord { book: string; inputHash: string; pdfSha256: string; pages: GoldenPageRecord[] }
 export interface GoldenBaseline { format: 1; renderer: string; books: GoldenBookRecord[] }
 
-/** A golden book as built: its pages with their models and images. */
 export interface GoldenBuild { book: string; inputHash: string; pdf: Uint8Array; pages: readonly { model: PageModel; image: Uint8Array }[] }
-/** The expected book: its record, and its page models and images when a full baseline holds them. */
 export interface ExpectedBook { record: GoldenBookRecord; models?: readonly PageModel[]; images?: readonly Uint8Array[] }
 
 export interface ModelDifference { path: string; expected: string; actual: string }
 export type PixelDifference =
   | { kind: "pixels"; changed: number; maxDelta: number; box: { x: number; y: number; w: number; h: number } | null }
   | { kind: "size"; expected: { width: number; height: number }; actual: { width: number; height: number } }
-  /** The baseline holds only the hash of the image: a full baseline (scripts/workbook-v2-golden.ts --baseline) gives the pixels. */
   | { kind: "hash-only" }
   | { kind: "unreadable"; message: string };
 
@@ -46,21 +37,16 @@ export interface PageChange {
   what: "changed" | "added" | "removed";
   modelSha256: string;
   imageSha256: string;
-  /** The parts of the model that changed: exact paths with a full baseline, the parts of the outline with a record. Empty: the model is the same. */
   model: ModelDifference[];
-  /** Null: the pixels are the same. */
   pixels: PixelDifference | null;
-  /** Whether a child sees the change: the pixels changed, or a page was added or removed. */
   childVisible: boolean;
   accepted: { approver: Approver; reason: string } | null;
-  /** Why the accepted entries for this page do not accept it, when there are some. */
   refused: string[];
 }
 
 export interface GoldenComparison {
   book: string;
   ok: boolean;
-  /** Information only: never decides `ok`. */
   pdf: { expected: string; actual: string; same: boolean };
   inputHash: { expected: string; actual: string; same: boolean };
   pages: { expected: number; actual: number };
@@ -73,7 +59,6 @@ const SHORT = 16;
 
 export const modelSha256 = (model: PageModel): string => sha256(canonicalJson(model));
 
-/** True when a PNG contains a `tRNS` transparency chunk (which affects RGB/greyscale rendering on white). */
 function hasPngTrnsChunk(png: Uint8Array): boolean {
   if (png.length < 8) return false;
   const view = new DataView(png.buffer, png.byteOffset, png.byteLength);
@@ -88,7 +73,6 @@ function hasPngTrnsChunk(png: Uint8Array): boolean {
   return false;
 }
 
-/** Each pixel as red, green and blue on white paper, or why the image cannot be read. */
 function onWhite(png: Uint8Array): (PngPixels & { rgb: Uint8Array }) | string {
   const read = readPngPixels(png);
   if (typeof read === "string") return read;
@@ -107,7 +91,6 @@ function onWhite(png: Uint8Array): (PngPixels & { rgb: Uint8Array }) | string {
   return { ...read, rgb };
 }
 
-/** The hash of the picture: its size and its pixels on white paper. An image that cannot be read is hashed by its bytes. */
 export function imageSha256(png: Uint8Array): string {
   const read = onWhite(png);
   if (typeof read === "string") return sha256(png);
@@ -118,7 +101,6 @@ export function imageSha256(png: Uint8Array): string {
   return sha256(all);
 }
 
-/** A short hash of each field of the model, with the regions taken by their item (or their role when they have none). */
 export function modelOutline(model: PageModel): Record<string, string> {
   const short = (value: unknown) => sha256(canonicalJson(value)).slice(0, SHORT);
   const outline: Record<string, string> = {};
@@ -147,7 +129,6 @@ export function goldenRecord(build: GoldenBuild): GoldenBookRecord {
 const show = (value: unknown): string => (value === undefined ? NONE : canonicalJson(value));
 const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
 
-/** The paths where two models differ, such as `regions[3].ink[0].text`, up to `limit`. */
 export function modelDifferences(expected: unknown, actual: unknown, limit = MAX_MODEL_DIFFERENCES): ModelDifference[] {
   const found: ModelDifference[] = [];
   const walk = (a: unknown, b: unknown, path: string) => {
@@ -168,7 +149,6 @@ function outlineDifferences(expected: Record<string, string>, actual: Record<str
     .map((key) => ({ path: key, expected: expected[key] ?? NONE, actual: actual[key] ?? NONE }));
 }
 
-/** The pixels that differ between two page images: how many, the largest change of one colour part, and the box around them. */
 export function pixelDifference(expected: Uint8Array, actual: Uint8Array): PixelDifference {
   const [a, b] = [onWhite(expected), onWhite(actual)];
   if (typeof a === "string" || typeof b === "string") return { kind: "unreadable", message: typeof a === "string" ? `the expected image: ${a}` : `the new image: ${b}` };
@@ -186,7 +166,6 @@ export function pixelDifference(expected: Uint8Array, actual: Uint8Array): Pixel
   return { kind: "pixels", changed, maxDelta, box: changed === 0 ? null : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 } };
 }
 
-/** A grey PNG of the expected page, faded, with each changed pixel black: for a person who reads a changed page. */
 export function differenceImage(expected: Uint8Array, actual: Uint8Array): Uint8Array | null {
   const [a, b] = [onWhite(expected), onWhite(actual)];
   if (typeof a === "string" || typeof b === "string" || a.width !== b.width || a.height !== b.height) return null;
@@ -198,23 +177,25 @@ export function differenceImage(expected: Uint8Array, actual: Uint8Array): Uint8
   return toPng({ width: a.width, height: a.height, grey });
 }
 
-/** The accepted entry for a changed page, or the reasons each entry for that page does not accept it. */
+const isPending = (entry: AcceptedChange) =>
+  entry.approver === PENDING || (typeof entry.reason === "string" && /^PENDING founder review\b/i.test(entry.reason.trim()));
+
 function acceptance(change: Omit<PageChange, "accepted" | "refused">, book: string, accepted: readonly AcceptedChange[]): Pick<PageChange, "accepted" | "refused"> {
   const refused: string[] = [];
   for (const entry of accepted.filter((e) => e.book === book && e.page === change.page)) {
     const why: string[] = [];
     if (entry.modelSha256 !== change.modelSha256) why.push(`its model hash is ${entry.modelSha256}, the page now has ${change.modelSha256}`);
     if (entry.imageSha256 !== change.imageSha256) why.push(`its image hash is ${entry.imageSha256}, the page now has ${change.imageSha256}`);
-    if (!APPROVERS.includes(entry.approver)) why.push(`the approver must be cedric or savar, not ${JSON.stringify(entry.approver)}`);
+    if (isPending(entry)) why.push("it is pending founder review, and nobody has accepted it yet");
+    else if (!APPROVERS.includes(entry.approver as Approver)) why.push(`the approver must be cedric or savar, not ${JSON.stringify(entry.approver)}`);
     else if (change.childVisible && entry.approver !== "cedric") why.push("a change that the child sees is accepted by cedric");
     if (typeof entry.reason !== "string" || entry.reason.trim() === "") why.push("the reason is empty");
-    if (why.length === 0) return { accepted: { approver: entry.approver, reason: entry.reason }, refused: [] };
+    if (why.length === 0) return { accepted: { approver: entry.approver as Approver, reason: entry.reason }, refused: [] };
     refused.push(`the accepted entry by ${String(entry.approver)} does not match: ${why.join("; ")}`);
   }
   return { accepted: null, refused };
 }
 
-/** Verifies that any full-baseline models and images match their manifest record before comparing or checking approvals. */
 export function assertExpectedConsistent(expected: ExpectedBook): void {
   const { record, models, images } = expected;
   if (models !== undefined) {
@@ -241,7 +222,6 @@ export function assertExpectedConsistent(expected: ExpectedBook): void {
   }
 }
 
-/** The changed pages of a book, each accepted or not. The check passes when every changed page is accepted. */
 export function compareGoldenBook(expected: ExpectedBook, actual: GoldenBuild, accepted: readonly AcceptedChange[] = []): GoldenComparison {
   assertExpectedConsistent(expected);
   const { record } = expected;
@@ -281,7 +261,6 @@ function pixelWords(pixels: PixelDifference): string {
   return `the image cannot be compared: ${pixels.message}`;
 }
 
-/** The result of a golden check in plain words: each changed page, accepted or not, with what to put in the accepted list. */
 export function goldenReport(comparisons: readonly GoldenComparison[]): string {
   const lines: string[] = [];
   for (const c of comparisons) {
@@ -306,7 +285,6 @@ export function goldenReport(comparisons: readonly GoldenComparison[]): string {
 const HEX = /^[0-9a-f]{64}$/;
 const isHash = (v: unknown): v is string => typeof v === "string" && (HEX.test(v) || v === NONE);
 
-/** The accepted list of a file, or each problem with it. An entry with a wrong approver or no reason is a problem here too. */
 export function readAccepted(raw: unknown): AcceptedChange[] | string[] {
   if (!Array.isArray(raw)) return ["The accepted list must be a JSON list."];
   const problems: string[] = [];
@@ -319,14 +297,13 @@ export function readAccepted(raw: unknown): AcceptedChange[] | string[] {
     if (Object.keys(entry).sort().join(",") !== "approver,book,imageSha256,modelSha256,page,reason") problems.push(`${at} must have exactly book, page, approver, reason, modelSha256 and imageSha256.`);
     if (typeof entry.book !== "string" || entry.book === "") problems.push(`${at}: book must be the name of a golden book.`);
     if (typeof entry.page !== "number" || !Number.isSafeInteger(entry.page) || entry.page < 1) problems.push(`${at}: page must be a whole number, 1 or more.`);
-    if (!APPROVERS.includes(entry.approver as Approver)) problems.push(`${at}: approver must be cedric or savar.`);
+    if (!APPROVERS.includes(entry.approver as Approver) && entry.approver !== PENDING) problems.push(`${at}: approver must be cedric, savar, or pending.`);
     if (typeof entry.reason !== "string" || entry.reason.trim() === "") problems.push(`${at}: reason must not be empty.`);
     if (!isHash(entry.modelSha256) || !isHash(entry.imageSha256)) problems.push(`${at}: modelSha256 and imageSha256 must be SHA-256 hashes, or "none" for a removed page.`);
   }
   return problems.length > 0 ? problems : (raw as AcceptedChange[]);
 }
 
-/** A baseline of a file, or why it is not one. */
 export function readBaseline(raw: unknown): GoldenBaseline | string {
   if (!isObject(raw) || raw.format !== 1 || typeof raw.renderer !== "string" || !Array.isArray(raw.books)) return "the golden baseline is not of format 1";
   const good = raw.books.every((b: unknown) => isObject(b) && typeof b.book === "string" && typeof b.inputHash === "string" && typeof b.pdfSha256 === "string" && Array.isArray(b.pages)

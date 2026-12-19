@@ -3,13 +3,6 @@ import { describe, expect, it } from "vitest";
 import { MAX_WORDINGS, memoryWordingHistoryStore, type WordingHistory, type WordingHistoryStore } from "@/lib/maya";
 import { wordingHistoryStore } from "@/lib/maya-wording-history-store";
 
-// The wording history store's two adapters (#375, D-196) keep the same rules, through the store's interface: a child
-// with no history reads an empty one; a record adds the call's wordings, each keeping its newest time; only the newest
-// MAX_WORDINGS are kept; children are apart; two records that run together both keep their wordings. The Supabase
-// adapter talks to a fake PostgREST that keeps the rows and answers as the database does: the table is read with a
-// select, and every write goes through record_maya_wordings (its own merge here, written apart from mergeHistory, as
-// the SQL is), which records nothing for a child that is gone and refuses a family being deleted (55000).
-
 const PARENT = "00000000-0000-4000-8000-0000000000a1";
 const CHILD = "00000000-0000-4000-8000-0000000000c1";
 const SIBLING = "00000000-0000-4000-8000-0000000000c2";
@@ -49,7 +42,6 @@ function fakePostgrest() {
   return { store: wordingHistoryStore(db), sent, rows };
 }
 
-/** `n` wordings `w#<i>` heard at `t0 + i`. */
 const many = (n: number, t0: number, prefix = "w"): WordingHistory => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${prefix}#${i}`, t0 + i]));
 
 describe.each([

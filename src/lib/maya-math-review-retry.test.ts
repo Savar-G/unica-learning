@@ -19,22 +19,16 @@ import { teachingPackage } from "@/lib/maya-teaching";
 import { storedPlaceValue } from "@/lib/maya-teaching/place-value-samples";
 import { operationResult, workedSteps, type Operation, type OperationPackage } from "@/lib/question-package";
 
-// Math review version 3 (2026-11-15): code's facts per step and the state after each one in the review's input, and one
-// retry of an "unsure" answer on the retry model (Sonnet 5.5) inside the same time limit. Only the retry's "true" passes.
-// Fake models, fake reviews and a passed-in clock.
-
 const SUB = SAMPLE_PACKAGES["subtract-52-28"] as OperationPackage;
 const ADD = SAMPLE_PACKAGES["add-27-39"] as OperationPackage;
 const T0 = Date.UTC(2026, 10, 15, 16, 0, 0);
 const tick = () => new Promise((r) => setTimeout(r, 20));
-/** A probe package (no easier example): a session takes some, and reviewSteps reads any. */
 function make(text: string, operation: Operation): OperationPackage {
   return { ...SUB, id: `probe-${text}`, text, operation, answer: { value: operationResult(operation), accepted: [], unit: null }, steps: workedSteps(operation) } as OperationPackage;
 }
 const sessionOf = (pkg: unknown, childName?: string) => createSession({ callId: "steps", package: pkg, conversational: true, tutor: true, ...(childName ? { childName } : {}) });
 const NAME = "Zoe";
 
-/** A reviewer whose "unsure" goes to `retry`. */
 function withRetry(first: Parameters<typeof fakeMathReviewer>[0], second: Parameters<typeof fakeMathReviewer>[0]) {
   const retry = fakeMathReviewer(second, "fake-math-retry");
   const reviewer = Object.assign(fakeMathReviewer(first), { retry });
@@ -52,7 +46,6 @@ describe("code's facts per step in the review's input", () => {
       expect(st[1].after).toContain("tens done: 4 tens minus 2 tens is 2 tens");
       expect(st[1].after).toContain("the answer is 24");
       expect(input.start).toBe("52 is 5 tens and 2 ones; 28 is 2 tens and 8 ones");
-      // The easier example gets its own step states.
       expect(input.easierExample?.stepStates?.length).toBeGreaterThan(0);
     }],
     ["column addition", ADD, (st) => {
@@ -85,7 +78,6 @@ describe("code's facts per step in the review's input", () => {
   ];
 
   it.each(cases)("gives each step's operation, operands, value and state: %s", (_, pkg, check) => {
-    // A probe the session does not take (the multiplication) is read by reviewSteps alone; the rest through the call's input.
     const s = sessionOf(pkg, NAME);
     const states = reviewSteps((s.package ?? pkg) as OperationPackage);
     expect(states.length).toBeGreaterThan(0);
@@ -106,7 +98,6 @@ describe("code's facts per step in the review's input", () => {
       const input = mathReviewInput(s, "Now there are 12 ones.");
       expect(JSON.stringify(input)).not.toMatch(/Zoe/);
     }
-    // A question whose words hold the child's name: the step facts hide it too.
     const named = { ...SUB, text: "Zoe has 52 stickers and gives away 28. How many are left?" };
     const input = mathReviewInput(sessionOf(named, NAME), "Now there are 12 ones.");
     expect(JSON.stringify(input)).not.toMatch(/Zoe/);
@@ -173,7 +164,6 @@ describe("one retry of an unsure answer", () => {
   it("reads a verdict its own reason contradicts as unsure, so it goes to the retry", () => {
     expect(readMathReview({ verdict: "true", reason: "12 minus 8 is 4, but labeling it as the tens step is wrong." }).verdict).toBe("unsure");
     expect(readMathReview({ verdict: "false", reason: "The question asks for 12 minus 8; re-check: this is true." }).verdict).toBe("unsure");
-    // A reason that finds no fault, or one part true and another false, keeps its verdict.
     expect(readMathReview({ verdict: "true", reason: "A plain question; it makes no false claim." }).verdict).toBe("true");
     expect(readMathReview({ verdict: "false", reason: "12 minus 8 is 4 is true, but 4 is not greater than 8." }).verdict).toBe("false");
     expect(readMathReview({ verdict: "true", reason: "all true" })).toEqual(TRUE);
@@ -315,7 +305,6 @@ describe("the retry in Maya's spend and route", () => {
     const rows = store.rows();
     expect(rows).toHaveLength(2);
     expect(rows.every((row) => row.cost === usdToMicros(0.001, ledger.config))).toBe(true);
-    // MAYA_MATH_REVIEW_RETRY_MODEL names another retry model.
     expect(callMathReviewer(env.AI_MODEL, { ...env, MAYA_MATH_REVIEW_RETRY_MODEL: "anthropic/claude-opus-5.5" })!.retry?.id).toBe("anthropic/claude-opus-5.5");
   });
 

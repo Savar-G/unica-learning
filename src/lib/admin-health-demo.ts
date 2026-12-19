@@ -1,6 +1,5 @@
 import type { HealthRow } from "@/lib/admin-health";
 
-// Made-up counts for ?demo=1 in local development, so the page can be seen with every tone (D-099: no sign-in, no family data).
 export function demoHealthRows(now: Date): HealthRow[] {
   const ago = (h: number) => new Date(now.getTime() - h * 3_600_000).toISOString();
   return [

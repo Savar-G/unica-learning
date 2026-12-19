@@ -7,8 +7,6 @@ import { listChildren, readMonthlySummary, readOverview, readWorkbooks } from "@
 import { scheduleFixture } from "@/lib/parent-schedule.test-fixture";
 import { parentViewReader } from "@/lib/parent-view-server";
 
-// The parent view's Supabase reader, through its interface, against a fake PostgREST. It checks what the memory reader
-// cannot: the tables and columns asked for, the parent's filter on secret-key reads, and that a failed read throws.
 vi.mock("server-only", () => ({}));
 vi.mock("@/lib/parent-pin-server", () => ({ pinIsSet: async () => true }));
 
@@ -181,7 +179,6 @@ describe("the Supabase reader of the Workbooks tab (#558)", () => {
 });
 
 describe("the Supabase reader of the Overview (#560)", () => {
-  /** A whole test. The first `rushed` answers are wrong and very fast, which leaves them out of the score (#189). */
   const take = (rushed = 0): Session => {
     let session = createSession({ grade: 3, province: "BC" }, 7);
     let n = 0;
@@ -193,7 +190,6 @@ describe("the Supabase reader of the Overview (#560)", () => {
     }
     return session;
   };
-  /** The report the report job made from a stored score. */
   const modelOf = (placement: Placement) => reportModel(placement, { workReviews: [] });
   const scored = (session: Session, over: Record<string, unknown> = {}, model = modelOf(finish(session))) => ({
     reports: [{ id: "report-1", child_id: CHILD, assessment_id: TEST, assessment: { province: "BC" }, model }],
@@ -223,7 +219,6 @@ describe("the Supabase reader of the Overview (#560)", () => {
         const body = JSON.parse(String(init?.body));
         return Response.json(body.p_action === "revision" ? 0 : []);
       }
-      // A count (HEAD) reads its number from this header; no Maya call in these rows.
       const data = all[url.pathname.replace("/rest/v1/", "")] ?? [];
       const count = url.pathname.endsWith("/workbook_questions") && Array.isArray(data) ? data.length : 0;
       return Response.json(data, { headers: { "content-range": `*/${count}` } });
@@ -254,7 +249,6 @@ describe("the Supabase reader of the Overview (#560)", () => {
     const placement = finish(session);
     expect(placement.pace?.unreliable).toBe(true);
     const rows = { ...scored(session), workbook_delivery_receipts: [{ child_id: CHILD, workbook_id: WORKBOOK, delivered_at: "2026-09-20T18:00:00Z" }] };
-    // The replay adds up: only the report's flag takes the bars away.
     expect(await overviewReader(rows).reader.testResult(TEST)).toEqual({ level: modelOf(placement).level, answers: testAreaAnswers(session), unreliable: true });
     const summary = await readMonthlySummary(overviewReader(rows).reader, CHILD, "2026-10", NOW);
     expect(summary?.level).toMatchObject({ working: placement.workingLevel, unreliable: true });
@@ -262,7 +256,6 @@ describe("the Supabase reader of the Overview (#560)", () => {
   });
   it("a score stored before the rushing rule differs from the replay: the level stays and no bar shows", async () => {
     const session = take(4);
-    // As a test stored before #189: the report counted the rushed answers, and the stored score has no pace.
     const counted = finish({ ...session, answers: session.answers.map((a) => ({ ...a, timeMs: 9_000 })) });
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
     const old = { ...counted, pace: undefined };
@@ -297,8 +290,6 @@ describe("the Supabase reader of the Overview (#560)", () => {
   it("a score stored again after the report was made (a rescore) gives no bars beside the report's older level, in the monthly summary", async () => {
     const session = take();
     const now = finish(session);
-    // The report was made from an earlier score: Kindergarten, with other counts. The stored score and the replay agree
-    // with each other, and not with the report the parent reads.
     const before: Placement = { ...now, workingLevel: 0, confidence: "low", strands: now.strands.map((s) => ({ ...s, correct: 0 })) };
     expect(before.workingLevel).not.toBe(now.workingLevel);
     const rows = { ...scored(session, {}, modelOf(before)), workbook_delivery_receipts: [{ child_id: CHILD, workbook_id: WORKBOOK, delivered_at: "2026-09-20T18:00:00Z" }] };
@@ -307,7 +298,6 @@ describe("the Supabase reader of the Overview (#560)", () => {
     const summary = await readMonthlySummary(overviewReader(rows).reader, CHILD, "2026-10", NOW);
     expect(summary?.level?.working).toBe(0);
     expect(summary?.areas).toEqual([]);
-    // The same rows with the report made from the stored score show the bars.
     const fresh = { ...rows, reports: scored(session).reports };
     expect((await readMonthlySummary(overviewReader(fresh).reader, CHILD, "2026-10", NOW))?.areas.length).toBeGreaterThan(0);
   });
@@ -359,7 +349,6 @@ describe("the Supabase reader of the Overview (#560)", () => {
     expect((await r.reader.learningCards())[0]).toMatchObject({ childId: CHILD, interests: ["space"] });
     await readOverview(r.reader, CHILD, NOW);
     expect(tables(r.session)).toEqual(["card_setups", "children", "parents", "reports", "scan_photos", "workbook_delivery_corrections", "workbook_delivery_receipts", "workbook_pages", "workbook_questions", "workbooks"]);
-    // The Home's skills (shown with the Progress tab off too) read the progress facts with the secret key, for this child only.
     expect(tables(r.admin)).toEqual(["admin_users", "assessments", "child_plan_states", "learner_profiles", "learning_events", "reports", "rpc/scan_marking_command", "skill_state_history", "test_accounts"]);
   });
   it("reads the skill state history with the secret key, filtered on the parent and the child; only three fields leave (#1003)", async () => {
@@ -388,7 +377,6 @@ describe("the Supabase reader of the Overview (#560)", () => {
     expect(asked.get("select")).toBe("skill_standard,mistake,occurred_at,assessment_id,assessment_question_id");
     expect(asked.get("parent_id")).toBe(`eq.${PARENT}`);
     expect(asked.get("child_id")).toBe(`eq.${CHILD}`);
-    // Only a test's answers: a call or a marked page records no reviewed cause.
     expect(asked.get("source")).toBe("eq.assessment");
     expect(asked.get("result")).toBe("eq.wrong");
     expect(asked.get("mistake")).toBe("not.is.null");
@@ -406,9 +394,7 @@ describe("the Supabase reader of the Overview (#560)", () => {
     const event = (id: string, assessment: string, question: string) => ({ id, skill_standard: "3.1", mistake: "O3", occurred_at: "2026-11-03T20:00:00Z", assessment_id: assessment, assessment_question_id: question });
     const r = overviewReader({
       learning_events: [event("a", TEST, "q1"), event("b", TEST, "q2"), event("c", OTHER, "q1"), event("d", UNREPORTED, "q1")],
-      // The reliability note is the report's own: present means the test is unreliable. UNREPORTED has no report.
       reports: [{ assessment_id: TEST, reliability: null }, { assessment_id: OTHER, reliability: { reason: "fast" } }],
-      // q2 of TEST was a rushed wrong answer the placement left out of the score.
       assessments: [{ id: TEST, left_out: ["q2"] }, { id: OTHER, left_out: null }, { id: UNREPORTED, left_out: null }],
     });
     expect(await r.reader.recentMistakes(CHILD, Date.parse("2026-10-20T00:00:00Z"))).toEqual([{ standard: "3.1", cause: "O3", at: "2026-11-03T20:00:00Z" }]);
@@ -495,20 +481,17 @@ describe("the Supabase reader of the Overview (#560)", () => {
 });
 
 describe("the Supabase reader of the monthly summary (#562)", () => {
-  // October 2026 in Toronto: from 04:00 UTC on October 1 to 04:00 UTC on November 1.
   const FROM = Date.parse("2026-10-01T04:00:00Z");
   const TO = Date.parse("2026-11-01T04:00:00Z");
   it("counts the child's ended chats of the month in the database, with the secret key on the parent, and reads no row", async () => {
     const asked: { url: URL; method: string; prefer: string | null }[] = [];
     const counting = createClient<never>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch: async (input, init) => {
       asked.push({ url: new URL(String(input)), method: init?.method ?? "GET", prefer: new Headers(init?.headers).get("prefer") });
-      // A thousand chats in September would fill a page of rows; a count has no page.
       return new Response(null, { status: 200, headers: { "content-range": "*/1" } });
     } } }) as never;
     const session: URL[] = [];
     const own = parentViewReader(client(session), PARENT, counting);
     expect(await own.mayaCalls(CHILD, FROM, TO)).toBe(1);
-    // maya_calls stays closed to parents: the session asks for nothing.
     expect(session).toEqual([]);
     expect(asked).toHaveLength(1);
     const { url, method, prefer } = asked[0];
@@ -542,7 +525,6 @@ describe("the Supabase reader of the Progress tab (#561)", () => {
     } } }) as never;
   }
   const ADMIN_ROWS = {
-    // "pending": finished, with a learner profile, and no report yet.
     assessments: [{ id: TEST, completed_at: FINISHED }, { id: "open", completed_at: null }, { id: "pending", completed_at: FINISHED }],
     learner_profiles: [{ assessment_id: TEST, profile }, { assessment_id: "open", profile }, { assessment_id: "gone", profile }, { assessment_id: "pending", profile }],
     reports: [{ assessment_id: TEST, reliability: null }],

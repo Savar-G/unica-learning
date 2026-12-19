@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { isClearlyRushed } from "@/lib/assessment-v2-attempt/report-reliability";
 import { supabaseAssessmentV2Store } from "@/lib/assessment-v2-attempt/supabase-store";
 import { toJson, type Database } from "@/lib/database";
+import { lowerPlacement } from "@/lib/lower-placement";
 import { monitorProduct } from "@/lib/product-monitoring";
 import { adminClient } from "@/lib/supabase-admin";
 import { readSnapshot } from "@/lib/workbook-v2-bank/snapshot-read";
@@ -16,6 +17,7 @@ import { supabaseV2ChildReader } from "./child-reader";
 import type { ReportPlanningInput } from "./planning";
 import { supabaseReportPlanningStore } from "./planning-store";
 import { readReportRetake } from "./rush-server";
+import { reportTopicLabel } from "./topic-labels";
 import { planWorkbook1, type Workbook1Plan } from "./workbook-plan";
 
 type DB = SupabaseClient<Database>;
@@ -42,6 +44,7 @@ async function currentPreview(db: DB, parentId: string, attemptId: string): Prom
   const result = attempt.result;
   if (attempt.parentId !== parentId || !childId || attempt.status !== "completed" || attempt.reportOnly
     || !result?.start || result.status === "clear") return null;
+  if (await lowerPlacement(db, childId)) return null;
   if (isClearlyRushed(stored)) {
     if (!attempt.rushedSeenAt) return null;
     const retake = await readReportRetake(db, parentId, attemptId);
@@ -91,7 +94,6 @@ async function dispatchPreview(origin: string, id: string) {
   if (response.status !== 202) throw new Error("The report preview runner did not accept the job.");
 }
 
-/** Identify the deployment without forwarding a secret to a request-controlled Host header. */
 function previewOrigin() {
   if (process.env.VERCEL_ENV === "preview" && process.env.VERCEL_URL) return `https://${process.env.VERCEL_URL}`;
   return process.env.NEXT_PUBLIC_SITE_URL || (process.env.VERCEL_ENV === "production" ? "https://unicalearning.com" : null);
@@ -101,11 +103,6 @@ const PREVIEW_RETRY_MS = 15 * 60_000;
 const PREVIEW_LIMIT = 3;
 const PREVIEW_WINDOW_MS = 30 * 24 * 60 * 60_000;
 
-/**
- * Whether a report visit should plan and dispatch a preview: not while a failed set waits out its retry delay, and
- * not for an account at the rolling limit (an attempt that already had a preview never counts again). This mirrors
- * queue_report_workbook_preview so a refused request is not made on every page view.
- */
 export async function previewRequestable(db: DB, parentId: string, attemptId: string, now = Date.now()): Promise<boolean> {
   try {
     const current = await db.from("report_workbook_previews").select("failed_at")
@@ -130,9 +127,6 @@ export async function queueWorkbookPreview(parentId: string, attemptId: string) 
     if (!context) return;
     const user = await db.auth.admin.getUserById(parentId);
     if (user.error || !user.data.user?.email_confirmed_at) return;
-    // A valid stored plan always wins: it is the plan the report shows and the parent's start. Plan only when it is
-    // missing or unusable. A newer snapshot leaves the stored plan alone, and no preview is built for a plan the report
-    // does not show.
     const saved = await context.store.planOnce(context.input, async () => context.plan);
     if (saved.status !== "ready" || canonicalJson(saved.plan) !== canonicalJson(context.plan)) return;
     const { data, error } = await db.rpc("queue_report_workbook_preview", {
@@ -195,8 +189,8 @@ export async function workbookPreviewFor(db: DB, parentId: string, attemptId: st
       .not("images", "is", null).is("superseded_at", null).is("failed_at", null).maybeSingle();
     if (error) throw error;
     if (!data) return null;
-    return context.plan.topics.map(({ title }, index) => ({
-      title, href: `/api/account/report-preview/${data.id}/${index}`,
+    return context.plan.topics.map(({ code, title }, index) => ({
+      title: reportTopicLabel(code, title), href: `/api/account/report-preview/${data.id}/${index}`,
     }));
   } catch {
     monitorProduct("report_preview_failed");

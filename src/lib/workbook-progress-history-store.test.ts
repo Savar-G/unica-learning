@@ -48,8 +48,6 @@ function setup(options: { cap?: number; hook?: (c: Call, rows: Row[], count: num
 }
 
 describe("read-only typed Supabase history store with synthetic fetch", () => {
-  // Falsifiers: any service/image/Storage access, wrong filters, offset, truncated success, missing count,
-  // or loss of the old written answer at the public planner boundary.
   it("accepts equal manifests with different object key order through the actual client", async () => {
     const f = setup({ cap: 37 });
     const before = await previewNextWorkbookPlanFromHistory(f.store, f.input, f.planning);

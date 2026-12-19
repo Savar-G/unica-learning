@@ -1,15 +1,13 @@
 import { familyPlanWords as w } from "@/lib/family-plan-words";
 import { BOOKING_URL, safeBookingUrl, SUPPORT_EMAIL } from "@/lib/contact";
-import { emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
+import { emailButtonLinkHtml, emailDocument, emailFooterText, emailSignatureText } from "@/lib/email-brand";
 import { PLAN_REMINDER_PARENT } from "@/lib/plan-reminder";
 import { cad } from "@/lib/site";
-import { DISPATCH_PREVIEW, GETTING_STARTED_HABITS, NEXT_WORKBOOK, walkthroughUrl } from "@/lib/getting-started";
+import { GETTING_STARTED_HABITS, NEXT_WORKBOOK } from "@/lib/getting-started";
 import { GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL } from "@/lib/getting-started-video";
-import { workbookDelayNotice } from "@/lib/workbook-delay";
+import { parentNoticeEmail, type ParentNoticeEmail } from "@/lib/parent-notice-email";
 
-/** The emails an admin previews and sends from the card's panel. */
 export type WorkbookNoticeKind = "welcome" | "ready" | "dispatch";
-/** Every kind in the send ledger: plan_start goes out when the free month starts, not from the panel. */
 export type WorkbookEmailKind = WorkbookNoticeKind | "plan_start";
 export type WorkbookEmailStatus = "pending" | "sending" | "sent" | "failed" | "unknown" | "skipped";
 export type WorkbookDelivery = { method: "hand" } | { method: "mail"; carrier: string; trackingNumber: string; trackingUrl: string };
@@ -28,7 +26,6 @@ export interface WorkbookEmailRecord {
 
 const clean = (v: unknown, max: number) => typeof v === "string" && v.trim().length <= max && !/[\x00-\x1f\x7f]/.test(v) ? v.trim() : null;
 
-/** A mail dispatch needs tracking. Hand delivery never carries stale mail details. */
 export function workbookDelivery(value: unknown): WorkbookDelivery | null {
   if (!value || typeof value !== "object") return null;
   const d = value as Record<string, unknown>;
@@ -46,20 +43,18 @@ export function workbookDelivery(value: unknown): WorkbookDelivery | null {
   return { method: "mail", carrier, trackingNumber, trackingUrl };
 }
 
-/** An abandoned send can have reached the provider. It never becomes retryable. */
 export function shownWorkbookEmailStatus(r: Pick<WorkbookEmailRecord, "status" | "claimed_at">, now: number): WorkbookEmailStatus {
   return r.status === "sending" && r.claimed_at && now - Date.parse(r.claimed_at) >= 10 * 60_000 ? "unknown" : r.status;
 }
 
 const ENTITY: Record<string, string> = { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" };
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ENTITY[c]);
-/** Only code-owned account routes become links. Visible approved words remain unchanged. */
 const paragraphHtml = (s: string) => esc(s).replace(/https:\/\/unicalearning\.com\/account(?:\/(?:schedule|scan|feedback|plan))?(?=[.,\s]|$)/g,
   (url) => `<a href="${url}" style="color:#0c0c0e">${url}</a>`).replaceAll("\n", "<br>");
 
 function onboardingParagraph(s: string, video: string, booking = ""): string {
   if (s === `${GETTING_STARTED_VIDEO_LABEL}: ${GETTING_STARTED_VIDEO_URL}`) {
-    return `<a href="${GETTING_STARTED_VIDEO_URL}" style="display:inline-block;padding:14px 20px;border-radius:6px;background:#0c0c0e;color:#ffffff;font-weight:600;text-decoration:none">${GETTING_STARTED_VIDEO_LABEL}</a>`;
+    return emailButtonLinkHtml(GETTING_STARTED_VIDEO_LABEL, GETTING_STARTED_VIDEO_URL);
   }
   if (video && s === `Watch the 3-minute walkthrough: ${video}`) {
     return `<a href="${esc(video)}" style="color:#0c0c0e">Watch the 3-minute walkthrough</a>`;
@@ -70,51 +65,68 @@ function onboardingParagraph(s: string, video: string, booking = ""): string {
   return paragraphHtml(s);
 }
 
-/** `delay`: the welcome gives the #1247 notice in place of "5 to 7 days" (src/lib/workbook-delay.ts); left out, the switch decides. */
-export function workbookEmail(p: { parentName: string; childName: string; kind: WorkbookNoticeKind; workbookNumber: number; delivery: WorkbookDelivery | null; walkthrough?: string; delay?: boolean }) {
-  const welcome = p.kind === "welcome";
-  const ready = p.kind === "ready";
-  const delivery = workbookDelivery(p.delivery);
-  const video = p.kind === "dispatch" ? walkthroughUrl(p.walkthrough) : "";
-  if (!welcome && (!Number.isInteger(p.workbookNumber) || p.workbookNumber < 1 || p.workbookNumber > 10000 || (!ready && !delivery))) throw Error("Invalid workbook notice");
-  const subject = welcome ? "Your first workbook with Unica Learning" : `${p.childName}'s workbook is ${ready ? "ready" : "on its way"}`;
-  const paragraphs = welcome ? [
-    `Hi ${p.parentName},`,
-    `Thank you for choosing Unica Learning for ${p.childName}. We are preparing your first workbook.`,
-    workbookDelayNotice(p.delay) ?? "Please allow 5 to 7 days for us to prepare your first workbook.",
-    "We will email you again when it is on its way. If we send it by mail, that email will include tracking details. For local hand delivery, we will contact you to arrange it.",
-    `Nothing was charged when you added your card. ${w.freeMonth} ${w.insideWindow} ${w.afterWindow}`,
-    "You have nothing to do right now.",
-    `If anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
-  ] : ready ? [
-    `Hi ${p.parentName},`,
-    "Your workbook is ready and will be shipped soon. You have nothing to do right now. We will email you again when it is on its way.",
-    `If anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
-  ] : [
-    `Hi ${p.parentName},`,
-    `${p.childName}'s workbook ${p.workbookNumber} is on its way${delivery?.method === "hand" ? " by hand delivery" : ""}.`,
-    ...(video ? [`Watch the 3-minute walkthrough: ${video}`] : []),
-    ...(delivery?.method === "mail" ? [`Carrier: ${delivery.carrier}\nTracking number: ${delivery.trackingNumber}`,
-      ...(delivery.trackingUrl ? [`Track your workbook: ${delivery.trackingUrl}`] : [])] : []),
-    DISPATCH_PREVIEW,
-    `If anything does not work, or if you have feedback, email ${SUPPORT_EMAIL} or use https://unicalearning.com/account/feedback.`,
-  ];
-  const footer = { why: "You received this email about your Unica Learning program." };
-  // The founders sign the welcome (D-225); the team signs the dispatch notices.
-  const signer = welcome ? "founders" as const : "team" as const;
-  const text = [...paragraphs, emailSignatureText(undefined, signer), emailFooterText({ ...footer, signer })].join("\n\n");
-  const body = `<tr><td style="padding:0 24px">${paragraphs.map((s) => `<p style="margin:0 0 16px">${onboardingParagraph(s, video)}</p>`).join("")}${p.kind === "dispatch" && delivery?.method === "mail" && delivery.trackingUrl
-    ? `<p><a href="${esc(delivery.trackingUrl)}" style="color:#0c0c0e">Track your workbook</a></p>` : ""}</td></tr>`;
-  return { subject, text, html: emailDocument({ title: subject, preview: welcome || ready ? "We will email you when your workbook is on its way." : "Your workbook delivery details.", body, footer: { ...footer, signer } }) };
+export type WelcomeTerms =
+  | { kind: "free_month" }
+  | { kind: "paid"; currency: "CAD" | "USD"; firstCents: number; monthlyCents: number; stMatthews?: boolean };
+
+export const OLD_OFFER_TERMS: WelcomeTerms = { kind: "free_month" };
+
+const ACCOUNT_URL = "https://unicalearning.com/account";
+const money = (cents: number, currency: string) => `${currency} ${cad(cents / 100)}`;
+const validCents = (n: number) => Number.isSafeInteger(n) && n > 0 && n <= 1_000_000;
+
+function welcomeBilling(terms: WelcomeTerms): string {
+  if (terms.kind === "free_month") return `Nothing was charged when you added your card. ${w.freeMonth}`;
+  if (!validCents(terms.firstCents) || !validCents(terms.monthlyCents) || (terms.currency !== "CAD" && terms.currency !== "USD")) throw Error("Invalid welcome terms");
+  return `Your card is saved. You weren't charged when you added it. Your first payment is ${money(terms.firstCents, terms.currency)}, charged when we confirm your first workbook has arrived. After that, it's ${money(terms.monthlyCents, terms.currency)} a month.${terms.stMatthews ? " Your first payment includes your 50% St. Matthew's discount." : ""}`;
 }
 
-/**
- * The confirmation when a family's free month starts (card network rules: price, billing terms and how to cancel, sent
- * at enrolment). `firstCharge` is already formatted in the family's time zone. `marking`: automatic marking is open for this
- * child when the email is made (src/lib/scan-marking-access.ts). Without it, step 3 promises no marks and no "Explain this
- * problem", and says the marks come later, as the scan page does. `explain`: "Explain this problem" can give an explanation
- * (explanationAvailable); without it, step 3 keeps the marks and drops its Explain sentence.
- */
+export function workbookEmail(p: { parentName: string | null; childName: string; kind: WorkbookNoticeKind; workbookNumber: number; delivery: WorkbookDelivery | null; terms?: WelcomeTerms }): ParentNoticeEmail {
+  const ready = p.kind === "ready";
+  const delivery = workbookDelivery(p.delivery);
+  const child = p.childName;
+  const why = "You received this email about your Unica Learning program.";
+  if (p.kind === "welcome") {
+    return parentNoticeEmail({
+      subject: "Your first workbook with Unica Learning",
+      preview: `We'll email you when ${child}'s workbook is on its way.`,
+      parentName: p.parentName,
+      paragraphs: [
+        `Thank you for choosing Unica Learning for ${child}. We're preparing ${child}'s first workbook, and we'll email you again when it's on its way.`,
+        welcomeBilling(p.terms ?? OLD_OFFER_TERMS),
+      ],
+      action: { label: "See your plan", url: `${ACCOUNT_URL}/plan` },
+      why,
+    });
+  }
+  if (!Number.isInteger(p.workbookNumber) || p.workbookNumber < 1 || p.workbookNumber > 10000 || (!ready && !delivery)) throw Error("Invalid workbook notice");
+  if (ready) {
+    return parentNoticeEmail({
+      subject: `${child}'s workbook is ready`,
+      preview: "We'll email you when it's on its way.",
+      parentName: p.parentName,
+      paragraphs: [`${child}'s workbook is ready and will ship soon. We'll email you again when it's on its way.`],
+      action: { label: "Open your account", url: ACCOUNT_URL },
+      why,
+    });
+  }
+  const mail = delivery?.method === "mail" ? delivery : null;
+  return parentNoticeEmail({
+    subject: `${child}'s workbook is on its way`,
+    preview: "Your workbook delivery details.",
+    parentName: p.parentName,
+    paragraphs: [
+      mail
+        ? `${child}'s Workbook ${p.workbookNumber} is on its way by ${mail.carrier}. Your tracking number is ${mail.trackingNumber}.`
+        : `${child}'s Workbook ${p.workbookNumber} is on its way by hand delivery.`,
+      `When it arrives, follow the schedule on page 2. Scan ${child}'s finished pages in your account after each day, and we'll use them to plan the next workbook.`,
+    ],
+    action: mail?.trackingUrl ? { label: "Track the workbook", url: mail.trackingUrl } : { label: "Open Scan pages", url: `${ACCOUNT_URL}/scan` },
+    why,
+  });
+}
+
+// External (Card network rules): free-trial enrollment requires disclosing recurring price, billing terms, and cancellation steps.
 export function planStartEmail(p: { parentName: string; childName: string; grade: number; price: number; firstCharge: string; marking: boolean; explain: boolean; sharedWindow?: boolean; free?: boolean; reminder?: boolean }) {
   const video = GETTING_STARTED_VIDEO_URL;
   const booking = safeBookingUrl(BOOKING_URL);

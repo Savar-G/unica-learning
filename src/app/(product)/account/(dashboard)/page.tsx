@@ -10,6 +10,7 @@ import { gradeLabel } from "@/lib/assessment/grades";
 import type { StartState } from "@/lib/assessment";
 import { stateFor } from "@/lib/test-attempt";
 import { parentStartStates } from "@/lib/test-attempt-server";
+import { accountTestStates, prefetchV2ChildAttempts } from "@/lib/assessment-v2-attempt/account-state-server";
 import { parentId, sessionClient } from "@/lib/supabase-auth";
 import { isPhone } from "@/lib/account-server";
 import { reportPath } from "@/lib/report-view";
@@ -43,61 +44,62 @@ export const metadata = pageMetadata({
   index: false,
 });
 
-// The parent's children, read with their own session, so row-level security returns only their rows.
-// On a phone the test cannot start: the child takes it on a laptop or tablet, and the parent emails themselves a
-// one-time sign-in link for that device (D-082, #63). A parent new from Google has no row yet and finishes first.
 export default async function Account({ searchParams }: PageProps<"/account">) {
   const db = await sessionClient();
   const parentUser = await parentId(db);
   const query = await searchParams;
-  // A link to one child's Overview (the monthly email, #563) comes back to that child after sign-in.
   if (!parentUser) redirect(signInPath(typeof query.child === "string" ? query.child : null));
-  // The dashboard (#551), for the families its switch opens to. A child whose stage opens on the report goes there (#552).
-  const dashboard = await parentDashboard();
   const addressed = typeof query.child === "string" ? query.child : null;
-  const opening = dashboard && pickChild(dashboard.children, addressed, dashboard.remembered);
-  const report = opening && openingPath(opening, query);
-  if (report) redirect(report);
-  const [{ data: parent }, { data: kids }, states, { data: reports }, { data: cards }] = await Promise.all([
-    db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
+  const [dashboard, { data: kids }, v1States, { data: reports }, v2Prefetched] = await Promise.all([
+    parentDashboard(),
     db.from("children").select(`id, created_at, first_name, grade, province, country, subdivision, ${LEARNING_COLUMNS}`).order("created_at").order("id"),
-    // Start, continue, start again after 24 hours, or wait 30 days after a completed test (#72).
     parentStartStates(parentUser),
-    // Reports (#65), oldest first, each with the time its test finished.
     db.from("reports").select("id, child_id, adaptive_version:model->level->adaptiveVersion, assessment:assessments(completed_at)").order("created_at"),
-    // A saved card opens the plan page, where the parent can see or cancel the plan.
-    db.from("card_setups").select("card_saved_at"),
+    prefetchV2ChildAttempts(parentUser),
+  ]);
+  const opening = dashboard && pickChild(dashboard.children, addressed, dashboard.remembered);
+  const { states, v2Reports } = await accountTestStates(parentUser, (kids ?? []).map((c) => c.id), v1States, undefined, v2Prefetched);
+  const testReport = new Map((reports ?? []).map((r) => [`${r.child_id}@${Date.parse(r.assessment?.completed_at ?? "")}`, reportPath(r.id)]));
+  for (const [id, v2] of v2Reports) testReport.set(`${id}@${v2.completedAt}`, v2.path);
+  const newestV1 = new Map((reports ?? []).map((r) => [r.child_id, { path: reportPath(r.id), at: Date.parse(r.assessment?.completed_at ?? "") }]));
+  const report = opening && openingPath(opening, query, {
+    state: stateFor(states, opening.id),
+    report: v2Reports.get(opening.id),
+    v1CompletedAt: newestV1.get(opening.id)?.at,
+  });
+  if (report) redirect(report);
+  const [{ data: parent }, { data: cards }] = await Promise.all([
+    db.from("parents").select("name, email, postal, time_zone").maybeSingle(),
+    dashboard ? { data: null } : db.from("card_setups").select("card_saved_at"),
   ]);
   if (!parent) redirect("/account/finish");
-  // While a child waits for the next test, the link opens the report of the test just done (none while it is built).
-  // In every other state it opens the child's newest report.
-  const testReport = new Map((reports ?? []).map((r) => [`${r.child_id}@${Date.parse(r.assessment?.completed_at ?? "")}`, reportPath(r.id)]));
-  const newestReport = new Map((reports ?? []).map((r) => [r.child_id, reportPath(r.id)]));
-  const reportFor = (id: string, state: StartState) => (state.kind === "wait" ? testReport.get(`${id}@${state.completedAt}`) : newestReport.get(id));
-  // #771: with no report an hour after the test, the line under the button says it is late.
+  const newestReport = (id: string) => {
+    const v1 = newestV1.get(id);
+    const v2 = v2Reports.get(id);
+    return v2 && !(v1 && v1.at >= v2.completedAt) ? v2.path : v1?.path;
+  };
+  const reportFor = (id: string, state: StartState) => (state.kind === "wait" ? testReport.get(`${id}@${state.completedAt}`) : newestReport(id));
   const lateFor = (id: string, state: StartState) => reportLateNow(state, reportFor(id, state));
   const phone = isPhone(await headers());
   const { sent, password, existing, pin, desk } = query;
 
   const children = kids ?? [];
   const timeZone = familyZone({ timeZone: parent.time_zone, postal: parent.postal, ...oldestChildRegion(children) });
-  // Parent home (#301): each child's current workbook (the newest shipped one) and the desk, which needs the PIN.
-  // D-293: show only existing gated chat usage and saved notes. Voice follows later.
-  // `accountTab`: Parent home's Add child links its note to the Account tab only for a family that tab opens to.
-  const [current, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab] = await Promise.all([
-    currentWorkbooks(db, children.map((c) => c.id)), pinIsSet(parentUser),
+  const booksAndProgress = currentWorkbooks(db, children.map((c) => c.id)).then(async (current) => {
+    const homeReports = (reports ?? []).filter(r =>
+      (!dashboard || !opening || r.child_id === opening.id) && (!current.has(r.child_id) || r.adaptive_version === 2),
+    );
+    const progress = await homeProgress(db, parentUser, homeReports, new Set(current.keys()));
+    return { current, progress };
+  });
+  const [{ current, progress }, pinSet, chats, scansEnabled, notes, noticeDue, planClosed, sheetHelp, accountTab, overview] = await Promise.all([
+    booksAndProgress, dashboard ? dashboard.pinSet : pinIsSet(parentUser),
     parentChatUsage(db, parentUser, children, timeZone), scanPagesAccess(parentUser), latestParentMayaNotes(db, parentUser, children.map((c) => c.id)), mayaNoticeDueForFamily(parentUser, children), closedNoteFor(parentUser, !!dashboard), parentSheetHelp(parentUser, opening?.id),
     !!dashboard || planManagementAccess(parentUser),
+    dashboard ? dashboardOverview(dashboard, addressed) : null,
   ]);
-  // Parent home shows the newest report for the child in view. After a workbook has shipped, only v2 placement copy applies.
-  const homeReports = (reports ?? []).filter(r =>
-    (!dashboard || !opening || r.child_id === opening.id) && (!current.has(r.child_id) || r.adaptive_version === 2),
-  );
-  const progress = await homeProgress(db, parentUser, homeReports, new Set(current.keys()));
   const sheetHelpCards = sheetHelp.map(notice => <SheetHelpNotice key={notice.id} notice={notice} />);
-  // Everyone else gets today's Parent home below.
   if (dashboard) {
-    const overview = await dashboardOverview(dashboard, addressed);
     const facts = { dashboard, overview, kids: children, phone, sent: sent === "1", timeZone, states, reportFor, lateFor, current, chats, notes, scansEnabled, noticeDue, progress };
     return <ParentDashboardHome {...facts} addressChild={addressed} alerts={{ password: password === "1", pin: pin === "1", deskError: desk === "error", existing: existing === "1" }} parentEmail={parent.email}
       note={<>{planClosed && <PlanClosedNote closed={planClosed.closed} dashboardOpen={planClosed.dashboardOpen} on="home" />}{sheetHelpCards}</>} />;
@@ -129,7 +131,6 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
                 {c.interests?.length ? `How ${c.first_name} learns: change answers` : INTEREST_QUESTION}
               </Link>
             </span>
-            {/* Inside the 30 days after a test there is nothing to open on the laptop: the phone shows the date too (#72). */}
             {phone && stateFor(states, c.id).kind !== "wait"
               ? <SendLink childId={c.id} name={c.first_name} sent={sent === "1" && i === 0} />
               : <StartTest childId={c.id} name={c.first_name} state={stateFor(states, c.id)} when={startWhen(stateFor(states, c.id), timeZone)} report={reportFor(c.id, stateFor(states, c.id))} late={lateFor(c.id, stateFor(states, c.id))} />}
@@ -150,7 +151,6 @@ export default async function Account({ searchParams }: PageProps<"/account">) {
   );
 }
 
-/** Each child's newest shipped workbook. Read with the parent's session: row-level security gives only shipped ones. */
 async function currentWorkbooks(db: Awaited<ReturnType<typeof sessionClient>>, childIds: string[]): Promise<Map<string, WorkbookSummary>> {
   const store = workbookStore(db);
   try {

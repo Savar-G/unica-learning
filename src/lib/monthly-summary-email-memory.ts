@@ -4,13 +4,6 @@ import type { DueMonthly, MonthlyChild, MonthlyLogEntry, MonthlyParent, MonthlyS
 import type { DeliveryCorrectionRecord, DeliveryRecord } from "@/lib/parent-view";
 import { MAX_SEND_ATTEMPTS } from "@/lib/reminders";
 
-// The monthly summary email's store (src/lib/monthly-summary-email.ts, #563) in memory, for tests. It keeps the database's
-// rules (migration monthly_summary_email): one monthly_summary row per parent per month, so a second claim is refused; a
-// retry takes a failed row back only once and only before MAX_SEND_ATTEMPTS; refused marks the row failed, unknown keeps
-// it claimed; release gives a claim back uncounted (a first claim's row goes, a retry's row is failed again at its old
-// count). `unsubscribe(token)` does what the unsubscribe link does (src/lib/reminder-store.ts): the token of this
-// email turns off only this email. `logOther` adds another email's unsubscribe, which load leaves out, as the real one does.
-
 type Row = Omit<MonthlyLogEntry, "kind"> & { kind: MonthlyLogEntry["kind"] | "unsubscribe" | "maya_unsubscribe"; hash: string | null; emailId: string | null; error: string | null };
 
 export function memoryMonthlyStore(data: { parents: MonthlyParent[]; children: MonthlyChild[]; deliveries: DeliveryRecord[]; corrections: DeliveryCorrectionRecord[] }): MonthlyStore & {

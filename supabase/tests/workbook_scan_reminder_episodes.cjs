@@ -1,4 +1,3 @@
-// Disposable real PostgreSQL only. No environment URL, hosted service, credentials or external transport.
 const { Client } = require('pg');
 const { readFileSync, mkdtempSync, rmSync } = require('node:fs');
 const { execFileSync } = require('node:child_process');
@@ -38,7 +37,6 @@ const revision = '0123456789abcdef0123456789ab';
 const hash = () => createHash('sha256').update(randomUUID()).digest('hex');
 const clockVersion = 'scanInactivityCandidate:597c04c1;node=' + process.version + ';tz=' + process.versions.tz;
 function bundle(contents) {
-  // server-only is a deployment guard. Removing that import in this in-memory bundle does not replace module code.
   const output = buildSync({ stdin: { contents, resolveDir: root }, bundle: true, platform: 'node', format: 'cjs', write: false,
     alias: { 'server-only': path.join(root, 'supabase/tests/workbook_scan_reminder_episodes_empty.cjs') },
     tsconfig: path.join(root, 'tsconfig.json') }).outputFiles[0].text;
@@ -82,7 +80,6 @@ const { scanInactivityCandidate, familyZone, deliveryDeadlines, deliveryLocalTim
     '20261011_add_email_log.sql', '20261015_add_start_followup_reminder.sql', '20261101_add_maya_daily_email.sql',
     '20261102014354_add_maya_weekly_email.sql', '20261105_monthly_summary_email.sql', '20261015_add_email_copies.sql',
     '20261015_add_email_events.sql']) await db.query(sql(file));
-  // The call coverage RPC is outside scope. Only its actual schema column is needed by the unchanged copy scope code.
   await db.query('alter table public.email_log add column call_ids uuid[]');
   for (const file of ['20261104_add_child_plan_states.sql', '20261105_child_plan_state_latest_read.sql',
     '20261105_child_plan_state_read_order.sql', '20261105_child_delete_email_copies.sql', '20261105_child_email_scope.sql']) await db.query(sql(file));
@@ -210,8 +207,6 @@ const { scanInactivityCandidate, familyZone, deliveryDeadlines, deliveryLocalTim
   }
   async function terminal(x) { await marking('finish', x); await rpc(service, 'change_scan_photo', [x.p, x.photo, 'delete']); }
   async function historicalReceiptTime(x, at) {
-    // Fixture clock input only. Admission first runs through real photo/calibration hooks.
-    // Only the disposable owner ages that admitted receipt. Public roles cannot perform this write.
     await db.query('alter table workbook_scan_receipts disable trigger immutable_scan_fact');
     try { await db.query('update workbook_scan_receipts set accepted_at=$2 where photo_revision=$1',[x.photo,at]); }
     finally { await db.query('alter table workbook_scan_receipts enable trigger immutable_scan_fact'); }
@@ -226,7 +221,6 @@ const { scanInactivityCandidate, familyZone, deliveryDeadlines, deliveryLocalTim
     throw Error('Missing explicit lock barrier');
   }
 
-  // TESTS
   await test('schema', 'all pre-existing function bodies, ACLs and unexpanded email checks remain identical', async () => {
     for (const row of before) {
       const current = (await db.query('select pg_get_functiondef($1::regprocedure) definition,proacl from pg_proc where oid=$1::regprocedure', [row.name])).rows[0];
@@ -240,7 +234,6 @@ const { scanInactivityCandidate, familyZone, deliveryDeadlines, deliveryLocalTim
     for (const limit of [null, 0, -1, 101]) await assert.rejects(() => rpc(service, 'list_workbook_scan_recovery_books', ['unseeded', limit, null]), /invalid_scan_recovery_batch/);
     await assert.rejects(() => rpc(service, 'list_workbook_scan_recovery_books', ['other', 10, null]), /invalid_scan_recovery_batch/);
     const books = [];
-    // These are pre-migration delivery fixtures: disable only the new delivery recheck while production confirmation runs.
     await db.query('alter table workbook_delivery_receipts disable trigger recheck_scan_delivery');
     try { for (let i = 0; i < 103; i++) books.push(await book({ delivered: await dateBefore(5) })); }
     finally { await db.query('alter table workbook_delivery_receipts enable trigger recheck_scan_delivery'); }
@@ -329,7 +322,6 @@ const { scanInactivityCandidate, familyZone, deliveryDeadlines, deliveryLocalTim
     const rejected=await photo(f,1,service,{save:false});await rpc(service,'change_scan_photo',[f.p,rejected.photo,'reject']);
     assert.equal((await propose(f)).episode.id,original.id);
     const retake=await photo(f);await pendingMark(retake);
-    // Ensure separate millisecond scan instants without inventing an expected calendar.
     await db.query('select pg_sleep(0.003)');await applyMark(retake,base,true);
     const resolved=(await propose(f)).episode;assert.notEqual(resolved.id,original.id);
     assert.equal(resolved.activity_receipt_id,(await db.query('select id from workbook_scan_receipts where photo_revision=$1',[retake.photo])).rows[0].id);
@@ -506,7 +498,6 @@ const { scanInactivityCandidate, familyZone, deliveryDeadlines, deliveryLocalTim
     assert.deepEqual((await due(f)).episode_ids,[]);await db.query('update child_plan_controls set cancelled=false where child_id=$1',[f.c]);
     const op=(await db.query("insert into plan_control_operations(parent_id,child_id,kind,state) values($1,$2,'pause','open') returning id",[f.p,f.c])).rows[0].id;
     assert.deepEqual((await due(f)).episode_ids,[]);await db.query("update plan_control_operations set state='applied' where id=$1",[op]);assert.deepEqual((await due(f)).episode_ids,[]);
-    // These are the stored fields the unchanged record_paid_restart hook sets. No provider/start action is run.
     await db.query('update plan_control_operations set mailing_retired_at=clock_timestamp() where id=$1',[op]);assert.equal((await due(f)).episode_ids.length,1);
     const card=(await db.query("insert into card_setups(parent_id,child_id,stripe_customer_id,card_saved_at) values($1,$2,'synthetic',clock_timestamp()) returning id",[f.p,f.c])).rows[0].id;
     await db.query("insert into plan_starts(card_setup_id,state) values($1,'open')",[card]);assert.deepEqual((await due(f)).episode_ids,[]);

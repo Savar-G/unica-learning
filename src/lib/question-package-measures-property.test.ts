@@ -12,12 +12,6 @@ import {
   type Unit,
 } from "@/lib/question-package";
 
-// Property checks (#307): many generated problems of each measure, money, time and algebra kind. For each one, an
-// independent computation here gives the exact answer; every equality said in the step words is read back with its
-// units and checked exactly (the #344 review: a step states only true equalities); a package built from the steps is
-// checked, and the same package with a wrong answer or a changed step fails.
-
-/** A seeded generator, so a failure always comes back the same. */
 function generator(seed: number) {
   let s = seed >>> 0;
   const next = () => {
@@ -31,8 +25,6 @@ function generator(seed: number) {
   return { int, pick: <T,>(xs: readonly T[]) => xs[int(0, xs.length - 1)] };
 }
 type Gen = ReturnType<typeof generator>;
-
-// ---------- Exact numbers and units, independent of the module ----------
 
 type Q = [bigint, bigint];
 const big = BigInt;
@@ -55,7 +47,6 @@ const mul = (a: Q, b: Q) => q(a[0] * b[0], a[1] * b[1]);
 const div = (a: Q, b: Q) => q(a[0] * b[1], a[1] * b[0]);
 const same = (a: Q, b: Q) => a[0] * b[1] === b[0] * a[1];
 
-/** Each unit's measure and size in the smallest unit, written out here from the SI and the Canadian dollar. */
 const UNIT_SIZE: Record<Unit, [string, number]> = {
   mm: ["length", 1], cm: ["length", 10], m: ["length", 1000], km: ["length", 1000000],
   mg: ["mass", 1], g: ["mass", 1000], kg: ["mass", 1000000], mL: ["capacity", 1], L: ["capacity", 1000],
@@ -63,7 +54,6 @@ const UNIT_SIZE: Record<Unit, [string, number]> = {
 };
 const UNITS_OF: Record<string, Unit[]> = { length: ["mm", "cm", "m", "km"], mass: ["mg", "g", "kg"], capacity: ["mL", "L"], time: ["s", "min", "h"], money: ["¢", "$"] };
 
-/** A measured value: a measure (null for a plain number) and its size in the measure's smallest unit. */
 interface Measured {
   dim: string | null;
   size: Q;
@@ -71,7 +61,6 @@ interface Measured {
 const amount = (value: Q, unit: Unit): Measured => ({ dim: UNIT_SIZE[unit][0], size: mul(value, q(big(UNIT_SIZE[unit][1]), big(1))) });
 const minutesOf = (t: ClockTime) => (t.period === null ? t.hours : (t.hours % 12) + (t.period === "p.m." ? 12 : 0)) * 60 + t.minutes;
 
-/** An answer value as a measured value, or a clock time in minutes after midnight. */
 function measured(v: AnswerValue): Measured {
   switch (v.type) {
     case "number":
@@ -87,8 +76,6 @@ function measured(v: AnswerValue): Measured {
   }
 }
 const sameMeasured = (a: Measured, b: Measured) => a.dim === b.dim && same(a.size, b.size);
-
-// ---------- Reading the equalities in the words ----------
 
 type Token = { k: "value"; v: Measured } | { k: "unknown"; coefficient: Q; name: string } | { k: "sign"; s: string } | { k: "(" | ")" | "=" } | { k: "break" };
 
@@ -124,7 +111,6 @@ function tokens(sentence: string): Token[] {
   return out;
 }
 
-/** The value of a side: brackets, then × and ÷, then + and −; amounts written side by side add up ("1 h 30 min"). */
 function sideValue(side: Token[], unknowns: Map<string, Q>): Measured {
   let i = 0;
   const primary = (): Measured => {
@@ -148,7 +134,6 @@ function sideValue(side: Token[], unknowns: Map<string, Q>): Measured {
   };
   const product = (): Measured => {
     let v = primary();
-    // A sign × or ÷, or a product written without × ("2(x + 3)").
     for (let t = side[i]; (t?.k === "sign" && (t.s === "×" || t.s === "÷")) || t?.k === "(" || t?.k === "unknown"; t = side[i]) {
       if (t.k === "sign") i++;
       const r = primary();
@@ -172,7 +157,6 @@ function sideValue(side: Token[], unknowns: Map<string, Q>): Measured {
   return v;
 }
 
-/** Every equality chain in a sentence ("45 min + 45 min = 1 h 30 min"), checked exactly; the count checked. */
 function checkEqualities(sentence: string, unknowns: Map<string, Q>): number {
   const all = tokens(sentence);
   let checked = 0;
@@ -183,7 +167,6 @@ function checkEqualities(sentence: string, unknowns: Map<string, Q>): number {
     if (run.some((t) => t.k === "=")) {
       const sides: Token[][] = [[]];
       for (const t of run) if (t.k === "=") sides.push([]); else sides[sides.length - 1].push(t);
-      // A run starts or ends at a word; the sides next to the "=" are the equality's.
       const values = sides.map((s) => {
         try {
           return sideValue(s, unknowns);
@@ -201,8 +184,6 @@ function checkEqualities(sentence: string, unknowns: Map<string, Q>): number {
   return checked;
 }
 
-// ---------- Generated problems ----------
-
 const qty = (value: number, unit: Unit): AnswerValue & { type: "quantity" } => ({ type: "quantity", value, unit });
 const decimal = (g: Gen, max: number, places: number) => Number((g.int(0, max * 10 ** places) / 10 ** places).toFixed(places));
 const placesFor = (unit: Unit) => (unit === "¢" ? 0 : unit === "$" ? 2 : 3);
@@ -213,7 +194,6 @@ const clock = (g: Gen, twelveHour: boolean): ClockTime => {
   return twelveHour ? { type: "time", hours: h % 12 || 12, minutes: min, period: h < 12 ? "a.m." : "p.m." } : { type: "time", hours: h, minutes: min, period: null };
 };
 
-/** An expression tree written here, with its value worked here, for the evaluate kind. */
 type Tree = { n: Q } | { name: string } | { sign: string; left: Tree; right: Tree };
 const treeText = (t: Tree, first: boolean, parentSign: string | null, right: boolean): string => {
   if ("n" in t) return t.n[0] < big(0) ? (first ? `−${absBig(t.n[0])}` : `(−${absBig(t.n[0])})`) : String(t.n[0]);
@@ -240,12 +220,10 @@ function tree(g: Gen, depth: number, names: string[]): Tree {
 
 interface Case {
   make(g: Gen): Operation;
-  /** The exact answer, worked here. */
   oracle(op: Operation): AnswerValue | Measured;
   easier: Operation;
 }
 
-/** An end time before the start time is the next day. */
 const elapsedOracle = (op: Extract<Operation, { kind: "elapsed-time" }>): Measured => amount(q(big((minutesOf(op.operands[1]) - minutesOf(op.operands[0]) + 1440) % 1440), big(1)), "min");
 
 const CASES: Record<string, Case> = {
@@ -369,7 +347,6 @@ const CASES: Record<string, Case> = {
         const d = value[1];
         let places = 0;
         while (places <= 3 && (value[0] * big(10) ** big(places)) % d !== big(0)) places++;
-        // A number side with more than 3 decimal places is beyond the reader, so the problem is skipped.
         if (places > 3) return "0.0001";
         const scaled = absBig(value[0]) * big(10) ** big(places) / d;
         const digits = scaled.toString().padStart(places + 1, "0");
@@ -385,10 +362,8 @@ const CASES: Record<string, Case> = {
 };
 
 const PROBLEMS_PER_KIND = 300;
-/** Cash rounding and a time later say no equality; a clock change and an elapsed time in one count say none in some problems. */
 const MIN_EQUALITIES: Record<string, number> = { "money-round": 0, "time-add": 0, "clock-convert": 100, "elapsed-time": 200 };
 
-/** The operation without the fields the generator keeps for its oracle. */
 const clean = (op: Operation): Operation =>
   Object.fromEntries(Object.entries(op).filter(([key]) => !["tree", "x", "name"].includes(key))) as unknown as Operation;
 
@@ -409,7 +384,6 @@ function packageFor(operation: Operation, easier: Operation): OperationPackage {
   };
 }
 
-/** Another value of the same form: one more in its last part. */
 function changed(v: AnswerValue): AnswerValue {
   switch (v.type) {
     case "number":
@@ -436,8 +410,6 @@ describe.each(Object.entries(CASES))("generated %s problems", (kind, c) => {
       if (operationProblem(op) !== null) continue;
       const p = packageFor(op, c.easier);
       const check = checkQuestionPackage(p);
-      // The easier example's rules are not what this test checks: a problem as small as the easier one, or with its
-      // answer, is skipped.
       if (!check.ok && (check.reason === "the easier example is not smaller than the question" || check.reason === "the easier example has the question's answer")) continue;
       found++;
 
@@ -487,11 +459,7 @@ describe("the reader of equalities", () => {
 });
 
 describe("the same sum in every other unit of its measure (#354 review)", () => {
-  // A sum in one unit, worked here, is written in every other unit of its measure whose decimal ends (0.2 mm is
-  // 0.0002 m, and 2e-7 km as String writes it). That form must be taken as the answer and as an accepted form, and
-  // refused as a wrong answer: a right answer marked wrong, or allowed as a wrong answer, is the defect.
 
-  /** A rational as decimal digits, or null when its decimal does not end. */
   function decimalText([n, d]: Q): string | null {
     let [digits, places] = [n, 0];
     for (; digits % d !== big(0) && places < 40; places++) digits *= big(10);

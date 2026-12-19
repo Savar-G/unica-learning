@@ -1,6 +1,3 @@
-// Shared pieces of the v2 publish tests: invented ids, small and full-size requests, deterministic job seams, and a fake
-// Supabase (PostgREST and Storage) whose two functions keep the rules of the memory store, so the Supabase adapter is
-// tested through the wire it really uses.
 import { CONFORMANCE_SNAPSHOT } from "./conformance-book.fixtures";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/lib/database";
@@ -9,7 +6,9 @@ import { decimalConformanceRows } from "@/lib/workbook-v2/testing/decimal-confor
 import { fakeRenderer, type FakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { lateStartSnapshot } from "@/lib/workbook-v2/testing/late-start";
 import { fullBookPlan, type PlannedBookSheet } from "./full-book";
-import type { JobDeps } from "./job";
+import { sha256 } from "@/lib/workbook-v2/hash";
+import { sameApproval } from "./approved-request";
+import type { FirstBookBinding, JobDeps } from "./job";
 import { memoryFiles, memoryPublishStore, type MemoryStoreOptions } from "./memory-store";
 import type { AllocatePairResult, PublishPayload, PublishRequest, V2PublishStore, V2Storage } from "./types";
 
@@ -25,7 +24,6 @@ export const STORE_OPTIONS: MemoryStoreOptions = {
   numbers: { [CHILD]: [1, 2] },
 };
 
-/** Two days of two new sheets in level order: facts and brackets, then bar models and word problems (8 pages, 78 questions). */
 export const SMALL_PLAN: PlannedBookSheet[] = [
   { sheetId: "times-facts", attempt: 1, startsDay: true, day: 1 },
   { sheetId: "division-brackets", attempt: 1, startsDay: false, day: 1 },
@@ -39,13 +37,11 @@ export const request = (o: Partial<PublishRequest> = {}): PublishRequest => ({
 
 export const fullRequest = (o: Partial<PublishRequest> = {}): PublishRequest => request({ requestKey: "test-full-book-0001", sheets: fullBookPlan(), region: "CA", ...o });
 
-/** A request of the late-start level (workbook-v2/testing/late-start.ts): the first sheets of `queue`, in days of `lengths` sheets. */
 export function lateRequest(queue: readonly { sheetId: string }[], lengths: readonly number[], pagesPerDay: number): PublishRequest {
   const days = lengths.flatMap((n, d) => Array.from({ length: n }, (_, i) => ({ day: d + 1, startsDay: i === 0 })));
   return request({ requestKey: "test-late-start-0001", snapshot: lateStartSnapshot(), pagesPerDay, region: undefined, sheets: days.map((d, i) => ({ sheetId: queue[i].sheetId, attempt: 1, ...d })) });
 }
 
-/** Exercise decimal answers in the conformance book while preserving the publish route's frozen input. */
 export function scanConformanceRequest(): PublishRequest {
   const sheets = CONFORMANCE_SNAPSHOT.sheets.map(sheet => {
     if (sheet.id !== "add-and-take-away") return sheet;
@@ -57,7 +53,6 @@ export function scanConformanceRequest(): PublishRequest {
   return fullRequest({ snapshot: { ...CONFORMANCE_SNAPSHOT, sheets } });
 }
 
-/** Every page model that a test renderer of `deps` drew, newest last: the layout that the scan fixtures read answers from. */
 export const drawnPages: PageModel[] = [];
 
 function recording(renderer: FakeRenderer): FakeRenderer {
@@ -69,7 +64,6 @@ function recording(renderer: FakeRenderer): FakeRenderer {
   };
 }
 
-/** Job seams with a counter for ids and tokens and a clock that moves 7 ms each time it is read. */
 export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: JobDeps["renderer"]; seed?: string; historyWriter?: JobDeps["historyWriter"] } = {}): JobDeps & { opened: () => number } {
   let n = 0;
   let t = 1000;
@@ -88,11 +82,20 @@ export function deps(store: V2PublishStore, files: V2Storage, o: { renderer?: Jo
 
 export const memory = () => ({ store: memoryPublishStore(STORE_OPTIONS), files: memoryFiles() });
 
-// ---------- A fake Supabase for the Supabase adapters ----------
+export function approvedDeps(store: V2PublishStore, files: V2Storage, options?: Parameters<typeof deps>[2]) {
+  const bindFirstBook: FirstBookBinding = async (keys, saved) => {
+    const a = await store.findAllocation(keys.requestKey, keys.childId, saved.parentId);
+    if (!a || a.workbookNumber !== 1 || a.workbookId !== saved.workbookId || a.inputHash !== saved.inputHash
+      || a.inputPath !== saved.inputPath || a.allocation.inputDigest !== saved.inputDigest
+      || a.allocation.approval?.id !== keys.approvalId || !sameApproval(a.allocation.approval, saved.approval)) return false;
+    const bytes = await files.get(saved.inputPath);
+    return bytes !== null && sha256(bytes) === saved.inputDigest;
+  };
+  return { ...deps(store, files, options), bindFirstBook };
+}
 
 type Row = Record<string, unknown>;
 
-/** The rows of today's workbook tables that a published payload becomes, as publish_v2_workbook writes them. */
 export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: Row[]; workbook_pages: Row[]; workbook_questions: Row[] } {
   const w = payload.workbook;
   const pageId = (n: number) => `00000000-0000-4000-9000-${String(n).padStart(12, "0")}`;
@@ -114,7 +117,6 @@ export function rowsOf(payload: PublishPayload, parentId: string): { workbooks: 
   };
 }
 
-/** PostgREST's answer to a read: filters, order by one column, offset and limit, at most 1000 rows. */
 function select(rows: Row[], params: URLSearchParams, counted = false): Row[] {
   let out = rows.filter((r) => [...params].every(([k, v]) => {
     if (["select", "order", "limit", "offset"].includes(k) || k.includes(".")) return true;
@@ -138,7 +140,6 @@ function selectEmbed(rows: Row[], params: URLSearchParams, alias: string): Row[]
   return select(rows, new URLSearchParams(fields));
 }
 
-/** allocate_v2_workbook_pair answers with each volume in the shape of allocate_v2_workbook's answer. */
 function pairAnswer(result: AllocatePairResult) {
   if (result.status === "refused") return result;
   if (result.status === "existing") return { status: "existing", first: { status: "existing", ...result.first } };
@@ -151,8 +152,8 @@ export interface FakeSupabase {
   db: ReturnType<typeof createClient<Database>>;
   memory: ReturnType<typeof memory>;
   calls: string[];
-  /** Set to make the next call of this RPC write and then lose its answer (a 504 after the write). */
   loseNext: Set<string>;
+  v2List: Set<string>;
 }
 
 export function fakeSupabase(
@@ -163,10 +164,11 @@ export function fakeSupabase(
   const m = memory();
   const calls: string[] = [];
   const loseNext = new Set<string>();
+  const v2List = new Set<string>();
   const json = (status: number, body: unknown) => Response.json(body, { status });
   const tables = () => {
     const rows = { children: STORE_OPTIONS.children.map((c) => ({ id: c.id, parent_id: c.parentId })), test_accounts: STORE_OPTIONS.testParents.map((p) => ({ parent_id: p })),
-      parents: [{ id: PARENT, postal }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[], workbook_sheets: [] as Row[],
+      parents: [{ id: PARENT, postal }, { id: REAL_PARENT, postal: null }], workbooks: [] as Row[], workbook_pages: [] as Row[], workbook_questions: [] as Row[], workbook_item_answers: [] as Row[], workbook_sheets: [] as Row[],
       workbook_v2_allocations: m.store.tables.allocations.map(a => ({ child_id: a.childId, parent_id: a.parentId, request_key: a.requestKey,
         workbook_id: a.workbookId, workbook_number: a.workbookNumber, input_hash: a.inputHash, input_path: a.inputPath,
         allocated_at: a.allocatedAt, allocation: a.allocation })) };
@@ -195,9 +197,17 @@ export function fakeSupabase(
     const method = init?.method ?? "GET";
     const path = decodeURIComponent(url.pathname);
     calls.push(`${method} ${path}`);
+    if (method === "GET" && path === "/rest/v1/rpc/is_v2_family") {
+      const p = url.searchParams.get("p") ?? "";
+      return json(200, STORE_OPTIONS.testParents.includes(p) || v2List.has(p));
+    }
     if (method === "POST" && path.startsWith("/rest/v1/rpc/")) {
       const name = path.slice("/rest/v1/rpc/".length);
       const body = JSON.parse(String(init?.body));
+      if (name === "publish_v2_workbook" && body.p_payload.confirmApproved) {
+        const result = await m.store.confirmApproved(body.p_payload);
+        return json(200, result.status === "existing" ? { ...result, confirmedApproved: true } : result);
+      }
       const answer = name === "allocate_v2_workbook" ? await m.store.allocate(body.p_allocation)
         : name === "allocate_v2_workbook_pair" ? pairAnswer(await m.store.allocatePair(body.p_first, body.p_second))
         : name === "publish_v2_workbook" ? await m.store.publish(body.p_payload) : null;
@@ -239,5 +249,5 @@ export function fakeSupabase(
     return tableRead ? tableRead(url, respond) : respond();
   };
   const db = createClient<Database>("https://fixture.invalid", "synthetic-key", { auth: { persistSession: false }, global: { fetch } });
-  return { db, memory: m, calls, loseNext };
+  return { db, memory: m, calls, loseNext, v2List };
 }

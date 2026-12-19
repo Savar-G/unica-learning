@@ -1,9 +1,3 @@
-// UNI-330: the test-only bank freeze (20261207200000_bank_test_only_freeze) on in-process PGlite (PostgreSQL 17). No
-// hosted URL, password or key. It applies the bank migrations in order (working copy, freeze, ladder, test rows, level
-// names, the four freeze hardenings and the frozen-links guard), then the migration under test whole, then runs
-// supabase/tests/bank_test_only_freeze_hosted.sql, the rolled-back probe that the coordinator also runs on the hosted
-// database, and checks that every step passed and that no synthetic row is left.
-// PGLITE_MODULE=<path to @electric-sql/pglite/dist/index.js> node supabase/tests/bank_test_only_freeze.mjs
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
@@ -36,9 +30,10 @@ const CHAIN = [
   "20261203235000_bank_freeze_hardening_v3.sql",
   "20261204001500_bank_freeze_hardening_v4.sql",
   "20261204170500_bank_write_level_frozen_links_guard.sql",
+  "20261205230126_bank_sheet_review.sql",
 ];
-// 20261203190000_calc_level_names goes on to the v2 books (workbooks, publish_v2_workbook), which the bank does not use.
-const bankPart = (name) => (name.startsWith("20261203190000_") ? sql(name).split("alter table public.workbooks")[0] : sql(name));
+const bankPart = (name) => (name.startsWith("20261203190000_") ? sql(name).split("alter table public.workbooks")[0]
+  : name.startsWith("20261205230126_") ? sql(name).split("insert into storage.buckets")[0] : sql(name));
 for (const name of CHAIN) {
   try {
     await db.exec(bankPart(name));
@@ -47,9 +42,10 @@ for (const name of CHAIN) {
   }
 }
 
-// The migration under test, whole, twice: it is additive and replays cleanly.
 await db.exec(sql("20261207200000_bank_test_only_freeze.sql"));
 await db.exec(sql("20261207200000_bank_test_only_freeze.sql"));
+await db.exec(sql("20261213193612_bank_freeze_story_dependencies.sql"));
+await db.exec(sql("20261213193612_bank_freeze_story_dependencies.sql"));
 const def = (await one("select pg_get_functiondef('public.bank_freeze_level(jsonb)'::regprocedure) def")).def;
 assert.match(def, /SECURITY DEFINER/);
 assert.match(def, /SET search_path TO ''/);

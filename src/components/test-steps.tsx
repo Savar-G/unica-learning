@@ -1,8 +1,5 @@
 "use client";
 
-// Back, the tappable progress steps and "Check your answers" (#249, #253), option B of design round r251 (D-127):
-// under today's thin bar (read only), one row of round number steps for the open part only; at the end of a part, a
-// full-width page of large ink number tiles. A step or a tile never shows right or wrong.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { Button } from "@/ds";
@@ -21,35 +18,21 @@ const ICON = {
   ),
 };
 
-/** "← Back", a ghost button of the same width as Next (D-127). */
 export const BackLabel = () => <>{ICON.left}<span>Back</span></>;
-/** "Next →" (D-127). */
 export const NextLabel = ({ text = "Next" }: { text?: string }) => <><span>{text}</span>{ICON.right}</>;
 
-/** #253: the part of the test a row or a grid is for: 1 before the halfway break, 2 after it, 3 the short third stage (D-282). */
 export type TestPart = number;
 
 export interface TestStepsProps {
   part: TestPart;
-  /** The part's question numbers in the test, in order. */
   numbers: readonly number[];
-  /** The answered questions of the part: tappable. */
   answered: ReadonlySet<number>;
-  /** The questions the child marked to check again: a flag dot on the step. */
   marked?: ReadonlySet<number>;
-  /** The question on the screen. */
   current: number;
-  /** The newest question, not answered yet (null on the grid): tappable while the child looks at an earlier one. */
   newest: number | null;
-  /** Opens a question: an answered one by its number, or the newest (null). */
   onGo: (number: number | null) => void;
 }
 
-/**
- * The row of steps for the open part. Answered = ink with a white number; on screen = tangerine with an ink ring; the
- * newest question, not answered yet = white with a grey ring; not reached = a small light grey dot, not tappable. When
- * the row is wider than the screen it scrolls sideways and keeps the step on screen in view.
- */
 export function TestSteps({ part, numbers, answered, marked, current, newest, onGo }: TestStepsProps) {
   const row = useRef<HTMLElement>(null);
   const [cut, setCut] = useState(false);
@@ -88,19 +71,13 @@ export function TestSteps({ part, numbers, answered, marked, current, newest, on
 export interface TestCheckProps {
   name: string;
   part: TestPart;
-  /** The part's question numbers in the test: every one is answered. */
   numbers: readonly number[];
-  /** The questions the child marked to check again: their tiles carry a flag. */
   marked?: ReadonlySet<number>;
-  /** Opens the question with this number. */
   onOpen: (number: number) => void;
-  /** "Done checking": locks the part. Resolves false when it failed and the child can press it again. */
   onDone: () => Promise<boolean>;
-  /** The error line to show, if the last try failed. */
   problem: ReactNode;
 }
 
-/** "Check your answers": the part's questions as large number tiles (answered only, never right or wrong), and "Done checking". */
 export function TestCheck({ name, part, numbers, marked, onOpen, onDone, problem }: TestCheckProps) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => heading.current?.focus(), []);
@@ -108,7 +85,6 @@ export function TestCheck({ name, part, numbers, marked, onOpen, onDone, problem
   const done = async () => {
     if (sending) return;
     setSending(true);
-    // On success the next screen replaces this one; on failure the child stays here and can press it again.
     if (!(await onDone())) setSending(false);
   };
   return (

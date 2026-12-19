@@ -61,8 +61,6 @@ describe("scripted children, grades 3-5", () => {
   });
 });
 
-// Decision 2026-10-11 (orchestrator, Q1 of #65; D-084 "never invent a weakness"): an area's status counts only the
-// questions at or below the school grade. Questions above it still count toward the working level.
 describe("area status: only questions at or below the school grade", () => {
   it("an on-grade child who got every grade 5 question right is Secure in every area, though some grade 6 ones were wrong", () => {
     const { asked, placement } = takeTest({ grade: 5, province: "BC" }, 4, (q, i) => q.level <= 5 || i % 2 === 0);
@@ -75,14 +73,12 @@ describe("area status: only questions at or below the school grade", () => {
   });
 
   it("a child working below grade keeps the areas that really need attention", () => {
-    // Grade 4, knows grade 3 except fractions: stage 1 all wrong routes down, stage 2 at grade 3 has fractions wrong.
     const { placement } = takeTest({ grade: 4, province: "BC" }, 1, (q) => q.level <= 3 && q.strand !== "F");
     expect(placement.workingLevel).toBe(3);
     expect(placement.strands.find((s) => s.strand === "fractions")).toEqual({ strand: "fractions", status: "needs-attention", correct: 0, total: 10, certainty: "clear" });
   });
 
   it("an area with no question at or below the school grade gets no status and no count, not Needs attention", () => {
-    // A bank whose shapes questions all sit above grade 4: the child meets shapes only in stage 2, routed up.
     let session = createSession({ grade: 4, province: "BC" }, 1);
     session = { ...session, stage1: session.stage1.filter((q) => REPORTED_STRAND[q.strand] !== "shapes"),
       stage2: { ...session.stage2, up: session.stage2.up.filter((q) => q.level > 4 || REPORTED_STRAND[q.strand] !== "shapes") } };
@@ -99,8 +95,6 @@ describe("area status: only questions at or below the school grade", () => {
 });
 
 describe("strand status at its exact boundaries", () => {
-  // Grade 4, only number questions can be right, so stage 1 routes down: all 10 number questions are at or below
-  // the school grade, and 80% and 50% are whole counts.
   const numberStrand = (right: number) => {
     let seen = 0;
     const { placement } = takeTest({ grade: 4, province: "BC" }, 2, (q) => ["N", "O"].includes(q.strand) && seen++ < right);
@@ -143,8 +137,6 @@ describe("routing after stage 1 (18 questions, so 80% and 40% fall between whole
 });
 
 describe("working level: the highest level with 70% or more correct", () => {
-  // Stage 1 all right routes up; stage 2 has 18 level-5 questions, and the child gets the first k of them. Its 6
-  // school-grade questions come first (easy to hard, D-282), all wrong.
   const withStage2Right = (k: number) => {
     let right = 0;
     return takeTest({ grade: 4, province: "BC" }, 9, (q, i) => i < 18 || (q.level === 5 && right++ < k)).placement;
@@ -164,7 +156,6 @@ describe("working level: the highest level with 70% or more correct", () => {
   });
 
   it("on the stay route, 25 of 36 (69%) at level 4 does not clear it and 26 of 36 (72%) does", () => {
-    // 10 of 18 in stage 1 stays on grade; then 15 of the 18 stage 2 questions gives 25 of 36.
     const below = takeTest({ grade: 4, province: "BC" }, 9, (_, i) => i < 10 || (i >= 18 && i < 33)).placement;
     expect(below.levels).toEqual([{ level: 4, correct: 25, total: 36 }]);
     expect(below.workingLevel).toBe(3);
@@ -239,7 +230,7 @@ describe("province", () => {
   });
 
   it("uses each fixture template's province grade tag", () => {
-    const earlier = new Set(["read-clock", "missing-factor"]); // Fixture tags: ON grade 3, BC grade 4.
+    const earlier = new Set(["read-clock", "missing-factor"]);
     const stage1 = (province: "BC" | "ON") =>
       Array.from({ length: 40 }, (_, seed) => createSession({ grade: 3, province }, seed, { bank: [...SAMPLE_BANK, ...BANKS["3-5"]] }).stage1).flat();
     const on = stage1("ON").filter((q) => earlier.has(q.templateId));
@@ -249,7 +240,6 @@ describe("province", () => {
   });
 
   it("the same miss counts at each province's grade tag", () => {
-    // The child misses only fixture topics tagged BC grade 4 and Ontario grade 3.
     const early = ["read-clock", "missing-factor"];
     const missesEarlyTopics: Script = (q) => !early.includes(q.templateId);
     const levelsOfMisses = (province: "BC" | "ON", seed: number) =>
@@ -276,7 +266,6 @@ describe("grade bands", () => {
   });
 
   it("a grade the bank cannot cover yet fails at once with a clear message", () => {
-    // An incomplete caller-supplied bank must fail clearly, even when the default bank covers this grade.
     expect(() => createSession({ grade: 7, province: "BC" }, 1, { bank: SAMPLE_BANK })).toThrow(/no level 7 questions/);
   });
 });

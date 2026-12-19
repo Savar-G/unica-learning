@@ -1,6 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
 
-// /admin/bank and its topic page are admin-only (UNI-267): a parent session ends in notFound() (404) before any bank read.
 const state = vi.hoisted(() => ({ allowed: true, deps: vi.fn() }));
 vi.mock("@/lib/admin-store", () => ({ requireAdmin: async () => { if (!state.allowed) throw Error("notFound"); return { email: "admin@example.invalid" }; } }));
 vi.mock("@/lib/admin-bank-server", () => ({ adminBankDeps: state.deps }));

@@ -1,4 +1,3 @@
-// Frozen origin/main 724f38b488d3a9ce36d2136b8bf1ea4050d2b2f0. Test control only.
 "use client";
 
 import { localDay, PACIFIC_ZONE } from "@/lib/family-time";
@@ -16,10 +15,6 @@ const ERRORS: Record<string, string> = {
   failed: "Stripe could not start the plan. Check Stripe before trying again.",
 };
 
-/**
- * D-139: "Workbook delivered: start free month" on a saved card. One confirm, then the subscription with the free trial starts
- * in Stripe and the parent gets the confirmation email. Shows the first charge date, or why it did not start.
- */
 export function StartPlan({ cardId, child }: { cardId: string; child: string }) {
   const [busy, setBusy] = useState(false);
   const [done, setDone] = useState<string | null>(null);

@@ -1,21 +1,18 @@
-// One workbook as data in the admin area (#299): D-315: a header with the child, the book number and this book's place
-// on Production's stage track; the print and ship steps (the anchors #print-and-ship and #workbook-delivery, which
-// Production links to); the pages as thumbnails with the measured question boxes drawn over them; each page's
-// question packages (format and answer keys, whether code checked it, worked steps, skill, wrong answers, easier
-// example) in a closed section; the audit log closed. A server component; the action buttons are client parts.
 import Link from "next/link";
 import type { ReactNode } from "react";
 import type { WorkbookDetail } from "@/lib/admin-store";
-import { ADMIN_PATH, adminWorkbookRunPath, when, workbookPdfPath } from "@/lib/admin-view";
+import { ADMIN_PATH, adminParentPath, adminWorkbookRunPath, when, workbookCoverPath, workbookPdfPath } from "@/lib/admin-view";
+import { V2_FAMILY_LEFT } from "@/lib/workbook-ship";
 import { checkQuestionPackage, hasOperation, packageItem, stepText, valueText, type AnswerRegion, type QuestionPackage } from "@/lib/question-package";
 import { workbookLevelsText, type WorkbookPage, type WorkbookQuestion, type WorkbookStatus } from "@/lib/workbook-content";
 import { curriculumFor } from "@/lib/workbook-curriculum";
-import { Chip, Table, type Tone } from "@/components/admin";
+import { Chip, Table, V2Tag, type Tone } from "@/components/admin";
 import { AdminFrame } from "@/components/admin-frame";
 import { RecordFacts, childPath } from "@/components/admin-records";
 import { AuditLog } from "@/components/admin-workbook-audit";
 import { GENERATOR_TEXT, ScanCoverageNotice, type Generator } from "@/components/admin-generator";
-import { MarkWorkbook } from "@/components/workbook-ship-actions";
+import { ApproveV2Book, MarkWorkbook } from "@/components/workbook-ship-actions";
+import { VoidWorkbook } from "@/components/admin-workbook-controls";
 import { WorkbookDelivery } from "@/components/workbook-delivery";
 import { Fold } from "@/components/admin-fold";
 import { STAGE_TEXT, type Stage } from "@/lib/admin-production";
@@ -24,21 +21,19 @@ import "./admin-workbook.css";
 import "./admin-book.css";
 
 const STATUS: Record<WorkbookStatus, [string, Tone]> = {
-  draft: ["Draft", "muted"], approved: ["Approved", "info"], printed: ["Printed", "info"], shipped: ["Shipped", "ok"],
+  draft: ["Draft", "muted"], approved: ["Approved", "info"], printed: ["Printed", "info"], shipped: ["Shipped", "ok"], voided: ["Voided", "muted"],
 };
 
 export const WorkbookStatusChip = ({ status }: { status: WorkbookStatus }) => <Chip tone={STATUS[status][1]}>{STATUS[status][0]}</Chip>;
 
 export const pageTitle = (p: Pick<WorkbookPage, "number" | "dayLabel" | "type">) => [`Page ${p.number}`, p.dayLabel, p.type].filter(Boolean).join(" · ");
 
-/** The page image with each question's box over it, numbered as on the page. */
 function PageImage({ page, url, workbookId, printed }: { page: WorkbookPage; url: string | undefined; workbookId: string; printed: boolean }) {
   if (!page.image) return <p className="adm-empty">This page has no image.</p>;
   const { width, height } = page.image;
   const pct = (n: number, of: number) => `${(n / of) * 100}%`;
   return (
     <figure className="adm-wb-page" style={{ aspectRatio: `${width} / ${height}` }}>
-      {/* A private, short-lived URL: not for the image optimizer, which would cache it. */}
       {/* eslint-disable-next-line @next/next/no-img-element */}
       {url ? <img src={url} alt={`${pageTitle(page)}, as printed`} /> : <figcaption className="adm-empty">The page image did not load.</figcaption>}
       {page.questions.map((q) => (
@@ -53,7 +48,6 @@ function PageImage({ page, url, workbookId, printed }: { page: WorkbookPage; url
   );
 }
 
-/** What code says about a found question: checked, or not checked by code and why (#362). */
 function CheckCell({ p }: { p: QuestionPackage }): ReactNode {
   const check = checkQuestionPackage(p);
   if (check.ok) return <Chip tone="ok">Checked by code</Chip>;
@@ -63,14 +57,12 @@ function CheckCell({ p }: { p: QuestionPackage }): ReactNode {
   </>;
 }
 
-/** A region's answer key; work boxes, writing lines and pictures are never scored. */
 function regionKey(r: AnswerRegion): string {
   if (r.kind === "box") return r.answer ? valueText(r.answer) : "no key";
   if (r.kind === "choice") return `${r.answer ?? "no key"} (${r.mark} one of ${r.choices.join(", ")})`;
   return "not scored";
 }
 
-/** A region's plain name: its printed label, else what it is; never an internal id. */
 function regionName(r: AnswerRegion): string {
   if (r.label) return r.label;
   if (r.kind === "box") return "Answer box";
@@ -80,8 +72,6 @@ function regionName(r: AnswerRegion): string {
 
 const BC = curriculumFor("bc");
 
-/** A package's skills by their plain names from the BC skill map ("Recall addition facts to 20"), else the standard's
- * text; the codes go in the tooltip only. */
 function SkillCell({ skill }: { skill: QuestionPackage["skill"] }): ReactNode {
   const names = skill.skills.map((id) => BC?.skill(id)?.text).filter((t): t is string => !!t);
   const unit = BC?.unit(skill.standard)?.text;
@@ -91,7 +81,6 @@ function SkillCell({ skill }: { skill: QuestionPackage["skill"] }): ReactNode {
 
 const formatText = (f: string) => f.replace(/-/g, " ").replace(/^./, (c) => c.toUpperCase());
 
-/** The answer key: each region of the item, or for a package with no item, its answer and accepted forms. */
 function AnswerCell({ p }: { p: QuestionPackage }): ReactNode {
   const accepted = p.answer && p.answer.accepted.length > 0 && <span className="adm-sub">also {p.answer.accepted.map(valueText).join(", ")}</span>;
   if (!p.item) return <>{p.answer && valueText(p.answer.value)}{accepted}</>;
@@ -103,7 +92,6 @@ function AnswerCell({ p }: { p: QuestionPackage }): ReactNode {
   </>;
 }
 
-/** A package's cells in the question tables; `check` replaces the code check cell (a draft shows the generator's verdict). */
 export function PackageCells({ p, check }: { p: QuestionPackage; check?: ReactNode }): ReactNode {
   const item = packageItem(p);
   const marking = item.scorable ? "scorable" : item.parentChecked ? "a parent checks it" : "not scored";
@@ -134,7 +122,6 @@ function QuestionRow({ q }: { q: WorkbookQuestion }) {
   );
 }
 
-/** "1 Nov 2026, 10:04 by savar@..." from the status's time and its audit entry; "Not yet" before it. */
 function doneText(at: string | null, action: string, audit: WorkbookDetail["audit"]): string {
   if (!at) return "Not yet";
   const by = [...audit].reverse().find((e) => e.action === action)?.actor_email;
@@ -144,7 +131,6 @@ function doneText(at: string | null, action: string, audit: WorkbookDetail["audi
 const ICON_OK = <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>;
 const STEP_WORD: Record<StepState, string> = { done: "Done", now: "To do now", later: "Later" };
 
-/** This book's place on Production's stage track: the stages before it done, its own marked. */
 export function BookStageTrack({ stage }: { stage: Stage }) {
   const track = stageTrack(stage);
   return <ol className="bk-track" aria-label={`Stage: ${STAGE_TEXT[stage]}`}>
@@ -155,7 +141,6 @@ export function BookStageTrack({ stage }: { stage: Stage }) {
   </ol>;
 }
 
-/** One print and ship step: its number or a check mark, its title and state, and its action. */
 function Step({ state, n, title, children }: { state: StepState; n: number; title: ReactNode; children?: ReactNode }) {
   return <li className={`bk-step is-${state}`} aria-current={state === "now" ? "step" : undefined}>
     <span className="bk-node" aria-hidden="true">{state === "done" ? ICON_OK : n}</span>
@@ -166,26 +151,30 @@ function Step({ state, n, title, children }: { state: StepState; n: number; titl
   </li>;
 }
 
-/**
- * #314: print and ship, as steps. Approve (on the draft's page), then download the PDF for the print partner and "Mark
- * printed" (approved), then "Mark shipped" (printed), then confirm the delivery (shipped). The child's first shipped
- * workbook leads to "Workbook delivered: start plan" (D-140); no plan starts here.
- */
-function PrintAndShip({ detail }: { detail: WorkbookDetail }) {
+export function PrintAndShip({ detail, generator = "v1", child = "Child", v2Family = true }: { detail: WorkbookDetail; generator?: Generator; child?: string; v2Family?: boolean }) {
   const { workbook: w, audit } = detail;
+  if (w.status === "voided") return null;
   const steps = printSteps(w.status, !!detail.delivery);
   const state = (k: PrintStep) => steps.find((s) => s.step === k)!.state;
+  const v2Draft = generator === "v2" && w.status === "draft" && !detail.runId && !!w.pdfPath;
   return <section className="bk-ship" aria-labelledby="print-and-ship">
     <h2 id="print-and-ship">Print and ship</h2>
     <ol className="bk-steps">
       <Step state={state("approve")} n={1} title="Approve the draft">
-        <p className="adm-note">{w.status === "draft"
-          ? <>This workbook is not approved. Approve its draft first.{detail.runId && <> <Link href={adminWorkbookRunPath(detail.runId)}>Open the draft</Link></>}</>
-          : `Approved: ${doneText(w.approvedAt, "workbook-approved", audit)}.`}</p>
+        {v2Draft && !v2Family
+          ? <p className="adm-note">This v2 book is a draft, and it cannot be approved: {V2_FAMILY_LEFT}. <Link href={`${adminParentPath(w.parentId)}#v2-workbooks`}>Open the family</Link></p>
+          : v2Draft
+          ? <><p className="adm-note">This v2 book is a draft. Open the PDF and check it, then approve it for print.</p>
+            <div className="adm-row"><ApproveV2Book workbookId={w.id} number={w.number} child={child} /></div></>
+          : <p className="adm-note">{w.status === "draft"
+            ? <>This workbook is not approved. Approve its draft first.{detail.runId && <> <Link href={adminWorkbookRunPath(detail.runId)}>Open the draft</Link></>}</>
+            : `Approved: ${doneText(w.approvedAt, "workbook-approved", audit)}.`}</p>}
       </Step>
       <Step state={state("print")} n={2} title="Print">
         <div className="adm-row">
           {w.pdfPath && <a className={`btn adm-btn${state("print") === "now" ? "" : " ghost"}`} href={`${workbookPdfPath(w.id)}?download=1`}>Download PDF for print</a>}
+          {w.pdfPath && generator === "v2" && <a className="btn adm-btn ghost" href={workbookCoverPath(w.id)} target="_blank" rel="noopener">Cover PDF</a>}
+          {w.pdfPath && generator === "v2" && <a className="btn adm-btn ghost" href={`${workbookCoverPath(w.id)}?print=1`}>Print PDF with cover</a>}
           {w.status === "approved" && <MarkWorkbook workbookId={w.id} to="printed" number={w.number} />}
         </div>
         {!w.pdfPath && <p className="adm-note">No PDF yet.</p>}
@@ -206,7 +195,6 @@ function PrintAndShip({ detail }: { detail: WorkbookDetail }) {
   </section>;
 }
 
-/** A page as a thumbnail: its image with the question boxes, its title and its question count. */
 function PageThumb({ page, url, workbookId, printed }: { page: WorkbookPage; url: string | undefined; workbookId: string; printed: boolean }) {
   return <li className="bk-thumb">
     <PageImage page={page} url={url} workbookId={workbookId} printed={printed} />
@@ -218,14 +206,25 @@ function PageThumb({ page, url, workbookId, printed }: { page: WorkbookPage; url
   </li>;
 }
 
-export function AdminWorkbook({ email, detail, why, emails, generator = "v1" }: { email: string; detail: WorkbookDetail; why?: ReactNode; emails?: ReactNode; generator?: Generator }) {
+function VoidedNotice({ entry }: { entry: WorkbookDetail["audit"][number] | null }) {
+  const reason = typeof entry?.detail.reason === "string" ? entry.detail.reason : null;
+  return <section className="bk-ship" aria-labelledby="bk-voided">
+    <h2 id="bk-voided">Voided</h2>
+    <p className="adm-note">This workbook was voided{entry ? ` ${when(entry.at)} (Pacific)${entry.actor_email ? ` by ${entry.actor_email}` : ""}` : ""}. It stays in the history and will not be printed or shipped. It no longer holds back the child&apos;s v2 start, next book number or v2 book.</p>
+    {reason && <p className="adm-note">Reason: {reason}</p>}
+  </section>;
+}
+
+export function AdminWorkbook({ email, detail, why, emails, generator = "v1", v2Family = false }: {
+  email: string; detail: WorkbookDetail; why?: ReactNode; emails?: ReactNode; generator?: Generator; v2Family?: boolean;
+}) {
   const { workbook: w, child, images, audit } = detail;
   const questions = w.pages.flatMap((p) => p.questions);
   const printed = w.status === "printed" || w.status === "shipped";
   const name = child?.first_name ?? "Child";
-  const stage = workbookStage(w.status, !!detail.delivery);
+  const voided = w.status === "voided" ? [...audit].reverse().find((e) => e.action === "workbook-voided") ?? null : undefined;
   return (
-    <AdminFrame email={email} title={`${name}: workbook ${w.number}`} lead="Print it, ship it and confirm it reached the family."
+    <AdminFrame email={email} title={<>{name}: workbook {w.number}<V2Tag v2={v2Family} /></>} lead="Print it, ship it and confirm it reached the family."
       actions={<>
         {w.pdfPath && <a className="btn adm-btn ghost" href={workbookPdfPath(w.id)} target="_blank" rel="noopener">Open workbook PDF</a>}
         {detail.runId && <Link className="btn adm-btn ghost" href={adminWorkbookRunPath(detail.runId)}>Open the draft&apos;s checks</Link>}
@@ -236,10 +235,17 @@ export function AdminWorkbook({ email, detail, why, emails, generator = "v1" }: 
             <span>{workbookLevelsText(w)} · {w.pages.length} pages · {questions.length} questions · made {when(w.createdAt)} (Pacific) by the {GENERATOR_TEXT[generator]}</span></span>
           <WorkbookStatusChip status={w.status} />
         </div>
-        <BookStageTrack stage={stage} />
+        {w.status !== "voided" && <BookStageTrack stage={workbookStage(w.status, !!detail.delivery)} />}
       </section>
       <ScanCoverageNotice audit={audit} />
-      <PrintAndShip detail={detail} />
+      {w.status === "voided"
+        ? <VoidedNotice entry={voided ?? null} />
+        : <PrintAndShip detail={detail} generator={generator} child={name} v2Family={v2Family} />}
+      {generator === "v1" && (w.status === "draft" || w.status === "approved") && <section className="bk-ship" aria-labelledby="bk-void">
+        <h2 id="bk-void">Void</h2>
+        <p className="adm-note">Void this workbook when it will not be printed, for example when a v2 book replaces it. It stays in the history, and the child&apos;s v2 start, next book number and v2 book are no longer held back by it.</p>
+        <VoidWorkbook workbookId={w.id} number={w.number} child={name} />
+      </section>}
       {emails}
       <p className="adm-note"><Link href={`${ADMIN_PATH}/maya?workbook=${w.id}`}>Try Maya on a workbook question</Link>. Only printed workbooks from test families can start a session.</p>
       <section className="bk-pages" aria-labelledby="bk-pages-h">

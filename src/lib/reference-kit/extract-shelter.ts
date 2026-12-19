@@ -14,13 +14,6 @@ import { fileSlugFromRef } from "./answers";
 import { finalFileGuard, keptCheckedRefs, loadCheckedPages } from "./checked-pages";
 import { readRegularFileNoFollow, resolveSafeChildPath } from "./prepare";
 
-// While a reader of one photo digest runs, no reading, final record, or view of that page may be in
-// the work folder. The shelter moves those files to a new private folder in the OS temp folder and
-// removes the digest from both run.json files. On close it puts back every file that was not
-// replaced by a new reading. Without a commit (an error) it puts back everything and deletes the
-// files written while it was open. It never takes the record of a page that a person checked: that
-// file stays in final/, so that a killed run cannot lose it.
-
 export type ShelterCategory = "slotA" | "slotB";
 
 export interface PageShelterOptions {
@@ -36,8 +29,6 @@ export interface PageShelterOptions {
 
 export interface PageShelter {
   readonly shelterDir: string;
-  // The old files of this reader are not put back on a committed close. newFiles are deleted on a
-  // close without a commit.
   markReplaced(category: ShelterCategory, newFiles?: string[]): void;
   markCommitted(): void;
   close(): void;
@@ -75,7 +66,6 @@ function stripDigestFromRun(runPath: string, sha256: string, repoRoot: string): 
   return text;
 }
 
-// Also in other letter case: some disks see one file there.
 function assertNoCheckedRecord(workDir: string, refs: readonly string[]): void {
   const finalDir = join(workDir, "final");
   const checked = refs.find(finalFileGuard(keptCheckedRefs(finalDir, loadCheckedPages(finalDir))));

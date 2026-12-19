@@ -1,8 +1,5 @@
 import { SCAN_LINK_WINDOW_MS, SCAN_LINKS_PER_HOUR, type ScanLinkStore } from "@/lib/scan-link";
 
-// The in-memory scan link store, for tests. It keeps the guards of the Supabase store: the child must be the parent's,
-// and the hourly count and the new row happen in one step, as the database function does under its lock.
-
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 export interface MemoryScanLinkRow {

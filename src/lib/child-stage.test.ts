@@ -4,8 +4,6 @@ import { childStage, type ChildStageFacts, type TabSwitches } from "@/lib/child-
 import type { ParentPlan } from "@/lib/parent-plan";
 import { CURRICULA, type CurriculumId } from "@/lib/signup";
 
-// The child stage rule (spec #544, D-235): one stage per child, the first match in the spec's order wins.
-
 const NONE: ChildStageFacts = { test: { state: "none" }, cardSaved: false, delivered: false, plan: "unknown" };
 const BC_REPORT = { state: "report_ready", curriculum: "BC" } as const;
 const ALL_OFF: TabSwitches = { progress: false, maya: false, scanPages: false };

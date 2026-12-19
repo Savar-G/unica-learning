@@ -2,26 +2,12 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Image from "next/image";
-import type { ScanPreview as Preview, ScanRefusal } from "@/lib/scan-crops";
+import type { ScanPreview as Preview } from "@/lib/scan-crops";
+import { REFUSED, retakeGuidance } from "@/lib/scan-refusal-copy";
+import { readRetakeCause } from "@/lib/scan-retake-cause";
 import { PHOTO_CHECK_POLL_MS, PHOTO_CHECK_WAIT_MS, PHOTO_PROBLEM_TEXT, type PhotoCheckView, type PhotoProblem } from "@/lib/scan-photo-check-text";
 
-/** The longest a parent waits for another call's work, in tries, two seconds apart. */
 const WAIT_TRIES = 15;
-
-const REFUSED: Record<ScanRefusal, string> = {
-  "marks-missing": "We could not find the four corner marks on this page. To check it, take another photo with all four corners in view.",
-  "marks-inconsistent": "We could not line up the corner marks on this page. To check it, lay the page flat and take another photo.",
-  "page-mismatch": "This photo does not match the printed page in its code. To check it, take another photo of the right page.",
-  "orientation-unclear": "We could not tell which way up this page is. To check it, take another photo with the page upright.",
-  "ambiguous-page": "We cannot tell which page this photo is of. To check it, fold the book back or take the page out, so only one page shows and fills the photo.",
-  "corner-covered": "A corner of the page is covered, so we cannot be sure the answers there are this page's. To check it, move anything lying on the page and take another photo.",
-  "qr-mismatch": "We could not read the small code in the bottom-left corner. To check it, hold the phone steady and keep that corner in view, with no glare or shadow on the code.",
-  "another-page": "Part of this photo looks like a different page. To check it, take another photo of this page on its own, flat, with nothing on top of it.",
-  faint: "Part of the page is too bright, faint or covered to read. To check it, use even light without the flash and keep fingers and objects off the page.",
-  "check-timeout": "We couldn't check this page right now. Try again in a minute.",
-  "printed-page-changed": "We cannot line up this photo with the printed page.",
-  failed: "We cannot line up this photo with the printed page.",
-};
 
 const UNAVAILABLE = {
   "no-contract": "This workbook was printed before we could check pages. Your photo stays here, but checking is not available for this workbook.",
@@ -29,22 +15,12 @@ const UNAVAILABLE = {
   "photo-ended": "This photo is no longer available.",
 };
 
-/** "2", "2 and 5", "2, 5 and 7". */
 const listed = (numbers: number[]) => (numbers.length < 2 ? `${numbers[0]}` : `${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}`);
 
-/**
- * The straightened page and numbered answer crops of one photo, for test families and admins (D-236). Images arrive only
- * through the checked image route, live as object URLs, and are revoked when this view goes away.
- * The photo check (#855): while it is pending, the view asks again every second for at most 6 s. A problem shows one
- * sentence with "Take again" (main) and "Send anyway" (second); nothing is blocked. A later result is not shown.
- */
 export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }: {
   photo: string; child?: string;
-  /** Take the photo again. Without it, the problem tells the parent to use the phone. */
   onRetake?: () => void;
-  /** Send this photo for marking as it is. */
   onSendAnyway?: () => void;
-  /** Told the problem shown on this photo, or null. Keep it stable (useCallback). */
   onProblem?: (photo: string, problem: PhotoProblem | null) => void;
 }) {
   const [preview, setPreview] = useState<Preview | null>(null);
@@ -76,9 +52,6 @@ export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }:
       const answer = body.preview;
       if (!live) return;
       setCheck(body.photoCheck ?? null);
-      // While the check is pending, ask the preview again every second, until one fixed deadline 6 s from now. At the
-      // deadline the screen stops waiting and shows no problem; an answer that comes later is not shown (the server
-      // still stores its result).
       if (answer.status === "ready" && body.photoCheck?.state === "pending") {
         const waiting = new AbortController();
         stopWaiting = () => waiting.abort();
@@ -104,7 +77,6 @@ export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }:
       if (answer.status === "busy" && tries > 0) { timer = setTimeout(() => { void load(tries - 1).catch(() => { if (live) setFailed(true); }); }, 2000); return; }
       if (answer.status === "busy") { setFailed(true); return; }
       setPreview(answer);
-      // Another call starts nothing while the job's lease holds, so the button waits for it to end.
       if (answer.status === "refused" && answer.reason === "check-timeout") { timer = setTimeout(() => setCanRetry(true), answer.retryInMs ?? 0); return; }
       if (answer.status !== "ready") return;
       await Promise.all([answer.straight.part, ...answer.crops.map((c) => c.part)].map(async (part) => {
@@ -137,7 +109,7 @@ export function ScanPreview({ photo, child, onRetake, onSendAnyway, onProblem }:
     return <section className="scan-preview" aria-label="How we read this page">{heading}<p role="status" className="small">Lining up the page...</p></section>;
   }
   if (preview.status === "refused" || preview.status === "unavailable") {
-    const text = preview.status === "refused" ? `${REFUSED[preview.reason]} Your photo is still here.` : UNAVAILABLE[preview.reason];
+    const text = preview.status === "refused" ? `${retakeGuidance(readRetakeCause(preview.retakeCause)) ?? REFUSED[preview.reason]} Your photo is still here.` : UNAVAILABLE[preview.reason];
     return <section className="scan-preview" aria-label="How we read this page">{heading}<p role="status" className="acct-alert">{text}</p>
       {preview.status === "refused" && preview.reason === "check-timeout" && <button type="button" className="btn ghost" disabled={!canRetry} onClick={() => { setCanRetry(false); setPreview(null); setAttempt((n) => n + 1); }}>Try again</button>}
     </section>;

@@ -1,11 +1,13 @@
+import { notationText } from "../notation";
 import type { Face, Rect } from "../contract";
+import { tokenRole } from "../type-roles";
 import type { ItemPlace, TokenPlace } from "./templates";
+import { roleTextWidth } from "./text-width";
 
-// The left prompt reaches the outer quarter while the row still fits grouped fractions and a mixed-number box.
-const SLOT_WIDTH = 329;
-const COMPACT_PROMPT_CHARACTERS = 16;
+const SLOT_WIDTH = 291;
+export const COMPACT_TEXT_WIDTH = 77.9;
+const COMPACT_NOTATION_CHARACTERS = 13;
 
-/** Stagger the columns so two wide writing areas do not have to share the same row. */
 export function fractionPlaces(band: Rect, count: number, place: (slot: Rect, align: "left" | "right") => TokenPlace): TokenPlace[] {
   const rowHeight = band.h / count;
   return Array.from({ length: count }, (_, row) => {
@@ -18,11 +20,11 @@ export function fractionPlaces(band: Rect, count: number, place: (slot: Rect, al
   });
 }
 
-/** The staggered slots have a row each, so a long prompt can use the full row. */
 export function placeForFace(place: ItemPlace, face: Face): ItemPlace {
-  if ("forms" in place && place.longPrompt && face.kind === "equation" &&
-    face.tokens.some(token => "text" in token && token.text.length > COMPACT_PROMPT_CHARACTERS)) {
-    return place.longPrompt;
-  }
-  return place;
+  if (face.kind === "column" && "forms" in place && place.columnVariant) return place.columnVariant;
+  return "forms" in place && place.longPrompt && needsLongPrompt(face) ? place.longPrompt : place;
 }
+
+export const needsLongPrompt = (face: Face): boolean => face.kind === "equation" &&
+  face.tokens.some(token => ("text" in token && roleTextWidth(token.text, tokenRole(token.text)) > COMPACT_TEXT_WIDTH)
+    || ("notation" in token && [...notationText(token.notation)].length > COMPACT_NOTATION_CHARACTERS));

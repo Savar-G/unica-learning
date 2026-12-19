@@ -60,22 +60,15 @@ export interface ExistingReferenceRow {
   transcript: unknown;
   path: string | null;
   transcript_status: string;
-  // The revision of the row: every update gives another one.
   updated_at: string;
 }
 
 export interface ReferenceStore {
   findExisting(sourceRefs: string[]): Promise<Map<string, ExistingReferenceRow>>;
-  // False when a row with this source_ref is already there.
   insertRow(row: ReferenceRow): Promise<boolean>;
   objectSha256(path: string): Promise<string | null>;
-  // Never writes over an object: one that is already at the path is an error.
   uploadObject(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
-  // Updates kind, path, transcript, transcript_status and updated_at of the row with this source_ref
-  // in one call, and only while its path, status and updated_at are those of seen. id, created_at and
-  // note stay. Returns false when no row matched.
   updateRow(row: ReferenceRow, seen: ExistingReferenceRow): Promise<boolean>;
-  // The source_refs of every row whose path is one of these paths.
   refsByPath(paths: string[]): Promise<Map<string, string[]>>;
 }
 
@@ -83,7 +76,6 @@ export interface ImportOptions {
   recordsDir: string;
   photosDir?: string;
   dryRun?: boolean;
-  // Replace an existing row (and its photo) that differs from the files. Never deletes anything.
   replace?: boolean;
   store: ReferenceStore;
 }
@@ -99,15 +91,11 @@ export interface ImportCounts {
 
 export interface ImportResult {
   ok: boolean;
-  // True when a write failed part of the way through. Rows and photos written before the failure stay.
   stopped?: boolean;
   dryRun: boolean;
   counts: ImportCounts;
   skippedDifferentRefs: string[];
-  // Photos this run uploaded for a row that was not written, and that no row uses.
   unreferencedPhotos?: string[];
-  // --replace only: rows replaced, the paths of the photos that changed, statuses that went down, and
-  // old photos that no row uses.
   replacedRefs: string[];
   newPhotoPaths: NewPhotoPath[];
   statusLowered: StatusLowered[];
@@ -172,7 +160,6 @@ async function readRecords(
   recordsRead: number;
   records: ReferenceRecord[];
   seenRefs: Map<string, string>;
-  // SHA-256 of the file bytes of each record.
   recordSha256ByRef: Map<string, string>;
 }> {
   let realRecordsDir: string;
@@ -257,19 +244,13 @@ export interface LoadedReferenceRecords {
   recordsRead: number;
   records: ReferenceRecord[];
   statusByRef: ReadonlyMap<string, TranscriptStatus>;
-  // The file name of each source_ref.
   fileByRef: Map<string, string>;
-  // Null when the folder cannot be read.
   realRecordsDir: string | null;
-  // The bytes that were read.
   recordSha256ByRef: Map<string, string>;
-  // False when status.json has a problem.
   statusIsUsable: boolean;
   problems: string[];
 }
 
-// Reads a folder of final records and its status.json with every check that an import needs: strict
-// text, valid records, one file for each source_ref, known statuses, and single_read lists that resolve.
 export async function loadReferenceRecords(recordsDir: string): Promise<LoadedReferenceRecords> {
   const problems: string[] = [];
   const { realRecordsDir, recordsRead, records, seenRefs, recordSha256ByRef } = await readRecords(
@@ -331,7 +312,6 @@ export async function importReferenceRecords(options: ImportOptions): Promise<Im
 
   const existing = await options.store.findExisting(records.map((r) => r.source_ref));
 
-  // The photo of each row that this run can write.
   const targets = new Map<string, PhotoTarget>();
   for (const record of records) {
     const ref = record.source_ref;
@@ -347,7 +327,6 @@ export async function importReferenceRecords(options: ImportOptions): Promise<Im
     return refusedResult(recordsRead, dryRun, problems);
   }
 
-  // --replace only: a decision for each existing row, and (dry run) the old paths that become unused.
   let decisions = new Map<string, ReplaceDecision>();
   let dryRunLeftovers: string[] = [];
   if (replace) {
@@ -371,11 +350,9 @@ export async function importReferenceRecords(options: ImportOptions): Promise<Im
   const replacedRefs: string[] = [];
   const newPhotoPaths: NewPhotoPath[] = [];
   const statusLowered: StatusLowered[] = [];
-  // Paths that a row of this run left, and photos this run uploaded for a row that it did not write.
   const oldPaths = new Set<string>();
   const looseUploads = new Set<string>();
 
-  // Every end of the run after its first write. A path is named only when no row uses it now.
   const finish = async (stopProblems: string[] = []): Promise<ImportResult> => {
     let unused: string[] = dryRunLeftovers;
     const problemsNow = [...stopProblems];
@@ -423,7 +400,6 @@ export async function importReferenceRecords(options: ImportOptions): Promise<Im
       const store = options.store;
       const outcome = await applyReplace({ store, record, prev, plannedStatus, photo, target, decision, dryRun });
       if (outcome.photoWritten) photosUploaded += 1;
-      // Also when the update failed, because its answer can be lost. A path that a row uses is not named.
       if (decision.leftoverPath !== null) oldPaths.add(decision.leftoverPath);
       if (!outcome.ok) {
         if (outcome.photoWritten && !outcome.rowWritten && target) looseUploads.add(target.path);
@@ -477,7 +453,6 @@ export async function importReferenceRecords(options: ImportOptions): Promise<Im
         inserted += 1;
         continue;
       }
-      // Another run wrote the row first. It stays as it is.
       const concurrent = (await options.store.findExisting([ref])).get(ref);
       const sameText = concurrent !== undefined && deepEqualJson(concurrent.transcript, record);
       const sameRow =
@@ -494,7 +469,6 @@ export async function importReferenceRecords(options: ImportOptions): Promise<Im
         skippedDifferentRefs.push(ref);
       }
     } catch (err) {
-      // A call failed after validation. Say what is already written and that a second run is safe.
       const stopProblems = [`write failed at ${ref}: ${messageOf(err)}`];
       if (target?.upload && !uploadedNow) stopProblems.push(photoMayBeStored(ref, target.path));
       stopProblems.push(

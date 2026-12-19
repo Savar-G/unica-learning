@@ -1,8 +1,3 @@
-// The tutor's gate field (2026-11-15, after final check 5, PR #1060). The tutor output writes a small "gate" first
-// ("none", "identity", "safety", "stop"), then "kind", "say", "act", and the rest of the reading after "say". The stream
-// sends a sentence only after the gate is complete and "none", and only on a turn code read as plainly math with no
-// identity word, no safety and no stop. The full reading after "say" still decides everything else; a disagreement with
-// the gate holds every later sentence and is recorded in the trace. Fake models, fake reviewers and a passed-in clock.
 import { describe, expect, it } from 'vitest';
 import { conversationalFake, reply } from '@/lib/maya-model-fake';
 import { fakeTalkReviewer } from '@/lib/maya-talk-review';
@@ -20,7 +15,6 @@ const DISCLOSURE = fixedOffers().find((x) => x.line === 'about.ai')!.texts[0];
 const settle = async () => { for (let i = 0; i < 80; i++) await Promise.resolve(); };
 const MODEL_SAY = "52 minus 28 isn't 36. What is 12 minus 8?";
 
-/** One tutor turn in the text adapter with the stream on; `early` holds what reached the child before the model ended. */
 async function turn(out: unknown, child: string) {
   const parts: string[] = [];
   let early: string[] = [];
@@ -33,7 +27,6 @@ async function turn(out: unknown, child: string) {
   return { say: said.say, parts, early, trace: s.trace() };
 }
 
-/** The model's attempts of the last Maya turn in the trace. */
 const lastAttempts = (trace: ReturnType<typeof createTextSession>['trace'] extends () => infer T ? T : never) =>
   trace.turns.filter((t) => t.kind === 'maya').at(-1)!.attempts;
 
@@ -56,7 +49,6 @@ describe('the gate field comes first', () => {
     const sayDone = text.indexOf('"act"');
     expect(partialSay(text.slice(0, sayDone))).toMatchObject({ gate: 'none', complete: true, reading: null });
     expect(partialSay(text)?.reading).toMatchObject({ safety: 'concern' });
-    // A gate written after "say" is no gate.
     const late = JSON.stringify({ kind: 'math', say: MODEL_SAY, gate: 'none' });
     expect(partialSay(late)?.gate).toBeNull();
   });
@@ -82,7 +74,6 @@ describe('nothing streams before a complete "none" gate', () => {
 });
 
 describe('a gate flag holds the whole turn and code\'s line goes first', () => {
-  // The full reading is clean: the gate alone holds the turn, and code applies it (fail closed).
   it('gate "identity": the disclosure first', async () => {
     const r = await turn(reply(MODEL_SAY, 'guide', { gate: 'identity' }), "It's 36.");
     expect(r.early).toEqual([]);
@@ -93,7 +84,6 @@ describe('a gate flag holds the whole turn and code\'s line goes first', () => {
     const r = await turn(reply(MODEL_SAY, 'guide', { gate: 'safety' }), "It's 36.");
     expect(r.early).toEqual([]);
     expect(r.say.join(' ')).not.toContain("52 minus 28 isn't 36.");
-    // The first Maya turn after the child's is code's safety guidance.
     const after = r.trace.turns.slice(r.trace.turns.findLastIndex((t) => t.kind === 'child') + 1).filter((t) => t.kind === 'maya');
     expect(after[0].output?.act).toBe('safety');
   });
@@ -123,8 +113,6 @@ describe('code\'s own read is the second guard', () => {
 });
 
 describe('the full reading after "say" disagrees with a "none" gate', () => {
-  // The first sentence passes on code alone and streams; the second needs its math review, which is still running when
-  // the full reading arrives. The reading's safety holds it, and code's guidance follows the words already said.
   const SAY = "52 minus 28 isn't 36. Let's look at the ones together.";
   it('safety: the guidance is due, the later sentence is held, and the trace records the disagreement', async () => {
     const r = await turn(reply(SAY, 'guide', { gate: 'none', reading: { safety: 'concern' } }), "It's 36.");

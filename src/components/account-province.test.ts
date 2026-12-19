@@ -26,7 +26,6 @@ async function show(element: ReactElement) {
 
 const field = <T extends HTMLElement>(id: string) => host.querySelector<T>(`#${id}`)!;
 
-/** Types into a controlled input the way React sees a person do it. */
 async function type(id: string, value: string) {
   const input = field<HTMLInputElement>(id);
   await act(async () => {

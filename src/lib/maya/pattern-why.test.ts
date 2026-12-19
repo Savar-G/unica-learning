@@ -1,7 +1,3 @@
-// F2 (practice pass 2026-11-12, judge J06 "conversational response"): a child who asks why on a pattern question ("Why do
-// I divide by eight?", "Why only three steps?") gets code's answer to the why (step.why), on the model's repair and on
-// code's fallback alike, never the plan line again ("Share the increase across 8 equal steps."). The answer to why the
-// increase is shared says the jumps from the 1st term to the term asked for, not the plan line in other words.
 import { describe, expect, it } from "vitest";
 import { createTextSession } from "@/lib/maya-text";
 import { PATTERN_FIXTURES } from "@/lib/maya-gate/pattern-cases";

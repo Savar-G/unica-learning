@@ -1,10 +1,9 @@
 import { ANSWER_RULES } from "../answer-kinds";
 import { printedExpressionFits } from "./expression-read";
-// Exact expression questions share the same bank limits and printed-row contract.
 import type { Answer } from "../contract";
 import { columnCalculation, decimalLiteral, evaluateExpression, fractionLiteral, terminatingDecimal, wholeLiteral } from "./rational-expression";
 import { expressionFace, simplestText, type Fraction } from "./fraction";
-import { expressionOf, simplestOf, valueOf, type Exact } from "./fraction-read";
+import { exactDecimal, expressionOf, simplestOf, valueOf } from "./fraction-read";
 import { readLimitFields, readLimitsThat, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
@@ -24,14 +23,6 @@ function fitsFamily(family: ExpressionFamily, text: string): boolean {
   if (family === "from-fraction") return fractionLiteral.test(text) || sumOfDecimalAnd(text, fractionLiteral);
   if (family === "column") return columnCalculation.test(text) && text.includes(".");
   return text.includes("/") && text.includes(".") === (family === "expression") && / [-+×÷] /.test(text);
-}
-
-function exactDecimal(value: Exact): string | null {
-  if (value.top < BigInt(0)) return null;
-  const scale = BigInt(1000000);
-  if (scale % value.bottom !== BigInt(0)) return null;
-  const digits = String(value.top * scale / value.bottom).padStart(7, "0");
-  return (digits.slice(0, -6) + "." + digits.slice(-6)).replace(/0+$/, "").replace(/\.$/, "");
 }
 
 function stepOperand(value: Fraction): string {
@@ -105,7 +96,6 @@ function expressionShape(family: ExpressionFamily): Shape<Limits, Question> {
     solveAgain(rows) {
       const row = expressionOf(rows);
       if (!row || !row.startsWith(prefix)) return null;
-      // The fraction slash and math minus have the same values as their inline counterparts.
       const expression = row.slice(prefix.length).replaceAll("⁄", "/").replaceAll("−", "-");
       if (!printedExpressionFits(family, expression)) return null;
       if (family === "place-name") {

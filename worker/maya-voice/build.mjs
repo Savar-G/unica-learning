@@ -1,7 +1,4 @@
-// Builds Maya's voice worker (#326) into worker/maya-voice/dist/main.mjs: one ESM file with the site's modules it uses
-// (src/lib, through the "@" alias), and every npm package left outside (LiveKit loads native modules). The
-// "react-server" condition makes `server-only` an empty module, as on the site's server. Run it with
-// `node --conditions=react-server worker/maya-voice/dist/main.mjs dev|start` (npm run voice:dev / voice:start).
+// External (LiveKit / Next.js server-only): LiveKit loads native modules that must stay external to esbuild, and Node requires --conditions=react-server so server-only resolves to its empty export.
 import { build } from "esbuild";
 import { fileURLToPath } from "node:url";
 import { dirname, resolve } from "node:path";

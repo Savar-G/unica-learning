@@ -6,22 +6,6 @@ import { freezeLevel } from "@/lib/workbook-v2-bank/freeze-level";
 import { bankServerStore } from "@/lib/workbook-v2-bank/server";
 import type { BankStore, SnapshotMeta } from "@/lib/workbook-v2-bank/types";
 
-// UNI-270: the bank check and the freeze of Workbooks > Bank check. Body { action: "check", levelId, copyVersion, sheets }
-// runs one step of a check on the working copy: `sheets` null is the level step (every check that draws nothing, on every
-// sheet), and 1 to 10 sheets of one topic in a row are drawn with every seed (checkSheet). The page runs a whole level as
-// the level step and then one request for each topic, so no request draws more than one topic (10 sheets) and each stays
-// inside maxDuration. Every step names `copyVersion`, the token of the working copy that the page read its sheets from
-// (copyToken, a hash of every row), and a step refuses (409) when the rows changed since, so the steps of one check all
-// read the same rows. Body { action: "freeze", levelId, copyVersion, version } runs freezeLevel, the freeze of the command
-// line's freezeBank plus bank_freeze_level, which checks every approval again and writes the snapshot in one transaction
-// or nothing. It refuses, before it draws, rows with another token than `copyVersion`, so it saves only the copy that was
-// checked. `levelName` is the level name that the admin confirmed, from the same row as the token: the freeze refuses
-// when the level has another name. `version` is the next version that the page showed: the freeze refuses any other, so
-// a retry cannot save a second version. When a freeze stops with no answer, the route reads the versions again. A freeze
-// that stopped before its write says "nothing was saved" (or that another request froze the version already), and never
-// "recovered". After the write was sent (the save may commit later), it says the save ended only when the saved version
-// holds the content hash that this request wrote, by this admin, and an absent version is "not confirmed", never "not saved". Answers { ok: true, ... }, { ok: false, problems } (422), or { ok: false, error } (400, 404 for an
-// unknown level, 409, 503); 404 for everyone who is not an admin, 403 from another origin.
 export const maxDuration = 300;
 
 const MOST_BODY_CHARS = 4096;
@@ -29,11 +13,6 @@ const problemAnswer = (problems: string[]) => Response.json({ ok: false, problem
 const errorAnswer = (error: string, status: number) => Response.json({ ok: false, error }, { status });
 const NOT_SAVED = "The freeze stopped before it saved anything, so nothing was saved. Try again.";
 
-/**
- * After a freeze that stopped with no answer: what the bank shows of `version` now, never guessed. `sent` is the content
- * hash that this request wrote, or null when it stopped before the write. Only a request that sent its write can say
- * that the save ended, and a save that was sent can still commit after this read.
- */
 async function afterLostFreeze(store: BankStore, levelId: string, version: number, person: string, sent: string | null): Promise<Response> {
   let saved: SnapshotMeta | undefined;
   try {
