@@ -56,6 +56,8 @@ PageSpeed revealed that the deployed /start redirects to /start/test. The defaul
 
 4. Enabled native lazy loading for the lower scan, dashboard and summary illustrations. The assessment previews stayed eager. Mobile transfers fell from 2.37 to 2.08 MB, median LCP from 5.64 to 4.14 s and scores rose from 79/92 to 86/97. All 18 checks passed, including switching dashboards.
 
+5. Used Next.js [getImageProps](https://nextjs.org/docs/app/api-reference/components/image#background-css) for the two halves of each workbook sheet at quality 90. The ten sheets totalled 296,486 bytes as AVIF, down from 788,259 as JPEG. Mobile also fetched two original JPEGs for other illustrations. Median scores rose from 86/97 to 94/98. Mobile runs were 94, 94, 79 with median LCP 3.1 s. Desktop ran 98 three times. All 18 checks passed.
+
 ## Deployed site
 
 These are individual Google PageSpeed Insights runs against the existing deployment on December 19, 2026. The public API returned HTTP 429, so the links open Google's web reports. They used Lighthouse 13.8.0. Google had insufficient CrUX data for field metrics. No changes were deployed.
