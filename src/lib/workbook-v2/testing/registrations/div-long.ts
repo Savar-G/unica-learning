@@ -38,7 +38,7 @@ function read(rows: Rows): Printed | null {
 }
 
 const keyOf = ({ features: f, left }: ReturnType<typeof factsOf>): number[] =>
-  [f.quotientDigits, [...String(f.quotient)].filter((d) => d === "0").length, f.dividendDigits, f.leftOver, f.bringDownZero ? 1 : 0, left > 0 ? 1 : 0, tableOrder(f.divisor), f.dividend];
+  [f.quotientDigits, f.start === "two" ? 1 : 0, [...String(f.quotient)].filter((d) => d === "0").length, f.leftOver, f.bringDownZero ? 1 : 0, left > 0 ? 1 : 0, tableOrder(f.divisor), f.dividend];
 const PAIRS = span(2, 9).flatMap((divisor) => span(10, 999).map((dividend) => ({ dividend, divisor, ...factsOf({ dividend, divisor }) })))
   .map((pair) => ({ ...pair, key: keyOf(pair) })).sort((a, b) => { const at = a.key.findIndex((n, i) => n !== b.key[i]); return a.key[at] - b.key[at]; });
 
@@ -136,7 +136,7 @@ export const divLongRegistration: ShapeRegistration = {
   ],
   harder: [
     { name: "one digit more in the quotient", easier: q("89÷9 R"), harder: q("22÷2 R") }, { name: "three digits in the quotient", easier: q("899÷9 R"), harder: q("222÷2 R") }, { name: "a zero inside the quotient", easier: q("999÷7 R"), harder: q("214÷2 R") },
-    { name: "a zero at the end of the quotient", easier: q("98÷8 R"), harder: q("40÷2 R") }, { name: "two zeros in the quotient", easier: q("918÷9 R"), harder: q("200÷2 R") }, { name: "one digit more in the dividend", easier: q("99÷8 R"), harder: q("112÷2 R") },
+    { name: "a zero at the end of the quotient", easier: q("98÷8 R"), harder: q("40÷2 R") }, { name: "two zeros in the quotient", easier: q("918÷9 R"), harder: q("200÷2 R") }, { name: "two digits to start despite a zero in the easier quotient", easier: q("40÷2 R"), harder: q("639÷9 R") },
     { name: "a digit that leaves something", easier: q("849÷4 R"), harder: q("348÷2 R") }, { name: "two digits that leave something", easier: q("975÷3 R"), harder: q("336÷2 R") }, { name: "a zero that comes down", easier: q("98÷7 R"), harder: q("30÷2 R") },
     { name: "something left", easier: q("96÷8 R"), harder: q("33÷2 R") }, { name: "a harder table", easier: q("55÷5 R"), harder: q("33÷3 R") }, { name: "a larger dividend", easier: q("437÷6 R"), harder: q("449÷6 R") },
   ],
