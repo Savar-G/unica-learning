@@ -57,3 +57,20 @@ it("factors the common number and the difference of powers through printed readb
   expect(read?.answer.parts[0].value).toBe("4(m-3)(m+3)(m^2+9)");
   expect(factorPowerDifference.solveAgain([printed.replace("324", "325") + "=□"])).toBeNull();
 });
+
+
+it("shows the signed product and sum of the constants in a worked trinomial", () => {
+  expect(factorQuadratic.workedSteps!({ polynomial: "x^2-5x+6" }).map(step => step.text)).toEqual([
+    "Product: (-2) × (-3) = 6.",
+    "Sum: (-2) + (-3) = -5.",
+    "(x-3)(x-2)",
+  ]);
+});
+
+it("takes out the common factor before showing the two squares", () => {
+  expect(factorQuadratic.workedSteps!({ polynomial: "2x^2-8" }).map(step => step.text)).toEqual([
+    "Take out the common factor 2.",
+    "Difference of squares: (x)^2 - (2)^2.",
+    "2(x-2)(x+2)",
+  ]);
+});

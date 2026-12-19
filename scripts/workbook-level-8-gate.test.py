@@ -18,6 +18,21 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_factoring_ladder_preserves_the_prescribed_negative_term_positions(self):
+        def trinomial(text):
+            question = item(text, "(x-5)(x-3)", "poly.factor-quadratic", "simplified-expression")
+            question["question"] = {"polynomial": text}
+            return question
+        self.assertIn("negative middle", gate.factor_method_forms(trinomial("x^2-8x+15")))
+        self.assertNotIn("negative middle", gate.factor_method_forms(trinomial("x^2+15-8x")))
+        self.assertIn("negative last", gate.factor_method_forms(trinomial("x^2+x-6")))
+        self.assertNotIn("negative last", gate.factor_method_forms(trinomial("x^2-6+x")))
+        gcf = item("6x^3+9x^2", "3x^2(2x+3)", "poly.factor-gcf", "simplified-expression")
+        gcf["question"] = {"expression": "6x^3+9x^2"}
+        self.assertIn("number and letter factor", gate.factor_method_forms(gcf))
+        gcf["question"] = {"expression": "5x^2+6x"}
+        self.assertNotIn("number and letter factor", gate.factor_method_forms(gcf))
+
     def test_product_mix_revisits_four_six_and_nine_term_products(self):
         def product(text):
             question = item(text, shape="poly.expand-product")

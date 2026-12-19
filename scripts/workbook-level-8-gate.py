@@ -1203,6 +1203,114 @@ def polynomial_expansion_ladder_issue(page):
     return None
 
 
+FACTORING_STEPS = {
+    301: "common factor", 303: "number and letter factor", 305: "three-term common factor",
+    307: "common bracket", 309: "complete square", 311: "perfect square", 313: "negative two-letter square",
+    315: "common factor then square", 317: "topic factor mix",
+    321: "difference of squares", 323: "square coefficient", 325: "two-letter difference",
+    327: "monic product and sum", 329: "negative middle", 331: "negative last", 333: "common factor then difference",
+    335: "power difference", 337: "difference and trinomial mix",
+}
+FACTORING_TEACHING_STEPS = {
+    311: ("factors match",), 315: ("Take out the common factor", "factors match"),
+    321: ("Difference of squares",), 323: ("Difference of squares",), 325: ("Difference of squares",),
+    327: ("Product:", "Sum:"), 329: ("Product:", "Sum:"), 331: ("Product:", "Sum:"),
+    333: ("Take out the common factor", "Difference of squares"),
+}
+
+
+def factor_method_forms(item):
+    shape = item["shape"]
+    data = item.get("question") or {}
+    if shape == "poly.factor-gcf":
+        expression = data.get("expression", "")
+        terms = signed_polynomial_terms(expression)
+        forms = {"common factor"}
+        if len(terms) == 3:
+            forms.add("three-term common factor")
+        variables = [set(re.findall("[a-z]", term)) for term in terms]
+        numbers = [int(re.match(r"[+-]?(\d*)", term)[1] or "1") for term in terms]
+        if variables and set.intersection(*variables) and gcd(*numbers) > 1:
+            forms.add("number and letter factor")
+        return forms
+    if shape == "poly.factor-common-bracket" or data.get("method") == "common-bracket":
+        return {"common bracket"}
+    if square_task_signature(item) is not None:
+        return {"complete square"}
+    if shape == "poly.factor-power-difference":
+        if re.search(r"\^4", data.get("expression", "")) and len(re.findall(r"\(", item["answer"][0]["value"])) >= 3:
+            return {"power difference"}
+        return set()
+    if shape not in ("poly.factor-quadratic", "poly.factor-monic") and data.get("method") != "quadratic":
+        return set()
+    terms = signed_polynomial_terms(data.get("polynomial", data.get("expression", "")))
+    key = item["answer"][0]["value"] if item["answer"] else ""
+    forms = set()
+    number_of_letters = len(set(re.findall("[a-z]", "".join(terms))))
+    common = bool(re.match(r"-?\d*[a-z0-9]+\(", key))
+    if re.search(r"\)\^2$", key) and len(terms) == 3:
+        forms.add("perfect square")
+        if common:
+            forms.add("common factor then square")
+        if number_of_letters == 2 and "-" in "".join(terms):
+            forms.add("negative two-letter square")
+    if len(terms) == 2 and sum(term.startswith("-") for term in terms) == 1 and key.count("(") == 2:
+        forms.add("difference of squares")
+        if common:
+            forms.add("common factor then difference")
+        if any(re.match(r"[+-]?[2-9]\d*[a-z]", term) for term in terms):
+            forms.add("square coefficient")
+        if number_of_letters == 2:
+            forms.add("two-letter difference")
+    if len(terms) == 3 and number_of_letters == 1 and any(re.fullmatch(r"[+]?([a-z])\^2", term) for term in terms):
+        if all(not term.startswith("-") for term in terms) and not common:
+            forms.add("monic product and sum")
+        if (re.search(r"-\d*[a-z]$", terms[1]) and not terms[2].startswith("-")
+                and terms[2].lstrip("+").isdigit()):
+            forms.add("negative middle")
+        if re.fullmatch(r"-\d+", terms[2]) and not terms[0].startswith("-"):
+            forms.add("negative last")
+    return forms
+
+
+def factoring_ladder_issue(page):
+    number = page["page"]
+    front = number if number % 2 else number - 1
+    method = FACTORING_STEPS[front]
+    practice = page["items"]
+    review = set()
+    if number % 2 == 0:
+        if len(practice) < 2:
+            return "Include the earlier review before the current practice."
+        previous = FACTORING_STEPS.get(front - 2, method)
+        review, practice = factor_method_forms(practice[0]), practice[1:]
+        if number not in (310, 312) and "review" not in (page["items"][0].get("rowId") or ""):
+            return "Keep the earlier review at question 1."
+        if previous not in review:
+            return "Start with the previous factoring procedure."
+    forms = [factor_method_forms(item) for item in practice]
+    tags = set().union(*forms, review)
+    if method == "complete square":
+        signatures = [square_task_signature(item) for item in practice]
+        valid = all(signature is not None for signature in signatures) and {
+            signature[0] for signature in signatures if signature
+        } == {"constant", "middle", "binomial"}
+    elif method == "topic factor mix":
+        valid = {"common factor", "common bracket", "perfect square", "common factor then square"} <= tags
+    elif method == "difference and trinomial mix":
+        required = {"power difference", "monic product and sum", "negative last", "common factor then difference"} if number == 337 else {
+            "power difference", "negative middle", "two-letter difference"}
+        valid = required <= tags
+    else:
+        valid = bool(forms) and all(method in row for row in forms)
+    if not valid:
+        return "Use the prescribed factoring form, sign positions, missing entries, and variety."
+    for fragment in FACTORING_TEACHING_STEPS.get(number, ()):
+        if not any(fragment in line for line in page["solution"]):
+            return "Show the named factoring procedure in the fixed Solution."
+    return None
+
+
 STORY_TEACHING_CALCULATIONS = {
     59: ("Add:",), 79: ("Multiply", "Subtract:"), 99: ("Rearrange:", "Add:"),
     119: ("Substitute:",), 139: ("Substitute:",), 159: ("Eliminate",), 179: ("Eliminate",),
@@ -1806,6 +1914,8 @@ def report_for(atlas, approvals, ladder, evidence):
         monomial_issue = monomial_ladder_issue(page) if is_monomial else None
         is_expansion = (number if number % 2 else number - 1) in POLYNOMIAL_EXPANSION_STEPS
         expansion_issue = polynomial_expansion_ladder_issue(page) if is_expansion else None
+        is_factoring = (number if number % 2 else number - 1) in FACTORING_STEPS
+        factoring_issue = factoring_ladder_issue(page) if is_factoring else None
         if geometry_issue:
             finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, geometry_issue)
@@ -1832,6 +1942,9 @@ def report_for(atlas, approvals, ladder, evidence):
         if expansion_issue:
             finding("R2", page, "binomial and trinomial ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, expansion_issue)
+        if factoring_issue:
+            finding("R2", page, "factoring ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, factoring_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -2100,6 +2213,8 @@ def report_for(atlas, approvals, ladder, evidence):
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_monomial and not monomial_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and is_expansion and not expansion_issue:
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and is_factoring and not factoring_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue
