@@ -1,7 +1,7 @@
 import { answerLine, type BookItem, type Side } from "../contract";
 import { fixedWorkedExample } from "../layout/example";
 import { canonicalJson, pick, seedFrom } from "../hash";
-import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
+import { rowForAttempt, type SnapshotRow, type SnapshotSheet, type SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey, type ShapeSpace } from "../shapes/shape";
@@ -161,12 +161,12 @@ function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?:
   }
 }
 
-function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> {
+function askedRows(sheet: SnapshotSheet, seed: string, attempt: number): Record<Side, SideRow[]> {
   const rowsOf = (side: Side): SideRow[] => {
     const example = fixedWorkedExample(sheet, side);
     const shownFace = example ? canonicalJson(example.face) : null;
     const shownAnswer = example ? answerLine(example.answer) : null;
-    return sheet[side].rows.map(row => ({
+    return sheet[side].rows.map(row => rowForAttempt(row, attempt)).map(row => ({
       row, items: [], asked: {
         id: row.id, shape: row.shape, limits: row.limits, items: row.items,
         seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt),
@@ -194,7 +194,7 @@ export interface FixedTableQuestion { side: Side; rowId: string; place: number; 
 
 export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: number, history: SheetHistory,
   fixed: readonly FixedTableQuestion[] = []) {
-  const rows = askedRows(sheet, seedFrom(childId, sheet.id, attempt));
+  const rows = askedRows(sheet, seedFrom(childId, sheet.id, attempt), attempt);
   if (fixed.length) for (const side of SIDES) for (const { asked } of rows[side]) {
     const own = fixed.filter(question => question.side === side && question.rowId === asked.id);
     if (own.length) asked.fixed = new Map(own.map(({ place, question }) => [place, question]));
@@ -206,7 +206,7 @@ export function listedQuestions(sheet: SnapshotSheet, childId: string, attempt: 
 }
 
 function sheetRows(sheet: SnapshotSheet, seed: string, attempt: number, history: SheetHistory | null, phrasings?: string[]): Record<Side, SideRow[]> {
-  const rows = askedRows(sheet, seed);
+  const rows = askedRows(sheet, seed, attempt);
   chooseTableQuestions(rows, history, attempt);
   const sheetUsed = new Set<string>();
   const metOf = new Map<string, Met>();

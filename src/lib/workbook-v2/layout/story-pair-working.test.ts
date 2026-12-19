@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
+import { validateSnapshot } from "../bank/snapshot";
 import { planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
 import { checkPage } from "../checks/page-rules";
@@ -58,6 +59,25 @@ describe("stories with two quantity boxes", () => {
         expect(work.rect.y + work.rect.h).toBeLessThan(reaches[i].rect.y);
       }
     }
+  });
+
+  it("uses the approved opening only on the first attempt and validates both sets", () => {
+    const opening = side("book-fair", bookFair);
+    const firstAttemptLimits = opening.rows[0].limits;
+    const repeatStory = { ...bookFair, setting: "museum shop", first: "guide books", second: "poster rolls" };
+    const row = { ...opening.rows[0], firstAttemptLimits, limits: { stories: [repeatStory] } };
+    const input = { ...snapshot, sheets: [{ ...snapshot.sheets[0], front: { ...opening, rows: [row] } }] };
+    for (const [attempt, question] of [[1, bookFair], [2, repeatStory]] as const) {
+      const plan = planBook({ snapshot: input, book: { bookId: "story-book", childId: "test-child",
+        sheets: [{ sheetId: "story-pair", attempt, qr: { front: "front", back: "back" } }],
+      } });
+      if (!plan.ok) throw new Error(plan.problems.join("\n"));
+      expect(plan.items[0].question).toEqual(question);
+    }
+    const duplicate = { ...input, sheets: [{ ...input.sheets[0],
+      front: { ...opening, rows: [{ ...row, limits: firstAttemptLimits }] } }] };
+    expect(validateSnapshot(duplicate)).toMatchObject({ ok: false,
+      problems: expect.arrayContaining([expect.stringContaining("distinct from the repeat pool")]) });
   });
 
   it("marks each story time exactly and keeps the mixed-number answer clear of working", () => {

@@ -1,6 +1,6 @@
 import type { FieldReader } from "../bank/fields";
 import { isId } from "../bank/fields";
-import type { SnapshotSheet } from "../bank/snapshot";
+import { rowForAttempt, type SnapshotSheet } from "../bank/snapshot";
 import { rowMembership } from "../checks/membership";
 import type { BookItem, Side } from "../contract";
 import { canonicalJson } from "../hash";
@@ -34,7 +34,7 @@ export function pinnedItems(
   has = rowMembership(),
 ): { items: BookItem[] } | { problems: string[] } {
   const problems: string[] = [];
-  const rows = new Map(sheet[side].rows.map((row) => [row.id, row]));
+  const rows = new Map(sheet[side].rows.map((row) => [row.id, rowForAttempt(row, attempt)]));
   const counts = new Map<string, number>();
   const location = `Sheet "${sheet.id}", ${side}`;
   const items = pins.flatMap(({ rowId, question, answers }, index): BookItem[] => {

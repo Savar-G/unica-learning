@@ -15,7 +15,7 @@ import { fitProblem, noteRoom, placeProblem, questionText, supportsGraphTemplate
 import { roleTextWidth } from "../layout/text-width";
 import { PRINTED_ROLES } from "../type-roles";
 import { SHAPES, type Shape, type ShapeLibrary } from "../shapes";
-import { formsOf, isRecord } from "../shapes/shape";
+import { formsOf, isRecord, questionKey } from "../shapes/shape";
 import { STORY_SHAPE_ID, storyShape, type StoryLimits } from "../shapes/story";
 import { readStoryBank, STORY_FIELDS } from "../themes/bank";
 import { bindStory, isStoryRow, readStoryRow, storyForms } from "../themes/bind";
@@ -26,7 +26,11 @@ import { readTestRows, type TestRow } from "./test-rows";
 
 export const SNAPSHOT_FORMAT = 1;
 
-export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items: number }
+export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items: number; firstAttemptLimits?: unknown }
+
+export function rowForAttempt(row: SnapshotRow, attempt: number): SnapshotRow {
+  return attempt === 1 && row.firstAttemptLimits !== undefined ? { ...row, limits: row.firstAttemptLimits } : row;
+}
 export interface PairStack { caption: string; top: string; sign: PairSign; bottom: string; result: string }
 export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
@@ -72,11 +76,12 @@ function ofShape<T>(at: string, step: () => T): T {
 
 function readRow(r: FieldReader, place: string, raw: unknown, index: number, { shapes, stories }: Libraries): SnapshotRow | null {
   const at = `${place}, ${nameOf("row", raw, index)}`;
-  const fields = r.object(at, raw, ["id", "shape", "items", "limits"]);
+  const fields = r.object(at, raw, ["id", "shape", "items", "limits"], ["firstAttemptLimits"]);
   if (!fields) return null;
   const id = r.id(at, fields);
   const items = r.count(at, fields, "items");
   if (isStoryRow(fields)) {
+    if (Object.hasOwn(fields, "firstAttemptLimits")) r.problem(at, "a first-attempt pool needs a listed shape");
     const limits = stories === undefined ? null : readStoryRow(r, at, fields.limits, items, stories);
     return limits && id !== null && items !== null ? { id, shape: storyShape as Shape, limits, items } : null;
   }
@@ -93,7 +98,19 @@ function readRow(r: FieldReader, place: string, raw: unknown, index: number, { s
   if (id === null || items === null) return null;
   const possible = ofShape(at, () => shape.count(limits.limits));
   if (possible < items) r.problem(at, `the row asks for ${items} different questions and its limits allow ${possible}`);
-  return { id, shape, limits: limits.limits, items };
+  let firstAttemptLimits: unknown;
+  if (Object.hasOwn(fields, "firstAttemptLimits")) {
+    const first = ofShape(at, () => shape.readLimits(fields.firstAttemptLimits));
+    if (!first.ok || !shape.list) r.problem(at, "the first attempt needs valid listed questions");
+    else {
+      const later = new Set(shape.list(limits.limits).map(question => questionKey(shape, question)));
+      const opening = shape.list(first.limits);
+      if (opening.length !== items || opening.some(question => later.has(questionKey(shape, question)))) {
+        r.problem(at, "the first attempt needs exactly one approved question per place, distinct from the repeat pool");
+      } else firstAttemptLimits = first.limits;
+    }
+  }
+  return { id, shape, limits: limits.limits, items, ...(firstAttemptLimits !== undefined && { firstAttemptLimits }) };
 }
 
 export const ROW_EASIER = "this row is easier than the row above it";
@@ -273,7 +290,14 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (template && isBookFractionTemplate(template.id) && (!rowOrder || note)) {
     r.problem(place, "the compact guided fraction template requires authored rows and no note panel");
   }
-  if (template && !proofOnly) checkFit(r, place, side, { template, rows, rowOrder, note }, stories);
+  if (template && !proofOnly) {
+    checkFit(r, place, side, { template, rows, rowOrder, note }, stories);
+    if (rows.some(row => row.firstAttemptLimits !== undefined)) {
+      const opening = rows.map(row => rowForAttempt(row, 1));
+      if (!rowOrder) checkRowsRise(r, `${place}, first attempt`, opening, stories);
+      checkFit(r, `${place}, first attempt`, side, { template, rows: opening, rowOrder, note }, stories);
+    }
+  }
   if (method && template && !template.sides[side].example) r.problem(place, `the method is the caption of a worked example, and the ${side} of the template "${template.id}" has none`);
   if (method && roleTextWidth(method, PRINTED_ROLES.exampleCaption) > METHOD_ROOM) r.problem(place, "the method does not fit on one line of the example box");
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);

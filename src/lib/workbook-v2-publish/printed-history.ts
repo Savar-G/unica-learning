@@ -1,5 +1,4 @@
-import type { SnapshotRow } from "@/lib/workbook-v2/bank/snapshot";
-import { validateSnapshot } from "@/lib/workbook-v2/bank/snapshot";
+import { rowForAttempt, validateSnapshot, type SnapshotRow } from "@/lib/workbook-v2/bank/snapshot";
 import { readBookRequest } from "@/lib/workbook-v2/build/book-input";
 import { historyItems, historyKey, phrasingOf, type BookHistory, type LastAttempt, type RankedHistoryItem, type SeenPhrasing } from "@/lib/workbook-v2/build/book-history";
 import { rowMembership } from "@/lib/workbook-v2/checks/membership";
@@ -43,7 +42,8 @@ export function historyScope(request: PublishRequest, region: string | undefined
     own.push(attempt);
     attempts.set(raw.id, own);
     const sheet = snapshot.stories && book.stories ? bindSheet(raw, snapshot.stories, book.stories) : raw;
-    for (const row of [...sheet.front.rows, ...sheet.back.rows]) {
+    const rowsOnSheet = [...sheet.front.rows, ...sheet.back.rows];
+    for (const row of rowsOnSheet.flatMap(row => row.firstAttemptLimits === undefined ? [row] : [row, rowForAttempt(row, 1)])) {
       const shape = row.shape.id;
       const id = historyKey(shape, canonicalJson(row.limits));
       if (seenRows.has(id)) continue;

@@ -24,7 +24,7 @@ function readSealedSide(r: FieldReader, place: string, raw: unknown): { exampleS
   }
   const rowIds = r.list(place, fields, "rows").flatMap((row, i) => {
     const at = `${place}, ${nameOf("row", row, i)}`;
-    const read = r.object(at, row, ["id", "shape", "items", "limits"]);
+    const read = r.object(at, row, ["id", "shape", "items", "limits"], ["firstAttemptLimits"]);
     const id = read && r.id(at, read);
     return id ? [id] : [];
   });
