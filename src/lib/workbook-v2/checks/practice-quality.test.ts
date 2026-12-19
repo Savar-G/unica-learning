@@ -6,6 +6,7 @@ import { practiceProblems, similarPracticePrompts, type PracticeRule } from "./p
 describe("authored practice rules", () => {
   it.each<{ rule: PracticeRule; good: [string, string]; bad: [string, string] }>([
     { rule: "bounded-denominators", good: ["1/5 + 1/8", "13/40"], bad: ["1/11 + 1/12 - 1/12", "1/11"] },
+    { rule: "bounded-denominators", good: ["0.5 × (-1/6)", "-1/12"], bad: ["0.3 × (-1/9)", "-1/30"] },
     { rule: "bounded-denominators", good: ["3/4 ÷ 2/3", "1 1/8"], bad: ["1/9 ÷ 1 3/10", "10/117"] },
     { rule: "negative-addends", good: ["(-5) + (-7)", "-12"], bad: ["5 + 7", "12"] },
     { rule: "nonzero-result", good: ["(-5) + 7", "2"], bad: ["(-5) + 5", "0"] },

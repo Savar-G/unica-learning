@@ -23,9 +23,8 @@ function denominators(text: string): number[] {
 
 function commonDenominator(text: string): number {
   const written = denominators(text);
-  const mixedCoefficientEquation = written.length > 0 && text.includes("=") && /\bx\b|\dx/.test(text);
-  const decimals = mixedCoefficientEquation
-    ? [...text.matchAll(/\d+\.\d+/g)].map(([decimal]) => Number(valueOf(decimal)?.bottom ?? 1))
+  const decimals = written.length > 0
+    ? [...text.matchAll(/(?<![\d.$])\d+\.\d+(?![\d.])/g)].map(([decimal]) => Number(valueOf(decimal)?.bottom ?? 1))
     : [];
   return [...written, ...decimals].reduce((common, bottom) => common > LEVEL_SEVEN_DENOMINATOR_CAP
     ? common : lcm(common, bottom), 1);
