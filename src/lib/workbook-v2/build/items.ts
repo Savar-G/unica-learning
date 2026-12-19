@@ -1,6 +1,7 @@
 import type { BookItem, Side } from "../contract";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import { practicePrompt, similarPracticePrompts } from "../checks/practice-quality";
+import { practiceVariety } from "../checks/practice-variety";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
@@ -265,11 +266,13 @@ export function sheetItems(sheet: SnapshotSheet, childId: string, attempt: numbe
   };
   if (!sheet.front.variedPractice && !sheet.back.variedPractice) return draw(seed, phrasings);
 
-  const repetitions = (items: readonly BookItem[]) => items.filter((item, i) => {
-    const previous = items[i - 1];
-    return sheet[item.side].variedPractice && previous?.side === item.side &&
-      similarPracticePrompts(practicePrompt(previous.face), practicePrompt(item.face));
-  }).length;
+  const repetitions = (items: readonly BookItem[]) => SIDES.reduce((sum, side) => {
+    const rule = sheet[side].variedPractice;
+    if (!rule) return sum;
+    const prompts = items.filter(item => item.side === side).map(item => practicePrompt(item.face));
+    if (rule === "all-pairs") return sum + practiceVariety(prompts).length;
+    return sum + prompts.filter((prompt, i) => i > 0 && similarPracticePrompts(prompts[i - 1], prompt)).length;
+  }, 0);
   const seen = phrasings && [...phrasings];
   let best = { items: draw(seed, seen), seen };
   let score = repetitions(best.items);

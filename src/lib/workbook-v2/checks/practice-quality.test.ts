@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { planBook } from "../build/build-book";
 import { expressionFace } from "../shapes/fraction";
 import { practiceProblems, similarPracticePrompts, type PracticeRule } from "./practice-quality";
@@ -47,4 +47,23 @@ it("detects adjacent identical and single-final-digit variants", () => {
   expect(similarPracticePrompts("(-8) + 11", "(-8) + 11")).toBe(true);
   expect(similarPracticePrompts("(-8) + 11", "(-7) + 12")).toBe(false);
   expect(similarPracticePrompts("0.24", "0.54")).toBe(false);
+});
+
+test("Level 7 denominator limits include 60 and reject 61", () => {
+  const prompt = (pieces: string) => ({ kind: "story" as const, tokens: [{ kind: "math" as const, pieces: [pieces] }], blank: "answer" });
+  const answer = (value: string) => ({ parts: [{ name: "answer", kind: "fraction" as const, value }] });
+  const rules = ["bounded-denominators", "level-seven-answer"] as const;
+  expect(practiceProblems(prompt("1/12 + 1/15"), answer("3/20"), rules)).toEqual([]);
+  expect(practiceProblems(prompt("1/60"), answer("1/60"), rules)).toEqual([]);
+  expect(practiceProblems(prompt("1/61"), answer("1/60"), rules)).toHaveLength(1);
+  expect(practiceProblems(prompt("1/60"), answer("1/61"), rules)).toHaveLength(1);
+  expect(practiceProblems(prompt("1/12 + 1/15"), answer("9/60"), rules)).toHaveLength(1);
+  expect(practiceProblems(prompt("0.125"), answer("1/8"), rules)).toEqual([]);
+  expect(practiceProblems(prompt("0.1250"), answer("1/8"), rules)).toHaveLength(2);
+});
+
+test("an exact mixed divisor is different from dividing by one", () => {
+  const answer = { parts: [{ name: "answer", kind: "fraction" as const, value: "2" }] };
+  expect(practiceProblems(expressionFace("2 ÷ 1"), answer, ["nontrivial-division"])).toEqual(["divide by a non-unit value"]);
+  expect(practiceProblems(expressionFace("3 ÷ 1 1/2"), answer, ["nontrivial-division"])).toEqual([]);
 });

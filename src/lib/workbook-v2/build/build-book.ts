@@ -1,3 +1,5 @@
+import { withTrueMinus } from "../layout/true-minus";
+import { practiceVariety } from "../checks/practice-variety";
 import type { DayPlan } from "../assemble/physical-schedule";
 import { plainCopy } from "../bank/plain";
 import { validateSnapshot, type Snapshot, type SnapshotOptions, type TemplateLibrary } from "../bank/snapshot";
@@ -9,7 +11,7 @@ import { physicalPageNumber } from "../assemble/physical-schedule";
 import { checkLevel } from "../checks/level-check";
 import { levelFivePageProblems } from "../checks/level-five-pages";
 import { checkPage } from "../checks/page-rules";
-import { practiceProblems } from "../checks/practice-quality";
+import { practiceProblems, practicePrompt } from "../checks/practice-quality";
 import { answerFormProblem, checkAnswerForms, checkPrintedAnswers, printedAnswerChecker } from "../checks/printed-answers";
 import { ENGINE_VERSION, type BookItem, type PageModel, type Position, type Side } from "../contract";
 import { buildPages, type PlannedSheet } from "../layout/build-pages";
@@ -124,7 +126,11 @@ export function planPages(sheets: readonly PlannedSheet[], shapes: ShapeLibrary,
     return [];
   });
   const problems = [...checkPrintedAnswers(pages, items, shapes), ...pages.flatMap((page) => checkPage(page, items)), ...logProblems];
-  if (problems.length === 0) return { ok: true, pages };
+  if (problems.length === 0) {
+    const symbolSides = new Set(sheets.flatMap(({ sheet }) => (["front", "back"] as const)
+      .filter(side => sheet[side].mathSymbols === "true-minus").map(side => `${sheet.id}/${side}`)));
+    return { ok: true, pages: pages.map(page => symbolSides.has(`${page.sheetId}/${page.side}`) ? withTrueMinus(page) : page) };
+  }
   const wantsLog = (page: PageModel) => page.side === "front" && startsDay.get(`${page.sheetId}/${page.attempt}`) === true;
   return { ok: false, problems, findings: pageFindings(pages, items, shapes, wantsLog) };
 }
@@ -164,6 +170,13 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
         if ("problems" in exact) return stop(exact.problems);
         items.push(...exact.items);
       }
+    }
+    for (const side of ["front", "back"] as const) {
+      if (sheet[side].variedPractice !== "all-pairs") continue;
+      const current = items.filter(item => item.side === side);
+      const findings = practiceVariety(current.map(item => practicePrompt(item.face)));
+      if (findings.length) return stop(findings.map(({ rule, questions }) =>
+        `Sheet "${sheet.id}", ${side}, questions ${questions.join(", ")}: ${rule}.`));
     }
     for (const item of items) {
       const rules = sheet[item.side].rows.find(row => row.id === item.rowId)?.practiceRules;

@@ -10,7 +10,7 @@ export interface AskedRow {
   limits: unknown;
   items: number;
   seedOf(place: number, attempt: number): string;
-  variedPractice?: true;
+  variedPractice?: true | "all-pairs";
   fixed?: ReadonlyMap<number, unknown>;
 }
 

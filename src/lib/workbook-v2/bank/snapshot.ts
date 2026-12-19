@@ -35,7 +35,7 @@ export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
 export interface SnapshotNote { text: string; afterRow?: number; pair?: readonly [PairStack, PairStack] }
 export interface ExampleSource { sheetId: string; side: Side; supplementalFaceId?: string }
-export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; variedPractice?: true; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
+export interface SnapshotSide { exampleSource?: ExampleSource; authoredExample?: AuthoredExample; instruction: string; template: PageTemplate; rows: SnapshotRow[]; rowOrder?: "authored"; variedPractice?: true | "all-pairs"; mathSymbols?: "true-minus"; rowFit?: "balanced"; proofOnly?: true; note?: SnapshotNote; method?: string }
 export interface SnapshotTopic { id: string; code: string; title: string; buildsOn?: readonly string[]; test?: readonly TestRow[]; tested?: boolean }
 export interface SnapshotGroup { keyTopic: number }
 export interface SupplementalFace { id: string; side: SnapshotSide }
@@ -83,7 +83,7 @@ function readRow(r: FieldReader, place: string, raw: unknown, index: number, { s
   const practiceRules = rules.filter((rule): rule is PracticeRule => PRACTICE_RULES.includes(rule as PracticeRule));
   if (practiceRules.length !== rules.length || new Set(rules).size !== rules.length) r.problem(at, "use distinct known practice rules");
   if (isStoryRow(fields)) {
-    if (practiceRules.some(rule => rule !== "bounded-denominators")) r.problem(at, "a scenario story can only use the denominator rule");
+    if (practiceRules.some(rule => rule !== "bounded-denominators" && rule !== "level-seven-answer")) r.problem(at, "a scenario story can only use the denominator and answer-form rules");
     const limits = stories === undefined ? null : readStoryRow(r, at, fields.limits, items, stories);
     return limits && id !== null && items !== null
       ? { id, shape: storyShape as Shape, limits, items, ...(practiceRules.length && { practiceRules }) } : null;
@@ -209,7 +209,7 @@ export function readExampleSource(r: FieldReader, place: string, raw: unknown): 
 }
 
 export const SIDE_FIELDS = ["instruction", "template", "rows"] as const;
-export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "variedPractice"] as const;
+export const SIDE_OPTIONAL = ["rowOrder", "rowFit", "note", "method", "exampleSource", "authoredExample", "variedPractice", "mathSymbols"] as const;
 export const SEALED_SIDE_FIELDS = ["proofOnly", "presentationRecipeId"] as const;
 
 function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libraries: Libraries): SnapshotSide | null {
@@ -227,8 +227,10 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (Object.hasOwn(fields, "presentationRecipeId") && (!proofOnly || !isRecipeId(fields.presentationRecipeId))) {
     r.problem(place, "a presentation recipe ID must be a SHA-256 in lower-case hex on a proof-only side");
   }
-  const variedPractice = fields.variedPractice === true ? true : undefined;
-  if (Object.hasOwn(fields, "variedPractice") && !variedPractice) r.problem(place, "variedPractice must be true");
+  const variedPractice = fields.variedPractice === true || fields.variedPractice === "all-pairs" ? fields.variedPractice : undefined;
+  if (Object.hasOwn(fields, "variedPractice") && !variedPractice) r.problem(place, 'variedPractice must be true or "all-pairs"');
+  const mathSymbols = fields.mathSymbols === "true-minus" ? "true-minus" : undefined;
+  if (Object.hasOwn(fields, "mathSymbols") && !mathSymbols) r.problem(place, 'mathSymbols must be "true-minus"');
   const rowFit = fields.rowFit === "balanced" ? "balanced" : undefined;
   if (Object.hasOwn(fields, "rowFit") && !rowFit) r.problem(place, 'rowFit must be "balanced"');
   if (rowFit && note) r.problem(place, "balanced rows cannot move the panel of a note");
@@ -280,7 +282,7 @@ function readSide(r: FieldReader, sheet: string, side: Side, raw: unknown, libra
   if (note && !note.pair && template && noteLines(note.text, noteRoom(template, side)) > NOTE_LINES) r.problem(`${place}, note`, `the words take more than ${NOTE_LINES} lines of the note panel of the template "${template.id}"`);
   if (note?.pair && template && noteLines(note.text, noteRoom(template, side)) > 1) r.problem(`${place}, note`, `the words of a note with a worked pair must fit on one line of the note panel of the template "${template.id}"`);
   return instruction !== null && template && note !== null && method !== null
-    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(variedPractice && { variedPractice }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
+    ? { instruction, template, rows, ...(exampleSource && { exampleSource }), ...(authoredExample && { authoredExample }), ...(rowOrder && { rowOrder }), ...(variedPractice && { variedPractice }), ...(mathSymbols && { mathSymbols }), ...(rowFit && { rowFit }), ...(proofOnly && { proofOnly }), ...(note && { note }), ...(method && { method }) }
     : null;
 }
 

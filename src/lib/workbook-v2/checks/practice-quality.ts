@@ -2,8 +2,10 @@ import { faceTokenText, tokenText, type Answer, type Face } from "../contract";
 import { isSame, valueOf } from "../shapes/fraction-read";
 import { lcm } from "../shapes/fraction";
 
-export const PRACTICE_RULES = ["bounded-denominators", "negative-addends", "nonzero-result", "different-fraction-parts", "distinct-answer"] as const;
+export const PRACTICE_RULES = ["bounded-denominators", "negative-addends", "nonzero-result", "different-fraction-parts", "distinct-answer", "level-seven-answer", "nontrivial-division"] as const;
 export type PracticeRule = (typeof PRACTICE_RULES)[number];
+
+export const LEVEL_SEVEN_DENOMINATOR_CAP = 60;
 
 export function practicePrompt(face: Face): string {
   if (face.kind === "equation") return face.tokens.flatMap(token => "blank" in token ? [] : [faceTokenText(token)]).join(" ");
@@ -17,17 +19,29 @@ function fractions(text: string): [number, number][] {
 
 export function practiceProblems(face: Face, answer: Answer, rules: readonly PracticeRule[]): string[] {
   const printed = practicePrompt(face).replaceAll("−", "-");
-  const sources = fractions(printed);
-  const results = answer.parts.flatMap(part => fractions(part.value));
+  const sources = fractions([printed, ...answer.parts.filter(part => part.kind === "linear-model").map(part => part.value)].join(" "));
+  const results = answer.parts.filter(part => part.kind !== "linear-model").flatMap(part => fractions(part.value));
   return rules.flatMap(rule => {
     switch (rule) {
       case "distinct-answer":
         return answer.parts.some(part => answerPrinted(printed, part.value)) ? ["the answer must differ from the values printed in the question"] : [];
       case "bounded-denominators":
-        return sources.reduce((common, [, d]) => lcm(common, d), 1) >= 100 || results.some(([, d]) => d >= 100)
-          ? ["common and answer denominators must be below 100"] : [];
+        return sources.reduce((common, [, d]) => lcm(common, d), 1) > LEVEL_SEVEN_DENOMINATOR_CAP ||
+          results.some(([, d]) => d > LEVEL_SEVEN_DENOMINATOR_CAP)
+          ? [`common and answer denominators must be at most ${LEVEL_SEVEN_DENOMINATOR_CAP}`] : [];
+      case "level-seven-answer": {
+        const decimals = [printed, ...answer.parts.map(part => part.value)].flatMap(value => [...value.matchAll(/\d+\.(\d+)/g)]);
+        return [
+          ...(results.some(([top, bottom]) => valueOf(`${top}/${bottom}`)?.bottom !== BigInt(bottom))
+            ? ["write fraction answers in simplest form"] : []),
+          ...(decimals.some(([, digits]) => digits.length > 3) ? ["use at most three decimal places"] : []),
+          ...(decimals.some(([, digits]) => digits.endsWith("0")) ? ["omit trailing decimal zeros"] : []),
+        ];
+      }
       case "negative-addends":
         return /^\(-\d+\)\s*\+\s*\(-\d+\)/.test(printed) ? [] : ["same-sign addition must use two negative addends"];
+      case "nontrivial-division":
+        return /÷\s*\(?[+-]?1\b(?![/.]|\s+\d+\s*\/)/.test(printed) ? ["divide by a non-unit value"] : [];
       case "nonzero-result":
         return answer.parts.some(part => part.value === "0") ? ["the result must be nonzero"] : [];
       case "different-fraction-parts":

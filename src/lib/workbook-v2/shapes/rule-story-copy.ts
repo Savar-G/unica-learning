@@ -10,6 +10,110 @@ interface Copy {
 }
 
 const copy: Record<string, Copy> = {
+  "plant-trays": {
+    prompt: "A nursery worker puts @a trays on one bench and @b trays on another. Each tray holds x seedlings. Write and simplify the total number of seedlings.",
+    first: "@ax", second: "@bx", relation: "sum",
+  },
+  "relay-teams": {
+    prompt: "A referee checks in @a teams at one gate and @b at another. Each team has x runners. Write and simplify the number of runners.",
+    first: "@ax", second: "@bx", relation: "sum",
+  },
+  "market-crates": {
+    prompt: "A grocer unloads @a crates from a van and @b crates from a truck. Each crate has x apples. Write and simplify the number of apples.",
+    first: "@ax", second: "@bx", relation: "sum",
+  },
+  "library-boxes": {
+    prompt: "A librarian unpacks @a boxes and @b loose books, then @c boxes and @d loose books. Each box holds x books. Write and simplify the total.",
+    first: "@ax + @b", second: "@cx + @d", relation: "sum",
+  },
+  "market-total": {
+    prompt: "A grocer has @a crates and @b loose pears on one cart and @c crates and @d loose pears on another. Each crate holds x pears. Write and simplify the total.",
+    first: "@ax + @b", second: "@cx + @d", relation: "sum",
+  },
+  "event-difference": {
+    prompt: "Each carton holds x cups. One vendor brings @a cartons and @b cups, then a carton and @c cups. Another brings @d cartons and @e cups. Write and simplify how many more the first brings.",
+    first: "@ax + @b + (x + @c)", second: "@dx + @e", relation: "difference",
+  },
+  "gear-crates": {
+    prompt: "A mechanic puts x washers plus @b extra in each of @a bins. There are @c spare washers on the bench. Write and simplify the total.",
+    first: "@a(x + @b)", second: "@c", relation: "sum",
+  },
+  "lunch-kits": {
+    prompt: "A cook packs @a boxes with x granola bars plus @b extra bars each. There are @c bars left on the counter. Write and simplify the total.",
+    first: "@a(x + @b)", second: "@c", relation: "sum",
+  },
+  "garden-packs": {
+    prompt: "A gardener packs @a bags with x bulbs and @b extra bulbs each. Another @c bulbs are on the bench. Write and simplify the total.",
+    first: "@a(x + @b)", second: "@c", relation: "sum",
+  },
+  "bakery-orders": {
+    prompt: "A baker packs @a boxes with x rolls plus @b extra rolls each, and @c boxes with x rolls plus @d extra each. Write and simplify the total.",
+    first: "@a(x + @b)", second: "@c(x + @d)", relation: "sum",
+  },
+  "tank-shares": {
+    prompt: "A keeper splits @a buckets of x L plus @b L among @c tanks. They split @d buckets plus @e L among @f other tanks. Write and simplify the volume in one tank from each set combined.",
+    first: "(@ax + @b)/@c", second: "(@dx + @e)/@f", relation: "sum",
+  },
+  "fabric-shares": {
+    prompt: "A tailor cuts @a rolls of x m plus @b m into @c equal lengths. They cut @d rolls plus @e m into @f other lengths. Write and simplify the total length of one cut from each set.",
+    first: "(@ax + @b)/@c", second: "(@dx + @e)/@f", relation: "sum",
+  },
+  "soil-shares": {
+    prompt: "A gardener shares @a bags of x kg plus @b kg among @c beds, and @d bags plus @e kg among @f other beds. Write and simplify the mass for one bed from each set combined.",
+    first: "(@ax + @b)/@c", second: "(@dx + @e)/@f", relation: "sum",
+  },
+  "juice-shares": {
+    prompt: "A cook shares @a bottles of x L plus @b L among @c pitchers, and @d bottles plus @e L among @f other pitchers. Write and simplify the volume in one pitcher from each set combined.",
+    first: "(@ax + @b)/@c", second: "(@dx + @e)/@f", relation: "sum",
+  },
+  "dye-pairs": {
+    prompt: "A dyer shares @a jugs of x L plus @b L among @c vats, and @d jugs plus @e L among @f other vats. Write and simplify the volume in two vats from each set.",
+    first: "2((@ax + @b)/@c)", second: "2((@dx + @e)/@f)", relation: "sum",
+  },
+  "gravel-pairs": {
+    prompt: "A builder splits @a bags of x kg plus @b kg into @c equal loads, and @d bags plus @e kg into @f other loads. Write and simplify the mass of two loads from each set.",
+    first: "2((@ax + @b)/@c)", second: "2((@dx + @e)/@f)", relation: "sum",
+  },
+  "bike-rack": {
+    prompt: "A mechanic takes @a bikes off a rack and sees @b left. Let x be the original number of bikes. Write an equation and find x.",
+    first: "x - @a", second: "@b", relation: "equal",
+  },
+  "seed-shelf": {
+    prompt: "A gardener takes @a seed packets from a shelf. There are @b packets left. Let x be the starting number of packets. Write an equation and find x.",
+    first: "x - @a", second: "@b", relation: "equal",
+  },
+  "ribbon-cuts": {
+    prompt: "A tailor cuts x m of ribbon into @a equal lengths. Each is @b m long. Write an equation and find x.",
+    first: "x/@a", second: "@b", relation: "equal",
+  },
+  "paint-shares": {
+    prompt: "A painter divides x L of paint equally among @a cans. Each can gets @b L. Write an equation and find x.",
+    first: "x/@a", second: "@b", relation: "equal",
+  },
+  "trail-segments": {
+    prompt: "A trail crew splits @a lengths of x m plus @b m of rope into @c equal pieces. It splits one length plus @e m into @f equal pieces of the same size. Write an equation and find x.",
+    first: "(@ax + @b)/@c", second: "(x + @e)/@f", relation: "equal",
+  },
+  "water-troughs": {
+    prompt: "A keeper shares @a buckets of x L plus @b L equally among @c troughs. One bucket plus @e L fills @f more troughs to the same level. Write an equation and find x.",
+    first: "(@ax + @b)/@c", second: "(x + @e)/@f", relation: "equal",
+  },
+  "ribbon-bundles": {
+    prompt: "A tailor cuts @a rolls of x m plus @b m into @c equal lengths. One roll plus @e m makes @f more lengths of the same size. Write an equation and find x.",
+    first: "(@ax + @b)/@c", second: "(x + @e)/@f", relation: "equal",
+  },
+  "irrigation-extra": {
+    prompt: "A gardener shares @a cans of x L plus @b L among @c beds, and one can plus @e L among @f other beds. Each bed in the first set gets @g L more. Write an equation and find x.",
+    first: "(@ax + @b)/@c", second: "(x + @e)/@f", gap: "@g", relation: "exceeds",
+  },
+  "garden-rental": {
+    prompt: "A garden store rents out a cart for x hours. One plan charges $@a per hour plus $@b. Another charges $@c per hour plus $@d. Write an equation for equal costs and find x.",
+    first: "@ax + @b", second: "@cx + @d", relation: "equal",
+  },
+  "studio-hire": {
+    prompt: "A studio charges $@a per minute and a $@b fee. A second studio charges $@c per minute and a $@d fee. Both cost the same for x minutes. Write an equation and find x.",
+    first: "@ax + @b", second: "@cx + @d", relation: "equal",
+  },
   "paper-packets": {
     prompt: "A studio assistant opens @a packets of paper in the morning and @b in the afternoon. Each holds x sheets. Write and simplify the total number of sheets.",
     first: "@ax", second: "@bx", relation: "sum",

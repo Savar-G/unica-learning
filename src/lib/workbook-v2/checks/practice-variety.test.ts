@@ -1,0 +1,20 @@
+import { expect, test } from "vitest";
+import { practiceVariety } from "./practice-variety";
+
+test("reports every pair, including separated prompts and changed denominators", () => {
+  expect(practiceVariety(["3/5 + 1/7", "2/9 + 5/6", "3/5 + 11/24", "3/5 + 1/9"]))
+    .toEqual(expect.arrayContaining([
+      { rule: "near-duplicate", questions: [1, 3] },
+      { rule: "near-duplicate", questions: [1, 4] },
+      { rule: "near-duplicate", questions: [3, 4] },
+      { rule: "repeated-starter", questions: [1, 3, 4] },
+    ]));
+});
+
+test("compares exact values and detects an exact fractional counting sequence", () => {
+  expect(practiceVariety(["0.2 + 7", "3/4 + 12", "0.20 + 6"]))
+    .toContainEqual({ rule: "equivalent-notation", questions: [1, 3] });
+  expect(practiceVariety(["8/3", "11/3", "14/3"]))
+    .toContainEqual({ rule: "counting-pattern", questions: [1, 2, 3] });
+  expect(practiceVariety(["3/5 + 2/7", "4/9 + 5/6", "11/12 + 2/5"])).toEqual([]);
+});
