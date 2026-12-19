@@ -1,6 +1,6 @@
 # Level 6 projection audit
 
-Audit the fixed snapshot together with positioned text, equals glyph advances and stroked outlines extracted from the corresponding 400-face regional print PDF. Use the original PDF for each region. The audit emits JSON and exits 1 when any rule reports a finding. Its synthetic suite exercises the failure path independently of the projection.
+Audit the fixed snapshot together with positioned text, equals ink and stroked outlines extracted from the corresponding 400-face regional print PDF. Use the original PDF for each region. The audit emits JSON and exits 1 when any rule reports a finding. Its synthetic suite exercises the failure path independently of the projection.
 
 ```sh
 python3 scripts/workbook-v2-level-six-extract-pdf.py "$PDF" > "$PDF_FACTS"
@@ -9,13 +9,13 @@ node .next/l6-rule-audit.mjs "$BANK" "$PDF_FACTS" CA docs/workbook-v2-levels/lev
 node .next/l6-rule-audit.mjs "$BANK" "$US_PDF_FACTS" US docs/workbook-v2-levels/level-6/ladders.json
 ```
 
-PDF extraction uses PyMuPDF and reads text and vectors without rasterizing pages. Use `CA` and `US` with the corresponding regional PDF facts. Find the approved ladder's Markdown rows by the reported page number.
+PDF extraction uses PyMuPDF. It measures equals ink at 300 dpi against the near edge of the box outline, with 4.8 pt of clearance required. It also reports inline story mixed-number spacing and the padding around the Solution body. Use `CA` and `US` with the corresponding regional PDF facts. Find the approved ladder's Markdown rows by the reported page number.
 
-R1 compares ordered operand slots independently of wording and grouping. A near-step is three ascending or descending values whose steps differ by at most 25% of the larger step. Close-pair findings require the same operator order and at least two corresponding operands whose numerical values change by at most 2. Denominator majorities count each written denominator or decimal place base at most once per question. A repeated decimal whole part at multiple precisions is a separate finding.
+R1 compares operands and grouped parts. In exercises with three or more numbers it reports pairs sharing all but one value, including the whole part of a mixed number. Two two-operand exercises may share a value. Three may not. It checks repeats across the two faces of each sheet, the structure and wording of stories, and the spread of story amounts. A near-step is three ascending or descending values whose steps differ by at most 25% of the larger step. Denominator majorities count only printed fraction denominators, at most once per question. A repeated decimal whole part at multiple precisions is a separate finding.
 
-R2 checks every practice question. Only a review row on a face whose ladder names review gets a review exemption. The add-or-multiply-only rule for 6-19 applies to review rows too.
+R2 checks every practice question and the worked example. Only a review row on a face whose ladder names review gets a review exemption. The add-or-multiply-only rule for 6-19 applies to review rows too. Ladder rows marked Introduce require a Solution, as does the first 6-19 multiplication sheet.
 
-R3 uses 60 for common and answer denominators and at most three decimal places. Decimals written through thousandths do not add place-value denominators to the LCD in 6-14, 6-15, 6-16, 6-19 and 6-20. A written fraction still counts. Pages 265–266 and 385–388 have the approved /100 conversion exception. The audit lists the ladder row for each exception. Opener size compares maximum written operand, common denominator and precision against the authored Solution's initial expression.
+R3 uses 60 for common, intermediate common and answer denominators, with no negative intermediate results. Opener answer denominators are at most 24. Answer denominators with a prime factor above 12 are reserved for decimal-to-fraction work. Decimals written through thousandths do not add place-value denominators to the LCD in 6-14, 6-15, 6-16, 6-19 and 6-20. A written fraction still counts. Pages 265–266 and 385–388 have the approved /100 conversion exception. The audit lists the ladder row for each exception. Opener size compares maximum written operand, common denominator and precision against the authored Solution's initial expression. For 6-4 it lists standalone LCM answers separately. Their ceiling is 120, and sheet 2's standalone answers may be at most twice the worked LCM.
 
 The adjacent-sheet check compares topic-local peaks across both faces. A jump must at least double and increase by at least 20 for common or answer denominators, by 1 for the largest operand, or by 2 for decimal places. The baseline change from 9 to 60 at p103 exceeds this threshold. Story references, context ranges, and Solution fit still include machine signals that need review.
 

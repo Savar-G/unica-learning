@@ -1,8 +1,9 @@
-import { checkStory, checkTrivial, newSkill, topicFits } from "./content";
-import { checkSheetSizeJumps, checkSize, isWholeMinusMixedProduct, isWholeMinusMixedTeachingRow } from "./size";
+import { checkLadder, checkStory, checkTrivial, newSkill, topicFits } from "./content";
+import { storyStructure } from "./exercise-math";
+import { checkSheetSizeJumps, checkSize, checkSolutionRange, checkStandaloneLcm, isWholeMinusMixedProduct, isWholeMinusMixedTeachingRow } from "./size";
 import { arithmeticRun, magnitude, numbers, readableFace, valueKey } from "./numbers";
-import { checkInstructions, checkLayout, checkPrintedStories, checkSpelling } from "./print";
-import { checkVariety, storyCast, storyTemplate } from "./variety";
+import { checkInstructions, checkLayout, checkPrintedStories, checkSpelling, printedAnswerGaps } from "./print";
+import { checkSheetRepeats, checkVariety, storyCast, storyTemplate } from "./variety";
 import type { Region, Report, RuleFace, RuleHit } from "./types";
 
 export type { PrintedFace, RuleFace, RuleHit } from "./types";
@@ -37,11 +38,13 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     const sharedDenominator = rung !== undefined && /\b(?:shared|same|matching|equal|like) denominators?\b/i.test(rung);
     const tenthsConversion = model.topicCode === "6-20" && (model.page === 381 || model.page === 382) &&
       /\bdenominators that already match a decimal place\b/i.test(rung ?? "");
+    const repeatedSingleShare = model.topicCode === "6-17" &&
+      /\b(?:identifying the whole and the fraction|find(?:ing)? a single share)\b/i.test(rung ?? "");
     if ((sharedDenominator || tenthsConversion) && face.ladder) denominatorExemptions.push({ page: model.page, ladder: face.ladder });
     checkVariety(items, (rule, code, detail, question) => {
       const ladderDenominator = sharedDenominator || tenthsConversion && detail.startsWith("/10 ");
       if (code !== "denominator-majority" || !ladderDenominator) report(rule, code, detail, question);
-    });
+    }, repeatedSingleShare);
     checkLayout(face, report);
     checkPrintedStories(face, report);
     checkInstructions(face, report);
@@ -56,10 +59,14 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     for (const item of items) {
       checkTrivial(item, report);
       checkStory(item, model.topicCode, report);
+      checkLadder(face, item, report);
     }
   }
   const cast = [];
   const sizeBounds = [];
+  const structureOwners = new Map<string, RuleFace>();
+  const stemOwners = new Map<string, RuleFace>();
+  const castOwners = new Map<string, RuleFace>();
   for (const [topic, pages] of topics) {
     const first = pages[0];
     const subtractionOpener = pages.find(face => face.model.page === 125 && isWholeMinusMixedTeachingRow(face));
@@ -86,7 +93,8 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     sizeBounds.push({ topic, commonDenominator: max(sizes.map(size => size.commonDenominator)),
       answerDenominator: max(sizes.map(size => size.answerDenominator)), decimalPlaces: max(sizes.map(size => size.decimalPlaces)),
       opener, solution: sizes[0]?.solution, openingDifficulty, laterDifficulty,
-      exceptions: [...sizes.flatMap(size => size.exceptions), ...progressionExceptions] });
+      exceptions: [...sizes.flatMap(size => size.exceptions), ...progressionExceptions],
+      ...(topic === "6-4" && { standaloneLcm: checkStandaloneLcm(pages, at) }) });
     const sequences = new Map<string, RuleFace>();
     for (const face of pages) {
       if (face.items.length < 3 || face.items.some(item => item.face.kind === "story")) continue;
@@ -105,13 +113,31 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     const stories = pages.flatMap(face => face.items.flatMap(item => {
       if (item.face.kind !== "story") return [];
       const text = readableFace(item.face);
-      templates.add(storyTemplate(text));
+      const stem = storyTemplate(text);
+      const owner = stemOwners.get(stem);
+      if (!owner) stemOwners.set(stem, face);
+      else if (owner.model.topicCode !== topic) at(face)("R1", "cross-topic-story-stem",
+        `Same story setup as ${owner.model.topicCode} p${owner.model.page}`, item.number);
+      const key = storyStructure(item);
+      if (key && !templates.has(key)) {
+        templates.add(key);
+        const previous = structureOwners.get(key);
+        if (!previous) structureOwners.set(key, face);
+        else at(face)("R1", "cross-topic-story-structure",
+          `Same story structure as ${previous.model.topicCode} p${previous.model.page}: ${key}`, item.number);
+      }
       actors.add(storyCast(text));
       return [{ face, item, amounts: numbers(text).map(magnitude) }];
     }));
     if (stories.length) {
-      if (templates.size < 4) at(stories[0].face)("R1", "topic-story-template-count", `${templates.size} story stems in ${stories.length} problems; needs 4`);
+      if (templates.size < 4) at(stories[0].face)("R1", "topic-story-template-count", `${templates.size} story structures in ${stories.length} problems; needs 4`);
       if (actors.size < 3) at(stories[0].face)("R1", "topic-story-cast-count", `${actors.size} identified actors across the topic; needs 3`);
+      if (actors.size >= 3) {
+        const names = [...actors].sort().join(", ");
+        const previous = castOwners.get(names);
+        if (!previous) castOwners.set(names, stories[0].face);
+        else at(stories[0].face)("R1", "cross-topic-story-cast", `Same cast as ${previous.model.topicCode}: ${names}`);
+      }
       cast.push({ topic, stories: stories.length, templates: templates.size, cast: [...actors].sort() });
     }
     for (let i = 2; i < stories.length; i++) {
@@ -127,13 +153,26 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     const firstSheet = pages[0]?.model.sheetId;
     for (const face of pages) {
       const { model, items } = face;
-      const hasSolution = pages.some(other => other.model.sheetId === model.sheetId &&
-        other.model.regions.some(region => region.role === "example"));
+      const ownSheet = pages.filter(other => other.model.sheetId === model.sheetId);
+      const front = ownSheet.find(other => other.model.side === "front");
+      if (front && model.side === "back") checkSheetRepeats(front.items, items, front.model.page, at(face));
+      const hasSolution = ownSheet.some(other => other.model.regions.some(region => region.role === "example"));
+      if (/\bintroduce\b/i.test(face.ladder ?? "") && !hasSolution) {
+        at(face)("R2", "introduced-skill-without-solution", face.ladder!);
+      }
+      checkSolutionRange(face, ownSheet, at(face));
+      if (/\brename fractions\b/i.test(face.ladder ?? "") && face.solution && items.some(item => item.shape === "frac.rewrite-three") &&
+          numbers(face.solution.split("=")[0]).filter(value => value.includes("/")).length < 3 &&
+          (face.solution.match(/\d+\/\d+\s*=/g) ?? []).length < 3) {
+        at(face)("R2", "solution-omits-rewrite-inputs", "Show how all three fractions are rewritten to the shared denominator.");
+      }
       for (const item of items) {
         const skill = newSkill(item, topic);
         if (skill === "story" || seenSkills.has(skill)) continue;
         seenSkills.add(skill);
-        if (!hasSolution) at(face)("R2", "first-skill-without-solution", `First ${skill} practice lacks a Solution on the sheet`, item.number);
+        if (!hasSolution && skill === "decimal multiplication") {
+          at(face)("R2", "first-skill-without-solution", `First ${skill} practice lacks a Solution on the sheet`, item.number);
+        }
       }
       if (model.sheetId === firstSheet && model.side === "front" && !hasSolution) {
         at(face)("R2", "opener-without-solution", "Topic opener lacks a Solution on its first sheet");
@@ -142,7 +181,10 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
         !items.some(item => topicFits(topic, item))) at(face)("R2", "solution-and-practice-off-skill", "Worked sheet and practice lack the title skill");
     }
   }
-  return { hits, cast, sizeBounds, denominatorExemptions };
+  const gaps = faces.flatMap(face => printedAnswerGaps(face.model, face.printed));
+  const minimumGap = gaps.length ? Math.min(...gaps.map(gap => gap.gap)) : null;
+  const equalsGaps = { measuredRows: gaps.length, rasterRows: gaps.filter(gap => gap.measuredInk).length, minimumGap };
+  return { hits, cast, sizeBounds, denominatorExemptions, equalsGaps };
 }
 
 export function assertLevelSixRules(faces: readonly RuleFace[], region: Region, reviews: readonly LevelSixReview[] = []): void {

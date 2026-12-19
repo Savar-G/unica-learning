@@ -1,5 +1,6 @@
 import type { BookItem } from "../../contract";
 import { closePairSlots } from "./close-pair-calibration";
+import { bracketGroups, storyStructure } from "./exercise-math";
 import { arithmeticRun, magnitude, normalizeMath, numbers, readableFace, valueKey } from "./numbers";
 import type { Report } from "./types";
 
@@ -31,6 +32,65 @@ export function storyCast(text: string): string {
 
 const structure = (text: string) => normalizeMath(text).replace(/\d+(?:\.\d+)?/g, "#").replace(/\s+/g, "");
 const digits = (text: string) => normalizeMath(text).match(/\d+(?:\.\d+)?/g) ?? [];
+
+function numericParts(prompt: string): string[] {
+  return numbers(prompt).flatMap(value => value.split(/ +/).map(valueKey));
+}
+
+function oneDifferent(a: readonly string[], b: readonly string[]): boolean {
+  if (a.length < 3 || a.length !== b.length) return false;
+  const available = [...b];
+  for (const value of a) {
+    const i = available.indexOf(value);
+    if (i >= 0) available.splice(i, 1);
+  }
+  return available.length === 1;
+}
+
+function exerciseKey(item: BookItem): string {
+  const prompt = normalizeMath(readableFace(item.face));
+  if (/^LCM\s*\(/i.test(prompt)) return `LCM(${numbers(prompt).sort().join(",")})`;
+  return prompt.toLowerCase().replace(/(?:\d+ +\d+\/\d+|\d+\/\d+|\d*\.\d+|\d+)/g, operand => `{${valueKey(operand)}}`).replace(/\s+/g, "");
+}
+
+export function checkSheetRepeats(front: readonly BookItem[], back: readonly BookItem[], frontPage: number, report: Report) {
+  const earlier = new Map(front.map(item => [exerciseKey(item), item.number]));
+  for (const item of back) {
+    const old = earlier.get(exerciseKey(item));
+    if (old !== undefined) report("R1", "front-back-repeat", `Same exercise as p${frontPage} Q${old}`, item.number);
+  }
+}
+
+function groupKey(group: string): string {
+  const simple = /^([^()+×÷-]+) *([+×]) *([^()+×÷-]+)$/.exec(group);
+  if (simple) return simple[2] + [valueKey(simple[1].trim()), valueKey(simple[3].trim())].sort().join("|");
+  return group.replace(/\s+/g, "");
+}
+
+function repeatedParts(prompt: string) {
+  const groups = bracketGroups(prompt).filter(group => /[+×÷-]/.test(group));
+  const operand = "(?:[0-9]+ +[0-9]+/[0-9]+|[0-9]+/[0-9]+|[0-9]+(?:\\.[0-9]+)?)";
+  const operation = `[×÷] *${operand}`;
+  const terms = [...prompt.matchAll(new RegExp(operation, "g"))].map(match => match[0]);
+  const chains = [...prompt.matchAll(new RegExp(`${operation}(?: *${operation})+`, "g"))].map(match => match[0]);
+  return [
+    ...groups.map(group => ({ label: `(${group})`, key: groupKey(group) })),
+    ...[...terms, ...chains].map(part => ({ label: part, key: part.replace(/\s/g, "") })),
+  ];
+}
+
+function countingPattern(items: readonly BookItem[], report: Report) {
+  const digitsByRow = items.map(item => /^(\d)\.(\d)\d*$/.exec(numbers(readableFace(item.face))[0] ?? ""));
+  for (let i = 3; i < digitsByRow.length; i++) {
+    const [a, b, c, d] = digitsByRow.slice(i - 3, i + 1);
+    if (!a || !b || !c || !d || items.slice(i - 3, i + 1).some(item => item.shape !== "decimal.place-name")) continue;
+    if (a[1] !== a[2] && a[1] === b[1] && a[2] === b[2] &&
+      [c, d].some(row => row[1] === a[2] && row[2] === a[1]) &&
+      [c, d].some(row => row[1] === a[1] && row[2] !== a[2])) {
+      report("R1", "decimal-digit-counting-pattern", [a[0], b[0], c[0], d[0]].join(", "), items[i].number);
+    }
+  }
+}
 function initialGroup(text: string): string | undefined {
   if (!text.startsWith("(")) return undefined;
   let depth = 0;
@@ -106,19 +166,25 @@ function checkBroaderVariety(prompts: string[], items: readonly BookItem[], repo
   }
 }
 
-export function checkVariety(items: readonly BookItem[], report: Report) {
+export function checkVariety(items: readonly BookItem[], report: Report, repeatedSingleShare = false) {
   const prompts = items.map(item => normalizeMath(readableFace(item.face)));
   checkBroaderVariety(prompts, items, report);
   const firsts = new Map<string, number[]>();
   const forms = new Map<string, { written: string; question: number }>();
   const stems = new Map<string, number>();
+  const storyStructures = new Map<string, number>();
+  const groups = new Map<string, number>();
+  const pairedOperands = new Map<string, { number: number; startsHere: boolean }[]>();
+  countingPattern(items, report);
   for (const [index, prompt] of prompts.entries()) {
     const item = items[index], n = item.number;
     const operands = numbers(prompt);
     for (let previous = 0; previous < index; previous++) {
       const a = digits(prompts[previous]), b = digits(prompt);
-      if (a.length >= 2 && a.length === b.length && structure(prompts[previous]) === structure(prompt) &&
-        a.filter((number, i) => number !== b[i]).length === 1) {
+      const sameStem = numericParts(prompt).length >= 3 && numericParts(prompts[previous]).length >= 3 &&
+        a.length === b.length && structure(prompts[previous]) === structure(prompt) &&
+        a.filter((number, i) => number !== b[i]).length === 1;
+      if (sameStem || oneDifferent(numericParts(prompts[previous]), numericParts(prompt))) {
         report("R1", "single-number-change", `Q${items[previous].number} and Q${n} differ by one number`, n);
       }
     }
@@ -127,7 +193,27 @@ export function checkVariety(items: readonly BookItem[], report: Report) {
       const previous = stems.get(key);
       if (previous !== undefined) report("R1", "reused-story-template", `Same story stem as Q${previous}`, n);
       stems.set(key, n);
+      const math = storyStructure(item);
+      if (math && !(repeatedSingleShare && math === "×(#,#)")) {
+        const earlier = storyStructures.get(math);
+        if (earlier !== undefined) report("R1", "reused-story-structure", `Same story structure as Q${earlier}: ${math}`, n);
+        else storyStructures.set(math, n);
+      }
     } else {
+      const pair = numericParts(prompt).length === 2;
+      for (const part of repeatedParts(prompt).filter(part => !pair || part.label.startsWith("("))) {
+        const previous = groups.get(part.key);
+        if (previous !== undefined) report("R1", "repeated-group", `${part.label} also occurs in Q${previous}`, n);
+        else groups.set(part.key, n);
+      }
+      if (pair) for (const value of new Set(operands.map(valueKey))) {
+        const used = pairedOperands.get(value) ?? [];
+        used.push({ number: n, startsHere: operands[0] !== undefined && valueKey(operands[0]) === value });
+        pairedOperands.set(value, used);
+        if (used.length === 3 && !used.every(occurrence => occurrence.startsHere)) {
+          report("R1", "reused-pair-operand", `Operand ${value} in Q${used.map(occurrence => occurrence.number).join(", Q")}`, n);
+        }
+      }
       const group = initialGroup(prompt);
       const first = group ? group.replace(/\s/g, "") : operands[0] && valueKey(operands[0]);
       if (first) {

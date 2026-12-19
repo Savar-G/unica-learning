@@ -5,8 +5,13 @@ export type Region = "CA" | "US";
 export type Bounds = [left: number, top: number, right: number, bottom: number];
 
 export interface PrintedTextSpan { text: string; font: string; bounds: Bounds }
-export interface PrintedLine { text: string; bounds: Bounds; spans?: PrintedTextSpan[] }
-export interface PrintedEquals { x: number; baseline: number; advanceRight: number }
+export interface PrintedLine {
+  text: string;
+  bounds: Bounds;
+  spans?: PrintedTextSpan[];
+  mixedNumbers?: { text: string; gap: number }[];
+}
+export interface PrintedEquals { x: number; baseline: number; advanceRight: number; inkRight?: number }
 export interface PrintedOutline { bounds: Bounds; stroke: number }
 export interface PrintedFace {
   page: number;

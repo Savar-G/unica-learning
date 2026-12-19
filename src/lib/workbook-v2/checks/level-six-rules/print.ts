@@ -1,11 +1,13 @@
 import type { PageModel } from "../../contract";
 import { LEVEL_SIX_EQUALS_CLEARANCE } from "../../layout/worksheet-math-ink";
 import { VARIABLE_X } from "../../layout/math-variable-ink";
+import { numbers, readableFace, valueKey } from "./numbers";
 import type { Bounds, PrintedFace, Region, Report, RuleFace } from "./types";
 
 const ROW_GAP_SPREAD = 2;
 const INSTRUCTION_GAP = 6;
 const PANEL_CLEARANCE = 4;
+const STORY_MIXED_NUMBER_GAP = 4.8;
 const center = (bounds: Bounds) => (bounds[1] + bounds[3]) / 2;
 const contains = (bounds: Bounds, x: number, y: number) =>
   x >= bounds[0] - 0.5 && x <= bounds[2] + 0.5 && y >= bounds[1] - 0.5 && y <= bounds[3] + 0.5;
@@ -44,8 +46,8 @@ export function printedAnswerGaps(model: PageModel, printed: PrintedFace) {
     const label = labels.filter(row => row.x < equals.x && Math.abs(row.y - equals.baseline) < 23)
       .sort((a, b) => b.x - a.x)[0];
     const minimum = LEVEL_SIX_EQUALS_CLEARANCE;
-    const gap = left - box.stroke / 2 - equals.advanceRight;
-    return [{ question: label?.number, gap, minimum, centerGap: left - equals.advanceRight }];
+    const gap = left - box.stroke / 2 - (equals.inkRight ?? equals.advanceRight);
+    return [{ question: label?.number, gap, minimum, centerGap: left - equals.advanceRight, measuredInk: equals.inkRight !== undefined }];
   });
 }
 
@@ -105,25 +107,34 @@ export function checkLayout(face: RuleFace, report: Report) {
       if (question && box.rect.y >= question.rect.y + question.rect.h - 0.01) {
         report("R6", "place-name-box-off-line", "Place-name answer starts below its question");
       }
+      if (question && printed.equals.some(mark => mark.x >= question.rect.x && mark.x < box.rect.x &&
+          mark.baseline >= question.rect.y && mark.baseline <= question.rect.y + question.rect.h)) {
+        report("R7", "place-name-equals", "A place name is a label. Use the same arrow as the Solution.",
+          placeItems.find(item => item.id === box.item)?.number);
+      }
     }
     if (face.solution && /=.+\+/.test(face.solution) || model.regions.filter(region => region.role === "example").some(region => region.ink.some(mark =>
       mark.kind === "text" && /expanded form|=.+\+/.test(mark.text)))) {
       report("R6", "place-name-solution-form", "Solution shows expanded form for place-name answers");
     }
   }
-  for (const { question, gap, minimum, centerGap } of printedAnswerGaps(model, printed)) {
+  for (const { question, gap, minimum, centerGap, measuredInk } of printedAnswerGaps(model, printed)) {
     if (gap < minimum - 0.03) report("R6", "equals-box-clearance",
-      `${gap.toFixed(2)} pt from equals advance to near edge of outline; ${centerGap.toFixed(2)} pt to stroke centre; minimum ${minimum.toFixed(2)} pt`, question);
+      `${gap.toFixed(2)} pt from equals ${measuredInk ? "ink" : "advance"} to near edge of outline; ${centerGap.toFixed(2)} pt from advance to stroke centre; minimum ${minimum.toFixed(2)} pt`, question);
   }
   for (const panel of printed.outlines) {
     const [left, top, right, bottom] = panel.bounds;
     if (right - left < model.size.w * 0.55 || top > 200) continue;
     const lines = printed.lines.filter(line => contains(panel.bounds, line.bounds[0], center(line.bounds)));
-    if (!lines.some(line => /\bSolution\b/.test(line.text))) continue;
-    const explanation = lines.filter(line => /[a-z]{3}/i.test(line.text) && !/^Solution$/.test(line.text));
+    const heading = lines.find(line => /^Solution\s*$/i.test(line.text.trim()));
+    if (!heading) continue;
+    const body = lines.filter(line => line !== heading);
+    const explanation = body.filter(line => /[a-z]{3}/i.test(line.text));
     if (!explanation.length) continue;
     const gap = bottom - panel.stroke / 2 - Math.max(...explanation.map(line => line.bounds[3]));
-    if (gap < PANEL_CLEARANCE) report("R6", "solution-border-clearance", `${gap.toFixed(2)} pt; proposed minimum ${PANEL_CLEARANCE} pt`);
+    const topPadding = Math.min(...body.map(line => line.bounds[1])) - top - panel.stroke / 2;
+    const minimum = Math.max(PANEL_CLEARANCE, topPadding);
+    if (gap < minimum - 0.1) report("R6", "solution-border-clearance", `Explanation leaves ${gap.toFixed(2)} pt below; worked body starts ${topPadding.toFixed(2)} pt below the outline`);
   }
 }
 
@@ -134,22 +145,32 @@ export function checkInstructions(face: RuleFace, report: Report) {
   if (/\bas shown\b/i.test(instruction) && !solution) report("R7", "missing-shown-example", instruction);
   if (/\blcm\b/.test(instruction)) report("R7", "lowercase-lcm", instruction);
   if (/\breduce once\b|otherwise, find x/i.test(instruction)) report("R7", "ambiguous-direction", instruction);
+  if (/\bsimplifying improper fractions\b/i.test(face.ladder ?? "") && !/\bsimpl\w*/i.test(instruction)) {
+    report("R7", "missing-simplification-direction", instruction);
+  }
+  const startedShare = /\bwhole amount\s*×\s*(\d+\/\d+)\s*=/i.exec(instruction)?.[1];
+  if (startedShare) for (const item of items) {
+    const values = numbers(readableFace(item.face)).map(valueKey);
+    if (!values.includes(valueKey(startedShare))) report("R7", "started-share-mismatch", `Instruction gives ${startedShare} for a different share`, item.number);
+  }
   const conversion = items.length > 0 && items.some(item => item.shape === "decimal.from-fraction" || item.shape === "decimal.to-fraction");
   if (conversion && !/\bconvert\b|\b(?:as|write) (?:a |an )?(?:decimal|fraction)/i.test(instruction)) {
     report("R7", "conversion-direction", instruction);
   }
   for (const region of model.regions) {
-    if (region.role !== "instruction" && region.role !== "question") continue;
+    if (region.role !== "instruction" && region.role !== "question" && region.role !== "example") continue;
     const number = items.find(item => item.id === region.item)?.number;
     const upright = region.ink.some(ink => ink.kind === "text" ? VARIABLE_X.test(ink.text)
       : ink.kind === "flow" && ink.tokens.some(token => !token.notation && VARIABLE_X.test(token.pieces.join(""))));
-    if (upright) report("R7", "upright-variable-x", `The ${region.role} prints x as text`, number);
+    if (upright) report(region.role === "example" ? "R2" : "R7",
+      "upright-variable-x", `The ${region.role} prints x as text`, number);
     const { x, y, w, h } = region.rect;
     const bounds: Bounds = [x, y, x + w, y + h];
     if (printed.lines.some(line => line.spans?.some(span =>
       VARIABLE_X.test(span.text) && !/STIX\s*Two\s*Math/i.test(span.font) &&
       contains(bounds, span.bounds[0], center(span.bounds))))) {
-      report("R7", "pdf-upright-variable-x", `The PDF prints x in the ${region.role} outside the algebra math font`, number);
+      if (!upright || region.role !== "example") report(region.role === "example" ? "R2" : "R7",
+        "pdf-upright-variable-x", `The PDF prints x in the ${region.role} outside the algebra math font`, number);
     }
   }
   const mathItems = new Set(items.filter(item => item.face.kind !== "story").map(item => item.id));
@@ -172,8 +193,13 @@ export function checkPrintedStories(face: RuleFace, report: Report) {
   const boxes = face.model.regions.filter(region => region.role === "slot" && region.item && storyIds.has(region.item));
   for (const line of face.printed.lines) {
     const [x] = line.bounds;
-    const within = boxes.some(({ rect }) => contains([rect.x, rect.y, rect.x + rect.w, rect.y + rect.h], x, center(line.bounds)));
-    if (!within) continue;
+    const slot = boxes.find(({ rect }) => contains([rect.x, rect.y, rect.x + rect.w, rect.y + rect.h], x, center(line.bounds)));
+    if (!slot) continue;
+    for (const { text, gap } of line.mixedNumbers ?? []) {
+      if (gap < STORY_MIXED_NUMBER_GAP - 0.05) report("R5", "printed-story-mixed-number-gap",
+        `“${text}” leaves ${gap.toFixed(2)} pt after the whole number; minimum ${STORY_MIXED_NUMBER_GAP} pt`,
+        face.items.find(item => item.id === slot.item)?.number);
+    }
     const continuation = /^(?:m|cm|km|L|mL|kg|g|lit(?:re|er)s?|met(?:re|er)s?)(?:[,.?]|\s|$)/i.test(line.text.trim());
     const startsLine = !face.printed.lines.some(other => other.bounds[2] <= x + 0.2 &&
       x - other.bounds[2] < 12 && Math.abs(center(other.bounds) - center(line.bounds)) < 3);
@@ -192,5 +218,17 @@ export function checkSpelling(face: RuleFace, region: Region, report: Report) {
     for (const term of line.text.match(wrong) ?? []) {
       report("R8", "regional-spelling", `“${term}” in ${line.text.trim()}`);
     }
+  }
+  if (region !== "US") return;
+  const wrongTerm = /\bbrackets?\b/i;
+  const areas = face.model.regions.filter(area => area.role === "instruction" || area.role === "example");
+  for (const area of areas) {
+    const { x, y, w, h } = area.rect;
+    const bounds: Bounds = [x, y, x + w, y + h];
+    const fromInk = area.ink.find(ink => ink.kind === "text" && wrongTerm.test(ink.text));
+    const fromPdf = face.printed.lines.find(line => wrongTerm.test(line.text) &&
+      contains(bounds, line.bounds[0], center(line.bounds)));
+    if (fromInk?.kind === "text" || fromPdf) report("R8", "regional-grouping-term",
+      `Use parentheses in the ${area.role}: ${fromPdf?.text.trim() ?? (fromInk?.kind === "text" ? fromInk.text : "")}`);
   }
 }

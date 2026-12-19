@@ -1,10 +1,12 @@
 import { writtenFraction } from "../../contract";
 import { isRecord } from "../../shapes/shape";
 import { valueOf } from "../../shapes/fraction-read";
+import { exerciseExpressions, givenVariable, storedEquation } from "./exercise-math";
 import { magnitude, normalizeMath, numbers, readableFace } from "./numbers";
 import type { Report, RuleFace } from "./types";
 
 const DENOMINATOR_CAP = 60;
+const STANDALONE_LCM_CEILING = 120;
 const DECIMAL_PLACES = 3;
 const PLACE_VALUE_TOPICS = new Set(["6-14", "6-15", "6-16", "6-19", "6-20"]);
 const HUNDREDTHS_ROWS = new Set([265, 266, 385, 386, 387, 388]);
@@ -15,6 +17,30 @@ export const isWholeMinusMixedProduct = (text: string) =>
   /^\(\s*\d+\s*-\s*\d+\s+\d+\/\d+\s*\)\s*×/.test(normalizeMath(text));
 const gcd = (a: number, b: number): number => b ? gcd(b, a % b) : a;
 const lcm = (a: number, b: number): number => a / gcd(a, b) * b;
+
+export function checkStandaloneLcm(pages: readonly RuleFace[], reportFor: (face: RuleFace) => Report) {
+  const opener = pages.find(face => face.model.page === 63 && /\btrio with a shared factor\b/i.test(face.ladder ?? ""));
+  const equation = opener?.solution ?? pages[0]?.solution;
+  const worked = equation && /\bLCM\s*\([^)]*\)\s*=\s*(\d+)\b/i.exec(equation);
+  const solutionLcm = worked ? Number(worked[1]) : null;
+  const records = pages.flatMap(face => {
+    const report = reportFor(face);
+    const answers = face.items.flatMap(item => {
+      if (!/^LCM\s*\(/i.test(readableFace(item.face))) return [];
+      const answer = Number(item.answer.parts[0]?.value);
+      if (!Number.isInteger(answer) || answer < 1) return [];
+      if (answer > STANDALONE_LCM_CEILING) report("R3", "standalone-lcm-ceiling",
+        `LCM ${answer}; ceiling ${STANDALONE_LCM_CEILING}`, item.number);
+      if (opener && face.model.sheetId === opener.model.sheetId && solutionLcm && answer > 2 * solutionLcm) {
+        report("R3", "standalone-lcm-opener-size", `LCM ${answer}; at most twice the worked LCM ${solutionLcm}`, item.number);
+      }
+      return [answer];
+    });
+    return answers.length ? [{ page: face.model.page, ladder: face.ladder ?? "", answers }] : [];
+  });
+  if (opener && solutionLcm === null) reportFor(opener)("R3", "standalone-lcm-opener-reference", "The opener requires a worked LCM to set its size bound.");
+  return records.length ? { ceiling: STANDALONE_LCM_CEILING, solutionLcm, pages: records } : null;
+}
 
 export function expressionSize(text: string, placeValueExempt = false) {
   const normalized = normalizeMath(text);
@@ -50,8 +76,58 @@ const bigger = (a: Size, b: Size) => a.commonDenominator > b.commonDenominator |
   a.maxOperand > b.maxOperand + 1e-8 || a.decimalPlaces > b.decimalPlaces;
 
 function solutionInput(solution: string): string {
-  const substitution = /^x\s*=\s*([^.=]+)\.\s*([^=]+)=/.exec(solution);
-  return substitution ? substitution[2].replace(/\bx\b/g, substitution[1].trim()) : solution.split("=")[0];
+  const substitution = givenVariable(solution);
+  return substitution ? substitution.expression.split("=")[0].replace(/\bx\b/g, substitution.value) : solution.split("=")[0];
+}
+
+function hasLargePrimeFactor(denominator: number): boolean {
+  for (const prime of [2, 3, 5, 7, 11]) while (denominator > 1 && denominator % prime === 0) denominator /= prime;
+  return denominator > 1;
+}
+
+export function checkSolutionRange(face: RuleFace, sheet: readonly RuleFace[], report: Report) {
+  if (!face.solution) return;
+  const example = face.solution;
+  const given = givenVariable(example);
+  const variables: number[] = [];
+  const practice: number[] = [];
+  for (const page of sheet) {
+    for (const item of page.items) {
+      const equation = storedEquation(item);
+      const substitution = equation && givenVariable(equation);
+      if (substitution) variables.push(magnitude(substitution.value));
+      const raw = substitution ? substitution.expression.replace(/\bx\b/g, substitution.value)
+        : equation ?? readableFace(item.face).split("=")[0];
+      practice.push(...numbers(raw).map(magnitude).filter(Number.isFinite));
+    }
+  }
+  const outOfRange = (actual: number[], scope: number[]) => {
+    if (!scope.length) return;
+    const from = Math.min(...scope), to = Math.max(...scope);
+    const outside = actual.find(value => value < from - 1e-8 || value > to + 1e-8);
+    if (outside !== undefined) return `${outside.toPrecision(6)} outside ${from.toPrecision(6)}–${to.toPrecision(6)}`;
+  };
+  const variable = given && outOfRange([magnitude(given.value)], variables);
+  const operands = outOfRange(numbers(solutionInput(example)).map(magnitude).filter(Number.isFinite), practice);
+  if (variable || operands) report("R2", "solution-number-range", variable ? `Given x: ${variable}` : `Worked operand: ${operands}`);
+}
+
+function checkIntermediateSize(item: RuleFace["items"][number], report: Report) {
+  const denominators = new Set<number>();
+  const negatives = new Set<string>();
+  for (const expression of exerciseExpressions(item)) {
+    const fractionInput = /\d+\/\d+/.test(expression);
+    valueOf(expression, true, (left, op, right, result) => {
+      if (result.top < BigInt(0)) negatives.add(`${result.top}/${result.bottom}`);
+      if (fractionInput && (op === "+" || op === "-")) {
+        const common = lcm(Number(left.bottom), Number(right.bottom));
+        if (common > DENOMINATOR_CAP) denominators.add(common);
+      }
+    });
+  }
+  if (denominators.size) report("R3", "intermediate-common-denominator-cap",
+    `Intermediate LCDs ${[...denominators].join(", ")}; allowed ${DENOMINATOR_CAP}`, item.number);
+  if (negatives.size) report("R3", "negative-intermediate", `Intermediate values ${[...negatives].join(", ")}`, item.number);
 }
 
 export function checkSize(
@@ -66,6 +142,7 @@ export function checkSize(
     solution: solution || null, exceptions: [] as { page: number; ladder: string; denominator: number }[], difficulty: [] as number[] };
   for (const item of items) {
     const prompt = readableFace(item.face);
+    checkIntermediateSize(item, report);
     const size = expressionSize(prompt, placeValueExempt);
     const mixedWithDecimal = placeValueExempt && /\d+\s*[/⁄]\s*\d+/.test(prompt) && size.decimalPlaces > 0;
     const exception = sizeException(model.page, face.ladder, item.shape);
@@ -95,6 +172,10 @@ export function checkSize(
       if (fraction) {
         bounds.answerDenominator = Math.max(bounds.answerDenominator, fraction.bottom);
         if (violatesDenominator(fraction.bottom)) report("R3", "answer-denominator-cap", `Answer ${value}; allowed ${denominatorLimit}`, item.number);
+        if (firstSheet && fraction.bottom > 24) report("R3", "opener-answer-denominator-cap", `Answer ${value}; opener cap 24`, item.number);
+        if (item.shape !== "decimal.to-fraction" && hasLargePrimeFactor(fraction.bottom)) {
+          report("R3", "answer-denominator-prime-factor", `Answer ${value}; denominator has a prime factor above 12`, item.number);
+        }
         if (gcd(Math.abs(fraction.top), fraction.bottom) > 1 || fraction.bottom === 1) {
           report("R3", "unsimplified-answer", value, item.number);
         }

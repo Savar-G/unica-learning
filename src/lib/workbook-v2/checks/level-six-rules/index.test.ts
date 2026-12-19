@@ -100,7 +100,7 @@ it("fails independently on defects across all eight rules", () => {
     mathToken("There are 3/8 L of paint. Add 7/3 L. Write an expression for the amount in the next bottle."),
   ], blank: "answer" } };
   const input: RuleFace = {
-    model, items: [item(1, "1/2 + 1/3 =", "6/179"), item(2, "1/2 + 1/4 =", "0"), item(3, "1/2 + 1/5 ="), story],
+    model, items: [item(1, "1/2 + 1/3 + 1/7 =", "6/179"), item(2, "1/2 + 1/4 + 1/7 =", "0"), item(3, "1/2 + 1/5 ="), story],
     printed: { page: 2, equals: [{ x: 186, baseline: 113, advanceRight: 196 }], outlines: [{ bounds: [200, 100, 250, 130], stroke: 1 }],
       lines: [{ text: "(1)", bounds: [40, 107, 55, 115] }, { text: "Solution: 3 litres.", bounds: [40, 150, 100, 155] }] },
   };
@@ -118,10 +118,41 @@ it("fails independently on defects across all eight rules", () => {
   expect(auditLevelSix([input], "CA").hits.filter(hit => hit.rule === "R8")).toEqual([]);
 });
 
+it("allows two exercises to share one operand and rejects a front-to-back equivalent exercise", () => {
+  const front = { ...model, page: 229, side: "front" as const, topicCode: "6-12" };
+  const back = { ...front, page: 230, side: "back" as const };
+  const printed = (page: number) => ({ page, lines: [], equals: [], outlines: [] });
+  const audit = (items: BookItem[]) => auditLevelSix([
+    { model: front, items: [item(1, "(1/2 + 1/5) × 3/7 =")], printed: printed(229) },
+    { model: back, items, printed: printed(230) },
+  ], "CA").hits;
+  const items = [item(1, "3/8 × 2/3 ="), item(2, "2/3 × 4/5 ="), item(3, "(6/12 + 1/5) × 3/7 =")];
+  expect(audit(items).filter(hit => hit.rule === "R1" && hit.code !== "denominator-majority").map(hit => hit.code))
+    .toEqual(["front-back-repeat"]);
+  expect(audit([...items, item(4, "5/7 × 2/3 =")])).toContainEqual(expect.objectContaining({ code: "reused-pair-operand", question: 4 }));
+});
+
+it("records standalone LCM answers and bounds them separately from fraction denominators", () => {
+  const face = (page: number, items: BookItem[], solution?: string): RuleFace => ({
+    model: { ...model, page, sheetId: page === 61 ? "test-s01" : "test-s02", topicCode: "6-4" }, items, solution,
+    ladder: page === 63 ? "Practise listing multiples for a trio with a shared factor." : "Find the LCM.",
+    printed: { page, lines: [], equals: [], outlines: [] },
+  });
+  const { hits, sizeBounds } = auditLevelSix([
+    face(61, [item(1, "LCM(4,12) =", "12")], "LCM(3, 9, 36) = 36"),
+    face(63, [item(1, "LCM(4,6,10) =", "60"), item(2, "LCM(4,6,14) =", "84"),
+      item(3, "LCM(6,10,14) =", "210"), item(4, "1/4 + 1/21 =", "25/84")]),
+  ], "CA");
+  expect(hits.filter(hit => hit.code === "standalone-lcm-ceiling").map(hit => hit.question)).toEqual([3]);
+  expect(hits.filter(hit => hit.code === "standalone-lcm-opener-size").map(hit => hit.question)).toEqual([2, 3]);
+  expect(hits.filter(hit => hit.code === "common-denominator-cap").map(hit => hit.question)).toEqual([4]);
+  expect(sizeBounds[0].standaloneLcm?.pages.map(page => page.answers)).toEqual([[12], [60, 84, 210]]);
+});
+
 it("subtracts the half stroke and ignores equals outside the answer row", () => {
   const printed = { page: 2, lines: [], outlines: [{ bounds: [200, 100, 250, 130] as [number, number, number, number], stroke: 1 }],
     equals: [{ x: 186, baseline: 113, advanceRight: 195.5 }, { x: 186, baseline: 150, advanceRight: 196 }] };
-  expect(printedAnswerGaps(model, printed)).toEqual([{ gap: 4, centerGap: 4.5, minimum: 4.8, question: undefined }]);
+  expect(printedAnswerGaps(model, printed)).toEqual([{ gap: 4, centerGap: 4.5, minimum: 4.8, question: undefined, measuredInk: false }]);
 });
 
 it("enforces 60 and simplified answers, using only a relevant ladder conversion exception", () => {
@@ -143,7 +174,7 @@ it("enforces 60 and simplified answers, using only a relevant ladder conversion 
   expect(auditLevelSix([reviewOnly], "CA").hits).toContainEqual(expect.objectContaining({ code: "common-denominator-cap", question: 1 }));
 });
 
-it("allows a small taught fraction conversion and the Canadian spelling", () => {
+it("allows taught fraction conversion and Canadian spelling while checking the worked range", () => {
   const page: RuleFace = {
     model: { ...model, sheetId: "test-s01", topicCode: "6-20", instruction: "Convert the fraction to a decimal.",
       regions: [{ role: "example", id: "example", item: null, part: null, rect: { x: 0, y: 0, w: 100, h: 50 }, ink: [] }] },
@@ -151,7 +182,7 @@ it("allows a small taught fraction conversion and the Canadian spelling", () => 
     solution: "3/4 = 0.75",
     printed: { page: 2, lines: [{ text: "litres", bounds: [0, 0, 1, 1] }], equals: [], outlines: [] },
   };
-  expect(auditLevelSix([page], "CA").hits).toEqual([]);
+  expect(auditLevelSix([page], "CA").hits).toEqual([expect.objectContaining({ code: "solution-number-range" })]);
   expect(() => assertLevelSixRules([page], "US")).toThrow(/R8\/regional-spelling/);
 });
 
@@ -338,4 +369,73 @@ it("exempts decimal place value while enforcing written fraction and answer deno
       { ...item(3, "1/80 =", "0.0125"), shape: "decimal.from-fraction" }],
     ladder: "Practise converting terminating fractions through thousandths." };
   expect(auditLevelSix([thousandths], "CA").hits.filter(hit => hit.code === "common-denominator-cap").map(hit => hit.question)).toEqual([2, 3]);
+});
+
+it("bounds answer primes, opener answers, intermediate LCDs and negative work", () => {
+  const page: RuleFace = {
+    model: { ...model, page: 235, sheetId: "test-s01" },
+    items: [
+      item(1, "1.1 ÷ 0.43 ÷ 1/7 =", "17 39/43"),
+      item(2, "(5/6 × 11/12) + (11/12 × 5/6) =", "1 19/36"),
+      item(3, "1/4 × (3/4 - (3/4 - 7/8)) =", "7/32"),
+      item(4, "(5/12 × 11/12) + (11/12 × 11/12) =", "1 2/9"),
+      item(5, "17/18 ÷ 4 13/18 × 1/6 =", "1/30"),
+    ],
+    printed: { page: 235, lines: [], equals: [], outlines: [] },
+  };
+  const hits = auditLevelSix([page], "US").hits.filter(hit => hit.rule === "R3");
+  expect(hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ question: 1, code: "answer-denominator-prime-factor" }),
+    expect.objectContaining({ question: 3, code: "opener-answer-denominator-cap" }),
+    expect.objectContaining({ question: 3, code: "negative-intermediate" }),
+    expect.objectContaining({ question: 4, code: "intermediate-common-denominator-cap", detail: expect.stringContaining("144") }),
+  ]));
+  expect(hits.some(hit => hit.question === 5 && hit.code === "answer-denominator-prime-factor")).toBe(false);
+});
+
+it("checks bracket values and cancellation after substituting the algebra answer", () => {
+  const page: RuleFace = {
+    model: { ...model, page: 355, topicCode: "6-18" },
+    items: [
+      { ...item(1, "(x - 11/12) × 1/12 = 1/12", "1 11/12"), shape: "eq.fraction-inverse",
+        question: { equation: "(x - 11/12) × 1/12 = 1/12" } },
+      { ...item(2, "(x - 1/4 + 1/4) = 3/4", "3/4"), shape: "eq.fraction-inverse",
+        question: { equation: "(x - 1/4 + 1/4) = 3/4" } },
+      item(3, "1 + 1/9 ÷ 1/9 =", "2"),
+      item(4, "3/4 + (1/3 - 1/3) =", "3/4"),
+    ],
+    printed: { page: 355, lines: [], equals: [], outlines: [] },
+  };
+  const outcomes = auditLevelSix([page], "CA").hits.filter(hit => hit.rule === "R4");
+  expect(outcomes).toEqual(expect.arrayContaining([
+    expect.objectContaining({ question: 1, code: "whole-group", detail: expect.stringContaining("= 1") }),
+    expect.objectContaining({ question: 2, code: "equation-cancels-to-right-side" }),
+    expect.objectContaining({ question: 2, code: "additive-cancellation" }),
+    expect.objectContaining({ question: 3, code: "self-division" }),
+    expect.objectContaining({ question: 4, code: "whole-group", detail: expect.stringContaining("= 0") }),
+  ]));
+});
+
+it("finds repeated trailing groups, mixed-number pairs and decimal digit patterns", () => {
+  const practice = ["(3/4 - 1/2) × 1/2 =", "(2/3 - 1/2) × 1/2 =", "1/6 ÷ 1/2 ÷ 1/2 =",
+    "1/10 × 1/2 ÷ 2 4/5 =", "1/10 × 1/2 ÷ 2 7/10 ="];
+  const decimal = ["2.3", "2.301", "3.2", "2.1"];
+  const pages: RuleFace[] = [
+    { model, items: practice.map((text, i) => item(i + 1, text)), printed: { page: 2, lines: [], equals: [], outlines: [] } },
+    { model: { ...model, page: 262, topicCode: "6-14" },
+      items: decimal.map((text, i) => ({ ...item(i + 1, text), shape: "decimal.place-name" })),
+      printed: { page: 262, lines: [], equals: [], outlines: [] } },
+  ];
+  expect(auditLevelSix(pages, "CA").hits).toEqual(expect.arrayContaining([
+    expect.objectContaining({ question: 2, code: "repeated-group" }),
+    expect.objectContaining({ question: 3, code: "repeated-group" }),
+    expect.objectContaining({ question: 5, code: "single-number-change" }),
+    expect.objectContaining({ page: 262, code: "decimal-digit-counting-pattern" }),
+  ]));
+});
+
+it("compares the rendered equals ink instead of the text advance when both are available", () => {
+  const evidence = { page: 2, lines: [], outlines: [{ bounds: [200, 100, 250, 130] as [number, number, number, number], stroke: 1 }],
+    equals: [{ x: 186, baseline: 112, advanceRight: 196, inkRight: 193 }] };
+  expect(printedAnswerGaps(model, evidence)).toEqual([expect.objectContaining({ gap: 6.5, measuredInk: true })]);
 });
