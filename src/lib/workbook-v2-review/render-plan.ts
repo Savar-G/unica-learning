@@ -40,7 +40,10 @@ export interface ReviewPlan {
 
 export function planReview(rows: LevelRows, sheetId: string): ReviewPlan | null {
   const snapshot = reviewSnapshot(rows, sheetId);
-  if (!snapshot) return null;
+  return snapshot ? planReviewOf(snapshot, sheetId) : null;
+}
+
+export function planReviewOf(snapshot: Rec, sheetId: string): ReviewPlan {
   const bank = validateSnapshot(snapshot);
   const sheet = bank.ok ? bank.snapshot.sheets.get(sheetId) : undefined;
   const seeds = REVIEW_SEEDS.map((seed): SeedPlan => {
