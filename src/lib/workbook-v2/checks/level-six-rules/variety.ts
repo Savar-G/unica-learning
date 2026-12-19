@@ -24,6 +24,24 @@ export function storyTemplate(text: string): string {
     .replace(/\s+/g, " ");
 }
 
+const CONTEXT_STOP = new Set(["much", "many", "does", "have", "there", "that", "this", "with", "from", "into", "each", "what",
+  "which", "left", "amount", "whole", "plan", "plans", "goes", "gets", "keeps", "total", "they", "their", "them", "then",
+  "after", "before", "some", "part", "rest", "more", "than", "same", "uses", "used", "will", "need", "needs", "long", "length",
+  "litre", "litres", "liter", "liters", "metre", "metres", "meter", "meters", "share", "shares"]);
+
+export function storyContext(text: string): Set<string> {
+  return new Set(normalizeMath(text).replace(/[^A-Za-z' ]+/g, " ").split(/\s+/)
+    .filter(word => word.length >= 4 && !/^[A-Z]/.test(word))
+    .map(word => word.toLowerCase().replace(/'s$/, ""))
+    .filter(word => !CONTEXT_STOP.has(word)));
+}
+
+export function sharedStoryContext(text: string, other: string): boolean {
+  if (storyTemplate(text) === storyTemplate(other)) return true;
+  const mine = storyContext(text), theirs = storyContext(other);
+  return [...mine].filter(word => theirs.has(word)).length >= 2;
+}
+
 export function storyCast(text: string): string {
   const actor = /\b([A-Z][a-z]+)\s+(?:has|shares|uses|takes|makes|pours|mixes|cuts|buys|measures|fills|packs|delivers|starts|sets|puts|works|weighs|needs|gets|adds|does|records|reads|lays|joins|trims|sews|presses|tips)\b/.exec(text)?.[1];
   const group = /^The ([a-z ]+?) (?:has|brings|receives|starts|takes|pours|uses|sets|keeps|mixes|needs)\b/i.exec(text)?.[1];

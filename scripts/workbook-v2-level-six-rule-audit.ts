@@ -38,7 +38,7 @@ const faces = plan.pages.map(model => {
     printed: printed[model.page - 1], ladder: ladder.get(model.page),
     solution };
 });
-const result = auditLevelSix(faces, region);
+const result = auditLevelSix(faces, region, snapshot.stories ?? undefined);
 assert.equal(result.equalsGaps.rasterRows, result.equalsGaps.measuredRows, "Every mapped equals-to-box gap must have a 300 dpi ink measurement");
 const reviews: LevelSixReview[] = reviewFile === undefined ? [] : JSON.parse(readFileSync(reviewFile, "utf8"));
 const blocking = blockingLevelSixHits(result.hits, reviews);

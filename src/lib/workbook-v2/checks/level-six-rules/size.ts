@@ -101,6 +101,14 @@ function hasLargePrimeFactor(denominator: number): boolean {
   return denominator > 1;
 }
 
+export function magnitudeBand(number: string): string {
+  const text = normalizeMath(number).trim();
+  const mixed = /^(\d+)\s+\d+\/(\d+)$/.exec(text) ?? /^()\d+\/(\d+)$/.exec(text);
+  if (mixed) return `${mixed[1].replace(/^0+/, "").length} wholes, ${mixed[2].length}-digit denominator`;
+  const decimal = /^(\d*)(?:\.(\d+))?$/.exec(text);
+  return decimal ? `${decimal[1].replace(/^0+/, "").length} wholes, ${decimal[2]?.length ?? 0} places` : text;
+}
+
 export function checkSolutionRange(face: RuleFace, sheet: readonly RuleFace[], report: Report) {
   if (!face.solution) return;
   const example = face.solution;
@@ -124,7 +132,11 @@ export function checkSolutionRange(face: RuleFace, sheet: readonly RuleFace[], r
     if (outside !== undefined) return `${outside.toPrecision(6)} outside ${from.toPrecision(6)}–${to.toPrecision(6)}`;
   };
   const variable = given && outOfRange([magnitude(given.value)], variables);
-  const operands = outOfRange(numbers(solutionInput(example)).map(magnitude).filter(Number.isFinite), practice);
+  const worked = numbers(solutionInput(example));
+  const singles = sheet.flatMap(page => page.items.map(item => numbers(storedEquation(item) ?? readableFace(item.face).split("=")[0])));
+  const topOfBand = !given && worked.length === 1 && singles.length > 0 && singles.every(row => row.length === 1) &&
+    magnitude(worked[0]) >= Math.min(...practice) - 1e-8 && singles.some(([value]) => value !== undefined && magnitudeBand(value) === magnitudeBand(worked[0]));
+  const operands = topOfBand ? undefined : outOfRange(worked.map(magnitude).filter(Number.isFinite), practice);
   if (variable || operands) report("R2", "solution-number-range", variable ? `Given x: ${variable}` : `Worked operand: ${operands}`);
 }
 

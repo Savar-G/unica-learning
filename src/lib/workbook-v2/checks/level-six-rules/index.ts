@@ -1,10 +1,11 @@
 import { authoredFractionRewrites } from "../../bank/authored-example";
-import { checkLadder, checkStory, checkTrivial, newSkill, topicFits } from "./content";
-import { storyStructure } from "./exercise-math";
+import { bareUnitSymbols, checkLadder, checkStory, checkTrivial, newSkill, topicFits } from "./content";
+import { storyArithmetic, storyStructure } from "./exercise-math";
 import { checkSheetSizeJumps, checkSize, checkSolutionRange, checkStandaloneLcm, isWholeMinusMixedProduct, isWholeMinusMixedTeachingRow } from "./size";
 import { arithmeticRun, magnitude, numbers, readableFace, valueKey } from "./numbers";
 import { checkInstructions, checkLayout, checkPrintedStories, checkSpelling, printedAnswerGaps } from "./print";
-import { checkSheetRepeats, checkVariety, storyCast, storyTemplate } from "./variety";
+import { checkSheetRepeats, checkVariety, sharedStoryContext, storyCast, storyTemplate } from "./variety";
+import type { StoryBank } from "../../themes/types";
 import type { Region, Report, RuleFace, RuleHit } from "./types";
 
 export type { PrintedFace, RuleFace, RuleHit } from "./types";
@@ -22,10 +23,11 @@ export function blockingLevelSixHits(hits: readonly RuleHit[], reviews: readonly
       review.code === hit.code && typeof review.reason === "string" && review.reason.trim() !== ""));
 }
 
-export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
+export function auditLevelSix(faces: readonly RuleFace[], region: Region, stories?: StoryBank) {
   const hits: RuleHit[] = [];
   const denominatorExemptions: { page: number; ladder: string }[] = [];
   const topics = new Map<string, RuleFace[]>();
+  const requiredStructures = new Map<RuleFace, string>();
   const at = ({ model }: RuleFace): Report => (rule, code, detail, question) => {
     hits.push({ rule, code, detail, page: model.page, topic: model.topicCode, region, ...(question === undefined ? {} : { question }) });
   };
@@ -43,6 +45,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
       /\b(?:identifying the whole and the fraction|find(?:ing)? a single share)\b/i.test(rung ?? "");
     const scaleThenServe = model.topicCode === "6-3" && /\bscale an amount by a fraction and then divide it into fractional servings\b/i.test(rung ?? "");
     const requiredStoryStructure = repeatedSingleShare ? "×(#,#)" : scaleThenServe ? "÷(×(#,#),#)" : undefined;
+    if (requiredStoryStructure) requiredStructures.set(face, requiredStoryStructure);
     if ((sharedDenominator || tenthsConversion) && face.ladder) denominatorExemptions.push({ page: model.page, ladder: face.ladder });
     checkVariety(items, (rule, code, detail, question) => {
       const ladderDenominator = sharedDenominator || tenthsConversion && detail.startsWith("/10 ");
@@ -60,6 +63,12 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
         `Practice misses “${model.topicTitle}”: ${readableFace(item.face)}${face.ladder ? `; ladder: ${face.ladder}` : ""}`, item.number);
     }
     for (const item of items) {
+      const stored = item.question as { question?: unknown; phrasing?: unknown } | null;
+      const phrasing = stories && typeof stored?.question === "string" ? stories.questions.get(stored.question)?.phrasings
+        .find(entry => entry.id === stored.phrasing) : undefined;
+      for (const symbol of phrasing ? bareUnitSymbols(phrasing.tokens) : []) {
+        report("R5", "bare-unit-symbol", `${symbol} prints a unit symbol without the region's unit token`, item.number);
+      }
       checkTrivial(item, report);
       checkStory(item, model.topicCode, report);
       checkLadder(face, item, report);
@@ -68,6 +77,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
   const cast = [];
   const sizeBounds = [];
   const structureOwners = new Map<string, RuleFace>();
+  const structureStories = new Map<string, { face: RuleFace; text: string }[]>();
   const stemOwners = new Map<string, RuleFace>();
   const castOwners = new Map<string, RuleFace>();
   for (const [topic, pages] of topics) {
@@ -122,13 +132,21 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
       else if (owner.model.topicCode !== topic) at(face)("R1", "cross-topic-story-stem",
         `Same story setup as ${owner.model.topicCode} p${owner.model.page}`, item.number);
       const key = storyStructure(item);
-      if (key && !templates.has(key)) {
+      const required = requiredStructures.get(face);
+      if (key && required && storyArithmetic(item) === required) {
+        templates.add(key);
+        const reused = (structureStories.get(key) ?? []).find(story =>
+          story.face.model.topicCode !== topic && sharedStoryContext(text, story.text));
+        if (reused) at(face)("R1", "cross-topic-story-context",
+          `Same story context as ${reused.face.model.topicCode} p${reused.face.model.page}: ${key}`, item.number);
+      } else if (key && !templates.has(key)) {
         templates.add(key);
         const previous = structureOwners.get(key);
         if (!previous) structureOwners.set(key, face);
         else at(face)("R1", "cross-topic-story-structure",
           `Same story structure as ${previous.model.topicCode} p${previous.model.page}: ${key}`, item.number);
       }
+      if (key) structureStories.set(key, [...structureStories.get(key) ?? [], { face, text }]);
       actors.add(storyCast(text));
       return [{ face, item, amounts: numbers(text).map(magnitude) }];
     }));

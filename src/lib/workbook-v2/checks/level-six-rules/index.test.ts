@@ -4,6 +4,7 @@ import { PRINTED_ROLES } from "../../type-roles";
 import { auditLevelSix, assertLevelSixRules, type RuleFace } from "./index";
 import { storyArithmetic, storyStructure } from "./exercise-math";
 import { printedAnswerGaps } from "./print";
+import type { StoryBank } from "../../themes/types";
 
 const item = (number: number, text: string, answer = "5/6"): BookItem => ({
   id: `item-${number}`, sheetId: "test-s02", side: "front", rowId: `row-${number}`, number,
@@ -193,7 +194,7 @@ it("allows taught fraction conversion and Canadian spelling while checking the w
     model: { ...model, sheetId: "test-s01", topicCode: "6-20", instruction: "Convert the fraction to a decimal.",
       regions: [{ role: "example", id: "example", item: null, part: null, rect: { x: 0, y: 0, w: 100, h: 50 }, ink: [] }] },
     items: [{ ...item(1, "1/4 =", "0.25"), shape: "decimal.from-fraction" }],
-    solution: "3/4 = 0.75",
+    solution: "3 3/4 = 3.75",
     printed: { page: 2, lines: [{ text: "litres", bounds: [0, 0, 1, 1] }], equals: [], outlines: [] },
   };
   expect(auditLevelSix([page], "CA").hits).toEqual([expect.objectContaining({ code: "solution-number-range" })]);
@@ -500,4 +501,56 @@ it("compares story structure by quantity roles and the question asked, not arith
   expect(storyArithmetic(boxes)).toBe(storyArithmetic(stock));
   expect(storyStructure(boxes)).toBe("-(+(count,part),count)→count");
   expect(storyStructure(refill)).toBe("+(-(measure,measure),measure)→measure");
+});
+
+it("lets a single-operand Solution sit at the top of the practice band but not outside it", () => {
+  const face = (page: number, topicCode: string, solution: string, values: string[]): RuleFace => ({
+    model: { ...model, page, topicCode, sheetId: `band-${page}` },
+    items: values.map((value, i) => ({ ...item(i + 1, value), sheetId: `band-${page}`, shape: "decimal.place-name" })),
+    printed: { page, lines: [], equals: [], outlines: [] }, solution,
+  });
+  const range = (faces: RuleFace[]) => auditLevelSix(faces, "CA").hits.filter(hit => hit.code === "solution-number-range").map(hit => hit.page);
+  expect(range([face(261, "6-14", "8.317 = 8 + 3/10 + 1/100 + 7/1000", ["3.1", "7.26", "5.151", "8.107"])])).toEqual([]);
+  expect(range([face(381, "6-20", "7 9/10 = 7.9", ["1/10", "4 9/10", "2 9/10", "5 7/10"])])).toEqual([]);
+  expect(range([face(261, "6-14", "8.317 = 8 + 3/10 + 1/100 + 7/1000", ["0.31", "0.72", "0.45", "0.86"])])).toEqual([261]);
+  expect(range([face(261, "6-14", "2.104 = 2 + 1/10 + 4/1000", ["3.1", "7.26", "5.151", "8.107"])])).toEqual([261]);
+});
+
+const storyItem = (number: number, formula: string, operands: string[], text: string, ids = { question: `story-${number}`, phrasing: "worked" }): BookItem => ({
+  ...item(number, ""),
+  face: { kind: "story", tokens: [mathToken(text)], blank: "answer" },
+  question: { ...ids, solver: { rational: { formula, operands, answer: "fraction" } }, tokens: text.split(/(\d+ \d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?)/)
+    .flatMap((part, i) => i % 2 ? [{ kind: "math", pieces: [part] }] : part.split(" ").filter(Boolean).map(word => ({ kind: "word", pieces: [word] }))) },
+});
+
+it("exempts ladder-required story structures from the cross-topic owner but not from a reused context", () => {
+  const storyFace = (page: number, topicCode: string, ladder: string | undefined, stories: BookItem[]): RuleFace => ({
+    model: { ...model, page, topicCode, sheetId: `story-${page}` }, ladder,
+    items: stories.map(story => ({ ...story, sheetId: `story-${page}` })),
+    printed: { page, lines: [], equals: [], outlines: [] },
+  });
+  const owner = storyFace(39, "6-2", undefined, [storyItem(1, "a × b", ["2 1/2", "3/7"], "Jun has 2 1/2 L of yellow paint. He uses 3/7 of it on a sign. How much paint goes on the sign?")]);
+  const share = "Then practise identifying the whole and the fraction.";
+  const required = storyFace(321, "6-17", share, [storyItem(1, "a × b", ["30", "1/2"], "There are 30 L of soapy water in a tank. Ana uses 1/2 of the water to wash the floor. How much water does she use?")]);
+  const copied = storyFace(322, "6-17", share, [storyItem(1, "a × b", ["28", "1/4"], "Mia has 28 L of yellow paint. She uses 1/4 of it on a sign. How much paint goes on the sign?")]);
+  const unrequired = storyFace(101, "6-6", undefined, [storyItem(1, "a × b", ["4 1/2", "2/3"], "Leo has 4 1/2 L of juice. He pours 2/3 of it into cups. How much juice is in the cups?")]);
+  const codes = (faces: RuleFace[]) => auditLevelSix(faces, "CA").hits
+    .filter(hit => hit.code === "cross-topic-story-structure" || hit.code === "cross-topic-story-context").map(hit => [hit.page, hit.code]);
+  expect(codes([owner, required])).toEqual([]);
+  expect(codes([owner, copied])).toEqual([[322, "cross-topic-story-context"]]);
+  expect(codes([owner, unrequired])).toEqual([[101, "cross-topic-story-structure"]]);
+});
+
+it("finds a story quantity printed with a bare unit symbol instead of the region's unit token", () => {
+  const text = "Kai has 3/4 m of twine and uses 1/4 m. How much is left?";
+  const story = storyItem(1, "a - b", ["3/4", "1/4"], text, { question: "twine", phrasing: "worked" });
+  const bank = (tokens: { kind: "word" | "math"; text: string }[]) => ({ questions: new Map([["twine", { phrasings: [{ id: "worked", tokens }] }]]) }) as unknown as StoryBank;
+  const words = (line: string) => line.split(" ").map(word => /^\[[a-d]\]$/.test(word) ? { kind: "math" as const, text: word } : { kind: "word" as const, text: word });
+  const face: RuleFace = { model: { ...model, topicCode: "6-6" }, items: [story], printed: { page: 2, lines: [], equals: [], outlines: [] } };
+  const bare = (stories: StoryBank) => auditLevelSix([face], "CA", stories).hits.filter(hit => hit.code === "bare-unit-symbol").map(hit => hit.detail);
+  expect(bare(bank(words("Kai has [a] m of twine and uses [b] m. How much is left?")))).toEqual([
+    "[a] m prints a unit symbol without the region's unit token", "[b] m. prints a unit symbol without the region's unit token"]);
+  expect(bare(bank(words("Kai has [a] [units.metre-symbol] of twine and uses 1/4m. How much is left?")))).toEqual([
+    "1/4m. prints a unit symbol without the region's unit token"]);
+  expect(bare(bank(words("Kai has [a] [units.metre-symbol] of twine and uses [b] [units.metre-symbol]. How much is left?")))).toEqual([]);
 });

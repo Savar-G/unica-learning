@@ -15,6 +15,19 @@ const mixed = /\b\d+ \d+\/\d+/;
 const decimal = /\d\.\d/;
 const operationCount = (text: string) => (text.match(/[+×÷−]|\s-\s/g) ?? []).length;
 
+const UNIT_SYMBOL = "(?:mm|cm|km|m|mL|ml|L|kg|g)";
+const BARE_UNIT = new RegExp(`^${UNIT_SYMBOL}[.,;:?!]?$`);
+const JOINED_UNIT = new RegExp(`\\d${UNIT_SYMBOL}(?![A-Za-z])`);
+
+export function bareUnitSymbols(tokens: readonly { kind: string; text: string }[]): string[] {
+  return tokens.flatMap((token, i) => {
+    if (JOINED_UNIT.test(token.text)) return [token.text];
+    const next = tokens[i + 1];
+    const quantity = token.kind === "math" || /\d$/.test(token.text);
+    return quantity && next?.kind === "word" && BARE_UNIT.test(next.text) ? [`${token.text} ${next.text}`] : [];
+  });
+}
+
 export function checkLadder(face: RuleFace, item: BookItem, report: Report) {
   const ladder = face.ladder ?? "";
   const [warmup, current] = ladder.split(/\bContinue\b|\bThen practise\b/i);
