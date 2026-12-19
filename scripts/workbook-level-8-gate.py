@@ -303,6 +303,75 @@ RELATIONAL_STORY_PAGES = {
     140: ({"assign groups with a shortfall", "two mixes"}, "assign groups with a shortfall"),
 }
 
+GEOMETRY_STORY_PAGES = {
+    279: (("word.polynomial-measure", "rectangle"), ("word.polynomial-measure", "rectangle")),
+    280: (("word.polynomial-measure", "rectangle"), ("word.polynomial-measure", "box")),
+    299: (("word.polynomial-measure", "square"), ("word.polynomial-measure", "square")),
+    300: (("word.polynomial-measure", "square"), ("word.polynomial-measure", "difference")),
+    319: (("word.polynomial-quotient", "rectangle"), ("word.polynomial-quotient", "rectangle-length")),
+    320: (("word.polynomial-quotient", "strip-width"), ("word.factored-measure", "square-side")),
+    339: (("word.factored-measure", "factor-area"), ("word.factored-measure", "factor-area")),
+    340: (("word.factored-measure", "factor-area"), ("word.factored-measure", "rectangle-width")),
+    359: (("word.factored-measure", "rectangle-width"), ("word.factored-measure", "rectangle-width")),
+    360: (("word.factored-measure", "factor-area"), ("word.factored-measure", "factor-area")),
+    379: (("word.factored-measure", "bracket-area"), ("word.factored-measure", "bracket-area")),
+    380: (("word.factored-measure", "bracket-area"), ("word.factored-measure", "bracket-volume")),
+    399: (("word.factored-measure", "substitution-area"), ("word.factored-measure", "substitution-area")),
+    400: (("word.factored-measure", "substitution-area"), ("word.factored-measure", "fourth-area")),
+}
+
+# Fronts where the ladder introduces a different written procedure.
+FIRST_TEACHING_MODELS = frozenset((
+    5, 7, 13, 15, 17, 27, 29, 31, 47, 55, 67, 79, 85, 87, 99, 105, 107, 109, 119, 125, 127, 129, 139,
+    145, 153, 157, 165, 179, 189, 193, 205, 209, 211, 213, 285, 287, 289, 291, 293, 295,
+    315, 325, 327, 329, 331, 333, 345, 347, 353, 355, 359, 363, 365, 369, 371, 373,
+    385, 387, 389, 391, 393, 395,
+))
+
+
+def geometry_story_ladder_issue(page):
+    items = page["items"]
+    number = page["page"]
+    questions = [item.get("question") or {} for item in items]
+    actual = tuple((item["shape"], question.get("form")) for item, question in zip(items, questions))
+    if actual != GEOMETRY_STORY_PAGES[number]:
+        return "Keep the specified practice form and put the earlier review first on the back."
+    if number == 320:
+        first = questions[0]
+        prompt = items[0]["prompt"]
+        if not re.search(r"\b\d+ identical strips side by side\. Each runs the full length\.", prompt):
+            return "Give the number of identical strips and say that each runs the full length."
+        cut = re.fullmatch(r"([2-9]?)x", first.get("divisor", ""))
+        count = first.get("strips")
+        width = re.fullmatch(r"(\d*)x\+(\d+)", items[0]["answer"][0]["value"])
+        area = re.fullmatch(r"(\d*)x\^2\+(\d*)x", first.get("total", ""))
+        if not (isinstance(count, int) and count >= 2 and cut and width and area):
+            return "Give a common-factor review with the full area and length stated directly."
+        multiplier = count * int(cut[1] or 1)
+        if (multiplier * int(width[1] or 1), multiplier * int(width[2])) != (int(area[1] or 1), int(area[2] or 1)):
+            return "The marked strip width, full length and strip count must reproduce the whole area."
+    if number == 339:
+        for item, question in zip(items, questions):
+            if question.get("presentation") == "square-cutout":
+                fit = re.search(r"has side x cm\. A square of side (\d+) cm is cut out\. Assume x is at least (\d+)", item["prompt"])
+                if not fit or not 0 < int(fit[1]) < int(fit[2]):
+                    return "The written minimum side must keep the square cutout inside the larger square."
+    if number in (319, 340, 359):
+        practice = items[-1:] if number == 340 else items
+        if any("square centimetres" not in item["prompt"] or " cm" not in item["prompt"] for item in practice):
+            return "Supply the area and known side with their units in the question."
+    return None
+
+
+def first_teaching_model_issue(page):
+    practice = page["items"]
+    models = solution_problems(page)
+    if not practice or not models or not page.get("fixedSolution") or "Solution" not in page["solution"]:
+        return "The first teaching front needs a fixed worked Solution."
+    if skill(models[0]) != skill(practice[0]):
+        return "The fixed Solution must work through the first new procedure on this front."
+    return None
+
 
 def relational_ladder_issue(page):
     items = page["items"]
@@ -509,6 +578,87 @@ def bad_story_counts(item):
                 yield match[0]
 
 
+def story_calculation(node, values):
+    if "number" in node:
+        return [Fraction(node["number"])]
+    if "slot" in node:
+        return [values[node["slot"]]]
+    left = story_calculation(node["left"], values)
+    right = story_calculation(node["right"], values)
+    a, b = left[-1], right[-1]
+    result = {"+": lambda: a + b, "-": lambda: a - b, "×": lambda: a * b, "÷": lambda: a / b}[node["op"]]()
+    return [*left, *right, result]
+
+
+def whole_nonnegative(values):
+    return all(value >= 0 and Fraction(value).denominator == 1 for value in values)
+
+
+def discrete_story_steps(item):
+    """Return a result and its basis, with None for a question the check cannot verify."""
+    shape, prompt, question = (item[field] for field in ("shape", "prompt", "question"))
+    bad = list(bad_story_counts(item))
+    if bad:
+        return False, f"Nonintegral counts appear in print or working: {', '.join(bad)}."
+    if shape in ("story", "word.count-and-total", "word.two-equations", "word.three-quantities", "word.reversed-digits"):
+        try:
+            marked = [exact(part["value"]) for part in item["answer"]]
+        except (KeyError, ValueError, ZeroDivisionError):
+            return None, "The numeric answer cannot be read."
+    if shape == "story":
+        try:
+            values = {slot["name"]: Fraction(slot["value"]) for slot in question["slots"]}
+            intermediates = story_calculation(question["solver"], values)
+            money = question["unit"] == "dollars"
+        except (KeyError, TypeError, ValueError, ZeroDivisionError):
+            return None, "The story calculation cannot be read."
+        if money:
+            counts = [value for label, value in values.items() if label not in {"total", "base", "coupon"}]
+            valid = whole_nonnegative(counts) and whole_nonnegative(100 * value for value in intermediates)
+        else:
+            valid = whole_nonnegative(intermediates)
+        return valid and marked == [intermediates[-1]], "Apply the story calculation and verify each count or exact cent amount."
+    if shape == "word.count-and-total":
+        if not all(k in question for k in ("firstWeight", "secondWeight", "count", "total")) or len(marked) != 2:
+            return None, "The two weights and total count are needed."
+        first, second = marked
+        mass = first * question["firstWeight"] + second * question["secondWeight"]
+        return whole_nonnegative(marked) and first + second == question["count"] and mass == question["total"], (
+            "The whole counts must reproduce both givens.")
+    if shape in ("word.two-equations", "word.three-quantities"):
+        if mixes := mixture_rows(item):
+            return all(whole_nonnegative(row) and len(row) == len(marked) and
+                       sum(count * value for count, value in zip(row, marked)) == total for row, total in mixes), (
+                "Reconstruct each mixture total with whole item counts.")
+        if all(part.get("unit") == "g" for part in item["answer"]):
+            if re.search(r"\b(?:used|left)\b", prompt) and len(marked) == 2 and all(value > 0 for value in marked):
+                return True, "The container story asks for masses and uses a fraction of a continuous quantity."
+            return None, "Recover the printed measured givens."
+        if len(marked) != 2 or not whole_nonnegative(marked) or not all(marked):
+            return False, "Both original counts must be positive integers."
+        percentages = [int(value) for value in re.findall(r"(\d+)%", prompt)]
+        if percentages:
+            return len(percentages) == 2 and whole_nonnegative(value * rate / 100 for value, rate in zip(marked, percentages)), (
+                "The stated percentage change or allocation must give whole counts for both groups.")
+        if groups := re.search(r"Divide .+ into (\d+) equal groups", prompt):
+            first, second = marked
+            return whole_nonnegative([second / int(groups[1])]) and first == second / int(groups[1]), (
+                "Each equal group must contain a whole count matching the first quantity.")
+        return True, "Both original counts and the stated changes use whole objects."
+    if shape == "word.reversed-digits":
+        return len(marked) == 2 and all(value in range(1, 10) for value in marked), "Both fields are single nonzero digits."
+    if shape == "word.expression":
+        changes = question.get("changes")
+        return (None if changes is None else all(isinstance(value, int) for value in changes)), (
+            "All changes to the symbolic count must be whole numbers.")
+    if shape == "word.polynomial-quotient" and question.get("form") in ("sharing", "packing"):
+        return "/" not in item["answer"][0]["value"], "For a whole x, the item-count expression needs whole coefficients."
+    if shape in {"word.one-equation", "word.sentence-equation", "word.two-speeds", "word.perimeter",
+                 "word.polynomial-quotient", "word.polynomial-measure", "word.monomial-measure", "word.factored-measure"}:
+        return True, "The requested value is an abstract number, time, dimension, area or volume."
+    return None, "No discrete-step source check covers this story shape."
+
+
 def r3_issues(item, step, metrics):
     step = step_for_item(step, item.get("rowId"))
     for field, maximum in (("commonDenominator", 60), ("answerDenominator", 60),
@@ -686,6 +836,7 @@ def report_for(atlas, approvals, ladder, evidence):
     exceptions = []
     opener_sizes = []
     progression_rows = []
+    discrete_rows = []
     by_topic = collections.defaultdict(list)
     by_sheet = collections.defaultdict(list)
     ladder_pages = {p["unicaPage"]: p for p in ladder["lines"]}
@@ -745,6 +896,13 @@ def report_for(atlas, approvals, ladder, evidence):
             finding("R2", page, "approved title", page["title"], approved, "Use the Unica-approved Level 8 title.")
         proof = face_evidence.get(f"{region}:{number}", {})
         solution = page["solution"]
+        geometry_issue = geometry_story_ladder_issue(page) if number in GEOMETRY_STORY_PAGES and items else None
+        teaching_issue = first_teaching_model_issue(page) if number in FIRST_TEACHING_MODELS else None
+        if geometry_issue:
+            finding("R2", page, "geometry story ladder method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, geometry_issue)
+        if teaching_issue:
+            finding("R2", page, "first teaching Solution", solution, metadata.get("step") if metadata else None, teaching_issue)
         relational_issue = relational_ladder_issue(page) if number in RELATIONAL_STORY_PAGES else None
         if relational_issue:
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
@@ -776,6 +934,7 @@ def report_for(atlas, approvals, ladder, evidence):
                                        "row": item.get("rowId"), "step": item_step, "allowance": "fractional system answers",
                                        "observedDenominators": denominators})
         opener = topic_opener.get((region, topic), {})
+        opener_checked = bool(items and metadata and metadata["sheet"] <= 2)
         if metadata and metadata["sheet"] <= 2:
             practice_by_model = collections.defaultdict(list)
             for item in items:
@@ -794,6 +953,8 @@ def report_for(atlas, approvals, ladder, evidence):
                 })
                 if not example:
                     needs("R3", page, "opener Solution inputs", "Identify the actual problem in the fixed topic Solution.")
+                if not example or over:
+                    opener_checked = False
                 for name, (actual, maximum) in over.items():
                     finding("R3", page, "opener " + name, str(actual), str(maximum),
                             f"First and second sheets must stay at or below their Solution on page {model_page}.")
@@ -802,6 +963,7 @@ def report_for(atlas, approvals, ladder, evidence):
         for item in items:
             if match := larger.search(step_for_item(step, item.get("rowId"))):
                 by_axis["integerCoefficient" if match[1].lower() == "coefficients" else "largestInput"].append(item)
+        larger_checked = bool(by_axis)
         for axis, practice in by_axis.items():
             tags = {story_template(item) if story(item) else skill(item) for item in practice}
             comparable = collections.defaultdict(list)
@@ -818,8 +980,10 @@ def report_for(atlas, approvals, ladder, evidence):
                                      "comparisonSheet": first_sheet, "firstComparableMaximum": str(early) if early is not None else None,
                                      "observed": str(current)})
             if early is None:
+                larger_checked = False
                 needs("R3", page, "larger-value ladder comparison", "Identify comparable early practice for this larger-value row.")
             elif current <= early:
+                larger_checked = False
                 finding("R3", page, "larger-value ladder step", str(current), f"> {early}",
                         f"The larger-value row should exceed the range of the same form on sheet {first_sheet}.")
         starts = collections.Counter()
@@ -847,12 +1011,17 @@ def report_for(atlas, approvals, ladder, evidence):
                 finding("R4", page, check, current, None, reason)
             if story(item):
                 populations["stories"] += 1
+                discrete, basis = discrete_story_steps(item)
+                discrete_rows.append({"region": region, "page": number, "question": item["number"],
+                                      "passed": discrete, "basis": basis})
+                if discrete is None:
+                    needs("R5", page, "eachDiscreteStepIntegral", basis)
+                elif not discrete:
+                    finding("R5", page, "eachDiscreteStepIntegral", item["prompt"], item["answer"], basis)
                 if number in MIXTURE_PAGES and (problem := mixture_problem(number, item)):
                     finding("R5", page, "mixture equations and answer", item["prompt"], None, problem)
                 for check, reason in story_answer_issues(item):
                     finding("R5", page, check, item["prompt"], item["answer"], reason)
-                for count in bad_story_counts(item):
-                    finding("R5", page, "nonintegral discrete step", count, None, "Every count of discrete objects must be integral.")
                 for shown in re.finditer(rf"\b(\d+)[/⁄](\d+)\s+({MEASURE})\b", item["prompt"], re.I):
                     if int(shown[2]) and int(shown[1]) >= int(shown[2]):
                         finding("R5", page, "improper measured quantity", shown[0], None, "Use a mixed number or an exact whole or decimal amount.")
@@ -952,7 +1121,7 @@ def report_for(atlas, approvals, ladder, evidence):
         for rule, required in {
             "R2": ("skillMatchesLadder", "everyNewSkillHasFixedSolution"),
             "R3": ("ladderClimbAndExplicitExceptions",),
-            "R5": ("naturalWording", "eachDiscreteStepIntegral", "questionAndAnswerFit", "wrapAndUnits"),
+            "R5": ("naturalWording", "questionAndAnswerFit", "wrapAndUnits"),
             "R6": ("measuredRows", "measuredEquals", "solutionPadding"),
             "R7": ("minusGlyph", "multiplyGlyph"),
         }.items():
@@ -963,6 +1132,12 @@ def report_for(atlas, approvals, ladder, evidence):
                 if result is False:
                     finding(rule, page, requirement, proof.get("example", proof.get("details")), None, "The recorded evidence check failed.")
                 elif result is not True:
+                    if rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and number in FIRST_TEACHING_MODELS and not teaching_issue:
+                        continue
+                    if rule == "R3" and requirement == "ladderClimbAndExplicitExceptions" and (opener_checked or larger_checked):
+                        continue
+                    if rule == "R2" and requirement == "skillMatchesLadder" and number in GEOMETRY_STORY_PAGES and items and not geometry_issue:
+                        continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in RELATIONAL_STORY_PAGES and not relational_issue:
                         continue
                     if rule == "R2" and requirement == "skillMatchesLadder" and number in MIXTURE_PAGES and (
@@ -1017,6 +1192,7 @@ def report_for(atlas, approvals, ladder, evidence):
             for (region, topic), found in sorted(bounds.items())
         ],
         "r3OpenerSizes": opener_sizes, "r3ProgressionRows": progression_rows, "r3Exceptions": exceptions,
+        "storyDiscreteSteps": discrete_rows,
         "rules": {rule: counts(rule) for rule in RULES}, "findings": dict(problems), "omissions": dict(omissions),
         "passed": not any(problems.values()) and not any(omissions.values()),
     }

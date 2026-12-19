@@ -108,6 +108,27 @@ class RulingTests(unittest.TestCase):
         exercise["question"]["expression"] = "(t-4)^2=t^2-mt+n"
         self.assertEqual(gate.square_task_signature(exercise), ("binomial", "-", 4))
 
+    def test_strip_ladder_uses_full_length_and_reconstructs_the_area(self):
+        strip = item("It is made of 2 identical strips side by side. Each runs the full length.",
+                     "2x+3", "word.polynomial-quotient", "simplified-expression")
+        strip["question"] = {"form": "strip-width", "divisor": "2x", "strips": 2, "total": "8x^2+12x"}
+        square = item("Find its side length in centimetres.", shape="word.factored-measure")
+        square["question"] = {"form": "square-side"}
+        face = {"page": 320, "items": [strip, square]}
+        self.assertIsNone(gate.geometry_story_ladder_issue(face))
+        strip["answer"][0]["value"] = "2x+1"
+        self.assertIn("reproduce", gate.geometry_story_ladder_issue(face))
+        self.assertIn("earlier review", gate.geometry_story_ladder_issue({"page": 320, "items": [square, strip]}))
+
+    def test_first_teaching_front_needs_a_fixed_model_for_its_actual_procedure(self):
+        lesson = item("(x−3)^2", shape="poly.expand-identity")
+        face = {"items": [lesson], "solution": ["Solution"], "fixedSolution": True, "solutionProblems": [lesson]}
+        self.assertIsNone(gate.first_teaching_model_issue(face))
+        face["solutionProblems"] = [item("x^2+3x+2", shape="poly.factor-quadratic")]
+        self.assertIn("first new procedure", gate.first_teaching_model_issue(face))
+        face["fixedSolution"] = False
+        self.assertIn("fixed worked Solution", gate.first_teaching_model_issue(face))
+
     def test_real_prism_is_a_distinct_story_template(self):
         figure = item("Write the volume of a rectangular tray.", "12x^3", "word.monomial-measure", "simplified-expression", "story")
         figure["question"] = {"length": 2, "width": 2, "height": 3}
@@ -119,6 +140,25 @@ class RulingTests(unittest.TestCase):
         story = item("There are 2/3 screws in the tray.", shape="word.three-quantities", face_kind="story")
         story["steps"] = ["Each bin has 1 1/2 pegs.", "Measure 0.25 L of paint.", "There are 3 books."]
         self.assertEqual(list(gate.bad_story_counts(story)), ["2/3 screws", "1 1/2 pegs"])
+
+    def test_discrete_steps_reject_a_fractional_percentage_allocation(self):
+        story = item("A shop has 8 cups and plates. It displays 50% of the cups and 25% of the plates. The other 5 items are in storage. Find the original counts.",
+                     shape="word.two-equations", face_kind="fields")
+        story["answer"] = [{"value": "4", "unit": "cups"}, {"value": "4", "unit": "plates"}]
+        self.assertTrue(gate.discrete_story_steps(story)[0])
+        story["answer"][0]["value"], story["answer"][1]["value"] = "3", "5"
+        self.assertFalse(gate.discrete_story_steps(story)[0])
+
+    def test_discrete_steps_check_intermediate_arithmetic(self):
+        story = item("Split 5 pens equally between 2 groups, then give each group one more pen. How many are in each group?",
+                     "3", shape="story", face_kind="story")
+        story["question"] = {"unit": "pens", "slots": [{"name": "pens", "value": 5}],
+                             "solver": {"op": "+", "left": {"op": "÷", "left": {"slot": "pens"}, "right": {"number": 2}},
+                                        "right": {"number": 1}}}
+        self.assertFalse(gate.discrete_story_steps(story)[0])
+        story["question"]["slots"][0]["value"] = 4
+        story["prompt"] = story["prompt"].replace("Split 5", "Split 4")
+        self.assertTrue(gate.discrete_story_steps(story)[0])
 
     def test_trivial_prompts_include_groups_lcm_and_decimal_parts(self):
         self.assertEqual([x[0] for x in gate.trivial_inputs(item("1.23 − 0.23"))],
