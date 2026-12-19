@@ -46,7 +46,7 @@ export interface SnapshotSheet {
   back: SnapshotSide;
   supplementalFaces?: readonly SupplementalFace[];
 }
-export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[] }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
+export interface Snapshot { id: string; level: { id: string; name: string; groups?: readonly SnapshotGroup[]; regionalSpelling?: true }; sheets: ReadonlyMap<string, SnapshotSheet>; stories: StoryBank | null }
 
 export type TemplateLibrary = ReadonlyMap<string, PageTemplate>;
 const frozenLibrary = (templates: TemplateLibrary): TemplateLibrary =>
@@ -490,13 +490,17 @@ function readGroups(r: FieldReader, fields: Fields): SnapshotGroup[] | null {
 }
 
 export function readLevel(r: FieldReader, fields: Fields): Snapshot["level"] | null {
-  const level = r.object("The level", fields.level, ["id", "name"], ["groups"]);
+  const level = r.object("The level", fields.level, ["id", "name"], ["groups", "regionalSpelling"]);
   if (!level) return null;
   const id = r.id("The level", level);
   const name = r.text("The level", level, "name", 8);
   if (name !== null && !LEVEL_LABEL.test(name)) r.problem("The level", `name must be a number from 1 to 99, or a word and a digit such as Calc 1, and it is "${name}"`);
   const groups = Object.hasOwn(level, "groups") ? readGroups(r, level) : undefined;
-  return id !== null && name !== null && groups !== null ? { id, name, ...(groups ? { groups } : {}) } : null;
+  const regional = Object.hasOwn(level, "regionalSpelling");
+  if (regional && level.regionalSpelling !== true) r.problem("The level", "regionalSpelling must be true when it is given");
+  const regionalOk = !regional || level.regionalSpelling === true;
+  return id !== null && name !== null && groups !== null && regionalOk
+    ? { id, name, ...(groups ? { groups } : {}), ...(regional ? { regionalSpelling: true as const } : {}) } : null;
 }
 
 export function joinTopics<S extends { id: string }>(r: FieldReader, topics: readonly ReadTopic[], sheets: readonly S[], knownSheets: ReadonlySet<string>): Map<string, S & { topic: SnapshotTopic }> {

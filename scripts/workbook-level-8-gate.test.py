@@ -1,6 +1,7 @@
 from fractions import Fraction
 import importlib.util
 from pathlib import Path
+import re
 import unittest
 
 spec = importlib.util.spec_from_file_location("gate", Path(__file__).with_name("workbook-level-8-gate.py"))
@@ -752,6 +753,10 @@ class RulingTests(unittest.TestCase):
         us_clean["solution"] = ["Solution", "Fill 4 liters in centimeters."]
         self.assertEqual(len([f for f in r8(clean_ca, us_clean)[2] if f["check"] == "Solution varies by locale"]), 1)
         self.assertEqual(gate.to_source_spelling("Centimeters, LITERS and a labeled center"), "Centimetres, LITRES and a labelled centre")
+        self.assertEqual(gate.regional_hits("US", "They walk to Harbour Centre. Centre the colourful label."),
+                         [("Centre", "center"), ("colourful", "colorful")])
+        self.assertEqual(gate.regional_hits("CA", "The parking meter reads 3 meters long."), [("meters", "metres")])
+        self.assertFalse([ca for ca, _ in gate.R8_PAIRS if re.search(r"re(?:ed|ing|ful|less)$|ee", ca)])
 
     def test_print_evidence_covers_story_solution_rows_wraps_and_spelling(self):
         solution = item("Share 12 beads between 2 trays. How many beads go in one tray?", "6", "story", "quantity", "story")

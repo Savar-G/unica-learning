@@ -102,37 +102,53 @@ MIXED_STORY_PAGE_TASKS = {
 }
 RULES = tuple(f"R{i}" for i in range(1, 9))
 STORY_SOLUTION_ROWS = "example-book-stories-1x3"
-# R8: Canadian and US spelling pairs, kept independent of the publisher's own list.
-_R8_BASES = (("centre", "center"), ("colour", "color"), ("favourite", "favorite"), ("neighbour", "neighbor"),
-             ("flavour", "flavor"), ("honour", "honor"), ("harbour", "harbor"), ("behaviour", "behavior"),
-             ("odour", "odor"), ("rumour", "rumor"), ("grey", "gray"), ("savour", "savor"), ("armour", "armor"),
-             ("labour", "labor"), ("vapour", "vapor"), ("theatre", "theater"), ("fibre", "fiber"))
-_R8_WHOLE = (("labelled", "labeled"), ("labelling", "labeling"), ("travelled", "traveled"), ("travelling", "traveling"),
-             ("traveller", "traveler"), ("travellers", "travelers"), ("cancelled", "canceled"), ("cancelling", "canceling"),
-             ("modelled", "modeled"), ("modelling", "modeling"), ("levelled", "leveled"), ("fuelled", "fueled"),
-             ("totalled", "totaled"), ("jewellery", "jewelry"), ("savoury", "savory"), ("catalogue", "catalog"),
-             ("doughnut", "donut"), ("doughnuts", "donuts"), ("pyjamas", "pajamas"), ("mould", "mold"))
-_R8_RE = (("centre", "center"), ("theatre", "theater"), ("fibre", "fiber"))
+# R8: Canadian and US spelling pairs, kept independent of the publisher's own list. Only real word forms.
+_R8_FAMILIES = {
+    ("centre", "center"): ("s",), ("centred", "centered"): (), ("centring", "centering"): (),
+    ("colour", "color"): ("s", "ed", "ing", "ful", "less"), ("favourite", "favorite"): ("s",),
+    ("neighbour", "neighbor"): ("s", "hood", "hoods"), ("flavour", "flavor"): ("s", "ed"), ("honour", "honor"): ("s",),
+    ("harbour", "harbor"): ("s",), ("behaviour", "behavior"): ("s",), ("odour", "odor"): ("s",), ("rumour", "rumor"): ("s",),
+    ("armour", "armor"): (), ("labour", "labor"): (), ("vapour", "vapor"): ("s",), ("theatre", "theater"): ("s",),
+    ("fibre", "fiber"): ("s",), ("grey", "gray"): ("s", "ish"), ("savoury", "savory"): (),
+    ("labelled", "labeled"): (), ("labelling", "labeling"): (), ("travelled", "traveled"): (), ("travelling", "traveling"): (),
+    ("traveller", "traveler"): ("s",), ("cancelled", "canceled"): (), ("cancelling", "canceling"): (),
+    ("modelled", "modeled"): (), ("modelling", "modeling"): (), ("levelled", "leveled"): (), ("fuelled", "fueled"): (),
+    ("totalled", "totaled"): (), ("jewellery", "jewelry"): (), ("catalogue", "catalog"): ("s",),
+    ("doughnut", "donut"): ("s",), ("pyjamas", "pajamas"): (), ("mould", "mold"): ("s", "y"),
+}
 R8_PAIRS = tuple(sorted({
-    *_R8_WHOLE, ("centred", "centered"), ("centring", "centering"),
-    *((ca + end, us + end) for ca, us in _R8_BASES if ca not in dict(_R8_RE) for end in ("", "s", "ed", "ing", "ful", "less")),
-    *((ca + end, us + end) for ca, us in _R8_RE for end in ("", "s")),
+    *((ca + end, us + end) for (ca, us), ends in _R8_FAMILIES.items() for end in ("", *ends)),
     *((pre + base + end, pre + base[:-2] + "er" + end) for base in ("metre", "litre")
       for pre in ("", "centi", "milli", "kilo", "deci") for end in ("", "s")),
 }))
 R8_EXPECTED = {"US": {ca: us for ca, us in R8_PAIRS}, "CA": {us: ca for ca, us in R8_PAIRS}}
 R8_WORD = re.compile(r"[^\W\d_]+")
+R8_DEVICE = {"meter", "meters"}
+R8_UNIT_BEFORE = re.compile(r"(?:\d[\d.,/⁄]*|\b(?:square|cubic|per|a|one|each))\s*$", re.I)
+R8_UNIT_AFTER = re.compile(r"^\s*(?:long|wide|tall|high|deep|away|apart|of|per|each)\b", re.I)
+
+
+def r8_expected(region, text, match):
+    """The spelling this region expects for one word, or None. Proper names mid-sentence and a meter that is a device stay."""
+    word = match[0]
+    expected = R8_EXPECTED.get(region, {}).get(word.lower())
+    if expected is None:
+        return None
+    before = text[:match.start()].rstrip()
+    if word[0].isupper() and not word.isupper() and before and not re.search(r"[.?!:][\"”’)]?$", before):
+        return None
+    if word.lower() in R8_DEVICE and not R8_UNIT_BEFORE.search(text[:match.start()]) and not R8_UNIT_AFTER.match(text[match.end():]):
+        return None
+    return expected
 
 
 def regional_hits(region, text):
-    expected = R8_EXPECTED.get(region, {})
-    return [(word, expected[word.lower()]) for word in R8_WORD.findall(text) if word.lower() in expected]
+    return [(m[0], want) for m in R8_WORD.finditer(text) if (want := r8_expected(region, text, m))]
 
 
 def to_source_spelling(text):
     def swap(match):
-        word = match[0]
-        spelled = R8_EXPECTED["CA"].get(word.lower())
+        word, spelled = match[0], r8_expected("CA", text, match)
         if spelled is None:
             return word
         return spelled.upper() if len(word) > 1 and word.isupper() else spelled[0].upper() + spelled[1:] if word[0].isupper() else spelled

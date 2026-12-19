@@ -144,7 +144,7 @@ export function planBook(input: BuildInput, shapes: ShapeLibrary = SHAPES, templ
   const snapshot = whole ? { id: whole.id, hash: whole.hash } : { id: bank.snapshot.id, hash: bank.hash };
 
   const { stories } = bank.snapshot;
-  const wording = stories && book.stories ? regionalWording(stories, book.stories.region) : new Map<string, string>();
+  const wording = stories && book.stories && bank.snapshot.level.regionalSpelling ? regionalWording(stories, book.stories.region) : new Map<string, string>();
   const { history } = book;
   const seen = seenPhrasingIds(history);
   const exposure = history && bookExposure(history);

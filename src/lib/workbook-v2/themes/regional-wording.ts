@@ -2,26 +2,30 @@ import type { BookItem, Face, FaceToken, FlowToken, Ink, PageModel } from "../co
 import { canonicalJson } from "../hash";
 import type { StoryBank } from "./types";
 
-const BASE_PAIRS: ReadonlyArray<readonly [ca: string, us: string]> = [
-  ["centre", "center"], ["colour", "color"], ["favourite", "favorite"], ["neighbour", "neighbor"],
-  ["flavour", "flavor"], ["honour", "honor"], ["harbour", "harbor"], ["behaviour", "behavior"],
-  ["odour", "odor"], ["rumour", "rumor"], ["grey", "gray"], ["savour", "savor"],
+const FAMILIES: ReadonlyArray<readonly [ca: string, us: string, forms: readonly (readonly [string, string])[]]> = [
+  ["centre", "center", [["s", "s"]]], ["centred", "centered", []], ["centring", "centering", []],
+  ["colour", "color", [["s", "s"], ["ed", "ed"], ["ing", "ing"], ["ful", "ful"], ["less", "less"]]],
+  ["favourite", "favorite", [["s", "s"]]], ["neighbour", "neighbor", [["s", "s"], ["hood", "hood"], ["hoods", "hoods"]]],
+  ["flavour", "flavor", [["s", "s"], ["ed", "ed"]]], ["honour", "honor", [["s", "s"]]], ["harbour", "harbor", [["s", "s"]]],
+  ["behaviour", "behavior", [["s", "s"]]], ["odour", "odor", [["s", "s"]]], ["rumour", "rumor", [["s", "s"]]],
+  ["grey", "gray", [["s", "s"], ["ish", "ish"]]], ["savoury", "savory", []],
+  ["labelled", "labeled", []], ["labelling", "labeling", []], ["travelled", "traveled", []], ["travelling", "traveling", []],
+  ["traveller", "traveler", [["s", "s"]]], ["cancelled", "canceled", []], ["cancelling", "canceling", []],
+  ["modelled", "modeled", []], ["modelling", "modeling", []], ["levelled", "leveled", []], ["fuelled", "fueled", []],
+  ["jewellery", "jewelry", []],
 ];
-const DOUBLED_PAIRS: ReadonlyArray<readonly [ca: string, us: string]> = [
-  ["labelled", "labeled"], ["labelling", "labeling"], ["travelled", "traveled"], ["travelling", "traveling"],
-  ["traveller", "traveler"], ["travellers", "travelers"], ["cancelled", "canceled"], ["cancelling", "canceling"],
-  ["modelled", "modeled"], ["modelling", "modeling"], ["levelled", "leveled"], ["fuelled", "fueled"],
-  ["jewellery", "jewelry"], ["savoury", "savory"],
-];
-const ENDINGS = ["", "s", "ed", "ing", "ful", "less"];
 const MEASURES = ["metre", "litre"];
 const PREFIXES = ["", "centi", "milli", "kilo", "deci"];
+const DEVICE_SPELLINGS = new Set(["meter", "meters"]);
 
 export type SpellingConvention = "CA" | "US";
 
 function conventionPairs(): Array<readonly [string, string]> {
-  const pairs: Array<readonly [string, string]> = [...DOUBLED_PAIRS];
-  for (const [ca, us] of BASE_PAIRS) for (const ending of ENDINGS) pairs.push([ca + ending, us + ending]);
+  const pairs: Array<readonly [string, string]> = [];
+  for (const [ca, us, forms] of FAMILIES) {
+    pairs.push([ca, us]);
+    for (const [caEnd, usEnd] of forms) pairs.push([ca + caEnd, us + usEnd]);
+  }
   for (const measure of MEASURES) {
     const us = measure.replace(/re$/, "er");
     for (const prefix of PREFIXES) for (const ending of ["", "s"]) pairs.push([prefix + measure + ending, prefix + us + ending]);
@@ -55,31 +59,44 @@ export function regionalWording(bank: StoryBank, region: string): ReadonlyMap<st
     if (other === target) continue;
     for (const [key, expected] of Object.entries(target.spelling)) {
       const source = other.spelling[key];
-      if (source && source !== expected) for (const ending of ENDINGS) wording.set(source + ending, expected + ending);
+      if (source && source !== expected) for (const ending of ["", "s"]) wording.set(source + ending, expected + ending);
     }
   }
   return wording;
 }
 
 const WORD = /\p{L}+/gu;
+const UNIT_BEFORE = /(?:\d[\d.,/⁄]*|\b(?:square|cubic|per|a|one|each))\s*$/i;
+const UNIT_AFTER = /^\s*(?:long|wide|tall|high|deep|away|apart|of|per|each)\b/i;
 
 function withCase(word: string, spelling: string): string {
   if (word.length > 1 && word === word.toUpperCase()) return spelling.toUpperCase();
   return word[0] === word[0].toUpperCase() ? spelling[0].toUpperCase() + spelling.slice(1) : spelling;
 }
 
+function properName(text: string, word: string, at: number): boolean {
+  if (word[0] !== word[0].toUpperCase() || word === word.toUpperCase()) return false;
+  const before = text.slice(0, at).trimEnd();
+  return before.length > 0 && !/[.?!:]["”’)]?$/.test(before);
+}
+
+function replacement(text: string, word: string, at: number, wording: ReadonlyMap<string, string>): string | undefined {
+  const lower = word.toLowerCase();
+  const expected = wording.get(lower);
+  if (!expected || properName(text, word, at)) return undefined;
+  if (DEVICE_SPELLINGS.has(lower) && !UNIT_BEFORE.test(text.slice(0, at)) && !UNIT_AFTER.test(text.slice(at + word.length))) return undefined;
+  return withCase(word, expected);
+}
+
 export function regionalizeText(text: string, wording: ReadonlyMap<string, string>): string {
   if (wording.size === 0) return text;
-  return text.replace(WORD, word => {
-    const expected = wording.get(word.toLowerCase());
-    return expected ? withCase(word, expected) : word;
-  });
+  return text.replace(WORD, (word: string, at: number) => replacement(text, word, at, wording) ?? word);
 }
 
 export function regionalWordingHits(text: string, wording: ReadonlyMap<string, string>) {
-  return Array.from(text.matchAll(WORD)).flatMap(([word]) => {
-    const expected = wording.get(word.toLowerCase());
-    return expected ? [{ word, expected: withCase(word, expected) }] : [];
+  return Array.from(text.matchAll(WORD)).flatMap(match => {
+    const expected = replacement(text, match[0], match.index, wording);
+    return expected ? [{ word: match[0], expected }] : [];
   });
 }
 
@@ -88,10 +105,22 @@ const CA_SOURCE = new Map(REGIONAL_PAIRS.map(([ca, us]) => [us, ca]));
 export const sourceSpelling = (text: string): string => regionalizeText(text, CA_SOURCE);
 export const sourceSpellingInk = (marks: readonly Ink[]): Ink[] => marks.map(mark => ink(mark, CA_SOURCE));
 
-function token(flow: FlowToken, wording: ReadonlyMap<string, string>): FlowToken {
-  if (flow.kind !== "word") return flow;
-  const pieces = flow.pieces.map(piece => regionalizeText(piece, wording));
-  return pieces.every((piece, i) => piece === flow.pieces[i]) ? flow : { ...flow, pieces };
+function regionalizeTokens(flows: readonly FlowToken[], wording: ReadonlyMap<string, string>): FlowToken[] {
+  const texts = flows.map(flow => flow.pieces.join(""));
+  const full = texts.join(" ");
+  let at = 0;
+  return flows.map((flow, i) => {
+    const start = at;
+    at += texts[i].length + 1;
+    if (flow.kind !== "word") return flow;
+    let offset = start;
+    const pieces = flow.pieces.map(piece => {
+      const local = piece.replace(WORD, (word: string, inner: number) => replacement(full, word, offset + inner, wording) ?? word);
+      offset += piece.length;
+      return local;
+    });
+    return pieces.every((piece, j) => piece === flow.pieces[j]) ? flow : { ...flow, pieces };
+  });
 }
 
 function ink(mark: Ink, wording: ReadonlyMap<string, string>): Ink {
@@ -100,7 +129,7 @@ function ink(mark: Ink, wording: ReadonlyMap<string, string>): Ink {
     return text === mark.text ? mark : { ...mark, text };
   }
   if (mark.kind === "flow") {
-    const tokens = mark.tokens.map(flow => token(flow, wording));
+    const tokens = regionalizeTokens(mark.tokens, wording);
     return tokens.every((flow, i) => flow === mark.tokens[i]) ? mark : { ...mark, tokens };
   }
   return mark;
@@ -128,7 +157,7 @@ export function regionalizeFace(face: Face, wording: ReadonlyMap<string, string>
   if (wording.size === 0) return face;
   const local = (text: string) => regionalizeText(text, wording);
   switch (face.kind) {
-    case "story": return { ...face, tokens: face.tokens.map(flow => token(flow, wording)), ...(face.unit === undefined ? {} : { unit: local(face.unit) }) };
+    case "story": return { ...face, tokens: regionalizeTokens(face.tokens, wording), ...(face.unit === undefined ? {} : { unit: local(face.unit) }) };
     case "fields": return { ...face, prompt: local(face.prompt), rows: face.rows.map(row => ({ ...row, label: local(row.label) })) };
     case "figure": return { ...face, prompt: local(face.prompt), figure: { ...face.figure, parts: face.figure.parts.map(local), totalLabel: local(face.figure.totalLabel) } };
     case "equation": case "sequence": return { ...face, tokens: face.tokens.map(t => faceToken(t, wording)) };
