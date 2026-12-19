@@ -357,7 +357,8 @@ GEOMETRY_STORY_PAGES = {
 
 FIRST_TEACHING_MODELS = frozenset((
     5, 7, 13, 15, 17, 27, 29, 31, 47, 55, 67, 79, 85, 87, 99, 105, 107, 109, 119, 125, 127, 129, 139,
-    145, 153, 155, 157, 165, 167, 177, 179, 189, 193, 205, 209, 211, 213, 285, 287, 289, 291, 293, 295,
+    141, 145, 153, 155, 157, 161, 165, 167, 171, 175, 177, 179, 189, 193, 205, 209, 211, 213,
+    285, 287, 289, 291, 293, 295,
     223, 225, 227, 231, 233, 235, 245, 247, 251, 253,
     315, 325, 327, 329, 331, 333, 345, 347, 353, 355, 359, 363, 365, 369, 371, 373,
     385, 387, 389, 391, 393, 395,
@@ -874,6 +875,17 @@ TRIPLE_TEACHING_STEPS = {
     175: ("Add all four", "The total is"),
     177: ("Add all four", "Subtract each", "Substitute", "Both methods"),
 }
+TRIPLE_CONTINUATIONS = {
+    142: ((141, "framed"), (141, "framed")),
+    143: (None, (141, "matched")),
+    144: ((141, "framed"), (141, "matched")),
+    146: ((141, "matched"), (145, "one-multiplier")),
+    156: ((153, "brackets"), (155, "larger-and-scale")),
+    158: ((155, "larger-and-scale"), (157, "isolated-bracket")),
+    162: ((161, "one-two-letter-matching"), (161, "one-two-letter-matching")),
+    168: ((165, "isolated"), (167, "substitute-twice")),
+    178: ((175, "total-frame"), (177, "four-methods")),
+}
 
 
 def triple_features(item):
@@ -986,6 +998,21 @@ def triple_ladder_issue(page):
         return "Name both the sum and subtraction methods for the four equations."
     if any(not any(fragment in line for line in page["solution"]) for fragment in TRIPLE_TEACHING_STEPS.get(number, ())):
         return "Show the named triple or four-variable operation in the fixed Solution."
+    return None
+
+
+def triple_continuation_issue(page, by_face):
+    review, practice = TRIPLE_CONTINUATIONS[page["page"]]
+    items = page["items"]
+    groups = [(review, items[:1]), (practice, items[1:])] if review else [(practice, items)]
+    for (source, method), questions in groups:
+        model = by_face.get((page["region"], source), {})
+        worked = solution_problems(model)
+        if (not worked or not model.get("fixedSolution") or "Solution" not in model["solution"]
+                or triple_ladder_issue(model) or not any(method in triple_features(item)[0] for item in worked)):
+            return f"The fixed Solution on page {source} must demonstrate {method}."
+        if not questions or not all(method in triple_features(item)[0] for item in questions):
+            return f"Each assigned question must continue the worked procedure on page {source}."
     return None
 
 
@@ -1541,7 +1568,7 @@ def first_teaching_model_issue(page):
     models = solution_problems(page)
     if not practice or not models or not page.get("fixedSolution") or "Solution" not in page["solution"]:
         return "The first teaching front needs a fixed worked Solution."
-    if page.get("page") in (155, 167, 177):
+    if page.get("page") in TRIPLE_STEPS:
         method = TRIPLE_STEPS[page["page"]]
         matching_skill = all(method in triple_features(item)[0] for item in (models[0], practice[0]))
     elif page.get("page") in (125, 127, 129):
@@ -2141,6 +2168,8 @@ def report_for(atlas, approvals, ladder, evidence):
         pair_issue = pair_transformation_issue(page) if is_pair_transformation else None
         is_triple = (number if number % 2 else number - 1) in TRIPLE_STEPS
         triple_issue = triple_ladder_issue(page) if is_triple else None
+        triple_continuation = number in TRIPLE_CONTINUATIONS
+        continuation_issue = triple_continuation_issue(page, by_face) if triple_continuation else None
         is_monomial = (number if number % 2 else number - 1) in MONOMIAL_STEPS
         monomial_issue = monomial_ladder_issue(page) if is_monomial else None
         is_expansion = (number if number % 2 else number - 1) in POLYNOMIAL_EXPANSION_STEPS
@@ -2171,6 +2200,9 @@ def report_for(atlas, approvals, ladder, evidence):
         if triple_issue:
             finding("R2", page, "three- and four-variable ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, triple_issue)
+        if continuation_issue:
+            finding("R2", page, "worked model for the continued system method", [item["prompt"] for item in items],
+                    metadata.get("step") if metadata else None, continuation_issue)
         if monomial_issue:
             finding("R2", page, "monomial and polynomial ladder method", [item["prompt"] for item in items],
                     metadata.get("step") if metadata else None, monomial_issue)
@@ -2436,6 +2468,8 @@ def report_for(atlas, approvals, ladder, evidence):
                             not any(issue[0] == "R2" for issue in square_sheet_checks[region])):
                         continue
                     if rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and number in FIRST_TEACHING_MODELS and not teaching_issue:
+                        continue
+                    if rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and triple_continuation and not continuation_issue and not triple_issue:
                         continue
                     if rule == "R3" and requirement == "ladderClimbAndExplicitExceptions" and (opener_checked or larger_checked or expansion_climb_checked):
                         continue

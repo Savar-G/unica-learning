@@ -171,6 +171,20 @@ class RulingTests(unittest.TestCase):
         solution.remove("Multiply (3) by 3")
         self.assertIn("fixed Solution", gate.triple_ladder_issue(face))
 
+    def test_triple_continuation_requires_prior_fixed_model_for_every_question(self):
+        outlined = item("x+2y+3z=29;2x+3y+3z=37;4x+y+3z=41", shape="system.linear")
+        outlined["question"]["guide"] = "eliminate-z"
+        fixed = {"page": 141, "items": [outlined], "fixedSolution": True, "solutionProblem": outlined,
+                 "solution": ["Solution", "Eliminate z (2", "Eliminate z (3", "Substitute:"]}
+        continued = {"page": 143, "region": "CA", "items": [outlined]}
+        faces = {("CA", 141): fixed}
+        self.assertIsNone(gate.triple_continuation_issue(continued, faces))
+        fixed["fixedSolution"] = False
+        self.assertIn("fixed Solution on page 141", gate.triple_continuation_issue(continued, faces))
+        fixed["fixedSolution"] = True
+        continued["items"].append(item("8x-5y+6z=29;3x-2y+3z=13;2x-3y+2z=7", shape="system.linear"))
+        self.assertIn("Each assigned question", gate.triple_continuation_issue(continued, faces))
+
     def test_single_fraction_change_has_six_labelled_fields_and_no_second_solution(self):
         comparison = item("2x+2y=-2;x-y+z=-5;2y+z=6", shape="system.linear")
         comparison["question"]["guide"] = "adjust-triple-both"
