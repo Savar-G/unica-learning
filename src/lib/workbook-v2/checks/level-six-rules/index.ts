@@ -1,5 +1,5 @@
 import { checkStory, checkTrivial, newSkill, topicFits } from "./content";
-import { checkSize } from "./size";
+import { checkSheetSizeJumps, checkSize } from "./size";
 import { arithmeticRun, magnitude, numbers, readableFace, valueKey } from "./numbers";
 import { checkInstructions, checkLayout, checkPrintedStories, checkSpelling } from "./print";
 import { checkVariety, storyCast, storyTemplate } from "./variety";
@@ -24,13 +24,12 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
     checkPrintedStories(face, report);
     checkInstructions(face, report);
     checkSpelling(face, region, report);
-    const practice = items.filter(item => item.face.kind !== "story");
-    const fit = practice.filter(item => topicFits(model.topicCode, item));
-    if (practice.length && fit.length === 0) {
-      report("R2", "missing-topic-skill", `No practice uses the title skill “${model.topicTitle}”${face.ladder ? `; ladder: ${face.ladder}` : ""}`);
-    }
-    if (model.topicCode === "6-19") for (const item of practice.filter(item => !topicFits(model.topicCode, item))) {
-      report("R2", "outside-topic-operation", readableFace(item.face), item.number);
+    const namedReview = /\b(?:start with (?:a short )?(?:same-topic )?review|review at the top)\b/i.test(face.ladder ?? "");
+    for (const item of items) {
+      if (item.face.kind === "story" || topicFits(model.topicCode, item)) continue;
+      if (model.topicCode !== "6-19" && namedReview && /(?:^|-)review(?:-|$)/.test(item.rowId)) continue;
+      report("R2", model.topicCode === "6-19" ? "outside-topic-operation" : "missing-topic-skill",
+        `Practice misses “${model.topicTitle}”: ${readableFace(item.face)}${face.ladder ? `; ladder: ${face.ladder}` : ""}`, item.number);
     }
     for (const item of items) {
       checkTrivial(item, report);
@@ -42,6 +41,7 @@ export function auditLevelSix(faces: readonly RuleFace[], region: Region) {
   for (const [topic, pages] of topics) {
     const first = pages[0];
     const sizes = pages.map(face => checkSize(face, first.solution, at(face)));
+    checkSheetSizeJumps(pages, sizes, at);
     const firstSheetSizes = sizes.filter(size => size.opener !== null).map(size => size.opener!);
     const max = (values: number[]) => Math.max(0, ...values);
     const opener = firstSheetSizes.length ? {
