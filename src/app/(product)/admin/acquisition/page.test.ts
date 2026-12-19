@@ -30,3 +30,21 @@ it("distinguishes an empty acquisition report from an unavailable one", async ()
   rpc.mockResolvedValueOnce({ data: null, error: { message: "unavailable" } });
   expect(await render()).toContain("Assessment counts are unavailable.");
 });
+
+it("separates the selected payment month from the assessment cohort and formats CAD cents", async () => {
+  rpc.mockResolvedValueOnce({ data: [], error: null }).mockResolvedValueOnce({ data: [
+    { channel: "chatgpt", evidence: "tag", landing: "/resources/kumon-alternatives", net_cents: 13998, paying_families: 1, first_payments: 1 },
+  ], error: null });
+  const output = await render({ period: "last-month" });
+  expect(rpc).toHaveBeenCalledWith("assessment_revenue_summary", { p_last_month: true });
+  expect(output).toContain("/resources/kumon-alternatives");
+  expect(output).toContain("$139.98");
+  expect(output).toContain("No consented assessments");
+});
+
+it("does not show a failed payment lookup as zero revenue", async () => {
+  rpc.mockResolvedValueOnce({ data: [], error: null }).mockRejectedValueOnce(new Error("unavailable"));
+  const output = await render();
+  expect(output).toContain("Payment totals are unavailable");
+  expect(output).not.toContain("$0.00");
+});

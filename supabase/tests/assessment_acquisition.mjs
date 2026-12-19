@@ -28,10 +28,11 @@ export default async function checkAcquisition({ db, migration }) {
     }
     await db.query(migration("20261219011900_assessment_acquisition.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219023415_assessment_outcome_consent.sql").replace(/^begin;|commit;\s*$/g, ""));
+    await db.query(migration("20261219064335_assessment_revenue.sql").replace(/^begin;|commit;\s*$/g, ""));
     const observe = (id, parent, event) => value("select observe_assessment_outcome($1,$2,$3) v", [id, parent, event]);
     for (const role of ["anon", "authenticated", "service_role"]) {
       assert.equal(await value("select has_table_privilege($1,'assessment_metrics.sources','select, insert, update') v", [role]), false);
-      for (const fn of ["observe_assessment_outcome(uuid,uuid,text)", "assessment_acquisition_summary()", "capture_assessment_source(uuid,text,text,text)", "open_assessment_report(uuid,uuid,boolean)"]) {
+      for (const fn of ["assessment_revenue_due(uuid)", "assessment_revenue_summary(boolean)", "save_assessment_receipts(uuid,uuid,text,timestamptz,jsonb)", "observe_assessment_outcome(uuid,uuid,text)", "assessment_acquisition_summary()", "capture_assessment_source(uuid,text,text,text)", "open_assessment_report(uuid,uuid,boolean)"]) {
         assert.equal(await value("select has_function_privilege($1,$2,'execute') v", [role, fn]), role === "service_role");
       }
     }
@@ -95,12 +96,39 @@ export default async function checkAcquisition({ db, migration }) {
         assert.equal(await observe(null, parent, "subscriptions"), true);
         assert.equal(await observe(null, parent, "subscriptions"), false);
         assert.equal(await plans(), 1);
+        const due = await one("select * from assessment_revenue_due($1)", [parent]);
+        assert.equal(due.attempt, id);
+        assert.equal(due.subscription, "sub_current");
+        assert.equal(due.customer, "cus_" + card);
+        await db.query("update assessment_v2_attempts set started_at=now()-interval '35 days' where id=$1", [id]);
+        const income = () => one("select * from assessment_revenue_summary(false)");
+        assert.equal(await income(), undefined, "trial alone is not payment");
+        const save = (owner, sub, amount) => value(`select save_assessment_receipts($1,$2,$3,now(),jsonb_build_array(
+          jsonb_build_object('invoice','in_1','paid_at',greatest(now()-interval '1 minute',date_trunc('month',now(),'America/Vancouver')),'net_cents',$4::int),
+          jsonb_build_object('invoice','in_2','paid_at',greatest(now()-interval '1 minute',date_trunc('month',now(),'America/Vancouver')),'net_cents',2000))) v`, [owner, id, sub, amount]);
+        assert.equal(await save(randomUUID(), "sub_current", 7999), false);
+        assert.equal(await save(parent, "sub_previous", 7999), false);
+        assert.equal(await save(parent, "sub_current", 7999), true);
+        assert.equal(await save(parent, "sub_current", 7999), false);
+        assert.deepEqual(await income(), { channel: "chatgpt", evidence: "tag", landing: "assessment", paying_families: "1", first_payments: "1", net_cents: "9999" });
+        assert.equal(await one("select * from assessment_revenue_summary(true)"), undefined);
+        await db.query("update assessment_metrics.receipts set paid_at=date_trunc('month',now(),'America/Vancouver')-interval '1 second' where invoice='in_1'");
+        const previous = await one("select * from assessment_revenue_summary(true)");
+        assert.equal(previous.net_cents, "7999");
+        assert.equal(previous.first_payments, "1");
+        await db.query("update assessment_metrics.sources set checked_at=now()-interval '1 day' where attempt_id=$1", [id]);
+        assert.equal(await save(parent, "sub_current", 0), true);
+        assert.equal((await income()).net_cents, "2000");
+        await db.query("update assessment_metrics.receipts set net_cents=0 where invoice='in_2'");
+        assert.equal(await income(), undefined);
+        await db.query("update assessment_metrics.receipts set net_cents=1000 where invoice='in_2'");
       }
       await db.query("insert into test_accounts(parent_id) values($1)", [parent]);
       assert.equal(await value("select count(*)::int v from assessment_acquisition_summary()"), 0);
+      assert.equal(await value("select count(*)::int v from assessment_revenue_summary(false)"), 0);
     }
     const abandoned = await start();
-    await capture(abandoned);
+    assert.equal(await value("select capture_assessment_source($1,'chatgpt','tag','/resources/kumon-cost-bc') v", [abandoned]), true);
     await db.query("delete from assessment_v2_attempts where id=$1", [abandoned]);
     assert.equal(await value("select count(*)::int v from assessment_metrics.sources where attempt_id=$1", [abandoned]), 0);
   } finally {
