@@ -2667,6 +2667,7 @@ function claimText(text: string): string {
 }
 
 function ownOccurrence(pkg: OperationPackage, target: WorkedStep, n: number, sentence: string): boolean {
+  if (pkg.operation.kind === "subtract" || pkg.operation.kind === "multiply") sentence = withoutEchoes(sentence);
   const steps = workSteps(pkg);
   const sums = sumsIn(sentence);
   const place = "place" in target ? target.place : null;
