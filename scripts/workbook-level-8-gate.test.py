@@ -157,6 +157,15 @@ class RulingTests(unittest.TestCase):
         question["prompt"] = "The label says x = 4. What is y?"
         self.assertFalse(gate.answer_in_question(question, part))
 
+    def test_literal_equation_duplicates_ignore_equality_direction(self):
+        one = item("x − b = a, x = □", "a+b", "eq.literal", "simplified-expression")
+        reversed_copy = item("a = x − b, x = □", "a+b", "eq.literal", "simplified-expression")
+        other = item("a = x − c, x = □", "a+c", "eq.literal", "simplified-expression")
+        self.assertEqual(gate.literal_equation_key(one), gate.literal_equation_key(reversed_copy))
+        self.assertNotEqual(gate.literal_equation_key(one), gate.literal_equation_key(other))
+        self.assertEqual(gate.starter(one["prompt"], [], "eq.literal"), "x")
+        self.assertEqual(gate.starter(reversed_copy["prompt"], [], "eq.literal"), "a")
+
     def test_mismatched_story_answer_fields_fail(self):
         example = item("Write the length as a simplified expression.", shape="word.polynomial-quotient")
         self.assertEqual([a for a, _ in gate.story_answer_issues(example)], ["expression requested"])

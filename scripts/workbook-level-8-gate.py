@@ -116,11 +116,27 @@ def quantities(text):
     return [(token, exact(token)) for token in tokens if not token.endswith("/0")]
 
 
-def starter(text, numbers):
+def starter(text, numbers, shape=None):
+    if shape == "eq.literal":
+        left = re.sub(r"\s+", "", text.replace("−", "-")).split("=", 1)[0]
+        term = re.match(r"^((?:\d+)?[a-z](?:[/⁄]\d+)?)", left)
+        if term:
+            return term[1]
     group = re.match(r"\s*(\([^()]+\))", text)
     if group:
         return re.sub(r"\s+", "", group[1].replace("−", "-"))
     return str(numbers[0][1]) if numbers else None
+
+
+def literal_equation_key(item):
+    if item["shape"] != "eq.literal":
+        return None
+    question = item.get("question") or {}
+    equation = question.get("equation")
+    if not isinstance(equation, str):
+        equation = item["prompt"].split(",", 1)[0]
+    sides = re.sub(r"\s+", "", equation.replace("−", "-").replace("⁄", "/")).split("=")
+    return tuple(sorted(sides)) if len(sides) == 2 else None
 
 
 def progression(values):
@@ -196,7 +212,8 @@ def skill(item):
     if item["shape"] == "system.linear" and re.search(r"[/⁄]\d", item["prompt"]):
         return item["shape"], ("fraction expressions" if re.search(r"=[(a-z]", item["prompt"]) else "fraction totals")
     if item["shape"] == "eq.literal":
-        prompt = item["prompt"].split(", x", 1)[0].split("=", 1)[0]
+        left, _, right = item["prompt"].split(", x", 1)[0].partition("=")
+        prompt = left if "x" in left else right
         form = "divide" if re.search(r"[/⁄]\d+", prompt) else "multiply" if re.match(r"\s*\d+", prompt) else "isolate"
         return item["shape"], form
     return (item["shape"], str(question.get("method") or question.get("guide") or question.get("kind") or question.get("form") or ""))
@@ -662,7 +679,7 @@ def report_for(atlas, approvals, ladder, evidence):
                             f"The model first uses {tag[0]} ({tag[1] or 'base form'}) on this sheet.")
             for token, value in numbers:
                 repeated[value].add(token.replace("−", "-").lstrip("+"))
-            first_operand = starter(item["prompt"], numbers)
+            first_operand = starter(item["prompt"], numbers, item["shape"])
             if first_operand:
                 starts[first_operand] += 1
             for part in item["answer"]:
@@ -707,7 +724,11 @@ def report_for(atlas, approvals, ladder, evidence):
             same_stem = a["shape"] == b["shape"] and stem(a) == stem(b)
             changed = sum(x != y for x, y in zip(lhs, rhs))
             near = len(lhs) == len(rhs) >= 2 and (changed == 1 or (same_stem and changed == 0))
-            if a["prompt"] == b["prompt"] or near:
+            same_equation = literal_equation_key(a)
+            if same_equation is not None and same_equation == literal_equation_key(b):
+                finding("R1", page, "literal equation repeated across equality directions", [a["prompt"], b["prompt"]], None,
+                        f"Questions {a['number']} and {b['number']} give the same two sides of the equality.")
+            elif a["prompt"] == b["prompt"] or near:
                 finding("R1", page, "same or one changed quantity", [a["prompt"], b["prompt"]], None,
                         f"Questions {a['number']} and {b['number']} repeat a prompt, share all numbers but one, or repeat a stem with equivalent numbers.")
         for value, tokens in repeated.items():
