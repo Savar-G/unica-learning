@@ -1,10 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { FAQ } from "@/lib/faq";
 import { llmsTxt, pricingMarkdown } from "@/lib/ai-summary";
 import { SITE_DESCRIPTION } from "@/lib/metadata";
 import { homeJsonLd } from "@/lib/structured-data";
 import { PARENT_LEAD, PARENT_NOT_YOURS, PARENT_NOTE, PARENT_TITLE, PARENT_YOURS } from "@/lib/parent";
 import { renderToStaticMarkup } from "react-dom/server";
+import Assessment from "@/app/(site)/math-assessment/page";
 import Terms from "@/app/(site)/terms/page";
 import Privacy from "@/app/(site)/privacy/page";
 
@@ -59,7 +60,7 @@ describe("the FAQ describes the online math assessment", () => {
     const a = answer(/card/);
     expect(a).toMatch(/You do not need a card for the assessment\./);
     expect(a).toMatch(/After the report, BC-curriculum families can choose a plan and add a card\./);
-    expect(a).toMatch(/Other curricula can join the workbook waitlist without a card\./);
+    expect(a).toMatch(/If your report offers a workbook waitlist, you can join without a card\./);
     expect(a).toMatch(/first workbook arrives at your home/);
     expect(a).not.toMatch(/when you sign up/);
   });
@@ -68,7 +69,7 @@ describe("the FAQ describes the online math assessment", () => {
     const a = answer(/curriculum/);
     expect(a).toMatch(/Workbooks follow the British Columbia curriculum today\./);
     expect(a).toMatch(/free assessment is available across Canada/);
-    expect(a).toMatch(/Other curricula can join the workbook waitlist/);
+    expect(a).toMatch(/If your report offers a workbook waitlist/);
     expect(a).toMatch(/province-specific curriculum alignment/);
     expect(answer(/Where do you deliver/)).toMatch(/deliver workbooks across Canada/);
   });
@@ -92,16 +93,16 @@ describe("the plain-text summaries for AI assistants", () => {
     expect(text).toMatch(/Assess: your child takes the free math assessment online, on a laptop or tablet\./);
     expect(text).not.toMatch(/assessment on paper|card at signup/);
     expect(text).toMatch(/BC-curriculum families can choose a plan after the report/);
-    expect(text).toMatch(/Other curricula can join the workbook waitlist without a card/);
+    expect(text).toMatch(/If your report offers a workbook waitlist, you can join without a card/);
   });
 
   it("/pricing.md: no card at signup; plan and card after the report", () => {
     const text = pricingMarkdown();
     expect(text).not.toMatch(/at signup/);
     expect(text).toMatch(/after the report/i);
-    expect(text).toMatch(/Every family in Canada can take the free online math assessment\./);
+    expect(text).toMatch(/Families across Canada and the United States can take the free online math assessment\./);
     expect(text).toMatch(/After the report, BC-curriculum families can choose the plan and add a card\./);
-    expect(text).toMatch(/Other curricula can join the workbook waitlist without a card/);
+    expect(text).toMatch(/If your report offers a workbook waitlist, you can join without a card/);
   });
 });
 
@@ -137,4 +138,42 @@ describe("page metadata", () => {
     expect(service.offers[0].description).toMatch(/BC curriculum/i);
     expect(service.offers[0]).not.toHaveProperty("eligibleRegion");
   });
+});
+
+it("separates assessment availability from plan eligibility", () => {
+  const page = renderToStaticMarkup(Assessment()).split('<main')[1];
+  const text = page.replace(/<[^>]+>/g, " ").replace(/&#x27;|&apos;/g, "'").replace(/\s+/g, " ");
+  for (const copy of [text, llmsTxt(), answer(/free assessment work/), SITE_DESCRIPTION, renderToStaticMarkup(Terms())]) {
+    expect(copy).toContain("Canada and the United States");
+    expect(copy).not.toMatch(/create a parent account and start/i);
+  }
+  expect(page.indexOf('href="/sample-report"')).toBeGreaterThan(0);
+  expect(page.indexOf('href="/sample-report"')).toBeLessThan(page.indexOf('href="/start"'));
+  expect(text).toMatch(/Leah.*22 of 24.*9 \+ 5.*10 \+ 4.*9 \+ 6.*teacher/);
+  expect(text).toMatch(/British Columbia curriculum.*waitlist/);
+});
+
+it.each([undefined, "off", "test-only", "on"])("explains the public assessment flow for %s", async mode => {
+  vi.stubEnv("ASSESSMENT_V2_ENABLED", mode);
+  vi.stubEnv("SIGNUP_PAUSE_FROM", undefined);
+  vi.resetModules();
+  try {
+    const { default: Guide } = await import("@/app/(site)/math-assessment/page");
+    const { llmsTxt } = await import("./ai-summary");
+    const { FAQ } = await import("./faq");
+    const page = renderToStaticMarkup(Guide()).replace(/&#x27;|&apos;/g, "'");
+    for (const copy of [page, llmsTxt(), FAQ.find(f => /free assessment work/.test(f.question))!.answer]) {
+      if (mode === "on") {
+        expect(copy).toMatch(/without an account.*first name and school grade/);
+        expect(copy).toMatch(/grade isn't open yet.*assessment waitlist/);
+        expect(copy).toMatch(/After the test, sign in or use the code/);
+      } else {
+        expect(copy).toContain("Create your parent account and confirm your email");
+        expect(copy).not.toMatch(/without an account/i);
+      }
+    }
+  } finally {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  }
 });
