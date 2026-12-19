@@ -29,6 +29,7 @@ export default async function checkAcquisition({ db, migration }) {
     await db.query(migration("20261219011900_assessment_acquisition.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219023415_assessment_outcome_consent.sql").replace(/^begin;|commit;\s*$/g, ""));
     await db.query(migration("20261219064335_assessment_revenue.sql").replace(/^begin;|commit;\s*$/g, ""));
+    await db.query(migration("20261219174210_assessment_subscription_window.sql").replace(/^begin;|commit;\s*$/g, ""));
     const observe = (id, parent, event) => value("select observe_assessment_outcome($1,$2,$3) v", [id, parent, event]);
     for (const role of ["anon", "authenticated", "service_role"]) {
       assert.equal(await value("select has_table_privilege($1,'assessment_metrics.sources','select, insert, update') v", [role]), false);
@@ -93,14 +94,20 @@ export default async function checkAcquisition({ db, migration }) {
           values($1,2,'initial','started','pm_current',$2,$3,'sub_current')`, [card, "report-plan-" + acceptance + "-2", parent]);
         assert.equal(await plans(), 0, "no new linkage without another consented observation");
         assert.equal(await observe(null, randomUUID(), "subscriptions"), false);
+        await db.query("savepoint early_visit");
         assert.equal(await observe(null, parent, "subscriptions"), true);
         assert.equal(await observe(null, parent, "subscriptions"), false);
         assert.equal(await plans(), 1);
+        await db.query("rollback to early_visit");
+        await db.query("update assessment_v2_attempts set started_at=now()-interval '61 days' where id=$1", [id]);
+        assert.equal(await one("select * from assessment_revenue_due($1)", [parent]), undefined);
+        assert.equal(await observe(null, parent, "subscriptions"), true, "a first consented visit after 60 days still links the plan");
+        assert.equal(await observe(null, parent, "subscriptions"), false);
+        assert.equal(await one("select * from assessment_acquisition_summary()"), undefined, "the funnel still only includes recent starts");
         const due = await one("select * from assessment_revenue_due($1)", [parent]);
         assert.equal(due.attempt, id);
         assert.equal(due.subscription, "sub_current");
         assert.equal(due.customer, "cus_" + card);
-        await db.query("update assessment_v2_attempts set started_at=now()-interval '35 days' where id=$1", [id]);
         const income = () => one("select * from assessment_revenue_summary(false)");
         assert.equal(await income(), undefined, "trial alone is not payment");
         const save = (owner, sub, amount) => value(`select save_assessment_receipts($1,$2,$3,now(),jsonb_build_array(
