@@ -10,15 +10,29 @@ const center = (bounds: Bounds) => (bounds[1] + bounds[3]) / 2;
 const contains = (bounds: Bounds, x: number, y: number) =>
   x >= bounds[0] - 0.5 && x <= bounds[2] + 0.5 && y >= bounds[1] - 0.5 && y <= bounds[3] + 0.5;
 
+function printedLabels(printed: PrintedFace) {
+  return printed.lines.flatMap(line => {
+    const label = /^\((\d+)\)/.exec(line.text.trim());
+    if (!label) return [];
+    const span = line.spans?.find(part => /^\(\d+\)/.test(part.text.trim()));
+    const bounds = span?.bounds ?? line.bounds;
+    return [{ number: Number(label[1]), x: bounds[0], y: center(bounds) }];
+  });
+}
+
+function pitches(positions: number[]) {
+  const sorted = positions.sort((a, b) => a - b);
+  return sorted.slice(1).map((y, i) => y - sorted[i]);
+}
+
+const spread = (values: number[]) => values.length ? Math.max(...values) - Math.min(...values) : 0;
+
 export function printedAnswerGaps(model: PageModel, printed: PrintedFace) {
   const answers = model.regions.filter(region => region.role === "answer" && region.ink.some(ink => ink.kind === "outline"));
   const boxes = printed.outlines.filter(({ bounds: [x, , right, top], stroke }) => stroke > 0 &&
     answers.some(({ rect }) => Math.abs(rect.x - x) < 0.25 && Math.abs(rect.w - (right - x)) < 0.25 &&
       rect.h > 0 && top > rect.y - 40));
-  const labels = printed.lines.flatMap(line => {
-    const label = /^\((\d+)\)/.exec(line.text.trim());
-    return label ? [{ number: Number(label[1]), x: line.bounds[0], y: center(line.bounds) }] : [];
-  });
+  const labels = printedLabels(printed);
   return printed.equals.flatMap(equals => {
     if (equals.baseline > 710) return [];
     const box = boxes.filter(({ bounds }) => bounds[0] >= equals.x && contains(bounds, bounds[0], equals.baseline))
@@ -49,12 +63,12 @@ export function checkLayout(face: RuleFace, report: Report) {
     const gap = first.bounds[1] - Math.max(...instruction.map(line => line.bounds[3]));
     if (gap < INSTRUCTION_GAP) report("R6", "instruction-to-first-question", `${gap.toFixed(2)} pt, proposed minimum ${INSTRUCTION_GAP} pt`);
   }
-  const numbered = printed.lines.filter(line => /^\(\d+\)/.test(line.text.trim()));
-  if (numbered.length >= 3 && numbered.every(line => Math.abs(line.bounds[0] - numbered[0].bounds[0]) < 3)) {
-    const ys = numbered.map(line => center(line.bounds)).sort((a, b) => a - b);
-    const pitches = ys.slice(1).map((y, i) => y - ys[i]);
-    if (Math.max(...pitches) - Math.min(...pitches) > ROW_GAP_SPREAD) {
-      report("R6", "printed-row-pitch-spread", `Printed question pitches ${pitches.map(value => value.toFixed(2)).join(", ")} pt`);
+  const numbered = printedLabels(printed);
+  if (numbered.length >= 3 && numbered.every(label => Math.abs(label.x - numbered[0].x) < 3)) {
+    const planned = pitches(model.regions.filter(region => region.role === "label").map(region => region.rect.y));
+    const actual = pitches(numbered.map(label => label.y));
+    if (spread(planned) <= ROW_GAP_SPREAD && spread(actual) > ROW_GAP_SPREAD) {
+      report("R6", "printed-row-pitch-spread", `Printed question pitches ${actual.map(value => value.toFixed(2)).join(", ")} pt`);
     }
   }
   const answerRegions = model.regions.filter(region => region.role === "answer");

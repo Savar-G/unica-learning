@@ -77,6 +77,24 @@ it("checks printed minus signs inside math without treating the topic code as su
   expect(minusHits()).toEqual([expect.objectContaining({ question: 1, detail: expect.stringContaining("2 - 1/3") })]);
 });
 
+it("measures row pitch at the printed labels even when a stacked numerator extends the line", () => {
+  const items = ["0.525 =", "2.8 + 8/9 =", "0.225 ="].map((text, index) => item(index + 1, text));
+  const labels = items.map(({ id, number }, index): Region => ({
+    id: `label-${number}`, role: "label", item: id, part: null, ink: [], rect: { x: 58, y: 150 + 90 * index, w: 30, h: 20 },
+  }));
+  const page: RuleFace = {
+    model: { ...model, regions: labels }, items,
+    printed: { page: 2, equals: [], outlines: [], lines: labels.map(({ rect }, i) => ({
+      text: `(${i + 1})`, bounds: [58, rect.y - (i === 1 ? 10 : 0), 120, rect.y + 20],
+      spans: [{ text: `(${i + 1})`, font: "GeistMono", bounds: [58, rect.y, 88, rect.y + 20] }],
+    })) },
+  };
+  const pitchFindings = () => auditLevelSix([page], "CA").hits.filter(hit => hit.code === "printed-row-pitch-spread");
+  expect(pitchFindings()).toEqual([]);
+  page.printed.lines[1].spans![0].bounds = [58, 245, 88, 265];
+  expect(pitchFindings()).toHaveLength(1);
+});
+
 it("fails independently on defects across all eight rules", () => {
   const story: BookItem = { ...item(4, ""), face: { kind: "story", tokens: [
     mathToken("There are 3/8 L of paint. Add 7/3 L. Write an expression for the amount in the next bottle."),

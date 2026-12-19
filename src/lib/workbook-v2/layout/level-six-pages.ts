@@ -1,4 +1,4 @@
-import { isWorkingMath, WORKING_MATH, WORKING_MIXED, isMixedWorking, type BookItem } from "../contract";
+import { isWorkingMath, WORKING_MATH, WORKING_MIXED, isMixedWorking, tokenText, type BookItem, type FlowToken } from "../contract";
 import { expressionFace } from "../shapes/fraction";
 import { decimalPlaceName } from "../shapes/expression-shapes";
 import { TEMPLATES } from "./templates";
@@ -8,8 +8,22 @@ import { rewriteTerms } from "./fraction-rewrite-place";
 import { workingAnswerBox } from "./stacked-working";
 import { worksheetMinus } from "./worksheet-math-ink";
 
-function withTrueMinus(item: BookItem): BookItem {
+const quantity = /^\d+(?:\.\d+|(?: \d+)?[/⁄]\d+)?$/;
+const measurementUnit = /^(?:m|cm|km|L|mL|kg|g|lit(?:re|er)s?|(?:centi|kilo)?met(?:re|er)s?)[,.?!;:]?$/i;
+
+function keepMeasurementTogether(tokens: FlowToken[]): FlowToken[] {
+  return tokens.map((token, index) => {
+    const previous = tokens[index - 1];
+    if (previous && !previous.notation && !token.notation && quantity.test(tokenText(previous)) && measurementUnit.test(tokenText(token))) {
+      return { ...token, keepWithPrevious: true };
+    }
+    return token;
+  });
+}
+
+function levelSixItem(item: BookItem): BookItem {
   const { face } = item;
+  if (face.kind === "story") return { ...item, face: { ...face, tokens: keepMeasurementTogether(face.tokens) } };
   if (face.kind === "column" && face.sign === "-") return { ...item, face: { ...face, sign: "−" } };
   if (face.kind !== "equation") return item;
   const tokens = face.tokens.map(token => "text" in token ? { ...token, text: worksheetMinus(token.text) } : token);
@@ -42,9 +56,14 @@ function groupInstruction(items: readonly BookItem[], split: boolean): string | 
     if (previous?.direction === direction) previous.last = number;
     else groups.push({ first: number, last: number, direction });
   }
-  return groups.length === 1 ? groups[0].direction + "." : groups.map(({ first, last, direction }) =>
-    (first === last ? String(first) : first + "–" + last) + " " +
-    (direction === GROUP_DIRECTIONS["frac.reduce-once"] ? "divide top and bottom once" : direction[0].toLowerCase() + direction.slice(1)) + ".").join(" ");
+  if (groups.length === 1) return groups[0].direction + ".";
+  return groups.map(({ first, last, direction }) => {
+    let text = direction[0].toLowerCase() + direction.slice(1);
+    if (direction === GROUP_DIRECTIONS["frac.reduce-once"]) text = "divide top and bottom once";
+    if (groups.length > 2 && direction === GROUP_DIRECTIONS["frac.to-mixed"]) text = "use mixed or whole form";
+    const range = first === last ? String(first) : first + "–" + last;
+    return `${range} ${text}.`;
+  }).join(" ");
 }
 
 function workingInstruction(original: string, items: readonly BookItem[]): string {
@@ -74,9 +93,9 @@ export function levelSixPages(sheets: readonly PlannedSheet[]): PlannedSheet[] {
           return { ...item, face: expressionFace((item.question as { expression: string }).expression) };
         }
         if (inlineDecimals && item.face.kind === "column") {
-          return withTrueMinus({ ...item, face: expressionFace(`${item.face.top} ${item.face.sign} ${item.face.bottom}`) });
+          return levelSixItem({ ...item, face: expressionFace(`${item.face.top} ${item.face.sign} ${item.face.bottom}`) });
         }
-        return withTrueMinus(item);
+        return levelSixItem(item);
       });
       const base = inlineDecimals ? { ...TEMPLATES.get(WORKING_MATH)!, leftAnchored: true as const } : planned.template;
       const { id } = base;
