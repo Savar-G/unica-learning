@@ -1,4 +1,5 @@
 import { expect, it } from "vitest";
+import { itemResult, matchAnswer } from "../answer-kinds";
 import { planBook } from "../build/build-book";
 import book from "../fixtures/book.json";
 import snapshot from "../fixtures/snapshot.json";
@@ -29,7 +30,7 @@ function checkPrint<L, Q>(shape: Shape<L, Q>, item: Item<Q>, id: string, expecte
   const face = shape.face(item.question);
   expect(fitProblem(template, face, item.answer)).toBeNull();
   const regions = itemRegions(template.sides.front.places[0], { id: "q", number: 1, face, answer: item.answer }, name => name);
-  expect(regions.filter(region => region.role === "answer")).toHaveLength(1);
+  expect(regions.filter(region => region.role === "answer").map(r => r.part)).toEqual(item.answer.parts.map(p => p.name));
   const rows = questionRows(regions, face, id);
   expect(rows).toEqual([expected]);
   expect(shape.solveAgain(rows)).toEqual(item);
@@ -71,16 +72,30 @@ it("keeps the same indexed order, identity, rank and carry marks across all 720 
   checkPrint(mulColumn, mulColumn.worstCase(line), "example-facts-2x7", "99×9=□");
 });
 
-it("links the missing factor to the exact inverse with one answer area", () => {
+it("links the missing factor to the exact inverse with two separately marked answers", () => {
   const limits = limitsOf(missingFactor, { ...factor, form: "linked" });
   const item = missingFactor.generate(limits, "row");
-  expect(item.answer).toEqual(wholeNumber(7));
-  checkPrint(missingFactor, item, "blanks-1x10", "□×5=35→35÷5");
+  const { parts } = item.answer;
+  expect(parts).toEqual([
+    { name: "blank-1", kind: "whole-number", value: "7" },
+    { name: "blank-2", kind: "whole-number", value: "7" },
+  ]);
+  const mark = (...values: string[]) => itemResult(parts, values.map((value, i) => matchAnswer(value, parts[i])?.result ?? null));
+  expect(mark("7", "7")).toBe("right");
+  expect(mark("7", "8")).toBe("wrong");
+  expect(mark("8", "7")).toBe("wrong");
+  expect(mark("7")).toBeNull();
+  const plain = limitsOf(missingFactor, factor);
+  expect(missingFactor.count(limits)).toEqual(missingFactor.count(plain));
+  expect(missingFactor.difficultyRange(limits)).toEqual(missingFactor.difficultyRange(plain));
+  checkPrint(missingFactor, item, "blanks-1x10", "□×5=35→35÷5=□");
+  const largest = limitsOf(missingFactor, { ...factor, tables: [10], missing: range(10), result: range(100), form: "linked" });
+  checkPrint(missingFactor, missingFactor.worstCase(largest), "blanks-1x10", "□×10=100→100÷10=□");
   const small = limitsOf(missingFactor, { ...factor, tables: [2], missing: range(4), result: range(8), form: "linked" });
-  checkPrint(missingFactor, missingFactor.worstCase(small), "example-blanks-1x7", "□×2=8→8÷2");
+  checkPrint(missingFactor, missingFactor.worstCase(small), "example-blanks-1x7", "□×2=8→8÷2=□");
   expect(missingFactor.readLimits({ ...factor, blank: "second", form: "linked" }).ok).toBe(false);
   checkPrint(missingFactor, missingFactor.generate(limitsOf(missingFactor, factor), "row"), "blanks-1x10", "□×5=35");
-  for (const text of ["□×5=35→30÷5", "□×5=35→35÷7", "□×5=35→35÷5=□", "□×5=36→36÷5"]) {
+  for (const text of ["□×5=35→30÷5=□", "□×5=35→35÷7=□", "□×5=35→35÷5", "□×5=36→36÷5=□"]) {
     expect(missingFactor.solveAgain([text])).toBeNull();
   }
   expect(missingAddend.readLimits({ ...factor, result: range(12), form: "linked" }).ok).toBe(false);

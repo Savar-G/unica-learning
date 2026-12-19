@@ -1,4 +1,4 @@
-import type { Step } from "../contract";
+import { answerLine, type Answer, type Step } from "../contract";
 import { timesScore } from "./facts";
 import { isRecord, readLimitFields, readLimitsThat, wholeNumber, within, type Item, type Range, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
@@ -28,8 +28,13 @@ const ADD: Operation = {
   forward: (known, missing) => known + missing, inverse: (known, result) => result - known, score: (known, missing) => (known + missing) * 21 + missing,
 };
 
+function missingAnswer(value: number, form: MissingQuestion["form"]): Answer {
+  if (form !== "linked") return wholeNumber(value);
+  return { parts: ["blank-1", "blank-2"].map(name => ({ name, kind: "whole-number", value: String(value) })) };
+}
+
 function missingShape({ id, sign, back, known: knowns, missing: missings, result: results, forward, inverse, score }: Operation): Shape<MissingLimits, MissingQuestion> {
-  const answer = (q: MissingQuestion) => wholeNumber(inverse(q.known, q.result));
+  const answer = (q: MissingQuestion) => missingAnswer(inverse(q.known, q.result), q.form);
   const item = (question: MissingQuestion): Item<MissingQuestion> => ({ question, answer: answer(question) });
 
   function list({ tables, missing, result, blank, form }: MissingLimits): MissingQuestion[] {
@@ -66,27 +71,27 @@ function missingShape({ id, sign, back, known: knowns, missing: missings, result
       const [fact, division, ...extra] = (row ?? "").split("→");
       const [, first, printedSign, second, total] = /^(□|0|[1-9]\d?)([+×])(□|0|[1-9]\d?)=(0|[1-9]\d{0,2})$/.exec(fact) ?? [];
       if (more.length > 0 || printedSign !== sign || (first === "□") === (second === "□")) return null;
-      if (division !== undefined && (extra.length || sign !== "×" || first !== "□" || division !== `${total}÷${second}`)) return null;
+      if (division !== undefined && (extra.length || sign !== "×" || first !== "□" || division !== `${total}÷${second}=□`)) return null;
       const [known, result] = [Number(first === "□" ? second : first), Number(total)];
       if (!within(known, knowns) || !within(result, results)) return null;
       for (let n = missings.min; n <= missings.max; n++) {
         let value = sign === "+" ? n : 0;
         if (sign === "+") value += known;
         else for (let i = 0; i < known; i++) value += n;
-        if (value === result) return { question: { known, result, blank: first === "□" ? "first" : "second", ...(division && { form: "linked" }) }, answer: wholeNumber(n) };
+        if (value === result) return { question: { known, result, blank: first === "□" ? "first" : "second", ...(division && { form: "linked" }) }, answer: missingAnswer(n, division ? "linked" : undefined) };
       }
       return null;
     },
     steps(q): Step[] {
       const missing = inverse(q.known, q.result);
       const [a, b] = q.blank === "first" ? [missing, q.known] : [q.known, missing];
-      return [`${q.result} ${back} ${q.known} = ${missing}`, `${a} ${sign} ${b} = ${q.result}`, String(missing)].map((text) => ({ text, marks: [] }));
+      return [`${q.result} ${back} ${q.known} = ${missing}`, `${a} ${sign} ${b} = ${q.result}`, answerLine(answer(q))].map((text) => ({ text, marks: [] }));
     },
     face({ known, result, blank, form }) {
-      const [gap, number] = [{ blank: "answer" }, { text: String(known) }];
+      const [gap, number] = [{ blank: form === "linked" ? "blank-1" : "answer" }, { text: String(known) }];
       const total = { text: String(result) };
       const factors = blank === "first" ? [gap, { text: sign }, number] : [number, { text: sign }, gap];
-      const link = form === "linked" ? [{ text: "→" }, total, { text: "÷" }, number] : [];
+      const link = form === "linked" ? [{ text: "→" }, total, { text: "÷" }, number, { text: "=" }, { blank: "blank-2" }] : [];
       return { kind: "equation", tokens: [...factors, { text: "=" }, total, ...link] };
     },
   };

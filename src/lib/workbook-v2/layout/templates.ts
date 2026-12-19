@@ -238,17 +238,17 @@ function innerBlank(id: string): PageTemplate<TokenPlace> {
     const y = rowTop(i);
     const areaLeft = x + LABEL + number + sign;
     const row = { slot: rect(x, y, LIVE, LINE.pitch), label: labelAt(x, y), from: "first", rule: null } as const;
-    const link = 20;
+    const pairNumber = (LIVE - LABEL - number - sign - 2 * CLEAR_WIDTH - 5 * sign) / 4;
     return {
       ...row, question: rect(x + LABEL, y, 4 * (number + sign) + CLEAR_WIDTH, LINE.pitch),
       forms: [lineCells(areaLeft, y, ["area", sign, number, sign, number]), lineCells(x + LABEL, y, [number, sign, "area", sign, number])],
       linkedFact: {
-        ...row, question: rect(areaLeft, y, 4 * (number + link) + CLEAR_WIDTH, LINE.pitch),
-        forms: [lineCells(areaLeft, y, ["area", link, number, link, number, link, number, link, number])],
+        ...row, question: rect(areaLeft, y, x + LIVE - areaLeft, LINE.pitch),
+        forms: [lineCells(areaLeft, y, ["area", sign, pairNumber, sign, pairNumber, sign, pairNumber, sign, pairNumber, sign, "area"])],
       },
     };
   };
-  return { id, faces: ["equation"], holds: { "places in its line": 9, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
+  return { id, faces: ["equation"], holds: { "places in its line": 11, "characters in a number": 3 }, sides: bothSides(LINE.rows, place) };
 }
 
 const LADDER = { top: ROWS_TOP, pitch: PRINT_RULES.reach.top + AREA.h + PRINT_RULES.reach.bottom, gap: 5.4 };
