@@ -1,6 +1,9 @@
 import { expect, it, vi } from "vitest";
 import { cropPlan } from "@/lib/scan-calibration";
 import { buildBook, wholeBook } from "@/lib/workbook-v2/build/build-book";
+import { MIXED_DIVISION_TEMPLATE } from "@/lib/workbook-v2/contract";
+import { openRenderer } from "@/lib/workbook-v2/render/typst";
+import { skipTypstTests, testAssets } from "@/lib/workbook-v2/testing/typst";
 import { fakeRenderer } from "@/lib/workbook-v2/testing/fake-renderer";
 import { writeBook } from "./contract-writer";
 import { allocationOf } from "./input";
@@ -30,16 +33,34 @@ function facts(top: number) {
   };
 }
 
+function compactDivision(n: number) {
+  const [inline, brackets] = division.rows;
+  const facts = { ...inline, items: 16 };
+  const front = n === 1 ? {
+    instruction: "Divide.", template: "example-book-facts-2x8", rows: [facts],
+    authoredExample: { equation: "12 ÷ 2 = 6", explanation: "Six groups of two make twelve." },
+  } : { instruction: "Divide.", template: "book-facts-2x8", rows: [facts] };
+  const back = n === 4 ? {
+    instruction: "Divide. Do the four facts above, and then write the quotient and remainder in each box.",
+    template: MIXED_DIVISION_TEMPLATE, rowOrder: "authored", rowFit: "balanced",
+    rows: [{ ...inline, id: "back-inline", items: 4 }, brackets],
+  } : { instruction: "Divide.", template: "book-facts-2x8", rows: [{ ...facts, id: "back-inline" }] };
+  return { front, back };
+}
+
 it.each([
   { level: "3", layout: "reference alignment", priorPageLayout: undefined },
+  { level: "5", layout: "compact division review", priorPageLayout: undefined },
   { level: "5", layout: "reissued division review", priorPageLayout: null },
 ])("maps Level $level QR links to answer areas and keys with $layout", async ({ level, priorPageLayout }) => {
+  const compact = level === "5" && priorPageLayout === undefined;
   const groups = level === "5" ? [[1, 2, 3, 4]] : [[1, 2], [11], [21], [31], [41]];
   const topics = groups.map((numbers, i) => ({
     id: `topic-${i + 1}`, code: `${level}-${i + 1}`, title: level === "5" ? "Division" : i ? "Multiplication" : "Addition",
     sheets: numbers.map(n => `sheet-${n}`),
   }));
   const sheets = groups.flatMap((numbers, i) => numbers.map(n => {
+    if (compact) return { id: `sheet-${n}`, firstPage: 2 * n - 1, ...compactDivision(n) };
     const side = level === "5" ? division : facts([0, 3, 5, 7, 9][i]);
     return { id: `sheet-${n}`, firstPage: 2 * n - 1, front: side, back: { ...side, rows: side.rows.map(row => ({ ...row, id: `back-${row.id}` })) } };
   }));
@@ -54,7 +75,8 @@ it.each([
   });
   if (!plan.ok) throw Error(plan.problems.join("\n"));
   const allocation = { ...plan.candidate, parentId: PARENT, workbookNumber: 1 };
-  const built = await buildBook({ snapshot: input.snapshot, book: allocation.allocation.book }, fakeRenderer(), wholeBook(4));
+  const renderer = skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1") ? fakeRenderer() : await openRenderer(testAssets());
+  const built = await buildBook({ snapshot: input.snapshot, book: allocation.allocation.book }, renderer, wholeBook(4));
   if (built.status !== "built") throw Error(built.problems.join("\n"));
   const { payload } = writeBook(built, allocation);
   expect(payload.pages.map(page => page.qrToken)).toEqual(qrTokens);
@@ -64,20 +86,21 @@ it.each([
     expect(model.side).toBe(i % 2 ? "back" : "front");
     const questions = payload.questions.filter(q => q.pageNumber === i + 1);
     const { crops, notSupported } = cropPlan([...questions].reverse(), true);
+    const inlineCount = compact ? (i === 7 ? 4 : 16) : 2;
     if (level === "5" && i === 7) {
       expect(model.topicCode).toBe("5-1");
-      expect(model.template).toBe("division-review-2-plus-4");
-      const third = questions[2];
-      const regions = third.regions.map(r => r.id === "remainder" ? { ...r, box: null } : r);
-      expect(cropPlan([{ ...third, regions }], true)).toEqual({ crops: [], notSupported: [3] });
+      expect(model.template).toBe(compact ? MIXED_DIVISION_TEMPLATE : "division-review-2-plus-4");
+      const firstBracket = questions[inlineCount];
+      const regions = firstBracket.regions.map(r => r.id === "remainder" ? { ...r, box: null } : r);
+      expect(cropPlan([{ ...firstBracket, regions }], true)).toEqual({ crops: [], notSupported: [inlineCount + 1] });
     }
     expect(notSupported).toEqual([]);
-    expect(crops).toHaveLength(level === "5" ? 6 : 20);
+    expect(crops).toHaveLength(level === "3" ? 20 : inlineCount + (compact && i !== 7 ? 0 : 4));
     for (const [index, crop] of crops.entries()) {
       const key = payload.itemAnswers.find(a => a.pageNumber === i + 1 && a.questionNumber === index + 1)!;
       expect(key.sheetId).toBe(sheets[Math.floor(i / 2)].id);
       expect(crop.itemId).toBe(`v2:${key.itemId}`);
-      const bracket = level === "5" && index >= 2;
+      const bracket = level === "5" && index >= inlineCount;
       const names = bracket ? ["quotient", "remainder"] : ["answer"];
       expect(crop.regionIds ?? [crop.regionId]).toEqual(names);
       expect(key.parts.map(p => p.name)).toEqual(names);
