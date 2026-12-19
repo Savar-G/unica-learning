@@ -2,6 +2,7 @@ import fc from "fast-check";
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { PlacementResult } from "@/lib/assessment-v2";
 import { setProductObserver } from "@/lib/product-monitoring";
+import { level2E2Bank } from "@/lib/workbook-v2-bank/level-2-e2.fixtures";
 import { memoryBankStore } from "@/lib/workbook-v2-bank/memory-store";
 import { FULL_BOOK_SNAPSHOT } from "@/lib/workbook-v2-publish/full-book";
 import { memoryWorkbookStartStore, type MemoryWorkbookStartStore } from "@/lib/workbook-v2-publish/workbook-start-memory";
@@ -23,7 +24,9 @@ vi.mock("@/lib/supabase-admin", () => ({
 const { claimAttemptV2 } = await import("./claim");
 const { memoryClaimV2Store } = await import("./claim-store");
 const { memoryAssessmentV2Store } = await import("./memory-store");
-const { readAttempt, submitAttemptAnswer } = await import("./service");
+const { prepareAttempt, readAttempt, startAnonymousAttempt, submitAttemptAnswer } = await import("./service");
+const { startParentAttemptV2 } = await import("./parent-start");
+const { memoryParentStartV2Store } = await import("./parent-start-store");
 const { assessmentV2ServerDeps } = await import("./server");
 const { settleAttemptStart } = await import("./start");
 const { generateAttemptToken, hashAttemptToken } = await import("./token");
@@ -320,5 +323,71 @@ describe("settleAttemptStart", () => {
     expect(await settleAttemptStart(unrushedStart(), { ...stored, attempt: { ...stored.attempt, childId: null, parentId: null } })).toBeNull();
     expect(commits).toBe(0);
     expect(await settleAttemptStart(unrushedStart(), stored)).toEqual({ status: "decided", retry: false, committed: true, outcome: "written" });
+  });
+});
+
+it("pins the approved Level 2 bank for fresh starts and preserves a saved v1 attempt across cutover", async () => {
+  vi.stubEnv("ASSESSMENT_V2_LIVE_LEVELS", "2-3");
+  vi.stubEnv("ASSESSMENT_V2_LIVE_GRADES", "3-3");
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", "");
+  vi.stubEnv("SIGNUP_PAUSE_FROM", "");
+  const { bankStore, ladder, freezeV2 } = await level2E2Bank();
+  const store = memoryParentStartV2Store();
+  const childId = "synthetic-child";
+  store.children.push({ parentId: PARENT, id: childId, grade: 3 });
+  const deps = { bankStore, store, now: () => T0, newSeed: () => 7, newToken: generateAttemptToken };
+  const old = await startParentAttemptV2({ ...deps, parentId: PARENT, childId });
+  if (!old.ok || old.status !== "in_progress") throw new Error("Expected a saved Level 2 v1 pin");
+  const pinned = await ladder();
+  expect(store.attempts.get(old.attemptId)?.ladderVersions).toEqual(pinned.versions);
+  const frozen = await freezeV2();
+  const candidate = await ladder();
+  const approved = `${frozen.snapshotId}:${frozen.hash}`;
+  const dormant = await prepareAttempt(3, deps);
+  if (!dormant.ok) throw new Error(dormant.message);
+  expect(dormant.attempt.rules.level2AddingGap).toBeUndefined();
+  const events = vi.fn();
+  setProductObserver(events);
+  try {
+    vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", `${frozen.snapshotId}:incorrect-hash`);
+    const mismatch = await prepareAttempt(3, deps);
+    if (!mismatch.ok) throw new Error(mismatch.message);
+    expect(mismatch.attempt.rules.level2AddingGap).toBeUndefined();
+    expect(events).toHaveBeenCalledWith({ code: "assessment.level_2_e2_pin_mismatch", attributes: {} });
+  } finally {
+    setProductObserver(null);
+  }
+  vi.stubEnv("ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT", approved);
+  expect(await startParentAttemptV2({ ...deps, parentId: PARENT, childId })).toMatchObject({
+    attemptId: old.attemptId, resumed: true, question: old.question,
+  });
+
+  const guest = await startAnonymousAttempt({ ...deps, grade: 3 });
+  if (!guest.ok) throw new Error(guest.message);
+  expect(store.attempts.get(guest.attemptId)).toMatchObject({
+    ladderVersions: candidate.versions, rules: { level2AddingGap: "e2" }, rulesVersion: expect.stringMatching(/\/e2\/levels-2-3$/),
+  });
+
+  let question = old.question;
+  for (;;) {
+    const key = pinned.answers[question.question.id];
+    const submitted = await submitAttemptAnswer({
+      ...deps, attemptId: old.attemptId, parentId: PARENT,
+      questionId: question.question.id, boxes: key.levelId === "level-2" ? key.boxes : ["99999"], timeMs: 9000,
+    });
+    if (!submitted.ok) throw new Error(submitted.message);
+    if (submitted.view.status === "completed") break;
+    if (submitted.view.status !== "in_progress") throw new Error("Expected a placement question");
+    question = submitted.view.question;
+  }
+  const retake = await startParentAttemptV2({ ...deps, parentId: PARENT, childId });
+  if (!retake.ok || retake.status !== "in_progress") throw new Error("Expected a fresh retake");
+  expect(retake.resumed).toBe(false);
+  expect(retake.attemptId).not.toBe(old.attemptId);
+  expect(store.attempts.get(retake.attemptId)).toMatchObject({
+    ladderVersions: candidate.versions, rules: { level2AddingGap: "e2" },
+  });
+  expect(store.attempts.get(old.attemptId)).toMatchObject({
+    result: { start: { topicId: "3-1" } }, ladderVersions: pinned.versions,
   });
 });

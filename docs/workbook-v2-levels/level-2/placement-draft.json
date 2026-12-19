@@ -4373,6 +4373,108 @@
             "zeroInSum": "allowed"
           },
           "form": "number"
+        },
+        {
+          "id": "e2-add-241-528",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 241,
+              "max": 241
+            },
+            "b": {
+              "min": 528,
+              "max": 528
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 0,
+              "max": 0
+            },
+            "carryIntoTens": {
+              "min": 0,
+              "max": 0
+            },
+            "carryIntoHundreds": {
+              "min": 0,
+              "max": 0
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
+        },
+        {
+          "id": "e2-add-516-342",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 516,
+              "max": 516
+            },
+            "b": {
+              "min": 342,
+              "max": 342
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 0,
+              "max": 0
+            },
+            "carryIntoTens": {
+              "min": 0,
+              "max": 0
+            },
+            "carryIntoHundreds": {
+              "min": 0,
+              "max": 0
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
         }
       ]
     },
@@ -4895,6 +4997,108 @@
             "zeroInSum": "allowed"
           },
           "form": "number"
+        },
+        {
+          "id": "e2-add-348-217",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 348,
+              "max": 348
+            },
+            "b": {
+              "min": 217,
+              "max": 217
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoTens": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoHundreds": {
+              "min": 0,
+              "max": 0
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
+        },
+        {
+          "id": "e2-add-173-284",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 173,
+              "max": 173
+            },
+            "b": {
+              "min": 284,
+              "max": 284
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoTens": {
+              "min": 0,
+              "max": 0
+            },
+            "carryIntoHundreds": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
         }
       ]
     },
@@ -5386,6 +5590,312 @@
             "b": {
               "min": 69,
               "max": 69
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 2,
+              "max": 2
+            },
+            "carryIntoTens": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoHundreds": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
+        },
+        {
+          "id": "e2-add-268-157",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 268,
+              "max": 268
+            },
+            "b": {
+              "min": 157,
+              "max": 157
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 2,
+              "max": 2
+            },
+            "carryIntoTens": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoHundreds": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
+        },
+        {
+          "id": "e2-add-374-259",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 374,
+              "max": 374
+            },
+            "b": {
+              "min": 259,
+              "max": 259
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 2,
+              "max": 2
+            },
+            "carryIntoTens": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoHundreds": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
+        },
+        {
+          "id": "e2-add-487-246",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 487,
+              "max": 487
+            },
+            "b": {
+              "min": 246,
+              "max": 246
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 2,
+              "max": 2
+            },
+            "carryIntoTens": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoHundreds": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
+        },
+        {
+          "id": "e2-add-569-174",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 569,
+              "max": 569
+            },
+            "b": {
+              "min": 174,
+              "max": 174
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 2,
+              "max": 2
+            },
+            "carryIntoTens": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoHundreds": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
+        },
+        {
+          "id": "e2-add-625-287",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 625,
+              "max": 625
+            },
+            "b": {
+              "min": 287,
+              "max": 287
+            },
+            "aZeroInOnes": "allowed",
+            "aZeroInTens": "allowed",
+            "aZeroInHundreds": "allowed",
+            "bZeroInOnes": "allowed",
+            "bZeroInTens": "allowed",
+            "bZeroInHundreds": "allowed",
+            "sum": {
+              "min": 2,
+              "max": 1998
+            },
+            "carries": {
+              "min": 2,
+              "max": 2
+            },
+            "carryIntoTens": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoHundreds": {
+              "min": 1,
+              "max": 1
+            },
+            "carryIntoThousands": {
+              "min": 0,
+              "max": 0
+            },
+            "carryChain": "allowed",
+            "zeroInSum": "allowed"
+          },
+          "form": "number"
+        },
+        {
+          "id": "e2-add-356-247",
+          "shape": "add.column",
+          "limits": {
+            "aDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "bDigits": {
+              "min": 3,
+              "max": 3
+            },
+            "a": {
+              "min": 356,
+              "max": 356
+            },
+            "b": {
+              "min": 247,
+              "max": 247
             },
             "aZeroInOnes": "allowed",
             "aZeroInTens": "allowed",

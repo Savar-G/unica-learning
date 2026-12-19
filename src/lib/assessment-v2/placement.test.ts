@@ -1624,3 +1624,84 @@ describe("safety net invariants for any child", () => {
     );
   });
 });
+
+describe("Level 2 adding check at the early Level 3 boundary", () => {
+  const ladder = simLadder({ questions: () => 16 }).slice(1, 4).map((level) => ({
+    ...level,
+    groups: level.groups.map((group) => ({
+      ...group,
+      topics: group.topics.map((topic) => ({
+        ...topic, id: `${level.name}-${Number(topic.id.split(".t")[1]) + 1}`,
+      })),
+    })),
+  }));
+  const legacy: PlacementRules = {
+    ...DEFAULT_PLACEMENT_RULES, liveLevels: { lower: 2, upper: 4 },
+    lowerLine: { level: 3, crossing: "topic-check" }, runRootCause: false,
+  };
+  const rules: PlacementRules = { ...legacy, level2AddingGap: "e2" };
+  const take = (child: Child, pinned = rules, roundTrip = false) =>
+    takeTest(begin(3, 7, ladder, pinned), child, { roundTrip });
+  const knows = (level3Topics: number): Child => ({ topicId }) => {
+    const [level, topic] = topicId.split("-").map(Number);
+    return level === 2 || (level === 3 && topic <= level3Topics);
+  };
+
+  it.each([0, 6])("checks 2-10 before confirming the start after %s mastered Level 3 topics", (known) => {
+    const baseline = take(knows(known), legacy);
+    const checked = take(knows(known));
+    expect(baseline.outcome.start?.topicId).toBe(known === 0 ? "3-1" : "3-7");
+    expect(checked.outcome.start).toEqual(baseline.outcome.start);
+    expect(timesAsked(checked.asked, "2-10")).toBe(3);
+    expect(checked.asked.filter(({ topicId }) => topicId !== "2-10")).toEqual(baseline.asked);
+  });
+
+  it.each([
+    ["later Level 3", knows(9), rules],
+    ["higher level", knows(20), rules],
+    ["clear", () => true, rules],
+    ["existing Level 2 start", () => false, rules],
+    ["failed previous key", withTopics({ "2-20": false }, knows(0)), rules],
+    ["a cut before the boundary", knows(0), { ...rules, safetyNetQuestions: 4 }],
+  ] as const)("keeps the full sequence and result for %s", (_label, child, pinned) => {
+    const baseline = take(child, { ...pinned, level2AddingGap: undefined });
+    const checked = take(child, pinned);
+    expect(checked.asked).toEqual(baseline.asked);
+    expect(checked.outcome).toEqual(baseline.outcome);
+  });
+
+  it("leaves the ordinary path after a fail then a pass", () => {
+    const checked = take(withTopics({ "2-10": (n) => n >= 2 }, knows(0)));
+    expect(timesAsked(checked.asked, "2-10")).toBe(5);
+    expect(checked.outcome.start?.topicId).toBe("3-1");
+  });
+
+  it.each([
+    ["2-8", false, false],
+    ["2-9", true, false],
+    ["2-10", true, true],
+  ] as const)("places at %s after two complete failures and replays each answer", (expected, noCarry, oneCarry) => {
+    // Each check continues to seven, then fails with four right.
+    const failLong = (n: number) => [0, 1, 3, 5].includes(n % 7);
+    const child = withTopics({ "2-8": noCarry, "2-9": oneCarry, "2-10": failLong }, knows(0));
+    const checked = take(child);
+    const addingIds = checked.asked.filter(({ topicId }) => topicId === "2-10").map(({ question }) => question.id);
+    expect(addingIds).toHaveLength(14);
+    expect(new Set(addingIds).size).toBe(14);
+    expect(checked.outcome).toMatchObject({ start: { levelId: "L2", topicId: expected }, workingLevel: "L2", cutStep: null });
+    expect(checked.outcome.answers.some(({ levelId }) => levelId === "L3")).toBe(true);
+    expect(topicOf(checked.outcome, "2-10")).toMatchObject({ state: "not-passed" });
+    expect(take(child, rules, true)).toEqual(checked);
+  });
+
+  it("keeps Level 3 if the second check cannot start and uses 2-10 if either localization check is capped", () => {
+    const child = withTopics({ "2-8": false, "2-9": false, "2-10": false }, knows(0));
+    const full = take(child);
+    const first = full.asked.findIndex(({ topicId }) => topicId === "2-10");
+    for (const [cap, expected, checks] of [[first + 1, "3-1", 2], [first + 4, "2-10", 4], [first + 6, "2-10", 4]] as const) {
+      const checked = take(child, { ...rules, safetyNetQuestions: cap });
+      expect(timesAsked(checked.asked, "2-10")).toBe(checks);
+      expect(checked.outcome).toMatchObject({ start: { topicId: expected }, cutStep: 3 });
+    }
+  });
+});

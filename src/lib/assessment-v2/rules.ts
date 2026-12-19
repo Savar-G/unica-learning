@@ -75,5 +75,8 @@ export function validateRules(rules: unknown): asserts rules is PlacementRules {
   if (line !== undefined && (!record(line) || !whole(line.level, 1) || !LINE_CROSSINGS.some((one) => one === line.crossing))) {
     throw new Error("Rule lowerLine needs a level and a known crossing.");
   }
+  if (rules.level2AddingGap !== undefined && rules.level2AddingGap !== "e2") {
+    throw new Error("Rule level2AddingGap needs a known version.");
+  }
   validateCheck(rules.topicCheck);
 }

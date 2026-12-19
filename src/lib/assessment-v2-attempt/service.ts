@@ -56,11 +56,13 @@ export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store
   if (!read.ok) return refuse("bank_unavailable", read.problems.join(" "));
   const lowerLine = liveLevels.lower === 2 ? { level: 3, crossing: "topic-check" } as const : undefined;
   const lineVersion = lowerLine ? `/line-${lowerLine.level}-${lowerLine.crossing}` : "";
+  const e2 = lowerLine && level2AddingRule(read);
   const rules = {
     ...DEFAULT_PLACEMENT_RULES,
-    version: DEFAULT_PLACEMENT_RULES.version + lineVersion + levelVersionSuffix(liveLevels),
+    version: DEFAULT_PLACEMENT_RULES.version + lineVersion + (e2 ? "/e2" : "") + levelVersionSuffix(liveLevels),
     liveLevels,
     ...(lowerLine && { lowerLine }),
+    ...(e2 && { level2AddingGap: e2 }),
   };
   const seed = deps.newSeed();
   const token = deps.newToken();
@@ -72,6 +74,23 @@ export async function prepareAttempt(grade: number, deps: Omit<StartDeps, "store
   const step = next(start({ grade, ladder: read.ladder, rules, seed }));
   if (step === "finished") return refuse("bank_unavailable", "The ladder has no question to ask.");
   return { ok: true, attempt, token, question: publicQuestion(step, read) };
+}
+
+function level2AddingRule(read: LadderInput): "e2" | undefined {
+  const approved = process.env.ASSESSMENT_V2_LEVEL_2_E2_SNAPSHOT;
+  const pin = read.versions.find(({ levelName }) => levelName === "2");
+  if (!approved || !pin || pin.version === 1) return;
+  const [two, three] = read.ladder;
+  const topics = two?.groups.flatMap(({ topics }) => topics) ?? [];
+  const usable = (id: string, expected: number) => {
+    const topic = topics.find((topic) => topic.tested && topic.id === id);
+    return topic?.questions.length === expected && new Set(topic.questions.map(({ id }) => id)).size === expected
+      && new Set(topic.questions.map(({ prompt }) => prompt)).size === expected;
+  };
+  if (pin.version === 2 && pin.snapshotName === "level-2-v2" && approved === `${pin.snapshotId}:${pin.contentHash}`
+    && three?.groups[0]?.topics[0]?.id === "3-1"
+    && usable("2-8", 12) && usable("2-9", 12) && usable("2-10", 16)) return "e2";
+  monitorProduct("assessment.level_2_e2_pin_mismatch");
 }
 
 export async function startAnonymousAttempt(input: { grade: unknown } & StartDeps): Promise<AttemptV2Outcome<StartedV2>> {

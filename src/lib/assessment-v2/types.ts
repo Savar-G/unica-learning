@@ -47,6 +47,7 @@ export interface LowerLine {
 export interface PlacementRules {
   version: string;
   lowerLine?: LowerLine;
+  level2AddingGap?: "e2";
   liveLevels?: PlacementLevelRange;
   startOffset: number;
   probeKeyTopics: number;
