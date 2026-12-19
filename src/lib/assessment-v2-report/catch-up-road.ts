@@ -1,8 +1,9 @@
 import { PAGES_PER_TOPIC } from "@/lib/reference-level-prep/types";
 import { DEFAULT_DAYS, WORKBOOK_1_PACES } from "@/lib/workbook-v2/assemble/level-config";
+import { dayLengths } from "@/lib/workbook-v2/assemble/plan-book";
 import { levelNumber, topicCodeParts } from "@/lib/workbook-v2-bank/level-names";
 import type { PathRow, ReportPath } from "./path";
-import type { ReportStart } from "./workbook-plan";
+import type { ReportStart, Workbook1Plan } from "./workbook-plan";
 
 const summaries: Readonly<Record<string, string>> = {
   "3": "Times tables, multiplying by one digit, and dividing with remainders",
@@ -29,7 +30,7 @@ interface GradeStretch extends PathRow {
   lastBook: number;
 }
 
-export function catchUpRoad(path: ReportPath, schoolGrade: number, workbookStart: ReportStart | null) {
+export function catchUpRoad(path: ReportPath, schoolGrade: number, workbookStart: ReportStart | null, plan: Pick<Workbook1Plan, "books"> | null = null) {
   const rows = path.towardGoal;
   const first = rows[0];
   const startGrade = first && levelNumber(first.levelName);
@@ -62,14 +63,19 @@ export function catchUpRoad(path: ReportPath, schoolGrade: number, workbookStart
 
   const pace = WORKBOOK_1_PACES.find(({ names }) => names.includes(first.levelName))?.config;
   if (!pace) return null;
-  const pages = pace.pagesPerDay * (pace.days ?? DEFAULT_DAYS);
+  const nominalDays = pace.days ?? DEFAULT_DAYS;
+  const scheduledDays = plan?.books.flatMap(({ sheets }) => dayLengths(sheets.map(({ startsDay }) => startsDay === true))) ?? [];
+  const days = scheduledDays.length || nominalDays;
+  const pagesPerDay = days < nominalDays ? 2 * Math.max(...scheduledDays) : pace.pagesPerDay;
+  const pages = pace.pagesPerDay * nominalDays;
   const workbookTopics = first.topics.slice(0, Math.ceil(pages / PAGES_PER_TOPIC));
   return {
     grades,
     lastBook: books,
     workbook: {
-      pagesPerDay: pace.pagesPerDay,
-      minutesPerDay: pace.pagesPerDay * pace.minutesPerPage,
+      days,
+      pagesPerDay,
+      minutesPerDay: pagesPerDay * pace.minutesPerPage,
       topics: workbookTopics.map((topic, index) => ({ ...topic, begins: (index + 1) * PAGES_PER_TOPIC > pages })),
     },
   };
