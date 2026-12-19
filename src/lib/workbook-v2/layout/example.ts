@@ -37,6 +37,12 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
   return null;
 }
 
+export function fixedWorkedExample(sheet: SnapshotSheet, side: Side): Worked | null {
+  const face = sheet[side];
+  return sheet.topic.code.startsWith("8-") && face.template.sides[side].example && !face.authoredExample
+    ? workedExample(sheet, side) : null;
+}
+
 const E = PRINT_RULES.example;
 const size = (role: TypeRoleName) => TYPE_ROLES[role].size;
 const text = (rect: Rect, value: string, role: TypeRoleName, align: "left" | "center" | "right"): Ink => ({ kind: "text", rect, role, text: value, align });

@@ -19,12 +19,17 @@ export function frame(side: Side): PageFrame {
 
 export const onBaseline = (x: number, baseline: number, w: number, h: number, size: number): Rect => rect(x, baseline - 0.355 * size - h / 2, w, h);
 
-export function headingTexts(heading: Rect, code: string, timeLog: boolean): { code: Rect; title: Rect } {
+export function headingTexts(heading: Rect, code: string, timeLog: boolean, topicTitle = ""): { code: Rect; title: Rect } {
   const { baseline, title } = HEADING;
   const codeSize = TYPE_ROLES[PRINTED_ROLES.unitCode].size;
   const codeWidth = [...code].length * 0.6 * codeSize;
-  const titleLeft = heading.x + Math.max(title.from, codeWidth + title.gap);
-  const end = timeLog ? TIME_FIELD.rect.x - PRINT_RULES.frame.gap : heading.x + heading.w;
+  const normalLeft = heading.x + Math.max(title.from, codeWidth + title.gap);
+  const normalEnd = TIME_FIELD.rect.x - PRINT_RULES.frame.gap;
+  const tight = timeLog && topicTitle.length > PRINT_RULES.maxTitleCharacters &&
+    bestDayTitleSplit(topicTitle, normalEnd - normalLeft) === null;
+  const tightGap = 2;
+  const titleLeft = tight ? heading.x + Math.max(title.from, codeWidth + 1 + tightGap) : normalLeft;
+  const end = timeLog ? (tight ? TIME_FIELD.rect.x - tightGap : normalEnd) : heading.x + heading.w;
   return {
     code: onBaseline(heading.x, baseline, codeWidth + 1, HEADING.text, codeSize),
     title: onBaseline(titleLeft, baseline, end - titleLeft, HEADING.text, TYPE_ROLES[PRINTED_ROLES.heading].size),

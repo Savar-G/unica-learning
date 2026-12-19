@@ -7,7 +7,9 @@ it.each([
   ["supply bin", "In the supply bin", "small hooks", "large hooks", 9, 57, 3, 8],
 ] as const)("prints and reads the location of the %s", (setting, opening, first, second, count, total, firstWeight, secondWeight) => {
   const story = { setting, first, second, count, total, firstWeight, secondWeight };
-  const { prompt, rows } = wordCountAndTotal.face(story);
+  const face = wordCountAndTotal.face(story);
+  if (face.kind !== "fields") throw new Error("A count and weight story needs two answer fields.");
+  const { prompt, rows } = face;
   const labels = rows.map(row => row.label + "□");
   const expected = { question: story, answer: wordCountAndTotal.answer(story) };
   expect(prompt.startsWith(`${opening}, ${count} items weigh ${total} g altogether.`)).toBe(true);
