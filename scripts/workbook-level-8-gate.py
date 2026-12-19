@@ -374,7 +374,7 @@ EQUATION_AND_STORY_STEPS = {
     193: ("relative expression", None), 194: ("relative expression", "one unknown"),
     195: ("sum and difference", None), 196: ("sum and difference", "relative expression"),
     197: ("transfer", None), 198: ("transfer", "sum and difference"),
-    199: ("one unknown", None), 200: ("share with leftovers", "one unknown"),
+    199: ("one unknown", None, "share with leftovers"), 200: ("share with leftovers", "one unknown"),
     201: ("count and weight", None), 202: ("count and weight", "count and weight"),
     203: ("mixture weights", None), 204: ("mixture weights", "count and weight"),
     205: ("sum and difference", None), 206: ("sum and difference", "mixture weights"),
@@ -538,15 +538,128 @@ def equation_and_story_method(item):
     return None
 
 
+def bridge_row(page):
+    """The final row of a step that bridges to the next step's method shown by the side's own fixed Solution."""
+    step = EQUATION_AND_STORY_STEPS.get(page["page"], ())
+    items = page.get("items", [])
+    if len(step) < 3 or len(items) < 2 or equation_and_story_method(items[-1]) != step[2] or not page.get("fixedSolution"):
+        return None
+    shown = {equation_and_story_method(problem) for problem in solution_problems(page)}
+    return items[-1] if step[2] in shown else None
+
+
 def equation_story_ladder_issue(page):
-    practice, review = EQUATION_AND_STORY_STEPS[page["page"]]
+    practice, review, *bridge = EQUATION_AND_STORY_STEPS[page["page"]]
     actual = [equation_and_story_method(item) for item in page["items"]]
     if review is not None:
         if not actual or actual[0] != review:
             return "The earlier skill must be the first question."
         actual = actual[1:]
+    if bridge and len(actual) > 1 and actual[-1] == bridge[0]:
+        if not bridge_row(page):
+            return f"A final {bridge[0]} row bridges only to a fixed Solution of that method on the same side."
+        actual = actual[:-1]
     if not actual or any(method != practice for method in actual):
         return f"Use the prescribed {practice} method on every practice row."
+    return None
+
+
+NAMED_UNKNOWN = "Let x be "
+WORKED_EQUATION = re.compile(r"^[0-9x+\-−×÷/(). =,so]+$")
+
+
+def written_value(text, x):
+    """Evaluate one written side in x (numbers, x, + − × ÷ /, brackets, a number before x or a bracket), or None."""
+    tokens = re.findall(r"\d+|[x+\-*/()]", text.replace("−", "-").replace("×", "*").replace("÷", "/").replace(" ", ""))
+    if "".join(tokens) != text.replace("−", "-").replace("×", "*").replace("÷", "/").replace(" ", "") or not tokens:
+        return None
+    at = 0
+
+    def factor():
+        nonlocal at
+        token = tokens[at] if at < len(tokens) else None
+        at += 1
+        if token == "-":
+            return -factor()
+        if token == "(":
+            value = total()
+            if at >= len(tokens) or tokens[at] != ")":
+                raise ValueError("unclosed bracket")
+            at += 1
+            return value
+        if token == "x":
+            return x
+        if token is not None and token.isdigit():
+            number = Fraction(int(token))
+            return number * factor() if at < len(tokens) and tokens[at] in ("x", "(") else number
+        raise ValueError("unexpected token")
+
+    def product():
+        nonlocal at
+        value = factor()
+        while at < len(tokens) and tokens[at] in ("*", "/"):
+            operator = tokens[at]
+            at += 1
+            value = value * factor() if operator == "*" else value / factor()
+        return value
+
+    def total():
+        nonlocal at
+        value = product()
+        while at < len(tokens) and tokens[at] in ("+", "-"):
+            operator = tokens[at]
+            at += 1
+            value = value + product() if operator == "+" else value - product()
+        return value
+
+    try:
+        value = total()
+    except (ValueError, ZeroDivisionError):
+        return None
+    return value if at == len(tokens) else None
+
+
+def story_solution_issue(page):
+    """A story Solution names x with the story's unit and writes one true equation from its givens, ending with x."""
+    problems = [problem for problem in solution_problems(page) if problem.get("shape") == "story"]
+    if not problems:
+        return None
+    lines = page.get("solution", [])
+    problem = problems[0]
+    answer = (problem.get("answer") or [{}])[0]
+    try:
+        x = Fraction(answer.get("value", ""))
+    except (ValueError, ZeroDivisionError):
+        return "The story Solution has no numeric answer."
+    unit = answer.get("unit", "")
+    start = next((i for i, line in enumerate(lines) if line.startswith(NAMED_UNKNOWN)), None)
+    if start is None:
+        return "The story Solution must name the unknown with 'Let x be ...'."
+    named, rest = lines[start], lines[start + 1:]
+    while rest and not WORKED_EQUATION.fullmatch(rest[0]):
+        named, rest = f"{named} {rest[0]}", rest[1:]
+    stems = {unit, unit.rstrip("s"), unit[:-2] if unit.endswith("es") else unit}
+    if not unit or not any(re.search(rf"\b{re.escape(stem)}", named) for stem in stems if stem):
+        return f"The unknown must be a number of {unit or 'the answer unit'}."
+    if not rest or rest[-1] != f"{answer.get('value')} {unit}":
+        return "The story Solution must end with the answer and its unit."
+    equations = [sides.split(" = ") for line in rest[:-1] for sides in re.split(r", (?:so )?", line)]
+    if not equations or any(len(sides) < 2 or not WORKED_EQUATION.fullmatch(" = ".join(sides)) for sides in equations):
+        return "Every worked line after the unknown must be an equation."
+    for sides in equations:
+        values = [written_value(side, x) for side in sides]
+        if None in values or len(set(values)) != 1:
+            return f"'{' = '.join(sides)}' is not true when x = {answer.get('value')}."
+    first = equations[0]
+    if "x" not in "".join(first) or len({written_value(side, x + 1) for side in first}) == 1:
+        return "The first equation must be an equation in x that only the answer solves."
+    givens = {str(slot["value"]) for slot in (problem.get("question") or {}).get("slots", [])}
+    written = set(re.findall(r"\d+", " = ".join(first)))
+    if not givens <= written:
+        return f"The first equation must use the story's givens {sorted(givens, key=int)}."
+    last = equations[-1]
+    if len(last) != 2 or last[0].strip() != "x" or written_value(last[1], x) != x or "x" in last[1]:
+        return "The worked equation must end with x = the answer."
     return None
 
 
@@ -2445,7 +2558,8 @@ def progression_issue(page, by_face, ladder_pages):
     front = number if number % 2 else number - 1
     if page["side"] == "back" and fixed_solution(page):
         return "The back practises without a worked panel.", None
-    current = [(page, item) for item in step_rows(page)[1]]
+    bridge = bridge_row(page) if family == "story-equation" else None
+    current = [(page, item) for item in step_rows(page)[1] if item is not bridge]
     earlier_front = front - 2
     earlier_page = by_face.get((region, number - 1)) if page["side"] == "back" else None
     if earlier_page and family in ("early", "story-equation") and ladder_step(number - 1) != (family, method):
@@ -2656,6 +2770,10 @@ def report_for(atlas, approvals, ladder, evidence):
             finding("R2", page, "system story ladder method", [item["prompt"] for item in items], metadata.get("step") if metadata else None,
                     relational_issue)
         coverage_issue, coverage_sources = solution_coverage_issue(page, by_face)
+        story_worked_issue = story_solution_issue(page) if fixed_solution(page) else None
+        if story_worked_issue:
+            finding("R2", page, "worked equation in a named unknown", solution, "Let x be ..., one true equation from the givens, x = answer, answer with unit",
+                    story_worked_issue)
         if coverage_issue:
             finding("R2", page, "fixed Solution for each procedure", [item["prompt"] for item in items],
                     "A fixed Solution where the procedure first appears", coverage_issue)
@@ -2669,7 +2787,9 @@ def report_for(atlas, approvals, ladder, evidence):
             if climb_issue:
                 finding("R3", page, "ladder progression", [item["prompt"] for item in items], metadata.get("step"), climb_issue)
             else:
-                climb_rows.append({"region": region, "page": number, "topic": topic, "step": metadata.get("step"), **climb_proof})
+                bridged = bridge_row(page) if number in EQUATION_AND_STORY_STEPS else None
+                climb_rows.append({"region": region, "page": number, "topic": topic, "step": metadata.get("step"), **climb_proof,
+                                   **({"bridgeToSolution": equation_and_story_method(bridged)} if bridged else {})})
             if page["side"] == "back" and len(items) > 1:
                 exceptions.append({"region": region, "page": number, "topic": topic, "question": items[0]["number"],
                                    "row": items[0].get("rowId"), "allowance": "earlier review row at the top of a back"})
@@ -2921,7 +3041,8 @@ def report_for(atlas, approvals, ladder, evidence):
                     if (rule == "R2" and number in (281, 282) and region in square_sheet_checks and
                             not any(issue[0] == "R2" for issue in square_sheet_checks[region])):
                         continue
-                    if rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and not coverage_issue and not teaching_issue:
+                    if (rule == "R2" and requirement == "everyNewSkillHasFixedSolution" and not coverage_issue and not teaching_issue
+                            and not story_worked_issue):
                         continue
                     if rule == "R3" and requirement == "ladderClimbAndExplicitExceptions" and metadata and metadata["sheet"] >= 3 and not climb_issue:
                         continue

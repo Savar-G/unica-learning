@@ -33,6 +33,8 @@ The first two sheets of a topic stay within the size of its fixed Solution, then
 
 Every question names the written procedures it needs from its own content, not its page number. Each procedure must appear in a fixed Solution on its sheet's front or an earlier front of the level. A fixed Solution must show a procedure that its practice uses. From sheet 3, each side must climb from the previous step of its topic. The step adds a new form, makes a form appear on every row, removes a guide, adds a procedure, or combines at least two earlier steps. A repeated or small-number step must use larger values. Backs practise without a worked panel. Each earlier review row at the top of a back is listed as an explicit exception. Page 170 presents a single comparison with separate answer fields for both systems.
 
+A one-unknown story Solution names x with the answer's unit. It writes one equation that uses the story's givens and is true only for the answer, solves it to x = answer, and ends with the answer and its unit. The check applies to every story Solution, not to listed pages. Page 199 may end with one sharing question after its price questions because its fixed Solution teaches sharing with a leftover and a shortage.
+
 Pages 281 and 282 each have three scored square-of-a-sum questions. Page 281 shows the fixed small-coefficient Solution. Page 282 starts with the short recall and has no worked panel. Treat a change of letters or the order of the terms as the same square across the two faces. The Level 8 page pace and marking threshold still apply.
 
 ```sh

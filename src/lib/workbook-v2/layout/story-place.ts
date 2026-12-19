@@ -12,6 +12,7 @@ const LABEL_SIZE = TYPE_ROLES[PRINTED_ROLES.number].size;
 export const POLYNOMIAL_STORY_TEMPLATE = "polynomial-stories-1x2";
 export const POLYNOMIAL_STORY_EXAMPLE = "example-book-polynomial-stories-1x2";
 export const STORY_EXAMPLE = "example-book-stories-1x2";
+export const STORY_EXAMPLE_THREE_ROWS = "example-book-stories-1x3";
 export const POLYNOMIAL_TRIPLE_STORY_EXAMPLE = "example-book-polynomial-stories-1x3";
 export const POLYNOMIAL_TRIPLE_STORY_TEMPLATE = "book-polynomial-stories-1x3";
 export const FRACTION_STORY_TEMPLATE = "fraction-stories-1x3";
@@ -20,7 +21,7 @@ export const BOOK_STORY_TEMPLATE = "book-stories-1x3";
 export const BOOK_FRACTION_STORY_TEMPLATE = "book-fraction-stories-1x3";
 export const isFractionStoryTemplate = (id: string) => id === FRACTION_STORY_TEMPLATE || id === BOOK_FRACTION_STORY_TEMPLATE;
 export const isFullStoryExample = (id: string) =>
-  id === POLYNOMIAL_STORY_EXAMPLE || id === STORY_EXAMPLE || id === POLYNOMIAL_TRIPLE_STORY_EXAMPLE;
+  id === POLYNOMIAL_STORY_EXAMPLE || id === STORY_EXAMPLE || id === POLYNOMIAL_TRIPLE_STORY_EXAMPLE || id === STORY_EXAMPLE_THREE_ROWS;
 export const isCompactStoryTemplate = (id: string) =>
   id.startsWith("book-") || id === EXAMPLE_WORKING_STORIES || isFullStoryExample(id);
 export const COMPACT_STORY_FLOW = 54;
@@ -47,6 +48,7 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
   const compact = isCompactStoryTemplate(id);
   const { w: standardWidth, h: standardHeight, reach: clearRight } = fraction ? FRACTION_STORY_BOX : STORY.answer;
   const h = id === POLYNOMIAL_TRIPLE_STORY_EXAMPLE ? PRINT_RULES.answer.minHeight : standardHeight;
+  const lift = id === STORY_EXAMPLE_THREE_ROWS ? standardHeight - PRINT_RULES.answer.minHeight : 0;
   const wideUnit = id === NARROW_ANSWER_STORY_TEMPLATE;
   const w = polynomial ? 24 * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra :
     polynomialTriple ? 10 * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra :
@@ -64,7 +66,7 @@ export function storiesTemplate(id: string): PageTemplate<StoryPlace> {
     const { answer: A } = STORY;
     const answerX = polynomialTriple ? x + CONTENT_WIDTH - w - clearRight - 4 : x + A.x;
     const answer = polynomial ? rect(x + CONTENT_WIDTH - w - 24, y + pitch - h - 12, w, h)
-      : rect(answerX, flow.y + A.top, w, h);
+      : rect(answerX, flow.y + A.top - lift, w, h);
     const clear = PRINT_RULES.reach;
     const reach = rect(answer.x - clear.left, answer.y - A.above, w + clear.left + clearRight, h + A.above + (compact ? 3.5 : clear.bottom));
     const workTop = flow.y + flow.h + STORY.gap;

@@ -650,6 +650,50 @@ class RulingTests(unittest.TestCase):
         faces[("CA", 207)] = face(207, [transfer(42, "a")])
         self.assertIn("larger values", gate.progression_issue(faces[("CA", 207)], faces, ladder)[0])
 
+    def test_story_solutions_need_a_named_unknown_and_a_matching_equation(self):
+        def face(number, lines, slots, value, unit):
+            problem = item("A story.", value, "story", "quantity", "story")
+            problem["answer"][0]["unit"] = unit
+            problem["question"] = {"slots": [{"name": name, "value": given} for name, given in slots]}
+            return {"page": number, "fixedSolution": True, "solution": ["Solution", "A story.", *lines], "solutionProblems": [problem]}
+        beads = [("count", 12), ("groups", 2)]
+        worked = ["Let x be the number of beads in one tray.", "2x = 12", "x = 6", "6 beads"]
+        self.assertIsNone(gate.story_solution_issue(face(191, worked, beads, "6", "beads")))
+        self.assertIn("name the unknown", gate.story_solution_issue(face(191, ["12 ÷ 2 = 6", "6 beads"], beads, "6", "beads")))
+        for lines, problem in (
+            (["Let x be the number of beads in one tray.", "3x = 12", "x = 6", "6 beads"], "not true"),
+            (["Let x be the number of beads in one tray.", "x + x = 12", "x = 6", "6 beads"], "givens"),
+            (["Let x be the number of beads in one tray.", "x = 6", "6 beads"], "givens"),
+            (["Let x be the number of beads in one tray.", "2x = 12", "6 beads"], "end with x"),
+            (["Let x be the number of trays.", "2x = 12", "x = 6", "6 beads"], "number of beads"),
+            (["Let x be the number of beads in one tray.", "2x = 12", "x = 6", "6"], "answer and its unit"),
+            (["Let x be the number of beads in one tray.", "12 ÷ 2 = 6", "x = 6", "6 beads"], "equation in x"),
+        ):
+            for number in (191, 195, 401):
+                self.assertIn(problem, gate.story_solution_issue(face(number, lines, beads, "6", "beads")))
+        sharing = face(199, ["Let x be the number of players. Add the 6 left over and subtract the 2 short.",
+                             "3x + 6 = 5x − 2", "6 + 2 = 5x − 3x, so 2x = 8", "x = 4", "4 players"],
+                       [("small", 3), ("extra", 6), ("large", 5), ("short", 2)], "4", "players")
+        self.assertIsNone(gate.story_solution_issue(sharing))
+        sharing["solution"][3] = "3x + 6 = 5x + 2"
+        self.assertIn("not true", gate.story_solution_issue(sharing))
+
+    def test_one_unknown_front_may_bridge_to_sharing_only_after_its_solution(self):
+        def story(names):
+            question = item("A story.", "4", "story", "quantity", "story")
+            question["question"] = {"slots": [{"name": name, "value": 1} for name in names]}
+            return question
+        price, sharing = story(("total", "base", "groups")), story(("small", "large", "extra", "short"))
+        page = {"page": 199, "fixedSolution": True, "items": [price, price, sharing], "solutionProblems": [sharing]}
+        self.assertIsNone(gate.equation_story_ladder_issue(page))
+        self.assertIn("bridges only", gate.equation_story_ladder_issue({**page, "solutionProblems": [price]}))
+        self.assertIn("one unknown method", gate.equation_story_ladder_issue({**page, "items": [price, sharing, price]}))
+        self.assertIn("one unknown method", gate.equation_story_ladder_issue({**page, "items": [sharing, sharing, sharing]}))
+        self.assertIs(gate.bridge_row(page), sharing)
+        self.assertIsNone(gate.bridge_row({**page, "page": 197}))
+        difference = story(("total", "gap"))
+        self.assertIn("sum and difference method", gate.equation_story_ladder_issue({**page, "page": 195, "items": [difference, difference, sharing]}))
+
     def test_face_rules_flag_negative_controls(self):
         a = item("1/2 + 9")
         b = item("0.50 + 4")

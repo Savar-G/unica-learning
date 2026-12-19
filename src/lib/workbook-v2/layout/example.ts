@@ -32,7 +32,7 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
       const box = sheet[side].template.sides[side].example;
       const compactQuestion = exampleRow && box && face.kind === "equation" &&
         roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) > box.w - 2 * E.step.left;
-      const steps = exampleRow ? row.shape.workedSteps?.(question) ?? row.shape.steps(question) : row.shape.steps(question);
+      const steps = exampleRow ? row.shape.workedSteps?.(question, row.limits) ?? row.shape.steps(question) : row.shape.steps(question);
       const worked = { face, answer, steps, question,
         ...(compactQuestion && { compactQuestion: true as const }) };
       if (box && !questionFits(box, worked)) continue;
@@ -195,6 +195,7 @@ const questionLine = (face: Face, answer: Answer) => questionText(face, answer).
   .replaceAll("−", "-").replaceAll("⁄", "/");
 
 const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
+const NAMED_UNKNOWN = "Let x be ";
 
 function wrapExampleText(value: string, width: number): string[] {
   const rows: string[] = [];
@@ -252,6 +253,7 @@ function storyExampleInk(box: Rect, face: StoryFace, answer: Answer, steps: read
   const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
   const room = capacity - prompt.length - result.length;
   if (room < 1 || working.length === 0) return null;
+  if (working[0].startsWith(NAMED_UNKNOWN) && working.length > room) return null;
   const lines = [...prompt, ...firstAndLast(working, room), ...result];
   if (lines.some(line => roleTextWidth(line, ROLE.exampleStep) > width)) return null;
   return lines.map((line, i) => text(
