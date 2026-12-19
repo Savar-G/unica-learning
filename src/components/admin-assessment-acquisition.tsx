@@ -19,7 +19,7 @@ export function AssessmentAcquisition({ rows, demo }: { rows: AcquisitionRows | 
     <section className="adm-acquisition" aria-labelledby="assessment-sources">
       <SectionHead id="assessment-sources" title="Free assessment sources" line="Last 60 days · One count per assessment" />
       {demo && <p><strong>Sample counts for review only.</strong></p>}
-      <p>Only starts with analytics consent are included. A link tag can travel with a shared link. A referrer identifies the site that sent the visit.</p>
+      <p>Counts include only steps recorded with analytics consent. A failed recording can leave out a step or an entire assessment. A link tag can travel with a shared link. A referrer identifies the site that sent the visit.</p>
       {rows === null ? <p role="status">Assessment counts are unavailable.</p>
         : !rows.length ? <p>No consented assessments in this period.</p>
         : <div className="adm-scroll" role="region" aria-label="Assessment outcomes by first source" tabIndex={0}>
@@ -37,7 +37,7 @@ export function AssessmentAcquisition({ rows, demo }: { rows: AcquisitionRows | 
             ))}</tbody>
           </table>
         </div>}
-      <p>Unsaved tests drop out when deleted after seven days. Opens count the first report request within seven days of completion. Subscriptions include free trials. Check paid invoices for revenue.</p>
+      <p>Unsaved tests drop out when deleted after seven days. Opens count the first recorded report visit within seven days of completion. Subscriptions appear after a consented account visit and include free trials. Check paid invoices for revenue.</p>
     </section>
   );
 }

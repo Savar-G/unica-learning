@@ -1,4 +1,5 @@
 import "server-only";
+import { observeAssessmentOutcome } from "@/lib/assessment-acquisition-server";
 import type { AssessmentSource } from "@/lib/assessment-acquisition";
 import { after } from "next/server";
 import { randomInt, randomUUID } from "node:crypto";
@@ -25,7 +26,7 @@ import { generateAttemptToken } from "./token";
 import type { OnCompleted, ReportDamagedFacts } from "./service";
 import type { AssessmentV2Store } from "./types";
 
-export interface AssessmentV2ServerDeps { capture?: (id: string, source: AssessmentSource) => Promise<void>; store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
+export interface AssessmentV2ServerDeps { onFinish: (request: Request, id: string) => void; capture?: (id: string, source: AssessmentSource) => Promise<void>; store: AssessmentV2Store; bankStore: BankStore; now: () => number; newSeed: () => number; newToken: () => string; reportDamagedFacts: ReportDamagedFacts; start: AttemptStartDeps; onCompleted?: OnCompleted }
 
 const reportDamagedFacts: ReportDamagedFacts = (attemptId) => {
   Sentry.captureMessage("assessment_v2.facts_damaged", { level: "error", fingerprint: ["assessment_v2", "facts_damaged"], tags: { attempt_id: attemptId } });
@@ -52,6 +53,7 @@ export function assessmentV2ServerDeps(): AssessmentV2ServerDeps | null {
   if (!db) return null;
   return {
     store: supabaseAssessmentV2Store(db),
+    onFinish: (request, attempt) => observeAssessmentOutcome(request, { event: "finish", attempt }),
     async capture(id, source) {
       after(async () => {
         try {
@@ -120,6 +122,7 @@ export function claimV2ServerDeps(origin: string): ClaimDeps | null {
     now: Date.now,
     start: { store: workbookStartStore(db), attempts, isRushed: rushDuringReportRollout(db) },
     savePhone: async (parentId, phone) => (await import("@/lib/parent-phone-server")).storeParentPhone(db, parentId, phone),
+    onSave: (request, attempt, parent) => observeAssessmentOutcome(request, { event: "save", attempt, parent }),
     onClaim(owner, reportOnly, saved) {
       const reportV2 = process.env.REPORT_V2_ENABLED === "on";
       if (!reportV2 && !saved) return;

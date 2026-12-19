@@ -7,8 +7,10 @@ export function recordActivity(event: ActivityEvent, page: ActivityPage, child: 
   const off = subscribeConsent(() => { if (getConsent() !== "granted") controller.abort(); });
   try {
     syncActivityCookie("granted");
+    const headers = new Headers({ "Content-Type": "application/json" });
+    if (event === "page_visit") headers.set("x-assessment-consent", "granted");
     void fetch("/api/account/activity", { method: "POST", credentials: "same-origin", signal: controller.signal,
-      headers: { "Content-Type": "application/json" }, body: JSON.stringify({ event, page, child, book, request: crypto.randomUUID() }) })
+      headers, body: JSON.stringify({ event, page, child, book, request: crypto.randomUUID() }) })
       .catch(() => {}).finally(off);
   } catch { off(); }
 }

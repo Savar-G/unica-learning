@@ -2,7 +2,7 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { setConsent } from "./consent";
 import { captureAssessmentSource, assessmentSourceHeader, readAssessmentSource } from "./assessment-acquisition";
-import { startAttempt } from "./assessment-v2-attempt/test-client";
+import { startAttempt, submitAnswer } from "./assessment-v2-attempt/test-client";
 import { isAdVisit } from "./visit-source";
 
 afterEach(() => {
@@ -73,4 +73,18 @@ it("sends a consented source on the start request and keeps the body grade-only"
   }
   expect(new Headers(send.mock.calls[0][1]?.headers).get("x-assessment-source")).toBe("chatgpt:tag:assessment");
   expect(new Headers(send.mock.calls[1][1]?.headers).has("x-assessment-source")).toBe(false);
+});
+
+it("withholds consent on later answers when a stale cookie survives rejection", async () => {
+  const send = vi.spyOn(globalThis, "fetch").mockImplementation(async () => Response.json({}, { status: 400 }));
+  const answer = () => submitAnswer({ attemptId: "a", token: "t" }, {
+    questionId: "q1", boxes: ["1"], timeMs: 300, awayCount: 0, awayMs: 0,
+  });
+  setConsent("granted");
+  await answer();
+  setConsent("denied");
+  document.cookie = "unica_activity_consent=granted; Path=/";
+  await answer();
+  expect(new Headers(send.mock.calls[0][1]?.headers).get("x-assessment-consent")).toBe("granted");
+  expect(new Headers(send.mock.calls[1][1]?.headers).has("x-assessment-consent")).toBe(false);
 });

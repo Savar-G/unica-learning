@@ -11,12 +11,16 @@ import type { AttemptV2Outcome, AttemptV2View } from "./types";
 import { finishedTestOf, type ResumeOpening } from "./test-client";
 
 export type V2Gate = () => Promise<AssessmentV2Access>;
-export type V2Deps = () => (StartDeps & { capture?: (id: string, source: AssessmentSource) => Promise<void> }) | null;
+export type V2Deps = () => (StartDeps & {
+  capture?: (id: string, source: AssessmentSource) => Promise<void>;
+  onFinish?: (request: Request, id: string) => void;
+}) | null;
 
 const unavailable = () => v2Json({ error: "store_failed", message: "The test cannot be saved right now." }, 503);
-async function attemptReply(pending: Promise<AttemptV2Outcome<{ view: AttemptV2View }>>) {
+async function attemptReply(pending: Promise<AttemptV2Outcome<{ view: AttemptV2View }>>, onFinish?: () => void) {
   try {
     const result = await pending;
+    if (result.ok && result.view.status === "completed") onFinish?.();
     return result.ok ? v2Json(result.view) : v2Error(result);
   } catch (error) {
     if (!(error instanceof InvalidAttemptData)) throw error;
@@ -68,7 +72,10 @@ export async function submitAnswerRoute(request: Request, id: string, gate: V2Ga
   const d = deps();
   if (!d) return unavailable();
   const { questionId, boxes, timeMs, awayCount, awayMs } = body.value;
-  return attemptReply(submitAttemptAnswer({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, questionId, boxes, timeMs, awayCount, awayMs, ...d }));
+  return attemptReply(
+    submitAttemptAnswer({ attemptId: id, token: attemptTokenOf(request.headers), parentId: access.parentId, questionId, boxes, timeMs, awayCount, awayMs, ...d }),
+    () => d.onFinish?.(request, id),
+  );
 }
 
 export type ResumePage = { kind: "missing" } | { kind: "expired" } | ResumeOpening;

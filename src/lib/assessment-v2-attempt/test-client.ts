@@ -1,4 +1,4 @@
-import { assessmentSourceHeader } from "@/lib/assessment-acquisition";
+import { assessmentConsentHeaders, assessmentSourceHeader } from "@/lib/assessment-acquisition";
 import type { PlacementStatus } from "@/lib/assessment-v2";
 import type { ChildGoals } from "@/lib/child-goals";
 import type { V2PreviewInput } from "@/lib/assessment-v2-report/view";
@@ -80,7 +80,7 @@ export const readAttemptView = (ref: AttemptRef, cancel?: AbortSignal) => reques
 
 export interface AnswerBody { questionId: string; boxes: string[]; timeMs: number; awayCount: number; awayMs: number }
 
-export const submitAnswer = (ref: AttemptRef, body: AnswerBody) => request<AttemptV2View>(`${attemptUrl(ref.attemptId)}/answers`, { method: "POST", body, token: ref.token, isBody: forAttempt(ref) });
+export const submitAnswer = (ref: AttemptRef, body: AnswerBody) => request<AttemptV2View>(`${attemptUrl(ref.attemptId)}/answers`, { method: "POST", sourceHeaders: assessmentConsentHeaders(), body, token: ref.token, isBody: forAttempt(ref) });
 
 const isTime = (value: unknown) => typeof value === "number" && Number.isFinite(value) && value >= 0;
 const isFact = (fact: unknown) => {
@@ -136,7 +136,7 @@ export function saveReport(ref: AttemptRef, fields: ClaimFields, account: Report
   const { firstName, ...profile } = claimBodyOf(fields);
   const child = { firstName, createNewChild: true };
   return request<ClaimReply>(`${attemptUrl(ref.attemptId)}/claim`, {
-    method: "POST", token: ref.token,
+    method: "POST", sourceHeaders: assessmentConsentHeaders(), token: ref.token,
     isBody: (v): v is ClaimReply => isPlainObject(v) && v.attemptId === ref.attemptId && v.reportPath === reportPathOf(ref.attemptId)
       && isText(v.childId) && typeof v.alreadyClaimed === "boolean" && typeof v.reportOnly === "boolean",
     body: { ...profile, ...child, accountId: account.parentId, accountEmail: account.email, parentName: options.parentName, phone: fields.phone },

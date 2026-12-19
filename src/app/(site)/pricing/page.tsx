@@ -1,3 +1,4 @@
+import { workbookWaitlist } from "@/lib/assessment-start-copy";
 import Link from "next/link";
 import { DataTable, ResourcesShell, Section } from "@/components/article";
 import { StartLink, StartNote } from "@/components/start-link";
@@ -18,7 +19,7 @@ export default function PricingPage() {
           <Eyebrow>Pricing</Eyebrow>
           <h1>A personalized math learning program for CAD {cad(PLANS.one.price)} a month.</h1>
           <p className="res-lead">A personalized math learning program for {PLANS.one.note}. Delivery across Canada is included. Your first month is free.</p>
-          <p>The free assessment is available across Canada and the United States. The paid program is currently open to families on the British Columbia curriculum. Other curricula can join the workbook waitlist after the report.</p>
+          <p>The free assessment is available across Canada and the United States. The paid program is currently open to families on the British Columbia curriculum. {workbookWaitlist}</p>
         </header>
         <div className="res-body">
           <DataTable caption="Monthly family prices in Canadian dollars" columns={["Children", "Monthly price after the free first month"]} rows={[
@@ -41,7 +42,7 @@ export default function PricingPage() {
           <Section title="When you pay">
             <ol>
               <li>Take the <Link href="/math-assessment">free online math assessment</Link>. No card is needed.</li>
-              <li>Read the report. If your child follows the BC curriculum, choose a plan and add a card only if you want to continue. Other curricula receive a waitlist option with no card required.</li>
+              <li>Read the report. If your child follows the BC curriculum, choose a plan and add a card only if you want to continue. {workbookWaitlist}</li>
               <li>Your free first month starts when the first workbook arrives at your home. Nothing is charged when you add the card.</li>
               <li>On day {TRIAL_DAYS}, we charge the monthly price. Charges then repeat monthly until you cancel.</li>
             </ol>

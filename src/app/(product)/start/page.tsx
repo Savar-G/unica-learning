@@ -1,3 +1,4 @@
+import { workbookWaitlist } from "@/lib/assessment-start-copy";
 import Link from "next/link";
 import { headers } from "next/headers";
 import { redirect } from "next/navigation";
@@ -41,7 +42,7 @@ export default async function Start({ searchParams }: PageProps<"/start">) {
   ];
   return (
     <SupportPage label="Free math assessment" title="Start the free assessment." wide>
-      <p className="lead">The free math assessment is open to families across Canada and the United States. After the report, BC-curriculum families can choose a plan. Other curricula can join the workbook waitlist.</p>
+      <p className="lead">The free math assessment is open to families across Canada and the United States. After the report, BC-curriculum families can choose a plan. {workbookWaitlist}</p>
       <ol className="start-steps" aria-label="How it works">
         {steps.map((s, i) => (
           <li key={s.title}>

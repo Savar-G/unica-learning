@@ -1,11 +1,12 @@
+import { assessmentSteps, workbookWaitlist } from "@/lib/assessment-start-copy";
 import Link from "next/link";
 import { AssessmentCta, ResourcesShell, Section } from "@/components/article";
 import { Eyebrow } from "@/ds";
 import { pageMetadata } from "@/lib/metadata";
 import { pageJsonLd } from "@/lib/structured-data";
 
-const title = "Free online math assessment for Grades 3 to 12";
-const PAGE = { path: "/math-assessment", title, description: "Find your child's math level and gaps with a free online assessment for Grades 3 to 12 in Canada and the United States. No account to start. No card needed." };
+const title = "Free online math assessment and sample report";
+const PAGE = { path: "/math-assessment", title, description: "Find your child's math level and gaps with a free online assessment in Canada and the United States. Check grade availability. No card needed." };
 export const metadata = pageMetadata(PAGE);
 
 function MakeTen() {
@@ -42,16 +43,16 @@ export default function MathAssessmentPage() {
         <header className="res-head">
           <Eyebrow>Free math assessment</Eyebrow>
           <h1>Find your child&apos;s math level and gaps.</h1>
-          <p className="res-lead">See what your child knows and which skills to practise next. The online assessment and report are free for Grades 3 to 12 across Canada and the United States.</p>
+          <p className="res-lead">See what your child knows and which skills to practise next. The online assessment and report are free across Canada and the United States. Check the start page to see if your child&apos;s grade is open.</p>
           <p className="assessment-links"><Link href="/sample-report">Read a sample report</Link><a href="#example">Try a practice example</a></p>
         </header>
         <div className="res-body">
-          <AssessmentCta slug="assessment-guide">Start without an account. You don&apos;t need a card or a paid plan to get the report.</AssessmentCta>
+          <AssessmentCta slug="assessment-guide">You don&apos;t need a card or a paid plan to get the report.</AssessmentCta>
           <Section title="How to start">
             <ol>
-              <li>Enter your child&apos;s first name and school grade. If their grade isn&apos;t open yet, you can join the assessment waitlist.</li>
+              <li>{assessmentSteps.start}</li>
               <li>Have your child work alone on a laptop or tablet, in one sitting. The questions adjust as they answer.</li>
-              <li>After your child finishes, sign in or use the code we email you. Enter your phone number, where your child lives and what they want to work on. We save the report in your account and email you a summary.</li>
+              <li>{assessmentSteps.report} We email you a summary.</li>
             </ol>
           </Section>
           <Section title="What can I do with the results?" id="example">
@@ -67,7 +68,7 @@ export default function MathAssessmentPage() {
             <p>The assessment cannot diagnose a learning condition, measure reading or predict FSA results. Ask your child&apos;s teacher how the results fit with their work in class.</p>
           </Section>
           <Section title="Can I use the report on its own?">
-            <p>Yes. Use it at home or take it to a teacher meeting. Families following the British Columbia curriculum can also <Link href="/pricing">choose a paid plan</Link> after the report. We deliver workbooks across Canada. Families on other curricula can join the workbook waitlist without a card.</p>
+            <p>Yes. Use it at home or take it to a teacher meeting. Families following the British Columbia curriculum can also <Link href="/pricing">choose a paid plan</Link> after the report. We deliver workbooks across Canada. {workbookWaitlist}</p>
             <p><Link href="/curriculum">See the math curriculum</Link> or <Link href="/compare">compare types of math support</Link>.</p>
           </Section>
         </div>

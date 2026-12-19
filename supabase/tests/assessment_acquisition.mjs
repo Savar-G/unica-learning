@@ -27,9 +27,11 @@ export default async function checkAcquisition({ db, migration }) {
       await db.query("create or replace " + claims.slice(start, claims.indexOf("\n$$;", start) + 4));
     }
     await db.query(migration("20261219011900_assessment_acquisition.sql").replace(/^begin;|commit;\s*$/g, ""));
+    await db.query(migration("20261219023415_assessment_outcome_consent.sql").replace(/^begin;|commit;\s*$/g, ""));
+    const observe = (id, parent, event) => value("select observe_assessment_outcome($1,$2,$3) v", [id, parent, event]);
     for (const role of ["anon", "authenticated", "service_role"]) {
       assert.equal(await value("select has_table_privilege($1,'assessment_metrics.sources','select, insert, update') v", [role]), false);
-      for (const fn of ["assessment_acquisition_summary()", "capture_assessment_source(uuid,text,text,text)", "open_assessment_report(uuid,uuid,boolean)"]) {
+      for (const fn of ["observe_assessment_outcome(uuid,uuid,text)", "assessment_acquisition_summary()", "capture_assessment_source(uuid,text,text,text)", "open_assessment_report(uuid,uuid,boolean)"]) {
         assert.equal(await value("select has_function_privilege($1,$2,'execute') v", [role, fn]), role === "service_role");
       }
     }
@@ -56,11 +58,21 @@ export default async function checkAcquisition({ db, migration }) {
       }
       assert.equal(result.status, "claimed");
       if (method === "existing") assert.deepEqual(await value("select source v from parents where id=$1", [parent]), { utm_source: "original" });
+      assert.deepEqual(await one("select claim_method, market, completions, saves from assessment_acquisition_summary()"), {
+        claim_method: "unsaved", market: "unknown", completions: "0", saves: "0",
+      }, "a grant at start alone must not attribute later outcomes");
+      assert.equal(await observe(id, parent, "finish"), true);
+      assert.equal(await observe(id, parent, "finish"), false);
+      assert.equal(await observe(id, randomUUID(), "save"), false);
+      if (method !== "link") assert.equal(await observe(id, parent, "save"), true);
       const offer = method !== "link";
       assert.equal(await open(id, randomUUID(), true), false);
       assert.equal(await open(id, parent, offer), true);
       assert.equal(await open(id, parent, offer), false);
       if (!offer) await db.query("insert into waitlist_joins(v2_attempt_id,parent_id,child_id) values($1,$2,$3)", [id, parent, result.childId]);
+      assert.equal(await value("select joins::int v from assessment_acquisition_summary()"), 0);
+      assert.equal(await observe(id, randomUUID(), "join"), false);
+      assert.equal(await observe(id, parent, "join"), !offer);
       assert.deepEqual(await one("select * from assessment_acquisition_summary() where claim_method=$1", [method]), {
         channel: "chatgpt", evidence: "tag", landing: "assessment", claim_method: method, market: offer ? "CA" : "US",
         attempts: "1", completions: "1", saves: "1", opens: "1", offers: offer ? "1" : "0", joins: offer ? "0" : "1", subscriptions: "0",
@@ -74,9 +86,14 @@ export default async function checkAcquisition({ db, migration }) {
         await db.query("insert into report_checkout_sessions(session_id,card_setup_id,version,report_key) values('acquisition-test',$1,'v2',$2)", [card, id]);
         await db.query(`insert into report_checkout_acceptance(id,attempt_id,child_id,report_key,card_setup_id,session_id,payment_method_id,plan_inputs_hash,finalized_at)
           values($1,$2,$3,$2,$4,'acquisition-test','pm_current','probe',now())`, [acceptance, id, result.childId, card]);
+        assert.equal(await observe(null, parent, "subscriptions"), false);
         assert.equal(await plans(), 0, "an earlier subscription on the same card belongs to a different checkout");
         await db.query(`insert into plan_starts(card_setup_id,generation,purpose,state,payment_method_id,start_key,parent_id,subscription_id)
           values($1,2,'initial','started','pm_current',$2,$3,'sub_current')`, [card, "report-plan-" + acceptance + "-2", parent]);
+        assert.equal(await plans(), 0, "no new linkage without another consented observation");
+        assert.equal(await observe(null, randomUUID(), "subscriptions"), false);
+        assert.equal(await observe(null, parent, "subscriptions"), true);
+        assert.equal(await observe(null, parent, "subscriptions"), false);
         assert.equal(await plans(), 1);
       }
       await db.query("insert into test_accounts(parent_id) values($1)", [parent]);

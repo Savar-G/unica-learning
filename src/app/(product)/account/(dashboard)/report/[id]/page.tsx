@@ -30,6 +30,7 @@ import { loadV2ReportView, type LoadedV2Report } from "@/lib/assessment-v2-repor
 import { previewRequestable, queueWorkbookPreview, workbookPreviewFor } from "@/lib/assessment-v2-report/preview-server";
 import { opensCardPage } from "@/lib/assessment-v2-report/purchase";
 import { reportCheckoutStatus } from "@/lib/report-checkout-store";
+import { AssessmentReportVisit } from "@/components/assessment-report-visit";
 import { acquisitionAllowed } from "@/lib/assessment-acquisition";
 import { isReportPrefetch } from "@/lib/report-events";
 import { recordReportEvent, reportEventKey } from "@/lib/report-events-server";
@@ -175,16 +176,16 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
     ? waitlistReport ? v2WaitlistStep(waitlistReport, ctx.src, ctx.step !== null, joined)
       : await v2CardStep(db, parent, v2.report, ctx, () => { eligibleOffer = true; })
     : null;
-  if (admin && !testFamily && !gated && v2.status === "found") {
+  const offered = eligibleOffer;
+  async function recordOpen() {
+    "use server";
     const request = await headers();
-    if (acquisitionAllowed(request) && !isReportPrefetch(request)) {
-      after(async () => {
-        try {
-          const { error } = await admin.rpc("open_assessment_report", { p_parent: parent, p_attempt: id, p_offer: eligibleOffer });
-          if (error) throw error;
-        } catch { console.error("[assessment] report count unavailable"); }
-      });
-    }
+    if (!acquisitionAllowed(request) || isReportPrefetch(request)) return;
+    if (await parentId(await sessionClient()) !== parent) return;
+    const client = adminClient();
+    if (!client) return;
+    const { error } = await client.rpc("open_assessment_report", { p_parent: parent, p_attempt: id, p_offer: offered });
+    if (error) console.error("[assessment] report count unavailable");
   }
   const requestPreview = admin && testFamily && card && !preview && await previewRequestable(admin, parent, id);
   if (admin && reportKey) {
@@ -193,6 +194,7 @@ async function v2Report(db: Awaited<ReturnType<typeof sessionClient>>, parent: s
   if (requestPreview) after(() => queueWorkbookPreview(parent, id));
   return (
     <SupportPage label="" title="" wide headerActions={card && <ReportAccountNavigation view={card} />}>
+      {admin && !testFamily && !gated && v2.status === "found" && <AssessmentReportVisit key={id} recordAction={recordOpen} />}
       {card ? <ReportAccountNavigation view={card} dashboard /> : <p className="small rpt-back"><Link href="/account">← Your account</Link></p>}
       {words && <PlacementFlaggedOnce reportId={id} status={gated ? "gated" : "noted"} />}
       {v2.status === "found" && ctx.ready && !ctx.paused && !gated && <V2ReportReady childName={v2.report.view.childName} visuallyHidden={!!card} />}
@@ -247,7 +249,7 @@ async function v2CardStep(db: Awaited<ReturnType<typeof sessionClient>>, parent:
   }
   const [start, offer] = await (prefetched ?? details());
   const name = report.view.childName ?? "your child";
-  if (status.status === "eligible") onOffer();
+  if (status.status === "eligible" && offer !== null) onOffer();
   const step = cardStep(name, offer);
   return <ReportNextActions reportId={report.attemptId}
     step={{ ...step, plans: step.plans.map((plan) => ({ ...plan, label: `Start ${name}'s plan` })) }} childName={name} province={curriculumOf(report.province)}

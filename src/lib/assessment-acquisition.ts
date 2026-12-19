@@ -75,9 +75,25 @@ export function assessmentSourceHeader(): Record<string, string> {
 }
 
 export function acquisitionAllowed(headers: Pick<Headers, "get">) {
-  return headers.get("cookie")?.split(";").some(c => c.trim() === `${ACTIVITY_CONSENT_COOKIE}=granted`) === true;
+  return hasActivityGrant(headers.get("cookie"));
+}
+
+function hasActivityGrant(cookie: string | null) {
+  return cookie?.split(";").some(c => c.trim() === `${ACTIVITY_CONSENT_COOKIE}=granted`) === true;
 }
 
 export function readAssessmentSource(headers: Headers): AssessmentSource | null {
   return acquisitionAllowed(headers) ? parse(headers.get(HEADER)) : null;
+}
+
+export function refreshAssessmentConsent() {
+  try {
+    if (getConsent() !== "granted") return false;
+    syncActivityCookie("granted");
+    return hasActivityGrant(document.cookie);
+  } catch { return false; }
+}
+
+export function assessmentConsentHeaders(): Record<string, string> {
+  return refreshAssessmentConsent() ? { "x-assessment-consent": "granted" } : {};
 }

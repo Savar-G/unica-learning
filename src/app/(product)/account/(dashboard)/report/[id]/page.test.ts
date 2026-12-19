@@ -32,6 +32,13 @@ const { afterResponse, requestHeaders, keyFor, recordEvent } = vi.hoisted(() => 
   keyFor: vi.fn<typeof import("@/lib/report-events-server").reportEventKey>(),
   recordEvent: vi.fn<typeof import("@/lib/report-events-server").recordReportEvent>(),
 }));
+let visitAction: (() => Promise<void>) | undefined;
+vi.mock("@/components/assessment-report-visit", () => ({
+  AssessmentReportVisit: ({ recordAction }: { recordAction: () => Promise<void> }) => {
+    visitAction = recordAction;
+    return null;
+  },
+}));
 vi.mock("next/server", () => ({ after: afterResponse }));
 vi.mock("next/headers", () => ({ headers: requestHeaders }));
 vi.mock("@/lib/report-events-server", () => ({ reportEventKey: keyFor, recordReportEvent: recordEvent }));
@@ -262,6 +269,7 @@ beforeEach(() => {
   state.adminAvailable = false;
   state.previewFlow = false;
   state.createdAt = "2026-12-07T20:00:00Z";
+  visitAction = undefined;
   afterResponse.mockReset();
   requestHeaders.mockReset().mockResolvedValue(new Headers());
   keyFor.mockReset().mockResolvedValue(null);
@@ -758,11 +766,13 @@ describe("a v2 attempt id", () => {
   });
 
   it.each([
+    { choice: "granted", prefetch: false, expected: true, card: false, noPrice: true },
     { choice: "granted", prefetch: false, expected: true, card: false },
     { choice: "granted", prefetch: false, expected: true, card: true },
     { choice: "denied", prefetch: false, expected: false, card: true },
     { choice: "granted", prefetch: true, expected: false, card: true },
-  ])("counts a requested eligible report with consent (%o)", async ({ choice, prefetch, expected, card }) => {
+  ])("counts a requested eligible report with consent (%o)", async ({ choice, prefetch, expected, card, noPrice }) => {
+    if (noPrice) state.offer = null;
     vi.stubEnv("REPORT_V2_ENABLED", "on");
     vi.stubEnv("REPORT_V2_PUBLIC", "on");
     state.adminAvailable = true;
@@ -770,7 +780,9 @@ describe("a v2 attempt id", () => {
     requestHeaders.mockResolvedValue(new Headers({ cookie: "unica_activity_consent=" + choice, purpose: prefetch ? "prefetch" : "navigate" }));
     await v2Report("placed", { country: "CA", province: "BC" }, "British Columbia", "Sam", false, card);
     for (const [work] of afterResponse.mock.calls) await work();
-    if (expected) expect(checkoutRpc).toHaveBeenCalledWith("open_assessment_report", { p_attempt: ID, p_parent: "p1", p_offer: true });
+    expect(checkoutRpc).not.toHaveBeenCalledWith("open_assessment_report", expect.anything());
+    await visitAction?.();
+    if (expected) expect(checkoutRpc).toHaveBeenCalledWith("open_assessment_report", { p_attempt: ID, p_parent: "p1", p_offer: !noPrice });
     else expect(checkoutRpc).not.toHaveBeenCalledWith("open_assessment_report", expect.anything());
   });
 

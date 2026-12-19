@@ -13934,6 +13934,10 @@ export type Database = {
         Args: { p_parent: string }
         Returns: string
       }
+      observe_assessment_outcome: {
+        Args: { p_attempt: string; p_event: string; p_parent: string }
+        Returns: boolean
+      }
       open_assessment_report: {
         Args: { p_attempt: string; p_offer: boolean; p_parent: string }
         Returns: boolean
