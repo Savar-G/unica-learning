@@ -51,32 +51,35 @@ export function placeLinearWork(place: TokenPlace, { face, answer: key, number }
   if ("blank" in prompt || !("text" in equals) || equals.text !== "=" || !("blank" in blank) || blank.blank !== name) return null;
   if (!expression && (!("text" in prompt) || !prompt.text.endsWith(ANSWER_LABEL_SUFFIX))) return null;
   const base = place.forms[0]?.at(-1)?.area;
-  const { slot, work } = place;
+  const { slot, work, compactReview } = place;
   if (!base || !work) return null;
   const text = faceTokenText(prompt);
   const equation = expression ? text : text.slice(0, -ANSWER_LABEL_SUFFIX.length);
   const label = worksheetMathText(`(${number})`, slot.x, slot.y + EQUATION_BASELINE);
   const labelEnd = label.rect.x + label.rect.w;
   const left = labelEnd + (place.leftAnchored ? REFERENCE_LABEL_GAP.equation : WORKSHEET_MATH_GAP);
-  const limit = slot.x + slot.w - WORKSHEET_MATH_GAP - worksheetMathWidth(equation);
+  const promptRight = (compactReview?.work.x ?? slot.x + slot.w) - WORKSHEET_MATH_GAP;
+  const limit = promptRight - worksheetMathWidth(equation);
   if (limit < left) return null;
   const x = place.leftAnchored ? left : limit;
   const w = expression ? LONG_ANSWER_CHARACTERS * PRINT_RULES.answer.perCharacter + PRINT_RULES.answer.extra : base.answer.w;
-  const answer = { ...base.answer, x: base.answer.x + base.answer.w - w, w, y: slot.y + (expression ? POLYNOMIAL_ANSWER_TOP : ANSWER_TOP) };
+  const answer = { ...base.answer,
+    x: compactReview?.answer.x ?? base.answer.x + base.answer.w - w,
+    w: compactReview?.answer.w ?? w, y: slot.y + (expression ? POLYNOMIAL_ANSWER_TOP : ANSWER_TOP) };
   const reach = rect(
     answer.x - WORKSHEET_MATH_GAP, answer.y - PRINT_RULES.reach.top,
     answer.w + WORKSHEET_MATH_GAP + PRINT_RULES.reach.right, answer.h + PRINT_RULES.reach.top + PRINT_RULES.reach.bottom,
   );
-  const equalsLeft = answer.x - worksheetAnswerGap("=") - worksheetMathWidth("=");
+  const equalsLeft = answer.x - worksheetAnswerGap("=", place.fullAdvanceClearance) - worksheetMathWidth("=");
   const axis = answer.y + answer.h / 2 + WORKSHEET_MATH_ROW_BASELINE;
   const equationInk: Ink = "notation" in prompt
     ? { kind: "math", role: PRINTED_ROLES.tokens, notation: prompt.notation, align: place.leftAnchored ? "left" : "right",
-      rect: rect(x, slot.y, worksheetMathWidth(equation), POLYNOMIAL_NOTATION_HEIGHT) }
+      rect: rect(x, slot.y, place.fullAdvanceClearance && place.leftAnchored ? promptRight - x : worksheetMathWidth(equation), POLYNOMIAL_NOTATION_HEIGHT) }
     : worksheetMathText(equation, x, slot.y + EQUATION_BASELINE);
-  const ink = [equationInk,
+  const ink = expression && place.leftAnchored ? [equationInk] : [equationInk,
     ...(expression ? [] : [worksheetMathText("x", equalsLeft - WORKSHEET_MATH_GAP - worksheetMathWidth("x"), axis)]),
     worksheetMathText("=", equalsLeft, axis),
   ];
-  const question = rect(left, slot.y, slot.x + slot.w - left, expression ? POLYNOMIAL_PROMPT_HEIGHT : PROMPT_HEIGHT);
-  return { label, ink, area: { answer, reach }, question, work, name };
+  const question = rect(left, slot.y, (compactReview?.work.x ?? slot.x + slot.w) - left, expression ? POLYNOMIAL_PROMPT_HEIGHT : PROMPT_HEIGHT);
+  return { label, ink, area: { answer, reach }, question, work: compactReview?.work ?? work, name };
 }

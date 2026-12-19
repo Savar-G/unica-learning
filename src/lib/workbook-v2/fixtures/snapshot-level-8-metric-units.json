@@ -1,0 +1,1757 @@
+{
+ "format": 1,
+ "id": "qa-level-8-metric-units",
+ "level": {
+  "id": "qa-level-8",
+  "name": "8",
+  "regionalSpelling": true
+ },
+ "topics": [
+  {
+   "title": "Like terms and brackets (review)",
+   "id": "topic-1",
+   "code": "8-1",
+   "sheets": [
+    "l8-t01-s10"
+   ]
+  },
+  {
+   "title": "Multiplying terms with powers",
+   "id": "topic-2",
+   "code": "8-2",
+   "sheets": [
+    "l8-t12-s10"
+   ]
+  },
+  {
+   "title": "Dividing terms, and one term times a bracket",
+   "id": "topic-3",
+   "code": "8-3",
+   "sheets": [
+    "l8-t13-s10"
+   ]
+  },
+  {
+   "title": "Multiplying polynomials",
+   "id": "topic-4",
+   "code": "8-4",
+   "sheets": [
+    "l8-t14-s10"
+   ]
+  },
+  {
+   "title": "Factoring: difference of squares and x² trinomials",
+   "titleFit": "wrap",
+   "id": "topic-5",
+   "code": "8-5",
+   "sheets": [
+    "l8-t17-s10"
+   ]
+  }
+ ],
+ "sheets": [
+  {
+   "id": "l8-t01-s10",
+   "firstPage": 1,
+   "front": {
+    "template": "example-book-polynomial-stories-1x2",
+    "instruction": "Write an expression and collect like terms. Show your working.",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "a-word-10",
+      "items": 1,
+      "shape": "word.perimeter",
+      "limits": {
+       "rectangles": [
+        {
+         "object": "shelf mat",
+         "length": "3x+1",
+         "width": "2x+2"
+        },
+        {
+         "object": "seed tray",
+         "length": "x+5",
+         "width": "x+4"
+        },
+        {
+         "object": "cork tile",
+         "length": "x+6",
+         "width": "2x+4"
+        },
+        {
+         "object": "paper flag",
+         "length": "3x+3",
+         "width": "x+2"
+        },
+        {
+         "object": "table runner",
+         "length": "x+8",
+         "width": "2x+1"
+        },
+        {
+         "object": "wooden panel",
+         "length": "x+9",
+         "width": "2x+3"
+        },
+        {
+         "object": "curtain sample",
+         "length": "2x+5",
+         "width": "x+3"
+        },
+        {
+         "object": "box lid",
+         "length": "2x+8",
+         "width": "x+2"
+        },
+        {
+         "object": "fabric patch",
+         "length": "3x+1",
+         "width": "x+2"
+        },
+        {
+         "object": "chalkboard",
+         "length": "x+3",
+         "width": "x+7"
+        },
+        {
+         "object": "planter base",
+         "length": "x+9",
+         "width": "x+6"
+        }
+       ]
+      }
+     },
+     {
+      "id": "a-word-10-square",
+      "shape": "word.perimeter",
+      "items": 1,
+      "limits": {
+       "polygons": [
+        {
+         "form": "square",
+         "object": "garden frame",
+         "sides": [
+          "2x+1"
+         ]
+        },
+        {
+         "form": "square",
+         "object": "notice board",
+         "sides": [
+          "x+4"
+         ]
+        },
+        {
+         "form": "square",
+         "object": "picture frame",
+         "sides": [
+          "3x+2"
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "exampleRow": {
+     "id": "fixed-story-solution",
+     "shape": "word.perimeter",
+     "items": 1,
+     "limits": {
+      "rectangles": [
+       {
+        "object": "workshop notice",
+        "length": "2x+3",
+        "width": "x+6"
+       }
+      ]
+     }
+    },
+    "fixedQuestions": [
+     {
+      "rowId": "a-word-10",
+      "question": {
+       "object": "seed tray",
+       "length": "x+5",
+       "width": "x+4"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "4x+18"
+       }
+      ]
+     },
+     {
+      "rowId": "a-word-10-square",
+      "question": {
+       "form": "square",
+       "object": "notice board",
+       "sides": [
+        "x+4"
+       ]
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "4x+16"
+       }
+      ]
+     }
+    ]
+   },
+   "back": {
+    "template": "book-polynomial-stories-1x3",
+    "instruction": "Write an expression and collect like terms. Show your working.",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "b-review-10",
+      "items": 1,
+      "shape": "word.perimeter",
+      "limits": {
+       "rectangles": [
+        {
+         "object": "fabric strip",
+         "length": "x+2",
+         "width": "x+5"
+        },
+        {
+         "object": "deck tile",
+         "length": "x+1",
+         "width": "3x+5"
+        },
+        {
+         "object": "paper banner",
+         "length": "x+3",
+         "width": "2x+7"
+        }
+       ]
+      }
+     },
+     {
+      "id": "b-word-10-three-sides",
+      "shape": "word.perimeter",
+      "items": 1,
+      "limits": {
+       "polygons": [
+        {
+         "form": "triangle",
+         "object": "garden patch",
+         "sides": [
+          "x+2",
+          "2x+3",
+          "3x+1"
+         ]
+        },
+        {
+         "form": "triangle",
+         "object": "flag",
+         "sides": [
+          "2x+2",
+          "x+4",
+          "x+3"
+         ]
+        },
+        {
+         "form": "triangle",
+         "object": "play area",
+         "sides": [
+          "3y+2",
+          "2y+3",
+          "2y+2"
+         ]
+        }
+       ]
+      }
+     },
+     {
+      "id": "b-word-10-four-sides",
+      "shape": "word.perimeter",
+      "items": 1,
+      "limits": {
+       "polygons": [
+        {
+         "form": "quadrilateral",
+         "object": "display panel",
+         "sides": [
+          "2x+4",
+          "2x+2",
+          "y+3",
+          "y+2"
+         ]
+        },
+        {
+         "form": "quadrilateral",
+         "object": "stage outline",
+         "sides": [
+          "2y+2",
+          "3x+1",
+          "2y+4",
+          "3x+2"
+         ]
+        },
+        {
+         "form": "quadrilateral",
+         "object": "floor mat",
+         "sides": [
+          "2x+4",
+          "2x+1",
+          "2y+2",
+          "2y+2"
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "fixedQuestions": [
+     {
+      "rowId": "b-review-10",
+      "question": {
+       "object": "deck tile",
+       "length": "x+1",
+       "width": "3x+5"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "8x+12"
+       }
+      ]
+     },
+     {
+      "rowId": "b-word-10-three-sides",
+      "question": {
+       "form": "triangle",
+       "object": "garden patch",
+       "sides": [
+        "x+2",
+        "2x+3",
+        "3x+1"
+       ]
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "6x+6"
+       }
+      ]
+     },
+     {
+      "rowId": "b-word-10-four-sides",
+      "question": {
+       "form": "quadrilateral",
+       "object": "floor mat",
+       "sides": [
+        "2x+4",
+        "2x+1",
+        "2y+2",
+        "2y+2"
+       ]
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "4x+4y+9"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "l8-t12-s10",
+   "firstPage": 3,
+   "front": {
+    "instruction": "Write each area or volume as one monomial.",
+    "template": "example-book-polynomial-stories-1x3",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "a-word-10-1",
+      "items": 1,
+      "shape": "word.monomial-measure",
+      "limits": {
+       "figures": [
+        {
+         "object": "plant mat",
+         "length": 3,
+         "width": 4
+        },
+        {
+         "object": "shelf liner",
+         "length": 4,
+         "width": 2
+        },
+        {
+         "object": "shelf liner",
+         "length": 6,
+         "width": 2
+        }
+       ]
+      }
+     },
+     {
+      "id": "a-word-10-2",
+      "items": 1,
+      "shape": "word.monomial-measure",
+      "limits": {
+       "figures": [
+        {
+         "object": "fabric patch",
+         "side": 2
+        },
+        {
+         "object": "cork coaster",
+         "side": 3
+        }
+       ]
+      }
+     },
+     {
+      "id": "a-word-10-3",
+      "items": 1,
+      "shape": "word.monomial-measure",
+      "limits": {
+       "figures": [
+        {
+         "object": "wooden block",
+         "length": 2,
+         "width": 2,
+         "height": 3
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "fixedQuestions": [
+     {
+      "rowId": "a-word-10-1",
+      "question": {
+       "object": "shelf liner",
+       "length": 6,
+       "width": 2
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "12x^2"
+       }
+      ]
+     },
+     {
+      "rowId": "a-word-10-2",
+      "question": {
+       "object": "cork coaster",
+       "side": 3
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "9x^2"
+       }
+      ]
+     },
+     {
+      "rowId": "a-word-10-3",
+      "question": {
+       "object": "wooden block",
+       "length": 2,
+       "width": 2,
+       "height": 3
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "12x^3"
+       }
+      ]
+     }
+    ],
+    "exampleRow": {
+     "id": "fixed-first-teaching-solution",
+     "shape": "word.monomial-measure",
+     "items": 1,
+     "limits": {
+      "figures": [
+       {
+        "object": "felt mat",
+        "length": 2,
+        "width": 5
+       }
+      ]
+     }
+    }
+   },
+   "back": {
+    "instruction": "Find the area first, then the volume. Write each answer as one monomial.",
+    "template": "polynomial-stories-1x2",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "b-review-10-1",
+      "items": 1,
+      "shape": "word.monomial-measure",
+      "limits": {
+       "figures": [
+        {
+         "object": "cork coaster",
+         "side": 3
+        },
+        {
+         "object": "fabric patch",
+         "side": 2
+        },
+        {
+         "object": "floor tile",
+         "side": 3
+        },
+        {
+         "object": "paper label",
+         "side": 2
+        }
+       ]
+      }
+     },
+     {
+      "id": "b-word-10-1",
+      "items": 1,
+      "shape": "word.monomial-measure",
+      "limits": {
+       "figures": [
+        {
+         "object": "wooden block",
+         "edge": 2
+        },
+        {
+         "object": "storage crate",
+         "edge": 2
+        },
+        {
+         "object": "box for dice",
+         "edge": 2
+        },
+        {
+         "object": "packing carton",
+         "edge": 2
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "fixedQuestions": [
+     {
+      "rowId": "b-review-10-1",
+      "question": {
+       "object": "paper label",
+       "side": 2
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "4x^2"
+       }
+      ]
+     },
+     {
+      "rowId": "b-word-10-1",
+      "question": {
+       "object": "storage crate",
+       "edge": 2
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "8x^3"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "l8-t13-s10",
+   "firstPage": 5,
+   "front": {
+    "template": "example-book-polynomial-stories-1x2",
+    "instruction": "Let x be a positive whole number. Show your working.",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "a-word-10",
+      "shape": "word.polynomial-quotient",
+      "items": 1,
+      "limits": {
+       "stories": [
+        {
+         "form": "rectangle",
+         "object": "glass pane",
+         "divisor": "4x",
+         "total": "8x^2+12x"
+        },
+        {
+         "form": "rectangle",
+         "object": "notice board",
+         "divisor": "3x",
+         "total": "6x^2+12x"
+        },
+        {
+         "form": "rectangle",
+         "object": "carpet tile",
+         "divisor": "3x",
+         "total": "9x^2+6x"
+        }
+       ]
+      }
+     },
+     {
+      "id": "a-word-10-given-width",
+      "shape": "word.polynomial-quotient",
+      "items": 1,
+      "limits": {
+       "stories": [
+        {
+         "form": "rectangle-length",
+         "object": "floor mat",
+         "divisor": "3x",
+         "total": "12x^2+6x"
+        },
+        {
+         "form": "rectangle-length",
+         "object": "greenhouse bed",
+         "divisor": "2x",
+         "total": "10x^2+8x"
+        },
+        {
+         "form": "rectangle-length",
+         "object": "seed tray",
+         "divisor": "2x",
+         "total": "8x^2+6x"
+        },
+        {
+         "form": "rectangle-length",
+         "object": "table runner",
+         "divisor": "2x",
+         "total": "12x^2+10x"
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "exampleRow": {
+     "id": "fixed-story-solution",
+     "shape": "word.polynomial-quotient",
+     "items": 1,
+     "limits": {
+      "stories": [
+       {
+        "form": "rectangle",
+        "object": "workbench",
+        "divisor": "2x",
+        "total": "6x^2+10x"
+       }
+      ]
+     }
+    },
+    "fixedQuestions": [
+     {
+      "rowId": "a-word-10",
+      "question": {
+       "form": "rectangle",
+       "object": "carpet tile",
+       "total": "9x^2+6x",
+       "divisor": "3x"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "3x+2"
+       }
+      ]
+     },
+     {
+      "rowId": "a-word-10-given-width",
+      "question": {
+       "form": "rectangle-length",
+       "object": "table runner",
+       "total": "12x^2+10x",
+       "divisor": "2x"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "6x+5"
+       }
+      ]
+     }
+    ]
+   },
+   "back": {
+    "template": "book-polynomial-stories-1x3",
+    "instruction": "Let x be a positive whole number. Show your working.",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "b-word-10-review",
+      "shape": "word.polynomial-quotient",
+      "items": 1,
+      "limits": {
+       "stories": [
+        {
+         "form": "rectangle",
+         "object": "cloth panel",
+         "divisor": "2x",
+         "total": "6x^2+10x"
+        },
+        {
+         "form": "rectangle",
+         "object": "cork board",
+         "divisor": "3x",
+         "total": "12x^2+6x"
+        },
+        {
+         "form": "rectangle",
+         "object": "shelf liner",
+         "divisor": "4x",
+         "total": "8x^2+12x"
+        },
+        {
+         "form": "rectangle",
+         "object": "paper label",
+         "divisor": "2x",
+         "total": "10x^2+8x"
+        }
+       ]
+      }
+     },
+     {
+      "id": "b-word-10-share",
+      "shape": "word.polynomial-quotient",
+      "items": 1,
+      "limits": {
+       "stories": [
+        {
+         "form": "sharing",
+         "object": "stickers",
+         "divisor": "2x",
+         "total": "6x^3+10x^2+2x"
+        },
+        {
+         "form": "sharing",
+         "object": "counters",
+         "divisor": "4x",
+         "total": "8x^3+12x^2+4x"
+        },
+        {
+         "form": "sharing",
+         "object": "beads",
+         "divisor": "3x",
+         "total": "6x^3+12x^2+3x"
+        },
+        {
+         "form": "sharing",
+         "object": "washers",
+         "divisor": "3x",
+         "total": "9x^3+6x^2+3x"
+        }
+       ]
+      }
+     },
+     {
+      "id": "b-word-10-pack",
+      "shape": "word.polynomial-quotient",
+      "items": 1,
+      "limits": {
+       "stories": [
+        {
+         "form": "packing",
+         "object": "buttons",
+         "divisor": "3x",
+         "total": "12x^3+6x^2+3x"
+        },
+        {
+         "form": "packing",
+         "object": "seeds",
+         "divisor": "2x",
+         "total": "10x^3+8x^2+2x"
+        },
+        {
+         "form": "packing",
+         "object": "tiles",
+         "divisor": "2x",
+         "total": "8x^3+6x^2+2x"
+        },
+        {
+         "form": "packing",
+         "object": "clips",
+         "divisor": "2x",
+         "total": "12x^3+10x^2+2x"
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "fixedQuestions": [
+     {
+      "rowId": "b-word-10-review",
+      "question": {
+       "form": "rectangle",
+       "object": "cork board",
+       "total": "12x^2+6x",
+       "divisor": "3x"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "4x+2"
+       }
+      ]
+     },
+     {
+      "rowId": "b-word-10-share",
+      "question": {
+       "form": "sharing",
+       "object": "beads",
+       "total": "6x^3+12x^2+3x",
+       "divisor": "3x"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "2x^2+4x+1"
+       }
+      ]
+     },
+     {
+      "rowId": "b-word-10-pack",
+      "question": {
+       "form": "packing",
+       "object": "tiles",
+       "total": "8x^3+6x^2+2x",
+       "divisor": "2x"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "4x^2+3x+1"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "l8-t14-s10",
+   "firstPage": 7,
+   "front": {
+    "template": "example-book-polynomial-stories-1x2",
+    "instruction": "Show your working. Write each answer as an expanded expression.",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "a-word-10",
+      "shape": "word.polynomial-measure",
+      "items": 2,
+      "limits": {
+       "figures": [
+        {
+         "form": "rectangle",
+         "object": "classroom rug",
+         "sides": [
+          "2x+1",
+          "x+5"
+         ]
+        },
+        {
+         "form": "rectangle",
+         "object": "paper banner",
+         "sides": [
+          "3x+1",
+          "x+2"
+         ]
+        },
+        {
+         "form": "rectangle",
+         "object": "greenhouse panel",
+         "sides": [
+          "4x+2",
+          "x+1"
+         ]
+        },
+        {
+         "form": "rectangle",
+         "object": "notice board",
+         "sides": [
+          "x+5",
+          "x+3"
+         ]
+        },
+        {
+         "form": "rectangle",
+         "object": "stage panel",
+         "sides": [
+          "x+1",
+          "2x+4"
+         ]
+        },
+        {
+         "form": "rectangle",
+         "object": "craft mat",
+         "sides": [
+          "3x+1",
+          "x+3"
+         ]
+        },
+        {
+         "form": "rectangle",
+         "object": "book cover",
+         "sides": [
+          "2x+2",
+          "3x+1"
+         ]
+        },
+        {
+         "object": "stage panel",
+         "form": "rectangle",
+         "sides": [
+          "x+4",
+          "x+1"
+         ],
+         "presentation": "longer-side"
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "exampleRow": {
+     "id": "fixed-story-solution",
+     "shape": "word.polynomial-measure",
+     "items": 1,
+     "limits": {
+      "figures": [
+       {
+        "form": "rectangle",
+        "object": "poster board",
+        "sides": [
+         "x+2",
+         "x+4"
+        ]
+       }
+      ]
+     }
+    },
+    "fixedQuestions": [
+     {
+      "rowId": "a-word-10",
+      "question": {
+       "object": "book cover",
+       "form": "rectangle",
+       "sides": [
+        "2x+2",
+        "3x+1"
+       ]
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "6x^2+8x+2"
+       }
+      ]
+     },
+     {
+      "rowId": "a-word-10",
+      "question": {
+       "object": "stage panel",
+       "form": "rectangle",
+       "sides": [
+        "x+4",
+        "x+1"
+       ],
+       "presentation": "longer-side"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "x^2+5x+4"
+       }
+      ]
+     }
+    ]
+   },
+   "back": {
+    "template": "polynomial-stories-1x2",
+    "instruction": "Show your working. Write each answer as an expanded expression.",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "b-word-10-review",
+      "shape": "word.polynomial-measure",
+      "items": 1,
+      "limits": {
+       "figures": [
+        {
+         "form": "rectangle",
+         "object": "cork panel",
+         "sides": [
+          "x+1",
+          "x+3"
+         ]
+        },
+        {
+         "form": "rectangle",
+         "object": "sticker",
+         "sides": [
+          "x+2",
+          "x+5"
+         ]
+        },
+        {
+         "object": "cork panel",
+         "form": "rectangle",
+         "sides": [
+          "x+2",
+          "2x+2"
+         ],
+         "presentation": "joined-strips"
+        }
+       ]
+      }
+     },
+     {
+      "id": "b-word-10-practice",
+      "shape": "word.polynomial-measure",
+      "items": 1,
+      "limits": {
+       "figures": [
+        {
+         "form": "box",
+         "object": "display",
+         "sides": [
+          "x+1",
+          "x+2",
+          "x+3"
+         ]
+        },
+        {
+         "form": "box",
+         "object": "shipping",
+         "sides": [
+          "2x+1",
+          "x+1",
+          "x+2"
+         ]
+        },
+        {
+         "form": "box",
+         "object": "storage",
+         "sides": [
+          "x+1",
+          "x+2",
+          "x+4"
+         ]
+        },
+        {
+         "form": "box",
+         "object": "gift",
+         "sides": [
+          "2x+1",
+          "x+1",
+          "x+3"
+         ]
+        },
+        {
+         "form": "box",
+         "object": "model",
+         "sides": [
+          "2x+1",
+          "3x+1",
+          "x+1"
+         ]
+        },
+        {
+         "form": "box",
+         "object": "record storage",
+         "sides": [
+          "3x+1",
+          "x+1",
+          "x+2"
+         ]
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "fixedQuestions": [
+     {
+      "rowId": "b-word-10-review",
+      "question": {
+       "object": "cork panel",
+       "form": "rectangle",
+       "sides": [
+        "x+2",
+        "2x+2"
+       ],
+       "presentation": "joined-strips"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "2x^2+6x+4"
+       }
+      ]
+     },
+     {
+      "rowId": "b-word-10-practice",
+      "question": {
+       "object": "record storage",
+       "form": "box",
+       "sides": [
+        "3x+1",
+        "x+1",
+        "x+2"
+       ]
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "3x^3+10x^2+9x+2"
+       }
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "id": "l8-t17-s10",
+   "firstPage": 9,
+   "front": {
+    "template": "example-book-polynomial-stories-1x2",
+    "instruction": "Let x be a whole number of at least 10. Show how you factor.",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "a-word-10",
+      "items": 2,
+      "shape": "word.factored-measure",
+      "limits": {
+       "figures": [
+        {
+         "form": "factor-area",
+         "object": "window panel",
+         "expression": "x^2-9"
+        },
+        {
+         "form": "factor-area",
+         "object": "seed tray",
+         "expression": "x^2-16"
+        },
+        {
+         "form": "factor-area",
+         "object": "board cover",
+         "expression": "x^2-25"
+        },
+        {
+         "form": "factor-area",
+         "object": "model sign",
+         "expression": "x^2-49"
+        },
+        {
+         "form": "factor-area",
+         "object": "cork tile",
+         "expression": "x^2-64"
+        },
+        {
+         "form": "factor-area",
+         "object": "fabric patch",
+         "expression": "x^2-81"
+        },
+        {
+         "form": "factor-area",
+         "object": "foam pad",
+         "expression": "x^2-36",
+         "presentation": "square-cutout"
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "exampleRow": {
+     "id": "fixed-story-solution",
+     "shape": "word.factored-measure",
+     "items": 1,
+     "limits": {
+      "figures": [
+       {
+        "form": "factor-area",
+        "object": "garden marker",
+        "expression": "x^2-16"
+       }
+      ]
+     }
+    },
+    "fixedQuestions": [
+     {
+      "rowId": "a-word-10",
+      "question": {
+       "form": "factor-area",
+       "object": "cork tile",
+       "expression": "x^2-64"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "(x-8)(x+8)"
+       }
+      ]
+     },
+     {
+      "rowId": "a-word-10",
+      "question": {
+       "form": "factor-area",
+       "object": "foam pad",
+       "expression": "x^2-36",
+       "presentation": "square-cutout"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "(x-6)(x+6)"
+       }
+      ]
+     }
+    ]
+   },
+   "back": {
+    "template": "polynomial-stories-1x2",
+    "instruction": "Let x be a whole number of at least 10. Show how you factor.",
+    "rowOrder": "authored",
+    "rows": [
+     {
+      "id": "b-review-10",
+      "items": 1,
+      "shape": "word.factored-measure",
+      "limits": {
+       "figures": [
+        {
+         "form": "factor-area",
+         "object": "garden marker",
+         "expression": "4x^2-9"
+        },
+        {
+         "form": "factor-area",
+         "object": "window panel",
+         "expression": "4x^2-25"
+        },
+        {
+         "form": "factor-area",
+         "object": "seed tray",
+         "expression": "9x^2-16"
+        },
+        {
+         "form": "factor-area",
+         "object": "board cover",
+         "expression": "9x^2-25"
+        },
+        {
+         "form": "factor-area",
+         "object": "foam pad",
+         "expression": "9x^2-49"
+        },
+        {
+         "form": "factor-area",
+         "object": "garden marker",
+         "expression": "x^2-4",
+         "presentation": "square-area-difference"
+        }
+       ]
+      }
+     },
+     {
+      "id": "b-practice-10",
+      "items": 1,
+      "shape": "word.factored-measure",
+      "limits": {
+       "figures": [
+        {
+         "form": "rectangle-width",
+         "object": "garden marker",
+         "expression": "x^2+5x+6",
+         "length": "x+2"
+        },
+        {
+         "form": "rectangle-width",
+         "object": "window panel",
+         "expression": "x^2+3x+2",
+         "length": "x+2"
+        },
+        {
+         "form": "rectangle-width",
+         "object": "seed tray",
+         "expression": "x^2+4x+3",
+         "length": "x+1"
+        },
+        {
+         "form": "rectangle-width",
+         "object": "board cover",
+         "expression": "x^2+5x+4",
+         "length": "x+4"
+        },
+        {
+         "form": "rectangle-width",
+         "object": "foam pad",
+         "expression": "x^2+6x+8",
+         "length": "x+4"
+        },
+        {
+         "form": "rectangle-width",
+         "object": "model sign",
+         "expression": "x^2+6x+9",
+         "length": "x+3"
+        },
+        {
+         "form": "rectangle-width",
+         "object": "cork tile",
+         "expression": "x^2+6x+5",
+         "length": "x+5"
+        },
+        {
+         "form": "rectangle-width",
+         "object": "fabric patch",
+         "expression": "x^2+6x+8",
+         "length": "x+2"
+        }
+       ]
+      }
+     }
+    ],
+    "printSymbols": true,
+    "fullAdvanceClearance": true,
+    "fixedQuestions": [
+     {
+      "rowId": "b-review-10",
+      "question": {
+       "form": "factor-area",
+       "object": "garden marker",
+       "expression": "x^2-4",
+       "presentation": "square-area-difference"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "(x-2)(x+2)"
+       }
+      ]
+     },
+     {
+      "rowId": "b-practice-10",
+      "question": {
+       "form": "rectangle-width",
+       "object": "window panel",
+       "expression": "x^2+3x+2",
+       "length": "x+2"
+      },
+      "answers": [
+       {
+        "name": "answer",
+        "kind": "simplified-expression",
+        "value": "x+1"
+       }
+      ]
+     }
+    ]
+   }
+  }
+ ],
+ "defaultRegion": "CA",
+ "regionPacks": [
+  {
+   "id": "CA",
+   "units": {
+    "length": {
+     "one": "centimetre",
+     "many": "centimetres"
+    },
+    "volume": {
+     "one": "litre",
+     "many": "litres"
+    },
+    "money": {
+     "one": "dollar",
+     "many": "dollars"
+    },
+    "cent": {
+     "one": "cent",
+     "many": "cents"
+    },
+    "centimetre": {
+     "one": "centimetre",
+     "many": "centimetres"
+    }
+   },
+   "coins": {
+    "rounding": "nearest-5-cents",
+    "list": [
+     {
+      "id": "loonie",
+      "one": "loonie",
+      "many": "loonies",
+      "cents": 100
+     },
+     {
+      "id": "toonie",
+      "one": "toonie",
+      "many": "toonies",
+      "cents": 200
+     },
+     {
+      "id": "quarter",
+      "one": "quarter",
+      "many": "quarters",
+      "cents": 25
+     },
+     {
+      "id": "dime",
+      "one": "dime",
+      "many": "dimes",
+      "cents": 10
+     },
+     {
+      "id": "nickel",
+      "one": "nickel",
+      "many": "nickels",
+      "cents": 5
+     }
+    ]
+   },
+   "spelling": {
+    "colour": "colour",
+    "metre": "metre",
+    "litre": "litre",
+    "favourite": "favourite"
+   }
+  },
+  {
+   "id": "US",
+   "units": {
+    "length": {
+     "one": "inch",
+     "many": "inches"
+    },
+    "volume": {
+     "one": "quart",
+     "many": "quarts"
+    },
+    "money": {
+     "one": "dollar",
+     "many": "dollars"
+    },
+    "cent": {
+     "one": "cent",
+     "many": "cents"
+    },
+    "centimetre": {
+     "one": "centimeter",
+     "many": "centimeters"
+    }
+   },
+   "coins": {
+    "rounding": "none",
+    "list": [
+     {
+      "id": "dollar",
+      "one": "dollar coin",
+      "many": "dollar coins",
+      "cents": 100
+     },
+     {
+      "id": "quarter",
+      "one": "quarter",
+      "many": "quarters",
+      "cents": 25
+     },
+     {
+      "id": "dime",
+      "one": "dime",
+      "many": "dimes",
+      "cents": 10
+     },
+     {
+      "id": "nickel",
+      "one": "nickel",
+      "many": "nickels",
+      "cents": 5
+     },
+     {
+      "id": "penny",
+      "one": "penny",
+      "many": "pennies",
+      "cents": 1
+     }
+    ]
+   },
+   "spelling": {
+    "colour": "color",
+    "metre": "meter",
+    "litre": "liter",
+    "favourite": "favorite"
+   }
+  }
+ ],
+ "questions": [
+  {
+   "id": "equal-groups-2",
+   "scenarioKind": "share",
+   "slots": {
+    "count": {
+     "min": 4,
+     "max": 36,
+     "multipleOf": 2
+    },
+    "groups": {
+     "min": 2,
+     "max": 2
+    }
+   },
+   "solver": {
+    "op": "÷",
+    "left": {
+     "slot": "count"
+    },
+    "right": {
+     "slot": "groups"
+    }
+   },
+   "unit": "[unit]",
+   "difficulty": 8,
+   "phrasings": [
+    {
+     "id": "pack",
+     "tokens": [
+      {
+       "word": "[count]"
+      },
+      {
+       "word": "[things]"
+      },
+      {
+       "word": "are"
+      },
+      {
+       "word": "packed"
+      },
+      {
+       "word": "equally"
+      },
+      {
+       "word": "into"
+      },
+      {
+       "word": "[groups]"
+      },
+      {
+       "word": "[containers]."
+      },
+      {
+       "word": "How"
+      },
+      {
+       "word": "many"
+      },
+      {
+       "word": "[things]"
+      },
+      {
+       "word": "go"
+      },
+      {
+       "word": "in"
+      },
+      {
+       "word": "each"
+      },
+      {
+       "word": "[container]?"
+      },
+      {
+       "word": "Write"
+      },
+      {
+       "word": "an"
+      },
+      {
+       "word": "equation"
+      },
+      {
+       "word": "and"
+      },
+      {
+       "word": "solve"
+      },
+      {
+       "word": "it."
+      }
+     ]
+    },
+    {
+     "id": "share",
+     "tokens": [
+      {
+       "word": "Share"
+      },
+      {
+       "word": "[count]"
+      },
+      {
+       "word": "[things]"
+      },
+      {
+       "word": "between"
+      },
+      {
+       "word": "[groups]"
+      },
+      {
+       "word": "[containers]."
+      },
+      {
+       "word": "Put"
+      },
+      {
+       "word": "the"
+      },
+      {
+       "word": "same"
+      },
+      {
+       "word": "number"
+      },
+      {
+       "word": "in"
+      },
+      {
+       "word": "each."
+      },
+      {
+       "word": "How"
+      },
+      {
+       "word": "many"
+      },
+      {
+       "word": "[things]"
+      },
+      {
+       "word": "go"
+      },
+      {
+       "word": "in"
+      },
+      {
+       "word": "one"
+      },
+      {
+       "word": "[container]?"
+      },
+      {
+       "word": "Write"
+      },
+      {
+       "word": "an"
+      },
+      {
+       "word": "equation"
+      },
+      {
+       "word": "and"
+      },
+      {
+       "word": "solve"
+      },
+      {
+       "word": "it."
+      }
+     ]
+    }
+   ],
+   "worked": {
+    "unknown": "Let x be the number of beads in one tray.",
+    "lines": [
+     "[groups]x = [count]",
+     "x = [answer]"
+    ]
+   }
+  }
+ ],
+ "scenarios": [
+  {
+   "id": "sorting-craft-supplies",
+   "interest": "default",
+   "kind": "share",
+   "place": "workroom",
+   "container": {
+    "one": "tray",
+    "many": "trays"
+   },
+   "thing": {
+    "one": "bead",
+    "many": "beads"
+   },
+   "verb": "packs",
+   "unit": {
+    "one": "bead",
+    "many": "beads"
+   },
+   "quantityLimits": {
+    "count": {
+     "min": 4,
+     "max": 342
+    },
+    "groups": {
+     "min": 2,
+     "max": 19
+    }
+   }
+  }
+ ]
+}

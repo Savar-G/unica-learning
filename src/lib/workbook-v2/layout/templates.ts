@@ -1,7 +1,6 @@
 import { systemPlaces, systemTemplate } from "./system-working";
 import { storyPairPlaces, storyPairTemplate } from "./story-pair-working";
-import { WORKING_MIXED, isStoryPairTemplate, isSystemTemplate, WORKED_SYSTEMS, SYSTEM_REVIEW, SYSTEM_EXAMPLE, isWorkedLinearEquation, isWorkedPolynomial, ALGEBRA_BRACKETS_TEMPLATE, FACTORING_GUIDE_EXAMPLE, FACTORING_GUIDE_TEMPLATE, LINEAR_EQUATION_EXAMPLE, POLYNOMIAL_EXAMPLE, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, WORKED_POLYNOMIALS, type Face, type Rect, type Side } from "../contract";
-import { PRINTED_ROLES, TYPE_ROLES } from "../type-roles";
+import { WORKED_POLYNOMIALS, POLYNOMIAL_EXAMPLE, LINEAR_EQUATION_EXAMPLE, FACTORING_GUIDE_TEMPLATE, FACTORING_GUIDE_EXAMPLE, ALGEBRA_BRACKETS_TEMPLATE, ALGEBRA_BRACKETS_EXAMPLE, isWorkedPolynomial, isWorkedLinearEquation, STORY_TRIPLE_TEMPLATE, STORY_TRIPLE_EXAMPLE, FRACTION_STORY_PAIR_EXAMPLE, FRACTION_STORY_PAIRS, STORY_PAIR_REVIEW, STORY_PAIR_EXAMPLE, isStoryPairTemplate, WORKING_MIXED, isSystemTemplate, isCompactSystemTemplate, SYSTEM_REVIEW, SYSTEM_EXAMPLE, FOUR_SYSTEM_EXAMPLE, SYSTEM_COMPARISON, PRACTICE_FACTS, CONTENT_WIDTH, contentLeft, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, isFullWidthMath, isWorkingMath, PRINT_RULES, type Face, type Rect, type Side } from "../contract";
 import { GRAPH_SHAPES, LINE_GRAPH_TEMPLATE } from "../line-graph";
 import { linearWorkingTemplate, linearWorkingPlaces } from "./linear-working";
 import { algebraBracketPlaces, algebraBracketTemplate, columnPlace, EXAMPLE_STACK_ROWS, STACK, STACK_ROWS, stackWidth } from "./column-places";
@@ -22,7 +21,7 @@ import { WIDE_FACTS_ID, wideFactPlaces, wideFacts } from "./wide-facts";
 import { mixedWorkingPlaces, mixedWorkingTemplate } from "./mixed-working";
 import { workingMathPlaces, workingMathTemplate } from "./working-math";
 import { storyPlaces } from "./story-unit";
-import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, storiesTemplate } from "./story-place";
+import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE, FRACTION_STORY_TEMPLATE, NARROW_ANSWER_STORY_TEMPLATE, POLYNOMIAL_STORY_EXAMPLE, POLYNOMIAL_STORY_TEMPLATE, POLYNOMIAL_TRIPLE_STORY_TEMPLATE, POLYNOMIAL_TRIPLE_STORY_EXAMPLE, STORY_EXAMPLE, STORY_EXAMPLE_THREE_ROWS, storiesTemplate } from "./story-place";
 import { RATIONAL_STORY_SEVEN_TEMPLATE, RATIONAL_STORY_TEMPLATE, rationalStoriesTemplate } from "./rational-story-place";
 import { besideFrame, ROWS_BOTTOM } from "./beside-frame";
 
@@ -144,9 +143,9 @@ export function placesForPage(template: PageTemplate, side: Side, count: number,
   return sidePlaces(template, side, count, note).places;
 }
 
-export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = []): SidePlaces {
+export function sidePlaces(template: PageTemplate, side: Side, count: number, note?: NotePlace, faces: readonly Face[] = [], fullAdvanceClearance = false, compactReview = false): SidePlaces {
   const base = template.id === WORKING_MIXED && faces.length
-    ? mixedWorkingPlaces(template.sides[side].places, faces) : basePlaces(template, side, count);
+    ? mixedWorkingPlaces(template.sides[side].places, faces) : basePlaces(template, side, count, fullAdvanceClearance, compactReview);
   const shaped = isBookFractionTemplate(template.id) ? base.map((place, i): ItemPlace => {
     const terms = faces[i] && rewriteTerms(faces[i]);
     return terms ? { slot: place.slot, label: place.label, question: place.slot, rewrite: terms.length === 2 ? "pair" : "stack", pairedOnLine: true } : place;
@@ -158,7 +157,9 @@ export function sidePlaces(template: PageTemplate, side: Side, count: number, no
     if ("rewrite" in place && place.maxNumeratorDigits === 3) return { ...place, leftAnchored: true as const };
     return place;
   }) : shaped;
-  const places = storyPlaces(aligned, faces);
+  const placed = fullAdvanceClearance ? aligned.map((place): ItemPlace =>
+    "forms" in place ? { ...place, fullAdvanceClearance: true } : place) : aligned;
+  const places = storyPlaces(placed, faces);
   const used = places.slice(0, count);
   if (!note || used.length === 0) return { places, note: null };
   const rows = [...new Set(used.map((p) => p.slot.y))].sort((a, b) => a - b);
@@ -197,17 +198,23 @@ const overlapsRect = (a: Rect, b: Rect) => a.x < b.x + b.w - 1e-6 && b.x < a.x +
 const bottom = (r: Rect) => r.y + r.h;
 const areasOf = (p: ItemPlace): AnswerArea[] => ("forms" in p ? p.forms.flat().flatMap((c) => (c.area ? [c.area] : [])) : "fields" in p ? p.fields.map((f) => f.area) : "above" in p ? p.above.flatMap((c) => (c.area ? [c.area] : [])) : []);
 
-function basePlaces(template: PageTemplate, side: Side, count: number): readonly ItemPlace[] {
+function basePlaces(template: PageTemplate, side: Side, count: number, fullAdvanceClearance: boolean, compactReview: boolean): readonly ItemPlace[] {
   const { places } = template.sides[side];
   if (count > 0 && isBookFractionTemplate(template.id)) {
     const end = template.id === LEVEL_FIVE_DENSE_GUIDED_EXAMPLE ? 726 : undefined;
     return guidedFractionSlots(side, count, places[0].slot.y, true, isCompactBookFraction(template.id), end);
   }
+  if (compactReview && count > 0 && template.id === ALGEBRA_BRACKETS_TEMPLATE) {
+    return algebraBracketPlaces(side, count, true);
+  }
+  if (count > 0 && template.id === FULL_WIDTH_WIDE_ANSWER && fullAdvanceClearance) {
+    return fullWidthMathPlaces(side, count, undefined, true, undefined, true);
+  }
   if (count > 0 && count < places.length) {
     if (isStoryPairTemplate(template.id)) return storyPairPlaces(side, count, template.id);
-    if (isSystemTemplate(template.id)) return systemPlaces(side, count, places[0].slot.y, template.id !== WORKED_SYSTEMS);
+    if (isSystemTemplate(template.id)) return systemPlaces(side, count, places[0].slot.y, isCompactSystemTemplate(template.id));
     if (isFullWidthMath(template.id)) return fullWidthMathPlaces(side, count, undefined, template.id === FULL_WIDTH_WIDE_ANSWER);
-    if (template.id === ALGEBRA_BRACKETS_TEMPLATE) return algebraBracketPlaces(side, count);
+    if (template.id === ALGEBRA_BRACKETS_TEMPLATE || template.id === ALGEBRA_BRACKETS_EXAMPLE) return algebraBracketPlaces(side, count, false, template.id);
     if (isWorkedLinearEquation(template.id) || isWorkedPolynomial(template.id)) return linearWorkingPlaces(side, count, template.id);
     if (isWorkingMath(template.id)) return workingMathPlaces(side, count, template.id === EXAMPLE_WORKING_MATH);
     if (template.id === guidedFractions.id) return guidedFractionSlots(side, count);
@@ -479,9 +486,9 @@ function storyOpener(): PageTemplate<StoryPlace> {
 }
 
 const WITH_EXAMPLES = [
-  ...BASE, withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"), storyPairTemplate(), storyPairTemplate(FACTORING_GUIDE_TEMPLATE), storyPairTemplate(FACTORING_GUIDE_EXAMPLE),
-  systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE),
-  algebraBracketTemplate(), linearWorkingTemplate(POLYNOMIAL_EXAMPLE), linearWorkingTemplate(LINEAR_EQUATION_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), mixedWorkingTemplate(columnsWide2x3, rewriteLayouts, workingMathTemplate(false)), workingMathTemplate(false), workingMathTemplate(true), linearWorkingTemplate(), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
+  ...BASE, withExample({ ...stacks("decimal-stacks-2x3", 5, EXAMPLE_STACK_ROWS), holds: decimalStacks.holds }, "example-decimal-stacks-2x3"), storyPairTemplate(), storyPairTemplate(FACTORING_GUIDE_TEMPLATE), storyPairTemplate(FACTORING_GUIDE_EXAMPLE), storyPairTemplate(STORY_PAIR_EXAMPLE), storyPairTemplate(STORY_PAIR_REVIEW), storyPairTemplate(FRACTION_STORY_PAIRS), storyPairTemplate(STORY_TRIPLE_TEMPLATE), storyPairTemplate(FRACTION_STORY_PAIR_EXAMPLE), storyPairTemplate(STORY_TRIPLE_EXAMPLE),
+  systemTemplate(), systemTemplate(SYSTEM_REVIEW), systemTemplate(SYSTEM_EXAMPLE), systemTemplate(FOUR_SYSTEM_EXAMPLE), systemTemplate(SYSTEM_COMPARISON),
+  algebraBracketTemplate(), algebraBracketTemplate(ALGEBRA_BRACKETS_EXAMPLE), linearWorkingTemplate(POLYNOMIAL_EXAMPLE), linearWorkingTemplate(LINEAR_EQUATION_EXAMPLE), fullWidthMath(FULL_WIDTH_MATH), fullWidthMath(FULL_WIDTH_WIDE_ANSWER), mixedWorkingTemplate(columnsWide2x3, rewriteLayouts, workingMathTemplate(false)), workingMathTemplate(false), workingMathTemplate(true), linearWorkingTemplate(), linearWorkingTemplate(WORKED_POLYNOMIALS), storyOpener(), storiesTemplate(NARROW_ANSWER_STORY_TEMPLATE), storiesTemplate(POLYNOMIAL_STORY_TEMPLATE), storiesTemplate(POLYNOMIAL_STORY_EXAMPLE), storiesTemplate(POLYNOMIAL_TRIPLE_STORY_TEMPLATE), storiesTemplate(POLYNOMIAL_TRIPLE_STORY_EXAMPLE), storiesTemplate(STORY_EXAMPLE), storiesTemplate(STORY_EXAMPLE_THREE_ROWS), ...BOOK_FRACTION_ROWS, ...mixedBookDivisionLayouts(TWO.pitch, endBlankPlace, movedDown), mixedDivisionReview, ...divisionContinuationTemplates(bothSides), ...rewriteLayouts, ...bookMathLayouts(TWO.pitch, endBlankPlace), wideFacts(endBlankPlace), ...LEVEL_3_EXAMPLES];
 const ALL: readonly PageTemplate[] = [
   ...WITH_EXAMPLES, guidedFractions,
   ...LEVEL_3_LAYOUTS.map((id) => openVariant(WITH_EXAMPLES.find((t) => t.id === id) ?? baseTemplate(id))),

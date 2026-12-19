@@ -1,4 +1,5 @@
-import type { BookItem, Side } from "../contract";
+import { answerLine, type BookItem, type Side } from "../contract";
+import { fixedWorkedExample } from "../layout/example";
 import { canonicalJson, pick, seedFrom } from "../hash";
 import type { SnapshotRow, SnapshotSheet, SnapshotSide } from "../bank/snapshot";
 import type { Item, Shape } from "../shapes";
@@ -161,9 +162,20 @@ function swapRepeats(rows: Record<Side, SideRow[]>, last: LastAttempt, recency?:
 }
 
 function askedRows(sheet: SnapshotSheet, seed: string): Record<Side, SideRow[]> {
-  const rowsOf = (side: Side): SideRow[] => sheet[side].rows.map((row) => ({
-    row, items: [], asked: { id: row.id, shape: row.shape, limits: row.limits, items: row.items, seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt) },
-  }));
+  const rowsOf = (side: Side): SideRow[] => {
+    const example = fixedWorkedExample(sheet, side);
+    const solutions = example ? [example, ...(example.second ? [example.second] : [])] : [];
+    const shownFaces = new Set(solutions.map(solution => canonicalJson(solution.face)));
+    const shownAnswers = new Set(solutions.map(solution => answerLine(solution.answer)));
+    return sheet[side].rows.map(row => ({
+      row, items: [], asked: {
+        id: row.id, shape: row.shape, limits: row.limits, items: row.items,
+        seedOf: (place, attempt) => itemSeed(seed, side, row.id, place, attempt),
+        ...(example && { excludes: (q: unknown) => shownFaces.has(canonicalJson(row.shape.face(q))) ||
+          shownAnswers.has(answerLine(row.shape.answer(q))) }),
+      },
+    }));
+  };
   return { front: rowsOf("front"), back: rowsOf("back") };
 }
 

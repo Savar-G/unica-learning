@@ -63,17 +63,20 @@ function answerKey(terms: Monomial[]): Answer {
   return { parts: [{ name: "answer", kind: "simplified-expression", value }] };
 }
 
+function multipliedTerms(expression: string): Monomial[] {
+  return readExpression(expression)!.flatMap(({ outside, inside }) => inside.map(term => {
+    const powers = new Map(outside.powers);
+    for (const [letter, power] of term.powers) powers.set(letter, (powers.get(letter) ?? 0) + power);
+    return { coefficient: outside.coefficient * term.coefficient, powers: ordered([...powers]) };
+  }));
+}
+
 function answer({ expression }: Question): Answer {
   const terms = new Map<string, Monomial>();
-  for (const { outside, inside } of readExpression(expression)!) {
-    for (const term of inside) {
-      const product = new Map(outside.powers);
-      for (const [letter, power] of term.powers) product.set(letter, (product.get(letter) ?? 0) + power);
-      const powers = ordered([...product]);
-      const key = keyOf(powers);
-      const coefficient = (terms.get(key)?.coefficient ?? 0) + outside.coefficient * term.coefficient;
-      terms.set(key, { coefficient, powers });
-    }
+  for (const term of multipliedTerms(expression)) {
+    const key = keyOf(term.powers);
+    const coefficient = (terms.get(key)?.coefficient ?? 0) + term.coefficient;
+    terms.set(key, { ...term, coefficient });
   }
   return answerKey([...terms.values()]);
 }
@@ -149,6 +152,14 @@ export const distributeMonomial: Shape<Limits, Question> = {
   }),
   answer,
   face,
+  workedSteps(question) {
+    const expanded = multipliedTerms(question.expression).map((term, index) =>
+      (index && term.coefficient > 0 ? "+" : "") + writtenMonomial(term)).join("");
+    const value = answer(question).parts[0].value;
+    const operations = [`Multiply each term: ${expanded}`];
+    if (expanded !== value) operations.push(`Collect and simplify: ${value}`);
+    return [...operations, value].map(text => ({ text, marks: [] }));
+  },
   steps(question) {
     const value = answer(question).parts[0].value;
     return [{ text: `${question.expression} = ${value}`, marks: [] }, { text: value, marks: [] }];

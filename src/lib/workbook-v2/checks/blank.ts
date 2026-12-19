@@ -42,9 +42,10 @@ export const inkRects = (ink: Ink): Rect[] => {
 
 // External (Geist TTF font metrics): glyphs with negative sidebearings (e.g., 'j') paint ink outside their advance box.
 const overhangRects = (ink: Ink): Rect[] => {
-  if (ink.kind !== "text" && ink.kind !== "flow") return [];
+  if (ink.kind !== "text" && ink.kind !== "flow" && ink.kind !== "math") return [];
   const roles = ink.kind === "flow" ? [ink.role, ...ink.tokens.flatMap((t) => t.role ?? [])] : [ink.role];
-  const reach = Math.max(...roles.map(roleOverhang));
+  // External (STIX Two Math): italic y extends 17 font units to the left of its advance box.
+  const reach = ink.kind === "math" ? TYPE_ROLES[ink.role].size * 0.017 : Math.max(...roles.map(roleOverhang));
   if (!(reach > 0)) return [];
   const { x, y, w, h } = ink.rect;
   return [{ x: x - reach, y, w: reach, h }, { x: x + w, y, w: reach, h }];

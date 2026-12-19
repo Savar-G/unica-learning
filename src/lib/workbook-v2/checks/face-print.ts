@@ -38,7 +38,7 @@ export const faceBlanks = (face: Face): string[] | null => (face.kind === "colum
 
 interface Print { text: string | null; role?: TypeRoleName; rect: Rect; align?: "left" | "center" | "right"; outline?: number; flow?: readonly FlowToken[]; notation?: Notation }
 export interface Area { answer: Rect; reach: Rect }
-export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; measuredStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
+export interface EquationRoom { height: number; align: "center" | "right" | "left"; line?: boolean; opticalGap?: boolean; fullAdvanceClearance?: boolean; divisionReview?: boolean; fractionStory?: boolean; compactStory?: boolean; measuredStory?: boolean; guidedCells?: readonly TokenCell[]; monoBracket?: boolean }
 
 const middle = (r: Rect): number => r.y + r.h / 2;
 const text = (value: string, role: TypeRoleName, x: number, y: number, w: number, h: number, align?: Print["align"]): Print => ({ text: value, role, rect: { x, y, w, h }, align });
@@ -108,7 +108,7 @@ function equationPrint(tokens: readonly FaceToken[], areas: ReadonlyMap<string, 
   const widthFrom = (from: number, to: number) => tokens.slice(from, to).reduce((sum, t, i) => sum + widthOf(t, from + i), 0);
   const beforeAnswer = room.opticalGap && before?.kind === "text" && before.text === "=";
   if (beforeAnswer) widths[(at - 1) % 2] = worksheetMathWidth("=");
-  const rightEdge = beforeAnswer ? anchor.answer.x - worksheetAnswerGap("=") : anchor.reach.x - gap;
+  const rightEdge = beforeAnswer ? anchor.answer.x - worksheetAnswerGap("=", room.fullAdvanceClearance) : anchor.reach.x - gap;
   const leftOf = (i: number) => (i < at ? rightEdge - widthFrom(i, at) : anchor.reach.x + widthFrom(at, i));
   return tokens.flatMap((t, i): Print[] => {
     if ("blank" in t) return [];

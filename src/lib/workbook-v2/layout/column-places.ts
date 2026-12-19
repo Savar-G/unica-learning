@@ -1,6 +1,7 @@
-import { ALGEBRA_BRACKETS_TEMPLATE, PRINT_RULES, contentLeft, type Rect, type Side } from "../contract";
+import { ALGEBRA_BRACKETS_TEMPLATE, ALGEBRA_BRACKETS_EXAMPLE, POLYNOMIAL_EXAMPLE, PRINT_RULES, contentLeft, type Rect, type Side } from "../contract";
 import { rect } from "../page-geometry";
 import { PRINTED_ROLES, STACK_DIGIT_PITCH, TYPE_ROLES } from "../type-roles";
+import { WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
 import { areaAt } from "./answer-area";
 import { linearWorkingPlaces, linearWorkingTemplate } from "./linear-working";
 import { frame, onBaseline } from "./page-frame";
@@ -48,18 +49,24 @@ export function columnPlace(side: Side, digits: number, column: number, boxTop: 
 const right = (r: Rect) => r.x + r.w;
 
 const ALGEBRA_STACK_PLACES = 10;
-export function algebraBracketPlaces(side: Side, count: number): TokenPlace[] {
-  return linearWorkingPlaces(side, count, ALGEBRA_BRACKETS_TEMPLATE).map(row => {
+export function algebraBracketPlaces(side: Side, count: number, compactReview = false, id = ALGEBRA_BRACKETS_TEMPLATE): TokenPlace[] {
+  return linearWorkingPlaces(side, count, id === ALGEBRA_BRACKETS_EXAMPLE ? POLYNOMIAL_EXAMPLE : id).map((row, index) => {
     const { slot } = row;
     const stack = columnPlace(side, ALGEBRA_STACK_PLACES, 0, slot.y + STACK.slotTop);
     const workLeft = right(stack.reach) + STACK.workGap;
     const work = rect(workLeft, slot.y, right(slot) - workLeft, slot.h);
-    return { ...row, columnVariant: { ...stack, slot, work } };
+    if (!compactReview || index !== 0) return { ...row, columnVariant: { ...stack, slot, work } };
+    const reviewX = right(stack.reach) + WORKSHEET_MATH_GAP;
+    const reviewWork = rect(reviewX, slot.y, right(slot) - reviewX, 3 * PRINT_RULES.workLine);
+    return {
+      ...row, compactReview: { answer: stack.answer, work: reviewWork },
+      columnVariant: { ...stack, slot, work: reviewWork },
+    };
   });
 }
-export function algebraBracketTemplate(): PageTemplate<TokenPlace> {
-  const base = linearWorkingTemplate(ALGEBRA_BRACKETS_TEMPLATE);
-  const side = (s: Side) => ({ frame: frame(s), places: algebraBracketPlaces(s, base.sides[s].places.length) });
-  return { ...base, faces: ["column", "equation"], holds: { ...base.holds, "digit places": ALGEBRA_STACK_PLACES },
+export function algebraBracketTemplate(id = ALGEBRA_BRACKETS_TEMPLATE): PageTemplate<TokenPlace> {
+  const base = linearWorkingTemplate(id === ALGEBRA_BRACKETS_EXAMPLE ? POLYNOMIAL_EXAMPLE : id);
+  const side = (s: Side) => ({ ...base.sides[s], frame: frame(s), places: algebraBracketPlaces(s, base.sides[s].places.length, false, id) });
+  return { ...base, id, faces: ["column", "equation"], holds: { ...base.holds, "digit places": ALGEBRA_STACK_PLACES },
     sides: { front: side("front"), back: side("back") } };
 }

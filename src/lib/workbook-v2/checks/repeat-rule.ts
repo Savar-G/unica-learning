@@ -7,7 +7,7 @@ import { canonicalJson } from "../hash";
 import type { Shape } from "../shapes";
 import { skipCount } from "../shapes/skip-count";
 import { questionKey } from "../shapes/shape";
-import type { BookCheckData, CheckedSheet } from "./book-input";
+import type { BookCheckData, BookCheckOptions, CheckedSheet } from "./book-input";
 import { attemptOf, BOOK_PLACE, finder, type BookFinding, type Place } from "./findings";
 import { firstBookRepeatHistory, printedRepeatDigest } from "./earlier-sheet-repeats";
 import type { RowHas } from "./membership";
@@ -218,7 +218,7 @@ function listedComparison(checked: CheckedSheet, rows: ReadonlyMap<string, Print
   return { needed, findings };
 }
 
-export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [] }: Pick<BookCheckData, "sheets" | "items" | "history" | "earlierSheetRepeats">, placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
+export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [], book }: Pick<BookCheckData, "sheets" | "items" | "history" | "earlierSheetRepeats"> & { book?: BookCheckOptions["book"] }, placeOf: (item: BookItem) => Place, has: RowHas): BookFinding[] {
   const found: BookFinding[] = [];
   const tell = finder("source", found);
   const cache = new Map<string, Pool | null>();
@@ -239,6 +239,7 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
     return true;
   };
   let previous: HistoryItem[] = [];
+  const fixedQuestions = new Map<string, BookItem>();
   for (const checked of sheets) {
     if (previous.length > 0) exposure?.afterSheet(previous);
     if (mayGrant) for (const { key, item } of previousPrints) earlier.set(key, item);
@@ -249,6 +250,17 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
     const onSheet = new Map<string, number>();
     for (const { key } of printed) onSheet.set(key, (onSheet.get(key) ?? 0) + 1);
     const rows = byRow(printed);
+    if (checked.sheet.front.fixedQuestions) {
+      const onAttempt = new Set<string>();
+      for (const { key, item } of printed) {
+        const previousFixed = fixedQuestions.get(key);
+        if (onAttempt.has(key) || (book === "whole" && previousFixed && previousFixed.sheetId !== item.sheetId)) {
+          tell("no-repeat", placeOf(item), `question ${item.number} repeats a fixed question at another place in the book`);
+        }
+        onAttempt.add(key);
+        if (!previousFixed) fixedQuestions.set(key, item);
+      }
+    }
 
     for (const own of rows.values()) {
       const runs = runsOf(own[0].row);
@@ -256,6 +268,7 @@ export function repeatFindings({ sheets, items, history, earlierSheetRepeats = [
       if (runs && !runs.some((run) => run.forms === forms)) tell("ordered-run", placeOf(own[0].item), `the row "${own[0].row.id}" is in the order of its table, and it prints no run of the table`);
     }
 
+    if (checked.sheet.front.fixedQuestions) continue;
     const selection = own?.selection;
     const listedChild = selection === 2 ? history?.childId : undefined;
     const listedPosition = found.length;

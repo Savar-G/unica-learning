@@ -23,6 +23,28 @@ Accept terms, factors and variable assignments in any order that preserves the a
 
 Require finished algebra. An answer with uncollected like terms or incomplete factoring is wrong. Give feedback on the unfinished step. In an answer box that prints `x =`, accept both `5` and `x = 5`. Store powers with superscripts and write both the variable and its value in the answer key.
 
+## Book 1 proof gate
+
+Check all 400 faces per locale against the approved ladder and their rendered evidence. The gate fails for a rule violation, a missing face or check, or evidence from a different code commit or bank. Review includes question variety, topic and Solution fit, number size, self-answering prompts, story wording and amounts, measured spacing, and printed directions and symbols.
+
+Keep fraction common denominators and written fraction answer denominators at 60 or less. Simplify answers. Use terminating decimals in stories and at most three decimal places unless the ladder step is about thousandths. Algebra uses integer coefficient magnitudes and fractional coefficient denominators of at most 12. Numeric algebra solutions are integers or fractions with denominators of at most 12. Systems have integer solutions unless the matching practice or review step explicitly calls for fractional answers.
+
+The first two sheets of a topic stay within the size of its fixed Solution, then the topic progresses along the ladder. Record each larger-value row and its observed bounds.
+
+Every question names the written procedures it needs from its own content, not its page number. Each procedure must appear in a fixed Solution on its sheet's front or an earlier front of the level. A fixed Solution must show a procedure that its practice uses. From sheet 3, each side must climb from the previous step of its topic. The step adds a new form, makes a form appear on every row, removes a guide, adds a procedure, or combines at least two earlier steps. A repeated or small-number step must use larger values. Backs practise without a worked panel. Each earlier review row at the top of a back is listed as an explicit exception. Page 170 presents a single comparison with separate answer fields for both systems.
+
+A one-unknown story Solution names x with the answer's unit. It writes one equation that uses the story's givens and is true only for the answer, solves it to x = answer, and ends with the answer and its unit. The check applies to every story Solution, not to listed pages. Page 199 may end with one sharing question after its price questions because its fixed Solution teaches sharing with a leftover and a shortage.
+
+Pages 281 and 282 each have three scored square-of-a-sum questions. Page 281 shows the fixed small-coefficient Solution. Page 282 starts with the short recall and has no worked panel. Treat a change of letters or the order of the terms as the same square across the two faces. The Level 8 page pace and marking threshold still apply.
+
+```sh
+level=docs/workbook-v2-levels/level-8
+python3 scripts/workbook-level-8-gate.py --atlas "$model" --approvals "$level/approvals.json" --ladder "$level/ladders.json" --evidence "$face_evidence" --output "$report"
+python3 scripts/workbook-level-8-gate.test.py
+```
+
+The full-face review and exact-head CI checks are required before sign-off.
+
 ## Verification
 
 Raw records and method records stay outside the repository. The reports describe problem forms and cite page identifiers.

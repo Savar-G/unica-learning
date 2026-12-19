@@ -1,20 +1,23 @@
 import { expressionTokens } from "../shapes/rational-expression";
 import type { AuthoredExample } from "../bank/authored-example";
 import { worksheetMathText, worksheetMathWidth, WORKSHEET_MATH_GAP } from "./worksheet-math-ink";
-import type { SnapshotSheet } from "../bank/snapshot";
-import { answerLine, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step } from "../contract";
+import type { SnapshotRow, SnapshotSheet } from "../bank/snapshot";
+import { answerLine, tokenText, PRINT_RULES, supplementalPreviewId, type Answer, type Face, type FieldsFace, type Ink, type Rect, type Side, type Step, type StoryFace } from "../contract";
 import { canonicalJson, seedFrom } from "../hash";
 import { PRINTED_ROLES as ROLE, TYPE_ROLES, type TypeRoleName } from "../type-roles";
 import { onBaseline, questionText } from "./templates";
 import { roleTextWidth } from "./text-width";
 import { DENSE_FRACTION_PANEL_HEIGHT } from "./variants";
 
-export interface Worked { face: Face; answer: Answer; steps: Step[] }
+interface ExampleQuestion { face: Face; answer: Answer; steps: Step[]; question?: unknown; compactQuestion?: true }
+
+export interface Worked extends ExampleQuestion { second?: ExampleQuestion }
 
 const EXAMPLE_TRIES = 20;
 
-export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false } = {}): Worked | null {
-  const { exampleSource = { sheetId: sheet.id, side }, rows: [row] } = sheet[side];
+export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly { face: Face; answer: Answer }[] = [], { allowSharedAnswer = false, exampleRow = sheet[side].exampleRow }: { allowSharedAnswer?: boolean; exampleRow?: SnapshotRow } = {}): Worked | null {
+  const { exampleSource = { sheetId: sheet.id, side }, rows } = sheet[side];
+  const row = exampleRow ?? rows[0];
   const { sheetId, supplementalFaceId } = exampleSource;
   const seedId = supplementalFaceId === undefined ? sheetId : supplementalPreviewId(sheetId, supplementalFaceId);
   const seed = [seedId, exampleSource.side, "example"] as const;
@@ -24,10 +27,14 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
     try {
       const { question, answer } = row.shape.generate(row.limits, k === 0 ? seedFrom(...seed) : seedFrom(...seed, k));
       const face = row.shape.face(question);
-      if (face.kind === "story") return null;
+      if (face.kind === "story" && !exampleRow) return null;
       if (faces.has(canonicalJson(face)) || (!allowSharedAnswer && answers.has(answerLine(answer)))) continue;
-      const worked = { face, answer, steps: row.shape.steps(question) };
       const box = sheet[side].template.sides[side].example;
+      const compactQuestion = exampleRow && box && face.kind === "equation" &&
+        roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) > box.w - 2 * E.step.left;
+      const steps = exampleRow ? row.shape.workedSteps?.(question, row.limits) ?? row.shape.steps(question) : row.shape.steps(question);
+      const worked = { face, answer, steps, question,
+        ...(compactQuestion && { compactQuestion: true as const }) };
       if (box && !questionFits(box, worked)) continue;
       return worked;
     } catch {
@@ -35,6 +42,16 @@ export function workedExample(sheet: SnapshotSheet, side: Side, asked: readonly 
     }
   }
   return null;
+}
+
+export function fixedWorkedExample(sheet: SnapshotSheet, side: Side): Worked | null {
+  const face = sheet[side];
+  if ((!face.fixedExample && !face.exampleRow) || face.authoredExample) return null;
+  const first = workedExample(sheet, side);
+  if (!first || !face.secondExampleRow) return first;
+  const second = workedExample(sheet, side, [first], { exampleRow: face.secondExampleRow });
+  const box = face.template.sides[side].example;
+  return box && second && pairedExampleInk(box, first, second) ? { ...first, second } : null;
 }
 
 const E = PRINT_RULES.example;
@@ -117,7 +134,24 @@ function carryBox(box: Rect, center: number, { text: value, adds }: { text: stri
   ];
 }
 
+function algebraColumnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: Answer): Ink[] | null {
+  const top = /^\(([-\d]*x)([+-]\d+)\)$/.exec(face.top);
+  const bottom = /^\(([-\d]*x)([+-]\d+)\)$/.exec(face.bottom);
+  if (!top || !bottom) return null;
+  const left = box.x + E.step.left;
+  const column = (value: string, x: number, y: number, width: number, role: TypeRoleName = ROLE.exampleMaths) =>
+    text(onBaseline(left + x, box.y + y, width, DIGIT_H, size(role)), value, role, "right");
+  return [
+    column(top[1], 28, 50, 38), column(top[2], 70, 50, 38),
+    column(face.sign, 0, 76, 24), column(bottom[1], 28, 76, 38), column(bottom[2], 70, 76, 38),
+    { kind: "fill", rect: { x: left, y: box.y + 84, w: 112, h: PRINT_RULES.line.height }, color: "black" },
+    column(answerLine(answer), 24, 108, 84, ROLE.exampleResult),
+  ];
+}
+
 function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: Answer, steps: readonly Step[]): Ink[] | null {
+  const algebra = algebraColumnInk(box, face, answer);
+  if (algebra) return algebra;
   const writing = writingSteps(steps);
   if (writing.length === 0) return null;
   const onesRoom = E.step.ones + PITCH / 2;
@@ -157,9 +191,11 @@ function columnInk(box: Rect, face: Extract<Face, { kind: "column" }>, answer: A
   return ink;
 }
 
-const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1").replaceAll("−", "-");
+const questionLine = (face: Face, answer: Answer) => questionText(face, answer).replace(/\[([^\]]*)\]/g, "$1")
+  .replaceAll("−", "-").replaceAll("⁄", "/");
 
 const FIELD_EXAMPLE = { first: 37, pitch: 13, bottom: 9 };
+const NAMED_UNKNOWN = "Let x be ";
 
 function wrapExampleText(value: string, width: number): string[] {
   const rows: string[] = [];
@@ -180,13 +216,44 @@ function wrapExampleText(value: string, width: number): string[] {
 function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: readonly Step[]): Ink[] | null {
   const left = box.x + E.step.left;
   const width = box.w - 2 * E.step.left;
-  const capacity = Math.floor((box.h - FIELD_EXAMPLE.first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
+  const first = FIELD_EXAMPLE.first;
+  const capacity = Math.floor((box.h - first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
   const prompt = wrapExampleText(face.prompt.replaceAll(";", ", "), width);
   const result = wrapExampleText(answer.parts.map(({ value }, i) =>
     `${face.rows[i].label.replace(/=$/, "")} = ${value}`).join(", "), width);
   const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
+  if (face.rows.length === 4 && face.systemGuide && working.length >= 2) {
+    const paired = working.slice(-2).join("    ");
+    if (roleTextWidth(paired, ROLE.exampleStep) <= width) working.splice(-2, 2, paired);
+  }
   const room = capacity - prompt.length - result.length;
   if (room < 1 || working.length === 0) return null;
+  const lines = [...prompt, ...firstAndLast(working, room), ...result];
+  if (lines.some(line => roleTextWidth(line, ROLE.exampleStep) > width)) return null;
+  return lines.map((line, i) => text(
+    onBaseline(left, box.y + first + i * FIELD_EXAMPLE.pitch, width, FIELD_EXAMPLE.pitch, size(ROLE.exampleStep)),
+    line, ROLE.exampleStep, "left",
+  ));
+}
+
+function pairedExampleInk(box: Rect, first: ExampleQuestion, second: ExampleQuestion): Ink[] | null {
+  if (first.face.kind !== "fields" || second.face.kind !== "fields") return null;
+  const width = box.w / 2;
+  const left = fieldExampleInk({ ...box, w: width }, first.face, first.answer, first.steps);
+  const right = fieldExampleInk({ ...box, x: box.x + width, w: width }, second.face, second.answer, second.steps);
+  return left && right ? [...left, ...right] : null;
+}
+
+function storyExampleInk(box: Rect, face: StoryFace, answer: Answer, steps: readonly Step[]): Ink[] | null {
+  const left = box.x + E.step.left;
+  const width = box.w - 2 * E.step.left;
+  const capacity = Math.floor((box.h - FIELD_EXAMPLE.first - FIELD_EXAMPLE.bottom) / FIELD_EXAMPLE.pitch) + 1;
+  const prompt = wrapExampleText(face.tokens.map(tokenText).join(" "), width);
+  const result = wrapExampleText(answerLine(answer), width);
+  const working = steps.slice(0, -1).flatMap(step => linesOfStep(step).flatMap(line => wrapExampleText(line, width)));
+  const room = capacity - prompt.length - result.length;
+  if (room < 1 || working.length === 0) return null;
+  if (working[0].startsWith(NAMED_UNKNOWN) && working.length > room) return null;
   const lines = [...prompt, ...firstAndLast(working, room), ...result];
   if (lines.some(line => roleTextWidth(line, ROLE.exampleStep) > width)) return null;
   return lines.map((line, i) => text(
@@ -195,19 +262,22 @@ function fieldExampleInk(box: Rect, face: FieldsFace, answer: Answer, steps: rea
   ));
 }
 
-function questionFits(box: Rect, { face, answer, steps }: Worked): boolean {
+function questionFits(box: Rect, { face, answer, steps, compactQuestion }: Worked): boolean {
   if (face.kind === "column" && columnInk(box, face, answer, steps) !== null) return true;
   if (face.kind === "fields") return fieldExampleInk(box, face, answer, steps) !== null;
-  return roleTextWidth(questionLine(face, answer), ROLE.exampleMaths) <= box.w - 2 * E.step.left;
+  if (face.kind === "story") return storyExampleInk(box, face, answer, steps) !== null;
+  const role = compactQuestion ? ROLE.exampleStep : ROLE.exampleMaths;
+  return roleTextWidth(questionLine(face, answer), role) <= box.w - 2 * E.step.left;
 }
 
-function lineInk(box: Rect, { face, answer, steps }: Worked): Ink[] {
+function lineInk(box: Rect, { face, answer, steps, compactQuestion }: Worked): Ink[] {
+  const questionRole = compactQuestion ? ROLE.exampleStep : ROLE.exampleMaths;
   const left = box.x + E.step.left;
   const shown = firstAndLast(steps.slice(0, -1).map((step, i) => ({ step, number: i + 1 })), MOST_LINES);
   const { words, placed } = lineLayout(left, shown, false);
   const down = E.line.first - E.lines.first;
   return [
-    text(onBaseline(left, box.y + E.line.question, box.w - 2 * E.step.left, DIGIT_H, size(ROLE.exampleMaths)), questionLine(face, answer), ROLE.exampleMaths, "left"),
+    text(onBaseline(left, box.y + E.line.question, box.w - 2 * E.step.left, DIGIT_H, size(questionRole)), questionLine(face, answer), questionRole, "left"),
     ...placed.flatMap(({ lead, first, lines }) => [
       text(onBaseline(left, box.y + down + first, words - left, 16, size(ROLE.exampleStepLead)), lead, ROLE.exampleStepLead, "left"),
       ...lines.map(({ line, baseline }) => text(onBaseline(words, box.y + down + baseline, wordsRoom(box, words), 16, size(ROLE.exampleStep)), line, ROLE.exampleStep, "left")),
@@ -283,8 +353,10 @@ export function exampleInk(box: Rect, worked: Worked | null, caption: string = E
   ];
   if (authored) return [...ink, ...authoredInk(box, authored)];
   if (!worked) return ink;
+  if (worked.second) return [...ink, ...(pairedExampleInk(box, worked, worked.second) ?? [])];
   const { face, answer, steps } = worked;
   const working = face.kind === "column" ? columnInk(box, face, answer, steps)
-    : face.kind === "fields" ? fieldExampleInk(box, face, answer, steps) : null;
+    : face.kind === "fields" ? fieldExampleInk(box, face, answer, steps)
+    : face.kind === "story" ? storyExampleInk(box, face, answer, steps) : null;
   return [...ink, ...(working ?? lineInk(box, worked))];
 }

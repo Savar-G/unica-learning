@@ -11,6 +11,7 @@ export interface AskedRow {
   items: number;
   seedOf(place: number, attempt: number): string;
   fixed?: ReadonlyMap<number, unknown>;
+  excludes?: (question: unknown) => boolean;
 }
 
 export interface Question { key: string; question: unknown }
@@ -44,14 +45,14 @@ const keysOf = (chosen: ReadonlyMap<AskedRow, Question[]>): string[] => [...chos
 const count = (questions: readonly Question[], keys: Keys): number => questions.filter((q) => keys.has(q.key)).length;
 
 function prepared(row: AskedRow, front: boolean): Row {
-  const legal = row.shape.orderedRuns?.(row.limits, row.items) ?? null;
+  const legal = row.shape.orderedRuns?.(row.limits, row.items)?.filter(run => !run.some(q => row.excludes?.(q))) ?? null;
   const fixed = row.fixed && [...row.fixed].map(([place, question]) => [place, canonicalJson(question)] as const);
   const matching = fixed && legal ? legal.filter(run => fixed.every(([place, form]) => canonicalJson(run[place]) === form)) : legal;
   const runs = matching?.map(run => run.map(asked(row.shape))) ?? null;
   const wrong = runs?.find((run) => run.length !== row.items);
   if (wrong) throw new Error(`the row "${row.id}" in order has ${wrong.length} questions and must have ${row.items}`);
   if (runs?.length === 0) throw new Error(`the row "${row.id}" in order has no ${row.items} questions`);
-  const listed = row.shape.list?.(row.limits)?.map(asked(row.shape));
+  const listed = row.shape.list?.(row.limits)?.filter(q => !row.excludes?.(q)).map(asked(row.shape));
   const fromRuns = () => [...new Map(runs?.flat().map(question => [question.key, question] as const)).values()];
   return { ...row, list: listed ?? fromRuns(), runs, front };
 }

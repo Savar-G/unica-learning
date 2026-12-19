@@ -110,6 +110,21 @@ export const monomialDivision: Shape<Limits, Question> = {
     const [a, b] = readQuotient(quotient)!;
     return expressionFace({ kind: "frac", form: "inline", num: group(termNotation(a)), den: group(termNotation(b)) });
   },
+  workedSteps(question) {
+    const [top, bottom] = readQuotient(question.quotient)!;
+    const display = ({ top, bottom }: Fraction) => bottom === 1 ? String(top) : `${top}/${bottom}`;
+    const left = new Map(top.powers), right = new Map(bottom.powers);
+    const exponents = [...new Set([...left.keys(), ...right.keys()])].sort().map(letter => {
+      const a = left.get(letter) ?? 0, b = right.get(letter) ?? 0;
+      return `${letter}: ${a} - ${b} = ${a - b}`;
+    });
+    const a = display(top.coefficient), b = display(bottom.coefficient);
+    const result = display(divide(top.coefficient, bottom.coefficient));
+    const factor = top.coefficient.bottom > 1 || bottom.coefficient.bottom > 1
+      ? `(${a}) × (${display(fraction(bottom.coefficient.bottom, bottom.coefficient.top))})` : `${a} ÷ ${b}`;
+    return [`Divide coefficients: ${factor} = ${result}.`, `Subtract the exponents. ${exponents.join(". ")}.`,
+      answerOf(question).parts[0].value].map(text => ({ text, marks: [] }));
+  },
   steps(question) {
     const value = answerOf(question).parts[0].value;
     return [{ text: `${question.quotient} = ${value}`, marks: [] }, { text: value, marks: [] }];

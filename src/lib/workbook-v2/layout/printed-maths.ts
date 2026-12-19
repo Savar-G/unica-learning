@@ -1,0 +1,208 @@
+import { notationToken, tokenText, wordToken, type FlowToken, type Ink, type PageModel, type Rect } from "../contract";
+import { readNotation, SIGNS, type Notation, type Sign } from "../notation";
+import { WORKSHEET_MATH_GAP, worksheetEquationPieces, worksheetMathWidth } from "./worksheet-math-ink";
+import { PRINTED_ROLES, TYPE_ROLES, type TypeRoleName } from "../type-roles";
+
+const NEEDS_NOTATION = /\^|(?:sqrt|√)\s*\(/i;
+const SUPERSCRIPT_DIGITS = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+
+const printedPrompt = (text: string): string => text
+  .replace(/\^(?:\((\d+)\)|(\d+)(?![\d.^]))/g, (_match, grouped: string | undefined, digits: string) =>
+    [...(grouped ?? digits)].map(digit => SUPERSCRIPT_DIGITS[Number(digit)]).join(""))
+  .replace(/sqrt\s*(?=\()/gi, "√");
+const LEXEME = /sqrt|√|\d+(?:\.\d+)?|[a-zA-Zαβθπ]|[()+−×÷·±=≠<>≤≥/⁄^*-]/g;
+const SIGNS_BY_TEXT = new Map<string, Sign>([...SIGNS.map(sign => [sign, sign] as const), ["-", "−"], ["*", "×"]]);
+const row = (items: Notation[]): Notation => items.length === 1 ? items[0] : { kind: "row", items };
+const fractionPart = (node: Notation): Notation =>
+  node.kind === "power" || node.kind === "row" ? { kind: "group", body: node } : node;
+
+function printedExpression(text: string): Notation | null {
+  if (/\d\s+\d/.test(text)) return null;
+  const source = text.replace(/\s/g, "").replaceAll("+/-", "±");
+  const tokens = source.match(LEXEME);
+  if (!tokens || source.length > 240 || tokens.join("") !== source) return null;
+  let at = 0;
+  const bracket = (): Notation => {
+    at++;
+    const inside = expression();
+    if (tokens[at++] !== ")") throw new Error("Unclosed bracket");
+    return inside;
+  };
+  const atom = (): Notation => {
+    const next = tokens[at];
+    if (next === "(") return { kind: "group", body: bracket() };
+    at++;
+    if ((next === "sqrt" || next === "√") && tokens[at] === "(") return { kind: "root", radicand: bracket(), index: null };
+    if (/^\d/.test(next ?? "")) return { kind: "num", text: next };
+    if (/^[a-zA-Zαβθπ]$/.test(next ?? "")) return { kind: "var", name: next };
+    throw new Error("Missing math term");
+  };
+  const power = (): Notation => {
+    const base = atom();
+    if (tokens[at] !== "^") return base;
+    at++;
+    const next = tokens[at];
+    let exponent: Notation;
+    if (next === "(") exponent = bracket();
+    else if (next === "-" || next === "−" || next === "+") {
+      at++;
+      exponent = row([{ kind: "sign", sign: next === "+" ? "+" : "−" }, atom()]);
+    } else exponent = atom();
+    return { kind: "power", base, exponent };
+  };
+  const product = (): Notation => {
+    const items: Notation[] = [];
+    while (at < tokens.length && !SIGNS_BY_TEXT.has(tokens[at]) && ![")", "/", "⁄"].includes(tokens[at])) items.push(power());
+    if (!items.length) throw new Error("Missing math term");
+    return row(items);
+  };
+  const expression = (): Notation => {
+    const items: Notation[] = [];
+    while (at < tokens.length && tokens[at] !== ")") {
+      const sign = SIGNS_BY_TEXT.get(tokens[at]);
+      if (sign) {
+        items.push({ kind: "sign", sign });
+        at++;
+      } else {
+        let term = product();
+        if (tokens[at] === "/" || tokens[at] === "⁄") {
+          at++;
+          term = { kind: "frac", form: "inline", num: fractionPart(term), den: fractionPart(power()) };
+        }
+        items.push(term);
+      }
+    }
+    return row(items);
+  };
+  try {
+    const notation = expression();
+    if (at !== tokens.length) return null;
+    const read = readNotation(notation);
+    return read.ok ? read.notation : null;
+  } catch {
+    return null;
+  }
+}
+
+function printedMathTokens(text: string): FlowToken[] {
+  if (!NEEDS_NOTATION.test(text)) return text.split(" ").map(wordToken);
+  const tokens: FlowToken[] = [];
+  let start = 0, depth = 0;
+  const put = (word: string) => {
+    if (!word) return;
+    const trailing = /[.,:;!?]$/.exec(word)?.[0] ?? "";
+    const notation = NEEDS_NOTATION.test(word) && printedExpression(trailing ? word.slice(0, -1) : word);
+    if (notation) {
+      tokens.push(notationToken(notation));
+      if (trailing) tokens.push(wordToken(trailing));
+    } else tokens.push(...word.split(/\s+/).filter(Boolean).map(wordToken));
+  };
+  for (let at = 0; at < text.length; at++) {
+    if (text[at] === "(") depth++;
+    else if (text[at] === ")") depth--;
+    else if (/\s/.test(text[at]) && depth <= 0 && !(text[at + 1] === "(" && /sqrt$/i.test(text.slice(start, at)))) {
+      put(text.slice(start, at));
+      start = at + 1;
+    }
+  }
+  put(text.slice(start));
+  return tokens;
+}
+
+function printedMathLine(rect: Rect, text: string, role: TypeRoleName, align: "left" | "center" | "right"): Ink {
+  if (NEEDS_NOTATION.test(text)) {
+    const formula = !/[a-zA-Z]{3}/.test(text.replaceAll("sqrt", "")) && printedExpression(text);
+    if (formula) {
+      const h = Math.max(rect.h, TYPE_ROLES[role].lineHeight);
+      return { kind: "math", rect: { ...rect, y: rect.y - (h - rect.h) / 2, h }, role, notation: formula, align };
+    }
+    const tokens = printedMathTokens(text);
+    if (tokens.some(token => token.notation)) return { kind: "flow", rect, role, tokens, middle: true };
+  }
+  return { kind: "text", rect, role, text, align };
+}
+
+function printMinus(text: string): string {
+  const mathematical = !/[a-z]{3}/i.test(text);
+  const numbers = text.replace(/(^|[\s(=])-(?=[\d(]|[a-z](?:[ \t]*=|[+)]|[-−](?:\d|[a-z](?![a-z]))))/g, "$1−")
+    .replace(/\s+-\s+(?=[\da-z(])/gi, gap => gap.replace("-", "−"))
+    .replace(/(?<=[\d])-(?=[\da-z(])/gi, "−")
+    .replace(/(?<![a-z])([a-z])-(?=[\d(]|[a-z](?:[ \t]*=|[+)]))/g, "$1−");
+  return mathematical ? numbers.replace(/(?<=[a-z)])-(?=[\da-z(])|^-$|^-(?=[a-z])/gi, "−") : numbers;
+}
+
+function printTokenMinus(token: FlowToken): FlowToken {
+  if (token.notation) return token;
+  const text = tokenText(token);
+  const printed = printMinus(text);
+  return text === printed ? token : { ...token, pieces: wordToken(printed).pieces };
+}
+
+const AMOUNT = /^[−+-]?\d+(?:\.\d+|[/⁄]\d+)?(?:x|y)?$/;
+const MEASURE = /^(?:g|kg|cm|mm|m|km|km\/h|litres?|liters?|grams?|kilograms?|centimetres?|centimeters?|dollars?|hours?|minutes?)[,.?]?$/;
+
+function keepAmountWithUnit(tokens: readonly FlowToken[]): FlowToken[] {
+  const kept: FlowToken[] = [];
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i];
+    const unit = tokens[i + 1];
+    if (!token.notation && unit && !unit.notation && AMOUNT.test(tokenText(token)) && MEASURE.test(tokenText(unit))) {
+      kept.push(wordToken(`${tokenText(token)} ${tokenText(unit)}`));
+      i++;
+    } else kept.push(token);
+  }
+  return kept;
+}
+
+export function printedMathPages(pages: readonly PageModel[]): PageModel[] {
+  return pages.map(page => {
+    const regions = page.regions.map(region => {
+      const mathematical = region.role === "question" || region.role === "example";
+      const directions = page.printSymbols && (region.role === "note" || region.role === "instruction");
+      if (!mathematical && !directions) return region;
+      const ink = region.ink.map(source => {
+        const mark = !page.printSymbols ? source
+          : source.kind === "text" ? { ...source, text: printMinus(source.text) }
+          : source.kind === "flow" ? { ...source, tokens: region.role === "question" && source.role === PRINTED_ROLES.story
+            ? keepAmountWithUnit(source.tokens.map(printTokenMinus)) : source.tokens.map(printTokenMinus) }
+          : source;
+        if (page.printSymbols && mark.kind === "text" && region.role === "question" && /×\s*x\b|\bx\s*×/.test(mark.text)) {
+          const notation = printedExpression(mark.text);
+          if (notation) return { kind: "math" as const, role: mark.role, align: mark.align, rect: mark.rect, notation };
+        }
+        if (mark.kind === "text" && NEEDS_NOTATION.test(mark.text)) {
+          const prompt = printedPrompt(mark.text);
+          if (region.role === "question" && !prompt.includes("^")) return { ...mark, text: prompt };
+          return printedMathLine(mark.rect, mark.text, mark.role, mark.align);
+        }
+        if (mark.kind === "flow") {
+          const raw = (token: FlowToken) => !token.notation && NEEDS_NOTATION.test(tokenText(token));
+          if (mark.tokens.some(raw)) return {
+            ...mark,
+            tokens: mark.tokens.flatMap(token => {
+              if (!raw(token)) return [token];
+              const prompt = printedPrompt(tokenText(token));
+              return prompt.includes("^") ? printedMathTokens(tokenText(token))
+                : [{ ...token, pieces: token.pieces.map(printedPrompt) }];
+            }),
+          };
+        }
+        return mark.kind === "text" && source.kind === "text" && source.text === mark.text ? source : mark;
+      });
+      const spaced = page.printSymbols && page.leftAnchored && region.role === "question" ? ink.flatMap(mark => {
+        if (mark.kind !== "text" || mark.role !== PRINTED_ROLES.tokens || mark.align !== "left") return [mark];
+        const pieces = worksheetEquationPieces(mark.text);
+        if (pieces.length === 1) return [mark];
+        let x = mark.rect.x;
+        return pieces.map(text => {
+          const w = worksheetMathWidth(text);
+          const placed = { ...mark, text, rect: { ...mark.rect, x, w } };
+          x += w + WORKSHEET_MATH_GAP;
+          return placed;
+        });
+      }) : ink;
+      return spaced.length !== region.ink.length || spaced.some((mark, i) => mark !== region.ink[i]) ? { ...region, ink: spaced } : region;
+    });
+    return regions.some((region, i) => region !== page.regions[i]) ? { ...page, regions } : page;
+  });
+}

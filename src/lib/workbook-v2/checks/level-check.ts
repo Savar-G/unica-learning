@@ -3,11 +3,12 @@ import { explicitDayPlanProblem, volumeSchedule } from "../assemble/physical-sch
 import { dayLengths, endsLevel, isWholeDay } from "../assemble/plan-book";
 import { PRINT_RULES, tokenText, type BookItem, type Ink, type PageModel, type Rect, type Region, type RegionRole, type Side } from "../contract";
 import type { SnapshotNote } from "../bank/snapshot";
+import { regionalizeInk, regionalWording, sourceSpellingInk } from "../themes/regional-wording";
 import { carryInk, itemRegions, noteInk } from "../layout/build-pages";
 import { bookEquationRails } from "../layout/book-equation";
 import { bookGuidedColumn } from "../layout/book-guided-fraction";
 import { guidedFinalColumn } from "../layout/guided-fraction";
-import { exampleInk, workedExample, type Worked } from "../layout/example";
+import { exampleInk, fixedWorkedExample, workedExample, type Worked } from "../layout/example";
 import { canonicalJson } from "../hash";
 import { carryPlaceOf } from "../layout/carry-place";
 import { qrSquares } from "../layout/qr";
@@ -20,10 +21,16 @@ import { near } from "./rects";
 const SIDES: readonly Side[] = ["front", "back"];
 const timeLogOf = (page: PageModel) => page.captures.find((c) => c.kind === "time-log");
 
-type LevelInput = Pick<BookCheckData, "snapshot" | "sheets" | "pages" | "items" | "dayPlan"> & BookCheckOptions;
+type LevelInput = Pick<BookCheckData, "snapshot" | "sheets" | "pages" | "items" | "dayPlan" | "region"> & BookCheckOptions;
+type Wording = ReadonlyMap<string, string> | null;
+
+function levelWording({ snapshot, region }: Pick<LevelInput, "snapshot" | "region">): Wording {
+  return region !== undefined && snapshot.stories && snapshot.level.regionalSpelling ? regionalWording(snapshot.stories, region) : null;
+}
 
 export function checkLevel(input: LevelInput): BookFinding[] {
   const { snapshot, sheets, pages, items } = input;
+  const wording = levelWording(input);
   const pagesPerDay = pagesPerDayOf(input);
   const found: BookFinding[] = [];
   const tell = finder("level", found);
@@ -47,7 +54,7 @@ export function checkLevel(input: LevelInput): BookFinding[] {
     told.add(item.sheetId);
     tell("in-level", { sheet: item.sheetId, page: NONE, slot: `slot-${item.number}` }, `the question's sheet ${outside}`);
   }
-  pageOrder(sheets, pages, items, tell);
+  pageOrder(sheets, pages, items, tell, wording);
   if (pagesPerDay === undefined) return found;
 
   let newSeen = false;
@@ -146,7 +153,7 @@ function partProblem(got: Region, want: Region, dy: number, fitted: boolean, tem
   return null;
 }
 
-function panelProblems(page: PageModel, template: PageTemplate, method: string | null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
+function panelProblems(page: PageModel, template: PageTemplate, method: string | null, worked?: Worked | null, authoredExample?: AuthoredExample, wording: Wording = null): { slot: string; message: string }[] {
   const example = template.sides[page.side].example;
   const panels = page.regions.filter((r) => r.role === "example");
   const problem = (message: string) => [{ slot: "example", message: `the example panel ${message}` }];
@@ -162,7 +169,8 @@ function panelProblems(page: PageModel, template: PageTemplate, method: string |
   if (said(caption) !== said(want)) return problem(`has the caption "${said(caption)}", and its side has "${said(want)}"`);
   if (worked === undefined && !authoredExample) return [];
   const all = exampleInk(example, worked ?? null, method ?? undefined, authoredExample);
-  return canonicalJson(panel.ink) === canonicalJson(all) ? [] : problem("does not print the working of the worked question of its side");
+  const same = wording ? canonicalJson(panel.ink) === canonicalJson(regionalizeInk(all, wording)) : canonicalJson(sourceSpellingInk(panel.ink)) === canonicalJson(sourceSpellingInk(all));
+  return same ? [] : problem("does not print the working of the worked question of its side");
 }
 
 function noteProblems(page: PageModel, at: Rect | null, note: SnapshotNote | null): { slot: string; message: string }[] {
@@ -197,8 +205,8 @@ function carryProblems(page: PageModel, places: readonly ItemPlace[], worked?: W
   return stray ? [{ slot: "carry", message: `the carry place at ${show(stray.rect)} is over the tens of no stack of the page` }] : [];
 }
 
-export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample): { slot: string; message: string }[] {
-  const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face));
+export function placeProblems(page: PageModel, template: PageTemplate, onPage: readonly BookItem[], note: SnapshotNote | null = null, method: string | null = null, worked?: Worked | null, authoredExample?: AuthoredExample, wording: Wording = null): { slot: string; message: string }[] {
+  const laid = sidePlaces(template, page.side, onPage.length, note, onPage.map((item) => item.face), page.fullAdvanceClearance, page.compactReview);
   if (typeof laid.note === "string") return [{ slot: "note", message: `the note has no room: ${laid.note}` }];
   const { places } = laid;
   const at = (name: string) => `${page.id}/${name}`;
@@ -206,7 +214,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
   const rails = bookEquationRails(used, onPage);
   const finalColumn = guidedFinalColumn(used, onPage);
   const bookColumn = bookGuidedColumn(used, onPage);
-  return [...panelProblems(page, template, method, worked, authoredExample), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
+  return [...panelProblems(page, template, method, worked, authoredExample, wording), ...noteProblems(page, laid.note, note), ...carryProblems(page, used, worked), ...onPage.flatMap((item, i) => {
     const problem = (message: string) => [{ slot: `slot-${item.number}`, message: `question ${item.number} ${message}` }];
     const place = places[i];
     if (!place) return problem(`has no place on the template "${template.id}"`);
@@ -215,7 +223,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
     let wanted;
     try {
       const rail = "guidedFraction" in place ? (place.bookFraction ? bookColumn?.left : finalColumn) : rails.get(place.slot.x);
-      wanted = itemRegions(place, item, at, !template.open, rail).filter((r) => PLACED.has(r.role));
+      wanted = itemRegions(place, item, at, !template.open, rail, page.fullAdvanceClearance).filter((r) => PLACED.has(r.role));
     } catch (error) {
       return problem(`cannot be laid out in its place on the template "${template.id}": ${error instanceof Error ? error.message : String(error)}`);
     }
@@ -237,7 +245,7 @@ export function placeProblems(page: PageModel, template: PageTemplate, onPage: r
   }), ...qrProblems(page, template)];
 }
 
-function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[], items: readonly BookItem[], tell: ReturnType<typeof finder>): void {
+function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[], items: readonly BookItem[], tell: ReturnType<typeof finder>, wording: Wording): void {
   const wanted = sheets.flatMap((one) => SIDES.map((side) => ({ ...one, side })));
   if (pages.length !== wanted.length) tell("page-order", BOOK_PLACE, `the book has ${pages.length} pages, and its ${sheets.length} planned sheets have ${wanted.length}`);
   pages.forEach((page, i) => {
@@ -247,14 +255,16 @@ function pageOrder(sheets: readonly CheckedSheet[], pages: readonly PageModel[],
       tell("page-order", pagePlace(page), `page ${i + 1} of the book prints the ${page.side} of attempt ${page.attempt} of "${page.sheetId}", and the plan has the ${plan.side} of attempt ${plan.attempt} of "${plan.sheet.id}" there`);
       return;
     }
-    const { template, rowFit } = plan.sheet[plan.side];
+    const { template, rowFit, fullAdvanceClearance, compactReview } = plan.sheet[plan.side];
+    if (page.fullAdvanceClearance !== fullAdvanceClearance) tell("page-template", pagePlace(page), "the equals clearance does not match its sheet");
+    if (page.compactReview !== compactReview) tell("page-template", pagePlace(page), "the compact review does not match its sheet");
     if (page.rowFit !== rowFit) tell("page-template", pagePlace(page), "the page row placement does not match its sheet");
     if (page.template !== template.id) tell("page-template", pagePlace(page), `page ${i + 1} of the book prints the template "${page.template}", and the plan has the template "${template.id}" for the ${plan.side} of "${plan.sheet.id}"`);
     else {
       const onPage = items.filter((item) => item.sheetId === page.sheetId && item.side === page.side && item.id.startsWith(`${page.id}/`));
       const { note, method, authoredExample } = plan.sheet[plan.side];
-      const worked = template.sides[plan.side].example && !authoredExample ? workedExample(plan.sheet, plan.side, onPage) : null;
-      for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked, authoredExample)) tell("page-template", pagePlace(page, slot), message);
+      const worked = template.sides[plan.side].example && !authoredExample ? fixedWorkedExample(plan.sheet, plan.side) ?? workedExample(plan.sheet, plan.side, onPage) : null;
+      for (const { slot, message } of placeProblems(page, template, onPage, note ?? null, method ?? null, worked, authoredExample, wording)) tell("page-template", pagePlace(page, slot), message);
     }
     const log = timeLogOf(page);
     const starts = plan.side === "front" && plan.startsDay;

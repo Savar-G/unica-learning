@@ -70,6 +70,14 @@ export function checkSource(input: BookCheckData): BookFinding[] {
     const frozen = rowOf(snapshot.sheets.get(item.sheetId), item.side, item.rowId);
     const own = rowOf(checked?.sheet, item.side, item.rowId) ?? frozen;
     const wanted = hashes.get(key);
+    const pins = checked?.sheet[item.side].fixedQuestions;
+    if (pins) {
+      const pin = pins[item.number - 1];
+      if (!pin || pin.rowId !== item.rowId || canonicalJson(pin.question) !== canonicalJson(item.question) ||
+          canonicalJson(pin.answers) !== canonicalJson(item.answer.parts)) {
+        tell("fixed-question", placeOf(item), `question ${item.number} differs from the fixed question at its place`);
+      }
+    }
     if (!frozen || !own || !wanted) {
       tell("snapshot-item", placeOf(item), `question ${item.number} names the row "${key}", which the snapshot "${snapshot.id}" does not have`);
       continue;

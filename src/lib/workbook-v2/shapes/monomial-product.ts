@@ -107,6 +107,22 @@ export const monomialProduct: Shape<Limits, Question> = {
   identity,
   answer: answerOf,
   face: faceOf,
+  workedSteps(question) {
+    const { terms } = readFactors(question.product)!;
+    const numbers = terms.map(term => term.coefficient);
+    const coefficient = numbers.reduce((product, number) => product * number, 1);
+    const powers = new Map<string, number[]>();
+    for (const term of terms) for (const [letter, power] of term.powers) {
+      powers.set(letter, [...(powers.get(letter) ?? []), power]);
+    }
+    const joined = numbers.map(number => number < 0 ? `(${number})` : number).join(" × ");
+    const repeated = [...powers].filter(([, list]) => list.length > 1).map(([letter, list]) =>
+      `${letter}: ${list.join(" + ")} = ${list.reduce((sum, value) => sum + value, 0)}`);
+    const letters = repeated.length ? `Add matching exponents. ${repeated.join(". ")}.`
+      : `Keep the different letters: ${[...powers.keys()].sort().join(", ")}.`;
+    return [`Multiply coefficients: ${joined} = ${coefficient}.`, letters, answerOf(question).parts[0].value]
+      .map(text => ({ text, marks: [] }));
+  },
   steps(question) {
     const value = answerOf(question).parts[0].value;
     return [{ text: `${question.product} = ${value}`, marks: [] }, { text: value, marks: [] }];

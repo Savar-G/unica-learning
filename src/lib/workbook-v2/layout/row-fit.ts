@@ -1,4 +1,4 @@
-import { isBookMathLine, isMixedBookDivision, isWorkingMath, MIXED_REWRITE_TEMPLATE } from "../contract";
+import { isBookMathLine, isMixedBookDivision, isWorkingMath, isWorkedPolynomial, MIXED_REWRITE_TEMPLATE } from "../contract";
 import { isBookFractionTemplate, LEVEL_FIVE_DENSE_GUIDED_EXAMPLE, LEVEL_FIVE_FRACTIONS, LEVEL_FIVE_GUIDED_EXAMPLE } from "./guided-fraction";
 import { isRationalStoryTemplate } from "./rational-story-place";
 import { BOOK_FRACTION_STORY_TEMPLATE, BOOK_STORY_TEMPLATE } from "./story-place";
@@ -10,6 +10,7 @@ import { placeTexts, type PlacedTexts } from "../checks/texts";
 import { RenderError, type Renderer } from "../renderer";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { isStackedRewriteFront, STACKED_REWRITE_LAST_BOX_BOTTOM } from "./fraction-rewrite-place";
+import { PRINTED_ROLES } from "../type-roles";
 
 export const ROW_FIT = {
   headerGap: 8.5,
@@ -104,7 +105,8 @@ function measureRows(page: PageModel, printed: ReadonlyMap<Region, Span[]>): Mea
     items.push(group);
     byRow.set(slot.rect.y, items);
   }
-  const isBracket = (region: Region) => region.role === "question" && region.ink.some((ink) => ink.kind === "text" && ink.text === BRACKET_SIGN);
+  const isBracket = (region: Region) => !isWorkedPolynomial(page.template) &&
+    region.role === "question" && region.ink.some((ink) => ink.kind === "text" && ink.text === BRACKET_SIGN);
   const mixed = [...byItem.values()].some((parts) => parts.some(isBracket)) && [...byItem.values()].some((parts) => !parts.some(isBracket));
   return [...byRow.entries()].sort(([a], [b]) => a - b).map(([, groups]) => {
     const parts = groups.flat().filter((part) => part.role !== "slot");
@@ -178,7 +180,7 @@ function rowPlan(
     page.template === "fraction-rewrite-singles-2x6";
   const finalOutline = referenceBrackets ? 605.4 : isMixedBookDivision(page.template) ? 553.127 : compactRewrites ? STACKED_REWRITE_LAST_BOX_BOTTOM
     : compactRows ? 699.14 : undefined;
-  let last = workingMath ? ROWS_BOTTOM : ROW_FIT.bottom;
+  let last = workingMath || isWorkedPolynomial(page.template) ? ROWS_BOTTOM : ROW_FIT.bottom;
   if (finalOutline !== undefined) {
     const current = Math.max(...answers.map(region => bottom(region.rect)));
     if (!Number.isFinite(current)) return { problem: "the final row needs a writing box" };
@@ -189,11 +191,17 @@ function rowPlan(
 }
 
 function reserveWorkingLines(page: PageModel): PageModel {
-  if (!isWorkingMath(page.template)) return page;
+  const lines = isWorkedPolynomial(page.template) ? 3 : isWorkingMath(page.template) ? 2 : 0;
+  if (lines === 0) return page;
   const work = new Map<string | null, Rect>();
   const reaches = new Map<string | null, Rect>();
+  const stacked = new Set(page.regions.filter(region => region.role === "question" &&
+    region.ink.some(ink => ink.kind === "text" && ink.role === PRINTED_ROLES.stack)).map(region => region.item));
   for (const { role, item, rect } of page.regions) {
-    if (role === "work") work.set(item, { ...rect, h: Math.min(rect.h, 2 * PRINT_RULES.workLine) });
+    if (role === "work") {
+      const height = stacked.has(item) ? PRINT_RULES.stackWork.h : lines * PRINT_RULES.workLine;
+      work.set(item, { ...rect, h: Math.min(rect.h, height) });
+    }
     if (role === "reach") reaches.set(item, rect);
   }
   const regions = page.regions.map((region) => {

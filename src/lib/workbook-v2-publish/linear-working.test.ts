@@ -57,14 +57,16 @@ describe.skipIf(skipTypstTests(process.env.WORKBOOK_V2_REQUIRE_TYPST === "1"))("
     expect(new Set(rects.map(({ rect }) => rect.x)).size).toBe(1);
     const { texts } = await renderer.report([model]);
     const equals = texts.filter(text => text.text === "=");
-    expect(equals).toHaveLength(4);
+    expect(equals).toHaveLength(front.template === WORKED_POLYNOMIALS ? 0 : rects.length);
     for (const [i, box] of rects.entries()) {
       const reach = model.regions.find(region => region.item === box.item && region.role === "reach");
       const work = model.regions.find(region => region.item === box.item && region.role === "work");
       if (!reach || !work) throw new Error("Expected one answer reach and one writing area");
       expect(work.rect.y).toBeGreaterThan(reach.rect.y + reach.rect.h);
       expect(work.rect.h).toBeGreaterThanOrEqual(3 * PRINT_RULES.workLine);
-      expect(box.rect.x - PRINT_RULES.answer.outline / 2 - (equals[i].end.x - WORKSHEET_EQUALS_RIGHT_BEARING)).toBeCloseTo(4, 2);
+      if (front.template === WORKED_LINEAR_EQUATIONS) {
+        expect(box.rect.x - PRINT_RULES.answer.outline / 2 - (equals[i].end.x - WORKSHEET_EQUALS_RIGHT_BEARING)).toBeCloseTo(4, 2);
+      }
     }
 
     const { payload } = writeBook(built, allocation);

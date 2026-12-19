@@ -32,6 +32,8 @@ export interface RegionPack {
 export interface PhrasingToken { kind: "word" | "math"; text: string; notation?: Notation }
 export interface Phrasing { id: string; tokens: readonly PhrasingToken[] }
 
+export interface StoryWorked { unknown: string; lines: readonly string[] }
+
 export interface DefinedQuestion {
   id: string;
   scenarioKind: string;
@@ -41,6 +43,7 @@ export interface DefinedQuestion {
   solver: StoryExpr;
   difficulty: number;
   phrasings: readonly Phrasing[];
+  worked?: StoryWorked;
 }
 
 export interface StoryBank {

@@ -942,7 +942,7 @@ describe("the place of the time log", () => {
   const overlap = (a: Rect, b: Rect) => Math.min(a.x + a.w, b.x + b.w) - Math.max(a.x, b.x) > 0.01 && Math.min(a.y + a.h, b.y + b.h) - Math.max(a.y, b.y) > 0.01;
 
   it("is on the front of every template, on the line of the heading at the right of the content, apart from every other rectangle", () => {
-    expect(TEMPLATES.size).toBe(LAYOUTS.size + 41 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 4 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 5);
+    expect(TEMPLATES.size).toBe(LAYOUTS.size + 43 + 7 + 3 + 4 + 1 + 1 + 3 + 3 + 2 + 4 + 1 + 1 + 1 + 1 + 1 + 1 + 2 + 1 + 5 + 5 + 1 + 6);
     for (const template of TEMPLATES.values()) {
       expect(template.sides.back.frame.timeLog).toBeNull();
       const { frame, places, example } = template.sides.front;
@@ -976,6 +976,38 @@ describe("the worked example of a side", () => {
     expect(asked.some((i) => canonicalJson(i.answer).includes("22"))).toBe(true);
     const example = front.regions.find((r) => r.role === "example")!;
     expect(example.ink).toEqual(exampleInk(example.rect, null));
+  });
+
+  it("prints two fixed factoring examples in one panel and excludes their answers from practice", () => {
+    const input = exampleSheetInput();
+    const row = (id: string, method: string, ...expressions: string[]) => ({
+      id, items: 1, shape: "poly.factoring-coefficients", limits: {
+        problems: expressions.map(expression => ({ method, expression })),
+      },
+    });
+    const exampleRow = row("middle-example", "middle", "(5x+7)(x+3)=5x^2+mx+21");
+    const secondExampleRow = row("factors-example", "prime", "7x^2+11x+4=(7x+m)(x+n)");
+    Object.assign((input.snapshot as typeof carrySnapshot).sheets[0].front, {
+      template: "example-worked-factoring-guides-1x3",
+      rowOrder: "authored",
+      rows: [
+        row("middle-practice", "middle", "(5x+7)(x+3)=5x^2+mx+21", "(3x+2)(x+5)=3x^2+mx+10"),
+        row("factors-practice", "prime", "7x^2+11x+4=(7x+m)(x+n)", "2x^2+7x+6=(2x+m)(x+n)"),
+      ],
+      exampleRow,
+      secondExampleRow,
+    });
+    const plan = planBook(input);
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    const [front] = plan.pages;
+    const solution = one(front, "example");
+    expect(texts(solution).filter(text => text === "Solution")).toHaveLength(1);
+    expect(texts(solution).some(text => text.includes("Find the middle coefficient."))).toBe(true);
+    expect(texts(solution).some(text => text.includes("Complete the factors."))).toBe(true);
+    const practice = plan.items.filter(item => item.id.startsWith(`${front.id}/`));
+    expect(practice.map(item => item.answer.parts.map(part => part.value))).toEqual([["17"], ["3", "2"]]);
+    Object.assign((input.snapshot as typeof carrySnapshot).sheets[0].front, { exampleRow: secondExampleRow });
+    expect(planBook(input)).toMatchObject({ ok: false });
   });
 
   it("compares an answer as it prints: the same value stored as another kind is the same answer", () => {

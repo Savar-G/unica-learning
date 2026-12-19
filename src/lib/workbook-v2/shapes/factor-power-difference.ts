@@ -7,13 +7,20 @@ import { smallSpace } from "./small-space";
 
 type Linear = readonly [slope: number, constant: number];
 type Quadratic = readonly [leading: number, middle: number, constant: number];
-type Form = { root: number } & (
+type Form = { root: number; scale?: number } & (
   { kind: "monomial"; letter: string } | { kind: "linear"; inside: Linear } | { kind: "quadratic"; constant: number }
 );
 interface Question { expression: string }
 interface Limits { expressions: string[] }
 
 function readForm(text: string): Form | null {
+  const scaled = /^([49])([a-z])\^4-([1-9]\d{0,4})$/.exec(text);
+  if (scaled) {
+    const [, leading, letter, constant] = scaled;
+    const scale = Number(leading);
+    const root = Math.round((Number(constant) / scale) ** 0.25);
+    return root >= 2 && scale * root ** 4 === Number(constant) ? { kind: "monomial", root, letter, scale } : null;
+  }
   const power = /^(?:([a-z])|\(([2-9]?)x([+-][1-9])\))\^4-([1-9]\d{0,3})$/.exec(text);
   if (power) {
     const [, letter, lead, constant, magnitude] = power;
@@ -72,9 +79,10 @@ function authoredFactors(form: Form): [Linear, Linear] {
 }
 
 const key = (value: string): Answer => ({ parts: [{ name: "answer", kind: "simplified-expression", value }] });
+const scaleOf = (form: Form) => form.scale === undefined ? "" : String(form.scale);
 const answer = ({ expression }: Question) => {
   const form = readForm(expression)!;
-  return key(product(authoredFactors(form), quadratics(form)[1], variableOf(form)));
+  return key(scaleOf(form) + product(authoredFactors(form), quadratics(form)[1], variableOf(form)));
 };
 
 function readAnswer(form: Form): Answer | null {
@@ -89,7 +97,7 @@ function readAnswer(form: Form): Answer | null {
   const content = a / (first[0] * second[0]);
   if (!Number.isInteger(content) || (first[0] * second[1] + first[1] * second[0]) * content !== b ||
       first[1] * second[1] * content !== c) return null;
-  return key(product([[first[0] * content, first[1] * content], second], upper, variableOf(form)));
+  return key(scaleOf(form) + product([[first[0] * content, first[1] * content], second], upper, variableOf(form)));
 }
 
 const number = (n: number): Notation => ({ kind: "num", text: String(n) });
@@ -110,7 +118,8 @@ function face({ expression }: Question) {
   } else {
     left = power(variable, 4);
   }
-  return expressionFace(row([left, sign(-1), number(form.root ** (form.kind === "quadratic" ? 2 : 4))]));
+  return expressionFace(row([...(form.scale === undefined ? [] : [number(form.scale)]),
+    left, sign(-1), number((form.scale ?? 1) * form.root ** (form.kind === "quadratic" ? 2 : 4))]));
 }
 
 export const factorPowerDifference: Shape<Limits, Question> = {
@@ -139,7 +148,10 @@ export const factorPowerDifference: Shape<Limits, Question> = {
     list: ({ expressions }) => expressions.map(expression => ({ expression })),
     item: question => ({ question, answer: answer(question) }),
     width: question => answer(question).parts[0].value.length,
-    difficulty: ({ expression }) => 100 * Number(readForm(expression)!.kind !== "monomial") + expression.length,
+    difficulty: ({ expression }) => {
+      const form = readForm(expression)!;
+      return 100 * Number(form.kind !== "monomial") + 50 * Number(form.scale !== undefined) + expression.length;
+    },
   }),
   answer,
   face,
@@ -147,7 +159,7 @@ export const factorPowerDifference: Shape<Limits, Question> = {
     const form = readForm(question.expression)!;
     const [lower, upper] = quadratics(form);
     const variable = variableOf(form);
-    const middle = `(${written(lower, variable)})(${written(upper, variable)})`;
+    const middle = `${scaleOf(form)}(${written(lower, variable)})(${written(upper, variable)})`;
     const value = answer(question).parts[0].value;
     return [`${question.expression} = ${middle}`, `${middle} = ${value}`, value].map(text => ({ text, marks: [] }));
   },
