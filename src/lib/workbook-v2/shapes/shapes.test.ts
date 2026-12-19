@@ -49,7 +49,7 @@ describe("registered shapes", () => {
   });
 
   it("ask for a written answer: no face, answer kind or rectangle is a choice to tick, circle or call true", () => {
-    expect([FACE_KINDS, ANSWER_KINDS]).toEqual([["column", "equation", "sequence", "bracket", "fields", "figure", "story"], ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots"]]);
+    expect([FACE_KINDS, ANSWER_KINDS]).toEqual([["column", "equation", "sequence", "bracket", "fields", "figure", "story"], ["whole-number", "digit", "quantity", "fraction", "improper-fraction", "decimal", "place-name", "signed-number", "simplified-expression", "solution-pair", "solution-kind", "quadratic-solutions", "complex-number", "linear-inequality", "radical", "simplest-radical", "square-and-roots", "linear-model"]]);
     expect(REGION_ROLES.filter((role) => !["heading", "instruction", "footer", "qr", "scan-mark", "slot", "label", "question", "capture"].includes(role))).toEqual(["answer", "reach", "work", "graph", "example", "note", "carry"]);
     for (const { id, cases } of SHAPE_REGISTRATIONS) {
       const shape = SHAPES.get(id);
@@ -85,7 +85,10 @@ describe.skipIf(skipTypstTests())("one book with a sheet for each shape, with th
       if (!found) throw new Error("no shape");
       const worst = found.worstCase(limits);
       const face = found.face(worst.question);
-      const templates = shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
+      const templates = shape === "calc.linked-pair" ? [TEMPLATES.get("worked-linked-calculations-1x2")!]
+        : shape === "word.linear-model" ? [TEMPLATES.get("worked-model-stories-1x2")!]
+        : shape === "word.combine-rules" ? [TEMPLATES.get("book-rational-stories-seven-1x3")!]
+        : shape === "limit.quotient-substitution" || shape === "limit.polynomial-substitution" ? [TEMPLATES.get("expressions-wide-1x10")!] : [...TEMPLATES.values()];
       const template = shape === "integral.linear-definite"
         ? TEMPLATES.get("expressions-wide-1x10")
         : templates.find((t) =>

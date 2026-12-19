@@ -1,3 +1,5 @@
+import { PRACTICE_RULES, type PracticeRule } from "../checks/practice-quality";
+import { practicePool } from "./practice-pool";
 import { readAuthoredExample, type AuthoredExample } from "./authored-example";
 import { CONTENT_WIDTH, DIVISION_REVIEW, MIXED_DIVISION_TEMPLATE, MIXED_REVIEW_TEMPLATES, MIXED_REWRITE_TEMPLATE, PRINT_RULES, isMixedReview, supplementalPreviewId, type Side } from "../contract";
 import { canonicalJson, sha256 } from "../hash";
@@ -26,7 +28,7 @@ import { readTestRows, type TestRow } from "./test-rows";
 
 export const SNAPSHOT_FORMAT = 1;
 
-export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items: number }
+export interface SnapshotRow { id: string; shape: Shape; limits: unknown; items: number; practiceRules?: readonly PracticeRule[] }
 export interface PairStack { caption: string; top: string; sign: PairSign; bottom: string; result: string }
 export type PairSign = (typeof PAIR_SIGNS)[number];
 export const PAIR_SIGNS = ["+", "×"] as const;
@@ -72,13 +74,18 @@ function ofShape<T>(at: string, step: () => T): T {
 
 function readRow(r: FieldReader, place: string, raw: unknown, index: number, { shapes, stories }: Libraries): SnapshotRow | null {
   const at = `${place}, ${nameOf("row", raw, index)}`;
-  const fields = r.object(at, raw, ["id", "shape", "items", "limits"]);
+  const fields = r.object(at, raw, ["id", "shape", "items", "limits"], ["practiceRules"]);
   if (!fields) return null;
   const id = r.id(at, fields);
   const items = r.count(at, fields, "items");
+  const rules = Object.hasOwn(fields, "practiceRules") ? r.list(at, fields, "practiceRules") : [];
+  const practiceRules = rules.filter((rule): rule is PracticeRule => PRACTICE_RULES.includes(rule as PracticeRule));
+  if (practiceRules.length !== rules.length || new Set(rules).size !== rules.length) r.problem(at, "use distinct known practice rules");
   if (isStoryRow(fields)) {
+    if (practiceRules.some(rule => rule !== "bounded-denominators")) r.problem(at, "a scenario story can only use the denominator rule");
     const limits = stories === undefined ? null : readStoryRow(r, at, fields.limits, items, stories);
-    return limits && id !== null && items !== null ? { id, shape: storyShape as Shape, limits, items } : null;
+    return limits && id !== null && items !== null
+      ? { id, shape: storyShape as Shape, limits, items, ...(practiceRules.length && { practiceRules }) } : null;
   }
   const shape = typeof fields.shape === "string" ? shapes.get(fields.shape) : undefined;
   if (!shape) {
@@ -91,9 +98,14 @@ function readRow(r: FieldReader, place: string, raw: unknown, index: number, { s
     return null;
   }
   if (id === null || items === null) return null;
-  const possible = ofShape(at, () => shape.count(limits.limits));
+  const selected = practiceRules.length ? ofShape(at, () => practicePool(shape, limits.limits, practiceRules)) : shape;
+  if (!selected) {
+    r.problem(at, "no enumerable questions meet the practice rules");
+    return null;
+  }
+  const possible = ofShape(at, () => selected.count(limits.limits));
   if (possible < items) r.problem(at, `the row asks for ${items} different questions and its limits allow ${possible}`);
-  return { id, shape, limits: limits.limits, items };
+  return { id, shape: selected, limits: limits.limits, items, ...(practiceRules.length && { practiceRules }) };
 }
 
 export const ROW_EASIER = "this row is easier than the row above it";

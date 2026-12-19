@@ -8,6 +8,9 @@ import { monomialPowerFacts } from "./registrations/alg-power-monomials";
 import { distributeMonomialFacts } from "./registrations/poly-distribute-monomial";
 import { literalEquationFacts } from "./registrations/eq-literal";
 import { commonPolynomialFactorFacts } from "./registrations/poly-factor-gcf";
+import { linkedCalculationFacts } from "./registrations/calc-linked-pair";
+import { wordCombineRulesFacts } from "./registrations/word-combine-rules";
+import { wordLinearModelFacts } from "./registrations/word-linear-model";
 import { wordCountAndTotalFacts } from "./registrations/word-count-and-total";
 import { wordExpressionFacts } from "./registrations/word-expression";
 import { wordOneEquationFacts } from "./registrations/word-one-equation";
@@ -314,6 +317,9 @@ export const SHAPE_REGISTRATIONS: readonly ShapeRegistration[] = [
   wordExpressionFacts,
   wordOneEquationFacts,
   wordCountAndTotalFacts,
+  wordCombineRulesFacts,
+  wordLinearModelFacts,
+  linkedCalculationFacts,
   monicSurdFormulaFacts,
   parabolaZerosFacts,
   monomialProductFacts,

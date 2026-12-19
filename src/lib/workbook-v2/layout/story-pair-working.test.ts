@@ -3,7 +3,7 @@ import { matchAnswer } from "../answer-kinds";
 import { planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
 import { checkPage } from "../checks/page-rules";
-import { WORKED_STORY_PAIRS } from "../contract";
+import { PRINT_RULES, WORKED_MODEL_STORIES, WORKED_STORY_PAIRS } from "../contract";
 import { openRenderer } from "../render/typst";
 import { skipTypstTests, testAssets } from "../testing/typst";
 
@@ -47,4 +47,23 @@ describe("stories with two quantity boxes", () => {
     expect(result.problems).toEqual([]);
     expect(result.coverageFindings).toEqual([]);
   });
+});
+
+it("fits an exact mixed-number solution in its own model story box", () => {
+  const model = (id: string) => ({
+    template: WORKED_MODEL_STORIES, instruction: "Write and solve the model.",
+    rows: [{ id, shape: "word.linear-model", items: 1,
+      limits: { stories: [{ setup: "Two counters compare stacks.", first: "3x + 2", second: "10", relation: "equal" }] } }],
+  });
+  const result = planBook({
+    snapshot: { ...snapshot, sheets: [{ ...snapshot.sheets[0], front: model("model-front"), back: model("model-back") }] },
+    book: { bookId: "model-proof", childId: "test-child",
+      sheets: [{ sheetId: "story-pair", attempt: 1, qr: { front: "front", back: "back" } }],
+    },
+  });
+  if (!result.ok) throw new Error(result.problems.join("\n"));
+  expect(result.items[0].answer.parts[1].value).toBe("2 2/3");
+  const boxes = result.pages[0].regions.filter(region => region.role === "answer");
+  expect(boxes.map(box => box.part)).toEqual(["blank-1", "x"]);
+  expect(boxes[1].rect.w).toBeGreaterThanOrEqual(PRINT_RULES.answer.extra + 5 * PRINT_RULES.answer.perCharacter);
 });

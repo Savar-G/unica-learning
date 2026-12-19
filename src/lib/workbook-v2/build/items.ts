@@ -116,7 +116,7 @@ function seenOf(sides: readonly SideRow[][], history: SheetHistory | null, attem
   const prefix = historyKey(shape.id, "");
   const recency = new Map<string, ExposureRank>();
   if (history.bookWide && shape.list) {
-    for (const { row } of rows) for (const question of shape.list(row.limits)) {
+    for (const { row } of rows) for (const question of row.shape.list?.(row.limits) ?? []) {
       const key = questionKey(shape, question);
       const rank = history.recency.get(historyKey(shape.id, key));
       if (rank !== undefined) recency.set(key, rank);

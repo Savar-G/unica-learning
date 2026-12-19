@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { matchAnswer } from "../answer-kinds";
 import { buildBook, PART_OF_BOOK, planBook } from "../build/build-book";
 import { checkBank } from "../build/check-bank";
-import { EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, WORKING_MATH } from "../contract";
+import { EXAMPLE_LEFT_WORKING_MATH, LEFT_WORKING_MATH, EXAMPLE_WORKING_MATH, EXAMPLE_WORKING_STORIES, FULL_WIDTH_MATH, FULL_WIDTH_WIDE_ANSWER, PRINT_RULES, WORKING_MATH } from "../contract";
 import inventedStories from "../fixtures/snapshot-invented-topic.json";
 import { ROWS_BOTTOM } from "./beside-frame";
 import { WORKSHEET_EQUALS_RIGHT_BEARING, WORKSHEET_MATH_GAP, worksheetMathInkRect } from "./worksheet-math-ink";
@@ -67,6 +67,28 @@ describe("full-width expression worksheets", () => {
       }
       const last = page.regions.filter(region => region.role === "work").at(-1);
       expect(last && last.rect.y + last.rect.h).toBeCloseTo(700);
+    }
+  });
+
+  it("keeps shorter calculations and their final boxes near the left question numbers", () => {
+    const [sheet] = snapshot.sheets;
+    const createSide = (id: string, template: string) => ({
+      ...side(id, "frac.expression", ["1/3 + 1/3", "3/4 - 1/4"]), template,
+    });
+    const front = { ...createSide("left-front", EXAMPLE_LEFT_WORKING_MATH),
+      authoredExample: { equation: "1/2 + 1/4 = 3/4", explanation: "Use a common denominator." } };
+    const back = createSide("left-back", LEFT_WORKING_MATH);
+    const plan = planBook({ snapshot: { ...snapshot, sheets: [{ ...sheet, front, back }] },
+      book: { bookId: "left-layout", childId: "test-child", sheets: [
+        { sheetId: sheet.id, attempt: 1, qr: { front: "front", back: "back" } },
+      ] } });
+    if (!plan.ok) throw new Error(plan.problems.join("\n"));
+    for (const page of plan.pages) {
+      const labels = page.regions.filter(region => region.role === "label");
+      const boxes = page.regions.filter(region => region.role === "answer");
+      const column = boxes[0].rect.x;
+      expect(boxes.map(box => box.rect.x)).toEqual([column, column]);
+      expect(column - labels[0].rect.x).toBeLessThan(200);
     }
   });
 
