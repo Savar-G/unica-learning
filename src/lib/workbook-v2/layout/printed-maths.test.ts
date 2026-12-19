@@ -74,8 +74,8 @@ it("prints true minus signs in symbolic sentences and story flows", () => {
   expect(joined[0]).toContain(" − 3x");
   expect(joined[1]).toBe("A cube-shaped box has a change of −5 g.");
   expect(joined[2]).toBe("Factor 2x(x+5)−5(x+5).");
-  const [worked] = printedMathPages([{ ...pageWith("Subtract: -y = -1."), printSymbols: true }]);
-  expect(worked.regions[0].ink[0]).toMatchObject({ text: "Subtract: −y = −1." });
+  const [worked] = printedMathPages([{ ...pageWith("Subtract: -y-z = -1."), printSymbols: true }]);
+  expect(worked.regions[0].ink[0]).toMatchObject({ text: "Subtract: −y−z = −1." });
 
 });
 

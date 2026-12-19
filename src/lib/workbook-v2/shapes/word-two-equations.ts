@@ -1,6 +1,8 @@
 import { answerLine, type Answer, type FieldsFace } from "../contract";
 import { readPairedMixtures } from "./mixture-story";
 import { fieldForms } from "./field-forms";
+import { fraction } from "./fraction";
+import { linearSystem } from "./linear-system";
 import { readPrintedTwoQuantities } from "./printed-two-quantity-story";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
@@ -174,6 +176,23 @@ function equationText([a, b, total]: Equation, percent: boolean) {
     `${coefficient(a)}x ${b < 0 ? "-" : "+"} ${coefficient(Math.abs(b))}y = ${total}`;
 }
 
+function solveStoryStep(story: Story, x: number, y: number): string {
+  const [first, second] = story.rows;
+  const fallback = `x = ${x}, y = ${y}`;
+  if (story.percent || (story.writtenRows && first[0] !== 1)) return fallback;
+  const isolated = story.writtenRows?.[1].match(/^x = (.+)$/)?.[1];
+  if (isolated) {
+    const [a, b, total] = second;
+    const multiplier = fraction(a - b, a);
+    const written = multiplier.bottom === 1 ? String(multiplier.top) : `(${multiplier.top}/${multiplier.bottom})`;
+    return `Substitute: (${isolated}) + y = ${first[2]}, giving ${written}y = ${first[2] - total / a} and y = ${y}.`;
+  }
+  const equations = story.rows.map(row => equationText(row, false).replaceAll(" ", ""));
+  const method = linearSystem.steps({ equations }).slice(0, -2).map(step => step.text);
+  const rearranged = story.writtenRows ? [`Rearrange: ${equationText(second, false)}`] : [];
+  return [...rearranged, ...method].join(". ") || fallback;
+}
+
 export const wordTwoEquations: Shape<Limits, Question> = {
   id: "word.two-equations",
   version: 1,
@@ -212,7 +231,7 @@ export const wordTwoEquations: Shape<Limits, Question> = {
     return [
       `Let x be the first quantity and y the second.`,
       ...(story.writtenRows ?? [equationText(story.rows[0], false), equationText(story.rows[1], Boolean(story.percent))]),
-      `x = ${x}, y = ${y}`,
+      solveStoryStep(story, x, y),
       answerLine(answer(question)),
     ].map(text => ({ text, marks: [] }));
   },

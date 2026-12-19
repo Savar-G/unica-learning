@@ -124,9 +124,10 @@ function printedMathLine(rect: Rect, text: string, role: TypeRoleName, align: "l
 
 function printMinus(text: string): string {
   const mathematical = !/[a-z]{3}/i.test(text);
-  const numbers = text.replace(/(^|[\s(=])-(?=[\d(]|[a-z](?:[ \t]*=|[+)]))/g, "$1−")
+  const numbers = text.replace(/(^|[\s(=])-(?=[\d(]|[a-z](?:[ \t]*=|[+)]|[-−](?:\d|[a-z](?![a-z]))))/g, "$1−")
     .replace(/\s+-\s+(?=[\da-z(])/gi, gap => gap.replace("-", "−"))
-    .replace(/(?<=[\d])-(?=[\da-z(])/gi, "−");
+    .replace(/(?<=[\d])-(?=[\da-z(])/gi, "−")
+    .replace(/(?<![a-z])([a-z])-(?=[\d(]|[a-z](?:[ \t]*=|[+)]))/g, "$1−");
   return mathematical ? numbers.replace(/(?<=[a-z)])-(?=[\da-z(])|^-$|^-(?=[a-z])/gi, "−") : numbers;
 }
 

@@ -18,6 +18,14 @@ def limits(question, step=""):
 
 
 class RulingTests(unittest.TestCase):
+    def test_story_solution_needs_the_method_between_equations_and_answer(self):
+        lesson = item("Mixes weigh 33 g and 59 g.", shape="word.two-equations")
+        face = {"page": 79, "items": [lesson], "solution": ["Solution", "2x+3y=33", "4x+5y=59"],
+                "fixedSolution": True, "solutionProblems": [lesson]}
+        self.assertIn("after writing", gate.first_teaching_model_issue(face))
+        face["solution"] += ["Multiply (1) by 2: 4x+6y=66. Subtract: y=7."]
+        self.assertIsNone(gate.first_teaching_model_issue(face))
+
     def test_elimination_choice_requires_both_operations_on_the_named_letter(self):
         add = item("3x+4y=2;2x-4y=-12", shape="system.linear")
         subtract = item("5x+3y=29;2x+3y=17", shape="system.linear")
@@ -38,7 +46,8 @@ class RulingTests(unittest.TestCase):
 
     def test_unary_minus_on_a_variable_in_worked_prose(self):
         self.assertTrue(gate.HYPHEN_MINUS.search("Subtract: -y=−1"))
-        self.assertFalse(gate.HYPHEN_MINUS.search("Subtract: −y=−1"))
+        self.assertTrue(gate.HYPHEN_MINUS.search("Eliminate x: −2y-z=−23"))
+        self.assertFalse(gate.HYPHEN_MINUS.search("Subtract: −y−z=−1"))
         self.assertFalse(gate.HYPHEN_MINUS.search("Subtract in a two-step problem."))
 
     def test_common_and_answer_denominators(self):

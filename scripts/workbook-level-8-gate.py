@@ -24,7 +24,7 @@ MEASURE = r"(?:cm|mm|m|g|kg|L|litres?|liters?|hours?|minutes?)"
 FRACTION_OPERAND = r"(?:[−-]?\d+\s+)?\d+[/⁄]\d+"
 FRACTION_GROUP = re.compile(rf"\(({FRACTION_OPERAND})\s*([+−-])\s*({FRACTION_OPERAND})\)")
 FRACTION_RIGHT_SIDE = re.compile(rf"=\s*({FRACTION_OPERAND})\s*([+−-])\s*({FRACTION_OPERAND})(?=\s*[,;]|\s*$)")
-HYPHEN_MINUS = re.compile(r"(?:(?<=\d)|(?<=[(=]))\s*-\s*(?=\d|[a-z](?![a-z]))|(?:^|[\s(])-(?=[\d(]|[a-z](?:[ \t]*=|[+)]))|(?<=[\d)])\s+-\s+(?=[\d(])")
+HYPHEN_MINUS = re.compile(r"(?:(?<=\d)|(?<=[(=]))\s*-\s*(?=\d|[a-z](?![a-z]))|(?:^|[\s(])-(?=[\d(]|[a-z](?:[ \t]*=|[+)]|[-−](?:\d|[a-z](?![a-z]))))|(?<=[\d)])\s+-\s+(?=[\d(])|(?<![a-z])[a-z]-(?=[\d(]|[a-z](?:[ \t]*=|[+)]))")
 PLACEHOLDER = "Start with question 1. Then follow the next directions."
 TASKS = {
     "system.linear": "solve", "eq.linear-exact": "solve",
@@ -662,6 +662,12 @@ def elimination_ladder_issue(page):
     return None
 
 
+STORY_TEACHING_CALCULATIONS = {
+    59: ("Add:",), 79: ("Multiply", "Subtract:"), 99: ("Rearrange:", "Add:"),
+    119: ("Substitute:",), 139: ("Substitute:",), 159: ("Eliminate",), 179: ("Eliminate",),
+}
+
+
 def first_teaching_model_issue(page):
     practice = page["items"]
     models = solution_problems(page)
@@ -669,6 +675,9 @@ def first_teaching_model_issue(page):
         return "The first teaching front needs a fixed worked Solution."
     if skill(models[0]) != skill(practice[0]):
         return "The fixed Solution must work through the first new procedure on this front."
+    required_calculation = STORY_TEACHING_CALCULATIONS.get(page.get("page"), ())
+    if any(not any(part in line for line in page["solution"]) for part in required_calculation):
+        return "Show how the story equations are solved after writing them."
     return None
 
 

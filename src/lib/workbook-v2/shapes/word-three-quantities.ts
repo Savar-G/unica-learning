@@ -1,6 +1,7 @@
 import { answerLine, type Answer, type FieldsFace } from "../contract";
 import { describeMixtureTotal, MIXTURE_TOTAL_FORMS, recoverMixtureTotal, type MixtureTotalForm } from "./mixture-story";
 import { fieldForms } from "./field-forms";
+import { linearSystem } from "./linear-system";
 import { isRecord, type Shape } from "./shape";
 import { smallSpace } from "./small-space";
 
@@ -159,7 +160,8 @@ export const wordThreeQuantities: Shape<Limits, Story> = {
       const terms = amounts.flatMap((amount, i) => amount ? [`${amount === 1 ? "" : amount}${"xyz"[i]}`] : []);
       return `${terms.join(" + ")} = ${weight}`;
     });
-    const solutions = parts.parts.map(({ value }, i) => `${"xyz"[i]} = ${value}`).join(", ");
-    return [...equations, solutions, answerLine(parts)].map(text => ({ text, marks: [] }));
+    const steps = linearSystem.steps({ equations: equations.map(line => line.replaceAll(" ", "")) });
+    const reductions = steps.slice(0, 2).map(step => step.text).join(". ");
+    return [...equations, reductions, answerLine(parts)].map(text => ({ text, marks: [] }));
   },
 };
