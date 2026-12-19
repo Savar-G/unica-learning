@@ -257,6 +257,17 @@ describe("the question of a seed", () => {
   it("is in a list only where the space is small", () => expect([divFact, divRemainder, divLong].map((s) => s.list !== undefined)).toEqual([true, true, false]));
 });
 
+describe("printed division products", () => {
+  it("puts the quotient before the divisor in facts and both estimates", () => {
+    expect(divFact.steps(ask(35, 5, 1))[0].text).toBe("7 × 5 = 35");
+    expect(divRemainder.steps(ask(37, 4))[0].text).toBe("9 × 4 = 36, 10 × 4 = 40 is too much, write 9");
+    expect(divLong.steps(ask(438, 6, 1, "bracket")).filter((s) => s.text.includes("×")).map((s) => s.text)).toEqual([
+      "7 × 6 = 42, 8 × 6 = 48 is too much, write 7",
+      "3 × 6 = 18, 4 × 6 = 24 is too much, write 3",
+    ]);
+  });
+});
+
 describe("the difficulty of a long division", () => {
   const range = (change: Partial<DivLongLimits>) => divLong.difficultyRange({ ...LONG, ...change });
   it("rises with each digit of the quotient, then with a zero in it", () => {

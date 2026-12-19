@@ -65,7 +65,7 @@ export function divisionLines(numbers: PrintedDivision, quotient: number, left: 
     const downMark = (at: number) => (next === undefined ? "" : ` d${next}@${place - 1}#${at}`);
     if (digit === 0) return void lines.push(step(`${part} is less than ${divisor}, write 0${down}`, `q0@${place}${downMark(row)}`));
     const product = String(part - rest);
-    lines.push(step(`${divisor} × ${digit} = ${product}, ${divisor} × ${digit + 1} = ${part - rest + divisor} is too much, write ${digit}`, `q${digit}@${place} ${[...product].map((d, at) => `p${d}@${place + product.length - 1 - at}#${row + 1}`).join(" ")}`));
+    lines.push(step(`${digit} × ${divisor} = ${product}, ${digit + 1} × ${divisor} = ${part - rest + divisor} is too much, write ${digit}`, `q${digit}@${place} ${[...product].map((d, at) => `p${d}@${place + product.length - 1 - at}#${row + 1}`).join(" ")}`));
     const left = [...String(rest)];
     const restMarks = left.map((d, at) => `r${d}@${place + left.length - 1 - at}#${row + 2}`).join(" ");
     lines.push(step(`${part} - ${product} = ${rest}${down}`, restMarks + downMark(row + 2)));

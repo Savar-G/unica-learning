@@ -93,7 +93,7 @@ const widthOf = (index: number): number => FACTS[index].dividendDigits * 4 + FAC
 
 export const divLong: Shape<DivLongLimits, DivisionQuestion> = {
   id: "div.long",
-  version: 1,
+  version: 2,
   answerKind: "whole-number",
   readLimits: (raw) => readDivisionLimits<DivLongLimits>(
     readLimitFields(raw, RANGES, { start: ["one", "two", "either"], bringDownZero: WORD, zeroInside: WORD, zeroAtEnd: WORD, form: FORMS }, {}, { remainder: readRemainder }),

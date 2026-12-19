@@ -84,7 +84,7 @@ function space(limits: Limits) {
 
 export const divMentalBracket: Shape<Limits, DivisionQuestion> = {
   id: "div.mental-bracket",
-  version: 1,
+  version: 2,
   answerKind: "whole-number",
   readLimits: raw => readLimitsThat<Limits>(readFields(raw), limits => space(limits).count),
   count: limits => space(limits).count,
@@ -122,7 +122,7 @@ export const divMentalBracket: Shape<Limits, DivisionQuestion> = {
     const { dividend, divisor, parts } = q;
     const quotient = Math.floor(dividend / divisor);
     const used = quotient * divisor;
-    const lines = [`${divisor} × ${quotient} = ${used}`, `${used} ÷ ${divisor} = ${quotient}`];
+    const lines = [`${quotient} × ${divisor} = ${used}`, `${used} ÷ ${divisor} = ${quotient}`];
     if (parts === 2) lines.push(`${dividend} - ${used} = ${dividend - used}`);
     return [...lines, answerLine(answerOf(q))].map(text => ({ text, marks: [] }));
   },
